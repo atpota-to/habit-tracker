@@ -16,14 +16,16 @@
 // AN EMPTY ANSWER PROVES NOTHING. Apple Health doesn't say that it won't
 // share a type; it says there is nothing. So a copied day goes only when other
 // days did come back, or when its sample was seen to go (`vouched`).
+//
+// THE PAST IS ONLY SHOWN (26-health-history.md §3.5). A pass copies and deletes
+// for the last days and those a change named; what it reads beyond them is
+// copied, where that was agreed, by the job in `TrackerStore+HealthPast`.
 
 import Foundation
 
 extension TrackerStore {
     /// How far back a pass of its own accord reads (20 §7.3).
     public static let healthWindow = 7
-    /// How far back a tracker is first read: a year, which its page can show.
-    static let healthFirstRead = 365
     /// Today's figure moves all day: it is copied at most this often.
     static let healthTodayInterval: Duration = .seconds(15 * 60)
     /// `OutboxOp.origin` of what is copied from Apple Health (C-210).
@@ -46,9 +48,12 @@ public extension TrackerStore {
         let generation = generation
         await readHealthSettings()
         guard generation == self.generation else { return }
-        let due = HealthDue(days: healthDays(Self.healthWindow), force: true)
-        await syncHealth(filledIn.map(\.uri), due)
-        guard generation == self.generation else { return }
+        for uri in filledIn.map(\.uri) {
+            guard let linked = healthLinked(uri) else { continue }
+            let days = healthDays(Self.healthWindow)
+            await syncHealth(uri, HealthDue(days: linked.isWorkout ? days : inHealthRange(days, of: linked), force: true))
+            guard generation == self.generation else { return }
+        }
         continueHealthPast()
     }
 
@@ -57,7 +62,8 @@ public extension TrackerStore {
     /// - Parameters:
     ///   - metrics: `HealthMetric` ids.
     ///   - days: the local days the samples added and deleted fall on. nil: it
-    ///     can't be told which, so the last ones are read.
+    ///     can't be told which, so the last ones are read. One from more than a
+    ///     year ago is read by the job, when the app is in front.
     ///   - deleted: the UUIDs of samples deleted, which say nothing of their
     ///     day. One that made an entry here is told by that entry's key; one
     ///     that was part of a day's figure can't be, so the last days are read.
@@ -67,17 +73,19 @@ public extension TrackerStore {
     ///   says it again (it doesn't move its place in Apple Health's changes).
     @discardableResult
     func healthChanged(_ metrics: Set<String>, days: Set<String>?, deleted: Set<String> = []) async -> Bool {
-        let due = days.map { HealthDue(days: $0, vouched: $0) } ?? HealthDue(days: healthDays(Self.healthWindow))
-        return await readChanged({ metrics.contains($0.link.metric ?? "") }) { linked in
-            var due = due
-            if linked.isEvent {
-                let gone = deletedDays(of: linked, deleted)
-                due.add(HealthDue(days: gone, vouched: gone))
-            } else if !deleted.isEmpty {
-                due.add(HealthDue(days: healthDays(Self.healthWindow)))
+        let generation = generation
+        let isDone = await readChanged({ metrics.contains($0.link.metric ?? "") }) { linked in
+            guard !linked.isWorkout else {
+                healthSession.past.found[linked.tracker.uri] = nil
+                return HealthDue(days: days ?? healthDays(Self.healthWindow), deleted: deleted)
             }
-            return due
+            return await changedDue(linked, days, deleted)
         }
+        // Where an older day is read from again is on disk before the change
+        // is done with, or a relaunch would never read it.
+        guard generation == self.generation, await health.overlay.persist(), generation == self.generation else { return false }
+        continueHealthPast()
+        return isDone
     }
 
     /// Routes of workouts were saved in Apple Health, or deleted. It says
@@ -92,7 +100,10 @@ public extension TrackerStore {
     @discardableResult
     func healthRoutesChanged(days: Set<String>?, wereDeleted: Bool = false) async -> Bool {
         let due = HealthDue(routes: days ?? healthDays(Self.healthWindow), allRoutes: wereDeleted)
-        return await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil }) { _ in due }
+        return await readChanged({ $0.isWorkout && healthRoutes($0.tracker) != nil }) { linked in
+            forgetEarlierRows(of: linked, days ?? [])
+            return due
+        }
     }
 
     /// `HealthGate.save` for what is logged by hand on this tracker, asked at
@@ -105,16 +116,46 @@ public extension TrackerStore {
 
 extension TrackerStore {
     /// Reads again, one after another, the trackers something changed for.
-    private func readChanged(_ isAbout: (HealthLinked) -> Bool, _ due: (HealthLinked) -> HealthDue) async -> Bool {
+    private func readChanged(_ isAbout: (HealthLinked) -> Bool, _ due: (HealthLinked) async -> HealthDue?) async -> Bool {
         guard let did, mayWrite(did), health.isAvailable, !health.device.isHeld else { return false }
         let generation = generation, changed = filledIn.compactMap(healthLinked).filter(isAbout)
         for linked in changed {
-            await syncHealth(linked.tracker.uri, due(linked))
+            if let due = await due(linked) { await syncHealth(linked.tracker.uri, due) }
             guard generation == self.generation else { return false }
         }
         return loadedAt != nil && changed.map(\.tracker.uri).allSatisfy {
             healthSession.unread[$0] == nil && healthSession.awaitingLoad[$0] == nil
         }
+    }
+
+    /// What to read now of what changed for a tracker of days or sessions, and
+    /// from where the job is to read again.
+    private func changedDue(_ linked: HealthLinked, _ days: Set<String>?, _ deleted: Set<String>) async -> HealthDue? {
+        let uri = linked.tracker.uri, overlay = health.overlay, generation = generation
+        var linked = linked, changed = days ?? healthDays(Self.healthWindow), vouched = days ?? []
+        if linked.isEvent {
+            let gone = deletedDays(of: linked, deleted)
+            changed.formUnion(gone)
+            vouched.formUnion(gone)
+        } else if !deleted.isEmpty {
+            changed.formUnion(healthDays(Self.healthWindow))
+        }
+        if !changed.isSubset(of: healthDays(HealthPast.sliceDays)) {
+            // An older one is read by the job when it is behind it. The pass
+            // that runs may be taking it on, with an answer from before this.
+            await healthSession.passes[uri]?.value
+            guard generation == self.generation, let now = healthLinked(uri) else { return nil }
+            linked = now
+        }
+        if let known = healthSession.past.firstDays[uri], changed.contains(where: { Analytics.precedes($0, known.day) }) {
+            healthSession.past.firstDays[uri] = nil
+        }
+        let shown = inHealthRange(changed, of: linked), first = healthFirstDay(linked)
+        let named = HealthPast.named(shown, readFrom: overlay.readFrom[uri], today: healthToday, cal: clock.cal)
+        if let from = named.readFrom { overlay.setReadFrom(uri, from) }
+        // The job never comes to one typed before the range.
+        let typed = shown.subtracting(named.now).filter { Analytics.precedes($0, first) }
+        return HealthDue(days: named.now, vouched: vouched, past: typed)
     }
 
     /// The trackers this device fills in.
@@ -144,7 +185,7 @@ extension TrackerStore {
     }
 
     /// Every day of `first ..< end`.
-    private func healthDays(from first: String, to end: String) -> Set<String> {
+    func healthDays(from first: String, to end: String) -> Set<String> {
         let model = CheckinModel(cal: clock.cal)
         var days: Set<String> = [], day = first
         while Analytics.precedes(day, end) {
@@ -196,6 +237,11 @@ extension TrackerStore {
         }
         guard health.device.state.trackers.keys.contains(where: { HealthDeviceState.isOwn($0, did) }) else { return }
         if whole { forgetGoneHealth(did) }
+        // What was changed on the web, or another device.
+        for linked in trackers.compactMap(healthLinked) where linked.reads && linked.entry?.syncHere == true {
+            if followHealth(linked) { healthSession.due[linked.tracker.uri, default: HealthDue()].add(healthDueAfresh(linked, wentRows: true)) }
+            pairHealthWorkouts(linked.tracker.uri)
+        }
         let generation = generation
         if whole {
             for (uri, due) in healthSession.awaitingLoad { healthSession.due[uri, default: HealthDue()].add(due) }
@@ -223,7 +269,15 @@ extension TrackerStore {
             if isSameType, linked?.reads == true { continue }
             health.overlay.forget(trackerURI: uri)
             health.ledger.remove(uri)
-            if let metric, !isSameType { health.device.update(uri) { $0.metric = metric } }
+            healthSession.past.forget(uri)
+            // How far back it went, and what was agreed, were for what it was.
+            guard entry.history != nil || entry.picked != nil || entry.receipt?.copy != nil || metric != nil && !isSameType else { continue }
+            health.device.update(uri) {
+                if let metric { $0.metric = metric }
+                $0.history = nil
+                $0.picked = nil
+                $0.receipt?.copy = nil
+            }
         }
     }
 
@@ -237,6 +291,7 @@ extension TrackerStore {
         healthSession.awaitingLoad[uri] = nil
         healthSession.unread[uri] = nil
         healthSession.unsaved[uri] = nil
+        healthSession.past.forget(uri)
         healthSession.todayCopiedAt[uri] = nil
         healthSession.todayTimers.removeValue(forKey: uri)?.cancel()
     }
@@ -260,78 +315,103 @@ extension TrackerStore {
         if let unread = healthSession.unread.removeValue(forKey: uri) { healthSession.due[uri, default: HealthDue()].add(unread) }
         let generation = generation
         let pass = Task {
-            while generation == self.generation, let due = healthSession.due.removeValue(forKey: uri) {
-                if healthLinked(uri)?.isWorkout == true { await readHealthWorkouts(uri, due) } else { await readHealthDays(uri, due, .forward) }
+            while generation == self.generation, var due = healthSession.due.removeValue(forKey: uri) {
+                if let linked = healthLinked(uri), readsHealth(linked), followHealth(linked) { due.add(healthDueAfresh(linked, wentRows: true)) }
+                if healthLinked(uri)?.isWorkout == true { await readHealthWorkouts(uri, due) } else { await readHealthDays(uri, due) }
             }
-            if generation == self.generation { await copyHealthPast(uri) }
             if generation == self.generation { healthSession.passes[uri] = nil }
         }
         healthSession.passes[uri] = pass
         await pass.value
-        // Asked for while the past was being copied.
-        if generation == self.generation, healthSession.due[uri] != nil, healthSession.passes[uri] == nil {
-            await syncHealth(uri, HealthDue())
-        }
     }
 
     /// One question to Apple Health, and what its answer changes.
-    ///
-    /// - Returns: how many entries it came to; nil when it wasn't answered, or
-    ///   isn't about this tracker any more.
-    @discardableResult
-    private func readHealthDays(_ uri: String, _ due: HealthDue, _ mode: PublishMode) async -> Int? {
-        guard let source = health.source, let linked = healthLinked(uri), !linked.isWorkout, readsHealth(linked) else { return nil }
-        let today = clock.cal.dayKey(clock.now()), limit = linked.entry?.limitedFrom
-        var days = due.days.filter { !Analytics.precedes(today, $0) && HealthGate.isOnOrAfter($0, limit ?? "") }
-        guard let first = days.min(by: Analytics.precedes) else { return nil }
-        let generation = generation, cal = clock.cal
-        let derived: [AutoEntryDiff.Derived]
+    private func readHealthDays(_ uri: String, _ due: HealthDue) async {
+        guard let source = health.source, let linked = healthLinked(uri), !linked.isWorkout, readsHealth(linked) else { return }
+        let today = healthToday, limit = linked.entry?.limitedFrom, generation = generation
+        func shared(_ days: Set<String>) -> Set<String> {
+            days.filter { !Analytics.precedes(today, $0) && HealthGate.isOnOrAfter($0, limit ?? "") }
+        }
+        var days = shared(due.days), past = shared(due.past), derived: [AutoEntryDiff.Derived], isBelieved = false
         do {
+            if due.typed, linked.isTypedThrough {
+                past.formUnion(shared(Set(try await source.saved(for: linked.tracker, link: linked.link).compactMap { $0.value["date"]?.stringValue })))
+            }
+            past.subtract(days)
+            guard !days.isEmpty || !past.isEmpty else { return }
             if linked.isEvent {
-                guard let since = JSDate.parse("\(first)T00:00:00", cal: cal) else { return nil }
-                // Every one since then, so of every day since then.
-                if let after = CheckinModel(cal: cal).addDays(today, 1) { days = healthDays(from: first, to: after) }
-                derived = try await source.events(linked.link, of: linked.tracker, since: since, cal: cal)
-                    .filter { days.contains($0.date) }
+                derived = try await healthSessions(linked, source, &days, &past)
             } else {
-                let values = try await source.dailyValues(linked.link, of: linked.tracker, days: days.sorted(by: Analytics.precedes), cal: cal)
-                derived = HealthDerivation.entries(values.filter { days.contains($0.day) }, linked.link, of: linked.tracker)
+                let asked = days.union(past)
+                let values = try await source.dailyValues(linked.link, of: linked.tracker, days: asked.sorted(by: Analytics.precedes), cal: clock.cal)
+                derived = HealthDerivation.entries(values.filter { asked.contains($0.day) }, linked.link, of: linked.tracker)
+            }
+            guard generation == self.generation else { return }
+            if !past.isEmpty {
+                // Nothing at all may be a refusal since, so its first day is
+                // asked for again.
+                let isEmpty = !derived.contains { past.contains($0.date) }
+                isBelieved = (try? await firstSharedDay(linked, again: isEmpty)) != nil
             }
         } catch {
             health.log(.info, "health: not read, tried again later")
-            // The past is asked for again until it is copied.
-            if mode == .forward, generation == self.generation { stillUnread(uri, due) }
-            return nil
+            // The past is asked for again until it has been read.
+            if generation == self.generation, !due.days.isEmpty || due.typed { stillUnread(uri, due.typed ? due : due.withoutPast) }
+            return
         }
-        guard generation == self.generation, let now = healthLinked(uri), readsHealth(now) else { return nil }
+        guard generation == self.generation, let now = healthLinked(uri), readsHealth(now) else { return }
         guard linked.isSame(as: now) else {
             // Its unit or its link changed meanwhile: these are not its figures.
-            if mode == .forward { healthSession.due[uri, default: HealthDue()].add(due) }
-            return nil
+            healthSession.due[uri, default: HealthDue()].add(due)
+            return
         }
-        showHealth(now, derived, on: days, limitedFrom: limit)
-        if !hasReadEntries(of: now.tracker) {
-            // What the tracker holds isn't known whole yet.
-            healthSession.awaitingLoad[uri, default: HealthDue()].add(due)
+        // Not believed, the past only gains what did come back.
+        let read = isBelieved ? past : past.intersection(due.vouched.union(derived.map(\.date)))
+        showHealth(now, derived, on: days.union(read), limitedFrom: limit)
+        if isBelieved {
+            healthSession.past.read[uri, default: []].formUnion(past)
+            let reached = HealthPast.reached(days.union(past), readFrom: health.overlay.readFrom[uri], today: today, cal: clock.cal)
+            if let reached { health.overlay.setReadFrom(uri, reached) }
+        }
+        guard !days.isEmpty else { return }
+        if hasReadEntries(of: now.tracker) {
+            copyHealth(now, derived.filter { days.contains($0.date) }, on: days, due)
         } else {
-            copyHealth(now, derived, on: days, due, mode)
+            // What the tracker holds isn't known whole yet.
+            healthSession.awaitingLoad[uri, default: HealthDue()].add(due.withoutPast)
         }
-        return derived.count
     }
 
-    /// A tracker filled in here was changed, by hand: what Apple Health gives
-    /// it is worked out again where that depends on it. A workout tracker's
-    /// columns, sport and routes say what is read of a workout, and a number's
-    /// measure what its figures are in.
-    func healthFollows(_ before: RepoRecord) {
-        guard health.device.entry(before.uri)?.syncHere == true, let now = healthLinked(before.uri), readsHealth(now) else { return }
-        let keys = now.isWorkout ? ["sport", "fields", "routes"] : ["unit", "scale", "dimension"]
-        guard keys.contains(where: { before.value[$0] != now.tracker.value[$0] }) else { return }
-        let generation = generation, due = HealthDue(days: healthDays(Self.healthFirstRead), force: true)
-        Task {
-            guard generation == self.generation else { return }
-            await syncHealth(before.uri, due)
+    /// The sessions of some days, and of every day between: what is asked for
+    /// is all of them since a day, or from one to another. `days` and `past`
+    /// become the days there is an answer for. One question where the past goes
+    /// on from the last days, else one for each.
+    private func healthSessions(_ linked: HealthLinked, _ source: any HealthSource, _ days: inout Set<String>,
+                                _ past: inout Set<String>) async throws -> [AutoEntryDiff.Derived] {
+        let cal = clock.cal, model = CheckinModel(cal: cal)
+        guard let end = model.addDays(healthToday, 1) else { return [] }
+        func sessions(from first: String, to end: String?) async throws -> [AutoEntryDiff.Derived] {
+            guard let since = JSDate.parse("\(first)T00:00:00", cal: cal) else { return [] }
+            return try await source.events(linked.link, of: linked.tracker, since: since, until: end.flatMap { JSDate.parse("\($0)T00:00:00", cal: cal) },
+                                           cal: cal)
         }
+        let recent = days.min(by: Analytics.precedes)
+        if let recent { days = healthDays(from: recent, to: end) }
+        var found: [AutoEntryDiff.Derived] = []
+        if let first = past.min(by: Analytics.precedes), let after = past.max(by: Analytics.precedes).flatMap({ model.addDays($0, 1) }) {
+            past = healthDays(from: first, to: after).subtracting(days)
+            // Up to the last days, or to now: with no end.
+            if after == end || recent.map({ !Analytics.precedes(after, $0) }) == true {
+                found = try await sessions(from: recent.map { Analytics.precedes($0, first) ? $0 : first } ?? first, to: nil)
+            } else {
+                found = try await sessions(from: first, to: after)
+                if let recent { found += try await sessions(from: recent, to: nil) }
+            }
+        } else if let recent {
+            found = try await sessions(from: recent, to: nil)
+        }
+        let asked = days.union(past)
+        return found.filter { asked.contains($0.date) }
     }
 
     /// Asked for again with the next pass, while the tracker still reads here.
@@ -345,21 +425,21 @@ extension TrackerStore {
         let uri = linked.tracker.uri, held = health.overlay.entriesByTracker[uri] ?? []
         let kept = held.filter { !days.contains($0.value["date"]?.stringValue ?? "") }
         let read = derived.map { record(.entry, $0.rkey, HealthDerivation.record($0, of: linked.tracker), space: linked.tracker.spaceURI) }
-        guard Set(kept + read) != Set(held) || health.overlay.knownFrom[uri] != limitedFrom else { return }
-        health.overlay.replace(trackerURI: uri, entries: kept + read, knownFrom: limitedFrom)
+        if Set(kept + read) != Set(held) || health.overlay.knownFrom[uri] != limitedFrom {
+            health.overlay.replace(trackerURI: uri, entries: kept + read, knownFrom: limitedFrom)
+        }
+        health.overlay.setReadFor(uri, HealthReadFor(linked, routes: nil))
     }
 
     // MARK: Copying
 
     /// Writes to the tracker what the person agreed to have there, and nothing
     /// else.
-    private func copyHealth(_ linked: HealthLinked, _ derived: [AutoEntryDiff.Derived], on days: Set<String>, _ due: HealthDue,
-                            _ mode: PublishMode) {
-        let tracker = linked.tracker, uri = tracker.uri, facts = healthFacts(tracker), today = clock.cal.dayKey(clock.now())
-        let agreed = days.reduce(into: [String: Bool]()) { $0[$1] = publishesHealth(linked, facts, day: $1, mode) }
+    private func copyHealth(_ linked: HealthLinked, _ derived: [AutoEntryDiff.Derived], on days: Set<String>, _ due: HealthDue) {
+        let tracker = linked.tracker, uri = tracker.uri, facts = healthFacts(tracker), today = healthToday
+        let agreed = days.reduce(into: [String: Bool]()) { $0[$1] = publishesHealth(linked, facts, day: $1, .forward) }
         guard !agreed.isEmpty else { return }
-        // The past is only ever added to.
-        let sure = mode == .copyPast ? [] : Set(agreed.keys.filter { !derived.isEmpty || due.vouched.contains($0) })
+        let sure = Set(agreed.keys.filter { !derived.isEmpty || due.vouched.contains($0) })
         let held = entries(for: uri)
         var ops = AutoEntryDiff.diff(derived: derived.filter { agreed[$0.date] != nil }, existing: held,
                                      mode: .health(deletableDays: sure), compareKeys: nil)
@@ -370,25 +450,29 @@ extension TrackerStore {
             copyTodayLater(uri, after: left)
         }
         guard !ops.isEmpty else { return }
-
-        let entry = TrackerCollection.entry
-        var rows = Dictionary(held.map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
-        let items = ops.map { op in
+        if ops.contains(where: { $0.date == today }) { healthSession.todayCopiedAt[uri] = timers.now }
+        var gone: [String] = [], puts: [(rkey: String, value: JSONObject)] = []
+        for op in ops {
             switch op {
-            case .delete(let rkey, _):
-                rows[rkey] = nil
-                return BatchItem(type: .delete, collection: entry.nsid, rkey: rkey, space: tracker.spaceURI, origin: Self.healthOrigin)
-            case .put(let derived):
-                let value = HealthDerivation.record(derived, of: tracker, backfill: agreed[derived.date] ?? false)
-                rows[derived.rkey] = record(entry, derived.rkey, value, space: tracker.spaceURI)
-                return BatchItem(type: .put, collection: entry.nsid, rkey: derived.rkey, record: value, origin: Self.healthOrigin)
+            case .delete(let rkey, _): gone.append(rkey)
+            case .put(let derived): puts.append((derived.rkey, HealthDerivation.record(derived, of: tracker, backfill: agreed[derived.date] ?? false)))
             }
         }
-        if ops.contains(where: { $0.date == today }) { healthSession.todayCopiedAt[uri] = timers.now }
+        keepCopies(puts, deleting: gone, of: tracker)
+    }
+
+    /// Writes copies into a tracker of days or sessions, and takes others out,
+    /// in one change.
+    func keepCopies(_ puts: [(rkey: String, value: JSONObject)], deleting gone: [String] = [], of tracker: RepoRecord) {
+        let entry = TrackerCollection.entry, uri = tracker.uri
+        var rows = Dictionary(entries(for: uri).map { ($0.rkey, $0) }, uniquingKeysWith: { _, last in last })
+        for rkey in gone { rows[rkey] = nil }
+        for put in puts { rows[put.rkey] = record(entry, put.rkey, put.value, space: tracker.spaceURI) }
         entriesByTracker[uri] = Array(rows.values).inEntryOrder()
         if tracker.substrate == .time { findTimerConflicts() }
         persist()
-        enqueueBatch(items)
+        enqueueBatch(gone.map { BatchItem(type: .delete, collection: entry.nsid, rkey: $0, space: tracker.spaceURI, origin: Self.healthOrigin) }
+            + puts.map { BatchItem(type: .put, collection: entry.nsid, rkey: $0.rkey, record: $0.value, origin: Self.healthOrigin) })
     }
 
     /// How long until today's figure may be copied again; nil: now.
@@ -406,30 +490,5 @@ extension TrackerStore {
             let today = clock.cal.dayKey(clock.now())
             Task { await self.syncHealth(uri, HealthDue(days: [today], vouched: [], force: true)) }
         }
-    }
-
-    /// The days before the consent day the person asked to have copied too,
-    /// once each time it is agreed. While nothing comes back it is asked again
-    /// at the next pass.
-    private func copyHealthPast(_ uri: String) async {
-        guard let linked = healthLinked(uri), !linked.isWorkout, hasReadEntries(of: linked.tracker),
-              let copy = linked.entry?.receipt?.copy, copy.copyPast,
-              copy.pastCopiedAt == nil, let first = copy.pastFrom,
-              publishesHealth(linked, healthFacts(linked.tracker), day: first, .copyPast) != nil else { return }
-        let generation = generation
-        let count = await readHealthDays(uri, HealthDue(days: healthDays(from: first, to: copy.from)), .copyPast)
-        guard let count, count > 0, generation == self.generation else { return }
-        healthPastCopied(uri, copy)
-    }
-
-    /// Says it is done, here and in the link, unless something else was agreed
-    /// since.
-    func healthPastCopied(_ uri: String, _ copy: CopyConsent) {
-        let now = nowIso
-        guard healthLinked(uri)?.entry?.receipt?.copy == copy else { return }
-        health.device.update(uri) { if $0.receipt?.copy == copy { $0.receipt?.copy?.pastCopiedAt = now } }
-        guard let tracker = currentTracker(uri), var link = tracker.tracker.health else { return }
-        link.backfilledAt = now
-        updateTracker(tracker, ["health": .set(.object(link.raw))])
     }
 }

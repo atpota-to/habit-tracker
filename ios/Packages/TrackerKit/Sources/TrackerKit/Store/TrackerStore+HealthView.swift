@@ -152,11 +152,11 @@ extension TrackerStore {
         }
     }
 
-    /// `HealthGate.publish`, for one day of a tracker: nil when it isn't to be
-    /// copied, else whether it is a day before the copying began.
-    func publishesHealth(_ linked: HealthLinked, _ facts: HealthTrackerFacts, day: String, _ mode: PublishMode) -> Bool? {
+    /// `HealthGate.publish`, for one day of a tracker, or one workout's: nil when
+    /// it isn't to be copied, else whether it is from before the copying began.
+    func publishesHealth(_ linked: HealthLinked, _ facts: HealthTrackerFacts, day: String, rkey: String? = nil, _ mode: PublishMode) -> Bool? {
         let decision = HealthGate.publish(link: linked.link, source: linked.source, entry: linked.entry, tracker: facts, day: day,
-                                          mode: mode, flags: health.flags)
+                                          mode: mode, rkey: rkey, flags: health.flags)
         if case .publish(let backfill) = decision { return backfill }
         return nil
     }

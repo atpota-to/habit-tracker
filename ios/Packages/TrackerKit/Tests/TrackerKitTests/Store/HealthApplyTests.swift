@@ -39,7 +39,7 @@ import Testing
         #expect(store.applyHealth(HealthApply(choice: choice("steps"), linkIn: .record, receiptRequest: Self.asked, limitedFrom: "2026-01-20"), to: steps.uri))
         #expect(link(steps) == ["metric": "steps", "direction": "read", "aggregation": "sum", "linkedAt": .string(Self.now)])
         #expect(w.file.state.trackers[steps.uri]
-            == HealthDeviceEntry(syncHere: true, metric: "steps", limitedFrom: "2026-01-20", receipt: Self.asked))
+            == HealthDeviceEntry(syncHere: true, metric: "steps", limitedFrom: "2026-01-20", receipt: Self.asked, history: .from("2025-10-19")))
         w.health.setLimit("steps", "2026-01-20")
         await world.settle()
         // As far back as a year is shown.
