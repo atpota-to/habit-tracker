@@ -25,7 +25,7 @@ import { pushToast } from '../state/toastStore.js'
 import { readWorkoutFiles } from '../services/routeFiles.js'
 import { routeVisibility } from '../utils/fieldPrivacy.js'
 import { sportOf } from '../utils/workout.js'
-import { IMPORT_NOTHING_WORDS, importCandidates, importRows, importedWords } from '../utils/workoutImport.js'
+import { EMPTY_READS, IMPORT_NOTHING_WORDS, beginRead, finishRead, importCandidates, importRows, importedWords, readsPending } from '../utils/workoutImport.js'
 import { useMinute } from './useMinute.js'
 
 const claimed = new Set()
@@ -60,19 +60,17 @@ export function useWorkoutImport(trackerUri, { open = true, onClose = () => {} }
   // private route can't be saved on this device.
   const routes = writeState === 'unavailable' ? null : routeVisibility(tracker)
 
-  const [reads, setReads] = useState([])
-  const [pending, setPending] = useState(0)
+  const [readState, setReads] = useState(EMPTY_READS)
   const [picks, setPicks] = useState({})
   const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
   const files = useRef([])
-  const gen = useRef(0)
+  const latest = useRef(EMPTY_READS) // readState, ahead of the render
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
-      gen.current++
       files.current = []
     }
   }, [])
@@ -80,13 +78,11 @@ export function useWorkoutImport(trackerUri, { open = true, onClose = () => {} }
   const read = useCallback(
     async (list, { replace = false } = {}) => {
       if (!list.length) return
-      const mine = replace ? ++gen.current : gen.current
+      const { state, ticket } = beginRead(latest.current, list.length, { replace })
+      setReads((latest.current = state))
       setError('')
-      setPending((n) => (replace ? list.length : n + list.length))
       const res = await readWorkoutFiles(list, { sport: sport?.id ?? null, routes })
-      if (!alive.current || mine !== gen.current) return
-      setReads((r) => (replace ? res : [...r, ...res]))
-      setPending((n) => (replace ? 0 : Math.max(0, n - list.length)))
+      if (alive.current) setReads((latest.current = finishRead(latest.current, ticket, res)))
     },
     [sport?.id, routes],
   )
@@ -112,6 +108,8 @@ export function useWorkoutImport(trackerUri, { open = true, onClose = () => {} }
     if (files.current.length) read(files.current, { replace: true })
   }, [routes, read])
 
+  const reads = readState.reads
+  const pending = readsPending(readState)
   const rows = (tracker && store.entriesByTracker[tracker.uri]) || []
   const trackersByUri = useMemo(() => new Map(store.trackers.map((t) => [t.uri, t])), [store.trackers])
   const held = heldEntryRkeys()

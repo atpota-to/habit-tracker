@@ -547,6 +547,15 @@ check('the first problem names its control', () => {
   eq(G.draftProblem(d, { trackers: st.trackers, now, step: 'rules' }), { step: 'rules', field: 'win', message: 'Pick how it’s won.' })
   eq(G.draftProblem({ ...d, win: 'reach' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'target')
   eq(G.draftProblem({ ...d, win: 'most' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'name')
+  // A target that would be stored as 0 is no target; a count is whole.
+  const rules = (o) => G.draftProblem({ ...G.emptyDraft(now), source: 'scratch', win: 'reach', name: 'x', ...o }, { now, step: 'rules' })
+  const whole = { step: 'rules', field: 'target', message: 'The target is a whole number, 1 or more.' }
+  eq(rules({ kind: 'notes', target: '0.5' }), whole, 'half a note')
+  eq(rules({ kind: 'notes', target: '2.5' }), whole, 'two and a half')
+  eq(rules({ kind: 'count', unit: 'glasses', target: '0.4' }), whole, '0.4 of something counted in ones')
+  eq([rules({ kind: 'notes', target: '1' }), rules({ kind: 'notes', target: '30' }), rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.5' })], [null, null, null], 'one, thirty, and half a km are targets')
+  eq(rules({ kind: 'notes', target: '0' }).message, 'Set a target above 0.')
+  eq(rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.04' }).message, 'Set a target above 0.', 'less than its first place')
   eq(G.draftProblem({ ...d, win: 'most', name: 'x', end: '2026-01-01' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'end')
   eq(G.draftProblem({ ...d, win: 'most', name: 'x' }, { trackers: st.trackers, now, step: 'rules' }), null)
   eq(G.draftProblem({ ...d, win: 'most', name: 'x', where: 'group' }, { trackers: st.trackers, now })?.field, 'group')
@@ -664,6 +673,19 @@ check('measured: your standing and the board in the reader’s unit', () => {
     eq(G.standingFor({ v: clean, status: { type: 'limit', current: 12, target: 0, unit: 'days' }, now }), { strong: '12', rest: 'days', kind: 'total' })
     eq(G.boardValue(clean, { type: 'limit', current: 12, unit: 'days' }), '12')
   })
+})
+
+check('a count’s target is edited in whole numbers', () => {
+  const notes = { uri: november.uri, value: { ...november.value, substrate: 'list', template: { inputMethod: 'note' }, goal: { type: 'reach', basis: 'count', targetValue: 30 } } }
+  const m = E.editModel(notes, { now, others: 0 })
+  const base = { name: 'Notes', start: '2026-11-01', end: '2026-11-30' }
+  const whole = { field: 'target', message: 'The target is a whole number, 1 or more.' }
+  eq(E.editFields(notes, { ...base, target: '0.5' }, m).problem, whole)
+  eq(E.editFields(notes, { ...base, target: '12.5' }, m).problem, whole)
+  eq(E.editFields(notes, { ...base, target: '12' }, m).fields.goal.targetValue, 12)
+  eq(E.editFields(notes, { ...base, target: '30' }, m).fields.goal, undefined, 'left as it is')
+  const small = E.editFields(november, { ...base, target: '0.04' }, E.editModel(november, { now, others: 0 }))
+  eq(small.problem, { field: 'target', message: 'Give it a target above 0.' }, '0.04 km at one place')
 })
 
 check('measured: joining matches on what it measures', () =>
