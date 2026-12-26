@@ -1198,6 +1198,15 @@ check('the challenge card: its last day runs all day, and its pace names the tar
   const eve = new Date(2026, 11, 17, 20, 30)
   for (let h = 0; h < 24; h++) eq(phaseOf(last, new Date(2026, 11, 17, h, 30)), 'active', `its last day, at ${h}:30`)
   eq(phaseOf(last, new Date(2026, 11, 18, 0, 30)), 'ended', 'the day after')
+  // The line under its name: the same words from midnight to midnight.
+  const meta = (v, day, opts) => [...new Set(Array.from({ length: 24 }, (_, h) => H.challengeMeta(v, { now: new Date(2026, 11, day, h, 30), ...opts })))]
+  eq(meta(last, 17), ['Challenge · Ends today'], 'its last day')
+  eq(meta({ ...last, visibility: 'public' }, 16), ['Public challenge · 1 day left'], 'the day before')
+  eq(meta(last, 5, { space: true }), ['Group challenge · 12 days left'], 'in a group')
+  eq(H.challengeMeta({ visibility: 'public' }), 'Public challenge', 'no last day')
+  // Over the clocks going back (where they do), its days are still days.
+  const over = { startDate: dayIso('2026-10-10'), endDate: dayIso('2026-11-20') }
+  for (let h = 0; h < 24; h++) eq(H.challengeMeta(over, { now: new Date(2026, 9, 12, h, 30) }), 'Challenge · 39 days left', `12 October, at ${h}:30`)
   const byUri = { a: { uri: 'a', value: last }, b: { uri: 'b', value: whole } }
   const p = (uri, createdAt) => ({ rkey: uri, value: { challenge: uri, createdAt } })
   eq(H.pickChallenge([p('a', '1'), p('b', '2')], (u) => byUri[u], (v) => phaseOf(v, eve))?.challenge.uri, 'a', 'the rail shows the one ending today, the soonest')
