@@ -51,6 +51,22 @@ struct SpaceServiceTests {
         agent.calls.compactMap { $0.input["collection"]?.stringValue?.split(separator: ".").last.map(String.init) }.sorted()
     }
 
+    // MARK: Whose they are
+
+    /// One account's: its own calls and what the backend reads of the members
+    /// both go as that one, whoever the app is in (C-128).
+    @Test func oneAccountsOwn() async throws {
+        let rig = await BFFRig.signedIn(Self.alex, token: "tok", others: ["did:plc:b": "tok-b"])
+        let theirs = Rig(rig.client.agent, client: rig.client).service.of("did:plc:b")
+        rig.net.enqueue(.json(["success": true, "data": ["spaces": []]]))
+        #expect(try await theirs.listSpaces().isEmpty)
+        for _ in 0 ..< 2 { rig.net.enqueue(.json(["success": true, "data": ["records": [], "members": []]])) }
+        #expect(try await theirs.readAcrossMembers(space: Self.group, collections: ["a.b.c"]).records.isEmpty)
+        #expect(try await theirs.loadSpaceLabel(Self.group) == nil)
+        #expect(rig.net.requests.dropFirst().map(\.path) == ["/oauth/proxy", "/spaces/read", "/spaces/read"])
+        #expect(rig.net.requests.dropFirst().allSatisfy { $0.bearer == "tok-b" })
+    }
+
     // MARK: Support
 
     @Test func whatSaysTheHostDoesntKnow() {

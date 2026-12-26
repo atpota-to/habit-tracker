@@ -6,7 +6,7 @@ import Foundation
 import Synchronization
 
 /// The services of other people's things, for the social caches and models.
-/// Nothing in them belongs to an account.
+/// Nothing in them belongs to an account; a group is read `spaces.of` the one in it.
 public struct SocialServices: Sendable {
     public let feed: FeedService
     public let levels: LevelingService

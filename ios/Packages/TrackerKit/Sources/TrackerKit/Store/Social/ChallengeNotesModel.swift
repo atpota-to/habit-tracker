@@ -85,7 +85,7 @@ import Observation
             if let space {
                 // A group is only its members' to read, once signed in.
                 guard did != nil else { return Answer(notes: []) }
-                return await Self.group(uri, in: space, cx.services.spaces)
+                return await Self.group(uri, in: space, cx.services.spaces.of(did))
             }
             let failure = HeardError()
             async let theirs = cx.services.feed.loadEngagement(subjectUri: uri, viewerDid: did, blockedDids: own.blockedDids,

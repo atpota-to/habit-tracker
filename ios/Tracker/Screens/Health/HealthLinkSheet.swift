@@ -222,14 +222,14 @@ private struct HealthCopyStep: View {
 
     var body: some View {
         let copy = model.copy, isMore = model.flow.origin == .scope
-        SheetScaffold(title: copy.title, onClose: { model.send(.cancel) }) {
-            HealthCopyBody(copy: copy, copiesPast: Binding { model.flow.choice.copyPast } set: { model.send(.setCopyPast($0)) }, blocker: model.flow.blocker)
-        } footer: {
-            Button(isMore ? HealthWords.notNow : HealthWords.keepOnDevice(model.tools.store.healthDeviceWord)) {
+        ConfirmSheet(
+            title: copy.title,
+            keep: ConfirmAnswer(isMore ? HealthWords.notNow : HealthWords.keepOnDevice(model.tools.store.healthDeviceWord)) {
                 model.send(isMore ? .notNow : .keepOnDevice)
-            }
-            .buttonStyle(.concept(.secondary))
-            Button(HealthWords.copyThem) { model.send(.confirmCopy) }.buttonStyle(.concept(.primary, full: true))
+            },
+            confirm: ConfirmAnswer(HealthWords.copyThem) { model.send(.confirmCopy) }, onClose: { model.send(.cancel) }
+        ) {
+            HealthCopyBody(copy: copy, copiesPast: Binding { model.flow.choice.copyPast } set: { model.send(.setCopyPast($0)) }, blocker: model.flow.blocker)
         }
     }
 }

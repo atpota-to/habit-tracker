@@ -120,6 +120,9 @@ import FoundationNetworking
             state.withLock { $0.asked.filter { Self.name($0) == name }.map { $0.url.absoluteString.removingPercentEncoding ?? "" } }
         }
 
+        /// Whose session each came with: "abc" is yours, "def" did:plc:two's.
+        func sessions(_ name: String) -> [String?] { state.withLock { $0.asked.filter { Self.name($0) == name }.map(\.bearer) } }
+
         var isBusy: Bool { state.withLock { $0.busy > 0 } }
         var count: Int { state.withLock { $0.asked.count } }
 
@@ -201,7 +204,7 @@ import FoundationNetworking
         let appView = PublicAppView(hosts: settings, transport: transport)
         let bsky = BskyService(appView: appView), levels = LevelingService(db: db), cache = UserLevelCache()
         let session = JSONValue.object((BFFRig.session(StoreVectors.me).objectValue ?? [:]).merging(["capabilities": ["spaces": true]]) { $1 })
-        let rig = BFFRig(tokens: [StoreVectors.me: "abc"], active: StoreVectors.me) { request in
+        let rig = BFFRig(tokens: [StoreVectors.me: "abc", "did:plc:two": "def"], active: StoreVectors.me) { request in
             // The session is up before anything is asked, so it isn't counted.
             request.url.lastPathComponent == "session" ? try MockTransport.Answer.json(session).get() : try await net.send(request)
         }

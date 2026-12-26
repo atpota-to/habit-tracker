@@ -149,7 +149,9 @@ public struct SpaceChallengeField: Sendable, Hashable {
 // MARK: - The service
 
 public struct SpaceService: Sendable {
-    private let agent: any RepoAgent
+    private var agent: any RepoAgent
+    /// Whose calls they are; nil: the account the app is in.
+    private var did: String?
     private let client: BFFClient
     private let cache: SpaceSupportCache
     private let ids: any IDSource
@@ -162,6 +164,15 @@ public struct SpaceService: Sendable {
         self.cache = cache
         self.ids = ids
         self.clock = clock
+    }
+
+    /// The same for one account: every call goes out as that one, whichever
+    /// the app is in by then (C-128). nil: nobody is signed in.
+    public func of(_ did: String?) -> SpaceService {
+        guard let did else { return self }
+        var own = self
+        (own.agent, own.did) = (client.agent(as: did), did)
+        return own
     }
 
     /// Whether spaces work for this account: the backend must have asked for
@@ -341,7 +352,7 @@ public struct SpaceService: Sendable {
     /// Everyone's records in a space, or those of `dids`. `partial`: at least
     /// one host didn't answer, which must be said, never shown as the whole group.
     public func readAcrossMembers(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult {
-        try await client.readSpace(space: space, collections: collections, dids: dids)
+        try await client.readSpace(space: space, collections: collections, dids: dids, as: did)
     }
 
     /// Whether this account made the space.

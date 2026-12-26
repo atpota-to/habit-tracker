@@ -316,20 +316,42 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         let social = try await SocialWorld(), share = social.cx.caches.spaceFieldShare, group = Self.group
         social.net.space([])
         let gate = social.net.hold("read")
-        async let first = share.load(space: group, substrate: "number")
+        async let first = share.load(space: group, substrate: "number", did: me)
         await social.until { gate.waiting == 1 }
         social.world.timers.advance(ms: 399)
-        async let second = share.load(space: group, substrate: "number"), other = share.load(space: group, substrate: "time")
+        async let second = share.load(space: group, substrate: "number", did: me), other = share.load(space: group, substrate: "time", did: me)
         await social.until { gate.waiting == 2 }
         social.world.timers.advance(ms: 1)
-        async let third = share.load(space: group, substrate: "number")
+        async let third = share.load(space: group, substrate: "number", did: me)
         await social.until { gate.waiting == 3 }
         gate.open()
         _ = try await (first, second, other, third)
         #expect(social.net.asked("read").count == 3)
         // One that has landed is nobody's to share.
-        _ = try await share.load(space: group, substrate: "number")
+        _ = try await share.load(space: group, substrate: "number", did: me)
         #expect(social.net.asked("read").count == 4)
+    }
+
+    /// A group's things are asked for as the one in it, whoever the app is in
+    /// by the time the request leaves (00 C-128).
+    @Test func aGroupIsReadAsTheAccountInIt() async throws {
+        let social = try await SocialWorld(), two = "did:plc:two", challenge = "\(Self.group)/\(jonas)/\(TrackerCollection.challenge.nsid)/3kc1"
+        social.net.space([])
+        await social.change(to: two)
+        await social.cx.caches.groupChallenges.load(Self.group, did: two)
+        _ = try await social.cx.caches.spaceFieldShare.load(space: Self.group, substrate: "number", did: two)
+        social.world.openSpaces()
+        let tracker = "\(Self.group)/\(jonas)/\(TrackerCollection.number.nsid)/3kt1", record = RemoteRecordModel(social.cx, uri: tracker)
+        let entries = RemoteEntriesReader(social.cx, uri: tracker, did: jonas, space: Self.group) { true }
+        let notes = ChallengeNotesModel(social.cx, uri: challenge)
+        record.start()
+        entries.start()
+        notes.start()
+        await social.until { social.net.asked("read").count == 5 }
+        #expect(social.net.sessions("read") == Array(repeating: "def", count: 5))
+        record.stop()
+        entries.stop()
+        notes.stop()
     }
 
     // MARK: Yours, until the AppView has it

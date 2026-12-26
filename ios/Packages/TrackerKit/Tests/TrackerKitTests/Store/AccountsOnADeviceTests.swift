@@ -61,6 +61,23 @@ import Testing
         #expect(Set(world.store.trackers.map(\.rkey)) == ["one", "two"])
     }
 
+    /// A load under way as the app moved on finishes with its own account's
+    /// session: the next one's host is never asked for a record of it.
+    @Test func aLoadHeldAcrossASwitch() async {
+        let world = await world(), entry = TrackerCollection.entry.nsid, host = world.backend.host(Self.b)
+        for n in 100 ..< 350 { host.put(entry, "e\(n)", ["$type": .string(entry), "value": 1, "date": "2026-10-01"]) }
+        let gate = world.backend.holdPage(of: entry, as: Self.b)
+        #expect(await world.auth.switchAccount(Self.b).ok)
+        await world.settle { gate.isWaiting }
+        #expect(await world.auth.switchAccount(Self.a).ok)
+        let before = world.backend.asked(as: Self.b)
+        gate.open()
+        await world.follow()
+        await world.settle { world.store.status == .ready }
+        #expect(world.store.did == Self.a && world.backend.crossed.isEmpty)
+        #expect(world.backend.asked(as: Self.b) > before, "its later pages are its own")
+    }
+
     /// Its session gone from this device, a write isn't sent as anyone: it
     /// stays, for when the account signs in here again.
     @Test func aWriteWithNoSessionLeft() async {
