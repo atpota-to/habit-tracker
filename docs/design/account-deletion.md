@@ -1212,7 +1212,8 @@ switches itself on and off stays away until the next look.
 
 Its events go on being written while it is read, and win over what is read. A
 host that stops half way leaves the row, and the next day's look reads it
-again; one that never ends counts as read. It writes no notifications: they
+again; one that never ends counts as read. The 7 and the 90 days are days in a
+row: an active answer sets `since` to now, even when the reading then fails. It writes no notifications: they
 would light everyone's bell again for old likes. `backfill.js` skips accounts
 that are away. `DRY_RUN` logs all of this and writes none.
 
