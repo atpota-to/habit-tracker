@@ -3958,7 +3958,7 @@ too (`JSText.utf16Prefix`), dropping a surrogate a cut leaves alone (06
 first code unit. `toUpperCase` is `uppercased()` (identical over every code
 point, Node 22's ICU 78.3 against Swift 6.4.1; K2.1's sweep).
 
-#### 2.12.1 Typed figures (`scale.js`: `typedText`, `typedNumber`, `typedDigits`, `plainFigure`)
+#### 2.12.1 Typed figures (`scale.js`: `typedText`, `typedNumber`, `typedDigits`, `latinDigits`, `plainFigure`)
 
 Every number field reads what is typed in one place: `scale.js`, and
 `Util/Core/TypedNumber.swift` (`typedNumber(_:locale:places:)`,
@@ -3987,7 +3987,9 @@ locale nothing is grouped. The locale is the viewer's, passed in (C-31):
 `format.js#viewerLocale()` on the web, `StoreClock.locale` here.
 
 `typedDigits(text, { locale, places })` is what a stepper lets into its field:
-digits, with a point or a comma where the value has `places`.
+digits, with a point or a comma where the value has `places`; a book's pages go
+through it too. `latinDigits(text, locale)` (`TypedNumber.latinDigits`) turns
+only the locale's digits, for what isn't a plain figure ("٥٢:١٠" is "52:10").
 
 | Text | en-US, en-GB | de-DE | fr-FR | hi-IN |
 |---|---|---|---|---|
@@ -4480,7 +4482,7 @@ the key and name checks) reads and writes exactly what it did before:
   (07: the reader's unit at its places, ungrouped, so it reads back: `'10.2'`);
   else `String(fromStored(Number(fv.value) || 0, f.scale || 0))`.
 - `draftToFields(fields, draft, { tracker = null, seed = null })`: a moving
-  time first: `secs = parseMoving(val)` (09); null → left out (`movingError`
+  time first: `secs = parseMoving(latinDigits(val, locale))` (09, 2.12.1); null → left out (`movingError`
   says so); `kept` = the seed row's stored value when
   `movingText(movingSeconds(f, seed.value)) === String(val).trim()`, so a time
   left as it read keeps its exact stored figure (another client's minutes);
@@ -4496,14 +4498,16 @@ the key and name checks) reads and writes exactly what it did before:
   '5:75' and '0.004' → left out; 3.3 mi → 5310835 and 3.25 mi unseeded → 5230368, metres at scale 3.)
 - `draftInSystem(tracker, defs, draft, seed, from, to)`: an open form whose
   reader changed units (11 §8.2); `LogSheetState.draftInSystem` in Swift.
-  A figure whose stored form would be 2^53 or more ("1e400") is no figure a
-  record can hold: `draftToFields` leaves it out, and `unheldFigures(fields,
-  draft, opts)` names its column, so no row drops one without a word.
+  Text no figure is read from ("5 km"), and a figure whose stored form would
+  be 2^53 or more ("1e400"), are nothing a record can hold: `draftToFields`
+  leaves them out, and `unheldFigures(fields, draft, opts)` names each column
+  with something typed that isn't written, so no row drops one without a word.
 - `missingRequired(fields, draft, opts = {})`: `opts` as `draftToFields`;
   required, not toggle, key not written → `{ key, label: label || key }`;
   then each of `unheldFigures`, required or not.
-- `movingError(fields, draft, { tracker = null })` (P8.5): the first moving
-  column whose trimmed text is non-empty and `parseMoving(text) == null` →
+- `movingError(fields, draft, { tracker = null, locale })` (P8.5): the first
+  moving column whose trimmed text is non-empty and `parseMoving` reads nothing
+  of it, the viewer's own digits taken as 0 to 9 (`latinDigits`, 2.12.1) →
   `MOVING_ERROR`; else `''` (blank, readable, or not a workout).
 - `columnUnit(field, tracker)` (private): a moving time → `''`; measured →
   `figureUnit(tracker, { field: key })`; else `field.unit`.
@@ -6585,7 +6589,7 @@ public struct DatasetSchema: Sendable {
     public func rowToDraft(_ fields: [FieldDef], entry: EntryRef?, tracker: TrackerRef? = nil) -> RowDraft
     public func draftToFields(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil, seed: EntryRef? = nil) -> [FieldValue]
     public func missingRequired(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil, seed: EntryRef? = nil) -> [(key: String, label: String)]
-    public static func movingError(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef?) -> String   // "" or movingErrorText
+    public static func movingError(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef?, locale: Locale? = nil) -> String   // "" or movingErrorText
     public func fieldDisplay(_ f: FieldDef, _ fv: FieldValue?, tracker: TrackerRef? = nil) -> String
     public func fieldFigure(_ f: FieldDef, _ fv: FieldValue?, tracker: TrackerRef? = nil) -> String
     public func fieldHead(_ f: FieldDef, tracker: TrackerRef? = nil) -> String          // was static

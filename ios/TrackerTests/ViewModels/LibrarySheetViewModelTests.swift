@@ -283,9 +283,13 @@ import TrackerKit
         #expect(await model.save())
     }
 
-    @Test(arguments: [("12a4", "124"), ("١٢", ""), ("", ""), ("1,006", "1006"), ("7", "7")])
-    func aPageIsDigitsAlone(typed: String, kept: String) {
-        #expect(BookSheetModel.digits(typed) == kept)
+    /// The viewer's own digits are read too: a number pad in Cairo has no others.
+    @Test(arguments: [
+        ("12a4", "en_US", "124"), ("١٢", "en_US", ""), ("", "en_US", ""), ("1,006", "en_US", "1006"), ("7", "en_US", "7"),
+        ("1.200", "de_DE", "1200"), ("١٢٠", "ar_EG", "120"),
+    ])
+    func aPageIsDigitsAlone(typed: String, locale: String, kept: String) {
+        #expect(BookSheetModel.digits(typed, locale: Locale(identifier: locale)) == kept)
     }
 
     @Test func aBookOpensItsPageOnBookhive() async throws {

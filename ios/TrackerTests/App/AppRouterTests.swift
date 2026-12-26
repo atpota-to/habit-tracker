@@ -322,7 +322,29 @@ import UIKit
         #expect(router.trackersPath == [.tracker(uri: Self.read, suffix: nil), .tracker(uri: Self.run, suffix: nil)])
     }
 
-    /// A group that is deleted leaves for Groups, which it was opened from: once.
+    /// A challenge or a group that is deleted goes back as its Back would: to
+    /// the page it was opened from, or Groups under a link's.
+    @Test func aDeletedPageGoesBackToWhereItWasOpenedFrom() {
+        func deleted(_ open: (AppRouter) -> Void) -> [AppRoute] {
+            let router = router()
+            open(router)
+            #expect(router.friendsPath.last == .challenge(uri: Self.challenge))
+            router.goBack(fallback: Paths.groupsPath)
+            return router.friendsPath
+        }
+        #expect(deleted { $0.openGroups(); $0.openChallenge(Self.challenge) } == [.groups])
+        #expect(deleted { $0.openFriends(); $0.openChallenge(Self.challenge) } == [])
+        #expect(deleted { $0.open(address: "/challenge/did:plc:mira/3krides") } == [.groups])
+    }
+
+    /// Only the way on from a challenge that isn't there puts Groups in its place.
+    @Test(.enabled(if: SourceFiles.isHere)) func aDeletedPageIsNotReplaced() throws {
+        let replacing = try ["Challenge", "Groups"].flatMap { try SourceFiles.lines(under: "Tracker/Screens/\($0)") }
+            .filter { $0.code.contains("openGroups(replace: true)") }
+        #expect(replacing.map { $0.code.contains("Button(\"Groups and challenges\")") } == [true], "\(replacing.map(\.path))")
+    }
+
+    /// In place of a page over the one asked for, it is there once.
     @Test func replacingWithThePageUnderneathGoesBackToIt() {
         let router = router(), group = "at://did:plc:me/space/to.atpota.tracker.group/3kcrew"
         router.openGroups()

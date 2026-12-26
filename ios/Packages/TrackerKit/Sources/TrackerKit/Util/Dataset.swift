@@ -780,12 +780,13 @@ public struct DatasetSchema: Sendable {
     }
 
     /// `draftToFields(fields, draft, { tracker, seed })`: the draft as one
-    /// row's `fields[]`. Empty text, an unset choice, a blank figure and a
-    /// figure that doesn't read are left out; a yes or no is always 0 or 1.
+    /// row's `fields[]`. Empty text, an unset choice and a blank figure are
+    /// left out; a yes or no is always 0 or 1.
     /// A measured column is typed in the reader's unit and stored in the
     /// base unit. `seed` is the entry the draft came from: a figure or a
-    /// moving time left as it read keeps its exact stored value. A figure too
-    /// large for a record to hold is left out too (`unheldFigures` names it).
+    /// moving time left as it read keeps its exact stored value. A figure that
+    /// doesn't read, or is too large for a record to hold, is left out too
+    /// (`unheldFigures` names it).
     public func draftToFields(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil,
                               seed: EntryRef? = nil) -> [FieldValue] {
         let holder = Holder(tracker)
@@ -800,7 +801,7 @@ public struct DatasetSchema: Sendable {
                 out.append(FieldValue(raw: raw))
             }
             if holder.isMoving(f) {
-                guard let secs = Workout.parseMoving(typed) else { continue }
+                guard let secs = Workout.parseMoving(TypedNumber.latinDigits(typed, locale: locale)) else { continue }
                 // A time left as it read keeps its exact stored figure (another client's minutes).
                 if let kept = Self.seedValue(seed, f),
                    JSText.utf8Equal(Workout.movingText(Self.movingSeconds(f, kept)), typed) {
@@ -843,9 +844,9 @@ public struct DatasetSchema: Sendable {
         return n.isNaN ? nil : n
     }
 
-    /// `unheldFigures(fields, draft, opts)`: the columns whose typed figure is
-    /// too large for a record to hold ("1e400", past 2^53 once stored). A row
-    /// holding only one isn't a blank row.
+    /// `unheldFigures(fields, draft, opts)`: the columns typed with what no
+    /// record can hold: words no figure is read from ("5 km"), or one too large
+    /// ("1e400", past 2^53 once stored). A row holding only one isn't a blank row.
     public func unheldFigures(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil,
                               seed: EntryRef? = nil) -> [MissingField] {
         let written = writtenKeys(fields, draft, tracker, seed)
@@ -854,7 +855,7 @@ public struct DatasetSchema: Sendable {
 
     /// `missingRequired(fields, draft, opts)`: the columns to fill in before
     /// the row can be saved, none when it can: the required ones the draft
-    /// leaves empty, and any holding a figure too large to keep. A yes or no
+    /// leaves empty, and any typed with what can't be kept. A yes or no
     /// always has an answer.
     public func missingRequired(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef? = nil,
                                 seed: EntryRef? = nil) -> [MissingField] {
@@ -879,17 +880,18 @@ public struct DatasetSchema: Sendable {
 
     private func isUnheld(_ f: FieldDef, _ draft: RowDraft, _ tracker: TrackerRef?, _ written: [JSONValue?]) -> Bool {
         guard !["toggle", "text", "choice"].contains(where: { Self.hasType(f, $0) }), !Holder(tracker).isMoving(f) else { return false }
-        return typedFigure(tracker, f, Analytics.codeUnitLookup(draft, Self.keyText(f))?.json) != nil && !Self.holds(written, f)
+        let typed = Analytics.codeUnitLookup(draft, Self.keyText(f)).map { JSText.trim(jsString($0.json)) } ?? ""
+        return !typed.isEmpty && !Self.holds(written, f)
     }
 
     /// `movingError(fields, draft, { tracker })`: `movingErrorText` for a
     /// workout's moving time that doesn't read ("5:75"); `""` when it reads,
-    /// is blank, or the tracker isn't a workout.
-    public static func movingError(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef?) -> String {
+    /// is blank, or the tracker isn't a workout. `locale` is the viewer's.
+    public static func movingError(_ fields: [FieldDef], draft: RowDraft, tracker: TrackerRef?, locale: Locale? = nil) -> String {
         let holder = Holder(tracker)
         for f in fields where holder.isMoving(f) {
             let text = Analytics.codeUnitLookup(draft, keyText(f)).map { JSText.trim(jsString($0.json)) } ?? ""
-            if !text.isEmpty, Workout.parseMoving(text) == nil { return movingErrorText }
+            if !text.isEmpty, Workout.parseMoving(TypedNumber.latinDigits(text, locale: locale)) == nil { return movingErrorText }
         }
         return ""
     }
