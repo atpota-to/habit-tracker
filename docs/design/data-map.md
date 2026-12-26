@@ -442,11 +442,15 @@ past day (the log sheet with a picked day).
 | game · scorecard | `startGameSession`, rounds, `endGameSession` (`hooks/useGameMatch.js`) | `logGameSession(t, { rounds, opponent?, result?, date? })` (the log sheet's finished match) | `logGameSession({ date })` | §2.11 |
 | project | `toggleMilestone(t, milestoneId)` (manual steps only) | | | §2.12 |
 
-`logNumber(tracker, valueScaled, { date?, op?: 'add' | 'set', note? })` async → `{ ok }`.
+`logNumber(tracker, valueScaled, { date?, op?: 'add' | 'set', note?, presetNote? })` async → `{ ok }`.
 It refuses a non-number tracker (silently), an archived tracker (toast), a
 connected tracker (toast) and a guardrail breach (`value.entry.min/max`,
 toast with the bound). It writes `{ tracker, trackerKind: 'number', date, value,
 visibility, createdAt: now, note? }`, and a new day may fire auto-share (§2.19).
+A day's note stays when its number is logged again, by this, `stepCounter`,
+`applyPreset` or a check-in: a `note` given replaces it, a quick pick's own
+(`presetNote`) is written only on a day with none, and `clearDay` takes the
+note with the day.
 
 **Sum-goal rule** (decided: spec §5, and "Amounts outside a check-in" in spec
 §6). In a check-in an amount card writes the day's total, never a delta: an
@@ -561,7 +565,7 @@ exactly what a folder always did.
 | `restoreArea({ folder, part })` async → folder | Undo of a delete: the folder back at its rkey (createdAt kept), its part where one was held and the personal space can be written, each put under the key its delete was queued with; where spaces don't work the copy held here comes back, never queued |
 | `deleteTracker`, `deleteChallenge`, `leaveChallenge` | take the tracker or challenge out of every area holding it (`trackerStore#dropFromAreas`; `leaveChallenge` only for someone else's challenge, since one of yours stays in your areas): a plain area by its raw members as before P8.4, any other through `setAreaMembers`' split |
 | `folderPartOf(folder)` | the part row the store holds (`state.folderParts`), or null |
-| `areaGateFor(folder)` | may its part be written now (`areas.js#areaPartGate`): `'ready'` (a part held, or the parts read whole this session), `'loading'` (the personal space exists, but neither), `'unavailable'` (no part space here) |
+| `areaGateFor(folder)` | may its part be written now (`areas.js#areaPartGate`): `'ready'` (a part held, or the parts read whole this session), `'loading'` (the personal space exists, but neither), `'unavailable'` (no part space here). A part this device deleted with its last private member this session counts as held, so the Undo is written |
 | `areaMembersOf(folder, { challenges? })` | the join (`areas.js#areaMembers` over the store's trackers and `privateRead`): `{ members, order, missing, unavailable, partUnavailable, hasPart }` |
 | `areasContaining(uri)` | the areas whose joined order holds it (a private tracker found through its area's part) |
 | `getAreaPartsState()`, `useAreaPartsState()` | one frozen `{ partSpace, read, reachable, privateRead }`, the same object until a field changes: where a part goes, the parts read whole this session, whether they can be read on this device, and whether the personal space's trackers were read whole |
@@ -660,7 +664,7 @@ From D-1, D-2, D-11, D-17 and D-19; the lexicons are in §9.
 | Piece | Where | Calls |
 |---|---|---|
 | Setup singleton `to.atpota.tracker.checkins`, rkey `self` | PDS, public | `state.checkins`; `saveCheckins(fields)` (merge-write), `createCheckin({ id?, name, trackers?, schedule?, paused? })` → check-in \| null (at most 32: "You can have up to 32 check-ins."), `updateCheckin(id, fields)`, `deleteCheckin(id)` (past occurrences stay; this device forgets its times), `reorderCheckins(ids)`, `reorderCheckinTrackers(id, uris)`, `moveCheckinTracker(id, uri, toIndex)`, `toggleCheckinTracker(id, uri)`, `setCheckinPaused(id, bool)`, `pauseCheckins(until)` → `{ ok }`, `resumeCheckins()`; a pause is recorded in `pauses` so its days stay out of streaks. Reads: §1.2 (`getCheckins`, `checkinById`, `checkinsPaused`, `useCheckinConfig`, `useCheckinsKnown`). Over a record not known on this device each write reads it first or refuses (§2.16). OFF |
-| Occurrences `to.atpota.tracker.checkin`, rkey `<id>-<YYYY-MM-DD>-<n>` | PDS, public | `state.checkinRecords`; `startOccurrence(id, date, n)` → Record (idempotent: one already there comes back untouched), `answerOccurrence(occ, uri, { entryRkey?, entryUri? })` (pass the entry a time, list, dataset or game answer wrote, D-19; a number answer needs none), `skipOccurrence(occ, uri, …)`, `unanswerOccurrence(occ, uri, { reopen? })`, `finishOccurrence(occ)` (keeps the first `finishedAt`); `occ` is the rkey or the Record, each → `{ ok }`; aliases `answerInOccurrence`, `skipInOccurrence`, `unanswer`. Reads: `occurrenceByRkey`, `occurrencesFor(id, date?)`, `useCheckinOccurrences()`. Every edit to one occurrence coalesces on its key, and the drain merges a put with the PDS copy another device may have written (`utils/checkinFlowMerge.js`). OFF |
+| Occurrences `to.atpota.tracker.checkin`, rkey `<id>-<YYYY-MM-DD>-<n>` | PDS, public | `state.checkinRecords`; `startOccurrence(id, date, n)` → Record (idempotent: one already there comes back untouched), `answerOccurrence(occ, uri, { entryRkey?, entryUri? })` (pass the entry a time, list, dataset or game answer wrote, D-19; a number answer needs none), `skipOccurrence(occ, uri, …)`, `unanswerOccurrence(occ, uri, { reopen? })`, `finishOccurrence(occ)` (keeps the first `finishedAt`); `occ` is the rkey or the Record, each → `{ ok }`; aliases `answerInOccurrence`, `skipInOccurrence`, `unanswer`. Reads: `occurrenceByRkey`, `occurrencesFor(id, date?)`, `useCheckinOccurrences()`. Every edit to one occurrence coalesces on its key, and the drain merges a put with the PDS copy another device may have written (`utils/checkinFlowMerge.js`), then names the version it merged from (`swapRecord`: the copy's cid, or null when there was none), so a write landing in between is read and merged in turn, up to five times, before the put waits for a later pass. OFF |
 | This device (localStorage, by DID) | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`; `tracker-keyboard-shortcuts` device-wide (D-17) | `state/checkinDevice.js`: `useCheckinDevice()`, `getCheckinDevice()`, `deviceSettingsFor(id)` → `{ times, window, remind }`, `setCheckinDevice(id, { times?, window?, remind? })`, `laterFor(id, date)`, `setLater(id, date, uri, on)`, `clearLater(id, date)`, `letGoSet()`, `setLetGo(key, on)` (last night's catch-up let go, D1b), `keyboardShortcutsEnabled()`, `setKeyboardShortcuts(on)`. Sign-out forgets the account's keys and drops the push subscription (`settleDeviceSignOut`) |
 | Pure logic | `utils/checkin.js` | occurrences for a day, seeded random times, due, waiting and done (`occurrenceStates`), the queue (`queueFor`), Later, catch-up until noon (`catchUpFor`), `streak`, `occurrenceRkey(id, date, n)` and `parseOccurrenceRkey(rkey)` (§9.3); the flow and its summary `utils/checkinFlow.js` (through `hooks/useCheckinFlow.js`); setup `utils/checkinSetup.js` (through `hooks/useCheckinSetup.js`); Let go `utils/homeLetGo.js`; `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`, `check-checkin-setup.mjs` |
 
@@ -738,7 +742,9 @@ one keyed field; never writes `value`), `editRow`, `deleteRow`. Build `fields`
 with `draftToFields(fieldDefs, draft)`; prefill with `rowToDraft(fieldDefs,
 entry)` or `blankDraft(fieldDefs)` (`utils/dataset.js`). `required` columns
 are checked by `dataset.js#missingRequired(fieldDefs, draft)` in the log sheet
-and the check-in's workout form (`screens/checkin/WorkoutForm.jsx`). Rollups:
+and the check-in's workout form (`screens/checkin/WorkoutForm.jsx`), which
+also names a column whose typed figure is too large for a record to hold
+(`unheldFigures`; `draftToFields` never writes one). Rollups:
 `analytics.parseRollupExpr(expr, keys)` (throws on bad input),
 `evalRollup(ast, vars)`, and `dataset.js#rowRollup(entry, ast, fieldScales)`.
 `NUMERIC_FIELD_TYPES` (with `toggle`) is the one list; `MEASURE_FIELD_TYPES`
