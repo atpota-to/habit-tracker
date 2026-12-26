@@ -16,6 +16,8 @@
  *   state/challengeDevice.js   signing out, or taking an account off the
  *     device, takes its challenge notes and the challenges it read along, and
  *     nothing still on its way puts them back
+ *   hooks/useChallengeRecord.js   a group's challenge has one copy, the
+ *     group's own read: its page says what its lists say
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
@@ -481,6 +483,44 @@ await check('signing out takes the challenge notes and the challenges read along
     globalThis.fetch = saved
     delete globalThis.localStorage
   }
+})
+
+/* ----------------------------------------------- a challenge in a group */
+
+await check('a group’s challenge is what the group’s last read says, on its page as in the lists', async () => {
+  const { Read, Groups } = await load({ Read: 'src/hooks/useChallengeRecord.js', Groups: 'src/hooks/useGroupsChallenges.js' })
+  const uri = `${GROUP}/did:plc:mira/to.atpota.tracker.challenge/3kc1`
+  let name = 'October'
+  let answer = () => ({ records: name ? [{ uri, rkey: '3kc1', did: 'did:plc:mira', collection: 'to.atpota.tracker.challenge', value: { name } }] : [], members: [], partial: false })
+  let asked = 0
+  const oauthClient = { readSpace: async () => (asked++, answer()) }
+  const shown = () => [Read.readState(uri), Read.cachedChallenge(uri, ME)?.value.name ?? null]
+  eq(shown(), ['unread', null])
+  await Read.readChallenge(uri, { oauthClient, did: ME })
+  eq([shown(), asked], [['ready', 'October'], 1])
+  await Read.readChallenge(uri, { oauthClient, did: ME })
+  eq(asked, 1, 'read once a session')
+  // Its owner renames it, and the group is read again by its own page.
+  name = 'November'
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['ready', 'November'])
+  eq((await Read.readChallenge(uri, { oauthClient, did: ME }))?.value.name, 'November')
+  // A read that fails keeps it; one that isn't whole can't say it is gone.
+  answer = () => {
+    throw new Error('502')
+  }
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['ready', 'November'])
+  answer = () => ({ records: [], members: [], partial: true })
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['unreachable', null])
+  answer = () => ({ records: [], members: [], partial: false })
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['gone', null], 'deleted')
+  // Nothing here can read a space: that is no answer, not a wait for ever.
+  const other = `at://${ME}/space/to.atpota.tracker.group/3kh/${ME}/to.atpota.tracker.challenge/3kc2`
+  await Read.readChallenge(other, { oauthClient: null, did: ME })
+  eq(Read.readState(other), 'unreachable')
 })
 
 /* ---------------------------------------------------------------- result */
