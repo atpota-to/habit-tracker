@@ -507,7 +507,7 @@ private struct PartTitle: View {
     }
 
     var body: some View {
-        Text(verbatim: text).type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
+        Text(verbatim: text).type(.secondary, weight: .heavy, face: .display).foregroundStyle(Palette.ink)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, Space.s1)
             .heading(min(6, headingLevel))

@@ -223,14 +223,14 @@ private struct ToastRegion: View {
     var body: some View {
         GeometryReader { proxy in
             let page = page(proxy), placement = ToastPlacement(page)
-            let drawn = placement.ordered(toasts.toasts, stays: \.stays)
+            let drawn = placement.ordered(toasts.toasts, stays: \.stays), items = items(drawn)
+            // What the page is measured with, not its measures: those change more
+            // than once in a frame, and SwiftUI leaves out all but the first.
+            let asked = [placement.room(for: items, on: page, was: edges.room), placement.hold(for: items, on: page, was: edges.hold)]
             stack(drawn, placement)
-                .onChange(of: Asked(page: page, items: items(drawn)), initial: true) { _, asked in
-                    let placement = ToastPlacement(asked.page)
-                    let room = placement.room(for: asked.items, on: asked.page, was: edges.room)
-                    let hold = placement.hold(for: asked.items, on: asked.page, was: edges.hold)
-                    guard room != edges.room || hold != edges.hold else { return }
-                    withAnimation(Motion.sheet.unless(reduceMotion)) { (edges.room, edges.hold) = (room, hold) }
+                .onChange(of: asked, initial: true) { _, asked in
+                    guard asked != [edges.room, edges.hold] else { return }
+                    withAnimation(Motion.sheet.unless(reduceMotion)) { (edges.room, edges.hold) = (asked[0], asked[1]) }
                 }
         }
         .narrowsWindowForLargeText()
@@ -238,11 +238,6 @@ private struct ToastRegion: View {
         .onChange(of: toasts.toasts.filter(\.leaving).map(\.id)) { old, new in
             if new.contains(where: { !old.contains($0) && hasVoiceOver($0) }) { landVoiceOver() }
         }
-    }
-
-    private struct Asked: Equatable {
-        var page: ToastPlacement.Page
-        var items: [ToastPlacement.Item]
     }
 
     /// What is in front, in the window's own points.
