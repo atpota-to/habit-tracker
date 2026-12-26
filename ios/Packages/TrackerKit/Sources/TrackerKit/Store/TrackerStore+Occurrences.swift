@@ -228,18 +228,17 @@ extension TrackerStore {
 
     /// The record an occurrence's put writes: this device's merged with the
     /// host's, so another device's answers and its finish survive. `swap` is
-    /// the version it was merged from, nil where the read couldn't say. A read
-    /// that fails for good writes this device's as it is; one worth trying
-    /// again throws, and leaves the op queued.
+    /// the version it was merged from, nil where the host gave no cid, and
+    /// `.absent` for no record, so one the read didn't show is never written
+    /// over. A read worth trying again throws, and leaves the op queued.
     private func mergedOccurrence(_ op: OutboxOp) async throws -> (record: JSONObject, swap: SwapRecord?) {
         let ours = op.record ?? [:]
         let held: RepoRecord?
         do {
             held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
         } catch {
-            if isRecordNotFound(error) { return (ours, .absent) }
-            if retryable(error, online: isOnline) { throw error }
-            return (ours, nil)
+            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            held = nil
         }
         guard let held else { return (ours, .absent) }
         let swap = held.cid.flatMap { $0.isEmpty ? nil : SwapRecord.version($0) }

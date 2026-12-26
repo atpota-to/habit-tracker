@@ -282,7 +282,8 @@ import Testing
     }
 
     /// The host's copy can't be read now: the write waits, and nothing of it
-    /// is lost. Refused for good, this device's is written as it is.
+    /// is lost. A read that fails and says nothing of the record never has it
+    /// written over: the write waits still, and one with no record there goes.
     @Test func whenTheHostWontSay() async {
         await world.signIn()
         put(Self.desktop)
@@ -291,9 +292,18 @@ import Testing
         world.services.fail { $0.reads(.checkin) ? StoreWorld.error(503) : nil }
         await world.flush()
         #expect(world.queued.count == 1 && onHost() == Self.desktop)
-        world.services.fail { $0.reads(.checkin) ? StoreWorld.error(400) : nil }
+        world.services.fail { $0.reads(.checkin) ? StoreWorld.error(404) : nil }
         await world.flush()
-        #expect(world.queued.isEmpty && onHost()?["answered"] == [Self.T("garden")].json && onHost()?["finishedAt"] == nil)
-        #expect(world.services.calls.last { $0.puts(.checkin) }?.swap == nil, "with no version to name")
+        #expect(world.queued.count == 1 && onHost() == Self.desktop)
+        #expect(world.services.calls.last { $0.puts(.checkin) }?.swap == .absent)
+        world.services.answer()
+        await world.flush()
+        #expect(world.queued.isEmpty && onHost()?["finishedAt"] == Self.desktop["finishedAt"])
+        #expect(onHost()?["answered"]?.arrayValue?.contains(.string(Self.T("garden"))) == true)
+
+        world.services.fail { $0.reads(.checkin) ? StoreWorld.error(404) : nil }
+        let other = store.startOccurrence("evening", n: 2)
+        await world.flush()
+        #expect(world.queued.isEmpty && other.flatMap { onHost($0.rkey) } != nil, "there was none")
     }
 }
