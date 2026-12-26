@@ -31,7 +31,13 @@ private struct ToastWindowAnchor: UIViewRepresentable {
     func makeUIView(context: Context) -> Anchor {
         let anchor = Anchor()
         anchor.isUserInteractionEnabled = false
-        anchor.make = { [container, edges] in ToastWindow(scene: $0, toasts: container.toasts, router: container.router, edges: edges) }
+        // SwiftUI makes this view again as the app opens, the new one before the
+        // old has gone: the window is the first one's still.
+        anchor.make = { [container, edges] scene in
+            ScratchGauge.mode != "ours-old" ? scene.windows.lazy.compactMap { $0 as? ToastWindow }.first { $0.edges === edges }
+                ?? ToastWindow(scene: scene, toasts: container.toasts, router: container.router, edges: edges)
+                : ToastWindow(scene: scene, toasts: container.toasts, router: container.router, edges: edges)
+        }
         return anchor
     }
 
@@ -42,7 +48,10 @@ private struct ToastWindowAnchor: UIViewRepresentable {
     final class Anchor: UIView {
         var make: ((UIWindowScene) -> ToastWindow)?
         var toasts: ToastWindow? {
-            didSet { if toasts !== oldValue { oldValue?.isHidden = true } }
+            didSet {
+                toasts?.anchor = self
+                if let oldValue, toasts !== oldValue, oldValue.anchor === self { oldValue.isHidden = true }
+            }
         }
         /// The app's theme, which the window doesn't get from the views it is over.
         var style: UIUserInterfaceStyle = .unspecified {
@@ -80,11 +89,16 @@ final class ToastFrames {
 }
 
 private final class ToastWindow: UIWindow {
+    let edges: PageEdges
+    /// The view that keeps it, and puts it away.
+    weak var anchor: UIView?
     private let frames = ToastFrames()
     private let keyboard = ToastKeyboard()
 
     init(scene: UIWindowScene, toasts: ToastCenter, router: AppRouter, edges: PageEdges) {
+        self.edges = edges
         super.init(windowScene: scene)
+        ScratchGauge.log("a toasts' window made"); ScratchGauge.said(9)
         // Over the app and its sheets, under the system's alerts and keyboard.
         windowLevel = .normal + 1
         backgroundColor = .clear
