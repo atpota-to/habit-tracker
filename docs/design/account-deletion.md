@@ -193,6 +193,11 @@ booting → deleted → signed-out → deleting → (booting) → onboarding →
   resolved, whoever is signed in.
 - `deleting`: signed in as a DID with a flag. Before the store loads, before
   first run, on any address.
+- **Before the gate is asked anything**, at every launch, each flag whose
+  phase is `device` is finished (`finishClearing()`, called in `main.jsx`
+  and by `AppContainer`): the session may already be gone by then, so the
+  gate would never come to it, and the done page must not be drawn over
+  copies that are still there. It needs no network.
 
 Both draw in `FocusLayout`, as first run does, with no tabs and no sidebar.
 While the phase is `deleting`, `AppRoot`'s effects that read or write the
@@ -629,8 +634,8 @@ uses that).
   reads as a session that ran out.
 - `SIGN_IN_CODES` (`oauth-client-backend.js`) and `BFFClient.failure` learn
   the three codes. `DATA_DELETING` and `ACCOUNT_DELETED` clear the account's
-  copies on this device (§8), where a session that ran out only signs out of
-  it. `DATA_DELETED` is the answer to a `finish` asked twice (§9.4).
+  copies on this device (§8), where a session that ran out only signs it
+  out. `DATA_DELETED` is the answer to a `finish` asked twice (§9.4).
 - `/oauth/session` also returns `issuer` (from the token's `iss`; §13).
 - `/oauth/proxy` returns `limit` and `retryAfter` (§5.3).
 
@@ -1426,7 +1431,7 @@ DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "De
 |---|---|---|
 | web | `scripts/check-account-deletion.mjs`, new | **a collection** in `lexicons/` (record type), `TRACKER_COLLECTIONS`, `APP_COLLECTIONS`, `SPACE_ONLY_COLLECTIONS` or `SPACE_COLLECTIONS` that §3's order hasn't, or the other way; **a table** in any `CREATE TABLE` of `sql/*.sql` that its own list hasn't, or that 028's functions don't name where the list says deleted; **a storage key** (what the constants handed to `localStorage`, `sessionStorage` and `indexedDB` hold, in `src/` and `oauth-client-backend.js`) that `DEVICE_KEYS` hasn't; a space type in `lexicons/` with no rule |
 | | the same, the model | the states' next steps, each answer of §9.4 and §5.4; the done page never after anything but a `finish` that worked or `DATA_DELETED`; a round over a fake host that loses the connection, answers 429 or 500 or refuses a record at any call and still ends with nothing left; 0, 1, 200, 201 and 30,000 records; a record that is gone when its batch is sent; nothing outside the namespace ever sent; a clock a day out in either direction changes no wait; every word of §14, singular and plural |
-| | the same, the store bundled | with the flag on: no op queued, no drain, no load; a `start` that fails and a Stop leave the queue as it was; another account's ops and keys untouched by `clearDevice` |
+| | the same, the store bundled | with the flag on: no op queued, no drain, no load; a `start` that fails and a Stop leave the queue as it was; a launch after a stop between any two keys of the Device state clears the rest before the done page; another account's ops and keys untouched by `clearDevice` |
 | | `check-shell` | the two phases, before first run and before a load; `isFlowPath` busy |
 | | `check-you` | the row last in Your account, on Settings only; the policy's lines, `POLICY_DATE` |
 | | `check-spaces` | groups of theirs, others' and none; `listed: false` isn't none |
