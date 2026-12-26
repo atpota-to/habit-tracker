@@ -6,8 +6,9 @@
 // once shown isn't taken away by a year going by. A workout is its rkey
 // (`HealthWorkouts.rkey`), which is the same whatever tracker it goes in.
 //
-// THE CONTRACT FIRST (§6.1). The step's rules answer nothing here, and
-// `HealthLinkFlow.wantsPast` is false, so no sheet opens on it.
+// `HealthPast` has the rules the store goes by: which days are read next, what
+// a consent becomes when the range does, and which past workouts there are to
+// offer. All pure: the store asks Apple Health, then this.
 
 import Foundation
 
@@ -42,9 +43,9 @@ extension HealthHistory {
         }
     }
 
-    /// nil for what is neither.
+    /// nil for what is neither, a day no calendar has among them.
     init?(text: String) {
-        if text == "all" { self = .all } else if LocalDay.isValid(text) { self = .from(text) } else { return nil }
+        if text == "all" { self = .all } else if CheckinModel.number(ofDay: text) != nil { self = .from(text) } else { return nil }
     }
 
     public init(from decoder: any Decoder) throws {
@@ -169,34 +170,151 @@ public struct HealthPastStep: Sendable, Hashable {
         range = .start
         day = start
         isReading = false
+        guard let first else { return }
+
+        let model = CheckinModel(cal: cal)
+        day = clamped(HealthPast.later(HealthHistory.standard(today: today, cal: cal).firstDay, first), cal: cal)
+        // The ones above are off already where there is nothing earlier.
+        let cards = cards(today: today, cal: cal).filter { $0.range != .day }
+        if let was {
+            range = if sport == nil {
+                cards.first { $0.range == .now }?.range ?? cards.first { $0.firstDay == HealthPast.later(was.firstDay, first) }?.range ?? .start
+            } else {
+                // So that every one brought in is listed; the last, when one is
+                // from before what is shared now.
+                (cards.first { !Analytics.precedes(was.firstDay, $0.firstDay) } ?? cards.last)?.range ?? .start
+            }
+        } else {
+            range = cards.first(where: \.isDefault)?.range ?? .start
+        }
+        isReading = sport != nil && range != .start
     }
 
-    public func cards(today: String, cal: JSCalendar) -> [HealthPastCard] { [] }
+    /// A day the date row can hold: from the first shared to the one before the start.
+    func clamped(_ day: String, cal: JSCalendar) -> String {
+        let last = CheckinModel(cal: cal).addDays(start, -1) ?? start
+        return Analytics.precedes(last, day) ? last : HealthPast.later(day, first ?? last)
+    }
+
+    // MARK: The cards (§3.3)
+
+    /// `start` alone when nothing earlier is shared.
+    public func cards(today: String, cal: JSCalendar) -> [HealthPastCard] {
+        let isNew = was == nil
+        var out = [HealthPastCard(range: .start, firstDay: start, isDefault: isNew && sport != nil)]
+        guard let first, Analytics.precedes(first, start) else { return out }
+        let year = HealthPast.later(HealthHistory.standard(today: today, cal: cal).firstDay, first)
+        if Analytics.precedes(year, start) { out.append(HealthPastCard(range: .year, firstDay: year, isDefault: isNew && sport == nil)) }
+        if Analytics.precedes(first, out[out.count - 1].firstDay) { out.append(HealthPastCard(range: .all, firstDay: first)) }
+        if let was, sport == nil {
+            let now = HealthPast.later(was.firstDay, first)
+            if !out.contains(where: { $0.firstDay == now }) { out.insert(HealthPastCard(range: .now, firstDay: now), at: 0) }
+        }
+        // With one earlier day there is no day to pick.
+        if first != CheckinModel(cal: cal).addDays(start, -1) { out.append(HealthPastCard(range: .day, firstDay: day)) }
+        return out
+    }
 
     /// The first day of what is chosen.
-    public func firstDay(today: String, cal: JSCalendar) -> String { start }
+    public func firstDay(today: String, cal: JSCalendar) -> String {
+        cards(today: today, cal: cal).first { $0.range == range }?.firstDay ?? start
+    }
+
+    // MARK: The list (§3.4)
 
     /// Those of the chosen days, newest first; `start`: none.
-    public func listed(today: String, cal: JSCalendar) -> [HealthPastWorkout] { [] }
+    public func listed(today: String, cal: JSCalendar) -> [HealthPastWorkout] {
+        guard range != .start, let found else { return [] }
+        let first = firstDay(today: today, cal: cal)
+        return found.filter { !Analytics.precedes($0.date, first) && Analytics.precedes($0.date, start) }
+    }
 
-    public func isTicked(_ w: HealthPastWorkout) -> Bool { false }
+    public func isTicked(_ w: HealthPastWorkout) -> Bool {
+        w.canTick && (ticks[w.rkey] ?? was.map { $0.picked.contains(w.rkey) } ?? true)
+    }
 
     /// Listed, ticked and not brought in before.
-    public func added(today: String, cal: JSCalendar) -> [HealthPastWorkout] { [] }
+    public func added(today: String, cal: JSCalendar) -> [HealthPastWorkout] {
+        listed(today: today, cal: cal).filter { isTicked($0) && was?.picked.contains($0.rkey) != true }
+    }
+
+    /// Every earlier workout that would be here, by rkey.
+    private func picks(today: String, cal: JSCalendar) -> Set<String> {
+        guard range != .start else { return was?.stored ?? [] }
+        var out = was?.picked ?? []
+        for w in listed(today: today, cal: cal) where w.canTick {
+            if isTicked(w) { out.insert(w.rkey) } else { out.remove(w.rkey) }
+        }
+        return out
+    }
+
+    // MARK: What it comes to
 
     /// How many show only here and won't any more; 0 on a first link.
-    public func leaving(today: String, cal: JSCalendar) -> Int { 0 }
+    public func leaving(today: String, cal: JSCalendar) -> Int {
+        guard let was, let choice = choice(today: today, cal: cal) else { return 0 }
+        switch choice {
+        case .workouts(let picked):
+            // One that was copied and deleted in the app isn't here to leave.
+            return was.picked.subtracting(picked).subtracting((found ?? []).filter { !$0.canTick }.map(\.rkey)).count
+        case .days:
+            let first = firstDay(today: today, cal: cal)
+            return was.shownDays.count { Analytics.precedes($0, first) }
+        }
+    }
 
     /// How many copies are from before what is chosen, when that is narrower
     /// than it was; else 0.
-    public func staying(today: String, cal: JSCalendar) -> Int { 0 }
+    public func staying(today: String, cal: JSCalendar) -> Int {
+        guard let was else { return 0 }
+        guard sport == nil else { return range == .start ? was.stored.count : 0 }
+        let first = firstDay(today: today, cal: cal)
+        guard Analytics.precedes(shared(was.firstDay), first) else { return 0 }
+        return was.copiedDays.count { Analytics.precedes($0, first) }
+    }
 
     /// nil: neither the range nor a tick is different.
-    public func choice(today: String, cal: JSCalendar) -> HealthPastChoice? { nil }
+    public func choice(today: String, cal: JSCalendar) -> HealthPastChoice? {
+        if was != nil, first == nil { return nil }
+        if sport != nil {
+            let picked = picks(today: today, cal: cal)
+            return picked == was?.picked ? nil : .workouts(picked)
+        }
+        let history: HealthHistory
+        switch range {
+        case .now: return nil
+        case .start: history = .from(start)
+        // Its own first day rather than the first shared: a day shared later
+        // comes in by itself.
+        case .year: history = .standard(today: today, cal: cal)
+        case .all: history = .all
+        case .day: history = .from(day)
+        }
+        if let was, shared(was.firstDay) == shared(history.firstDay) { return nil }
+        return .days(history)
+    }
+
+    /// A range's first day as Apple Health shares it.
+    private func shared(_ day: String) -> String { HealthPast.later(day, first ?? start) }
 
     /// What the box is about: earlier days, or the workouts now chosen, that
     /// `consent` doesn't cover.
-    public func uncovered(by consent: CopyConsent, today: String, cal: JSCalendar) -> (from: String, picked: Set<String>)? { nil }
+    public func uncovered(by consent: CopyConsent, today: String, cal: JSCalendar) -> (from: String, picked: Set<String>)? {
+        guard range != .start else { return nil }
+        let past = consent.copyPast ? consent.pastFrom : nil
+        /// Is this day of its past agreed to already, or of its future?
+        func isCovered(_ day: String) -> Bool {
+            !Analytics.precedes(day, consent.from) || past.map { !Analytics.precedes(day, $0) } ?? false
+        }
+        guard sport != nil else {
+            let first = firstDay(today: today, cal: cal)
+            return isCovered(first) ? nil : (first, [])
+        }
+        let chosen = picks(today: today, cal: cal).subtracting(was?.stored ?? []).subtracting(consent.picked ?? [])
+        let asked = (found ?? []).filter { $0.canTick && chosen.contains($0.rkey) && !isCovered($0.date) }
+        guard let first = asked.map(\.date).min(by: Analytics.precedes) else { return nil }
+        return (first, Set(asked.map(\.rkey)))
+    }
 }
 
 /// Where a linked tracker's past stands here (§1.4). `HealthStanding.past` and
@@ -233,5 +351,149 @@ public struct HealthPastStanding: Sendable, Hashable {
         self.left = left
         self.isBringingIn = isBringingIn
         self.resumesAt = resumesAt
+    }
+}
+
+/// The rules of the past that the store goes by.
+public enum HealthPast {
+    /// The later of two days.
+    static func later(_ a: String, _ b: String) -> String { Analytics.precedes(a, b) ? b : a }
+
+    // MARK: The window (§3.2)
+
+    /// What an entry's range is: its own, or the year up to the day this device
+    /// asked Apple Health, which is what a version that never asked had read
+    /// (§2.2).
+    public static func history(of entry: HealthDeviceEntry, linkedAt: String?, today: String, cal: JSCalendar) -> HealthHistory {
+        if let history = entry.history { return history }
+        let asked = [entry.receipt?.requestedAt, linkedAt].lazy.compactMap { JSDate.parse($0, cal: cal) }.first.map(cal.dayKey)
+        return .standard(today: asked ?? today, cal: cal)
+    }
+
+    /// The first day a tracker of days or sessions shows: its range's, or an
+    /// earlier one still to be copied, and never one Apple Health doesn't share.
+    public static func windowFirst(_ history: HealthHistory, consent: CopyConsent?, limitedFrom: String?) -> String {
+        var first = history.firstDay
+        if let consent, consent.copyPast, consent.pastCopiedAt == nil, let past = consent.pastFrom, Analytics.precedes(past, first) { first = past }
+        return limitedFrom.map { later(first, $0) } ?? first
+    }
+
+    // MARK: Reading (§3.5)
+
+    /// The longest a slice is, and how far back a change is read at once.
+    static let sliceDays = 365
+
+    /// The days to read next, oldest first: at most a year of them, up to where
+    /// the reading has come. nil: it is all read.
+    public static func slice(first: String, readFrom: String?, today: String, cal: JSCalendar) -> [String]? {
+        guard let last = next(readFrom, today: today, cal: cal), let lastDay = CheckinModel.number(ofDay: last),
+              let firstDay = CheckinModel.number(ofDay: first), firstDay <= lastDay else { return nil }
+        return (max(firstDay, lastDay - sliceDays + 1) ... lastDay).map(CheckinModel.text(ofDay:))
+    }
+
+    /// How far back every day has been read once `days` are; nil when they
+    /// don't go on from where it had come.
+    public static func reached(_ days: Set<String>, readFrom: String?, today: String, cal: JSCalendar) -> String? {
+        guard let last = next(readFrom, today: today, cal: cal), var day = CheckinModel.number(ofDay: last), days.contains(last) else { return nil }
+        while days.contains(CheckinModel.text(ofDay: day - 1)) { day -= 1 }
+        return CheckinModel.text(ofDay: day)
+    }
+
+    /// The day the reading goes on from, downwards.
+    private static func next(_ readFrom: String?, today: String, cal: JSCalendar) -> String? {
+        guard let readFrom, !Analytics.precedes(today, readFrom) else { return today }
+        return CheckinModel(cal: cal).addDays(readFrom, -1)
+    }
+
+    /// Days a change named: those to read now, and `readFrom` as the older ones
+    /// leave it.
+    public static func named(_ days: Set<String>, readFrom: String?, today: String, cal: JSCalendar) -> (now: Set<String>, readFrom: String?) {
+        let model = CheckinModel(cal: cal), year = model.addDays(today, Double(1 - sliceDays)) ?? today
+        let now = days.filter { !Analytics.precedes($0, year) }
+        guard let readFrom, let newest = days.subtracting(now).max(by: Analytics.precedes), !Analytics.precedes(newest, readFrom)
+        else { return (now, readFrom) }
+        return (now, model.addDays(newest, 1) ?? readFrom)
+    }
+
+    // MARK: The consent (§4)
+
+    /// What a consent becomes when the range or the ticks do: never more. One
+    /// that covers nothing outside them stays word for word.
+    public static func cut(_ consent: CopyConsent, to choice: HealthPastChoice) -> CopyConsent {
+        var out = consent
+        switch choice {
+        case .days(let history):
+            guard consent.copyPast, let past = consent.pastFrom, Analytics.precedes(past, history.firstDay) else { return consent }
+            out.pastDone = done(consent)
+            out.pastFrom = history.firstDay
+            if !Analytics.precedes(history.firstDay, consent.from) {
+                out.copyPast = false
+                out.pastFrom = nil
+            }
+        case .workouts(let picked):
+            out.picked = consent.picked.map { $0.intersection(picked) }.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        return out
+    }
+
+    /// The box, ticked: the same agreement for days from `from` on, or for a
+    /// workout tracker's `picked` too.
+    public static func renewed(_ consent: CopyConsent, from: String, picked: Set<String>, confirmedAt: String) -> CopyConsent {
+        var out = consent
+        out.confirmedAt = confirmedAt
+        out.pastDone = done(consent)
+        out.pastCopiedAt = nil
+        if consent.sport == nil {
+            out.copyPast = true
+            out.pastFrom = from
+        } else if !picked.isEmpty {
+            out.picked = (consent.picked ?? []).union(picked)
+        }
+        return out
+    }
+
+    /// Its past stopped: what is copied stays agreed.
+    public static func stopped(_ consent: CopyConsent, stored: Set<String>) -> CopyConsent {
+        var out = consent
+        out.pastDone = done(consent)
+        out.copyPast = false
+        out.pastFrom = nil
+        out.picked = consent.picked.map { $0.intersection(stored) }.flatMap { $0.isEmpty ? nil : $0 }
+        return out
+    }
+
+    /// Queued copies of these days were taken out unsent, so they and all
+    /// before them are still to do (§4.5).
+    public static func unsent(_ consent: CopyConsent, _ days: some Sequence<String>, cal: JSCalendar) -> CopyConsent {
+        guard let done = consent.pastDone, let newest = days.max(by: Analytics.precedes), !Analytics.precedes(newest, done),
+              let after = CheckinModel(cal: cal).addDays(newest, 1) else { return consent }
+        var out = consent
+        out.pastDone = after
+        return out
+    }
+
+    /// `pastDone`, which a receipt from before it was kept says by having
+    /// finished. A workout's copies are remembered by key instead.
+    private static func done(_ consent: CopyConsent) -> String? {
+        guard consent.sport == nil, consent.pastDone == nil, consent.pastCopiedAt != nil else { return consent.pastDone }
+        return consent.pastFrom
+    }
+
+    /// The newest rows still to copy, newest first: `limit` of them and what is
+    /// left of the last one's day, so that no day is ever left half done.
+    ///
+    /// - Parameters:
+    ///   - held: the rkeys the tracker has, or had.
+    ///   - day: only days before it.
+    ///   - agrees: may a copy of this day, under this rkey, be made?
+    public static func toCopy(_ shown: [EntryRef], held: Set<String>, before day: String, limit: Int,
+                              agrees: (_ day: String, _ rkey: String) -> Bool) -> [EntryRef] {
+        guard limit > 0 else { return [] }
+        let rows = shown.filter { row in
+            guard let date = row.value["date"]?.stringValue else { return false }
+            return Analytics.precedes(date, day) && !held.contains(row.rkey) && agrees(date, row.rkey)
+        }.inEntryOrder().reversed()
+        guard let last = rows.prefix(limit).last?.value["date"] else { return [] }
+        return Array(rows.prefix(limit)) + rows.dropFirst(limit).prefix { $0.value["date"] == last }
     }
 }
