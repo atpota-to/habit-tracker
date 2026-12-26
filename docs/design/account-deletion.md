@@ -402,7 +402,7 @@ record of §3.1 the store holds for the bar. While `deleted <= total`: "640 of
 | 403 `SCOPE_MISSING`, `base: false` | goes on without that collection (§3.1) |
 | the host says the account is **deactivated, suspended, taken down or gone**: `RepoDeactivated`, `RepoSuspended`, `RepoTakendown`, `RepoNotFound`, `AccountDeactivated`, `AccountTakedown` | no app can delete its records now. Says so, with Open bsky.social and **Leave the rest**, at once |
 | 5xx, or an answer that can't be read | lists and tries again after 2, 8 and 30 s; then "bsky.social isn’t answering." with Try again and **Leave the rest** |
-| any other 4xx, or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
+| any other 4xx the host itself gave (`HOST_UNCLEAR`, §9.2, is a server in front of it: as a 5xx), or a batch that failed three times | that page one record at a time with `deleteRecord`, then a new round |
 | records that still can't be deleted | goes on with the others (a page whose first 20 are all refused one by one closes its collection); then "bsky.social refused to delete 3 records." with Try again and **Leave the rest** |
 | three rounds in a row that end with new records (its own, or the server's `RECORDS_LEFT`) | "Something else is still saving [App name] records in this account…" with Try again and **Leave the rest** |
 | `RECORDS_LEFT` names collections that the next `describeRepo` doesn't | the account has moved to another host since this sign-in: §4.4's Sign in |
@@ -442,9 +442,10 @@ flag's `spaces`, the spaces cache or the snapshot names.
    `spaceService.deleteSpace(agent, space)`. The host deletes the records with
    it.
 3. `refreshSpaces({ force: true })` again. Done when it lists none of theirs;
-   for a known space it never listed, a 4xx (but 401, 408, 429 and
-   `SCOPE_MISSING`) says it is gone and anything else that it couldn't be
-   reached. A space that refuses doesn't keep the others: the rest are done
+   for a known space it never listed, a 4xx that names why (but 401, 408,
+   429, `SCOPE_MISSING` and §5.4's words about the account) says it is gone,
+   and anything else that it couldn't be reached. A space that refuses
+   doesn't keep the others: the rest are done
    first, then it is said.
 
 **Never another account's.** Before `deleteSpace` the URI is parsed

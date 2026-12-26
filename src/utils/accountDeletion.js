@@ -324,6 +324,19 @@ const HOST_SAYS = {
 }
 
 /**
+ * Whether the host itself said no: any 4xx but a lost one. A server in front of
+ * it said `HOST_UNCLEAR` (backend/lib/unclear-answer.js), which refuses nothing.
+ */
+export const isHostsNo = (error) => error?.status >= 400 && error.status < 500 && error.status !== 408 && error.code !== 'HOST_UNCLEAR'
+
+/**
+ * Whether a refusal says there is no such space, of one the host never listed
+ * (§6): it names why, and not the sign-in, its limit or the account itself.
+ */
+export const saysGone = (error) =>
+  isHostsNo(error) && !!error.code && ![401, 429].includes(error.status) && error.code !== 'SCOPE_MISSING' && !HOST_SAYS[error.code]
+
+/**
  * Seconds to wait before the next batch, 0 for none: the app leaves a tenth
  * of the host's limit to the person's other apps (§5.2).
  */
@@ -364,8 +377,7 @@ export function afterFailure(error, { tries = 1, limits = 1, online = true, batc
   if (code === 'OAUTH_SESSION_MISSING') return { next: 'stop', kind: 'signin', leave: true }
   if (code === 'SCOPE_MISSING') return error?.base ? { next: 'stop', kind: 'scope', leave: false } : { next: 'skip' }
   if (HOST_SAYS[code]) return { next: 'stop', kind: HOST_SAYS[code], leave: true }
-  const answered = status >= 400 && status < 500 && status !== 408
-  if (batch && (answered || tries >= 3)) return { next: 'singles' }
+  if (batch && (isHostsNo(error) || tries >= 3)) return { next: 'singles' }
   if (tries <= RETRY_SECONDS.length) return { next: 'retry', seconds: RETRY_SECONDS[tries - 1] }
   return { next: 'stop', kind: 'silent', leave: true }
 }
