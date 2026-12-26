@@ -430,11 +430,13 @@ import Testing
         await world.settle { !world.queued.contains(where: \.isPastCopy) }
         await done()
         #expect(landed.count { $0.hasSuffix("past") } == 21 && copy(steps)?.pastCopiedAt != nil)
+        #expect(store.healthStanding(steps).pastCopies == HealthPastCopies(firstDay: first, count: 21))
         // Narrower still: the copies stay, and are the tracker's.
         setRange(.from(Self.today), steps)
         await done()
         #expect(stored(steps).count { $0.hasSuffix("past") } == 21 && shown(steps).count == 22)
         #expect(copy(steps)?.copyPast == false && copy(steps)?.pastFrom == nil && copy(steps)?.from == Self.today)
+        #expect(store.healthStanding(steps).pastCopies == HealthPastCopies(firstDay: first, count: 21), "they are still copied in")
         // And wide again: none is copied twice, or without a new agreement.
         setRange(.all, steps)
         await done()

@@ -417,6 +417,7 @@ import Testing
         await pass()
         await world.flush()
         #expect(stored(t).count == 2 && world.queued.isEmpty)
+        #expect(store.healthStanding(t).pastCopies == HealthPastCopies(firstDay: "2020-05-05", count: 2))
         store.applyHealth(HealthApply(choice: Self.choice, linkIn: .record, stopCopying: true, deleteCopied: deleted), to: t.uri)
         await done()
         await world.flush()

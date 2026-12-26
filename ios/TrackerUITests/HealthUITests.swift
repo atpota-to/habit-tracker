@@ -146,6 +146,9 @@ nonisolated final class HealthUITests: XCTestCase {
             press(run, in: app)
             XCTAssertEqual(run.value as? String, "1", run.label)
         }
+        let ticked = runs.element(boundBy: 0).label
+        XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", ticked)).count, 1,
+                       "VoiceOver finds one thing of each, the switch")
         press(app.buttons["Bring in 2 runs"].firstMatch, in: app)
         waitFor(app.buttons["Done"].firstMatch)
         press(app.buttons["Done"].firstMatch, in: app)

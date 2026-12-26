@@ -82,6 +82,7 @@ struct CheckboxRow<Trailing: View>: View {
     private let isRow: Bool
     private let air: CGFloat
     private let indents: Bool
+    private let spoken: String?
     private let trailing: Trailing
     @State private var isPressed = false
 
@@ -92,10 +93,13 @@ struct CheckboxRow<Trailing: View>: View {
     ///   - indents: At the largest text, where what trails goes under the
     ///     words: whether it starts where they do. A picture does; a control
     ///     needs the whole width.
+    ///   - spoken: What VoiceOver says for its words; nil: the words. A label
+    ///     put on the row instead would make a second thing of its box, with
+    ///     the same name and no state.
     ///   - trailing: The control, with a name of its own.
     init(
         _ title: String, description: String? = nil, note: String? = nil, isOn: Binding<Bool>, row: Bool = true,
-        air: CGFloat = 0, indents: Bool = false, @ViewBuilder trailing: () -> Trailing
+        air: CGFloat = 0, indents: Bool = false, spoken: String? = nil, @ViewBuilder trailing: () -> Trailing
     ) {
         self.title = title
         self.description = description
@@ -104,6 +108,7 @@ struct CheckboxRow<Trailing: View>: View {
         isRow = row
         self.air = air
         self.indents = indents
+        self.spoken = spoken
         self.trailing = trailing()
     }
 
@@ -111,6 +116,7 @@ struct CheckboxRow<Trailing: View>: View {
         CheckboxFrame(isRow: isRow, isPressed: isPressed, indents: indents, air: air) {
             Toggle(isOn: $isOn) { CheckboxLabel(title, description: description, note: note) }
                 .toggleStyle(CheckboxTextStyle(isRow: isRow, isPressed: $isPressed))
+                .accessibilityLabel(Text(verbatim: spoken ?? ""), isEnabled: spoken != nil)
         } trailing: {
             trailing
         }

@@ -121,7 +121,7 @@ extension HealthWords {
         if link.saving != .off || p.canSave {
             rows.append(HealthRowWords(savesRow, savingValue(link.saving), lock: link.saving == .locked ? saveLock(p) : nil))
         }
-        if let value = figuresValue(s.figures, c) {
+        if let value = pastCopiesValue(link, p, c) ?? figuresValue(s.figures, c) {
             let locked = s.figures == .device(locked: true)
             rows.append(HealthRowWords(figuresTitle(p), value, lock: locked ? destinationLock(p) : nil))
         }
@@ -167,6 +167,14 @@ extension HealthWords {
             if p.sport != nil { return limited(p, from: link.limitedFrom ?? past.firstDay, c) }
         } else if link.limitedFrom == nil { return nil }
         return "Earlier days stay blank. To share more, go to \(settingsPath)."
+    }
+
+    /// The `Its figures` row's value where older ones were copied in too (26
+    /// §1.4), which are as public as the rest; nil for every other.
+    private static func pastCopiesValue(_ link: HealthActiveLink, _ p: HealthPreset, _ c: Context) -> String? {
+        guard case .copied = link.summary.figures, let copies = link.pastCopies else { return nil }
+        guard p.sport != nil else { return "Copied in from \(day(copies.firstDay, c))" }
+        return figuresValue(link.summary.figures, c).map { "\($0), and \(pastCount(copies.count, p, earlier: true))" }
     }
 
     /// The `Its figures` row's value; nil when it only saves.
