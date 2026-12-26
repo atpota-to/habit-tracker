@@ -86,6 +86,19 @@ public struct OutboxOp: Codable, Sendable, Hashable {
         return SpaceURI.buildRecord(spaceUri: space, authorDid: did, collection: collection, rkey: rkey)
     }
 
+    /// `origin` of what is copied from Apple Health.
+    public static let healthOrigin = "health"
+
+    /// A copy of a figure Apple Health had from before its tracker's copying
+    /// began (docs/ios/port/26-health-history.md §5.4), or of a workout that
+    /// reached this phone more than two days late: it goes between everything
+    /// else, one at a time, and is no change of anybody's that waits. Its
+    /// private part goes with it. A delete never is one: what someone wants
+    /// gone doesn't wait.
+    public var isPastCopy: Bool {
+        type == .put && origin == Self.healthOrigin && collection == TrackerCollection.entry.nsid && record?["backfill"] == .bool(true)
+    }
+
     // MARK: JSON
 
     /// The op as the web stores it.

@@ -160,9 +160,12 @@ public final class PreviewStoreServices: StoreServices {
 
     // MARK: Writes
 
-    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws {
+    /// Neither put has a limit to speak of.
+    @discardableResult
+    public func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit? {
         try reach()
         try host.put(record, in: Repo(did: did, space: nil), collection, rkey, swap: swap)
+        return nil
     }
 
     public func deleteRecord(did: String, collection: String, rkey: String) async throws {
@@ -170,9 +173,11 @@ public final class PreviewStoreServices: StoreServices {
         remove(did: did, collection: collection, rkey: rkey)
     }
 
-    public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws {
+    @discardableResult
+    public func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit? {
         try reach()
         put(record, did: did, collection: collection, rkey: rkey, space: space)
+        return nil
     }
 
     public func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws {

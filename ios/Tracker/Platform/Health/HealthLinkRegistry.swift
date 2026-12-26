@@ -52,8 +52,9 @@ nonisolated struct HealthChange: Sendable, Hashable {
     /// Routes, which say nothing of whether their workouts are there.
     var isOfRoutes = false
 
-    /// No older day is ever shown or copied by a change (25 §9.5).
-    private static let oldest = 365
+    /// The most days one long sample names. How old they are is no matter:
+    /// what a tracker shows and copies goes as far back as its owner said (26).
+    private static let longest = 365
 
     init(metrics: Set<String>, days: Set<String>?, deleted: Set<String> = [], isOfRoutes: Bool = false) {
         self.metrics = metrics
@@ -62,15 +63,14 @@ nonisolated struct HealthChange: Sendable, Hashable {
         self.isOfRoutes = isOfRoutes
     }
 
-    init(_ changes: HealthChanges, of type: HKSampleType, metrics: Set<String>, now: Date, cal: JSCalendar) {
-        let today = cal.startOfDay(now), first = cal.dayKey(cal.addingDays(-Self.oldest, to: today))
+    init(_ changes: HealthChanges, of type: HKSampleType, metrics: Set<String>, cal: JSCalendar) {
         var days: Set<String> = [], deleted: Set<String> = []
         for sample in changes.added { days.formUnion(Self.days(sample, cal)) }
         for gone in changes.deleted {
             // One of this app's own says its day; of another's, only that it is gone.
             if let day = gone.syncID.flatMap(HealthSyncID.day(in:)) { days.insert(day) } else { deleted.insert(gone.uuid) }
         }
-        self.init(metrics: metrics, days: days.filter { $0 >= first }, deleted: deleted, isOfRoutes: type == HealthLinkRegistry.routes)
+        self.init(metrics: metrics, days: days, deleted: deleted, isOfRoutes: type == HealthLinkRegistry.routes)
     }
 
     /// Nothing to ask again.
@@ -87,7 +87,7 @@ nonisolated struct HealthChange: Sendable, Hashable {
         default: return [cal.dayKey(start)]
         }
         var days: Set<String> = [day(end)], at = start
-        while at < end, days.count <= oldest {
+        while at < end, days.count <= longest {
             days.insert(day(at))
             at = cal.addingDays(1, to: at)
         }

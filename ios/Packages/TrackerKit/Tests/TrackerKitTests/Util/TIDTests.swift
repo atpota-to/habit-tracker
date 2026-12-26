@@ -52,6 +52,17 @@ import Testing
         #expect(TID.from(micros: 1_792_497_600_000_000) == "3mycljfew2222")
     }
 
+    /// 26 §6.2: when a picked workout started, read off its key.
+    @Test func itsTime() {
+        for (micros, clock, tid) in Self.fromRows {
+            guard let tid else { continue }
+            #expect(TID.micros(of: tid) == micros, "\(tid)")
+            #expect(TID.parts(of: tid)?.clockId == clock & 0x3ff, "\(tid)")
+        }
+        #expect(TID.micros(of: "kzzzzzzzzzzzz") == nil, "its top bit is set")
+        for bad in ["", "self", "3mycljfew222", "3mycljfew222bb", "3mycljfew2220", "3MYCLJFEW222B"] { #expect(TID.micros(of: bad) == nil, "\(bad)") }
+    }
+
     @Test func fromMatchesEncode() {
         for (micros, clock, want) in Self.fromRows where want != nil {
             #expect(TID.from(micros: micros, clockId: clock)

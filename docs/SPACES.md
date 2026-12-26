@@ -802,6 +802,25 @@ in the public record.
 - `backend/lib/config.js` needs no change: its `space:` grants name the
   space types, not collections.
 
+## Deleting an account (D-32)
+
+What Delete account does to each space (`docs/design/account-deletion.md` §6):
+
+- **the personal space** goes whole, and with it every private part;
+- **a group they made** is deleted for everyone in it. The page and the
+  confirmation name each one, with how many people are in it, so
+  `spaceStore.membersRead` tells a list that failed to load from an empty one;
+- **someone else's group**: the records they added go, and they stay on the
+  member list until its owner takes them off.
+
+**Once `ENABLE_SPACES` has been on, leave it on.** With it off the backend
+doesn't ask for the `space:` grants, so nobody's spaces can be found, and the
+done page can only say that it didn't look.
+
+A new space type needs a rule in `utils/accountDeletion.js#SPACE_RULES`: a
+space without one is left alone, and nobody is told (`check-account-deletion`
+fails until it has one).
+
 ## What's deferred
 
 - **Charts of private trackers.** A chart on a board is a `dashboard.widget`,

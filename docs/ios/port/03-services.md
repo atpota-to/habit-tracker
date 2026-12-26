@@ -409,6 +409,7 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes (an image MIME only, §2.4.6) |
 | `POST /oauth/step-up` | Bearer | `requestAccess` (P10: the Books and Films sheet, through `useWriteAccess`) | yes (the native redirect covers it, §2.5) |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
+| `POST /account/delete` | Bearer | `deleteAccount` (Delete account; `docs/design/account-deletion.md` §9.1) | yes (the deletion's runner) |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
 | `POST /push/subscription` | Bearer | `putReminder`/`deleteReminder`/`reminderStatus` | no |
@@ -783,7 +784,10 @@ spaces cache (keeping the browser's push subscription), and refuses
 device, every time until called with `{ discardClock: true }` (no minute's
 window, as `signOutEverywhere` has). **`forgetAccount(did)`** refuses
 the active account and one whose token is still held; else it clears the
-cached profile and takes the entry off (true). **`nextAccount()`** =
+cached profile and takes the entry off (true). Since 26 December 2026 the
+caller takes everything the account left here first, its queued ops too, and
+asks by a second press when that loses something (00 C-258).
+**`nextAccount()`** =
 `nextAccountAfter(accounts(), userDid, _tokenDids())`: the newest other
 account with a token, not marked signed out.
 **`updateProfiles(profiles)`** merges fresher public faces
@@ -1063,8 +1067,13 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | 401 | `{ success:false, error:'Missing or invalid authorization header', authenticated:false }` (no code) |
 | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, capabilities: { spaces: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 401 | the same with `code:'DATA_DELETED'`: the account's data was deleted, from any device, up to a year ago. The app empties this device of it (`AuthSession.letGo(of:)`), at launch, at `revalidate`, at a switch and at `checkAccounts`; any 401 elsewhere is asked about once here |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, capabilities: { spaces: bool, accountDeletion: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
+
+An answer with no boolean `authenticated` (a page in front of the server) is no
+answer: nobody is signed out by it. `accountDeletion` is true once `sql/028` is
+applied, and Delete account asks for it afresh at its confirmation.
 
 `oauthSessionMissing: true` (with 200) means the token is good but the PDS
 grant behind it could not be restored after 3 attempts (delays 800 ms, 1600 ms):
@@ -3049,7 +3058,7 @@ public final class AuthSession {     // hooks/useAuth.js
   public func unkeptChanges() async -> Int                  // the latter, at once while the outbox is stored
   public func switchAccount(_ did: String, leavePending: Bool = false, to path: String? = nil) async -> AccountSwitch
   public func signOutAccount(_ did: String, discardClock: Bool = false) async -> SignOutResult  // reason "clock" while its snapshot holds a device-only clock, unless discardClock
-  public func forgetAccount(_ did: String) async -> Bool
+  public func forgetAccount(_ did: String, losing: Bool = false) async -> ForgetAnswer   // .unsent(n) and .deleting ask for a second press (`losing`); .stuck: something of it is still here (00 C-258)
   public func checkAccounts() async
   public func revalidate() async
   /// #166, web requestAccess's whole trip (§2.2 "Step-up"); every NSID asked for in one trip (P10: 14's
@@ -3097,8 +3106,8 @@ not `//`) for the router to open, else Home (11 C-197 lands the app).
 false`; `deviceClock(of:)` and not `discardClock` → `{ ok: false, reason:
 "clock" }`; else `client.signOutAccount(did)`,
 `coordinator.forgetAccountOnDevice(did)`, `accounts` re-read, `ok`.
-`forgetAccount(did)`: `client.forgetAccount(did)`; true → the same
-`forgetAccountOnDevice`. `logout` (signOutEverywhere): the clock settled,
+`forgetAccount(did, losing:)`: `coordinator.eraseAccountOnDevice(did, inUse:)`,
+then `client.forgetAccount(did)`, then a deletion's flag. `logout` (signOutEverywhere): the clock settled,
 `unkeptChanges()` more than `losing` → `{ ok: false, reason: "unkept",
 unkept }`, nothing touched; `carryOn =
 client.nextAccount() != nil` read first; `next = client.signOut()`;
@@ -5373,3 +5382,19 @@ C-250), a handle's lookup that a 408 or 429 answered (§2.2a, §5.13a),
 picture again, follows a cursor to an end, holds what strangers wrote to the
 port's limits (`src/utils/foreign.js`, C-240), and gives a host 8 s a list
 when it reads a group.
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; the contract is `docs/design/account-deletion.md`
+(§9 the endpoint and its codes, §14 iOS's files). Here: `POST /account/delete`
+(§1.22), `DATA_DELETED`, `issuer` and `capabilities.accountDeletion` (§2.4.3),
+Forget (§2.2a, §3.4). As built: `AccountDeletionRunner`
+(`Services/AccountDeletionRunner.swift`), one actor for one DID, reads the host
+afresh and deletes by `applyWrites` (`RepoAgent.applyDeletes`), then the
+spaces, then the server, then the device. It reads two codes the proxy adds
+since: `HOST_ERROR` (the host answered and was in trouble) and `HOST_UNCLEAR`
+(nothing sure came back, so the same request is safe to send again), and keeps
+the host's rate-limit headers (`limit`, `retryAfter`). A signed-out account is
+signed in to again by its DID, never its handle, which may be someone else's by
+now. Suites: `AccountDeletionRunnerTests`, over `Support/DeletionHost.swift`.
+Nothing here has met a real host.

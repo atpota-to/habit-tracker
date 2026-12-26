@@ -1301,7 +1301,12 @@ the file: `UserDefaults` is backed up.
   `.signedOut` (the account you're in, whether or not the sign-out carries
   on) and `.forgotten` (another account signed out of from Accounts, or a
   signed-out one forgotten) run `removeAll(did:)` for that DID, then the
-  observers re-register for the types still linked.
+  observers re-register for the types still linked. `.erased(inUse:)` (00
+  C-258: its data was deleted, or it was forgotten here) runs
+  `TrackerStore.eraseHealth(did:isAlone:)` and
+  `HealthSync.forgetSaved(ofAccount:isAlone:)`, which also take a file here
+  that can't be read, but only when no other account is on this device. What
+  was saved to Apple Health stays there, and Delete account's page says so.
 - Written through on every change (small file; consent must be durable
   before a publish), atomically, by the app's `HealthDeviceFileStore`.
   Read synchronously at launch, because `startObservers()` runs in
@@ -3419,3 +3424,10 @@ the files differ:
 
 A line only Apple Health's, shown on this device, is never written, edited or
 deleted by the store's row actions, and has no Edit or Delete (`heldEntry`).
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; `docs/design/account-deletion.md` §8, §14. Here: what
+`.erased(inUse:)` clears (§9.2). A pass and a save to Apple Health ask
+`mayWrite(did)` first and do nothing for an account that is being deleted.
+Forget goes by `.erased` too, where it went by `.forgotten`.

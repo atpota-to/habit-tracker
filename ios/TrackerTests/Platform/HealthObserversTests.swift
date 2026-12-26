@@ -139,11 +139,11 @@ import TrackerKit
     /// one deleted says nothing, and is no word about its workout.
     @Test func whichRoutes() {
         let b = HealthBench(), run = Workouts.other(.running, DateInterval(start: b.at("2026-10-17", 23, 30), duration: 3600))
-        let saved = HealthChange(HealthChanges(added: [run]), of: HKSeriesType.workoutRoute(), metrics: ["workout"], now: b.now, cal: b.cal)
+        let saved = HealthChange(HealthChanges(added: [run]), of: HKSeriesType.workoutRoute(), metrics: ["workout"], cal: b.cal)
         #expect(saved == HealthChange(metrics: ["workout"], days: ["2026-10-17"], isOfRoutes: true))
-        let gone = HealthChange(HealthChanges(deleted: [.init(uuid: "A")]), of: HKSeriesType.workoutRoute(), metrics: ["workout"], now: b.now, cal: b.cal)
+        let gone = HealthChange(HealthChanges(deleted: [.init(uuid: "A")]), of: HKSeriesType.workoutRoute(), metrics: ["workout"], cal: b.cal)
         #expect(gone.isOfRoutes && !gone.isEmpty && gone.days == [] && gone.deleted == ["A"])
-        #expect(!HealthChange(HealthChanges(added: [run]), of: .workoutType(), metrics: ["workout"], now: b.now, cal: b.cal).isOfRoutes)
+        #expect(!HealthChange(HealthChanges(added: [run]), of: .workoutType(), metrics: ["workout"], cal: b.cal).isOfRoutes)
     }
 
     /// Linked and unlinked while the app runs; the last one gone, everything
@@ -205,11 +205,12 @@ import TrackerKit
         b.kit.fire(Self.steps)
         try await wait { b.kit.acks == 1 }
         #expect(rig.told == [HealthChange(metrics: ["steps"], days: nil)])
-        // Over midnight: both days. And one older than anything shown.
-        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-17", 23, 50), for: 1200), b.quantity(.stepCount, 10, .count(), b.at("2024-10-17", 9)))
+        // Over midnight: both days. And one five years old, which a tracker
+        // may show.
+        b.kit.add(b.quantity(.stepCount, 10, .count(), b.at("2026-10-17", 23, 50), for: 1200), b.quantity(.stepCount, 10, .count(), b.at("2021-10-17", 9)))
         b.kit.fire(Self.steps)
         try await wait { b.kit.acks == 2 }
-        #expect(rig.told.count == 2 && rig.told.last == HealthChange(metrics: ["steps"], days: ["2026-10-17", "2026-10-18"]))
+        #expect(rig.told.count == 2 && rig.told.last == HealthChange(metrics: ["steps"], days: ["2021-10-17", "2026-10-17", "2026-10-18"]))
         // Nothing new: the store isn't asked.
         b.kit.fire(Self.steps)
         try await wait { b.kit.acks == 3 }

@@ -34,7 +34,7 @@ public extension TrackerStore {
         // while a load is out, one its reads missed still stands.
         for op in queued { journal.write(op) }
         noteOccurrencesHeld()
-        sync.set(online: isOnline, pending: queued.count)
+        sync.set(online: isOnline, pending: outbox.pending(for: next))
         startResync()
     }
 
@@ -103,7 +103,7 @@ public extension TrackerStore {
         } else {
             snapshots.persistNow()
         }
-        if let did, let drain { leftPasses[did] = drain.task }
+        if let did, let pass = drain?.task ?? healthSession.past.sending?.task { leftPasses[did] = pass }
         generation += 1
         did = nil
         handle = nil
@@ -157,6 +157,7 @@ public extension TrackerStore {
         isStoppingClock = false
         heldRkeys = nil
         healthSession.todayTimers.values.forEach { $0.cancel() }
+        healthSession.past.pause?.timer.cancel()
         healthSession = HealthSession()
         lastHealthView = nil
     }
@@ -208,12 +209,14 @@ public extension TrackerStore {
     /// `changesLeft()`: sends what is queued, waiting at most `limit`, and
     /// answers what is left: how many writes leaving the account would hold
     /// back until it is bound again, and how many of them this phone can't
-    /// keep. The pass itself goes on past `limit`. None with no account.
+    /// keep. The pass itself goes on past `limit`. A past copy of Apple
+    /// Health's is no change, and isn't waited for but for one on its way.
+    /// None with no account.
     func changesLeft(limit: Duration = .seconds(4)) async -> ChangesLeft {
         guard let did else { return ChangesLeft() }
         await wait(atMost: limit) { await self.flush() }
         outbox.store()
-        return ChangesLeft(pending: outbox.count(for: did), unkept: outbox.unstored(for: did))
+        return ChangesLeft(pending: outbox.pending(for: did), unkept: outbox.unstored(for: did))
     }
 
     /// `unkeptChanges()`: the `unkept` of `changesLeft`, at once when
