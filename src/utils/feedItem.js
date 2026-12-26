@@ -55,7 +55,6 @@ import { itemTracker } from './figureHelpers.js'
 import { broadcastFields, broadcastRoute, broadcastValue } from './fieldPrivacy.js'
 import { isWorkout, rowFigure, sportOf } from './workout.js'
 
-const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n) => String(n).padStart(2, '0')
 const hhmm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 const dayKeyOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -175,21 +174,6 @@ export function whoOf(item, myDid) {
 export function trackOf(item) {
   const cat = item?.substrate === 'time' ? item.choice : ''
   return `${item?.name || 'a tracker'}${cat ? ` · ${cat}` : ''}`
-}
-
-/** "08:20": the clock an item happened at (a session's start), or ''. */
-export function clockOf(item) {
-  const at = timeOf(item?.startedAt) || timeOf(item?.createdAt)
-  if (!at) return ''
-  return hhmm(at)
-}
-
-/** "Sat 08:20": an item's weekday and clock, from an ISO stamp, or ''. */
-export function stampOf(iso) {
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return ''
-  const d = new Date(t)
-  return `${DAY_SHORT[d.getDay()]} ${hhmm(d)}`
 }
 
 /** "2 likes · 1 reply": an item's engagement, or '' when nobody answered. */
