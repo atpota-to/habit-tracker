@@ -10,6 +10,10 @@
 //     choose | both | copy | explain | outcome     first use; both: everything on
 //     everything                                   the outcome with both on
 //     stop                                         stopping one that uses it
+//     history-default | history | history-day      How far back, on a first link: as it opens,
+//                                                  everything, a day picked
+//     history-copy                                 everything, and copied in too
+//     history-change                               the same later on, choosing less
 //
 // and `-health-sheet review` opens the Apple Health screen, which has no path.
 
@@ -39,6 +43,7 @@ enum PreviewHealth {
         self.step = nil
         // Links made at launch are in first.
         try? await Task.sleep(for: .milliseconds(400))
+        if step.hasPrefix("history") { return await history(step, tracker, tools) }
         let at = tools.store.healthStanding(tools.store.tracker(byUri: tracker.uri) ?? tracker)
         let action: HealthSectionAction = step == "stop" ? .stop : at.link == nil ? .use : at.isUsedHere ? .change : .useHere
         guard let model = HealthLinkModel(action, for: at.tracker, tools: tools), !["choose", "stop"].contains(step) else {
@@ -51,6 +56,40 @@ enum PreviewHealth {
         if step == "everything" { model.send(.confirmCopy) }
         if step == "everything" || step == "outcome" { model.send(.continueToSystem) }
         return model
+    }
+
+    /// How far back, reached as a person does.
+    @MainActor private static func history(_ step: String, _ tracker: TrackerRef, _ tools: HealthTools) async -> HealthLinkModel? {
+        func wait(_ isDone: () -> Bool) async {
+            for _ in 0 ..< 1000 where !isDone() { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        guard let model = HealthLinkModel(.use, for: tracker, tools: tools) else { return nil }
+        let isLater = step == "history-change", copies = isLater || step == "history-copy"
+        if copies { model.send(.setDestination(.tracker)) }
+        await model.askFirst()
+        if copies { model.send(.confirmCopy) }
+        model.send(.continueToSystem)
+        await wait { model.page == .history || model.page == .outcome }
+        if step != "history-default" { model.send(.setRange(step == "history-day" ? .day : .all)) }
+        guard isLater else {
+            if copies { model.send(.setCopyPast(true)) }
+            return model
+        }
+
+        await wait { model.history?.waitsForList != true }
+        // Of runs, only the last five that can be.
+        if let runs = model.history?.listed.filter(\.canTick), !runs.isEmpty {
+            model.send(.tickAll(false))
+            for run in runs.prefix(5) { model.send(.tick(run.rkey, true)) }
+        }
+        model.send(.setCopyPast(true))
+        model.choosePast()
+        model.send(.done)
+        func standing() -> HealthStanding? { tools.store.tracker(byUri: tracker.uri).map(tools.store.healthStanding) }
+        await wait { standing()?.past?.isReading == false && (standing()?.facts.copiedCount ?? 0) > 3 }
+        guard let now = tools.store.tracker(byUri: tracker.uri), let later = await HealthLinkModel.history(of: now, tools: tools) else { return nil }
+        later.send(.setRange(later.history?.step.sport == nil ? .year : .start))
+        return later
     }
 
     /// `-health linked`: some of the account's trackers use it already, one of
@@ -115,7 +154,7 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         }
         // What isn't shared isn't there, for all that is said of it.
         var samples = mode == .empty ? [] : Self.month(before: now, cal)
-        if mode == .history || mode == .historyLimited { samples += Self.years(before: now, cal) }
+        if mode.hasYears { samples += Self.years(before: now, cal, runs: mode == .historyMany ? 3991 : 203) }
         if let sharedFrom { samples.removeAll { $0.startDate < sharedFrom } }
         state.withLock { $0.add(samples) }
         // What is linked was asked for.
@@ -157,10 +196,10 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
     }
 
     /// The years before that month, from 3 February 2019: the steps, water and
-    /// sleep of each day, a weight and ten quiet minutes a week, and 203 runs,
-    /// which with the month's are 212 before today. Two more are runs the
+    /// sleep of each day, a weight and ten quiet minutes a week, and the runs,
+    /// with which the month's nine before today come. Two more are runs the
     /// sample account has logged by hand, and there is one ride.
-    private static func years(before now: Date, _ cal: JSCalendar) -> [HKSample] {
+    private static func years(before now: Date, _ cal: JSCalendar, runs: Int) -> [HKSample] {
         guard let first = cal.parseLocal(day: "2019-02-03") else { return [] }
         let today = cal.startOfDay(now), days = Int((today.timeIntervalSince(first) / 86400).rounded())
         var out: [HKSample] = []
@@ -182,10 +221,10 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
             add(.bodyMass, 72.8 + 0.002 * Double(back) - 0.4 * wobble, .gramUnit(with: .kilo), at(back, 7))
             out.append(HKCategorySample(type: HKCategoryType(.mindfulSession), value: 0, start: at(back, 6.8), end: at(back, 6.8) + 600))
         }
-        let runs = 203
         for one in 0 ..< runs {
             let wobble = Double((one * 29) % 13) / 12, metres = 5000 + (72 * wobble).rounded() * 100
-            run(28 + (days - 28) * one / (runs - 1), 7.5, metres, (metres * (0.31 + 0.03 * wobble)).rounded())
+            // Of thousands, some are on one day: morning, noon and evening.
+            run(28 + (days - 28) * one / (runs - 1), 7.5 + 4 * Double(one % 3), metres, (metres * (0.31 + 0.03 * wobble)).rounded())
         }
         run(8, 6, 6000, 1890)
         run(5, 6.2, 10_200, 3130)
@@ -241,7 +280,11 @@ nonisolated final class PreviewHealthKit: HealthKitStore {
         }
     }
 
-    func samples(_ query: HealthQuery) async throws -> [HKSample] { held(query) }
+    func samples(_ query: HealthQuery) async throws -> [HKSample] {
+        if mode == .historyUnread, query.type == .workoutType() { throw HKError(.errorDatabaseInaccessible) }
+        return held(query)
+    }
+
     func first(_ query: HealthQuery) async throws -> HKSample? { held(query).first }
 
     func figure(_ type: HKQuantityType, _ how: HealthAggregation, in unit: HKUnit, _ time: DateInterval) async throws -> Double? {

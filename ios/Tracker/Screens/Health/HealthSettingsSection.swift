@@ -13,7 +13,8 @@ struct HealthSettingsSection: View {
     /// What Apple Health says; nil until it has.
     @State private var said: HealthDeviceFacts?
     @State private var sheet: HealthLinkModel?
-    @State private var isOpening = false
+    /// The one whose sheet waits for Apple Health.
+    @State private var opening: HealthSectionAction?
     @Environment(AppRouter.self) private var router
     @Environment(\.scenePhase) private var scenePhase
 
@@ -25,8 +26,8 @@ struct HealthSettingsSection: View {
                 if !words.actions.isEmpty {
                     FlowLayout(spacing: Space.s2, lineSpacing: Space.s2) {
                         ForEach(words.actions, id: \.self) { action in
-                            Button(HealthWords.actionLabel(action, standing.device)) { press(action) }
-                                .buttonStyle(.concept(.secondary, size: .sm, busy: isOpening && action == .reviewCopied))
+                            Button(HealthWords.actionLabel(action, standing.device, preset)) { press(action) }
+                                .buttonStyle(.concept(.secondary, size: .sm, busy: action == opening))
                         }
                     }
                 }
@@ -57,17 +58,28 @@ struct HealthSettingsSection: View {
         return standing.state(facts)
     }
 
+    /// What it reads, which some of the buttons name.
+    private var preset: HealthPreset? { (standing.choice?.preset).flatMap(HealthPresets.preset) }
+
     private func press(_ action: HealthSectionAction) {
         switch action {
         case .newTracker: router.openCreate(kind: .health)
-        case .reviewCopied:
-            guard !isOpening else { return }
-            isOpening = true
-            Task {
-                sheet = await HealthLinkModel.scope(of: standing.tracker, tools: tools)
-                isOpening = false
-            }
+        case .reviewCopied: open(action) { await HealthLinkModel.scope(of: standing.tracker, tools: tools) }
+        case .history: open(action) { await HealthLinkModel.history(of: standing.tracker, tools: tools) }
+        case .stopPast: tools.store.stopHealthPast(standing.tracker.uri)
         default: sheet = HealthLinkModel(action, for: standing.tracker, tools: tools)
+        }
+    }
+
+    /// One whose sheet asks Apple Health something before it opens. Another
+    /// may have been opened meanwhile.
+    private func open(_ action: HealthSectionAction, _ asked: @escaping () async -> HealthLinkModel?) {
+        guard opening == nil else { return }
+        opening = action
+        Task {
+            let model = await asked()
+            opening = nil
+            if sheet == nil { sheet = model }
         }
     }
 }

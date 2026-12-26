@@ -20,7 +20,8 @@ import TrackerKit
     let engine: HealthEngine?
 
     var words: HealthWords.Context {
-        HealthWords.Context(device: store.healthDeviceWord, dates: DateWords(locale: clock.locale, cal: clock.cal), spaces: spaces.supported)
+        HealthWords.Context(device: store.healthDeviceWord, dates: DateWords(locale: clock.locale, cal: clock.cal), spaces: spaces.supported,
+                            today: clock.cal.dayKey(clock.now()))
     }
 }
 
@@ -63,6 +64,9 @@ extension EnvironmentValues {
     private(set) var stopped = 0
     /// The tracker's first days have been read, so "nothing yet" is so.
     private(set) var hasRead = false
+    /// How far back, as it is drawn: made once for each answer, since a list
+    /// can hold thousands, and kept while the sheet goes.
+    private(set) var history: History?
 
     // The stop step's own answers.
     var keepsCopied = true
@@ -79,6 +83,10 @@ extension EnvironmentValues {
     @ObservationIgnored private var last: HealthStanding?
     @ObservationIgnored private var receipt: HealthReceipt?
     @ObservationIgnored private var isApplied = false
+    /// The past workouts being read; it ends with the sheet.
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    /// None of the tracker's past is copied while this is open (26 §5.3).
+    @ObservationIgnored private var isHolding = false
 
     init(_ flow: HealthLinkFlow, _ subject: Subject, tools: HealthTools, added: HealthWorkoutReads? = nil) {
         self.flow = flow
@@ -86,9 +94,19 @@ extension EnvironmentValues {
         self.subject = subject
         self.tools = tools
         self.added = added
-        self.flow.firstDayHere = standing?.earlier?.firstDay
+        if case .tracker(let uri) = subject {
+            tools.store.holdHealthPast(uri)
+            isHolding = true
+        }
+        let earlier = standing?.earlier
+        self.flow.firstDayHere = earlier?.agreesFrom
+        self.flow.pickedHere = earlier?.picked ?? []
         if flow.step == .confirmStop { countSaved() }
+        drawHistory()
     }
+
+    /// Its page may go without the sheet being closed.
+    isolated deinit { letGo() }
 
     /// The sheet behind one of the section's buttons; nil when there is
     /// nothing to open it on any more.
@@ -104,8 +122,8 @@ extension EnvironmentValues {
         // A new tracker is another page, and what is copied is asked of Apple
         // Health first (`scope`).
         case .newTracker, .reviewCopied: nil
-        // Its first day is asked of Apple Health first too, and nothing offers
-        // either until there is one to say.
+        // Its first day is asked of Apple Health first too (`history`), and
+        // stopping the past copies asks nothing.
         case .history, .stopPast: nil
         }
         guard let flow else { return nil }
@@ -136,6 +154,35 @@ extension EnvironmentValues {
         let after = tools.store.healthStanding(tracker).facts
         guard after.scope != before.scope || after.reads != before.reads else { return nil }
         return await scope(of: tracker, tools: tools)
+    }
+
+    /// "Change how far back" or "Choose earlier runs" (26 §1.4). nil when the
+    /// link went meanwhile, and when Apple Health didn't answer, which a toast
+    /// says.
+    static func history(of tracker: TrackerRef, tools: HealthTools) async -> HealthLinkModel? {
+        let store = tools.store
+        guard let choice = store.healthStanding(tracker).choice else { return nil }
+        store.holdHealthPast(tracker.uri)
+        defer { store.releaseHealthPast(tracker.uri) }
+        let past = await store.healthPast(choice, for: tracker)
+        guard let now = store.tracker(byUri: tracker.uri) else { return nil }
+        let at = store.healthStanding(now)
+        guard at.isUsedHere, at.choice == choice else { return nil }
+        guard let past else {
+            tools.toasts.push(HealthWords.pastNoAnswer, .error)
+            return nil
+        }
+        return HealthLinkModel(.history(choice, past: past, held: copying(at), device: at.device), .tracker(tracker.uri), tools: tools)
+    }
+
+    /// The agreement this device copies under. nil too while copying waits for
+    /// something, which the section's own button comes first for.
+    private static func copying(_ at: HealthStanding) -> CopyConsent? {
+        guard let copy = at.entry?.receipt?.copy else { return nil }
+        let decision = HealthGate.publish(link: at.link, source: at.source, entry: at.entry, tracker: at.facts, day: copy.from, mode: .forward,
+                                          flags: at.flags)
+        if case .publish = decision { return copy }
+        return nil
     }
 
     // MARK: What it is about
@@ -173,6 +220,7 @@ extension EnvironmentValues {
             guard perform(effect) else { return finish() }
         }
         if flow.step != .closed { page = flow.step }
+        drawHistory()
         guard flow.step != was, !isClosed else { return }
         if flow.step == .confirmStop { countSaved() }
         AccessibilityNotification.ScreenChanged().post()
@@ -193,15 +241,42 @@ extension EnvironmentValues {
         } else {
             answer = await said(asks)
         }
+        // With a sheet of Apple's to come, it is asked after that one.
+        let past = answer.request == .unnecessary ? await askPast() : nil
         isBusy = false
         guard flow.step == .choose, !isClosed else { return }
-        send(.next(request: answer.request, save: answer.save, limitedFrom: answer.limitedFrom))
+        send(.next(request: answer.request, save: answer.save, limitedFrom: answer.limitedFrom, past: past))
         if flow.blocker != nil { stopped += 1 }
     }
 
     private func said(_ asks: (read: [String], save: [String])) async -> HealthAnswer {
         let workouts = asks.read.contains(HealthMetric.workout.rawValue) ? facts.reads.map { [$0] } ?? [] : []
         return await tools.store.askHealth(read: Set(asks.read), save: Set(asks.save), workouts: workouts)
+    }
+
+    /// What How far back opens with, where this link has that step.
+    private func askPast() async -> HealthPastStep? {
+        guard flow.wantsPast, let tracker = standing?.tracker else { return nil }
+        return await tools.store.healthPast(flow.choice, for: tracker)
+    }
+
+    /// Next or Save, on How far back.
+    func choosePast() {
+        send(.choosePast)
+        if flow.blocker != nil { stopped += 1 }
+    }
+
+    /// Makes what How far back draws, and reads its list when that is wanted.
+    private func drawHistory() {
+        guard flow.step == .history, let step = flow.past else { return }
+        history = History(step, box: flow.pastBox, today: cal.dayKey(tools.clock.now()), cal: cal)
+        guard step.isReading, reading == nil, let tracker = standing?.tracker else { return }
+        reading = Task { [weak self, store = tools.store] in
+            let found = await store.healthPastWorkouts(for: tracker)
+            guard !Task.isCancelled, let self else { return }
+            reading = nil
+            send(.pastRead(found))
+        }
     }
 
     /// - Returns: false when nothing could be kept, and the rest isn't so.
@@ -226,11 +301,21 @@ extension EnvironmentValues {
     private func finish() {
         guard !isClosed else { return }
         isClosed = true
+        letGo()
         switch subject {
         case .tracker: break
         case .draft(_, let finish): if !isApplied { finish(nil, flow.outcome) }
         case .firstRun(_, let finish): if let outcome = flow.outcome { finish(receipt, outcome) }
         }
+    }
+
+    /// What outlives no sheet: the list being read, and the hold on copying.
+    private func letGo() {
+        reading?.cancel()
+        reading = nil
+        guard isHolding, case .tracker(let uri) = subject else { return }
+        isHolding = false
+        tools.store.releaseHealthPast(uri)
     }
 
     /// The outcome says there is nothing yet only once it has looked.
@@ -272,8 +357,8 @@ extension EnvironmentValues {
         guard flow.step == .waiting else { return }
         switch result {
         case .success(true):
-            let answer = await said(flow.asks)
-            send(.systemFinished(.completed(save: answer.save, limitedFrom: answer.limitedFrom)))
+            let answer = await said(flow.asks), past = await askPast()
+            send(.systemFinished(.completed(save: answer.save, limitedFrom: answer.limitedFrom, past: past)))
         case .success(false): send(.systemFinished(.failed))
         case .failure(let error): send(.systemFinished(Self.result(of: error)))
         }
@@ -390,6 +475,43 @@ extension HealthLinkModel {
                     note: HealthWords.privacyNote(repo), past: past)
     }
 
+    // MARK: How far back
+
+    struct History {
+        var step: HealthPastStep
+        var cards: [HealthPastCard]
+        var listed: [HealthPastWorkout]
+        /// Of those, how many can be ticked, and are.
+        var canTick: Int
+        var ticked: Int
+        /// The copy box; nil: none.
+        var box: (from: String, count: Int)?
+
+        init(_ step: HealthPastStep, box: (from: String, count: Int)?, today: String, cal: JSCalendar) {
+            self.step = step
+            self.box = box
+            cards = step.cards(today: today, cal: cal)
+            listed = step.listed(today: today, cal: cal)
+            canTick = listed.count(where: \.canTick)
+            ticked = listed.count { step.isTicked($0) }
+        }
+
+        /// The card has a list of workouts under it.
+        var hasList: Bool { step.sport != nil && step.range != .start }
+        var waitsForList: Bool { hasList && step.found == nil && !step.hasFailed }
+        /// The box's number while it is on.
+        var boxCount: Int { step.copyPast ? box?.count ?? 0 : 0 }
+    }
+
+    /// Who can read what the box copies, as the copy step says it: in the
+    /// public repo, in a space, or both for a row with a private part.
+    var pastPrivacy: (publicly: String?, inSpace: String?) {
+        let repo = facts.repo, scope = preset?.sport == nil ? nil : facts.scope
+        let route = scope?.route == .entry ? TrackerForm.routePublicWords(system: tools.store.unitsViewer.system) : nil
+        return (repo.isSpace ? nil : ["Copied figures are public data, like an unlisted link.", route].compactMap { $0 }.joined(separator: " "),
+                scope.map { HealthWords.privacyNote(repo, scope: $0, parts: parts) } ?? HealthWords.privacyNote(repo))
+    }
+
     /// Whether your private space can hold part of a row, as far as is known.
     private var parts: HealthWords.PartsHere { tools.store.partsState.reachable ? .writable : .unavailable }
 
@@ -439,14 +561,17 @@ extension HealthLinkModel {
             // for Apple Health's.
             if at.hasFigures {
                 out.figures = HealthFirstFigures(at.tracker, entries: store.readEntries(for: at.tracker.uri), now: clock.now(), cal: clock.cal,
-                                                 locale: clock.locale, viewer: store.unitsViewer)
+                                                 locale: clock.locale, viewer: store.unitsViewer, since: at.past?.firstDay)
             } else {
                 out.isReading = !hasRead
             }
-            if let from = limitedFrom ?? at.entry?.limitedFrom {
-                out.notes.append(HealthWords.limited(preset, from: from, tools.words))
-            } else if !at.hasFigures, hasRead {
-                out.notes.append(HealthWords.nothingYet(preset))
+            // How far back said a limit, and had a first day to show.
+            if flow.past == nil {
+                if let from = limitedFrom ?? at.entry?.limitedFrom {
+                    out.notes.append(HealthWords.limited(preset, from: from, tools.words))
+                } else if !at.hasFigures, hasRead {
+                    out.notes.append(HealthWords.nothingYet(preset))
+                }
             }
         }
         if flow.choice.save {
@@ -454,7 +579,9 @@ extension HealthLinkModel {
             out.rows.append(HealthRowWords(HealthWords.savesRow, HealthWords.savingValue(isAllowed ? .on : .notAllowed)))
             if !isAllowed { out.notes.append(HealthWords.savingRefused(preset, reads: flow.choice.read)) }
         }
-        if flow.choice.copies { out.rows.append(HealthWords.copyingRow(preset)) }
+        if flow.choice.copies {
+            out.rows.append(HealthWords.copyingRow(preset, past: flow.past.flatMap { $0.copyPast ? $0 : nil }, tools.words))
+        }
         return out
     }
 }

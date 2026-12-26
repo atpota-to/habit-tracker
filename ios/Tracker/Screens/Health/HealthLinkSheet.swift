@@ -29,8 +29,7 @@ struct HealthLinkSheet: View {
         case .confirmStop: HealthStopStep(model: model)
         case .confirmCopy: HealthCopyStep(model: model)
         case .explain, .waiting: HealthExplainStep(model: model)
-        // No flow comes to it: `HealthLinkFlow.wantsPast` is false.
-        case .history: EmptyView()
+        case .history: HealthHistoryStep(model: model)
         case .outcome, .closed: HealthOutcomeStep(model: model)
         }
     }
@@ -323,7 +322,7 @@ private struct HealthOutcomeStep: View {
 
 // MARK: - What the steps share
 
-private extension View {
+extension View {
     /// Words with no card round them start under the sheet's title (the web's
     /// 6 in every sheet).
     func sheetText() -> some View { padding(.horizontal, 6) }
@@ -350,7 +349,7 @@ struct HealthRows: View {
 }
 
 /// The sentences of a question, one under the other.
-private struct HealthLines: View {
+struct HealthLines: View {
     let lines: [String]
 
     var body: some View {
@@ -363,7 +362,7 @@ private struct HealthLines: View {
 }
 
 /// Why Next stayed; it was said aloud when it did.
-private struct HealthBlocker: View {
+struct HealthBlocker: View {
     let text: String?
 
     var body: some View {
