@@ -131,14 +131,15 @@ export async function resolvePds(did, ms = ASK_MS) {
 
 /**
  * What an account's present host says of it: `{ said: 'active' | 'paused' |
- * 'gone' }`, with `sure` when it was the directory that said gone; null for no
- * answer, which proves nothing. Only an exact RepoNotFound, in JSON, is gone.
+ * 'gone' }`; null for no answer, which proves nothing. Only an exact RepoNotFound,
+ * in JSON, is gone, or a DID the directory has closed (which its owner can still
+ * undo for three days).
  * A host that can't say how a repo is but shows it has the account there.
  */
 export async function askHost(did, ms = ASK_MS) {
   const until = Date.now() + ms;
   const doc = await document(did, ms);
-  if (doc?.gone) return { said: 'gone', sure: true };
+  if (doc?.gone) return { said: 'gone' };
   const pds = doc && hostIn(doc.json);
   if (!pds) return null;
   const got = await network.get(`${pds}/xrpc/com.atproto.sync.getRepoStatus?did=${encodeURIComponent(did)}`, { ms: until - Date.now() });

@@ -139,7 +139,7 @@ event by itself:
 |---|---|---|
 | active | an account that was away is read again (`ingest.js`), without notifications | |
 | not active | the index's copy goes (what others sent them stays, in case they come back), reminders stop | everything we hold of it after 90 days |
-| `RepoNotFound`, or 410 from the directory | the same | everything at once when the notice said `deleted` or the directory said so, else when the host still says so 7 days on |
+| `RepoNotFound`, or 410 from the directory | the same | everything at once when the notice said `deleted`, else when it is still so 7 days on |
 | nothing | asked again after 1, 5, 30 and 120 minutes | then as not active; while the network still brings what they do, the 90 days begin again |
 
 A host is a stranger's server: an answer is 256 KB at most, a page of records

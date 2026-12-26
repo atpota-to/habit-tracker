@@ -6,8 +6,7 @@
 //   active   the records are read again if the account was away
 //   paused   the index's copy goes; after 90 days everything we hold of it
 //   gone     the same, everything at once when the network's notice said
-//            `deleted` or the directory says so, else when the host still says
-//            so 7 days on
+//            `deleted`, else when it is still so 7 days on
 //   nothing  asked again after 1, 5, 30 and 120 minutes, then `paused`
 //
 // While the network still brings what an account does, a host that doesn't
@@ -128,7 +127,7 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   }
 
   // --- what follows from an answer --------------------------------------------
-  /** Not at their host. `atOnce`: gone for good, and there is no need to wait. */
+  /** Not at their host. `atOnce`: the network said deleted too, and there is no need to wait. */
   async function leave(did, said, atOnce = false) {
     const read = reading.get(did);
     if (read) read.stopped = true;
@@ -207,7 +206,7 @@ export function createAccounts({ now = Date.now, after = later, looksPath = path
   async function act(did, answer, deleted) {
     if (!answer) return false;
     if (answer.said === 'active') await back(did, answer.pds);
-    else await leave(did, answer.said, answer.sure || deleted);
+    else await leave(did, answer.said, deleted);
     return true;
   }
 

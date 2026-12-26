@@ -569,6 +569,11 @@ async function main() {
     await t.w.write();
     ok(!t.there(), 'the second host’s late create does not come back');
     t = await table('gone, says the directory', 'nothing', { doc: { status: 410, json: { message: 'DID not available' } } });
+    ok(!t.there() && t.kept(), 'the copy goes; its owner can still undo that for three days');
+    await t.w.pass(7 * DAY);
+    await t.w.accounts.daily();
+    same(db.deleted, [t.did], 'everything goes when it is so 7 days on');
+    t = await table('gone, say the directory and the network', 'nothing', { status: 'deleted', doc: { status: 410, json: { message: 'DID not available' } } });
     same(db.deleted, [t.did], 'everything goes at once');
     t = await table('gone, without the network’s word', 'gone');
     ok(!t.there() && t.kept(), 'the copy goes, and nothing else that day');
@@ -695,7 +700,10 @@ async function main() {
     net.docs.set(t.did, { status: 410, json: {} });
     await t.w.pass(DAY);
     await t.w.accounts.daily();
-    same(db.deleted, [t.did], 'at once');
+    ok(t.kept(), 'counts from the first day');
+    await t.w.pass(6 * DAY);
+    await t.w.accounts.daily();
+    same(db.deleted, [t.did], 'and goes on the 7th');
     t = await table('gone for a day, a wrong word', 'gone');
     net.repos.set(t.did, { [`${C}entry`]: [['1', {}]] });
     net.says.set(t.did, hostOf.active);
