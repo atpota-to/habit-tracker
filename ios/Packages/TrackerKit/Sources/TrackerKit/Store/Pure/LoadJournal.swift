@@ -126,6 +126,9 @@ public struct LoadJournal: Sendable {
 
     // MARK: Loads
 
+    /// A load is in flight.
+    public var isLoading: Bool { !activeLoads.isEmpty }
+
     public mutating func beginLoad() -> Token {
         lastToken += 1
         let token = Token(id: lastToken)

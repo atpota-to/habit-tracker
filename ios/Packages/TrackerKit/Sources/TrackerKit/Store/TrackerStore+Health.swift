@@ -27,7 +27,7 @@ extension TrackerStore {
     /// Today's figure moves all day: it is copied at most this often.
     static let healthTodayInterval: Duration = .seconds(15 * 60)
     /// `OutboxOp.origin` of what is copied from Apple Health (C-210).
-    static let healthOrigin = "health"
+    static let healthOrigin = OutboxOp.healthOrigin
 }
 
 public extension TrackerStore {
@@ -48,6 +48,8 @@ public extension TrackerStore {
         guard generation == self.generation else { return }
         let due = HealthDue(days: healthDays(Self.healthWindow), force: true)
         await syncHealth(filledIn.map(\.uri), due)
+        guard generation == self.generation else { return }
+        continueHealthPast()
     }
 
     /// Something of these types changed in Apple Health.
