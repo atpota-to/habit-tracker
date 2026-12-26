@@ -42,6 +42,37 @@ import Testing
         #expect(second.heartRate.isEmpty && second.routes.isEmpty)
     }
 
+    /// How far each has been read, and as what (26-health-history.md §2.1): the
+    /// file of someone it says nothing of is the one it was.
+    @Test func howFarItHasBeenRead() async throws {
+        defer { try? FileManager.default.removeItem(at: url) }
+        let first = overlay()
+        first.replace(trackerURI: Self.mine, entries: [row("2026-10-18", 2)], knownFrom: nil)
+        first.persistNow()
+        #expect(text?.contains("readF") == false)
+        let tracker = V.row("number", "a", ["scale": 1, "unit": "ml", "dimension": "volume", "name": "Water"])
+        let water = HealthReadFor(HealthLinked(tracker: tracker, link: HealthCase.link("dietaryWater", .read), source: .record), routes: nil)
+        #expect(water.raw == ["metric": "dietaryWater", "scale": 1, "unit": "ml", "dimension": "volume"])
+        first.setReadFor(Self.mine, water)
+        first.setReadFrom(Self.mine, "2025-10-19")
+        first.setReadFrom(Self.theirs, "2025-10-19")
+        let revision = first.revision
+        first.setReadFrom(Self.mine, "2025-10-19")
+        first.setReadFor(Self.mine, water)
+        #expect(first.revision == revision && timers.count == 1)
+        #expect(await first.persist() && timers.count == 0)
+        let second = overlay()
+        #expect(second.readFrom == [Self.mine: "2025-10-19", Self.theirs: "2025-10-19"] && second.readFor == [Self.mine: water])
+        #expect(second.entriesByTracker == first.entriesByTracker)
+        #expect(second.eraseAll(did: "did:plc:other") && overlay().readFrom == [Self.mine: "2025-10-19"])
+        second.forget(trackerURI: Self.mine)
+        #expect(second.readFrom.isEmpty && second.readFor.isEmpty && overlay().readFrom.isEmpty)
+
+        // A day that is none is as if it had never been read.
+        try Data(#"{"version":1,"readFrom":{"a":"all","b":7,"c":"2026-01-01"},"readFor":{"a":7}}"#.utf8).write(to: url)
+        #expect(overlay().readFrom == ["c": "2026-01-01"] && overlay().readFor.isEmpty)
+    }
+
     @Test func writtenAsTheAppLeaves() {
         defer { try? FileManager.default.removeItem(at: url) }
         let first = overlay()

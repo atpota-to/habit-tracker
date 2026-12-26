@@ -203,6 +203,12 @@ import Observation
 
     // Apple Health.
     @ObservationIgnored var healthSession = HealthSession()
+    /// Trackers one of whose past copies the host turned down for good: it
+    /// would turn down the rest, so none goes until the app is next started.
+    @ObservationIgnored var healthPastRefused: Set<String> = []
+    /// Ticks when something of the past changed that nothing else tells: the
+    /// host's pause, what Apple Health was found to share.
+    var healthPastRevision = 0
     @ObservationIgnored var lastHealthView: HealthView?
     /// What the widgets' snapshot was last made from.
     @ObservationIgnored let glance = GlanceMemory()
