@@ -36,6 +36,7 @@ import { useForget } from './useForget.js'
 import { useSignOutOther } from './useSignOutOther.js'
 import { useIdentityLookup } from './useIdentityLookup.js'
 import { useFlaggedDids } from '../../state/deletionStore.js'
+import { letGo } from '../../state/outbox.js'
 import { DELETE_WORDS, UNFINISHED } from '../../utils/accountDeletion.js'
 import { loadAccountProfiles, resolveSignInHost } from '../../services/identityService.js'
 import { accountHandle, accountLabel, needsRefresh, switchPendingWords } from '../../utils/accounts.js'
@@ -421,6 +422,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
               data-final={asking?.unkept ? '' : undefined}
               onClick={() => {
                 const run = asking?.run
+                letGo()
                 setAsking(null)
                 run?.()
               }}

@@ -30,15 +30,17 @@
 // Write access beyond the app's own lexicons is asked for when it's needed:
 // `hasWriteAccess(nsid)` (true / false / null when unknown) and
 // `requestAccess([nsid], { returnPath })`, which sends the account back
-// through OAuth to add it (oauth-client-backend.js#requestAccess).
+// through OAuth to add it (oauth-client-backend.js#requestAccess). It and
+// `login` ask first (`mayLeave`) when the trip would lose a change.
 import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
-import { countOps, countUnstored, isStored, store as storeQueue } from '../state/outbox.js'
+import { countOps, countUnstored, isStored, letGo, losesUntold, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
+import { askToLeave } from '../state/uiStore.js'
 import { pressOnNotice } from '../utils/readFirst.js'
 import { pageLeaves, pageSignedIn, pageStartsWith, readFlag, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
 import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
@@ -230,6 +232,7 @@ async function signOutEverywhere(opts) {
   if (unkept > (Number(opts?.unkept) || 0)) return { ok: false, reason: 'unkept', unkept }
   const client = getClient()
   const carryOn = !!client.nextAccount()
+  letGo()
   pageLeaves()
   const { next } = await client.signOut()
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
@@ -267,6 +270,37 @@ async function changesLeft() {
 const unkeptChanges = async () => (isStored() ? 0 : (await changesLeft()).unkept)
 
 /**
+ * May the page go to another site, to come back as a new one? Resolves true
+ * at once unless it holds a change nobody else has: that is sent first, and
+ * when it can't be the person is asked (screens/accounts/LeaveSheet.jsx).
+ */
+let _asking = null
+async function mayLeave() {
+  if (!losesUntold()) return true
+  _asking ||= (async () => {
+    const unkept = await unkeptChanges()
+    const yes = !unkept || (await askToLeave(unkept))
+    if (yes) letGo()
+    return yes
+  })().finally(() => (_asking = null))
+  return _asking
+}
+
+/** Sign in, or again. `opts.redirectPath`: where OAuth returns (default: this page's path). */
+function login(handle, opts) {
+  const go = () => {
+    pauseDeletion()
+    return getClient().signIn(handle, opts)
+  }
+  return losesUntold() ? mayLeave().then((yes) => (yes ? go() : undefined)) : go()
+}
+
+/** oauth-client-backend.js#requestAccess; resolves `{ stayed: true }` when the person would rather not leave. */
+async function requestAccess(collections, opts) {
+  return (await mayLeave()) ? getClient().requestAccess(collections, opts) : { stayed: true }
+}
+
+/**
  * Move to another account signed in on this device: the page reloads as it
  * (every per-account cache is keyed by DID, the snapshot and a clock running
  * only here included, so nothing needs settling). What the account you're in
@@ -289,6 +323,7 @@ async function switchAccount(toDid, opts = {}) {
   setState({ accounts: client.accounts() })
   if (!r.ok) return r
   pauseDeletion()
+  letGo()
   pageLeaves()
   rememberSession(true)
   // `to`: a same-origin path to land on (the sign-in page's deep link), else Home.
@@ -337,7 +372,7 @@ async function forgetAccount(otherDid) {
 }
 
 // For scripts/check-account-deletion.mjs, which has pages and no React.
-export { changesLeft, ensureInit as startAuth, forgetAccount, forgetCosts, signOutAccount, signOutEverywhere, switchAccount }
+export { changesLeft, ensureInit as startAuth, forgetAccount, forgetCosts, login, mayLeave, requestAccess, signOutAccount, signOutEverywhere, switchAccount, unkeptChanges }
 
 // Stable across renders, so an effect can depend on it.
 const checkAccounts = () => getClient().checkAccounts()
@@ -352,18 +387,12 @@ export function useAuth() {
     }
   }, [])
 
-  // `opts.redirectPath`: where OAuth returns (default: this page's path).
-  const login = (handle, opts) => {
-    pauseDeletion()
-    return getClient().signIn(handle, opts)
-  }
   // Legacy callers pass the click event (onClick={logout}); it has no
   // `reload` or `discardClock`, so it behaves like the default.
   const logout = (opts) => signOutEverywhere(opts)
   // Ask the backend about the session now (the shell's Retry, or a resync).
   const revalidate = () => getClient().revalidate()
   const hasWriteAccess = (collection) => getClient().hasWriteAccess(collection)
-  const requestAccess = (collections, opts) => getClient().requestAccess(collections, opts)
 
   return {
     ..._state,
@@ -373,6 +402,7 @@ export function useAuth() {
     revalidate,
     hasWriteAccess,
     requestAccess,
+    mayLeave,
     switchAccount,
     changesLeft,
     unkeptChanges,

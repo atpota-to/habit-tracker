@@ -20,6 +20,7 @@
 // it, and this one missed it).
 import { useSyncExternalStore } from 'react'
 import { cleanNote, newFlag, parseFlag, parseNote } from '../utils/accountDeletion.js'
+import { letGo } from './outbox.js'
 
 const FLAG_PREFIX = 'tracker-deleting-'
 const NOTE_KEY = 'tracker-deleted'
@@ -221,7 +222,10 @@ function behind(did) {
   return knew.has(did) ? !readFlag(did) : !mayWrite(did)
 }
 
-let reload = () => window.location.reload()
+let reload = () => {
+  letGo() // what it holds of the account can go nowhere any more
+  window.location.reload()
+}
 let reloading = false
 function reloadIfBehind(did) {
   if (leaving || reloading || typeof window === 'undefined' || !behind(did)) return
