@@ -101,8 +101,8 @@ public struct IdentityService: Sendable {
 
     // MARK: Pieces
 
-    /// `resolveHandle`: a refusal says no account has it, anything else that
-    /// it couldn't be asked.
+    /// `resolveHandle`: a refusal says no account has it; a timeout, too many
+    /// requests (429) or anything else, that it couldn't be asked.
     private func didOf(handle: String) async throws -> String {
         let response: HTTPResponse
         do {
@@ -111,7 +111,7 @@ public struct IdentityService: Sendable {
         } catch let error where !(error is CancellationError) {
             throw IdentityLookupFailed(input: handle, cause: error)
         }
-        if (400..<500).contains(response.status) { throw IdentityNotFound(input: handle) }
+        if (400..<500).contains(response.status), ![408, 429].contains(response.status) { throw IdentityNotFound(input: handle) }
         guard response.ok, let did = (try? response.json())?.objectValue?["did"]?.stringValue, !did.isEmpty else {
             throw IdentityLookupFailed(input: handle, cause: HTTPStatusError(
                 status: response.status, message: "resolveHandle \(response.status)"))

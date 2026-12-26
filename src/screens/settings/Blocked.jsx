@@ -17,11 +17,13 @@ import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, Skel
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { profilePath } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { unblockAccount } from '../../hooks/useChallengeBlocks.js'
 import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { useSync } from '../../state/syncStore.js'
-import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { blockUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
 import s from './Settings.module.css'
@@ -30,6 +32,7 @@ export default function Blocked() {
   const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
+  const { session } = useAuth()
   const { blocks } = useTrackers()
   const { online } = useSync()
   const own = useOwnRecords()
@@ -64,7 +67,7 @@ export default function Blocked() {
 
   const unblock = (did, index, who) => {
     focusAfter.current = index
-    unblockUser(did).catch(() => pushToast('Couldn’t unblock. Try again.', 'error'))
+    unblockAccount(session?.did, did).catch(() => pushToast('Couldn’t unblock. Try again.', 'error'))
     pushToast(`Unblocked ${who}.`, 'info', 6000, {
       label: 'Undo',
       onAction: () => {

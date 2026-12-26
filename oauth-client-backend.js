@@ -813,7 +813,12 @@ export class BackendOAuthClient {
       if (data?.collection) err.collection = data.collection
       throw err
     }
-    if (data.already || !data.authUrl) return { already: true }
+    if (data.already || !data.authUrl) {
+      // Given in another tab or on another device: what this page holds of
+      // the grant is behind, and hasWriteAccess answers from it.
+      await this.revalidate()
+      return { already: true }
+    }
     window.location.href = data.authUrl
     return { redirecting: true }
   }

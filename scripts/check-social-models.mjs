@@ -1077,6 +1077,12 @@ group('engagement · likeCountWithLocal', () => {
   ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false }), { liked: true, count: 3 }), 'not known: the AppView\'s like is yours')
   ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: false, count: 2 }), 'not known: an unlike this session lets go')
   ok(same(likeCountWithLocal(indexed, likes, ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: true, count: 3 }), 'not known: liked again after it')
+  // Your likes are gone through once, however many entries ask.
+  let looked = 0
+  const many = Array.from({ length: 300 }, (_, i) => ({ get value() { looked++; return { subject: `${ENTRY}${i}` } } }))
+  const counts = Array.from({ length: 200 }, (_, i) => likeCountWithLocal({ uri: `${ENTRY}${i * 2}`, likeCount: 0, likedByMe: false }, many).count)
+  ok(counts.filter(Boolean).length === 150 && looked <= many.length, `300 likes and 200 entries: every like looked at once (${looked})`)
+  ok(likeCountWithLocal({ uri: ENTRY, likeCount: 0 }, [...likes, { value: { subject: 'at://x/y/z' } }], 'at://x/y/z').liked, 'a new list of likes is looked through afresh')
 })
 
 group('connection · the preview', () => {
@@ -1372,7 +1378,7 @@ export { React, renderToString }
       'src/services/supabase.js': SUPABASE_STUB,
     }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const realAbs = new Set(['src/state/toastStore.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
+    const realAbs = new Set(['src/state/toastStore.js', 'src/state/challengeDevice.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
     const keepDirs = keep.map((d) => path.join(ROOT, d) + path.sep)
     const nm = `${path.sep}node_modules${path.sep}`
     const out = await esbuild.build({

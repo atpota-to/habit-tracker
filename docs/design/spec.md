@@ -1575,7 +1575,9 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps; New group is one page, and a
-  group left half made offers Finish it.
+  group left half made offers Finish it. A new group made from Start
+  something together says what is missing under its name, and Create goes on
+  with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows
@@ -1598,7 +1600,9 @@ Just you).
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
-  Esc, the scrim and the close button skip that one post. Every shared link
+  Esc, the scrim and the close button skip that one post. A later one that
+  finds no connection goes once there is one, the same day; one Bluesky
+  refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
 - **Report and block.** The report sheet's privacy sentence sits in its

@@ -9,6 +9,11 @@
 // trackerStore#stampOps, docs/SPACES.md "Writes"), so one write's ops go in
 // one addOps transaction.
 //
+// A browser with no room left, or one that won't open the database, goes on
+// queueing in memory (`isStored` false): a change is sent while the page is
+// open whatever its storage does, and only one that can't be sent either is
+// worth saying anything about. What it holds is stored as soon as it can be.
+//
 // Substrate-recut cutover: the DB name is bumped to `-v2` so the fresh DB starts
 // empty. The outbox is keyed only by `did`; a code deploy alone never drains it,
 // so any op queued before the recut (e.g. collection:'…habit', trackerKind:'habit')
@@ -22,7 +27,7 @@ const VERSION = 1
 let _dbp = null
 function db() {
   if (_dbp) return _dbp
-  _dbp = new Promise((resolve, reject) => {
+  const p = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') return reject(new Error('no indexedDB'))
     const req = indexedDB.open(DB_NAME, VERSION)
     req.onupgradeneeded = () => {
@@ -32,14 +37,27 @@ function db() {
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
   })
-  return _dbp
+  _dbp = p
+  // One that didn't open is asked for again by the next call.
+  p.catch(() => {
+    if (_dbp === p) _dbp = null
+  })
+  return p
 }
 
 function withStore(mode, fn) {
   return db().then(
     (d) =>
       new Promise((resolve, reject) => {
-        const tx = d.transaction(STORE, mode)
+        let tx
+        try {
+          tx = d.transaction(STORE, mode)
+        } catch (e) {
+          // The browser closed the connection (Safari does, in the
+          // background): the next call opens another.
+          _dbp = null
+          throw e
+        }
         const store = tx.objectStore(STORE)
         const out = fn(store)
         tx.oncomplete = () => resolve(out && out.result !== undefined ? out.result : undefined)
@@ -47,6 +65,54 @@ function withStore(mode, fn) {
         tx.onabort = () => reject(tx.error)
       }),
   )
+}
+
+// What this page holds that the database wouldn't take: key -> { op, over }.
+// `op` lies over whatever is stored under its key (null: the stored one was
+// sent, and couldn't be deleted). `over` is the id of the stored op it was
+// queued over, so one another tab stores there later is told apart from it;
+// undefined when that couldn't be read.
+const held = new Map()
+const idOf = (op) => op?.id ?? op?.ts ?? null
+const liesOver = (h, stored) => h.over === undefined || h.over === idOf(stored) || idOf(h.op) === idOf(stored)
+// The queue as this page last read it, with what it wrote since: the answer
+// when the database can't be read.
+let lastRead = new Map()
+
+async function hold(op, key = op.key) {
+  const h = { op, over: held.get(key)?.over }
+  const known = held.has(key)
+  held.set(key, h)
+  if (known) return
+  h.over = await withStore('readonly', (s) => s.get(key)).then(
+    (stored) => idOf(stored),
+    () => undefined,
+  )
+}
+
+/** Is everything queued stored, so that it outlives this page? */
+export function isStored() {
+  return ![...held.values()].some((h) => h.op)
+}
+
+/** Stores what is held, if there is room now. → isStored() */
+export async function store() {
+  if (!held.size) return true
+  const batch = [...held]
+  try {
+    await withStore('readwrite', (s) => {
+      for (const [key, h] of batch) {
+        const req = s.get(key)
+        req.onsuccess = () => {
+          if (req.result && !liesOver(h, req.result)) return
+          if (h.op) s.put(h.op)
+          else if (req.result) s.delete(key)
+        }
+      }
+    })
+    for (const [key, h] of batch) if (held.get(key) === h) held.delete(key)
+  } catch {}
+  return isStored()
 }
 
 // A record's identity for coalescing. `space` (an atproto Spaces URI) is part
@@ -58,52 +124,95 @@ export function opKey(did, collection, rkey, space = null) {
   return space ? `${did}::${space}::${collection}::${rkey}` : `${did}::${collection}::${rkey}`
 }
 
-export async function addOp(op) {
-  await withStore('readwrite', (s) => s.put(op))
+/** Queues one op. Never fails: what can't be stored is held (isStored). */
+export function addOp(op) {
+  return addOps([op])
 }
 
 // Bulk enqueue in ONE transaction — a tracker delete cascades an op per entry
 // record, and per-op transactions would make that O(N) round-trips.
 export async function addOps(ops) {
   if (!ops?.length) return
-  await withStore('readwrite', (s) => {
-    for (const op of ops) s.put(op)
-  })
-}
-
-export async function deleteOp(key) {
-  await withStore('readwrite', (s) => s.delete(key))
+  for (const op of ops) lastRead.set(op.key, op)
+  try {
+    await withStore('readwrite', (s) => {
+      for (const op of ops) s.put(op)
+    })
+  } catch {
+    // All of them or none: a row's entry and its part are never stored apart.
+    await Promise.all(ops.map((op) => hold(op)))
+    return
+  }
+  for (const op of ops) held.delete(op.key)
+  await store()
 }
 
 // Delete the op under `key` only if it is still the one the caller drained.
 // A drain writes a SNAPSHOT of the queue; if the record was edited again while
 // that write was in flight, the newer op has replaced the old one under the
-// same key, and a plain deleteOp would throw the newer edit away (it would
+// same key, and a plain delete would throw the newer edit away (it would
 // never sync, and the next load would revert it). Ops carry an `id`; ones
 // queued before ids existed are matched on `ts`. Get and delete share one
 // readwrite transaction, so no enqueue can land between them.
+//
+// One that was held goes from memory, and the older one it lay over from the
+// database: sent later, that would undo this. A delete the database won't
+// take is held too, so the pass goes on to the next.
 export async function deleteOpIf(key, op) {
-  await withStore('readwrite', (s) => {
-    const req = s.get(key)
-    req.onsuccess = () => {
-      const cur = req.result
-      if (!cur) return
-      const same = op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts
-      if (same) s.delete(key)
-    }
-  })
+  const same = (cur) => (op?.id != null || cur.id != null ? cur.id === op?.id : cur.ts === op?.ts)
+  const h = held.get(key)
+  if (h && !(h.op && same(h.op))) return
+  if (lastRead.has(key) && same(lastRead.get(key))) lastRead.delete(key)
+  try {
+    await withStore('readwrite', (s) => {
+      const req = s.get(key)
+      req.onsuccess = () => {
+        const cur = req.result
+        if (cur && (same(cur) || (h && liesOver(h, cur)))) s.delete(key)
+      }
+    })
+    if (h && held.get(key) === h) held.delete(key)
+  } catch {
+    if (h && held.get(key) !== h) return
+    if (h?.over === null) held.delete(key) // nothing stored under it
+    else if (h || !held.has(key)) held.set(key, { op: null, over: h ? h.over : idOf(op) })
+  }
+}
+
+// What is queued, by key, for every account: the stored ops with the held
+// ones laid over them.
+async function readAll() {
+  let ops
+  try {
+    ops = new Map(((await withStore('readonly', (s) => s.getAll())) || []).map((op) => [op.key, op]))
+    lastRead = new Map(ops)
+  } catch {
+    ops = new Map(lastRead)
+  }
+  for (const [key, h] of held) {
+    if (ops.has(key) && !liesOver(h, ops.get(key))) continue
+    if (h.op) ops.set(key, h.op)
+    else ops.delete(key)
+  }
+  return ops
 }
 
 export async function getOps(did) {
-  const all = await withStore('readonly', (s) => s.getAll())
-  return (all || []).filter((o) => o.did === did).sort((a, b) => a.ts - b.ts)
+  return [...(await readAll()).values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts)
 }
 
 // The single pending op for one record (did::collection::rkey), or undefined if
 // none is queued. Used to let optimistic local state win over a stale PDS read
 // for records that haven't flushed yet (e.g. the running-clock singleton).
 export async function getOp(key) {
-  return withStore('readonly', (s) => s.get(key))
+  const h = held.get(key)
+  let stored
+  try {
+    stored = await withStore('readonly', (s) => s.get(key))
+  } catch {
+    stored = lastRead.get(key)
+  }
+  return h && (!stored || liesOver(h, stored)) ? h.op || undefined : stored
 }
 
 export async function countOps(did) {

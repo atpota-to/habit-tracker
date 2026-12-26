@@ -10,7 +10,13 @@ struct XRPCErrorTests {
             XRPCError(status: status, code: code, message: message).isRecordNotFound
         }
         #expect(missing(400, "RecordNotFound", "x"))
-        #expect(missing(404, nil, "x"))
+        #expect(missing(404, "RecordNotFound", "x"))
+        #expect(missing(404, "NotFound", "Record not found"))
+        #expect(missing(404, nil, "record not found"))
+        // What a server in front of the host says.
+        #expect(!missing(404, nil, "x"))
+        #expect(!missing(404, "XRPCNotSupported", "XRPCNotSupported"))
+        #expect(!missing(404, nil, "404 page not found"))
         #expect(missing(400, "InvalidRequest", "Could not locate record: at://did:plc:a/c/r"))
         #expect(missing(nil, nil, "error: COULD NOT LOCATE RECORD"))
         #expect(!missing(400, "InvalidRequest", "Could not find record"))
@@ -21,8 +27,9 @@ struct XRPCErrorTests {
     }
 
     @Test func recordNotFoundOverAnyError() {
-        #expect(isRecordNotFound(XRPCError(status: 404, code: nil, message: "")))
-        #expect(isRecordNotFound(HTTPStatusError(status: 404, message: "getRecord 404 for a/b/c")))
+        #expect(isRecordNotFound(XRPCError(status: 404, code: "RecordNotFound", message: "")))
+        #expect(!isRecordNotFound(XRPCError(status: 404, code: nil, message: "")))
+        #expect(!isRecordNotFound(HTTPStatusError(status: 404, message: "PLC directory lookup failed: HTTP 404")))
         #expect(!isRecordNotFound(HTTPStatusError(status: 400, message: "Could not locate record")))
         #expect(!isRecordNotFound(HTTPStatusError(status: nil, message: "")))
         #expect(!isRecordNotFound(CancellationError()))
