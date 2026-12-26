@@ -85,6 +85,23 @@ import Testing
         #expect(world.store.did == Self.b && world.queued(Self.a).isEmpty)
     }
 
+    /// The phone's storage is full and the host is away: signing out would
+    /// lose what only memory holds, so it is said first, and only a yes to as
+    /// many goes on.
+    @Test func aSignOutThatWouldLoseThem() async {
+        let world = await world()
+        world.backend.refuseWrites(503)
+        world.create(.number, "one")
+        world.device.store.log.failsWrites = true
+        world.create(.number, "two")
+        #expect(await world.auth.switchAccount(Self.b) == AccountSwitch(ok: false, reason: .pending, pending: 2, unkept: 1))
+        #expect(await world.auth.logout() == SignOutResult(ok: false, reason: "unkept", unkept: 1))
+        #expect(world.store.did == Self.a && world.auth.session?.did == Self.a && world.heard.count == 2)
+        #expect(await world.auth.logout(losing: 1) == SignOutResult(ok: true, next: Self.b))
+        await world.follow()
+        #expect(world.store.did == Self.b)
+    }
+
     /// Signed out of the account you're in, the app carries on as the other,
     /// and this device keeps nothing of the one left but its queued writes.
     @Test func aSignOutThatCarriesOn() async {

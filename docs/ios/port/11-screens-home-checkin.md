@@ -4279,7 +4279,7 @@ called by 14's book and film sheets (14 §2.11), not this file's. The
 screens below also read P9.1's accounts from it (web `useAuth`):
 `accounts` (the list this device has signed in with, each with
 `signedIn` and `active`),
-`switchAccount(did, leavePending:, to:)`, `unsyncedChanges()`,
+`switchAccount(did, leavePending:, to:)`, `changesLeft()`,
 `signOutAccount(did, discardClock:)`, `forgetAccount(did)` and
 `checkAccounts()`; 03 names them in Swift (C-196). A cancelled web
 session maps to `access_denied` → `Sign-in was cancelled. Try again when
@@ -4603,16 +4603,18 @@ load is cancelled with the sheet.
   restore, `useRestored`).
 - **Leaving the account you're in** (`leaveCurrent`): first the
   unsaved-changes ask of §2.1 (I-79); then the row or button is
-  busy while `auth.unsyncedChanges()` sends what it queued (at most 4 s,
+  busy while `auth.changesLeft()` sends what it queued (at most 4 s,
   `SWITCH_FLUSH_MS`) and counts what is left; none → on; some → the sheet
   hands off to a `ConfirmSheet` (13 §1.4, C-39): the title above, the
-  message `switchPendingWords(n, current)` (`One change hasn’t synced yet.
+  message `switchPendingWords(n, current, unkept:)` (`One change hasn’t synced yet.
   It stays on this device and syncs when you’re back as @a.test.` / `3
   changes haven’t synced yet. They stay on this device and sync when you’re
   back as @a.test.`: the account being left, `this account` without one),
   `Stay` (keep; focus starts there) and the confirm; Stay hands back to the
   sheet. The changes stay in the outbox keyed to that DID and drain when it
-  is back (03 §2.2a).
+  is back (03 §2.2a). Those this device's storage wouldn't take don't, and the
+  message says so: `This device can’t keep it, and coming back as @a.test
+  won’t bring it back.` (03 §5.2a has the rows).
 - **add**: `HandleField` (§11.1) in a form; foot `Back` (secondary; cancels
   a lookup and returns to `list`; disabled while leaving) and `Continue`
   (primary, full; busy `Looking up the account` while it looks, `Taking

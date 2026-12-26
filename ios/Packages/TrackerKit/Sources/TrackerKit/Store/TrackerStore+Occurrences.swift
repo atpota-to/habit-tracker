@@ -249,7 +249,7 @@ extension TrackerStore {
         do {
             held = try await services.getRecord(did: op.did, collection: op.collection, rkey: op.rkey)
         } catch {
-            if !isRecordNotFound(error), retryable(error, online: isOnline) { throw error }
+            if !isRecordNotFound(error), worthReading(error, online: isOnline) { throw error }
             held = nil
         }
         guard let held else { return (ours, .absent) }

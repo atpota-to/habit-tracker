@@ -26,8 +26,10 @@ public protocol SignOutCoordinator: Sendable {
     @MainActor func resetAfterSignOut(carryOn: Bool) async
     /// Back from an offline launch: ask again whether spaces work.
     @MainActor func spacesNeedRefresh()
-    /// Sends what is queued (at most 4 s); how many changes are left.
-    @MainActor func flushPending() async -> Int
+    /// Sends what is queued (at most 4 s); the changes left.
+    @MainActor func flushPending() async -> ChangesLeft
+    /// The changes left that this phone can't keep: 0 at once when it has them all.
+    @MainActor func unkeptChanges() async -> Int
     /// Rebinds every per-account store.
     @MainActor func switchStores(to did: String) async
     /// Whether that account's snapshot holds a clock running only on this device.
@@ -87,13 +89,17 @@ public enum ForgetAnswer: Sendable, Hashable {
 public struct SignOutResult: Sendable, Hashable {
     public var ok: Bool
     /// `"clock"`: a clock running only on this device can't be saved yet.
+    /// `"unkept"`: changes this phone can't keep couldn't be sent.
     public var reason: String?
+    /// With `"unkept"`: how many.
+    public var unkept = 0
     /// The account carried on as (`logout` only).
     public var next: String? = nil
 
-    public init(ok: Bool, reason: String? = nil, next: String? = nil) {
+    public init(ok: Bool, reason: String? = nil, unkept: Int = 0, next: String? = nil) {
         self.ok = ok
         self.reason = reason
+        self.unkept = unkept
         self.next = next
     }
 }
@@ -575,19 +581,24 @@ public final class AuthSession {
     /// the first call refuses (`"clock"`), and a second within a minute, or
     /// `discardClock`, signs out and loses it.
     ///
+    /// Changes this phone's storage wouldn't take are sent first, since the
+    /// account's queue is only in memory; when they can't be, it refuses
+    /// (`"unkept"`) unless as many were accepted, `losing`.
+    ///
     /// Asked again while it is under way, it is the same sign-out, never the
     /// next account's too; and when the app has moved to another account by
     /// the time it runs, it does nothing (`ok` false, no reason).
-    public func logout(discardClock: Bool = false) async -> SignOutResult {
+    public func logout(discardClock: Bool = false, losing: Int = 0) async -> SignOutResult {
         while let leaving {
             let result = await leaving.value
-            // Only a refusal over a clock this call is ready to lose goes on.
-            if result.ok || !discardClock { return result }
+            // Only a refusal over what this call is ready to lose goes on.
+            let isReady = result.reason == "unkept" ? result.unkept <= losing : discardClock
+            if result.ok || !isReady { return result }
         }
         let did = session?.did
         let task = Task {
             let result = await self.oneAtATime {
-                self.session?.did == did ? await self.leave(discardClock: discardClock) : SignOutResult(ok: false)
+                self.session?.did == did ? await self.leave(discardClock: discardClock, losing: losing) : SignOutResult(ok: false)
             }
             self.leaving = nil
             return result
@@ -596,7 +607,7 @@ public final class AuthSession {
         return await task.value
     }
 
-    private func leave(discardClock: Bool) async -> SignOutResult {
+    private func leave(discardClock: Bool, losing: Int) async -> SignOutResult {
         if !coordinator.settleLocalClock() {
             let now = clock.now()
             let again = clockWarnedAt.map { now.timeIntervalSince($0) < Self.discardClockWindow } ?? false
@@ -606,6 +617,8 @@ public final class AuthSession {
             }
         }
         clockWarnedAt = nil
+        let unkept = await coordinator.unkeptChanges()
+        guard unkept <= losing else { return SignOutResult(ok: false, reason: "unkept", unkept: unkept) }
         await beforeLeaving?()
         let carryOn = await client.nextAccount() != nil
         let next = await client.signOut()
@@ -621,12 +634,15 @@ public final class AuthSession {
 
     // MARK: Several accounts
 
-    /// How many changes the account you're in still has queued, after trying
-    /// to send them: what leaving it would hold back until it is back.
-    public func unsyncedChanges() async -> Int {
-        guard await client.userDid != nil else { return 0 }
+    /// What the account you're in still has queued, after trying to send it:
+    /// what leaving it would hold back until it is back, or lose.
+    public func changesLeft() async -> ChangesLeft {
+        guard await client.userDid != nil else { return ChangesLeft() }
         return await coordinator.flushPending()
     }
+
+    /// How many of them would be lost, at once when this phone has them all.
+    public func unkeptChanges() async -> Int { await coordinator.unkeptChanges() }
 
     /// Moves to another account signed in on this device. What the account
     /// you're in has queued is sent first; when some of it can't be, it
@@ -641,8 +657,8 @@ public final class AuthSession {
         let from = await client.userDid
         guard !did.isEmpty, did != from else { return AccountSwitch(ok: true, same: true) }
         if from != nil, !leavePending {
-            let pending = await unsyncedChanges()
-            if pending > 0 { return AccountSwitch(ok: false, reason: .pending, pending: pending) }
+            let left = await changesLeft()
+            if left.pending > 0 { return AccountSwitch(ok: false, reason: .pending, pending: left.pending, unkept: left.unkept) }
         }
         let answer = await client.switchTo(did)
         guard answer.ok else {

@@ -125,6 +125,15 @@ import Foundation
     /// Whether the file has every line.
     var isStored: Bool { waiting.isEmpty }
 
+    /// The ops of the lines it hasn't taken.
+    var unwritten: [OutboxOp] {
+        var ops: [String: OutboxOp] = [:]
+        for line in waiting.split(separator: UInt8(ascii: "\n")) {
+            if let line = Line(Data(line)) { apply(line, to: &ops) }
+        }
+        return Array(ops.values)
+    }
+
     /// Adds the lines in one write, behind any the file hasn't taken. Throws
     /// only for a line that can't be written as JSON, with nothing added.
     func append(_ lines: [Line]) throws {
