@@ -1,6 +1,6 @@
 // Net/XRPCError.swift (owner 03; docs/ios/port/00-conventions.md §3.5,
 // 03-services.md §2.3, §3.3): the errors the network layer throws, and the
-// two readings every caller shares.
+// readings every caller shares.
 //
 // `XRPCError` is the JS `Error` the BFF agent throws, with its `status`,
 // `code` and the #166 scope tags, and a public host's refusal of a record;
@@ -88,6 +88,17 @@ public struct XRPCError: Error, Sendable, Hashable, CustomStringConvertible {
 /// `utils/recordNotFound.js` over any error: an `XRPCError` that says so.
 public func isRecordNotFound(_ error: any Error) -> Bool {
     (error as? XRPCError)?.isRecordNotFound == true
+}
+
+/// `utils/recordNotFound.js#isRecordMissing`: whether the record `rkey` isn't
+/// there, after the read of it threw `error`. `list` reads a page of its
+/// collection off the same host, and is asked only after a 404 that doesn't
+/// say: the whole collection without the record in it says so. False is a read
+/// that failed, the list's included.
+func isRecordMissing(_ error: any Error, rkey: String, _ list: () async throws -> ListRecordsOutput) async -> Bool {
+    if isRecordNotFound(error) { return true }
+    guard XRPCError(error).status == 404, let page = try? await list() else { return false }
+    return page.cursor == nil && !page.records.contains { $0.uri.split(separator: "/").last.map(String.init) == rkey }
 }
 
 /// `trackerStore.js#isSwapRefused` over any error.

@@ -105,8 +105,8 @@ public struct TrackerService: Sendable {
 
     // MARK: Singletons
 
-    /// One of the account's `self` records; nil only when the host says there
-    /// is none. A read that failed, or one with no value in it, throws: every
+    /// One of the account's `self` records; nil only when the host has none
+    /// (`isRecordMissing`). A read that failed, or one with no value in it, throws: every
     /// singleton is written by merging, so taking it for "none" would rebuild
     /// the record from nothing.
     public func loadSingleton(did: String, collection: String) async throws -> RepoRecord? {
@@ -115,15 +115,16 @@ public struct TrackerService: Sendable {
             guard let value = held.value else { throw Self.unread }
             return RepoRecord(uri: held.uri ?? buildAtUri(did: did, collection: collection, rkey: singletonRkey),
                               rkey: singletonRkey, cid: held.cid, collection: collection, value: value)
-        } catch where isRecordNotFound(error) {
+        } catch {
+            guard await agent.isRecordMissing(error, repo: did, collection: collection, rkey: singletonRkey) else { throw error }
             return nil
         }
     }
 
     /// The account's own `app.bsky.actor.profile`, whose blobs stay good in
-    /// this repo; nil when there is none or it couldn't be read.
-    public func loadBskyProfileRecord(did: String) async -> JSONObject? {
-        try? await agent.getRecord(repo: did, collection: "app.bsky.actor.profile", rkey: singletonRkey).value
+    /// this repo; nil when there is none. Throws when it couldn't be read.
+    public func loadBskyProfileRecord(did: String) async throws -> JSONObject? {
+        try await loadSingleton(did: did, collection: "app.bsky.actor.profile")?.value
     }
 
     // MARK: Entries

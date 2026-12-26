@@ -8,7 +8,7 @@ import Foundation
 public extension FirstRunProfile {
     /// `probeBskyProfile(agent, did)`: the account's
     /// `app.bsky.actor.profile`, read from its own host. Never throws: a host
-    /// that says there is none answers `absent`, and anything else that goes
+    /// that has none (`isRecordMissing`) answers `absent`, and anything else that goes
     /// wrong `failed`, so a profile is only started fresh when there is
     /// nothing to keep.
     static func probeBskyProfile(_ agent: (any RepoAgent)?, did: String?) async -> ProfileProbe {
@@ -17,7 +17,7 @@ public extension FirstRunProfile {
             let found = try await agent.getRecord(repo: did, collection: "app.bsky.actor.profile", rkey: "self")
             return found.value.map(ProfileProbe.found) ?? .failed
         } catch {
-            return isRecordNotFound(error) ? .absent : .failed
+            return await agent.isRecordMissing(error, repo: did, collection: "app.bsky.actor.profile", rkey: "self") ? .absent : .failed
         }
     }
 }

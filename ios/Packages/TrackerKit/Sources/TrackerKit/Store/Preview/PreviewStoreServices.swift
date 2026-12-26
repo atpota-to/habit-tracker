@@ -98,8 +98,9 @@ public final class PreviewStoreServices: StoreServices {
         return record(did: did, collection: collection.nsid, rkey: singletonRkey)
     }
 
-    public func loadBskyProfileRecord(did: String) async -> JSONObject? {
-        host.isOffline ? nil : record(did: did, collection: "app.bsky.actor.profile", rkey: singletonRkey)?.value
+    public func loadBskyProfileRecord(did: String) async throws -> JSONObject? {
+        try reach()
+        return record(did: did, collection: "app.bsky.actor.profile", rkey: singletonRkey)?.value
     }
 
     public func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord? {
