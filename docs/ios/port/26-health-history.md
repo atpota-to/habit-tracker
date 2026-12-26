@@ -28,10 +28,10 @@ contract between them.
    one value for daily figures (`history`), or the ticked workouts (`picked`).
 5. Copying earlier days or workouts keeps its own box, off. The receipt holds
    what was agreed: a first day, or the workouts by key. `HealthGate` stays the
-   one way out.
+   one way out. A copy once made and deleted is never made again by it.
 6. The past is read a year at a time, newest first, while the app is in front.
-   It is copied 50 at a time, after everything else that waits to be saved, and
-   it pauses before it uses up what the host allows in an hour.
+   It is copied 50 at a time, each lot read again first, and sent one request at
+   a time between everything else, leaving a tenth of what the host allows.
 
 ## 1. What the person sees
 
@@ -49,7 +49,8 @@ and the defaults apply:
 - the origin is `newTracker`, `settings` or `takeOver`, and the sheet wasn't
   opened by *Use Apple Health again*, *Copy from this iPhone too*, a workout
   tracker's Save (`scope`) or first run;
-- Apple Health was asked and gave a first day earlier than the start (below).
+- Apple Health was asked and gave, within three seconds, a first day earlier than
+  the start (below).
 
 It comes after Apple's sheet because Apple Health tells nothing before. The
 question "what is the first day?" is asked while the button that was pressed is
@@ -73,75 +74,93 @@ Title `How far back?`. No description. The parts, top to bottom:
 
    | Card | Title | Description | Starts on |
    |---|---|---|---|
+   | now | `From {27 Dec 2025}` | none | what is so now |
    | start | `From today`; a workout tracker linked before today: `From {5 Dec}` | none | the start |
-   | year | `The last 12 months` | `From {27 Dec 2025}` | the later of today less 364 days and the first shared day |
+   | year | `The last 12 months` | `From {28 Dec 2025}` | the later of today less 364 days and the first shared day |
    | all | `Everything Apple Health shares` | `From {3 Feb 2019}` | the first shared day |
    | day | `From a day you pick` | none | the date row's day |
 
-   A card that starts no earlier than the card above it is left out. `day` is
-   left out when there is only one earlier day. On a first link the default has
-   the badge `Default` and is selected: `year` for daily figures and sessions,
-   `start` for a workout tracker. On a later change there is no badge and the
-   selected card is what is so now (§3.3).
+   `now` is there only on a later change of days or sessions, when no other card
+   starts on the day in force (the day after linking, the default's year is one
+   day longer than a new one). From `start` down, a card that starts no earlier
+   than the one above it is left out. `day` is left out when there is only one
+   earlier day. On a first link the default has the badge `Default` and is
+   selected: `year` for daily figures and sessions, `start` for a workout
+   tracker. On a later change there is no badge and what is so now is selected.
 2. **The date row**, while `day` is selected: `FieldLabel` `First day` and the
    system's compact `DatePicker`, as `DayPicker` draws it, from the first shared
    day to the day before the start. It opens on the year card's day, or the
    first shared day when that is later.
-3. **What stays** (`FormNote`), when the choice narrows what was chosen and
-   copies exist from before it, with the tracker's name: `The {120 days} already
-   copied into {Steps} stay there.` (`{12 runs}`, `{8 sessions}`; one: `The {1 day} already copied
-   into {Steps} stays there.`)
-4. **The copy box**, off, only while this device copies this tracker and the
+3. **A limited window**, when Apple Health shares only part (`limitedFrom`):
+   today's `HealthWords.limited` as a `FormNote`: `Apple Health shares your
+   {steps} from {21 Sep}, so earlier days stay blank. To share more, change it in
+   Settings › Privacy & Security › Health.`
+4. **What goes and what stays** (`FormNote`, later change only), each when its
+   number isn't 0:
+   - `{240 earlier days} leave {Steps} on {this iPhone}. Apple Health keeps
+     them.` (`{12 earlier runs}`, `{8 earlier sessions}`; one: `{1 earlier day}
+     leaves {Steps} on {this iPhone}. Apple Health keeps it.`): what shows only
+     here and won't any more.
+   - `The {120 days} already copied into {Steps} stay there.` (`{12 runs}`,
+     `{8 sessions}`; one: `The {1 day} already copied into {Steps} stays there.`):
+     copies from before what is now chosen.
+5. **The copy box**, off, only while this device copies this tracker and the
    choice holds something earlier that no consent covers (§4). `Toggle`,
    `CheckboxLabel`:
    - title: `Also copy the earlier days` · `Also copy the earlier sessions` ·
      `Also copy the {214 runs}`;
    - description: `From {3 Feb 2019}. Left off, they stay on {this iPhone}.
-     They’re copied while the app is open.`;
-   - over 1,500 of them, then: ` Your host may limit how many are saved an hour,
-     so this can take about {2 hours}.` (`{an hour}` for one; over 10,500: `…so
-     this can take more than a day.`). Days and sessions aren't counted yet, so
-     the number is the days from the first one to the start (§5.4).
+     They’re copied while the app is open.`
 
+   Choosing an earlier first day turns it off again: it was ticked for less.
    Under it one privacy note, the copy step's own. Public repo:
    `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an
    unlisted link.`, then `TrackerForm.routePublicWords(system:)` where the scope
    puts routes in the entry. A space, or a private part: `HealthWords.privacyNote`
    and `SpaceCopy.notEncrypted`.
-5. **The workouts** (a workout tracker, with any card but `start`): §1.3.
-6. The blocker line, as on the other steps.
+6. **The workouts** (a workout tracker, with any card but `start`): §1.3.
+7. The blocker line, as on the other steps.
 
 Foot: `Cancel` (secondary) and the primary, full: `Next` on a first link, `Save`
-on a later change, and `Bring in {214 runs}` in both when workouts are newly
-ticked. The box is above the list so that 4,000 rows don't hide it.
+on a later change. A workout tracker's says what it does: `Bring in {214 runs}`
+when some are newly ticked, `Bring in and copy {214 runs}` with the box on too
+(the box's number), `Copy {214 runs}` with the box on and none newly ticked. The
+box is above the list so that 4,000 rows don't hide it.
 
 ### 1.3 The list of workouts
 
-- It is read once, whole, the first time a card other than `start` is chosen.
-  Meanwhile `LoadingRegion(label: "Reading Apple Health")` with skeleton lines,
-  and the primary is busy.
+- It is read once, whole, the first time a card other than `start` is chosen, or
+  as the sheet opens on one. Meanwhile `LoadingRegion(label: "Reading Apple
+  Health")` with skeleton lines, and the primary is busy.
 - Then `CheckboxList`, legend `{214 runs} found`: the workouts from the card's
   first day to the day before the start, newest first. Each row is the import
   sheet's: the day (`Tue 29 Sep`, `Sat 9 Feb 2013` in another year) and its line
   (`10.2 km · 52:10 · 5:07 /km`). No route is drawn or read here.
 - Beside the legend, with two or more that can be ticked: `Tick all`, or
-  `Untick all` once they all are. It acts on the rows of the chosen card.
+  `Untick all` once they all are. It acts on the rows listed.
+- **On a first link** choosing a card ticks all it lists, and what is ticked in
+  the list comes in. **On a later change** the card only says which rows are
+  listed: a run brought in before stays ticked, no other is ticked for you, and
+  what isn't listed stays as it is. Only unticking a run, or the first card
+  (`From {5 Dec}`), takes one out.
 - Notes and states:
 
   | The workout | Row |
   |---|---|
-  | new to the tracker | can be ticked; §3.4 says when it starts ticked |
+  | new to the tracker, or brought in and shown only here | can be ticked |
   | copied, from a file, on another device, or logged by hand that day | `Already here.`, unticked, disabled |
   | another tracker of yours holds it | `Already in {Cycling}.`, unticked, disabled |
-  | copied from here and then deleted in the app | `You deleted it here.`, unticked, can be ticked |
+  | copied from here and then deleted in the app | `You deleted it here.`, unticked, disabled |
   | this app saved it, another sport, no start, nothing the tracker has a column for, or a second record of a run listed above | not listed |
 
 - Nothing in the card's days: `Apple Health shares no {runs} from those days.`
 - Couldn't be read: `Couldn’t read your {runs} from Apple Health.` and
-  `Try again` (secondary). `start` can still be chosen.
+  `Try again` (secondary); the primary is disabled until it is read or `start` is
+  chosen.
 
 VoiceOver: a row is one checkbox, "Sat 9 Feb 2013, 9.9 km, 36:20, 3:40 per
-kilometre" and its note; when the list is in, `{214 runs} found` is announced;
+kilometre" and its note. `{214 runs} found` is announced when the list is in and
+each time another card or day changes what it lists (none: the line above).
 `Tick all` announces `{214 runs} ticked` or `None ticked`.
 
 ### 1.4 A later change
@@ -153,28 +172,35 @@ not only under a limited window, and one more action between `Change it` and
 | Tracker | Row `History` | Action |
 |---|---|---|
 | days, sessions | `From {27 Dec 2025}`; everything: `Everything it shares` | `Change how far back` |
-| workouts | `From {5 Dec}`; with earlier ones: `From {5 Dec}, and {214} earlier {runs}` | `Choose earlier {runs}` |
-| either, when the range begins before a limited window | `From {21 Sep}`, with today's note `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.` | the same |
+| the same, when the range begins before a limited window | `From {21 Sep}`, with today's note `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.` | the same |
+| workouts | `From {5 Dec}`; with earlier ones: `From {5 Dec}, and {214} earlier {runs}`; under a limited window with the note of §1.2 part 3 | `Choose earlier {runs}` |
 
-A range that begins inside a limited window has no note: nothing chosen is
-missing. The outcome's limited note follows the same rule.
+A range of days that begins inside a limited window has no note: nothing chosen is
+missing. The outcome says the limit only when there was no step to say it.
 
 The action is busy while Apple Health is asked for the first day, then opens the
 sheet on this step. `Save` writes it, toasts `Saved.` and closes; there is no
 outcome. With nothing changed the blocker is `Nothing has changed`. With nothing
 shared from before the start, the step is one line, `Apple Health shares no
 {runs} from before {5 Dec} with this app.` (days: `…no {steps} from before today
-with this app.`), and `Done`. If Apple Health can't be asked, no sheet opens and
-an error toast says `Apple Health didn’t answer. Try again.`
+with this app.`), and `Done`. If Apple Health can't be asked, or doesn't answer in
+three seconds, no sheet opens and an error toast says `Apple Health didn’t answer.
+Try again.`
 
-While past copies or past workouts are still to come, the section has one more
-note:
+While some of the past is still to come, the section has one more note, the first
+that applies:
 
 | State | Note |
 |---|---|
+| days or sessions older than the newest year still being read | `Earlier {days} are still being read. They’re read while the app is open.` (no number: it isn't known yet) |
+| ticked workouts not all shown yet | `{164 earlier runs} left to bring in. They’re read while the app is open.` |
+| copying, held back by the host | `{1,250 earlier days} left to copy in. Your host limits how much can be saved at a time. It goes on at about {15:40} if [App name] is still open.` (tomorrow, or another day: as `AccountDeletionWords.limit` puts it) |
 | copying | `{1,250 earlier days} left to copy in. They’re copied while the app is open.` |
-| held back by the host | `{1,250 earlier days} left to copy in. Your host limits how much can be saved at a time. It goes on at about {15:40} if [App name] is still open.` (tomorrow, or another day: as `AccountDeletionWords.limit` puts it) |
-| shown here only, workouts still being read | `{164 earlier runs} left to bring in. They’re read while the app is open.` |
+
+While past copies are agreed and not all made, there is one more action, after
+`Change how far back`: `Stop copying earlier {days}`. It does so at once, toasts
+`Earlier {days} are no longer copied in. Those already copied stay.` and leaves the
+range as it is. The step's box offers them again.
 
 Nothing else in the app speaks of it: the sync words count only what the person
 logged (§5.4).
@@ -184,7 +210,9 @@ logged (§5.4).
 As 25 §4.7, with one row changed when the box was ticked: `Its figures` ·
 `Copied in from {3 Feb 2019}`; workouts: `Its {runs}` · `Copied in from today,
 and {214} earlier {runs}`. The seven bars leave out days before the range (no bar
-and no word), so a tracker that starts today never says six days had "none".
+and no word), so a tracker that starts today never says six days had "none". After
+the step the *Nothing from Apple Health yet* note isn't shown: a first day proves
+that it shares.
 
 ### 1.6 iPhone and iPad
 
@@ -199,16 +227,22 @@ goes under its day, as in the import sheet.
 | Case | What happens |
 |---|---|
 | Nothing past (a new phone; a type never recorded; reading refused, which can't be told apart) | No step. The defaults are kept: 12 months, or from today. Later, the action's one line (§1.4) |
+| Reading refused, saving allowed | The same: figures this app saved itself don't count as a first day |
+| Apple Health slow to say its first day | After three seconds the link goes on with the defaults |
 | One past workout | `1 run found`, no `Tick all`, `Bring in 1 run` |
-| 4,000 workouts | One list, drawn lazily, all ticked when the card is chosen; `Untick all` then the few wanted, or the other way round. Bringing them in: §5.3 |
+| 4,000 workouts | One list, drawn lazily; on a first link all ticked when the card is chosen. `Untick all` then the few wanted, or the other way round. Bringing them in: §5.3 |
 | A limited window | The first shared day is the window's, so no card and no date reaches before it. `year` is still kept as 12 months, so a day shared later comes in by itself |
-| Permission given later, in Settings | Nothing said of days not read. The next time the app is in front the tracker's range is read, because an empty answer never counts as read (§3.5). Workouts from before the start wait in the list |
-| The Watch or iCloud still syncing | A day that arrives later shows if it is in the range (the observer names the day). A past workout that arrives later waits in the list, unticked. A past day that arrives after the copying ended is shown and not copied, as today |
+| Permission given later, in Settings | Nothing said of days not read. The next time the app is in front the tracker's range is read, because nothing counts as read until Apple Health has given a first day (§3.5). Workouts from before the start wait in the list |
+| The Watch or iCloud still syncing | A day that arrives later shows if it is in the range, however old. A past workout that arrives later waits in the list, unticked. A past day that arrives after its part of the copying is done is shown and not copied, as today |
+| A figure deleted in Apple Health | A session or a workout shown only here goes. A past day's figure goes when that day is next read, before it is copied at the latest (§5.3). What is copied stays, as today |
+| The same run also from a file or logged by hand, before or after | One row: the tracker's own. It is `Already here.` in the list |
 | Linked before this version | Nothing changes on screen but the `History` row. The entry has no `history`, which reads as the 12 months up to the day it was linked (§2.2), what it shows now. The first time in front, that range is read once more, and nothing goes meanwhile |
 | Linked on two devices | Range and ticks belong to each device. Copies have the same keys, so two devices never make two; a workout copied by one is `Already here.` on the other. A heart rate shows only where it was read |
+| The tracker's unit, columns or sport changed here, on the web or elsewhere | What was read for it as it was isn't shown or copied any more; it is read again (§3.5, §3.6). Another sport ends the ticks |
 | A tracker in a space | The same, copies going to the space. The box's note is the space's. No routes |
 | A type that never leaves the device | The same step without the box, whatever the range |
 | Another tracker reads this sport here | As today: it can't be linked, so no step |
+| The sheet open while earlier days are being copied | Copying them waits until it closes, so the numbers on it hold |
 | The tracker is deleted, or unlinked, while it runs | The job stops at its next step; what was queued is taken out (`purgeHealthPuts`), and the range and ticks go with the device entry. A copy already sent stays, as 25 §9.5 step 5 says, and *Delete them* takes it |
 | Archived meanwhile | It stops (`HealthGate.read` holds) and goes on after Unarchive |
 | Signing out | Device entry, figures and ledger go, as today; copies that hadn't been made aren't. They aren't counted as unsaved changes |
@@ -232,7 +266,9 @@ It can be changed in the tracker's settings.
 | How far back, for days and sessions | `health-device.json`, the tracker's entry | `"history": "all"` or `"history": "2025-12-27"` |
 | The past workouts brought in | the same | `"picked": ["3kabc…", …]`, rkeys, sorted; only when there are any |
 | What may be copied of the past | the entry's `receipt.copy` | `copyPast` and `pastFrom` as today; for ticked workouts `"picked": [...]`, rkeys, sorted, only when there are any |
+| Down to which day it has been copied | the same | `"pastDone": "2024-03-01"`: days from it on are done with, days and sessions only |
 | How far the past has been read | `health-overlay.json` | `"readFrom": { uri: "2024-12-27" }`: every day from it on has been read |
+| What its rows were read for | the same | `"readFor": { uri: { metric, sport, unit, scale, dimension, columns } }`, beside today's `routes` |
 | The figures themselves, copied and deleted keys, figures held | as today (`health-overlay.json`, `health-workouts.json`) | |
 | Where the job stands, the host's pause, the found workouts | memory | |
 
@@ -251,11 +287,15 @@ of them are 80 KB, twice with the consent's.
 
 - No `history`: 364 days before the day this device asked Apple Health
   (`receipt.requestedAt`), else before the link's `linkedAt`, else before today.
-  That is what its first read took. It is worked out when asked and never written;
-  the first change through the sheet writes one. No `picked`: none.
-- No `readFrom`: the range is read again, once (§3.5).
+  That is what its first read took. It is worked out when asked, and written the
+  next time `keepHealth` writes the entry, from the receipt as it was before: *Use
+  Apple Health again* replaces `requestedAt` and must not move the range. No
+  `picked`: none.
+- No `readFrom`: the range is read again, once, only to be shown (§3.5). No
+  `readFor`: the rows count as read for the tracker as it is.
 - A receipt without `picked` allows what it allowed: `from`, and `pastFrom` with
-  `copyPast`. It is neither asked again nor widened.
+  `copyPast`. It is neither asked again nor widened. Without `pastDone`: its
+  `pastFrom` when it has `pastCopiedAt`, else none.
 - `currentVersion` stays 1 in both files. A `history` that is neither `all` nor a
   local day reads as none. An older build that opens the newer file sets it aside
   (it doesn't know the keys) and the person links again there; only a downgrade
@@ -264,11 +304,12 @@ of them are 80 KB, twice with the consent's.
 ### 2.3 What clears it
 
 Unlinking, *Stop filling in* and another type clear `history`, `picked`,
-`readFrom` and the consent. *Stop copying* clears the consent and leaves the
-range. Sign-out (`removeAll(did:)`), *Stop everything* and account deletion
-(`eraseHealth`) clear the files' rows for the account, these keys with them:
-nothing is added to `docs/design/account-deletion.md`'s table. A reinstall starts
-with none, and the take-over's step asks again.
+`readFrom`, `readFor` and the consent; another sport clears `picked` and the
+consent's `picked`; both wherever the change was made. *Stop copying* clears the
+consent and leaves the range. Sign-out (`removeAll(did:)`), *Stop everything* and
+account deletion (`eraseHealth`) clear the files' rows for the account, these keys
+with them: nothing is added to `docs/design/account-deletion.md`'s table. A
+reinstall starts with none, and the take-over's step asks again.
 
 ## 3. The rules
 
@@ -297,7 +338,7 @@ public enum HealthPastChoice: Sendable, Hashable {
     case workouts(Set<String>)
 }
 
-public enum HealthPastRange: String, Sendable, Hashable, CaseIterable { case start, year, all, day }
+public enum HealthPastRange: String, Sendable, Hashable, CaseIterable { case now, start, year, all, day }
 
 public struct HealthPastCard: Sendable, Hashable {
     public var range: HealthPastRange
@@ -316,20 +357,25 @@ public struct HealthPastWorkout: Sendable, Hashable, Identifiable {
     public var figure: String
     public var standing: Standing
     public var id: String { rkey }
-    public var canTick: Bool { get }          // offered, deletedHere
+    public var canTick: Bool { get }          // offered alone
 }
 
 /// The step as it stands. `HealthLinkFlow.past`.
 public struct HealthPastStep: Sendable, Hashable {
-    /// What was so when it opened, on a later change.
+    /// What was so when it opened, on a later change. A copy still waiting to
+    /// be sent counts as not made: it shows only here.
     public struct Was: Sendable, Hashable {
         public var firstDay: String           // days: the range's. workouts: the earliest picked one's day, or the start
-        public var picked: Set<String>
-        public var copiedDays: [String]       // the day of each of its copied entries from before the start
+        public var picked: Set<String>        // workouts
+        public var stored: Set<String>        // those of `picked` the tracker holds
+        public var copiedDays: [String]       // days, sessions: the day of each copy from before the start
+        public var shownDays: [String]        // the same of each figure that shows only here, but one typed through Apple Health (§3.2)
     }
     public var start: String
     /// The first day shared, when it is before the start.
     public var first: String?
+    /// Set when Apple Health shares only from there.
+    public var limitedFrom: String?
     public var sport: String?
     public var was: Was?
 
@@ -337,33 +383,38 @@ public struct HealthPastStep: Sendable, Hashable {
     public var day: String
     public var ticks: [String: Bool] = [:]
     public var found: [HealthPastWorkout]?
-    public var isReading = false
+    /// The list is wanted and isn't in: S reads it.
+    public var isReading: Bool
     public var hasFailed = false
     public var copyPast = false
 
-    /// With the card selected that is so now, or the default.
-    public init(start: String, first: String?, sport: String?, was: Was?, today: String, cal: JSCalendar)
+    /// With the card selected that is so now, or the default; `isReading` where
+    /// that card has a list.
+    public init(start: String, first: String?, limitedFrom: String?, sport: String?, was: Was?, today: String, cal: JSCalendar)
 
     public func cards(today: String, cal: JSCalendar) -> [HealthPastCard]
     /// The first day of what is chosen.
     public func firstDay(today: String, cal: JSCalendar) -> String
-    /// Those of the chosen days, newest first.
+    /// Those of the chosen days, newest first; `start`: none.
     public func listed(today: String, cal: JSCalendar) -> [HealthPastWorkout]
     public func isTicked(_ w: HealthPastWorkout) -> Bool
-    /// Ticked now and not brought in before.
+    /// Listed, ticked and not brought in before.
     public func added(today: String, cal: JSCalendar) -> [HealthPastWorkout]
-    /// Copied entries from before what is chosen, when that is narrower than it was; else 0.
+    /// How many show only here and won't any more; 0 on a first link.
+    public func leaving(today: String, cal: JSCalendar) -> Int
+    /// How many copies are from before what is chosen, when that is narrower than it was; else 0.
     public func staying(today: String, cal: JSCalendar) -> Int
     /// nil: neither the range nor a tick is different.
     public func choice(today: String, cal: JSCalendar) -> HealthPastChoice?
-    /// What the box is about: earlier days or ticked workouts `consent` doesn't cover.
-    public func uncovered(by consent: CopyConsent, today: String, cal: JSCalendar) -> (from: String, count: Int, picked: Set<String>)?
+    /// What the box is about: earlier days, or the workouts now chosen, that `consent` doesn't cover.
+    public func uncovered(by consent: CopyConsent, today: String, cal: JSCalendar) -> (from: String, picked: Set<String>)?
 }
 ```
 
 `HealthDeviceEntry` gains `history: HealthHistory?` and `picked: Set<String>?`;
-`CopyConsent` gains `picked: Set<String>?`; `HealthApply` gains
-`past: HealthPastChoice? = nil` (nil says nothing).
+`CopyConsent` gains `picked: Set<String>?` and `pastDone: String?`; `HealthApply`
+gains `past: HealthPastChoice? = nil` (nil says nothing). Both files write a key
+only when it is set.
 
 ### 3.2 The window
 
@@ -373,17 +424,27 @@ public enum HealthPast {
     public static func history(of entry: HealthDeviceEntry, linkedAt: String?, today: String, cal: JSCalendar) -> HealthHistory
     /// The first day a tracker of days or sessions shows.
     public static func windowFirst(_ history: HealthHistory, consent: CopyConsent?, limitedFrom: String?) -> String
+    // Reading (§3.5)
     public static func slice(first: String, readFrom: String?, today: String, cal: JSCalendar) -> [String]?
     public static func reached(_ days: Set<String>, readFrom: String?, today: String, cal: JSCalendar) -> String?
+    /// Days a change named: those to read now, and `readFrom` as the older ones leave it.
+    public static func named(_ days: Set<String>, readFrom: String?, today: String, cal: JSCalendar) -> (now: Set<String>, readFrom: String?)
+    // The consent (§4)
     public static func cut(_ consent: CopyConsent, to choice: HealthPastChoice) -> CopyConsent
     public static func renewed(_ consent: CopyConsent, from: String, picked: Set<String>, confirmedAt: String) -> CopyConsent
-    public static func toCopy(_ shown: [EntryRef], held: Set<String>, before from: String, limit: Int,
+    /// Its past stopped: what is copied stays agreed.
+    public static func stopped(_ consent: CopyConsent, stored: Set<String>) -> CopyConsent
+    /// The newest rows still to copy: `limit` of them and what is left of the last one's day.
+    public static func toCopy(_ shown: [EntryRef], held: Set<String>, before day: String, limit: Int,
                               agrees: (_ day: String, _ rkey: String) -> Bool) -> [EntryRef]
-    public static func gone(_ shown: [EntryRef], deleted uuids: Set<String>, cal: JSCalendar) -> Set<String>
-    public static func hours(_ copies: Int) -> Int
+    // Workouts (§3.4, §3.6)
     public static func workouts(_ found: [HealthWorkout], tracker: TrackerRef, start: String, rows: [EntryRef], held: [String: String],
-                                ledger: HealthWorkoutLedger.Entry, trackerNames: [String: String], now: Date, dates: Dates,
-                                viewer: UnitsViewer) -> [HealthPastWorkout]
+                                ledger: HealthWorkoutLedger.Entry, picked: Set<String>, trackerNames: [String: String], now: Date,
+                                dates: Dates, viewer: UnitsViewer) -> [HealthPastWorkout]
+    /// Rows shown here that are a stored row's workout: rkey → that row's rkey.
+    public static func pairs(_ shown: [EntryRef], rows: [EntryRef], cal: JSCalendar) -> [String: String]
+    /// Rows a deleted uuid may have made; only Apple Health can say which.
+    public static func maybeGone(_ shown: [EntryRef], deleted uuids: Set<String>, cal: JSCalendar) -> Set<String>
 }
 ```
 
@@ -407,7 +468,7 @@ A workout tracker's window start stays 20 §7.6's (the link day, or the consent'
 **Which passes the window bounds.** `reconcileRecentDays` and `healthChanged`
 drop the days before it. A day typed through Apple Health (25 §9.5 step 8) is read
 whatever the range: it is the person's own log. So where rows are dropped on a
-tracker that also saves (a narrower range, `healthFollows`), the days
+tracker that also saves (a narrower range, another unit), the days
 `HealthSource.saved(for:link:)` names are due in the next pass.
 
 ### 3.3 The cards
@@ -416,8 +477,9 @@ tracker that also saves (a narrower range, `healthFollows`), the days
 
 - first link: the default;
 - later, days and sessions: `e` = the later of `was.firstDay` and `first`; the
-  card of `start`, `year`, `all` that starts on `e`, else `day` with `e`;
-- later, workouts: the first card that starts on or before `was.firstDay`.
+  card of `start`, `year`, `all` that starts on `e`, else `now` with `e`;
+- later, workouts: the first card that starts on or before `was.firstDay`, so
+  every run brought in is listed.
 
 Today 2026-12-26, daily unless said:
 
@@ -427,30 +489,33 @@ Today 2026-12-26, daily unless said:
 | C2 | today | 2026-10-01 | nil | start, year 2026-10-01, day | year |
 | C3 | today | 2026-12-25 | nil | start, year 2026-12-25 | year |
 | C4 | today | nil | nil | start | no step |
-| C5 | today | 2019-02-03 | 2025-12-01 | start, year, all, day | day, 2025-12-01 |
+| C5 | today | 2019-02-03 | 2025-12-26 (linked yesterday) | now 2025-12-26, start, year, all, day | now |
 | C6 | today | 2019-02-03 | 1970-01-01 | start, year, all, day | all |
 | C7 | today | 2026-09-21 (limited) | 1970-01-01 | start, year 2026-09-21, day | year; saved as it stands: unchanged, `.all` is kept |
 | C8 | 2026-12-05, run | 2019-02-03 | nil (take-over) | start, year, all, day | start |
 | C9 | 2025-06-01, run | 2019-02-03 | 2019-05-01 | start, all, day | all |
 | C10 | 2026-12-05, run | 2019-02-03 | 2026-12-05 (none picked) | start, year, all, day | start |
 
-`choice`: on a later change, nil when the first day (never before `first`) and
-every tick are as they were. Otherwise `.from(today)` for `start`,
-`.from(today − 364)` for `year` (not the first shared day), `.all`, `.from(day)`,
-or `.workouts(set)` with
+`choice`, on a later change nil when the first day (never before `first`) or the
+set is as it was:
 
-- the ticked workouts of the chosen days, and
-- those picked before, in the chosen days, that can't be ticked (`here`) or that
-  Apple Health doesn't give now: not being listed takes nothing away.
+- days: `.from(today)` for `start`, `.from(today − 364)` for `year` (not the first
+  shared day), `.all`, `.from(day)`; `now` is never a change;
+- workouts, first link: the listed ones that are ticked; `start`: none;
+- workouts, later: what was picked, less the listed ones that can be ticked and
+  aren't, and the listed ones newly ticked; `start`: only `was.stored`.
 
-`start` with nothing read is `.workouts([])`.
+`leaving`: days, `was.shownDays` before the new first day; workouts, `was.picked`
+less the new set. `staying`: `was.copiedDays` before the new first day; workouts,
+`was.stored` when `start` is chosen.
 
 ### 3.4 Which workouts are offered, and ticked
 
 `workouts` puts each found workout from before `start` through 20 §7.6's order of
 checks (`HealthWorkouts.sorted`, made reachable for it) and says what follows.
 `rows` are the tracker's stored entries only: a workout brought in and shown here
-alone is `offered`, and ticked by `was.picked`.
+alone is `offered`. Of two records of one workout the one in `picked` is kept,
+else the plan's choice.
 
 | `sorted` / `kept` says | Standing |
 |---|---|
@@ -460,20 +525,20 @@ alone is `offered`, and ticked by `was.picked`.
 | `deletedHere` | `deletedHere` |
 | `ownWrite`, `otherSport`, `noStart`, `noKey`, `noFigures`, `duplicate` | left out |
 
-`isTicked`: `ticks[rkey]` when there is one; false when it can't be ticked;
-`was.picked.contains(rkey)` when its day is on or after the first day of the card
-the step opened on; false for `deletedHere`; else true.
+`isTicked`: false when it can't be ticked; else `ticks[rkey]` when there is one;
+else, on a first link, true; else whether it is in `was.picked`.
 
 | # | Case | Ticked |
 |---|---|---|
 | T1 | first link, `all` chosen, new workout | yes |
 | T2 | as T1, unticked by hand, then `year` and `all` again | no |
-| T3 | opened on `year` with 3 of 214 picked | those 3 |
-| T4 | as T3, `all` chosen: one from 2019 | yes |
-| T5 | arrived since, inside the range it opened on | no |
-| T6 | `here`, `elsewhere` | no, and can't be |
-| T7 | `deletedHere` | no, and can be |
-| T8 | `tickAll(true)` on `year`, then `all` | the year's yes; the rest by the rule |
+| T3 | later change, 3 of 214 picked | those 3 |
+| T4 | as T3, `all` chosen: one from 2019, or one that arrived since | no; `Tick all` ticks it |
+| T5 | `here`, `elsewhere`, `deletedHere` | no, and can't be |
+| T6 | as T3, `tickAll(true)` on `year`, then `all` | the year's and those 3 |
+| T7 | as T3, `year` chosen, 2 of the 3 older than it | `choice` nil: all 3 stay |
+| T8 | as T3, one of the 3 copied, `start` chosen | `choice` that one; `leaving` 2, `staying` 1 |
+| T9 | as T8, `all` chosen, one of the other 2 unticked | `choice` the copied one and the one still ticked; `leaving` 1, `staying` 0 |
 
 ### 3.5 Reading days and sessions
 
@@ -482,15 +547,29 @@ there is none) and starting no earlier than the window's first day; nil when
 `readFrom` is on or before that day.
 
 A pass that read every day from `d` up to there moves `readFrom` to `d`
-(`reached`), but only if the answer held a figure or `HealthSource.firstDay` says
-the type shares anything: an empty answer proves nothing, so a type that was
-refused is asked again the next time the app is in front, and its past comes in
-if it is allowed later. A slice that ends before the first shared day isn't
-asked: `readFrom` goes straight to the window's first day.
+(`reached`), but only once `HealthSource.firstDay` has given a day for the type:
+without one it may have been refused, so it is asked again the next time the app
+is in front, and its past comes in if it is allowed later. A slice that ends
+before the first shared day isn't asked: `readFrom` goes straight to the window's
+first day.
 
-A pass replaces only the days it read. `healthFollows` (a unit changed) drops the
-rows older than the newest slice and takes `readFrom` away, so all of it is read
-again in the new unit; today, days older than a year keep the old one.
+**The past is only shown.** `HealthDue` gains `past: Set<String>`, days to read and
+show. A pass puts and deletes copies only for its `days`: the last seven and those
+a change named within the last 365. So neither a slice, nor the one reading after
+the update, nor the first after a new range or unit brings back a copy that was
+deleted or takes out one that Apple Health doesn't give now. An empty answer about
+the past is believed only when `firstDay`, asked again then, still gives a day:
+else the type may have been refused since, and nothing changes.
+
+**A change that names older days** (`named`) moves `readFrom` up to the day after
+the newest of them, and the job reads down from there again. That is on disk at
+once, so a wake in the background loses nothing.
+
+**Rows are for the tracker they were read for.** After every load and every edit
+of a tracker, and before a copy, `readFor` and `routes` are compared with the
+tracker as it is. Where they differ, a tracker of days or sessions loses its rows
+here and its `readFrom`, and all of the range is read again; a workout tracker:
+§3.6. This is `healthFollows`, called for a load as for an edit.
 
 | # | first | readFrom | slice |
 |---|---|---|---|
@@ -500,13 +579,26 @@ again in the new unit; today, days older than a year keep the old one.
 | S4 | 2026-09-21 | 2025-12-27 | nil |
 | S5 | 2026-12-26 | nil | 2026-12-26 |
 | S6 | 2025-12-27, the limit moved from 2026-09-21 to none | 2026-09-21 | 2025-12-27 … 2026-09-20 |
+| S7 | 1970-01-01, a change names 2021-05-05 and 2026-12-20 | 1970-01-01 → 2021-05-06 | 2020-05-06 … 2021-05-05; 2026-12-20 is read now |
 
 ### 3.6 Bringing in ticked workouts
 
 `HealthWorkouts.plan` and `needsRoute` gain `picked: Set<String> = []`: a workout
 before `windowStart` is skipped `.beforeWindow` unless its rkey is in it. No new
 skip reason. What `showWorkouts` puts in place of the window's rows keeps the rows
-from before the window whose rkey is picked.
+from before the window whose rkey is picked, and their heart-rate cells.
+
+**One workout, one row.** Whenever the tracker's stored rows change (a load, an
+import, a hand log) and before each lot of copies, `pairs` compares the rows shown
+here with the stored ones, by day, with the match of 20 §7.6 step 8
+(`WorkoutImport.rowIsWorkout`), and puts what it finds in `ledger.sameAs`, which
+the view hides already.
+
+**A deleted uuid doesn't name its row for certain.** An rkey holds the start and
+ten bits of the uuid, so among 5,000 rows one deleted uuid fits about five.
+`maybeGone` gives those; Apple Health is asked for the workouts of each one's day,
+and only a row whose rkey it doesn't give goes, out of `picked` in the entry and
+the consent too.
 
 | Then | On this device | A copy |
 |---|---|---|
@@ -514,10 +606,11 @@ from before the window whose rkey is picked.
 | ticked later | comes in | with the box |
 | unticked later, shown only here | goes | none |
 | unticked later, copied | can't be: `Already here.` | stays |
-| deleted in Apple Health | goes: `gone` finds the row whose rkey is `HealthWorkouts.rkey` of a deleted uuid and the row's start | stays (I-85) |
+| deleted in Apple Health | goes | stays (I-85) |
 | edited in Apple Health (its old record deleted, a new one added) | the old goes; the new is listed, unticked | the old copy stands and the new is `Already here.` (`sameWorkout`) |
-| deleted in the app | stays away (`ledger.copied`), listed as `You deleted it here.` | ticking it takes it out of `ledger.copied`, so it comes in again |
+| copied and deleted in the app | stays away (`ledger.copied`), listed as `You deleted it here.` | not made again |
 | a column or the routes setting changes | its rows from before the window go and are read again | a copied row keeps what it has |
+| the sport changes | every row and tick goes | stays |
 
 ### 3.7 How a past copy is stamped
 
@@ -555,32 +648,42 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
    `staleConsent`, repo, scope) holds a past copy as it holds today's. The drain's
    `healthHold` passes the op's rkey, so a copy queued under a wider agreement is
    dropped.
-2. **What the box writes.** The consent of the copy step just answered, or the one
-   held, with only this changed: `confirmedAt` now; days and sessions `copyPast:
-   true` and `pastFrom` = the first day the box named (for `all` the first shared
-   day, not `dawn`); workouts `picked` = what was there and the ticked ones;
-   `pastCopiedAt` nil. `from`, `scope`, `repo` and `origin` stay: from which day
-   new figures are copied isn't asked again.
+2. **What the box writes** (`renewed`). The consent of the copy step just answered,
+   or the one held, with only this changed: `confirmedAt` now; days and sessions
+   `copyPast: true` and `pastFrom` = the first day the box named (for `all` the
+   first shared day, not `dawn`); workouts `picked` = what was there and the chosen
+   ones it didn't cover; `pastCopiedAt` nil. `from`, `scope`, `repo` and `origin`
+   stay: from which day new figures are copied isn't asked again.
 3. **When it is offered.** Copying runs on this device (`copyHold` nil, or agreed a
    moment ago in this sheet) and `uncovered` isn't nil. Days: the chosen first day
-   is before `pastFrom` (with `copyPast`), or before `from`. Workouts: any ticked
-   one that is neither in `picked` nor in the `pastFrom` range. When copying waits
-   for something (`widened`, `staleConsent`, `repoChanged`) the box isn't there and
-   the section's own button comes first.
+   is before `pastFrom` (with `copyPast`), or before `from`. Workouts: any chosen
+   one that is neither stored, nor in `picked`, nor in the `pastFrom` range. When
+   copying waits for something (`widened`, `staleConsent`, `repoChanged`) the box
+   isn't there and the section's own button comes first.
 4. **Not ticked**: the consent stays word for word. A wider range alone never
    copies more.
-5. **Narrowing cuts it** (`cut`): `pastFrom` moves up to the new first day, and
+5. **Done is done.** `pastDone` moves to the oldest day of each lot as it is queued,
+   and only days before it are ever queued again. It outlives a cut, a stop and a
+   wider agreement; the first of them writes it for a receipt of today's (§2.2).
+   When queued copies are taken out unsent, by a change here or by the drain's gate,
+   it moves up to the day after the newest of them. A workout's `ledger.copied`
+   says the same by key.
+6. **Narrowing cuts it** (`cut`): `pastFrom` moves up to the new first day, and
    `copyPast` goes once that is on or after `from`; `picked` keeps only what is
-   still chosen. Copies stay.
-6. **The copy step's own box** (`Also copy the {214 days} already here`) stays for
-   someone who turns copying on later. A workout tracker's now agrees to
-   `pastFrom` = its window's start and `picked` = the earlier ones shown, not to
-   every run since the oldest of them. The flow is given both
-   (`firstDayHere`, `pickedHere`).
-7. **Asked again** as today: another type, sport, repo, a wider scope, or a newer
-   `minimumWordsVersion`. `consentVersion` stays 1: the box says what the copy
-   step's box says, and no line of the confirmation means something else.
-8. **The kinds that never leave** have `destination` `.device` throughout, so no
+   still chosen. Copies stay. **`Stop copying earlier {days}`** (`stopped`):
+   `copyPast` and `pastFrom` go, and `picked` keeps only what is stored. In both,
+   queued copies it no longer covers leave the outbox at once.
+7. **The copy step's own box** (`Also copy the {214 days} already here`) stays for
+   someone who turns copying on later, now always ending `They’re copied while the
+   app is open.` A workout tracker's agrees to `pastFrom` = the first day shown in
+   its window and `picked` = the ticked ones shown from before it, not to every run
+   since the oldest of them. The flow is given both (`firstDayHere`, `pickedHere`).
+8. **Asked again** as today: another type, sport, repo, a wider scope, or a newer
+   `minimumWordsVersion`. A wider scope's agreement (`renewing`) carries `picked`,
+   `pastDone` and `pastCopiedAt` with the days it carries today. `consentVersion`
+   stays 1: the box says what the copy step's box says, and no line of the
+   confirmation means something else.
+9. **The kinds that never leave** have `destination` `.device` throughout, so no
    box, and the gate holds them first.
 
 | # | Consent (`from` 2026-12-26) | Asked | Decision |
@@ -596,79 +699,77 @@ measured (`meditated`, `workedOut`, `brushedTeeth`) read the same way.
 | G9 | G2 on a heart-rate link | a | hold `.sensitive` |
 | G10 | G2 with the tracker's scope widened | a | hold `.widened` |
 
+| # | Before | Then | After |
+|---|---|---|---|
+| N1 | today's receipt, `pastFrom` 2025-12-27, `pastCopiedAt` | the box, from 2019-02-03 | `pastFrom` 2019-02-03, `pastDone` 2025-12-27, no `pastCopiedAt`: a day deleted since stays deleted |
+| N2 | `pastFrom` 2019-02-03, `pastDone` 2023-05-01 | cut to `.from("2025-12-27")` | `pastFrom` 2025-12-27, `pastDone` 2023-05-01: nothing left |
+| N3 | as N2 before the cut, 2023-05-01 to 2023-06-19 queued | cut to `.from("2025-12-27")` | those leave the outbox, `pastDone` 2023-06-20 |
+| N4 | `picked: [a, b]`, a stored | stopped | `picked: [a]` |
+| N5 | `picked`, `pastDone`, `pastCopiedAt` | a wider scope agreed | all three kept |
+
 ## 5. Cost
 
 ### 5.1 Measured
 
-TrackerKit's own code on this Mac (M3 Pro), 26 December 2026: CPU time of one
-thread, best of three, a **debug** build (`-Onone`) with other builds running. A
-release build is several times faster and an iPhone slower than this Mac; neither
-was timed. HealthKit isn't in these figures: nothing of it runs on macOS, and only
-a phone has years of real data (§6.5).
+TrackerKit's own code on this Mac (M3 Pro), 26 December 2026, a release build, one
+thread, other builds running. An iPhone is slower and wasn't timed. HealthKit isn't
+in these figures: nothing of it runs on macOS, and only a phone has years of real
+data (§6.5).
 
 | ms | 365 days | 3,650 days | 8 trackers of 3,650 |
 |---|---|---|---|
 | overlay file: size | 0.12 MB | 1.2 MB | 9.4 MB |
-| encode and write it (off the main actor) | 14 | 149 | 1,156 |
-| read it at launch (**on** the main actor) | 19 | 212 | 1,807 |
-| one tracker replaced, then the effective view | 17 | 233 | 1,768 |
-| the view again, nothing changed | 0 | 0 | 0 |
-| tracker page: head, tiles, month, week, 50 of History | 16 | 114 | 129 |
-| all of History as lines | 15 | 180 | 137 |
-| board tile; a row in Trackers | 0.5 | 3.6 | 3.3 |
-| goal watcher's look at every tracker | 3 | 48 | 330 |
+| encode and write it (off the main actor) | 5 | 39 | 277 |
+| read it at launch (on the main actor) | 2 | 21 | 183 |
+| one tracker replaced, then every tracker's view, as today | 3 | 27 | 162 |
+| tracker page: head, tiles, month, week, 50 of History | 3 | 26 | 22 |
+| all of History as lines | 2 | 22 | 18 |
+| goal watcher's look at every tracker | 1 | 12 | 95 |
+| memory, rows and view | 1 MB | 7 MB | 28 MB |
 
-| ms | 500 workouts | 5,000 workouts |
-|---|---|---|
-| `plan`, none stored (half stored) | 46 (35) | 422 (273) |
-| `needsRoute` | 25 | 177 |
-| the list's rows | 70 | 526 |
-| overlay file with routes: size | 0.87 MB | 8.7 MB |
-| write; read at launch | 58; 75 | 519; 567 |
-| page's bests; its latest route | 30; 24 | 287; 157 |
-| `importWorkouts`, all at once | 143 | 1,525 |
-| 50 of them, that many rows held | 26 | 84 |
-| one drain pass's start: `ops(for:)` and `order`, all queued | 13 | 115 |
+| 5,000 workouts | ms |
+|---|---|
+| `plan` of all; of 50 | 58; 0.5 |
+| the list's rows | 112 |
+| overlay file with routes: 8.7 MB, write; read at launch | 206; 63 |
+| page's bests; its latest route | 64; 29 |
+| `importWorkouts`, 50 into 5,000; 4,950 at once | 9; 218 |
+| one drain pass's start with all queued | 57 |
+| memory, rows with routes | 28 MB |
 
 What follows from it:
 
-- **Screens stand 3,650 days as they are.** A page is worked out once per change,
-  and nothing reads every day while it scrolls.
+- **Screens and the file stand ten years as they are.** So does the launch with one
+  or two such trackers; eight add 183 ms here and more on a phone, which §6.5
+  times. The overlay is still read in `init`, before anything is drawn: one that came
+  later would let `GoalWatcher` take its first look without it and celebrate old
+  goals, and draw trackers empty.
 - **The view must be made per tracker.** Today one tracker's new figure works out
-  every tracker's rows again (1.8 s for eight). `HealthView` keeps each tracker's
-  rows with the four things they came from (its stored list, its overlay list, its
-  link and entry, its ledger entry) and makes only those that differ. Comparing an
-  array that wasn't touched costs nothing in Swift.
-- **A large overlay isn't read on the main actor.** `HealthOverlay` reads a file up
-  to 2 MB in `init`, as now. A larger one is read and decoded off it: until then
-  `isReady` is false, the stored entries show, every pass first awaits `ready()`,
-  nothing is written, and a `forget`, `removeAll` or `eraseAll` asked meanwhile
-  applies to what comes in (`eraseAll` also deletes the file at once).
-- **A large file is written less often**: 250 ms after a change up to 2 MB, 30 s
-  above, and at once when the app leaves the front, as now. A lost half minute is
-  read again.
-- `TrackerPage.latestRoute` looks at every row; it stops at the newest one with a
-  route.
-- 5,000 copies in one call hold the main actor for a second and a half and make
-  every drain pass start by sorting them all. So copies are queued **50 at a
-  time**.
+  every tracker's rows again, and eight trackers bring ten years in as 80 slices.
+  `HealthView` keeps each tracker's rows with all they came from (its record, its
+  stored list, its overlay list and heart-rate cells, its link and entry, its ledger
+  entry, and whether `readsHealth` lets it) and makes only those that differ.
+  Comparing an array that wasn't touched costs nothing in Swift.
+- **Past copies are queued 50 at a time**, so that a stop or a closed app has 50 to
+  take back or send, not thousands, and each lot is read again just before.
 
 ### 5.2 What HealthKit is asked
 
 | Question | Query | When |
 |---|---|---|
-| the first shared day | `HKSampleQueryDescriptor`, limit 1, by start ascending, one per sample type; a workout's by its activity | before the step; before the job's second slice |
+| the first shared day | `HKSampleQueryDescriptor`, limit 1, by start ascending, one per sample type, leaving out this app's own source and what the read itself leaves out (of sleep, all but asleep); a workout's by its activity | before the step; by the job once a launch, and after an empty answer |
 | a year of days | today's: the last 14 days one by one, older ones in one `HKStatisticsCollectionQuery`; the types read as samples (sleep, mindful minutes, stand hours, mood, brushing, workout sessions) one sample query for the slice | the job |
 | a year of sessions | today's `events`, with an end | the job |
 | the past workouts | `workouts(sport:since:until:)`, one query, figures from the workouts themselves | the list; again to bring ticked ones in |
+| the days or workouts of a lot | the same three | just before it is queued |
 | a route | `route(of:visibility:)`, one workout at a time | after the ticks, never for the list |
 
 A year at a time bounds what the sample types hold in memory (about 11,000 sleep
 samples a year from a Watch) and `nights`, which compares every night with every
 sample. In N6.3c's check 22 runs with their routes took 0.7 s on a simulator, some
-30 ms each, so 5,000 are minutes, not seconds: they come 50 at a time. All of it
-is off the main actor, the list's rows and the plan too. Closing the sheet cancels
-its task; an answer that comes after that is dropped.
+30 ms each, so 5,000 routes are minutes. All of it is off the main actor, the
+list's rows and the plan too. Closing the sheet cancels its task; an answer that
+comes after that is dropped.
 
 ### 5.3 The job
 
@@ -676,38 +777,48 @@ its task; an answer that comes after that is dropped.
 there is work.
 
 `continueHealthPast()` starts it unless it runs. It is called at the end of
-`reconcileRecentDays`, after `applyHealth`'s own pass, when the drain has sent the
-last past copy, and when a pause ends. The job runs while the account is the same
-(`generation`), `mayWrite(did)`, the app is in front (`health.isInFront`), and any
-tracker has a step to do. It gives each tracker that reads here one step in turn:
+`reconcileRecentDays`, after `applyHealth`'s own pass, when a hold is let go and
+when a pause ends. The job runs while the account is the same (`generation`),
+`mayWrite(did)`, the app is in front (`health.isInFront`, there already), and any
+tracker has a step to do. It gives each tracker that reads here one step in turn,
+the first that applies:
 
-1. **Read.** Days and sessions: the next slice, as an ordinary
-   `syncHealth(uri, HealthDue(days:))`, so it shares the tracker's pass, its locks
+1. **Send** one past copy of it that waits in the outbox, and its part after it.
+   Not while a load is under way, during a pause, or while the tracker is held
+   (below). §5.4 says how.
+2. **Read.** Days and sessions: the next slice, as an ordinary
+   `syncHealth(uri, HealthDue(past:))`, so it shares the tracker's pass, its locks
    and its checks, and what comes in meanwhile is served between slices. Workouts:
    the picked that are neither shown, stored, in `ledger.copied` nor in
    `ledger.sameAs`; the first time, one `workouts` query from the earliest one's
-   day (its rkey's time) to the window's start, kept for the job; then the newest
-   50 of them: their routes, `plan(picked:)`, shown. A tracker whose step failed or
-   got nowhere waits for the next `continueHealthPast`; a pick that Apple Health
-   doesn't give is asked for once per launch.
-2. **Copy**, with every entry read (`hasReadEntries`), no pause, and no past copy
-   of the account in the queue: `toCopy` takes the newest 50 rows shown here from
-   before `copy.from` that no stored row or `ledger.copied` holds and the gate
-   allows. Days and sessions go through `enqueueBatch` with
+   day (its rkey's time) to the window's start, kept for the job; then
+   `plan(picked:)`, shown: all of them at once with the tracker's routes off, else
+   the newest 50, their routes read first. A tracker whose step failed or got
+   nowhere waits for the next `continueHealthPast`; a pick that Apple Health
+   doesn't give is asked for once per launch and not counted as left.
+3. **Copy**, with every entry read (`hasReadEntries`), all of the range read, no
+   past copy of it in the outbox and the tracker not held. `toCopy` takes the
+   newest 50 rows shown here from before `pastDone`, else `copy.from` (workouts:
+   `copy.from`), that no stored row, `ledger.copied` or `ledger.sameAs` holds and
+   the gate allows. **They are read again first**: days and sessions as `past` days
+   of a pass, workouts by one query over their span. What comes back is shown and
+   copied; what doesn't, goes from here. An empty answer that isn't believed (§3.5)
+   changes nothing, and the tracker waits. Days and sessions go through `enqueueBatch` with
    `HealthDerivation.record(…, backfill: true)`; workouts through one
    `importWorkouts`, as `copyWorkouts` prepares them (no `hr` or `hrMax`, private
    cells only where there is a place for them, `ledger.copied`), their heart-rate
    cells moved beside the stored row.
 
-A tracker's past is copied (`healthPastCopied`, as today) when it is read to
-`pastFrom` or the limit, or no agreed pick is missing, and `toCopy` is empty.
+A tracker's past is copied (`healthPastCopied`, as today) when there is no slice
+left before `pastFrom`, or no agreed pick that Apple Health gives is missing, and
+`toCopy` is empty.
 
 This takes the place of `copyHealthPast` and of the past half of `copyWorkouts`: a
-pass itself copies only what is on or after `from`. What is copied is what this
-device shows, so nothing is read twice.
+pass itself copies only what is on or after `from`.
 
-Accepted: a past day copied and then deleted in the app before the whole past is
-done is copied again (a workout isn't: the ledger knows it).
+**Held.** While a sheet about a linked tracker is open, S holds its past copying:
+none is queued or sent. `healthPast` waits for one already on its way. Holds are
+counted, since two windows may each have a sheet, and kept in memory.
 
 ### 5.4 The queue and the host
 
@@ -716,38 +827,48 @@ create is 3, an update 2, a delete 1
 ([rate limits](https://bsky.network/docs/rate-limits)). `applyWrites` costs the
 same per record, so it wouldn't help. A tenth is left for the person: 1,500 copies
 an hour, 10,500 a day. (A relay's default for a small host of one's own is 2,600
-events an hour and 21,000 a day, so that is under it too.) `hours(n)` =
-(n − 1) / 1,500 in whole hours: 0 to 1,500, 2 for 3,650, 3 for 5,000.
+events an hour and 21,000 a day, so that is under it too.) The person is told how
+many are left, not how long: it depends on the host and on the app being open.
 
-- **Past copies are the last thing sent.** An op is past work when its origin is
-  `health` and it is a delete or a put with `backfill`; its part goes with it.
-  `DrainOrder.split(_:) -> (now: [OutboxOp], later: [OutboxOp])` keeps the order
-  inside each. The drain sends `later` after `now`, and before each of them ends
-  the pass if anything else was queued since it began (then another pass starts at
-  once), if a pause is on, or if the app left the front; the rest are put back as
-  `stop` does. So a log made meanwhile waits for one request at most. Deleting
-  thousands of copies on *Delete them* goes the same way.
+- **`flush()` never sends a past copy.** An op is one when its origin is `health`,
+  it is a put and its record has `backfill`; its part goes with it. (A workout
+  that reached this phone more than 48 h late is `backfill` too, and goes the same
+  way; the gate still asks only for its day.)
+  `DrainOrder.split(_:) -> (now: [OutboxOp], past: [OutboxOp])` keeps the order
+  inside each. A pass sends `now` and leaves `past` in the outbox. The job sends
+  those one entry at a time with a pass's own checks (the leak rule, `healthHold`,
+  what a refusal decides). It waits for a pass under way, and a `flush()` that comes
+  meanwhile waits for that one entry and then makes its own pass. So a log, a pull
+  to refresh, a load or a sign-out waits for one entry at most, and nothing of it
+  goes in the background.
+- **Deletes are never past copies.** What *Delete them* takes back goes with every
+  other write, in the background too: public data that someone wants gone doesn't
+  wait. 3,650 of them are 3,650 requests, as deleting a tracker with as many
+  entries is today.
 - **The pause.** `putRecord` and `spacePutRecord` of `StoreServices` give back the
   `RateLimit?` the backend's proxy already sends (`limit`, `remaining`, `resetIn`;
   `docs/design/account-deletion.md` §9.2). After any write with under a tenth left
-  (`AccountDeletion.roomWait`) no past copy goes until `resetIn` has passed. A 429 to a past copy pauses them for
-  `AccountDeletion.limitWait` (what it asks, doubling to 15 minutes) and doesn't
-  delay other ops. It is kept in memory: after a relaunch the first answer says it
-  again. A host or a space that says nothing leaves the 429.
-- **They aren't "unsaved changes".** `SyncStatus.pending`, `flushPending` and the
+  (`AccountDeletion.roomWait`) no past copy goes until `resetIn` has passed. A 429
+  to a past copy pauses them for `AccountDeletion.limitWait` (what it asks,
+  doubling to 15 minutes) and doesn't delay other ops. It is kept in memory: after
+  a relaunch the first answer says it again. A host or a space that says nothing
+  leaves the 429.
+- **One refused for good** is dropped with today's toast, once, and that tracker's
+  past waits until the app is next started: the host would refuse the rest too.
+- **They aren't "unsaved changes".** `SyncStatus.pending`, `changesLeft` and the
   questions before a sign-out or a switch count and wait only for what isn't a past
-  put. Those queued stay for their account at a switch and go with its outbox at a
+  copy. Those queued stay for their account at a switch and go with its outbox at a
   sign-out.
-- **Closed halfway:** at most 50 are in the outbox and go out next time; the rest
-  are rows of the overlay, found again by `toCopy`.
+- **Closed halfway:** about 50 are in the outbox and go next time; the rest are
+  rows of the overlay, found again by `toCopy`.
 
 What thousands of copies cost afterwards, whoever reads them: a load lists entries
-100 at a time, so 3,650 more are 37 more requests one after another, on the web
-too; the web's saved copy of the account has about 5 MB and stops being renewed
-past it (its first paint is then an older one, and the load that follows is
-right); a visitor's page reads 10,000 of a tracker's entries, and says so when
-there are more. None of it is
-new, and today's one year for eight trackers is most of the way there. §8.
+100 at a time, one request after another, on the web too. One tracker of ten years
+is 37 requests; eight are 29,200 entries and about 292 requests at every load, where
+eight of one year are about 30. The web's saved copy of the account has about 5 MB
+and stops being renewed past it (its first paint is then an older one, and the load
+that follows is right); a visitor's page reads 10,000 of a tracker's entries, and
+says so when there are more. §8.
 
 ## 6. Building it
 
@@ -760,55 +881,91 @@ the app and its fakes build before S has made theirs.
 
 ```swift
 // HealthLinkFlow
-public var past: HealthPastStep?                              // while step == .history, and on the outcome
+/// §1.1's first two conditions: S asks `healthPast` only when it is true.
+public var wantsPast: Bool { get }
+public var past: HealthPastStep?                              // while step == .history, and on the outcome after it; else nil
 Step.history
 HealthFlowEvent.next(request:save:limitedFrom:past: HealthPastStep? = nil)
 HealthSystemResult.completed(save:limitedFrom:past: HealthPastStep? = nil)
 HealthFlowEvent.setRange(HealthPastRange), .setDay(String), .tick(String, Bool), .tickAll(Bool),
     .pastRead([HealthPastWorkout]?), .choosePast              // and today's .setCopyPast, .retry, .cancel, .done
-HealthFlowEffect.readPast                                     // answer with .pastRead; nil: it couldn't be read
 public static func history(_ choice: HealthChoice, past: HealthPastStep, held: CopyConsent?, device: DeviceWord) -> HealthLinkFlow
-public var pickedHere: Set<String>                            // beside firstDayHere
-public var pastBox: (from: String, count: Int)?               // nil: no box
+public var pickedHere: Set<String>                            // beside firstDayHere, for the copy step's own box
+public var pastBox: (from: String, count: Int)?               // nil: no box; count: workouts, else 0
 
 // TrackerStore
-/// nil when Apple Health couldn't be asked; `first` nil when it shares nothing before the start.
+/// nil when Apple Health couldn't be asked, or didn't answer in three seconds;
+/// `first` nil when it shares nothing before the start.
 func healthPast(_ choice: HealthChoice, for tracker: TrackerRef) async -> HealthPastStep?
 /// Those before the start; nil when they couldn't be read.
 func healthPastWorkouts(for tracker: TrackerRef) async -> [HealthPastWorkout]?
+/// From a linked tracker's sheet opening, before `healthPast`, to its closing (§5.3).
+func holdHealthPast(_ trackerURI: String)
+func releaseHealthPast(_ trackerURI: String)
+/// "Stop copying earlier days", with its toast.
+func stopHealthPast(_ trackerURI: String)
 
 // HealthStanding.past, HealthActiveLink.past; nil when it reads nothing here
 public struct HealthPastStanding: Sendable, Hashable {
     public var firstDay: String                               // never before what is shared
     public var isAll: Bool
-    public var isCut: Bool                                    // the range begins before a limited window
+    public var isCut: Bool                                    // days: the range begins before a limited window. workouts: there is one
     public var picked: Int                                    // earlier workouts here, copied ones among them
-    /// To copy: rows shown here that are agreed to and not copied yet. Else the picked still to read.
-    public var left: Int
+    /// Days or sessions older than the newest slice are still to read, and Apple Health gives them.
+    public var isReading: Bool
+    /// Past copies are agreed and not all made.
     public var isCopying: Bool
+    /// Picked workouts still to show; once there are none, rows to copy. 0 while `isReading`.
+    public var left: Int
+    public var isBringingIn: Bool                             // `left` is of the first kind
     public var resumesAt: Date?
 }
 
-// HealthSectionAction.history
+// HealthStanding.Earlier, whose count and firstDay stay the copy step's words
+public var agreesFrom: String?                                // the first day shown but for picked workouts; S: firstDayHere
+public var picked: Set<String>                                // the picked workouts shown; S: pickedHere
+
+// HealthFirstFigures.init gains `since: String? = nil`: S gives `standing.past?.firstDay`
+
+// HealthSectionAction.history, .stopPast
+
+// HealthWords+Past.swift; the section's words stay behind HealthWords.section and actionLabel
+static let pastTitle: String, pastFirstDay: String                     // "How far back?", "First day"
+static func pastLegend(_ p: HealthPreset) -> String
+static func pastCard(_ card: HealthPastCard, _ p: HealthPreset, _ c: Context) -> HealthCardWords     // description "" for none
+static func pastNotes(_ step: HealthPastStep, _ p: HealthPreset, tracker: String, _ c: Context) -> [String]   // §1.2 parts 3, 4
+static func pastBox(from: String, count: Int, _ p: HealthPreset, _ c: Context) -> HealthCardWords
+static func pastPrimary(_ step: HealthPastStep, box: Int, _ p: HealthPreset, _ c: Context) -> String   // box: its number while it is on, else 0
+static func pastFound(_ n: Int, _ p: HealthPreset) -> String           // the legend, and announced; 0: the line of §1.3
+static func pastTicked(_ n: Int, _ p: HealthPreset) -> String          // announced
+static func pastTickAll(_ areTicked: Bool) -> String                   // "Tick all", "Untick all"
+static func pastRow(_ standing: HealthPastWorkout.Standing) -> String?
+static func pastUnread(_ p: HealthPreset) -> String                    // the list couldn't be read
+static func pastNothing(_ step: HealthPastStep, _ p: HealthPreset, _ c: Context) -> String   // §1.4's one line
+static let pastNoAnswer: String                                        // the error toast
+static func copyingRow(_ p: HealthPreset, past: HealthPastStep?, _ c: Context) -> HealthRowWords       // §1.5
 
 // HealthSource
-/// The local day of the first figure it shares of a type (a night's is the day it ends on); nil: none.
+/// The local day of the first figure another app or device gave it, by the same rules as its
+/// reading (a night's is the day it ends on); nil: none.
 func firstDay(metric: String, sport: SportID?, cal: JSCalendar) async throws -> String?
 func events(_ link: HealthLink, of tracker: TrackerRef, since: Date, until: Date?, cal: JSCalendar) async throws -> [AutoEntryDiff.Derived]
 ```
 
 The flow, exactly:
 
-- S asks `healthPast` before `.next` only when Apple Health would ask nothing, and
-  before `.completed` always, reading being chosen. `.next` and `.completed` keep
-  `past`. Where the flow would call `finish(asked:)` from the answer or from
-  `afterCopy`, it opens `.history` instead when §1.1 holds and `past.first` isn't
-  nil, and keeps `asked` for later. With `past` nil it goes as today, so 25 §9.6's
-  vectors stand.
-- `.setRange` to anything but `start` on a workout's step with `found` nil and
-  nothing being read: `isReading`, `[.readPast]`. `.pastRead(nil)`: `hasFailed`;
-  `.retry` asks again. `.pastRead(rows)`: `found`, `[.announce("{214 runs} found")]`.
-- `.choosePast` does nothing while a workout's list it needs isn't in. From
+- While `wantsPast`, S asks `healthPast` before `.next` when Apple Health would ask
+  nothing, else before `.completed`, and gives it with that event. Where the flow
+  would call `finish(asked:)` from the answer or from `afterCopy`, it opens
+  `.history` instead when `wantsPast` and that step's `first` isn't nil, and keeps
+  `asked` for later. Given nil it goes as today, so 25 §9.6's vectors stand.
+- `.setRange` and `.setDay`: an earlier first day than before turns `copyPast` off.
+  On a workout's step, a card but `start` with `found` nil sets `isReading`; with
+  `found` in, `[.announce("{214 runs} found")]`. S reads the list whenever
+  `past.isReading` turns true, in a task that ends with the sheet, and answers with
+  `.pastRead`, which ends `isReading`: nil sets `hasFailed`, and `.retry` starts it
+  again; rows are `found`, with the same announcement.
+- `.choosePast` does nothing while a list it needs isn't in, failed or not. From
   `history(…)` with `choice` nil and the box off: the blocker. Else `finish`, whose
   `HealthApply` has `past` (on a first link always, `.year` too) and, with the box
   on, the consent of §4. From `history(…)`: `keepsRecord` true, `.toast("Saved.")`,
@@ -820,12 +977,12 @@ The flow, exactly:
 |---|---|---|---|
 | F1 | waiting, new steps link, `past.first` 2019-02-03 | `completed` | `.history`, none |
 | F2 | F1 | `choosePast` | `.outcome`; `apply` with `past: .days(.from("2025-12-27"))` |
-| F3 | F1, `past.first` nil | `completed` | `.outcome`; `apply` with `past: nil` |
+| F3 | F1, `past` nil or its `first` nil | `completed` | `.outcome`; `apply` with `past: nil` |
 | F4 | F1 | `setRange(.all)`, `choosePast` | `past: .days(.all)`, `consent` nil |
 | F5 | F1 after `confirmCopy` | `setRange(.all)`, `setCopyPast(true)`, `choosePast` | `consent {from: today, copyPast: true, pastFrom: "2019-02-03"}` |
-| F6 | F5 without the box | `choosePast` | `consent {from: today, copyPast: false}` |
+| F6 | F1 after `confirmCopy` | `setCopyPast(true)`, `setRange(.all)`, `choosePast` | the box went off: `consent {from: today, copyPast: false}` |
 | F7 | F1 | `cancel` | `.closed`, `[.close]` |
-| F8 | new run link | `setRange(.all)` | `[.readPast]`; `choosePast` does nothing until read |
+| F8 | new run link | `setRange(.all)` | `isReading`; `choosePast` does nothing until read |
 | F9 | F8, 3 found, one unticked | `choosePast` | `past: .workouts` of 2 |
 | F10 | F9 after `confirmCopy`, the box on | `choosePast` | `consent.picked` = those 2, `copyPast` false |
 | F11 | `history(…)` on `year` | `choosePast` | blocker `Nothing has changed` |
@@ -833,15 +990,24 @@ The flow, exactly:
 | F13 | `history(…)`, `held.pastFrom` 2019-02-03 | `setRange(.year)`, `choosePast` | `past: .days(.from("2025-12-27"))`, no consent; the store cuts the held one |
 | F14 | firstRun, scope, askingAgain, copyingHere | their events | never `.history` |
 | F15 | newTracker | `choosePast` | `[apply, close]` |
+| F16 | `history(…)` of runs, 3 picked | opened | `isReading` |
+| F17 | scope, `renewing` with `picked`, `pastDone`, `pastCopiedAt` | `confirmCopy` | the new consent has all three |
 
-`applyHealth`, in `keepHealth`'s one write: with `past`, `history` or `picked`
-becomes it (an empty set is nil) and the consent in force is `cut` to it; without,
-an entry that starts to read or changes type gets `history` = `standard` (days and
-sessions) or nothing (workouts); one that no longer reads has neither. After the
-write: rows shown from before the new first day go and `readFrom` moves up to it;
-rows of workouts no longer picked go; newly picked ones leave `ledger.copied`; the
-first pass reads the newest slice of the range in place of a fixed 365 days, with
-`force`; then `continueHealthPast()`.
+`applyHealth`, in `keepHealth`'s one write:
+
+- an entry of days or sessions that reads and has no `history` gets the one it
+  stands for, before its receipt is replaced (§2.2); one that starts to read or
+  changes type gets `standard`, or for workouts nothing; one that no longer reads
+  has neither key;
+- with `past`, `history` or `picked` becomes it (an empty set is nil), and the
+  consent in force is `cut` to it.
+
+After the write: queued past copies the gate now holds are taken out
+(`purgeHealthPuts`, those alone) and `pastDone` follows (§4.5); rows shown from
+before the new first day go, but those typed through Apple Health, and `readFrom`
+moves up to it; rows of workouts no longer picked go. The first pass reads, with
+`force`, the last seven days as `days` and the newest slice as `past`, in place of a
+fixed 365 days; then `continueHealthPast()`.
 
 ### 6.2 K: TrackerKit
 
@@ -850,56 +1016,73 @@ first pass reads the newest slice of the range in place of a fixed 365 days, wit
 | `Util/Health/HealthPast.swift` (new) | §3 |
 | `Util/TID.swift` | `TID.micros(of:) -> Int?`, a TID's time, for a pick's day |
 | `Util/Health/HealthConsent.swift`, `HealthGate.swift` | the keys, `rkey` |
-| `Util/Health/HealthLinkFlow.swift` | the step |
+| `Util/Health/HealthLinkFlow.swift` | the step; `renewing` |
 | `Util/Health/HealthWorkouts+Plan.swift` | `picked`; `sorted` for the list |
 | `Util/Health/HealthWords+Past.swift` (new), `+Section`, `+Sheet`, `HealthWords.swift` | §1's words. `Context` gains `today: String = ""` (in the contract commit; S fills it in), and `date` prints a day of another year with its year (`.monthDayYearShort`): the `History` row, `limited`, `copyPast` and this step all use it |
 | `Util/Health/HealthFirstFigures.swift` | bars from the range's first day |
 | `Util/Health/HealthSource.swift` | §6.1; `events(until:)` |
-| `Store/HealthOverlay.swift` | `readFrom`, `ready()`, the two sizes |
-| `Store/TrackerStore+HealthPast.swift` (new) | the job, `healthPast`, `healthPastWorkouts` |
-| `Store/TrackerStore+Health.swift`, `+HealthWorkouts`, `+HealthApply`, `+HealthView`, `+HealthStanding`, `StoreHealth.swift` | the window, no `copyHealthPast`, the view per tracker, `past` in the standing |
-| `Store/Pure/DrainOrder.swift`, `TrackerStore+Drain.swift`, `Store/Core/StoreEnvironment.swift` and the `Net` side | the last lane, the pause, `RateLimit?` handed back |
-| `Util/Trackers/TrackerPageHistory.swift` | `latestRoute` stops early |
+| `Store/HealthOverlay.swift` | `readFrom`, `readFor` |
+| `Store/TrackerStore+HealthPast.swift` (new) | the job, holds, `healthPast`, `healthPastWorkouts`, `stopHealthPast` |
+| `Store/TrackerStore+Health.swift`, `+HealthWorkouts`, `+HealthApply`, `+HealthView`, `+HealthStanding`, `StoreHealth.swift` | the window, `HealthDue.past`, `readFor`, pairs, no `copyHealthPast`, the view per tracker, `past` in the standing |
+| `Store/Pure/DrainOrder.swift`, `TrackerStore+Drain.swift`, `+Lifecycle`, `Store/Core/StoreEnvironment.swift` and the `Net` side | `split`, one entry at a time, the pause, `RateLimit?` handed back, what `pending` counts |
 
 Order: the contract; `HealthPast` with its tables; the flow; gate and consent; the
 overlay and the view; reading; copying; the drain.
 
-Tests (`Tests/TrackerKitTests`): `Health/HealthPastTests` (R, C, T, S, `choice`,
-`cut`, `renewed`, `toCopy`, `hours` at 1, 1,500, 1,501, 3,650, 5,000, 10,500),
-`HealthLinkFlowTests` (F), `HealthGateMatrixTests` (G; every hold reason with a
-picked rkey), `HealthConsentTests` (both keys there and back; today's file byte for
-byte when neither is set; a bad `history`), `HealthWordsTests` (every line of §1,
+Tests (`Tests/TrackerKitTests`): `Health/HealthPastTests` (R, C, T, S, N, `choice`,
+`toCopy` with a day of several sessions, `pairs`, `maybeGone` with a second row that
+fits), `HealthLinkFlowTests` (F), `HealthGateMatrixTests` (G; every hold reason with
+a picked rkey), `HealthConsentTests` (every new key there and back; today's file byte
+for byte when none is set; a bad `history`), `HealthWordsTests` (every line of §1,
 one and many, in two locales, a day of this year and of another),
 `Store/HealthPastPassTests`:
 
 - everything over ten years: slices newest first, each a year; a wake between two
   is served; `readFrom` after each; nothing after the last;
-- an empty answer doesn't move `readFrom`; the type allowed later comes in; a
-  limit that moves back brings the days it opened;
+- no first day: `readFrom` stays; the type allowed later comes in; only this app's
+  own samples: the same; a limit that moves back brings the days it opened;
+- a sample five years old: shown under `.all`, not under `From today`; named in the
+  background, read when next in front, after a relaunch too;
 - from today: a wake naming last month shows nothing; a day typed through does;
-- a unit changed: every day comes again in the new one, a typed one from before the
-  range too;
-- narrowed: rows gone, copies still stored, consent cut, a queued copy of a cut day
-  dropped by the drain;
+- a unit changed, here and by a load: every day comes again in the new one, a typed
+  one from before the range too, and nothing is copied in the old one;
+- a copy deleted in the app: not made again by a slice, the reading after the
+  update, a new range, a renewed or a wider agreement; a stored copy Apple Health
+  doesn't give now: not deleted by any of them;
+- a figure deleted in Apple Health before its lot: not copied, and gone from here,
+  the last one too; an empty answer without a first day: nothing copied, nothing gone;
+- narrowed: rows gone, copies still stored, consent cut, the queued ones it no longer
+  covers out of the outbox;
+- held: nothing queued or sent until let go, two holds counted; stopped: the rest
+  not copied, the range as it was, the box offers it again and it goes on from there;
+- asked again by Apple's sheet: an entry of today's keeps its first day;
 - a relaunch in the middle, of reading and of copying: nothing twice, nothing lost;
 - unlinked, deleted, archived, another account, flagged for deletion, in the
   background: nothing read, shown or queued after it;
 - today's entry with none of the new keys: the same rows as before, read once more;
-- ticks: only those; a deleted one; one deleted in the app and ticked again; a
-  column turned on; 120 of them in three portions;
-- copies: 50 at most in the outbox; rkeys and records equal to today's past copies;
-  none of heart rate; the web's reader (`check-scripts` untouched) needs nothing;
-- the drain: a log made during the last lane is the next request; a tenth left
-  pauses and `resetIn` ends it; a 429 pauses only them; `pending` never counts them.
+- ticks: only those; one deleted in Apple Health, with another row its uuid fits;
+  one deleted in the app; one imported from a file or logged by hand afterwards: one
+  row, no copy; a column turned on; another sport; 120 with routes in three
+  portions, without routes in one;
+- copies: 50 and the rest of a day at most in the outbox; rkeys and records equal to
+  today's past copies; none of heart rate;
+- the drain: `flush()` sends none; a log, a refresh and a sign-out made meanwhile
+  wait for one entry; deletes of copies go in the background; a tenth left pauses and
+  `resetIn` ends it; a 429 pauses only them; `pending` never counts them; one refused
+  for good ends that tracker's until a relaunch;
+- the view: remade for a heart rate alone, for Archive and for another reader of the
+  sport; not for another tracker's figure; a store made over a kept file has its
+  rows in the first view.
 
 ### 6.3 S: the screens and HealthKit
 
 | File | What |
 |---|---|
-| `Tracker/Screens/Health/HealthHistoryStep.swift` (new) | the step: `SheetScaffold`, `ChoiceGroup`, the date row, the box, `CheckboxList` |
-| `HealthLinkSheet.swift`, `HealthLinkModel.swift` | the step's page; `past` with both answers (`askFirst`, `answered`); `.readPast` in a task that ends with the sheet; `history(of:tools:) async` beside `scope(of:tools:)`; the outcome's row |
-| `HealthSettingsSection.swift`, `AppleHealthModel.swift` | the action, busy while asked; the note |
+| `Tracker/Screens/Health/HealthHistoryStep.swift` (new) | the step: `SheetScaffold`, `ChoiceGroup`, the date row, the notes, the box, `CheckboxList` |
+| `HealthLinkSheet.swift`, `HealthLinkModel.swift` | the step's page; `past` with both answers (`askFirst`, `answered`); the list's task while `isReading`; the hold, from opening to closing; `history(of:tools:) async` beside `scope(of:tools:)`; the outcome's row and notes |
+| `HealthSettingsSection.swift`, `AppleHealthModel.swift` | the two actions, the first busy while asked; the notes |
 | `Platform/Health/HealthReads.swift`, `HealthSync*.swift`, `HealthKitStore.swift` | `firstDay`; `events(until:)` |
+| `Platform/Health/HealthLinkRegistry.swift` | `HealthChange` names every day, however old: the filter of 365 days goes, and the same number stays as the most days one long sample names |
 | `App/Preview/PreviewHealth.swift` | §6.4 |
 
 Reuse: `ChoiceCard`, `FieldLabel` and `DatePicker` as in `DayPicker`,
@@ -909,12 +1092,15 @@ No new primitive. New tracker and first run need no change of their own: the she
 they open has the step, and `HealthApply.past` is applied with the rest.
 
 Tests: `HealthLinkModelTests` (the step from settings, from New tracker, from a
-take-over; none when nothing is shared; the list's task cancelled on close),
-`HealthReadTests` (`firstDay` for a quantity, a night, a sport, nothing;
-`events(until:)`), `HealthNewTrackerTests` (put away on this step: no tracker; ticks
-applied once it is made). Shots, iPhone and iPad, light and dark, and one at the
-largest text size: the step for steps, for runs with the list, with the box, the
-date row, the empty line, a failure, the section with each note.
+take-over; none when nothing is shared or nothing answers; the list read as it opens
+on a card with one, its task cancelled on close; the hold let go however it closes),
+`HealthReadTests` (`firstDay` for a quantity, a night after hours only in bed, a
+sport, this app's own samples alone, nothing; `events(until:)`; a change five years
+old named), `HealthNewTrackerTests` (put away on this step: no tracker; ticks applied
+once it is made). Shots, iPhone and iPad, light and dark, and one at the largest text
+size: the step for steps, for runs with the list, with the box, the date row, a
+limited window, a later change with what goes and stays, the empty line, a failure,
+the section with each note and `Stop copying earlier days`.
 
 ### 6.4 Sample data
 
@@ -937,8 +1123,8 @@ date row, the empty line, a failure, the section with each note.
 
 Years of real data (a Watch's sleep and heart rate): the time from `Continue` to
 the step; a slice of sleep; the list of a few thousand workouts; memory while they
-come in; the first paint with an overlay over 2 MB; an hour of copying with a log
-made in the middle; whether the backend's `limit` comes back from a real host.
+come in; the first paint with several trackers of ten years; an hour of copying with
+a log made in the middle; whether the backend's `limit` comes back from a real host.
 
 ## 7. What it changes elsewhere
 
@@ -950,10 +1136,12 @@ For whoever carries it in. Nothing here is edited by this document.
 - §7, four rulings, from C-258 or the next free: (1) how far back is this device's,
   kept in `HealthDeviceEntry.history` and `picked`, defaults 12 months and the link
   day; (2) a past workout is shown or copied only by its key, and
-  `CopyConsent.picked` and `HealthGate.publish(rkey:)` carry that; (3) past copies
-  come from the overlay, 50 at a time, in the drain's last lane, with a tenth of the
-  host's limit left, outside `pending`; (4) the view is made per tracker, and an
-  overlay over 2 MB is read off the main actor.
+  `CopyConsent.picked` and `HealthGate.publish(rkey:)` carry that; (3) reading the
+  past only shows it; past copies are of what is shown, read again just before, 50 at
+  a time, never below `CopyConsent.pastDone` twice, sent by a job of their own one
+  entry at a time and never by `flush()`, with a tenth of the host's limit left,
+  outside `pending`; (4) the view is made per tracker, and an overlay's rows count
+  only for the tracker they were read for (`readFor`).
 - §8: the questions of §8 below, from I-130 or the next free. §3.17: `HealthPast`,
   `HealthHistory`, `HealthPastStep`, `HealthPastStanding`.
 - §7's I-12 text: "copying earlier days is opt-in" stands.
@@ -965,33 +1153,38 @@ For whoever carries it in. Nothing here is edited by this document.
   default): from `max(intended start, earliestAuthorizedSampleDate)`": reading the
   past is 26 §5.3 and copying it 26 §4; still additive and `backfill: true`.
 - §7.3 "a longer gap is 25's copy-past job": 26's job.
+- §7.4 "delete the event entry whose rkey derives from the deleted UUID": the rkey
+  only suggests it (26 §3.6); the day is read again and says.
 - §7.6 step 3 "The window starts on the link's day…": add "An earlier one comes in
   when its rkey is in the device entry's `picked` (26 §3.6)."
+- §7.6 step 8: the match is made again whenever the tracker's rows change (26 §3.6).
 - §7.6 "Copying", "Copies are queued oldest first, with one call per pass": for
   what is on or after the consent day; earlier ones 26 §5.3, newest first.
 - §7.6 "Waking", "A window longer than 30 days (copying history) runs in the
   foreground after 25's question": 26's job.
-- §7.6 "Deletion goes one way": a past row shown here is found by its uuid and
-  start (26 §3.6).
+- §7.6 "Deletion goes one way": 26 §3.6.
 - §11: 26 §6.2. §12: 26 §6.5.
 
 **`25-health-opt-in.md`**
 - §0: a line for the step. §2.2 and §9.1's tables: `history`, `picked` (this
-  device, never leaves), and `readFrom` in the overlay's row.
+  device, never leaves), and `readFrom` and `readFor` in the overlay's row.
 - §3.1: first run takes the defaults, with no step. §3.2: "How far back?" follows
   Apple's sheet; put away there, no tracker. §3.7: a take-over has the step; range
   and ticks are each device's.
 - §4.1's drawing: the step between Apple's sheet and apply.
 - §4.4: "so the box copies only those (`pastFrom` = that day). How far back a
   workout tracker can show and copy is I-105.": "so the box agrees to those since
-  that day and to the earlier ones shown, by key (26 §4)."
-- §4.7: "it shows workouts from today": "or the past ones ticked"; the limited row
-  only when the range begins before the window; the Copying row (26 §1.5).
-- §5.2, *Active here*: the `History` row always, the action, the notes (26 §1.4).
+  that day and to the earlier ones shown, by key (26 §4)." The box's description
+  ends `They’re copied while the app is open.` for every tracker. Origin `.scope`'s
+  receipt keeps `picked`, `pastDone` and `pastCopiedAt` too.
+- §4.7: "it shows workouts from today": "or the past ones ticked"; no nothing-yet
+  note and no limited note after the step; the Copying row (26 §1.5).
+- §5.2, *Active here*: the `History` row always, the actions, the notes (26 §1.4).
+  §5.3: `Stop copying earlier {days}` and its toast.
 - §9.2: the keys, in the example and the prose ("how far back it agreed to copy
-  history"). §9.4: the types and `publish`'s last lines. §9.5 steps 1, 2 and 7: the
-  range; the past copied by 26's job. §9.6: P3 to P20, F6, F14 and W6 stand; W6's
-  date gains its year when it isn't this one.
+  history"). §9.4: the types and `publish`'s last lines. §9.5 steps 1, 2, 4 and 7:
+  the range; the past copied and sent by 26's job. §9.6: P3 to P20, F6, F14 and W6
+  stand; W6's date gains its year when it isn't this one.
 - §10.3's review notes: add "The person chooses how far back a tracker is filled
   in, and which past workouts come in." §10.5's policy text stands: it names no
   period.
@@ -1000,11 +1193,11 @@ For whoever carries it in. Nothing here is edited by this document.
 **`12-screens-trackers.md`**
 - §7.13: a line: Apple Health's past workouts have a list of their own in the link
   sheet (26 §1.3), with this sheet's rows and notes.
-- §10, the Apple Health section: the row and the action. §11, From Apple Health:
+- §10, the Apple Health section: the row and the actions. §11, From Apple Health:
   the step in the sheet.
 
-**`02-store.md`** §2.4: the drain's last lane, the pause, what `pending` counts;
-the table of services: the two puts give back `RateLimit?`.
+**`02-store.md`** §2.4: what `flush()` leaves out and who sends it, the pause, what
+`pending` counts; the table of services: the two puts give back `RateLimit?`.
 
 **`docs/ios/README.md`**: a row for `port/26-health-history.md` ("How far back
 Apple Health fills a tracker in, and which past workouts; amends 20 and 25; settles
@@ -1018,9 +1211,11 @@ I-105; "years of real data were not seen": 26 §6.5.
 
 Each has a default the build takes.
 
-1. **Thousands of copies weigh on every load**, here and on the web (§5.4), and
-   are public for good once written. Default: allowed, with the box off and the
-   time said over 1,500.
+1. **Thousands of copies weigh on every load**, here and on the web, and are public
+   for good once written. One tracker of ten years adds 37 requests to each load;
+   someone who copies eight whole has about 292 where eight of one year have 30
+   (§5.4). Default: allowed, with the box off. The simplest limit, if you want one:
+   offer the box for the last 12 months only.
 2. **Ticks are strict.** A past workout that reaches Apple Health later waits in
    the list. Default: yes. The other way (a range that takes what comes) would copy
    runs nobody ticked.
@@ -1038,10 +1233,18 @@ Each has a default the build takes.
 | `×` on the step cancels the link | As every step of the sheet. Taking the default instead would link a tracker someone was backing out of |
 | One value for days, a set of keys for workouts | A range for workouts too would need a rule for the unticked ones in it |
 | The day itself is kept, not "12 months" | A rolling year would take away a day already shown |
+| On a later change a workout card only filters the list | A range there took out, without a word, runs brought in before and now out of sight |
 | Consent lists workouts by key | "Also copy the 214 runs" is about 214 runs. A first day alone would let one ticked next year be copied unasked |
 | `From a day you pick` is in | One row and the system's picker |
-| Copies come from what is shown | The figure seen is the figure copied, and Apple Health is read once. Reading again was a second job |
+| An earlier range turns the box off | It was ticked for less, and consent isn't stretched. Ticks don't: the box and the button both say their number |
+| Copies are of what is shown, read again just before | The figure seen is the figure copied, and one deleted in Apple Health meanwhile isn't made public |
+| One day, `pastDone`, says what is done with | A list of deleted days would grow for ever; without either, a copy someone deleted comes back at the next agreement |
+| Reading the past never writes | Only the last days and those a change names are known well enough to delete a copy by |
+| `Stop copying earlier days` is an action of its own | A box already ticked on the step would have to mean both "stop" and "not these too" when the range grows |
 | The past only in front | The background gives seconds; 25 says "while the app is open" |
-| 50 at a time, a tenth left | One request's wait for a log, 84 ms to queue, room for 160 logs in the worst hour. All at once froze the main actor for 1.5 s |
+| Past copies outside `flush()` | In its last lane, a pull to refresh would have waited for up to 50 of them |
+| 50 at a time, a tenth left | At most 50 to take back when someone stops; room for 160 logs in the worst hour |
+| How many are left, not how long | The time depends on the host and on the app being open; most hosts and most ranges never meet the limit |
 | One query for the list, not year by year | Figures are in the workouts already; the list appears once and never moves under a finger |
 | No route in the list | 30 ms each; and nothing is read that wasn't ticked |
+| A run deleted in the app is listed and can't be ticked | Left out, it would look missing. Ticking it back would need a second meaning for "deleted here" |
