@@ -123,6 +123,14 @@ import Testing
         phone.services.fail { $0.reads(.time) ? StoreWorld.error(503) : nil }
         await online(phone, true)
         #expect(running == ["fresh", "focus", "fresh"] && sessions.isEmpty)
+        // Nor while a server in front of the host answers 404, for its tracker
+        // or for the clock itself.
+        for away in [TrackerCollection.time, .timer] {
+            phone.services.fail { $0.reads(away) ? StoreWorld.error(404, "Not Found") : nil }
+            await online(phone, false)
+            await online(phone, true)
+            #expect(running == ["fresh", "focus", "fresh"] && sessions.isEmpty, "\(away)")
+        }
         phone.services.answer()
         await refresh(phone, pad)
         #expect(running == ["focus", "focus", "focus"] && sessions == ["fresh 0+10"])
@@ -133,6 +141,19 @@ import Testing
         await online(phone, false)
         phone.host.put(["tracker": .string(V.uri("time", "gone")), "startedAt": .string(Self.start)], did: V.me,
                        collection: TrackerCollection.timer.nsid, rkey: "self")
+        pass(minutes: 10)
+        await start("focus", on: phone)
+        await online(phone, true)
+        await refresh(phone, pad)
+        #expect(running == ["focus", "focus", "focus"] && sessions.isEmpty)
+    }
+
+    /// Nor on a host with words of its own for it, whose list goes without it.
+    @Test func overATrackerThatIsGoneInOtherWords() async {
+        await online(phone, false)
+        phone.host.put(["tracker": .string(V.uri("time", "gone")), "startedAt": .string(Self.start)], did: V.me,
+                       collection: TrackerCollection.timer.nsid, rkey: "self")
+        phone.services.fail { $0.reads(.time) && $0.rkey == "gone" ? StoreWorld.error(404, "Not found", code: "NotFound") : nil }
         pass(minutes: 10)
         await start("focus", on: phone)
         await online(phone, true)

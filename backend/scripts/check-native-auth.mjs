@@ -14,7 +14,8 @@
  * account's server (its metadata's prompt_values_supported included) and
  * handle resolution are stubbed: no network. A custom-scheme sign-in forces
  * the consent page and is refused when the account's server can't show one;
- * a claimed https one needs neither.
+ * a claimed https one needs neither. Last, the real library over lib/hosts.js:
+ * no host inside is asked, and an account's own is, as it asks it.
  *
  * It pins the web's answers first (what the backend gave before native
  * sign-in), then the native ones, and checks that no session token ever
@@ -24,8 +25,10 @@
  *   → exits 0 when every check passes
  */
 
+import http from 'node:http';
 import { createRequire } from 'node:module';
-import { randomBytes } from 'node:crypto';
+import net from 'node:net';
+import { createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -33,7 +36,9 @@ import { dirname, join } from 'node:path';
 const require = createRequire(import.meta.url);
 const BACKEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { NodeOAuthClient } = require('@atproto/oauth-client-node');
-const { OAuthCallbackError } = require('@atproto/oauth-client');
+const { OAuthCallbackError, OAuthSession } = require('@atproto/oauth-client');
+const { Agent } = require('@atproto/api');
+const dns = require('dns');
 const { JoseKey } = require('@atproto/jwk-jose');
 
 // The modules log freely; keep every line (the token check reads them) and
@@ -150,6 +155,7 @@ async function load(env = {}) {
 
   const h = {
     config, oauthClient, storage, mem, library,
+    built: oauthClient.client, // what the wrapper made, before it is stood in for
     tokens: [], // every session token minted
     authorizeCalls: [], // every generateLoginUrl(handle, options)
     recalls: 0,
@@ -763,6 +769,73 @@ await group('every Location: a session only at an allowed address, never beside 
     } else {
       ok(u.searchParams.has('error'), `${bare}: no session means an error`);
     }
+  }
+});
+
+// The library reaches the hosts an account names through lib/hosts.js.
+await group('@atproto/oauth-client: an account\'s host and its server, by lib/hosts.js alone', async () => {
+  const key = { ...(await JoseKey.generate(['ES256'], 'k1')).privateJwk, kid: 'k1' };
+  const h = await load({ OAUTH_PRIVATE_KEY_1: JSON.stringify(key) });
+  ok(h.built instanceof NodeOAuthClient, 'the wrapper builds the real client');
+
+  let met = 0;
+  const inside = net.createServer((s) => { met++; s.destroy(); });
+  await new Promise((done) => { inside.listen(0, '127.0.0.1', done); });
+  const { port } = inside.address();
+  const real = { lookup: dns.lookup, fetch: globalThis.fetch };
+  const names = [];
+  // No name is found, but one that leads here.
+  dns.lookup = (name, options, done) => { names.push(name); setImmediate(() => (name === 'inside.example' ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(new Error('ENOTFOUND')))); };
+  globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
+  try {
+    for (const input of [`https://127.0.0.1:${port}`, `https://localhost:${port}`, `https://inside.example:${port}`, `did:web:127.0.0.1%3A${port}`, `did:web:localhost%3A${port}`, 'did:web:inside.example', 'inside.example']) {
+      let err = null;
+      try { await h.built.authorize(input, { scope: 'atproto', signal: AbortSignal.timeout(5000) }); } catch (e) { err = e; }
+      ok(err && err.name !== 'TimeoutError', `${input}: no sign-in`);
+    }
+    ok(met === 0, `none of them was asked (${met})`);
+    ok(names.includes('dns.google') && names.includes('inside.example'), `a handle's domain is looked up (${[...new Set(names)]})`);
+  } finally {
+    dns.lookup = real.lookup;
+    globalThis.fetch = real.fetch;
+    inside.close();
+  }
+
+  // Signed in: the library's own requests, over it.
+  const seen = [];
+  const pds = http.createServer(async (req, res) => {
+    const parts = [];
+    for await (const p of req) parts.push(p);
+    const proof = JSON.parse(Buffer.from(String(req.headers.dpop).split('.')[1] || '', 'base64url').toString() || '{}');
+    seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, nonce: proof.nonce, htm: proof.htm, bytes: Buffer.concat(parts).length, type: req.headers['content-type'] });
+    res.setHeader('content-type', 'application/json');
+    res.setHeader('dpop-nonce', 'n1');
+    if (!proof.nonce) return res.writeHead(401, { 'www-authenticate': 'DPoP error="use_dpop_nonce"' }).end('{"error":"use_dpop_nonce"}');
+    if (req.url.endsWith('uploadBlob')) return res.end(JSON.stringify({ blob: { $type: 'blob', ref: { $link: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' }, mimeType: 'image/jpeg', size: 3 } }));
+    return res.end(req.method === 'GET' ? '{"records":[]}' : JSON.stringify({ uri: `at://${ALICE}/a.b.c/x`, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' }));
+  });
+  await new Promise((done) => { pds.listen(0, '127.0.0.1', done); });
+  const origin = `http://127.0.0.1:${pds.address().port}`;
+  process.env.PRIVATE_HOST_ORIGINS = origin;
+  try {
+    const nonces = new Map();
+    const server = {
+      dpopKey: await JoseKey.generate(['ES256']),
+      serverMetadata: { dpop_signing_alg_values_supported: ['ES256'] },
+      dpopNonces: { get: async (k) => nonces.get(k), set: async (k, v) => { nonces.set(k, v); } },
+      runtime: { sha256: async (v) => createHash('sha256').update(v).digest('base64url') },
+    };
+    const session = new OAuthSession(server, ALICE, { getSession: async () => ({ tokenSet: { aud: origin, token_type: 'DPoP', access_token: 'at' } }) }, h.built.fetch);
+    const agent = new Agent(session);
+    ok(same((await agent.com.atproto.repo.listRecords({ repo: ALICE, collection: 'a.b.c' })).data, { records: [] }), 'a read');
+    ok((await agent.com.atproto.repo.putRecord({ repo: ALICE, collection: 'a.b.c', rkey: 'x', record: { text: 'día' } })).data.uri === `at://${ALICE}/a.b.c/x`, 'a write');
+    ok((await agent.uploadBlob(new Uint8Array(900_000), { encoding: 'image/jpeg' })).data.blob.size === 3, 'a picture');
+    ok(seen.length === 4 && !seen[0].nonce && seen.slice(1).every((r) => r.nonce === 'n1' && r.auth === 'DPoP at' && r.htm === r.method), `its proof, asked again with the host's nonce (${seen.length})`);
+    ok(seen[3].bytes === 900_000 && seen[3].type === 'image/jpeg', 'the picture whole');
+  } finally {
+    delete process.env.PRIVATE_HOST_ORIGINS;
+    pds.closeAllConnections();
+    pds.close();
   }
 });
 

@@ -55,14 +55,21 @@ struct SpaceServiceTests {
 
     @Test func whatSaysTheHostDoesntKnow() {
         func says(_ status: Int?, _ code: String? = nil, _ message: String = "x") -> Bool {
-            looksUnsupported(XRPCError(status: status, code: code, message: message))
+            doesntKnowSpaces(XRPCError(status: status, code: code, message: message))
         }
-        #expect(says(404) && says(501) && says(400, "MethodNotImplemented") && says(400, "InvalidRequest"))
+        #expect(says(501, "MethodNotImplemented") && says(404, "XRPCNotSupported") && says(501, "NotImplemented"))
+        #expect(says(400, "InvalidRequest", "No service configured for com.atproto.space.listSpaces"))
         #expect(says(400, nil, "Unknown XRPC method: com.atproto.space.listSpaces") && says(500, nil, "unknown METHOD"))
-        #expect(says(400, nil, "Not Implemented") && says(400, nil, "that is Unsupported"))
+        #expect(says(400, nil, "Not Implemented") && says(400, nil, "Unsupported method"))
+        // A status alone, or this request refused, is not that.
+        for status in [404, 501] {
+            #expect(!says(status, nil, "com.atproto.space.listSpaces failed (HTTP \(status))") && !says(status, "NotFound", "Not Found"))
+        }
+        #expect(!says(400, "InvalidRequest", "Invalid limit") && !says(415, "InvalidRequest", "Unsupported media type"))
+        #expect(!says(403, "ScopeMissingError", "Missing required scope"))
         #expect(!says(401, "FRONTEND_SESSION_INVALID") && !says(503) && !says(400, nil, "unknown  method"))
         #expect(!says(nil, nil, "The network connection was lost."))
-        #expect(!looksUnsupported(CancellationError()))
+        #expect(!doesntKnowSpaces(CancellationError()))
     }
 
     @Test func noGrantNoQuestion() async {

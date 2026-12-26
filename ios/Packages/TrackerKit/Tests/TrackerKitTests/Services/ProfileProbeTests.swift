@@ -35,14 +35,27 @@ struct ProfileProbeTests {
     @Test func aProfileThatCouldntBeAskedFor() async {
         let errors: [any Error] = [
             XRPCError(status: 502, code: nil, message: "down"), XRPCError(status: 401, code: "ExpiredToken", message: "expired"),
-            XRPCError(status: nil, code: nil, message: "offline"), XRPCError(status: 404, code: nil, message: "Not Found"),
-            URLError(.timedOut), CancellationError(),
+            XRPCError(status: nil, code: nil, message: "offline"), URLError(.timedOut), CancellationError(),
         ]
         for error in errors {
             let repo = FakeRepoAgent(did: Self.me)
             repo.fail(Self.nsid, with: error)
             #expect(await FirstRunProfile.probeBskyProfile(repo, did: Self.me) == .failed, "\(error)")
+            #expect(repo.calls.count == 1)
         }
+    }
+
+    /// A 404 in words of the host's own: its list settles it.
+    @Test func aHostWithItsOwnWordsForIt() async {
+        let front = XRPCError(status: 404, code: nil, message: "Not Found")
+        let repo = FakeRepoAgent(did: Self.me)
+        repo.fail(Self.nsid, with: front, front, front)
+        #expect(await FirstRunProfile.probeBskyProfile(repo, did: Self.me) == .absent)
+        #expect(repo.calls.map(\.nsid) == [Self.nsid, "com.atproto.repo.listRecords"])
+        repo.fail("com.atproto.repo.listRecords", with: front)
+        #expect(await FirstRunProfile.probeBskyProfile(repo, did: Self.me) == .failed)
+        repo.put("app.bsky.actor.profile", "self", ["displayName": "Mira"])
+        #expect(await FirstRunProfile.probeBskyProfile(repo, did: Self.me) == .failed)
     }
 
     @Test func nobodyToAsk() async {

@@ -104,30 +104,36 @@ import Testing
         #expect(world.queuedKeys == ["put profile/self"] && world.queued[0].record == store.profile?.value)
     }
 
-    @Test func fromBluesky() async {
+    @Test func fromBluesky() async throws {
         let blob: JSONValue = ["$type": "blob", "ref": ["$link": "bafy"], "mimeType": "image/jpeg", "size": 9]
         await world.signIn()
-        #expect(await store.getBskyProfileRecord() == nil)
-        #expect(await store.importBskyProfile() == ProfileImportResult(ok: false, empty: true) && world.queued.isEmpty)
+        #expect(try await store.getBskyProfileRecord() == nil)
+        #expect(try await store.importBskyProfile() == ProfileImportResult(ok: false, empty: true) && world.queued.isEmpty)
+        // One that couldn't be read is not none.
+        let down = StoreWorld.error(502)
+        world.services.fail { $0.collection == "app.bsky.actor.profile" ? down : nil }
+        await #expect(throws: down) { try await store.getBskyProfileRecord() }
+        await #expect(throws: down) { try await store.importBskyProfile() }
+        world.services.answer()
 
         world.host.put(["$type": "app.bsky.actor.profile", "displayName": "Alex", "description": "", "avatar": blob, "pinnedPost": [:]],
                        did: V.me, collection: "app.bsky.actor.profile", rkey: "self")
         await store.saveProfile(["description": .set("Mine")])
-        #expect(await store.importBskyProfile() == ProfileImportResult(ok: true))
+        #expect(try await store.importBskyProfile() == ProfileImportResult(ok: true))
         #expect(store.profile?.value == ["$type": .string(TrackerCollection.profile.nsid), "displayName": "Alex", "description": "Mine",
                                          "avatar": blob, "createdAt": Self.now, "updatedAt": Self.now])
     }
 
-    @Test func fromBlueskyRefused() async {
+    @Test func fromBlueskyRefused() async throws {
         world.host.put(["displayName": "Alex"], did: V.me, collection: "app.bsky.actor.profile", rkey: "self")
         world.services.fail { $0.reads(.profile) ? StoreWorld.error(502) : nil }
         await world.signIn()
-        #expect(await store.importBskyProfile() == ProfileImportResult(ok: false, refused: true))
+        #expect(try await store.importBskyProfile() == ProfileImportResult(ok: false, refused: true))
         #expect(world.messages == [NotLoadedRefusal.profile.message] && world.queued.isEmpty)
     }
 
     /// Never into the profile of whoever signed in while it was read.
-    @Test func fromBlueskyForSomeoneElse() async {
+    @Test func fromBlueskyForSomeoneElse() async throws {
         world.host.put(["displayName": "Alex"], did: V.me, collection: "app.bsky.actor.profile", rkey: "self")
         await world.signIn()
         let gate = world.services.hold { $0.collection == "app.bsky.actor.profile" }
@@ -138,7 +144,7 @@ import Testing
         await world.settle()
         #expect(store.isKnown(.profile))
         gate.open()
-        #expect(await result == ProfileImportResult(ok: false, refused: true))
+        #expect(try await result == ProfileImportResult(ok: false, refused: true))
         #expect(store.profile == nil && world.outbox.ops(for: "did:plc:other").isEmpty)
     }
 

@@ -5,9 +5,9 @@
 //
 // What a throw says (C-107; 05 §2.5.8 reads it): `HTTPStatusError` with a
 // status, a host answered no, its message keeping the web's words (an
-// `XRPCError` for one record, whose `isRecordNotFound` is the host's word that
-// it isn't there); `HTTPStatusError` without one, there is nobody to ask (an unsupported DID
-// method, a DID with no PDS); anything else (`URLError`,
+// `XRPCError` for one record, whose `isRecordNotFound` is that it isn't there,
+// as the host says or as its list shows); `HTTPStatusError` without one, there
+// is nobody to ask (an unsupported DID method, a DID with no PDS); anything else (`URLError`,
 // `CancellationError`, `DecodingError` for an answer that isn't JSON or lacks
 // what it is for), nothing answered, so Try again can help.
 
@@ -144,8 +144,12 @@ public actor IdentityResolver {
         let query = "repo=\(URIComponent.encode(did))&collection=\(URIComponent.encode(collection))&rkey=\(URIComponent.encode(rkey))"
         let response = try await get(Self.url("\(owner.pdsEndpoint)/xrpc/com.atproto.repo.getRecord?\(query)"))
         guard response.ok else {
-            throw XRPCError(status: response.status, code: Self.saysNoRecord(response) ? "RecordNotFound" : nil,
-                            message: "getRecord \(response.status) for \(did)/\(collection)/\(rkey)")
+            var refusal = XRPCError(status: response.status, code: Self.saysNoRecord(response) ? "RecordNotFound" : nil,
+                                    message: "getRecord \(response.status) for \(did)/\(collection)/\(rkey)")
+            if await isRecordMissing(refusal, rkey: rkey, {
+                try ListRecordsOutput(json: .object(await listRecordsFromPds(pdsEndpoint: owner.pdsEndpoint, did: did, collection: collection)))
+            }) { refusal.code = "RecordNotFound" }
+            throw refusal
         }
         let data = try response.json().objectValue
         func text(_ key: String) -> String? {
