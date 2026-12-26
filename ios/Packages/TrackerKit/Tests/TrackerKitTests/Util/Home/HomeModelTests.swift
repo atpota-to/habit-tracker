@@ -209,6 +209,24 @@ import Testing
         #expect(Self.friends([]).isEmpty)
     }
 
+    /// An automatic figure is stamped with its day's noon in UTC, as the
+    /// AppView writes a stamp: no time anything was logged.
+    @Test func anAutomaticFigureHasNoTime() throws {
+        func item(_ name: String, _ createdAt: String, startedAt: String? = nil) -> FeedItem {
+            FeedItem(id: name, trackerUri: name, actorDid: "mira", actorName: "Mira", substrate: "number", inputMethod: "counter", name: name,
+                     date: "2026-10-18", createdAt: createdAt, startedAt: startedAt, value: 3)
+        }
+        let songs = item("Songs", "2026-10-18T12:00:00+00:00")
+        #expect(Self.friends([songs]).map(\.time) == [""])
+        #expect(Self.friends([songs, item("Water", "2026-10-18T06:05:00.000Z")]).map(\.time) == ["07:05"], "the latest that has a time")
+        #expect(Self.friends([item("Run", "2026-10-18T12:00:00.000Z", startedAt: "2026-10-18T12:00:00.000Z")]).map(\.time) == ["13:00"])
+        // A day of its own, wherever it is read.
+        let east = JSCalendar(timeZone: try #require(TimeZone(identifier: "Pacific/Auckland")))
+        let there = H.friendsToday([songs], now: try #require(JSDate.parse("2026-10-18T07:00:00Z", cal: east)), cal: east,
+                                   locale: HomeBench.en, viewer: HomeBench.metric)
+        #expect(there.map(\.what) == ["Songs"])
+    }
+
     /// Someone else's measured run in your units, their pin as its counterpart.
     @Test func aFriendsMeasuredRun() {
         let mira = "did:plc:mirafriend"
@@ -329,6 +347,7 @@ import Testing
             }.soFar().first { $0.name == "Weight" }?.value
         }
         #expect(value([:]) == "71.4 kg" && value(["createdAt": "2026-10-18T08:15:00.000Z"]) == "71.4 kg · 09:15")
+        #expect(value(["createdAt": "2026-10-18T12:00:00+00:00"]) == "71.4 kg", "in any form of ISO")
         // Another day's noon is a moment like any other.
         #expect(value(["createdAt": "2026-10-17T12:00:00.000Z"]) == "71.4 kg · 13:00")
         #expect(value(["updatedAt": "2026-10-18T18:02:00.000Z"]) == "71.4 kg · 19:02")

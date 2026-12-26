@@ -102,7 +102,8 @@ private struct HomeFriendRow: View {
             // On its one line, cut short: the row reads it whole.
             if !friend.what.isEmpty { Text(verbatim: friend.what).lineLimit(textSize.isAccessibilitySize ? nil : 1) }
         } value: {
-            Text(verbatim: friend.time).type(.caption, weight: .semibold)
+            // Automatic figures alone have no time.
+            if !friend.time.isEmpty { Text(verbatim: friend.time).type(.caption, weight: .semibold) }
         }
         .opens(.profile(actor: friend.did, tab: nil))
     }

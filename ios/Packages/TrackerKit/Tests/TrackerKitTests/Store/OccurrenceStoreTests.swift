@@ -237,6 +237,50 @@ import Testing
         #expect(onHost()?["answered"] == ["water", "run"].map(Self.T).json && held == onHost() && world.queued.isEmpty)
     }
 
+    /// The desktop's lands between this one's read and its put: the host
+    /// refuses a put that isn't over what it holds, and it is merged again.
+    /// The first sitting has nothing to name, and says so.
+    @Test(arguments: [false, true]) func bothAtTheSameMoment(_ isFirst: Bool) async {
+        var before = Self.desktop
+        before["answered"] = [Self.T("water")].json
+        before["finishedAt"] = nil
+        if !isFirst { put(before) }
+        await world.signIn()
+        if isFirst { store.startOccurrence("evening") }
+        store.answerOccurrence(Self.evening, trackerUri: Self.T("garden"))
+        let was = world.host.record(did: V.me, collection: TrackerCollection.checkin.nsid, rkey: Self.evening)?.cid
+        let gate = world.services.hold { $0.puts(.checkin) }
+        let pass = Task { await store.flush() }
+        await world.settle()
+        #expect(gate.isWaiting)
+        put(Self.desktop)
+        gate.open()
+        await pass.value
+        #expect(Set(onHost()?["answered"]?.arrayValue ?? []) == Set(["water", "run", "strength", "garden"].map { .string(Self.T($0)) }))
+        #expect(onHost()?["finishedAt"] == Self.desktop["finishedAt"] && onHost()?["entries"] == Self.desktop["entries"])
+        #expect(held == onHost() && world.queued.isEmpty && store.occurrencesSeen[Self.evening] == onHost())
+        let puts = world.services.calls.filter { $0.puts(.checkin) }
+        #expect(puts.map(\.swap).first == (isFirst ? .absent : was.map(SwapRecord.version)) && puts.count == 2)
+    }
+
+    /// Another device keeps writing it: a few tries, and it waits its turn
+    /// queued, with nothing said, while the rest of the queue goes.
+    @Test func itKeepsChanging() async {
+        await world.signIn()
+        store.startOccurrence("evening")
+        store.answerOccurrence(Self.evening, trackerUri: Self.T("garden"))
+        await store.savePreferences(["theme": .set("dark")])
+        world.services.fail { $0.puts(.checkin) ? XRPCError(status: 400, code: "InvalidSwap", message: "Record was at bafyx") : nil }
+        await world.flush()
+        #expect(world.services.calls.count { $0.puts(.checkin) } == 5)
+        #expect(world.queuedKeys == ["put checkin/\(Self.evening)"] && world.toasts.toasts.isEmpty)
+        await world.settle()
+        #expect(world.services.calls.count { $0.puts(.checkin) } == 5, "not tried again at once")
+        world.services.answer()
+        await world.flush()
+        #expect(world.queued.isEmpty && onHost()?["answered"] == [Self.T("garden")].json)
+    }
+
     /// The host's copy can't be read now: the write waits, and nothing of it
     /// is lost. Refused for good, this device's is written as it is.
     @Test func whenTheHostWontSay() async {
@@ -250,5 +294,6 @@ import Testing
         world.services.fail { $0.reads(.checkin) ? StoreWorld.error(400) : nil }
         await world.flush()
         #expect(world.queued.isEmpty && onHost()?["answered"] == [Self.T("garden")].json && onHost()?["finishedAt"] == nil)
+        #expect(world.services.calls.last { $0.puts(.checkin) }?.swap == nil, "with no version to name")
     }
 }

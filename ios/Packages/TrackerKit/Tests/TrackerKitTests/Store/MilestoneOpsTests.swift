@@ -54,6 +54,15 @@ import Testing
         #expect(order([("x", "2"), ("y", "one"), ("z", "")]) == "y x z", "as `Number` reads them, else their place")
     }
 
+    /// After the last one drawn, whatever the numbers are.
+    @Test func theOrderOfOneAdded() {
+        func next(_ list: [(String, JSONValue?)]) -> Int { MilestoneOps.nextOrder(steps(list)) }
+        #expect(next([]) == 0 && next([("x", nil), ("y", nil)]) == 2 && next([("a", 0), ("b", 1)]) == 2)
+        #expect(next([("a", 0), ("c", 2)]) == 3, "one taken out of the middle")
+        #expect(next([("a", 7), ("b", nil)]) == 8 && next([("a", 2.5)]) == 3 && next([("a", -5)]) == 0)
+        #expect(next([("a", 1e300)]) == 9_007_199_254_740_991 && next([("a", .int(.max))]) == 9_007_199_254_740_991)
+    }
+
     @Test func moves() {
         let abc = steps([("A", 2), ("B", 0), ("C", 1)])
         let up = MilestoneOps.move(abc, id: "C", by: -1)
