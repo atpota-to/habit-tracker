@@ -26,6 +26,7 @@ let loadedFor = null
 // Bumped on reset (sign-out), so a probe or listing still in flight for the
 // previous account can't land in the next one's state.
 let gen = 0
+const nameReads = new Map() // space URI → the read of its name under way
 
 let state = {
   // 'idle' | 'checking' | 'ready' | 'unsupported'
@@ -83,10 +84,13 @@ function writeCache() {
   try {
     localStorage.setItem(
       CACHE_PREFIX + did,
-      JSON.stringify({ supported: state.supported, personal: state.personal, groups: state.groups, labelsBySpace: state.labelsBySpace }),
+      JSON.stringify({ supported: state.supported, personal: state.personal, groups: state.groups, labelsBySpace: namesIn(state.labelsBySpace) }),
     )
   } catch {}
 }
+// The groups that have a name: one without may be given one, so it is asked
+// again on the next launch.
+const namesIn = (labels) => Object.fromEntries(Object.entries(labels || {}).filter(([, name]) => name))
 
 /** Every space URI the app currently knows about (personal first). */
 export function allSpaceUris() {
@@ -109,7 +113,7 @@ export async function initSpaces(client, didArg) {
       supported: !!cached.supported,
       personal: cached.personal || null,
       groups: cached.groups || [],
-      labelsBySpace: cached.labelsBySpace || {},
+      labelsBySpace: namesIn(cached.labelsBySpace),
       status: cached.supported ? 'ready' : 'unsupported',
     })
   } else {
@@ -118,30 +122,32 @@ export async function initSpaces(client, didArg) {
   await refreshSpaces()
 }
 
-// Sign-out: forget the account. Anything still in flight for it is dropped
-// when it lands (see `gen`). `forgetCache: true` also deletes this device's
-// cache of the account's spaces: their URIs, and group names read from inside
-// them.
-/** Another account signed out on this device: forget its spaces cache. */
+/** Another account signed out on this device: forget its spaces cache, and what its host serves. */
 export function forgetSpacesCacheOf(didArg) {
   if (!didArg || didArg === did) return
   try {
     localStorage.removeItem(CACHE_PREFIX + didArg)
   } catch {}
+  spaces.resetSupportCache(didArg)
 }
 
+// Sign-out: forget the account. Anything still in flight for it is dropped
+// when it lands (see `gen`). `forgetCache: true` also deletes this device's
+// cache of the account's spaces: their URIs, and group names read from inside
+// them.
 export function resetSpaces({ forgetCache = false } = {}) {
   if (forgetCache && did) {
     try {
       localStorage.removeItem(CACHE_PREFIX + did)
     } catch {}
   }
+  spaces.resetSupportCache(did)
   gen++
+  nameReads.clear()
   loadedFor = null
   agent = null
   did = null
   oauthClient = null
-  spaces.resetSupportCache()
   set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, labelsBySpace: {}, busy: false, error: null, errorStatus: null })
 }
 
@@ -155,7 +161,7 @@ export function resetSpaces({ forgetCache = false } = {}) {
 export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return { answered: false, listed: false }
   const g = gen
-  const probe = await spaces.probeSupport(oauthClient, { force })
+  const probe = await spaces.probeSupport(oauthClient, did, { force })
   if (g !== gen) return { answered: false, listed: false }
   if (!probe.supported) {
     const errorStatus = probe.error?.status ?? null
@@ -174,7 +180,7 @@ export async function refreshSpaces({ force = false } = {}) {
 
   try {
     const uris = await spaces.listSpaces(agent)
-    if (g !== gen) return
+    if (g !== gen) return { answered: false, listed: false }
     let personal = null
     const groups = []
     for (const uri of uris) {
@@ -285,22 +291,29 @@ export async function nameGroup(space, { name, description } = {}) {
  *
  * Cheap and cached: a group you created already has its name locally, and one
  * you joined costs a single backend read the first time its row is rendered.
- * A null result is normal (no descriptor yet) — callers fall back to the skey.
+ * A null result is normal (no descriptor yet) — callers fall back to the skey;
+ * it stands until the next launch. A read that failed says nothing: the next
+ * screen to show the group asks again.
  */
-export async function loadSpaceLabel(space) {
-  if (!space || !oauthClient || state.labelsBySpace[space] !== undefined) return state.labelsBySpace[space] || null
-  // Mark it in flight so concurrent rows don't all fire the same read.
-  set({ labelsBySpace: { ...state.labelsBySpace, [space]: null } })
+export function loadSpaceLabel(space) {
+  if (!space || !oauthClient || state.labelsBySpace[space] !== undefined) return Promise.resolve(state.labelsBySpace[space] || null)
+  // Concurrent rows share one read.
+  if (nameReads.has(space)) return nameReads.get(space)
   const g = gen
-  try {
-    const name = await spaces.loadSpaceLabel(oauthClient, space)
-    if (g !== gen) return null
-    set({ labelsBySpace: { ...state.labelsBySpace, [space]: name || null } })
-    writeCache()
-    return name
-  } catch {
-    return null
-  }
+  const p = spaces
+    .loadSpaceLabel(oauthClient, space)
+    .then((name) => {
+      if (g !== gen) return null
+      set({ labelsBySpace: { ...state.labelsBySpace, [space]: name || null } })
+      writeCache()
+      return name
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (nameReads.get(space) === p) nameReads.delete(space)
+    })
+  nameReads.set(space, p)
+  return p
 }
 
 export async function loadMembers(space) {
