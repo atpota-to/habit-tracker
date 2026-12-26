@@ -18,14 +18,23 @@
  *     nothing still on its way puts them back
  *   hooks/useChallengeRecord.js   a group's challenge has one copy, the
  *     group's own read: its page says what its lists say
+ *   services/feedService.js   a follow that couldn't be looked up is not
+ *     known, never no
+ *   hooks/useHomeFriends.js, useChallengeBlocks.js   someone you blocked is
+ *     left out and named as blocked, whoever said so, until you unblock them
+ *   hooks/useResolvedDid.js, services/identityService.js   a handle whose
+ *     lookup got no answer is not an account that is gone
+ *   oauth-client-backend.js   asking for access given elsewhere learns of it
  *   utils/images.js   no picked file goes up as it is: every one is drawn
  *     again, in the format that keeps it, under the cap
  *
  *   node scripts/check-services.mjs     → exits 0, prints a line per check
  */
+import fs from 'node:fs'
 import Module, { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { MINI_REACT } from './mini-react.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const esbuild = await import('esbuild').catch(() => null)
@@ -131,6 +140,8 @@ async function quietly(fn) {
 }
 
 const ME = 'did:plc:me'
+const MIRA = 'did:plc:mira'
+const SAM = 'did:plc:sam'
 const HOST = 'https://pds.test'
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const page = (body, status = 200, type = 'text/html') => new Response(body, { status, headers: { 'content-type': type } })
@@ -451,7 +462,6 @@ function device(kept = {}) {
 }
 
 await check('signing out takes the challenge notes and the challenges read along; another account’s stay its own', async () => {
-  const MIRA = 'did:plc:mira'
   const theirs = `at://${MIRA}/to.atpota.tracker.challenge/3kc1`
   const keys = (did) => [`tracker-challenge-notes-${did}`, `tracker-challenges-read-${did}`]
   const kept = {}
@@ -521,6 +531,163 @@ await check('a group’s challenge is what the group’s last read says, on its 
   const other = `at://${ME}/space/to.atpota.tracker.group/3kh/${ME}/to.atpota.tracker.challenge/3kc2`
   await Read.readChallenge(other, { oauthClient: null, did: ME })
   eq(Read.readState(other), 'unreachable')
+})
+
+/* ------------------------------------------------------ people and blocks */
+
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+// The hooks run in a small React over a store and an AppView made here, on a
+// device that is online (node's navigator doesn't say).
+if (typeof navigator !== 'undefined') Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+const HOOKED = {
+  react: `${MINI_REACT}\nexport const createContext = () => ({})\nexport const useContext = () => null\n`,
+  'state/trackerStore.js': `
+    const w = globalThis.__world
+    export const useTrackers = () => w.store
+    export const getTrackerState = () => w.store
+    export const blockedDids = () => (w.store.blocks || []).map((b) => b.value.subject)
+    export const unblockUser = async (did) => { w.store = { ...w.store, blocks: w.store.blocks.filter((b) => b.value.subject !== did) } }`,
+  'hooks/useAuth.js': `export const useAuth = () => ({ session: { did: '${ME}' } })`,
+  'useAuth.js': `export const useAuth = () => ({ session: { did: '${ME}' } })`,
+  'supabase.js': 'export const supabase = globalThis.__world.supabase',
+}
+/** An AppView whose every read is `answer(table, filters)`. */
+const appView = (answer) => ({
+  from(table) {
+    const filters = {}
+    const q = new Proxy(
+      {},
+      {
+        get(_, name) {
+          if (name === 'then') return (yes, no) => Promise.resolve(answer(table, filters)).then(yes, no)
+          return (...args) => ((filters[name] = [...(filters[name] || []), args]), q)
+        },
+      },
+    )
+    return q
+  },
+})
+const block = (did) => ({ value: { subject: did } })
+
+await check('a follow that couldn’t be looked up is not known, and is asked again', async () => {
+  let failing = true
+  globalThis.__world = { store: {}, supabase: appView((table, f) => (f.eq[0][1] === MIRA && failing ? { count: null, error: { message: '503' } } : { count: 1, error: null })) }
+  const F = await load('src/services/feedService.js', { 'supabase.js': HOOKED['supabase.js'] })
+  eq(await F.loadRelationship(ME, MIRA), { viewerFollowsOwner: true, ownerFollowsViewer: null })
+  failing = false
+  eq(await F.loadRelationship(ME, MIRA), { viewerFollowsOwner: true, ownerFollowsViewer: true })
+})
+
+await check('Home’s friends leave out someone you blocked, though the feed didn’t load again', async () => {
+  const world = (globalThis.__world = { store: { follows: [block(MIRA), block(SAM)], blocks: [] }, supabase: {}, sync: { online: true } })
+  const now = new Date(2026, 9, 19, 9, 41)
+  const item = (did) => ({ actorDid: did, actorName: did.slice(-4), name: 'Run', substrate: 'number', createdAt: new Date(2026, 9, 19, 8, 0).toISOString(), date: '2026-10-19' })
+  const items = [item(MIRA), item(SAM)]
+  world.items = items
+  const M = await load({ Home: 'src/hooks/useHomeFriends.js', React: 'react' }, { ...HOOKED, 'useFeed.js': 'export const useFeed = () => ({ items: globalThis.__world.items, loading: false, failed: true, refresh() {} })' })
+  const h = M.React.renderHook(() => M.Home.useHomeFriends(now, ME))
+  h.render()
+  eq(h.result.people.map((p) => p.did).sort(), [MIRA, SAM])
+  world.store = { ...world.store, blocks: [block(MIRA)] }
+  h.render()
+  eq(h.result.people.map((p) => p.did), [SAM])
+})
+
+await check('someone you blocked is named as blocked before your own records load, and an unblock takes at once', async () => {
+  const world = (globalThis.__world = { store: { status: 'error', blocks: [] }, supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
+  const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', React: 'react' }, HOOKED)
+  const seen = (did) => {
+    const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
+    h.render()
+    return h
+  }
+  const mira = seen(MIRA)
+  await tick()
+  eq([mira.result.known, mira.result.iBlocked, mira.result.blocked], [true, true, false], 'the AppView says so')
+  await M.Blocks.unblockAccount(ME, MIRA)
+  eq(seen(MIRA).result.iBlocked, false, 'and is behind once you unblock them')
+  const sam = seen(SAM).result
+  eq([sam.iBlocked, sam.blocked], [false, true], 'they blocked you')
+  // The store's own block counts whatever the AppView has.
+  world.store = { status: 'ready', loadedAt: 1, blocks: [block(SAM)] }
+  eq(seen(SAM).result.iBlocked, true)
+  // Every screen's Unblock goes this way, or the AppView's row would stand.
+  const screens = fs.readdirSync(path.join(ROOT, 'src/screens'), { recursive: true }).filter((f) => /^(?!.* \d\.).*\.jsx$/.test(f))
+  eq(screens.filter((f) => /\bunblockUser\b/.test(fs.readFileSync(path.join(ROOT, 'src/screens', f), 'utf8'))), [])
+})
+
+await check('a profile whose handle got no answer says so and asks again; an account nobody has is gone', async () => {
+  globalThis.__world = { store: {}, supabase: null }
+  const saved = globalThis.fetch
+  let status = 503
+  let asked = 0
+  globalThis.fetch = async () => (asked++, status === 200 ? json({ did: MIRA }) : json({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, status))
+  try {
+    const M = await load({ Who: 'src/hooks/useResolvedDid.js', React: 'react' }, HOOKED)
+    const h = M.React.renderHook(() => M.Who.useResolvedActor('mira.test'))
+    h.render()
+    eq(h.result.status, 'resolving')
+    await tick()
+    eq(h.result.status, 'failed')
+    status = 200
+    h.result.retry()
+    await tick()
+    eq([h.result.status, h.result.did, asked], ['ready', MIRA, 2])
+    status = 400
+    const nobody = M.React.renderHook(() => M.Who.useResolvedActor('@nobody.test'))
+    nobody.render()
+    await tick()
+    eq(nobody.result.status, 'missing')
+    // The profile page has no lookup of its own, which took every failure as gone.
+    const page = fs.readFileSync(path.join(ROOT, 'src/screens/profile/Profile.jsx'), 'utf8')
+    if (!/useResolvedActor\(/.test(page) || !/status === 'failed' \? \(\s*<MissingRecord/.test(page)) throw new Error('the profile page doesn’t say a lookup failed')
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+await check('signing in: a busy lookup is not an account that doesn’t exist', async () => {
+  const saved = globalThis.fetch
+  let status = 429
+  globalThis.fetch = async () => json({ error: 'RateLimitExceeded' }, status)
+  try {
+    const I = await load('src/services/identityService.js')
+    const asked = async (s) => {
+      status = s
+      return I.resolveSignInIdentity('mira.test').then(
+        () => 'found',
+        (e) => e.name,
+      )
+    }
+    const out = {}
+    for (const s of [400, 404, 408, 429, 502]) out[s] = await asked(s)
+    eq(out, { 400: 'IdentityNotFoundError', 404: 'IdentityNotFoundError', 408: 'IdentityLookupError', 429: 'IdentityLookupError', 502: 'IdentityLookupError' })
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+await check('access given in another tab: asking for it learns it is there', async () => {
+  const saved = { fetch: globalThis.fetch, window: globalThis.window }
+  device()
+  globalThis.window = { location: { origin: 'https://app.test', pathname: '/trackers', search: '', href: '' } }
+  const NSID = 'buzz.bookhive.book'
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/oauth/step-up')) return json({ success: true, already: true })
+    if (String(url).includes('/oauth/session')) return json({ authenticated: true, did: ME, handle: 'me.test', grants: { repo: true, collections: [NSID] } })
+    throw new Error(`unexpected ${url}`)
+  }
+  try {
+    const { BackendOAuthClient } = await load('oauth-client-backend.js')
+    const c = new BackendOAuthClient()
+    Object.assign(c, { backendUrl: 'https://backend.test', sessionToken: 't', session: { did: ME }, grants: { repo: true, collections: [] } })
+    eq(c.hasWriteAccess(NSID), false)
+    eq(await c.requestAccess([NSID]), { already: true })
+    eq(c.hasWriteAccess(NSID), true)
+  } finally {
+    Object.assign(globalThis, saved)
+    delete globalThis.localStorage
+  }
 })
 
 /* ---------------------------------------------------------------- result */

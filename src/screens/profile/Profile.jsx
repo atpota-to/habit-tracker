@@ -76,9 +76,9 @@ import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { usePeopleActor } from '../../hooks/usePeopleActor.js'
 import { usePeopleStreak } from '../../hooks/usePeopleStreak.js'
 import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
+import { useResolvedActor } from '../../hooks/useResolvedDid.js'
 import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useFriendsOccurrences } from '../../hooks/useFriendsOccurrences.js'
 import { useUserProfile } from '../../hooks/useUserProfile.js'
@@ -103,6 +103,7 @@ import { profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { APP_NAME } from '../auth/Brand.jsx'
@@ -124,7 +125,7 @@ export default function Profile() {
   const me = isMe(actor, { did: session?.did, handle: session?.handle })
   // Your own handle needs no resolving (a link to your own followers by
   // handle never reads "Can't find this account"): the session has your DID.
-  const { did, status } = usePeopleActor(me && session?.did ? session.did : actor)
+  const { did, status, retry } = useResolvedActor(me && session?.did ? session.did : actor)
   const hint = location.state?.hint || null
   // The URL's handle is the best name we have until their profile lands.
   const urlHandle = actor && !actor.startsWith('did:') ? actor.replace(/^@/, '') : ''
@@ -137,7 +138,7 @@ export default function Profile() {
 
   if (me && !isPeopleTab(tab)) return <Navigate to={YOU_PATH} replace />
   if (tab === null) return <NoSuchPage actor={actor} />
-  if (status !== 'ready' || !did) return <Missing actor={actor} resolving={status === 'resolving'} />
+  if (status !== 'ready' || !did) return <Missing actor={actor} status={status} retry={retry} />
   if (isPeopleTab(tab)) return <PeopleList key={`${did}-${tab}`} did={did} actor={actor} tab={tab} hint={actorHint} />
   return <ProfileView key={did} did={did} actor={actor} tab={tab} hint={actorHint} />
 }
@@ -157,7 +158,8 @@ function NoSuchPage({ actor }) {
   )
 }
 
-function Missing({ actor, resolving }) {
+/** Still being looked up, not on the network ('offline'), an account nobody has ('missing'), or nothing answered ('failed'). */
+function Missing({ actor, status, retry }) {
   const titleId = useId()
   const signedOut = useSignedOut()
   const appBack = useBack(FRIENDS_PATH, 'Friends')
@@ -165,7 +167,8 @@ function Missing({ actor, resolving }) {
   const back = signedOut ? publicBack : appBack
   const { online } = useSync()
   const who = actor ? `@${String(actor).replace(/^@/, '')}` : 'This account'
-  const title = resolving ? who : 'Can’t find this account'
+  const resolving = status === 'resolving'
+  const title = resolving || status === 'failed' ? who : 'Can’t find this account'
   useDocumentTitle(signedOut ? `${title} · ${APP_NAME}` : null)
   return (
     <Screen name="profile" labelledBy={titleId}>
@@ -175,6 +178,8 @@ function Missing({ actor, resolving }) {
           <Loading label="Finding the account">
             <SkeletonText lines={3} />
           </Loading>
+        ) : status === 'failed' ? (
+          <MissingRecord why="failed" title="This profile didn’t load" onRetry={retry} />
         ) : (
           <Empty icon={<Icons.people size={22} />} title={`${who} can’t be found`} live>
             {online === false ? 'Finding someone needs a connection. Try again once you’re back online.' : 'The handle may have changed, or the account may be gone.'}

@@ -1315,7 +1315,7 @@ export { React, renderToString }
       'src/services/supabase.js': SUPABASE_STUB,
     }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const realAbs = new Set(['src/state/toastStore.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
+    const realAbs = new Set(['src/state/toastStore.js', 'src/state/challengeDevice.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
     const keepDirs = keep.map((d) => path.join(ROOT, d) + path.sep)
     const nm = `${path.sep}node_modules${path.sep}`
     const out = await esbuild.build({
