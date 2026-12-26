@@ -173,7 +173,7 @@ export default function WorkoutForm({
     // A moving time that doesn't read (a workout's): nothing is logged until it does.
     for (let i = 0; sport && i < rows.length; i++) {
       const r = rows[i]
-      const bad = movingError(openDefs, r.draft, { tracker })
+      const bad = movingError(openDefs, r.draft, optsOf(r))
       if (!bad) continue
       setError(rows.length > 1 ? `${rowName(r, i)}: ${bad}` : bad)
       setBadMoving(r.id)

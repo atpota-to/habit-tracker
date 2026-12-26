@@ -958,6 +958,8 @@ group('a workout: its card and its moving time (P8.5, D-28)', () => {
     eq(MOVING_ERROR, 'Moving time needs h:mm:ss, mm:ss or minutes.', 'in these words')
     eq([movingError(cols, { moving: '' }, { tracker: wRun }), movingError(cols, { moving: '  ' }, { tracker: wRun }), movingError(cols, { moving: '52:10' }, { tracker: wRun }), movingError(cols, {}, { tracker: wRun })], ['', '', '', ''], 'blank or reading: no error')
     eq(movingError(cols, { moving: '5:75' }), '', 'without the tracker nothing is a workout')
+    const cairo = { tracker: wRun, locale: 'ar-EG' }
+    eq([draftToFields(cols, { moving: '٥٢:١٠' }, cairo), movingError(cols, { moving: '٥٢:١٠' }, cairo), movingError(cols, { moving: '٥:٧٥' }, cairo)], [[{ key: 'moving', value: 3130 }], '', MOVING_ERROR], 'a clock in the viewer’s own digits reads')
     eq(missingRequired(cols, { moving: '5:75' }, { tracker: wRun }), [], 'no workout column is required')
     eq([fieldDisplay(moving, { key: 'moving', value: 3130 }, wRun), fieldFigure(moving, { key: 'moving', value: 3130 }, wRun), fieldHead(moving, wRun), fieldKeyLine(moving, wRun)], ['52:10', '52:10', 'Moving time', 'Moving time'], 'printed as a clock, with no "(s)"')
     eq(bestPerField(cols, [tenK, fiveK], wRun), ['Distance 10.2 km', 'Moving time 52:10'], 'its longest moving time as a clock')

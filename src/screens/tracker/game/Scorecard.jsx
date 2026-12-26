@@ -12,6 +12,7 @@ import { Button, Checkbox, Field, Icons, Menu, ResponsiveSheet, Segmented, Selec
 import { useScrollEdges } from '../../../ui/scrollEdges.js'
 import { useCricketTurn } from '../../../hooks/useCricketTurn.js'
 import {
+  NOT_A_SCORE,
   blankRound,
   cricketGrid,
   isCricket,
@@ -173,7 +174,7 @@ export function RoundForm({ tracker, session, initial = null, onSubmit, submitLa
             <legend className={versus ? g.sideLegend : 'sr'}>{side === 'mine' ? 'You' : opp}</legend>
             <div className={single ? g.inputsOne : g.inputs}>
               {fields.map((f) => (
-                <Input key={f.key} f={f} value={draft[side]?.[f.key]} onChange={set(side, f.key)} hideLabel={single && versus} error={tried && errors[side].includes(f.key) ? 'A number, like 12 or 7.5' : ''} />
+                <Input key={f.key} f={f} value={draft[side]?.[f.key]} onChange={set(side, f.key)} hideLabel={single && versus} error={tried && errors[side].includes(f.key) ? NOT_A_SCORE : ''} />
               ))}
             </div>
           </fieldset>

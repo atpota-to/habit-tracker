@@ -166,6 +166,7 @@ await group('the book sheet: its draft and what stops a save', () => {
   ok(L.bookProblem({ ...done, finished: '2026-12-20' }, { today: TODAY }) === 'The day you finished is still to come.', 'not in the future')
   ok(L.bookProblem({ ...f, status: '' }, { today: TODAY }) === 'Choose a shelf for it.', 'a shelf to choose')
   ok(L.bookProblem(done, { today: TODAY }) === '', 'a good one saves')
+  ok(same([L.pageTyped('p. 120', 'en-US'), L.pageTyped('1.200', 'de-DE'), L.pageTyped('١٢٠', 'ar-EG'), L.pageTyped('१२०', 'hi-IN-u-nu-deva')], ['120', '1200', '120', '120']), 'a page is its digits, the viewer’s own ones too')
   const prev = book('x', { status: 'buzz.bookhive.defs#reading', startedAt: '2026-11-02T18:00:00Z', bookProgress: { currentPage: 50, totalPages: 300, currentChapter: 4, updatedAt: '2026-12-01T00:00:00Z' }, stars: 6, review: 'Good', owned: true })
   const back = L.bookForm(prev)
   ok(back.status === 'reading' && back.started === '2026-11-02' && back.page === '50' && back.pages === '300' && back.stars === 6 && back.review === 'Good' && back.owned, 'a record back into the sheet')
