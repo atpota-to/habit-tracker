@@ -18,6 +18,9 @@ public protocol RepoAgent: Sendable {
     func queryOrdered(_ nsid: String, params: QueryItems, atprotoProxy: String?) async throws -> OrderedJSON
     /// POST one XRPC procedure; its output.
     func procedure(_ nsid: String, input: JSONObject) async throws -> JSONValue
+    /// The same, and where the account's limit at its host stands after it;
+    /// nil when nobody says.
+    func limited(_ nsid: String, input: JSONObject) async throws -> (output: JSONValue, limit: RateLimit?)
     /// `{ blob }`. Pass the image's type: the grant covers `image/*` only.
     func uploadBlob(_ bytes: Data, encoding: String?) async throws -> JSONValue
 }
@@ -31,9 +34,25 @@ public enum SwapRecord: Sendable, Hashable {
     case absent
 }
 
+public extension RepoAgent {
+    func limited(_ nsid: String, input: JSONObject) async throws -> (output: JSONValue, limit: RateLimit?) {
+        (try await procedure(nsid, input: input), nil)
+    }
+}
+
 // MARK: com.atproto.repo
 
 public extension RepoAgent {
+    /// Deletes records in one write: all of them or none. A record that isn't
+    /// there is no error.
+    func applyDeletes(repo: String, _ records: [(collection: String, rkey: String)]) async throws -> RateLimit? {
+        let writes = records.map { record in
+            JSONValue.object(["$type": "com.atproto.repo.applyWrites#delete", "collection": .string(record.collection),
+                              "rkey": .string(record.rkey)])
+        }
+        return try await limited("com.atproto.repo.applyWrites", input: ["repo": .string(repo), "writes": .array(writes)]).limit
+    }
+
     @discardableResult
     func createRecord(_ input: JSONObject) async throws -> WriteOutput {
         WriteOutput(json: try await procedure("com.atproto.repo.createRecord", input: input))

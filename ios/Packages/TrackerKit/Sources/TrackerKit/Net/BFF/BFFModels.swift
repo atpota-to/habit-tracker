@@ -29,20 +29,25 @@ public enum SignInReason: String, Sendable, Codable {
 public struct BFFCapabilities: Codable, Sendable, Hashable {
     /// Whether sign-in asked for the `space:` grants: false hides everything about spaces.
     public var spaces: Bool = false
+    /// Whether it has `POST /account/delete`: a server that doesn't can't
+    /// finish a deletion, so none begins.
+    public var accountDeletion: Bool = false
 
-    public init(spaces: Bool = false) {
+    public init(spaces: Bool = false, accountDeletion: Bool = false) {
         self.spaces = spaces
+        self.accountDeletion = accountDeletion
     }
 
     init(json: JSONValue?) {
         spaces = json?.objectValue?["spaces"] == .bool(true)
+        accountDeletion = json?.objectValue?["accountDeletion"] == .bool(true)
     }
 
     public init(from decoder: any Decoder) throws {
         self.init(json: try JSONValue(from: decoder))
     }
 
-    var json: OrderedJSON { .object([.init("spaces", .bool(spaces))]) }
+    var json: OrderedJSON { .object([.init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion))]) }
 }
 
 /// What the session may write, beyond the app's own collections. nil wherever
@@ -176,6 +181,12 @@ struct SessionResponse: Decodable, Sendable, Hashable {
     var capabilities: BFFCapabilities
     var grants: BFFGrants?
     var user: User?
+    /// Where the account signs in: its authorization server (`iss`).
+    var issuer: String?
+
+    /// This session's account had its data deleted (§4.6 of
+    /// docs/design/account-deletion.md). Believed from here alone.
+    var isDataDeleted: Bool { code == "DATA_DELETED" && !authenticated }
 
     init(json: JSONValue) {
         let o = json.objectValue ?? [:]
@@ -184,6 +195,7 @@ struct SessionResponse: Decodable, Sendable, Hashable {
         code = o["code"]?.stringValue
         capabilities = BFFCapabilities(json: o["capabilities"])
         grants = BFFGrants(json: o["grants"])
+        issuer = o["issuer"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         user = o["user"]?.objectValue.map { u in
             User(did: u["did"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }, handle: u["handle"]?.stringValue,
                  displayName: u["displayName"]?.stringValue, avatar: u["avatar"]?.stringValue)

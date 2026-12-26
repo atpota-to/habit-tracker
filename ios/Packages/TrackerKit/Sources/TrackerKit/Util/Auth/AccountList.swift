@@ -255,7 +255,7 @@ public enum AccountList {
     }
 
     /// A name or a handle worth printing: there, and not a DID.
-    private static func named(_ value: String?) -> String? {
+    static func named(_ value: String?) -> String? {
         guard let value, !value.isEmpty, !isDid(value) else { return nil }
         return value
     }

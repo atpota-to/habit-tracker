@@ -550,6 +550,12 @@ public actor BFFClient {
         try await proxy(method, nsid, params: params, body: body, atprotoProxy: atprotoProxy, as: did).data["data"] ?? .null
     }
 
+    /// A write, and where the account's limit at its host stands after it.
+    public func proxyWrite(_ nsid: String, body: JSONObject, as did: String? = nil) async throws -> (output: JSONValue, limit: RateLimit?) {
+        let data = try await proxy(.POST, nsid, params: [], body: body, atprotoProxy: nil, as: did).data
+        return (data["data"] ?? .null, RateLimit(json: data["limit"]))
+    }
+
     /// The same call's whole answer as it came, for a reader that needs the
     /// order of its keys: the output is its `data` member.
     public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [], atprotoProxy: String? = nil,
@@ -584,6 +590,18 @@ public actor BFFClient {
         let answer = try await post("/spaces/read", body, token: try token(for: nil)) { "Space read failed (\($0))" }
         guard let read = SpaceReadResult(json: answer["data"]) else { throw Self.unreadable("The space wasn't read") }
         return read
+    }
+
+    /// `POST /account/delete` as `did` (docs/design/account-deletion.md §9.1):
+    /// everything the server keeps under that account, once its host lists
+    /// nothing of ours. `recordsKept`: the person chose to leave the rest.
+    /// Only the deletion's own runner calls it.
+    func deleteAccount(_ did: String, recordsKept: Bool) async throws -> DeletionAnswer {
+        var body: [OrderedJSON.Member] = [.init("did", .string(did))]
+        if recordsKept { body.append(.init("recordsKept", .bool(true))) }
+        return DeletionAnswer(json: try await post("/account/delete", body, token: try token(for: did), timeout: 120) {
+            "Delete failed (\($0))"
+        })
     }
 
     /// Uploads bytes to the account's host: `{ blob }`. Pass an image's own
@@ -662,10 +680,10 @@ public actor BFFClient {
     }
 
     private func post(_ path: String, _ body: [OrderedJSON.Member], token: String, stepUp: Bool = false,
-                      fallback: (Int) -> String) async throws -> JSONObject {
+                      timeout: TimeInterval? = nil, fallback: (Int) -> String) async throws -> JSONObject {
         try await ask(HTTPRequest(method: .POST, url: try endpoint(path),
                                   headers: ["Authorization": "Bearer \(token)", "Content-Type": "application/json"],
-                                  body: Data(OrderedJSON.object(body).stringify().utf8)),
+                                  body: Data(OrderedJSON.object(body).stringify().utf8), timeout: timeout),
                       token: token, stepUp: stepUp, fallback: fallback).data
     }
 
@@ -684,12 +702,13 @@ public actor BFFClient {
         let data = read ?? [:]
         guard response.ok, data["success"] != .bool(false) else {
             var error = failure(response.status, data, fallback: fallback(response.status), token: token)
-            if stepUp {
-                if let after = data["retryAfter"]?.doubleValue, after != 0, after.magnitude < 1e9 {
-                    error.retryAfter = Int(after.rounded(.up))
-                }
-                if let collection = Self.collection(data) { error.collection = collection }
+            if stepUp || response.status == 429, let after = data["retryAfter"]?.doubleValue, after != 0, after.magnitude < 1e9 {
+                error.retryAfter = Int(after.rounded(.up))
             }
+            if stepUp, let collection = Self.collection(data) { error.collection = collection }
+            error.limit = RateLimit(json: data["limit"])
+            error.collections = data["collections"]?.arrayValue?.compactMap(\.stringValue) ?? []
+            error.reason = data["reason"]?.stringValue
             throw error
         }
         return (response, data)
