@@ -311,25 +311,6 @@ import UIKit
 
     // MARK: The phone's region and zone
 
-    /// The device's clock, which goes where the phone does.
-    private final class Abroad: StoreClock {
-        private let place: Mutex<(JSCalendar, Locale)>
-        let instant: Date
-
-        init(_ clock: some StoreClock) {
-            place = Mutex((clock.cal, clock.locale))
-            instant = clock.now()
-        }
-
-        func now() -> Date { instant }
-        var cal: JSCalendar { place.withLock { $0.0 } }
-        var locale: Locale { place.withLock { $0.1 } }
-        func go(to zone: String, locale: String) throws {
-            let zone = try #require(TimeZone(identifier: zone))
-            place.withLock { $0 = (JSCalendar(timeZone: zone), Locale(identifier: locale)) }
-        }
-    }
-
     /// What a view has of the clock: its own words' locale and zone, those of
     /// the system's words, and the zone a day is picked in.
     private struct Handed: View {

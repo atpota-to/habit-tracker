@@ -3457,8 +3457,9 @@ first.
   snapshot when the Units row or a pin changes (§10.3).
 - **C-221.** Every folder picker the system shows (the Focus filter,
   the Today widget's configuration) lists areas only (08
-  `areas.isAreaFolder`), never a group's descriptor folder, and filters by
-  08 `areas.areaMembers`' joined order (§3.6, §12).
+  `areas.isAreaFolder`), never a group's descriptor folder. A widget lists 08
+  `areas.areaMembers` in their joined order (§3.6); Home under a Focus shows
+  the same trackers in its own order (§12).
 
 **Owner questions:**
 

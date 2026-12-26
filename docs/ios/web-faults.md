@@ -357,6 +357,12 @@ over each other, or because the spec says so. Fix those in both.
     its owner renames or deletes it, open Groups again (or the group's page)
     and then the challenge: the list has the new name and the page the old
     one, until a reload. Read. iOS: one copy (00 C-247).
+29. **A group read again without one member drops their challenge** from the
+    group's list: `useGroupsChallenges.js` L40 keeps a partial answer in the
+    place of what it had. Input: open Groups, then a group's page while the
+    host of the member who made its challenge doesn't answer. It is back at
+    the next whole read. With one copy (28) its page would lose it too. Read.
+    iOS: keeps what it couldn't read again (00 C-247).
 
 Layout, each small:
 

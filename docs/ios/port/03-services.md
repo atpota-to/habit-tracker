@@ -3534,7 +3534,7 @@ public struct FeedService: Sendable {
 // so it lives with the store (owner 02), not in this file:
 //   func ownBlockRead() -> (blockedDids: [String], localOutgoing: Bool)
 public actor UserLevelCache {          // hooks/useUserLevel.js module cache
-  public func prime(_ levels: [String: UserLevel])
+  public func prime(_ levels: [String: UserLevel]) async    // returns once the screens' copy has them (00 C-38)
   public func cached(_ did: String) -> UserLevel?? // .none = unknown, .some(nil) = known none
   public func level(for did: String, loader: LevelingService) async -> UserLevel?
   // JS parity (hooks/useUserLevel.js): prime() sets only the DIDs present in the map (a DID with
