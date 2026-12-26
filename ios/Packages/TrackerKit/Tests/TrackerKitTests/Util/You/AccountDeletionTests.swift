@@ -302,6 +302,10 @@ struct AccountDeletionTests {
             "Posts you shared to Bluesky", "Copies others already made",
             "What others wrote to you, and reports others sent about you, so they can be looked into", "Server logs and backups, until they run out",
         ])
+        // Support that couldn't be read may be theirs: what would end is said.
+        facts.isBillingUnread = true
+        #expect(AccountDeletionWords.goes(facts, locale: gb).last == "Support through Stripe, if you pay that way, ends. The days left aren’t refunded.")
+        #expect(AccountDeletionWords.stays(facts).contains("A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back"))
         facts = DeletionPageFacts(
             counts: DeletionCounts(trackers: 11, entries: 1204, total: 1316),
             ownGroups: [.init(name: "Crew km", people: 4), .init(name: "Alone", people: 1), .init(name: "Sunday swims", people: nil)],
@@ -336,13 +340,13 @@ struct AccountDeletionTests {
     }
 
     @Test func howLongAHostsLimitMakesIt() {
-        for total in [nil, 0, 4500] { #expect(AccountDeletionWords.howLong(total) == nil) }
-        func words(_ time: String) -> String {
-            "Your host may only let an app delete about 5,000 records an hour, so this can take about \(time). "
+        for total in [nil, 0, 4500] { #expect(AccountDeletionWords.howLong(total, host: nil) == nil) }
+        func words(_ time: String, _ host: String = "Your host") -> String {
+            "\(host) may only let an app delete about 5,000 records an hour, so this can take about \(time). "
                 + "It isn’t finished until this page says so: keep \(Self.app) on this device until then."
         }
-        #expect(AccountDeletionWords.howLong(4501) == words("2 hours") && AccountDeletionWords.howLong(13500) == words("3 hours"))
-        #expect(AccountDeletionWords.howLong(31500) == words("7 hours") && AccountDeletionWords.howLong(31501) == words("2 days"))
+        #expect(AccountDeletionWords.howLong(4501, host: "bsky.social") == words("2 hours", "bsky.social") && AccountDeletionWords.howLong(13500, host: nil) == words("3 hours"))
+        #expect(AccountDeletionWords.howLong(31500, host: nil) == words("7 hours") && AccountDeletionWords.howLong(31501, host: nil) == words("2 days"))
     }
 
     @Test func theConfirmation() {
@@ -371,6 +375,8 @@ struct AccountDeletionTests {
             + "with your password and a code by email. Make sure it says @b there, then choose Delete account. Once it’s gone, we delete what our server keeps.")
         #expect(AccountDeletionWords.accountLede(host: nil, handle: nil).contains("on your host’s own page, with your password and a code by email. Make sure it says your handle there") && AccountDeletionWords.open("bsky.social") == "Open bsky.social")
         #expect(AccountDeletionWords.accountStripe == "Your support through Stripe goes on billing unless you delete your \(Self.app) data first.")
+        #expect(AccountDeletionWords.accountStripePerhaps == "If you pay for support through Stripe, it goes on billing unless you delete your \(Self.app) data first.")
+        #expect(AccountDeletionWords.noPage("bsky.social") == "No such page? Ask bsky.social." && AccountDeletionWords.noPage(nil) == "No such page? Ask your host.")
         #expect(PDSHosts.accountPage(server: "bsky.social", did: Self.alex)?.absoluteString == "https://bsky.social/account")
         for none in ["", "bsky social", "https://evil.example/x?y", "me@evil.example", "evil.example/x", "evil.example?x"] {
             #expect(PDSHosts.accountPage(server: none, did: Self.alex) == nil, "\(none)")
@@ -411,8 +417,9 @@ struct AccountDeletionTests {
         #expect(line(.server) == "Deleting what our server keeps. This takes about half a minute.")
         #expect(line(.device) == "Clearing this device.")
         #expect(line(.offline) == "You’re offline. It goes on when you’re back.")
-        let limits = "Your host limits how much can be deleted at a time. It goes on"
+        let limits = "bsky.social limits how much can be deleted at a time. It goes on"
         #expect(try line(.limit(until: at("2026-12-26T15:40:00Z"))) == "\(limits) at about 15:40 if \(Self.app) is still open.")
+        #expect(try line(.limit(until: at("2026-12-26T15:40:00Z")), host: nil)?.hasPrefix("Your host limits how much") == true)
         #expect(try line(.limit(until: at("2026-12-27T09:10:00Z"))) == "\(limits) tomorrow at about 9:10 if \(Self.app) is still open.")
         #expect(try line(.limit(until: at("2026-12-28T09:10:00Z"))) == "\(limits) on Monday at about 9:10 if \(Self.app) is still open.")
         let more = " If it keeps failing, write to contact@atpota.to."
