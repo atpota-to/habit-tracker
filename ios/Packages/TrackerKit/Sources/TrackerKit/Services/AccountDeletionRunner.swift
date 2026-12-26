@@ -145,6 +145,9 @@ public actor AccountDeletionRunner {
     /// Collections the host let nothing go of, twenty asked for: the rest of
     /// them isn't asked for one by one.
     private var closed: Set<String> = []
+    /// Records whose deletion got no answer, or a no: gone, and counted, once a
+    /// whole list of their collection hasn't them.
+    private var unsure: [String: Set<String>] = [:]
     /// What the server was last asked with: everything before it was done.
     private var closing: Closing?
 
@@ -277,6 +280,7 @@ public actor AccountDeletionRunner {
         }
         // The session stood, so no call to our server had gone through.
         keepPlan(nil)
+        for collection in unsure.keys where !listed.contains(collection) { await countGone(from: collection, listed: []) }
         if !named.isEmpty {
             // The server's look found some at the host the account is at now.
             // The one we ask holds none of them: the account has moved since.
@@ -346,7 +350,7 @@ public actor AccountDeletionRunner {
     /// passed over, or read too with `all`.
     private func rows(of collection: String, all: Bool) async throws -> [Row] {
         let agent = parts.agent, did = parts.did
-        var out: [Row] = [], cursor: String?, seen: Set<String> = []
+        var out: [Row] = [], cursor: String?, seen: Set<String> = [], listed: Set<String> = []
         repeat {
             let from = cursor
             let page = try await ask { () async throws -> ListRecordsOutput in
@@ -356,11 +360,13 @@ public actor AccountDeletionRunner {
                 // Only what is this account's, and of this collection.
                 guard let rkey = SpaceURI.rkeyOf(record.uri), !rkey.isEmpty,
                       JSText.utf8Equal(record.uri, "at://\(did)/\(collection)/\(rkey)") else { throw Exit.halt(.hostSilent) }
+                listed.insert(rkey)
                 if all || !refused.contains(Self.id((collection, rkey))) { out.append((collection, rkey)) }
             }
             cursor = page.records.isEmpty ? nil : page.cursor
             if let cursor, !seen.insert(cursor).inserted { break }
         } while cursor != nil && (all || out.count + AccountDeletion.page <= AccountDeletion.batch)
+        if cursor == nil { await countGone(from: collection, listed: listed) }
         return out
     }
 
@@ -378,11 +384,12 @@ public actor AccountDeletionRunner {
             do {
                 let batch = rows
                 let limit = try await send { try await agent.applyDeletes(repo: did, batch) }
-                await count(rows.count)
+                await count(rows)
                 try await leaveRoom(limit)
                 return
             } catch let error where !(error is Exit) {
                 tries += 1
+                for row in rows { unsure[row.collection, default: []].insert(row.rkey) }
                 switch await after(error, of: .batch, tries: tries) {
                 case .waitForConnection: try await waitForConnection()
                 case .wait(let seconds): try await waitForLimit(seconds)
@@ -436,7 +443,7 @@ public actor AccountDeletionRunner {
                     }
                     (silent, any) = (0, true)
                     inRow[row.collection] = .min
-                    await count(1)
+                    await count([row])
                     try await leaveRoom(limit)
                     break record
                 } catch let error where !(error is Exit) {
@@ -465,9 +472,21 @@ public actor AccountDeletionRunner {
         }
     }
 
+    private func count(_ gone: [Row]) async {
+        for row in gone { unsure[row.collection]?.remove(row.rkey) }
+        limited = 0
+        await count(gone.count)
+    }
+
+    /// The host's whole list of a collection: those that were unsure and aren't
+    /// on it are gone, the others are still there.
+    private func countGone(from collection: String, listed: Set<String>) async {
+        let gone = unsure.removeValue(forKey: collection)?.subtracting(listed) ?? []
+        if !gone.isEmpty { await count(gone.count) }
+    }
+
     private func count(_ gone: Int) async {
         deleted += gone
-        limited = 0
         parts.flags.update(parts.did) { $0.deleted += gone }
         await report(stage, deleted)
     }
