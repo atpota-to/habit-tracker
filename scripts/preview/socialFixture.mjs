@@ -85,6 +85,7 @@ import {
   NS,
   SPACE_MEMBERS,
   at,
+  challengeDay,
   dateKey,
   dayOf,
   deterministicEntryRkey,
@@ -341,7 +342,7 @@ export function buildSocialFixture(base, now, opts = {}) {
 
   const P = Object.fromEntries(['mira', 'jonas', 'sam', 'ana', 'tomas', 'priya', 'ben', 'rowan', 'imani'].map((k) => [k, repoOf(byKey.get(k))]))
   const OCT = (n) => 17 - (n - 1) // the n-th of the month as a day offset (the 1st is 17 days back)
-  const noon = (off) => iso(at(now, off, 12))
+  const noon = (off) => challengeDay(now, off)
   // --variant metrics (P8.2): Mira's Run carries two metrics, read on her
   // tracker's page off her PDS (detail:Mira/Run); the measured pass below
   // converts the target with her km.
