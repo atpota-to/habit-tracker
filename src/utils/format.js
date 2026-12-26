@@ -80,6 +80,13 @@ export function pluralize(n, one, many) {
   return `${n} ${n === 1 ? one : many || `${one}s`}`
 }
 
+/** Stars, 1 to 10 in halves of five: "4½ stars", "1 star", "½ star"; '' for none. */
+export function starWords(n) {
+  const v = Math.round(Number(n))
+  if (!(v >= 1 && v <= 10)) return ''
+  return `${Math.floor(v / 2) || ''}${v % 2 === 1 ? '½' : ''} ${v <= 2 ? 'star' : 'stars'}`
+}
+
 /** Names in a list: "Heart rate", "Heart rate and Power", "A, B and C", "A, B, C and 2 more". */
 export function namesWords(names = []) {
   const list = (names || []).map((x) => String(x || '').trim()).filter(Boolean)

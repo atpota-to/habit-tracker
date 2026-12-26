@@ -89,7 +89,7 @@ await group('bare dates are the day they name, west of Greenwich too', () => {
 
 await group('stars: 1 to 10, in halves', () => {
   ok(L.cleanStars(9) === 9 && L.cleanStars(0) === null && L.cleanStars(11) === null && L.cleanStars('7') === 7 && L.cleanStars(null) === null, 'stored whole, 1 to 10')
-  ok(L.starWords(9) === '4½ stars' && L.starWords(2) === '1 star' && L.starWords(1) === '½ star' && L.starWords(10) === '5 stars' && L.starWords(null) === '', 'in words')
+  ok(L.starWords(9) === '4½ stars' && L.starWords(2) === '1 star' && L.starWords(1) === '½ star' && L.starWords(10) === '5 stars' && L.starWords(null) === '' && L.starWords(12) === '' && L.starWords('x') === '', 'in words')
 })
 
 await group('the catalogue as the sheets read it', () => {

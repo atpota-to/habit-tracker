@@ -22,13 +22,13 @@
 // never carries such a figure either. A tracker with no column visibility
 // posts exactly as before.
 
+import { APP_TAGLINE as TAGLINE } from '../constants/app.js'
 import { boardCharts, boardName, leadStat, widgetTile } from './dashboard.js'
 import { APP_NAME, fitPostLines, inSpace, profileSharePath, shareableTracker, widgetSharePayload } from './shareText.js'
 import { broadcastRows, fieldOnBroadcast, goalInputs, goalOnBroadcast, partKeysOf, rollupInputs, rollupVisibility } from './fieldPrivacy.js'
 import { externalEmbed } from './richtext.js'
 import { ogImageUrl, shareUrl } from './og.js'
 
-const TAGLINE = 'Track your habits and goals in the Atmosphere.'
 const clip = (s, n) => {
   const pts = Array.from(String(s || '').replace(/\s+/g, ' ').trim())
   return pts.length > n ? `${pts.slice(0, n - 1).join('').trimEnd()}…` : pts.join('')

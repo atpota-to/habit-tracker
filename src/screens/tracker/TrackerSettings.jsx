@@ -218,7 +218,7 @@ function Settings({ tracker, entries, section }) {
           {section === 'goal' && project && <p className={f.note}>A project's goal is to finish its steps, so it needs no other. Change them under Steps.</p>}
           {show('metrics') && offered && <MetricsSection metrics={st.metrics} onChange={st.setMetrics} spec={spec} entries={entries} bare={!!section} />}
           {section === 'metrics' && !offered && <p className={f.note}>Metrics are for amounts, counts, time and forms.</p>}
-          {/* One that logs itself is never asked: on the whole page its From another app section says so, so no Check-ins section repeats it (its own address still answers). */}
+          {/* One that logs itself is never asked, so the whole page has no Check-ins section (its own address still says why). */}
           {show('checkins') && !(hasConnection(tracker) && !section) && (
             <CheckinsSection checkins={checkins} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />
           )}
