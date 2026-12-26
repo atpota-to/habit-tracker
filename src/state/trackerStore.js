@@ -106,8 +106,8 @@ let state = { ...INITIAL_STATE }
 // record first, or refuse (confirmSingleton).
 let known = new Set()
 // Check-in occurrences as this device last saw them on the PDS (rkey → value),
-// from a load with no local write pending for that rkey, or from a drain that
-// wrote one. An occurrence's rkey is deterministic (D-2), so another device
+// from a load with no local write pending for that rkey, from a drain that
+// wrote one, or, until either has, from the snapshot (noteOccurrencesHeld). An occurrence's rkey is deterministic (D-2), so another device
 // may have written the same record since: the drain reads the PDS copy and
 // merges against this one (utils/checkinFlowMerge.js) instead of overwriting.
 const _occSeen = new Map()
@@ -267,6 +267,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
 
   attachConnectivityListeners()
   outbox.countOps(did).then((n) => setSync({ pending: n, online: isOnline() })).catch(() => {})
+  if (cached?.checkinRecords?.length) noteOccurrencesHeld(cached.checkinRecords).catch(() => {})
   resync()
 }
 
@@ -797,15 +798,44 @@ function resolveClock(timerRec, timerLocal, epochAtStart) {
   }
   return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: true }
 }
-function settleClock({ handoff, dropSingleton } = {}) {
+async function settleClock({ handoff, dropSingleton } = {}) {
+  let tracker = null
+  if (handoff) {
+    const [gen, epoch] = [sessionGen, timerEpoch]
+    try {
+      tracker = await clockTracker(handoff.running)
+    } catch {
+      return // both clocks are as they were: the next load finds them again
+    }
+    if (gen !== sessionGen || epoch !== timerEpoch) return
+  }
+  if (handoff) endUnlessLogged(tracker, handoff.running, handoff.endedAt).catch(() => {})
   if (dropSingleton) enqueueTimer(null, handoff?.running).catch(() => {})
-  if (handoff) commitClockAt(handoff.running, handoff.endedAt).catch(() => {})
 }
-// Commit a clock that another one replaced as a session ending at `endedAt`.
-// Nothing to commit for a tracker that's gone or archived, or under a second.
-async function commitClockAt(running, endedAt) {
-  const tracker = currentTracker(running?.trackerUri)
+// The tracker a clock runs on. One this device hasn't read (made on another
+// since its last load) is read off the host, so that the clock's time isn't
+// lost with it. null when it's gone, or not a public one of this account's.
+// Throws when that can't be told yet.
+async function clockTracker(running) {
+  const held = currentTracker(running.trackerUri)
+  if (held) return held
+  const [, repo, collection, rkey] = AT_URI_RE.exec(running.trackerUri) || []
+  if (repo !== did || collection !== C_.time) return null
+  try {
+    const { data } = await agent.com.atproto.repo.getRecord({ repo, collection, rkey })
+    return data?.value ? { uri: running.trackerUri, cid: data.cid || null, rkey, substrate: 'time', value: data.value } : null
+  } catch (e) {
+    if (!isRecordNotFound(e) && retryable(e)) throw e
+    return null
+  }
+}
+// End a clock another one replaced, as a session on `tracker` ending at
+// `endedAt`. Nothing for a tracker that's gone or archived, or under a second;
+// nor when its session is there already: it was stopped since, or this comes
+// round again.
+async function endUnlessLogged(tracker, running, endedAt) {
   if (!tracker || tracker.value?.archivedAt) return
+  if ((state.entriesByTracker[tracker.uri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
   if (!(Date.parse(endedAt) - Date.parse(running.startedAt) >= 1000)) return
   await addTimeEntry(tracker, { startedAt: running.startedAt, endedAt, category: running.category, note: running.note })
 }
@@ -1885,6 +1915,9 @@ async function _drainOutbox() {
       }
     }
   }
+  // What went and couldn't be taken out: the next page would send it again,
+  // over whatever was written since.
+  await outbox.store()
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
   setSync({ pending: left, syncing: false, online: true })
@@ -2609,7 +2642,7 @@ function shareDue(cur, event, what = {}) {
     if (content) openBskyCompose({ kind: 'log', trackerUri: cur.uri, firstRun: true, message: content.message, embed: content.embed, link: content.link, ogImageUrl: content.ogImageUrl })
     return
   }
-  shareStore.holdShare(did, cur.uri, event, { ...what, day: svc.todayLocalDate(), post: generateRkey() })
+  shareStore.holdShare(did, cur.uri, event, { ...what, day: svc.todayLocalDate(), tab: TAB, post: generateRkey() })
 }
 
 // What a due post says, from what is logged now; null once it isn't so any
@@ -2638,6 +2671,14 @@ function dueShareContent(cur, w) {
   const valueScaled = Number(entry.value?.value)
   const before = allTimeMaxScaled(entries.filter((e) => e !== entry))
   return before > 0 && valueScaled > before ? logShareContent(cur, { note: entry.value?.note, event: 'record', valueScaled }) : null
+}
+
+// The ledger is the browser's, and an entry another tab logged isn't here until
+// a load brings it: that log's post is that tab's to let go, until its day ends.
+const TAB = generateRkey()
+function loggedInAnotherTab(w) {
+  const isHere = !w.entry || (state.entriesByTracker[w.uri] || []).some((e) => e.rkey === w.entry)
+  return !isHere && !!w.tab && w.tab !== TAB && w.day === svc.todayLocalDate()
 }
 
 // Sends the posts that are due, those a lost connection held back first.
@@ -2670,7 +2711,7 @@ async function sendWaitingShares() {
       const content = w.day === svc.todayLocalDate() && postsItself(cur) ? dueShareContent(cur, w) : null
       // Several logs waiting on one tracker may come to the same words.
       if (!content || said.has(`${w.uri} ${content.message}`)) {
-        if (!milestone) forget()
+        if (!milestone && !loggedInAnotherTab(w)) forget()
         continue
       }
       try {
@@ -3171,22 +3212,20 @@ async function yieldsToAnotherClock(op) {
   if (!Number.isFinite(from) || !Number.isFinite(to)) return false
   // The later start runs, and the earlier one ends where it began.
   if (from < to) {
-    endUnlessLogged(theirs, ours.startedAt)
+    const tracker = await clockTracker(theirs)
+    // Queued before the clock it is of is gone from the host.
+    if (gen === sessionGen) await endUnlessLogged(tracker, theirs, ours.startedAt)
     return false
   }
-  endUnlessLogged(ours, theirs.startedAt)
+  const tracker = await clockTracker(ours)
+  if (gen === sessionGen) await endUnlessLogged(tracker, ours, theirs.startedAt)
+  if (gen !== sessionGen) return false
   if (sameClock(state.runningTimer, ours)) {
     bumpTimerEpoch()
     set({ runningTimer: theirs })
     persist()
   }
   return true
-}
-// Its session is there already when it was stopped since the write was
-// queued, or when the write is sent again.
-function endUnlessLogged(running, endedAt) {
-  if ((state.entriesByTracker[running.trackerUri] || []).some((e) => e.value?.startedAt === running.startedAt)) return
-  commitClockAt(running, endedAt).catch(() => {})
 }
 
 // Start the clock on a tracker. One global timer: if a clock is already running
@@ -5945,6 +5984,20 @@ function noteOccurrencesSeen(records, local) {
     if (!pending(r.rkey)) _occSeen.set(r.rkey, r.value)
   }
   for (const rkey of [..._occSeen.keys()]) if (!seen.has(rkey) && !pending(rkey)) _occSeen.delete(rkey)
+}
+
+// The snapshot's occurrences are what an earlier page last saw, but for one
+// with a write of its own still queued. An edit made before this page has read
+// the PDS builds on them: taken for this device's own answers, they would undo
+// what another device changed since.
+async function noteOccurrencesHeld(records) {
+  const gen = sessionGen
+  const queued = new Set((await outbox.getOps(did)).map((op) => op.key))
+  if (gen !== sessionGen) return
+  for (const r of records) {
+    const key = outbox.opKey(did, C_.checkin, r?.rkey)
+    if (r?.rkey && !queued.has(key) && !journal.has(key) && !_occSeen.has(r.rkey)) _occSeen.set(r.rkey, r.value)
+  }
 }
 
 const isOccurrencePut = (op) => op.type === 'put' && !op.space && op.collection === svc.TRACKER_COLLECTIONS.checkin

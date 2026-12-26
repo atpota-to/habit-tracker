@@ -178,8 +178,9 @@ import UIKit
         for (size, shape) in [(narrow, Shape.narrow), (wide, .wide), (narrow, .narrow)] {
             stage.become(size, shape)
             try await Task.sleep(for: .milliseconds(700))
-            #expect(router.hasOwnFoot(router.selectedTab) == (shape == .narrow))
-            #expect(stage.places?.isTabBarHidden == true, "\(route), \(shape)")
+            try await stage.wait("no bar at \(route), \(shape)") {
+                router.hasOwnFoot(router.selectedTab) == (shape == .narrow) && stage.places?.isTabBarHidden == true
+            }
         }
         router.goBack()
         try await stage.wait("the bar after \(route)") { stage.places?.isTabBarHidden == false }
@@ -204,6 +205,27 @@ import UIKit
         try await stage.wait("the bar of tabs again") { stage.pageX == 0 }
         stage.window.traitOverrides.preferredContentSizeCategory = .large
         try await stage.wait("the sidebar again") { stage.pageX == 232 }
+    }
+
+    /// SwiftUI makes the view that tells the window again as the app opens. The
+    /// next one lets go of what the last one said.
+    @Test func aWindowOpenedNarrowForItsTextIsWideWhenMadeSo() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene), told = LargeTextWindow.Told()
+        window.frame = CGRect(x: 0, y: 0, width: 600, height: 1000)
+        window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let first = LargeTextWindow.Anchor(told), next = LargeTextWindow.Anchor(told)
+        window.addSubview(first)
+        window.addSubview(next)
+        first.removeFromSuperview()
+        window.updateTraitsIfNeeded()
+        #expect(window.traitOverrides.contains(UITraitHorizontalSizeClass.self) && window.traitOverrides.horizontalSizeClass == .compact)
+        window.frame.size.width = 1000
+        next.setNeedsLayout()
+        window.layoutIfNeeded()
+        #expect(!window.traitOverrides.contains(UITraitHorizontalSizeClass.self))
     }
 
     // MARK: Crossing

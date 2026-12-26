@@ -199,6 +199,18 @@ extension TrackerStore {
         occurrencesSeen = occurrencesSeen.filter { seen.contains($0.key) || isPending($0.key) }
     }
 
+    /// The snapshot's occurrences are what an earlier launch last saw, but for
+    /// one with a write of its own still queued. An edit made before this one
+    /// has read the host builds on them: taken for this device's own answers,
+    /// they would undo what another device changed since.
+    func noteOccurrencesHeld() {
+        guard let did else { return }
+        for record in checkinRecords where !record.rkey.isEmpty {
+            let key = OutboxOp.key(did: did, collection: TrackerCollection.checkin.nsid, rkey: record.rkey)
+            if outbox.op(forKey: key) == nil { occurrencesSeen[record.rkey] = record.value }
+        }
+    }
+
     func isOccurrencePut(_ op: OutboxOp) -> Bool {
         op.type == .put && op.space == nil && op.collection == TrackerCollection.checkin.nsid
     }

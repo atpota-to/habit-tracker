@@ -88,7 +88,8 @@ function parseSpaceUri(uri) {
 
 /**
  * Call an XRPC method through the user's OAuth session without the SDK.
- * Mirrors the Agent's `{ data }` result shape so proxy.js can treat it the same.
+ * Mirrors the Agent's `{ data, headers }` result shape so proxy.js can treat it
+ * the same; a failure carries the answer's headers too (its rate limit).
  */
 async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null } = {}) {
   let path = `/xrpc/${nsid}`;
@@ -109,8 +110,10 @@ async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null
   }
 
   const res = await session.fetchHandler(path, init);
-  return { data: await readXrpcResponse(res, nsid) };
+  return { data: await readXrpcResponse(res, nsid), headers: headersOf(res) };
 }
+
+const headersOf = (res) => (res.headers && typeof res.headers.entries === 'function' ? Object.fromEntries(res.headers.entries()) : {});
 
 /**
  * Parse an XRPC response, throwing a proxy-shaped error on failure.
@@ -136,6 +139,7 @@ async function readXrpcResponse(res, label) {
   const err = new Error(parsed?.message || `${label} failed (HTTP ${res.status})`);
   err.status = res.status;
   err.error = parsed?.error;
+  err.headers = headersOf(res);
   throw err;
 }
 

@@ -267,9 +267,26 @@ private extension TrackerStore {
 
     // MARK: The clock
 
+    /// A handoff whose tracker can't be read yet leaves both clocks as they
+    /// are: the next load finds them again.
     func settleClock(_ clock: ClockResolution) {
-        if clock.dropSingleton { enqueueTimer(nil, knowing: clock.handoff?.running) }
-        if let handoff = clock.handoff { commitClock(handoff.running, endedAt: handoff.endedAt) }
+        guard let handoff = clock.handoff else {
+            if clock.dropSingleton { enqueueTimer(nil, knowing: nil) }
+            return
+        }
+        func settle(on tracker: RepoRecord?) {
+            endUnlessLogged(handoff.running, on: tracker, at: handoff.endedAt)
+            if clock.dropSingleton { enqueueTimer(nil, knowing: handoff.running) }
+        }
+        if let tracker = currentTracker(handoff.running.trackerUri) { return settle(on: tracker) }
+        let generation = generation, epoch = timerEpoch
+        Task {
+            do {
+                let tracker = try await clockTracker(handoff.running)
+                guard generation == self.generation, epoch == timerEpoch else { return }
+                settle(on: tracker)
+            } catch {}
+        }
     }
 }
 
@@ -292,8 +309,8 @@ extension TrackerStore {
     /// `commitClockAt`: a clock another one took over from, as a session
     /// ending where that one began. Nothing for a tracker that is gone or
     /// archived, or under a second.
-    func commitClock(_ running: RunningClock, endedAt: String) {
-        guard let tracker = currentTracker(running.trackerUri), !isArchived(tracker),
+    func commitClock(_ running: RunningClock, on tracker: RepoRecord? = nil, endedAt: String) {
+        guard let tracker = tracker ?? currentTracker(running.trackerUri), !isArchived(tracker),
               let start = JSDate.parseMs(running.startedAt, cal: clock.cal),
               let end = JSDate.parseMs(endedAt, cal: clock.cal), end - start >= 1000 else { return }
         logSession(tracker, startedAt: running.startedAt, endedAt: endedAt, category: running.category, note: running.note)

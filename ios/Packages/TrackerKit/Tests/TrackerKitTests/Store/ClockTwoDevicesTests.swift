@@ -109,6 +109,37 @@ import Testing
         #expect(running == ["focus", "focus", "focus"] && sessions == ["chores 0+10"])
     }
 
+    /// On a tracker made on the iPad since this phone last read the account:
+    /// its time is kept too, and while that tracker can't be read the start
+    /// waits.
+    @Test func overATrackerNeverReadHere() async {
+        await online(phone, false)
+        phone.host.put(["name": "fresh"], did: V.me, collection: TrackerCollection.time.nsid, rkey: "fresh")
+        await refresh(pad)
+        await start("fresh", on: pad)
+        pass(minutes: 10)
+        await start("focus", on: phone)
+        pass(minutes: 10)
+        phone.services.fail { $0.reads(.time) ? StoreWorld.error(503) : nil }
+        await online(phone, true)
+        #expect(running == ["fresh", "focus", "fresh"] && sessions.isEmpty)
+        phone.services.answer()
+        await refresh(phone, pad)
+        #expect(running == ["focus", "focus", "focus"] && sessions == ["fresh 0+10"])
+    }
+
+    /// One whose tracker is gone holds nothing up.
+    @Test func overATrackerThatIsGone() async {
+        await online(phone, false)
+        phone.host.put(["tracker": .string(V.uri("time", "gone")), "startedAt": .string(Self.start)], did: V.me,
+                       collection: TrackerCollection.timer.nsid, rkey: "self")
+        pass(minutes: 10)
+        await start("focus", on: phone)
+        await online(phone, true)
+        await refresh(phone, pad)
+        #expect(running == ["focus", "focus", "focus"] && sessions.isEmpty)
+    }
+
     /// Its answer lost, the write goes again, and logs nothing twice.
     @Test func sentAgain() async {
         await online(phone, false)

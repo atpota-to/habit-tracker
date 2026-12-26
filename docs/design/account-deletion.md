@@ -134,7 +134,9 @@ delete. It is tried once, and if the answer is `SCOPE_MISSING` with
 
 ### 3.2 The server's tables (`trackerapp`)
 
-By `trackerapp_delete_account` (§10). "Index" is the copy of public records.
+By `trackerapp_delete_account` (§10), through `trackerapp_forget_index` and
+`trackerapp_forget_private`. "Index" is the copy of public records. The list is
+kept as data in `backend/scripts/account-tables.mjs`.
 
 | Table | Rows of the account | Rule |
 |---|---|---|
@@ -581,9 +583,12 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    `data_deleted` means this call worked before: go to 5.
 2. Unless `recordsKept`: **what the host still lists**. `describeRepo`, no
    sign-in, at the host in a **fresh** DID document (`pdsFor(did, { fresh: true })`;
-   its cache is 10 minutes, and an account may have just moved), 8 s. Only a
-   JSON object with an array `collections` is an answer. Any of
-   `APP_COLLECTIONS` in it is `RECORDS_LEFT`.
+   its cache is 10 minutes, and an account may have just moved), over https,
+   8 s with the document. Only a JSON object with an array `collections`, and
+   no other account's `did`, is an answer. Any of `APP_COLLECTIONS` in it is
+   `RECORDS_LEFT`. `RepoDeactivated` or `AccountDeactivated` in a JSON error
+   that isn't a 5xx is `"deactivated"`; `RepoSuspended`, `RepoTakendown`,
+   `AccountTakedown`, `RepoNotFound`, or a 410 from the directory, `"barred"`.
 3. **The tokens are revoked** at the host with what is stored, no refresh
    (`restore(did, false)`, then `signOut()`), 5 s, best effort. Nobody is told
    whether it worked, since the library doesn't say.
@@ -596,11 +601,17 @@ drive it with no Supabase; its rules are in `lib/account-delete.js`:
    and **wait until 32 s after 4**. With the OAuth row gone nobody can write to
    the account through us, whatever a copy of this server still has cached: the
    library reads that row for every request. Only a request already under way
-   can, and a function runs for 30 s at most.
+   can, and a function runs for 30 s at most. After the wait,
+   `trackerapp_forget_private(did, true)` takes what one of those still wrote
+   to our own tables (a purchase being checked with Apple, a reminder being
+   set), unless they have signed in again.
 6. Unless `recordsKept`: **the host is asked once more**, for `recordsLeft`.
 
 A second call takes the same path from 5: the row's `expires_at` less 365 days
-is when 4 ran, so its wait is only what is left of the 32 s.
+is when 4 ran, so its wait is only what is left of the 32 s. It cancels
+nothing (`/push/send` does), and works the standings out again, since the
+first call may not have got that far. A marked session no longer says whose it
+was, so nothing of the `did` in the body is touched.
 
 `backend/vercel.json` gets the rewrite, a headers block for `/account/(.*)` as
 `/push/(.*)` has it, and `"api/account/delete.js": { "maxDuration": 120 }`
@@ -667,21 +678,26 @@ done. It is called
 
 - in the endpoint, for this account's (8 s; what isn't done is `"pending"`);
 - by `/push/send`, every five minutes, after the secret is checked and
-  **before** it asks whether reminders are set up, for the 20 oldest. With
-  Stripe not set up it logs the ids, for the owner.
+  **before** it asks whether reminders are set up, for the 20 longest waiting,
+  beside the reminders so that a slow Stripe holds up nobody's. With Stripe
+  not set up it logs the ids, for the owner.
+
+A row that never said its plan (one of 016's) is looked up first: on no
+supporter price it is another product's, so it is set `inactive` here and left
+alone at Stripe.
 
 **The webhook**, before anything is written:
 
 | The subscription | |
 |---|---|
 | has a row with no account | theirs has ended: 200, the account never looked up (`resolveUserDid` isn't called), and cancelled if it is live |
-| has no row, and its DID isn't in `trackerapp_account_dids` (we hold nothing of that account) | the row is written with no account, and cancelled. It is a Checkout page paid, or an event delivered, after the deletion |
+| has no row, and its DID isn't in `trackerapp_account_dids` (we hold nothing of that account) | on a supporter price: the row is written with no account, and cancelled. It is a Checkout page paid, or an event delivered, after the deletion. On any other price: nothing is written or cancelled, since the Stripe account may sell something else to people this app has never met |
 | anything else | as today |
 
 And in the database, so that a webhook that read the row a moment before the
 deletion can't undo it: `trackerapp_apply_entitlement` never gives an existing
-Stripe row with no account one (§10; its twin `supporters.js#mergeEntitlement`
-the same).
+Stripe row with no account one, or a customer (§10; its twin
+`supporters.js#mergeEntitlement` the same).
 
 `create-checkout-session` sets `expires_at` to 31 minutes (Stripe's least is
 30), so an open payment page doesn't outlive a deletion by a day.
@@ -707,10 +723,13 @@ account on the phone would get a public badge nobody asked for. So:
 
 ## 10. The SQL
 
-`sql/028_account_deletion.sql`, whole. **It has not been run**: there was no
-Postgres on this machine and nothing could be downloaded. Prove it as 027
-was, in PGlite over `001` to `027` with Supabase's roles, twice in a row,
-before it goes near the live project.
+`sql/028_account_deletion.sql`, whole. It is proven in PGlite (PostgreSQL 18)
+over `001` to `027` with Supabase's roles, twice in a row, never on the live
+project: `backend/scripts/check-account-sql.mjs`, which says so and passes
+where PGlite isn't installed.
+
+Run `027` again after it and the old `trackerapp_apply_entitlement` is back:
+run `028` after it, always.
 
 **Before applying**, ask the live project what `trackerapp_025_review_fixes`
 left there (it came from a branch that was never merged; `docs/SETUP.md` §1):
@@ -742,11 +761,13 @@ ALTER TABLE trackerapp.trackerapp_frontend_sessions
 COMMENT ON COLUMN trackerapp.trackerapp_frontend_sessions.data_deleted
   IS 'the person deleted this account''s data: user_did is empty, and expires_at is a year after it (trackerapp_delete_account)';
 
--- ── 2. Finding an account's notifications ───────────────────────────────────
+-- ── 2. Finding an account's notifications, and the reports it sent ──────────
 CREATE INDEX IF NOT EXISTS idx_trackerapp_notifications_actor
   ON trackerapp.trackerapp_notifications(actor_did);
 CREATE INDEX IF NOT EXISTS idx_trackerapp_notifications_reason
   ON trackerapp.trackerapp_notifications(reason_uri);
+CREATE INDEX IF NOT EXISTS idx_trackerapp_reports_reporter
+  ON trackerapp.trackerapp_reports(reporter_did);
 
 -- ── 3. Accounts that aren't at their host now (PRIVATE) ─────────────────────
 -- said: 'paused' (the host shows it to nobody), 'gone' (it has no such
@@ -779,7 +800,9 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_referral_records
   UNION ALL SELECT sub FROM trackerapp.trackerapp_oauth_sessions
   UNION ALL SELECT user_did FROM trackerapp.trackerapp_frontend_sessions WHERE user_did <> ''
+  UNION ALL SELECT did FROM trackerapp.trackerapp_oauth_wanted
   UNION ALL SELECT did FROM trackerapp.trackerapp_push_subscriptions
+  UNION ALL SELECT did FROM trackerapp.trackerapp_push_schedules
   UNION ALL SELECT reporter_did FROM trackerapp.trackerapp_reports
   UNION ALL SELECT did FROM trackerapp.trackerapp_supporter_entitlements WHERE did IS NOT NULL
   UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts;
@@ -867,7 +890,60 @@ BEGIN
 END;
 $$;
 
--- ── 7. Everything the server keeps about one account ────────────────────────
+-- ── 7. What only the server holds of an account, but for its sign-in ────────
+-- Returns the support that was live: [{ provider, id, renews, until }].
+-- p_late: once more, half a minute after a deletion, for what a request that
+-- was under way then still wrote (a purchase being checked, a reminder being
+-- set); not once they have signed in again (NULL): from then on it is theirs.
+CREATE OR REPLACE FUNCTION trackerapp.trackerapp_forget_private(p_did TEXT, p_late BOOLEAN DEFAULT FALSE)
+RETURNS JSONB
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+DECLARE
+  v_support JSONB;
+BEGIN
+  IF p_late AND (
+    EXISTS (SELECT 1 FROM trackerapp.trackerapp_oauth_sessions WHERE sub = p_did)
+    OR EXISTS (SELECT 1 FROM trackerapp.trackerapp_frontend_sessions WHERE user_did = p_did)
+  ) THEN
+    RETURN NULL;
+  END IF;
+
+  DELETE FROM trackerapp.trackerapp_oauth_wanted WHERE did = p_did;
+  UPDATE trackerapp.trackerapp_oauth_collections
+     SET requested_by = 'deleted' WHERE requested_by = p_did;
+
+  -- Reminders, and the reports they sent. One about them is someone else's.
+  DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
+  DELETE FROM trackerapp.trackerapp_push_subscriptions WHERE did = p_did;
+  DELETE FROM trackerapp.trackerapp_reports WHERE reporter_did = p_did;
+
+  -- Support: what is live is answered, then the account comes off it. A live
+  -- Stripe row keeps its state: with no account on it, it is still to cancel
+  -- (backend/lib/stripe.js). 016's 'legacy:<did>' rows name no subscription.
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'provider', e.provider, 'id', e.external_id,
+           'renews', e.will_renew, 'until', e.expires_at)), '[]'::JSONB)
+    INTO v_support
+    FROM trackerapp.trackerapp_supporter_entitlements e
+   WHERE e.did = p_did AND e.state IN ('active', 'grace', 'billing_retry')
+     AND (e.expires_at IS NULL OR e.expires_at > NOW() - INTERVAL '60 days');
+  DELETE FROM trackerapp.trackerapp_supporter_entitlements
+   WHERE did = p_did AND (provider = 'patreon' OR starts_with(external_id, 'legacy:'));
+  UPDATE trackerapp.trackerapp_supporter_entitlements
+     SET did = NULL, customer_ref = NULL, updated_at = NOW()
+   WHERE did = p_did;
+  DELETE FROM trackerapp.trackerapp_appstore_accounts WHERE did = p_did;
+  IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
+    EXECUTE 'DELETE FROM trackerapp.trackerapp_supporters_016 WHERE did = $1' USING p_did;
+  END IF;
+
+  RETURN v_support;
+END;
+$$;
+
+-- ── 8. Everything the server keeps about one account ────────────────────────
 -- One transaction. With p_token: the person asked, from that session, which
 -- must be live and theirs (else NULL, and nothing is changed); every session
 -- of the account is marked. Without it: the consumer, for an account that is
@@ -907,42 +983,14 @@ BEGIN
    WHERE position(p_did IN state_data::TEXT) > 0;
   DELETE FROM trackerapp.trackerapp_oauth_locks
    WHERE key = '@atproto-oauth-client-' || p_did;
-  DELETE FROM trackerapp.trackerapp_oauth_wanted WHERE did = p_did;
-  UPDATE trackerapp.trackerapp_oauth_collections
-     SET requested_by = 'deleted' WHERE requested_by = p_did;
-
-  -- Reminders, and the reports they sent. One about them is someone else's.
-  DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
-  DELETE FROM trackerapp.trackerapp_push_subscriptions WHERE did = p_did;
-  DELETE FROM trackerapp.trackerapp_reports WHERE reporter_did = p_did;
-
-  -- Support: what is live is answered, then the account comes off it. A live
-  -- Stripe row keeps its state: with no account on it, it is still to cancel
-  -- (backend/lib/stripe.js). 016's 'legacy:<did>' rows name no subscription.
-  SELECT COALESCE(jsonb_agg(jsonb_build_object(
-           'provider', e.provider, 'id', e.external_id,
-           'renews', e.will_renew, 'until', e.expires_at)), '[]'::JSONB)
-    INTO v_support
-    FROM trackerapp.trackerapp_supporter_entitlements e
-   WHERE e.did = p_did AND e.state IN ('active', 'grace', 'billing_retry')
-     AND (e.expires_at IS NULL OR e.expires_at > NOW() - INTERVAL '60 days');
-  DELETE FROM trackerapp.trackerapp_supporter_entitlements
-   WHERE did = p_did AND (provider = 'patreon' OR starts_with(external_id, 'legacy:'));
-  UPDATE trackerapp.trackerapp_supporter_entitlements
-     SET did = NULL, customer_ref = NULL, updated_at = NOW()
-   WHERE did = p_did;
-  DELETE FROM trackerapp.trackerapp_appstore_accounts WHERE did = p_did;
-  IF to_regclass('trackerapp.trackerapp_supporters_016') IS NOT NULL THEN
-    EXECUTE 'DELETE FROM trackerapp.trackerapp_supporters_016 WHERE did = $1' USING p_did;
-  END IF;
-
+  v_support := trackerapp.trackerapp_forget_private(p_did);
   DELETE FROM trackerapp.trackerapp_away_accounts WHERE did = p_did;
 
   RETURN jsonb_build_object('board', v_index->'board', 'rows', v_index->'rows', 'support', v_support);
 END;
 $$;
 
--- ── 8. An account that isn't at its host ────────────────────────────────────
+-- ── 9. An account that isn't at its host ────────────────────────────────────
 -- 'silent' never takes the place of another word. For the other two the
 -- index's copy goes and reminders stop, at once.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_set_away(p_did TEXT, p_said TEXT)
@@ -975,7 +1023,7 @@ BEGIN
 END;
 $$;
 
--- ── 9. Sessions that have run out ───────────────────────────────────────────
+-- ── 10. Sessions that have run out ──────────────────────────────────────────
 -- Once a day. An OAuth row that no session of ours can use any more goes too.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_sweep_sessions()
 RETURNS VOID
@@ -991,8 +1039,9 @@ AS $$
      );
 $$;
 
--- ── 10. A Stripe row with no account never gets one ─────────────────────────
--- 027's function with one line changed: did.
+-- ── 11. A Stripe row with no account never gets one ─────────────────────────
+-- 027's function with two lines changed: did, and customer_ref, which goes with
+-- it. JS twin: backend/lib/supporters.js#mergeEntitlement.
 CREATE OR REPLACE FUNCTION trackerapp.trackerapp_apply_entitlement(
   p_provider TEXT, p_external_id TEXT, p_did TEXT, p_state TEXT, p_tier TEXT,
   p_product_id TEXT, p_environment TEXT, p_counts BOOLEAN, p_expires_at TIMESTAMPTZ,
@@ -1018,25 +1067,27 @@ AS $$
     expires_at       = EXCLUDED.expires_at,
     grace_expires_at = EXCLUDED.grace_expires_at,
     will_renew       = EXCLUDED.will_renew,
-    customer_ref     = COALESCE(EXCLUDED.customer_ref, e.customer_ref),
+    customer_ref     = CASE WHEN e.provider = 'stripe' AND e.did IS NULL THEN NULL ELSE COALESCE(EXCLUDED.customer_ref, e.customer_ref) END,
     signed_at        = COALESCE(EXCLUDED.signed_at, e.signed_at),
     updated_at       = NOW()
   WHERE e.signed_at IS NULL OR EXCLUDED.signed_at IS NULL OR EXCLUDED.signed_at >= e.signed_at
   RETURNING e.*;
 $$;
 
--- ── 11. Grants ──────────────────────────────────────────────────────────────
--- The server's key only. Never a signed-in or signed-out browser. (10 keeps
+-- ── 12. Grants ──────────────────────────────────────────────────────────────
+-- The server's key only. Never a signed-in or signed-out browser. (11 keeps
 -- the grants 027 gave it.)
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_set_away(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION trackerapp.trackerapp_sweep_sessions() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_next_dids(TEXT, INTEGER) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_index(TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_refresh_leaderboard() TO service_role;
+GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_forget_private(TEXT, BOOLEAN) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_delete_account(TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_set_away(TEXT, TEXT) TO service_role;
 GRANT EXECUTE ON FUNCTION trackerapp.trackerapp_sweep_sessions() TO service_role;
@@ -1045,18 +1096,18 @@ GRANT SELECT ON trackerapp.trackerapp_challenge_leaderboard TO service_role;
 NOTIFY pgrst, 'reload schema';
 ```
 
-Things to prove, since they were reasoned and not run:
+What the proof can't show, since it has no PostgREST and no project:
 
-- every function but the refresh runs with the caller's rights: the backend
-  and the consumer use the service key, which passes row security;
 - `SET statement_timeout` on a function takes effect only because PostgREST
   lifts it onto the transaction (12 and later). On an older one the role's own
-  limit holds (8 s for Supabase's API roles by default);
-- `REFRESH … CONCURRENTLY` inside a function, with the unique index
-  `idx_trackerapp_challenge_leaderboard_unique` in place and the function's
-  owner being the view's;
-- a sign-in under way for a longer DID that begins with this one goes too
-  (`position`): that person presses Sign in again.
+  limit holds (8 s for Supabase's API roles by default). 50,000 entries go in
+  well under a second and the standings are worked out again in about one, in
+  PGlite;
+- the live project's own version of Postgres, its default privileges, and what
+  was made there by hand.
+
+A sign-in under way for a longer DID that begins with this one goes too
+(`position`): that person presses Sign in again.
 
 ## 11. The consumer
 
@@ -1079,9 +1130,12 @@ one's create puts the row back and its delete is dropped as a repeat
   accounts, from both hosts: a chain of promises per DID, dropped when it is
   empty;
 - the 60-second filter goes. The newest `commit.rev` of each record is kept in
-  memory (100,000 records, the oldest let go), and an event that isn't newer
-  is ignored. `rev` is the repo's own, the same from both hosts, and a delete
-  carries it;
+  memory (the last 50,000 records at least, 100,000 at most), and an event that
+  isn't newer is ignored. `rev` is the repo's own, the same from both hosts,
+  and a delete carries it;
+- in one batch the deletes go before the upserts. The second host's copy no
+  longer writes a row twice, so a write the database didn't answer is tried
+  twice more, and a value it refuses costs that record, not its batch;
 - a delete in a collection that notifies also deletes the notification it
   caused (`reason_uri`), which holds a copy of the record and is left behind
   today.
@@ -1090,9 +1144,11 @@ one's create puts the row back and its delete is dropped as a repeat
 
 `src/accounts.js#onAccount(event)`:
 
-1. **Is it ours?** One look at `trackerapp_account_dids`; with `active: true`
-   only an account in `trackerapp_away_accounts` matters (kept in memory).
-   Almost every event ends here.
+1. **Is it ours?** One look at `trackerapp_account_dids`, shared by the notices
+   that come together (a wave of takedowns), and none for the other host's copy
+   of a notice; with `active: true` only an account in
+   `trackerapp_away_accounts` matters (kept in memory). Almost every event ends
+   here.
 2. **Is it true?** The event is what one server said, and after a move that
    may be the *old* host. Ask the present one: `com.atproto.sync.getRepoStatus`
    at the host in a fresh DID document.
@@ -1114,9 +1170,12 @@ at the host either. A filter in every view and query instead was turned down:
 one forgotten read shows someone who hid themselves.
 
 Before `set_away` or `delete_account` is called, the DID goes in an in-memory
-set whose commits are dropped, and `db.js`'s writer is drained to the end
-(`flush()` must return a promise of that): a row it held would come back.
-The DID leaves the set when the account is active again.
+set whose creates and updates are dropped (deletes still go), and `db.js`'s
+writer is drained to the end (`flush()` returns a promise of that): a row it
+held would come back. The set is read from the table at launch, before the
+first event. The DID leaves it when its records are about to be read again, a
+day after it was deleted, or when its row is gone from the table because its
+owner came back and deleted it.
 
 ### 11.3 Once a day, and once a week
 
@@ -1125,9 +1184,13 @@ each away account is asked about again and the table above followed (10 s
 each); then `trackerapp_refresh_leaderboard()`, which nothing calls today.
 The 7 days need that day's own answer; after 90, anything but an active
 account is enough, so a host that has gone quiet doesn't keep a row for ever.
+A notice still being asked about when the consumer stops is lost, and the
+weekly look has it.
 
 **Once a week**, one account a second over `trackerapp_next_dids`, for a
-notice missed while the consumer was down: the table above, except that
+notice missed while the consumer was down (the place is kept in
+`tracker-looks.json` beside the cursor, so a restart goes on from there): the
+table above, except that
 
 - **no answer** is `silent`: after 30 days the index's copy goes, and what our
   server keeps never does;
@@ -1139,14 +1202,20 @@ The leaderboard is worked out again when a call said `board`, at most once in
 
 ### 11.4 Reading an account again
 
-`backfill.js`'s `ingest`, `resolvePds` and `listRecords` move to
-`src/ingest.js`, used by both. A host is a stranger's, so: at most 50,000
-records and 10 minutes for one account; a cursor seen before ends it; only
-`https` to a public address; a queue of its own, two at a time, apart from the
-looks; once a day for one account, so one that switches itself on and off
-stays away until the next look. It writes no notifications: they would light
-everyone's bell again for old likes. `backfill.js` skips accounts that are
-away. `DRY_RUN` logs all of this and writes none.
+`backfill.js`'s `ingest` and `listRecords` move to `src/ingest.js`, and
+`resolvePds` to `src/hosts.js` with the questions to a host, used by both. A
+host is a stranger's, so: at most 50,000 records and 10 minutes for one
+account; a cursor seen before ends it; only `https` to a public address, by
+name, without redirects, 10 MB an answer; a queue of its own, two at a time,
+apart from the looks; once a day (20 hours) for one account, so one that
+switches itself on and off stays away until the next look.
+
+Its events go on being written while it is read, and win over what is read. A
+host that stops half way leaves the row, and the next day's look reads it
+again; one that never ends counts as read. The 7 and the 90 days are days in a
+row: an active answer sets `since` to now, even when the reading then fails. It writes no notifications: they
+would light everyone's bell again for old likes. `backfill.js` skips accounts
+that are away. `DRY_RUN` logs all of this and writes none.
 
 ## 12. The host's page
 
@@ -1525,8 +1594,8 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 | backend | `scripts/check-account-delete.mjs`, new, in `npm run check` | every row of §9.1 with fake dependencies; **a table** in any `CREATE TABLE` of `sql/*.sql` that §3.2's list (kept in the script) hasn't, or that 028 doesn't name where the list says it goes; a second call that isn't 200; a token in a query, a form, a body or a cookie; `limit` from the host's headers; one of our codes from a host; `set` outside a callback making a row; each endpoint of §9.3 on the cache it may use |
 | | the same, Stripe | each row of §9.5's table; a cancel that fails is tried again by `/push/send`, with reminders not set up; a `legacy:` row never sent to Stripe |
 | | `check-appstore` | reads `apply` from 028, with its `did` line; `claim` and `unclaimed` |
-| SQL | PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
-| consumer | `scripts/check-accounts.mjs`, new, `npm run check` | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
+| SQL | `backend/scripts/check-account-sql.mjs`, new, in `npm run check`: PGlite over 001 to 028 | two accounts' rows in every table, one deleted, the other's untouched; NULL and nothing changed for a session that ended; run twice; anon and authenticated can call nothing; `set_away` through every pair of words; §10's list |
+| consumer | `jetstream-consumer/scripts/check-accounts.mjs`, new, `npm run check`; `npm run measure`, events a second | each row of §11.2 with a fake host; `RepoNotFound` in HTML, or with no notice, deletes nothing that day; an event for a stranger costs one read; a create still waiting when its delete comes; the second host's late create; a row in the writer when the account goes; `active` reads again with no notification; a repo that never ends |
 | iOS | `AccountDeletionTests`, `AccountDeletionRunnerTests` (TrackerKitTests) | the model and the words beside the web's; the rounds over the fake host; **a switch while it waits: nothing of the other account's is deleted**; `TrackerCollection.allCases` in the order |
 | | `BFFClientTests`, `OutboxTests`, `StoreSignOutTests` | the client's and the store's rows above |
 | | `DeleteAccountTests` (TrackerTests) | each handler's `.erased`; every App Group key and file of §8.2 gone, the other account's there (its unreadable copies too); an intent while it goes on; the views' states, dark, large text and VoiceOver labels |
@@ -1535,8 +1604,10 @@ For whoever coordinates, once the three parts are in; no builder edits these.
 
 1. **`sql/028`**, proven first. Nothing calls it yet, and what runs today
    doesn't mind its column.
-2. **The backend.** It reads `data_deleted`: before 028 every request would
-   fail. Try `/account/delete` with a throwaway account.
+2. **The backend.** Before 028 it signs people in as ever (it reads the whole
+   session row), but a deletion answers `SERVER_DELETE_FAILED` and Stripe's
+   webhook a 500 for a payment it hasn't seen before. Try `/account/delete`
+   with a throwaway account.
 3. **The consumer.** Watch one deletion and one deactivation of a throwaway
    account come through.
 4. **The web app**, with the policy's lines and `POLICY_DATE` in the same

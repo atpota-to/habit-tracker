@@ -26,6 +26,7 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { readSpaceCollection, parseSpaceUri, evictCredentials } = require('../../lib/spaces');
+const { hostErrorCode } = require('../../lib/host-answer');
 
 const MAX_COLLECTIONS = 8;
 
@@ -48,7 +49,7 @@ module.exports = async (req, res) => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ success: false, error: 'Missing authorization' });
     }
-    const validation = await frontendSessionStore.validateWithDetails(authHeader.substring(7));
+    const validation = await frontendSessionStore.validateWithDetails(authHeader.substring(7), { cached: true });
     if (!validation.userDid) {
       return res.status(validation.error ? 503 : 401).json({ success: false, authenticated: false });
     }
@@ -106,12 +107,13 @@ module.exports = async (req, res) => {
       try {
         const v = await frontendSessionStore.validateWithDetails(
           (req.headers.authorization || '').substring(7),
+          { cached: true },
         );
         if (v.userDid) evictCredentials(v.userDid);
       } catch {}
     }
     const status = error.status || 500;
     console.error(`❌ [Spaces] read failed (${status}):`, error.message);
-    return res.status(status).json({ success: false, error: error.message, code: error.error });
+    return res.status(status).json({ success: false, error: error.message, code: hostErrorCode(error.error) });
   }
 };

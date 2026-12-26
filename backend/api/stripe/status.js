@@ -5,10 +5,14 @@
  * GET with the frontend session token (Bearer). Resolves the token → DID (same
  * store the OAuth session endpoint uses), then answers:
  *   200 { success, authenticated, stripeConfigured, appStoreConfigured,
- *         supporter: { active, tier, source, sources } | null }
+ *         supporter: { active, tier, source, sources } | null,
+ *         billing: [{ provider, renews, until }] }
  * `source` and `tier` are the most recently updated active entitlement's (or,
  * with none active, the latest one's); `sources` lists every provider that is
  * active now ('apple', 'patreon', 'stripe'), empty when none is.
+ * `billing` is what goes on, or may go on, billing them: every row not over, a
+ * Sandbox purchase too (lib/supporters.js#billingOf), for the page that
+ * deletes an account.
  * `supporter: null` with success:true means "not a supporter", so it is only
  * ever sent for rows the read actually answered. When they can't be read
  * (lib/stripe#getSupporter throws), this answers 503 success:false, which the
@@ -65,6 +69,7 @@ module.exports = async (req, res) => {
       stripeConfigured: isStripeConfigured(),
       appStoreConfigured: isAppStoreConfigured(),
       supporter,
+      billing: row ? row.billing || [] : [],
     });
   } catch (error) {
     console.error('❌ [Supporter status] Error:', error);
