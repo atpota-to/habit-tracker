@@ -200,9 +200,9 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    unescaped and writes `%20`).
 4. **Date-only ISO strings parse as UTC midnight; date-times without an offset
    parse as local.** `new Date('2026-10-18')` is `2026-10-18T00:00:00Z`;
-   `new Date('2026-10-18T12:00:00')` is local noon. `challengeView.fmtDate`, `friendsGroups` sort keys and `Date.parse` calls go
+   `new Date('2026-10-18T12:00:00')` is local noon. `friendsGroups` sort keys and `Date.parse` calls go
    through `JSDate.parse` (01-model), which must implement exactly this. In New
-   York, `fmtDate('2026-10-01')` prints `Sep 30`.
+   York, the day `'2026-10-01'` names that way is September 30.
 5. **A challenge has one lifecycle: `Groups.phaseOf`.** It compares **local
    day keys** against the **date part** of the stored datetime (`dayOf`), so a
    challenge runs all of its first and last day, on every screen: Groups' rows,
@@ -564,13 +564,11 @@ no goal; 2.24),
 
 ### 1.14 `challengeView.js`
 
-`clamp01(n)`, `fmtDate(iso, withYear)`, `windowText(v, withYear)`,
-`challengeWindow(v, now)` → `{ totalDays, daysElapsed, daysLeft, startsInDays }`,
-`heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
+`clamp01(n)`, `heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
 `paceLine(v, status, lifecycle, now, { withTarget })` (P9.2, 2.25),
 `valueFormatter(substrate, status, template, goal)`,
 `readingFormat(v, status)` → `{ fmt, target, unit }` (new; `AMOUNT_GOALS` beside it is private, 2.25),
-`challengeCount(total, active, joined)`, `whenText(lifecycle, win)`.
+`challengeCount(total, active, joined)`.
 
 ### 1.15 `engagement.js`
 
@@ -807,7 +805,7 @@ Where each length is used (exhaustive for this scope):
   (`MMMdy`; en-US "Oct 1, 2026", en-GB "1 Oct 2026").
 - **`toLocaleDateString` of an Invalid Date returns the string
   `"Invalid Date"`; it does not throw.** `groups.fmtDay`'s `try/catch` never
-  fires for that; `challengeView.fmtDate('nope')` returns `"Invalid Date"`.
+  fires for that.
   Swift: return `"Invalid Date"` when the parse fails, to match. What a
   challenge says of its window never reaches it: `ruleLine`, `ruleSentence`
   and the "Starts" line leave out a day that names no date (2.8 `saidDay`,
@@ -1737,7 +1735,7 @@ by the second line.
   printed with `jsNumberString`).
 - `peopleWords(n)` (`person`/`people`), `memberWords(n)` (`member`/`members`).
 - `joinedCount(n)`: `x = max(0, trunc(Number(n) || 0))`; `< 1000` → `String(x)`;
-  `k = x / 1000`; `k >= 10 ? jsRound(k) : jsRound(k * 10) / 10` + `"k"`
+  `k = x / 1000`; `formatFixed(k >= 10 ? jsRound(k) : jsRound(k * 10) / 10, 1, { trim })` + `"k"` ("1,1k" in German)
   (`1050` → `1.1k`, `9950` → `10k`, `15500` → `16k`, `999999` → `1000k`).
 
 **When it runs.**
@@ -2695,7 +2693,8 @@ reads empty → false
   (new) Every `widgetTile` call in this file passes `broadcastRows(tracker,
   entries)` (08: each row's public values, never the joined row), not
   `entries`; `chartHeldBack` itself reads the raw `entries` (it needs their
-  parts).
+  parts). And every one builds its tile for others (`forOthers`; Swift
+  `viewer.forOthers`), so a chart's post is in American English (00 C-274).
 - `chartLine(widget, tracker, entries, now)` =
   `${clip(m.heading, 40)}: ${clip(value, 30)}${m.note ? ` (${clip(m.note, 40)})` : ''}`
   with `value = jsTrim(`${m.value}${m.unit ? ' ' + m.unit : ''}`)`.
@@ -2720,6 +2719,10 @@ reads empty → false
 - `goalPeriodWords(goal)`: needs `scope === 'current'`; day `today`, week
   `this week`, month `this month`, rolling `in the last ${Number(rollingWindowDays) || 7} days`; else `''`.
 - `withUnit(n, unit) = formatNum(n) + (unit ? ' ' + unit : '')`.
+- **A post's figures are in American English** (2026-12-26, 00 C-274): the
+  whole of `logShareFigure` runs inside `format.js#forOthers`, and in Swift
+  every figure below, `withUnit`'s and "x of y"'s too, prints in
+  `viewer.forOthers.locale`. Its dates ("since 1 Jan") stay the writer's.
 - **`logShareFigure(tracker, entries, { valueScaled = null, now })`**
   → `{ valueText: '', period: '', total: false, streak: 0 }` by default:
 
@@ -3317,24 +3320,9 @@ also   = others.length
 ### 2.25 `challengeView.js`
 
 - `clamp01(n)`: finite → clamp to 0...1; else 0.
-- `fmtDate(iso, withYear = false)`: `''` without; `new Date(iso)` (date-only =
-  UTC midnight) formatted `{ month: 'short', day: 'numeric' }` (+ year);
-  invalid → `"Invalid Date"`.
-- `windowText(v, withYear)`: `[fmtDate(start), fmtDate(end)].filter(Boolean).join(' – ')` (U+2013).
-- `parseDay(iso)`: local noon of `iso.slice(0, 10)` or nil.
-- **`challengeWindow(v, now)`** (ms arithmetic, keep it). `start =
-  parseDay(v.startDate)`, `end = parseDay(v.endDate)` (local noon of the date
-  part, so `'2026-11-01T00:00:00.000Z'` and `'2026-11-01'` give the same
-  `start`); `now` is the real instant (not a noon):
-
-```
-startsInDays = start && now < start ? max(0, ceil((start - now) / 86400000)) : null
-!start || !end || end < start → { null, null, null, startsInDays }
-totalDays   = max(1, jsRound((end - start) / DAY) + 1)
-daysElapsed = min(totalDays, max(1, floor((now - start) / DAY) + 1))
-daysLeft    = max(0, jsRound((end - now) / DAY))
-```
-
+- `fmtDate`, `windowText`, `whenText` and `challengeWindow` had no caller but
+  the checks (every screen says `Groups.whenWords`, fact 5) and are gone from
+  both apps (2026-12-26).
 - `heroReading(status, fmt = formatNum, { target = fmt, unit } = {})`: (new)
   `status?.stopped` → `{ big: nil, unit: '', paired: false }`; `u = unit ??
   (status.unit || '')` (`??`: a caller's `unit: ''` stays `''`); `cur`, `tgt`
@@ -3430,10 +3418,6 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   `measuredFigure(...) ?? ""` stands in for the JS `null`.
 - `challengeCount(total, active, joined)` = `${total} challenge(s)` +
   ` · ${active} running` + ` · ${joined} joined` (each when truthy).
-- `whenText(lifecycle, win)`: upcoming with `startsInDays != null` →
-  `Starts in ${n} day(s)`; active with `daysLeft != null` → `Ends today` (0) /
-  `${n} day(s) left`; else nil. No screen reads it now: they all say
-  `Groups.whenWords` (fact 5).
 
 ### 2.26 `spacesCreate.js`
 
@@ -3633,7 +3617,7 @@ the folder of its source file (00 §4.6): `Util/Core/` for 5.1 (built),
 | `Util/Social/Friends/FriendsBluesky.swift` | `friendsBluesky.js` | `FriendsBluesky`, `BlueskySuggestion` |
 | `Util/Social/Challenges/Challenge.swift` | `challenge.js` | `Challenge` (namespace), `ChallengeLifecycle`, `ChallengeMetric`, `ParticipantRow` |
 | `Util/Social/Challenges/ChallengeEdit.swift` | `challengeEdit.js` | `ChallengeEdit`, `EditLock`, `TargetField`, `EditModel`, `EditFieldState`, `ChallengeEditDraft`, `ChallengeEditFields`, `FieldChange`, `EditProblem`, `LeaveModel` |
-| `Util/Social/Challenges/ChallengeReadings.swift` | `challengeView.js` | `ChallengeReadings` (13-screens calls it `ChallengeView`; renamed, section 6), `ChallengeWindow`, `HeroReading`, `ReadingFormat` (new) |
+| `Util/Social/Challenges/ChallengeReadings.swift` | `challengeView.js` | `ChallengeReadings` (13-screens calls it `ChallengeView`; renamed, section 6), `HeroReading`, `ReadingFormat` (new) |
 | `Util/Social/Groups/Groups.swift` | `groups.js` (words, window, measure, rule, colour, ranks, standing) | `Groups`, `WindowDays`, `Phase`, `RankOrder`, `RankedRow`, `Standing`, `BoardMeasure`, `GroupChoice`, `RowLine` |
 | `Util/Social/Groups/GroupsJoin.swift` | `groups.js` (joining) | `JoinModel`, `JoinOption`, `JoinCheckin`, `ActionMain` |
 | `Util/Social/Groups/GroupsDraft.swift` | `groups.js` (starting one) | `ScratchKind`, `ChallengeDraft`, `DraftMetric`, `MetricTarget` (new), `WinOption`, `DraftProblem`, `DraftStep`, `TakePart`, `ChallengeFields` |
@@ -4225,7 +4209,6 @@ public enum ChallengeEdit {
 }
 
 // Util/Social/Challenges/ChallengeReadings.swift
-public struct ChallengeWindow: Sendable, Hashable { public var totalDays: Int?; public var daysElapsed: Int?; public var daysLeft: Int?; public var startsInDays: Int? }
 public struct HeroReading: Sendable, Hashable { public var big: String?; public var unit: String; public var paired: Bool }
 /// readingFormat (new): `unit` nil = the status's own (JS undefined).
 public struct ReadingFormat: Sendable {
@@ -4235,9 +4218,6 @@ public struct ReadingFormat: Sendable {
 }
 public enum ChallengeReadings {
     public static func clamp01(_ n: Double) -> Double
-    public static func fmtDate(_ iso: String?, withYear: Bool = false, words: DateWords) -> String
-    public static func windowText(_ v: ChallengeValue?, withYear: Bool = false, words: DateWords) -> String
-    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeWindow
     /// `target` nil = `fmt`; `unit` nil = the status's (`??`: "" stays ""). Stopped → big nil.
     public static func heroReading(_ s: GoalStatus?, fmt: (Double) -> String, target: ((Double) -> String)? = nil,
                                    unit: String? = nil) -> HeroReading
@@ -4257,8 +4237,6 @@ public enum ChallengeReadings {
     public static func readingFormat(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale,
                                      viewer: UnitsViewer) -> ReadingFormat
     public static func challengeCount(total: Int, active: Int, joined: Int) -> String
-    /// No screen's now: Groups.whenWords (fact 5).
-    public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String?
 }
 ```
 
@@ -4281,7 +4259,7 @@ public enum Groups {
     public static func ordinal(_ n: Double?) -> String
     public static func peopleWords(_ n: Int) -> String
     public static func memberWords(_ n: Int) -> String
-    public static func joinedCount(_ n: Double?) -> String
+    public static func joinedCount(_ n: Double?, locale: Locale) -> String
     // window
     public static func dayOf(_ iso: String?) -> String
     public static func dayIso(_ key: String?) -> String?
@@ -4354,7 +4332,7 @@ public struct RankedRow: Sendable, Hashable {
     public var rank: Int = 0
 }
 
-/// A phase where a lifecycle is read (ChallengeReadings.paceLine, whenText): case for case, never fails.
+/// A phase where a lifecycle is read (ChallengeReadings.paceLine): case for case, never fails.
 public extension ChallengeLifecycle {
     init(_ phase: Groups.Phase)      // .upcoming → .upcoming, .active → .active, .ended → .ended
 }
@@ -4368,7 +4346,7 @@ now)` with `phase = phaseOf(v, now)` (`Challenge.jsx` lines 582 and
 756). `Groups.Phase` and `ChallengeLifecycle` hold the same three
 values, so Swift converts with `ChallengeLifecycle(phase)`, which never
 fails (no `rawValue` lookup, no force unwrap). One initializer, not
-overloads of `paceLine` and `whenText` taking `Groups.Phase`: each
+an overload of `paceLine` taking `Groups.Phase`: each
 reader of a lifecycle keeps one signature, and a later one takes a phase
 the same way. It is declared in `Groups.swift` (section 4's step 7),
 which already reads `Challenge.swift` (step 6), so `Challenge.swift`
@@ -5872,9 +5850,6 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 ### 5.15 Challenge readings and model (`ChallengeReadingsTests`, `ChallengeTests`; check-social-models, NOW_SOCIAL)
 
 - `clamp01(1.4)` 1, `(-2)` 0, `(.nan)` 0, `(0.25)` 0.25.
-- `challengeWindow({10-01, 10-31})` → `{31, 18, 13, nil}`; `({start 2026-11-01T00:00:00.000Z, end 11-30})` → `startsInDays 14, total 30`;
-  inverted → total nil. Computed (NOW_SOCIAL): `{10-18, 10-18}` → `{1, 1, 0, nil}`; `{10-19, 10-25}` → `{7, 1, 7, 1}`;
-  `{10-01, 10-10}` → `{10, 10, 0, nil}`; `{start 10-19}` → `{nil, nil, nil, 1}`.
 - Status vectors: `S1 = {reach increase 268/400 km}`, `S2 = {reach decrease 80/75 kg}`, `S3 = {reach 420/400 met}`, `S5 = {streak 6}`, `S6 = {limit 3600/7200 unit ""}`,
   `S7 = {reach 42750/0 ml}`. `readingText(S1)` → `268 of 400 km`; `(S7)` → `42,750 ml`; `heroReading(nil).big` nil, `readingText(nil)` `""`.
 - `paceLine` (P9.2; `scripts/check-social-models.mjs` holds the vectors):
@@ -5943,18 +5918,10 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `valueFormatter(time, S6)` is the duration formatter, `(time, S5)` formatNum; `readingText(S6, duration)` → `1h of 2h`;
   `formatDurationPadded(3960)` → `1h 06m`.
 - `challengeCount(1, 0, 0)` → `1 challenge`; `(3, 2, 1)` → `3 challenges · 2 running · 1 joined`.
-- `whenText(active, w)` → `13 days left`; `(upcoming, up)` → `Starts in 14 days`; `(upcoming, {startsIn 1})` → `Starts in 1 day`;
-  `(active, {daysLeft 0})` → `Ends today`; `(ended, w)` → nil; `(active, {daysLeft nil})` → nil.
 - A phase passed as a lifecycle (3.7; computed, scratch Node 22, NOW_SOCIAL, en-US, `reconcile/r06/phase.mjs`):
   `ChallengeLifecycle(phase)` gives each of the three cases its own. On a window's last day, `{10-01, 10-18}`,
-  `phaseOf` is active: `whenText` → `Ends today`; `paceLine(…, withTarget: true)` at `{reach increase 390/400}` (the
-  400 km template) → `On pace, 10 km today reaches 400 km.`. `{10-01, 10-31}`,
-  `{11-01, 11-30}`, `{09-01, 09-30}` and `{10-19, 10-25}` read `13 days left`, `Starts in 14 days`,
-  nil, `Starts in 1 day`.
-- `windowText(nil)` and `({})` → `""`; `windowText({10-01, 10-31})` contains ` – ` and no U+2014. **en-GB**:
-  `fmtDate("2026-10-01T12:00:00.000Z")` → `1 Oct`; with year → `1 Oct 2026`; `windowText({…T12:00Z, …})` → `1 Oct – 31 Oct`.
-  en-US: `fmtDate("2026-10-01")` → `Oct 1`; with year `"2026-10-01T12:00:00.000Z"` → `Oct 1, 2026`; `fmtDate("")` → `""`;
-  `fmtDate("nope")` → `Invalid Date`. New York zone: `fmtDate("2026-10-01")` → `Sep 30`.
+  `phaseOf` is active and `paceLine(…, withTarget: true)` at `{reach increase 390/400}` (the
+  400 km template) is `On pace, 10 km today reaches 400 km.`.
 - `phaseOf` (NOW_SOCIAL): `{start 10-19}` upcoming; `{end 10-18}` active, its last day; `{end 10-17}` ended;
   `{start 10-18}` active; `{}` active. New York: `{end 10-18}` at Oct 18 10:00 → active, at Oct 19 00:00 → ended.
 - `Challenge.templateKeys` equals the 10 keys `[inputMethod, unit, scale, dimension, rating, vocabulary, categories, fields,
@@ -7319,3 +7286,12 @@ item 9. The second round: one lifecycle for a challenge, by the reader's days
 (fact 5, §2.6, §3.6, §5.15; `Challenge.lifecycle` is gone),
 figures typed as the viewer's locale writes them (04 §2.12.1), and
 `clockOf` and `stampOf`, which nothing called, are gone (§2.2).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: `fmtDate`, `windowText`, `whenText` and
+`challengeWindow` are gone (§1.14, §2.25, §3.6, §5.15; the logs above still
+name them), a figure is in the reader's signs and a post's in American English
+(00 C-274: §2.8's `joinedCount`, §2.18 to §2.20, whose tiles are built with
+`viewer.forOthers`, §5.17), and a handle of "unknown" from the index is none
+(00 C-240), so a name falls to the profile's handle or the DID.
