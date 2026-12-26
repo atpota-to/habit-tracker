@@ -819,6 +819,141 @@ check('a write an earlier page left, sent while a load is out, stays on screen',
   d.close()
 })
 
+// What stands in front of a host says of a write while the host is away, as
+// the backend passes it on: the SDK gives a bare 404 this name itself.
+const BARE = () => xrpc(404, 'XRPC Not Supported', 'XRPCNotSupported')
+const notSaved = (d) => d.said().filter((m) => m.includes('couldn’t be saved'))
+
+check('a write answered by a bare 404 waits, and goes once the host is back', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  const d = await w.device().open()
+  for (const [what, away] of Object.entries({
+    'a 404 the backend found bare': BARE,
+    'a 404 with no name': () => xrpc(404, 'Proxy call failed (404)'),
+    'a name nobody gives a record': () => xrpc(404, 'Route POST:/xrpc/x not found', 'Not Found'),
+    'a 403 from in front of the host': () => xrpc(403, 'no clear answer', 'HOST_UNCLEAR'),
+    'a 410, as the SDK numbers it': () => xrpc(400, 'no clear answer', 'HOST_UNCLEAR'),
+    'a page where the backend was': () => xrpc(405, 'Proxy call failed (405)'),
+  })) {
+    w.host.before = async () => {
+      throw away()
+    }
+    pass(DAY)
+    const today = new Date().toISOString().slice(0, 10)
+    await d.store.logNumber(d.tracker(uri), 3)
+    await d.settle()
+    eq([d.queued().length, notSaved(d), d.days(uri)[today]], [1, [], 3], what)
+    w.host.before = null
+    await d.refresh()
+    eq([hostDays(w.host, uri)[today], d.queued()], [3, []], `${what}: once it is back`)
+  }
+  d.close()
+})
+
+check('…and one the host itself turns down is given up, and said', async () => {
+  const w = world({ records: { [TC.number]: { water: WATER } } })
+  const uri = w.uri('number', 'water')
+  for (const no of [
+    () => xrpc(404, 'Could not find repo', 'RepoNotFound'),
+    () => xrpc(404, 'Could not find repo', 'InvalidRequest'),
+    () => xrpc(404, 'Record not found', 'NotFound'),
+    () => xrpc(403, 'This account may not write here', 'Forbidden'),
+    () => xrpc(400, 'Record was at bafy', 'InvalidSwap'),
+  ]) {
+    const d = await w.device().open()
+    w.host.before = async () => {
+      throw no()
+    }
+    await d.store.logNumber(d.tracker(uri), 3)
+    await d.settle()
+    w.host.before = null
+    await d.load()
+    eq([d.queued(), notSaved(d), d.days(uri)], [[], ['A change couldn’t be saved and was reverted.'], {}], no().message)
+    d.close()
+  }
+})
+
+check('…one that never gets through doesn’t hold up the rest, and its private part waits with it', async () => {
+  const w = world({
+    records: {
+      [TC.number]: { water: WATER, tea: { ...WATER, name: 'Tea' } },
+      [TC.dataset]: { ride: { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] } },
+    },
+  })
+  const space = `at://${w.did}/space/to.atpota.tracker.personal/self`
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  const d = await w.device().open()
+  await d.go(false)
+  const { rkey } = await d.store.addRow(d.tracker(w.uri('dataset', 'ride')), { fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }] })
+  await d.store.logNumber(d.tracker(w.uri('number', 'water')), 3)
+  await d.store.logNumber(d.tracker(w.uri('number', 'tea')), 1)
+  let asked = 0
+  w.host.before = async (kind, c, r) => {
+    if (r !== rkey) return
+    asked++
+    throw BARE()
+  }
+  await d.go(true)
+  eq([hostDays(w.host, w.uri('number', 'water')), hostDays(w.host, w.uri('number', 'tea'))], [{ '2026-10-18': 3 }, { '2026-10-18': 1 }], 'the ones behind it')
+  eq(d.queued(), [`put entry/${rkey}`, `put entryPart/${rkey}`], 'what waits')
+  eq([w.host.spaces.size, notSaved(d), d.rows(w.uri('dataset', 'ride')).length], [0, [], 1], 'its part, and nothing said')
+  // It is asked again when something else is, never over and over by itself.
+  await wait(300) // the offline logs' own flush
+  const before = asked
+  await wait(600)
+  eq(asked, before, 'left alone')
+  w.host.before = null
+  await d.refresh()
+  eq([w.host.get(TC.entry, rkey).fields.length, [...w.host.spaces.values()].map((v) => v.fields[0].value), d.queued()], [1, [150], []], 'both once it goes')
+  d.close()
+})
+
+check('…a host that is away is asked about a few of them, not every one, and the next pass starts with the others', async () => {
+  const names = range('2026-10-01', '2026-10-12')
+  const w = world({ records: { [TC.number]: Object.fromEntries(names.map((n) => [`t${n}`, { ...WATER, name: n }])) } })
+  const d = await w.device().open()
+  await d.go(false)
+  for (const n of names) await d.store.logNumber(d.tracker(w.uri('number', `t${n}`)), 1)
+  const asked = []
+  w.host.before = async (kind, c, r) => {
+    asked.push(r)
+    throw BARE()
+  }
+  d.online = true
+  await d.store.flush()
+  eq([asked.length, d.queued().length], [3, 12])
+  await d.store.flush()
+  eq([asked.length, new Set(asked).size], [6, 6], 'others than those')
+  w.host.before = null
+  await d.store.flush()
+  eq([w.host.all(TC.entry).length, d.queued()], [12, []])
+  d.close()
+})
+
+check('…a space’s host with no such method has said so, and one that is away hasn’t', async () => {
+  const w = world()
+  const space = `at://${w.did}/space/to.atpota.tracker.personal/self`
+  const uri = `${space}/${w.did}/${TC.number}/pulse`
+  w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pills', visibility: 'unlisted', createdAt: '2026-10-01T10:00:00.000Z' })
+  globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
+  for (const [answer, left] of [
+    [() => xrpc(501, 'Method Not Implemented', 'MethodNotImplemented'), 0],
+    [() => xrpc(404, 'XRPCNotSupported', 'XRPCNotSupported'), 0],
+    [() => xrpc(404, 'com.atproto.space.putRecord failed (HTTP 404)'), 1],
+  ]) {
+    const d = await w.device().open()
+    w.host.before = async () => {
+      throw answer()
+    }
+    await d.store.stepCounter(d.tracker(uri), 1)
+    await d.settle()
+    eq(d.queued().length, left, answer().message)
+    w.host.before = null
+    d.close()
+  }
+})
+
 // ==== private parts, spaces =====================================================
 const personalOf = (did) => `at://${did}/space/to.atpota.tracker.personal/self`
 

@@ -335,6 +335,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _tried.clear()
   _queuedHere.clear()
   _ambiguous.clear()
+  _unclear.clear()
   _landed.clear()
   _refusedSince.clear()
   _dropped = { id: 0, count: 0, uris: [] }
@@ -1339,10 +1340,24 @@ export function fetchSampleFields(collection) {
 // would throw away every change made since the session lapsed. Any other 401
 // is about the record (a space write the PDS refuses a removed member, say),
 // like a 403: retrying it would hold every op queued behind it forever.
-const notImplemented = (e) => e?.status === 501 || e?.error === 'MethodNotImplemented' || e?.code === 'MethodNotImplemented'
+const errorName = (e) => e?.code || e?.error || ''
+const notImplemented = (e) => e?.status === 501 || errorName(e) === 'MethodNotImplemented'
+// An answer that isn't the host's word on a write: what a server in front of
+// it, or in front of the backend, says while it is away. A 404 is its word only
+// by a name a host gives one, or in words (isRecordNotFound); `XRPCNotSupported`
+// isn't one, since the backend's SDK calls a bare 404 that. A 403, 405 or 410 is
+// its word by any name: the backend gives those that came without one its own
+// (backend/lib/unclear-answer.js).
+const HOST_SAYS_404 = new Set(['RepoNotFound', 'SpaceNotFound', 'AccountNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated', 'AccountTakedown', 'AccountDeactivated', 'InvalidRequest', 'InvalidSwap'])
+function isUnclear(e) {
+  if (e?.code === 'HOST_UNCLEAR') return true
+  if (e?.status === 404) return !HOST_SAYS_404.has(errorName(e)) && !isRecordNotFound(e)
+  return [403, 405, 410].includes(e?.status) && !errorName(e)
+}
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
+  if (isUnclear(e)) return true
   if (e.code === 'FRONTEND_SESSION_INVALID' || e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR') return true
   // The session's grant doesn't cover one of the app's own collections (it was
   // granted before a scope change): signing in again fixes it, so keep the op.
@@ -1778,6 +1793,12 @@ function underOutboxLock(fn) {
   return run
 }
 
+// The ops a pass left because their answer said nothing (isUnclear), by id.
+// Later passes send them after the rest, so one that never gets through holds
+// up none, and stop at UNCLEAR_LIMIT such answers in a row.
+const _unclear = new Set()
+const UNCLEAR_LIMIT = 3
+
 async function _drainOutbox() {
   if (!isOnline()) {
     setSync({ online: false })
@@ -1791,7 +1812,9 @@ async function _drainOutbox() {
   // an entry or folder write queued from now on over one of these may land
   // behind it: it starts its own `since` (sinceFor).
   const ops = await underOutboxLock(async () => {
-    const list = drainOrder(await outbox.getOps(did))
+    const queued = await outbox.getOps(did)
+    // Those left without a clear answer go last (_unclear).
+    const list = drainOrder([...queued.filter((op) => !_unclear.has(op.id)), ...queued.filter((op) => _unclear.has(op.id))])
     if (gen === sessionGen) for (const op of list) if (SENT_MARKED.has(op.collection)) _sent.set(op.key, op.id)
     return list
   })
@@ -1816,6 +1839,7 @@ async function _drainOutbox() {
   const skip = new Set()
   // The ids of ops this pass leaves queued for a later one, going on with the rest.
   const held = new Set()
+  let unclear = 0 // answers in a row that said nothing (isUnclear)
   for (let i = 0; i < ops.length; i++) {
     const op = ops[i]
     if (gen !== sessionGen || !mayWriteHere(did)) return
@@ -1885,6 +1909,8 @@ async function _drainOutbox() {
       } else {
         await agent.com.atproto.repo.deleteRecord({ repo: did, collection: op.collection, rkey: op.rkey })
       }
+      unclear = 0
+      _unclear.delete(op.id)
       // The host has this write: a refusal later decides its parts' versions
       // by it (partDecision).
       if (partCollectionOf(op)) _landed.add(tagKey(op.key, sinceOf(op)))
@@ -1914,11 +1940,32 @@ async function _drainOutbox() {
       // A host that doesn't implement spaces answers a space write with a
       // 501 (or MethodNotImplemented), which no retry will change: holding
       // it would hold every op queued behind it, so it is dropped like a 4xx.
-      if (retryable(e) && !(op.space && notImplemented(e))) {
+      // The names come as the host gave them: no SDK reads a space's answer.
+      const never = op.space && (notImplemented(e) || errorName(e) === 'XRPCNotSupported')
+      // No clear answer (isUnclear): the host may be away, or only this write
+      // turned back on its way there. It waits, with the parts that follow
+      // it, and the rest goes on; a few such answers in a row and the pass
+      // ends, since the host is away.
+      if (!never && isOnline() && isUnclear(e)) {
+        if (SENT_MARKED.has(op.collection)) _ambiguous.add(op.id)
+        _unclear.add(op.id)
+        held.add(op.id)
+        for (const o of ops.slice(i + 1)) {
+          if (!partFollows(o).includes(op.key)) continue
+          skip.add(o)
+          held.add(o.id)
+        }
+        if (++unclear < UNCLEAR_LIMIT) continue
+        stop(i + 1)
+        return
+      }
+      if (!never && retryable(e)) {
         if (SENT_MARKED.has(op.collection)) _ambiguous.add(op.id)
         stop(i + 1)
         return // leave this and the rest queued; we'll retry on reconnect
       }
+      unclear = 0
+      _unclear.delete(op.id)
       // Permanent: dropped. This answer refused a public entry (or folder)
       // op, but the op may still have landed before it (mayHaveLanded: an
       // earlier attempt whose answer never came, or a send from before this
@@ -1979,6 +2026,7 @@ async function _drainOutbox() {
   // What went and couldn't be taken out: the next page would send it again,
   // over whatever was written since.
   await outbox.store()
+  if (held.size) sayUnstored()
   const left = await outbox.countOps(did)
   if (gen !== sessionGen) return
   setSync({ pending: left, syncing: false, online: true })

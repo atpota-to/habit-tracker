@@ -240,9 +240,40 @@ await check('someone else’s record, and a challenge you joined, the same way o
   }
 })
 
-/* ------------------------------------------------- a 200 that is no answer */
+/* ------------------------------------------- a write the host didn't refuse */
 
 const PERSONAL = `at://${ME}/space/to.atpota.tracker.personal/self`
+
+await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
+  const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'to.atpota.tracker.entry', rkey: 'x', record: { $type: 'to.atpota.tracker.entry' } }))
+  for (const status of [403, 404, 405, 410]) {
+    for (const [who, answer] of Object.entries({
+      'a page': () => page('<h1>Not here</h1>', status),
+      'nothing': () => new Response(null, { status }),
+      'plain text': () => page('no available server\n', status, 'text/plain; charset=utf-8'),
+      'a gateway’s JSON': () => json({ message: 'no Route matched with those values' }, status),
+      'JSON that is no object': () => json(null, status),
+    })) eq((await put(answer))?.code, 'HOST_UNCLEAR', `${status}, ${who}`)
+  }
+  eq((await put(() => page('<h1>Not here</h1>', 404))).status, 404)
+  // What the host says of it goes on as it was, and so does a failure the app tries again on by its status.
+  for (const [body, status] of [
+    [{ error: 'RepoNotFound', message: 'Could not find repo' }, 404],
+    [{ error: 'Forbidden', message: 'Not yours' }, 403],
+    [{ error: 'InvalidSwap', message: 'Record was at bafy' }, 400],
+    [{ error: 'AccountTakedown', message: 'Taken down' }, 401],
+  ]) {
+    const e = await put(() => json(body, status))
+    eq([e.status, e.code, e.message], [status, body.error, body.message])
+  }
+  eq((await put(() => page('<h1>Bad gateway</h1>', 502))).status, 502)
+  // Into a space the name is the host's own, or there is none.
+  const gone = (host) => thrown(() => agentThrough(host).com.atproto.space.deleteRecord({ space: PERSONAL, repo: ME, collection: 'a.b.c', rkey: 'x' }))
+  for (const [body, code] of [[{ error: 'XRPCNotSupported' }, 'XRPCNotSupported'], [{ message: 'no Route matched' }, undefined]]) eq((await gone(() => json(body, 404))).code, code)
+})
+
+/* ------------------------------------------------- a 200 that is no answer */
+
 const GROUP = `at://${ME}/space/to.atpota.tracker.group/3kg`
 const CHECKIN_PAGE = () => page('<html><body>Sign in to the network</body></html>')
 
