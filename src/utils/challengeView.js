@@ -108,20 +108,23 @@ export function readingText(status, fmt = formatNum, opts = {}) {
 
 /**
  * A challenge's pace (D-30 §6), under your figure on its page and after the
- * gap on Home's card: "On pace, 462 km at this rate." ("On pace." until a
- * tenth of its days, at least 3 and at most 14, have gone; on its last day
- * what is left, "On pace, 10 km today gets you there.") or "Behind the pace,
- * 10.2 km a day gets you there." (Home's card, `withTarget`, names the
- * target: "… reaches 400 km."), in the challenge's own nouns and units
- * (groups.js#challengeFigure). '' when it says nothing: before the start or after the end,
- * once the figure reaches the target, a figure stopped or not known yet, or
- * a goal that isn't a total counting up from nothing: a streak, a limit, a
- * range, an average, a latest reading, a project's steps). The line runs
- * from nothing on its first day to the target at the end of its last.
+ * gap on Home's card: "On pace, 462 km at this rate." ("On pace." when that
+ * rate falls short; on its last day what is left, "On pace, 10 km today gets
+ * you there.") or "Behind the pace, 10.2 km a day gets you there." (Home's
+ * card, `withTarget`, names the target: "… reaches 400 km."), in the
+ * challenge's own nouns and units (groups.js#challengeFigure). '' when it
+ * says nothing: before the start or after the end, on pace until a tenth of
+ * its days (at least 3, at most 14) have gone, once the figure reaches the
+ * target, a figure stopped or not known yet, or a goal that isn't a total
+ * counting up from nothing (a streak, a limit, a range, an average, a latest
+ * reading, a project's steps). The line runs from nothing on its first day to
+ * the target at the end of its last.
  *
  * @param {object} v  the challenge record's value (dates, goal, template)
  * @param {object} status  your standing (challengeProgressFor / standingFor)
  * @param {'upcoming'|'active'|'ended'} lifecycle
+ * @param {Date} [now]
+ * @param {{ withTarget?: boolean }} [opts]  end on the target in words
  */
 export function paceLine(v, status, lifecycle, now = new Date(), { withTarget = false } = {}) {
   if (!status || status.indeterminate || status.stopped || lifecycle !== 'active') return ''

@@ -102,7 +102,7 @@ export default function CheckinHero({
       {queue.map((q) => (
         <li key={q.id ?? q.name} className={s.chip} data-label={labelAttr(q.color, 'CheckinHero queue')}>
           <span className={s.dot} aria-hidden="true" />
-          {q.name}
+          <span className={s.chipName}>{q.name}</span>
         </li>
       ))}
     </ol>

@@ -1,13 +1,10 @@
 import { forwardRef, useRef, useState } from 'react'
+import { starWords } from '../utils/format.js'
 import s from './StarRating.module.css'
 
 /** "4½ stars", "1 star", "½ star", "No stars": a value 0 to 10 in halves of five. */
 export function starText(v) {
-  const n = Math.round(Number(v) || 0)
-  if (n < 1 || n > 10) return 'No stars'
-  const whole = Math.floor(n / 2)
-  const half = n % 2 === 1
-  return `${whole || ''}${half ? '½' : ''} ${n <= 2 ? 'star' : 'stars'}`
+  return starWords(v) || 'No stars'
 }
 
 // A five-point star in a 24 box.

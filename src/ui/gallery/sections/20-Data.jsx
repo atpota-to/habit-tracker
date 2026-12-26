@@ -411,7 +411,7 @@ export function Section() {
               <span className={s.solidTitle}>17 books to go, 3 books behind the pace for 31 Dec.</span>
             </div>
           </Spec>
-          <Spec caption="A mark past the fill, on a panel">
+          <Spec caption="A mark inside the fill, on a panel: ahead of the pace">
             <div className={s.surface} data-label="slate">
               <div className={s.surfaceTitle}>
                 <span>So far</span>

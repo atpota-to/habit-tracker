@@ -276,6 +276,7 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   eq(lines[0], 'Weekly review:', 'the board’s name heads it')
   ok(lines.includes(B.chartLine(runChart, run, entries(run))), `Run’s figure as its tile shows it (${b.message})`)
   ok(!/Mood/.test(words(b)), 'nothing of Mood in the post or the card')
+  ok(b.embed.external.description.endsWith('. Check in once or twice a day. Track anything.'), `the card ends on the app’s one line (${b.embed.external.description})`)
   eq(b.omitted, ['Mood'], 'Mood named as left out')
   eq(C.composerPrivacy({ payload: b }), 'Bluesky posts are public, so Mood is left out.', 'and the composer says so')
   eq(b.subject, weekly.uri, 'names the board')
