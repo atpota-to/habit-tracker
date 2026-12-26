@@ -67,7 +67,16 @@ import TrackerKit
             let sheet = try #require(model.linking)
             #expect(sheet.flow.step == .explain && made.isEmpty)
             sheet.send(.continueToSystem)
-            try await wait { sheet.isClosed || sheet.flow.step == .outcome }
+            try await answer(sheet)
+        }
+
+        /// How far back, as it says by itself.
+        func answer(_ sheet: HealthLinkModel) async throws {
+            try await wait { sheet.isClosed || sheet.flow.step == .outcome || sheet.flow.step == .history }
+            if sheet.flow.step == .history {
+                #expect(made.isEmpty)
+                sheet.choosePast()
+            }
         }
     }
 
@@ -119,6 +128,7 @@ import TrackerKit
         sheet.send(.confirmCopy)
         #expect(sheet.flow.step == .explain && rig.made.isEmpty)
         sheet.send(.continueToSystem)
+        try await rig.answer(sheet)
         try await rig.wait { rig.made.count == 1 }
         let steps = try #require(rig.made.first)
         #expect(steps.value["health"]?.objectValue?["publish"] == true)
@@ -136,6 +146,7 @@ import TrackerKit
         let sheet = try #require(model.linking)
         sheet.send(.keepOnDevice)
         sheet.send(.continueToSystem)
+        try await rig.answer(sheet)
         try await rig.wait { rig.made.count == 1 }
         #expect(rig.made[0].value["health"]?.objectValue?["publish"] != true)
         #expect(rig.toast == "Steps is ready. It fills in from Apple Health on this \(device).")
@@ -179,6 +190,37 @@ import TrackerKit
             let checkins = (rig.store.checkins?.value["checkins"]?.arrayValue ?? []).compactMap(\.objectValue)
             return checkins.contains { $0["trackers"]?.arrayValue?.contains(.string(running.uri)) == true }
         }
+    }
+
+    /// How far back comes before there is a tracker, which is made with what
+    /// was ticked, and not at all when it is put away.
+    @Test func earlierRunsComeWithIt() async throws {
+        let rig = try await Rig("history"), model = rig.ready("workout-run")
+        func ask() async throws -> HealthLinkModel {
+            await model.create()
+            let sheet = try #require(model.linking)
+            if sheet.flow.step == .explain { sheet.send(.continueToSystem) }
+            try await rig.wait { sheet.flow.step == .history }
+            return sheet
+        }
+        let put = try await ask()
+        put.send(.cancel)
+        #expect(put.isClosed && rig.made.isEmpty && !model.state.isCreating)
+
+        let sheet = try await ask()
+        sheet.send(.setRange(.all))
+        try await rig.wait { sheet.history?.waitsForList == false }
+        let found = try #require(sheet.history)
+        #expect(found.listed.count > 200)
+        sheet.send(.tickAll(false))
+        let one = try #require(found.listed.last { $0.canTick })
+        sheet.send(.tick(one.rkey, true))
+        sheet.choosePast()
+        try await rig.wait { rig.made.count == 1 }
+        let running = try #require(rig.made.first)
+        #expect(rig.store.healthStanding(running).entry?.picked == [one.rkey])
+        try await rig.wait { rig.store.readEntries(for: running.uri).contains { $0.rkey == one.rkey } }
+        #expect(rig.store.readEntries(for: running.uri).allSatisfy { $0.rkey == one.rkey || $0.entry.date == "2026-12-17" })
     }
 
     /// Where Apple Health is restricted it is made to log by hand, and says so.
