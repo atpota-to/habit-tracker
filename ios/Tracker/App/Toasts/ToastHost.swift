@@ -51,6 +51,7 @@ private struct ToastWindowAnchor: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            if ScratchGauge.mode == "ours-notoast" { return }
             guard let scene = window?.windowScene, toasts?.windowScene !== scene, let made = make?(scene) else { return }
             made.overrideUserInterfaceStyle = style
             made.isHidden = false
@@ -91,6 +92,8 @@ private final class ToastWindow: UIWindow {
         let host = ToastController(rootView: ToastRegion(toasts: toasts, router: router, edges: edges, frames: frames, keyboard: keyboard))
         host.view.backgroundColor = .clear
         rootViewController = host
+        if ScratchGauge.mode == "ours-clear" { let c = UIHostingController(rootView: Color.clear); c.view.backgroundColor = .clear; rootViewController = c }
+        if ScratchGauge.mode == "ours-plainvc" { let c = UIViewController(); c.view.backgroundColor = .clear; rootViewController = c }
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardMoves), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(
@@ -99,6 +102,7 @@ private final class ToastWindow: UIWindow {
 
     /// The system says where in the screen's own points.
     @objc private func keyboardMoves(_ note: Notification) {
+        if ScratchGauge.mode == "ours-deaf" { return }
         guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
               let screen = note.object as? UIScreen ?? windowScene?.screen else { return }
         keyboard.height = ToastKeyboard.height(of: convert(end, from: screen.coordinateSpace), in: bounds)
@@ -276,7 +280,7 @@ private struct ToastRegion: View {
             }
         }
         .animation(Motion.sheet.reduced(reduceMotion), value: drawn.map(\.id))
-        .animation(Motion.sheet.unless(reduceMotion), value: keyboard.height)
+        .animation(drawn.isEmpty && ScratchGauge.mode == "ours-mended" ? nil : Motion.sheet.unless(reduceMotion), value: keyboard.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Messages"))
         .padding(placement.edge == .top ? .top : .bottom, placement.inset)
