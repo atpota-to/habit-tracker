@@ -2650,7 +2650,7 @@ before.
 
 | Capability | Calls | Mode |
 |---|---|---|
-| Resolve `:actor` | `hooks/usePeopleActor.js` (`resolveHandleToDid` for a handle) | PDS |
+| Resolve `:actor`; a lookup nothing answered is "This profile didn’t load" with Try again, never an account that is gone | `hooks/useResolvedDid.js#useResolvedActor` (`resolveHandleToDid` for a handle), `MissingRecord` | PDS |
 | Head: avatar, name, bio (custom profile wins field by field), level and flair, supporter badge | `getProfiles`, `getRecordFromPds(did, TRACKER_COLLECTIONS.profile, 'self')`, `effectiveProfile`, `useUserLevel`, `loadSupporterSet` | PDS, AV |
 | Follow, followers and following counts and lists | `followUser`; `loadFollowCounts`, `loadFollowerDids`, `loadFollowingDids`, `getProfiles` (count = max of the AppView count and the list length; your own following = `follows.length`) | AV |
 | Activity, paged; cards grouped by check-in | `loadUserFeed`; `useFriendsOccurrences` (§3.15) | AV, PDS |

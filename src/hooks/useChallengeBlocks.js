@@ -15,8 +15,8 @@
 // `{ known, blocked, iBlocked, failed, busy, retry }`. `known` is false until
 // the read has answered (and stays false after a failure, with `failed`), so
 // a profile can hold its reads of them until it can say; `blocked` is "they
-// blocked you"; `iBlocked` is the AppView's row of you blocking them, which
-// a screen counts only while the store's own blocks aren't loaded; `busy` is
+// blocked you"; `iBlocked` is that you blocked them: the store's own blocks
+// say, and until it has loaded them the AppView's row counts too; `busy` is
 // true while a read runs, so a Try again after a failed read shows it is
 // reading again (the failure stays on screen until it answers).
 //
@@ -101,12 +101,15 @@ export function useChallengeBlocks(viewerDid) {
   }, [key, edges, ownKnown]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** Has `owner` blocked you (or, by the AppView, you them)? Only the AppView can say; dark, it is known and no. */
+/** Has `owner` blocked you, or you them? Only the AppView can say the first; dark, it is known and no. */
 export function useBlockedBy(viewerDid, owner) {
   const key = viewerDid && owner && viewerDid !== owner ? viewerDid : null
+  const { blocks } = useTrackers()
+  const ownKnown = useOwnRecords() === 'known'
   const { edges, failed, busy, retry } = useRemoteEdges(key)
   if (!key) return { known: true, blocked: false, iBlocked: false, failed: false, busy: false, retry }
-  return { known: !!edges, blocked: !!edges && edges.incoming.has(owner), iBlocked: !!edges && edges.outgoing.has(owner), failed, busy, retry }
+  const iBlocked = (blocks || []).some((b) => b.value?.subject === owner) || (!ownKnown && !!edges?.outgoing.has(owner))
+  return { known: !!edges, blocked: !!edges && edges.incoming.has(owner), iBlocked, failed, busy, retry }
 }
 
 export function unblockAccount(viewerDid, did) {
