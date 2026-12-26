@@ -456,7 +456,7 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
   const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)}`)
   same(en.some, ['5.23 km', '1,234.56 km', '20 km', '0.00 km', '1500.25', '20', '1.5k', '5.23 km', true, false, '5:07 /km'], 'English')
   same(de.some, ['5,23 km', '1.234,56 km', '20 km', '0,00 km', '1500,25', '20', '1,5k', '5.23 km', true, false, '5:07 /km'], 'German')
-  same(ar.some, ['٥٫٢٣ km', '١٬٢٣٤٫٥٦ km', '٢٠ km', '٠٫٠٠ km', '١٥٠٠٫٢٥', '٢٠', '١٫٥k', '5.23 km', true, false, '٥:٠٧ /km'], 'Arabic')
+  same(ar.some, ['٥٫٢٣ km', '١٬٢٣٤٫٥٦ km', '٢٠ km', '٠٫٠٠ km', '١٥٠٠٫٢٥', '٢٠', '١٫٥k', '5.23 km', true, false, '5:07 /km'], 'Arabic')
   // A linked step's goal, a button's step, how many joined, behind the pace and by less than prints, a new week's line.
   const steps = [
     ['14.1 / 20.5 km', '+0.5', '1.3k', '1k', '3.5 km behind the pace', 'on pace', '5.0 of 20 km · last week 0.0', '5.0 of 20.5 km · last week 0.0'],
@@ -469,6 +469,10 @@ group('a reader’s figures are in the reader’s signs on every screen, and a p
   ok(de.screens.length > 5000 && de.screens.some((x) => /\d,\d/.test(x)) && !points.length, `${points.length} of ${de.screens.length} German texts have a decimal point: ${points.slice(0, 5).join('; ')}`)
   const latin = ar.screens.filter((x) => /[0-9][.,][0-9]/.test(x) && !/T\d\d:/.test(x))
   ok(!latin.length, `${latin.length} Arabic texts have an American figure: ${latin.slice(0, 5).join('; ')}`)
+  // Numbers in those digits with no word between them are drawn from the right:
+  // "51:50 · 5:08 /km" would read as 5:08 at 51:50 /km.
+  const clocks = ar.screens.filter((x) => /[٠-٩]:[٠-٩]/.test(x))
+  ok(ar.screens.some((x) => /[٠-٩] km · \d+:\d\d · \d+:\d\d \/km/.test(x)) && !clocks.length, `${clocks.length} Arabic clocks aren’t in 0 to 9: ${clocks.slice(0, 5).join('; ')}`)
   // A post, a chart shared and a CSV read the same wherever they are written.
   ok(['14.10 of 20 km', '71.4 kg', '1,250 steps'].every((x) => en.others.includes(x)), 'measured, free text and a thousand among them')
   for (const [from, x] of [['Germany', de], ['Egypt', ar]]) {
