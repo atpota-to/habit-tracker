@@ -552,7 +552,8 @@ check('the first problem names its control', () => {
   const whole = { step: 'rules', field: 'target', message: 'The target is a whole number, 1 or more.' }
   eq(rules({ kind: 'notes', target: '0.5' }), whole, 'half a note')
   eq(rules({ kind: 'notes', target: '2.5' }), whole, 'two and a half')
-  eq(rules({ kind: 'count', unit: 'glasses', target: '0.4' }), whole, '0.4 of something counted in ones')
+  for (const target of ['0.4', '0.5', '2.5']) eq(rules({ kind: 'count', unit: 'glasses', target }), whole, `${target} of something counted in ones`)
+  eq(rules({ kind: 'count', unit: 'glasses', target: '1000' }), null)
   eq([rules({ kind: 'notes', target: '1' }), rules({ kind: 'notes', target: '30' }), rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.5' })], [null, null, null], 'one, thirty, and half a km are targets')
   eq(rules({ kind: 'notes', target: '0' }).message, 'Set a target above 0.')
   eq(rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.04' }).message, 'Set a target above 0.', 'less than its first place')
@@ -684,6 +685,10 @@ check('a count’s target is edited in whole numbers', () => {
   eq(E.editFields(notes, { ...base, target: '12.5' }, m).problem, whole)
   eq(E.editFields(notes, { ...base, target: '12' }, m).fields.goal.targetValue, 12)
   eq(E.editFields(notes, { ...base, target: '30' }, m).fields.goal, undefined, 'left as it is')
+  const glasses = { uri: november.uri, value: { ...november.value, template: { inputMethod: 'counter', unit: 'glasses', scale: 0 }, goal: { ...november.value.goal, targetValue: 30 } } }
+  const g = E.editModel(glasses, { now, others: 0 })
+  for (const target of ['0.4', '0.5', '12.5']) eq(E.editFields(glasses, { ...base, target }, g).problem, whole, `${target} glasses`)
+  eq([E.editFields(glasses, { ...base, target: '12' }, g).fields.goal.targetValue, E.editFields(glasses, { ...base, target: '30' }, g).fields.goal], [12, undefined], 'whole glasses')
   const small = E.editFields(november, { ...base, target: '0.04' }, E.editModel(november, { now, others: 0 }))
   eq(small.problem, { field: 'target', message: 'Give it a target above 0.' }, '0.04 km at one place')
 })
