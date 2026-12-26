@@ -24,6 +24,8 @@ import TrackerKit
     @ObservationIgnored private let lookup = IdentityLookup()
     @ObservationIgnored private var faces: Task<Void, Never>?
     @ObservationIgnored private var hasOpened = false
+    /// When an account was forgotten last.
+    @ObservationIgnored private var forgotten: ContinuousClock.Instant?
 
     init(intent: AccountsIntent?, id: String, auth: AuthSession, router: AppRouter, sync: SyncStatus, people: IdentityService?, clock: any StoreClock) {
         flow = AccountsFlow(intent: intent)
@@ -155,21 +157,25 @@ import TrackerKit
     func toggleEditing() { flow.toggleEditing() }
 
     func signOut(of account: AccountEntry) {
-        let now = clock.now()
+        let now = ContinuousClock.now
         Task {
             let result = await auth.signOutAccount(account.did, discardClock: flow.discardsClock(of: account.did, at: now))
-            if !result.ok, result.reason == "clock" { return flow.refusedForClock(account, at: now) }
+            if !result.ok, result.reason == "clock" { return flow.refusedForClock(account, at: .now) }
             flow.edited(listing)
         }
     }
 
     func forget(_ account: AccountEntry) {
-        let now = clock.now()
+        let now = ContinuousClock.now
+        // The next row comes up under the finger: the end of a double press is
+        // no Forget of that one.
+        if let forgotten, !AskedAgain.wasRead(since: forgotten, at: now) { return }
         Task {
             let answer = await auth.forgetAccount(account.did, losing: flow.losesRest(of: account.did, at: now))
             if let words = AccountDeletionWords.forget(answer, account, locale: clock.locale) {
-                return flow.refusedForLoss(account, words, at: now)
+                return flow.refusedForLoss(account, words, at: .now)
             }
+            forgotten = .now
             flow.edited(listing)
         }
     }

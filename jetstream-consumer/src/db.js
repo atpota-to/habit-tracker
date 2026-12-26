@@ -103,8 +103,9 @@ function maybeFlush() {
   if (queued - taken >= config.batchMaxRows && !writing) flush();
 }
 
+// By its code: a message can quote what a stranger wrote in a record.
 function isMissingTable(error) {
-  return error?.code === '42P01' || /Could not find the table|does not exist/i.test(error?.message || '');
+  return error?.code === '42P01' || error?.code === 'PGRST205';
 }
 
 /** Resolves once everything queued before the call has been sent, whoever sends it. */
@@ -148,12 +149,23 @@ function chunk(arr, n) {
   return out;
 }
 
+// What one record did: a date that is none, an address too long for its index or
+// for the request's, a value nested too deep to be sent.
+const isOnesFault = ({ error, status }) => Boolean(error) && (/^(2[23]|54)/.test(error.code || '') || /^RangeError/.test(error.message || '') || status === 413 || status === 414);
+
 // A database that is away for a moment is asked again: the second host's copy of
 // an event no longer writes it a second time (order.js).
-async function patiently(send) {
+async function patiently(ask) {
+  const send = async () => {
+    try {
+      return await ask();
+    } catch (err) {
+      return { error: { message: String(err) } }; // an older client throws it
+    }
+  };
   for (const ms of config.writeRetryMs) {
     const result = await send();
-    const passing = result.error && (!result.status || result.status === 429 || result.status >= 500);
+    const passing = result.error && !isOnesFault(result) && (!result.status || result.status === 429 || result.status >= 500);
     if (!passing) return result;
     logger.debug('Database away; trying again', { err: result.error.message, inMs: ms });
     await new Promise((resolve) => setTimeout(resolve, ms));
@@ -162,7 +174,8 @@ async function patiently(send) {
 }
 
 async function writeRows(table, conflictKey, rows) {
-  const { error } = await patiently(() => supabase.from(table).upsert(rows, { onConflict: conflictKey, ignoreDuplicates: false }));
+  const result = await patiently(() => supabase.from(table).upsert(rows, { onConflict: conflictKey, ignoreDuplicates: false }));
+  const { error } = result;
   if (!error) {
     stats.upserts += rows.length;
     logger.debug('Upserted', { table, count: rows.length });
@@ -172,15 +185,33 @@ async function writeRows(table, conflictKey, rows) {
       logger.warn('Table does not exist — skipping until it is created', { table });
     }
     stats.skipped += rows.length;
-  } else if (rows.length > 1 && /^2[23]/.test(error.code || '')) {
-    // A value one record holds is refused (a date that is none): the others,
-    // which may be other people's, are written without it.
+  } else if (rows.length > 1 && isOnesFault(result)) {
+    // One record is refused: the others, which may be other people's, are
+    // written without it.
     const half = rows.length >> 1;
     await writeRows(table, conflictKey, rows.slice(0, half));
     await writeRows(table, conflictKey, rows.slice(half));
   } else {
     stats.errors++;
     logger.error('Upsert failed', { table, count: rows.length, err: error.message, code: error.code });
+  }
+}
+
+async function deleteRows(table, column, uris) {
+  const result = await patiently(() => supabase.from(table).delete().in(column, uris));
+  const { error } = result;
+  if (!error) {
+    stats.deletes += uris.length;
+    logger.debug('Deleted', { table, count: uris.length });
+  } else if (isMissingTable(error)) {
+    missingTables.add(table);
+  } else if (uris.length > 1 && isOnesFault(result)) {
+    const half = uris.length >> 1;
+    await deleteRows(table, column, uris.slice(0, half));
+    await deleteRows(table, column, uris.slice(half));
+  } else {
+    stats.errors++;
+    logger.error('Delete failed', { table, count: uris.length, err: error.message, code: error.code });
   }
 }
 
@@ -195,18 +226,7 @@ async function flushTable(table, waiting) {
   const columns = new Map();
   for (const [uri, column] of waiting.deletes) columns.set(column, [...(columns.get(column) ?? []), uri]);
   for (const [column, uris] of columns) {
-    for (const part of chunk(uris, DELETE_CHUNK)) {
-      const { error } = await patiently(() => supabase.from(table).delete().in(column, part));
-      if (!error) {
-        stats.deletes += part.length;
-        logger.debug('Deleted', { table, count: part.length });
-      } else if (isMissingTable(error)) {
-        missingTables.add(table);
-      } else {
-        stats.errors++;
-        logger.error('Delete failed', { table, count: part.length, err: error.message, code: error.code });
-      }
-    }
+    for (const part of chunk(uris, DELETE_CHUNK)) await deleteRows(table, column, part);
   }
 
   // Group upserts by conflict key (normally just one group per table).

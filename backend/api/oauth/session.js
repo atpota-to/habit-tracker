@@ -161,9 +161,10 @@ module.exports = async (req, res) => {
       // What this deployment can do, so the frontend doesn't offer a surface the
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
-      // `accountDeletion`: POST /account/delete is here (an app newer than the
-      // backend deletes nothing without it).
-      capabilities: { spaces: config.spacesEnabled === true, accountDeletion: true },
+      // `accountDeletion`: POST /account/delete is here, and the SQL it runs
+      // (sql/028) too. The app deletes nothing without it: it would delete every
+      // record, and then our part would fail for good.
+      capabilities: { spaces: config.spacesEnabled === true, accountDeletion: validation.canDelete === true },
       // { scope, generic, anyCollection, collections, missingAppCollections,
       // images } or null when the grant couldn't be read (treat as unknown).
       grants,
