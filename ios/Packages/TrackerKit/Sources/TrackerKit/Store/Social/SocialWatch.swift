@@ -34,7 +34,7 @@ import Observation
     /// Calls `act` each time the device comes back online, not at the start.
     func whenBackOnline(_ sync: SyncStatus, _ act: @escaping @MainActor () -> Void) {
         var was: Bool?
-        follow({ [unowned sync] in sync.online }) { online in
+        follow({ [weak sync] in sync?.online ?? false }) { online in
             if online, was == false { act() }
             was = online
         }
