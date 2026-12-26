@@ -1783,8 +1783,11 @@ Just you).
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
-- Units after values ("5.9 km"); durations as "1h 06m"; times and dates follow
-  the user's locale (the artboards show 24-hour en-GB).
+- Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
+  dates follow the user's locale: "5,9 km" in German (the artboards show
+  24-hour en-GB). The figures of a post (a log's, a check-in's, a shared
+  chart's), written once for others, are in American English; a pace and a
+  moving time are in 0 to 9, as every clock is.
 - **Whose units** (D-25). A figure that measures something reads in the
   viewer's own units (the Units row, §10.15): a friend's 5 km run reads
   "3.11 mi" on imperial, and a challenge's target and standings read in
