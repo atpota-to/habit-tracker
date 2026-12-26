@@ -241,6 +241,8 @@ group('the preview', () => {
   ok(same(m.card.picks, ['5 km', '10 km']), 'the quick picks')
   const named = F.previewModel({ ...d, config: { ...d.config, presets: [{ ...d.config.presets[0], label: 'Short loop' }, d.config.presets[1]] } })
   ok(same(named.card.picks, ['Short loop', '10 km']), 'a named pick reads its name, as the real card does')
+  const bath = F.previewModel({ ...d, name: 'Bath', config: { dimension: 'temperature', unitPick: '°F', presets: [{ id: 'a', value: '1', op: 'add' }, { id: 'b', value: '68', op: 'set' }] } })
+  ok(same(bath.card.picks, ['1 °F', '68 °F']), `a degree more and a temperature: ${JSON.stringify(bath.card.picks)}`)
   ok(m.tile.unit === 'km this week' && m.row.action === 'Log', 'tile and row')
   ok(m.row.subtitle === 'No goal yet', 'DD4 "No goal yet"')
   const blank = F.previewModel({ ...d, prompt: '' })

@@ -124,11 +124,19 @@ export function emptyPreset(id = generateRkey()) {
 
 // A measured pick's figure: stored (base unit, the dimension's scale) ↔ the
 // REAL figure in the picked unit, at full precision, so a pick nobody edits
-// comes back to the same integer. `measured` is `{ measure, unit }`.
-const pickFromStored = (stored, scale, measured) =>
-  measured ? U.storedToDisplay(stored, measured.measure, { unit: measured.unit }) : fromStored(stored, scale)
-const pickToStored = (real, scale, measured) =>
-  measured ? U.displayToStored(real, measured.measure, { unit: measured.unit }) : toStored(real, scale)
+// comes back to the same integer. `measured` is `{ measure, unit }`. An add
+// pick is a difference, so it converts from the unit's 0 ("+1 °F" is 0.56 °C
+// more, not 1 °F).
+function pickFromStored(stored, op, scale, measured) {
+  if (!measured) return fromStored(stored, scale)
+  const read = (n) => U.storedToDisplay(n, measured.measure, { unit: measured.unit })
+  return op === 'add' ? read(stored) - read(0) : read(stored)
+}
+function pickToStored(real, op, scale, measured) {
+  if (!measured) return toStored(real, scale)
+  const write = (n) => U.displayToStored(n, measured.measure, { unit: measured.unit })
+  return op === 'add' ? write(real) - write(0) : write(real)
+}
 
 /**
  * Stored presets (scaled ints) → editable rows (real-valued strings). A
@@ -139,7 +147,7 @@ export function deserializePresets(presets, scale = 0, measured = null) {
   return (presets || []).map((p) => ({
     id: p.id || generateRkey(),
     label: p.label || '',
-    value: p.value == null ? '' : String(pickFromStored(p.value, scale, measured)),
+    value: p.value == null ? '' : String(pickFromStored(p.value, p.op, scale, measured)),
     op: p.op === 'add' ? 'add' : 'set',
     note: p.note,
   }))
@@ -154,7 +162,7 @@ export function serializePresets(rows, scale = 0, measured = null) {
   const out = (rows || [])
     .filter((r) => String(r.value).trim() !== '' && Number.isFinite(Number(r.value)))
     .map((r) => {
-      const p = { id: r.id || generateRkey(), value: pickToStored(Number(r.value), scale, measured), op: r.op === 'add' ? 'add' : 'set' }
+      const p = { id: r.id || generateRkey(), value: pickToStored(Number(r.value), r.op, scale, measured), op: r.op === 'add' ? 'add' : 'set' }
       if (r.label && r.label.trim()) p.label = r.label.trim()
       if (r.note && r.note.trim()) p.note = r.note.trim()
       return p
@@ -651,7 +659,7 @@ export function specReadBack(d) {
   const measured = m ? { measure: m.measure, unit: m.pick } : null
   const presets = serializePresets(d.config?.presets, scale, measured)
   if (presets) {
-    const fig = (p) => (m ? U.formatStoredMeasure(p.value, m.measure, { unit: m.pick, trim: true, bare: true }) : formatNum(fromStored(p.value, scale)))
+    const fig = (p) => (m ? U.formatNumberIn(pickFromStored(p.value, p.op, scale, measured), m.pick, { trim: true }) : formatNum(fromStored(p.value, scale)))
     out.push(['quick picks', presets.map(fig).join(' · ')])
   }
   if ((d.config?.categories || []).length) out.push(['categories', d.config.categories.join(' · ')])
