@@ -997,6 +997,10 @@ await check('spaces are off only when the host says it doesn’t know them; anyt
         eq([said(S.getSpaceState()), S.getSpaceState().groups.length, kept()], before, `${who}, where ${was}`)
       }
     }
+    const S = await start(NO['Bluesky’s'])
+    answer = UNTOLD['a page in its place']
+    await S.initSpaces(client, MIRA)
+    eq(said(S.getSpaceState()), ['unsupported', false, null], 'one host’s no isn’t another account’s')
   } finally {
     delete globalThis.localStorage
   }
