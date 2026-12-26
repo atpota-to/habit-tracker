@@ -1471,7 +1471,7 @@ await check('a trip to another site: a change the browser wouldn’t store is se
 
 await check('…and when it can’t be, the person is asked, and may stay', async () => {
   for (const [what, go] of Object.entries(TRIPS)) {
-    const { Auth, Overlays, saw } = await unstoredLog()
+    const { Auth, Overlays, Ui, saw } = await unstoredLog()
     const asked = async () => {
       for (let i = 0; i < 200 && !Overlays.getOverlays().open.length; i++) await tick()
       const [o] = Overlays.getOverlays().open
@@ -1485,6 +1485,10 @@ await check('…and when it can’t be, the person is asked, and may stay', asyn
       ;(await asked())(false)
       await Promise.all([trip, twice])
       eq([saw.left, Overlays.getOverlays().open.length, saw.asksToClose()], [[], 0, true], `${what}: stayed, asked once for a double press`)
+      Ui.setLeaveHandler(null)
+      await go(Auth)
+      eq(saw.left, [], `${what}: nobody to ask, and it stays`)
+      Ui.setLeaveHandler(Overlays.leaveHandler)
       trip = go(Auth)
       ;(await asked())(true)
       await trip
