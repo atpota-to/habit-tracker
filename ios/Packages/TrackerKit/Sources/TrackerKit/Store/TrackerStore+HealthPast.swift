@@ -223,6 +223,19 @@ extension TrackerStore {
         }
     }
 
+    /// How many `pastToCopy` would give. What it is worked out from is what the
+    /// view of the entries is, which keeps it: ten years of days are counted
+    /// again only when one of those changes, not each time a screen is drawn.
+    func countPastToCopy(_ linked: HealthLinked, _ copy: CopyConsent) -> Int {
+        let uri = linked.tracker.uri
+        // Every one of them is only shown.
+        guard !readEntries(for: uri).isEmpty, health.overlay.entriesByTracker[uri]?.isEmpty == false else { return 0 }
+        if let count = lastHealthView?.toCopy[uri] { return count }
+        let count = pastToCopy(linked, copy, limit: .max).count
+        lastHealthView?.toCopy[uri] = count
+        return count
+    }
+
     /// Says it is done, here and in the link, unless something else was agreed
     /// since.
     func healthPastCopied(_ uri: String, _ copy: CopyConsent) {

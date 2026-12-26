@@ -131,6 +131,7 @@ nonisolated final class HealthUITests: XCTestCase {
         press(starting("The last 12 months", app.buttons), in: app)
         let untick = app.buttons["Untick all"].firstMatch
         waitFor(untick)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label ENDSWITH ' runs found'")).firstMatch.exists, "the list's name")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bring in '")).firstMatch.exists)
         press(untick, in: app)
         waitFor(app.buttons["Tick all"].firstMatch)
