@@ -720,6 +720,57 @@ await check('one account’s host serving spaces says nothing of the next one’
   }
 })
 
+await check('spaces are off only when the host says it doesn’t know them; anything else leaves what was known', async () => {
+  const all = device()
+  const NO = {
+    'the reference PDS’s AppView': () => json({ error: 'MethodNotImplemented', message: 'Method Not Implemented' }, 501),
+    'Bluesky’s': () => json({ error: 'XRPCNotSupported', message: 'XRPCNotSupported' }, 404),
+    'a PDS with no AppView': () => json({ error: 'InvalidRequest', message: 'No service configured for com.atproto.space.listSpaces' }, 400),
+    'in words': () => json({ message: 'Unknown XRPC method: com.atproto.space.listSpaces' }, 400),
+  }
+  const UNTOLD = {
+    ...NO_ANSWER,
+    'a refusal of this request': () => json({ error: 'InvalidRequest', message: 'Invalid limit' }, 400),
+    'a grant without them': () => json({ error: 'ScopeMissingError', message: 'Missing required scope' }, 403),
+    'a page in its place': () => page('<html>'),
+    'a 501 that is a page': () => page('<html><h1>501 Not Implemented</h1></html>', 501),
+    'a media type': () => json({ error: 'InvalidRequest', message: 'Unsupported media type' }, 415),
+  }
+  delete UNTOLD['a method it doesn’t have']
+  const said = (sp) => [sp.status, sp.supported, sp.reason]
+  const kept = () => JSON.parse(all.get(`tracker-spaces-support-${ME}`) || 'null')?.v ?? null
+  let answer
+  const client = spacesClient(() => answer())
+  const start = async (first) => {
+    all.clear()
+    answer = first
+    const S = await load('src/state/spaceStore.js')
+    await S.initSpaces(client, ME)
+    return S
+  }
+  try {
+    for (const [who, no] of Object.entries(NO)) {
+      eq([said((await start(no)).getSpaceState()), kept()], [['unsupported', false, 'pds'], false], who)
+      const S = await start(LISTED.listSpaces)
+      answer = no
+      await S.refreshSpaces({ force: true })
+      eq([said(S.getSpaceState()), kept()], [['unsupported', false, 'pds'], false], `${who}, once it did`)
+    }
+    for (const [who, untold] of Object.entries(UNTOLD)) {
+      eq([said((await start(untold)).getSpaceState()), kept()], [['unsupported', false, null], null], who)
+      for (const [was, first] of [['they work', LISTED.listSpaces], ['they don’t', NO['Bluesky’s']]]) {
+        const S = await start(first)
+        const before = [said(S.getSpaceState()), S.getSpaceState().groups.length, kept()]
+        answer = untold
+        eq((await S.refreshSpaces({ force: true })).answered, false, who)
+        eq([said(S.getSpaceState()), S.getSpaceState().groups.length, kept()], before, `${who}, where ${was}`)
+      }
+    }
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
 await check('a group named later shows its name, and one whose name couldn’t be read is asked again', async () => {
   const all = device()
   let name = null
@@ -870,22 +921,39 @@ await check('a profile whose handle got no answer says so and asks again; an acc
   }
 })
 
-await check('signing in: a busy lookup is not an account that doesn’t exist', async () => {
+await check('signing in: only an answer that says no account has the handle reads so', async () => {
   const saved = globalThis.fetch
-  let status = 429
-  globalThis.fetch = async () => json({ error: 'RateLimitExceeded' }, status)
+  let answer
+  globalThis.fetch = async () => answer()
   try {
     const I = await load('src/services/identityService.js')
-    const asked = async (s) => {
-      status = s
+    const asked = async (a) => {
+      answer = a
       return I.resolveSignInIdentity('mira.test').then(
         () => 'found',
         (e) => e.name,
       )
     }
-    const out = {}
-    for (const s of [400, 404, 408, 429, 502]) out[s] = await asked(s)
-    eq(out, { 400: 'IdentityNotFoundError', 404: 'IdentityNotFoundError', 408: 'IdentityLookupError', 429: 'IdentityLookupError', 502: 'IdentityLookupError' })
+    const NOBODY = {
+      'the AppView and the reference PDS': () => json({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, 400),
+      'by the lexicon’s name': () => json({ error: 'HandleNotFound', message: 'x' }, 400),
+      'with a 404': () => json({ error: 'HandleNotFound', message: 'Handle not found' }, 404),
+      'no handle is written so': () => json({ error: 'InvalidRequest', message: 'Error: Params/handle must be a valid handle' }, 400),
+    }
+    const UNASKED = {
+      ...NO_ANSWER,
+      'a 403': () => json({ error: 'Forbidden', message: 'Forbidden' }, 403),
+      'a firewall’s page': () => page('<html>Unable to resolve handle</html>', 403),
+      'a firewall in its words': () => json({ message: 'Handle not found' }, 403),
+      'a refusal of something else': () => json({ error: 'InvalidRequest' }, 400),
+      'a timeout': () => json({ error: 'RequestTimeout' }, 408),
+      'too many requests': () => json({ error: 'RateLimitExceeded' }, 429),
+      'an answer with no account in it': () => json({}),
+      'a page in its place': () => page('<html>'),
+      'an array': () => json(['Unable to resolve handle'], 400),
+    }
+    for (const [who, a] of Object.entries(NOBODY)) eq(await asked(a), 'IdentityNotFoundError', who)
+    for (const [who, a] of Object.entries(UNASKED)) eq(await asked(a), 'IdentityLookupError', who)
   } finally {
     globalThis.fetch = saved
   }

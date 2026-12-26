@@ -25,6 +25,7 @@ import {
   hostFromResourceMeta,
   hostLabelForPds,
   identityFromProfile,
+  saysNoAccount,
 } from '../utils/signInIdentity.js'
 
 const PROFILE_TIMEOUT_MS = 8000
@@ -117,11 +118,9 @@ export async function resolveSignInIdentity(input, { signal } = {}) {
         if (signal?.aborted) throw abortError()
         throw new IdentityLookupError(input, e)
       }
-      // resolveHandle answers a handle no one has with a 400; a timeout, too
-      // many requests (429) or a 5xx says nothing about the handle.
-      if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw new IdentityNotFoundError(input)
-      const data = res.ok ? await res.json().catch(() => null) : null
-      if (!data?.did) throw new IdentityLookupError(input, new Error(`resolveHandle ${res.status}`))
+      const data = await res.json().catch(() => null)
+      if (saysNoAccount(res.status, data)) throw new IdentityNotFoundError(input)
+      if (!res.ok || !data?.did) throw new IdentityLookupError(input, new Error(`resolveHandle ${res.status}`))
       identity = { did: data.did, handle: input, displayName: null, avatar: null }
     }
   }
