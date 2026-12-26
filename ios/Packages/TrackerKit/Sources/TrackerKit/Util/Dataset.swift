@@ -868,6 +868,23 @@ public struct DatasetSchema: Sendable {
             .map(Self.missing)
     }
 
+    /// `unheldWords(unheld)`: "Reps and Weight need a number, like 12 or 7.5.",
+    /// what columns filled in with what can't be kept are asked for; `""` for
+    /// none.
+    public func unheldWords(_ unheld: [MissingField]) -> String {
+        if unheld.isEmpty { return "" }
+        return "\(unheld.map(\.label).joined(separator: " and ")) \(unheld.count == 1 ? "needs" : "need") a number, like 12 or \(JSFormat.formatNum(7.5, locale: locale))."
+    }
+
+    /// `rowNeeds(missing, unheld, noun)`: why a row can't be logged yet: "Fill
+    /// in Reps to log this row." of what is empty, `unheldWords` of what is
+    /// there and can't be read, or both; `""` when it can.
+    public func rowNeeds(_ missing: [MissingField], unheld: [MissingField], noun: String = "row") -> String {
+        let empty = missing.filter { !unheld.contains($0) }.map(\.label)
+        let fill = empty.isEmpty ? "" : "Fill in \(empty.joined(separator: " and ")) to log this \(noun)."
+        return [fill, unheldWords(unheld)].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     private func writtenKeys(_ fields: [FieldDef], _ draft: RowDraft, _ tracker: TrackerRef?, _ seed: EntryRef?) -> [JSONValue?] {
         draftToFields(fields, draft: draft, tracker: tracker, seed: seed).map { $0.raw["key"] }
     }
