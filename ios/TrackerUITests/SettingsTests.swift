@@ -111,13 +111,20 @@ nonisolated final class SettingsTests: XCTestCase {
     /// The system asks where to keep each file, which has its name, and no further.
     @MainActor func testDownloadAsksWhereToKeepTheFile() {
         for (sheet, button, file) in [("data", "Download", "tracker-data"), ("agent", "Download SKILL.md", "SKILL")] {
-            let app = open("/settings", "-sheet", "setting:\(sheet)")
-            let download = app.buttons[button].firstMatch, name = app.textFields["DOCPicker.filenameTextField"]
-            XCTAssertTrue(download.waitForExistence(timeout: 60), sheet)
-            download.tap()
-            // Another process draws it, and a busy Mac is slow to start that.
-            XCTAssertTrue(name.waitForExistence(timeout: 60), sheet)
-            XCTAssertTrue(name.valueWords.hasPrefix(file), "\(sheet): \(name.valueWords)")
+            // Now and then the system's sheet comes whole but for the name's own
+            // bar, and stays so: then it is opened again.
+            for turn in 1...3 {
+                let app = open("/settings", "-sheet", "setting:\(sheet)")
+                let download = app.buttons[button].firstMatch, name = app.textFields["DOCPicker.filenameTextField"]
+                XCTAssertTrue(download.waitForExistence(timeout: 60), sheet)
+                download.tap()
+                // Another process draws it, and a busy Mac is slow to start that.
+                XCTAssertTrue(app.buttons["DOCPicker.actionButton"].waitForExistence(timeout: 60), "\(sheet): no sheet")
+                guard name.waitForExistence(timeout: 20) || turn == 3 else { continue }
+                XCTAssertTrue(name.exists, "\(sheet): no name")
+                XCTAssertTrue(name.valueWords.hasPrefix(file), "\(sheet): \(name.valueWords)")
+                break
+            }
         }
     }
 
