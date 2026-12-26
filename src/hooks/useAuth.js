@@ -212,7 +212,7 @@ const SWITCH_FLUSH_MS = 4000
 async function changesLeft() {
   const from = getClient().userDid
   if (!from) return { pending: 0, unkept: 0 }
-  await Promise.race([flush().catch(() => {}), wait(SWITCH_FLUSH_MS)])
+  await Promise.race([flush({ asks: true }).catch(() => {}), wait(SWITCH_FLUSH_MS)])
   await storeQueue()
   return { pending: await countOps(from).catch(() => 0), unkept: countUnstored(from) }
 }

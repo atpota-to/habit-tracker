@@ -1534,7 +1534,10 @@ function scheduleFlush() {
 // clock. Returning the live promise makes `await flush()` actually wait. (Ops
 // enqueued after this flush's snapshot are covered by load()'s outbox
 // reconciliation and the next scheduled flush.)
-export function flush() {
+// `asks`: the caller says itself what of it is kept nowhere (useAuth.js#
+// changesLeft), so no pass does (sayUnstored) until another change is queued.
+export function flush({ asks = false } = {}) {
+  if (asks) _asked = true
   if (!agent || !did) return Promise.resolve()
   if (_flushP) return _flushP
   const p = _drainOutbox().finally(() => {
@@ -2184,6 +2187,7 @@ async function enqueueOps(ops) {
   // Journaled before the first await, so a load landing while they are being
   // stored still keeps them.
   ops.forEach(journalWrite)
+  _asked = false
   await addStamped(ops)
   // Online they are on their way whatever the browser stored; if they can't
   // be sent either, the pass says so.
@@ -2191,9 +2195,10 @@ async function enqueueOps(ops) {
   await bumpPending()
   scheduleFlush()
 }
+let _asked = false // the person was asked about what isn't stored (flush)
 // A change is on this page's screen and nowhere else.
 function sayUnstored() {
-  if (!outbox.isStored()) pushToast('Couldn’t queue an offline change.', 'error')
+  if (!_asked && !outbox.isStored()) pushToast('Couldn’t queue an offline change.', 'error')
 }
 // ---- atproto Spaces routing ----
 // A tracker that lives in a permissioned space has a space-form at:// URI, and
