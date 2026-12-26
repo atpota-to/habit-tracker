@@ -95,15 +95,17 @@ public struct OutboxOp: Codable, Sendable, Hashable {
     /// else, one at a time, and is no change of anybody's that waits. Its
     /// private part goes with it. A delete never is one: what someone wants
     /// gone doesn't wait.
-    public var isPastCopy: Bool {
-        type == .put && origin == Self.healthOrigin && collection == TrackerCollection.entry.nsid && record?["backfill"] == .bool(true)
-    }
+    public var isPastCopy: Bool { isHealthCopy && record?["backfill"] == .bool(true) }
+
+    /// An entry of what Apple Health says, as a pass or the job queued it. A
+    /// copied session someone wrote a note on, a copy put back with Undo and a
+    /// file's rows are `auto` too, and the person's own.
+    var isHealthCopy: Bool { type == .put && origin == Self.healthOrigin && collection == TrackerCollection.entry.nsid }
 
     /// A copy that is always a new entry, never the next version of one: a past
-    /// one, and any of a workout, which is copied once.
+    /// one, and any session or workout. Only a day's figure moves on.
     var isNewCopy: Bool {
-        isPastCopy || type == .put && origin == Self.healthOrigin && collection == TrackerCollection.entry.nsid
-            && record?["trackerKind"]?.stringValue == Substrate.dataset.rawValue
+        isPastCopy || isHealthCopy && record?["trackerKind"]?.stringValue != Substrate.number.rawValue
     }
 
     /// An entry's local day.

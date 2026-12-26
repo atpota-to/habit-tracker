@@ -468,6 +468,7 @@ extension TrackerStore {
             ops.removeAll { $0.date == today }
             copyTodayLater(uri, after: left)
         }
+        if tracker.substrate?.usesDayRkey != true { ops.removeAll { op in held.contains { $0.rkey == op.rkey && isLeft($0, by: op) } } }
         guard !ops.isEmpty else { return }
         if ops.contains(where: { $0.date == today }) { healthSession.todayCopiedAt[uri] = timers.now }
         var gone: [String] = [], puts: [(rkey: String, value: JSONObject)] = []
@@ -478,6 +479,14 @@ extension TrackerStore {
             }
         }
         keepCopies(puts, deleting: gone, of: tracker)
+    }
+
+    /// A session is copied once. Apple Health never changes one, so other times
+    /// or another category are its owner's; and one with a note stays when it
+    /// goes from there, as a workout does (I-85).
+    private func isLeft(_ held: RepoRecord, by op: AutoEntryDiff.Op) -> Bool {
+        if case .put = op { return true }
+        return jsTruthy(held.value["note"])
     }
 
     /// Writes copies into a tracker of days or sessions, and takes others out,
