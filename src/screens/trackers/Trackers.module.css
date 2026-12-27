@@ -296,7 +296,7 @@
   gap: var(--s-5);
 }
 
-/* New area: who can see each new tracker that has no default (D-33). */
+/* New area: who can see each new tracker that has no default (D-34). */
 .areaWho {
   display: flex;
   flex-direction: column;

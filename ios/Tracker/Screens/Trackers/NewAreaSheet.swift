@@ -1,7 +1,7 @@
 // New area (docs/ios/port/12-screens-trackers.md §3.2; `NewArea.jsx`): start
 // empty or from a template, then its name and, from a template, its trackers.
 // Making one opens its page, which is the confirmation. A health tracker in it
-// has no default, so who can see it is asked here (D-33).
+// has no default, so who can see it is asked here (D-34).
 
 import SwiftUI
 import TrackerKit

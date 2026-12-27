@@ -2,7 +2,7 @@
 // Mornings, each a `times` check-in at this device's time (decision D-1: the
 // clock time never goes on a record), with the line saying who joins which;
 // then "Who can see each one", every pick with Public or Off your profile (a
-// health one starts on neither, and Finish waits for it: D-33) and
+// health one starts on neither, and Finish waits for it: D-34) and
 // D0b's one honest sentence about what each means. The landing's "How your
 // data works" isn't folded in here: it would say the same two facts again
 // (one fact, one place), and its "New trackers start here" can disagree with

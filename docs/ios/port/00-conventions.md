@@ -3000,6 +3000,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-279 | One tracker's new figure worked every tracker's rows out again (C-81, C-209), and what had been read for a tracker went on showing after its unit or sport had changed elsewhere (26 §3.5, §5.1) | `effectiveEntriesByTracker` is made per tracker, and again only when something it came from differs: its record, its stored and overlay rows and heart rates, its link, its device entry, its ledger entry, whether it reads. An overlay's rows count only for the tracker they were read for: `HealthOverlay.readFor` (the metric with its unit, scale and dimension; or the sport, the columns and the routes) is compared after every load, after every edit and before a copy, and where it differs the rows go and the range is read again. Amends C-81. Owner 02. (`HealthPastPassTests`, `HealthOverlayTests`) | eight trackers bring ten years in as 80 slices; and a figure read in one unit isn't one in another |
 | C-280 | Files of a person's were left where nothing looked: the whole account in clear in the temporary folder after every Cancel of a save, half-written files of a write cut short, and a queue set aside that outlived its account's deletion (13 §12.9, 02, account-deletion §8.2) | Every ordinary launch empties the temporary folder (`AppContainer.live`), so nothing may count on a file there outliving the process, and clears half-written files: `snapshots/`, `outbox/` and `widgets/` (`StoreFiles.prepare`), `health-*` that is neither json nor plist (`HealthEngine`), and the inbox's at the next taking (`CoordinatedInboxFile`). A deletion takes the account's changes out of a set-aside queue. The system's picker is asked by the app, not `fileExporter`. Owner 02. (`PrivacyExitsTests`, `StoreEnvironmentTests`, `HealthEngineTests`, `InboxIntentServiceTests`, `DeleteAccountTests`, `FileSaverTests`) | the system clears a temporary folder only when it needs the room |
 | C-281 | A sheet's height went by the inset at its own foot. In an iPad's small window a keyboard moves the sheet by how tall it is, so each went by the other, and once the system's save sheet put its keyboard away the app laid the sheet out for ever (10) | A sheet's room at its foot goes by the window's inset, never its own (`SheetScaffold`). A toast over a sheet starts under a small window's own buttons (`ToastPlacement.Page.controls`). Owner 10. (`SheetDetentsTests`, `ToastPlacementTests`) | nothing that decides how tall a view is may follow where it then stands |
+| C-282 | What a new tracker starts as (D-34, the owner on 2026-12-27): Off your profile, sensitive ideas and presets marked one by one (01, 11 §9.3, 25 §3.2) | Public, from the account's `defaultVisibility`; and nothing at all for a health tracker: linked to Apple Health, named for one of `HealthData.words` or `phrases`, or in bpm or mmHg. Whatever makes one asks (New tracker, first run, New area, Track this too, Duplicate, a workout's heart rate column), and where nobody can be asked it is Off your profile. `HealthData` copies the web's `healthData.js` word for word (`HealthDataTests`, `check-health-data`): change both. `FirstRunIdeas`' `sensitive` is gone. A copy never carries `health`, the web's too. Owners 05, 08, 11, 12 | a health tracker nobody chose to publish must not be public, and a guess either way is a choice made for someone |
 
 ---
 
@@ -3035,8 +3036,8 @@ withdrawn by 04's own verification, and I-65, I-67, I-69 and I-72 name no
 question (a log's "the next would be …"); they keep their numbers so every
 reference resolves. The rest are open, each with its default, under the
 headings below; the store's questions and the workout import's have
-headings of their own. Six are the web's questions too (I-54, I-64, I-68,
-I-71, I-78, I-80): an answer other than the default changes both apps
+headings of their own. Five are the web's questions too (I-54, I-64, I-68,
+I-71, I-80; I-78 was a sixth, answered by D-34): an answer other than the default changes both apps
 together.
 
 **Raised by the 2026-12-17 update (web `7ad3c23`: #177's rest and #176):
@@ -3343,13 +3344,13 @@ the end. I-105, which 26 answers, is decided.
 - **I-46 A sensitive tracker's public shape.** Its link and figures stay on
   the device, but its record (name, unit, choice words, columns) is public
   data unless it is in a space, and 20 §9's shapes can name what it is.
-  Options: 25 §3.2's default (no seeded name, one note, starts Off your
-  profile); offer sensitive presets only as A private space where Spaces
+  Options: 25 §3.2's default (no seeded name, one note, and who can see it
+  picked by its owner, D-34); offer sensitive presets only as A private space where Spaces
   work; generic shapes (no words or columns in the record, the device
   supplying them). **Default: 25 §3.2's.** Touches 12, 20, 25.
 - **I-81 Heart rate from Apple Health on workout rows.** 25 treats heart
-  rate as sensitive (device only, never saved), while the web's `hr` column
-  starts Public (spec §10.30, open; I-78). Options: (a) Health heart rate
+  rate as sensitive (device only, never saved), while a workout's `hr` column
+  is as its owner picked (D-34; I-78). Options: (a) Health heart rate
   never leaves the device, whatever the column's visibility, and shows on
   this device through the overlay; (b) it goes only into the row's part
   when the column is A private space (the option I-42 lists for sensitive
@@ -3737,14 +3738,11 @@ the end. I-105, which 26 answers, is decided.
   and the same in Swift, since a file and a Health import on either
   platform must store the same integers. Touches 09, 20.
 - **I-78 Heart rate's starting visibility in a new workout's columns**
-  (`hr`, `hrMax`; spec §10.30 leaves it open). The web starts every column
-  Public (no `visibility`), never more visible than its tracker, so heart
-  rate on a public workout starts Public. Options: (a) Public, as every
-  column does, the web's behaviour; (b) Off your profile; (c) A private
-  space where spaces work, else Off your profile. **Default: (a).** The
-  answer is the web's too: a change lands in 05's `pickSport` and
-  `setWorkoutColumn` on both platforms. Heart rate read from Apple Health
-  is I-81's, whatever this answer. Touches 05, 12.
+  (`hr`, `hrMax`). **Answered by the owner on 2026-12-27 (D-34): none.** It
+  was Public, as every column's is. Now its card opens with nothing chosen and
+  the step waits for a pick, on both platforms (05's `pickSport` and
+  `setWorkoutColumn`). Heart rate read from Apple Health is I-81's. Touches
+  05, 12.
 - **I-80 A workout's count goal in Discover.** Discover's line for a
   workout with a count goal reads `A workout · 3 entries a week` (the web's
   goal phrase counts a dataset's rows as entries), while its profile tile

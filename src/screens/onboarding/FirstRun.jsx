@@ -207,7 +207,7 @@ export default function FirstRun() {
   const have = useCallback((i) => !!alreadyTracking(i, store.trackers), [store.trackers])
   const defaultVis = useDefaultVisibility()
   const visibilityOf = (i) => vis[i.id] || startVisibility(i, defaultVis)
-  // A health pick has no start: finishing waits until each is answered (D-33).
+  // A health pick has no start: finishing waits until each is answered (D-34).
   const unpicked = stillToPick(ideas, visibilityOf, have)
   const missingId = `${titleId}-missing`
   const plan = planCheckins(ideas, times)

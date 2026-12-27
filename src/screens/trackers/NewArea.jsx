@@ -11,7 +11,7 @@
 //                the area instead of a second being made
 //                (utils/areas.js#templateDraft). Under them, Who can see it for
 //                each new one that has no default: a health tracker, a
-//                workout's heart rate (D-33, #templatePicks)
+//                workout's heart rate (D-34, #templatePicks)
 //
 // Make the area writes it through the offline-first store (createArea, or
 // seedArea: the new trackers one at a time, then the area in the template's

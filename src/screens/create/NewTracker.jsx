@@ -143,7 +143,7 @@ export default function NewTracker() {
   const kindProps = { 'data-kind-grid': '', 'aria-describedby': tried && blocker && !c.draft.substrate ? whyId : undefined }
   const noSport = kindOf(c.draft) === 'workout' && !String(c.draft.config?.sport || '').trim()
   const sportProps = { 'aria-describedby': tried && blocker && noSport ? whyId : undefined }
-  // And while it waits for who can see it (D-33), that choice.
+  // And while it waits for who can see it (D-34), that choice.
   const whoProps = { 'data-who-can-see': '', 'aria-describedby': tried && blocker === PICK_WHO ? whyId : undefined }
   const name = (c.draft.name || '').trim()
   const primaryWords = last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]

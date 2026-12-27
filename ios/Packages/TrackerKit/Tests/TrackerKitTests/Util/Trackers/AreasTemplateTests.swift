@@ -127,7 +127,7 @@ import Testing
         let ride = items[0].fields
         #expect(ride["entryMode"] == "workout" && ride["sport"] == "ride" && ride["inputMethod"] == "form" && ride["name"] == "Cycling")
         #expect(ride["metrics"]?.arrayValue?.count == 4)
-        // Its heart rate is off your profile until Public is picked (D-33).
+        // Its heart rate is off your profile until Public is picked (D-34).
         for item in items {
             let built = Drafts.presetFields(OnboardingPresets.preset(item.id), now: X.now, system: .metric, cal: Self.cal) ?? [:]
             #expect(item.fields == HealthData.withHeartVisibility(built, nil) && (item.fields == built) == (item.id != "workout-ride"))
@@ -135,7 +135,7 @@ import Testing
     }
 
     /// check-areas.mjs' vectors: what has to be picked first, and where the
-    /// answers go (D-33).
+    /// answers go (D-34).
     @Test func whoCanSeeThem() throws {
         let draft = Areas.templateDraft(id: "cycling")
         func asks(_ rows: [AreaTemplateRow]) -> [String] { Areas.templatePicks(rows).map(\.name) }

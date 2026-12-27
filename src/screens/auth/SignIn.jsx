@@ -372,7 +372,7 @@ export default function SignIn() {
       )}
       {step === 'handle' && (
         <PrivacyNote kind="public" className={s.inset}>
-          What you log is saved to your own account, where anyone can look it up. New trackers start off your profile.
+          What you log is saved to your own account, where anyone can look it up. New trackers start Public, except health ones, which ask you first.
         </PrivacyNote>
       )}
     </AuthFrame>

@@ -18,7 +18,7 @@
 // Each column that is on says who can see its values (P8.3), as a form's
 // does, in a card of its own named by the column (FieldsEditor's ColumnWho).
 // The heart rate columns start with nothing chosen, and Next or Save waits
-// until each is picked (D-33, utils/healthData.js).
+// until each is picked (D-34, utils/healthData.js).
 // In settings a measured one (Distance, Elevation gain) also takes its
 // owner's Unit there (D-24, D-25: a pin reads only for its owner, and stays
 // open once logged, as a form's does): the sport's unit in each system, km

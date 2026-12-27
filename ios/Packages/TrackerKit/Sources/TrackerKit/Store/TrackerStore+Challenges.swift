@@ -102,7 +102,7 @@ public extension TrackerStore {
     /// a public challenge, so that it can be scored, and in the group's space in
     /// a group's. Joining shares what the challenge counts, not a workout's
     /// heart rate: that stays off your profile unless the challenge is about it
-    /// (D-33).
+    /// (D-34).
     ///
     /// - Returns: the tracker; nil with no account, or for a challenge that
     ///   doesn't say what it counts.

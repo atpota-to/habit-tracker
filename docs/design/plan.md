@@ -23,6 +23,9 @@ Bookhive and Popfeed (D-31); what it leaves open is spec §10.34 (TMDB's
 terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
 web, iOS and the server (D-32): built and checked against fakes, not
 deployed. Its deployment, P11.4, is the owner's, in the order written there.
+**Phase 12** (2026-12-27) is D-34: new trackers start Public, and a health one
+asks who can see it. Built in both apps; the iOS app hasn't been built with
+Xcode since, and the preferences lexicon has to be published again (P12.3).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -513,6 +516,24 @@ The contract is `docs/design/account-deletion.md`.
 
 ---
 
+## Phase 12 · New trackers start Public (D-34)
+
+- [x] **P12.1** The web: `utils/healthData.js` (what counts as health, what a
+  new tracker starts as, what a copy asks), the store's default and its copies,
+  New tracker, first run, New area, Track this too and Duplicate
+  (`screens/shared/WhoCanSeeSheet.jsx`), a workout's heart rate column, the
+  setting's words, the landing, the sign-in and the policy. `check-health-data`.
+  Spec §6 "Health trackers ask", §10.37.
+- [x] **P12.2** iOS: the same (`Util/Health/HealthData.swift`,
+  `WhoCanSeeAsk.swift`, `Screens/Shared/WhoCanSeeSheet.swift`; 00's C-282).
+  TrackerKit is built and tested on Linux. The app and its tests are written
+  and parsed, not built.
+- [ ] **P12.3** Left for the owner: build the iOS app and run `TrackerTests` and
+  `TrackerUITests` on a Mac; publish the preferences lexicon again
+  (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
+  read the policy's two sentences (`constants/legal.js`); and have someone
+  qualified look at a Public default against data protection law (D-34).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -520,6 +541,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-27 | claude/keen-hawking-zpb19n | D-34, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |
 | 2026-12-27 | claude/ios-app-build | D-14 | The iOS app's Apple identities moved from `to.atpota.tracker` to `app.ethogram` before anything was registered (the owner): the bundle ids, App Group, URL scheme, product ids (`backend/lib/appstore.js` too), Handoff types and Health keys. Next: the README's Mac step, and `NATIVE_REDIRECT_URIS=app.ethogram://oauth/callback` when the app's sign-in is turned on. |
 | 2026-12-27 | claude/ios-app-build | D-14 | The rename finished in TrackerKit's tests and the iOS specs, each new value worked out by the web's JS (`docs/ios/README.md`, the session log); `DeleteAccount.jsx`'s comment says Ethogram. The lexicons are as they are to be published: the space declarations have a `title` where they had `name`, the descriptions lose their dashes, and `scripts/publish-lexicons.mjs` writes them to the brand account. TrackerKit runs on Linux with 4 issues in 5,516 tests, all of them Linux's own. All 36 check scripts, the backend's and the consumer's, the lexicon lint and `check-tokens` pass, and the iOS exporters write nothing. Next: build the iOS app on a Mac and run its tests, which nothing has done since the rename. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-14 | The owner named the app: **Ethogram**, at ethogram.app. `constants/app.js#APP_NAME`, the backend's `client_name`, `Sidebar.jsx`'s default, the check scripts and the docs that quoted the placeholder. `POLICY_DATE` moved on, since the legal pages say the name. The lexicons moved from `to.atpota.tracker.*` to `app.ethogram.*` with no migration (no users yet); a deterministic rkey hashes the record's address, so every one changed, and `check-preview-social`'s digests were re-taken after checking the fakes differ only in the names, those hashes and the order they sort in. `api.ethogram.app` is the backend (`docs/SETUP.md` "The domain"). Left for the iOS build's branch: `ios/` and `docs/ios/`. The Apple bundle id, App Group, URL scheme and product ids stay `to.atpota.tracker`. |

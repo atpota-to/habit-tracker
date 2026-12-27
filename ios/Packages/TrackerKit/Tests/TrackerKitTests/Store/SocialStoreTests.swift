@@ -109,7 +109,7 @@ import Testing
         #expect(store.defaultVisibility == .unlisted)
     }
 
-    /// Until the account's own choice is read, nothing new is Public (D-33).
+    /// Until the account's own choice is read, nothing new is Public (D-34).
     @Test func beforeItsRead() {
         #expect(store.preferences == nil && store.defaultVisibility == .unlisted)
     }

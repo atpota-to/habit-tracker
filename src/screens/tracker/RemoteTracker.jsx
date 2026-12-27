@@ -282,7 +282,7 @@ export default function RemoteTracker({ uri }) {
       return
     }
     const record = foreignCopy(v)
-    // A health tracker has no default: who can see your copy is asked (D-33).
+    // A health tracker has no default: who can see your copy is asked (D-34).
     const who = space ? { space } : await askWhoCanSee(record, { name, starts: getDefaultVisibility(), action: 'Track this too' })
     if (!who) return
     setBusy(true)

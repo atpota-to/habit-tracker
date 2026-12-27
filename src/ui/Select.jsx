@@ -23,7 +23,7 @@ import s from './Select.module.css'
  *   label         the accessible name (required; "Group by", "Running
  *                 visibility"); keep the visible lead word inside it
  *   placeholder   the face's words while `value` is none of the options
- *                 ("Choose": nothing is picked yet, D-33)
+ *                 ("Choose": nothing is picked yet, D-34)
  *   lead          a quieter word before the value ("Group by", "Show"): DD3
  *   look          'sunken' (D0b: 40px on --sunken, 12px radius) | 'outline'
  *                 (DD3: --surface with a hairline) | 'bare' (D4, D5: words

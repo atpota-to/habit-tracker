@@ -390,7 +390,7 @@ public struct FirstRunState: Sendable {
     }
 
     /// Who can see it: what was picked, else what an ordinary one starts as;
-    /// nil for a health one nobody has picked for (D-33). One Apple Health
+    /// nil for a health one nobody has picked for (D-34). One Apple Health
     /// fills in is a health one whatever it is called.
     public func visibility(of i: FirstRunIdea) -> TrackerVisibility? {
         if let chosen = chosenVisibility[i.id] { return chosen }

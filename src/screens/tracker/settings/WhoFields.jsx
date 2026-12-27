@@ -87,7 +87,7 @@ export const SPACE_ONLY_YOU = "Only you. It can't be moved out later."
  * Who can see it. `value` is 'public', 'unlisted' or 'space'; `fallback` is
  * the account default (D-6), which carries the "Default" badge, null for
  * none. A null `value` has nothing chosen: a health tracker's, until it is
- * picked (D-33). Other props go to the group. A space is
+ * picked (D-34). Other props go to the group. A space is
  * offered only where Spaces work (`spaces`: [{ value: uri, label }]), always
  * with the not-encrypted sentence, and is chosen per tracker: with groups,
  * which space is a Select; with your own space alone, the card says only you
@@ -124,7 +124,7 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
  * `rows`, how many are logged; `name`, the column's name); `unavailable`: it
  * is kept in a private space this device can't reach, so say its values
  * can't be logged here (trackerForm.COLUMN_UNAVAILABLE_NOTE). A null `value`
- * is a workout's heart rate nobody has picked for yet (D-33), marked so
+ * is a workout's heart rate nobody has picked for yet (D-34), marked so
  * New tracker's Next finds it.
  */
 export function ColumnVisibility({ value, options = [], onChange, moved = false, from, rows = 0, name = '', unavailable = false }) {

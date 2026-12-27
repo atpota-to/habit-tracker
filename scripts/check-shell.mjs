@@ -678,7 +678,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   const acc = overlays.openAccounts('add')
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
-  // Who can see a health tracker about to be copied (D-33).
+  // Who can see a health tracker about to be copied (D-34).
   ok(eq(await overlays.askWhoCanSee({ name: 'Water' }, { name: 'Water', starts: 'public', action: 'Track this too' }), { visibility: 'public' }) && !overlays.getOverlays().open.some((x) => x.kind === 'who'), 'an ordinary tracker is copied with the default, unasked')
   const asked = overlays.askWhoCanSee({ name: 'Sleep' }, { name: 'Sleep', starts: 'public', action: 'Track this too' })
   const who = overlays.getOverlays().open.at(-1)

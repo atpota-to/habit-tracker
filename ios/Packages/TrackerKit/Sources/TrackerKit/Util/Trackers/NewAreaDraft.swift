@@ -57,7 +57,7 @@ public struct NewAreaDraft: Sendable, Hashable {
     /// A template's trackers, every one ticked: one you have already joins.
     public private(set) var rows: [AreaTemplateRow] = []
     /// It was pressed without a name, or with a health tracker nobody has
-    /// picked for (D-33): the field, or the line under the picks, says why.
+    /// picked for (D-34): the field, or the line under the picks, says why.
     public private(set) var tried = false
     public private(set) var isMaking = false
 
@@ -68,7 +68,7 @@ public struct NewAreaDraft: Sendable, Hashable {
     /// `""` when nothing is wrong with the name.
     public var blocker: String { cleanName.isEmpty ? Self.blankName : "" }
 
-    /// Who can see each of its trackers that has no default (D-33).
+    /// Who can see each of its trackers that has no default (D-34).
     public var picks: [TemplatePick] { Areas.templatePicks(rows) }
     /// "Pick who can see Sleep to go on.", once it was pressed without.
     public var pickNote: String { tried ? HealthData.pickEachWords(picks.filter { $0.value == nil }.map(\.name)) : "" }

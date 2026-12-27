@@ -2286,7 +2286,7 @@ row adds `health-workouts.json`. `HealthLogicTests` gains §11's unit conversion
 **Owner questions** (each has a default; none blocks).
 
 - **I-81 Heart rate from Apple Health on workout rows.** 25 treats heart rate as sensitive
-  (device only, never saved); the web's `hr` column starts Public (spec §10.30, open). Options:
+  (device only, never saved); a workout's `hr` column is as its owner picked (D-34). Options:
   (a) Health heart rate never leaves the device, whatever the column's visibility, and shows on
   this device through the overlay; (b) it goes only into the row's part when the column is A
   private space (25's I-42 lists that option for sensitive types and defaults to device only); (c) it follows the

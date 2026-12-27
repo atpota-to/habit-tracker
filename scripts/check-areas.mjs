@@ -383,7 +383,7 @@ group('area templates from no persona (P8.7): Running and Cycling, after the per
   ok(rows.slice(1).every((r) => r.existing === null), 'nothing else matches (a number Run is another tracker)')
   const items = A.templateSeedItems(A.templateDraft('cycling'), { now: NOW })
   eq(items.map((x) => x.id), getAreaTemplate('cycling').presetIds, 'Cycling makes all four')
-  // Its heart rate is Off your profile until Public is picked (D-33).
+  // Its heart rate is Off your profile until Public is picked (D-34).
   const heartOff = (f) => ({ ...f, fields: f.fields.map((c) => (c.key === 'hr' ? { ...c, visibility: 'unlisted' } : c)) })
   for (const x of items) {
     const built = presetFields(PRESETS[x.id], { now: NOW })

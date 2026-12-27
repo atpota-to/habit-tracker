@@ -58,7 +58,7 @@ import TrackerKit
             model.draft = TrackerForm.pickHealth(model.draft, preset, viewer: store.unitsViewer)
             if let name { model.draft.name = name }
             // Nothing from Apple Health has a default for who can see it, nor
-            // has a workout's heart rate (D-33).
+            // has a workout's heart rate (D-34).
             model.draft.config.fields = model.draft.config.fields?.map {
                 $0.undecided ? TrackerForm.withColumnVisibility($0, .unlisted) : $0
             }
@@ -175,7 +175,7 @@ import TrackerKit
         #expect(model.stop.missing == .name && model.state.step == .details && model.askedForPreset == 0)
         model.draft.name = "How I feel"
         model.make(.open(.who))
-        // Nothing is chosen for it, and Create waits (D-33).
+        // Nothing is chosen for it, and Create waits (D-34).
         #expect(model.state.audience(model.standing) == nil)
         model.press()
         #expect(model.stop.missing == .audience && model.reason == HealthData.pickWho && rig.made.isEmpty && model.linking == nil)

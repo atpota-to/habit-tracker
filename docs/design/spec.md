@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-31), all decided.
+  D-34), all decided.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -74,9 +74,10 @@ on top of these places.
    outline, still to come is a dashed outline. No success green, no failure
    red. People are never coloured (avatars are neutral).
 4. **Say who can see it, plainly.** Any surface that writes or shows data says
-   who sees it in plain words. New trackers start **Off your profile**. Never
-   call anything private or encrypted unless it is in a space, and then show the
-   not-encrypted sentence (§7).
+   who sees it in plain words. New trackers start **Public**, except the ones
+   about health, which start on nothing and ask (D-34, §6 "Health trackers
+   ask"). Never call anything private or encrypted unless it is in a space,
+   and then show the not-encrypted sentence (§7).
 5. **No scores on people.** Friends' cards list what someone logged, never
    "3 of 4". Challenge copy names ranks, not people ("4.4 km to 2nd").
 6. **Plain words over jargon.** "An amount", "How precise · fixed once you log",
@@ -744,7 +745,9 @@ Just you).
     area's name); a choice only chooses (a tap or the arrow keys) and Next
     goes on, as New tracker's What kind does. Then Name (the template's, to change) and, for a template, Its
     trackers, every one ticked: one you already have reads "You have
-    Water: it joins the area." instead of a second being made. Back, and
+    Water: it joins the area." instead of a second being made. Under them,
+    Who can see it for each ticked new one that has no default ("Health
+    trackers ask", below). Back, and
     Make the area, which makes the ticked new trackers one at a time, then
     the area in the template's order, and opens its page (no toast: the
     page confirms it). Offline it works like everything else.
@@ -778,6 +781,38 @@ Just you).
   on Bluesky anyway, and a tracker in a space prints the hard stop instead.
   From another app: what it counts and since when, Change, Bring in past
   history, and Disconnect (what it counted stays).
+- **Health trackers ask** (D-34; no artboard draws it). A new tracker starts
+  as the account's "New trackers start as", Public until it is changed. One
+  about health has no default: it is made only once who can see it is picked.
+  `utils/healthData.js` says which those are: anything linked to Apple Health,
+  a name that says weight, sleep, mood, heart rate, blood pressure, cycle,
+  symptoms, medication or alcohol, or a unit of bpm or mmHg. A workout's heart
+  rate columns ask the same way, each for itself.
+  - **New tracker.** Who can see it has nothing chosen and no Default badge,
+    and Create says "Pick who can see it to continue". It is read as the name
+    is typed, so a tracker renamed to Sleep loses a start it only had by
+    default; a choice you made stays. A workout's Average heart rate card has
+    nothing chosen either, and Next says "Pick who can see average heart rate
+    to continue". Each press moves focus to what is missing. Turned off and on
+    again, a column asks again.
+  - **First run.** Its last step lists every pick under Who can see each one.
+    An ordinary one starts Public (on a replay, as the account's setting says)
+    and a health one on "Choose". Done, First check-in and Not now wait: "Pick
+    who can see Mood to go on.", "… Sleep and Mood …", or past two "Pick who
+    can see each one to go on." Skip still leaves without making anything.
+  - **New area.** The same menus, under Its trackers, for the ticked new ones
+    that ask, a workout's heart rate as one of its own.
+  - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
+    Public and Off your profile, and the button that makes the copy named for
+    the press that opened it. A workout asks "Who can see Running’s heart
+    rate?" only when the copy would be Public. Cancel makes nothing. In a space
+    nobody is asked, since it keeps the copy. An ordinary tracker is still
+    copied in one press. A duplicate nobody was asked
+    about is never more visible than its original.
+  - **The words** beside the menus are `trackerForm.js#VISIBILITY_MEANS`, which
+    says that Off your profile is still public data.
+  - **A tracker you have** isn't asked about: its settings show what it is, and
+    renaming it to a health word changes nothing.
 - **Units** (D-24, D-25, P8.1). No artboard draws these controls: they are
   built from Select, Field and Button, with the read row and lock line How
   you log it already uses.
@@ -1076,7 +1111,8 @@ Just you).
     with".
   - **Copies.** Duplicate keeps each column's visibility; Track this too
     and a challenge's template drop it, so the copy's columns start public
-    within the copy's own visibility (§10.28).
+    within the copy's own visibility (§10.28), but for a workout's heart rate,
+    which is asked for, or off your profile in a challenge's clone (D-34).
 - **Workouts** (D-28, P8.5 and P8.7). A
   workout is a form (a dataset with `entryMode: "workout"` and a `sport`), so
   everything a form does it does, in its sport's words, with the known
@@ -1250,8 +1286,8 @@ Just you).
     totals in hours and minutes), its target typed in hours and stored in
     whole seconds; XP per active day.
     Duplicate and Track this too keep the mode and the sport. It is never
-    connected (a form isn't). Heart rate starts Public, as every column
-    does, and its owner may change it (§10.30).
+    connected (a form isn't). Heart rate has no default (D-34): its
+    column's Who can see it starts on nothing, and Next waits for it.
   - **Templates** (P8.7). The six workout templates (`workout-run` to
     `workout-row`) are what the sport step starts from. New area lists two
     more templates after the persona ones: Running ("Distance, recovery and
@@ -2508,10 +2544,8 @@ accessibility, product and privacy, a first-time user) led to:
       km" and "4 runs.", "Log a run", "Log the run", "No run today",
       "Moving time needs h:mm:ss, mm:ss or minutes.", "Ran 10.2 km in
       52:10").
-    - **Heart rate starts Public**, as every column does (P8.3); its owner
-      can make it Off your profile or A private space per column. Whether a
-      workout's heart rate columns should start private is open for the
-      owner.
+    - **Heart rate's start** was Public, as every column's is (P8.3). Settled
+      by D-34: it has none, and is picked where the workout is made.
     - **Changing the sport** re-words only the default metrics the owner
       hasn't touched (renamed or given a target) and a cadence not yet
       logged; a metric renamed or changed by hand keeps its words
@@ -2695,4 +2729,12 @@ accessibility, product and privacy, a first-time user) led to:
     they are made of the Settings pages', a sheet's and a flow's own parts.
     What is left open is in `docs/design/account-deletion.md`: §18 (what it
     can't do), §19 (the owner's) and §21 (what nobody has seen).
+37. **Health trackers ask** (§6; D-34). No artboard draws an unanswered Who can
+    see it, first run's and New area's "Choose", or the sheet before a copy.
+    D0b draws Weight and Mood starting Off your profile ("Suggested for
+    mood"), and D10 draws Off your profile as the default; §6 wins. What it
+    leaves open: the words are English only, so a tracker named in another
+    language isn't recognised; a form's own columns aren't read (a "Pulse"
+    column on a plain form starts public, as any column); and nobody qualified
+    has looked at the Public default against data protection law (D-34).
 

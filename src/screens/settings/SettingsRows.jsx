@@ -6,7 +6,7 @@
 //
 //   Check-ins · 3                 the list of check-ins (spec §10.9)
 //   Pause check-ins · Off         until when (D-1 pausedUntil)
-//   New trackers start as · Public                  (D-6, D-20, D-33)
+//   New trackers start as · Public                  (D-6, D-20, D-34)
 //   Who can like and reply · People you follow      "For new trackers" under it: the
 //                                 default only stamps new trackers (docs/MODERATION.md
 //                                 §2); its sheet says so and offers "Use it for all"

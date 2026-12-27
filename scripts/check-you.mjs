@@ -140,7 +140,7 @@ check('row values: the defaults and edge cases', () => {
 
 check('the choices use the three visibility words and plain engagement lines', () => {
   eq(Y.visibilityChoices().map((c) => c.title), ['Public', 'Off your profile'])
-  eq(Y.visibilityChoices().map((c) => c.badge), ['Default', undefined], 'Public is the app default (D-33)')
+  eq(Y.visibilityChoices().map((c) => c.badge), ['Default', undefined], 'Public is the app default (D-34)')
   ok(Y.visibilityChoices()[1].description.includes('Still public data'), 'Off your profile says the record can still be looked up')
   eq(Y.engagementChoices().map((c) => c.value), ['everyone', 'followers', 'following', 'mutuals', 'nobody'])
   eq(Y.themeChoices().map((c) => c.title), ['System', 'Light', 'Dark'])

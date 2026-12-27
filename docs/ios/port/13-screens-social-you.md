@@ -1390,7 +1390,8 @@ whether you track this already isn’t known.` / `your trackers couldn’t be
 loaded`; `.offline` `Your trackers load when you’re back online, and then
 you can track this too.` / `your trackers load when you’re back online`
 (the `label` phrase goes into the tile action's name, §5.6).
-`visibility = store.getDefaultVisibility()` (D-20);
+`visibility = store.getDefaultVisibility()` (D-20), or what the sheet of 12
+answers for a health tracker, which asks before the copy (D-34);
 `copyTracker(substrate, TrackerPage.foreignCopy(record), source: { uri,
 did, handle }, { visibility })` (OFF; `foreignCopy` drops `share` and
 `engagement`, and resets project steps to undone without links). On
@@ -3765,14 +3766,14 @@ swipe or Esc close it. VoiceOver focus starts on the chosen card.
   until {Monday 26 October}.`; failure toast `Couldn’t pause your check-ins.
   Try again.`
 
-### 12.3 New trackers start as (D-6, D-20)
+### 12.3 New trackers start as (D-6, D-20, D-34)
 
 Title `New trackers start as`; description `Each tracker can change it
-later, in its own settings. Copies you make start this way too.`; choices
+later, in its own settings. Copies start this way too, unless your original
+is off your profile. Health trackers always ask.`; choices
 `Public` / `On your profile and in the feed. Like a Bluesky post, anyone
-can read it.` and `Off your profile` / `Kept out of the feed and off your
-profile. Still public data, like an unlisted link.` with the badge
-`Default`. → `setDefaultVisibility(v)` (OFF).
+can read it.` with the badge `Default`, and `Off your profile` / `Kept out of the feed and off your
+profile. Still public data, like an unlisted link.` → `setDefaultVisibility(v)` (OFF).
 
 ### 12.4 Who can like and reply (default for new trackers)
 

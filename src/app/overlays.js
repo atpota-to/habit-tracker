@@ -16,7 +16,7 @@
 // closes one at once: signed out, the sign-in page lists the accounts. And
 // 'leave' (a trip to another site would lose a change: leaveHandler, asked
 // for through state/uiStore.js#askToLeave) and 'who' (who can see a health
-// tracker about to be copied, askWhoCanSee, D-33). A group's members
+// tracker about to be copied, askWhoCanSee, D-34). A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -119,7 +119,7 @@ export function openAccounts(intent = null) {
 /**
  * Before a tracker is copied (Track this too, Duplicate): a health one, or a
  * workout with heart rate, has no default for who can see it, so this asks
- * (D-33). `starts` is what the copy would be unasked, `action` the button's
+ * (D-34). `starts` is what the copy would be unasked, `action` the button's
  * words. Resolves to copyTracker's answers, `{ visibility, heart }`, at once
  * when there is nothing to ask, and to null when it was put away. Drawn by
  * screens/shared/WhoCanSeeSheet.jsx.

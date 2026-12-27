@@ -47,7 +47,7 @@ public struct CreateTrackerState: Sendable, Hashable {
     /// Next or Create was pressed and something stopped it: it says why.
     public private(set) var tried = false
     /// Untouched, the account's default is written (D-6); a health tracker
-    /// has none, and waits (D-33).
+    /// has none, and waits (D-34).
     public private(set) var chosen: Audience?
     /// Which space; `""` for just you.
     public var spaceURI = ""
@@ -108,7 +108,7 @@ public struct CreateTrackerState: Sendable, Hashable {
         /// From Apple Health: what it reads.
         case preset
         /// Who can see a workout's heart rate, by the column's key, or a health
-        /// tracker (D-33).
+        /// tracker (D-34).
         case heart(String), audience
     }
 
@@ -195,7 +195,7 @@ public struct CreateTrackerState: Sendable, Hashable {
         return [SelectOption("", "Just you")] + at.groups.map { $0.label.isEmpty ? SelectOption($0.value, "A group") : $0 }
     }
 
-    /// A health tracker as named now: who can see it has no default (D-33).
+    /// A health tracker as named now: who can see it has no default (D-34).
     public var isHealth: Bool { HealthData.isHealth(draft) }
 
     /// What was picked, where it can still be had.

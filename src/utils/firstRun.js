@@ -3,7 +3,7 @@
 //
 //   alreadyTracking(idea, trackers)   the tracker a replay already has for an idea
 //   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on, or
-//                                     null: a health one is picked (D-33)
+//                                     null: a health one is picked (D-34)
 //   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
 //   planCheckins(ideas, times)        which check-in asks which idea (D-11: the
 //                                     Morning and Evening `times` check-ins)
@@ -59,7 +59,7 @@ export function alreadyTracking(idea, trackers) {
 /**
  * Who sees an idea at first (D0b): the account's default (`accountDefault`,
  * trackerStore.getDefaultVisibility), and for a health one (Sleep, Mood,
- * Weight, a typed "Migraines") nobody has said yet, null (D-33).
+ * Weight, a typed "Migraines") nobody has said yet, null (D-34).
  */
 export function startVisibility(idea, accountDefault) {
   if (isHealthRecord({ ...idea?.preset, name: idea?.label })) return null

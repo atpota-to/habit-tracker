@@ -172,7 +172,7 @@ import Testing
         let value = try written(made)
         #expect(made.substrate == .dataset && value["entryMode"] == "workout" && value["sport"] == "run")
         #expect(value["metrics"] == Self.metrics("run") && value["rollups"] == nil)
-        // A challenge over the distance shares no heart rate (D-33).
+        // A challenge over the distance shares no heart rate (D-34).
         #expect(value["fields"] == HealthData.withHeartVisibility(["entryMode": "workout", "fields": Self.fields("run")], .unlisted)["fields"])
         #expect(value["fields"] != Self.fields("run"))
         #expect(Set(value.keys) == ["$type", "name", "visibility", "icon", "inputMethod", "entryMode", "sport", "fields", "metrics", "goal", "source",

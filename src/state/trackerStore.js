@@ -4674,7 +4674,7 @@ export async function createTracker(substrate, fields, opts = {}) {
   // No visibility from the caller → the account's default (D-6), Public until
   // it is changed. A caller that passes one (a challenge clone is always
   // public) keeps it. A health tracker has no default: every flow asks first,
-  // so one that got here unasked stays off the profile (D-33).
+  // so one that got here unasked stays off the profile (D-34).
   if (record.visibility === undefined) record.visibility = isHealthRecord(record) ? 'unlisted' : getDefaultVisibility()
   cleanPrompt(record)
   // A tracker inside a space is already behind a membership perimeter, and the
@@ -4715,7 +4715,7 @@ export async function createTracker(substrate, fields, opts = {}) {
 // original's (D-20; `opts.visibility` overrides it), and backlink to the origin.
 // A health one asks before it gets here (app/overlays.js#askWhoCanSee): the
 // answers are `opts.visibility` and `opts.heart`, a workout's heart rate
-// columns, which are never copied Public without one (D-33). Your own copied
+// columns, which are never copied Public without one (D-34). Your own copied
 // with neither (Duplicate) is never more visible than the original.
 // Entries/milestone-done state are the owner's history, so config carries over
 // but a copied project resets MANUAL milestones to not-done and strips any
@@ -5487,7 +5487,7 @@ export async function joinChallengeByClone(challenge, displayName) {
   const space = spaceOf(challenge)
   if (space) record.visibility = 'unlisted'
   // Joining shares what the challenge counts, not a workout's heart rate: that
-  // stays off your profile unless the challenge is about it (D-33).
+  // stays off your profile unless the challenge is about it (D-34).
   const shared = isHeartKey(v.goal?.key) ? record : withHeartVisibility(record, 'unlisted')
   const tracker = await createTracker(substrate, shared, { space })
   // Backlink to the challenge as the copy source (parity with copyTracker).
@@ -6671,7 +6671,7 @@ export function getDefaultEngagement() {
 // The visibility new trackers and copies get when the flow doesn't pick one
 // (D-6, D-20): 'public' until the account says otherwise, and 'unlisted' while
 // what it says hasn't been read (utils/healthData.js#startsAs). Never a health
-// tracker's, which is always asked (D-33).
+// tracker's, which is always asked (D-34).
 export function getDefaultVisibility() {
   return startsAs(state.preferences?.value, { known: singletonKnown('preferences') })
 }

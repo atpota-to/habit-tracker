@@ -3033,9 +3033,12 @@ it broke (no distance: no pace); in settings Save says what stops counting
 `'Maximum heart rate'`, `'Cadence'`, `'Calories'`, 09
 `workout.WORKOUT_FIELDS`). Swift: these call 09's model (`Workout.fields`,
 `Workout.getSport`, 3.2's Workouts rule); nothing here re-specifies the
-sports. Heart rate (`hr`, `hrMax`) starts with no `visibility`, Public
-like every column; 12's I-78 asks the owner, and a different answer
-lands here, in `pickSport` and `setWorkoutColumn`, on both platforms.
+sports. Heart rate (`hr`, `hrMax`) has no default (D-34, which answered
+I-78): `pickSport` and `setWorkoutColumn` mark its row `undecided`
+(`HealthData.askHeart`), a mark of the draft's that is never written; any
+choice clears it (`withColumnVisibility`), the details step waits for it
+(`stepBlocker`: `Pick who can see average heart rate to continue`), and a row
+still undecided is serialized `unlisted`.
 
 #### 2.3.26 A form column's Who can see it (new at ddecb23; exact)
 
@@ -7625,9 +7628,8 @@ Helpers: `pad`, `validDate`, `dayKeyOf(d)` (local), `plural(n, one, many = one +
 | Export | Exact behaviour |
 |---|---|
 | `checkinsWord(count, known = true)` | `!known` → `''`; `n = max(0, Number(count) \|\| 0)`; `n ? String(n) : 'None'` |
-| `defaultVisibilityOf(preferences)` | `defaultVisibility === 'public' ? 'public' : 'unlisted'` |
 | `visibilityWord(v)` | `VISIBILITY[public ? 'public' : 'unlisted'].title` |
-| `visibilityChoices()` | `['public', 'unlisted'].map(v => ({ value: v, title, description, badge: v === 'unlisted' ? 'Default' : undefined }))` |
+| `visibilityChoices()` | `['public', 'unlisted'].map(v => ({ value: v, title, description, badge: v === 'public' ? 'Default' : undefined }))` (D-34). `defaultVisibilityOf` is gone: the row reads the store's `defaultVisibility` |
 | `engagementOf(preferences)` | `defaultEngagement` when it is an `ENGAGEMENT_OPTIONS` value, else `'everyone'`; Swift reads 01's `PreferencesValue.effectiveDefaultEngagement` (built: unknown or absent → `.everyone`), which is this rule |
 | `engagementWord(mode)` | `engagementLabel(mode)` (03: Everyone, Followers, People you follow, Mutuals, No one; unknown → Everyone) |
 | `engagementChoices()` | each option `{ value, title: label, description: lines[value] \|\| help }`, lines: everyone `Anyone can like and reply.`, followers `Only people who follow you.`, following `Only people you follow.`, mutuals `Only people you follow who follow you back.`, nobody `No new likes or replies.` |
@@ -12827,13 +12829,13 @@ London, `presetFields(p, { now, system })`):
 
 | Call | Result |
 |---|---|
-| `visibilityWord(defaultVisibilityOf(prefs))` | `Off your profile` |
+| `visibilityWord(startsAs(prefs))` (the sample account chose it) | `Off your profile` |
 | `engagementWord(engagementOf(prefs))` | `People you follow` |
 | `blockedWord(2)` / `checkinsWord(3)` | `2` / `3` |
 | `onOffWord(showStreakOf(prefs))` | `Off` |
 | `pauseWord(pauseOf(checkins, now), now, L)` | `Off` |
-| `defaultVisibilityOf(null)`, `({ defaultVisibility: 'weird' })` | `unlisted` |
-| `defaultVisibilityOf({ defaultVisibility: 'public' })` | `public` |
+| `startsAs({ defaultVisibility: 'weird' })`, `startsAs(null, { known: false })` | `unlisted` |
+| `startsAs(null)`, `startsAs({})`, `startsAs({ defaultVisibility: 'public' })` | `public` (D-34) |
 | `visibilityWord('public')` | `Public` |
 | `engagementOf({})`, `({ defaultEngagement: 'nope' })` | `everyone` |
 | `engagementWord('nobody')` | `No one` |

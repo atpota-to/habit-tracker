@@ -1004,6 +1004,12 @@ Foot: `Cancel` (secondary) and `Next`.
    area.`, Art, Film and TV and Listening `You have Mood: it joins the
    area.`; with `--variant workouts`, Running `You have Running: it joins
    the area.` and Cycling `You have Cycling: it joins the area.`.
+3. **Who can see it** (h3, D-34), only when a ticked new row has no default: a
+   health tracker, or a workout's heart rate while the workout would be
+   Public (`NewAreaDraft.picks`, 08's `Areas.templatePicks`). A line each, its
+   name and a menu on `Choose` (`WhoSelect`), then `VISIBILITY_MEANS`. `Make
+   the area` with one unpicked makes nothing, says `Pick who can see {Sleep}
+   to go on.` and goes to it.
 
 Foot: `Back` (secondary, inert while busy; returns to step 1 with focus on
 the chosen card, keeping the name and ticks if the same choice goes on
@@ -3402,7 +3408,13 @@ only, with **Track this too** (D15) to make your own copy.
   - `.known`: the line `Track this too makes your own copy: the same setup,
     none of their entries.` (`Track this too makes your own copy in this
     group: the same setup, none of their entries.` in a space) and the
-    button (busy `Copying`): `store.copyTracker(substrate,
+    button (busy `Copying`). **Outside a space a health tracker asks first**
+    (D-34; `WhoCanSeeAsk`, `OverlayCenter.askWhoCanSee`,
+    `Screens/Shared/WhoCanSeeSheet.swift`): a sheet `Who can see {Sleep}?`,
+    `Public` and `Off your profile` with neither chosen, `Cancel` and a
+    `Track this too` that waits for a choice; then `Who can see its heart
+    rate` for a workout that would be Public (alone, `Who can see {Running}’s
+    heart rate?`). Put away, nothing is copied. Then: `store.copyTracker(substrate,
     foreignCopy(value), source: {uri, did}, space: space ?? nil,
     visibility: space ? nil : defaultVisibility)` (`foreignCopy` drops
     `share`, `engagement`, step links and done, and, at `ddecb23`, a
@@ -4846,7 +4858,10 @@ form keeps its draft only while on screen).
 
 ### 10.10 More (`MoreSection.jsx`)
 
-- `Duplicate` (secondary sm, busy `Copying`) →
+- `Duplicate` (secondary sm, busy `Copying`) → for a health tracker outside
+  a space, the sheet of §7.12's Track this too first (D-34), its button
+  `Duplicate`, and the answer is what the copy gets; any other copy is never
+  more visible than its original. Then
   `store.copyTracker(substrate, {…value, name: copyName(name)}, source: nil,
   space: spaceOf(t))` (`{name} copy`, the name held to 95 graphemes); toast
   `Made {Run copy}.` (`Made a copy.` when the copy has no name); then
@@ -5279,7 +5294,10 @@ first step still to do (`reachableStep`).
      so a check-in has nothing to ask.`).
   2. `VisibilityChoice` (legend `Who can see it`): `Public`, `Off your
      profile` (the account default carries a `Default` badge: D-6, absent
-     means Off your profile), and, where Spaces work, `A private space` /
+     means Public, D-34; **a health tracker has nothing chosen and no
+     badge**, read as its name is typed, and Create waits: `Pick who can see
+     it to continue`, the focus going there), and, where Spaces work, `A
+     private space` /
      `Only you, or a group you pick. It can't be moved out later. {not
      encrypted}` (with only your own space: `Only you. It can't be moved out
      later. {not encrypted}`); with groups, choosing it opens
@@ -5426,7 +5444,8 @@ once it’s made", chart: "none" }`, card `{ kind: "auto", source:
    `Count the books you’ve already finished` / `Count the films already in
    your diary`, the same `connectionBackfill`): the import is deferred.
 4. `store.createTracker(substrate, buildFields(draft), space:)` with
-   `visibility` only when chosen (else the account default is stamped, D-6).
+   `visibility` only when chosen (else the account default is stamped, D-6);
+   a health tracker's is always chosen (`create` is `.blocked` without it, D-34).
    A connection, a library's too, then runs `backfillWithFeedback` (toast
    `Bringing in past history…`) or `refreshConnection`. The create state's
    `auto` is 05's `TrackerForm.logsItself(kind:
@@ -6828,16 +6847,10 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   has no size cap. Whether to refuse a very large file anyway is 09's
   owner question I-70. Closed by the reconcile (2026-12-17).
 - **I-78.** Heart rate's starting visibility in a new workout's
-  columns (`hr`, `hrMax`; spec.md §10 item 30 leaves it open for the
-  owner). The web starts every column Public (no `visibility`), read never
-  more visible than its tracker, so heart rate on a public workout starts
-  Public (§10.5.6, §11.4). Options: (a) Public, as every column does, the
-  web's behaviour; (b) Off your profile; (c) A private space where spaces
-  work, else Off your profile. Default: (a). The answer is the web's too:
-  a change lands in 05's `pickSport` and `setWorkoutColumn` on both.
-
-**Build-plan items (README Phase 2 and 5).**
-
+  columns (`hr`, `hrMax`). **Answered by the owner on 2026-12-27 (D-34):**
+  it has none. The column's card opens with nothing chosen, and the step
+  waits for a pick (§10.5.6, §11.4; 05 §2.3.25). In a challenge's clone,
+  where nobody can be asked, it is Off your profile.
 - **K2.9** (the screen specs' TrackerKit halves): 12 §13 now has
   `NewAreaDraft`, `AreaEdit` and `LineBreaks`, and drops `FolderSheetDraft`.
   `AreaEdit` needs 08's `areas.js` port first.

@@ -124,7 +124,7 @@ import Testing
         var s = C.fresh("health")
         s.draft = Self.pick("steps", from: s.draft)
         // Nothing from Apple Health has a default, whatever the account's
-        // (D-33): even steps, an ordinary tracker logged by hand.
+        // (D-34): even steps, an ordinary tracker logged by hand.
         #expect(s.isHealth && s.audience(C.at()) == nil && s.checkinsBlocked(C.at()) == HealthWords.checkinBlocked)
         s.draft = Self.pick("restingHeartRate", from: s.draft)
         #expect(s.audience(C.at()) == nil && s.audience(C.at(visibility: .unlisted)) == nil)

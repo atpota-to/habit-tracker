@@ -143,7 +143,7 @@ public extension TrackerStore {
 
     /// Who sees a new tracker, or a copy, when nobody picked (D-6, D-20):
     /// Public until you say otherwise, and Off your profile while what you said
-    /// hasn't been read. Never a health tracker's, which is always asked (D-33).
+    /// hasn't been read. Never a health tracker's, which is always asked (D-34).
     var defaultVisibility: TrackerVisibility {
         HealthData.startsAs(preferences?.value, known: isKnown(.preferences))
     }

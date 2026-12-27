@@ -93,7 +93,7 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
         open(.library(trackerUri: trackerUri, uri: uri, film: film))
     }
 
-    /// Before a health tracker is copied (D-33): `answer` runs once who can see
+    /// Before a health tracker is copied (D-34): `answer` runs once who can see
     /// the copy is picked, and never when the sheet is put away.
     @discardableResult
     func askWhoCanSee(_ ask: WhoCanSeeAsk, answer: @escaping @MainActor @Sendable (WhoCanSeeAsk.Answer) -> Void) -> String {
