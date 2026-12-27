@@ -17,7 +17,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 17, 2026'
+export const POLICY_DATE = 'December 27, 2026'
 
 export const CONTACT_EMAIL = 'contact@atpota.to'
 
@@ -28,26 +28,29 @@ export const CONTACT_PATH = '/contact'
 export const PRIVACY = [
   ['h', 'The short version'],
   ['ul', [
-    'What you track is saved in your own Atmosphere account (the open network Bluesky runs on), not on our servers. **Those records are public.**',
-    '“Off your profile” keeps a tracker out of this app’s feeds and off your profile. It does not make it secret.',
-    'You can keep trackers, columns and routes in a private space instead. Workout routes are off unless you turn them on, and a public route stays public.',
-    'Our server keeps only what it needs to sign you in and run a few features: sign-in details, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay (and, in the iOS app, a random ID that links App Store purchases to your account).',
+    'What you track is saved as records in your own Atmosphere account, on the open network Bluesky runs on. You choose who can see each tracker.',
+    '**Public** and **Off your profile** trackers are public records: anyone can read them, and other apps can copy them. “Off your profile” only keeps a tracker out of this app’s feeds and off your profile. It does not make it secret.',
+    '**A private space** keeps a tracker off the public network. Only the people in the space can ask for it. You can keep single columns and workout routes there too. It isn’t encrypted: your account host, and any app you sign in to, can still read it. Private spaces are new, and not every account host offers them yet.',
+    'Some records are always public, whatever you choose for your trackers: your profile, preferences, check-ins, boards, follows, likes and blocks, and the books and films you add.',
+    'Workout routes are off unless you turn them on, and a public route stays public.',
+    'We keep our own copy of public records, including “Off your profile” trackers and their entries, so we can show feeds, friends, challenges and levels. Nothing you keep in a private space is in that copy.',
+    'Besides that copy, our server keeps only what it needs to sign you in and run a few features: sign-in details, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay (and, in the iOS app, a random ID that links App Store purchases to your account).',
     'We don’t sell your data, show ads, or use analytics or advertising trackers.',
   ]],
   ['h', 'Who we are'],
   ['p', '{app} is run by atpotato, LLC (“we” or “us”), a Delaware limited liability company based in the United States. You can reach us at contact@atpota.to, or by mail at 8595 Pelham Road, Suite 400 #747, Greenville, SC 29615, USA.'],
   ['h', 'What you save in your account'],
   ['p', '{app} is an app in the Atmosphere, the open network behind Bluesky, which runs on the AT Protocol. You sign in with an Atmosphere account you already have with a provider such as Bluesky (your “account host”). Everything you make in {app} is saved as records in that account: your trackers, entries and notes, check-ins and what you skipped, goals, challenges, groups, comments, likes, follows, blocks, invites, your profile and your preferences.'],
-  ['p', 'What that means for you:'],
+  ['p', 'You choose who can see each tracker: Public, Off your profile or A private space. The first two are both public records, and private spaces have their own section below. Some records are always public, whatever you choose for your trackers: your profile, preferences, check-ins, boards, follows, likes, blocks and the invites you accept.'],
   ['ul', [
-    '**Public:** anyone can read these records without signing in, and they’re broadcast across the network as soon as they’re saved. Other apps and services can copy them, and we can’t control those copies.',
-    '**Off your profile:** a tracker set this way stays out of {app}’s feeds and off your profile, but it’s still a public record that anyone reading your account’s data can see. Please don’t track anything you’d want kept secret.',
+    '**Public:** anyone can read a public tracker and its entries without signing in, and they’re broadcast across the network as soon as they’re saved. We keep a copy (see What our server keeps). Other apps and services can copy them too, and we can’t control those copies.',
+    '**Off your profile:** a tracker set this way stays out of {app}’s feeds and off your profile, but it’s still a public record that anyone reading your account’s data can see. Please don’t use it for anything you’d want kept secret.',
     '**Deleting:** you can delete trackers and entries in {app}, which deletes them from your account. Copies other services already made may remain.',
     '**Your account host’s policy:** your account host’s own privacy policy covers how it stores your account.',
     '**Books and films:** a Books tracker saves the books you add as Bookhive records, and a Films tracker saves the films you log, your stars and reviews as Popfeed records, in your account, where those apps read them. They’re public whatever the tracker’s own setting, and deleting the tracker leaves them there: remove a book or a film in {app} or in those apps.',
   ]],
   ['h', 'Keeping data out of public view'],
-  ['p', 'You can keep some data off the public network by putting it in your personal private space, or in a private space you share with people you choose. Only a space’s members can read what’s in it. **It isn’t encrypted.** Your account host, each member’s account host, and any app a member signs in to can read it. To show you a shared space, our server reads it from each member’s account host on your behalf, and it doesn’t keep a copy.'],
+  ['p', 'You can keep some data off the public network by putting it in your personal private space, or in a private space you share with people you choose. Private spaces are new, so this works only if your account host offers them. Only a space’s members can read what’s in it, and none of it goes into our index of public records. **It isn’t encrypted.** Your account host, each member’s account host, and any app a member signs in to can read it. To show you a shared space, our server reads it from each member’s account host on your behalf, and it doesn’t keep a copy.'],
   ['ul', [
     '**Trackers:** a whole tracker can live in a private space.',
     '**Columns:** on a form or workout tracker, each column can be Public, Off your profile or A private space. A private column’s values are saved in a separate record in your personal space, and the public entry leaves them out. Off your profile values stay in the public record but are kept out of feeds, profiles, posts and share images.',
@@ -70,7 +73,7 @@ export const PRIVACY = [
     '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it, and you can ask us to delete one you sent.',
     '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. These are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone.',
     '**Supporters:** if you choose to support {app}, Stripe, Apple’s App Store or Patreon handles the payment, and we never see your card or your Apple Account. We keep your account ID, your plan, whether your support is active, when it renews or ends, and the payment service’s IDs for it: Stripe’s customer and subscription IDs, the App Store’s transaction ID and whether it was a test purchase, or your Patreon member ID, which we record by hand when you support {app} on Patreon and ask for the supporter badge. For the App Store, the iOS app asks us for a random ID for your account (when you open its support options, or when it finds an App Store subscription on your device), so we can match Apple’s updates to your account, and we keep a log of those updates. Supporter records from before December 2026 also keep your handle. Being a supporter shows as a public badge, but not your plan or how you pay.',
-    '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those are used only where you’ve opted in, such as challenges you join. When a record is deleted from an account, we remove our copy once the network tells us.',
+    '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those stay out of feeds and off your profile, but they count toward your level and toward challenges you join. Nothing kept in a private space is in the index. When a record is deleted from an account, we remove our copy once the network tells us.',
     '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID.',
   ]],
   ['h', 'On your device'],
@@ -81,7 +84,7 @@ export const PRIVACY = [
   ['ul', [
     '**Your account host** (for example Bluesky) stores your records.',
     '**Vercel** hosts the app and our server.',
-    '**Supabase** hosts our database.',
+    '**Supabase** hosts our database, including our index of public records.',
     '**Stripe** handles payments, only if you support {app}.',
     '**Apple’s App Store** handles payments made in the iOS app, only if you support {app} there.',
     '**Patreon** handles payments if you support {app} there.',
@@ -133,7 +136,7 @@ export const TERMS = [
   ['h', 'Your account'],
   ['p', 'You sign in with an account from another provider, such as Bluesky, so that provider’s terms apply to your account too. You’re responsible for keeping that account secure.'],
   ['h', 'Your content'],
-  ['p', 'What you create belongs to you, and it’s stored in your account, not ours. You give us permission to read, display, index and process it to run {app}, including showing your public records to other people in the app. Most of what you save is public, as the [[privacy policy|/privacy]] explains.'],
+  ['p', 'What you create belongs to you, and it’s saved in your account. You give us permission to read, display, index and process it to run {app}, including keeping a copy of your public records and showing them to other people in the app. What you save is public unless you keep it in a private space, as the [[privacy policy|/privacy]] explains.'],
   ['h', 'Using {app} well'],
   ['p', 'Please don’t:'],
   ['ul', [
