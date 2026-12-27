@@ -233,11 +233,14 @@ import TrackerKit
         hub = AccountChangeHub()
         if let inbox { hub[.intentInbox] = InboxAccountHandler(inbox, donations) }
         hub[.glance] = glance
-        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers, images: imageSession) { [weak self] in self?.placesKept ?? parts.kv }
-        hub[.reminders] = reminderSync
-        hub[.health] = HealthAccountHandler(store, parts.health?.sync) { [client = services.client] did in
+        let isAlone: @MainActor (String) async -> Bool = { [client = services.client] did in
             await client.accounts().allSatisfy { $0.entry.did == did }
         }
+        hub[.shell] = ShellAccountHandler(router: router, watchers: watchers, images: imageSession, files: parts.files, isAlone: isAlone) {
+            [weak self] in self?.placesKept ?? parts.kv
+        }
+        hub[.reminders] = reminderSync
+        hub[.health] = HealthAccountHandler(store, parts.health?.sync, isAlone: isAlone)
         hub[.intelligence] = IntelligenceAccountHandler(intelligence)
         hub[.support] = SupportAccountHandler(support, appStore)
         hub[.social] = SocialAccountHandler(social)
@@ -269,8 +272,8 @@ import TrackerKit
         func run() async { await start?() }
     }
 
-    /// The real app.
-    static func live() -> AppContainer {
+    /// The real app. `temporary`: a test's own folder for the app's.
+    static func live(temporary: URL = .temporaryDirectory) -> AppContainer {
         let log = LogSink.system("store")
         // Outside its App Group (a build signed without it) the app keeps its
         // own files, and only the widgets go without.
@@ -282,8 +285,7 @@ import TrackerKit
         } catch {
             log(.error, "The store's folders weren't made: \(error)")
         }
-        // Whatever took them has its own copy by now.
-        ExportFile.clearSent()
+        clearLeftovers(in: temporary)
         let network = NetworkMonitor(), clock = SystemStoreClock()
         let container = AppContainer(Parts(
             config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),
@@ -295,6 +297,18 @@ import TrackerKit
         // missed. A build with no backend has nobody to count a purchase for.
         if container.config.backendURL != nil { container.appStore.start() }
         return container
+    }
+
+    /// Everything in the temporary folder is an earlier launch's, and the system
+    /// clears it only when it needs the room. Some of it is a person's in clear:
+    /// an export a share sheet took (`ExportFile`) or a save was asked about when
+    /// the app was closed, and the whole account that each save given up left
+    /// there before `FileSaver`. Whatever took one has its own copy by now.
+    private static func clearLeftovers(in temporary: URL) {
+        let manager = FileManager.default
+        for url in (try? manager.contentsOfDirectory(at: temporary, includingPropertiesForKeys: nil)) ?? [] {
+            try? manager.removeItem(at: url)
+        }
     }
 
     /// The queue of unsent writes. One that can't be read is set aside, never

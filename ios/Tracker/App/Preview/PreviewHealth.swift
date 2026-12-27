@@ -27,7 +27,7 @@ enum PreviewHealth {
     /// nil without `-health`: a sample account has none.
     static func engine(_ world: PreviewWorld) -> HealthEngine? {
         guard let mode = world.arguments.health else { return nil }
-        let folder = world.files.snapshot(did: world.did ?? "none").deletingLastPathComponent().appending(path: "health", directoryHint: .isDirectory)
+        let folder = CommandLine.arguments.contains("-real-places") ? URL.applicationSupportDirectory : world.files.snapshot(did: world.did ?? "none").deletingLastPathComponent().appending(path: "health", directoryHint: .isDirectory)
         let kit: any HealthKitStore = mode == .system ? SystemHealthKitStore() : PreviewHealthKit(mode, now: world.clock.now(), cal: world.clock.cal)
         return HealthEngine(kit: kit, folder: folder, word: DeviceTraits.word, clock: world.clock, log: .system("health"))
     }

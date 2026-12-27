@@ -102,14 +102,18 @@ import Testing
         let outbox = files.outboxLog.deletingLastPathComponent()
         let half = [files.snapshotsFolder.appendingPathComponent("\(account).sb-a4e00fc1-6y9epH"),
                     files.snapshotsFolder.appendingPathComponent(".dat.nosync0a1b.Xy12Zz"),
-                    outbox.appendingPathComponent("outbox.jsonl.sb-a4e00fc1-6y9epH")]
+                    outbox.appendingPathComponent("outbox.jsonl.sb-a4e00fc1-6y9epH"),
+                    files.widgetSnapshot.deletingLastPathComponent().appendingPathComponent("widget-snapshot.json.sb-a4e00fc1-6y9epH")]
         for file in half { try Data("private".utf8).write(to: file) }
+        // A widget's own, which it may be writing as the app starts.
+        let now = files.intentInbox.deletingLastPathComponent().appendingPathComponent("intents.jsonl.sb-a4e00fc1-Qk31Zz")
+        try Data("asked for".utf8).write(to: now)
         let aside = files.setAsideOutbox(at: 1_792_351_200)
         try Data("queued".utf8).write(to: aside)
         try files.prepare()
         for file in half { #expect(!FileManager.default.fileExists(atPath: file.path), "\(file.lastPathComponent)") }
         // A queue that couldn't be read is the only copy of what it holds.
-        for file in [files.snapshot(did: "did:plc:a"), files.outboxLog, files.intentInbox, files.widgetSnapshot, aside] {
+        for file in [files.snapshot(did: "did:plc:a"), files.outboxLog, files.intentInbox, files.widgetSnapshot, aside, now] {
             #expect(FileManager.default.fileExists(atPath: file.path))
         }
         #if canImport(Darwin)
