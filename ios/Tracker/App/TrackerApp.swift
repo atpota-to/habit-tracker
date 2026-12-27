@@ -18,6 +18,7 @@ struct TrackerApp: App {
     init() {
         #if DEBUG
         FontCheck.run()
+        if let i = CommandLine.arguments.firstIndex(of: "-cut") { CutProbe.run(CommandLine.arguments[i + 1]) }
         #endif
         // An intent may be what is launching the app, and runs once this has.
         let backend = TrackerBackend(service: container.intentService)
