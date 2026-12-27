@@ -260,8 +260,7 @@ ios/
   scopes for Bookhive's and Popfeed's collections came with #176).
 - Bundle id `to.atpota.tracker`, widgets `to.atpota.tracker.widgets`, App
   Group `group.to.atpota.tracker`. The display name reads
-  `$(TRACKER_DISPLAY_NAME)` (default "Tracker") until the app has a name
-  (I-2, D-14).
+  `$(TRACKER_DISPLAY_NAME)`, "Ethogram" (I-2, D-14).
 
 ### The two backend changes
 
@@ -1432,8 +1431,8 @@ with their defaults in
   link).
 - **I-17 Which Apple Intelligence features ship.** Default: only opt-in
   suggestions, nothing that needs a new artboard.
-- **I-2 The app name** (D-14), still open on the web too. The web names the
-  app in one file (`src/constants/app.js`); the port mirrors it in
+- **I-2 (settled 2026-12-27) The app name** (D-14): Ethogram. The web names
+  the app in one file (`src/constants/app.js`); the port mirrors it in
   `AppInfo`.
 - **I-3 Signed-out public pages** (D-22). The owner chose read-only public
   pages for the web; the port follows (A5.16) unless you want iOS to stay

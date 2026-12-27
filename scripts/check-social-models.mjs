@@ -604,7 +604,7 @@ group('challenge · measured templates (D-24, D-25)', () => {
     const fi = readingFormat(km.value, st)
     ok(readingText(st, fi.fmt, fi) === '8.76 of 62.14 mi', `the reading in miles (${readingText(st, fi.fmt, fi)})`)
     const p = challengeInvitePayload({ challenge: { uri: km.uri, value: { ...km.value, name: '100 mile November' } }, session: { did: DID, handle: 'alex.test' } })
-    ok(p.message === 'I started a challenge on [App name]: “100 mile November”. Come compete for the most mi.', `the invite is in the inviter's units, its name as written (${p.message})`)
+    ok(p.message === 'I started a challenge on Ethogram: “100 mile November”. Come compete for the most mi.', `the invite is in the inviter's units, its name as written (${p.message})`)
   } finally {
     U.setUnitsViewer({ system: null, did: null })
   }
@@ -1015,16 +1015,16 @@ group('shareText · compose payloads', () => {
   const value = { name: 'Autumn kilometres', description: 'Most km in October.', substrate: 'number', goal: { type: 'reach' }, template: { unit: 'km' } }
   const mentions = [{ did: MIRA, handle: 'mira.test', avatar: 'x' }, { did: 'did:plc:nohandle', handle: '' }, null]
   const p = challengeInvitePayload({ challenge: { uri: CH, value }, mentions, session })
-  ok(p.kind === 'challenge' && p.message === 'I started a challenge on [App name]: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
+  ok(p.kind === 'challenge' && p.message === 'I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.', `the invite says challenge (${p.message})`)
   ok(same(p.mentions, [{ did: MIRA, handle: 'mira.test' }]), 'mentions without a handle are dropped')
-  ok(p.embed.external.title === 'Autumn kilometres · [App name]' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
+  ok(p.embed.external.title === 'Autumn kilometres · Ethogram' && p.embed.external.description === 'Most km in October.' && p.embed.external.uri === p.link, 'the link card')
   ok(p.link === shareUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test', ref: 'alex.test', to: `/profile/${MIRA}/${NS}.challenge/c1` }), 'the share link carries the referral and lands on the challenge itself')
   ok(challengeSharePath({ uri: CH }) === `/profile/${MIRA}/${NS}.challenge/c1` && challengeSharePath({ value }) === '/friends/groups' && challengeSharePath({ uri: `${GROUP}/${MIRA}/${NS}.challenge/c2` }) === '/friends/groups', 'a challenge lands on its permalink, else Groups')
   ok(challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes(encodeURIComponent('/challenges')) || challengeInvitePayload({ challenge: { uri: CH, value }, to: '/challenges' }).link.includes('to=%2Fchallenges'), 'a legacy screen can keep its own target')
   ok(!/to=%2Fchallenges|to=%2Finsights/.test(p.link), `no legacy route in a new link: ${p.link}`)
   ok(p.ogImageUrl === ogImageUrl({ kind: 'challenge', title: 'Autumn kilometres', subtitle: 'Most km in October.', handle: 'alex.test' }), 'the OG image')
   const bare = challengeInvitePayload({ challenge: { substrate: 'number', goal: { type: 'streak' } } })
-  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · [App name]' && bare.embed.external.description === 'Join this challenge and track together in the Atmosphere.', 'a bare value, with no session')
+  ok(bare.message.includes('“a challenge”') && bare.message.includes('the longest streak') && bare.embed.external.title === 'Challenge · Ethogram' && bare.embed.external.description === 'Join this challenge and track together in the Atmosphere.', 'a bare value, with no session')
   ok(!/league/i.test(JSON.stringify([p, bare])), 'no "league" anywhere')
   // Same link, card and image the legacy invite built; only the noun moved.
   const legacyMessage = challengeInviteText({ challengeName: value.name, unit: value.template.unit, goalType: value.goal.type })

@@ -4,10 +4,13 @@ Guidance for Claude Code when working in this repository.
 
 ## Project overview
 
-A social habit / goal / general-data tracker on the **AT Protocol**. It has no
-final name yet (decision D-14): the UI says `[App name]`, which is `APP_NAME` in
-`src/constants/app.js`, the one constant the manifest, `index.html`, the share
-card, the share page and every screen read, so naming the app is an edit there.
+**Ethogram** ([ethogram.app](https://ethogram.app)), a social habit / goal /
+general-data tracker on the **AT Protocol**. The name (decision D-14) is
+`APP_NAME` in `src/constants/app.js`, the one constant the manifest,
+`index.html`, the share card, the share page and every screen read; the
+backend's `client_name` (`backend/lib/config.js`) and iOS's `AppInfo.swift`
+keep copies. "tracker" was the working title, and the code's own identifiers
+(the lexicons, `trackerapp`, package names, storage keys) still use it.
 Users track data saved to their own PDS as custom `to.atpota.tracker.*` lexicon
 records; an AppView (Supabase + a firehose consumer, authored but not yet
 deployed) powers the social features (follows, the feed, challenges, levels).
@@ -30,9 +33,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-31; all are decided
-  except D-14 (the app name), which is deferred.
-  Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-31, all
+  decided. Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -1520,7 +1522,7 @@ pages", data-map §5.7): the owner's PDS and the public AppView, nothing that
 writes (each screen drops its controls on `hooks/useSignedOut.js`, and
 `trackerStore`'s `noAccount()` refuses every mutation behind them), likes and
 replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in to
-its owner's profile; a profile or a challenge opened cold, "What is [App name]?" to
+its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
 the landing on a phone), and the bar's Sign in returning to the page.
 
 **Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
@@ -1764,5 +1766,5 @@ production backend, and `ENABLE_SPACES` is on there, checked 2026-12-18;
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
-in `plan.md` (area order, a rolling challenge window); the name (D-14). Put
+in `plan.md` (area order, a rolling challenge window). Put
 planning docs in `docs/`, not the repo root.

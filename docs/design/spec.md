@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-28); only D-14, the app name, is still open.
+  D-31), all decided.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -1543,7 +1543,7 @@ Just you).
     from your diary."
   - **Access.** The first write to Bookhive or Popfeed needs the account's
     say-so: the line "Saving to Bookhive needs your account’s say-so once."
-    and the primary button "Let [App name] save to Bookhive" (the step-up,
+    and the primary button "Let Ethogram save to Bookhive" (the step-up,
     `useWriteAccess`). Offline, the foot is disabled with "You’re offline.
     Saving to Bookhive needs a connection." A save is one network write
     (or a few, in order, the records it made undone if a later one
@@ -1724,17 +1724,17 @@ Just you).
   - **Back.** Pushed from another public page, Back pops. Opened cold, a
     tracker and a check-in go back to the owner's profile ("Profile"), which
     then counts as the visit's first page; a profile and a challenge are the
-    root of a shared link: on a phone the back slot holds "What is [App
-    name]?" to the landing, drawn as the sign-in page's own top link (no
+    root of a shared link: on a phone the back slot holds "What is
+    Ethogram?" to the landing, drawn as the sign-in page's own top link (no
     chevron) and carrying the page so the landing's Sign in still returns
     here, and on desktop nothing (the brand goes there). Never Friends,
     Groups and challenges or Trackers. A challenge that can't be shown, and
     a link whose handle no account has (no profile to go back to), offer the
-    same "What is [App name]?" in the card, unless the back slot already is
+    same "What is Ethogram?" in the card, unless the back slot already is
     that link.
-  - **The tab** names the page as its h1 does: "Mira Okafor · [App name]",
-    "Followers · Mira Okafor · [App name]", "Run · [App name]", "100 km in
-    November · [App name]", "Mira Okafor’s check-in · [App name]" ("Tracker",
+  - **The tab** names the page as its h1 does: "Mira Okafor · Ethogram",
+    "Followers · Mira Okafor · Ethogram", "Run · Ethogram", "100 km in
+    November · Ethogram", "Mira Okafor’s check-in · Ethogram" ("Tracker",
     "Challenge" or "Check-in" while it loads or can't be shown). Signed in
     the tab follows the page's h1, as on every page (§8).
   - **Off your profile** (unlisted) records reached by a direct link show as
@@ -1848,8 +1848,8 @@ Just you).
   added after a drawn word are one run of hidden text over that word, which
   is `aria-hidden`, so no space comes before the comma ("History, Run", "See
   all, Groups and challenges", "5, so far"). What is left is §10.25.
-- Every page's tab reads "<the screen's h1> · [App name]" and follows the h1
-  as it changes ("Settings · [App name]", "History, Run · [App name]"): the
+- Every page's tab reads "<the screen's h1> · Ethogram" and follows the h1
+  as it changes ("Settings · Ethogram", "History, Run · Ethogram"): the
   three layouts run `hooks/useDocumentTitle.js#useHeadingTitle`, which reads
   the h1 in `<main>` as a reader hears it. A screen whose h1 doesn't say
   where you are names itself instead (`useDocumentTitle`, which wins while
@@ -2173,16 +2173,16 @@ accessibility, product and privacy, a first-time user) led to:
    splash on a dark device is the worse jump (`vite.config.js`). Once the
    page loads, the browser's theme colour follows the theme and the
    check-in's page (`index.html`'s two metas, `app/theme.js#setChromeColor`).
-7. **App name.** D-14 is open, so the frontend calls the app "[App name]"
-   everywhere it names it: the sidebar, the sign-in pages, the landing,
+7. **App name.** Settled: Ethogram (D-14). The frontend says it
+   everywhere it names the app: the sidebar, the sign-in pages, the landing,
    first run, tab titles, posts and link cards, the OG card and share page,
    `index.html` and the manifest. It is one constant,
    `src/constants/app.js#APP_NAME` (with `APP_SHORT_NAME`, `APP_TAGLINE` and
-   `APP_DESCRIPTION`), so naming the app is an edit there, plus
+   `APP_DESCRIPTION`), read by all of them, plus
    `ui/shell/Sidebar.jsx`'s `appName` default (`ui/` imports nothing outside
    itself). The backend is its own project and names the app apart: the
    OAuth client metadata's `client_name` (`backend/lib/config.js`), which an
-   account's host may show when you sign in, still says "tracker".
+   account's host may show when you sign in, is a copy of it.
 8. **Keyboard shortcuts setting.** D16 doesn't draw a "Keyboard shortcuts"
    row; You and Settings carry one ("Keyboard shortcuts · On"), kept per
    device (D-17).

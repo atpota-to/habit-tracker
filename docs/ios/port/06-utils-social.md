@@ -101,7 +101,7 @@ This spec builds on:
   `SpaceURI` (`isSpaceUri`, `parse`, `spaceOf`, `rkeyOf`, `buildSpaceUri`,
   `buildSpaceRecordUri`, `sameRepo`), `buildAtUri`, `TrackerCollection` /
   `TRACKER_COLLECTIONS`, `SpaceCopy`, `AppInfo` (`Model/AppInfo.swift`: `name`,
-  `tagline`; the port of `constants/app.js`, `[App name]` until D-14).
+  `tagline`; the port of `constants/app.js`, `Ethogram`, D-14).
 - `04-utils-core.md`: `JSCalendar` (local time, `dayKey`, `parseLocal`,
   `startOfDay`, `addingDays`), `JSFormat.formatNum` / `formatReading` /
   `pluralize`, `DateWords` (+ `DateTemplate`), `DurationText.formatDuration` /
@@ -268,7 +268,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     No em dash (U+2014) anywhere except `formatReading`'s default dash, which
     nothing here reaches. The app name is never a literal: every string that
     names it reads `AppInfo.name` (`APP_NAME` in `src/constants/app.js`,
-    `[App name]` until D-14), and the share tagline reads `AppInfo.tagline`
+    `Ethogram`, D-14), and the share tagline reads `AppInfo.tagline`
     (`APP_TAGLINE`, "Check in once or twice a day. Track anything."). The
     one exception is `shareBoard.js`, which still carries its own old tagline
     literal (2.18).
@@ -2414,11 +2414,11 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 ### 2.16 `shareText.js`
 
 Constants: `APP_NAME` and `TAGLINE` come from `src/constants/app.js`
-(`APP_NAME = '[App name]'`, re-exported here; `TAGLINE = APP_TAGLINE =
+(`APP_NAME = 'Ethogram'`, re-exported here; `TAGLINE = APP_TAGLINE =
 'Check in once or twice a day. Track anything.'`). In Swift they are
-`AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so naming the
-app (D-14) changes every post and card at once. Below, `${APP_NAME}` stands
-for that name; with the placeholder a card title reads `Run · [App name]`.
+`AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so the
+name (D-14) is the same in every post and card. Below, `${APP_NAME}` stands
+for that name; a card title reads `Run · Ethogram`.
 `TAIL = 'Your records stay in your own account, not in the app.'` (inline in the JS).
 
 **`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
@@ -2474,9 +2474,9 @@ identical with `challenge` for `league` (`“a challenge”`, `Challenge · ${AP
 `Join this challenge and track together in the Atmosphere.`).
 
 - `referralInviteText()` = `I’m tracking my habits and goals on ${APP_NAME}, an open app in the Atmosphere where your data stays yours.`
-  (with the placeholder: `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`).
+  (as it reads: `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`).
 - `inviteCardEmbed({ link, handle })`: `who = handle ? '@' + handle minus leading @ : ''`;
-  title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on [App name]` without a handle);
+  title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on Ethogram` without a handle);
   description `${TAGLINE} ${TAIL}`.
 - `widgetPostText({ title, valueText, sublabel })` =
   `${title || 'My progress'}${valueText ? `: ${valueText}` : ''}${sublabel ? ` (${sublabel})` : ''}`.
@@ -2879,7 +2879,7 @@ the URLs, and `PostService` uploads the `/api/og` PNG as a card's thumb, 03):
 - `/api/og` draws a 1200×630 PNG in Concept D's light colours (P7.2): the
   brand mark and `APP_NAME` top left; `@handle` top right unless the title
   already contains `@handle` (case-insensitive, so a referral's `Join @handle
-  on [App name]` names it once); then the kind's label in the caption voice,
+  on Ethogram` names it once); then the kind's label in the caption voice,
   the title, the figure (`value`, with `unit` after or under it) and the
   `subtitle`. Labels: `challenge` Challenge, `invite` Invitation, `log`
   Progress, `goal` Goal reached, `record` Personal record, `streak` Streak,
@@ -2915,7 +2915,7 @@ the URLs, and `PostService` uploads the `/api/og` PNG as a card's thumb, 03):
   of the eight display fields that are set, in the order `kind, title,
   subtitle, value, unit, handle, route, color` (`route` and `color` new).
   Someone who sees the page itself (scripts and meta refresh
-  off) sees the mark and one link, `Continue to [App name]`.
+  off) sees the mark and one link, `Continue to Ethogram`.
 
 **Where a `/s` link lands: `AppLinks.shareDestination(query:)`.** `api/share.js`
 computes the in-app address inside its handler; the port needs the same
@@ -4792,7 +4792,7 @@ public struct SummaryAnswer: Sendable, Hashable {
     public var route: String? = nil      // new: a workout's stored PUBLIC polyline (the entry's), never a part's
 }
 public enum ShareText {
-    public static var appName: String { AppInfo.name }        // APP_NAME, "[App name]" until D-14: read, never copied
+    public static var appName: String { AppInfo.name }        // APP_NAME, "Ethogram" (D-14): read, never copied
     public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Check in once or twice a day. Track anything."
     public static let groupsPath = "/friends/groups", boardPath = "/trackers/board"
     public static let summaryAnswerMax = 60
@@ -5230,11 +5230,11 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 - What `/s` itself writes for those (web only, recorded so the port's links
   are checked against it): `?kind=challenge&title=Autumn+kilometres&…` →
-  page title `Autumn kilometres · [App name]`, `og:title` `Autumn kilometres`,
+  page title `Autumn kilometres · Ethogram`, `og:title` `Autumn kilometres`,
   description `Check in once or twice a day. Track anything.`; `?title=x` →
-  `x · [App name]`; no title → `[App name]` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
+  `x · Ethogram`; no title → `Ethogram` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
   description `s`, `og:image` `https://app.test/api/og?kind=log&title=Run&subtitle=s`
-  (`hue` dropped); the one link reads `Continue to [App name]`.
+  (`hue` dropped); the one link reads `Continue to Ethogram`.
 
 - Since `ddecb23` (`OGTests`; check-sharing "routes", and scratch Node over `og.js`):
   `ogRouteParam(nil)`, `("")`, `("not a polyline!")` → nil (no `route` key); a two-point line → nil; the stored public route of a
@@ -6017,7 +6017,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   → `readingText` `14.10 of 100 km`, `heroReading` `{big "14.10 of 100", unit km, paired true}`; `valueFormatter(number, st,
   template)(14100)` → `14.10`; free km → `unit` nil, `target` = `fmt`, the same text as before; a streak and days clean → `unit`
   nil. `rankDescriptor(km)` → `Most km` (and free km `Most km`); imperial → `Most mi` (free km stays `Most km`),
-  `8.76 of 62.14 mi`; `challengeInvitePayload` of "100 mile November", imperial → message `I started a challenge on [App name]:
+  `8.76 of 62.14 mi`; `challengeInvitePayload` of "100 mile November", imperial → message `I started a challenge on Ethogram:
   “100 mile November”. Come compete for the most mi.`
 - Since `ddecb23`, private columns (check-social-models "challenge · private columns"; columns distance km 1, hr, cal; rollups
   effort `hr * 2`, burn `cal + distance`): a template carries no `visibility`; a plain form's `fields` is the same array;
@@ -6133,13 +6133,13 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 
 Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/to.atpota.tracker.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
 with `SPACE = at://<PREVIEW_DID>/space/to.atpota.tracker.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
-`Check in once or twice a day. Track anything.`; `[App name]` is `AppInfo.name` (every vector that names the app was
-recomputed with the placeholder).
+`Check in once or twice a day. Track anything.`; `Ethogram` is `AppInfo.name` (every vector that names the app was
+re-read with the name, D-14).
 
 - `shareableTracker(Run)` true; `(Mood)` false; `(pulse)` false; `({uri pulse.uri, public})` false; nil and `{value {}}` false.
 - Summary with answers `[Water '8 of 8', Stretch 'Done', Mood 'Good', Run '5.9 km', pulse '52 bpm']`, name `Evening check-in`:
   message `"Evening check-in done.\nWater: 8 of 8\nStretch: Done\nRun: 5.9 km"`; nothing of Mood or pulse in the message or card;
-  `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · [App name]`; description starts
+  `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · Ethogram`; description starts
   `Water, Stretch, Run. `. Link path `/s`; params `ref alexrivera.bsky.social`, `to /profile/alexrivera.bsky.social`,
   `title Evening check-in`, `subtitle Water · Stretch · Run`; `ogImageUrl == ogImageURL([kind log, title, subtitle, handle])`.
   Session without handle → `ref` and `to` use the DID.
@@ -6154,24 +6154,24 @@ recomputed with the placeholder).
   reading ≤ 60 scalars, ends `Check-in streak: 24 days.`
 - `fitPostLines(head H, [a, b], tail T)` → `"H\na\nb\nT"`; `([200 x, 200 y, 200 z])` → `"<200 x>\nAnd 2 more."`.
 - Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
-  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on [App name], subtitle <TAGLINE>, handle], ref)`
+  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle], ref)`
   (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+%5BApp+name%5D&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
-  message `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`;
-  embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on [App name]`, description
-  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on [App name]` and ref the DID;
+  message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
+  embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
+  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on Ethogram` and ref the DID;
   handle `@alex.test` → ref `alex.test`; no session → nil.
 - Challenge invite (social fixture, `CH`, value `{Autumn kilometres, 'Most km in October.', number, {reach}, template {km}}`,
   mentions `[{mira, mira.test, avatar}, {did:plc:nohandle, ""}, nil]`, session `{did:plc:alex, alex.test}`):
-  message `I started a challenge on [App name]: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
-  card title `Autumn kilometres · [App name]`, description `Most km in October.`, `uri == link`; link ==
+  message `I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
+  card title `Autumn kilometres · Ethogram`, description `Most km in October.`, `uri == link`; link ==
   `shareURL([kind challenge, title Autumn kilometres, subtitle Most km in October., handle alex.test, to /profile/did:plc:mira/to.atpota.tracker.challenge/c1], ref alex.test)`;
   `challengeSharePath(CH)` → `/profile/did:plc:mira/to.atpota.tracker.challenge/c1`; no uri → `/friends/groups`; a space URI →
   `/friends/groups`; a legacy `to: "/challenges"` lands in the link as `to=%2Fchallenges`; no `to=%2Fchallenges|%2Finsights` otherwise;
   OG image `ogImageURL([kind challenge, title, subtitle, handle alex.test])`. A bare value `{number, streak}` with no session →
-  message contains `“a challenge”` and `the longest streak`, card `Challenge · [App name]` / `Join this challenge and track together in the Atmosphere.`;
+  message contains `“a challenge”` and `the longest streak`, card `Challenge · Ethogram` / `Join this challenge and track together in the Atmosphere.`;
   nothing contains `league`. The legacy `challengeInviteText` equals the new message with `a league` for `a challenge`; the legacy card
-  equals the new one when there is a description; `challengeInviteText({})` → `I started a league on [App name]: “a league”. Come compete for the top spot.`;
-  the legacy bare card → `{League · [App name], Join this league and track together in the Atmosphere.}`.
+  equals the new one when there is a description; `challengeInviteText({})` → `I started a league on Ethogram: “a league”. Come compete for the top spot.`;
+  the legacy bare card → `{League · Ethogram, Join this league and track together in the Atmosphere.}`.
   Mentions `[{MIRA, @mira.test}, {MIRA, mira.test}, {did:plc:x, ""}, nil]` → `[{MIRA, mira.test}]`; `subject == autumn.uri`; a space-form
   uri or a record with `space` → nil. `cleanMentions` computed: `[{a, " @x "}, {a, y}, {b, "@"}, {c, z}]` → `[{a, "@x"}, {c, z}]`
   (one leading `@` then trim: `" @x "` keeps its `@`).
@@ -6182,8 +6182,8 @@ recomputed with the placeholder).
   `shareURL([kind log, title Run, value 22.6 km, subtitle this week, handle nil, to /profile/did:plc:alex], ref did:plc:alex)`;
   no headline → nil; `(Mood, {3.3, sublabel})` → nil; pulse → nil; `(Run, {14.1, km}, tracker Run)` → message `Run: 14.1 km`,
   `subject run.uri`. Computed: `widgetPostText()` → `My progress`; `(Run, 5 km)` → `Run: 5 km`; `(Run, sublabel s)` → `Run (s)`;
-  `widgetCardEmbed(L)` → `{My progress · [App name], <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · [App name], 5 km · <TAGLINE>}`;
-  `reportSharePayload(B, 1)` card → `{B · [App name], 1 chart · <TAGLINE>}`.
+  `widgetCardEmbed(L)` → `{My progress · Ethogram, <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · Ethogram, 5 km · <TAGLINE>}`;
+  `reportSharePayload(B, 1)` card → `{B · Ethogram, 1 chart · <TAGLINE>}`.
 - Paths: `recordSharePath(at://did:plc:a/to.atpota.tracker.number/r)` → `/profile/did:plc:a/to.atpota.tracker.number/r`; a space URI → nil;
   `profileSharePath({handle @a.b})` → `/profile/a.b`; `({did did:x})` → `/profile/did:x`; nil → `/`.
 - Boards (dashboards fixture, board `Weekly review`): the Run chart's message starts `<heading>: <value>`, its link `to` is
@@ -6193,10 +6193,10 @@ recomputed with the placeholder).
   no board → nil; only Mood's chart → nil; a board in a space → nil. Computed with the tiles' `now` = `NOW_FRIENDS`:
   Run's `chartLine` → `Run: 163.4 km (total, the last 90 days)`; the board's message →
   `"Weekly review:\nRun: 163.4 km (total, the last 90 days)\nWater: 393 glasses (total, the last 90 days)\nReading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)"`;
-  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. Track your habits and goals in the Atmosphere.}`
-  (`ShareBoard.tagline`, not `<TAGLINE>`); Run's chart card → `{Run · [App name], 163.4 km · <TAGLINE>}`.
+  the board's card → `{Weekly review · Ethogram, Run, Water, Reading time, Strength volume. Track your habits and goals in the Atmosphere.}`
+  (`ShareBoard.tagline`, not `<TAGLINE>`); Run's chart card → `{Run · Ethogram, 163.4 km · <TAGLINE>}`.
 - Accountability: `logShareFigure(Run, entries, now)` → `{14.1 of 20 km, this week, false, 0}`; `accountabilityPost(Run, number, f, handle, ref)` →
-  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · [App name]`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
+  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · Ethogram`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
   OG `value` param `14.1 of 20 km this week`; goal event with `20.3 of 20 km` → `Hit my goal on Run this week: 20.3 of 20 km.`;
   Run with scope and period removed → `total true`, no period, message matches `^Run so far: [\d.,]+ of 20 km$`;
   `goalPeriodWords({current month})` → `this month`; rolling 14 → `in the last 14 days`; `{period week}` → `""`.
@@ -6218,13 +6218,13 @@ recomputed with the placeholder).
   `"  Garlic\n in  "` → `New entry in Garden: “Garlic in”`; list none → `New entry in Garden`; list 150 × `x` → length 163
   (`New entry in Garden: “` + 140 + `”`); project 50% → `Milestone done on Shed (50% complete).`; project → `Milestone done on Shed.`;
   custom `"  Honest.  "` → `"Honest.\nLogged Run: 5 km"`; custom blank → `Logged Run: 5 km`.
-- `logCardEmbed` computed: `{Run, 5 km}` → `{Run · [App name], 5 km · <TAGLINE>}`; goal no name `5 km this week` →
+- `logCardEmbed` computed: `{Run, 5 km}` → `{Run · Ethogram, 5 km · <TAGLINE>}`; goal no name `5 km this week` →
   `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account, not in the app.}`;
   streak 7 → `7-day streak: Run`; streak 7 name only → `Streak: Run`.
 - `accountabilityPost(Run, number, streak event, streak 7, handle alex.test, ref @alex.test)` → message `7-day streak on Run.`, link
   `/s?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days&to=%2F&ref=alex.test`,
   OG `/api/og?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days`.
-  Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · [App name]`, card description
+  Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · Ethogram`, card description
   `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account, not in the app.}`.
 - Composer: `draftBudget("Hello", [{MIRA, mira.test}])` → `{18, 282, 300, 0}`; `budgetWords` → `282 left`; with the mention →
   `282 left, mentions included`; a handle-less mention → `282 left`; 295 × `x` + mention → over 8, `budgetWords` nil, `overWords` →
@@ -6753,12 +6753,12 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - **2.14 `referrals.js`.** `countWords`' figure in the device locale.
 - **2.16 `shareText.js`.** `APP_NAME` and `TAGLINE` from `constants/app.js`;
   every string that said `tracker` as the app's name now reads
-  `${APP_NAME}` (`[App name]`), and the tagline is `APP_TAGLINE`.
+  `${APP_NAME}` (`Ethogram`), and the tagline is `APP_TAGLINE`.
 - **2.18 `shareBoard.js`.** `now` threaded to every `widgetTile` call; its
   own `TAGLINE` literal kept as the web has it (section 6 item 11).
 - **2.21 `og.js`, `api/og.js`, `api/share.js`.** `hue` dropped; what the card
   (P7.2's look: labels per kind, clamps, the handle rule, the plain app card)
-  and the `/s` page (title, `og:*`, `Continue to [App name]`) do with the
+  and the `/s` page (title, `og:*`, `Continue to Ethogram`) do with the
   parameters, as reference; the `/s` landing rule (same origin only, leading
   slashes collapsed, `session`, `did`, `signin`, `error` dropped, `ref` set)
   as `AppLinks.shareDestination(query:)`, with the iOS universal-link order

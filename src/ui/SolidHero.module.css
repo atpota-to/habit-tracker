@@ -27,8 +27,8 @@
   gap: 2px;
 }
 
-/* The back slot's text link (BackLink link, a visitor's "What is [App
-   name]?"): its words on the title's edge at both sizes (the row's 14px
+/* The back slot's text link (BackLink link, a visitor's "What is
+   Ethogram?"): its words on the title's edge at both sizes (the row's 14px
    pull taken back, less the button's own 8px pad), in the on-solid colour. */
 .backRow > .backText {
   margin-left: calc(14px - var(--s-2));

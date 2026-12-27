@@ -1699,13 +1699,13 @@ the blob stays on the record and must be preserved).
 ### 3.16 `app.js` constants (verbatim)
 
 ```js
-export const APP_NAME = '[App name]'
+export const APP_NAME = 'Ethogram'
 export const APP_SHORT_NAME = APP_NAME
 export const APP_TAGLINE = 'Check in once or twice a day. Track anything.'
 export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
 ```
 
-- `APP_NAME` is the placeholder until D-14 names the app (00 I-2). It is the
+- `APP_NAME` is the app's name (D-14, 00 I-2). It is the
   one name every web surface reads: the screens through
   `screens/auth/Brand.jsx` and `screens/auth/authWords.js` (re-exports),
   composed posts and link cards through `utils/shareText.js` (re-export;
@@ -3220,10 +3220,10 @@ record's `rkey` is the last `/` segment of its `uri`. 6.15's vectors are
 
 ```swift
 /// src/constants/app.js: the app's name and the sentences that say what it is.
-/// The placeholder until D-14 (00 I-2); naming the app edits this file, app.js and
-/// TRACKER_DISPLAY_NAME together.
+/// The name is D-14's (00 I-2), the same in this file, app.js and
+/// TRACKER_DISPLAY_NAME.
 public enum AppInfo: Sendable {
-    public static let name = "[App name]"                                        // APP_NAME
+    public static let name = "Ethogram"                                        // APP_NAME
     public static let shortName = name                                           // APP_SHORT_NAME
     public static let tagline = "Check in once or twice a day. Track anything."  // APP_TAGLINE
     public static let description = "\(tagline) Your data lives in your own account."   // APP_DESCRIPTION
@@ -3234,15 +3234,14 @@ public enum AppInfo: Sendable {
   the web builds it, so the two apps match byte for byte: the share text and
   link cards (06's `ShareText`, whose `appName` becomes a reader of
   `AppInfo.name`; its `TAGLINE` reads `AppInfo.tagline`), the sign-in, landing
-  and first-run brand words, the "What is [App name]?" links of the public
+  and first-run brand words, the "What is Ethogram?" links of the public
   pages, and the sidebar's name. `document.title`
   (`` `${words} · ${APP_NAME}` ``) is not ported; what a screen keeps of its
   words as a navigation title or an accessibility label is the screen spec's
   call (11, 12, 13), and any of it that names the app reads `AppInfo.name`.
-- **Not the home-screen label.** `CFBundleDisplayName` stays
-  `$(TRACKER_DISPLAY_NAME)` (`Tracker` until D-14, 00 I-2), because a bracketed
-  placeholder under the icon would be all a tester sees; Siri phrases use
-  `\(.applicationName)`.
+- **Not the home-screen label.** `CFBundleDisplayName` is
+  `$(TRACKER_DISPLAY_NAME)` (`Ethogram`, 00 I-2), a build setting of its own;
+  Siri phrases use `\(.applicationName)`.
 - `shortName` and `description` have no reader in the native app (the web's
   are the PWA manifest and `index.html`, which a native app has none of); they
   are kept so `app.js` and this file stay one-for-one.
@@ -4089,12 +4088,12 @@ behaviour the service must keep. K1.2 built none of them.
 
 ### 6.16 App name constants (`AppInfoTests`)
 
-Computed with node from `src/constants/app.js` at `71efad6` (the file is byte-identical at `ddecb23`):
+Computed with node from `src/constants/app.js` at `71efad6` (the file is byte-identical at `ddecb23`; the name since 2026-12-27, D-14):
 
 | Constant | Value | UTF-16 units |
 |---|---|---|
-| `AppInfo.name` (`APP_NAME`) | `[App name]` | 10 |
-| `AppInfo.shortName` (`APP_SHORT_NAME`) | `[App name]` (equal to `name`) | 10 |
+| `AppInfo.name` (`APP_NAME`) | `Ethogram` | 8 |
+| `AppInfo.shortName` (`APP_SHORT_NAME`) | `Ethogram` (equal to `name`) | 8 |
 | `AppInfo.tagline` (`APP_TAGLINE`) | `Check in once or twice a day. Track anything.` | 45 |
 | `AppInfo.description` (`APP_DESCRIPTION`) | `Check in once or twice a day. Track anything. Your data lives in your own account.` | 82 |
 

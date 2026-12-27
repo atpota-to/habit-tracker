@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "A social habit, goal, and general-data tracker built on the AT Protocol. (Working title — name/theme TBD.)",
+  "description": "Ethogram: a social habit, goal, and general-data tracker built on the AT Protocol.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

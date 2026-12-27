@@ -8,9 +8,9 @@
 
 import { APP_NAME } from '../../constants/app.js'
 
-// The app's name (constants/app.js, the placeholder until decision D-14 picks
-// one), here for the pure code that words a link with it
-// (app/nav.js#usePublicBack's "What is [App name]?").
+// The app's name (constants/app.js), here for the pure code that words a
+// link with it
+// (app/nav.js#usePublicBack's "What is Ethogram?").
 export { APP_NAME }
 
 export const SIGN_IN_WORDS = {

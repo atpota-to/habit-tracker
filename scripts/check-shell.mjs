@@ -893,7 +893,7 @@ await group('auth · signInErrorWords and returnPathFor', () => {
   ok(authWords.returnPathFor(`/challenge/did:plc:jonas/c1?ref=jonas&session=t&did=d&error=e`) === '/challenge/did:plc:jonas/c1', 'the trip’s own params go')
   ok(authWords.returnPathFor('/profile/x?signin=abc&tab=1') === '/profile/x?tab=1', 'the sign-in nonce goes too')
   ok(eq([...oauth.CALLBACK_PARAMS].sort(), ['did', 'error', 'session', 'signin']), 'the OAuth client strips the same four')
-  ok(authWords.APP_NAME === '[App name]', 'the placeholder name (Brand.jsx draws the same)')
+  ok(authWords.APP_NAME === 'Ethogram', 'the name (Brand.jsx draws the same)')
 })
 
 // A tiny stand-in for a page's <main>: elements with a tag, attributes and

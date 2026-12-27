@@ -24,7 +24,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-11 | How many check-ins, and how they're scheduled | P1.1, P1.2, P3.9 | decided |
 | D-12 | Tab order and handedness settings | P2.8 | decided |
 | D-13 | Folders | P4.1 | decided |
-| D-14 | App name | P6.1, P7.2 | deferred |
+| D-14 | App name | P6.1, P7.2 | decided |
 | D-15 | Is the check-in required? | Phases 3 and 4 | decided |
 | D-16 | Where "show my streak on my profile" is stored | P5.5 | decided (rec) |
 | D-17 | Keyboard shortcuts setting: synced or per device | P2.8 | decided (rec) |
@@ -244,10 +244,20 @@ and becomes a system. The group-by on Trackers stays, as
 
 ## D-14 · App name
 
-The sidebar shows "[App name]". Nothing depends on it until the landing page
-and PWA manifest.
+The sidebar showed "[App name]" until there was one. Nothing depended on it
+until the landing page and PWA manifest.
 
-**Decision.** _(deferred)_
+**Decision (2026-12-27, decided by the owner).** **Ethogram**, at
+**ethogram.app**. An ethogram is a term from ethology, the study of animal
+behaviour: the catalogue of an animal's behaviours that observations are
+recorded against.
+
+The name is `src/constants/app.js#APP_NAME`, with two copies that can't import
+it: the backend's OAuth `client_name` (`backend/lib/config.js`) and the iOS
+app's `AppInfo.swift`. The code's own identifiers keep the working title
+"tracker" (the `to.atpota.tracker.*` lexicons, the `trackerapp` schema, package
+names, storage keys): whether the lexicons move to `app.ethogram.*` before
+launch is not decided here.
 
 ## D-15 · Is the check-in required?
 
@@ -347,7 +357,7 @@ a banner with the brand on desktop), whose two links carry the page so OAuth
 returns to it. Each screen drops what writes on `hooks/useSignedOut.js`, the
 store refuses every mutation with no account behind that, likes and replies
 show as figures, and Back on a cold visit goes to the owner's profile (a
-tracker, a check-in) or, on a phone, to the landing ("What is [App name]?":
+tracker, a check-in) or, on a phone, to the landing ("What is Ethogram?":
 a profile, a challenge). Its review found an older hole that shared links
 make easy to reach: a link carrying `?session=&did=` signed its visitor into
 that account. Now a session is taken only from a sign-in the same browser

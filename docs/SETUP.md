@@ -21,6 +21,9 @@ deferred to the social phase) — plus **Supabase**.
   (§1): `SUPABASE_SERVICE_KEY` is set.
 - ✅ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
 - ✅ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
+- ▢ **Move to `ethogram.app`** (§3, "The domain"): the domain serves the
+  frontend since 2026-12-27; left: the backend's `FRONTEND_URL`, without which
+  nobody can sign in there, and the backend's own domain.
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
   production backend (checked 2026-12-18); left: the scheduler that calls
@@ -228,6 +231,35 @@ import the same repo twice.
 2. Deploy the **frontend**, pointing `VITE_BACKEND_URL` at the backend.
 3. Set the backend's `FRONTEND_URL` to the real frontend domain and **redeploy the
    backend** (the callback only redirects back to an allowed origin).
+
+### The domain: `ethogram.app`
+
+Registered at Cloudflare on 2026-12-27; its DNS is there too, every record
+**DNS only** (grey cloud), since Vercel issues the certificates.
+
+| Record | Value | For |
+|--------|-------|-----|
+| `A ethogram.app` | `216.150.1.1` and `216.150.16.1` | the frontend (✅ added) |
+| `CNAME www` | `1ab48d49a8ad1a47.vercel-dns-016.com` | redirects to `ethogram.app` (✅ added) |
+| `CNAME api` | `ab3bd0efee2f1cc3.vercel-dns-016.com` | the backend (▢ step 2) |
+
+1. ▢ **Sign-in at the new address.** Set the backend's `FRONTEND_URL` to
+   `https://ethogram.app` and redeploy it. `isAllowedFrontend` takes that one
+   origin, so from then on nobody can start a sign-in at the old
+   `*.vercel.app` address; a session already open there carries on. The legal
+   links in the client metadata and Stripe's return address follow it.
+2. ▢ **The backend's own domain** (recommended before launch: an account's
+   host may show the client's address when you sign in, and it is a
+   `*.vercel.app` one now). Add `api.ethogram.app` to the backend's Vercel
+   project and the record above, then set `BASE_URL`, `OAUTH_CLIENT_ID` and
+   `OAUTH_REDIRECT_URI` on the backend and `VITE_BACKEND_URL` on the frontend
+   to it, and redeploy both, the backend first. The client id changes, so
+   **everyone has to sign in again**.
+
+What a browser keeps is per address: at `ethogram.app` people sign in afresh,
+and check-in times, reminders and an installed copy of the app don't come
+along from the old one. Changes still waiting to sync there stay there, so
+open the old address once and let it sync.
 
 ## 4. Local development
 

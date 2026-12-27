@@ -31,7 +31,7 @@
 // questions are still to ask (Carry on takes its place).
 //
 // "That's today." doesn't say which check-in, so the h1 starts with its name
-// as hidden text and the tab reads "Evening check-in summary · [App name]".
+// as hidden text and the tab reads "Evening check-in summary · Ethogram".
 // Back from a card a row reopened (Esc, or its answer), focus returns to that
 // row (spec §8): the card and the summary swap with replace navigations,
 // which app/useRouteFocus.js doesn't treat as Back. The column is the page's

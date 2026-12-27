@@ -1394,7 +1394,7 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
   check-in gets its owner's profile built under it, so the native back
   button pops there (back title `Profile`); a page at its stack's root (a
   profile, a challenge, an unknown handle) has no native back button, and
-  signed out on iPhone its back slot holds "What is [App name]?" to the
+  signed out on iPhone its back slot holds "What is Ethogram?" to the
   landing, drawn as BackLink's `link` form (§9.6).
 - Sheets rise from the bottom: native `.sheet` with detents (§9.7).
 - Flow foot (New tracker, sheets): a bottom bar with 12/16/30 padding and a
@@ -1866,7 +1866,7 @@ handedness).
 | `aria-disabled` on a held control whose press says why (Tile's held action, Post or Send offline: spec §10.5 "A control that needs a connection") | keep it enabled so the press reaches the screen, which says why; draw it held (dim words, no ring) and put the reason in its label or hint. `.disabled(true)` would swallow the press |
 | `aria-busy` (a busy Button, Tile's busy action) | the label kept, `.accessibilityValue(busyLabel)` ("Saving"), presses ignored |
 | `aria-keyshortcuts="Escape"` (FocusBar's exit on desktop) | `.keyboardShortcut(.cancelAction)` on the exit, which the system exposes |
-| `document.title`, `"<the screen's h1> · [App name]"` (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
+| `document.title`, `"<the screen's h1> · Ethogram"` (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
 | `aria-expanded` (Disclosure, replies inline) | `.accessibilityValue(open ? "Expanded" : "Collapsed")` on the toggle, or a native `DisclosureGroup` |
 | `aria-controls` (Disclosure's content or a caller's `controls` id, replies inline) | no counterpart and none needed: VoiceOver reads what the toggle opens next in the drawn order |
 | `inert` and `aria-hidden` on an overlay that is going (a toast's `data-leaving`, a menu's `data-closing`, web `ddecb23`) | `.allowsHitTesting(false)` and `.accessibilityHidden(true)` from the first frame of its removal transition (a toast, §9.7; the native `Menu` does its own) |
@@ -2947,7 +2947,7 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 - Geometry: 44 high, padding 0 8, gap 2, `chevron.left` 22pt (stroke 2.4), the
   word 16/22 at 700; inherits colour (works on a solid header).
 - `link` (P6.19): the back slot holding a way on that isn't back, a cold
-  public page's "What is [App name]?" to the landing on iPhone (the words are
+  public page's "What is Ethogram?" to the landing on iPhone (the words are
   11's, `app/nav.js#usePublicBack`; on iOS `"What is \(AppInfo.name)?"`):
   a `text` Button at `sm` (§9.3) with no chevron and no "Back to", drawn as
   the sign-in page's own top link; in a sub-page's back row its words start
@@ -4296,8 +4296,8 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
   `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
-  app name display 18/22 at 800 (`AppInfo.name`, "[App name]" until D-14; the
-  web's `appName` default is that placeholder because `ui/` imports nothing,
+  app name display 18/22 at 800 (`AppInfo.name`, "Ethogram"; the
+  web's `appName` default is a copy of it because `ui/` imports nothing,
   and the shell passes `constants/app.js#APP_NAME`; a DesignSystem file may
   read the TrackerKit constant directly). Nav: 44pt rows, 4
   apart, padding 0 12, radius 14, gap 12, 20pt icon, 15/20 at 700 `ink3`;
@@ -4471,8 +4471,8 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | TabBar / Sidebar | Home, Trackers, Friends, You | the four places, in this order |
 | TabBar / Sidebar | Main • | the nav's name |
 | TabBar / Sidebar | 99+ / , 3 new • | badge text and its words (the shell passes You's as "1 new notification" / "5 new notifications") |
-| Sidebar | [App name] | the brand: `AppInfo.name`, the placeholder until D-14 |
-| BackLink (`link`) | What is [App name]? | the words 11 passes on a cold public page on iPhone (`"What is \(AppInfo.name)?"`) |
+| Sidebar | Ethogram | the brand: `AppInfo.name` (D-14) |
+| BackLink (`link`) | What is Ethogram? | the words 11 passes on a cold public page on iPhone (`"What is \(AppInfo.name)?"`) |
 | Sidebar | New tracker | the button |
 | Sidebar | Start / 6 to go, Start Evening check-in • | the check-in button |
 | FocusBar | Leave / Cancel / Esc | the exit and its key hint (screens pass "Leave the check-in. Answers so far are saved" •) |
@@ -4539,7 +4539,7 @@ unless noted):
 10. **CheckinCard** animates in on appear only; swapping and exit are the
     screen's.
 11. **Tile** has no project-steps chart of its own: DayBoxes with `todo`.
-12. **Sidebar brand** is `AppInfo.name`, "[App name]" until D-14 (deferred).
+12. **Sidebar brand** is `AppInfo.name`, "Ethogram" (D-14).
 13. **A badge's words** on the web follow the item's word in a hidden span of
     their own, so a reader hears a space before the comma ("You , 5 new
     notifications", spec §10.25). Moot on iOS: the label is one composed

@@ -1,4 +1,6 @@
-# tracker (working title)
+# Ethogram
+
+[ethogram.app](https://ethogram.app)
 
 A social habit, goal, and general-data tracker built on the **AT Protocol** — a
 mix of quantified-self, habit tracking, and Strava-like public accountability,
@@ -7,8 +9,7 @@ custom lexicons; you can follow others, join challenges, and hold yourself
 publicly accountable (reading other people's activity waits on the AppView
 consumer, see Status).
 
-> **No final name yet** (decision D-14). Everything is intentionally generic.
-> The lexicon namespace is a placeholder, `to.atpota.tracker.*`, chosen so it can
+> The lexicon namespace is still a placeholder, `to.atpota.tracker.*`, chosen so it can
 > be renamed before launch (no real records exist yet).
 
 ## The tracker types
@@ -125,4 +126,4 @@ web push are built and env-gated (`docs/SETUP.md` §8).
 
 **Deferred:** deploying the consumer (the social surfaces that read the AppView
 stay dark until then: Friends' feeds, the public leaderboards, notifications
-from other people); the final name and brand (decision D-14).
+from other people).

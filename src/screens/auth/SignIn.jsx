@@ -34,7 +34,7 @@
 // from the back/forward cache with its busy state, so a restore unlocks it
 // (useRestored). At /sign-in the way back leads to the landing (or a step
 // back); on a deep link, where there is nothing to go back to, "What is
-// [App name]?" does, carrying the link along (location state `from`): the
+// Ethogram?" does, carrying the link along (location state `from`): the
 // landing hands it back to /sign-in and /create-account, so OAuth still
 // returns to it. Offline, nothing leaves the page and it says why (the
 // redirect would only reach the browser's own offline page).

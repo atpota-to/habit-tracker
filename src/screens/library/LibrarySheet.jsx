@@ -95,7 +95,7 @@ export function AccessLine({ words, access }) {
   )
 }
 
-/** The primary button while the grant is missing: "Let [App name] save to Bookhive". */
+/** The primary button while the grant is missing: "Let Ethogram save to Bookhive". */
 export function AccessButton({ app, access, disabled }) {
   return (
     <Button full busy={access.asking} busyLabel="Opening your account" disabled={disabled} onClick={() => access.ask()}>
