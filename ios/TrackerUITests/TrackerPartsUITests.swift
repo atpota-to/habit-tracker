@@ -225,7 +225,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let app = open("detail:Game night", "depth")
         /// The one a finger reaches: the match in play, under the sheets, has the same.
         func front(_ all: XCUIElementQuery, _ name: String) throws -> XCUIElement {
-            try XCTUnwrap(all.matching(identifier: name).allElementsBoundByIndex.first { $0.isHittable }, name)
+            try XCTUnwrap(all.matching(identifier: name).hittable, name)
         }
         XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
         let more = starting("Change the entry from Fri 16", in: app)
