@@ -2149,16 +2149,21 @@ are handled (§2.2, §2.6).
 **What the web's page says today** (#168: `src/constants/legal.js`'s
 `PRIVACY`, drawn at `/privacy` by `src/screens/legal/LegalPage.jsx`, public
 signed out; quoted at `ddecb23`, and every quoted sentence is the same at
-`2ac5180` and at `7ad3c23`, main, checked 2026-12-17). It names neither Apple
+`2ac5180` and at `7ad3c23`, main, checked 2026-12-17; the short version,
+*Keeping data out of public view* and *Index* items below re-quoted from the
+2026-12-27 rewrite). It names neither Apple
 Health nor HealthKit. What it already says
 that an Apple Health section builds on:
 
-- The short version: `You can keep trackers, columns and routes in a
-  private space instead. Workout routes are off unless you turn them on,
-  and a public route stays public.`
+- The short version: `**A private space** keeps a tracker off the public
+  network. Only the people in the space can ask for it. You can keep single
+  columns and workout routes there too. It isn’t encrypted: …`, and
+  `Workout routes are off unless you turn them on, and a public route stays
+  public.`
 - *Keeping data out of public view*: `… Only a space’s members can read
-  what’s in it. **It isn’t encrypted.** Your account host, each member’s
-  account host, and any app a member signs in to can read it. …`, and the
+  what’s in it, and none of it goes into our index of public records. **It
+  isn’t encrypted.** Your account host, each member’s account host, and any
+  app a member signs in to can read it. …`, and the
   *Columns* item: `… A private column’s values are saved in a separate
   record in your personal space, and the public entry leaves them out. Off
   your profile values stay in the public record but are kept out of feeds,
@@ -2179,7 +2184,7 @@ that an Apple Health section builds on:
   people who can see them, and we never sell them.`
 - *What our server keeps*, *Index of public records*: `… we keep a copy of
   the public {app} records published on the network, including ones set to
-  “Off your profile”. …`
+  “Off your profile”. … Nothing kept in a private space is in the index. …`
 - *On your device*: only the browser's storage, and since `2ac5180` (P9.1)
   the accounts it has signed in with: `**Accounts on this device.** The
   browser also lists the accounts you’ve signed in with on it (each one’s
