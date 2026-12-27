@@ -192,10 +192,13 @@ public struct StoreFiles: Sendable, Hashable {
 
     /// `outbox/outbox.unread-<seconds>.jsonl`: where a log that can't be read
     /// goes, so the app can queue again. It is the only copy of the changes in
-    /// it, so nothing deletes it.
+    /// it, so nothing deletes it but the deletion of the account they are of
+    /// (`eraseSetAside`).
     public func setAsideOutbox(at seconds: Int) -> URL {
-        outboxLog.deletingPathExtension().appendingPathExtension("unread-\(seconds).jsonl")
+        outboxLog.deletingLastPathComponent().appendingPathComponent("\(Self.setAsidePrefix)\(seconds).jsonl", isDirectory: false)
     }
+
+    static let setAsidePrefix = "outbox.unread-"
 
     /// `inbox/intents.jsonl`: what an intent in another process asked for.
     public var intentInbox: URL { root.appendingPathComponent("inbox/intents.jsonl", isDirectory: false) }
@@ -204,8 +207,9 @@ public struct StoreFiles: Sendable, Hashable {
     public var widgetSnapshot: URL { root.appendingPathComponent("widgets/widget-snapshot.json", isDirectory: false) }
 
     /// Makes the folders the files go in, leaves the root out of backups, and
-    /// clears away what a write cut short left behind. For the app to call at
-    /// each launch, before it opens the outbox or writes a snapshot.
+    /// clears away what a write cut short left behind, but the inbox's, which a
+    /// widget may be writing now (`CoordinatedInboxFile`). For the app to call
+    /// at each launch, before it opens the outbox or writes a snapshot.
     public func prepare() throws {
         let manager = FileManager.default
         for file in [snapshot(did: ""), outboxLog, intentInbox, widgetSnapshot] {
@@ -214,6 +218,7 @@ public struct StoreFiles: Sendable, Hashable {
         try Self.leaveOutOfBackups(root)
         clearHalfWritten(in: snapshotsFolder) { $0.pathExtension == "json" }
         clearHalfWritten(in: outboxLog.deletingLastPathComponent()) { $0.pathExtension == outboxLog.pathExtension }
+        clearHalfWritten(in: widgetSnapshot.deletingLastPathComponent()) { $0.pathExtension == widgetSnapshot.pathExtension }
     }
 
     /// A file is replaced by writing another beside it, then renaming that. The

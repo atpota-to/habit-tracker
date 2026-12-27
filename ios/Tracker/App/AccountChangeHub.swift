@@ -55,31 +55,46 @@ import TrackerKit
 /// The shell's part: what the web's reload does to it. The next account's goals
 /// and level are only where they stand. The files made for the share sheet go
 /// with whoever made them, and so do the pictures seen once an account is
-/// signed out of here.
+/// signed out of here. A queue that couldn't be read once goes with an account
+/// whose data is deleted.
 @MainActor final class ShellAccountHandler: AccountChangeHandler {
     private let router: AppRouter
     private let watchers: AppWatchers
     private let images: URLSession
+    /// nil where the app keeps none.
+    private let files: StoreFiles?
+    /// Whether nobody but this account has signed in on this device.
+    private let isAlone: @MainActor (_ did: String) async -> Bool
     /// Where the pages it was at are kept.
     private let places: () -> any KeyValueStore
+    /// Those of whom a queue set aside couldn't be taken off this device.
+    private var kept: Set<String> = []
 
-    init(router: AppRouter, watchers: AppWatchers, images: URLSession, places: @escaping () -> any KeyValueStore) {
+    init(router: AppRouter, watchers: AppWatchers, images: URLSession, files: StoreFiles? = nil,
+         isAlone: @escaping @MainActor (_ did: String) async -> Bool = { _ in false }, places: @escaping () -> any KeyValueStore) {
         self.router = router
         self.watchers = watchers
         self.images = images
+        self.files = files
+        self.isAlone = isAlone
         self.places = places
     }
 
     func leaving(_ did: String, _ why: StoreSignOut.Leaving) async {
         ExportFile.clearSent()
         if why != .switched { ImageSession.forgetSeen(images) }
-        if why.isErased { KeptPlaces.forget(did, in: places()) }
+        if why.isErased {
+            KeptPlaces.forget(did, in: places())
+            if let files {
+                if files.eraseSetAside(of: did, isAlone: await isAlone(did)) { kept.remove(did) } else { kept.insert(did) }
+            }
+        }
         guard why.isInUse else { return }
         router.startOver()
         watchers.startOver()
     }
 
-    func stillHolds(_ did: String) async -> Bool { KeptPlaces.areKept(of: did, in: places()) }
+    func stillHolds(_ did: String) async -> Bool { kept.contains(did) || KeptPlaces.areKept(of: did, in: places()) }
 }
 
 /// What a widget or an intent asked for goes in as the account that asked.

@@ -49,6 +49,9 @@ import Foundation
     /// won't take it, when stopping the app would lose the newest changes.
     public var isStored: Bool { log.isStored }
 
+    /// Nothing waits, whoever's it would be.
+    var isEmpty: Bool { ops.isEmpty }
+
     /// Tries again to write what the log misses, over what it has if there is
     /// no room for more. → `isStored`.
     @discardableResult public func store() -> Bool { log.store(live: ops) }

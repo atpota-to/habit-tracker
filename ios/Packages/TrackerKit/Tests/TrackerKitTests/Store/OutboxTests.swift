@@ -67,6 +67,31 @@ import Testing
         #expect(try counts(outbox) == [1, 0, 0] && counts(file.open()) == [1, 0, 0])
     }
 
+    /// The queues that couldn't be read once, when an account's data is
+    /// deleted: what is another account's stays, even in one nobody can read.
+    @Test func setAside() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("SetAside-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = StoreFiles(root: root), other = "did:plc:b"
+        try files.prepare()
+        let both = files.setAsideOutbox(at: 1), mine = files.setAsideOutbox(at: 2), torn = files.setAsideOutbox(at: 3)
+        func says(_ url: URL, _ did: String) -> Bool { (try? String(contentsOf: url, encoding: .utf8))?.contains(did) == true }
+        try Outbox(log: OutboxLog(url: files.outboxLog)).add(V.op("0", "entry", "e0"))
+        try Outbox(log: OutboxLog(url: both)).add([V.op("1", "entry", "e1"), V.op("2", "entry", "e2", did: other)])
+        try Outbox(log: OutboxLog(url: mine)).add(V.op("3", "entry", "e3"))
+        try Data("{\"put\"".utf8).write(to: torn)
+
+        #expect(files.eraseSetAside(of: V.me, isAlone: false))
+        #expect(!says(both, V.me) && says(both, other))
+        #expect(!FileManager.default.fileExists(atPath: mine.path))
+        #expect(says(torn, "put"))
+        #expect(says(files.outboxLog, V.me), "the queue in use isn't one of them")
+
+        #expect(files.eraseSetAside(of: other, isAlone: true))
+        #expect(![both, mine, torn].contains { FileManager.default.fileExists(atPath: $0.path) })
+        #expect(FileManager.default.fileExists(atPath: files.outboxLog.path))
+    }
+
     /// The drain counts after every write it sends, so a long queue's count
     /// costs what a short one's does.
     @Test func howManyOfALongQueue() throws {

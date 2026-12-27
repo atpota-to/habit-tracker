@@ -37,6 +37,21 @@ import TrackerKit
         #expect(isDone(), sourceLocation: location)
     }
 
+    /// A write the app was stopped in the middle of leaves figures under a name
+    /// nothing reads, in the phone's backup: the next launch takes it away, and
+    /// nothing else of these.
+    @Test func aWriteCutShortGoes() throws {
+        let manager = FileManager.default, folder = manager.temporaryDirectory.appending(path: "health-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? manager.removeItem(at: folder) }
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let kept = ["another.sqlite-wal", "health-device.unreadable.json", "health-hashes.plist"]
+        for name in kept + ["health-hashes.plist.sb-a4e00fc1-WfKGEv", "health-overlay.json.sb-a4e00fc1-BUNYke"] {
+            try Data("72 bpm".utf8).write(to: folder.appending(path: name))
+        }
+        _ = HealthEngine(kit: kit, folder: folder, word: .iPhone, clock: SystemStoreClock(), log: .silent)
+        #expect(try manager.contentsOfDirectory(atPath: folder.path()).sorted() == kept)
+    }
+
     /// The sample account's Weight, linked here.
     private func link(_ direction: (read: Bool, save: Bool), copying from: String? = nil) async throws -> RepoRecord {
         await container.start()
