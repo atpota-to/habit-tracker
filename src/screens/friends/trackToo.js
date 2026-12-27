@@ -3,7 +3,8 @@
 // entries (utils/trackerPage.js#foreignCopy drops their sharing and
 // who-can-reply choices and resets project steps), starts with your default
 // visibility, and names where it came from (`source`), which is how the
-// screens know you already have it.
+// screens know you already have it. A health tracker, or a workout with heart
+// rate, asks who can see your copy first (app/overlays.js#askWhoCanSee, D-33).
 //
 // Until the store has loaded your trackers (hooks/useOwnRecords: a failed
 // first load holds none) no copy in it proves nothing, so the action holds
@@ -11,6 +12,7 @@
 import { copyTracker, getDefaultVisibility } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openTracker } from '../../app/nav.js'
+import { askWhoCanSee } from '../../app/overlays.js'
 import { TRACKER_SUBSTRATES } from '../../services/trackerService.js'
 import { foreignCopy } from '../../utils/trackerPage.js'
 import { ownRecordsNow } from '../../hooks/useOwnRecords.js'
@@ -33,10 +35,13 @@ export async function trackThisToo(row) {
     pushToast(waits.toast, 'info')
     return null
   }
+  const record = foreignCopy(row.record)
+  const who = await askWhoCanSee(record, { name: record.name || row.name, starts: getDefaultVisibility(), action: 'Track this too' })
+  if (!who || busy.has(row.uri)) return null
   busy.add(row.uri)
   try {
-    const visibility = getDefaultVisibility()
-    const copy = await copyTracker(substrate, foreignCopy(row.record), { uri: row.uri, did: row.did, handle: row.handle }, { visibility })
+    const { visibility } = who
+    const copy = await copyTracker(substrate, record, { uri: row.uri, did: row.did, handle: row.handle }, who)
     if (copy?.uri) {
       const name = row.record.name || row.name || 'It'
       const where = visibility === 'public' ? 'public on your profile' : 'off your profile'

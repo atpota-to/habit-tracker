@@ -85,17 +85,19 @@ export const SPACE_ONLY_YOU = "Only you. It can't be moved out later."
 
 /**
  * Who can see it. `value` is 'public', 'unlisted' or 'space'; `fallback` is
- * the account default (D-6), which carries the "Default" badge. A space is
+ * the account default (D-6), which carries the "Default" badge, null for
+ * none. A null `value` has nothing chosen: a health tracker's, until it is
+ * picked (D-33). Other props go to the group. A space is
  * offered only where Spaces work (`spaces`: [{ value: uri, label }]), always
  * with the not-encrypted sentence, and is chosen per tracker: with groups,
  * which space is a Select; with your own space alone, the card says only you
  * (there is no group to pick).
  */
-export function VisibilityChoice({ value, onChange, fallback = 'unlisted', spaces = null, spaceUri = '', onSpace, legend = 'Who can see it', hideLegend = false }) {
+export function VisibilityChoice({ value, onChange, fallback = 'unlisted', spaces = null, spaceUri = '', onSpace, legend = 'Who can see it', hideLegend = false, ...rest }) {
   const only = !!spaces && spaces.length === 1
   const spaceDesc = `${only ? SPACE_ONLY_YOU : VISIBILITY.space.description} ${SPACE_COPY.notEncrypted}`
   return (
-    <ChoiceGroup legend={legend} hideLegend={hideLegend} value={value} onChange={onChange}>
+    <ChoiceGroup legend={legend} hideLegend={hideLegend} value={value} onChange={onChange} {...rest}>
       {['public', 'unlisted'].map((v) => (
         <ChoiceCard key={v} value={v} title={VISIBILITY[v].title} description={VISIBILITY[v].description} badge={v === fallback ? 'Default' : undefined} />
       ))}
@@ -121,13 +123,15 @@ export function VisibilityChoice({ value, onChange, fallback = 'unlisted', space
  * (trackerForm.columnMovedNote: `from`, its own visibility as stored;
  * `rows`, how many are logged; `name`, the column's name); `unavailable`: it
  * is kept in a private space this device can't reach, so say its values
- * can't be logged here (trackerForm.COLUMN_UNAVAILABLE_NOTE).
+ * can't be logged here (trackerForm.COLUMN_UNAVAILABLE_NOTE). A null `value`
+ * is a workout's heart rate nobody has picked for yet (D-33), marked so
+ * New tracker's Next finds it.
  */
 export function ColumnVisibility({ value, options = [], onChange, moved = false, from, rows = 0, name = '', unavailable = false }) {
   const noteId = useId()
   const said = moved || unavailable
   return (
-    <div className={s.tight}>
+    <div className={s.tight} data-undecided={value === null ? '' : undefined}>
       <ChoiceGroup legend="Who can see it" value={value} onChange={onChange} aria-describedby={said ? noteId : undefined}>
         {options.map((o) => {
           const words = COLUMN_VISIBILITY[o.id]

@@ -2,7 +2,9 @@
 // from what was picked and answered to what gets written.
 //
 //   alreadyTracking(idea, trackers)   the tracker a replay already has for an idea
-//   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on
+//   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on, or
+//                                     null: a health one is picked (D-33)
+//   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
 //   planCheckins(ideas, times)        which check-in asks which idea (D-11: the
 //                                     Morning and Evening `times` check-ins)
 //   joinSentence(plan)                D0b's line under the times
@@ -24,6 +26,7 @@ import { buildFields, draftFromPreset } from './trackerDraft.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
+import { isHealthRecord } from './healthData.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -54,13 +57,22 @@ export function alreadyTracking(idea, trackers) {
 }
 
 /**
- * Who sees an idea at first (D0b): personal ones (mood, weight) start off your
- * profile whatever the default; the rest take the account default (D-6:
- * absent means off your profile).
+ * Who sees an idea at first (D0b): the account's default (`accountDefault`,
+ * trackerStore.getDefaultVisibility), and for a health one (Sleep, Mood,
+ * Weight, a typed "Migraines") nobody has said yet, null (D-33).
  */
 export function startVisibility(idea, accountDefault) {
-  if (idea?.sensitive) return 'unlisted'
+  if (isHealthRecord({ ...idea?.preset, name: idea?.label })) return null
   return accountDefault === 'public' ? 'public' : 'unlisted'
+}
+
+/**
+ * The ideas first run can't finish without an answer for, in pick order:
+ * `visibilityOf(idea)` is null. One a replay already tracks (`have`) makes
+ * nothing, so it isn't asked.
+ */
+export function stillToPick(ideas, visibilityOf, have = () => false) {
+  return (ideas || []).filter((i) => i && !have(i) && !visibilityOf(i))
 }
 
 /**

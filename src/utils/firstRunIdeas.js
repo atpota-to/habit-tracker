@@ -4,10 +4,10 @@
 // Two layers:
 //   IDEAS         D0a's chips, in its order: everyday things anyone tracks,
 //                 each a ready tracker (a preset in the shape of
-//                 constants/onboardingPresets.js, plus the check-in question,
-//                 which check-in asks it and whether it is personal enough to
-//                 start off your profile even when the account's default is
-//                 Public).
+//                 constants/onboardingPresets.js, plus the check-in question
+//                 and which check-in asks it). Whether one is about health,
+//                 so nobody can see it until you say who (D-33), goes by its
+//                 name and unit: utils/healthData.js.
 //   ideaGroups()  "More ideas": the persona catalogue of
 //                 constants/onboardingPresets.js (Athlete, Writer, …), each
 //                 group's presets as ideas, minus the ones IDEAS already
@@ -15,7 +15,7 @@
 //
 //   findIdea()    the idea typed words already name ("water" is the Water chip)
 //
-// An idea is { id, label, note?, preset, prompt?, slot, sensitive?, asked }:
+// An idea is { id, label, note?, preset, prompt?, slot, asked }:
 //   id         'idea:<key>' (IDEAS), 'preset:<preset id>' (the catalogue) or
 //              'custom:<words>' (typed under "Something else?")
 //   label      the chip's words, and the tracker's name
@@ -23,8 +23,6 @@
 //   preset     what draftFromPreset() takes (REAL figures)
 //   prompt     the question a check-in asks (D-1), or none (questionFor words one)
 //   slot       'morning' | 'evening': which check-in it joins when both are on
-//   sensitive  a word ("mood", "weight") when it starts off your profile
-//              whatever the default ("Suggested for mood")
 //   asked      false when a check-in can't ask it (it counts itself, or a
 //              project), so it stays on Trackers
 //
@@ -71,7 +69,6 @@ export const IDEAS = [
     label: 'Mood',
     prompt: 'How was today, overall?',
     slot: 'evening',
-    sensitive: 'mood',
     preset: { substrate: 'number', inputMethod: 'rating', name: 'Mood', color: 'plum', rating: { min: 1, max: 5, labels: RATING_WORDS } },
   },
   {
@@ -125,7 +122,6 @@ export const IDEAS = [
     label: 'Weight',
     prompt: 'What did you weigh this morning?',
     slot: 'morning',
-    sensitive: 'weight',
     preset: { substrate: 'number', inputMethod: 'value', name: 'Weight', dimension: 'mass', unit: 'kg' },
   },
   {

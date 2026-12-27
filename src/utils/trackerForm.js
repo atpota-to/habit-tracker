@@ -110,6 +110,7 @@ import { FIELD_PRIVACY_NOTES, FIELD_VISIBILITY_WORDS, fieldVisibility, isPersona
 import { SPACE_COPY } from '../constants/spaces.js'
 import { areaFolders, canJoinArea } from './areas.js'
 import { getPreset } from '../constants/onboardingPresets.js'
+import { askHeart, isHeartKey, pickHeartWords } from './healthData.js'
 import {
   SPORTS,
   WORKOUT_FIELDS,
@@ -358,7 +359,7 @@ export function pickSport(draft, sport, { system = U.viewerSystem() } = {}) {
     ...draft,
     name: template ? seeded.name : draft.name,
     color: draft.color || seeded.color || '',
-    config: { entryMode: 'workout', sport, fields, rollups: [] },
+    config: { entryMode: 'workout', sport, fields: askHeart(fields), rollups: [] },
     goal,
     metrics: defaultMetrics(sport),
   }
@@ -445,6 +446,8 @@ export function setWorkoutColumn(draft, key, on, { create = false, storedVisibil
     if (unit && row.unit !== unit) row = { ...row, unit }
     const was = !stored && storedVisibility instanceof Map ? storedVisibility.get(key) : undefined
     if (was === 'unlisted' || was === 'private') row = { ...row, visibility: was }
+    // A heart rate column that isn't stored has no answer yet (D-33).
+    if (!stored && was === undefined) row = askHeart([row])[0]
     const at = rows.findIndex((r) => workoutRank(r?.key) > workoutRank(key))
     next = at < 0 ? [...rows, row] : [...rows.slice(0, at), row, ...rows.slice(at)]
   } else {
@@ -824,9 +827,10 @@ export function madeWords(tracker, { deferredImport = false } = {}) {
  * What stops the tracker being created, in words for the button ('' when
  * nothing does): `trackerDraft.blockerFor`, plus what the editors here can
  * leave half done (a rating whose top is not above its bottom, a connection
- * with nothing to count).
+ * with nothing to count). `privacy` (what a column's Who can see it reads):
+ * a workout's heart rate column offered there waits for its answer (D-33).
  */
-export function createBlocker(d, { goal = true } = {}) {
+export function createBlocker(d, { goal = true, privacy = null } = {}) {
   // A workout: its sport, then a column, before anything else.
   const w = workoutBlocker(d)
   if (w) return w
@@ -862,6 +866,8 @@ export function createBlocker(d, { goal = true } = {}) {
       if (!live.includes(g.key)) return 'Choose what the goal measures'
     }
   }
+  const heart = heartToPick(d, privacy)
+  if (heart) return pickHeartWords(heart.label)
   // A checkpoint has to come before the goal and its date (D-30); New
   // tracker asks it on the goal step, after Details.
   if (goal && checkpointProblemCount(d?.goal)) return checkpointBlocker(d.goal)
@@ -884,15 +890,16 @@ export function checkpointBlocker(goal) {
  * name (a blank name would delete it, and what it holds with it).
  *
  * @param {object} d  the edited draft
- * @param {{ storedKeys?: Set<string> }} [ctx]  the keys of the stored columns
+ * @param {{ storedKeys?: Set<string>, privacy?: object }} [ctx]  the keys of
+ *   the stored columns, and what a column's Who can see it reads
  */
-export function settingsBlocker(d, { storedKeys = new Set() } = {}) {
+export function settingsBlocker(d, { storedKeys = new Set(), privacy = null } = {}) {
   if (!String(d?.name || '').trim()) return 'Name it to save'
   // The cause first: a blank name would delete the column (and break what
   // is worked out from it).
   const rows = d?.substrate === 'dataset' ? d.config?.fields || [] : d?.substrate === 'game' ? d.config?.roundFields || [] : []
   if (rows.some((r) => r.key && storedKeys.has(r.key) && !String(r.label || '').trim())) return 'Name every column that holds data'
-  return createBlocker(d).replace(/ to continue$/, ' to save')
+  return createBlocker(d, { privacy }).replace(/ to continue$/, ' to save')
 }
 
 /**
@@ -1196,10 +1203,10 @@ export function pathForStep(id) {
 }
 
 /** What stops a step's Next ('' when nothing). The last step never blocks; the goal step only on a marked checkpoint. */
-export function stepBlocker(stepId, d) {
+export function stepBlocker(stepId, d, { privacy = null } = {}) {
   // A workout's sport is asked in step 1 too (its columns are Details').
   if (stepId === 'kind') return d?.substrate ? workoutBlocker(d, { columns: false }) : 'Pick a kind to continue'
-  if (stepId === 'details') return createBlocker(d, { goal: false })
+  if (stepId === 'details') return createBlocker(d, { goal: false, privacy })
   if (stepId === 'goal') return checkpointBlocker(d?.goal)
   return ''
 }
@@ -1209,10 +1216,10 @@ export function stepBlocker(stepId, d) {
  * so a cold link to "/trackers/new/goal" with no kind chosen starts at the
  * beginning instead of on a page with nothing to show.
  */
-export function reachableStep(stepId, d) {
+export function reachableStep(stepId, d, { privacy = null } = {}) {
   const want = STEPS.findIndex((x) => x.id === stepId)
   if (want < 0) return 'kind'
-  for (let i = 0; i < want; i++) if (stepBlocker(STEPS[i].id, d)) return STEPS[i].id
+  for (let i = 0; i < want; i++) if (stepBlocker(STEPS[i].id, d, { privacy })) return STEPS[i].id
   return stepId
 }
 
@@ -1645,6 +1652,10 @@ export const VISIBILITY = {
   },
 }
 
+/** What the first two mean, said once over a list of trackers (first run's last step, New area). */
+export const VISIBILITY_MEANS =
+  'Public puts it on your profile, like a Bluesky post. Off your profile keeps it out of the feed here, but it’s still public data, like an unlisted link.'
+
 /* ==========================================================================
    A form column's Who can see it (D-26, P8.3)
    ========================================================================== */
@@ -1692,13 +1703,34 @@ export function columnVisibilityChoice(row, privacy) {
   const field = privacy.stored === 'private' && ownFieldVisibility(row) !== 'private' ? { ...row, visibility: 'private' } : row
   const options = visibilityChoicesFor(holder, { spacesWork: !!privacy.privateOffered, field })
   if (!options.length) return null
-  const value = fieldVisibility(holder, row)
+  // Nobody has picked yet: nothing is chosen, and Save or Next waits (D-33).
+  const value = row.undecided ? null : fieldVisibility(holder, row)
   const unavailable = options.some((o) => o.id === value && o.unavailable)
   return { value, options, unavailable }
 }
 
-/** A column row with its own visibility: 'public' removes the key (absent is public); 'unlisted' or 'private' sets it. */
+/**
+ * What one column's Who can see it reads. New tracker asks about columns a
+ * step or two before it asks who can see the tracker, so until that is picked
+ * (`privacy.open`) a workout's heart rate is asked as for a Public one: its
+ * answer can't lean on a default it was never shown (D-33).
+ */
+export function columnPrivacy(privacy, key) {
+  return privacy?.open && isHeartKey(key) ? { ...privacy, visibility: 'public', inSpace: false } : privacy
+}
+
+/** The first heart rate column still to be picked, where the choice is offered; null when none is. */
+export function heartToPick(d, privacy) {
+  if (!privacy || d?.substrate !== 'dataset') return null
+  return (d.config?.fields || []).find((r) => r?.undecided && columnVisibilityChoice(r, columnPrivacy(privacy, r.key))) || null
+}
+
+/** A column row with its own visibility: 'public' removes the key (absent is public); 'unlisted' or 'private' sets it. Any of them answers an undecided one. */
 export function withColumnVisibility(row, v) {
+  if (row?.undecided) {
+    const { undecided: _asked, ...picked } = row
+    return withColumnVisibility(picked, v)
+  }
   if (v === 'unlisted' || v === 'private') return row?.visibility === v ? row : { ...row, visibility: v }
   if (!row || !('visibility' in row)) return row
   const { visibility: _v, ...rest } = row
@@ -1805,7 +1837,7 @@ export function privateColumns(draft) {
 export function columnsFollowingTracker(rows, privacy) {
   if (!Array.isArray(rows) || !privacy) return []
   return rows
-    .filter((r) => isObject(r) && ownFieldVisibility(r) === 'public' && String(r.label || '').trim())
+    .filter((r) => isObject(r) && !r.undecided && ownFieldVisibility(r) === 'public' && String(r.label || '').trim())
     .filter((r) => columnVisibilityChoice(r, { ...privacy, stored: undefined })?.value === 'unlisted')
     .map((r) => String(r.label).trim())
 }

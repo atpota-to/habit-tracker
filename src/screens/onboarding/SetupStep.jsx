@@ -1,11 +1,12 @@
 // First run, the last step (D0b): "When should we check in?" Evenings and
 // Mornings, each a `times` check-in at this device's time (decision D-1: the
 // clock time never goes on a record), with the line saying who joins which;
-// then "Who can see each one", every pick with Public or Off your profile and
+// then "Who can see each one", every pick with Public or Off your profile (a
+// health one starts on neither, and Finish waits for it: D-33) and
 // D0b's one honest sentence about what each means. The landing's "How your
 // data works" isn't folded in here: it would say the same two facts again
 // (one fact, one place), and its "New trackers start here" can disagree with
-// the pickers on a replay whose default is Public. Under the times, the
+// the pickers on a replay whose default isn't Public. Under the times, the
 // check-in records' own sentence (D-2: they are public; the times stay on
 // this device), or, while this device reminds about a check-in (a replay;
 // Finish re-sends a changed time), the one that drops "stay on this device",
@@ -16,6 +17,7 @@
 // under the times, before that sentence; nothing else here names an area.
 import { Checkbox, CheckboxList, Field, Select } from '../../ui'
 import { CHECKIN_TIMES } from '../../utils/firstRun.js'
+import { VISIBILITY_MEANS } from '../../utils/trackerForm.js'
 import { PRIVACY_LINE } from '../../utils/checkinSetup.js'
 import { PRIVACY_LINE_REMINDING, deviceReminds } from '../../utils/reminders.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
@@ -52,7 +54,7 @@ function TimeRow({ k, times, onTimes }) {
   )
 }
 
-export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, visibilityOf, onVisibility }) {
+export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, sentence, areaLine, visibilityOf, onVisibility, missing = [], missingId }) {
   const privacyLine = deviceReminds(useCheckinDevice()) ? PRIVACY_LINE_REMINDING : PRIVACY_LINE
   return (
     <>
@@ -78,7 +80,7 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
             Who can see each one
           </h2>
           <p className={s.whoText}>
-            Public puts it on your profile, like a Bluesky post. Off your profile keeps it out of the feed here, but it’s still public data, like an unlisted link.
+            {VISIBILITY_MEANS}
           </p>
           <ul className={s.whoList}>
             {ideas.map((i) => (
@@ -86,7 +88,6 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
                 <span className={s.swatch} data-label={i.preset?.color || 'grey'} aria-hidden="true" />
                 <span className={s.whoName}>
                   <span className={s.whoLabel}>{i.label}</span>
-                  {i.sensitive && <span className={s.whoSub}>Suggested for {i.sensitive}</span>}
                 </span>
                 <Select
                   look="sunken"
@@ -94,6 +95,9 @@ export default function SetupStep({ titleId, titleRef, ideas, times, onTimes, se
                   value={visibilityOf(i)}
                   onChange={(v) => onVisibility(i, v)}
                   options={VISIBILITY}
+                  placeholder="Choose"
+                  data-unpicked={missing.includes(i) ? '' : undefined}
+                  aria-describedby={missing.includes(i) ? missingId : undefined}
                 />
               </li>
             ))}

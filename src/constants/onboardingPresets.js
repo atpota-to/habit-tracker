@@ -133,8 +133,8 @@ function buildGoal(g, scale = 0, toBaseReal = (x) => x) {
 }
 
 // A preset -> a clean field set ready for createTracker(substrate, fields).
-// createTracker() supplies $type / visibility:'unlisted' / timestamps, so we
-// only return the per-substrate configuration.
+// createTracker() supplies $type, visibility (the account's default) and the
+// timestamps, so we only return the per-substrate configuration.
 export function buildPresetFields(p, { system = viewerSystem() } = {}) {
   const base = { name: p.name }
   if (p.icon) base.icon = p.icon

@@ -40,6 +40,7 @@ import { challengeProgressFor } from '../utils/challenge.js'
 import { SPORT_IDS, cleanRoutes, defaultMetrics, isWorkout, orderedColumns } from '../utils/workout.js'
 import { isBrokenMetric } from '../utils/trackerMetrics.js'
 import { importTimes, isRouteShape } from '../utils/route.js'
+import { isHealthRecord, isHeartKey, startsAs, withHeartVisibility } from '../utils/healthData.js'
 import { areaMembers, areaPartGate, areasWith, canJoinArea, folderPartFor, folderPartOf as partOfFolder, folderPartUri, isAreaFolder, joinedOrder, partsOfGoneFolders, privateUnsavedWords, splitMembers, templateFolderMembers, templateSeedItems } from '../utils/areas.js'
 import { clampText as clampToLexicon } from '../utils/trackerDraft.js'
 import * as spaceSvc from '../services/spaceService.js'
@@ -4670,10 +4671,11 @@ export async function createTracker(substrate, fields, opts = {}) {
   // Routes (D-28, P8.6): kept only on a workout outside a space, as exactly
   // { visibility } (utils/workout.js#cleanRoutes; deletes only).
   const record = cleanRoutes(substrate, { $type: collection, ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }), createdAt: t0, updatedAt: t0 }, { inSpace: !!space })
-  // No visibility from the caller → the account default (D-6): absent means
-  // unlisted, "Off your profile". A caller that passes one (a challenge clone
-  // is always public) keeps it.
-  if (record.visibility === undefined) record.visibility = getDefaultVisibility()
+  // No visibility from the caller → the account's default (D-6), Public until
+  // it is changed. A caller that passes one (a challenge clone is always
+  // public) keeps it. A health tracker has no default: every flow asks first,
+  // so one that got here unasked stays off the profile (D-33).
+  if (record.visibility === undefined) record.visibility = isHealthRecord(record) ? 'unlisted' : getDefaultVisibility()
   cleanPrompt(record)
   // A tracker inside a space is already behind a membership perimeter, and the
   // app's broadcast surfaces (feed, public profiles, AppView) can't see it at
@@ -4711,14 +4713,20 @@ export async function createTracker(substrate, fields, opts = {}) {
 // `source` is { uri, did, handle } identifying the original. We strip identity
 // and timestamps, take the account's default visibility rather than the
 // original's (D-20; `opts.visibility` overrides it), and backlink to the origin.
+// A health one asks before it gets here (app/overlays.js#askWhoCanSee): the
+// answers are `opts.visibility` and `opts.heart`, a workout's heart rate
+// columns, which are never copied Public without one (D-33). Your own copied
+// with neither (Duplicate) is never more visible than the original.
 // Entries/milestone-done state are the owner's history, so config carries over
 // but a copied project resets MANUAL milestones to not-done and strips any
 // stored done off LINKED milestones (their completion re-derives from the
 // linked tracker).
 export async function copyTracker(substrate, record, source, opts = {}) {
-  const { $type, createdAt, updatedAt, archivedAt, visibility: _sourceVisibility, ...rest } = record || {}
-  const fields = { ...rest }
+  const { $type, createdAt, updatedAt, archivedAt, visibility: sourceVisibility, ...rest } = record || {}
+  let fields = { ...rest }
+  const foreign = !!source?.did && source.did !== did
   if (opts.visibility) fields.visibility = opts.visibility === 'public' ? 'public' : 'unlisted'
+  else if (!foreign && sourceVisibility !== 'public') fields.visibility = 'unlisted'
   if (Array.isArray(fields.milestones)) {
     fields.milestones = fields.milestones.map((m) => {
       if (m.trackerUri) {
@@ -4751,7 +4759,10 @@ export async function copyTracker(substrate, record, source, opts = {}) {
   // A workout's routes setting (D-28, P8.6) is its owner's: Track this too
   // (someone else's tracker) starts with routes off, as a challenge's clone
   // does; Duplicate (your own) keeps it.
-  if (source?.did && source.did !== did && 'routes' in fields) delete fields.routes
+  if (foreign && 'routes' in fields) delete fields.routes
+  // Nor is a copy linked to Apple Health until its owner links it (docs/ios/port/25).
+  delete fields.health
+  fields = withHeartVisibility(fields, opts.heart)
   // `opts.space` sends the copy to the same permissioned repo as its original.
   // Duplicating a track saved in a space must not quietly produce a PUBLIC
   // track with the same name, unit and schema on the firehose.
@@ -5475,7 +5486,10 @@ export async function joinChallengeByClone(challenge, displayName) {
   // inside the group space (so only members can).
   const space = spaceOf(challenge)
   if (space) record.visibility = 'unlisted'
-  const tracker = await createTracker(substrate, record, { space })
+  // Joining shares what the challenge counts, not a workout's heart rate: that
+  // stays off your profile unless the challenge is about it (D-33).
+  const shared = isHeartKey(v.goal?.key) ? record : withHeartVisibility(record, 'unlisted')
+  const tracker = await createTracker(substrate, shared, { space })
   // Backlink to the challenge as the copy source (parity with copyTracker).
   await updateTracker(tracker, { source: { uri: challenge.uri } })
   await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate, joinedVia: 'clone', displayName })
@@ -6655,9 +6669,14 @@ export function getDefaultEngagement() {
   return state.preferences?.value?.defaultEngagement || 'everyone'
 }
 // The visibility new trackers and copies get when the flow doesn't pick one
-// (D-6, D-20): absent means 'unlisted', "Off your profile".
+// (D-6, D-20): 'public' until the account says otherwise, and 'unlisted' while
+// what it says hasn't been read (utils/healthData.js#startsAs). Never a health
+// tracker's, which is always asked (D-33).
 export function getDefaultVisibility() {
-  return state.preferences?.value?.defaultVisibility === 'public' ? 'public' : 'unlisted'
+  return startsAs(state.preferences?.value, { known: singletonKnown('preferences') })
+}
+export function useDefaultVisibility() {
+  return useSyncExternalStore(subscribe, getDefaultVisibility)
 }
 // "Show my streak on my profile" (D-10, D-16): absent means off.
 export function getShowStreak() {

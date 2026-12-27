@@ -383,7 +383,24 @@ group('area templates from no persona (P8.7): Running and Cycling, after the per
   ok(rows.slice(1).every((r) => r.existing === null), 'nothing else matches (a number Run is another tracker)')
   const items = A.templateSeedItems(A.templateDraft('cycling'), { now: NOW })
   eq(items.map((x) => x.id), getAreaTemplate('cycling').presetIds, 'Cycling makes all four')
-  for (const x of items) eq(x.fields, presetFields(PRESETS[x.id], { now: NOW }), `${x.id}: the fields New tracker writes`)
+  // Its heart rate is Off your profile until Public is picked (D-33).
+  const heartOff = (f) => ({ ...f, fields: f.fields.map((c) => (c.key === 'hr' ? { ...c, visibility: 'unlisted' } : c)) })
+  for (const x of items) {
+    const built = presetFields(PRESETS[x.id], { now: NOW })
+    eq(x.fields, x.id === 'workout-ride' ? heartOff(built) : built, `${x.id}: the fields New tracker writes`)
+  }
+  // What has to be said first: the health ones, and the workout's heart rate.
+  const draft = A.templateDraft('cycling')
+  const asks = (d) => A.templatePicks(d).map((p) => p.name)
+  eq(asks(draft), ['Cycling’s heart rate', 'Resting heart rate', 'Sleep'], 'who can see these is asked')
+  eq(asks(A.templateDraft('cycling', { starts: 'unlisted' })), ['Resting heart rate', 'Sleep'], 'heart rate only where the workout would be Public')
+  eq(asks(draft.map((r) => ({ ...r, checked: r.presetId !== 'gen-sleep' }))), ['Cycling’s heart rate', 'Resting heart rate'], 'never about one left out')
+  eq(asks(A.templateDraft('running', { trackers: mine })), ['Resting heart rate', 'Sleep'], 'nor one you already have')
+  const answered = draft.map((r) => ({ ...r, visibility: r.asks.tracker ? 'unlisted' : null, heart: r.asks.heart ? 'public' : null }))
+  ok(A.templatePicks(answered).every((p) => p.value), 'every answer is read back')
+  const made = Object.fromEntries(A.templateSeedItems(answered, { now: NOW }).map((x) => [x.id, x.fields]))
+  eq([made['gen-sleep'].visibility, made['athlete-rhr'].visibility, made['workout-ride'].visibility], ['unlisted', 'unlisted', undefined], 'the answers are written; the rest follow the default')
+  ok(!made['workout-ride'].fields.some((c) => 'visibility' in c), 'heart rate Public once picked')
   const ride = items[0].fields
   eq([ride.entryMode, ride.sport, ride.inputMethod, ride.metrics.length], ['workout', 'ride', 'form', 4], 'the Cycling workout is a ride, with its metrics')
 })

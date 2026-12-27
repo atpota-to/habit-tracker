@@ -6,7 +6,7 @@
 //
 //   Check-ins · 3                 the list of check-ins (spec §10.9)
 //   Pause check-ins · Off         until when (D-1 pausedUntil)
-//   New trackers start as · Off your profile        (D-6, D-20)
+//   New trackers start as · Public                  (D-6, D-20, D-33)
 //   Who can like and reply · People you follow      "For new trackers" under it: the
 //                                 default only stamps new trackers (docs/MODERATION.md
 //                                 §2); its sheet says so and offers "Use it for all"
@@ -67,6 +67,7 @@ import {
   setUnits,
   useCheckinConfig,
   useCheckinsKnown,
+  useDefaultVisibility,
   usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
@@ -92,7 +93,6 @@ import {
   autoShareChoices,
   blockedWord,
   checkinsWord,
-  defaultVisibilityOf,
   engagementAppliedWords,
   engagementChoices,
   engagementOf,
@@ -141,6 +141,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
   const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
+  const startsAs = useDefaultVisibility()
   const { keyboardShortcuts } = useCheckinDevice()
   const spaces = useSpaces()
   const { items, lastSeen } = useNotifications()
@@ -162,7 +163,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'checkins', group: 'checkins', title: 'Check-ins', value: checkinsWord(count, checkinsKnown), href: CHECKINS_PATH },
     // Pausing with nothing to pause means nothing; the row comes with the first check-in.
     count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), ...opens('pause') } : null,
-    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(defaultVisibilityOf(p))), ...opens('visibility') },
+    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(startsAs)), ...opens('visibility') },
     // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
     {
       id: 'engagement',
@@ -218,7 +219,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     full ? { id: 'terms', group: 'about', title: 'Terms of use', href: TERMS_PATH } : null,
     full ? { id: 'contact', group: 'about', title: 'Contact', href: CONTACT_PATH } : null,
   ].filter(Boolean)
-  return { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
+  return { rows, startsAs, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
 }
 
 const GROUPS = [
@@ -348,7 +349,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const store = useTrackers()
   // Who sent a pending invite, by the same lookup the prompt uses.
   const referrerName = useReferralInvite(store.pendingReferrer).name || ''
-  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
+  const { rows, startsAs, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
   // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
@@ -423,9 +424,9 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         open={sheet === 'visibility'}
         onClose={close}
         title="New trackers start as"
-        description="Each tracker can change it later, in its own settings. Copies you make start this way too."
+        description="Each tracker can change it later, in its own settings. Copies start this way too, unless your original is off your profile. Health trackers always ask."
         options={visibilityChoices()}
-        value={defaultVisibilityOf(p)}
+        value={startsAs}
         onChange={(v) => setDefaultVisibility(v)}
       />
 

@@ -3,11 +3,12 @@
 // and the preview) and the draft (hooks/useCreateTracker.js).
 //
 // A form's columns say who can see them in step 2 (P8.3), drawn against the
-// account default before step 4 picks the tracker's own. A column that read
-// Off your profile there and holds no choice of its own follows the tracker,
-// so when step 4 makes it Public the line under Who can see it names the
-// columns that go public with it (`ColumnsFollowNote`), which their cards,
-// two steps back, can't show from here.
+// account default (`drawnAs`) before step 4 picks the tracker's own; a
+// workout's heart rate has none, and step 2 waits for its answer (D-33). A
+// column that read Off your profile there and holds no choice of its own
+// follows the tracker, so when step 4 makes it Public the line under Who can
+// see it names the columns that go public with it (`ColumnsFollowNote`),
+// which their cards, two steps back, can't show from here.
 //
 // A workout (D-28, P8.5; no artboard, built from ChoiceGroup and ChoiceCard
 // as the kinds are) asks its sport in step 1, under the kinds (`SportGrid`:
@@ -204,13 +205,13 @@ export function folderProps(c) {
 /**
  * The form columns that follow the tracker's Who can see it (P8.3): named
  * columns with no choice of their own, when step 2 drew their choice capped
- * (the account default isn't Public and the choice was offered, so they read
+ * (`drawnAs`, the account default, isn't Public and the choice was offered, so they read
  * Off your profile there). [] for anything else, so every other tracker's
  * step 4 draws what it did. The rule is trackerForm.columnsFollowingTracker.
  */
 export function followingColumns(c) {
   const rows = ['form', 'workout'].includes(kindOf(c?.draft)) ? c.draft.config?.fields : []
-  return columnsFollowingTracker(rows, { visibility: c?.defaultVisibility, inSpace: false, privateOffered: !!c?.form?.privacy?.privateOffered })
+  return columnsFollowingTracker(rows, { visibility: c?.drawnAs, inSpace: false, privateOffered: !!c?.form?.privacy?.privateOffered })
 }
 
 /**
@@ -231,16 +232,17 @@ export function ColumnsFollowNote({ c }) {
   )
 }
 
-/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its areas. */
-export function WhoStep({ c }) {
+/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its areas. A health tracker's Who can see it starts on nothing, with no default marked (D-33). */
+export function WhoStep({ c, whoProps }) {
   const visibility = (
     <VisibilityChoice
       value={c.visibility}
       onChange={c.setVisibility}
-      fallback={c.defaultVisibility}
+      fallback={c.isHealth ? null : c.defaultVisibility}
       spaces={c.spaces}
       spaceUri={c.spaceUri}
       onSpace={c.setSpaceUri}
+      {...whoProps}
     />
   )
   return (
