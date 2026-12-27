@@ -24,6 +24,7 @@
 
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { LABEL_IDS, labelOf } from './labels.js'
+import { TROPHY_EMOJI } from './trackerGlyph.js'
 import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
@@ -450,9 +451,9 @@ export function colorTrackerFor(challenge, tracker, trackers, spaceOf) {
   return compatibleTrackers(challenge, trackers, spaceOf)[0] || null
 }
 
-/** The glyph a challenge row leads with: a trophy for a race, the tracker's own for a streak (D12). */
-export function challengeGlyph(v, trackerGlyph = null) {
-  return v?.goal?.type === 'streak' && trackerGlyph ? trackerGlyph : 'trophy'
+/** The emoji a challenge row leads with: the trophy for a race, the tracker's own for a streak (D12, D-35). */
+export function challengeEmoji(v, trackerEmoji = null) {
+  return v?.goal?.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI
 }
 
 /* ==========================================================================

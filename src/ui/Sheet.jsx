@@ -46,6 +46,8 @@
 //                          once the sheet has been up for a moment, so the
 //                          second half of the double click that opened the
 //                          sheet never answers it unread
+//   toolbar                a node that stays put between the heading and the
+//                          scrolling body (a picker's search and its tabs)
 //   initialFocus           a ref to focus on open
 //   labelledBy             label it by another element instead of the title
 //   inline                 render in place with no portal, no focus or inert
@@ -131,6 +133,7 @@ export function Modal({
   closeLabel = 'Close',
   closeDisabled = false,
   footer,
+  toolbar,
   initialFocus,
   labelledBy,
   inline = false,
@@ -369,6 +372,7 @@ export function Modal({
             )}
           </div>
         )}
+        {toolbar && <div className={s.toolbar}>{toolbar}</div>}
         <div ref={bodyEdges} className={s.body}>
           {children}
         </div>

@@ -34,7 +34,7 @@ import s from './SolidHero.module.css'
  *                  text link with no chevron, in the on-solid colour);
  *                  backActions
  *   eyebrow, eyebrowIcon   a 13px line above the title (D13)
- *   icon           the tracker's icon in a 44px wash circle beside the title
+ *   icon           the tracker's emoji on a 44px white circle beside the title
  *   title, headingLevel (1), titleId, description (a 15px line under it)
  *   figureLabel    "This week" over the figure (D6)
  *   value, unit    the figure (64px; 56 under 1000px) and its unit (19px)

@@ -21,6 +21,12 @@
 //    deleted (P2.11); every var(--x) those use is defined too.
 // 5. src/app/theme.js PAGE_COLORS (the pre-paint theme-color) match --page,
 //    and index.html carries its PREPAINT_SCRIPT and two theme-color metas.
+// 6. Any colour (D-35). A tracker's colour may be a hex, whose roles
+//    src/utils/customColor.js works out. Every pair asserted for a label is
+//    asserted again for a sweep of the whole colour space (a 16-step grid,
+//    the labels' own solids and a few thousand seeded picks), in both
+//    themes, with the roles that file derives; and the token values it
+//    copies (TOKEN_MIRROR) must still be the tokens'.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -99,9 +105,16 @@ const rootDark = { ...rootLight, ...declsFor(':root[data-theme="dark"]') }
 const anyLabel = declsFor('[data-label]')
 
 // A scope is what an element sees: the root's tokens, plus a label's roles.
+// A label is an id, or a custom colour: { name, roles: { light, dark } } as
+// src/utils/customColor.js#customRoles derives them (its scope is built once).
 function scope(theme, label) {
   const base = theme === 'dark' ? rootDark : rootLight
   if (!label) return base
+  if (typeof label === 'object') {
+    label.scopes ||= {}
+    label.scopes[theme] ||= { ...base, ...anyLabel, ...Object.fromEntries(Object.entries(label.roles[theme]).map(([k, v]) => [`--l-${k}`, v])) }
+    return label.scopes[theme]
+  }
   const own = label === 'grey' ? {} : declsFor(`[data-label="${label}"]`)
   return { ...base, ...anyLabel, ...own }
 }
@@ -245,7 +258,7 @@ const failures = []
 let checked = 0
 const lines = []
 
-function evalPair(p, theme, label) {
+function evalPair(p, theme, label, sink = null) {
   const bg = colorOf(p.bg, theme, label)
   let r
   let fgHex
@@ -261,11 +274,12 @@ function evalPair(p, theme, label) {
     r = ratio(fg, bg)
     fgHex = hex(fg)
   }
-  checked++
   const name = `${[].concat(p.fg)[0]} on ${[].concat(p.bg).join(' over ')}`
-  const where = `${theme}${label ? ' ' + label : ''}`
+  const where = `${theme}${label ? ' ' + (label.name || label) : ''}`
   const ok = r >= p.min
   const line = `${ok ? 'ok  ' : 'FAIL'} ${r.toFixed(2).padStart(5)}:1 (min ${p.min}) ${where.padEnd(14)} ${name}  ${fgHex} / ${hex(bg)}${p.note ? '  · ' + p.note : ''}`
+  if (sink) return sink(ok, line)
+  checked++
   if (!ok) failures.push(line)
   if (VERBOSE || !ok) lines.push(line)
 }
@@ -291,6 +305,67 @@ for (const theme of THEMES)
       if (!parseColor(v)) failures.push(`NOT A COLOUR --l-${role} for ${label} (${theme}): ${v}`)
     }
 for (const theme of THEMES) tokenValue('--l-ring-shadow', theme, 'mustard')
+
+// ---------------------------------------------------------------- any colour (D-35)
+
+const custom = await import(pathToFileURL(join(ROOT, 'src/utils/customColor.js')).href)
+
+// The numbers customColor.js copies are still the tokens'.
+{
+  const same = (a, b) => a && b && ['r', 'g', 'b'].every((k) => Math.round(a[k]) === Math.round(b[k])) && Math.abs(a.a - b.a) < 0.005
+  const asColor = ([r, g, b, a = 1]) => ({ r, g, b, a })
+  for (const [group, list] of Object.entries(custom.TOKEN_MIRROR))
+    for (const theme of group === 'both' ? THEMES : [group])
+      for (const [token, value] of list) {
+        const want = parseColor(tokenValue(token, theme))
+        if (!same(want, asColor(value)))
+          failures.push(`MIRROR src/utils/customColor.js copies ${token} (${theme}) as ${value.join(', ')}, but tokens.css has ${tokenValue(token, theme)}`)
+      }
+}
+
+// The colours swept: a grid over the whole space, the labels' own solids,
+// and seeded picks between the grid's steps.
+const sweep = new Set()
+{
+  const h2 = (n) => n.toString(16).padStart(2, '0')
+  for (let r = 0; r < 256; r += 17) for (let g = 0; g < 256; g += 17) for (let b = 0; b < 256; b += 17) sweep.add(`#${h2(r)}${h2(g)}${h2(b)}`.toUpperCase())
+  for (const label of LABELS) sweep.add(hex(colorOf('--l-solid', 'light', label)))
+  let seed = 20261227
+  const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) & 255
+  for (let i = 0; i < 3000; i++) sweep.add(`#${h2(next())}${h2(next())}${h2(next())}`.toUpperCase())
+}
+let sweptChecks = 0
+let sweptFails = 0
+let nudged = 0
+for (const colour of sweep) {
+  const roles = custom.customRoles(colour)
+  if (!roles) {
+    failures.push(`CUSTOM ${colour}: customRoles answered nothing`)
+    continue
+  }
+  if (roles.nudged) nudged++
+  const label = { name: colour, roles }
+  for (const theme of THEMES) {
+    for (const role of L_ROLES)
+      if (!parseColor(String(roles[theme][role] ?? ''))) failures.push(`CUSTOM ${colour} (${theme}): --l-${role} is not a colour: ${roles[theme][role]}`)
+    for (const p of pairs) {
+      if (!p.labels) continue
+      evalPair(p, theme, label, (ok, line) => {
+        sweptChecks++
+        if (ok) return
+        sweptFails++
+        if (sweptFails <= 15) failures.push(`CUSTOM ${line}`)
+      })
+    }
+  }
+}
+if (sweptFails > 15) failures.push(`CUSTOM … and ${sweptFails - 15} more failing pairs among the swept colours`)
+// The CSS it writes names every role, for both themes.
+{
+  const css = custom.customCss('#c2267a')
+  for (const role of L_ROLES) if (css.split(`--l-${role}:`).length !== 3) failures.push(`CUSTOM customCss does not set --l-${role} in both themes`)
+  if (!css.includes('[data-label="#C2267A"]') || !css.includes(':root[data-theme="dark"] [data-label="#C2267A"]')) failures.push('CUSTOM customCss does not address [data-label="#C2267A"] in both themes')
+}
 
 if (VERBOSE) {
   lines.push('', 'decorative (not asserted):')
@@ -419,6 +494,7 @@ if (lines.length) console.log(lines.join('\n'))
 for (const f of failures.filter((f) => !f.startsWith('ok') && !/^FAIL/.test(f))) console.log(f)
 console.log(
   `\n${checked} contrast checks in ${THEMES.length} themes x ${LABELS.length} labels, ` +
+    `${sweptChecks} more over ${sweep.size} custom colours (${nudged} drawn a little lighter or darker than picked), ` +
     `${srcFiles.length} source files scanned (hex allowed only in ${Object.keys(IGNORE).join(', ')}). ` +
     (failures.length ? `${failures.length} failure(s).` : 'All passed.'),
 )

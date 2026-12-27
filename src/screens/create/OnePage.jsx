@@ -35,7 +35,7 @@ export default function OnePage({ c, isMobile, tried = false, onPreview, kindPro
       </Section>
       {ready && (
         <>
-          <DetailsSection form={form} withEmoji folders={folderProps(c)} />
+          <DetailsSection form={form} folders={folderProps(c)} />
           <InputSection form={form} showHow={false} />
           {c.draft.substrate !== 'project' && <GoalSection draft={c.draft} goal={c.draft.goal} onChange={(goal) => c.patch({ goal })} />}
           <CheckinsSection checkins={c.checkins} device={c.device} value={c.checkinIds} onChange={c.setCheckinIds} blocked={c.checkinsBlocked} />

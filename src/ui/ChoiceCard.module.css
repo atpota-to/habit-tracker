@@ -72,9 +72,8 @@
   width: 22px;
   height: 22px;
   border-radius: 7px;
-  background: var(--l-solid);
-  color: var(--l-on-solid);
-  box-shadow: var(--l-ring-shadow);
+  background: var(--l-tint);
+  color: var(--l-ink);
 }
 
 .swatch :where(svg) {

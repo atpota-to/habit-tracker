@@ -67,7 +67,9 @@
   width: var(--target);
   height: var(--target);
   border-radius: var(--r-full);
-  background: color-mix(in srgb, var(--l-on-solid) 16%, transparent);
+  /* White under the tracker's emoji (D-35), as on a check-in card. */
+  background: var(--white);
+  color: var(--l-on-white);
   display: flex;
   align-items: center;
   justify-content: center;

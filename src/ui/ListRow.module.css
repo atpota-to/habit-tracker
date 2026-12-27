@@ -219,10 +219,11 @@
   border-radius: var(--r-segment);
 }
 
-.solid {
-  background: var(--l-solid);
-  color: var(--l-on-solid);
-  box-shadow: var(--l-ring-shadow);
+/* A tracker's or a challenge's tile: its tint under its emoji (D-35; a
+   solid tile hid an emoji of its own hue). */
+.tint {
+  background: var(--l-tint);
+  color: var(--l-ink);
 }
 
 .neutral {
