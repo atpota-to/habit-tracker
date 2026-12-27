@@ -200,6 +200,7 @@ there. This file changes no web page.
 ['p', '**On iPhone and iPad,** the app keeps all this in its own storage on the device, and a session token for each account in the device’s Keychain. Signing out removes that account’s token and the device’s copy of its data, except changes that haven’t synced yet. The account stays listed until you forget it in Accounts.'],
 ['p', 'The app also keeps what it reads from Apple Health, and which trackers use it, on that device alone, never in iCloud or a device backup. Signing out of an account there removes what it keeps for that account.'],
 ['p', 'Your trackers’ names and descriptions are given to the device’s own search, Siri and Shortcuts, so you can find them there.'],
+['p', 'A backup you make of the device, to iCloud or a computer, holds a few of the app’s settings, such as your check-in times, the names of your private spaces and which accounts are signed in here. It doesn’t hold your entries, or anything read from Apple Health.'],
 
 // PRIVACY, 'Services we rely on': one more item
 '**Apple Health** on your iPhone or iPad, only if you link a tracker to it. It stays on your device, and Apple’s privacy policy covers it.',
@@ -207,7 +208,9 @@ there. This file changes no web page.
 
 25 §10.5 has the reasons for the Apple Health lines; "the public ones" is
 added to its Copying item, since a private space is never indexed. The
-Reminders, Keychain and search lines are I-74's and this review's.
+Reminders, Keychain and search lines are I-74's and this review's. The backup
+line is there because `UserDefaults` can't be left out of a backup: without it,
+"stay on your device" is not the whole of it.
 
 How an account is deleted is written there already
 (`docs/design/account-deletion.md` §15.1): three of its lines rest on the

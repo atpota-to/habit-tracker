@@ -79,9 +79,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 279 rulings (§7, C-1 to C-279). §4 says where
+   concurrency rules (§6) and 281 rulings (§7, C-1 to C-281). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 280, and a new question 135.
+   free number, 282, and a new question 135.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2678,6 +2678,12 @@ What the research could not confirm without Xcode, and what the build found:
     the app's temporary folder after every Cancel. The file is the picker's, so
     closing the sheet while it is made no longer leaves a Save that does nothing,
     and the toast says the name the file was kept under.
+  - Nothing else of a person's is left where nobody looks (C-280): the container
+    was listed before and after each file feature, a sign-out, a switch and a
+    deletion. A launch now empties the temporary folder and clears half-written
+    files, and Delete account takes the account out of a queue set aside.
+  - In a small iPad window, saving a file from a sheet could freeze the app, twice
+    in two tries: the sheet's height went by where it stood (C-281).
   - Three tests that failed about one time in ten did so by themselves: the
     preview's device learned it was offline a moment late, StoreKitTest didn't
     forget a purchase, and a tap fell while a sheet was rising. "If a UI test

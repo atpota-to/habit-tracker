@@ -546,7 +546,8 @@ stores reset, the next account if one is signed in here, and
 | `health-device.json`, `health-overlay.json`, `health-workouts.json` | links, figures, what was agreed | removed (`forgetHealth(did:)`) | the same |
 | `health-hashes.plist` | what was saved to Apple Health | only when nobody links anything | the rows whose tracker's URI is this DID's: `HealthSync.forgetSaved(ofAccount:isAlone:)` |
 | `*.unreadable.json`, `*.unreadable.plist` beside them | the only copy of a file that couldn't be read, perhaps another account's | stays | removed only when no other account is signed in or listed here. Otherwise read once more: if it reads, this DID's rows go; if not, it stays |
-| `exports/` in the temporary folder | shared exports | `ExportFile.clearSent()` | the same |
+| `outbox/outbox.unread-<time>.jsonl` | unsent changes in a queue that couldn't be read | stays | removed when no other account is signed in or listed here. Otherwise read once more: this DID's changes go, and one nobody can read stays (`StoreFiles.eraseSetAside`) |
+| `exports/` in the temporary folder | shared exports | `ExportFile.clearSent()` | the same. Every ordinary launch empties the whole temporary folder too |
 | Notifications `checkin.<id>.<date>.<n>`, the Spotlight index, donations | | removed | the same |
 | `tracker-deleting-<did>` | the flag | | removed last |
 | `health-anchors.plist`, `focus-filter`, `tracker-siri-tip`, `ui-theme`, `tracker-deleted` | the device's own | | as at a sign-out |

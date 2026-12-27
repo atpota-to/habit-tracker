@@ -4762,7 +4762,9 @@ bytes written over a file's own, so at the end of a pass the live ops are
 written over the lines there (`OutboxLogFile.overwrite(with:)`). A full disk
 and then a kill still loses what was never stored. An outbox that can't be
 read is set aside as `outbox.unread-<time>.jsonl` and kept; nothing reads it
-back, since its ops may be older than what was sent since. At a sign-out the
+back, since its ops may be older than what was sent since, but the deletion of
+an account, which takes its changes out (`StoreFiles.eraseSetAside`,
+account-deletion §8.2; C-280). At a sign-out the
 file is rewritten to hold only what was never sent, for its own account.
 
 The drain reads `outbox.ops(for: did)` once (the snapshot), awaits each network
