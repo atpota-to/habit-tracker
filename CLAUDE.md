@@ -1685,19 +1685,27 @@ profile shows only that it is blocked, and a failed block read fails closed.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
 column or table is a real upsert error).
 
-**atproto Spaces (private data)**: initial support for the permissioned-data
-extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data),
-alpha). Read `docs/SPACES.md` before touching anything space-related. The default
-is unchanged: trackers go to the public repo and onto the firehose. Two space type
+**atproto Spaces (private data)**: support for the permissioned-data
+extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
+in the form the live network launched in December 2026; the alpha's forms are
+gone from the web and the backend ("From the alpha" in `docs/SPACES.md`), and
+the iOS app still speaks them. Read `docs/SPACES.md` before touching anything
+space-related. The default is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
 **`…personal`** (skey `self`, one private space per account, which also holds
 the private parts of public form rows and of areas: Private fields, Areas) and
 **`…group`** (skey
-TID, a shared space per group); `constants/spaces.js` mirrors them and holds
-`SPACE_COPY`. `src/utils/spaceUri.js` owns the
-`at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form: parse with it,
-never by hand. `services/spaceService.js` wraps `com.atproto.space.*` +
-`com.atproto.simplespace.*` through the existing BFF agent; `state/spaceStore.js`
+TID, a space several people share: a private group on its creator's account, or
+an Atmosphere Group's tracker space, below); `constants/spaces.js` mirrors them
+and holds `SPACE_COPY` and the policies: `personalspace` for the personal space,
+`memberspace` (a member list, published into the space) for a private group. A
+change to either declaration is published with `scripts/publish-lexicons.mjs`:
+a host looks both up at sign-in, and refuses the sign-in when it can't.
+`src/utils/spaceUri.js` owns the
+`at:space/{authority}/{type}/{skey}[/{did}/{coll}/{rkey}]` form (no `at://` form
+of a space URI exists; `isAtUri` is true for either kind): parse with it, never
+by hand. `services/spaceService.js` wraps `com.atproto.space.*` +
+`com.atproto.memberspace.*` through the existing BFF agent; `state/spaceStore.js`
 holds capability + membership and is one-directional so `trackerStore` can import
 it. **Writes ride the existing outbox:** a record's destination is *inferred from
 the parent it already names* (`trackerStore.inferSpace`: a tracker in a space has a
@@ -1706,15 +1714,21 @@ has a `space` field the drain switches on, and `space` is part of the coalescing
 key. A record only follows its parent into a space whose type **declares** that
 collection. A tracker's destination is **fixed at create** (moving one would
 rewrite its URI and every URI referencing it). Reading your own repo in a space is
-an OAuth-only call; reading *another member's* needs a DPoP-bound space
-credential, so that runs in the backend (`backend/lib/spaces.js` →
-`POST /spaces/read`). There is **no firehose for permissioned data**, so the
+an OAuth-only call; reading *another member's* needs a space credential
+(`authorizeSpaceSync` at the authority's host) bound to a key the caller holds,
+each request signed with it (RFC 9421), so that runs in the backend
+(`backend/lib/spaces.js` → `POST /spaces/read`: every writer `listWriters`
+names, less what the authority took down; `partial` when a writer's host didn't
+answer, which a caller must say rather than show a short list as whole). There is **no firehose for permissioned data**, so the
 consumer/AppView can never index any of it, which is also why the **private group
 challenge board works today** while the public one waits on the consumer. The
-backend doesn't upgrade to the alpha SDK: space NSIDs pass through raw via the
+backend's pinned SDK predates spaces: space NSIDs pass through raw via the
 OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
-(`ENABLE_SPACES`, default off: an AS that doesn't know the scope syntax can reject
-the whole authorize request), and PDS support is probed and cached. **The leak
+(`ENABLE_SPACES`, off by default, on in production since 2026-12-27; once on,
+leave it on, or a deleted account's spaces can't be found). A host that refuses
+those words is asked again without them (`api/oauth/login.js`), so the account
+signs in with spaces off; a session from before the flag needs signing out and
+in again. PDS support is probed and cached. **The leak
 rule:** a public record storing a private record's at:// URI publishes that space
 and its contents, so `utils/spaceUri.js#sameRepo` (the store's `canReference`) gates
 every cross-reference (folders, whose personal-space members go in the area's
@@ -1726,18 +1740,78 @@ likes or replies, no Agent access, and a clock that stays on this device. UI: "A
 private space" is the third choice under Who can see it
 (`settings/WhoFields.jsx#VisibilityChoice`, with Which space and
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings; Start
-something together asks Who it is for (a public challenge or a private group);
+something together asks Who it is for (a public challenge, a private group, or
+an Atmosphere Group's tracker space);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
 not, Just you, Groups); New group at `/friends/groups/new-group`
-(`screens/groups/NewGroup.jsx`, made over the network, not queued); a group's page
-at `/friends/groups?group=<space uri>` (its challenges' standings through
+(`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
+kind where Atmosphere Groups can be started); a private group's page
+at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
 `hooks/useGroups.js#useGroupBoard`, members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
 place of the controls. `scripts/preview/shoot.mjs --spaces` serves both gates and a
 two-space fixture. Deferred (`docs/SPACES.md`): charts of private trackers (needs
 boards in the space; `createWidget` refuses), photos on private entries (needs
-space blobs), XP from space activity (would break the SQL⇄JS parity contract),
-incremental `listRepoOps` sync, moving a tracker between repos.
+them shown through the backend, as a group's picture is), XP from space activity (would break the SQL⇄JS parity contract),
+incremental `listRepoOps` sync, moving a tracker between repos, leaving a
+private group (its list is its owner's).
+
+**Atmosphere Groups** (D-34, `docs/GROUPS.md`; read it before touching any of
+this). A second kind of group beside the private one: an **account of its own**
+(a DID) on a group host, by the open `org.atgrp.*` spec
+([atmospheregroups.org](https://www.atmospheregroups.org/), in beta), with
+members, roles, rules and a join policy (open, ask, or invite only) that every
+app supporting the spec shows. The app's own records in one (trackers, entries,
+challenges) live in a space of the same type as a private group's,
+`app.ethogram.group`, under the group's DID with an `org.atgrp.policy`, so
+everything under Spaces holds there too. No lexicon of ours: the names are in
+`constants/groups.js` (`ATGRP`, `GROUP_COPY`).
+
+Everything done in a group is one of two sessions, never mixed. **As the
+person**, with their ordinary sign-in: read a group's profile and roster
+(`/spaces/read`), make their inbox, write their confirmation, and call the
+group's host through their own PDS (`atproto-proxy: <host DID>#atgrp`). **As the
+group**, a session of its own per person and group: the host is the group's
+OAuth server, the person approves there, and the host narrows it to their roles
+and decides every write. `backend/lib/group-oauth.js` keeps those apart from
+sign-in, in the same table under `group:<person DID>::<group DID>`, and gives
+back at once a session someone other than the person who started it approved.
+`backend/api/groups/[action].js` (`/groups/*`) allows only the methods it lists,
+and, as the group, writes only in the group's spaces, an invite in someone's
+inbox, and the group's own `org.atgrp.declaration`. `utils/atgroups.js#abilitiesOf`
+only guesses what to offer; a refusal is said in the host's words
+(`groupErrorWords`).
+
+Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
+the host New group starts groups on (`https://canopy.site` in production; unset,
+groups can be joined and run but not started). `/oauth/session`'s
+`capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
+from before groups were on: sign out and in again) and `groupNotify`. Sign-in
+adds the published set `include:org.atgrp.authParticipate`, a grant to list your
+groups and the host's own `org.atgrp.internal.*` methods; a host that can't read
+the set is asked for its parts instead (`backend/lib/config.js`). Starting a
+group, a waiting request, invites sent and deleting a group are group-host's own
+methods, not the spec's, so another host may not have them.
+
+State is `state/groupStore.js` over `services/groupService.js`, all over the
+network, never the outbox; a failed read keeps what was there and says so. UI:
+`/friends/groups` lists your groups, invites and Find a group
+(`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
+(`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
+Leave, its challenges, members and rules, and Run the group
+(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. An invite,
+being let in and people waiting are rows in Notifications
+(`atgroups.js#groupNotifications`), read by the app, since nothing in a space
+reaches the AppView. An invite can also come as a push
+(`backend/lib/space-notify.js`, `sql/029`; no real PDS has called it yet). Find a
+group reads the declarations the consumer indexes (`sql/030`) and stays hidden
+until there are some. `sql/031` teaches account deletion and the daily session
+sweep about groups: after any re-run of `028`, run it again, or the sweep takes
+every group session. Moderation (reports to a group, a queue, labels) is left to
+the host's tools; a group's `!takedown` labels are honoured on read. Checks:
+`check-atgroups`, and `check-groups` in the backend's `npm run check`. Preview:
+`--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
+group), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or
