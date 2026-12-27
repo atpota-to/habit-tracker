@@ -42,8 +42,8 @@ public struct PreferencesValue: LexiconRecord {
     /// JS `defaultEngagement || 'everyone'` (an unknown string, which the JS
     /// passes on, reads everyone here; 05's engagement rules decide it).
     public var effectiveDefaultEngagement: Engagement { defaultEngagement ?? .everyone }
-    /// JS `defaultVisibility === 'public' ? 'public' : 'unlisted'`.
-    public var effectiveDefaultVisibility: TrackerVisibility { defaultVisibility == .public ? .public : .unlisted }
+    /// JS `startsAs(preferences)` (D-33): Public until the account says otherwise.
+    public var effectiveDefaultVisibility: TrackerVisibility { HealthData.startsAs(raw) }
     /// JS `showStreak === true`.
     public var effectiveShowStreak: Bool { raw["showStreak"] == .bool(true) }
     /// JS `haptics !== false`.

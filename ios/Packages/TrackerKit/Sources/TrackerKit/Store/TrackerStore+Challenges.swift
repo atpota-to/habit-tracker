@@ -100,7 +100,9 @@ public extension TrackerStore {
     /// `joinChallengeByClone`: joins with a new tracker made from the
     /// challenge's template, so everyone counts the same thing. It is public in
     /// a public challenge, so that it can be scored, and in the group's space in
-    /// a group's.
+    /// a group's. Joining shares what the challenge counts, not a workout's
+    /// heart rate: that stays off your profile unless the challenge is about it
+    /// (D-33).
     ///
     /// - Returns: the tracker; nil with no account, or for a challenge that
     ///   doesn't say what it counts.
@@ -108,7 +110,11 @@ public extension TrackerStore {
     func joinChallengeByClone(_ c: RepoRecord, displayName: String? = nil) -> RepoRecord? {
         guard !noAccount, let kind = c.value["substrate"]?.stringValue, let substrate = Substrate(rawValue: kind) else { return nil }
         let space = spaceOf(c)
-        guard let tracker = createTracker(substrate, fields: cloneFields(of: c, substrate, space: space), space: space) else { return nil }
+        var fields = cloneFields(of: c, substrate, space: space)
+        if !HealthData.isHeartKey(c.value["goal"]?.objectValue?["key"]?.stringValue) {
+            fields = HealthData.withHeartVisibility(fields, .unlisted)
+        }
+        guard let tracker = createTracker(substrate, fields: fields, space: space) else { return nil }
         updateTracker(tracker, ["source": .set(.object(["uri": .string(c.uri)]))])
         joinChallenge(challengeUri: c.uri, trackerUri: tracker.uri, substrate: kind, joinedVia: "clone", displayName: displayName)
         return tracker

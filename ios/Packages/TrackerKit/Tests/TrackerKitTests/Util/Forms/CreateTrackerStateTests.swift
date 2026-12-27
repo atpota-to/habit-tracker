@@ -26,7 +26,7 @@ import Testing
         var s = fresh()
         s.draft = F.pick(kind)
         s.draft.name = name
-        for _ in 0 ..< 3 { _ = s.press(cal: F.cal) }
+        for _ in 0 ..< 3 { _ = s.press(at(), cal: F.cal) }
         return s
     }
 
@@ -43,18 +43,18 @@ import Testing
     @Test func stepByStep() {
         var s = Self.fresh()
         #expect(s.title == "What do you want to track?" && s.primary == "Next" && s.progress == "1 of 4" && !s.isLast)
-        #expect(s.blocker(cal: F.cal) == "Pick a kind to continue")
-        #expect(s.press(cal: F.cal) == .stopped(.kind) && s.tried)
+        #expect(s.blocker(Self.at(), cal: F.cal) == "Pick a kind to continue")
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.kind) && s.tried)
         s.draft = F.pick(.amount)
-        #expect(s.press(cal: F.cal) == .moved(.details) && !s.tried)
+        #expect(s.press(Self.at(), cal: F.cal) == .moved(.details) && !s.tried)
         #expect(s.title == "The details" && s.primary == "Next: goal" && s.progress == "2 of 4")
-        #expect(s.press(cal: F.cal) == .stopped(.name))
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = " Water "
-        #expect(s.press(cal: F.cal) == .moved(.goal))
+        #expect(s.press(Self.at(), cal: F.cal) == .moved(.goal))
         #expect(s.title == "Want a goal?" && s.primary == "Next: when and who")
-        #expect(s.press(cal: F.cal) == .moved(.who))
+        #expect(s.press(Self.at(), cal: F.cal) == .moved(.who))
         #expect(s.title == "When, and who sees it" && s.primary == "Create Water" && s.isLast && s.progress == "4 of 4")
-        #expect(s.press(cal: F.cal) == .create && s.step == .who)
+        #expect(s.press(Self.at(), cal: F.cal) == .create && s.step == .who)
         for step in [NewTrackerStep.goal, .details, .kind, .kind] {
             s.back()
             #expect(s.step == step)
@@ -64,48 +64,48 @@ import Testing
     @Test func aWorkoutsSport() {
         var s = Self.fresh()
         s.draft = F.pick(.workout)
-        #expect(s.needsSport && !s.isReady && s.blocker(cal: F.cal) == "Pick a sport to continue")
-        #expect(s.press(cal: F.cal) == .stopped(.sport))
+        #expect(s.needsSport && !s.isReady && s.blocker(Self.at(), cal: F.cal) == "Pick a sport to continue")
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.sport))
         s.draft = TrackerForm.pickSport(s.draft, "run", system: .metric)
         #expect(!s.needsSport && s.isReady && s.draft.name == "Running")
-        #expect(s.press(cal: F.cal) == .moved(.details))
+        #expect(s.press(Self.at(), cal: F.cal) == .moved(.details))
     }
 
     @Test func anotherAppsSource() {
         var s = Self.fresh("auto", step: .details)
         #expect(TrackerForm.kindOf(s.draft) == .auto)
-        #expect(s.press(cal: F.cal) == .stopped(.source))
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.source))
         s.draft.connection = ConnectionConfig(raw: ["collection": "app.bsky.feed.post", "metric": "sum"])
-        #expect(s.press(cal: F.cal) == .stopped(.connection))
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.connection))
         s.draft.connection = ConnectionConfig(raw: ["collection": "app.bsky.feed.post", "metric": "count"])
-        #expect(s.press(cal: F.cal) == .stopped(.name))
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
     }
 
     /// A step a draft isn't ready for sends back to the first it needs.
     @Test func aStepOpenedCold() {
         var s = Self.fresh()
-        s.open(.who, cal: F.cal)
+        s.open(.who, Self.at(), cal: F.cal)
         #expect(s.step == .kind)
         s.draft = F.pick(.amount)
-        s.open(.who, cal: F.cal)
+        s.open(.who, Self.at(), cal: F.cal)
         #expect(s.step == .details)
         s.draft.name = "Books"
         s.draft.goal = Goal(raw: StoreVectors.object(#"{"type":"reach","aggregation":"sum","direction":"increase","targetValue":24,"checkpoints":[{"value":30}]}"#))
-        s.open(.who, cal: F.cal)
-        #expect(s.step == .goal && s.blocker(cal: F.cal) == "Fix the marked checkpoint to continue")
-        #expect(s.press(cal: F.cal) == .stopped(nil) && s.tried)
-        s.open(.all, cal: F.cal)
+        s.open(.who, Self.at(), cal: F.cal)
+        #expect(s.step == .goal && s.blocker(Self.at(), cal: F.cal) == "Fix the marked checkpoint to continue")
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(nil) && s.tried)
+        s.open(.all, Self.at(), cal: F.cal)
         #expect(s.isOnePage && s.index == nil && s.progress == nil && !s.tried)
     }
 
     @Test func theOnePage() {
         var s = Self.fresh(step: .all)
         #expect(s.title == "Everything on one page" && s.primary == "Create it" && s.onePageSwitch == "Go step by step")
-        #expect(s.blocker(cal: F.cal) == "Pick what it tracks to continue" && s.press(cal: F.cal) == .stopped(.kind))
+        #expect(s.blocker(Self.at(), cal: F.cal) == "Pick what it tracks to continue" && s.press(Self.at(), cal: F.cal) == .stopped(.kind))
         s.draft = F.pick(.count)
-        #expect(s.press(cal: F.cal) == .stopped(.name))
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = "Coffee"
-        #expect(s.press(cal: F.cal) == .create)
+        #expect(s.press(Self.at(), cal: F.cal) == .create)
         #expect(Self.fresh().onePageSwitch == "Set everything on one page")
     }
 
@@ -124,12 +124,12 @@ import Testing
         var s = Self.fresh()
         s.draft = F.pick(.yesno)
         s.draft.name = "Floss"
-        _ = s.press(cal: F.cal)
-        _ = s.press(cal: F.cal)
+        _ = s.press(Self.at(), cal: F.cal)
+        _ = s.press(Self.at(), cal: F.cal)
         #expect(s.step == .goal && s.draft.goal?.raw == ["type": "streak", "cadence": ["frequency": "daily"]])
         s.draft.goal = nil
         s.back()
-        _ = s.press(cal: F.cal)
+        _ = s.press(Self.at(), cal: F.cal)
         #expect(s.step == .goal && s.draft.goal == nil)
         // To stop: a limit of 0.
         var stop = Self.fresh(step: .all)
@@ -195,6 +195,69 @@ import Testing
         #expect(s.columnsFollow(Self.at(visibility: .unlisted)) == "Weight and Reps will be public too.")
         s.choose(.space)
         #expect(s.columnsFollow(Self.at(visibility: .unlisted)) == "")
+    }
+
+    // MARK: - Health trackers (D-33)
+
+    /// One about health has no default: Create waits for a choice, whatever
+    /// the account's.
+    @Test(arguments: [TrackerVisibility.public, .unlisted]) func aHealthOneIsAsked(_ usual: TrackerVisibility) throws {
+        let at = Self.at(visibility: usual)
+        var s = Self.ready(name: "Sleep")
+        #expect(s.isHealth && s.step == .who && s.audience(at) == nil && !s.inSpace(at))
+        #expect(s.blocker(at, cal: F.cal) == HealthData.pickWho && s.press(at, cal: F.cal) == .stopped(.audience) && s.tried)
+        #expect(Self.create(&s, at) == .blocked(HealthData.pickWho, isError: false) && !s.isCreating)
+        // Named something else, it is an ordinary one again.
+        s.draft.name = "Books"
+        #expect(!s.isHealth && s.audience(at) == (usual == .public ? .public : .unlisted) && s.blocker(at, cal: F.cal).isEmpty)
+        s.draft.name = "Sleep"
+        s.choose(.public)
+        #expect(s.audience(at) == .public && s.press(at, cal: F.cal) == .create)
+        #expect(try #require(Self.plan(&s, at)).written(personal: nil).visibility == .public)
+        s.finished(made: false)
+        s.choose(.space)
+        #expect(Self.plan(&s, at)?.destination == .space(StoreVectors.personal))
+        s.finished(made: false)
+        // A space that can't be had is no answer.
+        #expect(s.audience(Self.at(visibility: usual, spaces: false)) == nil)
+        #expect(Self.create(&s, Self.at(visibility: usual, spaces: false)) == .blocked(HealthData.pickWho, isError: false))
+    }
+
+    /// A workout's heart rate is asked about where its columns are, before who
+    /// can see the workout is.
+    @Test func aWorkoutsHeartRate() throws {
+        var s = Self.fresh()
+        s.draft = TrackerForm.pickSport(F.pick(.workout), "run", system: .metric)
+        for at in [Self.at(), Self.at(visibility: .unlisted)] {
+            var asked = s
+            #expect(asked.press(at, cal: F.cal) == .moved(.details))
+            #expect(asked.blocker(at, cal: F.cal) == "Pick who can see average heart rate to continue")
+            #expect(asked.press(at, cal: F.cal) == .stopped(.heart("hr")))
+            asked.open(.who, at, cal: F.cal)
+            #expect(asked.step == .details)
+        }
+        _ = s.press(Self.at(), cal: F.cal)
+        s.draft.config.fields = s.draft.config.fields?.map { $0.key == "hr" ? TrackerForm.withColumnVisibility($0, .unlisted) : $0 }
+        #expect(s.press(Self.at(), cal: F.cal) == .moved(.goal) && s.press(Self.at(), cal: F.cal) == .moved(.who))
+        let made = try #require(Self.plan(&s)), fields = try #require(F.built(made.written(personal: nil))["fields"]?.arrayValue)
+        #expect(fields.compactMap { $0.objectValue?["visibility"] } == ["unlisted"])
+    }
+
+    /// On the one page, off your profile picked first leaves nothing to ask.
+    @Test func aWorkoutOffYourProfile() throws {
+        var s = Self.fresh(step: .all)
+        s.draft = TrackerForm.pickSport(F.pick(.workout), "run", system: .metric)
+        let at = Self.at(spaces: false)
+        #expect(s.press(at, cal: F.cal) == .stopped(.heart("hr")))
+        s.choose(.unlisted)
+        #expect(s.press(at, cal: F.cal) == .create)
+        let made = try #require(Self.plan(&s, at)), fields = try #require(F.built(made.written(personal: nil))["fields"]?.arrayValue)
+        #expect(fields.compactMap { $0.objectValue?["visibility"] } == ["unlisted"])
+        // Cycle to work is asked about itself first, its heart rate as if Public.
+        s = Self.fresh(step: .all)
+        s.draft = TrackerForm.pickSport(F.pick(.workout), "ride", system: .metric)
+        s.draft.name = "Cycle to work"
+        #expect(s.isHealth && s.press(at, cal: F.cal) == .stopped(.heart("hr")))
     }
 
     // MARK: - Create
@@ -310,7 +373,7 @@ import Testing
     @Test func theStepsBesideIt() {
         var s = Self.fresh()
         s.draft = TrackerForm.pickSport(F.pick(.workout), "run", system: .metric)
-        _ = s.press(cal: F.cal)
+        _ = s.press(Self.at(), cal: F.cal)
         let rows = s.rows(Self.at(), viewer: F.metric, now: F.nowM, cal: F.cal, locale: F.locale)
         #expect(rows.map(\.state) == [.done, .current, .todo, .todo])
         #expect(rows.map(\.title) == ["What kind", "Details", FormStep.goal.title, FormStep.who.title])

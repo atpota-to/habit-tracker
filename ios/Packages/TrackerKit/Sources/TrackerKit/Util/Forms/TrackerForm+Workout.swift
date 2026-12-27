@@ -24,7 +24,7 @@ extension TrackerForm {
     /// measured in `system`'s units, and its default metrics. A blank name, or
     /// another sport's, becomes this one's; a typed one stays, as do the
     /// question, the description and a colour. A goal stays while what it is
-    /// on is still a column.
+    /// on is still a column. Its heart rate waits to be asked about (D-33).
     public static func pickSport(_ d: TrackerDraft, _ sport: String, system: UnitSystem) -> TrackerDraft {
         guard d.isWorkout, let entry = Workout.getSport(sport), !isSport(d, sport),
               // The template's goal is never read, so when and where don't matter.
@@ -39,7 +39,7 @@ extension TrackerForm {
         let name = JSText.trim(d.name)
         if name.isEmpty || Workout.sports.contains(where: { JSText.utf8Equal($0.name, name) }) { out.name = seeded.name }
         if d.color.isEmpty { out.color = seeded.color }
-        out.config = DraftConfig(fields: fields, rollups: [], entryMode: "workout", sport: sport)
+        out.config = DraftConfig(fields: HealthData.askHeart(fields), rollups: [], entryMode: "workout", sport: sport)
         out.metrics = Workout.defaultMetrics(entry).map(MetricDef.init(raw:))
         return out
     }
@@ -107,7 +107,14 @@ extension TrackerForm {
             else { return d }
             if key == "cadence", stored != nil, !(locks?.fieldKeys.contains(key) ?? false),
                let unit = Workout.getSport(d.config.sport)?.cadenceUnit?.rawValue { row.unit = unit }
-            if stored == nil, let was = storedVisibility[key], was != .public { row.visibility = was.rawValue }
+            if stored == nil {
+                if let was = storedVisibility[key] {
+                    if was != .public { row.visibility = was.rawValue }
+                } else {
+                    // A heart rate column that isn't stored has no answer yet (D-33).
+                    row = HealthData.askHeart([row])[0]
+                }
+            }
             let place = rank(key)
             rows.insert(row, at: rows.firstIndex { rank($0.key) > place } ?? rows.count)
         } else {

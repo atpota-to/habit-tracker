@@ -21,6 +21,9 @@ public struct NewAreaDraft: Sendable, Hashable {
         case back
         /// The card that was chosen.
         case choice
+        /// Who can see one of its trackers, still to be picked
+        /// (`TemplatePick.id`).
+        case pick(String)
     }
 
     /// A card of the first step.
@@ -36,6 +39,7 @@ public struct NewAreaDraft: Sendable, Hashable {
     public static let make = "Make the area"
     public static let making = "Making the area"
     public static let itsTrackers = "Its trackers"
+    public static let whoTitle = "Who can see it"
     public static let blankName = "Give the area a name"
     /// The name field's example, only while there is no area yet.
     public static let example = "Body"
@@ -52,7 +56,8 @@ public struct NewAreaDraft: Sendable, Hashable {
     public var name = ""
     /// A template's trackers, every one ticked: one you have already joins.
     public private(set) var rows: [AreaTemplateRow] = []
-    /// It was pressed without a name: the field says why.
+    /// It was pressed without a name, or with a health tracker nobody has
+    /// picked for (D-33): the field, or the line under the picks, says why.
     public private(set) var tried = false
     public private(set) var isMaking = false
 
@@ -60,8 +65,21 @@ public struct NewAreaDraft: Sendable, Hashable {
     public init() {}
 
     public var cleanName: String { AreaEdit.cleanName(name) }
-    /// `""` when nothing stops it.
+    /// `""` when nothing is wrong with the name.
     public var blocker: String { cleanName.isEmpty ? Self.blankName : "" }
+
+    /// Who can see each of its trackers that has no default (D-33).
+    public var picks: [TemplatePick] { Areas.templatePicks(rows) }
+    /// "Pick who can see Sleep to go on.", once it was pressed without.
+    public var pickNote: String { tried ? HealthData.pickEachWords(picks.filter { $0.value == nil }.map(\.name)) : "" }
+
+    public mutating func pick(_ pick: TemplatePick, _ value: TrackerVisibility) {
+        guard !isMaking, let i = rows.firstIndex(where: { $0.presetId == pick.presetId }) else { return }
+        switch pick.key {
+        case .visibility: rows[i].visibility = value
+        case .heart: rows[i].heart = value
+        }
+    }
     public var error: String? { tried && !blocker.isEmpty ? blocker : nil }
 
     private var template: AreaTemplate? {
@@ -91,20 +109,22 @@ public struct NewAreaDraft: Sendable, Hashable {
     public enum Press: Sendable, Hashable {
         case busy
         case moved(Focus)
-        /// No name: the field says so and takes focus.
-        case stopped
+        /// What is missing says so and takes focus: the name, else the first
+        /// tracker still to be picked for.
+        case stopped(Focus)
         case make(Plan)
     }
 
-    /// Next, or Make the area; Return does the same. `trackers`: yours, live.
-    public mutating func press(trackers: [TrackerRef]) -> Press {
+    /// Next, or Make the area; Return does the same. `trackers`: yours, live;
+    /// `starts`: what an ordinary one starts as (`TrackerStore.defaultVisibility`).
+    public mutating func press(trackers: [TrackerRef], starts: TrackerVisibility = .public) -> Press {
         guard !isMaking else { return .busy }
         let template = template
         if step == .from {
             from = template.map { .template($0.id) } ?? .empty
             if seeded != from {
                 name = template?.name ?? ""
-                rows = template.map { Areas.templateDraft($0, trackers: trackers) } ?? []
+                rows = template.map { Areas.templateDraft($0, trackers: trackers, starts: starts) } ?? []
                 seeded = from
                 tried = false
             }
@@ -113,7 +133,11 @@ public struct NewAreaDraft: Sendable, Hashable {
         }
         guard blocker.isEmpty else {
             tried = true
-            return .stopped
+            return .stopped(.name)
+        }
+        if let missing = picks.first(where: { $0.value == nil }) {
+            tried = true
+            return .stopped(.pick(missing.id))
         }
         isMaking = true
         return .make(template == nil ? .create(name: cleanName) : .seed(name: cleanName, rows: rows))

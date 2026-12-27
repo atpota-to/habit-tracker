@@ -1,6 +1,7 @@
 // The app-wide sheets, opened from any code (docs/ios/port/11-screens-home-checkin.md
 // §2.8; `src/app/overlays.js`): the log sheet, the Bluesky composer, a report,
-// a workout's import, the accounts, a book or a film. The rules are TrackerKit's
+// a workout's import, the accounts, a book or a film, who can see a health
+// tracker about to be copied. The rules are TrackerKit's
 // `OverlayQueue`; this holds the stack and says which is up. `OverlayHost`
 // draws it.
 //
@@ -21,6 +22,9 @@ nonisolated enum OverlayPayload: Sendable {
     case accounts(intent: AccountsIntent?)
     /// `uri`: the book or film log to edit; `film`: a watchlist row's work.
     case library(trackerUri: String, uri: String?, film: FilmWork?)
+    /// Who can see a health tracker about to be copied; the copy is made with
+    /// the answer.
+    case who(WhoCanSeeAsk, answer: @MainActor @Sendable (WhoCanSeeAsk.Answer) -> Void)
 
     var kind: OverlayQueue.Kind {
         switch self {
@@ -30,6 +34,7 @@ nonisolated enum OverlayPayload: Sendable {
         case .importFile: .import
         case .accounts: .accounts
         case .library: .library
+        case .who: .who
         }
     }
 }
@@ -86,6 +91,13 @@ typealias AppOverlay = OverlayQueue.Overlay<OverlayPayload>
     @discardableResult
     func openLibrarySheet(_ trackerUri: String, uri: String? = nil, film: FilmWork? = nil) -> String {
         open(.library(trackerUri: trackerUri, uri: uri, film: film))
+    }
+
+    /// Before a health tracker is copied (D-33): `answer` runs once who can see
+    /// the copy is picked, and never when the sheet is put away.
+    @discardableResult
+    func askWhoCanSee(_ ask: WhoCanSeeAsk, answer: @escaping @MainActor @Sendable (WhoCanSeeAsk.Answer) -> Void) -> String {
+        open(.who(ask, answer: answer))
     }
 
     /// The composer's requests (`ComposeRequests.setHandler`).

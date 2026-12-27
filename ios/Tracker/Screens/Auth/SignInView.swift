@@ -65,7 +65,7 @@ private struct SignInSteps: View {
             if flow.step == .handle {
                 PrivacyNote(kind: .public) {
                     Text(verbatim: "What you log is saved to your own account, where anyone can look it up. "
-                        + "New trackers start off your profile.")
+                        + "New trackers start Public, except health ones, which ask you first.")
                 }
                 .authInset()
             }

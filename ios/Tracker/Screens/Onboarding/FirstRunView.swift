@@ -258,8 +258,8 @@ private struct FirstRunFoot: View {
     var body: some View {
         let state = model.state, isPhone = layout == .phone
         VStack(spacing: Space.s2) {
-            if state.step == .ideas, !state.pickNote.isEmpty {
-                Text(verbatim: state.pickNote).type(.caption, weight: .semibold)
+            if !note(state).isEmpty {
+                Text(verbatim: note(state)).type(.caption, weight: .semibold)
                     .foregroundStyle(Palette.dim)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -272,7 +272,7 @@ private struct FirstRunFoot: View {
         )
         .frame(maxWidth: .infinity)
         .footHairline()
-        .onChange(of: state.pickNote) { _, words in
+        .onChange(of: note(state)) { _, words in
             if !words.isEmpty { AccessibilityNotification.Announcement(words).post() }
         }
         .onChange(of: state.pickedWords) { _, words in
@@ -280,6 +280,16 @@ private struct FirstRunFoot: View {
             var words = AttributedString(words)
             words.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(words).post()
+        }
+    }
+
+    /// Why the last press went nowhere: nothing picked, or a health tracker
+    /// nobody has said who can see (D-33).
+    private func note(_ state: FirstRunState) -> String {
+        switch state.step {
+        case .ideas: state.pickNote
+        case .setup: state.whoNote
+        case .you, .health: ""
         }
     }
 

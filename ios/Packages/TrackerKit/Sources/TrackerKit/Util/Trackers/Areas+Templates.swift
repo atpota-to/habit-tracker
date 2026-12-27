@@ -19,15 +19,44 @@ public struct AreaTemplateRow: Sendable, Hashable, Identifiable {
     public var checked: Bool
     /// "You have Water: it joins the area.", with an existing one.
     public let description: String?
+    /// What has to be picked for one to be made that is about health, or a
+    /// workout with heart rate that would start Public (D-33), and the answers.
+    public let asks: HealthData.Asks
+    public var visibility: TrackerVisibility?
+    public var heart: TrackerVisibility?
 
     public init(presetId: String, name: String, substrate: Substrate, existing: TrackerRef? = nil,
-                checked: Bool = true, description: String? = nil) {
+                checked: Bool = true, description: String? = nil, asks: HealthData.Asks = .init(),
+                visibility: TrackerVisibility? = nil, heart: TrackerVisibility? = nil) {
         self.presetId = presetId
         self.name = name
         self.substrate = substrate
         self.existing = existing
         self.checked = checked
         self.description = description
+        self.asks = asks
+        self.visibility = visibility
+        self.heart = heart
+    }
+}
+
+/// One answer a template's checklist needs before the area can be made (D-33).
+public struct TemplatePick: Sendable, Hashable, Identifiable {
+    /// The row's field the answer goes in.
+    public enum Key: String, Sendable, Hashable { case visibility, heart }
+
+    public var id: String { "\(presetId):\(key.rawValue)" }
+    public let presetId: String
+    public let key: Key
+    /// What it is about: "Sleep", "Running’s heart rate".
+    public let name: String
+    public let value: TrackerVisibility?
+
+    public init(presetId: String, key: Key, name: String, value: TrackerVisibility?) {
+        self.presetId = presetId
+        self.key = key
+        self.name = name
+        self.value = value
     }
 }
 
@@ -36,8 +65,8 @@ public struct TemplateSeedItem: Sendable, Hashable {
     /// The preset's id.
     public let id: String
     public let substrate: Substrate
-    /// `Drafts.presetFields`' record fields. Who sees it is left out, so the
-    /// account's default answers.
+    /// `Drafts.presetFields`' record fields. Who sees it is what was picked,
+    /// else left out, so the account's default answers.
     public let fields: JSONObject
 
     public init(id: String, substrate: Substrate, fields: JSONObject) {
@@ -83,11 +112,12 @@ public extension Areas {
         existingForPreset(name: preset?.name, substrate: preset?.substrate, trackers: trackers)
     }
 
-    /// `templateDraft(template, { trackers })`: a template's checklist in its
-    /// order, every row checked. A tracker you already have joins the area
-    /// instead of a second one being made, and its row says so. A preset the
-    /// catalogue doesn't hold is left out.
-    static func templateDraft(_ template: AreaTemplate?, trackers: [TrackerRef] = []) -> [AreaTemplateRow] {
+    /// `templateDraft(template, { trackers, starts })`: a template's checklist
+    /// in its order, every row checked. A tracker you already have joins the
+    /// area instead of a second one being made, and its row says so. A preset
+    /// the catalogue doesn't hold is left out. `starts`: the account's default,
+    /// which says what has to be picked for a new one.
+    static func templateDraft(_ template: AreaTemplate?, trackers: [TrackerRef] = [], starts: TrackerVisibility = .public) -> [AreaTemplateRow] {
         dedupe(template?.presetIds ?? []).compactMap { presetId in
             guard let preset = OnboardingPresets.preset(presetId) else { return nil }
             let existing = existingForPreset(preset, trackers: trackers)
@@ -96,27 +126,45 @@ public extension Areas {
                 return own.isEmpty ? preset.name : own
             }
             return AreaTemplateRow(presetId: presetId, name: preset.name, substrate: preset.substrate, existing: existing,
-                                   description: have.map { "You have \($0): it joins the area." })
+                                   description: have.map { "You have \($0): it joins the area." },
+                                   asks: existing == nil ? HealthData.asks(preset.raw, starts: starts) : .init())
         }
     }
 
-    /// `templateDraft(id, { trackers })`.
-    static func templateDraft(id: String?, trackers: [TrackerRef] = []) -> [AreaTemplateRow] {
-        templateDraft(AreaTemplates.template(id), trackers: trackers)
+    /// `templateDraft(id, { trackers, starts })`.
+    static func templateDraft(id: String?, trackers: [TrackerRef] = [], starts: TrackerVisibility = .public) -> [AreaTemplateRow] {
+        templateDraft(AreaTemplates.template(id), trackers: trackers, starts: starts)
+    }
+
+    /// `templatePicks(draft)`: what has to be said about the ticked rows before
+    /// the area can be made (D-33), one per answer, in the checklist's order. A
+    /// workout's heart rate only while the workout is Public.
+    static func templatePicks(_ draft: [AreaTemplateRow]) -> [TemplatePick] {
+        draft.filter(\.checked).flatMap { row in
+            var picks: [TemplatePick] = []
+            if row.asks.tracker { picks.append(TemplatePick(presetId: row.presetId, key: .visibility, name: row.name, value: row.visibility)) }
+            if row.asks.heart, !row.asks.tracker || row.visibility == .public {
+                picks.append(TemplatePick(presetId: row.presetId, key: .heart, name: "\(row.name)’s heart rate", value: row.heart))
+            }
+            return picks
+        }
     }
 
     /// `templateSeedItems(draft, { now, system })`: the trackers to make for a
     /// checklist: its checked rows without an existing tracker, in order, with
-    /// the fields first run and New tracker write (`Drafts.presetFields`).
+    /// the fields first run and New tracker write (`Drafts.presetFields`), and
+    /// who can see each as picked. A workout's heart rate columns are Off your
+    /// profile unless Public was picked.
     static func templateSeedItems(_ draft: [AreaTemplateRow], now: Date, system: UnitSystem,
                                   cal: JSCalendar) -> [TemplateSeedItem] {
         var made = Set<CodeUnits>()
         return draft.compactMap { row in
             guard row.checked, row.existing == nil, !made.contains(CodeUnits(row.presetId)),
                   let preset = OnboardingPresets.preset(row.presetId),
-                  let fields = Drafts.presetFields(preset, now: now, system: system, cal: cal) else { return nil }
+                  var fields = Drafts.presetFields(preset, now: now, system: system, cal: cal) else { return nil }
             made.insert(CodeUnits(row.presetId))
-            return TemplateSeedItem(id: row.presetId, substrate: preset.substrate, fields: fields)
+            if let picked = row.visibility { fields["visibility"] = .string(picked.rawValue) }
+            return TemplateSeedItem(id: row.presetId, substrate: preset.substrate, fields: HealthData.withHeartVisibility(fields, row.heart))
         }
     }
 

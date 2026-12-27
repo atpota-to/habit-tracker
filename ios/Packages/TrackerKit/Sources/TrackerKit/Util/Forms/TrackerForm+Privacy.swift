@@ -11,16 +11,46 @@ import Foundation
 
 /// A column's Who can see it, as drawn.
 public struct ColumnChoice: Sendable, Hashable {
-    /// What it reads, never more visible than its tracker.
-    public var value: FieldVisibility
+    /// What it reads, never more visible than its tracker; nil for a heart rate
+    /// column nobody has picked for yet (D-33).
+    public var value: FieldVisibility?
     public var options: [VisibilityChoice]
     /// The value can't be used on this device.
     public var unavailable: Bool
 
-    public init(value: FieldVisibility, options: [VisibilityChoice], unavailable: Bool = false) {
+    public init(value: FieldVisibility?, options: [VisibilityChoice], unavailable: Bool = false) {
         self.value = value
         self.options = options
         self.unavailable = unavailable
+    }
+}
+
+/// What a column's Who can see it is read against.
+public struct ColumnPrivacy: Sendable, Hashable {
+    /// The tracker's own, as drafted.
+    public var visibility: TrackerVisibility?
+    public var inSpace: Bool
+    /// Spaces work here.
+    public var privateOffered: Bool
+    /// New tracker only: nobody has picked who can see the tracker yet.
+    public var isOpen: Bool
+
+    public init(visibility: TrackerVisibility?, inSpace: Bool = false, privateOffered: Bool = false, isOpen: Bool = false) {
+        self.visibility = visibility
+        self.inSpace = inSpace
+        self.privateOffered = privateOffered
+        self.isOpen = isOpen
+    }
+
+    /// `columnPrivacy(privacy, key)`: what one column's reads. New tracker asks
+    /// about columns a step or two before it asks who can see the tracker, so
+    /// until that is picked a workout's heart rate is asked as for a Public
+    /// one: its answer can't lean on a default it was never shown (D-33).
+    public func forColumn(_ key: String) -> ColumnPrivacy {
+        guard isOpen, HealthData.isHeartKey(key) else { return self }
+        var out = self
+        (out.visibility, out.inSpace) = (.public, false)
+        return out
     }
 }
 
@@ -94,14 +124,27 @@ extension TrackerForm {
         let options = FieldPrivacy.visibilityChoices(own.holder, spacesWork: privateOffered,
                                                      field: reading(offered, visibility, inSpace).column)
         guard !options.isEmpty else { return nil }
-        let value = FieldPrivacy.fieldVisibility(own.holder, own.column)
+        // Nobody has picked yet: nothing is chosen, and Save or Next waits.
+        let value = row.undecided ? nil : FieldPrivacy.fieldVisibility(own.holder, own.column)
         return ColumnChoice(value: value, options: options, unavailable: options.contains { $0.id == value && $0.unavailable })
     }
 
+    /// `heartToPick(d, privacy)`: the first heart rate column still to be
+    /// picked, where the choice is offered; nil when none is.
+    public static func heartToPick(_ d: TrackerDraft, _ privacy: ColumnPrivacy) -> FieldDraftRow? {
+        guard d.substrate == .dataset else { return nil }
+        return (d.config.fields ?? []).first { row in
+            let at = privacy.forColumn(row.key)
+            return row.undecided && columnVisibilityChoice(row, visibility: at.visibility, inSpace: at.inSpace, privateOffered: at.privateOffered) != nil
+        }
+    }
+
     /// `withColumnVisibility(row, v)`: a row with its own; public is no key.
+    /// Any of them answers an undecided one.
     public static func withColumnVisibility(_ row: FieldDraftRow, _ v: FieldVisibility) -> FieldDraftRow {
         var out = row
         out.visibility = v == .public ? nil : v.rawValue
+        out.undecided = false
         return out
     }
 
@@ -178,7 +221,7 @@ extension TrackerForm {
                                                privateOffered: Bool = false) -> [String] {
         rows.compactMap { row in
             let name = JSText.trim(row.label)
-            guard row.visibility.flatMap(FieldVisibility.init(rawValue:)) ?? .public == .public, !name.isEmpty,
+            guard !row.undecided, row.visibility.flatMap(FieldVisibility.init(rawValue:)) ?? .public == .public, !name.isEmpty,
                   columnVisibilityChoice(row, visibility: visibility, inSpace: inSpace, privateOffered: privateOffered)?.value
                     == .unlisted else { return nil }
             return name

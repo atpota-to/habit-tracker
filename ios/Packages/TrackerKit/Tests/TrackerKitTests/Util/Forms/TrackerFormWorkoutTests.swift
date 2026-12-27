@@ -74,7 +74,10 @@ import Testing
             #expect(F.stepBlocker(.kind, d, cal: X.cal) == "" && value(d) == "A workout · \(sport.label)")
             let b = X.built(d, viewer.system)
             #expect(b["entryMode"] == "workout" && b["sport"] == .string(id) && b["inputMethod"] == "form")
-            #expect(b["fields"] == .array(Workout.workoutColumns(sport).map(JSONValue.object)))
+            // Nobody has picked who can see its heart rate, so it is kept off
+            // the profile.
+            let columns: JSONObject = ["entryMode": "workout", "fields": .array(Workout.workoutColumns(sport).map(JSONValue.object))]
+            #expect(b["fields"] == HealthData.withHeartVisibility(columns, nil)["fields"])
             #expect(b["rollups"] == nil && b["routes"] == nil && b["metrics"] == defaults(id))
             #expect(F.createBlocker(d, cal: X.cal) == "" && F.pickSport(d, id, system: viewer.system) == d)
         }
@@ -220,11 +223,48 @@ import Testing
 
     @Test func whoCanSeeAWorkoutsColumn() throws {
         let run = Self.pick("run"), hr = try #require(column(run, "hr"))
-        #expect(F.columnVisibilityChoice(hr, visibility: .public, privateOffered: true)?.value == .public)
+        // Heart rate starts with nothing chosen (D-33), the others Public.
+        let choice = try #require(F.columnVisibilityChoice(hr, visibility: .public, privateOffered: true))
+        #expect(choice.value == nil)
+        let moving = try #require(column(run, "moving"))
+        #expect(F.columnVisibilityChoice(moving, visibility: .public, privateOffered: true)?.value == .public)
         let rows = run.config.fields?.map { $0.key == "hr" ? F.withColumnVisibility($0, .private) : $0 } ?? []
         #expect(F.privateColumns(F.setColumns(run, rows, system: .metric), system: .metric).map { $0["key"] } == ["hr"])
         #expect(F.columnsFollowingTracker(run.config.fields ?? [], visibility: .unlisted, privateOffered: true)
-            == ["Distance", "Moving time", "Elevation gain", "Average heart rate"])
+            == ["Distance", "Moving time", "Elevation gain"], "heart rate never follows unasked")
+    }
+
+    /// check-tracker-form.mjs' heart rate vectors (D-33).
+    @Test func aHeartRateColumnIsAsked() throws {
+        let at = ColumnPrivacy(visibility: .public, privateOffered: true), run = Self.pick("run")
+        func picked(_ d: TrackerDraft, _ v: FieldVisibility) -> TrackerDraft {
+            F.setColumns(d, (d.config.fields ?? []).map { $0.key == "hr" ? F.withColumnVisibility($0, v) : $0 }, system: .metric)
+        }
+        #expect(F.stepBlocker(.details, run, privacy: at, cal: X.cal) == "Pick who can see average heart rate to continue")
+        #expect(F.reachableStep(.goal, run, privacy: at, cal: X.cal) == .details)
+        #expect(F.settingsBlocker(run, privacy: at, cal: X.cal) == "Pick who can see average heart rate to save")
+        // Not where there is nothing to choose between, but while who can see
+        // the tracker is still open, whatever the default.
+        #expect(F.stepBlocker(.details, run, privacy: ColumnPrivacy(visibility: .unlisted), cal: X.cal).isEmpty)
+        #expect(F.heartToPick(run, ColumnPrivacy(visibility: .unlisted, isOpen: true))?.key == "hr")
+        #expect(F.heartToPick(run, ColumnPrivacy(visibility: .unlisted)) == nil)
+        for v in [FieldVisibility.public, .unlisted, .private] {
+            let said = picked(run, v), row = try #require(column(said, "hr"))
+            #expect(!row.undecided && F.columnVisibilityChoice(row, visibility: .public, privateOffered: true)?.value == v)
+            #expect(F.stepBlocker(.details, said, privacy: at, cal: X.cal).isEmpty)
+        }
+        let again = turn(turn(picked(run, .public), "hr", false, create: true), "hr", true, create: true)
+        #expect(F.heartToPick(again, at)?.key == "hr", "turned off and on again it asks again")
+        #expect(F.heartToPick(turn(picked(run, .public), "hrMax", true, create: true), at)?.key == "hrMax", "Max heart rate asks for itself")
+        // Unpicked is never written public, nor is the mark.
+        for sport in Workout.sportIds {
+            let d = Self.pick(sport), built = X.built(d)["fields"]?.arrayValue ?? []
+            #expect(built.allSatisfy { f in
+                let f = f.objectValue ?? [:]
+                return f["undecided"] == nil && f["visibility"] == (f["key"] == "hr" ? "unlisted" : nil)
+            })
+            #expect(X.built(picked(d, .public))["fields"] == .array(Workout.workoutColumns(Workout.sportEntry(sport)).map(JSONValue.object)))
+        }
     }
 
     // MARK: - In settings

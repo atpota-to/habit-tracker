@@ -29,10 +29,10 @@ import TrackerKit
     /// Next, or Make the area.
     func press() {
         guard let store else { return }
-        switch draft.press(trackers: store.trackers) {
+        switch draft.press(trackers: store.trackers, starts: store.defaultVisibility) {
         case .busy: break
         case .moved(let next): send(next)
-        case .stopped: send(.name)
+        case .stopped(let missing): send(missing)
         case .make(let plan): make(plan, in: store)
         }
     }

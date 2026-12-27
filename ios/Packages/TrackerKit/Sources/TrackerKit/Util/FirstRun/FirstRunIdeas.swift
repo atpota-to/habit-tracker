@@ -25,9 +25,6 @@ public struct FirstRunIdea: Sendable, Hashable, Identifiable {
     /// The question a check-in asks; nil has the check-in word one.
     public var prompt: String?
     public var slot: IdeaSlot
-    /// What it is personal about ("mood"), when it starts off your profile
-    /// whatever the account's default is.
-    public var sensitive: String?
     /// False when a check-in can't ask it (it counts itself, or it's a
     /// project), so it stays on Trackers.
     public var asked: Bool
@@ -35,14 +32,13 @@ public struct FirstRunIdea: Sendable, Hashable, Identifiable {
     public var isCustom: Bool
 
     public init(id: String, label: String, note: String? = nil, preset: OnboardingPreset, prompt: String? = nil,
-                slot: IdeaSlot, sensitive: String? = nil, asked: Bool, isCustom: Bool = false) {
+                slot: IdeaSlot, asked: Bool, isCustom: Bool = false) {
         self.id = id
         self.label = label
         self.note = note
         self.preset = preset
         self.prompt = prompt
         self.slot = slot
-        self.sensitive = sensitive
         self.asked = asked
         self.isCustom = isCustom
     }
@@ -95,7 +91,7 @@ public enum FirstRunIdeas {
             ],
         ]),
         idea("water", "Water", "How many glasses of water today?", from: "gen-water", color: "slate"),
-        idea("mood", "Mood", "How was today, overall?", sensitive: "mood", preset: [
+        idea("mood", "Mood", "How was today, overall?", preset: [
             "substrate": "number", "inputMethod": "rating", "name": "Mood", "color": "plum",
             "rating": ["min": 1, "max": 5, "labels": ["Awful", "Low", "Okay", "Good", "Great"]],
         ]),
@@ -115,7 +111,7 @@ public enum FirstRunIdeas {
             "rollups": [["key": "volume", "label": "Volume", "expr": "sets * reps * weight", "dimension": "mass"]],
         ]),
         idea("steps", "Steps", "How many steps today?", from: "gen-steps", color: "brick"),
-        idea("weight", "Weight", "What did you weigh this morning?", slot: .morning, sensitive: "weight", preset: [
+        idea("weight", "Weight", "What did you weigh this morning?", slot: .morning, preset: [
             "substrate": "number", "inputMethod": "value", "name": "Weight", "dimension": "mass", "unit": "kg",
         ]),
         idea("journal", "Journal", "Anything to write down today?", preset: [
@@ -144,10 +140,9 @@ public enum FirstRunIdeas {
     ]
 
     private static func idea(_ key: String, _ label: String, _ prompt: String?, slot: IdeaSlot = .evening,
-                             note: String? = nil, sensitive: String? = nil, preset: JSONObject) -> FirstRunIdea? {
+                             note: String? = nil, preset: JSONObject) -> FirstRunIdea? {
         OnboardingPreset(raw: preset).map {
-            FirstRunIdea(id: "idea:\(key)", label: label, note: note, preset: $0, prompt: prompt, slot: slot,
-                         sensitive: sensitive, asked: asked($0))
+            FirstRunIdea(id: "idea:\(key)", label: label, note: note, preset: $0, prompt: prompt, slot: slot, asked: asked($0))
         }
     }
 

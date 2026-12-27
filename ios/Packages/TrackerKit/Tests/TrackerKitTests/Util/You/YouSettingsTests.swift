@@ -24,7 +24,7 @@ import Testing
     @Test func theRows() throws {
         let alex = try PreviewAccount()
         let prefs = alex.state.preferences.map { PreferencesValue(raw: $0.value) }
-        #expect(YouSettings.visibilityWord(YouSettings.defaultVisibilityOf(prefs)) == "Off your profile")
+        #expect(YouSettings.visibilityWord(prefs?.effectiveDefaultVisibility ?? .public) == "Off your profile")
         #expect(YouSettings.engagementWord(YouSettings.engagementOf(prefs)) == "People you follow")
         #expect(YouSettings.blockedWord(alex.state.blocks?.count ?? 0) == "2")
         let checkins = try CheckinsValue(raw: #require(alex.state.checkins?.value))
@@ -36,9 +36,6 @@ import Testing
     }
 
     @Test func defaultsAndEdges() {
-        #expect(YouSettings.defaultVisibilityOf(nil) == .unlisted)
-        #expect(YouSettings.defaultVisibilityOf(Self.prefs(["defaultVisibility": "public"])) == .public)
-        #expect(YouSettings.defaultVisibilityOf(Self.prefs(["defaultVisibility": "weird"])) == .unlisted)
         #expect(YouSettings.visibilityWord(.public) == "Public")
         #expect(YouSettings.engagementOf(nil) == .everyone && YouSettings.engagementOf(Self.prefs([:])) == .everyone)
         #expect(YouSettings.engagementOf(Self.prefs(["defaultEngagement": "nope"])) == .everyone)
@@ -59,7 +56,7 @@ import Testing
         let visibility = YouSettings.visibilityChoices()
         #expect(visibility.map(\.value) == [.public, .unlisted])
         #expect(visibility.map(\.title) == ["Public", "Off your profile"])
-        #expect(visibility.map(\.badge) == [nil, "Default"])
+        #expect(visibility.map(\.badge) == ["Default", nil])
         #expect(visibility[1].description
             == "Kept out of the feed and off your profile. Still public data, like an unlisted link.")
         #expect(YouSettings.engagementChoices() == [

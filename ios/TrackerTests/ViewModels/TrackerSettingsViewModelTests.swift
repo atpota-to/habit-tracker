@@ -204,6 +204,25 @@ import TrackerKit
         let copy = try tracker("Run copy")
         #expect(container.router.trackersPath.last == .tracker(uri: copy.uri, suffix: nil))
         #expect(toasts.last?.message == "Made Run copy.")
+        // Never more visible than its original, nor than new ones start.
+        #expect(copy.tracker.visibility == .unlisted)
+    }
+
+    /// Weight has no default: who can see the copy is asked first (D-33).
+    @Test func duplicatingAHealthOneAsks() async throws {
+        let model = try settings("Weight"), before = store.trackers.count, overlays = container.router.overlays
+        model.duplicate()
+        #expect(store.trackers.count == before)
+        let asked = try #require(overlays.open.last)
+        guard case .who(var ask, let answer) = asked.payload else {
+            Issue.record("It didn’t ask")
+            return
+        }
+        #expect(ask.title == "Who can see Weight copy?" && ask.action == "Duplicate" && ask.answer == nil)
+        ask.visibility = .unlisted
+        overlays.close(asked.id)
+        answer(try #require(ask.answer))
+        #expect(try tracker("Weight copy").tracker.visibility == .unlisted && store.trackers.count == before + 1)
     }
 
     @Test func archivingIsWrittenAtOnce() async throws {

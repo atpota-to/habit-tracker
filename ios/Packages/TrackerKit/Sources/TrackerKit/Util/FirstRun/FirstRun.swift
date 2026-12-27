@@ -209,13 +209,17 @@ public enum FirstRun {
         }
     }
 
-    /// `startVisibility(idea, accountDefault)`: who sees an idea at first. A
-    /// personal one (mood, weight) starts off your profile whatever the
-    /// default; the rest take the account's, and none is off your profile
-    /// (D-6).
-    public static func startVisibility(_ idea: FirstRunIdea?, accountDefault: TrackerVisibility?) -> TrackerVisibility {
-        guard (idea?.sensitive ?? "").isEmpty else { return .unlisted }
-        return accountDefault == .public ? .public : .unlisted
+    /// `startVisibility(idea, accountDefault)`: who sees an idea at first: the
+    /// account's default (`TrackerStore.defaultVisibility`), and for a health
+    /// one (Sleep, Mood, Weight, a typed "Migraines") nobody has said yet, nil
+    /// (D-33).
+    public static func startVisibility(_ idea: FirstRunIdea?, accountDefault: TrackerVisibility) -> TrackerVisibility? {
+        if let idea {
+            var record = idea.preset.raw
+            record["name"] = .string(idea.label)
+            if HealthData.isHealth(record) { return nil }
+        }
+        return accountDefault
     }
 
     // MARK: Which check-in asks what

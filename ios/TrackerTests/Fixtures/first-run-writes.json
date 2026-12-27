@@ -19,7 +19,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Running",
-      "visibility": "unlisted",
+      "visibility": "public",
       "prompt": "How far did you run?",
       "color": "brick",
       "inputMethod": "value",
@@ -50,7 +50,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Water",
-      "visibility": "unlisted",
+      "visibility": "public",
       "prompt": "How many glasses of water today?",
       "color": "slate",
       "inputMethod": "counter",
@@ -99,7 +99,7 @@
      "record": {
       "$type": "app.ethogram.list",
       "name": "Journal",
-      "visibility": "unlisted",
+      "visibility": "public",
       "prompt": "Anything to write down today?",
       "color": "kraft",
       "inputMethod": "composer",
@@ -157,6 +157,9 @@
       "updatedAt": "2026-10-14T23:10:00.000Z"
      }
     }
+   ],
+   "unlisted": [
+    "Mood"
    ]
   },
   {
@@ -195,7 +198,7 @@
      "record": {
       "$type": "app.ethogram.time",
       "name": "Reading",
-      "visibility": "unlisted",
+      "visibility": "public",
       "prompt": "How long did you read today?",
       "color": "mustard",
       "inputMethod": "clock",
@@ -236,7 +239,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Bluesky posts",
-      "visibility": "unlisted",
+      "visibility": "public",
       "color": "slate",
       "inputMethod": "value",
       "connection": {
@@ -256,7 +259,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Practise Spanish",
-      "visibility": "unlisted",
+      "visibility": "public",
       "inputMethod": "toggle",
       "scale": 0,
       "createdAt": "2026-10-14T12:10:00.000Z",
@@ -333,6 +336,10 @@
       "updatedAt": "2026-10-14T12:10:00.000Z"
      }
     }
+   ],
+   "unlisted": [
+    "Weight",
+    "Sleep"
    ]
   },
   {
@@ -496,7 +503,7 @@
    ]
   },
   {
-   "name": "An area, and one of them public",
+   "name": "An area, and one of them off your profile",
    "fixture": "first-run",
    "now": "2026-10-14T19:10",
    "picks": [
@@ -505,16 +512,13 @@
     "Run 100 km this month",
     "Water"
    ],
-   "public": [
-    "Water"
-   ],
    "writes": [
     {
      "collection": "app.ethogram.dataset",
      "record": {
       "$type": "app.ethogram.dataset",
       "name": "Strength log",
-      "visibility": "unlisted",
+      "visibility": "public",
       "color": "moss",
       "inputMethod": "form",
       "fields": [
@@ -572,7 +576,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Workout",
-      "visibility": "unlisted",
+      "visibility": "public",
       "color": "brick",
       "inputMethod": "toggle",
       "scale": 0,
@@ -592,7 +596,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Run 100 km this month",
-      "visibility": "unlisted",
+      "visibility": "public",
       "color": "mustard",
       "inputMethod": "value",
       "dimension": "distance",
@@ -617,7 +621,7 @@
      "record": {
       "$type": "app.ethogram.number",
       "name": "Water",
-      "visibility": "public",
+      "visibility": "unlisted",
       "prompt": "How many glasses of water today?",
       "color": "slate",
       "inputMethod": "counter",
@@ -699,6 +703,9 @@
       "updatedAt": "2026-10-14T23:10:00.000Z"
      }
     }
+   ],
+   "unlisted": [
+    "Water"
    ]
   }
  ]

@@ -91,19 +91,26 @@ import Testing
 
     @Test func whatNewOnesStartAs() async {
         await world.signInThenOffline()
-        #expect(store.defaultEngagement == "everyone" && store.defaultVisibility == "unlisted" && !store.showStreak)
+        #expect(store.defaultEngagement == "everyone" && store.defaultVisibility == .public && !store.showStreak)
         await store.setDefaultEngagement("followers")
-        await store.setDefaultVisibility("public")
+        await store.setDefaultVisibility("unlisted")
         await store.setShowStreak(true)
-        #expect(store.defaultEngagement == "followers" && store.defaultVisibility == "public" && store.showStreak)
+        #expect(store.defaultEngagement == "followers" && store.defaultVisibility == .unlisted && store.showStreak)
         #expect(world.queuedKeys == ["put preferences/self"])
         let sent = world.queued.first?.record
-        #expect(sent?["defaultEngagement"] == "followers" && sent?["defaultVisibility"] == "public" && sent?["showStreak"] == true)
+        #expect(sent?["defaultEngagement"] == "followers" && sent?["defaultVisibility"] == "unlisted" && sent?["showStreak"] == true)
         for mode in [nil, ""] as [String?] {
             await store.setDefaultEngagement(mode)
             #expect(world.queued.first?.record?["defaultEngagement"] == "everyone")
         }
+        await store.setDefaultVisibility("public")
+        #expect(store.defaultVisibility == .public)
         await store.setDefaultVisibility("friends")
-        #expect(store.defaultVisibility == "unlisted")
+        #expect(store.defaultVisibility == .unlisted)
+    }
+
+    /// Until the account's own choice is read, nothing new is Public (D-33).
+    @Test func beforeItsRead() {
+        #expect(store.preferences == nil && store.defaultVisibility == .unlisted)
     }
 }

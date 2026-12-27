@@ -315,16 +315,30 @@ private struct WhoStep: View {
     }
 }
 
-/// Who can see it, the account's usual one marked.
+/// Who can see it, the account's usual one marked. A health tracker's starts
+/// with nothing chosen and no usual one, and Create stops here until it is
+/// picked (D-33).
 private struct AudienceField: View {
     let model: NewTrackerViewModel
     let at: CreateTrackerStanding
     var hideLegend = false
+    @AccessibilityFocusState private var isAtFirst: Bool
+    @Environment(\.formScroll) private var scroll
+
+    private struct Place: Hashable {}
 
     var body: some View {
+        let audience = model.state.audience(at)
         WhoCanSeeIt(
-            value: model.state.audience(at), usual: at.defaultVisibility, spaces: model.state.spaces(at) ?? [], space: model.state.spaceURI,
-            hideLegend: hideLegend, onChange: { model.choose($0) }, onSpace: { model.choose(space: $0) })
+            value: audience, focus: $isAtFirst, usual: model.state.isHealth ? nil : at.defaultVisibility, spaces: model.state.spaces(at) ?? [],
+            space: model.state.spaceURI, hideLegend: hideLegend, onChange: { model.choose($0) }, onSpace: { model.choose(space: $0) })
+            .accessibilityHint(Text(verbatim: audience == nil ? model.reason : ""))
+            .id(Place())
+            .onChange(of: model.stop) { _, stop in
+                guard stop.missing == .audience else { return }
+                scroll?.reveal(Place())
+                isAtFirst = true
+            }
     }
 }
 

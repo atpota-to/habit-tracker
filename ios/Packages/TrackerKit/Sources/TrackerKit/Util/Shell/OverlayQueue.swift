@@ -19,11 +19,13 @@ public enum OverlayQueue {
         case accounts
         /// A book or a film (P10).
         case library
+        /// Who can see a health tracker about to be copied (D-33).
+        case who
     }
 
     /// `OVERLAY_NEEDS_ACCOUNT`: the kinds that act as the account, so none is
     /// drawn signed out (D-22). All of them, today.
-    public static let needsAccount: [Kind] = [.compose, .log, .report, .import, .accounts, .library]
+    public static let needsAccount: [Kind] = [.compose, .log, .report, .import, .accounts, .library, .who]
 
     /// `holdsCompose`: whether the composer waits: while the check-in's cards
     /// are on screen (its summary counts as the end) or anything is open.

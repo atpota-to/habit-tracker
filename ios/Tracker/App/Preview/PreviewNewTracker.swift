@@ -13,6 +13,9 @@
 //     -new-tracker ";search=drink water;shape"    Shape it pressed, with -intelligence
 //     -new-tracker "count:Meals;space"        A private space chosen
 //     -new-tracker "health/steps;copy"        From Apple Health, copied in
+//     -new-tracker "count:Naps;who=unlisted"  Who can see it answered, which a
+//                                             health one waits for (D-33)
+//     -new-tracker "workout/run;heart=public" its heart rate's answered
 //     -new-tracker "amount:Run;leave"         "Leave without making Run?"
 
 #if DEBUG
@@ -47,6 +50,11 @@ import TrackerKit
             case "goal": model.draft = Drafts.withDefaultGoal(model.draft)
             case "search": model.query = value
             case "space": model.choose(.space)
+            case "who": model.choose(value == "public" ? .public : .unlisted)
+            case "heart":
+                model.draft.config.fields = model.draft.config.fields?.map { row in
+                    row.undecided ? TrackerForm.withColumnVisibility(row, FieldVisibility(rawValue: value) ?? .unlisted) : row
+                }
             case "copy": model.draft.health?.destination = .tracker
             default: break
             }

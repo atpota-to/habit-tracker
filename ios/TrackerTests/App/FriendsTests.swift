@@ -36,12 +36,38 @@ import TrackerKit
         // Who can like and reply is what this account asks of its own, not what Jonas asks of his.
         #expect(copy.value["engagement"] == "following")
         #expect(copy.value["source"]?.objectValue?["uri"] == .string(Self.swim.uri))
-        #expect(copy.value["visibility"] == .string(app.store.defaultVisibility))
+        #expect(copy.value["visibility"] == .string(app.store.defaultVisibility.rawValue))
         #expect(app.store.savedCopy(of: Self.swim.uri)?.uri == copy.uri)
 
         let toast = try #require(app.toasts.toasts.last)
         #expect(toast.message == TrackThisToo.made(TrackerValue(raw: copy.value), visibility: app.store.defaultVisibility))
         #expect(toast.action?.label == TrackThisToo.open)
+    }
+
+    /// A health one has no default: who can see it is asked, and nothing is
+    /// copied until it is answered (D-33).
+    @Test func aHealthOneAsksFirst() async throws {
+        let app = try await launch("-fixture default"), before = app.store.trackers.count, overlays = app.router.overlays
+        var sleep = Self.swim
+        sleep.uri = "at://did:plc:jonas/app.ethogram.number/sleep"
+        sleep.name = "Sleep"
+        sleep.record?["name"] = "Sleep"
+        #expect(app.trackThisToo.copy(sleep) == nil && app.store.trackers.count == before)
+        let asked = try #require(overlays.open.last)
+        guard case .who(var ask, let answer) = asked.payload else {
+            Issue.record("It didn’t ask")
+            return
+        }
+        #expect(ask.title == "Who can see Sleep?" && ask.answer == nil && ask.action == "Track this too")
+        ask.visibility = .public
+        overlays.close(asked.id)
+        answer(try #require(ask.answer))
+        let copy = try #require(app.store.savedCopy(of: sleep.uri))
+        #expect(copy.value["visibility"] == "public" && app.store.trackers.count == before + 1)
+        // Put away, nothing is copied.
+        #expect(app.trackThisToo.copy({ var nap = sleep; nap.uri += "-2"; return nap }()) == nil)
+        overlays.close(try #require(overlays.open.last).id)
+        #expect(app.store.trackers.count == before + 1 && overlays.open.isEmpty)
     }
 
     /// Until your trackers are read, having no copy here proves nothing.

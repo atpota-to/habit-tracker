@@ -90,6 +90,11 @@ import TrackerKit
         #expect(model.state.step == .details)
         if let name = web.text("name") { model.draft.name = name }
         if let color = web.text("color") { model.draft.color = color }
+        // Who can see a workout's heart rate, which Next waits for.
+        if let heart = web.text("heart").flatMap(FieldVisibility.init(rawValue:)) {
+            #expect(!model.canMoveOn)
+            model.draft.config.fields = model.draft.config.fields?.map { $0.undecided ? TrackerForm.withColumnVisibility($0, heart) : $0 }
+        }
         #expect(model.canMoveOn)
         model.make(.next)
         #expect(model.state.step == .goal)
@@ -215,6 +220,34 @@ import TrackerKit
         model.draft.name = " "
         model.press()
         #expect(model.stop.missing == .name && model.state.step == .details)
+    }
+
+    /// Who can see a workout's heart rate, and a health tracker: neither has a
+    /// default, and the press goes to each (D-33).
+    @Test func healthHasNoDefault() async throws {
+        let rig = try await Rig(), run = rig.model()
+        run.pickKind(.workout)
+        run.pickSport("run")
+        run.make(.next)
+        run.press()
+        #expect(run.stop == .init(count: 1, missing: .heart("hr")) && run.state.step == .details)
+        #expect(run.form(run.standing).askedColumn == .init(key: "hr", press: 1))
+        run.draft.config.fields = run.draft.config.fields?.map { $0.undecided ? TrackerForm.withColumnVisibility($0, .public) : $0 }
+        run.make(.open(.who))
+        // The run itself is an ordinary one.
+        #expect(run.state.audience(run.standing) == (rig.store.defaultVisibility == .public ? .public : .unlisted))
+
+        let sleep = rig.model()
+        sleep.pickKind(.count)
+        sleep.make(.next)
+        sleep.draft.name = "Hours slept"
+        sleep.make(.open(.who))
+        #expect(sleep.state.audience(sleep.standing) == nil)
+        sleep.press()
+        #expect(sleep.stop.missing == .audience && sleep.reason == HealthData.pickWho)
+        sleep.choose(.public)
+        await sleep.create()
+        #expect(try rig.made("Hours slept").value["visibility"] == "public")
     }
 
     // MARK: Moving
