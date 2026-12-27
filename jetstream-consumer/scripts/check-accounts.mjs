@@ -3,7 +3,7 @@
 // this machine. `npm run check`.
 import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import fs, { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import fs, { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1506,7 +1506,7 @@ async function main() {
     for (const file of ['README.md', 'tracker-jetstream.service']) ok(read(file).includes('.env.example') && !read(file).includes('.env.template'), `${file} says to copy it`);
   });
 
-  await group('sql/028 has what is asked of it', async () => {
+  await group('sql/028, and what came after it, has what is asked of it', async () => {
     const sql = readFileSync(join(here, '..', '..', '..', 'sql', '028_account_deletion.sql'), 'utf8');
     same(everAsked.size, 6, 'every function was called');
     for (const call of everAsked) {
@@ -1514,8 +1514,16 @@ async function main() {
       const takes = new RegExp(`FUNCTION trackerapp\\.${name}\\(([^)]*)\\)`).exec(sql)?.[1];
       ok(takes !== undefined && args.split(',').every((a) => takes.includes(a)), `${call} is there, with those arguments`);
     }
-    const forgets = sql.slice(sql.indexOf('FUNCTION trackerapp.trackerapp_forget_index'), sql.indexOf('FUNCTION trackerapp.trackerapp_refresh'));
-    const knows = sql.slice(sql.indexOf('VIEW trackerapp.trackerapp_account_dids'), sql.indexOf('FUNCTION trackerapp.trackerapp_next_dids'));
+    // Each as the last file to define it leaves it (sql/031 has both again).
+    const later = readdirSync(join(here, '..', '..', '..', 'sql')).filter((f) => f >= '028').sort();
+    const last = (what) => {
+      const text = later.map((f) => readFileSync(join(here, '..', '..', '..', 'sql', f), 'utf8')).filter((t) => t.includes(`CREATE OR REPLACE ${what}`)).pop();
+      const from = text.indexOf(`CREATE OR REPLACE ${what}`);
+      const to = text.indexOf('CREATE OR REPLACE', from + 1);
+      return text.slice(from, to < 0 ? undefined : to);
+    };
+    const forgets = last('FUNCTION trackerapp.trackerapp_forget_index');
+    const knows = last('VIEW trackerapp.trackerapp_account_dids');
     for (const table of ALL_TABLES) ok(forgets.includes(`'${table}'`) && knows.includes(`trackerapp.${table}\n`), `${table} is one it knows and forgets`);
   });
 
