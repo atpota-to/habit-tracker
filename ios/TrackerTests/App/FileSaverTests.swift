@@ -22,7 +22,13 @@ import UIKit
     }
 
     private func ask(_ picker: SavePicker, for file: ExportFile? = nil) {
-        picker.ask(for: file ?? self.file) { [unowned self] in said.append("saved") } onFailure: { said.append("failed") }
+        picker.ask(for: file ?? self.file) { [unowned self] in said.append("saved \($0)") } onFailure: { said.append("failed") }
+    }
+
+    /// The system's picker goes, saying what it does then.
+    private func end(_ how: (UIDocumentPickerViewController, any UIDocumentPickerDelegate) -> Void) throws {
+        let up = try #require(shown.last)
+        how(up, try #require(up.delegate))
     }
 
     /// Every copy of it in the app's temporary folder.
@@ -35,17 +41,18 @@ import UIKit
         let picker = picker()
         ask(picker)
         #expect(try Data(contentsOf: #require(left().first)) == file.data)
-        picker.documentPickerWasCancelled(try #require(shown.first))
+        try end { $1.documentPickerWasCancelled?($0) }
         #expect(left().isEmpty)
         #expect(said.isEmpty)
     }
 
+    /// Under the name it was kept by, which the picker lets anyone change.
     @Test func aSaveLeavesNothingAndSaysSo() throws {
         let picker = picker()
         ask(picker)
-        picker.documentPicker(try #require(shown.first), didPickDocumentsAt: [URL(filePath: "/elsewhere/\(file.name)")])
+        try end { $1.documentPicker?($0, didPickDocumentsAt: [URL(filePath: "/elsewhere/My data 2.json")]) }
         #expect(left().isEmpty)
-        #expect(said == ["saved"])
+        #expect(said == ["saved My data 2.json"])
     }
 
     @Test func nothingToShowItOverSaysItFailed() {
@@ -64,7 +71,7 @@ import UIKit
         #expect(shown.count == 2 && shown[0] === shown[1])
         #expect(left().count == 1)
         #expect(try Data(contentsOf: #require(left().first)) == Data("heart rate 58".utf8))
-        picker.documentPickerWasCancelled(shown[1])
+        try end { $1.documentPickerWasCancelled?($0) }
         ask(picker)
         #expect(shown.count == 3 && shown[1] !== shown[2])
         // The account changed meanwhile and took the file: the next has its own.
@@ -74,12 +81,40 @@ import UIKit
         #expect(left().count == 1)
     }
 
-    /// The sheet it was asked from is gone.
-    @Test func itsFileGoesWithTheScreen() {
+    /// The sheet it was asked from can have gone before it comes: its Save still
+    /// has something to save, and says so.
+    @Test func thePickerKeepsItsFileWhenTheScreenGoes() throws {
         var picker: SavePicker? = picker()
         if let picker { ask(picker) }
-        #expect(left().count == 1)
         picker = nil
+        #expect(try Data(contentsOf: #require(left().first)) == file.data)
+        try end { $1.documentPicker?($0, didPickDocumentsAt: [URL(filePath: "/elsewhere/\(file.name)")]) }
         #expect(left().isEmpty)
+        #expect(said == ["saved \(file.name)"])
+    }
+
+    /// The system's own, taken down with the sheet it is over, says nothing of it.
+    @Test func itsFileGoesWithThePicker() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene), page = UIViewController()
+        window.rootViewController = page
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let picker = SavePicker {
+            page.present($0, animated: true)
+            return true
+        }
+        ask(picker)
+        try await until { page.presentedViewController != nil }
+        #expect(page.presentedViewController is UIDocumentPickerViewController && left().count == 1)
+        page.dismiss(animated: true)
+        try await until { left().isEmpty }
+        #expect(left().isEmpty)
+        #expect(said.isEmpty)
+    }
+
+    private func until(_ done: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(60)
+        while !done(), .now < end { try await Task.sleep(for: .milliseconds(50)) }
     }
 }

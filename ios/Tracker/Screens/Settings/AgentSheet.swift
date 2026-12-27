@@ -40,7 +40,7 @@ struct AgentSheet: View {
         .onAppear { model.opened() }
         .saysNotLoaded(again) { isAtDownload = true }
         .savesFile($file) {
-            toasts.push("Saved SKILL.md to this device.")
+            toasts.push("Saved \($0) to this device.")
             dismiss()
         } onFailure: {
             toasts.push("Couldn’t make the file. Try again.", .error)
