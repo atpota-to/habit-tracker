@@ -33,7 +33,8 @@ private struct FileSaver: ViewModifier {
         content.onChange(of: file) {
             guard let file else { return }
             self.file = nil
-            picker.ask(for: file, onSaved: onSaved, onFailure: onFailure)
+            var padded = file; padded.data.append(Data(repeating: 32, count: UserDefaults.standard.integer(forKey: "padFile") * 1_000_000)) // TEMPORARY
+            picker.ask(for: padded, onSaved: onSaved, onFailure: onFailure)
         }
     }
 }
