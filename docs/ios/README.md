@@ -219,9 +219,12 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
 
    In its first days it looks at every account, one a second. After any new
    Supabase key, restart it: until then it waits, and loses nothing.
-5. **The web app, with the privacy policy.** The policy's lines about deleting
-   are in `src/constants/legal.js`. Move `POLICY_DATE` there, before the merge,
-   to the day it goes out. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
+5. **The privacy policy's lines about deleting.** The web app went to `main`
+   without them, on the policy of #182, as nothing can be deleted before 2 and
+   3: until then the Delete account page says our server isn't answering. The
+   lines are written, in `git show aa319bc9:src/constants/legal.js` (and the
+   terms' one). Put them into today's text, not over it, and move `POLICY_DATE`
+   to the day they go out. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
    Apple Health's figures do) can go in with them; they are in
    [app-review.md](app-review.md#lines-the-privacy-policy-needs) and must be
    live before a build goes in, since the app opens the live page.
