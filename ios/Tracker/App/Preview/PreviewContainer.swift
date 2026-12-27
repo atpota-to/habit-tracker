@@ -32,7 +32,7 @@ extension AppContainer {
             intelligence: intelligence ?? PreviewIntelligence.launch,
             notifications: world.arguments.push == .system ? SystemNotifications()
                 : notifications ?? PreviewNotifications(world.arguments.push),
-            files: world.files, glance: glance ?? (showsWidgets ? .widgets : GlanceSystem()),
+            files: world.files, glance: glance ?? (CommandLine.arguments.contains("-real-places") ? .live : showsWidgets ? .widgets : GlanceSystem()),
             widgetSnapshot: showsWidgets ? SharedContainer.url().map { StoreFiles(container: $0).widgetSnapshot } : nil,
             // A host that doesn't answer has been asked for the last time at
             // once; one that limits is waited for.
@@ -81,7 +81,14 @@ nonisolated final class PreviewImages: URLProtocol, @unchecked Sendable {
 
     static func session(_ transport: any HTTPTransport) -> URLSession {
         self.transport.withLock { $0 = transport }
-        let config = URLSessionConfiguration.ephemeral
+        let isReal = CommandLine.arguments.contains("-real-places")
+        let config = isReal ? URLSessionConfiguration.default : URLSessionConfiguration.ephemeral
+        if isReal {
+            config.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 256 << 20)
+            config.httpCookieStorage = nil
+            config.httpShouldSetCookies = false
+            config.urlCredentialStorage = nil
+        }
         config.protocolClasses = [PreviewImages.self]
         return URLSession(configuration: config)
     }
@@ -101,7 +108,7 @@ nonisolated final class PreviewImages: URLProtocol, @unchecked Sendable {
             guard let head = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers) else {
                 throw URLError(.badServerResponse)
             }
-            client?.urlProtocol(self, didReceive: head, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didReceive: head, cacheStoragePolicy: CommandLine.arguments.contains("-real-places") ? .allowed : .notAllowed)
             client?.urlProtocol(self, didLoad: answer.body)
             client?.urlProtocolDidFinishLoading(self)
         } catch {
