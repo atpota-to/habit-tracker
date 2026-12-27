@@ -37,7 +37,9 @@ deferred to the social phase) — plus **Supabase**.
   Support the app stays hidden until one is (§3).
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`false` in
   production since 2026-12-27: hosts refused every sign-in, `docs/SPACES.md`
-  "Turning it on"), and the personal declaration with `entryPart` and `folderPart` published before
+  "Turning it on", which also says why it can't go on yet), and the lexicons
+  published (`scripts/publish-lexicons.mjs`), the personal declaration with
+  `entryPart` and `folderPart` among them, before
   private fields or private routes are used, or an area holds a private
   tracker (§10).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),

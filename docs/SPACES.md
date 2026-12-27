@@ -161,9 +161,22 @@ refuse it whole when they can't ("invalid_scope: Unable to retrieve space
 declarations"; pds.atpota.to and bsky.social both did on 2026-12-27, for the
 old names too). So before the flag goes on, both must be published where a host
 finds them: a `_lexicon.ethogram.app` TXT record (`did=<the publishing
-account's DID>`) and, in that account's repo, a `com.atproto.lexicon.schema`
-record for each of `app.ethogram.personal` and `app.ethogram.group`, with the
-NSID as its key. Then start a sign-in against a real host before telling anyone.
+account's DID>`, there since 2026-12-27, with `_lexicon.dashboard.ethogram.app`
+for the chart lexicon) and, in that account's repo, a
+`com.atproto.lexicon.schema` record for each of `app.ethogram.personal` and
+`app.ethogram.group`, with the NSID as its key. `scripts/publish-lexicons.mjs`
+writes those and every other lexicon: run it with no flag to see what would
+change, and with `--publish` and the account's app password in
+`ETHO_GRAM_PASSWORD` to write. Run it again after any change to `lexicons/`.
+
+**Publishing them is not enough to turn the flag on.** This branch still speaks
+the alpha: `com.atproto.simplespace.*`, `getSpaceCredential` and `at://…/space/…`
+addresses. The protocol as documented on 2026-12-27 has none of them (it has
+`com.atproto.space.*` with policies, `com.atproto.memberspace.*`,
+`authorizeSpaceSync` and `at:space/…`). The port to it is on
+`claude/wonderful-pascal-hkl3yd`, written against the old lexicon names and not
+merged. Bring that in first, then start a sign-in against a real host before
+telling anyone.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage`. Today this means the
