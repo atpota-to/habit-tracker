@@ -36,14 +36,18 @@ on a server of its own) — plus **Supabase**.
   (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
   Patreon are each optional, and none was set up when 027 went in, so
   Support the app stays hidden until one is (§3).
-- ▢ **Private spaces and Atmosphere Groups** (optional): `ENABLE_SPACES` and
-  `ENABLE_GROUPS` on the backend, with the space declarations published
-  (`scripts/publish-lexicons.mjs`; `docs/SPACES.md` "Turning it on",
-  `docs/GROUPS.md`). `sql/029` is for group invites by push (with the reminder
-  keys and an https `BASE_URL`), `sql/030` goes in before the consumer
-  indexes `org.atgrp.declaration` (Find a group), and `sql/031` after both,
-  before the daily sweep below is scheduled. None of the three is applied yet;
-  spaces and groups work without them.
+- ✅ **Private spaces and Atmosphere Groups are on** in production since
+  2026-12-27 (#185): `ENABLE_SPACES` and `ENABLE_GROUPS` on the backend, after
+  the space declarations were published (`scripts/publish-lexicons.mjs`;
+  `docs/SPACES.md` "Turning it on", `docs/GROUPS.md`). pds.atpota.to and
+  bsky.social both take the sign-in and show it; no sign-in with the new grants
+  has been finished yet, so no space or group has been used on the live site.
+  Leave `ENABLE_SPACES` on (SPACES.md says why). `GROUP_HOST_URL` isn't set, so
+  people can join and run Atmosphere Groups but not start one here.
+- ▢ **The groups' SQL** isn't applied: `sql/029` is for group invites by push,
+  `sql/030` goes in before the consumer indexes `org.atgrp.declaration` (Find a
+  group), and `sql/031` after both, before the daily sweep below is scheduled.
+  Spaces and groups work without them.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
