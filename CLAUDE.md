@@ -213,7 +213,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
-  the update gate; the sign-in's identity lookup words, the accounts model and
+  the update gate; a sheet's fill under the iOS keyboard; the sign-in's
+  identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing, first run and its areas); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
@@ -244,7 +245,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
-  (keyboard, focus and targets in the gallery) and `cd backend && npm run check`
+  (keyboard, focus and targets in the gallery; a sheet's fill under a
+  simulated iOS keyboard) and `cd backend && npm run check`
   (the reminder schedule, the native app's sign-in redirect and App Store
   supporters: `check-push`, `check-native-auth`, `check-appstore`).
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
@@ -613,7 +615,13 @@ into those pages, with `POLICY_DATE` moved on.
   iPhone's home screen (iOS 26, WebKit 301108) the viewport launches short by
   the status bar while the page is shorter than the screen, floating the tab
   bar; `ui/base.css` keeps `html` at least the screen's height in
-  `display-mode: standalone`.
+  `display-mode: standalone`. With the keyboard up (iOS 26 on) WebKit clips
+  every fixed layer at the layout viewport, which ends above the glass
+  keyboard, and draws the page on under it, so a bottom sheet has a fill that
+  is page content, not fixed, kept where its layer ends
+  (`ui/useKeyboardFill.js`, `utils/keyboardFill.js`, `ui/Sheet.module.css`
+  "under the keyboard"; iOS only): never try to cover that strip with
+  anything fixed.
 - **Layout:** spec §4. Under 1000px a four-tab bar; from 1000px a sidebar.
   Flows (a check-in and its summary, New tracker, New challenge, New group, and
   first run, which the gate draws rather than a route) use `FocusLayout` with a way

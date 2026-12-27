@@ -83,6 +83,9 @@ src/
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
                         fade and arrow, TabBar's fade, a box's mask)
+    useKeyboardFill.js  a bottom sheet's fill under the iOS keyboard: page
+                        content kept where the sheet's fixed layer ends, since
+                        iOS clips fixed layers there (utils/keyboardFill.js)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
                         P8.6)

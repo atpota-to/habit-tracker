@@ -315,7 +315,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 - **Flow foot:** a bottom bar (12px 16px 30px padding, rule on top) with the
   primary action at 56px; a secondary sits to its left.
 - **Sheets** rise from the bottom over a scrim (D4b, D14): 32px top radius, a
-  grabber, a title, the primary in the sheet foot.
+  grabber, a title, the primary in the sheet foot. With the on-screen
+  keyboard up, the sheet's surface carries on down behind the keys and their
+  bar, and the scrim's dimness beside it: the page never shows under a sheet.
 
 ### 4.2 Desktop (≥ 1000px)
 
