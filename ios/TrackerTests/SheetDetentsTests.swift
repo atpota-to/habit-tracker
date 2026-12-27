@@ -76,7 +76,8 @@ import UIKit
         for inset in [0, 4, 9.5, 15.5, 28, 60] as [CGFloat] {
             up.additionalSafeAreaInsets.bottom = inset - rest
             try await Task.sleep(for: .milliseconds(150))
-            #expect(up.view.safeAreaInsets.bottom == inset)
+            // To the pixel: a screen of three to a point has no half of one.
+            #expect(abs(up.view.safeAreaInsets.bottom - inset) < 0.5)
             // The first is enough: at 15.5 it would never come back.
             try #require(sheet.detents.map(\.identifier) == offered, "\(inset) at its foot")
         }
