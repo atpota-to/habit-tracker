@@ -330,6 +330,10 @@ and what is in Apple Health, which must still be there.
 
 ### Words for CLAUDE.md
 
+Two sets are here: the app's own, and Delete account's. The rest, for the bugs
+mended in both apps and for Apple Health's past, are in
+[claude-md-words.md](claude-md-words.md).
+
 In "Repository layout", in place of the `docs/ios/` bullet:
 
 ```md
