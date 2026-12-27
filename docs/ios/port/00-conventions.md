@@ -36,8 +36,8 @@ web is as at `7ad3c23`.
 
 **Since then, and not on main:** the web's own faults
 ([web-faults.md](../web-faults.md)) were mended on 25 and 26 December 2026, in
-three rounds, 79 commits kept by themselves on the local branch
-`claude/web-faults` (over `main` at `a39f2b7d`, not pushed, not deployed). The
+three rounds, 79 commits kept by themselves on the branch `claude/web-faults`
+(over `main` at `a39f2b7d`, pushed, not merged, not deployed). The
 specs follow them: what a spec says the web does is what the web does with
 those fixes in. New files of the web's are cited: `src/utils/recordNotFound.js`,
 `foreign.js`, `groupMaking.js`, `unclearAnswer.js` and `readFirst.js`,

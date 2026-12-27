@@ -2,7 +2,7 @@
 
 This app has three runtimes — the **frontend** (this repo root), the **BFF
 backend** (`backend/`), and the **Jetstream consumer** (`jetstream-consumer/`,
-deferred to the social phase) — plus **Supabase**.
+on a server of its own) — plus **Supabase**.
 
 ## Status — what's done, what's left
 
@@ -23,9 +23,10 @@ deferred to the social phase) — plus **Supabase**.
 - ✅ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
-  production backend (checked 2026-12-18); left: the scheduler that calls
-  `/push/send` every 5 minutes (§8; `backend/vercel.json` has no cron, and an
-  outside one can't be seen from the repo). `sql/024` is applied.
+  production backend (checked 2026-12-18). What calls `/push/send` every
+  5 minutes can't be seen from the repo (§8; `backend/vercel.json` has no
+  cron): a Supabase cron job, `trackerapp-push-send`, since 2026-12-14.
+  `select jobname, schedule from cron.job;` shows it. `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
 - ✅ **`sql/027_supporters_apple.sql` is applied** (2026-12-17; supporters
@@ -45,7 +46,8 @@ deferred to the social phase) — plus **Supabase**.
   the web, in that order (§1). The commands: `docs/ios/README.md`, "Yours to
   do, in order".
 
-The consumer / AppView (§6) stays deferred until the social phase.
+The consumer (§6) runs on a server of the owner's, as `tracker-jetstream`. To
+update it: `docs/ios/README.md`, "Yours to do, in order", 4.
 
 ## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 
@@ -148,7 +150,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > back to it. `028` can be run again at any time.
 >
 > **`028_account_deletion.sql` is ▢ not applied.** First ask the live database
-> the three questions in `docs/design/account-deletion.md` §10 (one of them is
+> the five questions in `docs/ios/README.md`, "Yours to do, in order", 1 (one is
 > about `trackerapp_inactive_accounts` and the purge function above). Then, in
 > this order: `028`; the backend; the consumer (`jetstream-consumer/`, all of
 > `src/`); the web with the policy's lines. Until `028` is there the backend
@@ -290,10 +292,10 @@ After login works, sanity-check the backend wrote a session row (service-role on
 `select sub, updated_at from trackerapp.trackerapp_oauth_sessions order by updated_at desc limit 5;`
 (run it in the Supabase SQL editor — the anon key can't read this table).
 
-## 6. AppView / consumer (social phase — later)
+## 6. AppView / consumer
 
-The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tables)
-but not deployed. When social lands:
+The `jetstream-consumer/` runs on a server of the owner's (its registry points at
+the `trackerapp_` tables). To set it up anew:
 
 1. Apply the SQL first: every AppView migration through `sql/026_routes.sql`,
    and `028` for accounts that leave, in filename order (§1). The consumer writes the columns they add, and

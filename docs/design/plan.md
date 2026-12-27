@@ -506,7 +506,7 @@ The contract is `docs/design/account-deletion.md`.
   policy's words. `check-account-deletion`.
 - [x] **P11.3** iOS: the same (`docs/ios/port/00` §7 and `13`).
 - [ ] **P11.4** Deploy it, in this order (contract §17; the owner's commands
-  are in `docs/ios/README.md` "Yours to do, in order"): the three questions to
+  are in `docs/ios/README.md` "Yours to do, in order"): the five questions to
   the live database, then `sql/028`; the backend; the consumer; the web with
   the policy's lines and `POLICY_DATE` on that day; the iOS build with the notes
   for App Review. Each works with those before it and does no harm without the

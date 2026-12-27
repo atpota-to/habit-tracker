@@ -119,12 +119,18 @@ Everything only the owner can do. The build takes no key, address, team or
 name from the repository, so none of it needs a change to the code but where
 it says so.
 
+**The web's mended bugs can go out before any of this, by themselves:** merge
+`claude/web-faults` to `main`, and the web app and the backend deploy together.
+No SQL, no setting and no new consumer
+([Web faults for the owner](#web-faults-for-the-owner)). It is a choice, not a
+step: 3's merge brings the same mends.
+
 **Delete account goes live: 1 to 8.** It is built in both apps and on the server
 ([account-deletion.md](../design/account-deletion.md)), and none of it is
 deployed. It comes first because App Review looks for it (5.1.1(v)). Both
 Vercel projects deploy from `main`, so the merge that brings this branch there
-releases the backend (3) and the web (5) together: do 1 and 2 before it, and 4
-right after. Until 4 is done, three of the policy's lines aren't true yet.
+releases the backend (3) and the web (5) together. Before it: 1, 2, 5's edits
+and the look at the preview in 3. Right after it: 4. Until 4 is done, three of the policy's lines aren't true yet.
 
 1. **Ask the live database five things.** Supabase → the project → SQL Editor →
    New query. Run each by itself; each only reads.
@@ -152,16 +158,24 @@ right after. Until 4 is done, three of the policy's lines aren't true yet.
    `trackerapp_delete_account` first (the contract's §10). If the fourth lists
    a table, stop and say so in the next session.
 2. **Run `sql/028_account_deletion.sql`**, the whole file, in the same editor.
-   Nothing calls it yet. If `sql/027` is ever run again, run `028` again after
+   What runs now goes on as before with it: it adds, and the one function it
+   replaces (`trackerapp_apply_entitlement`, which the Stripe webhook and the
+   App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028` again after
    it, always.
 3. **The backend** (the Vercel project whose Root Directory is `backend/`).
    Before the merge, open this branch's preview deployment there and look at
    how long `api/account/delete` may run: it must be 120 seconds, not 30. At
    30, don't release it: the last part of the server's work, which begins
-   after 32 seconds, would never run. No new settings; `CRON_SECRET` and the call of `/push/send` every five minutes must
-   go on, since they cancel what Stripe refused the first time.
-4. **The consumer**, all of `src/`, from the repo root (`HOST` is the server's
-   address):
+   after 32 seconds, would never run. No new settings; `CRON_SECRET` and the
+   call of `/push/send` every five minutes must go on, since they cancel what
+   Stripe refused the first time. To release it: commit 5's edits on
+   `claude/ios-app-build`, push it, open a pull request to `main`, look at the
+   preview Vercel makes of the backend, then merge. Both projects deploy from
+   that merge.
+4. **The consumer**, all of `src/`, from the repo root once the merge is in it:
+   `git switch main && git pull` first, and
+   `ls jetstream-consumer/src/accounts.js` must find the file, or the old
+   consumer goes up again. `HOST` is the server's address:
 
    ```sh
    rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
@@ -172,8 +186,8 @@ right after. Until 4 is done, three of the policy's lines aren't true yet.
    In its first days it looks at every account, one a second. After any new
    Supabase key, restart it: until then it waits, and loses nothing.
 5. **The web app, with the privacy policy.** The policy's lines about deleting
-   are in `src/constants/legal.js`. Move `POLICY_DATE` there to the day it goes
-   out. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
+   are in `src/constants/legal.js`. Move `POLICY_DATE` there, before the merge,
+   to the day it goes out. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
    Apple Health's figures do) can go in with them; they are in
    [app-review.md](app-review.md#lines-the-privacy-policy-needs) and must be
    live before a build goes in, since the app opens the live page.
@@ -181,14 +195,23 @@ right after. Until 4 is done, three of the policy's lines aren't true yet.
    host, Stripe or Apple.
    - A throwaway account with some records, a photo, a private space, a group
      with a second account in it, a reminder, and signed in on a second
-     device: Settings → Delete account → Delete my data. The page must end at
+     device (the space and the group need both accounts on a host that serves
+     private spaces, today the alpha's sandbox, by invitation:
+     [SPACES.md](../SPACES.md), "Turning it on"; without one, do the rest and
+     count those two as not tried): Settings → Delete account → Delete my data. The page must end at
      "Your data is deleted", the second device must be cleared, and the group
      must be gone from the second account.
    - Another one deactivated at its host, then a third deleted there: follow
      each with `ssh root@HOST 'journalctl -u tracker-jetstream -f'`.
    - Stripe, in its test mode: a plan cancelled by a deletion; a Checkout page
      opened before a deletion and paid after it; a renewal of an account the
-     network says is gone.
+     network says is gone. First set it up with test keys
+     ([SUPPORTERS.md](../SUPPORTERS.md), "Setup"): `STRIPE_SECRET_KEY`,
+     `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY` and `STRIPE_PRICE_YEARLY`
+     on the backend, a webhook at
+     `https://<backend-domain>/api/stripe/webhooks` for the three
+     `customer.subscription` events, then redeploy the backend. If Stripe is
+     live there by then, don't put test keys over the live ones.
 7. **Look at Bluesky's own page.** Open `https://bsky.social/account` and
    `https://bsky.social/account/u/<your DID>/manage` three times: signed out,
    signed in as that account, and signed in as another. If the second leads to
@@ -221,16 +244,23 @@ right after. Until 4 is done, three of the policy's lines aren't true yet.
 
 **The app itself: 9 to 17.**
 
-9. **Name the app** (D-14, I-2): `AppInfo.name` and
-   `TRACKER_DISPLAY_NAME`. Several screens say "[App name]" until then.
+9. **Name the app** (D-14, I-2), in four places: `APP_NAME` in
+   `src/constants/app.js` and `client_name` in `backend/lib/config.js` (a
+   release of the web and the backend, so the best time is with 5: the privacy
+   page the app opens prints the first); `AppInfo.name`
+   (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/AppInfo.swift`; the tests
+   that print it, `AppInfoTests` first, have to follow) and
+   `TRACKER_DISPLAY_NAME` (`ios/Config/Base.xcconfig`). Several screens say
+   "[App name]" until then.
 10. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
     `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
     anon key, the web app's address and host, and
     `TRACKER_PRIVACY_POLICY_URL` ([Mac setup](#mac-setup)). A Release build
     stops without the web address or the policy's. `TRACKER_TERMS_URL` is
     Apple's standard licence until you set another (I-48, I-74).
-11. **On the deployed backend**, for sign-in: `NATIVE_REDIRECT_URIS` with the
-    app's own scheme (`backend/env.example`). Until it is set, nobody can sign
+11. **On the deployed backend**, for sign-in: set `NATIVE_REDIRECT_URIS` to the
+    app's own scheme (`backend/env.example` has the value), then redeploy the
+    backend: a setting reaches only a new deployment. Until then nobody can sign
     in from the app; step 14 takes its place later.
 12. **The team.** `DEVELOPMENT_TEAM` in `Local.xcconfig`. The project signs
     automatically; the bundle ids `to.atpota.tracker` and
@@ -239,20 +269,33 @@ right after. Until 4 is done, three of the policy's lines aren't true yet.
 13. **App Store Connect** (F7.4, 24 §9.1): the record, the Paid Apps
     agreement, the `Supporter` group and both products, Billing Grace Period,
     the server notification addresses (Version 2), the In-App Purchase key,
-    then the backend's `APPSTORE_*` settings (24 §5.2), sandbox testers and 24
-    §10.4's run-through. The privacy answers, the age rating (I-113) and the
+    then the backend's `APPSTORE_*` settings (24 §5.2) and a redeploy of it,
+    sandbox testers and 24 §10.4's run-through. The privacy answers, the age rating (I-113) and the
     review notes are written out in [app-review.md](app-review.md).
 14. **The callback host** (I-61, I-100): the https address the sign-in comes
-    back to, its `apple-app-site-association` file with the team id, the
-    backend's `NATIVE_HTTPS_REDIRECTS`, `TRACKER_OAUTH_CALLBACK_URL`, and
-    then `webcredentials:<host>` in `ios/project.yml`'s entitlements. S0.6's
+    back to (by default `https://<the web app's host>/oauth/native`); its
+    `apple-app-site-association` file with the team id, served by that host at
+    `/.well-known/apple-app-site-association` (for the web app's host, a new
+    file in `public/.well-known/` and a release of the web); the same address,
+    character for character, in the backend's `NATIVE_HTTPS_REDIRECTS` (then
+    redeploy it) and in `TRACKER_OAUTH_CALLBACK_URL`; and then
+    `com.apple.developer.associated-domains` with `webcredentials:<host>` in
+    `ios/project.yml`'s entitlements, `xcodegen generate`, and commit what it
+    writes. Once the build people have uses it, take `NATIVE_REDIRECT_URIS` off
+    the backend and redeploy. S0.6's
     check that it reaches the app is still to be made. Until then every
     sign-in goes through the app's own scheme and shows the host's consent
     page each time. The same file can carry universal links (I-7), which
-    nothing opens today.
-15. **TestFlight**: a Release archive read by `ios/Tools/check-release.mjs`
-    ([app-review.md](app-review.md#the-release-build)), made again from the
-    commit that ships; then [what a device must show](#what-a-device-must-show).
+    nothing opens today; never list the callback's own path there, under
+    `applinks`.
+15. **TestFlight**: from the commit that ships, archive in Xcode (Product ›
+    Archive) with your team and `Local.xcconfig` in place. The command in
+    [app-review.md](app-review.md#the-release-build) is for the check alone: it
+    signs nothing and names example addresses. Read your own archive with
+    `node ios/Tools/check-release.mjs <the .xcarchive>`, then upload it from the
+    Organizer. Apple wants a higher build number for each upload
+    (`CURRENT_PROJECT_VERSION` in `ios/project.yml`, 1 today, then
+    `xcodegen generate`). Then [what a device must show](#what-a-device-must-show).
     App Review needs two demo accounts: one to use, and one to delete.
 16. **Words to read.** The app needed a few the web has none for. They are
     listed [below](#words-to-read).
@@ -329,6 +372,10 @@ and what is in Apple Health, which must still be there.
   "Deleting isn’t finished" in Accounts.
 
 ### Words for CLAUDE.md
+
+Two sets are here: the app's own, and Delete account's. The rest, for the bugs
+mended in both apps and for Apple Health's past, are in
+[claude-md-words.md](claude-md-words.md).
 
 In "Repository layout", in place of the `docs/ios/` bullet:
 
@@ -489,6 +536,24 @@ as the first screens change, and what must outlast them goes in the root's
 test, type with `app.tapKeys("…")` (`TrackerUITests/OnScreenKeys.swift`). The
 same wait with no typing before it, or on an iPhone, has another cause: look
 for it.
+
+If a UI test fails once, run it again by itself before looking for a fault in
+the app. These were followed to their end, and aren't the app's:
+
+- **A tap that does nothing.** While a sheet rises (about 0.6 s) UIKit hands
+  the window no touch, in any app. Tap once it stands still: `settled()` in
+  `TrackerUITests`.
+- **The system's save sheet without the file's name**, about 1 opening in 40
+  here and 4 of 42 in an app with none of this code. Save still works. The test
+  asks again when the name is missing, and never passes over a tap after which
+  nothing came.
+- **Letters lost on an iPad.** The system put its on-screen keyboard away in
+  the moment XCTest plugged in its own. Seen once in about 120 typings.
+- **An app that comes up signed out on an iPad.** A clock's Live Activity, left
+  by a test before, had the system start the app just before the test did, so
+  the test's arguments never reached it. Seen once in 253.
+- **StoreKitTest that never forgets the last purchase**, on a very busy Mac:
+  `AppStoreSupportTests` asks it again every five seconds.
 
 A Debug build with no `Local.xcconfig` runs: it says sign-in isn't set up.
 Most launch arguments are the web harness's flags under the same names
@@ -2100,13 +2165,21 @@ is left. Three wait for you: A (a field in the lexicon), D (a host at another
 port) and P (which digits a region with its own should see, I-28). Then what
 was mended, web and iOS.
 
-**The web's half isn't deployed.** It is 79 commits by themselves on the local
-branch `claude/web-faults`, over `main` at `a39f2b7d`, with the check scripts,
-the lexicon lint, the build and the backend's checks passing there. Pushing
-it, and deploying the web app and the backend, are yours (`npm ci` in `backend/`
-first: a package has gone); so is starting the MCP server again where you run
-it. The iOS app doesn't wait for any of it. A
-group with a member whose host answers on another port than 443 will read as
+**The web's half isn't deployed, and it can go out by itself**, before Delete
+account or without it. It is 79 commits on the branch `claude/web-faults`
+(pushed on 26 December), over `main` at `a39f2b7d`, with the check scripts, the
+lexicon lint, the build and the backend's checks passing there. Merge it to
+`main` and both Vercel projects deploy, which it needs: it changes the web app
+and the backend together. It needs no SQL, no new setting and no new consumer,
+and the policy's words stay as they are. Before you run the backend's checks on
+your Mac, `npm ci` in `backend/`: a package has gone. Start the MCP server again
+where you run it.
+
+`claude/ios-app-build` has the same mends, so if Delete account goes out first
+there is nothing left to merge here. If this goes first, that branch then
+conflicts with `main` in 13 files: keep its own side in all of them (tried on
+26 December: what comes out is that branch, file for file). The iOS app doesn't
+wait for any of it. A group with a member whose host answers on another port than 443 will read as
 partly unread once the backend is deployed (web-faults.md §1, D).
 
 ## Known risks
@@ -2597,3 +2670,19 @@ What the research could not confirm without Xcode, and what the build found:
   - Not seen working: years of real data on a phone, and a real host's limit
     (26 §6.5).
   - The next free numbers are 280 and 135.
+- 2026-12-26: **the last checks**: Apple Health's past read once more, only for
+  ways it could harm what someone wrote, then everything run on both devices.
+  - Eight such ways were found by reading and by seeded random walks, and mended
+    with a test each (`HealthPastKeptTests`): among them a past copy put over a
+    day logged by hand elsewhere, a figure deleted in Apple Health still sent, a
+    copy someone deleted made again, and a note on a copied session lost. 26 §3
+    and 25 say what holds now.
+  - Download (Your data, Agent access, Delete account) asks with the system's
+    picker itself (13 §12.9): SwiftUI's `fileExporter` left the whole account in
+    the app's temporary folder after every Cancel. The file is the picker's, so
+    closing the sheet while it is made no longer leaves a Save that does nothing,
+    and the toast says the name the file was kept under.
+  - Three tests that failed about one time in ten did so by themselves: the
+    preview's device learned it was offline a moment late, StoreKitTest didn't
+    forget a purchase, and a tap fell while a sheet was rising. "If a UI test
+    fails once", above, has the ones still about.

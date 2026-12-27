@@ -1755,8 +1755,9 @@ Each with what the build does until told otherwise.
    directly to the page. If the second one leads to Delete account in all
    three, it goes in `pdsHosts.js` for that host; until then the first is
    used, which is two presses away.
-5. **028, the backend and the consumer** are yours to deploy, with the three
-   questions to the live database (§10) first.
+5. **028, the backend and the consumer** are yours to deploy, with the
+   questions to the live database first (§10's three, and two more:
+   `docs/ios/README.md`, "Yours to do, in order", step 1).
 6. **Stripe in test mode**: a plan cancelled by a deletion, a Checkout page
    paid after one, and a renewal of someone the network says is gone. Rows from
    016 named `legacy:…` hold no subscription, so a deletion can't cancel one

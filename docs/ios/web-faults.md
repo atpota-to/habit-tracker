@@ -7,9 +7,10 @@ read and tried again by someone else. First what is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
-**The web's fixes are not deployed.** They are on two local branches: the one
+**The web's fixes are not deployed.** They are on two branches: the one
 the iOS app is on, and `claude/web-faults`, which has them without Delete
-account, 79 commits over `main` at `a39f2b7d`. Nothing has been pushed. The
+account, 79 commits over `main` at `a39f2b7d`. Both are on GitHub, and neither is
+merged; `claude/web-faults` can go out by itself, with no SQL. The
 backend changed with them, and has one package fewer: run `npm ci` in
 `backend/`, and deploy it with the web app. So did the MCP server: start it
 again where you run it.
