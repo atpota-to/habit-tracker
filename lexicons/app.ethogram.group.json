@@ -4,9 +4,9 @@
   "defs": {
     "main": {
       "type": "space",
-      "description": "A shared private space for a group or a challenge (atproto Spaces / permissioned data, proposal 0016). Every member keeps their own permissioned repo for the space on their own PDS; an app assembles the group view by pulling each member's repo. Membership is the read perimeter, so a challenge run in a group space is scored only from member repos and never reaches the public firehose or the AppView. The authority is the creating user's DID (com.atproto.simplespace anchors spaces on an account) and the skey is a TID, so one account can hold many groups. IMPORTANT: a space is an ACCESS PERIMETER, not encryption — every member, every member's PDS, and any app a member authorizes can read the whole space in the clear. Removing a member stops future reads; it does not retract what they already synced.",
+      "description": "A shared private space for a group or a challenge (atproto Spaces / permissioned data, proposal 0016). Every member keeps their own permissioned repo for the space on their own PDS; an app assembles the group view by pulling each member's repo. Membership is the read perimeter, so a challenge run in a group space is scored only from member repos and never reaches the public firehose or the AppView. The authority is the creating user's DID (com.atproto.simplespace anchors spaces on an account) and the skey is a TID, so one account can hold many groups. IMPORTANT: a space is an ACCESS PERIMETER, not encryption: every member, every member's PDS, and any app a member authorizes can read the whole space in the clear. Removing a member stops future reads; it does not retract what they already synced.",
       "key": "tid",
-      "name": "Tracker group",
+      "title": "Tracker group",
       "collections": [
         "app.ethogram.challenge",
         "app.ethogram.challengeParticipant",
