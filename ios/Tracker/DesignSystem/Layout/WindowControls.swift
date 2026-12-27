@@ -42,18 +42,19 @@ private struct SaysWindowControls: ViewModifier {
             // the corners alone change: a window that opens at its size.
             .background {
                 GeometryReader { window in
-                    Color.clear.onChange(of: Self.controls(in: window), initial: true) { controls = $1 }
+                    Color.clear.onChange(of: CGSize.windowControls(in: window), initial: true) { controls = $1 }
                 }
             }
-    }
-
-    private static func controls(in window: GeometryProxy) -> CGSize {
-        let corners = window.containerCornerInsets
-        return CGSize.windowControls(leading: corners.topLeading, trailing: corners.topTrailing, safeTop: window.safeAreaInsets.top)
     }
 }
 
 extension CGSize {
+    /// The room the buttons take of the window a reader fills.
+    static func windowControls(in window: GeometryProxy) -> CGSize {
+        let corners = window.containerCornerInsets
+        return windowControls(leading: corners.topLeading, trailing: corners.topTrailing, safeTop: window.safeAreaInsets.top)
+    }
+
     /// The room the buttons take of a window whose top corners take this much. A
     /// corner without them is the screen's or the window's curve, the same at
     /// both ends.

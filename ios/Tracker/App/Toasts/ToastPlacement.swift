@@ -11,6 +11,9 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
     struct Page: Equatable, Sendable {
         var size: CGSize
         var safeTop: CGFloat = 0
+        /// What a small iPad window's own buttons take of its corner, under
+        /// `safeTop` (`windowControls`).
+        var controls = CGSize.zero
         /// The home indicator's, or the keyboard's.
         var safeBottom: CGFloat = 0
         /// The keyboard alone.
@@ -57,7 +60,7 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
             if page.isSheetOpen {
                 // A sheet fills the bottom of the screen, its foot where the
                 // tab bar was.
-                (edge, inset) = (.top, page.safeTop + Space.s2)
+                (edge, inset) = (.top, Self.top(page, from: (width - self.width) / 2) + Space.s2)
             } else if let bar = page.checkinBar {
                 // The card carries its controls to the bottom.
                 (edge, inset, staysFirst) = (.top, bar + Space.s2, true)
@@ -82,7 +85,7 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
             }
             if page.isSheetOpen ? page.isLargeText : page.checkinBar != nil {
                 // Too wide to lie beside the dialog, it keeps off its foot.
-                (edge, inset) = (.top, page.safeTop + Space.s3)
+                (edge, inset) = (.top, Self.top(page, from: width - side - self.width) + Space.s3)
             } else {
                 (edge, inset) = (.bottom, page.keyboard + Space.s6)
             }
@@ -92,6 +95,12 @@ nonisolated struct ToastPlacement: Equatable, Sendable {
     /// How much of the window's bottom the page in front already keeps clear.
     static func floor(_ page: Page) -> CGFloat {
         max(page.footTop.map { page.size.height - $0 } ?? 0, page.bottomInset, page.safeBottom)
+    }
+
+    /// Where a toast that begins at `x` can start: under the window's buttons,
+    /// where it would lie beneath them.
+    private static func top(_ page: Page, from x: CGFloat) -> CGFloat {
+        page.safeTop + (x < page.controls.width ? page.controls.height : 0)
     }
 
     /// The room right of the page's main column; nil without one.
