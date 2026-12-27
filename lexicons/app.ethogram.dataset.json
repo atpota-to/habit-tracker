@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is an app.ethogram.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns, and keeps a route with each workout only when its owner turns `routes` on.",
+      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value: a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type: number/text/choice/rating/duration/toggle, plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is an app.ethogram.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns, and keeps a route with each workout only when its owner turns `routes` on.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -106,7 +106,7 @@
           "engagement": {
             "type": "string",
             "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
-            "description": "who may engage (like/comment) with this tracker and its entries on the app's social surfaces. Absent = everyone (a viewer can't read the owner's preferences, so the app stamps preferences.defaultEngagement onto new trackers instead). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility, enforced at the AppView surface + client affordances — NOT encryption (all PDS records are world-readable)."
+            "description": "who may engage (like/comment) with this tracker and its entries on the app's social surfaces. Absent = everyone (a viewer can't read the owner's preferences, so the app stamps preferences.defaultEngagement onto new trackers instead). everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one. Advisory discoverability control like visibility, enforced at the AppView surface + client affordances, NOT encryption (all PDS records are world-readable)."
           },
           "visibility": {
             "type": "string",
