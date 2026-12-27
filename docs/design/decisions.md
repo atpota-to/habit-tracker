@@ -43,13 +43,16 @@ Status key: `open` · `decided` · `deferred`.
 | D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
 | D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
 | D-32 | Deleting an account | P11.1 to P11.4 | decided |
+| D-33 | What a sign-in asks for | the backend's scopes | decided |
+| D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
 to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
 D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
 four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
-owner asked for D-29 (anisota's sign-in and account switching).
+owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) was
+decided on 2026-12-01, on a branch merged on 2026-12-27.
 
 ---
 
@@ -925,3 +928,64 @@ is still his to change.
 
 The whole contract is `docs/design/account-deletion.md`: built as P11.1 to
 P11.3, not deployed (P11.4). What it leaves for the owner is its §19.
+
+## D-33 · What a sign-in asks for
+**Question.** The consent page listed 24 record types by their technical
+names, and a first book or film still needed a second trip to the account's
+host ("Let Ethogram save to Bookhive"). What should signing in ask for?
+
+**Decision (2026-12-27, the owner's ask).**
+
+1. **Ethogram's own records as one line.** The published permission set
+   `app.ethogram.authFull` ("Full Ethogram access"), in place of the 23. If
+   the host can't look it up, the sign-in asks again with the list.
+2. **Bookhive's and Popfeed's records too**, so Books and Films save at once.
+   The cost: everyone's consent page names them, whether or not they track
+   books or films. A session from before still gets them through the step-up.
+3. Any other app's records are asked for when they are connected, as before.
+
+## D-34 · Atmosphere Groups
+
+[Atmosphere Groups](https://www.atmospheregroups.org/) (the `org.atgrp.*`
+spec, beta) makes a group an account of its own (a DID) on a group host, with
+roles, a join policy and its own spaces, the same in every app that supports
+the spec. The app already had private groups: a space anchored on its
+creator's account with a member list, its name in a folder record. Four
+questions, asked of the owner with the spec, its lexicons and group-host read
+(`docs/GROUPS.md`).
+
+**How the two relate.** Options: replace private groups with Atmosphere
+Groups; keep both; join only. **Decision: keep both** (owner, 2026-12-01). New
+group asks which kind; a group of its own and a private group on your account
+sit in their own sections on Groups and challenges.
+
+**Where new groups start.** Options: a host set in config; opensocial.fyi (the
+reference host, whose `fyi.opensocial.*` names differ from the spec's); no
+creating. **Decision: set in config** (`GROUP_HOST_URL`, e.g. your own deploy of
+group-host). Groups on any host that speaks `org.atgrp.*` can be joined and run.
+
+**What a group does here.** Of challenges and trackers, join/invite/leave,
+admin in the app, and moderation: **the first three** (owner, 2026-12-01).
+Moderation (reports to a group, a queue, labels) is left to the host's own
+tools; the app does respect a group's `!takedown` labels when it reads.
+
+**Acting as the group.** Options: a per-person session (each admin signs the
+app in as the group; the host narrows it to their roles); one shared session
+an admin authorizes, with the app checking roles itself; console only.
+**Decision: per-person** (owner, 2026-12-01).
+
+Built as `docs/GROUPS.md` describes. Where the work met something the spec
+doesn't settle, it says so there: group-host starts groups through its own
+`org.atgrp.internal.createGroup`, not the spec's `prompt=create`, and the app
+asks its `getJoinRequest` for a waiting request.
+
+**Later the same day, the rest of admin, finding and notifications** (owner,
+2026-12-01: "editing roles and groups and discovering groups and
+notifications, or at least getting things ready"). Admin in the app now
+covers making, changing and removing roles, rules, who can see the group, who
+takes part in tracking, listing it for finding, invites sent, and deleting the
+group. Groups that publish a declaration show in Find a group once the
+consumer indexes them. Notifications: in-app rows for an invite, being let in
+and people waiting, and invites by push through the spaces beta's notify
+registration (ready, untested against a real PDS). Moderation stays out, as
+decided above.

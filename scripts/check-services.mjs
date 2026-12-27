@@ -329,7 +329,7 @@ await check('a 404 that doesn’t say is settled by the host’s own list, with 
 
 /* ------------------------------------------- a write the host didn't refuse */
 
-const PERSONAL = `at://${ME}/space/app.ethogram.personal/self`
+const PERSONAL = `at:space/${ME}/app.ethogram.personal/self`
 
 await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
   const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'app.ethogram.entry', rkey: 'x', record: { $type: 'app.ethogram.entry' } }))
@@ -367,7 +367,7 @@ await check('a write turned back by a server in front of the host isn’t named 
 
 /* ------------------------------------------------- a 200 that is no answer */
 
-const GROUP = `at://${ME}/space/app.ethogram.group/3kg`
+const GROUP = `at:space/${ME}/app.ethogram.group/3kg`
 const CHECKIN_PAGE = () => page('<html><body>Sign in to the network</body></html>')
 
 await check('your own records in a space: a page in place of an answer is a failed read, never an empty space', async () => {
@@ -404,10 +404,10 @@ async function until(signal, answer) {
   return Promise.race([answer(), new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason)))])
 }
 /** The backend's hosts.js, its requests answered by `answers`, and the session that asks for a delegation. */
-function groupWorld({ repos = () => json({ repos: [{ did: ME }, { did: MIRA }] }), mine, mira, credential = () => json({ credential: 'c' }), delegation = () => json({ token: 't' }), document = (did) => hosted(did, did === ME ? HOST : 'https://mira.test') }) {
+function groupWorld({ repos = () => json({ repos: [{ repo: ME }, { repo: MIRA }] }), mine, mira, credential = () => json({ credential: 'c' }), delegation = () => json({ token: 't' }), document = (did) => hosted(did, did === ME ? HOST : 'https://mira.test') }) {
   const asking = (url, { signal } = {}) => {
     const at = new URL(url)
-    return until(signal, () => (at.pathname.endsWith('getSpaceCredential') ? credential() : at.pathname.endsWith('listRepos') ? repos(at) : at.origin === HOST ? mine(at) : mira(at)))
+    return until(signal, () => (at.pathname.endsWith('authorizeSpaceSync') ? credential() : at.pathname.endsWith('listWriters') ? repos(at) : at.origin === HOST ? mine(at) : mira(at)))
   }
   return {
     hosts: { ...requireCjs(path.join(ROOT, 'backend/lib/hosts.js')), publicFetch: asking, ownHostFetch: asking, didDocument: (did, { signal } = {}) => until(signal, () => document(did)) },
@@ -451,7 +451,7 @@ await check('a listing whose cursors go in a circle fails instead of going on fo
     return { data: { [key]: [row], cursor: next() } }
   }
   const record = { uri: `at://${ME}/a.b.c/x`, rkey: 'x', value: { tracker: 't' } }
-  const agent = { com: { atproto: { repo: { listRecords: round('records', record) }, space: { listRecords: round('records', record), listSpaces: round('spaces', { uri: PERSONAL }) }, simplespace: { listMembers: round('members', { did: ME }) } } } }
+  const agent = { com: { atproto: { repo: { listRecords: round('records', record) }, space: { listRecords: round('records', record), listSpaces: round('spaces', { space: PERSONAL }) }, memberspace: { listMembers: round('members', { did: ME }) } } } }
   for (const [what, read] of Object.entries({
     'the trackers': () => T.loadTrackersOfKind(agent, ME, 'number'),
     'the folders': () => T.loadFolders(agent, ME),
@@ -472,7 +472,7 @@ await check('a listing whose cursors go in a circle fails instead of going on fo
   }
   for (const cursor of ['a', { after: 3 }, []]) {
     let mine = 0
-    const out = await readGroup({ mine: () => json({ records: [{ rkey: `r${++mine}`, value: {} }], ...(mine < 60 ? { cursor } : {}) }), mira: entries() })
+    const out = await readGroup({ mine: (at) => (at.searchParams.get('collection') === 'com.atproto.label.record' ? entries()() : json({ records: [{ rkey: `r${++mine}`, value: {} }], ...(mine < 60 ? { cursor } : {}) })), mira: entries() })
     eq([out.partial, mine], [true, 2], `a member’s host, ${JSON.stringify(cursor)}: that member couldn’t be read`)
   }
 })
@@ -551,8 +551,8 @@ await check('a group: however many hosts hang, its read ends in the time a funct
     due = due.filter((d) => d.at > now)
   }, 5)
   try {
-    const dids = Array.from({ length: 20 }, (_, i) => ({ did: `did:plc:m${i}` }))
-    const world = groupWorld({ repos: () => (lists++, json({ repos: [{ did: ME }, ...dids] })), mine: entries('a'), mira: () => new Promise(() => {}) })
+    const dids = Array.from({ length: 20 }, (_, i) => ({ repo: `did:plc:m${i}` }))
+    const world = groupWorld({ repos: () => (lists++, json({ repos: [{ repo: ME }, ...dids] })), mine: entries('a'), mira: () => new Promise(() => {}) })
     const collections = ['app.ethogram.challenge', 'app.ethogram.challengeParticipant', 'app.ethogram.entry']
     const out = await ends(readThrough({ space: GROUP, collections }, world), 'the read')
     eq([out.status, out.body.data?.partial, out.body.data?.records[0]?.rkey, out.body.data?.members.length], [200, true, 'a', 21])
@@ -572,7 +572,7 @@ await check('a group: a member whose host is no public https one is never asked,
     const { pathname } = new URL(req.url, 'http://x')
     res.setHeader('content-type', 'application/json')
     if (pathname === '/away') return res.writeHead(302, { location: `http://127.0.0.1:${inside.address().port}/` }).end()
-    res.end(JSON.stringify(pathname.endsWith('getSpaceCredential') ? { credential: 'c' } : pathname.endsWith('listRepos') ? { repos: [{ did: ME }, { did: MIRA }] } : { records: [{ rkey: 'a', value: {} }] }))
+    res.end(JSON.stringify(pathname.endsWith('authorizeSpaceSync') ? { credential: 'c' } : pathname.endsWith('listWriters') ? { repos: [{ repo: ME }, { repo: MIRA }] } : { records: [{ rkey: 'a', value: {} }] }))
   })
   const listening = (s) => new Promise((done) => s.listen(0, '127.0.0.1', () => done(s.address().port)))
   const [port, own] = [await listening(inside), await listening(mine)]
@@ -917,14 +917,14 @@ await check('a group’s challenge is what the group’s last read says, on its 
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['gone', null], 'deleted')
   // Nothing here can read a space: that is no answer, not a wait for ever.
-  const other = `at://${ME}/space/app.ethogram.group/3kh/${ME}/app.ethogram.challenge/3kc2`
+  const other = `at:space/${ME}/app.ethogram.group/3kh/${ME}/app.ethogram.challenge/3kc2`
   await Read.readChallenge(other, { oauthClient: null, did: ME })
   eq(Read.readState(other), 'unreachable')
 })
 
 /* ------------------------------------------------- spaces on this device */
 
-const LISTED = { listSpaces: () => json({ spaces: [{ uri: GROUP }] }) }
+const LISTED = { listSpaces: () => json({ spaces: [{ space: GROUP }] }) }
 const spacesClient = (answer, readSpace = async () => ({ records: [], members: [], partial: false })) => ({ agent: agentThrough(answer), capabilities: { spaces: true }, readSpace })
 
 await check('one account’s host serving spaces says nothing of the next one’s', async () => {
@@ -1216,7 +1216,7 @@ function pressClock() {
 
 await check('a clock only this device has is discarded by a second press that was read, not by a double one', async () => {
   // Running on a tracker in a space that hasn't loaded, so its session can't be saved.
-  device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at://${ME}/space/app.ethogram.personal/self/${ME}/app.ethogram.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
+  device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at:space/${ME}/app.ethogram.personal/self/${ME}/app.ethogram.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
   const client = `
     export class BackendOAuthClient {
       userDid = '${ME}'

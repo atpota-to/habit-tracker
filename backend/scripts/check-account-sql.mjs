@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * check-account-sql — sql/028 run for real, in PGlite (Postgres in WASM, no
- * server, no network), over sql/001 to 027 with Supabase's roles.
+ * check-account-sql: sql/028 and what follows it run for real, in PGlite
+ * (Postgres in WASM, no server, no network), over sql/001 to 027 with
+ * Supabase's roles.
  * docs/design/account-deletion.md §10 and §16.
  *
  * PGlite is not in package.json: without it this says so and passes, so
@@ -58,6 +59,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031 makes some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -84,7 +86,11 @@ async function project() {
   }
   return db;
 }
-const run028 = (db) => db.exec(readFileSync(FILE_028, 'utf8'));
+const run028 = async (db) => {
+  for (const f of [FILE_028, ...LATER.map((x) => join(SQL, x))]) {
+    try { await db.exec(readFileSync(f, 'utf8')); } catch (e) { throw new Error(`${f.split('/').pop()}: ${e.message}`); }
+  }
+};
 const q = async (db, sql, params) => (await db.query(sql, params)).rows;
 const call = async (db, fn, ...args) => (await q(db, `SELECT trackerapp.${fn}(${args.map((_, i) => `$${i + 1}`).join(', ')}) AS r`, args))[0].r;
 const failsWith = async (p) => { try { await p; return null; } catch (e) { return e.message; } };
@@ -105,6 +111,7 @@ const sorted = (rows) => rows.map(text).sort();
 const ANN = 'did:plc:annannannannannannannann';
 const BEN = 'did:plc:benbenbenbenbenbenbenben';
 const CAT = 'did:plc:catcatcatcatcatcatcatcat'; // named by others, holds one follow
+const GRP = 'did:plc:grpgrpgrpgrpgrpgrpgrpgrp'; // a group they manage
 const NS = 'app.ethogram';
 
 async function insert(db, table, row) {
@@ -141,11 +148,16 @@ async function seed(db, did, other, tag) {
   await insert(db, 'trackerapp_block_records', rec('block', 'b1', { subject_did: CAT }));
   await insert(db, 'trackerapp_progress_records', rec('progress', 'self', { claimed_level: 3 }));
   await insert(db, 'trackerapp_referral_records', rec('referral', 'self', { referrer_did: other }));
+  await insert(db, 'trackerapp_group_declarations', { did, handle: `${tag}.example`, collection: 'org.atgrp.declaration', uri: `at://${did}/org.atgrp.declaration/self` });
   // To them from someone else, and from them to the other.
   await insert(db, 'trackerapp_notifications', { key: `cat>${tag}`, recipient_did: did, type: 'follow', actor_did: CAT, reason_uri: `at://${CAT}/${NS}.follow/x` });
   await insert(db, 'trackerapp_notifications', { key: `${tag}>other`, recipient_did: other, type: 'like', actor_did: did, reason_uri: uri('like', 'l1'), record: { by: tag } });
   // Signing in: two devices, one of them run out.
   await insert(db, 'trackerapp_oauth_sessions', { sub: did, session_data: { tokenSet: { sub: did, access_token: `at-${tag}` } } });
+  // The app signed in as a group by them, and as them by someone else.
+  await insert(db, 'trackerapp_oauth_sessions', { sub: `group:${did}::${GRP}`, session_data: { tokenSet: { sub: GRP } } });
+  await insert(db, 'trackerapp_oauth_sessions', { sub: `group:${CAT}::${did}`, session_data: { tokenSet: { sub: did } } });
+  await insert(db, 'trackerapp_space_notify', { did, space: `at:space/${did}/org.atgrp.inbox/self`, token: `notify-${tag}` });
   await insert(db, 'trackerapp_oauth_state', { key: `state-${tag}`, state_data: { appState: JSON.stringify({ handle: did }) } });
   await insert(db, 'trackerapp_oauth_state', { key: `done:${tag}`, state_data: { did, token: `${tag}-phone` } });
   // Someone else, signing in from their page.
@@ -191,6 +203,7 @@ function expected(before, did) {
     const theirs = (row) => [].concat(rule.column || []).some((c) => row[c] === did);
     if (rule.rule === 'keep') out[table] = rows;
     else if (rule.rule === 'delete') out[table] = rows.filter((r) => !theirs(r));
+    else if (rule.rule === 'session') out[table] = rows.filter((r) => !(theirs(r) || r.sub.startsWith(`group:${did}::`) || (r.sub.startsWith('group:') && r.sub.endsWith(`::${did}`))));
     else if (rule.rule === 'value') out[table] = rows.filter((r) => !JSON.stringify(r[rule.column]).replaceAll('\\"', '"').includes(`"${did}"`));
     else if (rule.rule === 'ends') out[table] = rows.filter((r) => !r[rule.column].endsWith(did));
     else if (rule.rule === 'rename') out[table] = rows.map((r) => (theirs(r) ? { ...r, [rule.column]: 'deleted' } : r));
@@ -247,7 +260,7 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
   const r = await call(db, 'trackerapp_delete_account', ANN, 'ann-phone');
   compare(expected(before, ANN), await settle(db, await everything(db)), 'deleted');
   ok(r.board === true, 'says they were on a board');
-  ok(r.rows === 13, `counts the index's rows (${r.rows})`);
+  ok(r.rows === 14, `counts the index's rows (${r.rows})`);
   const live = r.support.map((s) => `${s.provider} ${s.id} ${s.renews} ${s.until && s.until.slice(0, 10)}`).sort();
   ok(JSON.stringify(live) === JSON.stringify([
     'apple apple_live_ann true 2036-03-03', `patreon legacy:${ANN} null null`, 'patreon pat_ann null null', 'stripe sub_live_ann null null',
@@ -477,8 +490,10 @@ await group('the pages of accounts, and the sweep', async () => {
     ...before,
     trackerapp_frontend_sessions: before.trackerapp_frontend_sessions.filter((r) => r.token !== 'ben-old'),
     trackerapp_oauth_state: before.trackerapp_oauth_state.filter((r) => r.key !== 'old'),
-    trackerapp_oauth_sessions: before.trackerapp_oauth_sessions.filter((r) => r.sub !== LEE),
+    // Nor a session as a group of someone who isn't signed in to us; Ben is.
+    trackerapp_oauth_sessions: before.trackerapp_oauth_sessions.filter((r) => r.sub !== LEE && !r.sub.startsWith(`group:${CAT}::`)),
   };
+  ok(want.trackerapp_oauth_sessions.some((r) => r.sub === `group:${BEN}::${GRP}`) && want.trackerapp_oauth_sessions.length < before.trackerapp_oauth_sessions.length - 1, '(one of each kind to tell apart)');
   compare(want, await everything(db), 'only what has run out; the marks and a sign-in a moment old stay');
   await db.close();
 });
@@ -568,7 +583,7 @@ await group(`with ${ENTRIES.toLocaleString('en')} entries of theirs`, async () =
   const [page] = await time(() => q(db, `SELECT * FROM trackerapp.trackerapp_next_dids('', 500)`));
   const [refresh] = await time(() => call(db, 'trackerapp_refresh_leaderboard'));
   const [took, r] = await time(() => call(db, 'trackerapp_delete_account', ANN, 'ann-phone'));
-  ok(r.rows === ENTRIES + 13, `all of them (${r.rows})`);
+  ok(r.rows === ENTRIES + 14, `all of them (${r.rows})`);
   ok((await q(db, `SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_entry_records WHERE did = $1`, [BEN]))[0].n === ENTRIES + 2, 'the other account\'s stay');
   ok(took < 8000, `inside the API roles' own 8 s, in WASM (${took} ms)`);
   console.log(`    deleted in ${took} ms; the board in ${refresh} ms; "is it ours?" in ${look} ms, of fifty in ${looks} ms; a page of accounts in ${page} ms (WASM, one core)`);

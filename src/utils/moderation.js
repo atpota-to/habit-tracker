@@ -18,6 +18,8 @@
 // Never offer reporting your own things: `canReportTarget` says no when the
 // target is the viewer's.
 
+import { isAtUri } from './spaceUri.js'
+
 export const REPORT_TYPES = ['account', 'tracker', 'entry', 'comment', 'challenge']
 
 const clean = (s) =>
@@ -85,7 +87,7 @@ export function canReportTarget(target, viewerDid = null) {
   if (!target || !REPORT_TYPES.includes(target.type)) return false
   if (!target.did || typeof target.did !== 'string') return false
   if (viewerDid && target.did === viewerDid) return false
-  if (target.type !== 'account' && !(typeof target.uri === 'string' && target.uri.startsWith('at://'))) return false
+  if (target.type !== 'account' && !isAtUri(target.uri)) return false
   return true
 }
 

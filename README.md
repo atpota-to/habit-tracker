@@ -73,7 +73,7 @@ broadcast on the firehose the moment it's written. A tracker's `visibility` can 
 is not encryption and not hidden from someone determined to read your repo. Do
 not track anything you'd consider a secret.**
 
-A tracker can instead go in a **private space** (atproto Spaces, alpha; see
+A tracker can instead go in a **private space** (atproto Spaces; see
 [docs/SPACES.md](docs/SPACES.md)), which keeps it off the firehose so no relay
 or AppView sees it. That is access control, not encryption: your PDS and every
 app a member signs in to read it in clear.

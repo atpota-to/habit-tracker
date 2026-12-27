@@ -17,17 +17,18 @@
 const scopes = require('./scopes');
 
 // ─── atproto Spaces scope (opt-in) ──────────────────────────────────────────
-// Permissioned data lives outside the base scope (lib/scopes.js): reading or writing a
-// space needs an explicit `space:` grant naming the space type. Two are needed —
-// the user's own private space, and group spaces under ANY authority (a group
-// you were invited to is anchored on its creator's DID, not yours). `manage=*`
-// is what lets the app create and administer them via com.atproto.simplespace.
+// Permissioned data lives outside the base scope (lib/scopes.js): reading or
+// writing a space needs an explicit `space:` grant naming the space type. Two
+// are needed: the user's own private space (`authority` defaults to `self`),
+// and group spaces under ANY authority (a friends group is anchored on its
+// creator's DID, an Atmosphere Group's on the group's). `manage=` is what lets
+// the app create, update and delete them (com.atproto.space.createSpace and
+// friends, and a memberspace's member list, which `manage=update` covers).
 //
-// This is NOT on by default, and that is deliberate. An authorization server
-// that doesn't know the `space:` syntax can reject the whole authorize request,
-// which would take sign-in down for every user — and today most PDSes don't
-// serve Spaces at all, so the grant would buy nothing. Turn it on (ENABLE_SPACES
-// = 'true') only against a PDS running the Spaces alpha. See docs/SPACES.md.
+// On with ENABLE_SPACES = 'true'. An authorization server that doesn't know
+// the `space:` syntax can reject the whole authorize request, so a refused
+// sign-in is asked again without these words (api/oauth/login.js): the account
+// signs in, and spaces stay off for it. See docs/SPACES.md.
 const SPACE_SCOPES = [
   'space:app.ethogram.personal?manage=create&manage=update&manage=delete',
   'space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete',
@@ -35,8 +36,81 @@ const SPACE_SCOPES = [
 
 const SPACES_ENABLED = process.env.ENABLE_SPACES === 'true';
 
-// The opt-in tokens every sign-in adds to the base: the `space:` grants.
-const EXTRA_SCOPE_TOKENS = SPACES_ENABLED ? SPACE_SCOPES.split(' ') : [];
+// ─── Atmosphere Groups (opt-in, on top of Spaces) ───────────────────────────
+// An Atmosphere Group (atmospheregroups.org, the org.atgrp.* lexicons) is an
+// account of its own on a group host, with permissioned spaces under it. A
+// person needs two kinds of grant to take part:
+//
+//  1. From their OWN PDS: the spec's published set `org.atgrp.authParticipate`
+//     (read any group's meta space, write their own confirmation in any
+//     group's members space, make and read their own inbox, where groups write
+//     invites, and call the group methods a person calls about their own place
+//     in a group), and the group host's own methods the app calls for them
+//     (org.atgrp.internal.*, outside the spec). `plain` spells the set out,
+//     for a PDS that can't look it up (lib/scopes.js).
+//
+//  2. From the GROUP's host, a session for the group account, asked of the
+//     person who manages it (per-person sessions: the host narrows it to their
+//     roles). That's GROUP_SESSION_SCOPE below, requested only in the group
+//     sign-in, but declared in the client metadata too, since a group host
+//     takes only scopes the metadata declares.
+//
+// Off unless ENABLE_GROUPS = 'true' AND Spaces are on. See docs/GROUPS.md.
+const GROUPS_ENABLED = SPACES_ENABLED && process.env.ENABLE_GROUPS === 'true';
+
+// The group host's own methods backend/api/groups calls through the person's
+// PDS, which signs each call only with a grant that names it.
+const GROUP_HOST_METHODS = Object.freeze([
+  'org.atgrp.internal.createGroup',
+  'org.atgrp.internal.getJoinRequest',
+  'org.atgrp.internal.getGroup',
+  'org.atgrp.internal.listInvites',
+  'org.atgrp.internal.declineInvite',
+  'org.atgrp.internal.deleteGroup',
+  'org.atgrp.internal.getActorInvites',
+]);
+const rpcScope = (methods) => `rpc?${methods.map((m) => `lxm=${m}`).join('&')}&aud=*`;
+
+const PARTICIPATE_SET = 'include:org.atgrp.authParticipate';
+// Which groups you're in is com.atproto.space.listSpaces of the members spaces,
+// and a host answers it only to a grant that covers any key: the set's stops
+// at `skey=self`. Reads your own repos there and nothing else.
+const GROUP_LIST_SCOPE = 'space:org.atgrp.members?authority=*&action=read_self';
+const PARTICIPATE_SCOPES = [
+  'space:org.atgrp.meta?authority=*&skey=self&action=read',
+  'space:org.atgrp.members?authority=*&skey=self&collection=org.atgrp.confirmation',
+  'space:org.atgrp.inbox?skey=self&action=read&manage=create',
+  rpcScope(['org.atgrp.requestJoin', 'org.atgrp.cancelJoinRequest', 'org.atgrp.leaveGroup']),
+];
+
+// As the group: the spec's admin set (about, config, roles, memberships,
+// invites, join requests, the meta and members policies; the host keeps only
+// what the approving person's roles allow), managing the app's tracker space
+// under the group (read and manage only: members write there as themselves),
+// and image uploads for the group's picture.
+const GROUP_SESSION_SCOPE = [
+  'atproto',
+  'include:org.atgrp.authManageAdmin',
+  'space:app.ethogram.group?action=read&manage=create&manage=update&manage=delete',
+  // The group's declaration in its public repo, so Find a group lists it (spec §8).
+  'repo:org.atgrp.declaration',
+  'blob:image/*',
+].join(' ');
+
+// The opt-in words every sign-in adds to the base: the `space:` grants, and
+// the groups' (as their set, or spelled out).
+const extraTokens = (plain) => [
+  ...(SPACES_ENABLED ? SPACE_SCOPES.split(' ') : []),
+  ...(GROUPS_ENABLED ? [...(plain ? PARTICIPATE_SCOPES : [PARTICIPATE_SET]), GROUP_LIST_SCOPE, rpcScope(GROUP_HOST_METHODS)] : []),
+];
+const EXTRA_SCOPE_TOKENS = extraTokens(false);
+const EXTRA_SCOPE_TOKENS_PLAIN = extraTokens(true);
+
+// Every opt-in word the app may ask any server for, for the client metadata:
+// the two forms above, and the group sign-in's.
+const DECLARED_EXTRA_TOKENS = [
+  ...new Set([...EXTRA_SCOPE_TOKENS, ...EXTRA_SCOPE_TOKENS_PLAIN, ...(GROUPS_ENABLED ? GROUP_SESSION_SCOPE.split(' ') : [])]),
+];
 
 // The base scope: what an ordinary sign-in asks for.
 const OAUTH_SCOPE = scopes.baseScopeTokens({ extraTokens: EXTRA_SCOPE_TOKENS }).join(' ');
@@ -150,7 +224,7 @@ class Config {
     this.vercelUrl = process.env.VERCEL_URL || 'localhost:3000';
     this.frontendUrl = process.env.FRONTEND_URL || 'http://localhost:5173';
     this.userAgent = process.env.USER_AGENT || 'tracker-backend/1.0.0';
-    // atproto Spaces: alpha, opt-in. Gates the `space:` OAuth grant above and
+    // atproto Spaces: beta, opt-in. Gates the `space:` OAuth grant above and
     // is reported to the frontend by /oauth/session so the UI can show the
     // Spaces surfaces only where they can actually work.
     this.spacesEnabled = SPACES_ENABLED;
@@ -165,6 +239,14 @@ class Config {
       ...https.refused.map((r) => ({ ...r, env: 'NATIVE_HTTPS_REDIRECTS' })),
       ...scheme.refused.map((r) => ({ ...r, env: 'NATIVE_REDIRECT_URIS' })),
     ];
+    // Atmosphere Groups: beta, opt-in, needs Spaces. GROUP_HOST_URL names the
+    // group host New group starts groups on (e.g. your own deploy of
+    // bluesky-social/group-host); without it, groups on any host can still be
+    // joined and run, but the app starts none.
+    this.groupsEnabled = GROUPS_ENABLED;
+    this.groupHostUrl = GROUPS_ENABLED && process.env.GROUP_HOST_URL
+      ? withHttps(process.env.GROUP_HOST_URL).replace(/\/+$/, '')
+      : null;
 
     // OAuth configuration (default a missing scheme to https://)
     this.oauthClientId = process.env.OAUTH_CLIENT_ID
@@ -173,6 +255,11 @@ class Config {
     this.oauthRedirectUri = process.env.OAUTH_REDIRECT_URI
       ? withHttps(process.env.OAUTH_REDIRECT_URI)
       : `https://${this.vercelUrl}/oauth/callback`;
+    // Where a group host sends someone back after they sign the app in as a
+    // group (api/groups/[action].js). Beside the main callback by default.
+    this.groupRedirectUri = process.env.OAUTH_GROUP_REDIRECT_URI
+      ? withHttps(process.env.OAUTH_GROUP_REDIRECT_URI)
+      : new URL('/groups/callback', this.oauthRedirectUri).toString();
 
     // OAuth private keys for JWT signing (private_key_jwt client auth)
     this.oauthPrivateKeys = this.loadOAuthPrivateKeys();
@@ -198,7 +285,11 @@ class Config {
     console.log(`🔗 Frontend URL: ${this.frontendUrl}`);
     console.log(`🌐 Vercel URL: ${this.vercelUrl}`);
     console.log(`🔧 Environment: ${this.nodeEnv}`);
-    console.log(`🛰️  atproto Spaces: ${this.spacesEnabled ? 'enabled (alpha)' : 'disabled'}`);
+    console.log(`🛰️  atproto Spaces: ${this.spacesEnabled ? 'enabled' : 'disabled'}`);
+    console.log(`👥 Atmosphere Groups: ${this.groupsEnabled ? `enabled${this.groupHostUrl ? `, new groups on ${this.groupHostUrl}` : ', joining only'}` : 'disabled'}`);
+    if (process.env.ENABLE_GROUPS === 'true' && !this.spacesEnabled) {
+      console.warn('⚠️ ENABLE_GROUPS needs ENABLE_SPACES: groups stay off.');
+    }
     if (this.nativeRedirectUris.length) {
       console.log(`📱 Native app redirects: ${this.nativeRedirectUris.join(', ')}`);
     }
@@ -399,9 +490,9 @@ class Config {
       client_name: 'Ethogram',
       client_uri: this.baseUrl,
       ...this.legalUris,
-      redirect_uris: [this.oauthRedirectUri],
+      redirect_uris: this.groupsEnabled ? [this.oauthRedirectUri, this.groupRedirectUri] : [this.oauthRedirectUri],
       grant_types: ['authorization_code', 'refresh_token'],
-      scope: scopes.declaredScope({ registered, extraTokens: EXTRA_SCOPE_TOKENS }),
+      scope: scopes.declaredScope({ registered, extraTokens: DECLARED_EXTRA_TOKENS }),
       response_types: ['code'],
       application_type: 'web',
       token_endpoint_auth_method: hasPrivateKeys ? 'private_key_jwt' : 'none',
@@ -424,6 +515,11 @@ const config = new Config();
 module.exports = config;
 module.exports.OAUTH_SCOPE = OAUTH_SCOPE;
 module.exports.EXTRA_SCOPE_TOKENS = EXTRA_SCOPE_TOKENS;
+module.exports.EXTRA_SCOPE_TOKENS_PLAIN = EXTRA_SCOPE_TOKENS_PLAIN;
+module.exports.DECLARED_EXTRA_TOKENS = DECLARED_EXTRA_TOKENS;
+module.exports.GROUP_SESSION_SCOPE = GROUP_SESSION_SCOPE;
+module.exports.GROUP_HOST_METHODS = GROUP_HOST_METHODS;
 module.exports.SPACES_ENABLED = SPACES_ENABLED;
 module.exports.parseNativeRedirects = parseNativeRedirects;
 module.exports.parseNativeHttpsRedirects = parseNativeHttpsRedirects;
+module.exports.GROUPS_ENABLED = GROUPS_ENABLED;

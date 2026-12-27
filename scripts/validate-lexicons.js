@@ -24,11 +24,21 @@ for (const f of files) {
   if (!doc.id || !doc.id.startsWith('app.ethogram.')) problems.push('id must start with app.ethogram.')
   if (`${doc.id}.json` !== f) problems.push(`filename should match id (${doc.id}.json)`)
   const main = doc.defs && doc.defs.main
-  // Two shapes live in this directory: record lexicons (the tracker data model)
-  // and `space` type declarations (atproto Spaces, proposal 0016 — the NSID a
-  // permissioned space is addressed by). They validate differently.
-  if (!main || (main.type !== 'record' && main.type !== 'space')) {
-    problems.push('defs.main.type must be "record" or "space"')
+  // Three shapes live in this directory: record lexicons (the tracker data
+  // model), `space` type declarations (atproto Spaces, proposal 0016 — the NSID
+  // a permissioned space is addressed by) and permission sets (what a sign-in
+  // asks for, as one titled line). They validate differently.
+  if (!main || !['record', 'space', 'permission-set'].includes(main.type)) {
+    problems.push('defs.main.type must be "record", "space" or "permission-set"')
+  } else if (main.type === 'permission-set') {
+    if (!main.title?.trim() || !main.detail?.trim()) problems.push('a permission set needs a `title` and a `detail` (the consent page shows them)')
+    if (!Array.isArray(main.permissions) || !main.permissions.length) problems.push('a permission set needs `permissions`')
+    for (const p of main.permissions || []) {
+      if (p.type !== 'permission' || !['repo', 'space'].includes(p.resource)) problems.push('each permission is of type "permission", for "repo" or "space"')
+      // The namespace rule: a set names only what is under its own group.
+      const names = p.resource === 'space' ? [p.spaceType] : p.collection || []
+      if (!names.length || names.some((n) => !String(n).startsWith('app.ethogram.'))) problems.push('a permission may only name app.ethogram.* (no wildcards)')
+    }
   } else if (main.type === 'space') {
     if (!main.key) problems.push('defs.main.key is required')
     if (typeof main.title !== 'string' || !main.title.trim() || main.title.length > 64) {

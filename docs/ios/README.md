@@ -101,6 +101,20 @@ run `xcodegen generate` first and expect no change. Delete an app built before
 this from a simulator or a phone: it is another app to iOS now, with its own
 container, and what it wrote to Apple Health is not recognised as this one's.
 
+**Private spaces changed on the web on 2026-12-27, and this app still speaks the
+alpha.** Space addresses are `at:space/{authority}/{type}/{skey}[/…]` now, not
+`at://{authority}/space/…`, so every value worked out from one changes too (a
+space tracker's day key among them). Spaces are made and changed through
+`com.atproto.space.*` with a policy and `com.atproto.memberspace.*`, no longer
+`com.atproto.simplespace.*`, and `/spaces/read` answers differently. Groups that
+are accounts of their own are new (`/groups/*`, `docs/GROUPS.md`), in no spec
+here, and whether this app takes part in them is the owner's to say. Until it is
+ported, the app reads the new addresses as ones it doesn't know, so keep its
+private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
+`src/utils/spaceUri.js`, `src/services/spaceService.js`,
+`src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
+alpha.
+
 Then:
 
 1. If the owner has answered something, build from the answer: 00 §8 says for
@@ -159,14 +173,13 @@ No SQL, no setting and no new consumer
 ([Web faults for the owner](#web-faults-for-the-owner)). It is a choice, not a
 step: 3's merge brings the same mends.
 
-**Delete account goes live: 1 to 8.** It is built in both apps and on the server
-([account-deletion.md](../design/account-deletion.md)), and none of it is
-deployed. It comes first because App Review looks for it (5.1.1(v)). Both
-Vercel projects deploy from `main`, so the merge that brings this branch there
-releases the backend (3) and the web (5) together. Before it: 1, 2, 5's edits
-and the look at the preview in 3. Right after it: 4. Until 4 is done, three of the policy's lines aren't true yet.
+**Delete account: 1 to 3 are done, 4 to 8 are left.** It is built in both apps
+and on the server ([account-deletion.md](../design/account-deletion.md)), and
+since 2026-12-27 it is on in the web app. It comes first because App Review
+looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
 
-1. **Ask the live database five things.** Supabase → the project → SQL Editor →
+1. **Ask the live database five things.** ✅ Done on 2026-12-27; the answers are
+   in [SETUP.md](../SETUP.md) §1. Supabase → the project → SQL Editor →
    New query. Run each by itself; each only reads.
 
    ```sql
@@ -192,11 +205,14 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
    `trackerapp_delete_account` first (the contract's §10). If the fourth lists
    a table, stop and say so in the next session.
 2. **Run `sql/028_account_deletion.sql`**, the whole file, in the same editor.
+   ✅ Done on 2026-12-27.
    What runs now goes on as before with it: it adds, and the one function it
    replaces (`trackerapp_apply_entitlement`, which the Stripe webhook and the
    App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028` again after
    it, always.
 3. **The backend** (the Vercel project whose Root Directory is `backend/`).
+   ✅ Released on 2026-12-27 (#183). Its 120 seconds were read in
+   `backend/vercel.json`, not looked at in Vercel: do that before 6.
    Before the merge, open this branch's preview deployment there and look at
    how long `api/account/delete` may run: it must be 120 seconds, not 30. At
    30, don't release it: the last part of the server's work, which begins
@@ -219,12 +235,13 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
 
    In its first days it looks at every account, one a second. After any new
    Supabase key, restart it: until then it waits, and loses nothing.
-5. **The privacy policy's lines about deleting.** The web app went to `main`
-   without them, on the policy of #182, as nothing can be deleted before 2 and
-   3: until then the Delete account page says our server isn't answering. The
-   lines are written, in `git show aa319bc9:src/constants/legal.js` (and the
-   terms' one). Put them into today's text, not over it, and move `POLICY_DATE`
-   to the day they go out. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
+5. **The privacy policy's lines about deleting.** What the app and the server
+   do is in `src/constants/legal.js`. What only the consumer does is not: a
+   silent host, a whole account that is gone, paused or taken down, the 90
+   days, and old sign-in steps gone within a day (today's line says less).
+   Those five are in `git show aa319bc9:src/constants/legal.js`; put
+   them in on the day 4 is done, all of them (`check-you` takes all or none),
+   and move `POLICY_DATE`. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
    Apple Health's figures do) can go in with them; they are in
    [app-review.md](app-review.md#lines-the-privacy-policy-needs) and must be
    live before a build goes in, since the app opens the live page.

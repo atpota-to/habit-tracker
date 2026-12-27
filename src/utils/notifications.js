@@ -25,6 +25,19 @@ export const TYPE_WORD = {
   like: 'Like',
   comment: 'Reply',
   referral: 'Referral',
+  group_invite: 'Invite',
+  group_admitted: 'Group',
+  group_requests: 'Group',
+}
+
+// The group rows (utils/atgroups.js#groupNotifications): their actor is the
+// group, and they lead to its page.
+const GROUP_TYPES = new Set(['group_invite', 'group_admitted', 'group_requests'])
+
+/** "One person is waiting", "3 people are waiting": a group_requests row's count in words. */
+export function waitingWords(count) {
+  const n = Number(count) || 0
+  return n === 1 ? 'One person is waiting' : `${n} people are waiting`
 }
 
 /**
@@ -45,6 +58,9 @@ export function textFor(n) {
   if (n?.type === 'like') return `${who} liked your entry`
   if (n?.type === 'comment') return `${who} replied: ${n.record?.text || ''}`
   if (n?.type === 'referral') return `${who} joined through your invite`
+  if (n?.type === 'group_invite') return `${n.group_name || 'A group'} invited you to join`
+  if (n?.type === 'group_admitted') return `You’re in ${n.group_name || 'the group'}`
+  if (n?.type === 'group_requests') return `${waitingWords(n.record?.count)} to join ${n.group_name || 'your group'}`
   return `${who} sent you a notification`
 }
 
@@ -56,10 +72,15 @@ export function textFor(n) {
  * - `{ kind: 'challenge', uri }` for an invite, a join, or any challenge
  *   subject;
  * - `{ kind: 'activity', uri }` for a like or any entry subject (the thread);
+ * - `{ kind: 'group', ref }` for a group's row (its handle, else its DID);
  * - `{ kind: 'record', uri }` for anything else (the record's own page).
  */
 export function targetFor(n) {
   if (!n) return null
+  if (GROUP_TYPES.has(n.type)) {
+    const ref = n.actor_handle || n.actor_did
+    return ref ? { kind: 'group', ref } : null
+  }
   if (n.type === 'follow' || n.type === 'referral') {
     return n.actor_did ? { kind: 'profile', did: n.actor_did, handle: n.actor_handle || null } : null
   }

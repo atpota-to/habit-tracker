@@ -210,7 +210,7 @@ group('the Settings row', () => {
 })
 
 group('your space and your groups', () => {
-  const sp = 'at://did:x/space/app.ethogram.personal/self'
+  const sp = 'at:space/did:plc:x/app.ethogram.personal/self'
   const spaceOf = (t) => t.space || null
   const ts = [{ uri: 'a', space: sp }, { uri: 'b', space: null }, { uri: 'c', space: sp, value: { archivedAt: 'x' } }, { uri: 'd', space: 'other' }]
   check('trackers in a space, archived ones too', () => eq(V.trackersInSpace(ts, sp, spaceOf).map((t) => t.uri), ['a', 'c']))
@@ -289,7 +289,7 @@ const stepOps = (fail = null, log = []) => ({
   createSpace: async () => {
     log.push('space')
     if (fail === 'space') throw new Error('net')
-    return 'at://me/space/g/1'
+    return 'at:space/did:plc:me/g/1'
   },
   putMember: async (uri, d) => {
     log.push(d)
@@ -315,17 +315,17 @@ R.again = await runSteps('b', R.member)
 
 group('making a group, step by step', () => {
   check('everyone once, you first', () => eq(C.groupMembersToAdd('me', ['a', 'b', 'me', 'a', null]), ['me', 'a', 'b']))
-  check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at://me/space/g/1', true, []]))
+  check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at:space/did:plc:me/g/1', true, []]))
   check('the space step: no uri, everyone still to add', () => eq([R.space.failed, R.space.uri, R.space.pending], ['space', null, ['me', 'a', 'b']]))
   check('a person: the uri, who is left (from them on), no name', () =>
-    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at://me/space/g/1', ['b'], false]))
+    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at:space/did:plc:me/g/1', ['b'], false]))
   check('the name: everyone in, not named', () => eq([R.name.failed, R.name.pending, R.name.named], ['name', [], false]))
   check('carrying on adds only who is left, then names it', () => {
     eq(R.resumeLog, ['b', 'name'], 'no second space, nobody twice')
     eq([R.resumed.failed, R.resumed.named], [null, true])
   })
   check('carrying on after the name only names it', () => eq(R.renameLog, ['name']))
-  check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at://me/space/g/1', ['b']]))
+  check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at:space/did:plc:me/g/1', ['b']]))
 })
 
 group('a group board (the fixture’s Crew 400 km)', () => {
@@ -350,7 +350,7 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   const linked = boardRows(
     ranked.map((r) => ({ ...r, trackerUri: r.you ? null : `${sf.groupUri}/${r.did}/app.ethogram.number/t1` })),
     v,
-    { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice(5)}` : `/profile/${did}`) },
+    { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice('at:space/'.length)}` : `/profile/${did}`) },
   )
   check('ranked by km, yours named You and not linked', () => {
     eq(board.map((r) => [r.rank, r.name, r.value]), [
@@ -505,34 +505,39 @@ group('deleting a group', () => {
 // naming it, then names it on the carry-on.
 const store = await import('../src/state/spaceStore.js')
 const ME = 'did:plc:me'
-const fake = { spaces: [], members: [], records: [], failMember: null, failList: false }
+const fake = { spaces: [], members: [], policies: [], records: [], failMember: null, failList: false }
 const xrpcError = (status, message) => Object.assign(new Error(message), { status })
 const agent = {
   com: {
     atproto: {
       space: {
-        listSpaces: async ({ limit } = {}) => {
+        // As the reference host: a listing needs a type (and, for the personal
+        // space, its authority), or the sign-in's grants don't cover it.
+        listSpaces: async ({ limit, spaceType, spaceDid } = {}) => {
           if (fake.failList === true || (fake.failList === 'pages' && limit !== 1)) throw xrpcError(502, 'Bad gateway')
-          return { data: { spaces: fake.spaces.map((uri) => ({ uri })) } }
+          if (!spaceType || (spaceType.endsWith('.personal') && spaceDid !== ME)) throw xrpcError(403, 'Missing required scope')
+          return { data: { spaces: fake.spaces.filter((uri) => uri.split('/')[2] === spaceType).map((space) => ({ space })) } }
         },
         putRecord: async (p) => {
           if (fake.failName) throw xrpcError(502, 'Bad gateway')
           fake.records.push(p)
           return { data: {} }
         },
-      },
-      simplespace: {
         createSpace: async (p) => {
+          if (!p.policy?.$type) throw xrpcError(400, 'policy is required')
           fake.beforeCreate?.()
-          const uri = `at://${ME}/space/${p.type}/${p.skey}`
-          fake.spaces.push(uri)
+          const space = `at:space/${ME}/${p.spaceType}/${p.skey}`
+          fake.spaces.push(space)
+          fake.policies.push(p.policy)
           fake.onCreate?.()
-          return { data: { uri } }
+          return { data: { space } }
         },
-        putMember: async (p) => {
+      },
+      memberspace: {
+        putMembers: async (p) => {
           await fake.onMember?.()
-          if (p.did === fake.failMember) throw xrpcError(400, 'No such account')
-          fake.members.push(p.did)
+          if (p.members.some((m) => m.did === fake.failMember)) throw xrpcError(400, 'No such account')
+          for (const m of p.members) fake.members.push(m.did)
           return { data: {} }
         },
       },
@@ -562,7 +567,7 @@ const AD = await import('../src/utils/accountDeletion.js')
 const DW = {}
 {
   const words = () => AD.spacesForWords(store.getSpaceState(), { did: ME })
-  const theirs = 'at://did:plc:else/space/app.ethogram.group/g9'
+  const theirs = 'at:space/did:plc:else/app.ethogram.group/g9'
   const plan = async (known) => AD.spacesPlan({ ...(await store.refreshSpaces({ force: true })), reason: store.getSpaceState().reason, known })
   fake.spaces.push(theirs)
   DW.listed = [await plan(true), words()]
@@ -677,7 +682,7 @@ const G = {}
 const { loadSpaceFieldShared } = await import('../src/hooks/useSpaceField.js')
 let reads = 0
 const counting = { readSpace: async () => (reads++, { records: [], members: [], partial: false }) }
-const sp1 = 'at://did:plc:me/space/app.ethogram.group/x1'
+const sp1 = 'at:space/did:plc:me/app.ethogram.group/x1'
 const shared = [loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'time')]
 await Promise.all(shared)
 const readsTogether = reads
@@ -690,6 +695,10 @@ const { tabForPath } = await import('../src/app/nav.js')
 
 group('the store’s group steps and listing', () => {
   check('the fake agent passes both gates', () => eq(S.ready, true))
+  check('a friends group is a memberspace that publishes its policy and members to readers', () => {
+    const p = fake.policies[0] || {}
+    eq([p.$type, p.publicRead, p.publishPolicy, p.publishMembers], ['com.atproto.memberspace.policy', false, true, true])
+  })
   check('a stop at a person: the group is in the list, not named, no toast needed', () => {
     eq([S.half.failed, S.half.pending], ['members', ['did:plc:b']])
     eq(S.halfListed, true, 'it can be opened')
@@ -748,7 +757,7 @@ group('one read for boards that mount together', () => {
 })
 
 group('a member’s tracker in a group', () => {
-  const crew = { uri: 'at://did:plc:rowan/space/app.ethogram.group/x1/did:plc:rowan/app.ethogram.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
+  const crew = { uri: 'at:space/did:plc:rowan/app.ethogram.group/x1/did:plc:rowan/app.ethogram.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
   check('a cloned challenge goal (a sum, no cadence) reads as a total, not a day', () => eq(goalRowWords(crew), '400 km in all'))
   check('a sum per week still reads a week; one with a cadence keeps it', () => {
     eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' } } }), '20 km a week')
@@ -771,8 +780,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { SPACE_COLLECTIONS, SPACE_TYPES } = await import('../src/constants/spaces.js')
 const { TRACKER_COLLECTIONS: TC } = await import('../src/services/trackerService.js')
 const spaceSvc = await import('../src/services/spaceService.js')
-const PERS = `at://${ME}/space/${SPACE_TYPES.personal}/self`
-const GRP = `at://${ME}/space/${SPACE_TYPES.group}/g1`
+const PERS = `at:space/${ME}/${SPACE_TYPES.personal}/self`
+const GRP = `at:space/${ME}/${SPACE_TYPES.group}/g1`
 const RIDE = `at://${ME}/${TC.dataset}/ride`
 const T0 = '2026-10-01T08:00:00.000Z'
 const partRec = (rkey, fields, tracker = RIDE) => ({ $type: TC.entryPart, entry: `at://${ME}/${TC.entry}/${rkey}`, tracker, fields, createdAt: T0 })
@@ -904,7 +913,7 @@ group('Just you counts the forms whose private columns it keeps', () => {
     eq(V.namesWords([]), '')
   })
   check('the forms whose private columns it keeps (formsWithPrivateColumns)', () => {
-    const sp = 'at://did:x/space/app.ethogram.personal/self'
+    const sp = 'at:space/did:x/app.ethogram.personal/self'
     const form = (uri, name, fields, space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', visibility: 'public', fields } })
     const ts = [
       form('z', 'Zen', [{ key: 'calm', label: 'Calm', type: 'number', visibility: 'private' }]),
@@ -926,7 +935,7 @@ group('Just you counts the forms whose private columns it keeps', () => {
   })
   check('a workout’s private routes: listed, even with no private column (D-28, P8.6)', () => {
     const { workoutColumns } = WKs
-    const sp = 'at://did:x/space/app.ethogram.personal/self'
+    const sp = 'at:space/did:x/app.ethogram.personal/self'
     const workout = (uri, name, routes, fields = workoutColumns('ride'), space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', entryMode: 'workout', sport: 'ride', visibility: 'public', fields, ...(routes ? { routes: { visibility: routes } } : {}) } })
     const hrPrivate = workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f))
     const hr = hrPrivate.find((f) => f.key === 'hr').label
@@ -3021,7 +3030,7 @@ async function runStoreCases(store) {
     P.off = await run(() => store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 30 }, { key: 'hr', value: 165 }, { key: 'kcal', value: 200 }] }))
     P.offOnly = await run(() => store.addRow(trackerOf(RIDE), { fields: [{ key: 'hr', value: 166 }] }))
     P.otherPersonal = (() => {
-      globalThis.__checkSpaces = { ...READY, personal: `at://did:plc:other/space/${SPACE_TYPES.personal}/self` }
+      globalThis.__checkSpaces = { ...READY, personal: `at:space/did:plc:other/${SPACE_TYPES.personal}/self` }
       return store.privatePartSpace()
     })()
   } catch (e) {
@@ -3848,7 +3857,7 @@ else {
   const isEntry = (o) => o.collection === TC.entry
   const isPart = (o) => o.collection === TC.entryPart
   const noHr = (list) => !JSON.stringify(list.filter((o) => !isPart(o) && !o.space)).includes('"hr"')
-  const noSpaceUri = (list) => list.filter((o) => !o.space && !isPart(o)).every((o) => !JSON.stringify(o.record || {}).includes('/space/'))
+  const noSpaceUri = (list) => list.filter((o) => !o.space && !isPart(o)).every((o) => !JSON.stringify(o.record || {}).includes('space/did:'))
 
   group('the store: a load joins each part to its entry by rkey', () => {
     check('it ran', () => eq(P.threw, undefined))
@@ -4138,7 +4147,7 @@ if (!storeSkipped) {
   const GROUP_WORDS = 'A tracker in a group’s space can’t be in an area.'
   const ops = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
   const at = (r, collection) => (r?.queued || []).find((o) => o.collection === collection) || null
-  const noSpaceInPublic = (r) => [...(r?.queued || []), ...(r?.sent || [])].filter((o) => !o.space).every((o) => !JSON.stringify(o.record || {}).includes('/space/'))
+  const noSpaceInPublic = (r) => [...(r?.queued || []), ...(r?.sent || [])].filter((o) => !o.space).every((o) => !JSON.stringify(o.record || {}).includes('space/did:'))
   const partKey = (rkey) => `${ME}::${PERS}::${TC.folderPart}::${rkey}`
   const FP = TC.folderPart
   const F = TC.folder

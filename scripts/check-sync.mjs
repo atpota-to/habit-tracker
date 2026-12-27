@@ -1014,7 +1014,7 @@ check('…one that never gets through doesn’t hold up the rest, and its privat
       [TC.dataset]: { ride: { name: 'Ride', inputMethod: 'form', visibility: 'public', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }] } },
     },
   })
-  const space = `at://${w.did}/space/app.ethogram.personal/self`
+  const space = `at:space/${w.did}/app.ethogram.personal/self`
   globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
   const d = await w.device().open()
   await d.go(false)
@@ -1090,7 +1090,7 @@ check('…and however many never get through, each of the others is asked', asyn
 
 check('…a space’s host with no such method has said so, and one that is away hasn’t', async () => {
   const w = world()
-  const space = `at://${w.did}/space/app.ethogram.personal/self`
+  const space = `at:space/${w.did}/app.ethogram.personal/self`
   const uri = `${space}/${w.did}/${TC.number}/pulse`
   w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pills', visibility: 'unlisted', createdAt: '2026-10-01T10:00:00.000Z' })
   globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
@@ -1112,7 +1112,7 @@ check('…a space’s host with no such method has said so, and one that is away
 })
 
 // ==== private parts, spaces =====================================================
-const personalOf = (did) => `at://${did}/space/app.ethogram.personal/self`
+const personalOf = (did) => `at:space/${did}/app.ethogram.personal/self`
 
 check('a clock only this device has: another tab’s save doesn’t end it, and one it ended stays ended', async () => {
   const w = world({ records: { [TC.number]: { water: WATER } } })
@@ -1225,7 +1225,7 @@ check('an edit made with the clock set back keeps its private value apart from t
 check('a space whose entries won’t read keeps the ones held, however long', async () => {
   const w = world()
   const space = personalOf(w.did)
-  const uri = `at://${w.did}/space/app.ethogram.personal/self/${w.did}/${TC.number}/pulse`
+  const uri = `at:space/${w.did}/app.ethogram.personal/self/${w.did}/${TC.number}/pulse`
   w.host.spaces.set(`${space}|${TC.number}/pulse`, { $type: TC.number, ...WATER, name: 'Pills', visibility: 'unlisted', createdAt: '2026-10-01T10:00:00.000Z' })
   globalThis.__spaces = { status: 'ready', supported: true, reason: null, personal: space, groups: [] }
   const d = await w.device().open()

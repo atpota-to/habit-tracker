@@ -36,19 +36,21 @@ on a server of its own) — plus **Supabase**.
   (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
   Patreon are each optional, and none was set up when 027 went in, so
   Support the app stays hidden until one is (§3).
-- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`false` in
-  production since 2026-12-27: hosts refused every sign-in, `docs/SPACES.md`
-  "Turning it on", which also says why it can't go on yet), and the lexicons
-  published (`scripts/publish-lexicons.mjs`), the personal declaration with
-  `entryPart` and `folderPart` among them, before
-  private fields or private routes are used, or an area holds a private
-  tracker (§10).
+- ▢ **Private spaces and Atmosphere Groups** (optional): `ENABLE_SPACES` and
+  `ENABLE_GROUPS` on the backend, with the space declarations published
+  (`scripts/publish-lexicons.mjs`; `docs/SPACES.md` "Turning it on",
+  `docs/GROUPS.md`). `sql/029` is for group invites by push (with the reminder
+  keys and an https `BASE_URL`), `sql/030` goes in before the consumer
+  indexes `org.atgrp.declaration` (Find a group), and `sql/031` after both,
+  before the daily sweep below is scheduled. None of the three is applied yet;
+  spaces and groups work without them.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
-- ▢ **Delete account** (`docs/design/account-deletion.md`): run
-  `sql/028_account_deletion.sql`, then deploy the backend, the consumer and
-  the web, in that order (§1). The commands: `docs/ios/README.md`, "Yours to
-  do, in order".
+- ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
+  and the web since 2026-12-27 (#183), `sql/028_account_deletion.sql` the same
+  day. ▢ Still to do: the consumer, and the daily sweep below (§1). Nobody has
+  deleted a real account with it yet: `docs/ios/README.md`, "Yours to do, in
+  order", 6.
 
 The consumer (§6) runs on a server of the owner's, as `tracker-jetstream`. To
 update it: `docs/ios/README.md`, "Yours to do, in order", 4.
@@ -84,7 +86,10 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
-| `sql/028_account_deletion.sql` (▢ not applied yet) | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
+| `sql/028_account_deletion.sql` | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
+| `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) (**not applied yet**) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
+| `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group) (**not applied yet**); apply before the consumer that indexes them | on + public SELECT |
+| `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group (**not applied yet**); after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -153,15 +158,24 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
 > back to it. `028` can be run again at any time.
 >
-> **`028_account_deletion.sql` is ▢ not applied.** First ask the live database
-> the five questions in `docs/ios/README.md`, "Yours to do, in order", 1 (one is
-> about `trackerapp_inactive_accounts` and the purge function above). Then, in
-> this order: `028`; the backend; the consumer (`jetstream-consumer/`, all of
-> `src/`); the web with the policy's lines. Until `028` is there the backend
-> doesn't offer to delete (`capabilities.accountDeletion`), and the consumer
-> says so once in its log and does the rest of its work. A backend from before
-> it takes a session that was ended by a deletion as signed out, so rolling
-> back is safe.
+> **`028_account_deletion.sql` is ✅ applied** (2026-12-27, as
+> `trackerapp_028_account_deletion`), just after the backend that uses it. The
+> questions asked first: every table can be cleared by the server; no
+> supporter from before `027`; `trackerapp_inactive_accounts` is there, empty
+> and never written, and nothing calls `trackerapp_purge_accounts`. Both stay,
+> as the unmerged `claude/gracious-clarke-i18xpk` uses them. If that branch is
+> ever merged, its table has to go into `trackerapp_delete_account` first; so
+> has `trackerapp_account_emails` (empty too) before #170 is.
+>
+> ▢ **Old sessions and sign-in steps** are cleared by
+> `trackerapp_sweep_sessions`, which the consumer calls once a day. Until it is
+> deployed only one sign-in in twenty clears the steps, so the privacy policy
+> says "from time to time". Supabase can do it daily:
+> `select cron.schedule('trackerapp-sweep-sessions', '41 3 * * *', 'select trackerapp.trackerapp_sweep_sessions()');`
+> It does no harm beside the consumer's.
+>
+> A backend from before `028` takes a session that was ended by a deletion as
+> signed out, so rolling back is safe.
 > `019` truncates the tracker and entry tables, so run it before the
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
@@ -221,6 +235,10 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+| `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces, `docs/SPACES.md`) |
+| `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
+| `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
+| `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
@@ -235,6 +253,11 @@ import the same repo twice.
 > deploy — that would make `client_uri` and `jwks_uri` (derived from `BASE_URL`)
 > point at a dead URL and break OAuth. `NODE_ENV=production` is set by Vercel
 > automatically (it's also what enforces "a private key is required").
+>
+> Turning on `ENABLE_SPACES` or `ENABLE_GROUPS` adds scopes to sign-in, so people
+> signed in before need to sign out and in again; an authorization server that
+> can't parse a `space:` scope may refuse sign-in altogether, which is why both
+> are off by default.
 
 **Frontend** (Vercel project, Root Directory = repo root). Env:
 
@@ -499,10 +522,17 @@ generated key pair.
 
 ## 9. Sign-in scopes and connecting other apps — ✅ `sql/025_oauth_scopes.sql` applied
 
-Sign-in asks only for what the app writes: its own `app.ethogram.*`
-records, image uploads and Bluesky posts (`backend/lib/scopes.js`). A tracker
-that needs to write another app's records asks for that one collection later,
-and the person signs in once more to allow it (`POST /oauth/step-up`).
+Sign-in asks only for what the app writes (`backend/lib/scopes.js`, D-33): its
+own `app.ethogram.*` records, image uploads, Bluesky posts, and Bookhive's and
+Popfeed's records for Books and Films. A tracker that needs to write any other
+app's records asks for that one collection later, and the person signs in once
+more to allow it (`POST /oauth/step-up`).
+
+Our own records are one word, `include:app.ethogram.authFull`, a permission set
+published with the other lexicons (`node scripts/publish-lexicons.mjs
+--publish`). **Publish it before the backend that names a changed one**, and a
+day before the app writes a new record type: hosts keep a set for up to a day.
+A host that can't look it up is asked again with the collections one by one.
 
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/025_oauth_scopes.sql` in the Supabase SQL editor (idempotent).
@@ -524,10 +554,10 @@ Optional backend env:
 
 ## 10. Private spaces, private fields, routes and areas (optional)
 
-atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
+atproto Spaces are off until you turn them on; `docs/SPACES.md` has the whole
 story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
-(an authorization server that doesn't know the scope can reject the sign-in,
-so leave it off unless the account's host serves Spaces). Once it has been on,
+(a host that refuses them is asked again without them, so nobody is kept
+out). Once it has been on,
 leave it on: with it off nobody's private spaces can be found any more, so
 Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.

@@ -469,7 +469,7 @@ group('auth words', () => {
   ok(A.signInErrorWords('') === '' && A.signInErrorWords(null) === '', 'no error, no words')
   ok(A.returnPathFor('/sign-in') === '/' && A.returnPathFor('//evil.example') === '/' && A.returnPathFor('/friends') === '/friends', 'return paths stay on this app')
   {
-    const group = 'at://did:plc:j/space/app.ethogram.group/3k'
+    const group = 'at:space/did:plc:j/app.ethogram.group/3k'
     const back = A.returnPathFor(`/friends/groups?group=${encodeURIComponent(group)}&ref=mira.test&session=s1&did=did:plc:me`)
     ok(back.startsWith('/friends/groups?') && new URLSearchParams(back.split('?')[1]).get('group') === group && !/ref=|session=|did=/.test(back), 'a deep link keeps its query, less the referral code and the callback’s own')
     ok(A.returnPathFor('/sign-in?x=1') === '/' && A.returnPathFor('/friends?ref=mira.test') === '/friends' && A.returnPathFor('/\\evil.example/x') === '/x', 'the sign-in pages go Home with a query too; a backslash never names another host')

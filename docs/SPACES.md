@@ -1,17 +1,20 @@
 # atproto Spaces (private data)
 
-Initial support for [atproto Spaces][blog] — the permissioned-data extension
-specified in [proposal 0016][spec]. The default is unchanged: trackers go to
-your public repo and onto the firehose. A space is an opt-in second destination
-for people who want their data off the public network, and for groups and
-challenges only their members can see.
+Support for [atproto Spaces][blog], the permissioned-data extension specified
+in [proposal 0016][spec]. The default is unchanged: trackers go to your public
+repo and onto the firehose. A space is an opt-in second destination for people
+who want their data off the public network, and for groups and challenges only
+their members can see. [Atmosphere Groups](GROUPS.md) build on it.
 
-**Spaces are alpha.** The SDK snapshot is published under npm's `alpha` tag
-(`@atproto/api@0.0.0-spaces-alpha-*`), the spec says details and terminology are
-still expected to change, the reference implementation has had no security
-review, and the sandbox PDS offers no backups. Treat anything you put in a space
-as testable, not durable. Everything in this app is built to degrade to the
-public network when spaces aren't available, which is the common case today.
+**Spaces launched on the live network in December 2026**, and pds.atpota.to
+and bsky.social both answer their methods (asked on 2026-12-27). This file was
+written against the proposal as of 2026-12-01 and checked on 2026-12-27
+against the reference server (`@atproto/pds` 0.7.3, `@atproto/space` 0.1.3)
+and the documentation. They are new, and details may still change. The app
+moved from the alpha the same month (the URI form, space management, the
+credential flow and the writer set all changed: "From the alpha", at the end).
+Everything in this app degrades to the public network when spaces aren't
+available.
 
 [blog]: https://atproto.com/blog/atproto-spaces-alpha
 [spec]: https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data
@@ -20,22 +23,26 @@ public network when spaces aren't available, which is the common case today.
 
 A space is an **authorization and sync boundary**, identified by a triple:
 a **space authority** (a DID), a **space type** (an NSID), and a **space key**
-(an rkey-shaped string). Each member keeps their own *permissioned repo* for the
-space on their own PDS; an app assembles the space by pulling each member's repo
-from its host. Records are addressed with a literal `space` segment:
+(an rkey-shaped string). Each writer keeps their own *space repo* for the space
+on their own PDS; an app assembles the space by pulling each writer's repo from
+its host. Records are addressed with a fixed `at:space/` prefix in place of a
+public URI's `at://`:
 
 ```
-space:  at://{authority}/space/{spaceType}/{skey}
-record: at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+space:  at:space/{authority}/{spaceType}/{skey}
+record: at:space/{authority}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
 ```
 
-A public collection NSID always contains at least two dots and `space` contains
-none, so the two URI forms are never ambiguous. `src/utils/spaceUri.js` is the
-only implementation of that rule — parse with it rather than splitting by hand.
+No other lengths are valid, both DIDs must be DIDs (never handles), and there
+is no `at://` form of a space URI, so the prefix alone tells the two apart.
+`src/utils/spaceUri.js` is the only implementation of that rule (and
+`backend/lib/spaces.js#parseSpaceUri` its backend twin): parse with it rather
+than splitting by hand. `isAtUri` is true for either form, for code that takes
+any record's URI.
 
 **A space provides access control, not confidentiality.** It is not end-to-end
 encrypted. The PDS storing the data reads it, and so does every application any
-member signs in to — that is a deliberate design decision in the spec, because
+member signs in to: that is a deliberate design decision in the spec, because
 server-side search, indexing, notification and moderation all need it. Removing
 someone from a space closes the door going forward; it cannot retract what their
 app already synced.
@@ -47,23 +54,48 @@ offers a space shows it.
 
 ## The two space types
 
-Both are declared as `"type": "space"` lexicons in `lexicons/`, which is also why
-`scripts/validate-lexicons.js` now validates two shapes.
+Both are declared as `"type": "space"` lexicons in `lexicons/` (with
+`key`, `title` and `collections`), which is also why
+`scripts/validate-lexicons.js` validates two shapes.
 
 | Type | Key | What's in it |
 | --- | --- | --- |
-| `app.ethogram.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
-| `app.ethogram.group` | TID | A space several people share. Trackers, entries, folders, comments, and a challenge plus its participants. |
+| `app.ethogram.personal` | `self` | One private space per account (`com.atproto.personalspace.policy`): your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
+| `app.ethogram.group` | TID | A space several people share: a friends group under a person's DID (`com.atproto.memberspace.policy`), or an Atmosphere Group's tracker space under the group's DID (`org.atgrp.policy`, GROUPS.md). Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
 `collections`. That list is load-bearing: the OAuth `space:` grant defaults to
 it, so a collection missing there is a collection the app cannot write into that
 space.
 
-A simplespace space has no name field. A group's name is therefore a **descriptor
-record** written into the space — a `folder`, which already means "a named
+## Policies
+
+A space's policy decides who may read it and whose writes it tracks. Every PDS
+supports three baseline policies, set through `com.atproto.space.createSpace`
+and replaced through `updateSpace` (`constants/spaces.js#POLICY`):
+
+- **`personalspace`** for the personal space: only you, through the apps you
+  authorize.
+- **`memberspace`** for a friends group: a member list, kept with
+  `com.atproto.memberspace.putMembers` / `removeMembers` / `listMembers`
+  (authority only). The app makes one with `publishPolicy` and
+  `publishMembers` on, so the PDS publishes the policy and one
+  `com.atproto.memberspace.member` record per member into the authority's
+  repo in the space. That is how a member who isn't the authority sees who is
+  in the group (`spaceService.readPublishedMembers`); only the authority's
+  copy counts. No `allowedApps`, so any app may read it without a client
+  attestation.
+- `managedspace` (access decided by an outside app) isn't used.
+
+The authority is always a reader and writer of its own space under every
+policy, so it needn't be on its own member list. A person's inbox for group
+invites is a memberspace too, with `publicWrite` (GROUPS.md).
+
+A space has no name field. A friends group's name is therefore a **descriptor
+record** written into the space: a `folder`, which already means "a named
 collection of trackers". For a challenge space the challenge record's own name
-wins. `spaceService.loadSpaceLabel` reads whichever exists.
+wins. `spaceService.loadSpaceLabel` reads whichever exists. (An Atmosphere
+Group has a real name, its `org.atgrp.about`.)
 
 ## How it's wired
 
@@ -75,8 +107,9 @@ destination is **read off the parent it already names**: a tracker in a space ha
 a space-form `uri`, and an entry carries `tracker`, a participant carries
 `challenge`, a comment carries `subject`. `trackerStore.inferSpace` resolves it,
 `enqueuePut` applies it, and the outbox op gained a `space` field that the drain
-switches on (`com.atproto.space.*` instead of `com.atproto.repo.*`). Offline
-queueing, coalescing, retry and the permanent-failure drop are all unchanged.
+switches on (`com.atproto.space.*` instead of `com.atproto.repo.*`, with the
+same `{ space, repo, collection, rkey, record }`). Offline queueing,
+coalescing, retry and the permanent-failure drop are all unchanged.
 
 Two guards fall out of that design:
 
@@ -96,28 +129,57 @@ Reading **your own** repo in a space needs only the OAuth grant, so it goes
 through the ordinary BFF agent (`spaceService.listSpaceRecords`, folded into
 `load()` by `trackerStore.mergeSpaceData`).
 
-Reading **another member's** repo needs a *space credential*: the authority mints
-one in exchange for a delegation token from your PDS, and binds it to a key you
-hold (DPoP `cnf.jkt`). That key belongs in the confidential client, not the
-browser, so the whole dance runs in the backend:
+Reading **another writer's** repo needs a *space credential*: the space host
+(the authority's PDS, its `#atproto_pds`) mints one in exchange for a
+delegation token from your PDS, bound to a fresh P-256 key the caller holds
+(`cnf.kid`, a `did:key`). Every request then carries an HTTP Message Signature
+(RFC 9421, `ecdsa-p256-sha256`) over the credential and its audience: the
+writer's DID for a repo method, the authority's for `listWriters`. That key
+belongs in the confidential client, not the browser, so the whole flow runs in
+the backend:
 
 ```
 getDelegationToken (your PDS, OAuth)
-  → getSpaceCredential (space host, Bearer + DPoP, + client attestation if gated)
-  → listRepos (space host)
-  → listRecords per member repo host (same credential, fresh proof each request)
+  → authorizeSpaceSync (space host; { space, credentialKey, delegationToken,
+                        clientAttestation? } in the body, no auth header)
+  → listWriters (space host; Atproto-Space-Credential + signature, audience = authority)
+  → listRecords per writer's PDS (same credential, audience = that writer)
 ```
 
-`backend/lib/spaces.js` implements it; `backend/api/spaces/read.js` exposes it at
-`POST /spaces/read` and returns `{ records, members, partial, failures }`.
-`partial` is true when a member's host didn't answer (each has 8 seconds for a
-collection, and the whole read 25, so one that hangs holds nobody else up), and
-callers must surface that rather than present a short list as the whole group.
+A space open to all (`publicRead`) gives a credential with no delegation
+token, which is how a stranger reads a group's public profile. A space that
+lists the apps it lets in asks for a client attestation; the backend learns
+that from the error and asks again with one signed by its client key
+(audience `<authority>#atproto_pds`).
 
-A member's host is whatever their DID document says, so the backend asks only
+`backend/lib/spaces.js` implements it, signing with Node's `crypto` (no new
+runtime dependency); `backend/scripts/check-spaces.mjs` checks every request
+it makes against `@atproto/space`'s own verifier, against fake hosts.
+`backend/api/spaces/read.js` exposes it at `POST /spaces/read`
+(`{ space, collections[], dids? }`) and returns `{ records, members, partial,
+failures }`: one credential and one writer list for every collection asked
+for, `dids` naming the repos to read instead (just the authority's, for a
+group's profile). The writer set's removals are dropped, the authority is
+always read (it is implicitly a writer), and an empty or missing repo is no
+failure. `partial` is true when a writer's host didn't answer (each has 8
+seconds for a collection, and the whole read 25, so one that hangs holds nobody
+else up), and callers must surface that rather than present a short list as the
+whole group.
+
+A writer's host is whatever their DID document says, so the backend asks only
 `https` hosts at public addresses, at the usual port, and follows no redirect
-(`backend/lib/hosts.js`); a member at any other counts as one whose host didn't
+(`backend/lib/hosts.js`); a writer at any other counts as one whose host didn't
 answer. Your own host may be at a port of its own.
+
+The read also honours **takedowns**: a live `!takedown` label
+(`com.atproto.label.record`) in the authority's own repo in the space hides
+the record it names, or every record of the author it names. Labels elsewhere,
+or naming something in another space, don't count (proposal: "Label
+Records").
+
+Reads use `listRecords`, which carries no MAC. A verified copy would use
+`getRepo` or `listRepoOps` with the commit MAC (an HPKE shared secret with the
+writer's `#atproto_kem` key), which the app doesn't do yet.
 
 Both reads need a session, so nothing in a space is read signed out. The
 public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out
@@ -125,7 +187,7 @@ the `/space/…` form, which shows the sign-in; behind that,
 `hooks/useSpaceRecord` answers `'signedout'` at once, `hooks/useChallengeRecord`
 says `members` without reading, and a group's notes aren't read.
 
-**There is no relay and no firehose for permissioned data** — the repos are
+**There is no relay and no firehose for permissioned data**: the repos are
 deliberately non-rebroadcastable. So the Jetstream consumer and the Supabase
 AppView cannot index any of this, ever. That is why `/spaces/read` exists, and
 also why the private group leaderboard works *today* while the public one still
@@ -135,11 +197,13 @@ waits on the consumer.
 
 The backend pins `@atproto/api@^0.18.0`, which predates Spaces, so
 `agent.com.atproto.space.*` doesn't exist. Rather than move the production auth
-path onto an alpha snapshot built off a PR branch, `proxy.js` routes
-`com.atproto.space.*` and `com.atproto.simplespace.*` through the OAuth session's
-own `fetchHandler`, which already applies the DPoP-bound access token and
-resolves the PDS. Adding a method means adding it to the agent shim in
-`oauth-client-backend.js`; the backend needs no change.
+path onto the spaces snapshot (still only on npm's `alpha` tag), `proxy.js`
+routes `com.atproto.space.*` and `com.atproto.memberspace.*` (and the other
+two policy namespaces) through the OAuth session's own `fetchHandler`, which
+already applies the DPoP-bound access token and resolves the PDS. Adding a
+method means adding it to the agent shim in `oauth-client-backend.js`; the
+backend needs no change. `@atproto/space` is a dev dependency of the backend's
+checks only.
 
 ## Turning it on
 
@@ -147,8 +211,9 @@ Two gates, both of which must pass before any space UI appears.
 
 **1. The backend must request the `space:` OAuth grant.** Set `ENABLE_SPACES=true`
 on the backend. It is off by default on purpose: the base scope
-(`backend/lib/scopes.js`) does not cover permissioned data, and an authorization server that doesn't understand the
-`space:` scope syntax can reject the whole authorize request — which would take
+(`backend/lib/scopes.js`) does not cover permissioned data, and an
+authorization server that doesn't understand the
+`space:` scope syntax can reject the whole authorize request, which would take
 sign-in down for every user, to buy nothing on a PDS that doesn't serve spaces
 anyway. The grants requested are:
 
@@ -157,10 +222,16 @@ space:app.ethogram.personal?manage=create&manage=update&manage=delete
 space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete
 ```
 
-`authority=*` on the group scope is what lets you into a group anchored on
-someone else's DID; `manage=*` is what lets the app create and administer spaces
-through `com.atproto.simplespace`. Existing sessions keep the scope they were
-granted, so flipping the flag requires signing out and back in.
+`authority` defaults to `self` (your own DID), so the personal grant covers
+only your own space; `authority=*` on the group scope is what lets you into a
+group anchored on someone else's DID, a person's or an Atmosphere Group's.
+Leaving out `action` grants read, create, update and delete on the collections
+each declaration lists, and `read` is what lets the app ask your PDS for a
+delegation token. `manage=` is what lets the app create, update and delete
+spaces (`com.atproto.space.createSpace` and the rest; `manage=update` also
+covers a memberspace's member list). Existing sessions keep the scope they
+were granted, so flipping the flag requires signing out and back in.
+`ENABLE_GROUPS` adds the group scopes (GROUPS.md).
 
 Hosts now look the two space declarations up when a sign-in asks for them, and
 refuse it whole when they can't ("invalid_scope: Unable to retrieve space
@@ -173,18 +244,16 @@ for the chart lexicon) and, in that account's repo, a
 `app.ethogram.group`, with the NSID as its key. `scripts/publish-lexicons.mjs`
 writes those and every other lexicon: run it with no flag to see what would
 change, and with `--publish` and the account's app password in
-`ETHO_GRAM_PASSWORD` to write. All 27 were published on 2026-12-27, to
+`ETHO_GRAM_PASSWORD` to write. They were published on 2026-12-27, to
 `did:plc:t6nrcpfchakxdkz7zzeahgkd`. Run it again after any change to
 `lexicons/`.
 
-**Publishing them is not enough to turn the flag on.** This branch still speaks
-the alpha: `com.atproto.simplespace.*`, `getSpaceCredential` and `at://…/space/…`
-addresses. The protocol as documented on 2026-12-27 has none of them (it has
-`com.atproto.space.*` with policies, `com.atproto.memberspace.*`,
-`authorizeSpaceSync` and `at:space/…`). The port to it is on
-`claude/wonderful-pascal-hkl3yd`, written against the old lexicon names and not
-merged. Bring that in first, then start a sign-in against a real host before
-telling anyone.
+After turning the flag on, start a sign-in at a real host (pds.atpota.to and
+bsky.social) before telling anyone: a host that refuses the words says so at
+once, with `invalid_scope`.
+
+**The iOS app still speaks the alpha** (`docs/ios/README.md`, "Private spaces
+changed on the web"): keep its private spaces off until it is moved on.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage` for that account. Only an answer that
@@ -192,9 +261,8 @@ says the method is unknown is a no: an XRPC `MethodNotImplemented` (501) or
 `XRPCNotSupported` (404: the reference PDS passes on what it doesn't serve to
 its AppView), or words to that effect. Anything else (a bare 404, a page, a
 5xx, a refusal) says nothing: what was known stays, and it is asked again next
-time. Today this means the
-alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
-alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
+time. Many hosts
+don't serve spaces yet. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once
 the backend has it on will help.
 
@@ -853,15 +921,17 @@ fails until it has one).
   the space; until then the chart sheet (`screens/boards/ChartSheet.jsx`)
   lists a space tracker but says it can't go on the board, and `createWidget`
   refuses.
-- **Photos on private entries.** A photo is a blob uploaded to the *public*
-  repo (`com.atproto.repo.uploadBlob` through `/oauth/upload-blob`, which has
-  no space path) and shown through the unauthenticated
-  `com.atproto.sync.getBlob` URL, so a photo on a space entry would be
-  fetchable by anyone with its CID, or dropped by the PDS as unreferenced.
-  Part of the leak rule: until space blobs exist, the log sheet offers no
-  photos on a journal entry or a dataset row whose tracker is in a space and
-  says so in one line (`utils/journal.js#SPACE_PHOTOS`) beside the
-  not-encrypted sentence. A private part (P8.3) carries no photos either: a
+- **Photos on private entries.** Spaces have blobs of their own: a blob a space
+  record references is fetched with `com.atproto.space.getBlob` and the space
+  credential (a group's picture is shown that way, GROUPS.md). The journal
+  still shows photos through the unauthenticated public
+  `com.atproto.sync.getBlob` URL, and the proposal doesn't say whether a PDS
+  also serves a blob only a space record references there. So, part of the
+  leak rule, the log sheet still offers no photos on a journal entry or a
+  dataset row whose tracker is in a space and says so in one line
+  (`utils/journal.js#SPACE_PHOTOS`) beside the not-encrypted sentence.
+  Lifting it means showing those photos through the backend, as the group
+  picture is. A private part (P8.3) carries no photos either: a
   public form's row keeps its photos on the public entry, as before.
 - **Routes on a tracker in a space** (P8.6, D-28). A workout's private
   route is in its row's part (Private fields, above); a workout kept in a
@@ -874,8 +944,32 @@ fails until it has one).
   documented SQL⇄JS parity contract and let a private tracker inflate a public
   number.
 - **Moving a tracker between repos**, per the URI-rewrite problem above.
-- **Incremental sync** (`listRepoOps` and the LtHash commit digest). Reads are
-  currently a full `listRecords` per member per collection, which is fine at
-  group scale and wrong at community scale.
+- **Incremental sync and verification** (`listRepoOps`, the LtHash commit
+  digest, the MACs). Reads are a full `listRecords` per writer per collection,
+  unverified, which is fine at group scale and wrong at community scale. Write
+  notifications (`notify` on `authorizeSpaceSync`) aren't registered: the app
+  reads when a page opens.
 - **Client attestation is implemented but untested** against a real allow-list
-  space; the app creates `appAccess: open` spaces, which need none.
+  space; the app makes spaces without `allowedApps`, which need none.
+- **Leaving a friends group.** A memberspace's list is the authority's to
+  change; a member can clear their own repo (`clearRecords`) but not take
+  themselves off the list, so the app still offers no Leave there (design spec
+  §10, note 23). An Atmosphere Group has `leaveGroup` (GROUPS.md).
+
+## From the alpha
+
+What changed when the app moved off the alpha (December 2026), for anyone
+reading old code or notes:
+
+| | Alpha | Beta |
+| --- | --- | --- |
+| URI | `at://{authority}/space/{type}/{skey}/…` | `at:space/{authority}/{type}/{skey}/…` |
+| Declaration | `name` | `title` (with `key`, `collections`) |
+| Spaces | `com.atproto.simplespace.{createSpace,…}` with `readPolicy`, `writePolicy`, `appAccess` | `com.atproto.space.{createSpace,updateSpace,deleteSpace,getSpace}` with one `policy` (`personalspace`, `memberspace`, `managedspace`) |
+| Members | `simplespace.putMember` / `removeMember` / `listMembers` | `memberspace.putMembers` / `removeMembers` / `listMembers`, optionally published into the space |
+| Credential | `getSpaceCredential`, Bearer + DPoP, `cnf.jkt` | `authorizeSpaceSync`, token and `did:key` in the body, `cnf.kid`; requests signed with RFC 9421 |
+| Space host | `#atproto_space_host`, else `#atproto_pds` | the authority's `#atproto_pds` |
+| Who's in it | `listRepos` | `listWriters` (`repoWrite` / `repoRemoved`) |
+
+Nothing reads the alpha forms any more: alpha data went with the alpha
+sandbox, and the app had no users then (D-7).

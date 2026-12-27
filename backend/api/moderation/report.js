@@ -54,12 +54,12 @@ const RATE_WINDOW_MS = 60 * 60 * 1000;
 const DUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // A DID (did:plc:…, did:web:…), an NSID (app.ethogram.entry) and an
-// at-uri (at://<did>/<nsid>/<rkey>, or the permissioned form
-// at://<authority>/space/<type>/<skey>/<did>/<nsid>/<rkey>): no spaces, no
+// at-uri (at://<did>/<nsid>/<rkey>, or a record in a space,
+// at:space/<authority>/<type>/<skey>/<did>/<nsid>/<rkey>): no whitespace, no
 // control characters, bounded.
 const DID_RE = /^did:[a-z]+:[a-zA-Z0-9._:%-]+$/;
 const NSID_RE = /^[a-zA-Z][a-zA-Z0-9-]*(\.[a-zA-Z0-9-]+){2,}$/;
-const AT_URI_RE = /^at:\/\/[^\s/]+(\/[^\s/]+)+$/;
+const AT_URI_RE = /^at:(\/\/|space\/)[^\s/]+(\/[^\s/]+)+$/;
 
 const str = (v) => (typeof v === 'string' ? v.trim() : '');
 
@@ -99,14 +99,15 @@ function validateReport(body, reporterDid) {
   } else {
     // Content reports identify an at-uri; its parts must agree with the rest.
     if (!subjectUri) return { error: 'Content report requires subjectUri' };
-    const parts = subjectUri.slice('at://'.length).split('/');
-    const space = parts[1] === 'space';
-    // at://<did>/<nsid>/<rkey>, or at://<authority>/space/<type>/<skey>/<did>/<nsid>/<rkey>
-    const shape = space ? parts.length === 7 : parts.length === 3;
+    const space = subjectUri.startsWith('at:space/');
+    const parts = subjectUri.slice(space ? 'at:space/'.length : 'at://'.length).split('/');
+    // at://<did>/<nsid>/<rkey>, or at:space/<authority>/<type>/<skey>/<did>/<nsid>/<rkey>
+    const shape = space ? parts.length === 6 : parts.length === 3;
     if (!shape) return { error: 'Invalid subject URI' };
-    repo = space ? parts[4] : parts[0];
-    nsid = space ? parts[5] : parts[1];
+    repo = space ? parts[3] : parts[0];
+    nsid = space ? parts[4] : parts[1];
     if (!DID_RE.test(repo) || !NSID_RE.test(nsid)) return { error: 'Invalid subject URI' };
+    if (space && !DID_RE.test(parts[0])) return { error: 'Invalid subject URI' };
     if (subjectDid && subjectDid !== repo) return { error: 'Subject DID does not match the URI' };
     if (subjectCollection && subjectCollection !== nsid) return { error: 'Subject collection does not match the URI' };
   }
