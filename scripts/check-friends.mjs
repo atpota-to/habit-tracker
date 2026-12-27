@@ -469,7 +469,7 @@ check('the gate: everyone, your own, followers, following, nobody, a space', () 
   eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, edge: true, follows: () => true }).allowed, true)
   const me = { did: PREVIEW_DID, handle: 'a', displayName: 'Alex' }
   eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
-  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at:space/${mira.did}/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
 })
 
@@ -492,7 +492,7 @@ check('the gate with no viewer (signed out, a public page: P6.19): refused, with
     eq(F.cardGate(mk(mode), { viewerDid: null, follows: () => true, edge: true }), none, `mode ${mode}, with every edge`)
   }
   eq(F.cardGate(mk(null)), none, 'no options at all')
-  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at:space/${mira.did}/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: null }), none, 'a lead in a space: no sentence either')
 })
 

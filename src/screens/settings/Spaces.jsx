@@ -20,7 +20,7 @@
 //     column", "Routes of 1 workout");
 //   - Groups: each group space you're in, yours or someone else's, with its
 //     members, opening its page; New group;
-//   - the alpha sentence where spaces work, and the not-encrypted sentence
+//   - that spaces are new, where they work, and the not-encrypted sentence
 //     verbatim, once (decision D-8: `SPACE_COPY.notEncrypted`, the one place).
 //
 // Making the space and re-checking are NET: offline the buttons are off and
@@ -191,7 +191,7 @@ function Ready({ m }) {
       <JustYou m={m} />
       <Groups m={m} />
       <Section title="On this account" className={s.panel}>
-        <p className={s.line}>Private spaces work here. {SPACE_COPY.alpha}</p>
+        <p className={s.line}>Private spaces work here. {SPACE_COPY.beta}</p>
         <CheckAgain m={m} />
       </Section>
       <PrivacyNote kind="space" notEncrypted={SPACE_COPY.notEncrypted} className={s.note}>

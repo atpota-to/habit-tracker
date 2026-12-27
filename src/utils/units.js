@@ -259,11 +259,11 @@ export function systemFromPreference(pref) {
 // space reads as theirs and not the group creator's.
 function didOfUri(uri) {
   const s = String(uri || '')
-  if (!s.startsWith('at://')) return null
   if (isSpaceUri(s)) {
     const author = parseSpaceUri(s)?.did || ''
     return author.startsWith('did:') ? author : null
   }
+  if (!s.startsWith('at://')) return null
   const authority = s.slice(5).split('/')[0]
   return authority.startsWith('did:') ? authority : null
 }

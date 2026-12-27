@@ -1,0 +1,130 @@
+/*
+ * An Atmosphere Group's page (AtGroupPage.jsx): what Groups.module.css and
+ * GroupPage.module.css don't already draw. The head is the group's picture
+ * beside its handle and what it says about itself; the join block under it
+ * is one action and the line that says how joining works here.
+ */
+
+.head {
+  display: flex;
+  gap: var(--s-4);
+  align-items: flex-start;
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.headWords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+
+.handle {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+.about {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.site {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.join {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: var(--s-4) 6px 0;
+  min-width: 0;
+}
+
+.joinLine {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.rules {
+  margin: 0;
+  padding: 0 6px 0 calc(6px + 1.2em);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  color: var(--ink-2);
+}
+
+.ruleTitle {
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+
+.manage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: 0 6px;
+}
+
+.manageButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+}
+
+.small {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+.requestActions {
+  display: flex;
+  gap: var(--s-2);
+  flex-shrink: 0;
+}
+
+.avatarPick {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+/* A request's two answers, under it, in line with its words. */
+.requestButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: 0 6px 0 calc(6px + 36px + 14px);
+}
+
+/* A rule's moves, under it, in line with its words. */
+.ruleButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  padding: 0 6px;
+}

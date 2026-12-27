@@ -136,7 +136,7 @@ group('time: the category editor rules', () => {
 const RUN = { substrate: 'number', uri: 'at://me/app.ethogram.number/run', value: { name: 'Run', unit: 'km', scale: 1, inputMethod: 'value', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 200, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } } }
 const MOOD = { substrate: 'number', uri: 'at://me/app.ethogram.number/mood', value: { name: 'Mood', inputMethod: 'rating' } }
 const OLD = { substrate: 'number', uri: 'at://me/app.ethogram.number/old', value: { name: 'Old', archivedAt: 'x', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
-const SPACE_T = { substrate: 'number', uri: 'at://me/space/app.ethogram.personal/self/me/app.ethogram.number/p', space: 'at://me/space/app.ethogram.personal/self', value: { name: 'Pulse', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
+const SPACE_T = { substrate: 'number', uri: 'at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/p', space: 'at:space/did:plc:me/app.ethogram.personal/self', value: { name: 'Pulse', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
 const PROJECT = {
   substrate: 'project',
   uri: 'at://me/app.ethogram.project/k',

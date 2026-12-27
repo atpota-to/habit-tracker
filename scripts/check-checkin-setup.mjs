@@ -110,7 +110,7 @@ check('askedTrackers skips missing, archived and space trackers', () => {
   const { byUri, trackers } = fixture()
   const run = trackers.find((t) => t.value.name === 'Run')
   const archived = { ...trackers[1], uri: 'at://x/app.ethogram.number/arch', value: { ...trackers[1].value, archivedAt: NOW.toISOString() } }
-  const space = { uri: 'at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 'at://did:plc:a/space/app.ethogram.personal/self', value: { name: 'Pulse' } }
+  const space = { uri: 'at:space/did:plc:a/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 'at:space/did:plc:a/app.ethogram.personal/self', value: { name: 'Pulse' } }
   const m = new Map(byUri)
   m.set(archived.uri, archived)
   m.set(space.uri, space)
@@ -398,7 +398,7 @@ check('trackerChoices', () => {
   const { trackers } = fixture()
   const run = trackers.find((t) => t.value.name === 'Run')
   const archived = { uri: 'at://x/app.ethogram.number/old', value: { name: 'Old', archivedAt: NOW.toISOString() } }
-  const space = { uri: 'at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 'at://did:plc:a/space/app.ethogram.personal/self', value: { name: 'Aardvark', color: 'plum' } }
+  const space = { uri: 'at:space/did:plc:a/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 'at:space/did:plc:a/app.ethogram.personal/self', value: { name: 'Aardvark', color: 'plum' } }
   const rows = S.trackerChoices([...trackers, archived, space], [run.uri])
   eq(rows[rows.length - 1].name, 'Aardvark', 'space trackers last')
   eq(rows[rows.length - 1].blocked, 'space')
@@ -438,7 +438,7 @@ check('auto-tracked trackers: never added, never counted as asked', () => {
   eq(S.trackerCounts([run.uri, 'at://gone/x/y'], m), { asked: 0, missing: 1 })
 })
 check('toggleIn refuses space trackers and appends', () => {
-  const space = { uri: 'at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 's', value: {} }
+  const space = { uri: 'at:space/did:plc:a/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 's', value: {} }
   const m = new Map([[space.uri, space]])
   eq(S.toggleIn(['a', 'b'], 'c', true, m), ['a', 'b', 'c'])
   eq(S.toggleIn(['a', 'b', 'c'], 'b', false, m), ['a', 'c'])

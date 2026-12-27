@@ -1098,6 +1098,93 @@ export class BackendOAuthClient {
     return data.data
   }
 
+  // ---- Atmosphere Groups (backend/api/groups/[action].js, docs/GROUPS.md) ----
+
+  /** One call to /groups/<action>: query params for a GET, a JSON body for a POST. */
+  async _groups(httpMethod, action, { query, body } = {}) {
+    if (!this.sessionToken) throw new Error('Not authenticated')
+    let url = `${this.backendUrl}/groups/${action}`
+    const init = { method: httpMethod, headers: { Authorization: `Bearer ${this.sessionToken}` } }
+    if (query) {
+      const qs = new URLSearchParams(Object.entries(query).filter(([, v]) => v != null && v !== '')).toString()
+      if (qs) url += `?${qs}`
+    }
+    if (body) {
+      init.headers['Content-Type'] = 'application/json'
+      init.body = JSON.stringify(body)
+    }
+    const res = await fetch(url, init)
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || data.success === false) throw this._failure(res, data, `Group call failed (${res.status})`)
+    this._noteSuccess()
+    return data.data
+  }
+
+  /** Register the backend for this person's inbox, so a group's invite can arrive as a push: { registered, reason }. */
+  groupInviteNotify() {
+    return this._groups('POST', 'notify', { body: {} })
+  }
+
+  /** The group host New group starts groups on: { url, host, did, domains } (url null: none). */
+  groupHost() {
+    return this._groups('GET', 'host')
+  }
+
+  /** A group named by handle or DID: { did, handle, host, hostDid }. */
+  resolveGroup(group) {
+    return this._groups('GET', 'resolve', { query: { group } })
+  }
+
+  /**
+   * Sign the app in AS a group: off to the group host, which asks the person
+   * to approve and sends them back to `returnTo` with `group-signin=done`
+   * (or `failed` and `error`).
+   */
+  async groupSignIn(group, returnTo = typeof window !== 'undefined' ? window.location.href : undefined) {
+    const { authUrl } = await this._groups('GET', 'login', { query: { group, redirect_uri: returnTo } })
+    if (typeof window !== 'undefined' && authUrl) window.location.assign(authUrl)
+    return authUrl
+  }
+
+  /** This person's session for the group: { signedIn, scope }. */
+  groupSession(group) {
+    return this._groups('GET', 'session', { query: { group } })
+  }
+
+  groupSignOut(group) {
+    return this._groups('POST', 'logout', { body: { group } })
+  }
+
+  /** One XRPC call as the group, with this person's group session. Rejects with code GROUP_SESSION_MISSING without one. */
+  asGroup(group, method, { params, input } = {}) {
+    return this._groups('POST', 'act', { body: { group, method, ...(params ? { params } : {}), ...(input ? { input } : {}) } })
+  }
+
+  /** One of this person's own calls to a group's host (requestJoin, leaveGroup, …), signed by their PDS. */
+  groupRpc(method, { group, input, params } = {}) {
+    return this._groups('POST', 'rpc', { body: { method, ...(group ? { group } : {}), ...(input ? { input } : {}), ...(params ? { params } : {}) } })
+  }
+
+  /** Upload an image as the group (its picture). Resolves { blob }. */
+  async uploadGroupBlob(group, bytes, encoding) {
+    let binary = ''
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+    for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i])
+    return this._groups('POST', 'upload', { body: { group, blob: btoa(binary), encoding } })
+  }
+
+  /** An image in a group's space, read with this person's space credential, as an object URL. */
+  async groupBlobUrl(space, repo, cid) {
+    if (!this.sessionToken) throw new Error('Not authenticated')
+    const qs = new URLSearchParams({ space, repo, cid }).toString()
+    const res = await fetch(`${this.backendUrl}/groups/blob?${qs}`, { headers: { Authorization: `Bearer ${this.sessionToken}` } })
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      throw this._failure(res, data, `Image failed (${res.status})`)
+    }
+    return URL.createObjectURL(await res.blob())
+  }
+
   /** An object shaped like an @atproto/api Agent for the calls this app makes. */
   _buildAgent() {
     const self = this
@@ -1118,7 +1205,8 @@ export class BackendOAuthClient {
             describeRepo: (params) => wrap(self.proxyCall('GET', 'com.atproto.repo.describeRepo', params)),
           },
           // atproto Spaces (permissioned data). Same shape as `repo` above, plus
-          // a `space` URI on every call. These reach the PDS through the same
+          // a `space` URI on every call, and the spaces themselves (create,
+          // update, delete, describe). These reach the PDS through the same
           // proxy; the backend passes them through raw because the SDK it pins
           // predates Spaces (see backend/lib/spaces.js).
           space: {
@@ -1128,18 +1216,17 @@ export class BackendOAuthClient {
             getRecord: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.getRecord', params)),
             listRecords: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listRecords', params)),
             listSpaces: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.listSpaces', params)),
+            createSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.createSpace', {}, params)),
+            updateSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.updateSpace', {}, params)),
+            deleteSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.space.deleteSpace', {}, params)),
+            getSpace: (params) => wrap(self.proxyCall('GET', 'com.atproto.space.getSpace', params)),
           },
-          // com.atproto.simplespace — the space-management implementation every
-          // PDS must support. Creating, configuring and populating the member
-          // list of a space all live here.
-          simplespace: {
-            createSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.createSpace', {}, params)),
-            updateSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.updateSpace', {}, params)),
-            deleteSpace: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.deleteSpace', {}, params)),
-            getSpace: (params) => wrap(self.proxyCall('GET', 'com.atproto.simplespace.getSpace', params)),
-            putMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.putMember', {}, params)),
-            removeMember: (params) => wrap(self.proxyCall('POST', 'com.atproto.simplespace.removeMember', {}, params)),
-            listMembers: (params) => wrap(self.proxyCall('GET', 'com.atproto.simplespace.listMembers', params)),
+          // A member-list space's members (the `memberspace` baseline policy),
+          // for spaces this account is the authority of.
+          memberspace: {
+            putMembers: (params) => wrap(self.proxyCall('POST', 'com.atproto.memberspace.putMembers', {}, params)),
+            removeMembers: (params) => wrap(self.proxyCall('POST', 'com.atproto.memberspace.removeMembers', {}, params)),
+            listMembers: (params) => wrap(self.proxyCall('GET', 'com.atproto.memberspace.listMembers', params)),
           },
         },
       },

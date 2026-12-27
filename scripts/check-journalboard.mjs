@@ -212,7 +212,7 @@ const strength = T('dataset', 'Strength', {
   goal: { type: 'streak', basis: 'count', cadence: { frequency: 'weekly', timesPerPeriod: 3 } },
 })
 const kitchen = T('project', 'Kitchen', { milestones: [] })
-const pulse = { ...T('number', 'Resting pulse', { inputMethod: 'value', unit: 'bpm', scale: 0 }), space: 'at://did:plc:x/space/app.ethogram.personal/self' }
+const pulse = { ...T('number', 'Resting pulse', { inputMethod: 'value', unit: 'bpm', scale: 0 }), space: 'at:space/did:plc:x/app.ethogram.personal/self' }
 const archived = T('number', 'Old', { inputMethod: 'value', archivedAt: '2026-01-01T00:00:00Z' })
 
 const numEntries = (vals, scale = 0, at = NOW) => vals.map((v, i) => (v == null ? null : { rkey: `n${i}`, value: { date: key(agoFrom(at, vals.length - 1 - i)), value: Math.round(v * 10 ** scale), createdAt: agoFrom(at, vals.length - 1 - i).toISOString() } })).filter(Boolean)

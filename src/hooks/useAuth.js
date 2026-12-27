@@ -37,6 +37,7 @@ import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import { countOps, countUnstored, isStored, letGo, losesUntold, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
@@ -238,6 +239,7 @@ async function signOutEverywhere(opts) {
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
   resetLibraries()
+  resetGroups({ forgetCache: true })
   rememberSession(!!next)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
   // Reminders (P6.3): the browser's push subscription is dropped before the
@@ -346,6 +348,7 @@ async function signOutAccount(otherDid, opts = {}) {
   await client.signOutAccount(otherDid)
   forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
   forgetSpacesCacheOf(otherDid)
+  forgetGroupsCacheOf(otherDid)
   setState({ accounts: client.accounts() })
   return { ok: true }
 }

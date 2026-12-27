@@ -123,14 +123,14 @@ kept as data in `backend/scripts/account-tables.mjs`.
 
 | Table | Rows of the account | Rule |
 |---|---|---|
-| `…_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_folder_records`, `…_comment_records`, `…_follow_records`, `…_like_records`, `…_block_records`, `…_progress_records`, `…_referral_records` | `did` | deleted (index) |
+| `…_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_folder_records`, `…_comment_records`, `…_follow_records`, `…_like_records`, `…_block_records`, `…_progress_records`, `…_referral_records`, `…_group_declarations` (sql/030: a group's own account) | `did` | deleted (index) |
 | `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways (for an account that is only away, §11.2, those it caused) |
 | `…_challenge_leaderboard` (materialized view) | | worked out again when they were on it |
-| `…_oauth_sessions` | `sub` | deleted, after the tokens are revoked at the host |
+| `…_oauth_sessions` | `sub`; also `group:<person>::<group>`, the app signed in as a group (`docs/GROUPS.md`), of either | deleted, after the tokens are revoked at the host, and at the groups' |
 | `…_oauth_state` | the DID as a value in `state_data` (not inside an address: someone else may be signing in from their page) | deleted |
 | `…_oauth_locks` | `key` ends with the DID | deleted |
 | `…_frontend_sessions` | `user_did` | the DID is taken out and the row marked `data_deleted` for a year: it is how the person's other devices learn it (§9.3) |
-| `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts`, `…_account_emails` | `did` | deleted |
+| `…_push_subscriptions`, `…_push_schedules`, `…_oauth_wanted`, `…_appstore_accounts`, `…_space_notify` (sql/029), `…_account_emails` | `did` | deleted |
 | `…_oauth_collections` | `requested_by` | the kind of record stays (every sign-in's scopes are checked against it), who asked becomes `deleted` |
 | `…_reports` | `reporter_did` | deleted: reports they **sent** |
 | `…_supporter_entitlements` | `did` | Stripe and the App Store: the account and the customer are taken off and the row stays; Patreon and 016's `legacy:<did>` rows: deleted. §9.5, §9.6 |
@@ -515,6 +515,7 @@ again."
 | `tracker-only-here-<did>` | what only this device knows: a clock on a private tracker, what still has to be counted again | removed | removed |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
+| `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile (`docs/GROUPS.md`) | removed | removed |
 | `tracker-push-sent-<did>` | what the server was told of reminders | removed | removed |
 | `tracker-challenge-notes-<did>`, `tracker-challenges-read-<did>` | challenges' notes and what was read | removed | removed |
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
@@ -523,7 +524,7 @@ again."
 | report drafts (`reportDraftKey`, session storage; `by` names who wrote it) | an unsent report | the tab's life | removed, theirs only |
 | the push subscription | reminders | dropped when nobody else here uses it | the same (`forgetPushAccount(did)`) |
 | `tracker-deleting-<did>` | the flag | | removed **last** |
-| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
+| the device's own: `tracker-deleted`, `tracker-erased`, `tracker-backend-signin`, `tracker-had-session`, `tracker-push-config`, `tracker-pending-ref`, `tracker-keyboard-shortcuts`, `tracker-friends-scope`, `tracker-appview-url`, `tracker-plc-directory-url`, `ui-theme`, `tracker-update-*`, `screen-error-reload`, `tracker-group-setup:*` (names a group, for as long as its sign-in takes), and `tracker-spaces-support` from before that was kept per account | no account in them | | kept |
 
 When it was the account in use, it ends as `signOutEverywhere` does: the
 stores reset, the next account if one is signed in here, and

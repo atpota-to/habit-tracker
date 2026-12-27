@@ -19,6 +19,10 @@
  *                           which sends the new one to the backend (the next open does
  *                           it otherwise: src/hooks/useReminders.js#useAppReminders).
  *
+ * A group's invite comes the same way (backend/lib/space-notify.js#invitePayload:
+ * kind 'group-invite', tag 'group-invite', url /friends/groups), so it shows and
+ * opens with the same code.
+ *
  * The page's own subscription work (permission, subscribe, the backend) is
  * src/services/pushService.js; nothing here talks to the backend.
  */

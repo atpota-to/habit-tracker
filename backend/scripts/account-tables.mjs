@@ -2,10 +2,11 @@
  * What a deletion does to every table of the `trackerapp` schema: the list of
  * docs/design/account-deletion.md §3.2, kept as data for the two checks that
  * read it. check-account-delete.mjs fails when sql/ makes a table this list
- * hasn't, or when sql/028 doesn't name one where the list says it goes;
+ * hasn't, or when sql/028 (031, where it makes a function of 028's again)
+ * doesn't name one where the list says it goes;
  * check-account-sql.mjs runs the SQL and compares every row with it.
  *
- * `in` is the function of sql/028 that must name the table. `column` is where
+ * `in` is the function that must name the table, as the last of them makes it. `column` is where
  * the account is. A new table goes here, in §3.2 and in sql/ in one change.
  */
 const index = (name) => ({ table: `trackerapp_${name}`, column: 'did', rule: 'delete', in: 'trackerapp_forget_index' });
@@ -25,9 +26,10 @@ export const ACCOUNT_TABLES = [
   index('block_records'),
   index('progress_records'),
   index('referral_records'),
+  index('group_declarations'), // sql/030: when the account is a group
   { table: 'trackerapp_notifications', column: ['recipient_did', 'actor_did'], rule: 'delete', in: 'trackerapp_forget_index' },
   // What only the server holds.
-  signIn('oauth_sessions', 'sub'),
+  signIn('oauth_sessions', 'sub', 'session'), // and 'group:<person>::<group>', of either (031)
   signIn('oauth_state', 'state_data', 'value'), // the DID as a value in it, at any depth
   signIn('oauth_locks', 'key', 'ends'), // '@atproto-oauth-client-<did>'
   signIn('frontend_sessions', 'user_did', 'mark'), // the DID out, data_deleted, a year
@@ -35,6 +37,7 @@ export const ACCOUNT_TABLES = [
   server('oauth_collections', 'requested_by', 'rename'), // the kind stays, who asked goes
   server('push_schedules', 'did'),
   server('push_subscriptions', 'did'),
+  server('space_notify', 'did'), // sql/029
   server('reports', 'reporter_did'),
   server('supporter_entitlements', 'did', 'support'), // Stripe and Apple stay with no account
   server('appstore_accounts', 'did'),

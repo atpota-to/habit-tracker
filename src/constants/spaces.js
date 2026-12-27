@@ -55,25 +55,48 @@ export function spaceAcceptsCollection(spaceType, collection) {
   return (SPACE_COLLECTIONS[spaceType] || []).includes(collection)
 }
 
-// ---- simplespace policy objects ----
-// `com.atproto.simplespace` is the space-management implementation every PDS
-// must support. Policies are open unions, so each value is a $type'd object.
-export const POLICY = {
-  public: { $type: 'com.atproto.simplespace.defs#publicPolicy' },
-  memberList: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-  managingApp: (managingApp) => ({ $type: 'com.atproto.simplespace.defs#managingAppPolicy', managingApp }),
+// ---- space policies ----
+// A space's policy decides who may read it and whose writes it tracks. Every
+// PDS supports the three baseline policies (proposal 0016, "Baseline
+// policies"); a group host adds its own, `org.atgrp.policy` (see
+// constants/groups.js). Policies are an open union, so each is a $type'd object.
+//
+// The personal space is `personalspace`: only you, through the apps you
+// authorize. A friends group anchored on your account is a `memberspace` that
+// publishes its policy and member list into the space, so members (not just
+// the authority) can see who is in it.
+export const POLICY_TYPES = {
+  personal: 'com.atproto.personalspace.policy',
+  member: 'com.atproto.memberspace.policy',
+  managed: 'com.atproto.managedspace.policy',
 }
-export const APP_ACCESS = {
-  open: { $type: 'com.atproto.simplespace.defs#open' },
-  allowList: (allowed) => ({ $type: 'com.atproto.simplespace.defs#allowList', allowed }),
+export const POLICY = {
+  personal: () => ({ $type: POLICY_TYPES.personal }),
+  member: ({ publicRead = false, publicWrite = false, allowedApps, publishPolicy = true, publishMembers = true } = {}) => ({
+    $type: POLICY_TYPES.member,
+    publicRead,
+    publicWrite,
+    ...(Array.isArray(allowedApps) && allowedApps.length ? { allowedApps } : {}),
+    publishPolicy,
+    publishMembers,
+  }),
+  managed: (managingApp, { publishPolicy = false } = {}) => ({ $type: POLICY_TYPES.managed, managingApp, publishPolicy }),
+}
+
+// Records a space host publishes into the authority's own repo in the space
+// when its policy says so. Only authoritative in the authority's repo.
+export const PUBLISHED = {
+  policy: 'com.atproto.space.policy',
+  member: 'com.atproto.memberspace.member',
 }
 
 /** The readable name of a policy object, for the spec/settings rows. */
 export function policyLabel(policy) {
   const t = policy?.$type || ''
-  if (t.endsWith('#publicPolicy')) return 'Anyone'
-  if (t.endsWith('#memberListPolicy')) return 'Members only'
-  if (t.endsWith('#managingAppPolicy')) return 'App-decided'
+  if (t === POLICY_TYPES.personal) return 'Only you'
+  if (t === POLICY_TYPES.member) return policy.publicRead ? 'Anyone' : 'Members only'
+  if (t === POLICY_TYPES.managed) return 'App-decided'
+  if (t === 'org.atgrp.policy') return policy.publicRead ? 'Anyone' : 'By role'
   return 'Unknown'
 }
 
@@ -100,8 +123,7 @@ export const SPACE_COPY = {
   // The one sentence that must appear wherever "private" is offered.
   notEncrypted:
     'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
-  alpha:
-    'Spaces are still alpha across the Atmosphere. Treat anything you put in one as testable, not durable.',
+  beta: 'Spaces are new across the Atmosphere and may still change.',
   unsupported:
     'Your PDS doesn’t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.',
 }

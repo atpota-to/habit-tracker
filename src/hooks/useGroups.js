@@ -20,6 +20,7 @@
 // the last known name, count and challenges stay.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { loadMembers, loadSpaceLabel, useSpaces } from '../state/spaceStore.js'
+import { useGroupStore } from '../state/groupStore.js'
 import { spaceOf, useTrackers } from '../state/trackerStore.js'
 import { spaceOfUri } from '../utils/spaceUri.js'
 import { dayOf, phaseOf, rankRows } from '../utils/groups.js'
@@ -48,11 +49,18 @@ function sortGroupChallenges(list, today) {
 
 export function useGroupRows(now = new Date()) {
   const spaces = useSpaces()
+  const atgroups = useGroupStore()
   const { oauthClient } = useAuth()
   const { challenges, participations } = useTrackers()
   const version = useGroupCacheVersion()
 
-  const uris = (spaces.groups || []).map((g) => g.uri).join(' ')
+  // A tracker space under an Atmosphere Group belongs on that group's page
+  // (hooks/useAtGroups.js), not among the friends groups anchored on people.
+  const friendsGroups = useMemo(
+    () => (spaces.groups || []).filter((g) => !atgroups.mine.includes(g.authority) && !atgroups.groups[g.authority]),
+    [spaces.groups, atgroups.mine, atgroups.groups],
+  )
+  const uris = friendsGroups.map((g) => g.uri).join(' ')
   useEffect(() => {
     for (const uri of uris ? uris.split(' ') : []) {
       if (!asked.has(uri)) {
@@ -67,7 +75,7 @@ export function useGroupRows(now = new Date()) {
   const day = now.toDateString()
   const groups = useMemo(() => {
     const today = new Date(day)
-    return (spaces.groups || []).map((g) => {
+    return friendsGroups.map((g) => {
       const own = (challenges || []).filter((c) => spaceOf(c) === g.uri)
       const read = groupChallengesOf(g.uri)
       const byUri = new Map((read?.challenges || []).map((c) => [c.uri, c]))
@@ -87,7 +95,7 @@ export function useGroupRows(now = new Date()) {
         challengesState: read ? read.status : isGroupReadInflight(g.uri) || oauthClient?.readSpace ? 'loading' : 'error',
       }
     })
-  }, [spaces, challenges, participations, day, version, oauthClient]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spaces, friendsGroups, challenges, participations, day, version, oauthClient]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return { supported: !!spaces.supported, status: spaces.status, groups, busy: !!spaces.busy }
 }

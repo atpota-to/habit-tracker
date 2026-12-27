@@ -41,21 +41,24 @@ on a server of its own) — plus **Supabase**.
   the two are unrelated, like the two 025s; likewise `028_email_sending.sql` and `028_account_deletion.sql`), so sign-in keeps the account's email address and
   its two opt-ins (§9).
 - ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
-- ▢ **Run `sql/028_account_deletion.sql` once more** when the email branch is
-  live (idempotent): the copy applied on 2026-12-27 doesn't yet delete an
-  account's row in `trackerapp_account_emails` (empty until then).
+- ▢ **Account deletion and the email table:** `sql/028_account_deletion.sql`
+  and `sql/031_groups_account_deletion.sql` both delete an account's row in
+  `trackerapp_account_emails` (empty until this branch is live). The 028
+  applied on 2026-12-27 predates that: run 028 once more, then 031, as 031
+  asks.
 - ▢ **Email through Resend** (held Dec 14 for the name and domain, which came
   Dec 27): email sends from `updates.ethogram.app` (§9a).
   `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` and `CRON_SECRET` are set
   on the backend; left: verify the subdomain in Resend, then `RESEND_API_KEY`
   and `EMAIL_FROM`. Until they're set, nothing is sent.
-- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`false` in
-  production since 2026-12-27: hosts refused every sign-in, `docs/SPACES.md`
-  "Turning it on", which also says why it can't go on yet), and the lexicons
-  published (`scripts/publish-lexicons.mjs`), the personal declaration with
-  `entryPart` and `folderPart` among them, before
-  private fields or private routes are used, or an area holds a private
-  tracker (§10).
+- ▢ **Private spaces and Atmosphere Groups** (optional): `ENABLE_SPACES` and
+  `ENABLE_GROUPS` on the backend, with the space declarations published
+  (`scripts/publish-lexicons.mjs`; `docs/SPACES.md` "Turning it on",
+  `docs/GROUPS.md`). `sql/029` is for group invites by push (with the reminder
+  keys and an https `BASE_URL`), `sql/030` goes in before the consumer
+  indexes `org.atgrp.declaration` (Find a group), and `sql/031` after both,
+  before the daily sweep below is scheduled. None of the three is applied yet;
+  spaces and groups work without them.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
@@ -101,6 +104,9 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/028_account_deletion.sql` | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
 | `sql/027_account_email.sql` | `trackerapp_account_emails` (the signing-in account's email address, `account:email`, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/028_email_sending.sql` | adds `notify_sent_until` to `trackerapp_account_emails` (how far the email-notification digest has got, §9a) | unchanged (service-role only) |
+| `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) (**not applied yet**) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
+| `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group) (**not applied yet**); apply before the consumer that indexes them | on + public SELECT |
+| `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group (**not applied yet**); after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -246,6 +252,10 @@ import the same repo twice.
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json` |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
+| `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces, `docs/SPACES.md`) |
+| `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
+| `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
+| `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
@@ -260,6 +270,11 @@ import the same repo twice.
 > deploy — that would make `client_uri` and `jwks_uri` (derived from `BASE_URL`)
 > point at a dead URL and break OAuth. `NODE_ENV=production` is set by Vercel
 > automatically (it's also what enforces "a private key is required").
+>
+> Turning on `ENABLE_SPACES` or `ENABLE_GROUPS` adds scopes to sign-in, so people
+> signed in before need to sign out and in again; an authorization server that
+> can't parse a `space:` scope may refuse sign-in altogether, which is why both
+> are off by default.
 
 **Frontend** (Vercel project, Root Directory = repo root). Env:
 
@@ -635,10 +650,10 @@ RFC 8058 one-click headers) and atpotato's postal address.
 
 ## 10. Private spaces, private fields, routes and areas (optional)
 
-atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
+atproto Spaces are off until you turn them on; `docs/SPACES.md` has the whole
 story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
-(an authorization server that doesn't know the scope can reject the sign-in,
-so leave it off unless the account's host serves Spaces). Once it has been on,
+(a host that refuses them is asked again without them, so nobody is kept
+out). Once it has been on,
 leave it on: with it off nobody's private spaces can be found any more, so
 Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
