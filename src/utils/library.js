@@ -24,6 +24,8 @@
 // overwritten blind.
 
 import { getByPath, recordLocalDate } from './connection.js'
+import { formatNum, starWords } from './format.js'
+import { typedDigits } from './scale.js'
 
 export const BOOKHIVE_BOOK = 'buzz.bookhive.book'
 export const POPFEED = Object.freeze({
@@ -86,9 +88,10 @@ export const LIBRARY_WORDS = Object.freeze({
     importNote: 'From your Bookhive shelf, each on the day you finished it.',
     kept: 'Books you add are saved to your Bookhive shelf, where anyone can see them.',
     add: 'Add a book',
+    item: 'A book',
     find: 'Find a book',
     findHint: 'Title, author or ISBN',
-    empty: 'Nothing on your shelf yet.',
+    empty: 'Nothing on your shelf yet',
     none: 'No books match.',
     access: 'Saving to Bookhive needs your account’s say-so once.',
   }),
@@ -97,9 +100,10 @@ export const LIBRARY_WORDS = Object.freeze({
     importNote: 'From your Popfeed diary, each on the day you watched it.',
     kept: 'Films you log are saved to your Popfeed diary, where anyone can see them.',
     add: 'Log a film',
+    item: 'A film',
     find: 'Find a film',
     findHint: 'A film’s title',
-    empty: 'Nothing in your diary yet.',
+    empty: 'Nothing in your diary yet',
     none: 'No films match.',
     access: 'Saving to Popfeed needs your account’s say-so once.',
   }),
@@ -145,6 +149,11 @@ export function libraryOf(trackerOrDraft) {
   return libraryOfConnection(t.value?.connection ?? t.connection)
 }
 
+/** What the page and its sheets say while the records can't be read offline. */
+export function libraryOfflineWords(id) {
+  return `Your ${id === 'films' ? 'diary' : 'shelf'} loads once you’re back online.`
+}
+
 /* ==========================================================================
    Stars: both apps store 1 to 10, drawn as five stars in halves
    ========================================================================== */
@@ -157,15 +166,7 @@ export function cleanStars(n) {
   return r >= 1 && r <= 10 ? r : null
 }
 
-/** "4½ stars", "1 star", "½ star"; '' for none. */
-export function starWords(n) {
-  const v = cleanStars(n)
-  if (v == null) return ''
-  const whole = Math.floor(v / 2)
-  const half = v % 2 === 1
-  const figure = `${whole || ''}${half ? '½' : ''}`
-  return `${figure} ${v <= 2 ? 'star' : 'stars'}`
-}
+export { starWords }
 
 /* ==========================================================================
    Dates
@@ -282,6 +283,12 @@ export function bookStatusOf(value) {
   return BOOK_STATUS_IDS.includes(id) ? id : null
 }
 
+/** What the shelf says about a catalogue hit already on it: "On your shelf · Reading". */
+export function onShelfWords(record) {
+  const st = BOOK_STATUSES.find((x) => x.id === bookStatusOf(record?.value))
+  return st ? `On your shelf · ${st.label}` : 'On your shelf'
+}
+
 /** A shelf's token, as Bookhive writes it. */
 export function bookStatusToken(id) {
   return BOOK_STATUS_IDS.includes(id) ? `${BOOK_STATUS_PREFIX}${id}` : undefined
@@ -359,6 +366,9 @@ export function setBookStatus(form, status, today) {
   return next
 }
 
+/** What is typed in On page and Pages: its digits, the viewer's own read as 0 to 9. */
+export const pageTyped = (text, locale) => typedDigits(text, { locale })
+
 const wholeOrNull = (s) => {
   const t = String(s ?? '').trim()
   if (!t) return null
@@ -378,7 +388,7 @@ export function bookProblem(form, { today } = {}) {
   if (today && form.started > today) return 'The day you started is still to come.'
   if (today && form.status === 'finished' && form.finished > today) return 'The day you finished is still to come.'
   if (form.status === 'finished' && form.started && form.finished && form.finished < form.started) return 'It finishes before it starts.'
-  if (graphemeCount(form.review) > BOOK_REVIEW_MAX) return `A review holds ${BOOK_REVIEW_MAX.toLocaleString('en')} characters at most.`
+  if (graphemeCount(form.review) > BOOK_REVIEW_MAX) return `A review holds ${formatNum(BOOK_REVIEW_MAX)} characters at most.`
   return ''
 }
 
@@ -634,7 +644,8 @@ export function watchedItemFor(items, lists, film) {
 export function reviewFor(log, reviews) {
   if (!log) return null
   const uri = log.value?.reviewUri
-  return (reviews || []).find((r) => (uri && r.uri === uri) || r.value?.logUri === log.uri) || null
+  const list = reviews || []
+  return (uri && list.find((r) => r.uri === uri)) || list.find((r) => r.value?.logUri === log.uri) || null
 }
 
 /**
@@ -703,7 +714,7 @@ export function filmProblem(form, { today } = {}) {
   if (!isDay(form.day)) return 'Choose the day you watched it.'
   if (today && form.day > today) return 'That day is still to come.'
   if (String(form.review || '').trim() && cleanStars(form.stars) == null) return 'Give it stars to keep a review: Popfeed keeps a review with its stars.'
-  if (graphemeCount(form.review) > FILM_REVIEW_MAX) return `A review holds ${FILM_REVIEW_MAX.toLocaleString('en')} characters at most.`
+  if (graphemeCount(form.review) > FILM_REVIEW_MAX) return `A review holds ${formatNum(FILM_REVIEW_MAX)} characters at most.`
   return ''
 }
 

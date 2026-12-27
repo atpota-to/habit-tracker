@@ -2,7 +2,7 @@
 
 This app has three runtimes — the **frontend** (this repo root), the **BFF
 backend** (`backend/`), and the **Jetstream consumer** (`jetstream-consumer/`,
-deferred to the social phase) — plus **Supabase**.
+on a server of its own) — plus **Supabase**.
 
 ## Status — what's done, what's left
 
@@ -24,9 +24,10 @@ deferred to the social phase) — plus **Supabase**.
 - ✅ **`ethogram.app` and `api.ethogram.app`** (2026-12-27; §3, "The domain").
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
-  production backend (checked 2026-12-18); left: the scheduler that calls
-  `/push/send` every 5 minutes (§8; `backend/vercel.json` has no cron for it, and an
-  outside one can't be seen from the repo). `sql/024` is applied.
+  production backend (checked 2026-12-18). What calls `/push/send` every
+  5 minutes can't be seen from the repo (§8; `backend/vercel.json` has no
+  cron): a Supabase cron job, `trackerapp-push-send`, since 2026-12-14.
+  `select jobname, schedule from cron.job;` shows it. `sql/024` is applied.
 - ✅ **`sql/025_oauth_scopes.sql` is applied**, so people can connect other apps'
   lexicons for writing (§9).
 - ✅ **`sql/027_supporters_apple.sql` is applied** (2026-12-17; supporters
@@ -37,7 +38,7 @@ deferred to the social phase) — plus **Supabase**.
   Support the app stays hidden until one is (§3).
 - ✅ **`sql/027_account_email.sql` is applied** (Dec 14, on
   `zdzjtziydmwkxbzlkwxv`; a separate file from `027_supporters_apple.sql`,
-  the two are unrelated, like the two 025s), so sign-in keeps the account's email address and
+  the two are unrelated, like the two 025s; likewise `028_email_sending.sql` and `028_account_deletion.sql`), so sign-in keeps the account's email address and
   its two opt-ins (§9).
 - ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
 - ▢ **Email through Resend** (held Dec 14 for the name and domain, which came
@@ -45,14 +46,22 @@ deferred to the social phase) — plus **Supabase**.
   `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` and `CRON_SECRET` are set
   on the backend; left: verify the subdomain in Resend, then `RESEND_API_KEY`
   and `EMAIL_FROM`. Until they're set, nothing is sent.
-- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`true` in
-  production, checked 2026-12-18), and the personal declaration with `entryPart` and `folderPart` published before
+- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`false` in
+  production since 2026-12-27: hosts refused every sign-in, `docs/SPACES.md`
+  "Turning it on", which also says why it can't go on yet), and the lexicons
+  published (`scripts/publish-lexicons.mjs`), the personal declaration with
+  `entryPart` and `folderPart` among them, before
   private fields or private routes are used, or an area holds a private
   tracker (§10).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
+- ▢ **Delete account** (`docs/design/account-deletion.md`): run
+  `sql/028_account_deletion.sql`, then deploy the backend, the consumer and
+  the web, in that order (§1). The commands: `docs/ios/README.md`, "Yours to
+  do, in order".
 
-The consumer / AppView (§6) stays deferred until the social phase.
+The consumer (§6) runs on a server of the owner's, as `tracker-jetstream`. To
+update it: `docs/ios/README.md`, "Yours to do, in order", 4.
 
 ## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 
@@ -85,6 +94,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
+| `sql/028_account_deletion.sql` (▢ not applied yet) | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
 | `sql/027_account_email.sql` | `trackerapp_account_emails` (the signing-in account's email address, `account:email`, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/028_email_sending.sql` | adds `notify_sent_until` to `trackerapp_account_emails` (how far the email-notification digest has got, §9a) | unchanged (service-role only) |
 
@@ -151,7 +161,19 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > `select 1 from information_schema.columns where table_schema = 'trackerapp' and table_name = 'trackerapp_levels' and column_name = 'referrals';`
 > Likewise `016_supporters.sql` once `027` is in: it stops at its index on
 > what is now a view (skip it when `trackerapp_supporters_016` exists).
-> `027` itself can be run again.
+> `027` itself can be run again, and then **`028` must be run after it, always**:
+> `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
+> back to it. `028` can be run again at any time.
+>
+> **`028_account_deletion.sql` is ▢ not applied.** First ask the live database
+> the five questions in `docs/ios/README.md`, "Yours to do, in order", 1 (one is
+> about `trackerapp_inactive_accounts` and the purge function above). Then, in
+> this order: `028`; the backend; the consumer (`jetstream-consumer/`, all of
+> `src/`); the web with the policy's lines. Until `028` is there the backend
+> doesn't offer to delete (`capabilities.accountDeletion`), and the consumer
+> says so once in its log and does the rest of its work. A backend from before
+> it takes a session that was ended by a deletion as signed out, so rolling
+> back is safe.
 > `019` truncates the tracker and entry tables, so run it before the
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
@@ -212,9 +234,9 @@ import the same repo twice.
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback` |
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
-| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `to.atpota.tracker://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
+| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
-| `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `to.atpota.tracker` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
+| `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
 | `APPSTORE_ONLINE_CHECKS` | optional, `false` turns off OCSP checks on Apple's certificates (default on) |
 | `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_PRIVATE_KEY` | optional, the In-App Purchase key (secret; the `.p8` on one line, `\n` for newlines) |
@@ -313,13 +335,13 @@ After login works, sanity-check the backend wrote a session row (service-role on
 `select sub, updated_at from trackerapp.trackerapp_oauth_sessions order by updated_at desc limit 5;`
 (run it in the Supabase SQL editor — the anon key can't read this table).
 
-## 6. AppView / consumer (social phase — later)
+## 6. AppView / consumer
 
-The `jetstream-consumer/` is authored (registry points at the `trackerapp_` tables)
-but not deployed. When social lands:
+The `jetstream-consumer/` runs on a server of the owner's (its registry points at
+the `trackerapp_` tables). To set it up anew:
 
 1. Apply the SQL first: every AppView migration through `sql/026_routes.sql`,
-   in filename order (§1). The consumer writes the columns they add, and
+   and `028` for accounts that leave, in filename order (§1). The consumer writes the columns they add, and
    `db.js` treats a missing column as a real upsert error: deployed before
    `025`, every number tracker and challenge it indexes fails (the columns
    `dimension` and `unit_override`). Deployed before `026`, every entry it
@@ -327,13 +349,29 @@ but not deployed. When social lands:
    polyline). `021` has the same rule for blocks and `engagement`
    (`docs/MODERATION.md`).
 2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
-   WebSocket), set `SUPABASE_URL` + `SUPABASE_KEY` (service role) and run it with
+   WebSocket), copy `jetstream-consumer/.env.example` to `.env`, set
+   `SUPABASE_URL` + `SUPABASE_KEY` (service role) in it and run it with
    `DRY_RUN=true` first to validate column mappings, then for real.
 3. Sanity check native JSONB:
    `select record->>'name' from trackerapp.trackerapp_tracker_records` returns the
    bare name (not a quoted string).
-4. Backfill pre-existing public records by replaying `listRecords` through the same
-   row mapper (one-shot), then leave the consumer running on the firehose.
+4. Backfill pre-existing public records with `node src/backfill.js` (one-shot,
+   through the same row mapper): every account the database holds anything of,
+   or the handles or DIDs named after it. Then leave the consumer running on
+   the firehose.
+
+**Accounts that leave.** With `sql/028` the consumer acts on the network's
+`account` notices: an account whose host says it was deleted goes from the
+index and from the server's tables; a paused, suspended or taken-down one goes
+from the index now and from the rest after 90 days; one that comes back is read
+again from its host. What it missed it finds by looking: **a day's look** (a
+minute after it starts, then every 24 hours) at the accounts that are away and
+at old sign-ins, and **a week's look** at every account, one a second, which
+also looks its handle up again and reads anew one whose oldest records the index
+lacks. It keeps
+when it last looked in `tracker-looks.json` beside its cursor. After a new
+Supabase key it must be restarted; until then it waits and loses nothing.
+`docs/design/account-deletion.md` §11.
 
 See `jetstream-consumer/README.md` for the systemd unit and details.
 
@@ -443,7 +481,10 @@ switch says so. Nothing goes to the user's PDS.
    ```
    Each run sends the reminders that are due (a reminder more than 30 minutes
    late is skipped, not sent) and answers counts only:
-   `{ success, due, sent, gone, failed, skipped }`. Until a scheduler calls it,
+   `{ success, due, sent, gone, failed, skipped }`. The same call cancels, at
+   Stripe, what a deleted account left behind and couldn't be cancelled at once
+   (`docs/SUPPORTERS.md`), so it must go on being made even with no reminders
+   set up. Until a scheduler calls it,
    nothing is sent, though the switch can already be turned on.
 5. **Redeploy the backend** (it installs `web-push`), then check:
    `https://<backend-domain>/push/config` → `{"configured": true, "publicKey": "B…"}`.
@@ -457,7 +498,8 @@ switch says so. Nothing goes to the user's PDS.
 
 **Rows go away** when the device turns the reminder off (also when its
 notifications are blocked, or when this server says reminders are off: turning
-one off needs only Supabase), when the account signs out (`/oauth/logout`
+one off needs only Supabase), when the account's data is deleted or its host
+says it is gone or paused (`sql/028`), when the account signs out (`/oauth/logout`
 deletes every subscription of the account, as it ends every session), when a
 push service says the subscription is gone (404/410), and when the public
 check-ins record stops listing the check-in (it is never reminded about from
@@ -576,7 +618,9 @@ RFC 8058 one-click headers) and atpotato's postal address.
 atproto Spaces are alpha and off by default; `docs/SPACES.md` has the whole
 story. Set `ENABLE_SPACES=true` on the backend to request the `space:` grants
 (an authorization server that doesn't know the scope can reject the sign-in,
-so leave it off unless the account's host serves Spaces). Existing sessions
+so leave it off unless the account's host serves Spaces). Once it has been on,
+leave it on: with it off nobody's private spaces can be found any more, so
+Delete account can't delete them and says it didn't look. Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
 
 **Private fields** (P8.3, D-26) keep a form column's values in a

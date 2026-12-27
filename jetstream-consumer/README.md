@@ -101,21 +101,86 @@ drops those rows, then continues; create the tables (run the SQL) and restart.
 ```
 Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──▶ Supabase
                       │
-                      ├─▶ handle resolver (resolver.js)  [background, off write path]
+                      ├─▶ an account's own queue (order.js, router.js)
+                      ├─▶ handle resolver (resolver.js)
+                      ├─▶ accounts that leave (accounts.js) ──▶ their host (hosts.js, ingest.js)
                       └─▶ cursor (cursor.js)             [throttled to disk]
 ```
 
 - **Leveled logging** (`src/logger.js`) — quiet at `info`; per-event detail at `debug`.
 - **Multi-host subscribe + dedupe** (`src/jetstream.js`) — consumes several
-  Jetstream instances at once; duplicates are harmless (idempotent upsert by uri,
-  deletes de-duped).
-- **Handle resolution with caching** (`src/resolver.js`) — handles are resolved
-  before a row is saved (so feeds never show a placeholder), cached +
-  in-flight-deduped, and refreshed on firehose identity (rename) events.
+  Jetstream instances at once.
+- **Order** (`src/order.js`) — everything of one account goes one after another,
+  from both hosts, so a create waiting for its handle can't land after its own
+  delete. The newest `commit.rev` of each record is remembered (50,000 to 100,000
+  records), and an event that isn't newer is ignored. Accounts don't wait for
+  each other.
+- **Handles that lead back** (`src/resolver.js`, `src/hosts.js#askHandle`) —
+  anyone can write any handle in their own DID document, and the network doesn't
+  promise that the one in an identity event was checked. So a handle is stored
+  only when the account's document names it and it resolves to that account
+  (asked of Bluesky's public API); otherwise `unknown`. It is looked up before a
+  first row is saved, and cached. An identity event only starts another look, one
+  a minute per account at most, beside the queue; when the handle changed, the
+  rows and the notifications are put right. No answer isn't a no: the last handle
+  that was confirmed stays, and it is asked again after 1, 5, 30 and 120 minutes.
+  So it is when the event names another handle than the one that was found.
 - **Batched, de-duplicated writes** (`src/db.js`) — buffered per table, de-duped
-  by conflict key (fixes "ON CONFLICT cannot affect row twice").
+  by conflict key (fixes "ON CONFLICT cannot affect row twice"), deletes before
+  upserts. A database that doesn't answer is asked twice more, then waited for
+  (or for a key it takes: that needs a restart); a value it refuses costs that
+  record, not the batch (whoever else's are in it).
+- **No more than it can hold** (`src/pressure.js`) — over about 16 MB
+  (`HOLD_MAX_BYTES`) of records that aren't written yet, both sockets wait until
+  they are. A flood of long records, or a database that is away, costs time, not
+  the process.
+- **Accounts that leave** (`src/accounts.js`, `sql/028_account_deletion.sql`) — see
+  below.
 - **Cursor persistence** (`src/cursor.js`) — resumes from `tracker-cursor.txt`
-  (5 s rewind) so a quick restart loses no events.
+  (5 s rewind): saved every 5 s at the oldest event that isn't in the database
+  yet, so a restart or a crash loses none that waited for a handle or a host. The
+  file is replaced whole, never written in place.
+
+## Accounts that leave
+
+Jetstream sends every account's `account` events whatever collections are asked
+for. For one we hold something of (one read, shared by those that come together),
+the account's **present host** is asked, and what it says is acted on, never the
+event by itself:
+
+| It says | At once | Then |
+|---|---|---|
+| active | an account that was away is read again (`ingest.js`), without notifications | |
+| not active | the index's copy goes (what others sent them stays, in case they come back), reminders stop | everything we hold of it after 90 days |
+| `RepoNotFound`, or 410 from the directory | the same | everything at once when the notice said `deleted`, else when it is still so 7 days on |
+| nothing | asked again after 1, 5, 30 and 120 minutes | then as not active; while the network still brings what they do, the 90 days begin again |
+
+A host is a stranger's server: an answer is 256 KB at most, a page of records
+5 MB and 300,000 values, one account 50,000 records, 100 MB and 10 minutes. All of
+it fits beside the rest in the 256 MB this process has.
+
+A minute after launch and once a day: old sessions are swept, each account that
+is away is asked about again, and the standings are worked out. Once a week, one
+account a second, every account is looked at, for what was missed while this was
+down (`tracker-looks.json`, beside the cursor, has the place; deleting it only
+starts the week again). A copy goes there only when the host lists none of this
+app's collections and, asked for a record of each, has none. Its handle is
+looked up again. And when the index lacks its oldest record of some kind, all of
+its records are read: it was deleted and came back, or was new, while this was
+down. One the database holds nothing of isn't looked at, so an account that came
+back and has made nothing since needs `node src/backfill.js <handle>`.
+`DRY_RUN` asks all of this and writes none of it.
+
+`sql/028` goes first. Without it this runs as before and says once that accounts
+that leave go unheard. The rules are in
+[`../docs/design/account-deletion.md`](../docs/design/account-deletion.md) §11.
+
+## Checks
+
+`npm run check` runs all of it over a made-up database, made-up hosts and a
+made-up clock. `npm run measure` says how many events a second it takes
+(`-- --src <dir>` for another version's `src`). Both need Node 22.15 or later and
+no network.
 
 ## Run locally
 
@@ -123,7 +188,7 @@ Always do a **dry run first** to verify column mappings against live traffic
 without writing anything:
 
 ```bash
-cp .env.template .env   # fill in SUPABASE_URL / SUPABASE_KEY (service role)
+cp .env.example .env   # fill in SUPABASE_URL / SUPABASE_KEY (service role)
 npm install
 npm run dry-run         # reads the firehose, logs, writes NOTHING
 npm start               # for real (after the SQL tables exist)
@@ -149,7 +214,7 @@ tracker dir + `.env`).
 rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
 ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
 # create the env file: SUPABASE_URL + SUPABASE_KEY (service-role) for the atpota.to project
-ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.template /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
+ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.example /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
 # install/enable the unit (separate from anisota-jetstream.service)
 ssh root@HOST 'cp /root/tracker-jetstream-consumer/tracker-jetstream.service /etc/systemd/system/tracker-jetstream.service && systemctl daemon-reload && systemctl enable --now tracker-jetstream'
 ssh root@HOST 'journalctl -u tracker-jetstream -f'
@@ -169,5 +234,5 @@ ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jets
 ## Configuration
 
 All knobs live in [`src/config.js`](src/config.js) and are overridable via env.
-See [`.env.template`](.env.template). The only required vars are `SUPABASE_URL`
+[`.env.example`](.env.example) has their names. The only required vars are `SUPABASE_URL`
 and `SUPABASE_KEY` (service-role key).

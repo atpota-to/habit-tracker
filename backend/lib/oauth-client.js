@@ -7,6 +7,7 @@ const { NodeOAuthClient } = require('@atproto/oauth-client-node');
 const { JoseKey } = require('@atproto/jwk-jose');
 const { AtprotoDohHandleResolver } = require('@atproto-labs/handle-resolver');
 const config = require('./config');
+const { ownHostFetch, publicFetch } = require('./hosts');
 // Supabase-based storage for OAuth sessions, state, and the cross-instance lock.
 const { sessionStore, stateStore, requestLock } = require('./oauth-storage');
 const { TtlCache } = require('./ttl-cache');
@@ -24,6 +25,8 @@ const oauthSessionCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max:
 // instances catch up within the TTL, and a stale "allowed" only lets a write
 // reach the PDS, which checks the real token anyway.
 const grantedScopeCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
+// The same, for the server that issued the token (/oauth/session's `issuer`).
+const issuerCache = new TtlCache({ ttlMs: OAUTH_SESSION_CACHE_TTL_MS, max: 2000 });
 
 // Private JWK parameters that must NEVER appear in a published (public) JWKS.
 // Covers EC/RSA private components and the symmetric secret. See getJWKS().
@@ -96,6 +99,8 @@ class OAuthClientWrapper {
         sessionStore,
         requestLock,
         handleResolver,
+        // The account's host, and the server it names to sign in at.
+        fetch: ownHostFetch,
       });
 
       // Listen for session events
@@ -129,7 +134,9 @@ class OAuthClientWrapper {
   createHandleResolverWithFallback() {
     // Create the primary DNS over HTTPS resolver
     const dohResolver = new AtprotoDohHandleResolver({
-      dohEndpoint: 'https://dns.google/resolve'
+      dohEndpoint: 'https://dns.google/resolve',
+      // It asks the handle's own domain too.
+      fetch: publicFetch,
     });
 
     // Wrap it with HTTP fallback logic
@@ -271,8 +278,12 @@ class OAuthClientWrapper {
     const client = await this.ensureInitialized();
 
     try {
-      const { session, state } = await client.callback(params);
+      // The one place that may make an account's OAuth row (lib/oauth-storage.js).
+      const { session, state } = await sessionStore.whileSigningIn(() => client.callback(params));
 
+      // The session held from the sign-in before has another key: the host
+      // would refuse every call made with it.
+      this.evictSession(session.did);
       console.log(`✅ User authenticated: ${session.did}`);
 
       return {
@@ -328,6 +339,7 @@ class OAuthClientWrapper {
   evictSession(userDID) {
     oauthSessionCache.delete(userDID);
     grantedScopeCache.delete(userDID);
+    issuerCache.delete(userDID);
   }
 
   /**
@@ -344,6 +356,7 @@ class OAuthClientWrapper {
       const info = await s.getTokenInfo(false);
       const scope = typeof info?.scope === 'string' ? info.scope : null;
       if (scope) grantedScopeCache.set(userDID, scope);
+      if (typeof info?.iss === 'string') issuerCache.set(userDID, info.iss);
       return scope;
     } catch (error) {
       console.warn(`⚠️ [OAuth Client] Can't read the granted scope for ${userDID}:`, error.message);
@@ -351,9 +364,31 @@ class OAuthClientWrapper {
     }
   }
 
+  /**
+   * The server that issued a DID's tokens (the token set's `iss`, no refresh),
+   * or null: the host whose page deletes the whole account
+   * (docs/design/account-deletion.md §12).
+   */
+  async issuerOf(userDID, session = null) {
+    const cached = issuerCache.get(userDID);
+    if (cached) return cached;
+    try {
+      const s = session || (await this.restoreSession(userDID));
+      if (!s || typeof s.getTokenInfo !== 'function') return null;
+      const info = await s.getTokenInfo(false);
+      const iss = typeof info?.iss === 'string' ? info.iss : null;
+      if (iss) issuerCache.set(userDID, iss);
+      return iss;
+    } catch (error) {
+      console.warn(`⚠️ [OAuth Client] Can't read the issuer for ${userDID}:`, error.message);
+      return null;
+    }
+  }
+
   /** Forget a DID's cached grant (a new sign-in replaced it). */
   forgetGrant(userDID) {
     grantedScopeCache.delete(userDID);
+    issuerCache.delete(userDID);
   }
 
   /**
@@ -379,8 +414,7 @@ class OAuthClientWrapper {
    */
   async revokeSession(userDID) {
     const client = await this.ensureInitialized();
-    oauthSessionCache.delete(userDID);
-    grantedScopeCache.delete(userDID);
+    this.evictSession(userDID);
 
     try {
       // First, try to restore the session so we can call signOut on it
@@ -409,6 +443,29 @@ class OAuthClientWrapper {
       console.error(`❌ Failed to revoke session for ${userDID}:`, error);
       return false;
     }
+  }
+
+  /**
+   * Revoke an account's tokens at its host with what is stored, no refresh
+   * (one could put a new token out just before the row goes). Best effort, and
+   * nobody is told whether it worked: the library swallows the host's answer.
+   * Never throws, and never takes longer than `timeoutMs`; the row itself is
+   * the caller's to delete (sql/028).
+   */
+  async endTokens(userDID, { timeoutMs = 5000 } = {}) {
+    this.evictSession(userDID);
+    let timer;
+    const late = new Promise((resolve) => { timer = setTimeout(resolve, timeoutMs); });
+    const revoke = (async () => {
+      const client = await this.ensureInitialized();
+      const session = await client.restore(userDID, false);
+      await session.signOut();
+    })().catch((error) => {
+      console.warn('⚠️ [OAuth] Tokens not revoked at the host:', error && error.message);
+    });
+    await Promise.race([revoke, late]);
+    clearTimeout(timer);
+    this.evictSession(userDID);
   }
 
   /**

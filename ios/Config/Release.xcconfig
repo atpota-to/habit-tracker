@@ -1,0 +1,4 @@
+// The Release configuration's values. A Release build fails while TRACKER_WEB_APP_URL or
+// TRACKER_PRIVACY_POLICY_URL is empty (project.yml's two pre-build scripts), so it needs Local.xcconfig.
+#include "Base.xcconfig"
+#include? "Local.xcconfig"

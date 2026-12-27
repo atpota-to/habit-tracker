@@ -175,6 +175,7 @@ group('projects: the steps in order with their state', () => {
   ok(P.finishByWords({ value: {} }, NOW).value === 'Not set', 'or not set')
   ok(/^Behind the pace for (28 Nov|Nov 28)\.$/.test(P.paceLine(PROJECT, ctx, NOW)), 'behind the pace (a quarter done, most of the time gone)')
   ok(P.paceLine({ value: { ...PROJECT.value, startDate: undefined } }, ctx, NOW) === '', 'no start, no pace')
+  ok(P.paceLine({ value: { ...PROJECT.value, targetDate: 'soon' } }, ctx, NOW) === '' && P.paceLine({ value: { ...PROJECT.value, startDate: 'soon' } }, ctx, NOW) === '', 'a date that names no day, no pace')
 })
 
 group('projects: the draft edits (settings, New tracker)', () => {
@@ -251,7 +252,24 @@ group('games: the round form, typed words in, the lexicon round out', () => {
   ok(same(golf.fields, [{ key: 'hole', value: 3 }, { key: 'strokes', value: 45 }, { key: 'note', text: 'Windy' }, { key: 'water', value: 1 }]), 'scaled at the field precision ("4,5" is 4.5), text trimmed, a ticked toggle is 1')
   ok(same(G.roundToDraft(g, golf).mine, { hole: '3', strokes: '4.5', note: 'Windy', water: true }), 'and back into the form')
   ok(G.sideWords(g, golf.fields) === 'Hole 3 · Strokes 4.5 · Windy · In the water'.replace('Windy', 'Note Windy'), 'a side in words')
+  const wide = [{ key: 'points', label: 'Points', type: 'number', scale: 0 }]
+  ok(same(['1,500', '12,000', '7,5'].map((points) => G.roundFromDraft(wide, { mine: { points } }, { versus: false, locale: 'en-US' }).fields[0].value), [1500, 12000, 8]), '"1,500" points is 1500 in English')
+  ok(same(['1,500', '1.500'].map((points) => G.roundFromDraft(wide, { mine: { points } }, { versus: false, locale: 'de-DE' }).fields[0].value), [2, 1500]), 'and "1.500" in German')
+  ok(same(G.roundErrors(wide, { mine: { points: '1,500,000' }, opp: { points: '1e3' } }, { locale: 'en-US' }), { mine: [], opp: ['points'] }), 'grouped is a number, 1e3 isn’t')
   ok(G.parseNumber('7.5') === 7.5 && G.parseNumber('') === null && G.parseNumber('1e3') === null, 'numbers parse plainly')
+})
+
+group('a past match’s scores are one round', () => {
+  const rounds = (match, scale = 1) => G.pastRounds({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale }] }, match)
+  ok(same(rounds({ mine: '7.5', theirs: '6' }), [{ fields: [{ key: 'pts', value: 75 }], oppFields: [{ key: 'pts', value: 60 }] }]), 'yours and theirs, at the column’s scale')
+  ok(same(rounds({ mine: '7,5', theirs: '6,25' }, 2), [{ fields: [{ key: 'pts', value: 750 }], oppFields: [{ key: 'pts', value: 625 }] }]), '"7,5" is 7.5, never 0')
+  ok(same(G.pastRounds({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale: 0 }] }, { mine: '1,500', theirs: '12,000' }, { locale: 'en-US' }), [{ fields: [{ key: 'pts', value: 1500 }], oppFields: [{ key: 'pts', value: 12000 }] }]), '"1,500" is 1500 to a reader in English')
+  ok(same(rounds({ mine: '21', theirs: ' ' }, 0), [{ fields: [{ key: 'pts', value: 21 }] }]), 'theirs left out')
+  ok(same([rounds({ mine: '', theirs: '3' }), G.pastRounds({ roundFields: [] }, { mine: '3', theirs: '' })], [[], []]), 'none without yours, or without a score')
+  const bad = (match, locale = 'en-US') => G.pastErrors({ scoring: { key: 'pts' }, roundFields: [{ key: 'pts', type: 'number', scale: 1 }] }, match, { locale })
+  ok(same([bad({ mine: '1.234,5', theirs: '6' }), bad({ mine: '21', theirs: 'six' }), bad({ mine: '1e400', theirs: '1e30' })], [{ mine: G.NOT_A_SCORE, theirs: '' }, { mine: '', theirs: G.NOT_A_SCORE }, { mine: G.NOT_A_SCORE, theirs: G.NOT_A_SCORE }]), 'a score that doesn’t read, or no record can hold, is named: never 0')
+  ok(same([bad({ mine: '1,234.5', theirs: ' ' }), bad({ mine: '1.234,5', theirs: '-3' }, 'de-DE'), bad({}), G.pastErrors({ roundFields: [] }, { mine: 'x' })], Array(4).fill({ mine: '', theirs: '' })), 'one that reads isn’t, nor is one left out')
+  ok(same([bad({ mine: ' ', theirs: '6' }), bad({ theirs: '6' }), bad({ mine: '', theirs: 'six' }), G.pastErrors({ roundFields: [] }, { theirs: '6' })], [{ mine: G.YOUR_SCORE_TOO, theirs: '' }, { mine: G.YOUR_SCORE_TOO, theirs: '' }, { mine: G.YOUR_SCORE_TOO, theirs: G.NOT_A_SCORE }, { mine: '', theirs: '' }]), 'their score alone waits for yours: it was saved without a word, and lost')
 })
 
 group('games: a match reads, totals and rounds', () => {
@@ -264,6 +282,8 @@ group('games: a match reads, totals and rounds', () => {
   ok(same(G.roundRows(NIGHT, m).map((r) => [r.n, r.mine, r.opp]), [[1, '44', '38'], [2, '29', '35']]), 'rounds as table rows')
   ok(G.matchHead(NIGHT, m) === 'vs Sam' && G.oppName(m) === 'Sam' && G.oppName(match('x', [])) === 'Them', 'who it is against')
   ok(G.matchHead(GOLF, match('g', [])) === 'Solo', 'solo')
+  ok(G.followStored('win', 'win', 'loss') === 'loss', 'a corrected round changes the winner: the sheet follows')
+  ok(G.followStored('draw', 'win', 'loss') === 'draw', 'a result you picked stays')
   ok(G.totalUnit(NIGHT) === 'points' && G.totalUnit(DARTS) === 'points', 'counted in points')
 })
 

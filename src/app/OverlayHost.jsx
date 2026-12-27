@@ -15,10 +15,11 @@
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useSignedOut } from '../hooks/useSignedOut.js'
-import { setBskyComposeHandler } from '../state/uiStore.js'
+import { setBskyComposeHandler, setLeaveHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
+import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, leaveHandler, releaseHeld, useOverlays } from './overlays.js'
 import Composer from './Composer.jsx'
+import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
 
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
@@ -51,6 +52,7 @@ class OverlayBoundary extends Component {
 // What each overlay kind draws: ({ open, payload, onClose }) => node.
 const KINDS = {
   compose: ({ open, payload, onClose }) => <Composer open={open} payload={payload} onClose={onClose} />,
+  leave: ({ open, payload, onClose }) => <LeaveSheet open={open} {...payload} onClose={onClose} />,
   log: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <LogSheet open={open} {...payload} onClose={onClose} />
@@ -78,7 +80,6 @@ const KINDS = {
   ),
 }
 
-// Every kind drawn today writes or acts as the account.
 const NEEDS_ACCOUNT = new Set(OVERLAY_NEEDS_ACCOUNT)
 
 function Overlay({ overlay }) {
@@ -109,7 +110,11 @@ export default function OverlayHost() {
 
   useEffect(() => {
     setBskyComposeHandler(composeHandler)
-    return () => setBskyComposeHandler(null)
+    setLeaveHandler(leaveHandler)
+    return () => {
+      setBskyComposeHandler(null)
+      setLeaveHandler(null)
+    }
   }, [])
 
   useEffect(() => {

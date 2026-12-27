@@ -380,6 +380,7 @@ group('random moments', () => {
   ok(mins[1] - mins[0] >= 40 && mins[2] - mins[1] >= 40, 'moments never bunch up')
   ok(same(occurrencesFor(moodLive, devR, TODAY), day), 'a reload draws the same moments')
   ok(same(occurrencesFor(moodLive, { window: { start: '10:00', end: '20:00' } }, TODAY), day), '{ start, end } and { from, to } draw alike')
+  ok(same(occurrencesFor(moodLive, { window: { from: '10:00', to: '20:00', start: '01:00', end: '02:00' } }, TODAY), day), 'one holding both is read as the setup and the device read it: from and to')
   ok(same(occurrencesFor(moodLive, null, TODAY), day), 'no window falls back to the default (here the same)')
   ok(same(occurrencesFor(moodLive, { window: { start: 'nope' } }, TODAY), day) && same(occurrencesFor(moodLive, { window: { from: '09:00', to: '09:00' } }, TODAY), day), 'a malformed or empty window falls back')
   ok(same(randomMinutes('mood-sample', TODAY, 3, devR.window), mins), 'randomMinutes is the same draw')

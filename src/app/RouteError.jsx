@@ -24,10 +24,15 @@
 // "Your changes are kept" is said only to someone who can have changes here:
 // signed in, or (while the session resolves) on a device that had a session.
 // A visitor on a public page (P6.19) has none, so the words leave it out.
-import { useEffect, useId } from 'react'
+// A change the browser wouldn't store goes with the page: it is sent before
+// the page reloads by itself, and when it can't be, the words say so and the
+// reload is left to the person.
+import { useEffect, useId, useState } from 'react'
 import { useRouteError } from 'react-router-dom'
 import { hadSession, useAuth } from '../hooks/useAuth.js'
+import { letGo } from '../state/outbox.js'
 import { useSync } from '../state/syncStore.js'
+import { pendingWords } from '../utils/accounts.js'
 import { hasPendingReload, reloadForUpdate } from '../utils/versionService.js'
 import { Button, Empty, Icons } from '../ui'
 import { Page } from './Screen.jsx'
@@ -36,6 +41,11 @@ import { HOME_PATH, useGoBack } from './nav.js'
 import s from './RouteError.module.css'
 
 const reload = () => window.location.reload()
+// The words beside the button said what goes with the page.
+const reloadAnyway = () => {
+  letGo()
+  reload()
+}
 
 const CHUNK_ERROR =
   /dynamically imported module|Importing a module script failed|error loading dynamically imported module|Failed to load module script|ChunkLoadError|Loading (CSS )?chunk/i
@@ -75,10 +85,31 @@ function useScreenError() {
     if (error) console.warn('[screen error]', error)
   }, [error])
   // Also when the connection comes back to a screen that couldn't load offline.
-  useEffect(() => {
-    if (chunk && (hasPendingReload() || online)) reloadOnce()
+  const unkept = useUnkept((n) => {
+    if (!n && chunk && (hasPendingReload() || online)) reloadOnce()
   }, [chunk, online])
-  return { error, chunk, waiting: chunk && !online }
+  return { error, chunk, waiting: chunk && !online, unkept }
+}
+
+// How many changes a reload would lose (useAuth().unkeptChanges); `then` hears it too.
+function useUnkept(then, deps = []) {
+  const { unkeptChanges } = useAuth()
+  const [unkept, setUnkept] = useState(0)
+  useEffect(() => {
+    let on = true
+    unkeptChanges()
+      .catch(() => 0)
+      .then((n) => {
+        if (!on) return
+        setUnkept(n)
+        then?.(n)
+      })
+    return () => {
+      on = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps)
+  return unkept
 }
 
 const WORDS = {
@@ -94,7 +125,9 @@ function useChangesKept() {
   return isAuthenticated || (!isReady && hadSession())
 }
 
-function ReloadEmpty({ waiting = false, headingLevel = 2 }) {
+const lostWords = (n) => pendingWords(n, n, { back: 'reloading' })
+
+function ReloadEmpty({ waiting = false, headingLevel = 2, unkept = 0 }) {
   const kept = useChangesKept()
   return (
     <Empty
@@ -103,19 +136,19 @@ function ReloadEmpty({ waiting = false, headingLevel = 2 }) {
       headingLevel={headingLevel}
       action={
         waiting ? undefined : (
-          <Button size="sm" onClick={reload}>
+          <Button size="sm" onClick={unkept ? reloadAnyway : reload}>
             Reload
           </Button>
         )
       }
     >
-      {waiting ? WORDS.offline : kept ? WORDS.reload : WORDS.reloadNoChanges}
+      {waiting ? WORDS.offline : unkept ? lostWords(unkept) : kept ? WORDS.reload : WORDS.reloadNoChanges}
     </Empty>
   )
 }
 
 export function ScreenError({ layout = 'shell' }) {
-  const { waiting } = useScreenError()
+  const { waiting, unkept } = useScreenError()
   const leave = useGoBack(HOME_PATH)
   const titleId = useId()
   if (layout === 'focus') {
@@ -128,13 +161,13 @@ export function ScreenError({ layout = 'shell' }) {
         <h1 id={titleId} className={s.flowTitle}>
           Something went wrong
         </h1>
-        <ReloadEmpty waiting={waiting} />
+        <ReloadEmpty waiting={waiting} unkept={unkept} />
       </FocusScreen>
     )
   }
   return (
     <Page name="error" title="Something went wrong">
-      <ReloadEmpty waiting={waiting} />
+      <ReloadEmpty waiting={waiting} unkept={unkept} />
     </Page>
   )
 }
@@ -142,6 +175,7 @@ export function ScreenError({ layout = 'shell' }) {
 export function RootError() {
   const error = useRouteError()
   const kept = useChangesKept()
+  const unkept = useUnkept()
   useEffect(() => {
     if (error) console.warn('[root error]', error)
   }, [error])
@@ -149,9 +183,9 @@ export function RootError() {
     <main id="main" data-screen="error" tabIndex={-1} className={s.root}>
       <div className={s.column}>
         <h1 className={s.title}>Something went wrong</h1>
-        <p className={s.text}>The app couldn’t start. {kept ? 'Your changes are kept on this device. ' : ''}Reload to try again.</p>
+        <p className={s.text}>The app couldn’t start. {unkept ? lostWords(unkept) : `${kept ? 'Your changes are kept on this device. ' : ''}Reload to try again.`}</p>
         <div>
-          <Button onClick={reload}>Reload</Button>
+          <Button onClick={unkept ? reloadAnyway : reload}>Reload</Button>
         </div>
       </div>
     </main>

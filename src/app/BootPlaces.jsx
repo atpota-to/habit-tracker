@@ -20,6 +20,8 @@
 //             the tabs and the tiles
 //   record    a tracker's or a challenge's page: its band in the skeleton's
 //             neutrals over the panel, as screens/tracker/TrackerSkeleton
+//   area      an area's page: the back row, its name and its trackers' rows at
+//             the list's 760px measure
 //   sub       any other page: the back row, the title and a panel of rows in
 //             the 680px column most sub-pages share
 //
@@ -568,6 +570,37 @@ export function RecordBoot({ name, label }) {
           ))}
         </Loading>
       </SolidPanel>
+    </Screen>
+  )
+}
+
+export function AreaBoot({ name, label }) {
+  const titleId = useId()
+  return (
+    <Screen name={name} labelledBy={titleId}>
+      <ScreenHeader
+        back={<Skeleton width={72} height={20} className={s.subBack} />}
+        title={
+          <>
+            <span className="sr">{label}</span>
+            <Skeleton width={200} height={26} radius={10} className={s.subTitle} />
+          </>
+        }
+        titleId={titleId}
+        className={s.listHead}
+      />
+      <ScreenBody className={s.areaBody}>
+        <Loading label={label} className={s.listCol}>
+          <Skeleton width={70} height={13} className={s.areaReading} />
+          <span className={s.groups}>
+            <span className={s.group}>
+              {range(5).map((i) => (
+                <TrackerRowShape key={i} i={i} />
+              ))}
+            </span>
+          </span>
+        </Loading>
+      </ScreenBody>
     </Screen>
   )
 }

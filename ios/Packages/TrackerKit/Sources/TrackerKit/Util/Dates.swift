@@ -235,6 +235,20 @@ public struct Dates: Sendable {
         dayStamp(jsTruthy(raw) ? jsString(raw) : "")
     }
 
+    /// `isDayStamp(iso, key)`: is `iso` only the day `key` (its noon in UTC,
+    /// in any form of ISO), and no time anything happened? What an automatic
+    /// figure carries, and keeps when it is changed by hand since.
+    public static func isDayStamp(_ iso: String?, day key: String?, cal: JSCalendar) -> Bool {
+        guard let noon = dayStamp(key), let at = JSDate.parseMs(iso, cal: cal) else { return false }
+        return at == JSDate.parseMs(noon, cal: cal)
+    }
+
+    /// `isDayOnly(item)`: the same for a feed item. What started at a time has
+    /// one, at noon too.
+    public static func isDayOnly(_ item: FeedItem, cal: JSCalendar) -> Bool {
+        (item.startedAt ?? "").isEmpty && isDayStamp(item.createdAt, day: item.date, cal: cal)
+    }
+
     /// `stampDay(iso)` (P9.2): the day a goal's stored date names, `""` for
     /// none. A day stamp, `YYYY-MM-DDT12:00:00Z` or `…T12:00:00.000Z` in
     /// ASCII digits exactly, gives its first ten characters unvalidated
@@ -273,10 +287,9 @@ public struct Dates: Sendable {
     /// an Invalid Date, and from a `from` past it (a JS Invalid Date).
     ///
     /// Worked as V8's `setDate(getDate() + n)` works, on the day count, not
-    /// through `JSCalendar.addingDays`: that clamps a day of the month past ±10⁸
-    /// (`JSEpoch.localMs`), so a jump of 10⁸ days, within the range from a
-    /// day after 1970, would land on the wrong day. The new day keeps
-    /// `from`'s wall time, read in `cal`'s zone; the wall time must be within
+    /// through `JSCalendar.addingDays`, whose `Date` can't say it is past the
+    /// range. The new day keeps `from`'s wall time, read in `cal`'s zone; the
+    /// wall time must be within
     /// ten days of the range and the instant within it (V8's
     /// `SetLocalDateValue`, then TimeClip).
     public func plusDays(_ n: Int, from: Date) -> String {
@@ -351,12 +364,12 @@ public struct Dates: Sendable {
     public func groupByDay(_ entries: [EntryRef], now: Date) -> [DayBlock] {
         let today = dayKey(now)
         var out: [DayBlock] = []
-        var index: [[UInt8]: Int] = [:]
+        var index: [CodeUnits: Int] = [:]
         for entry in entries {
             let raw = entry.value["date"]
             guard jsTruthy(raw) else { continue }
             let date = jsString(raw)
-            let key = Array(date.utf8)
+            let key = CodeUnits(date)
             if let at = index[key] {
                 out[at].items.append(entry)
                 out[at].count += 1
@@ -392,15 +405,15 @@ public struct Dates: Sendable {
 
     // MARK: Pieces
 
-    /// `` new Date(`${key}T${HH}:00:00`) `` as V8 reads it: the key must be
+    /// `` new Date(`${key}T${HH}:${MM}:00`) `` as V8 reads it: the key must be
     /// one of ECMAScript's date-only forms (`esDay`), and the wall time is
     /// read in `cal`'s zone (a skipped one moves on, a repeated one takes the
     /// earlier instant), then held to V8's range: the wall time within ten
     /// days of ±8.64e15 ms, the instant within it (`+275760-09-13` at
     /// midnight reads in London, at noon it doesn't). nil for an Invalid Date.
-    private func localTime(_ key: String, hour: Int) -> Date? {
+    func localTime(_ key: String, hour: Int, minute: Int = 0) -> Date? {
         guard let ymd = Dates.esDay(key) else { return nil }
-        let local = JSEpoch.localMs(ymd.year, ymd.month - 1, ymd.day, hour, 0, 0, 0)
+        let local = JSEpoch.localMs(ymd.year, ymd.month - 1, ymd.day, hour, minute, 0, 0)
         guard abs(local) <= JSEpoch.maxMsInt + 10 * JSEpoch.msPerDay else { return nil }
         let ms = cal.utcMs(fromLocal: local)
         guard abs(ms) <= JSEpoch.maxMsInt else { return nil }

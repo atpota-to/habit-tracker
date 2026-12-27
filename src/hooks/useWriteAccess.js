@@ -17,8 +17,9 @@ import { useAuth } from './useAuth.js'
  * - `allowed`: true / false, or null when the backend couldn't say (an older
  *   backend, an offline launch): try the write and handle SCOPE_MISSING.
  * - `ask()`: start the trip. Resolves true when nothing needed adding, false
- *   when it couldn't start (`error` says why, in words for the person), and
- *   never resolves when the browser is leaving for the account's server.
+ *   when it couldn't start (`error` says why, in words for the person) or the
+ *   person stayed (useAuth.js#mayLeave), and never resolves when the browser
+ *   is leaving for the account's server.
  * - `retryAfter`: seconds to wait when the account's server hasn't picked up
  *   a lexicon nobody connected before (it caches the app's details for a few
  *   minutes).
@@ -45,6 +46,10 @@ export function useWriteAccess(collection, { returnPath } = {}) {
       if (res?.already) {
         setAsking(false)
         return true
+      }
+      if (res?.stayed) {
+        setAsking(false)
+        return false
       }
       return new Promise(() => {}) // on its way to the account's server
     } catch (e) {

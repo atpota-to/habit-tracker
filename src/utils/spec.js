@@ -10,8 +10,9 @@
 //     ("10 h", "2 h 15", "30 min");
 //   - a column is written "Weight - number kg" (a spaced hyphen, no em dash);
 //     "—", "–", " - " and ":" all still separate a name from its type;
-//   - a typed deadline ("by 2026-10-31") is read as LOCAL midnight, like the
-//     goal editor writes it (data-map §4.4), not UTC midnight;
+//   - a typed deadline ("by 2026-10-31") is read as LOCAL midnight, not UTC
+//     midnight, so it is that day for its writer (the goal editor writes noon
+//     UTC, dates.js#dayStamp; stampDay reads either back as its day);
 //   - every message in `errors` is a sentence a person can act on (spec §7);
 //   - a spec without a visibility line parses to `visibility: undefined`
 //     (the account default, D-6), not 'unlisted'.

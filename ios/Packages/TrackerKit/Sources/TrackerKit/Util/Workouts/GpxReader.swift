@@ -77,8 +77,6 @@ public enum GpxReader {
         /// Positions a tag's attribute scan reached on its way to failing
         /// (a bit each): the scan from there fails whatever `<` it started at.
         var deadEnds: [UInt64] = []
-        /// The positions the current attribute scan has reached.
-        var walked: [Int] = []
 
         init(_ b: UnsafeBufferPointer<UInt8>, cal: JSCalendar) {
             self.b = b
@@ -229,10 +227,8 @@ public enum GpxReader {
             // The attributes up to the first `>` outside quotes. Where the
             // scan goes from a position depends on that position alone, so
             // a scan reaching one an earlier scan failed from fails too.
-            walked.removeAll(keepingCapacity: true)
             while p < n {
-                if !deadEnds.isEmpty && deadEnds[p >> 6] & (1 << UInt64(p & 63)) != 0 { return deadEnd() }
-                walked.append(p)
+                if isDeadEnd(p) { return deadEnd(from: attrsStart) }
                 let c = b[p]
                 if c == gt {
                     return (.tag(closing: closing, name: name, attrs: attrsStart..<p, selfClosing: false), p + 1)
@@ -241,19 +237,33 @@ public enum GpxReader {
                     return (.tag(closing: closing, name: name, attrs: attrsStart..<p, selfClosing: true), p + 2)
                 }
                 if c == quote || c == apostrophe {
-                    guard let close = findQuote(c, from: p + 1) else { return deadEnd() }
+                    guard let close = findQuote(c, from: p + 1) else { return deadEnd(from: attrsStart) }
                     p = close + 1
                 } else {
                     p += 1
                 }
             }
-            return deadEnd()
+            return deadEnd(from: attrsStart)
         }
 
-        /// A failed attribute scan: its positions are remembered.
-        mutating func deadEnd() -> (Token, Int)? {
+        func isDeadEnd(_ p: Int) -> Bool { !deadEnds.isEmpty && deadEnds[p >> 6] & (1 << UInt64(p & 63)) != 0 }
+
+        /// A failed attribute scan, gone over again to remember its positions:
+        /// a list of them as it goes would be eight bytes for each of the
+        /// file's, and most scans don't fail.
+        mutating func deadEnd(from start: Int) -> (Token, Int)? {
             if deadEnds.isEmpty { deadEnds = Array(repeating: 0, count: (n + 63) >> 6) }
-            for q in walked { deadEnds[q >> 6] |= 1 << UInt64(q & 63) }
+            var p = start
+            while p < n, !isDeadEnd(p) {
+                deadEnds[p >> 6] |= 1 << UInt64(p & 63)
+                let c = b[p]
+                guard c == quote || c == apostrophe else {
+                    p += 1
+                    continue
+                }
+                guard let close = findQuote(c, from: p + 1) else { break }
+                p = close + 1
+            }
             return nil
         }
 

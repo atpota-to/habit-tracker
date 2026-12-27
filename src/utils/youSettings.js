@@ -13,7 +13,7 @@ import { BADGES, TITLES, XP } from './leveling.js'
 import { levelWords } from './levelText.js'
 import { VISIBILITY } from './trackerForm.js'
 import { SYSTEM_WORDS, systemFromPreference } from './units.js'
-import { carryOnWords } from './accounts.js'
+import { carryOnWords, pendingWords } from './accounts.js'
 
 const pad = (n) => String(n).padStart(2, '0')
 const validDate = (d) => d instanceof Date && !Number.isNaN(d.getTime())
@@ -382,6 +382,9 @@ export function badgeLook(id) {
   return { id, icon: 'star', color: 'grey', name: b?.name || 'A badge', how: b?.desc ? `${b.desc}.` : '' }
 }
 
+/** The badge someone else wears, as You and Achievements have it; null for none, or an id the app doesn't know. */
+export const wornBadge = (id) => (BADGES.some((b) => b.id === id) ? badgeLook(id) : null)
+
 /**
  * The gallery: `{ earned, locked, wearing, lost }`, each badge with its look,
  * in the catalog's order. `wearing` is the equipped badge's look when it is
@@ -492,14 +495,11 @@ export function xpDifferenceWords(counted, xp) {
 
 /**
  * What signing out does to changes still queued on this device (they stay
- * in its outbox, keyed by account, and sync the next time you sign in here),
- * or '' with none queued.
+ * in its outbox, keyed by account, and sync the next time you sign in here;
+ * the `unkept` of them it couldn't store are lost), or '' with none queued.
  */
-export function signOutWarning(pending) {
-  const n = Math.max(0, Number(pending) || 0)
-  if (!n) return ''
-  const what = n === 1 ? 'One change hasn’t' : `${n} changes haven’t`
-  return `${what} synced yet. ${n === 1 ? 'It stays' : 'They stay'} on this device and ${n === 1 ? 'syncs' : 'sync'} the next time you sign in here.`
+export function signOutWarning(pending, unkept = 0) {
+  return pendingWords(pending, unkept, { when: 'the next time you sign in here', back: 'signing back in' })
 }
 
 /**
@@ -521,8 +521,8 @@ export const SIGN_OUT_DEVICE_LINE = 'This device forgets your check-in times and
  * account is signed in on this device (`next`, utils/accounts.js), or ''
  * when signing out loses nothing and leaves no one (it then happens at once).
  */
-export function signOutMessage(pending, hasDevice, next = null) {
-  return [signOutWarning(pending), hasDevice ? SIGN_OUT_DEVICE_LINE : '', carryOnWords(next)].filter(Boolean).join(' ')
+export function signOutMessage(pending, hasDevice, next = null, unkept = 0) {
+  return [signOutWarning(pending, unkept), hasDevice ? SIGN_OUT_DEVICE_LINE : '', carryOnWords(next)].filter(Boolean).join(' ')
 }
 
 /* ==========================================================================

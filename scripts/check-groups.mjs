@@ -96,6 +96,7 @@ check('people, members, joined counts', () => {
   eq(G.joinedCount(214), '214')
   eq(G.joinedCount(1200), '1.2k')
   eq(G.joinedCount(15400), '15k')
+  eq(G.joinedCount(999999), '1000k')
 })
 
 /* ---- when it runs ---- */
@@ -246,6 +247,55 @@ check('a limit ranks the least first', () => {
 })
 
 /* ---- your standing without a board ---- */
+
+check('a board’s rows: a figure that couldn’t be read is blank, with no bar, and moves nobody else’s', () => {
+  const rows = [
+    { id: 'a', did: 'a', name: 'Mira', current: 50 },
+    { id: 'b', did: 'b', name: 'Sam', current: null },
+    { id: 'c', did: 'c', name: '', current: 25 },
+    { id: 'y', did: 'y', name: 'Alex', current: 10, you: true },
+  ]
+  const most = G.boardRows(G.rankRows(rows, autumn.value), autumn.value, { hrefFor: (did) => `/p/${did}` })
+  eq(most.map((r) => [r.rank, r.name, r.value, r.fraction, r.href]), [
+    [1, 'Mira', '50.0', 1, '/p/a'],
+    [2, 'A member', '25.0', 0.5, '/p/c'],
+    [3, 'You', '10.0', 0.2, undefined],
+    [4, 'Sam', '', null, '/p/b'],
+  ])
+  const least = { ...autumn.value, goal: { type: 'limit', targetValue: 500, period: 'day' } }
+  eq(G.rankOrder(least), 'asc')
+  eq(G.boardRows(G.rankRows(rows, least), least).map((r) => [r.name, r.fraction]), [['You', 1], ['A member', 0.4], ['Mira', 0.2], ['Sam', null]], 'the least wins: an unread figure is no 0 to beat')
+  eq(G.boardRows(rows, autumn.value, { days: true }).map((r) => r.value), ['50', '', '25', '10'], 'a board of days logged')
+  eq([G.boardRows([{ id: 'z', current: 0 }], autumn.value)[0].value, G.boardRows(null, autumn.value)], ['0.0', []], 'a read 0 is a 0')
+})
+
+check('the gap is to a figure that could be read', () => {
+  const v = autumn.value
+  eq(G.gapWords(G.rankRows([{ id: 'y', current: 5, you: true }, { id: 'b', current: null }], v), v), '', 'nobody read to be ahead of')
+  const progress = { ...v, substrate: 'project', goal: undefined, template: {} }
+  eq(G.gapWords([{ id: 'a', current: null, rank: 1 }, { id: 'y', current: 5, you: true, rank: 2 }], progress), '', 'nor to be behind')
+  eq(G.gapWords([{ id: 'y', current: null, you: true, rank: 1 }, { id: 'b', current: 3, rank: 2 }], v), '', 'yours unread')
+})
+
+check('a day that names no date is left out of the words', () => {
+  const bad = '2026-13-45T12:00:00Z'
+  const both = { ...autumn.value }
+  const noStart = { ...both, startDate: bad }
+  const noEnd = { ...both, endDate: bad }
+  const early = new Date('2026-10-05T09:00:00')
+  eq(G.whenWords(noStart, early), 'Starts soon')
+  eq(G.windowDays(noStart, early), { total: null, elapsed: null, left: 26, startsIn: null })
+  eq(G.ruleLine(noStart), 'Most km until 31 October')
+  eq(G.ruleSentence(noStart, early), 'Most km. Ends Saturday 31 October.')
+  eq(G.ruleLine(noEnd), 'Most km from 1 October')
+  eq(G.ruleSentence(noEnd, early), 'Most km from 1 October.')
+  eq(G.whenWords(noEnd, early), '')
+  eq([G.saidDay(bad), G.saidDay(both.startDate), G.saidDay('')], ['', '2026-10-01', ''])
+  for (const v of [noStart, noEnd, { ...both, startDate: bad, endDate: bad }]) {
+    const said = [G.ruleLine(v), G.ruleSentence(v, early), G.whenWords(v, early), G.rowLine(v, early).words, G.qualifyWords({ value: v }, run)].join(' | ')
+    ok(!/Invalid|NaN/.test(said), said)
+  }
+})
 
 check('your standing from your own tracker (no board yet)', () => {
   eq(G.standingFor({ v: autumn.value, status: statusFor(autumn), now }), { strong: '47.6', rest: 'km', kind: 'total' })
@@ -419,6 +469,13 @@ check('joining: no compatible tracker means a copy', () => {
   eq(m.checkin?.id, 'morning', 'the first check-in')
 })
 
+check('joining: a check-in with no name is a check-in', () => {
+  for (const name of [undefined, '', '  ']) {
+    const m = G.joinModel(november, st.trackers, { checkins: [{ id: 'x', ...(name === undefined ? {} : { name }), trackers: [] }] })
+    eq(G.checkinWords(m.checkin), 'Add it to a check-in')
+  }
+})
+
 check('joining a group: no check-in, the members see it', () => {
   const space = 'at://did:plc:preview7harness7fixturez/space/app.ethogram.group/3grp'
   const c = { uri: `${space}/did:plc:preview7harness7fixturez/app.ethogram.challenge/3c`, value: november.value }
@@ -498,6 +555,29 @@ check('the first problem names its control', () => {
   eq(G.draftProblem(d, { trackers: st.trackers, now, step: 'rules' }), { step: 'rules', field: 'win', message: 'Pick how it’s won.' })
   eq(G.draftProblem({ ...d, win: 'reach' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'target')
   eq(G.draftProblem({ ...d, win: 'most' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'name')
+  // A target that would be stored as 0 is no target; a count is whole.
+  const rules = (o) => G.draftProblem({ ...G.emptyDraft(now), source: 'scratch', win: 'reach', name: 'x', ...o }, { now, step: 'rules' })
+  const whole = { step: 'rules', field: 'target', message: 'The target is a whole number, 1 or more.' }
+  eq(rules({ kind: 'notes', target: '0.5' }), whole, 'half a note')
+  eq(rules({ kind: 'notes', target: '2.5' }), whole, 'two and a half')
+  for (const target of ['0.4', '0.5', '2.5']) eq(rules({ kind: 'count', unit: 'glasses', target }), whole, `${target} of something counted in ones`)
+  eq(rules({ kind: 'count', unit: 'glasses', target: '1000' }), null)
+  eq([rules({ kind: 'notes', target: '1' }), rules({ kind: 'notes', target: '30' }), rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.5' })], [null, null, null], 'one, thirty, and half a km are targets')
+  eq(rules({ kind: 'notes', target: '0' }).message, 'Set a target above 0.')
+  // A pad set to a language that writes 2,5 has no point to type.
+  eq([rules({ kind: 'amount', unit: 'km', scale: 1, target: '2,5' }), rules({ kind: 'time', target: '1,5' })], [null, null], 'a decimal comma')
+  eq(rules({ kind: 'count', unit: 'glasses', target: '2,5' }), whole, 'and two and a half still isn’t whole')
+  eq([G.goalForWin('reach', { substrate: 'number', scale: 1 }, '2,5').targetValue, G.goalForWin('reach', { substrate: 'time' }, '1,5').targetValue], [25, 5400], 'stored as 2.5 and 1.5 hours')
+  // Grouped as the viewer's language groups, it is that number (utils/scale.js#typedNumber).
+  const EN = { locale: 'en-US' }
+  const DE = { locale: 'de-DE' }
+  eq(['1,500', '12,000', '2,5'].map((t) => G.goalForWin('reach', { substrate: 'number', scale: 1 }, t, EN).targetValue), [15000, 120000, 25], '1,500 km typed in English is 1,500 km')
+  eq(['1,500', '1.500', '2,5'].map((t) => G.goalForWin('reach', { substrate: 'number', scale: 1 }, t, DE).targetValue), [15, 15000, 25], 'and 1.5 in German, whose 1.500 it is')
+  eq(G.goalForWin('reach', { substrate: 'list' }, '1,500', EN).targetValue, 1500, 'a count of entries')
+  const thousand = { ...G.emptyDraft(now), source: 'scratch', kind: 'count', unit: 'steps', win: 'reach', target: '1,500', name: 'Steps' }
+  eq([G.draftProblem(thousand, { now, step: 'rules' }), G.draftProblem(thousand, { now, step: 'rules', ...EN })], [whole, null], '1,500 steps is a whole target')
+  eq([G.challengeFields(thousand, EN).goal.targetValue, G.draftRule(thousand, EN)], [1500, 'Reach 1,500 steps between 18 October and 16 November'], 'written, and said, as 1,500')
+  eq(rules({ kind: 'amount', unit: 'km', scale: 1, target: '0.04' }).message, 'Set a target above 0.', 'less than its first place')
   eq(G.draftProblem({ ...d, win: 'most', name: 'x', end: '2026-01-01' }, { trackers: st.trackers, now, step: 'rules' })?.field, 'end')
   eq(G.draftProblem({ ...d, win: 'most', name: 'x' }, { trackers: st.trackers, now, step: 'rules' }), null)
   eq(G.draftProblem({ ...d, win: 'most', name: 'x', where: 'group' }, { trackers: st.trackers, now })?.field, 'group')
@@ -615,6 +695,29 @@ check('measured: your standing and the board in the reader’s unit', () => {
     eq(G.standingFor({ v: clean, status: { type: 'limit', current: 12, target: 0, unit: 'days' }, now }), { strong: '12', rest: 'days', kind: 'total' })
     eq(G.boardValue(clean, { type: 'limit', current: 12, unit: 'days' }), '12')
   })
+})
+
+check('a count’s target is edited in whole numbers', () => {
+  const notes = { uri: november.uri, value: { ...november.value, substrate: 'list', template: { inputMethod: 'note' }, goal: { type: 'reach', basis: 'count', targetValue: 30 } } }
+  const m = E.editModel(notes, { now, others: 0 })
+  const base = { name: 'Notes', start: '2026-11-01', end: '2026-11-30' }
+  const whole = { field: 'target', message: 'The target is a whole number, 1 or more.' }
+  eq(E.editFields(notes, { ...base, target: '0.5' }, m).problem, whole)
+  eq(E.editFields(notes, { ...base, target: '12.5' }, m).problem, whole)
+  eq(E.editFields(notes, { ...base, target: '12' }, m).fields.goal.targetValue, 12)
+  eq(E.editFields(notes, { ...base, target: '30' }, m).fields.goal, undefined, 'left as it is')
+  const glasses = { uri: november.uri, value: { ...november.value, template: { inputMethod: 'counter', unit: 'glasses', scale: 0 }, goal: { ...november.value.goal, targetValue: 30 } } }
+  const g = E.editModel(glasses, { now, others: 0 })
+  for (const target of ['0.4', '0.5', '12.5']) eq(E.editFields(glasses, { ...base, target }, g).problem, whole, `${target} glasses`)
+  eq([E.editFields(glasses, { ...base, target: '12' }, g).fields.goal.targetValue, E.editFields(glasses, { ...base, target: '30' }, g).fields.goal], [12, undefined], 'whole glasses')
+  eq(E.editFields(glasses, { ...base, target: '12,5' }, g).problem, whole, 'a decimal comma')
+  const m5 = E.editModel(november, { now, others: 0 })
+  eq(E.editFields(november, { ...base, target: '62,5' }, m5).fields?.goal, E.editFields(november, { ...base, target: '62.5' }, m5).fields.goal, '62,5 is 62.5')
+  const edit = (c, target, locale) => E.editFields(c, { ...base, target }, E.editModel(c, { now, others: 0 }), { locale }).fields?.goal?.targetValue
+  eq([edit(november, '1,500', 'en-US'), edit(november, '1,500', 'de-DE'), edit(november, '1.500', 'de-DE')], [15000, 15, 15000], 'edited: 1,500 km in English, 1.5 in German')
+  eq([edit(glasses, '1,500', 'en-US'), edit(notes, '1,500', 'en-GB')], [1500, 1500], 'a whole target too')
+  const small = E.editFields(november, { ...base, target: '0.04' }, E.editModel(november, { now, others: 0 }))
+  eq(small.problem, { field: 'target', message: 'Give it a target above 0.' }, '0.04 km at one place')
 })
 
 check('measured: joining matches on what it measures', () =>

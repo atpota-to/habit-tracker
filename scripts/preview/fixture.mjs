@@ -338,6 +338,9 @@ function at(now, off, hour, minute) {
   const m = minute ?? Math.round((hour - h) * 60)
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - off, h, m)
 }
+// The day `off` days back as a challenge stores one: noon UTC on it
+// (src/utils/groups.js#dayIso), so it is that day in every zone.
+export const challengeDay = (now, off) => `${dateKey(dayOf(now, off))}T12:00:00.000Z`
 const plusMin = (d, min) => new Date(d.getTime() + min * 60 * 1000)
 
 // Small LCG so the older filler history is varied but identical run to run
@@ -2549,9 +2552,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.challengeParticipant, rkey, record)
     participations.push({ uri: row.uri, cid: row.cid, rkey, value: record })
   }
-  // Local noon, so the date part reads as the same local day in any time zone
-  // (utils/challenge.js slices the first ten characters).
-  const noonOff = (off) => iso(at(now, off, 12))
+  const noonOff = (off) => challengeDay(now, off)
   // The 1st of the month is 17 days back and the 31st 13 ahead: "13 days left".
   const autumnKm = challenge(20, {
     name: 'Autumn kilometres',
@@ -2930,8 +2931,8 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
     name: 'Crew 400 km',
     description: 'Four weeks, one route, nobody outside the group sees it.',
     substrate: 'number',
-    startDate: iso(at(now, 28, 7)),
-    endDate: iso(at(now, -2, 7)),
+    startDate: challengeDay(now, 28),
+    endDate: challengeDay(now, -2),
     visibility: 'unlisted',
     goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 4000 },
     template: { inputMethod: 'value', unit: 'km', scale: 1, color: 'moss' },

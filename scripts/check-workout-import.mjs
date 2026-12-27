@@ -471,6 +471,33 @@ await group('the words: the title, the legend, the commit, reading, the toast, t
   ok(literals.every((l) => !l.includes('—')), 'no em dash in a string of the source')
 })
 
+await group('the files being read: one ticket per read (beginRead, finishRead)', () => {
+  const names = (st) => st.reads.map((f) => f.name).join(' ')
+  const files = (...n) => n.map((name) => ({ name, workouts: [] }))
+  // a and b read; the routes setting changes, so both are read again; c is chosen meanwhile.
+  const run = (order) => {
+    const first = I.beginRead(I.EMPTY_READS, 2)
+    let st = I.finishRead(first.state, first.ticket, files('a', 'b'))
+    const again = I.beginRead(st, 2, { replace: true })
+    const more = I.beginRead(again.state, 1)
+    st = more.state
+    eq([names(st), I.readsPending(st)], ['a b', 3], 'three files out')
+    const answers = { again: [again.ticket, files('a2', 'b2')], more: [more.ticket, files('c')] }
+    for (const k of order) st = I.finishRead(st, ...answers[k])
+    return [names(st), I.readsPending(st)]
+  }
+  eq(run(['more', 'again']), ['a2 b2 c', 0], 'one chosen meanwhile stays when it answers first')
+  eq(run(['again', 'more']), ['a2 b2 c', 0], 'and when it answers last')
+  const old = I.beginRead(I.EMPTY_READS, 2)
+  const next = I.beginRead(old.state, 2, { replace: true })
+  let st = I.finishRead(next.state, old.ticket, files('stale'))
+  eq([names(st), I.readsPending(st)], ['', 2], 'an answer from before the files were read again is dropped')
+  st = I.finishRead(st, next.ticket, files('a'))
+  eq([names(st), I.readsPending(st), I.finishRead(st, next.ticket, files('a')) === st], ['a', 0, true], 'and one answer is taken once')
+  const hook = readFileSync(`${root}src/hooks/useWorkoutImport.js`, 'utf8')
+  ok(hook.includes('beginRead(latest.current') && hook.includes('finishRead(latest.current'), 'which the sheet reads through')
+})
+
 await group('the overlay: openImportSheet opens the import sheet, which needs an account', async () => {
   const ov = await import('../src/app/overlays.js')
   ov.closeAllOverlays()

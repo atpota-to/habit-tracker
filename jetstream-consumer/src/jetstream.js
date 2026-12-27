@@ -2,8 +2,9 @@
 // Connects to one or more Bluesky Jetstream instances at once and feeds every
 // parsed event to a single onEvent handler. Consuming multiple instances guards
 // against a single one silently dropping records; duplicates are harmless
-// because downstream writes are idempotent (upsert by uri) and deletes are
-// de-duped. Each connection reconnects independently with exponential backoff.
+// because downstream writes are idempotent (upsert by uri) and an event that
+// isn't newer than the last of its record is ignored. Each connection reconnects
+// independently with exponential backoff.
 
 import WebSocket from 'ws';
 import { config } from './config.js';
@@ -26,6 +27,7 @@ function createConnection(host, onEvent) {
   let heartbeat = null;
   let backoff = config.reconnectBaseMs;
   let closedByUs = false;
+  let paused = false;
 
   function connect() {
     logger.info('Connecting to Jetstream', { host, collections: WANTED_COLLECTIONS.length });
@@ -34,6 +36,7 @@ function createConnection(host, onEvent) {
     ws.on('open', () => {
       backoff = config.reconnectBaseMs;
       logger.info('Connected to Jetstream', { host });
+      if (paused) ws.pause();
       heartbeat = setInterval(() => {
         if (ws?.readyState === WebSocket.OPEN) ws.ping();
       }, 30000);
@@ -48,7 +51,12 @@ function createConnection(host, onEvent) {
         logger.debug('Bad message', { host, err });
         return;
       }
-      Promise.resolve(onEvent(event)).catch((err) => logger.error('Event handler error', { err }));
+      const failed = (err) => logger.error('Event handler error', { err });
+      try {
+        onEvent(event, data)?.catch(failed);
+      } catch (err) {
+        failed(err);
+      }
     });
 
     ws.on('error', (err) => logger.warn('WebSocket error', { host, err: err.message }));
@@ -66,6 +74,15 @@ function createConnection(host, onEvent) {
   connect();
 
   return {
+    /** Nothing more is read until `resume`; what the host can't send it keeps, or sends again from the cursor. */
+    pause() {
+      paused = true;
+      ws.pause();
+    },
+    resume() {
+      paused = false;
+      ws.resume();
+    },
     close() {
       closedByUs = true;
       if (heartbeat) clearInterval(heartbeat);
@@ -82,6 +99,8 @@ export function connectJetstream({ onEvent }) {
   logger.info('Starting Jetstream connections', { hosts: config.jetstreamHosts });
   const conns = config.jetstreamHosts.map((host) => createConnection(host, onEvent));
   return {
+    pause: () => conns.forEach((c) => c.pause()),
+    resume: () => conns.forEach((c) => c.resume()),
     close() {
       conns.forEach((c) => c.close());
     },

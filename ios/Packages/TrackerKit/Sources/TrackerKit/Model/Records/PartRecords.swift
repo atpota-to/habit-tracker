@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.entryPart`: `{ entry, tracker, fields, route?, createdAt }`.
+/// `app.ethogram.entryPart`: `{ entry, tracker, fields, route?, createdAt }`.
 public struct EntryPartValue: LexiconRecord {
     public static let collection = TrackerCollection.entryPart
     public var raw: JSONObject
@@ -25,7 +25,7 @@ public struct EntryPartValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.folderPart`: `{ folder, members, createdAt, updatedAt? }`.
+/// `app.ethogram.folderPart`: `{ folder, members, createdAt, updatedAt? }`.
 public struct FolderPartValue: LexiconRecord {
     public static let collection = TrackerCollection.folderPart
     public var raw: JSONObject

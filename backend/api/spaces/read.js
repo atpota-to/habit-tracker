@@ -26,8 +26,11 @@
 const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { readSpaceCollection, parseSpaceUri, evictCredentials } = require('../../lib/spaces');
+const { hostErrorCode } = require('../../lib/host-answer');
 
 const MAX_COLLECTIONS = 8;
+// The function is stopped at 30 s (vercel.json). What hasn't come by then is unread.
+const READ_MS = 25 * 1000;
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
@@ -48,7 +51,7 @@ module.exports = async (req, res) => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({ success: false, error: 'Missing authorization' });
     }
-    const validation = await frontendSessionStore.validateWithDetails(authHeader.substring(7));
+    const validation = await frontendSessionStore.validateWithDetails(authHeader.substring(7), { cached: true });
     if (!validation.userDid) {
       return res.status(validation.error ? 503 : 401).json({ success: false, authenticated: false });
     }
@@ -85,9 +88,11 @@ module.exports = async (req, res) => {
     let members = [];
     let partial = false;
 
-    // Sequential across collections so one credential is minted, then reused.
+    // Sequential across collections so one credential is minted, and the
+    // members listed once, then reused.
+    const until = Date.now() + READ_MS;
     for (const collection of collections) {
-      const out = await readSpaceCollection(session, userDid, parsed.spaceUri, collection, { dids });
+      const out = await readSpaceCollection(session, userDid, parsed.spaceUri, collection, { dids: dids || members, until });
       records.push(...out.records);
       members = out.members;
       partial = partial || out.partial;
@@ -106,12 +111,13 @@ module.exports = async (req, res) => {
       try {
         const v = await frontendSessionStore.validateWithDetails(
           (req.headers.authorization || '').substring(7),
+          { cached: true },
         );
         if (v.userDid) evictCredentials(v.userDid);
       } catch {}
     }
     const status = error.status || 500;
     console.error(`❌ [Spaces] read failed (${status}):`, error.message);
-    return res.status(status).json({ success: false, error: error.message, code: error.error });
+    return res.status(status).json({ success: false, error: error.message, code: hostErrorCode(error.error) });
   }
 };

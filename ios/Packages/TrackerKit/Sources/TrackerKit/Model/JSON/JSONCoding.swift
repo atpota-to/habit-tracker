@@ -57,4 +57,11 @@ public enum TrackerJSON {
     public static func decode(_ data: Data) throws -> JSONValue {
         try OrderedJSON.parse(data).json
     }
+
+    /// `decode` for what `encode` wrote to this device. The app's files hold
+    /// records in a few layers of their own, so one as deep as an answer may be
+    /// is deeper there: refused, it would take the whole file with it.
+    public static func decodeKept(_ data: Data) throws -> JSONValue {
+        try OrderedJSON.parse(data, nesting: OrderedJSON.maxNesting + 64).json
+    }
 }

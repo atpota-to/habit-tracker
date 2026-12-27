@@ -7,6 +7,7 @@
 // method dynamically, and reads need no OAuth scope at all).
 
 import { deriveEntries, flattenPaths } from '../utils/connection.js'
+import { eachCursor, rowsOf } from '../utils/eachCursor.js'
 
 const PAGE = 100
 // Cap how deep we page a source collection per refresh. A busy collection (e.g.
@@ -18,15 +19,16 @@ const DEFAULT_MAX_PAGES = 40 // up to ~4000 records
 export async function listForeignRecords(agent, did, collection, { maxPages = DEFAULT_MAX_PAGES } = {}) {
   if (!collection) return { records: [], capped: false }
   const out = []
-  let cursor
   let pages = 0
-  do {
+  let capped = false
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.repo.listRecords({ repo: did, collection, limit: PAGE, cursor })
-    for (const r of res?.data?.records || []) out.push(r.value)
-    cursor = res?.data?.cursor
+    for (const r of rowsOf(res, 'records')) out.push(r.value)
     pages++
-  } while (cursor && pages < maxPages)
-  return { records: out, capped: !!cursor }
+    capped = !!res.data.cursor && pages >= maxPages
+    return capped ? null : res.data.cursor
+  })
+  return { records: out, capped }
 }
 
 // NSIDs of the collections present in the user's repo (for the connection picker).

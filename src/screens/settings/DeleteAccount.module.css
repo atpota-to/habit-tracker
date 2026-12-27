@@ -1,0 +1,110 @@
+/*
+ * Delete account: running words in Settings' panels, as the legal pages set
+ * them (body type, a list's dots in the words' own column), then the buttons,
+ * each with the line that belongs to it. Everything starts on the section
+ * heading's 6px edge. Nothing here is coloured: status is never a colour.
+ */
+
+.prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: 0 6px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+
+.prose p {
+  margin: 0;
+}
+
+.stays {
+  margin-top: var(--s-5);
+}
+
+.h3 {
+  margin: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+}
+
+.lines {
+  margin: 0;
+  padding-left: var(--s-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.lines li {
+  list-style: disc;
+}
+
+.billing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--r-field);
+  background: var(--sunken);
+}
+
+@media (min-width: 1000px) {
+  .billing {
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--fill-2);
+  }
+}
+
+.note {
+  margin: 0;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin-top: var(--s-5);
+}
+
+.action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.small {
+  margin: 0;
+  padding: 0 6px;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
+}
+
+/* A text button inside a line of words. */
+.inline {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+/* The link leaves the app: its arrow points out and up. */
+.out {
+  transform: rotate(-45deg);
+}
+
+@media (min-width: 1000px) {
+  .action {
+    align-items: flex-start;
+  }
+
+  .actions {
+    padding-bottom: var(--s-3);
+  }
+}

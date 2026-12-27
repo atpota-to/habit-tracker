@@ -30,8 +30,8 @@ import Testing
     static func stamp(_ day: String) -> JSONValue { .string(Dates.dayStamp(day)!) }
 
     static func record(_ substrate: String, _ value: JSONObject, rkey: String = "t1") -> TrackerRef {
-        TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.\(substrate)", value: value)
+        TrackerRef(uri: "at://did:plc:me/app.ethogram.\(substrate)/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.\(substrate)", value: value)
     }
 
     /// `numberTracker(goal, over)`: Books, a whole count of books.
@@ -43,7 +43,7 @@ import Testing
     }
 
     static func day(_ date: String, _ value: Double) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(date)", rkey: "e", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(date)", rkey: "e", collection: "app.ethogram.entry",
                  value: ["date": .string(date), "value": JSONValue.safeInt(value).map(JSONValue.int) ?? .double(value)])
     }
 
@@ -87,7 +87,7 @@ import Testing
 
     static let SESSIONS: [EntryRef] = [("2026-03-01", 3600), ("2026-06-30", 1800), ("2026-07-01", 1800),
                                        ("2026-07-01", 600), ("2026-12-01", 3600)].map { d, s in
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(d)", rkey: "e", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(d)", rkey: "e", collection: "app.ethogram.entry",
                  value: ["date": .string(d), "value": .int(s), "startedAt": .string("\(d)T10:00:00Z")])
     }
 
@@ -889,6 +889,28 @@ import Testing
             == ["Dec 31", "Jan 2, 2027", "", "", "", "", ""])
         #expect([w("2026-12-17"), w("2026-12-16"), w("2026-12-15"), w("2025-12-16"), w(nil)]
             == ["today", "yesterday", "Dec 15", "Dec 16, 2025", ""])
+        // Gregorian before 1582 too (Node).
+        #expect([d("0050-06-15"), w("1582-10-14"), d("1500-02-28")] == ["Jun 15, 50", "Oct 14, 1582", "Feb 28, 1500"])
+    }
+
+    /// A plan in 1500 (Node): its rows' and checkpoints' days are Gregorian.
+    @Test func aPlanBefore1582() throws {
+        let t = Self.books(["type": "reach", "aggregation": "sum", "direction": "increase", "targetValue": 24,
+                            "deadline": "1500-12-31T12:00:00.000Z", "startDate": "1500-01-01T12:00:00.000Z",
+                            "checkpoints": [["value": 10, "date": "1500-03-01T12:00:00.000Z"]]])
+        let now = Self.at("1500-06-01T12:00:00Z")
+        func rows(_ p: GoalPace.Plan, _ now: Date) -> [String] {
+            GoalPace.paceRows(p, fig: Self.fb, now: now, cal: Self.london, locale: Self.en).map(\.value)
+        }
+        let behind = try #require(Self.plan(t, [Self.day("1500-01-10", 2)], now))
+        #expect(rows(behind, now).first == "4 books by Dec 31")
+        #expect(rows(behind, Self.NOW).first == "4 books by Dec 31, 1500")
+        #expect(GoalPace.paceLine(behind, fig: Self.fb, now: now, cal: Self.london, locale: Self.en)
+            == "6 books behind the pace for Dec 31.")
+        let met = try #require(Self.plan(t, [Self.day("1500-01-10", 2), Self.day("1500-05-20", 22)], now))
+        #expect(rows(met, Self.NOW) == ["May 20, 1500"])
+        let row = GoalPace.checkpointRow(met, met.checkpoints[0], fig: Self.fb, now: now, cal: Self.london, locale: Self.en)
+        #expect(row.title == "10 books by Mar 1" && row.value == "Reached May 20")
     }
 
     @Test func startDayAndAggregations() {
@@ -1024,6 +1046,27 @@ import Testing
         #expect(p.points.isEmpty && p.t == 0 && p.pace == nil)
         // No pace, so no `past`: Start again is not offered (C-237), where
         // the JS's `past` offers it.
+        #expect(!GoalPace.canStartAgain(p))
+    }
+
+    /// A By when `stampDay` reads as a local day in a year that isn't four
+    /// digits, and today in one (04 §5.20): no line and no pace. The JS has a
+    /// line to NaN and `behind` for all but the year 10000's By when.
+    @Test(arguments: [
+        ("0050-06-15T11:00:00.000Z", "2026-12-17T12:00:00Z", "2026-01-01", "50-06-15", "50-06-15", 0.0),
+        ("+010000-12-31T12:00:00.000Z", "2026-12-17T12:00:00Z", "2026-01-01", "10000-12-31", nil, 0),
+        ("2026-12-31T12:00:00.000Z", "+010000-06-01T12:00:00Z", "10000-06-01", "2026-12-31", "2026-12-31", 4),
+        ("2026-12-31T12:00:00.000Z", "-000005-06-01T12:00:00Z", "-5-06-01", "2026-12-31", "2026-12-31", 4),
+    ] as [(String, String, String, String, String?, Double)])
+    func aDayInAYearNotOfFourDigits(_ by: String, _ now: String, _ origin: String, _ deadline: String, _ end: String?,
+                                    _ baseline: Double) throws {
+        let t = Self.books(["type": "reach", "aggregation": "sum", "direction": "increase", "targetValue": 24,
+                            "deadline": .string(by), "startDate": "2026-01-01T12:00:00.000Z"])
+        let p = try #require(Self.plan(t, [Self.day("2026-02-10", 2), Self.day("2026-03-10", 2)], Self.at(now)))
+        #expect(p.startDay == origin && p.originDay == origin && p.deadlineDay == deadline)
+        #expect(p.end == end.map { .init(day: $0, value: 24) })
+        #expect(p.baseline == baseline && p.current == 4)
+        #expect(p.points.isEmpty && p.t == 0 && p.pace == nil)
         #expect(!GoalPace.canStartAgain(p))
     }
 

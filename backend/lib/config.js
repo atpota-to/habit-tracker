@@ -54,7 +54,7 @@ const OAUTH_SCOPE = scopes.baseScopeTokens({ extraTokens: EXTRA_SCOPE_TOKENS }).
 //     sent there reaches the app that started the sign-in, or the person's
 //     own browser, never a third app.
 //   NATIVE_REDIRECT_URIS (the fallback, off unless set): a private-use
-//     scheme, e.g. to.atpota.tracker://oauth/callback. ANY app on the device
+//     scheme, e.g. app.ethogram://oauth/callback. ANY app on the device
 //     can register a scheme, and the session goes to whichever one claims it,
 //     so a sign-in someone else started (a link to /oauth/login) can end in
 //     their app. login.js forces the account's consent page for it and
@@ -97,7 +97,7 @@ function nativeRedirectProblem(entry) {
   const { u, problem } = exactUrlProblem(entry);
   if (problem) return problem;
   const scheme = u.protocol.slice(0, -1);
-  if (!scheme.includes('.')) return 'not a private-use scheme in reverse-DNS form (e.g. to.atpota.tracker://oauth/callback; an https address goes in NATIVE_HTTPS_REDIRECTS)';
+  if (!scheme.includes('.')) return 'not a private-use scheme in reverse-DNS form (e.g. app.ethogram://oauth/callback; an https address goes in NATIVE_HTTPS_REDIRECTS)';
   if (u.href !== entry) return `not in canonical form (write it as ${u.href})`;
   return null;
 }

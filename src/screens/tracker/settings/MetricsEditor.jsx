@@ -39,6 +39,7 @@ import {
   metricProblemWords,
   metricRowMeta,
   moveMetric,
+  paceLegend,
   removeMetric,
   restoreMetric,
   setMetricTarget,
@@ -111,7 +112,7 @@ function TargetAmount({ target, period, onAmount }) {
     const ss = total % 60
     return (
       <fieldset className={s.fieldset}>
-        <FieldLabel as="legend" className={s.legend}>{`Pace per ${ts.per}`}</FieldLabel>
+        <FieldLabel as="legend" className={s.legend}>{paceLegend(ts)}</FieldLabel>
         <div className={f.stepperPair}>
           <div>
             <span className={f.miniLabel}>Minutes</span>
@@ -140,7 +141,7 @@ function TargetAmount({ target, period, onAmount }) {
         decimals={decimals}
         // A temperature or an elevation goes below zero ("Coldest night at least -5 °C"): no floor.
         min={ts.signed ? null : step}
-        unit={unit}
+        unit={target.unit || undefined}
         format={m ? m.format : fmt}
         {...nudges(step, unit)}
         onChange={onAmount}

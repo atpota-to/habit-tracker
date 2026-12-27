@@ -182,7 +182,7 @@ the web paths they serve:
 | `/friends/groups?group=<space uri>` | `.group(uri:, handoff: GroupHandoff?)` | Friends | `[.groups, .group]` |
 | `/friends/groups/new` (`/challenges/new` redirect) | `FlowRoute.newChallenge(hint: NewChallengeHint)` cover | none | cover over Friends › Groups |
 | `/friends/groups/new-group` | `FlowRoute.newGroup` cover | none | cover over Friends › Groups |
-| `/challenge/:did/:rkey`, a challenge's `/profile/:did/to.atpota.tracker.challenge/:rkey` and `/space/…` permalink | `.challenge(uri:)` | Friends | `[.groups, .challenge]` (the web's back is "Groups and challenges") |
+| `/challenge/:did/:rkey`, a challenge's `/profile/:did/app.ethogram.challenge/:rkey` and `/space/…` permalink | `.challenge(uri:)` | Friends | `[.groups, .challenge]` (the web's back is "Groups and challenges") |
 | `/activity/:did/:rkey`, an entry's record permalink | `.activity(uri:)` | Friends | `[.activity]` |
 | `/profile/:actor`, `/profile/:actor/:tab` (someone else) | `.profile(actor:, tab:)` | Friends | `[.profile]` (people tabs: `[.profile(tab: nil), .profile(tab: .followers)]`) |
 | `/profile/:me` | You tab root | You | `[]` |
@@ -231,7 +231,7 @@ the web paths they serve:
   A public page opened signed out sits under 11's `PublicBar` with no
   tabs. Opened cold from a link, a check-in (`.activity`) gets its owner's
   profile built under it, so Back goes to the profile; a profile or a
-  challenge is the stack's root, with "What is [App name]?" in the back slot
+  challenge is the stack's root, with "What is Ethogram?" in the back slot
   on iPhone (11 §2.15, 00 C-102).
 - **Your own handle** in a profile link goes to You (`isMe` by DID or
   handle, TrackerKit `RouteParser.isMe`), except the people tabs, which stay
@@ -240,9 +240,9 @@ the web paths they serve:
 ### 1.3 Runtime concerns shared by every screen here (TrackerKit)
 
 - **`AppViewTrust`** (port of `useFriendsAppView`; declare it
-  `@MainActor @Observable public final class AppViewTrust` with `public
-  static let shared`, which compiles under Swift 6 strict concurrency on
-  Linux, so views read it synchronously): `configured` (a Supabase client
+  `@MainActor @Observable public final class AppViewTrust`, one an
+  `AppContainer` holds and hands on, with no `static let shared`: a test and a
+  preview have their own): `configured` (a Supabase client
   exists, `!!supabase`), `live` (any AppView read this session came back
   with something: `markLive()` from every read that returns rows,
   idempotent; `live` is reported only while `configured`), and `state`:
@@ -264,7 +264,7 @@ the web paths they serve:
   asked again next visit), other authors' check-in occurrences (§2.6),
   Bluesky follow suggestions, supporters (5 min TTL, one batched read per
   list, a failed read records nothing, never prime a `false`), user levels
-  (`primeUserLevels`), handle→DID (`usePeopleActor`), people's streaks,
+  (`primeUserLevels`), handle→DID (`useResolvedActor`), people's streaks,
   remote challenge reads (`readChallenge`, with public challenges persisted
   per account, the web's `tracker-challenges-read-<did>`), group challenges
   per space, the block edges (`blockEdges`, per viewer, below), referral inviter profiles and
@@ -499,7 +499,10 @@ message (the web's `description`), an optional body (a checkbox), and the
 foot "keep" secondary on the left and the confirming primary `full` on the
 right. Use it, not `.confirmationDialog`, for every confirm in this slice:
 the copy is long, several carry a control in the body, and the look is
-D14's sheet. VoiceOver focus starts on the title.
+D14's sheet. VoiceOver focus starts on the title. Neither button counts until
+it has been up for `AskedAgain.reading` (0.6 s), so the end of the double tap
+that opened it answers nothing; the × and Esc always do (00 C-275). A step that
+takes another's place in a sheet and asks something is a `ConfirmSheet` too.
 
 **Share and copy** (`ShareActions`, port of `friends/share.js`):
 
@@ -560,17 +563,17 @@ detail is in each section):
 
 | Page | Drops | Keeps | Back (port of `nav.js#usePublicBack`, 11) |
 |---|---|---|---|
-| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is [App name]?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here; natively 11's leading toolbar text button that pushes the landing with `from`); on iPad none (the bar's brand goes there) |
+| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is Ethogram?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here; natively 11's leading toolbar text button that pushes the landing with `from`); on iPad none (the bar's brand goes there) |
 | People lists (§5.8) | every row's Follow | the rows | back to the profile (a public page), as signed in |
-| Challenge (§7) | Share (it posts), More, the foot (Invite, Join, the main action), the note field and `Join it to add a note.`, each note's More, every sheet | the band, Standings, Invited and the invite-only line, the notes | the root, as a profile; a challenge that can't be shown, and an unresolved handle, offer `What is [App name]?` in the card unless the back slot already is that link |
-| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (the web replaces the page with it, then the visit's first page; natively 11 builds the stack `[profile, check-in]`, the back title `Profile`); an unresolved handle has no owner: `What is [App name]?` in the card, as above |
+| Challenge (§7) | Share (it posts), More, the foot (Invite, Join, the main action), the note field and `Join it to add a note.`, each note's More, every sheet | the band, Standings, Invited and the invite-only line, the notes | the root, as a profile; a challenge that can't be shown, and an unresolved handle, offer `What is Ethogram?` in the card unless the back slot already is that link |
+| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (the web replaces the page with it, then the visit's first page; natively 11 builds the stack `[profile, check-in]`, the back title `Profile`); an unresolved handle has no owner: `What is Ethogram?` in the card, as above |
 
 Likes and replies are figures, not buttons (file 10's `FeedCard` read-only
 counts, read "4 likes", "2 replies"; nothing while unknown or 0). A
 profile's tabs switch in place, never pushing (the web's tabs replace the
 address so Back never steps through them; on iOS the tab is view state
 already, §5.3). The navigation title is the page's `h1` words (the web
-also titles the browser tab `{h1} · [App name]`; `document.title` has no
+also titles the browser tab `{h1} · Ethogram`; `document.title` has no
 port). The app never reads `session`, `did` or `signin` from a link it
 receives (03; C-15).
 
@@ -655,20 +658,13 @@ padding top 32, bottom 48.
   when, kind, name }` where `kind` is `Group challenge` in a space, else
   `Challenge`, `name` the record's name else `Challenge`, and `when` is
   `Starts in 2 days` / `13 days left` / `Ends today` / `Ended`. Recompute
-  when the hour changes. **Parity trap:** this list does NOT use
-  `Groups.phaseOf`/`whenWords` (local calendar days). `lifecycle` is
-  `Challenge.challengeLifecycle` (instants: `now < Date(startDate)`, `now >
-  Date(endDate)`, and a challenge stores noon UTC), and `when` is
-  `ChallengeReadings.whenText(lifecycle, challengeWindow(v, now:, cal:))` (`Starts in
-  {ceil((start − now)/day)} day(s)` with the start parsed as local noon of
-  its date part, `{round((end − now)/day)} day(s) left`, `Ends today` at 0,
-  never `Starts tomorrow`), falling back to `Ended` for an ended one. An
+  when the hour changes. `lifecycle` and `when` are Groups' own
+  (`Groups.phaseOf`, `Groups.whenWords`: the reader's calendar days, so also
+  `Starts tomorrow`), and the strip, Groups' row, Home's card and the
+  challenge's page say the same all day. An
   ended challenge stays while `now − (endDate's date part at local
   23:59:59) ≤ 7 days`; ties sort by end/start instant then name
-  (`localeCompare`). So at the same instant the strip can say `Ended` or
-  `Starts in 2 days` while Groups' row says `Ends today` or `Starts
-  tomorrow` (verified with node at UTC−7: end `2026-10-20T12:00Z`, now
-  `2026-10-20T17:00Z`). Port it as the web does and log it (§19.1 item 22).
+  (`localeCompare`).
 - `groups`: only when spaces are supported (`spaceStore.supported`): each
   group space `{ uri, mine, name, members }`, `name` from its descriptor
   (`loadSpaceLabel`, read once) else `A private group`; `members` a count
@@ -1003,8 +999,8 @@ cards apart).
     (eye-slash) else `Make {who} public` (globe), where `who` is `it` on a
     single-entry card, else the entry's short name (`entryNames`: "Run",
     "Run 8.4 km" when two share a name, "Strength: Squat", "Garden log
-    (2)"). It calls `setEntryVisibility(tracker, entry, "unlisted" |
-    "public")` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
+    (2)"). It calls `setEntryVisibility(tracker, entry, .unlisted |
+    .public)` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
     is public: on your profile and in friends’ feeds.` or `{long name} is
     off your profile. It can still be looked up.` An entry's visibility is
     its own `visibility`, else the tracker's; anything but `public` reads as
@@ -1153,7 +1149,7 @@ cards apart).
 ### 2.8 The activity page (`Activity.jsx`, `useActivityItem`, `useFriendsCounts`)
 
 **Entry**: `/activity/:did/:rkey` (kept public permalink), an entry's record
-permalink (`/profile/:did/to.atpota.tracker.entry/:rkey`, and its `/space/…`
+permalink (`/profile/:did/app.ethogram.entry/:rkey`, and its `/space/…`
 form), a phone feed card's Replies, a notification (like, reply). Tab:
 Friends.
 
@@ -1210,7 +1206,7 @@ narrow column):
   - reached by a record permalink whose handle didn't resolve
     (`uriStatus`, §1.2): `UnresolvedLink(status, retry: RecordUriState.retry, what:
     "check-in")`, with, signed out and when no account has the handle, the
-    action `What is [App name]?` (secondary sm → the landing) unless the
+    action `What is Ethogram?` (secondary sm → the landing) unless the
     back slot already is that link (a phone, opened cold); `.resolving` →
     the loading state below.
   - blocked by you: `EmptyState` (block icon) `You blocked {person}`,
@@ -1240,7 +1236,7 @@ narrow column):
     check-in is gone` / `It may have been deleted, or the link is wrong.`
     (announced: it follows a loading state).
 - Signed out no moderation sheets are mounted. The web also titles the
-  browser tab `{title} · [App name]` (no port, §1.5).
+  browser tab `{title} · Ethogram` (no port, §1.5).
 
 ### 2.9 Finding people (`PeopleSearch.jsx`, `FindPeople.jsx`, `useActorSearch`)
 
@@ -1653,7 +1649,7 @@ its time is after `seenAtOpen`, ` · `, and the clock `18:50`
 follow/referral → the actor's profile (`.profile(actor: handle ?? did)`);
 invite/join or a challenge subject → `.challenge(uri:)`; like or an entry
 subject → `.activity(uri:)`; anything else → the record's permalink route
-(`RouteParser.recordPath(uri)`), or no link.
+(`Permalinks.recordPath(forUri:)`), or no link.
 
 ### 4.4 Accessibility and idioms
 
@@ -1682,9 +1678,9 @@ subject → `.activity(uri:)`; anything else → the record's permalink route
   3. `tab == nil` → **Not found**: title `Not found`, `EmptyState` (alert)
      `This page doesn’t exist`, `Go back to the profile to see their
      trackers, check-ins and badges.`
-  4. Resolve the actor (`PeopleActor`, port of `usePeopleActor`: a DID is
-     ready at once; a handle → `resolveHandleToDid`, cached; `resolving` vs
-     `missing`). Resolving: title `@{actor}` (else `This account`),
+  4. Resolve the actor (`PeopleActor`, port of `useResolvedActor`: a DID is
+     ready at once; a handle → `resolveHandleToDid`, cached; `resolving`,
+     `missing`, and offline or a lookup that got no answer, which say so). Resolving: title `@{actor}` (else `This account`),
      `LoadingRegion` `Finding the account` (three lines). Missing: title
      `Can’t find this account`, `EmptyState` (people, live) `{@actor} can’t
      be found` / `This account can’t be found`, message offline `Finding
@@ -2077,8 +2073,9 @@ the profile head.
   member's repo (`GroupChallenges.load(space)`, port of
   `useGroupsChallenges.loadGroupChallenges`: the BFF's `/spaces/read` for
   the challenge collection; cached per space; a failed read keeps what it
-  had and says `error`); your own records in the space (the store's) are
-  folded in so a fresh one shows before the read.
+  had and says `error`, a partial one what it couldn't read again, C-247);
+  your own records in the space (the store's) are folded in so a fresh one
+  shows before the read.
 - **`ChallengeDiscoveryModel`** (port of `useChallengeDiscovery`):
   `challengeService.loadOpenChallenges(exclude: listed URIs, blocked:
   BlockSet.both, viewerDid:, limit: 6, now: storeClock.now())` (AV):
@@ -2126,7 +2123,7 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    with a start, else `whenWords(v, now)` (`13 days left`, `Ends today`),
    then, only when `joined > 0`, ` · {1.2k} joined` (`Groups.joinedCount`:
    exact under 1000, then thousands with one decimal below 10k and whole
-   from 10k: 1000 → `1k`, 1234 → `1.2k`, 9950 → `10k`, 12345 → `12k`;
+   from 10k: 1000 → `1k`, 1234 → `1.2k` (`1,2k` in German), 9950 → `10k`, 12345 → `12k`;
    verified with node). Each card →
    `openChallenge(uri, join: true, value:)`. Its colour:
    `challengeColor` with `colorTrackerFor`.
@@ -2332,9 +2329,8 @@ own isn't offered (Spaces has no "leave").
   press toasts the same words, info). Send: `addMember(space, did)` for each
   (NET, `spaceStore` toasts its own failures: the server's message, else
   `Couldn’t add that member.`); toast, only when at least one was added,
-  `{name} is in {group} now.` (one; the web names the **first picked**
-  person even if a different one was the one that went through: name the
-  one actually added) or `{n} people are in {group} now.` (`{group}` the
+  `{name} is in {group} now.` (one: the person who went in, not the first
+  picked; `spacesView.js#addedWords`) or `{n} people are in {group} now.` (`{group}` the
   name, else `the group`); then the picks clear and the sheet closes, even
   when nobody was added; Cancel/close also clears the picks.
 - **Name the group**: title `Name the group`; a `Field` `Name`, max 100
@@ -2367,7 +2363,7 @@ own isn't offered (Spaces has no "leave").
   `Keep it`; busy `Deleting`; offline the body adds `Deleting the group
   needs a connection.` and a press toasts it. `deleteGroup(uri)` (NET;
   `spaceStore` toasts `Couldn’t delete the space.` on failure); toast
-  `{group} is deleted.`; then replace with `.groups`.
+  `{group} is deleted.`; then back (`goBack`, `.groups` under a link's).
 
 ### 6.7 New group (`NewGroup.jsx`; a flow)
 
@@ -2421,7 +2417,9 @@ part way, so it has no name yet.`; else `Adding people stopped part way, so
 - iPad preview (`How it will look`): a card with the group's row (title the
   name, subtitle `Yours · {n} members` via `groupRowWords(mine: true,
   members: 1 + picks)`, lock icon) or `Give it a name to see it here.`
-- Success: toast `{name} is ready.` and replace with `.group(uri:)`.
+- Success: toast `{name} is ready.` and replace with `.group(uri:)`. Someone
+  picked while it was being made waits in the group's Add people (the web's
+  too now, `groupMaking.js#late`).
 - **Leave guard** (exit with a name or people chosen, before it is made):
   `ConfirmSheet` title `Leave without making {name}?` (else `Leave without
   making it?`), message `What you’ve set up so far isn’t kept.`, buttons
@@ -2492,7 +2490,7 @@ A record permalink whose handle didn't resolve (§1.2): the state page
 (title `Challenge`) with `UnresolvedLink(status, retry: RecordUriState.retry, what:
 "challenge")`, its action when no account has the handle: signed in
 `Groups and challenges` (secondary sm → `.groups`), signed out `What is
-[App name]?` (secondary sm → the landing) unless the back slot already is
+Ethogram?` (secondary sm → the landing) unless the back slot already is
 that link. Signed out, a challenge in a group's space is never read (a
 space read needs a session): it is the unavailable page's `members` case
 (§7.13). Signed out the store never loads, so the loading test below drops
@@ -2507,8 +2505,9 @@ space read needs a session): it is the unavailable page's `members` case
   next time. Public challenges read are kept on this device per account
   (they are public records) so a joined one opens offline.
 - One in a group space: read across the group's members
-  (`GroupChallenges.load(space)`); only a whole, successful read of the
-  group says it is gone.
+  (`GroupChallenges.load(space)`, the one copy the page, the lists and Home
+  show: 00 C-247); only a whole, successful read of the group says it is
+  gone, and a partial one keeps what it had before and couldn't read again.
 - One read per URI per session unless `retry()`; deduped while in flight.
 - `{ challenge, local, loading, missing, unreachable, members, retry }`:
   `members` is true when signed out and the URI is in a space (nothing is
@@ -2596,7 +2595,7 @@ The page fills the screen; the tab bar is hidden when there is a foot.
    (`.toolbarBackground(.hidden)`, `.toolbarColorScheme` dark for every label
    but mustard), so swipe-back works: back `Groups and challenges` (or
    whatever is underneath; signed out §1.5's root back: a phone opened cold
-   draws `What is [App name]?` in the band's on-solid colour). Trailing
+   draws `What is Ethogram?` in the band's on-solid colour). Trailing
    items (none signed out: nothing to share, the composer posts, and
    nothing to choose from More):
    - the sync pill (phone, on solid);
@@ -2766,12 +2765,13 @@ now, so Ride doesn’t count here. Join again to count with another.`
   Try again reads again;
 - rows: `Standings` (file 10; label `Standings`, colour, the unit
   `Groups.challengeUnit(v)` unless time or a board that counts days;
-  rows from `boardRows(ranked, v, days:)`: name `You` for yours else the
+  rows from `Groups.boardRows(ranked, v, days:)`: name `You` for yours else the
   name (else `A member`), value formatted by `fmtFor` (time `1h 06m`,
   free-text numbers at the template's decimals, a measured template in the
   viewer's unit at its places, `260.50` km, imperial `161.87` mi,
   streak/days plain), the bar fraction
-  of the leader (or leader/value for an `asc` board), a row → that person's
+  of the leader (or leader/value for an `asc` board; a figure that couldn't be
+  read has no value and no bar, 00 C-252), a row → that person's
   profile), then the note `Groups.boardNote(v, days:)`: `Totals in km, from
   each person’s tracker for this challenge.` (`Days logged, …`, `Streaks in
   days, …`, `Totals in hours and minutes, …`, `Entries, …`, `Steps done,
@@ -2916,8 +2916,8 @@ Try again applies; never signed out.
   The trackers people joined with stay theirs.`, buttons `Keep it` /
   `Delete` (busy `Deleting`). Runs (joined) `leaveChallenge`, then
   `deleteChallenge(challenge)` (OFF), forgets it from the group cache; toast
-  `{name} is deleted.` (else `The challenge is deleted.`); replaces the page
-  with `.groups`.
+  `{name} is deleted.` (else `The challenge is deleted.`); goes back, as its
+  Back button would (`.groups` under a link's).
 
 ### 7.9 Join (`JoinSheet.jsx`; D14; decision D-3)
 
@@ -2954,11 +2954,8 @@ challenge. No close button (Cancel is the way out; swipe down dismisses).
     as well as {Run}.`; when chosen and a check-in applies (not in a
     space), a `Checkbox` inside it: `Add it to the {Evening} check-in`
     (else `Add it to a check-in`), on by default. The check-in is the one
-    that already holds a compatible tracker, else the first valid one. Web
-    bug to fix, not copy: `joinModel` stores a nameless check-in's name as
-    `"your"`, so `checkinWords` prints `Add it to the your check-in` and
-    its `Add it to a check-in` branch is unreachable (verified with node;
-    §19.1 item 23): keep `name` nil for a nameless check-in.
+    that already holds a compatible tracker, else the first valid one. A
+    nameless one keeps `name` nil.
   - The default each time it opens: the first compatible tracker, else the
     copy (D-3). Focus starts on the first card (the first compatible
     tracker, else the copy), which is the default.
@@ -3154,20 +3151,20 @@ post).
 Title `Challenge` in the navigation bar; an `EmptyState` (live). Signed out
 there is no place to clear (`joined` is false) and the words are a
 visitor's: nothing is kept on this device for them, and the way on is
-`What is [App name]?` (secondary → the landing; nil where the back slot
+`What is Ethogram?` (secondary → the landing; nil where the back slot
 already is that link, a phone opened cold), never Groups and challenges.
 
 | Case | Title | Message | Actions |
 |---|---|---|---|
-| signed out, in a space (`members`) | `This challenge can’t be shown` | `SpacesView.remoteSpaceWhy(.signedOut)` (`RemoteSpaceReason.signedOut`, web `"signedout"`): `It’s kept in a private space, which only its members can open once signed in.` | `What is [App name]?` |
-| gone | `This challenge is gone` | signed in `It may have been deleted, or it is in a group you are not in.`; signed out `It may have been deleted, or the link is wrong.` | joined: `Remove it from your list`; signed out: `What is [App name]?`; else `Groups and challenges` |
+| signed out, in a space (`members`) | `This challenge can’t be shown` | `SpacesView.remoteSpaceWhy(.signedOut)` (`RemoteSpaceReason.signedOut`, web `"signedout"`): `It’s kept in a private space, which only its members can open once signed in.` | `What is Ethogram?` |
+| gone | `This challenge is gone` | signed in `It may have been deleted, or it is in a group you are not in.`; signed out `It may have been deleted, or the link is wrong.` | joined: `Remove it from your list`; signed out: `What is Ethogram?`; else `Groups and challenges` |
 | unreachable, online | `This challenge can’t be reached` | joined: `Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.`; else `Its host didn’t answer. It may load if you try again.` | `Try again` → retry; joined also `Remove it from your list` |
-| offline | signed in `This challenge isn’t on this device yet`; signed out `This challenge needs a connection` | joined: `It needs a connection to load. You can still take it off your list.`; signed out `It opens once you’re back online.`; else `It needs a connection to load. It opens once you are back online.` | joined: `Remove it from your list`; signed out: `What is [App name]?`; else `Groups and challenges` |
+| offline | signed in `This challenge isn’t on this device yet`; signed out `This challenge needs a connection` | joined: `It needs a connection to load. You can still take it off your list.`; signed out `It opens once you’re back online.`; else `It needs a connection to load. It opens once you are back online.` | joined: `Remove it from your list`; signed out: `What is Ethogram?`; else `Groups and challenges` |
 
 `Remove it from your list` (busy `Removing`): `leaveChallenge(uri)` (OFF);
 toast `It’s off your list.` (info; gone 3.5 s; otherwise 6 s with `Undo` →
 `joinChallenge` with the old participation's tracker, kind, `joinedVia`,
-display name); then replace with `.groups`.
+display name); then back, as a deleted one (§7.8).
 
 ### 7.14 Accessibility and idioms
 
@@ -3251,7 +3248,10 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   (announced; the same words as the field's error); `Back` (secondary on
   phone, outline on iPad; steps 2 and 3) and the primary (`full`): `Next:
   the rules`, `Next: who it’s for`, then `Create {name}` (else `Create it`),
-  busy `Creating`, the `Return` key hint on iPad. A problem marks its field,
+  busy `Creating`, the `Return` key hint on iPad. While a new group isn't
+  finished it also carries New group's title and status (§6.7), and the
+  button is `Check again` when it can't tell whether the group was made; what
+  is missing is said under Group name. A problem marks its field,
   focuses it, and (on the last step, for an earlier step's problem) goes
   back to that step with it marked.
 
@@ -3322,7 +3322,9 @@ and has a handle or a display name, as `{ did, handle, displayName }`
     `entries`; a dataset's count `rows`, a workout's its sport's plural,
     `runs`, since `ddecb23`; else `Groups.metricTarget(metric).unit`, the
     viewer's unit for a measured one, `km` or `mi`, typed there and stored
-    in the base unit), error `Set a target above 0.`
+    in the base unit), error `Set a target above 0.`, or `The target is a
+    whole number, 1 or more.` for one counted in entries or in a number with
+    no decimals (06 §2.8)
 - `Field` `Name`, placeholder `Autumn kilometres`, max 200 (saved trimmed
   and clipped to 100 Unicode scalars: `challengeFields` names its helper
   `graphemes` but it is `Array.from`, code points; file 06 §2.0.1 agrees);
@@ -3364,8 +3366,12 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 
 1. A group: offline → toast `Making a private group needs a connection.`
    (error) and stop. An existing group → `addMember` each invitee (NET);
-   a new one → `createGroup({ name: groupName, members: invitees' DIDs })`
-   (NET; nil stops).
+   a new one → New group's own steps (§6.7; `NewGroupModel` over
+   `SpaceStore.createGroupSteps`, NET). One that stops part way is listed and
+   said, and the challenge waits: the next Create goes on with that group, and
+   nothing else is written until everyone still picked is in it, someone
+   picked while it was being made too. The web does the same (`groupMaking.js`;
+   its `createGroup` is gone).
 2. `createChallenge(challengeFields(...), space:)` (OFF; a public one
    carries the invitees plus you as its `allowlist`; a group's members are
    its list).
@@ -3381,8 +3387,7 @@ and has a handle or a display name, as `{ did, handle, displayName }`
    trackers, spaceOf))` when that is not `grey` and the copy has no colour.
    An existing group's invitees are added one by one before the create
    (`addMember`, failures toast from `spaceStore` and don't stop it); a new
-   group that `createGroup` can't make (nil) stops before anything else is
-   written.
+   group that isn't finished stops before anything else is written.
 4. Show the done state (the steps all done, the page doesn't jump).
 
 ### 8.6 Preview (iPad) and the done state
@@ -3441,9 +3446,8 @@ builds `[.achievements, .leaderboard]` (the web's back says Achievements).
 above 0 by XP) once on appear and on `refresh()`, joined with
 `getProfiles`; shown 20 at
 a time (`showMore()` adds 20); each row `{ rank, did, xp, level, title,
-flair, name (display name, else handle, else the DID's first 16 + "…"),
-handle, avatar, you }` (`level`/`title` from `levelingFromXp(xp)`, `flair`
-the equipped badge's legacy emoji, unused by the screen). Blocked either
+name (display name, else handle, else the DID's first 16 + "…"),
+handle, avatar, you }` (`level`/`title` from `levelingFromXp(xp)`). Blocked either
 way are dropped and the ranks close up (`BlockSet.both`); the web filters
 the **shown slice** (after the 20-row page), so a page can hold fewer than
 20 rows. `loading` starts true; a read that throws still ends `loading`.
@@ -3641,7 +3645,7 @@ the same everywhere; §19).
 action). It is also where Stripe's checkout returns (`?support=success&
 session_id=…` or `?support=cancelled`; §12.8). Native back: `You`.
 
-### 11.2 The rows model (`SettingsRowsModel`, port of `useRows`)
+### 11.2 The rows model (`SettingsRows`, port of `useRows`)
 
 One model for both surfaces: You's one list (`layout: .list`) and the
 Settings page (`layout: .sections`, `full: true`). Each row `{ id, group,
@@ -3667,6 +3671,7 @@ first load (`store.status != .ready`), account rows print **no value**
 | `blocked` | Your account | `Blocked accounts` | | the count; `None` only once `ownRecordsState == .known` (else nothing while there are none) | `.blockedAccounts` | always |
 | `data` | Your account | `Your data` | | `Download` (nothing before the first load) | data sheet | always |
 | `agent` | Your account | `Agent access` | | | agent sheet (§12.11) | Settings only |
+| `deleteAccount` | Your account, last | `Delete account` | | | `.deleteAccount`, a page (§12.12) | Settings only, for a sample account too |
 | `support` | Support | `Support the app` | | `Supporter` (not on You, whose head wears the badge) | support sheet | web: Stripe on, a Patreon URL, or you are a supporter; iOS: 24 §8.1's `SupportSheetModel.rowShown` (§12.7) |
 | `referral` | Support | `You were invited` | | the inviter's name | referral sheet (§14.4) | while a `?ref=` invite is unanswered |
 | `invite` | Support | `Invite friends` | | | `.invites` | always |
@@ -3955,10 +3960,23 @@ the entries as their public records, then each row's private part in
 `entryParts` and each area's in `folderParts` (05's
 `ExportData.exportDocument`, its key order), so the whole account is in
 it and nothing private is merged into a public record.
-iOS: `ExportData.allJson(store)` (TrackerKit) written to a temporary
-`tracker-data.json`, then `.fileExporter` (Save to Files) or a `ShareLink`;
-on success toast `Saved tracker-data.json to this device.` and close; a
-throw toasts `Couldn’t make the file. Try again.`
+iOS: `ExportData.exportAllFile(_:now:)` (TrackerKit) handed to
+`.savesFile($file, onSaved:onFailure:)` (`Tracker/App/FileSaver.swift`), which
+asks with the system's own picker, `UIDocumentPickerViewController(forExporting:)`
+(never `asCopy: true`: its Keep Both then writes over the older file); on
+success toast `Saved {name} to this device.` and close, the name the file was
+kept under (`tracker-data.json`, or what a rename or Keep Both made of it; the
+web's toast names the file it offered); a throw toasts `Couldn’t make the file.
+Try again.`; a Cancel says nothing. The picker takes a file, so one is written
+to `tmp/exports/` while it is up and removed however it ends. The picker holds
+it, not the sheet that asked: that one can be gone before the picker comes, two
+seconds later, and a picker without its file has a Save that does nothing and
+says nothing. One left by a run cut short goes at the next launch or when the
+account changes (`ExportFile.clearSent`). Not
+`.fileExporter`: it writes a copy of its own to the temporary folder and leaves
+it there after a Cancel, and once its picker has gone without saying so
+`isPresented` stays true and no press brings another. The picker sometimes comes
+without the bar that holds the file's name (iOS 27.2's simulator, in any app).
 
 ### 12.10 Sign out (`SignOut.jsx`)
 
@@ -3968,14 +3986,16 @@ Under the rows on You and on Settings: a secondary sm `Sign out` (busy
 prints the handle: the web shipped §19.1 item 11).
 
 - The warning (`YouSettings.signOutMessage(pending, hasDevice, hasHealth:,
-  next:)`; `next` the `entry` of the newest other account signed in here,
+  next:, unkept:)`; `next` the `entry` of the newest other account signed in here,
   the first of 03 §2.2a's `accounts` with `signedIn` and not `active`,
   the one `logout()` carries on as, else nil; `hasHealth`
   `healthDevice.state.hasLinks(did:)` for the account signing out, 25
   §9.4, C-236): queued
   changes → `One change hasn’t synced yet. It stays on this device and
   syncs the next time you sign in here.` / `{n} changes haven’t synced yet.
-  They stay on this device and sync the next time you sign in here.`; this
+  They stay on this device and sync the next time you sign in here.`, or,
+  of those this device's storage wouldn't take, `This device can’t keep it,
+  and signing back in won’t bring it back.` (05 §2.31.4 has each case); this
   device's check-in settings → `This device forgets your check-in times and
   anything saved for later. Signing back in won’t bring them back.` (both
   when both apply); with `hasHealth` (iOS only, C-236) `This iPhone
@@ -3984,9 +4004,14 @@ prints the handle: the web shipped §19.1 item 11).
   P9.1) `carryOnWords(next)` last: `You’ll carry on as @{handle}.` (`accountLabel`: `@handle`, else
   the display name, else the DID), so a sign-out with nothing queued and
   no device settings still asks when another account is signed in here.
+- While this device's storage has everything, the press asks at once. When it
+  doesn't, the button is busy first while `auth.unkeptChanges()` sends and
+  stores what it can (at most 4 s), and the count left goes into the warning.
 - With a warning: `ConfirmSheet` title `Sign out?`, message the warning
   (else `Everything has synced now.`), buttons `Stay signed in` / `Sign out`
-  (busy `Signing out`). Without: sign out at once.
+  (busy `Signing out`). Without: sign out at once. The confirm passes the
+  count it said (`logout(losing:)`); a refusal `"unkept"`, more than that,
+  keeps the question up, or brings it up, with the new count.
 - `AuthSession.logout()` → `{ ok, reason?, next }` (03 §3.4; resets the
   stores, the space store, the Books and Films records read (14's
   `LibraryStore`, P10; the web's `resetLibraries()`) and the caches, forgets this device's check-in
@@ -4033,12 +4058,25 @@ repo, with this app not in between (the `mcp/` server is the other route).
   - Copy: `UIPasteboard.general.string = AgentInstructions.build(ctx)`;
     toast `Copied the instructions.` and close; a throw toasts `Couldn’t
     copy them. Download the file instead.` (error).
-  - Download: `AgentInstructions.skillFile(ctx)` written to a temporary
-    `SKILL.md` (`text/markdown`), then `.fileExporter` (Save to Files) or a
-    `ShareLink`; on success toast `Saved SKILL.md to this device.` and
-    close; a throw toasts `Couldn’t make the file. Try again.` (error). The
-    file is made on this device; nothing is sent.
+  - Download: `AgentInstructions.skillFile(ctx)` (`SKILL.md`,
+    `text/markdown`) handed to `.savesFile` as Your data's is (§12.9); on
+    success toast `Saved {name} to this device.` (`SKILL.md`, or the name it was
+    kept under) and close; a throw toasts
+    `Couldn’t make the file. Try again.` (error). The file is made on this
+    device; nothing is sent.
 - Once a Try again lands, focus goes to `Download SKILL.md`.
+
+### 12.12 Delete account (Settings only; web D-32, 00 C-258)
+
+`docs/design/account-deletion.md` is the spec, on the web and here: §3 the page,
+its two switches and the confirmation, §4 the run, §13 every word, §14 what is
+iOS's own. The files: `Tracker/Screens/Settings/DeleteAccountView.swift` and
+`DeleteAccountViewModel.swift` (the page, pushed), `DeletingAccountView.swift`
+(the whole window while it runs, `DeletingAccountView`, and once it is done,
+`AccountDeletedView`: 11 §2.1's two phases), over TrackerKit's
+`AccountDeletionModel` and `AccountDeletionRunner`. No artboard draws them: they
+are made of the existing primitives. The page reads the host afresh for what it
+counts, so it says so offline and offers nothing.
 
 ---
 
@@ -4148,9 +4186,9 @@ Settings. Native back names the screen underneath.
    title `Track with me`, text the payload message; copy fallback `Invite
    link`); a secondary sm `Post the invite on Bluesky` → the composer with
    `ShareText.referralInvitePayload(session:)` (kind `invite`, message `I’m
-   tracking my habits and goals on [App name], an open app in the
+   tracking my habits and goals on Ethogram, an open app in the
    Atmosphere where your data stays yours.`, the invite link card `Join
-   @{handle} on [App name]` (no handle: `Join on [App name]`) / `Check in
+   @{handle} on Ethogram` (no handle: `Join on Ethogram`) / `Check in
    once or twice a day. Track anything. Your records stay in your own
    account, not in the app.`, the OG image; disabled without a session).
    The name is `AppInfo.name` and the card's first sentence
@@ -4287,8 +4325,9 @@ foot.
    saves now and syncs later.` (first run's line, less `You’re offline.`).
 4. `Field` `Name` (max 64, `DISPLAY_NAME_MAX`: the lexicon's
    `maxGraphemes: 64` / `maxLength: 640`; the web's `<input maxLength>`
-   actually counts UTF-16 units, so it is stricter for emoji; limiting to 64
-   grapheme clusters in Swift stays lexicon-valid; `.textContentType(.name)`;
+   actually counts UTF-16 units, so it is stricter for emoji. iOS counts them
+   too (64, and 256 for About you): 64 family emoji are 1,600 bytes, over the
+   lexicon's `maxLength`; `.textContentType(.name)`;
    placeholder your Bluesky name, else `@handle`; hint `Leave it empty to
    use your Bluesky name.` when you have one, else `Leave it empty to show
    your handle.`).
@@ -4300,7 +4339,9 @@ foot.
    or busy) with `Copies your Bluesky name, picture, banner and words about
    you here. You can still change them after.`: only when a Bluesky profile
    record exists and you have no app profile yet (`getBskyProfileRecord()`
-   probed once the store is ready).
+   probed once the store is ready). A probe that failed is not "none": in
+   its place, while online, `Your Bluesky profile didn’t load.` with `Try
+   again`, and the connection coming back asks again by itself.
 7. `PrivacyNote(.public)` `Your profile is public, like a Bluesky profile.`
 8. Phone foot (when not using the sheet's toolbar): `Cancel` / `Save`
    (busy `Saving`), with `Saving a new picture needs a connection.` above
@@ -4336,9 +4377,13 @@ has no port beyond not pinning a foot over the form.
   `dirty` = name or bio differs from saved, or an image draft is not
   unchanged. Success toast `Profile saved` (success, 2 s) and close; a
   failed upload or a throwing write toasts its message or `Couldn’t save
-  your profile. Try again.` (error) and keeps the form; a write the store
+  your profile. Try again.` (error) and keeps the form (an upload refused
+  with the session's code while the session stands has no message: 00 C-77);
+  a write the store
   refuses (`ok: false`, the profile not loaded yet) keeps the form with no
   toast here (`saveProfile` says why itself).
+- `bluesky`: none, found or failed. `canImport` is found, `isBlueskyUnread`
+  failed, and `lookForBluesky()` asks again (00 §3.7: the read throws).
 - `importFromBluesky()`: `importBskyProfile()` (NET read, OFF write;
   re-references the blob CIDs); `Imported your Bluesky profile` (success);
   none → `No Bluesky profile to import` (info), except when the store
@@ -4496,7 +4541,7 @@ whole of them (`ownRecordsState == .known`):
 | `ChallengeStandingIntent` ("What’s my rank in {challenge}?") | Answers from `ChallengeBoardModel` without opening the app: on a board `“{3rd} of {6} in {Autumn kilometres}. {47.6 km}, {4.4 km to 2nd}.”`; without one your own reading `“{47.6} of {100 km} in {name}.”`; upcoming `“{name} starts {Sunday 1 November}.”`; ranks never names. A snippet view draws the `Standings` compact rows | `Groups.standingFor`, `gapWords`, `ruleSentence` (TrackerKit) |
 | `OpenChallengeIntent`, `OpenFriendsIntent`, `OpenNotificationsIntent` (`openAppWhenRun`) | Deep links into the router (`openChallenge`, the Friends tab, `.notifications`); the notifications one also speaks `“You have {2} new notifications.”` / `“Nothing new.”` (from `NotificationStore`) | `AppRouter` movers |
 | `ShareInviteLinkIntent` | Returns your invite URL (`inviteLink(session)`) as a `URL` result, usable in Shortcuts | `ShareActions` |
-| `AppShortcutsProvider` phrases | "What’s my rank in \(.applicationName)", "Show my \(.applicationName) friends", "Open \(.applicationName) notifications" (the app name is D-14's placeholder until settled) | |
+| `AppShortcutsProvider` phrases | "What’s my rank in \(.applicationName)", "Show my \(.applicationName) friends", "Open \(.applicationName) notifications" (the app's name, D-14) | |
 | Widget "Challenge standing" (small, medium; lock screen rectangular) | The challenge ending soonest that you're in: name, `3rd of 6`, your figure, the gap line; tap opens it. The app writes a snapshot to the App Group after each board read; timeline refresh at most hourly | `ChallengeBoardModel` snapshot writer |
 | App icon badge | `UNUserNotificationCenter.setBadgeCount(unread)` when notification permission was granted (for reminders); cleared by `markAllRead()` | `NotificationStore` |
 | `BGAppRefreshTask` | Refresh notifications (and the widget's board) in the background so the badge is current | `NotificationStore.refresh()` |
@@ -4504,7 +4549,7 @@ whole of them (`ownRecordsState == .known`):
 | `.contextMenu` on cards, tiles and rows | The More menu's items on long press | `FriendCardView`, `PublicTilesGrid`, member rows |
 | Swipe actions | `Unblock` on Blocked accounts, `Remove` on a group's members (owner), `Follow`/`Unfollow` on people lists | §5.8, §6.6, §17 |
 | `.refreshable` | Friends, profile, notifications, leaderboard, You | per screen |
-| Haptics (`.sensoryFeedback`) | like (light impact), follow (selection), join (success), copy link (success), block (warning) | gated by `preferences.haptics` (`setHaptics`) |
+| Haptics (`.sensoryFeedback`) | like and follow (light impact, §5.4), join (success), copy link (success), block (warning) | gated by `preferences.haptics` (`setHaptics`) |
 | Foundation Models (on-device) | `Suggest` names in Start something together (§8.8), and optionally a group name in New group; only when `SystemLanguageModel.default.availability == .available`; always a suggestion the user taps, never auto-filled | open question 7 |
 | HealthKit | File 20 keeps Health-derived values on the device by default and makes publishing them an explicit per-tracker consent; a challenge's board needs published entries, so "the challenge join flow asks at join time". The join sheet adds that ask for a compatible tracker linked to Apple Health but not published (§7.9). Otherwise a Health-filled tracker qualifies by `compatibleTrackers` like any other | `JoinChallengeSheet`, file 20 |
 
@@ -4581,60 +4626,40 @@ shipped words are in the section and the difference is said here.
     words (§15.2; open question 6 closed).
 16. **Fixed on the web.** Agent access is in Settings (§12.11).
 17. **Fixed (D-8).** `SPACE_COPY.notEncrypted` is the decided sentence (§16.3).
-18. **Open.** The profile's Badges tab still uses the legacy catalog (emoji
-    and Title Case names, "On Fire", "Reach a 7-day streak") while You and
-    Achievements use `badgeLook` ("On fire", "Keep a tracker’s streak for 7
-    days."): use `badgeLook` and `BadgeIcon` everywhere (§10.4); a
-    deliberate deviation until the web does the same.
+18. **Fixed on the web.** The profile's Badges tab reads `badgeLook` and draws
+    `BadgeIcon` (`youSettings.js#wornBadge`), as You and Achievements do
+    (§10.4).
 19. **Fixed on the web.** A public board's (and the people count's) failed
     read retries on reconnecting and has a Try again (§7.3).
 20. **Fixed on the web.** Profile AppView reads tell an error from empty
     (`failed`, `StateEmpty`'s failed state, §5.2, §5.5).
 21. **Open.** `whenWords` and `clockFor` hard-code 24-hour English (`20:12`,
     `Sat`, `12 Oct`): see open question 4.
-22. **Open.** Friends' strip and Groups disagree at a day's edge (found in
-    the `ddecb23` verification; still so at `7ad3c23`, where #177 moved
-    Home's rail, the check-in summary's race and the challenge page's pace
-    to `phaseOf`, not the strip): `FriendsGroups.challengeEntries`
-    uses the instant-based `challengeLifecycle` and `ChallengeReadings.whenText`,
-    while Groups' rows and the challenge page use `Groups.phaseOf`/`whenWords`
-    (local calendar days). On a challenge's last day after noon UTC the strip
-    reads `Ended` (it stays listed for 7 more days) while Groups reads `Ends
-    today`; the day before a start the strip reads `Starts in 2 days` where
-    Groups reads `Starts tomorrow` (verified with node, TZ UTC−7). Port
-    faithfully first (00 I-38); the fix is to build the strip's `lifecycle`
-    and `when` from `phaseOf` and `whenWords`.
-23. **Open.** `Add it to the your check-in` (`groups.js#joinModel` still
-    names a nameless check-in `"your"`, so `checkinWords` never reaches `Add
-    it to a check-in`): keep the name nil in the port.
+22. **Fixed in both** (26 December 2026). Friends' strip counted a challenge's
+    days by the instants it stores and Groups by the reader's days, so on its
+    last afternoon one said `Ended` and the other `Ends today`. Both are
+    `Groups.phaseOf` and `Groups.whenWords` now, and Home's card with them.
+23. **Fixed on the web** (26 December 2026). `Add it to the your check-in` for
+    a check-in with no name: it says `Add it to a check-in`, as here.
 24. **Fixed on the web.** The owner's edit words the unknown-joiners end date
     `It can only move later until who has joined can be read.`
     (`EditLock.laterUnknown`, the web's `LOCK.laterUnknown`, exactly the proposal) (§7.11).
 25. **Open, harmless.** The rail's challenge row never shows a streak's
     compact words (`GroupsStrip.jsx` reads `fig.compact`, which `useFigure`
     never sets): port the visible behaviour (`rest`).
-26. **Open.** The group page's add toast names the first picked person even
-    when a different one was the one added (`GroupPage.jsx` `AddSheet`,
-    unchanged): name the one added.
+26. **Fixed on the web.** The group page's add toast names the person who
+    went in (`spacesView.js#addedWords`).
 27. **Open, new in `ddecb23`.** Discover's line for a workout with a count
     goal reads `A workout · 3 entries a week` (`friendsProfile.js`'
     goal phrase counts a dataset's rows as entries), while the same
     workout's profile tile reads `3 runs` and its challenge `Reach 12
     runs` (node, scratch `v4.mjs`). The port follows the web until the
     owner answers I-80 (§19.2 item 12).
-28. **Open, new in `7ad3c23`.** A Books or Films tracker (P10, D-31) can
-    count a public number challenge whose template is an amount in
-    `books` (or `films`) at scale 0: `compatibleTrackers` has no rule
-    against a connected tracker. Its page's foot then reads `Add a book:
-    Books` (`mainAction`'s `library` kind through `actionWords`), and a
-    press opens the log sheet (`Challenge.jsx#Foot`'s `onMain` falls
-    through to `openLogSheet`), which says `Books logs itself from your
-    Bookhive books, so there’s nothing to log by hand.` (node, scratch
-    `1113w/challengefoot.mjs`; Films: `Log a film: Films`, `Films logs
-    itself from your Popfeed diary, so there’s nothing to log by hand.`).
-    The port opens 14's library sheet for `library` (§7.7), as
-    `TrackerFoot.jsx` does; the web's fix is the same one case in
-    `onMain`.
+28. **Fixed on the web.** A Books or Films tracker (P10, D-31) can count a
+    public number challenge whose template is an amount in `books` (or
+    `films`) at scale 0. Its page's foot reads `Add a book: Books` (or `Log a
+    film: Films`; `mainAction`'s `library` kind through `actionWords`), and a
+    press opens 14's library sheet, as `TrackerFoot` does (§7.7).
 
 ### 19.2 Open questions for the owner
 
@@ -4693,9 +4718,9 @@ groups and friends checks in `check-tracker-models`).
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
 | `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`); since `7ad3c23` `challengeFigure` (the pace's figure formatter, 06; not `FriendsGroups.challengeFigure`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
-| `Challenge` (`rankDescriptor`, `challengeLifecycle`, `LIFECYCLE_LABEL`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
+| `Challenge` (`rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
-| `ChallengeReadings` (06; `fmtDate`, `windowText`, `challengeWindow`, `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`, `whenText`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
+| `ChallengeReadings` (06; `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
 | `GroupsNotes` (`NOTE_MAX`, `mergeNotes`, `noteAuthor`, `notesPrivacy`) | `utils/groupsNotes.js` | notes |
 | `SpacesView` (`spaceGate`, `recheckWords`, `spacesRowValue`, `trackersInSpace`, `personalWords` (`columns:`, `routes:` since `ddecb23`), `formsWithPrivateColumns` (its subtitles over 04's `JSFormat.namesWords`, which the web re-exports here), `groupRowWords`, `GROUP_NAME_MAX`, `GROUP_ABOUT_MAX`, `groupDraftHasContent`, `newGroupProblem`, `cleanGroupDraft`, `newGroupWhy`, `afterFailedCreate`, `halfMadeGroup`, `halfMadeWords`, `deleteGroupWords`, `groupBoardRows`, `groupPlace`, `boardLine`, `remoteSpaceWhy`, `spaceReadReason`) | `utils/spacesView.js` | spaces, groups, New group |
 | `SpacesCreate` (`groupMembersToAdd`, `runGroupSteps`) | `utils/spacesCreate.js` | `spaceStore.createGroupSteps` |
@@ -5261,7 +5286,7 @@ Per section:
   gone); `Signed in as` on Settings only; Agent access in full.
 - **§13.2**: followers and following (`useYouFollows` rules), the meta row,
   `LoadFailed`, `handleInHead`.
-- **§14.2**: the referral payload's words now carry `[App name]` and
+- **§14.2**: the referral payload's words now carry `Ethogram` and
   `APP_TAGLINE` (`AppInfo`); the count's loading line, failed status and
   Count again busy/focus; the reader's locale.
 - **§15.2**: first run's vocabulary (`Picture`, `Choose a picture`,
@@ -5642,3 +5667,60 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README A5.11 to A5.17, K2.8, K2.9, K3.6, K3.8). Corrected in place:
+§1.3, §8's `setEntryVisibility`, §9.1's link rule, §11.2, §15.2 item 4, §18. The
+rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §1.2 | a public challenge opened cold has no bar on an iPad, as on the web |
+| §1.3 | `SocialCaches` is a class; what strangers' records can hold is capped (C-240) |
+| §3 | a report's draft outlives the app being stopped behind the sign-in; it goes once sent, closed, or the account changes |
+| §7, §14 | `FriendsGroupsModel` and `SpaceSettingsModel` are TrackerKit's (`Store/Social/`) |
+| §10 | the badge someone wears is drawn with `BadgeIcon` (the web's too since) |
+| §11.4 | no Check for a new version; Acknowledgements follows the version line |
+| §12.1 | VoiceOver starts on the sheet's title, as in every sheet |
+| §17 | blocking and unblocking queue their write and can't fail there, so the two "Couldn’t …" toasts have nothing to say them |
+| §19.1 item 23 | mended here: a nameless check-in reads "Add it to a check-in" (`JoinCheckin.name` is optional) |
+| §20 | `SettingsRows` names what a row opens by `SettingsRows.Opens`; `ThreadGate.edgeKey` is nil where the web's is `""`; `SupportStatus` is part of 24's `SupportModel` |
+
+Small headings are Gabarito (C-245).
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §1.3 and §5.1 (a handle whose lookup got no
+answer says so, never "not found"), §6.6, §6.7 and §8.5 (who went in; a group that
+stopped part way), §7.6 (`Groups.boardRows`, C-252), §8.4 (a target in whole
+things), §19.1 items 18, 23, 26 and 28. Someone you blocked stays blocked on
+every page while your own list is out, by the AppView's row (C-251). The rows
+above that name `usePeopleActor` or `groupBoardRows` are the record of what
+was read then: `useResolvedActor` and `groups.js#boardRows` took their place. The
+second round: §2.4 (the strip's days are Groups' days), §19.1 items 22 and 23,
+the leaderboard's row without the emoji nothing drew, and a private group made
+after its flow was left, which opens nothing (`AppRouter.pageHere()`, 00
+C-269); a deleted challenge's or group's page puts Groups in its place
+(C-270); and Edit profile says when your Bluesky profile didn't load (§15).
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258. Here: the row `Delete account` (§11.2) and its page
+(§12.12). Suites: `AccountDeletionTests`, `DeleteAccountTests` and, in the
+simulator, `DeleteAccountUITests`. The bodies were read at the largest text; no
+real VoiceOver has been heard on them.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: `ConfirmSheet`'s 0.6 s (§1.4, 00 C-275), figures in
+the reader's signs (00 C-274), Sign out, whose second press on "Sign out again
+to discard it." counts after the same 0.6 s (03 §3.4), and `fmtDate`,
+`windowText`, `whenText` and `challengeWindow`, which are gone (06 §2.25).
+
+## Update log (2026-12-26: keeping a file)
+
+§12.9 and §12.11: the app presents the system's picker itself and removes the
+file it wrote for it; `.fileExporter` left the account's in the temporary folder.
+Suites: `FileSaverTests` and, in the simulator,
+`SettingsTests.testDownloadAsksWhereToKeepTheFile`.

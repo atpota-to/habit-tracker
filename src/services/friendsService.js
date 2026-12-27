@@ -14,6 +14,7 @@
 
 import { supabase } from './supabase.js'
 import { buildXrpcUrl } from '../utils/appViewService.js'
+import { foreign } from '../utils/foreign.js'
 
 const DISCOVERY = 'trackerapp_tracker_discovery'
 /** DIDs per AppView query (they go in the query string). */
@@ -26,19 +27,22 @@ const IN_CHUNK = 50
 export async function loadBskyFollows(did, { max = 200 } = {}) {
   if (!did) return { follows: [], answered: false }
   const out = []
+  // A cursor seen before would ask for the same pages for ever.
+  const seen = new Set()
   let cursor
   let answered = false
   try {
     while (out.length < max) {
       const res = await fetch(buildXrpcUrl('app.bsky.graph.getFollows', { actor: did, limit: Math.min(100, max - out.length), cursor }))
       if (!res.ok) break
-      const data = await res.json()
+      const data = foreign(await res.json())
       answered = true
       for (const p of data?.follows || []) {
         if (p?.did) out.push({ did: p.did, handle: p.handle || '', displayName: p.displayName || '', avatar: p.avatar || '' })
       }
-      cursor = data?.cursor
-      if (!cursor || !(data?.follows || []).length) break
+      cursor = data?.cursor && String(data.cursor)
+      if (!cursor || seen.has(cursor) || !(data?.follows || []).length) break
+      seen.add(cursor)
     }
   } catch {
     // What came back so far stands.

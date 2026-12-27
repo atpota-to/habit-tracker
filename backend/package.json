@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vercel dev",
     "keys": "node scripts/generate-oauth-keys.js",
-    "check": "node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-appstore.mjs",
+    "check": "node scripts/check-hosts.mjs && node scripts/check-push.mjs && node scripts/check-native-auth.mjs && node scripts/check-appstore.mjs && node scripts/check-account-delete.mjs && node scripts/check-account-sql.mjs",
     "check:appstore": "node scripts/check-appstore.mjs",
     "vapid": "node scripts/generate-vapid-keys.js"
   },
@@ -23,7 +23,6 @@
     "@apple/app-store-server-library": "^3.1.0",
     "@atproto-labs/handle-resolver": "^0.3.3",
     "@atproto/api": "^0.18.0",
-    "@atproto/identity": "^0.4.0",
     "@atproto/jwk-jose": "^0.1.0",
     "@atproto/oauth-client-node": "^0.3.16",
     "@supabase/supabase-js": "^2.39.0",

@@ -80,6 +80,18 @@ module.exports = async (req, res) => {
         });
       }
 
+      // The person deleted this account's data, here or on another device
+      // (sql/028 marks its sessions): the app clears what it keeps of the
+      // account. An older app reads it as a session that ran out.
+      if (validation.dataDeleted) {
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid or expired session',
+          authenticated: false,
+          code: 'DATA_DELETED'
+        });
+      }
+
       // Definitive: token not found or expired
       return res.status(401).json({
         success: false,
@@ -130,9 +142,11 @@ module.exports = async (req, res) => {
     // What this session may write, read from its token (no refresh), so the
     // frontend can ask for more before a write fails rather than after.
     let grants = null;
+    let issuer = null;
     if (oauthSession) {
       const granted = await oauthClient.grantedScope(userDid, oauthSession);
       if (granted) grants = { scope: granted, ...scopes.describeGrant(granted) };
+      issuer = await oauthClient.issuerOf(userDid, oauthSession);
     } else {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
@@ -147,10 +161,15 @@ module.exports = async (req, res) => {
       // What this deployment can do, so the frontend doesn't offer a surface the
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
-      capabilities: { spaces: config.spacesEnabled === true },
+      // `accountDeletion`: POST /account/delete is here, and the SQL it runs
+      // (sql/028) too. The app deletes nothing without it: it would delete every
+      // record, and then our part would fail for good.
+      capabilities: { spaces: config.spacesEnabled === true, accountDeletion: validation.canDelete === true },
       // { scope, generic, anyCollection, collections, missingAppCollections,
       // images } or null when the grant couldn't be read (treat as unknown).
       grants,
+      // The server that issued the sign-in, or null when it couldn't be read.
+      issuer,
       user: {
         did: userDid,
         ...profile

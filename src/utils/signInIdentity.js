@@ -29,6 +29,20 @@ export class IdentityLookupError extends Error {
   }
 }
 
+const NO_ACCOUNT = /unable to resolve handle|handle not found|valid handle/i
+
+/**
+ * Whether resolveHandle's refusal says that no account has the handle: the
+ * reference server's 400 "Unable to resolve handle", the lexicon's
+ * HandleNotFound, or that no handle is written so. `said` is its XRPC error,
+ * null for a page. Any other refusal, a 403 or a bare 404 too, may come from in
+ * front of the server and says nothing about the handle.
+ */
+export function saysNoAccount(status, said) {
+  if (status !== 400 && status !== 404) return false
+  return said?.error === 'HandleNotFound' || NO_ACCOUNT.test(typeof said?.message === 'string' ? said.message : '')
+}
+
 // Characters a paste can carry that no handle holds: zero-width and bidi controls.
 const INVISIBLE = /[\u200B-\u200D\uFEFF\u202A-\u202E\u2066-\u2069]/g
 

@@ -38,7 +38,7 @@ at `d56a583`.
   store's `importWorkouts` and `routeWriteState` (02), `fieldPrivacy.js`'s
   route split (08), `scripts/preview/fixture.mjs` and
   `scripts/preview/fixtures/build.mjs` (the harness's sample files),
-  `lexicons/to.atpota.tracker.entry.json` `#route`,
+  `lexicons/app.ethogram.entry.json` `#route`,
   `docs/design/decisions.md` D-28, `docs/OG.md` "The route",
   `docs/design/companion-app.md` (the planned HealthKit import keys by the
   same `importRkey`).
@@ -196,7 +196,7 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
 
 ### 0.2 Workouts and the import (`workout.js`, `workoutImport.js`, `useWorkoutImport.js`)
 
-1. **A workout is a form, not a kind** (D-28): a `to.atpota.tracker.dataset`
+1. **A workout is a form, not a kind** (D-28): a `app.ethogram.dataset`
    with `entryMode: 'workout'` (01 `FormEntryMode`) and a `sport` (01
    `SportID`'s six, or another client's string, kept as stored). No new
    collection, no SQL, no consumer change. `entryMode` is fixed at create
@@ -1811,6 +1811,12 @@ moved the generation on) and is dropped.
 
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
@@ -2279,7 +2285,7 @@ public enum Workout {
     public static func isWorkout(_ t: WorkoutSubject?) -> Bool
     public static func sportOf(_ t: WorkoutSubject?) -> Sport?
     public static func storedSportOf(_ t: WorkoutSubject?) -> String?
-    public static func countWords(_ n: Double?, _ sport: Sport) -> String
+    public static func countWords(_ n: Double?, _ sport: Sport, locale: Locale) -> String     // "20.000 swims" for a German reader, as the web
 
     // The columns (2.5.2)
     public static func isWorkoutKey(_ key: String?) -> Bool
@@ -2300,8 +2306,8 @@ public enum Workout {
     public static func paceUnitText(_ sport: Sport, system: UnitSystem) -> String
     public static func paceOf(seconds: Double?, metres: Double?, sport: Sport = fallback,
                               system: UnitSystem, bare: Bool = false) -> String
-    public static func speedOf(seconds: Double?, metres: Double?, system: UnitSystem,
-                               bare: Bool = false, trim: Bool = false) -> String
+    public static func speedOf(seconds: Double?, metres: Double?, system: UnitSystem, bare: Bool = false,
+                               trim: Bool = false, locale: Locale = Units.enUS) -> String
 
     // Reading a row (2.5.5)
     public struct ReadingOther: Sendable, Hashable { public let key: WorkoutKey; public let label: String; public let text: String }
@@ -2322,9 +2328,9 @@ public enum Workout {
     public static func rowReading(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
                                   owner: Bool? = nil, viewer: UnitsViewer) -> RowReading?
     public static func rowFigure(_ t: WorkoutSubject?, fields: [JSONValue], system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String?
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String?
     public static func rowFigure(_ t: WorkoutSubject?, _ row: EntryRef, system: UnitSystem? = nil,
-                                 owner: Bool? = nil, viewer: UnitsViewer) -> String?
+                                 owner: Bool? = nil, locale: Locale, viewer: UnitsViewer) -> String?
     /// rowReading's `distance` alone (metres; no viewer): what rowShape reads.
     public static func rowDistance(fields: [JSONValue]) -> Double?
     public static func workoutBests(_ t: WorkoutSubject?, _ entries: [EntryRef], system: UnitSystem? = nil,
@@ -2372,7 +2378,7 @@ Porting notes:
   results are the JS's: `paceDistanceFor`'s "no sport → `paceUnit(sys)`"
   equals the fallback's km and mi.
 - **`countWords`** takes `Double?` (`nil`, NaN → 0, then `jsRound`, then
-  `max(0, …)`), printed with 04 `JSFormat.formatNum(_, locale: Units.enUS)`.
+  `max(0, …)`), printed with 04 `JSFormat.formatNum(_, locale:)`, the reader's.
   A string count is the caller's `jsNumber`.
 - **`workoutField`** and `workoutColumns` return record-shape
   `JSONObject`s (`key`, `label`, `type`, `dimension` when set, `unit`,
@@ -2468,8 +2474,8 @@ public enum WorkoutImport {
     public static func importedWords(_ k: Int, _ t: TrackerRef?) -> String
     public static func chooseWords(_ hasFiles: Bool) -> String
     public static func workoutProblemLine(name: String?, problem: ImportProblem?, count: Int = 1) -> String
-    public static func importPrivacyNote(_ writeState: RouteWriteState?, system: UnitSystem) -> ImportPrivacyNote?
-    public static func importPrivacyLine(_ writeState: RouteWriteState?, system: UnitSystem) -> String?
+    public static func importPrivacyNote(_ writeState: RouteWriteState?, viewer: UnitsViewer) -> ImportPrivacyNote?
+    public static func importPrivacyLine(_ writeState: RouteWriteState?, viewer: UnitsViewer) -> String?
 
     /// The hook's `routes`: what the reader is asked to put in each preview.
     public static func readerRoutes(_ t: TrackerRef?, writeState: RouteWriteState?) -> RouteVisibility?
@@ -2514,8 +2520,8 @@ Porting notes:
   `WorkoutPreview.problem` (2.6.5), so its caller gates on
   `WorkoutFile.importProblem` first. 20 may call it with a preview it
   builds, or make its three calls itself (2.6.6, step 7).
-- **`importPrivacyNote`** takes the viewer's system for 05's
-  `routePublicWords(system:)` (the JS reads the units viewer). Its
+- **`importPrivacyNote`** takes the viewer, whose system and locale 05's
+  `routePublicWords(system:locale:)` prints in (the JS reads the units viewer). Its
   `.space` note always carries `notEncrypted`, and 12 always draws it.
 - **`rowShape`** takes only the row: its `distance` is
   `Workout.rowDistance(fields:)`, which needs no tracker (the JS passes
@@ -3337,7 +3343,7 @@ per session. Every sample sniffs as its extension says.
 ### 5.5 `WorkoutTests` (`workout.js`)
 
 The trackers are `check-workouts.mjs`'s `workout(sport, { keys, extra,
-fieldExtra })`: `at://did:plc:me/to.atpota.tracker.dataset/3kw<sport>`,
+fieldExtra })`: `at://did:plc:me/app.ethogram.dataset/3kw<sport>`,
 substrate dataset, the sport's `workoutColumns`, public. A row is
 `row(date, metres, secs, other)`: distance stored as `Math.round(metres *
 1000)`, moving in whole seconds, `other` stored as given. `M` and `I` are
@@ -3683,7 +3689,7 @@ with each file's `WorkoutFileResult` for routes off, public and private
 and the sports `run` and `ride` (polylines whole), which is what
 `importCandidates` takes, and the bench's seven-file `readWorkoutFiles`
 run (5.3), both built at S0.8 (2026-12-17). The suite builds the bench's trackers:
-`RUNNING` `at://did:plc:me/to.atpota.tracker.dataset/running` (run,
+`RUNNING` `at://did:plc:me/app.ethogram.dataset/running` (run,
 columns distance, moving and hr, routes public unless a case says),
 `CYCLING` `…/cycling` (ride, distance, moving, elevation and hr, routes
 private, named Cycling) and `SPACE_RUN` in the personal space. `NOW` is
@@ -4763,3 +4769,23 @@ longer holds.
 | 5.2.1 | Merge (2026-12-18): the web's two tokenizer groups named as its own equivalence and timing checks, with what each reads; their port counterparts (`unmatchedTextIsLinear`, K2.1c's differential); the eight unmatched texts that test doesn't read, read by a scratch Swift test; `gpxTokensForTest` has no Swift counterpart and the fixtures' parse heads are unchanged. No vector ported | `check-routes.mjs` L1297 to L1517 at `d56a583`, run with a count printed in a scratch copy (219,923 texts, 852,515 matches, 0 differing); a scratch `GpxWebRowsTests` on `GpxReader` (Swift 6.4.1, debug: the sixteen texts at 300 KB in 0.01 to 0.19 s and at 1.2 MB in 0.03 to 0.65 s, each `damaged`; the 9 MB tag no workouts in 0.58 s); the exporter writing nothing |
 | 5.5.9 | Merge (2026-12-18): its heading names the four `check-routes` groups before the last two | `check-routes.mjs` L1220 to L1295 |
 | Header | Critic (2026-12-18, wave 3 fold): `check-routes` reads `gpxTokensForTest` in the first of its two new groups and lists it among the split group's exports, where the header said it reads it in both new groups; the timing group calls only `parseGpx` | `check-routes.mjs` at `d56a583`: L286 (the split group's export list), L1393 to L1413 (the tokenizer group's calls), L1496 to L1517 (the timing group, `R.parseGpx` alone); the critic's c2B-5 |
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.1b, K2.1c, K2.6, K3.3a, A5.8, N6.3c). Corrected in place: §3's
+`countWords`. The rest:
+
+| Section | As built |
+|---|---|
+| §2.7, "A quirk" | there are two. Besides the count dropping to 0, an append that answers before the replace it was begun after is lost, since the replace writes over it. The port keeps neither (`WorkoutImportState`: one ticket a read; `aReplaceNeverDropsAnAppend`) |
+| §3 | `Workout.rowFigure` takes `locale:` too: its plain figures are grouped as the reader's are ("Calories 1.234 kcal") |
+| §3.8 | the import's view model takes a `StoreClock`; the picked file is read with `NSFileCoordinator`, off the main actor, and one over 100 MB reads as damaged (C-177) |
+| §2.4 to §2.6 | `simplify` and the trim are quadratic on a track that turns back on itself, or whose points share one time (a 2 MB file took 43 to 50 s). Both stop after a set number of measures (100 million, and 50 million for the ends): past it `simplify` keeps evenly spaced points, and a public line whose ends can't be cleared is cut whole, so no route is saved. The web does the same since 26 December 2026 |
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274. Here: a row's distance, elevation and speed,
+a count of workouts and the import's "0.3 mi" print in the reader's signs
+("10,2 km" in German); a moving time and a pace are clocks and stay in 0 to 9.
+`speedOf` takes a locale, `paceOf` none, and `importPrivacyNote` and
+`importPrivacyLine` take the viewer (§3).

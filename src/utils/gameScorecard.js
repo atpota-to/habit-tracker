@@ -17,7 +17,7 @@
 
 import { gameSessionTotal, isFinishedMatch } from './analytics.js'
 import { CRICKET_KEYS, MARKS_TO_CLOSE, cricketState, faceValue, markGlyph } from './cricket.js'
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber, typedText } from './scale.js'
 import { formatNum } from './format.js'
 import { serializeFields } from './dataset.js'
 import { matchRecord, recordLine, resultModeOf, scoreScale } from './game.js'
@@ -54,6 +54,11 @@ export function roundFieldsOf(tracker) {
   return (tracker?.value?.roundFields || []).filter((f) => f && f.key)
 }
 
+/** Under a score that isn't a number. */
+export const NOT_A_SCORE = `A number, like 12 or ${formatNum(7.5)}`
+/** Under Your score, when only theirs is typed. */
+export const YOUR_SCORE_TOO = 'Fill in your score too'
+
 const NUMERIC = new Set(['number', 'rating', 'duration', 'toggle'])
 const isBlank = (v) => v == null || String(v).trim() === ''
 
@@ -63,16 +68,22 @@ export function blankRound(fields = []) {
   return { mine: { ...side }, opp: { ...side } }
 }
 
-/** Typed words → a number, or null ("12", "7.5", "7,5"). */
-export function parseNumber(raw) {
+/**
+ * Typed words → a number, or null ("12", "7.5", "7,5"). `opts` is the
+ * viewer's `locale` and the column's `places` (scale.js#typedText).
+ */
+export function parseNumber(raw, opts) {
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
-  const s = String(raw ?? '').trim().replace(',', '.')
+  const s = typedText(raw ?? '', opts)
   if (!s || !/^-?\d*\.?\d+$/.test(s)) return null
   const n = Number(s)
   return Number.isFinite(n) ? n : null
 }
 
-function sideValues(fields, values) {
+// How many places a column keeps.
+const placesOf = (f) => (f?.type === 'number' || f?.type === 'duration' ? f.scale || 0 : 0)
+
+function sideValues(fields, values, { locale } = {}) {
   const out = []
   for (const f of fields || []) {
     const raw = values?.[f.key]
@@ -84,9 +95,9 @@ function sideValues(fields, values) {
     if (f.type === 'text') out.push({ key: f.key, text: String(raw).trim().slice(0, 300) })
     else if (f.type === 'choice') out.push({ key: f.key, choice: String(raw) })
     else {
-      const n = parseNumber(raw)
+      const n = parseNumber(raw, { locale, places: placesOf(f) })
       if (n == null) continue
-      out.push({ key: f.key, value: toStored(n, f.type === 'number' || f.type === 'duration' ? f.scale || 0 : 0) })
+      out.push({ key: f.key, value: toStored(n, placesOf(f)) })
     }
   }
   return out
@@ -98,20 +109,43 @@ function sideValues(fields, values) {
  *
  * @param {Array} fields  roundFieldsOf(tracker)
  * @param {{ mine, opp }} draft
- * @param {{ versus?: boolean }} [opts]
+ * @param {{ versus?: boolean, locale?: string }} [opts]  the viewer's locale reads what is typed
  */
-export function roundFromDraft(fields = [], draft = {}, { versus = true } = {}) {
-  const mine = sideValues(fields, draft.mine)
-  const opp = versus ? sideValues(fields, draft.opp) : []
+export function roundFromDraft(fields = [], draft = {}, { versus = true, locale } = {}) {
+  const mine = sideValues(fields, draft.mine, { locale })
+  const opp = versus ? sideValues(fields, draft.opp, { locale }) : []
   if (!mine.length && !opp.length) return null
   const round = { fields: mine }
   if (opp.length) round.oppFields = opp
   return round
 }
 
+/** A past match's two scores as typed, `{ mine, theirs }`, as its one round; none without yours. */
+export function pastRounds(v, { mine, theirs } = {}, { locale } = {}) {
+  const key = v?.scoring?.key
+  if (!key || isBlank(mine)) return []
+  const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
+  const score = (typed) => [{ key, value: toStored(typedNumber(typed, { locale, places: scale }) || 0, scale) }]
+  return [{ fields: score(mine), ...(isBlank(theirs) ? {} : { oppFields: score(theirs) }) }]
+}
+
+/**
+ * What each of a past match's two scores needs before it can be saved, as the
+ * words under its field, `{ mine, theirs }`, '' where nothing: one no record
+ * can hold (not a number, or too large), and yours when only theirs is typed,
+ * since their score alone is no round (pastRounds).
+ */
+export function pastErrors(v, { mine, theirs } = {}, { locale } = {}) {
+  const key = v?.scoring?.key
+  if (!key) return { mine: '', theirs: '' }
+  const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
+  const why = (typed) => (isBlank(typed) || Number.isSafeInteger(toStored(typedNumber(typed, { locale, places: scale }), scale)) ? '' : NOT_A_SCORE)
+  return { mine: isBlank(mine) && !isBlank(theirs) ? YOUR_SCORE_TOO : why(mine), theirs: why(theirs) }
+}
+
 /** Which typed values are not numbers (keys), per side: `{ mine: [], opp: [] }`. */
-export function roundErrors(fields = [], draft = {}, { versus = true } = {}) {
-  const bad = (vals) => (fields || []).filter((f) => NUMERIC.has(f.type) && f.type !== 'toggle' && !isBlank(vals?.[f.key]) && parseNumber(vals[f.key]) == null).map((f) => f.key)
+export function roundErrors(fields = [], draft = {}, { versus = true, locale } = {}) {
+  const bad = (vals) => (fields || []).filter((f) => NUMERIC.has(f.type) && f.type !== 'toggle' && !isBlank(vals?.[f.key]) && parseNumber(vals[f.key], { locale, places: placesOf(f) }) == null).map((f) => f.key)
   return { mine: bad(draft.mine), opp: versus ? bad(draft.opp) : [] }
 }
 
@@ -297,6 +331,13 @@ export function recentOpponents(entries = [], limit = 4) {
   }
   return out
 }
+
+/**
+ * What a match's sheet shows for a stored value (its result, who it was
+ * against) that changed under it, as a corrected round changes the winner: the
+ * new one, unless you had changed yours.
+ */
+export const followStored = (shown, was, stored) => (shown === was ? stored : shown)
 
 /** "vs Sam", "Solo" or "" for a match's head line. */
 export function matchHead(tracker, session) {

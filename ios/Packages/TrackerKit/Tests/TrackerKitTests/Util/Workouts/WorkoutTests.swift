@@ -12,7 +12,7 @@ import Testing
 enum WorkoutFixtures {
     static let me = "did:plc:me"
     static let them = "did:plc:them"
-    static let datasetNSID = "to.atpota.tracker.dataset"
+    static let datasetNSID = "app.ethogram.dataset"
 
     /// check-workouts.mjs's `workout(sport, { did, keys, extra, fieldExtra })`.
     static func workout(_ sport: String?, did: String = me, keys: [String]? = nil, extra: JSONObject = [:],
@@ -52,8 +52,8 @@ enum WorkoutFixtures {
             value["createdAt"] = .string("\(date)T\(at):00Z")
         }
         let rkey = "\(date ?? "x")-\(metres.map { jsNumberString($0) } ?? "null")-\(at)"
-        return EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                        collection: "to.atpota.tracker.entry", value: value)
+        return EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey,
+                        collection: "app.ethogram.entry", value: value)
     }
 
     static let runs: [EntryRef] = [
@@ -207,24 +207,26 @@ enum WorkoutFixtures {
     }
 
     @Test func countWords() {
-        #expect(W.countWords(3, run) == "3 runs")
-        #expect(W.countWords(1, ride) == "1 ride")
-        #expect(W.countWords(0, swim) == "0 swims")
-        #expect(W.countWords(1200, rowing) == "1,200 rows")
-        #expect(W.countWords(2, W.sportEntry("kayak")) == "2 workouts")
-        #expect(W.countWords(1.5, run) == "2 runs")
-        #expect(W.countWords(0.4, run) == "0 runs")
-        #expect(W.countWords(-3, run) == "0 runs")
-        #expect(W.countWords(jsNumber(string: "7"), hike) == "7 hikes")
-        #expect(W.countWords(nil, run) == "0 runs")
-        #expect(W.countWords(.nan, walk) == "0 walks")
-        #expect(W.countWords(2.5, run) == "3 runs")
-        #expect(W.countWords(1, W.fallback) == "1 workout")
-        #expect(W.countWords(1e6, run) == "1,000,000 runs")
+        #expect(W.countWords(3, run, locale: Units.enUS) == "3 runs")
+        #expect(W.countWords(1, ride, locale: Units.enUS) == "1 ride")
+        #expect(W.countWords(0, swim, locale: Units.enUS) == "0 swims")
+        #expect(W.countWords(1200, rowing, locale: Units.enUS) == "1,200 rows")
+        #expect(W.countWords(2, W.sportEntry("kayak"), locale: Units.enUS) == "2 workouts")
+        #expect(W.countWords(1.5, run, locale: Units.enUS) == "2 runs")
+        #expect(W.countWords(0.4, run, locale: Units.enUS) == "0 runs")
+        #expect(W.countWords(-3, run, locale: Units.enUS) == "0 runs")
+        #expect(W.countWords(jsNumber(string: "7"), hike, locale: Units.enUS) == "7 hikes")
+        #expect(W.countWords(nil, run, locale: Units.enUS) == "0 runs")
+        #expect(W.countWords(.nan, walk, locale: Units.enUS) == "0 walks")
+        #expect(W.countWords(2.5, run, locale: Units.enUS) == "3 runs")
+        #expect(W.countWords(1, W.fallback, locale: Units.enUS) == "1 workout")
+        #expect(W.countWords(1e6, run, locale: Units.enUS) == "1,000,000 runs")
         // Node.
-        #expect(W.countWords(-0.4, run) == "0 runs")
-        #expect(W.countWords(.infinity, run) == "∞ runs")
-        #expect(W.countWords(0.5, run) == "1 run")
+        #expect(W.countWords(-0.4, run, locale: Units.enUS) == "0 runs")
+        #expect(W.countWords(.infinity, run, locale: Units.enUS) == "∞ runs")
+        #expect(W.countWords(0.5, run, locale: Units.enUS) == "1 run")
+        // As the reader writes a number.
+        #expect(W.countWords(20_000, swim, locale: Locale(identifier: "de_DE")) == "20.000 swims")
     }
 
     // MARK: 5.5.2 The holder
@@ -262,9 +264,9 @@ enum WorkoutFixtures {
         #expect(W.isWorkout(F.workout("run")))
         #expect(!W.isWorkout(F.plain()))
         #expect(WorkoutSubject(F.workout("run")).substrate == "dataset")
-        #expect(WorkoutSubject(F.workout("run")).uri == "at://did:plc:me/to.atpota.tracker.dataset/3kwrun")
+        #expect(WorkoutSubject(F.workout("run")).uri == "at://did:plc:me/app.ethogram.dataset/3kwrun")
         // A record in another collection says its substrate.
-        let number = TrackerRef(uri: "at://x/to.atpota.tracker.number/1", rkey: "1", collection: "to.atpota.tracker.number",
+        let number = TrackerRef(uri: "at://x/app.ethogram.number/1", rkey: "1", collection: "app.ethogram.number",
                                 value: ["entryMode": "workout"])
         #expect(!W.isWorkout(number))
         #expect(W.isWorkout(subject(["value": ["entryMode": "workout"]]).readingSport("ride")))
@@ -500,8 +502,8 @@ enum WorkoutFixtures {
     // MARK: 5.5.6 Reading a row
 
     private func figure(_ t: TrackerRef, _ r: EntryRef, _ system: UnitSystem? = nil, owner: Bool? = nil,
-                        viewer: UnitsViewer? = nil) -> String? {
-        W.rowFigure(t, r, system: system, owner: owner, viewer: viewer ?? metric)
+                        viewer: UnitsViewer? = nil, locale: Locale = Units.enUS) -> String? {
+        W.rowFigure(t, r, system: system, owner: owner, locale: locale, viewer: viewer ?? metric)
     }
 
     @Test func rowReadingOfTheRun() throws {
@@ -565,18 +567,22 @@ enum WorkoutFixtures {
         #expect(figure(t, F.row("d", nil, nil, ["hr": 148.456]), .metric) == "Average heart rate 148.46 bpm")
         let blank = F.workout("run", keys: ["distance", "moving", "calories"], fieldExtra: ["calories": ["unit": ""]])
         #expect(figure(blank, F.row("d", nil, nil, ["calories": 1234]), .metric) == "Calories 1,234")
+        // A column with no measure is grouped as the reader writes a number (format.js#formatNum); a distance never is.
+        let german = Locale(identifier: "de_DE")
+        #expect(figure(t, F.row("d", nil, nil, ["calories": 1234]), .metric, locale: german) == "Calories 1.234 kcal")
+        #expect(figure(F.workout("swim"), F.row("d", 1500, nil, ["calories": 1234]), .metric, locale: german) == "1,500 m")
     }
 
     @Test func rowFigureValues() {
         let t = F.workout("run")
-        func fields(_ items: [JSONValue]) -> String? { W.rowFigure(t, fields: items, system: .metric, viewer: metric) }
+        func fields(_ items: [JSONValue]) -> String? { W.rowFigure(t, fields: items, system: .metric, locale: Units.enUS, viewer: metric) }
         #expect(fields([["key": "distance", "value": "10200000"], ["key": "moving", "value": "3130"]]) == "10.2 km · 52:10 · 5:07 /km")
         #expect(fields([["key": "distance", "value": "x"]]) == "")
         #expect(fields([["key": "moving", "value": .null]]) == "")
         #expect(fields([["key": "hr", "text": "150"]]) == "")
         #expect(fields([["key": "distance", "value": 5_000_000], ["key": "distance", "value": 9_000_000]]) == "5 km")
         #expect(fields([]) == "")
-        #expect(W.rowFigure(F.plain(), fields: [["key": "distance", "value": 5_000_000]], viewer: metric) == nil)
+        #expect(W.rowFigure(F.plain(), fields: [["key": "distance", "value": 5_000_000]], locale: Units.enUS, viewer: metric) == nil)
     }
 
     @Test func rowFigureColumns() {
@@ -753,19 +759,19 @@ enum WorkoutFixtures {
 
     /// check-routes.mjs's RUN, RIDE and FORM.
     static let runRecord = TrackerRef(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/3run", rkey: "3run", collection: "to.atpota.tracker.dataset",
-        value: ["$type": "to.atpota.tracker.dataset", "name": "Running", "inputMethod": "form", "entryMode": "workout",
+        uri: "at://did:plc:me/app.ethogram.dataset/3run", rkey: "3run", collection: "app.ethogram.dataset",
+        value: ["$type": "app.ethogram.dataset", "name": "Running", "inputMethod": "form", "entryMode": "workout",
                 "sport": "run", "fields": .array(Workout.workoutColumns(Workout.sportEntry("run")).map { .object($0) }),
                 "routes": ["visibility": "public"]])
     static let rideRecord = TrackerRef(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/3ride", rkey: "3ride", collection: "to.atpota.tracker.dataset",
-        value: ["$type": "to.atpota.tracker.dataset", "name": "Cycling", "inputMethod": "form", "entryMode": "workout",
+        uri: "at://did:plc:me/app.ethogram.dataset/3ride", rkey: "3ride", collection: "app.ethogram.dataset",
+        value: ["$type": "app.ethogram.dataset", "name": "Cycling", "inputMethod": "form", "entryMode": "workout",
                 "sport": "ride",
                 "fields": .array(Workout.workoutColumns(Workout.sportEntry("ride"), keys: Workout.keys.map(\.rawValue)).map { .object($0) }),
                 "routes": ["visibility": "private"]])
     static let formRecord = TrackerRef(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/3lift", rkey: "3lift", collection: "to.atpota.tracker.dataset",
-        value: ["$type": "to.atpota.tracker.dataset", "name": "Lifts", "inputMethod": "form",
+        uri: "at://did:plc:me/app.ethogram.dataset/3lift", rkey: "3lift", collection: "app.ethogram.dataset",
+        value: ["$type": "app.ethogram.dataset", "name": "Lifts", "inputMethod": "form",
                 "fields": [["key": "reps", "label": "Reps", "type": "number"]], "routes": ["visibility": "public"]])
 
     private func runWith(_ key: String, _ value: JSONValue?) -> TrackerRef {
@@ -988,7 +994,7 @@ enum WorkoutFixtures {
         #expect(!W.isWorkout(t))
         #expect(W.sportOf(t) == nil)
         #expect(W.storedSportOf(t) == nil)
-        #expect(W.rowFigure(t, r, viewer: metric) == nil)
+        #expect(W.rowFigure(t, r, locale: Units.enUS, viewer: metric) == nil)
         #expect(W.rowReading(t, r, viewer: metric) == nil)
         #expect(W.workoutBests(t, [r], viewer: metric) == nil)
         #expect(W.paceDistance(W.sportEntry(of: t), system: .metric) == Workout.PaceDistance(unit: .km, count: 1))
@@ -1029,9 +1035,9 @@ enum WorkoutFixtures {
         #expect(W.movingText(1e21) == "277777777777777800:46:40")
         #expect(W.movingText(.leastNonzeroMagnitude) == "")
         #expect(W.movingText(359_999.5) == "100:00:00")
-        #expect(W.countWords(1e21, run) == "1,000,000,000,000,000,000,000 runs")
-        #expect(W.countWords(9.3e18, run) == "9,300,000,000,000,000,000 runs")
-        #expect(W.countWords(-1e300, ride) == "0 rides")
+        #expect(W.countWords(1e21, run, locale: Units.enUS) == "1,000,000,000,000,000,000,000 runs")
+        #expect(W.countWords(9.3e18, run, locale: Units.enUS) == "9,300,000,000,000,000,000 runs")
+        #expect(W.countWords(-1e300, ride, locale: Units.enUS) == "0 rides")
         #expect(W.paceOf(seconds: 1e300, metres: 1000, system: .metric) == "2.777777777777778e+296:36:00 /km")
         #expect(W.paceOf(seconds: 1000, metres: 1e300, system: .metric) == "0:00 /km")
         #expect(W.paceOf(seconds: 9.3e18, metres: 10200, system: .metric) == "253267973856209:10:24 /km")
@@ -1047,7 +1053,7 @@ enum WorkoutFixtures {
     @Test func rowFigureExtremes() {
         let t = F.workout("run")
         func line(_ fields: [JSONValue], _ system: UnitSystem = .metric) -> String? {
-            W.rowFigure(t, fields: fields, system: system, viewer: metric)
+            W.rowFigure(t, fields: fields, system: system, locale: Units.enUS, viewer: metric)
         }
         // 1e294 km, every digit grouped.
         #expect(line([["key": "distance", "value": 1e300], ["key": "moving", "value": 3130]])

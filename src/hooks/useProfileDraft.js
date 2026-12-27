@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from './useAuth.js'
 import { useAvatarUrl } from './useAvatarUrl.js'
 import { useTrackers, saveProfile, importBskyProfile, getBskyProfileRecord } from '../state/trackerStore.js'
+import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { uploadBlobImage } from '../utils/images.js'
 import { effectiveProfile } from '../utils/profile.js'
@@ -65,15 +66,18 @@ export async function blobForDraft(oauthClient, draft) {
  *   isn't known yet: saveProfile says so in a toast), so the form stays open.
  * - `hasBsky` is true when there is a Bluesky profile to import and no custom
  *   record yet (probed once the store is ready); `importFromBluesky()` copies
- *   it across and resolves true when it did.
+ *   it across and resolves true when it did. `bskyFailed` says the probe
+ *   couldn't be answered, so nobody knows; `lookForBsky()` asks again
+ *   (`lookingForBsky` while it does), and so does the connection coming back.
  *
  * Returns `{ effective, displayName, setDisplayName, description,
- * setDescription, avatar, banner, dirty, busy, hasBsky, save,
- * importFromBluesky }`.
+ * setDescription, avatar, banner, dirty, busy, hasBsky, bskyFailed,
+ * lookingForBsky, lookForBsky, save, importFromBluesky }`.
  */
 export function useProfileDraft() {
   const { session, oauthClient } = useAuth()
   const { profile, status } = useTrackers()
+  const { online } = useSync()
   const did = session?.did || null
   const effective = useMemo(() => effectiveProfile(profile?.value, session), [profile, session])
 
@@ -101,21 +105,36 @@ export function useProfileDraft() {
   const banner = useImageDraft(savedBannerUrl)
 
   const [busy, setBusy] = useState(false)
-  const [hasBsky, setHasBsky] = useState(false)
+  const [bsky, setBsky] = useState('none') // 'none' | 'found' | 'failed'
+  const [lookingForBsky, setLooking] = useState(false)
+  const [looks, setLooks] = useState(0)
+  const lookForBsky = useCallback(() => setLooks((n) => n + 1), [])
   // The probe needs the store's agent, so it waits for the load (before that
   // it would only ever answer "none").
   useEffect(() => {
     if (status !== 'ready') return undefined
     if (effective.hasCustom) {
-      setHasBsky(false)
+      setBsky('none')
       return undefined
     }
     let alive = true
-    getBskyProfileRecord().then((r) => alive && setHasBsky(!!r))
+    setLooking(true)
+    getBskyProfileRecord()
+      .then((r) => (r ? 'found' : 'none'), () => 'failed')
+      .then((said) => {
+        if (!alive) return
+        setBsky(said)
+        setLooking(false)
+      })
     return () => {
       alive = false
     }
-  }, [status, effective.hasCustom])
+  }, [status, effective.hasCustom, looks])
+  const wasOnline = useRef(online)
+  useEffect(() => {
+    if (online && !wasOnline.current && bsky === 'failed') lookForBsky()
+    wasOnline.current = online
+  }, [online, bsky, lookForBsky])
 
   const dirty = displayName !== savedName || description !== savedBio || avatar.changed || banner.changed
 
@@ -170,7 +189,10 @@ export function useProfileDraft() {
     banner,
     dirty,
     busy,
-    hasBsky,
+    hasBsky: bsky === 'found',
+    bskyFailed: bsky === 'failed',
+    lookingForBsky,
+    lookForBsky,
     save,
     importFromBluesky,
   }
@@ -182,7 +204,7 @@ export function useProfileDraft() {
  * 'import' and 'fresh' write the typed name and bio (blank ones are left out,
  * never cleared), a picked avatar (else, on 'import', the Bluesky avatar
  * blob) and, on 'import', the Bluesky banner. `bsky` is the Bluesky profile
- * record (`getBskyProfileRecord()`). Never throws: first run must not trap
+ * record (first run's own probe). Never throws: first run must not trap
  * anyone, so a failed upload keeps the text and a failed write is dropped.
  */
 export async function commitOnboardingProfile({ mode, displayName = '', description = '', avatarDraft = null, bsky = null, oauthClient = null } = {}) {

@@ -70,7 +70,7 @@ import { Button, Empty, Icons, List, ListRow, Menu, PageBody, PrivacyNote, Solid
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
-import { copyTracker, getDefaultVisibility, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { copyTracker, getDefaultVisibility, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
@@ -94,7 +94,7 @@ import { isWorkout, sportOf } from '../../utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
-import { useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
+import { unblockAccount, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -135,12 +135,12 @@ export default function RemoteTracker({ uri }) {
   // Report and block its owner (More, in the hero's back row).
   const mod = useModeration()
   const { session } = useAuth()
-  const { blocks, trackers } = useTrackers()
+  const { trackers } = useTrackers()
   const own = useOwnRecords()
   const [ownerProfile] = useProfiles(p?.did ? [p.did] : [])
   // A blocked pair never sees each other (CLAUDE.md, Moderation): your
-  // blocks (the store's) and, once the AppView can say, theirs of you.
-  const blockSet = useChallengeBlocks(session?.did || null)
+  // blocks (the store's, or the AppView's until it has them) and, once the
+  // AppView can say, theirs of you.
   const by = useBlockedBy(session?.did || null, p?.did || null)
   const { online } = useSync()
   const mine = !!session?.did && p?.did === session.did
@@ -153,8 +153,8 @@ export default function RemoteTracker({ uri }) {
   const record = space ? priv.record : pub.record
   const status = space ? (priv.status === 'unavailable' ? 'missing' : priv.status) : pub.status
   const person = { did: p?.did, handle: ownerProfile?.handle || undefined, name: ownerProfile?.displayName || undefined }
-  const blocked = !mine && !!p?.did && (blocks || []).some((b) => b.value?.subject === p.did)
-  const blockedBy = !mine && !blocked && !!p?.did && blockSet.has(p.did)
+  const blocked = by.iBlocked
+  const blockedBy = !blocked && by.blocked
   // A tracker it could show waits for the block read: still out, the page
   // stays loading; failed, it says it didn't load.
   const showable = status === 'ready' && !!record?.value && !!substrate
@@ -192,7 +192,7 @@ export default function RemoteTracker({ uri }) {
                 icon={<Icons.block size={22} />}
                 title={`You blocked ${personWords(person)}`}
                 action={
-                  <Button variant="secondary" size="sm" onClick={() => unblockUser(p.did)}>
+                  <Button variant="secondary" size="sm" onClick={() => unblockAccount(session?.did, p.did)}>
                     Unblock
                   </Button>
                 }
@@ -282,7 +282,7 @@ export default function RemoteTracker({ uri }) {
     }
     setBusy(true)
     try {
-      const made = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, space ? { space } : { visibility: getDefaultVisibility() })
+      const made = await copyTracker(substrate, foreignCopy(v), { uri, did: p.did }, { ...(space ? { space } : { visibility: getDefaultVisibility() }), now })
       if (made?.uri) {
         const toast = pushToast(`${name} is in your trackers now.`, 'success', 3000)
         // If the server refuses it, its page says it wasn't saved, and this toast goes (madeState).

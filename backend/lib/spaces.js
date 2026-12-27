@@ -30,7 +30,7 @@
  */
 
 const crypto = require('crypto');
-const { IdResolver } = require('@atproto/identity');
+const { didDocument, ownHostFetch, pdsIn, publicFetch, serviceOrigin } = require('./hosts');
 const { TtlCache } = require('./ttl-cache');
 const config = require('./config');
 
@@ -41,14 +41,31 @@ function jose() {
   return _josePromise;
 }
 
-const idResolver = new IdResolver();
-
 // A credential lives 2h by default. Cache a little under that so we never hand
 // out one that expires mid-request; a miss just re-mints.
 const credentialCache = new TtlCache({ ttlMs: 90 * 60 * 1000, max: 500 });
 // DID docs change rarely and a miss is one HTTP call.
 const spaceHostCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 2000 });
 const repoHostCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
+
+// How long one host has for a request, or for all the pages of a list. A
+// member's host that never answers, or always has another page, is a member who
+// couldn't be read; without a limit it holds the whole group up until the
+// function is stopped (30 s, for a challenge's three collections one after
+// another).
+const HOST_READ_MS = 8000;
+
+/** That long from now, or what is left before `until`. */
+const timeFor = (until = Infinity) => AbortSignal.timeout(Math.max(0, Math.min(HOST_READ_MS, until - Date.now())));
+
+/** What `work` answers; a 504 when it was `signal` that ended it. */
+async function inTime(signal, label, work) {
+  try {
+    return await work();
+  } catch (e) {
+    throw signal.aborted ? httpError(504, `${label}: the host took too long`) : e;
+  }
+}
 
 const SPACE_NSID_RE = /^com\.atproto\.(space|simplespace)\.[a-zA-Z][a-zA-Z0-9]*$/;
 
@@ -82,11 +99,12 @@ function parseSpaceUri(uri) {
 
 /**
  * Call an XRPC method through the user's OAuth session without the SDK.
- * Mirrors the Agent's `{ data }` result shape so proxy.js can treat it the same.
+ * Mirrors the Agent's `{ data, headers }` result shape so proxy.js can treat it
+ * the same; a failure carries the answer's headers too (its rate limit).
  */
-async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null } = {}) {
+async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null, signal } = {}) {
   let path = `/xrpc/${nsid}`;
-  const init = { method, headers: {} };
+  const init = { method, headers: {}, ...(signal ? { signal } : {}) };
 
   if (method === 'POST') {
     init.headers['content-type'] = 'application/json';
@@ -103,10 +121,19 @@ async function rawXrpc(session, nsid, { method = 'GET', params = {}, body = null
   }
 
   const res = await session.fetchHandler(path, init);
-  return { data: await readXrpcResponse(res, nsid) };
+  return { data: await readXrpcResponse(res, nsid), headers: headersOf(res) };
 }
 
-/** Parse an XRPC response, throwing a proxy-shaped error on failure. */
+const headersOf = (res) => (res.headers && typeof res.headers.entries === 'function' ? Object.fromEntries(res.headers.entries()) : {});
+
+/**
+ * Parse an XRPC response, throwing a proxy-shaped error on failure.
+ *
+ * A 200 that isn't an XRPC answer (a page from a server in front of the host)
+ * is a failure too, a 502: read as nothing, a space with records in it would
+ * look empty and a write that never landed would look saved. A write may
+ * answer with no body at all.
+ */
 async function readXrpcResponse(res, label) {
   const text = await res.text();
   let parsed = null;
@@ -115,38 +142,30 @@ async function readXrpcResponse(res, label) {
   } catch {
     parsed = null;
   }
-  if (res.ok) return parsed ?? {};
+  if (res.ok) {
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    throw httpError(502, `${label}: the host's answer couldn't be read`);
+  }
 
   const err = new Error(parsed?.message || `${label} failed (HTTP ${res.status})`);
   err.status = res.status;
   err.error = parsed?.error;
+  err.headers = headersOf(res);
   throw err;
 }
 
 // ─── resolution ─────────────────────────────────────────────────────────────
-
-function serviceEndpoint(doc, id, type) {
-  const services = Array.isArray(doc?.service) ? doc.service : [];
-  const hit = services.find((s) => s?.id === id || s?.id === `${doc.id}${id}` || s?.type === type);
-  const ep = hit?.serviceEndpoint;
-  if (typeof ep !== 'string') return null;
-  try {
-    return new URL(ep).origin;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * The space host for an authority DID: the `#atproto_space_host` service entry,
  * falling back to `#atproto_pds` when absent (the spec's documented fallback).
  * A malformed `#atproto_space_host` is an error rather than a silent fallback.
  */
-async function resolveSpaceHost(authorityDid) {
+async function resolveSpaceHost(authorityDid, signal) {
   const cached = spaceHostCache.get(authorityDid);
   if (cached) return cached;
 
-  const doc = await idResolver.did.resolve(authorityDid);
+  const doc = await didDocument(authorityDid, { signal });
   if (!doc) throw httpError(404, `Could not resolve space authority ${authorityDid}`);
 
   const services = Array.isArray(doc.service) ? doc.service : [];
@@ -154,28 +173,30 @@ async function resolveSpaceHost(authorityDid) {
     (s) => s?.id === '#atproto_space_host' || s?.id === `${authorityDid}#atproto_space_host`,
   );
   if (declared) {
-    const origin = serviceEndpoint(doc, '#atproto_space_host', 'AtprotoSpaceHost');
+    const origin = serviceOrigin(doc, '#atproto_space_host', 'AtprotoSpaceHost');
     if (!origin) throw httpError(502, `Malformed #atproto_space_host for ${authorityDid}`);
     spaceHostCache.set(authorityDid, origin);
     return origin;
   }
 
-  const pds = serviceEndpoint(doc, '#atproto_pds', 'AtprotoPersonalDataServer');
+  const pds = pdsIn(doc);
   if (!pds) throw httpError(404, `No space host or PDS for ${authorityDid}`);
   spaceHostCache.set(authorityDid, pds);
   return pds;
 }
 
 /** The repo host (PDS) serving a member's permissioned repo. */
-async function resolveRepoHost(did) {
+async function resolveRepoHost(did, signal) {
   const cached = repoHostCache.get(did);
   if (cached) return cached;
-  const doc = await idResolver.did.resolve(did);
-  const pds = doc && serviceEndpoint(doc, '#atproto_pds', 'AtprotoPersonalDataServer');
+  const pds = pdsIn(await didDocument(did, { signal }));
   if (!pds) throw httpError(404, `No PDS for ${did}`);
   repoHostCache.set(did, pds);
   return pds;
 }
+
+/** How the host of `did` is asked, for `userDid`. */
+const askingHostOf = (did, userDid) => (did === userDid ? ownHostFetch : publicFetch);
 
 function httpError(status, message, code) {
   const e = new Error(message);
@@ -251,7 +272,7 @@ const ATTESTATION_ERRORS = new Set([
  * The DPoP private key is cached alongside it: the credential's `cnf.jkt` binds
  * the two, so one is useless without the other.
  */
-async function getSpaceCredential(session, userDid, spaceUri) {
+async function getSpaceCredential(session, userDid, spaceUri, { until } = {}) {
   const parsed = parseSpaceUri(spaceUri);
   if (!parsed) throw httpError(400, `Not a space URI: ${spaceUri}`);
 
@@ -260,38 +281,45 @@ async function getSpaceCredential(session, userDid, spaceUri) {
   if (cached) return cached;
 
   // 1. The user's PDS attests that this app acts for this user, for this space.
-  const { data } = await rawXrpc(session, 'com.atproto.space.getDelegationToken', {
-    method: 'GET',
-    params: { space: parsed.spaceUri },
-  });
-  const delegationToken = data?.token;
+  const delegate = async () => {
+    const signal = timeFor(until);
+    const { data } = await inTime(signal, 'getDelegationToken', () =>
+      rawXrpc(session, 'com.atproto.space.getDelegationToken', { method: 'GET', params: { space: parsed.spaceUri }, signal }));
+    return data?.token;
+  };
+  const delegationToken = await delegate();
   if (!delegationToken) throw httpError(502, 'PDS returned no delegation token');
 
   // 2. The authority exchanges it for a credential bound to a key we hold.
-  const host = await resolveSpaceHost(parsed.authority);
+  const resolving = timeFor(until);
+  const host = await inTime(resolving, 'getSpaceCredential', () => resolveSpaceHost(parsed.authority, resolving));
   const url = `${host}/xrpc/com.atproto.space.getSpaceCredential`;
   const key = await newDpopKey();
 
-  const post = async (attestation) => {
+  const post = async (token, attestation) => {
     const proof = await dpopProof(key, 'POST', url);
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${delegationToken}`,
-        dpop: proof,
-      },
-      body: JSON.stringify({
-        space: parsed.spaceUri,
-        ...(attestation ? { clientAttestation: attestation } : {}),
-      }),
+    const signal = timeFor(until);
+    return inTime(signal, 'getSpaceCredential', async () => {
+      const res = await askingHostOf(parsed.authority, userDid)(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${token}`,
+          dpop: proof,
+        },
+        body: JSON.stringify({
+          space: parsed.spaceUri,
+          ...(attestation ? { clientAttestation: attestation } : {}),
+        }),
+        signal,
+      });
+      return readXrpcResponse(res, 'getSpaceCredential');
     });
-    return readXrpcResponse(res, 'getSpaceCredential');
   };
 
   let out;
   try {
-    out = await post(null);
+    out = await post(delegationToken, null);
   } catch (e) {
     // The spec's own discovery rule: ask without an attestation and read the
     // error to learn the space gates on app identity. A delegation token is
@@ -299,27 +327,13 @@ async function getSpaceCredential(session, userDid, spaceUri) {
     if (!ATTESTATION_ERRORS.has(e.error)) throw e;
     const attestation = await clientAttestation(parsed.authority);
     if (!attestation) throw e;
-    const retry = await rawXrpc(session, 'com.atproto.space.getDelegationToken', {
-      method: 'GET',
-      params: { space: parsed.spaceUri },
-    });
-    const fresh = retry?.data?.token;
+    const fresh = await delegate();
     if (!fresh) throw e;
-    const proof = await dpopProof(key, 'POST', url);
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${fresh}`,
-        dpop: proof,
-      },
-      body: JSON.stringify({ space: parsed.spaceUri, clientAttestation: attestation }),
-    });
-    out = await readXrpcResponse(res, 'getSpaceCredential');
+    out = await post(fresh, attestation);
   }
 
   if (!out?.credential) throw httpError(502, 'Space authority returned no credential');
-  const entry = { credential: out.credential, key, space: parsed.spaceUri };
+  const entry = { credential: out.credential, key, space: parsed.spaceUri, userDid };
   credentialCache.set(cacheKey, entry);
   return entry;
 }
@@ -331,8 +345,8 @@ function evictCredentials(userDid) {
 
 // ─── reads with a credential ────────────────────────────────────────────────
 
-/** A GET against a repo/space host, authorized by the space credential. */
-async function credentialedGet(entry, hostOrigin, nsid, params) {
+/** A GET against the repo/space host of `did`, authorized by the space credential, until `signal` aborts. */
+async function credentialedGet(entry, did, hostOrigin, nsid, params, signal) {
   const url = new URL(`/xrpc/${nsid}`, hostOrigin);
   for (const [k, v] of Object.entries(params || {})) {
     if (v === undefined || v === null) continue;
@@ -340,47 +354,73 @@ async function credentialedGet(entry, hostOrigin, nsid, params) {
   }
   // htu excludes the query string per RFC 9449.
   const proof = await dpopProof(entry.key, 'GET', `${url.origin}${url.pathname}`, entry.credential);
-  const res = await fetch(url, {
-    headers: {
-      authorization: `DPoP ${entry.credential}`,
-      dpop: proof,
-    },
+  return inTime(signal, nsid, async () => {
+    const res = await askingHostOf(did, entry.userDid)(url, {
+      headers: {
+        authorization: `DPoP ${entry.credential}`,
+        dpop: proof,
+      },
+      signal,
+    });
+    return readXrpcResponse(res, nsid);
   });
-  return readXrpcResponse(res, nsid);
+}
+
+/**
+ * A page's rows under `key`. `null` is some hosts' empty list; a page with no
+ * list at all was never answered, and isn't somebody with nothing.
+ */
+function rowsOf(page, key) {
+  if (Array.isArray(page?.[key])) return page[key];
+  if (page?.[key] === null) return [];
+  throw httpError(502, `The host's answer had no ${key} in it`);
+}
+
+/** The next cursor, none after the last page. One seen before would read the same pages for ever. */
+function nextCursor(seen, page) {
+  const cursor = page.cursor || undefined;
+  // By its words: JSON makes an object cursor a new one in every answer.
+  if (cursor && seen.has(String(cursor))) throw httpError(502, "The host's list goes in a circle");
+  if (cursor) seen.add(String(cursor));
+  return cursor;
 }
 
 /** The DIDs holding a repo in a space, as the authority knows them. */
-async function listSpaceRepos(entry, spaceUri) {
+async function listSpaceRepos(entry, spaceUri, { until } = {}) {
   const parsed = parseSpaceUri(spaceUri);
-  const host = await resolveSpaceHost(parsed.authority);
+  const signal = timeFor(until);
+  const host = await inTime(signal, 'listRepos', () => resolveSpaceHost(parsed.authority, signal));
   const dids = [];
+  const seen = new Set();
   let cursor;
   do {
-    const page = await credentialedGet(entry, host, 'com.atproto.space.listRepos', {
+    const page = await credentialedGet(entry, parsed.authority, host, 'com.atproto.space.listRepos', {
       space: parsed.spaceUri,
       limit: 100,
       cursor,
-    });
-    for (const r of page?.repos || []) if (r?.did) dids.push(r.did);
-    cursor = page?.cursor;
+    }, signal);
+    for (const r of rowsOf(page, 'repos')) if (r?.did) dids.push(r.did);
+    cursor = nextCursor(seen, page);
   } while (cursor && dids.length < 1000);
   return dids;
 }
 
 /** Every record of one collection in one member's permissioned repo. */
-async function listMemberRecords(entry, spaceUri, did, collection) {
-  const host = await resolveRepoHost(did);
+async function listMemberRecords(entry, spaceUri, did, collection, { until } = {}) {
+  const signal = timeFor(until);
+  const host = await inTime(signal, 'listRecords', () => resolveRepoHost(did, signal));
   const out = [];
+  const seen = new Set();
   let cursor;
   do {
-    const page = await credentialedGet(entry, host, 'com.atproto.space.listRecords', {
+    const page = await credentialedGet(entry, did, host, 'com.atproto.space.listRecords', {
       space: spaceUri,
       repo: did,
       collection,
       limit: 100,
       cursor,
-    });
-    for (const r of page?.records || []) {
+    }, signal);
+    for (const r of rowsOf(page, 'records')) {
       out.push({
         did,
         collection: r.collection || collection,
@@ -390,7 +430,7 @@ async function listMemberRecords(entry, spaceUri, did, collection) {
         value: r.value ?? null,
       });
     }
-    cursor = page?.cursor;
+    cursor = nextCursor(seen, page);
   } while (cursor && out.length < 5000);
   return out;
 }
@@ -418,15 +458,16 @@ async function pooled(items, limit, fn) {
  * Assemble one collection across every member repo in a space.
  * Returns { records, members, partial } — `partial` is true when at least one
  * member's host failed, so the caller can say "some members couldn't be read"
- * instead of silently showing an incomplete leaderboard.
+ * instead of silently showing an incomplete leaderboard. What hasn't come by
+ * `until` counts as failed.
  */
-async function readSpaceCollection(session, userDid, spaceUri, collection, { dids } = {}) {
-  const entry = await getSpaceCredential(session, userDid, spaceUri);
+async function readSpaceCollection(session, userDid, spaceUri, collection, { dids, until } = {}) {
+  const entry = await getSpaceCredential(session, userDid, spaceUri, { until });
   const parsed = parseSpaceUri(spaceUri);
-  const members = dids?.length ? dids : await listSpaceRepos(entry, parsed.spaceUri);
+  const members = dids?.length ? dids : await listSpaceRepos(entry, parsed.spaceUri, { until });
 
   const chunks = await pooled(members, 8, (did) =>
-    listMemberRecords(entry, parsed.spaceUri, did, collection),
+    listMemberRecords(entry, parsed.spaceUri, did, collection, { until }),
   );
 
   const records = [];

@@ -29,9 +29,9 @@ import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { challengeSelfProgress, spaceOf, trackerByUri } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { challengeStoppedWords } from '../../utils/challenge.js'
-import { challengeWindow, paceLine, readingFormat, whenText } from '../../utils/challengeView.js'
-import { challengeColor, challengeMeasured, challengeUnit, fmtFor, phaseOf, rankOrder } from '../../utils/groups.js'
-import { daysFmt, rankLine, whenAsked } from '../../utils/homeModel.js'
+import { paceLine, readingFormat } from '../../utils/challengeView.js'
+import { boardRows, challengeColor, challengeMeasured, challengeUnit, fmtFor, phaseOf } from '../../utils/groups.js'
+import { challengeMeta, daysFmt, ownFigure, rankLine, whenAsked } from '../../utils/homeModel.js'
 import ChallengeIcon from '../groups/ChallengeIcon.jsx'
 import { challengePath } from '../../app/nav.js'
 import s from './Home.module.css'
@@ -87,11 +87,10 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const { session } = useAuth()
   const appView = useFriendsAppView()
   const board = useChallengeBoard(challenge, { myDid: session?.did || null, joined: true, tracker, now })
-  const when = whenText(phaseOf(v, now), challengeWindow(v, now))
-  const meta = [space ? 'Group challenge' : v.visibility === 'public' ? 'Public challenge' : 'Challenge', when].filter(Boolean).join(' · ')
+  const meta = challengeMeta(v, { space: !!space, now })
   // Stopped (its column went private): no figure, and the note says why.
   const stopped = challengeStoppedWords(status, tracker?.value?.name)
-  const mine = !stopped && status && Number.isFinite(Number(status.current)) ? Number(status.current) : null
+  const mine = stopped ? '' : ownFigure(status, { streak, fmt, unit })
 
   // The standings, ranked as the challenge's page ranks them (ties share a rank).
   const ranked = board.ranked || []
@@ -102,27 +101,19 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
   const boardFmt = fmtFor(v, boardDays ? 'streak' : 'reach')
   // A board of days reads its word after each figure, one or many ("1 day").
   const boardUnit = boardDays ? undefined : unit
-  const asc = rankOrder(v) === 'asc'
-  const vals = ranked.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
-  const best = vals.length ? (asc ? Math.min(...vals) : Math.max(...vals)) : 0
-  const rows = top.map((r) => {
-    const cur = Number(r.current) || 0
-    return {
-      id: r.id || r.did,
-      rank: r.rank,
-      name: r.you ? 'You' : r.name || 'A member',
-      value: boardDays ? (
-        <>
-          {boardFmt(cur)}
-          <span className="sr">{Math.round(cur) === 1 ? ' day' : ' days'}</span>
-        </>
-      ) : (
-        boardFmt(cur)
-      ),
-      fraction: asc ? (cur > 0 ? best / cur : 1) : best > 0 ? cur / best : 0,
-      you: r.you,
-    }
-  })
+  const rows = boardRows(top, v, { days: boardDays }).map((r, i) =>
+    boardDays && r.value !== ''
+      ? {
+          ...r,
+          value: (
+            <>
+              {r.value}
+              <span className="sr">{Math.round(Number(top[i].current)) === 1 ? ' day' : ' days'}</span>
+            </>
+          ),
+        }
+      : r,
+  )
   // Ranks, not names, read off the ranked rows as the challenge's page reads
   // them (ties share a rank; a lower-is-better board counts down).
   const gap = rows.length ? (boardDays ? rankLine(ranked, v, daysFmt, '') : rankLine(ranked, v, boardFmt, unit)) : ''
@@ -189,10 +180,10 @@ function RailChallenge({ picked, now, pendingAt, spaceNote = true, online = true
           <SkeletonRow subtitle={false} />
         </Loading>
       ) : (
-        mine != null && (
+        mine && (
           <p className={s.youLine} data-label={color}>
             <span>You</span>
-            <strong>{streak ? daysFmt(mine) : `${fmt(mine)}${unit ? ` ${unit}` : ''}`}</strong>
+            <strong>{mine}</strong>
           </p>
         )
       )}

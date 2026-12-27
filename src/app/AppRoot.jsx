@@ -23,6 +23,12 @@
 //                   or the launch update gate holds it (utils/updateGate.js:
 //                   asking for a new build, or one installing, which then
 //                   reloads behind this screen)
+//      deleted      the done page of a deletion (its note is on this device)
+//      deleting     an account's deletion, begun and unfinished: both in
+//                   FocusLayout at every address but the legal pages, which
+//                   open in PublicLayout. Nothing above that reads or
+//                   writes the account runs meanwhile, and an app update
+//                   waits (docs/design/account-deletion.md §4.2)
 //      signed-out   the landing at / (P6.1), Create an account at
 //                   /create-account, a public page (a profile, a tracker, a
 //                   challenge, a check-in: P6.19) through the routes, which
@@ -44,6 +50,8 @@ import { useAppReminders } from '../hooks/useReminders.js'
 import { useForegroundResync, useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
 import { useOnboarding } from '../state/onboardingStore.js'
+import { flaggedDids, takeSaid, useClearingDid, useDeletedNote, useDeletionFlag } from '../state/deletionStore.js'
+import { pushToast } from '../state/toastStore.js'
 import useIsoLayoutEffect from '../ui/useIsoLayoutEffect.js'
 import { installKeyboard } from './keyboard.js'
 import { overlaysBusy, useOverlays } from './overlays.js'
@@ -60,12 +68,12 @@ import SignInPrompt from './effects/SignInPrompt.jsx'
 import LoadErrorPrompt from './effects/LoadErrorPrompt.jsx'
 import { useBoot } from './effects/useBoot.js'
 import OverlayHost from './OverlayHost.jsx'
-import Shell from './Shell.jsx'
+import Shell, { HELD } from './Shell.jsx'
 import FocusLayout from './FocusLayout.jsx'
 import BootScreen from './BootScreen.jsx'
 import { Lazy, S, preloadScreens, whenScreenReady } from './screens.jsx'
-import { bootChrome, flowBootShape, gatePhase, signedOutView } from './gate.js'
-import { flowOf } from './nav.js'
+import { bootChrome, flowBootShape, gatePhase, phaseHolds, signedOutView } from './gate.js'
+import { flowOf, publicPageOf } from './nav.js'
 import { screenAtPath } from './viewTransitions.js'
 import { useBootReveal } from './useBootReveal.js'
 
@@ -78,6 +86,7 @@ const Landing = lazy(loadLanding)
 // loading frame).
 function screenCode(phase, pathname) {
   if (phase === 'onboarding') return whenScreenReady(S.FirstRun)
+  if (phaseHolds(phase) && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.DeletingAccount)
   if (phase === 'signed-out') {
     const view = signedOutView(pathname)
     if (view === 'landing') return loadLanding()
@@ -86,7 +95,7 @@ function screenCode(phase, pathname) {
   return whenScreenReady(screenAtPath(pathname))
 }
 
-function Gate({ phase, auth, store, sync }) {
+function Gate({ phase, auth, store, sync, deletion }) {
   const { pathname } = useLocation()
   if (phase === 'booting') {
     // Signed out and still booting: only the launch update gate holds that
@@ -94,6 +103,8 @@ function Gate({ phase, auth, store, sync }) {
     // would be the signed-in app's, so the page is plain, as the signed-out
     // screens' own loading is.
     if (auth.isReady && !auth.isAuthenticated) return <BootScreen shape="neutral" />
+    // An account being deleted, or just deleted: no tabs before its page.
+    if (deletion.note || (!auth.isReady && flaggedDids().length) || deletion.flag) return <BootScreen shape="neutral" />
     // The shell's chrome while a returning user's session resolves, and
     // signed in once the account is known to be set up (its preferences
     // say so, which the load publishes first: gate.js#bootChrome). Before
@@ -116,6 +127,14 @@ function Gate({ phase, auth, store, sync }) {
     }
     if (bootChrome({ auth, store, offline, hadSession: hadSession() }) === 'shell') return <Shell booting />
     return <BootScreen offline={offline} />
+  }
+  if (phaseHolds(phase)) {
+    if (publicPageOf(pathname) === 'legal') return <Outlet context={HELD} />
+    return (
+      <FocusLayout>
+        <Lazy screen={S.DeletingAccount} bootShape="neutral" done={phase === 'deleted'} did={deletion.clearing || auth.session?.did} />
+      </FocusLayout>
+    )
   }
   if (phase === 'signed-out') {
     // / is the landing (P6.1); /create-account its own page; a public page
@@ -147,14 +166,28 @@ export default function AppRoot() {
   const overlays = useOverlays()
   const { pathname } = useLocation()
   const updateHeld = useSyncExternalStore(subscribeUpdateGate, isUpdateHeld, isUpdateHeld)
-  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen })
+  const deletion = {
+    note: useDeletedNote(),
+    clearing: useClearingDid(),
+    flag: useDeletionFlag(auth.isAuthenticated ? auth.session?.did : null),
+  }
+  const gate = updateHeld ? 'booting' : gatePhase({ auth, store, sync, onboardingOpen, deletion })
+  // Whatever is drawn, from the first render that knows: nothing starts on an
+  // account that is on its way out.
+  const held = !!(deletion.note || deletion.clearing || deletion.flag)
   const phase = useBootReveal(gate, (next) => screenCode(next, pathname))
 
-  useBoot()
-  useForegroundResync()
+  // Words a deletion's own reload carried here (deletionStore#sayAfterReload).
+  useEffect(() => {
+    const said = takeSaid()
+    if (said) pushToast(said, 'info', 8000)
+  }, [])
+
+  useBoot({ held })
+  useForegroundResync({ held })
   // Check-in reminders (P6.3): kept in step on every page, and a pressed one routed in the app.
-  useAppReminders()
-  useEffect(() => installKeyboard(), [])
+  useAppReminders({ held })
+  useEffect(() => (held ? undefined : installKeyboard()), [held])
   // Once the first screen is up the others load in the background, so a page
   // transition draws the next screen, not its loading frame.
   const booted = phase !== 'booting'
@@ -168,7 +201,7 @@ export default function AppRoot() {
   useIsoLayoutEffect(() => {
     if (booted) sealUpdateGate()
   }, [booted])
-  useAppUpdater({ firstRun: phase === 'onboarding', busy: overlaysBusy(overlays) })
+  useAppUpdater({ firstRun: phase === 'onboarding', busy: held || overlaysBusy(overlays) })
 
   useIsoLayoutEffect(() => {
     document.documentElement.setAttribute('data-app', phase)
@@ -179,16 +212,20 @@ export default function AppRoot() {
       <RouterBridge />
       <PageTransitions />
       <ScrollRestoration />
-      <PreferencesSync />
       <Toaster />
       <OverlayHost />
-      <LevelWatcher />
-      <GoalWatcher />
-      <ReconcileTimerWatcher />
-      <Celebration />
-      <SignInPrompt />
-      <LoadErrorPrompt />
-      <Gate phase={phase} auth={auth} store={store} sync={sync} />
+      {!held && (
+        <>
+          <PreferencesSync />
+          <LevelWatcher />
+          <GoalWatcher />
+          <ReconcileTimerWatcher />
+          <Celebration />
+          <SignInPrompt />
+          <LoadErrorPrompt />
+        </>
+      )}
+      <Gate phase={phase} auth={auth} store={store} sync={sync} deletion={deletion} />
     </>
   )
 }

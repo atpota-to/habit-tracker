@@ -6,6 +6,10 @@
 
 let _navigate = null
 let _location = null
+// The address of each entry of the browser's history this page has been at, by
+// its place in it (React Router keeps the place in `history.state.idx`).
+const _trail = []
+let _place = 0
 
 export function setNavigator(fn) {
   _navigate = fn
@@ -15,7 +19,17 @@ export function getNavigator() {
 }
 export function setLocation(loc) {
   _location = loc
+  const { idx, key = 'default' } = globalThis.window?.history?.state || {}
+  if (!loc || !Number.isInteger(idx) || key !== loc.key) return
+  _trail[idx] = loc.pathname
+  _place = idx
 }
 export function getLocation() {
   return _location
+}
+/** The addresses behind this page, its own first, as far as they are known; `whole` when that is all there are. */
+export function getTrail() {
+  const paths = []
+  for (let i = _place; i >= 0 && _trail[i] != null; i--) paths.push(_trail[i])
+  return { paths, whole: paths.length > _place }
 }

@@ -3,10 +3,9 @@
 // `#if canImport(FoundationNetworking)`), Observation and Synchronization
 // (`Mutex` only), and builds and tests on Linux with Swift 6.4.1.
 //
-// This file is the package skeleton's stub (docs/ios/README.md S0.2): SwiftPM
-// rejects a target with no sources. The modules themselves live in the
-// folders 00-conventions §4.1 names (Model/, Util/, Store/, Net/, Services/,
-// DesignTokens/, Intents/, Intelligence/).
+// The modules live in the folders 00-conventions §4.1 names (Model/, Util/,
+// Store/, Net/, Services/, DesignTokens/, Intents/, Intelligence/). What is
+// here is how they read the package's own resources.
 
 import Foundation
 
@@ -21,5 +20,14 @@ enum TrackerKitResources {
     /// The URL of a generated resource, e.g. `url(named: "emojis")`.
     static func url(named name: String) -> URL? {
         bundle.url(forResource: name, withExtension: "json")
+    }
+
+    /// A generated resource, parsed. It ships inside the package, so one that
+    /// is missing or can't be read is a broken build, never a state to show.
+    static func json(named name: String) -> JSONObject {
+        guard let url = url(named: name), let data = try? Data(contentsOf: url),
+              let object = (try? TrackerJSON.decode(data))?.objectValue
+        else { preconditionFailure("TrackerKit's own resource \(name).json is missing or unreadable") }
+        return object
     }
 }

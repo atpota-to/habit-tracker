@@ -353,13 +353,14 @@ group('plan · this device’s times only when they change', () => {
     P.probeBskyProfile(agent(async () => ({ data: { value: { displayName: 'Alex' } } })), 'did:plc:a'),
     P.probeBskyProfile(agent(async () => { throw err({ code: 'RecordNotFound', status: 400, message: 'Could not locate record' }) }), 'did:plc:a'),
     P.probeBskyProfile(agent(async () => { throw err({ status: 502, message: 'Proxy call failed (502)' }) }), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => ({ data: {} })), 'did:plc:a'),
     P.probeBskyProfile(agent(async () => { throw new TypeError('Failed to fetch') }), 'did:plc:a'),
     P.probeBskyProfile(null, 'did:plc:a'),
   ])
   group('profile · the probe tells absent from failed', () => {
     ok(results[0].status === 'found' && results[0].record.displayName === 'Alex', 'a profile is found')
     ok(results[1].status === 'absent', 'RecordNotFound is "no profile"')
-    ok(results[2].status === 'failed' && results[3].status === 'failed' && results[4].status === 'failed', 'a 5xx, a network error or no agent is "couldn’t check", never "no profile"')
+    ok(results.slice(2).every((r) => r.status === 'failed'), 'a 5xx, an answer with no record in it, a network error or no agent is "couldn’t check", never "no profile"')
   })
 }
 

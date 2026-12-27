@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.preferences`. `autoShareEnabled` is off-lexicon
+/// `app.ethogram.preferences`. `autoShareEnabled` is off-lexicon
 /// (§2.10). The read defaults are the JS reads of §2.7, which are not all
 /// plain "absent → default".
 public struct PreferencesValue: LexiconRecord {
@@ -124,7 +124,7 @@ public struct QuickLogFolderItem: LexiconObject {
     public var items: [QuickLogTrackerItem]? { get { read("items") } set { write("items", newValue) } }
 }
 
-/// `to.atpota.tracker.progress`: the equipped badge and the claimed level
+/// `app.ethogram.progress`: the equipped badge and the claimed level
 /// (XP itself is derived, never stored).
 public struct ProgressValue: LexiconRecord {
     public static let collection = TrackerCollection.progress
@@ -138,7 +138,7 @@ public struct ProgressValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.referral`: written once, on accept; never overwritten.
+/// `app.ethogram.referral`: written once, on accept; never overwritten.
 public struct ReferralValue: LexiconRecord {
     public static let collection = TrackerCollection.referral
     public var raw: JSONObject
@@ -151,7 +151,7 @@ public struct ReferralValue: LexiconRecord {
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
 }
 
-/// `to.atpota.tracker.profile`: the custom profile, mirroring
+/// `app.ethogram.profile`: the custom profile, mirroring
 /// `app.bsky.actor.profile` (a `null` in a `saveProfile` patch removes the
 /// key).
 public struct ProfileValue: LexiconRecord {
@@ -167,7 +167,7 @@ public struct ProfileValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.timer` (the running clock): exists only while a clock
+/// `app.ethogram.timer` (the running clock): exists only while a clock
 /// runs; `startedAt` is preserved verbatim across devices (the double-stop
 /// key), and the app writes `createdAt = startedAt`.
 public struct TimerValue: LexiconRecord {

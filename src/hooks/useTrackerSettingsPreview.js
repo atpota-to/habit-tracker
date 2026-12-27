@@ -3,6 +3,7 @@ import { usePartsState, useTrackers } from '../state/trackerStore.js'
 import { metricLines, rowReading, tileModel } from '../utils/boardTiles.js'
 import { amountStart, dayEntry, realValue } from '../utils/checkinFlow.js'
 import { dayKey } from '../utils/dates.js'
+import { formatFixed } from '../utils/format.js'
 import { kindOf, previewTracker } from '../utils/trackerForm.js'
 import { figureDecimals, isMeasured } from '../utils/figures.js'
 import { metricReadsPrivate } from '../utils/fieldPrivacy.js'
@@ -15,14 +16,14 @@ import { usePrivatePartsHold } from './usePrivateInputLocks.js'
 function cardStart(kind, t, entries, now) {
   const scale = Math.max(0, Math.min(6, Number(t?.value?.scale) || 0))
   const date = dayKey(now)
-  if (kind === 'count') return (realValue(t, dayEntry(entries, date)) ?? 0).toFixed(scale)
-  if (kind === 'amount' && isMeasured(t)) return Number(amountStart(t, entries, date) || 0).toFixed(figureDecimals(t))
-  if (kind === 'amount') return Number(amountStart(t, entries, date) || 0).toFixed(scale)
+  if (kind === 'count') return formatFixed(realValue(t, dayEntry(entries, date)) ?? 0, scale)
+  if (kind === 'amount' && isMeasured(t)) return formatFixed(amountStart(t, entries, date) || 0, figureDecimals(t))
+  if (kind === 'amount') return formatFixed(amountStart(t, entries, date) || 0, scale)
   return null
 }
 
 /**
- * useTrackerSettingsPreview(tracker, draft, fields, entries) → what a
+ * useTrackerSettingsPreview(tracker, draft, changes, entries) → what a
  * tracker's settings preview draws from its own data: `{ tile, subtitle,
  * details, cardValue, tracker }`, the board tile (`boardTiles.tileModel`),
  * the list row's line (`boardTiles.rowReading`), the metric lines under that
@@ -33,10 +34,11 @@ function cardStart(kind, t, entries, now) {
  * leave it (the draft's metrics too), over the entries it already holds. The
  * same figures the board, the list and the check-in show, so the preview
  * never draws a placeholder that reads as one of them; a line reading a
- * private column waits, left out, as in Trackers (P8.3).
+ * private column waits, left out, as in Trackers (P8.3). `changes` is
+ * useTrackerSettings's: what the Save would write.
  * null until the tracker and its draft are known.
  */
-export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
+export function useTrackerSettingsPreview(tracker, draft, changes, entries) {
   const { trackers, entriesByTracker, preferences } = useTrackers()
   // A measured tracker's figures read in the units setting (the store keeps
   // the units viewer current before this renders).
@@ -45,7 +47,7 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
   const partsState = usePartsState()
   return useMemo(() => {
     if (!tracker || !draft) return null
-    const t = previewTracker(tracker, draft, fields)
+    const t = previewTracker(tracker, draft, changes?.fields, changes ? { goal: changes.goal, opened: changes.opened } : {})
     const now = new Date()
     const ctx = { trackers, entriesByTracker, partsState }
     const list = entries || []
@@ -59,7 +61,7 @@ export function useTrackerSettingsPreview(tracker, draft, fields, entries) {
     }
     // `units`: the figures read the viewer's system, which the store sets.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tracker, draft, fields, entries, trackers, entriesByTracker, units, partsHold, partsState])
+  }, [tracker, draft, changes, entries, trackers, entriesByTracker, units, partsHold, partsState])
 }
 
 export default useTrackerSettingsPreview

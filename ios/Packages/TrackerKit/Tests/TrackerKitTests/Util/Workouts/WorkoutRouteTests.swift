@@ -681,4 +681,27 @@ enum RouteTracks {
         #expect(publics == 36)
         #expect(coarses == 36)
     }
+
+    // MARK: Files made to be slow
+
+    /// Each point further out than the last on the other side splits the line
+    /// at its last point every time. 2 MB of it took 43 s; it is thinned evenly.
+    @Test func aLineThatSplitsAtItsLastPoint() throws {
+        let pts = (0 ..< 30_000).map { GeoPoint(lat: Double($0 % 2 == 0 ? $0 : -$0) / 20_000, lon: Double($0) / 20_000) }
+        var line: [GeoPoint] = []
+        #expect(cpuSeconds { line = W.simplify(pts) } < 10)
+        #expect(line.count == 500 && line.first == pts.first && line.last == pts.last)
+        #expect(W.storedRoute(pts, visibility: .private)?.polyline != nil)
+    }
+
+    /// Points that all say one time are all its ends, so no line is clear of
+    /// them: the answer an ordinary length gives, without the square of it.
+    @Test func aTrackThatIsAllEnds() {
+        func track(_ n: Int) -> [GeoPoint] { (0 ..< n).map { GeoPoint(lat: 51 + Double($0) / 20_000, lon: 0, t: 1_790_000_000_000) } }
+        #expect(W.storedRoute(track(2_000), visibility: .public) == nil)
+        let long = track(60_000)
+        var route: RouteValue?
+        #expect(cpuSeconds { route = W.storedRoute(long, visibility: .public) } < 20)
+        #expect(route == nil)
+    }
 }

@@ -39,6 +39,19 @@ export function writeLastClock(did, uri) {
   }
 }
 
+/** Forget it for one account, keeping the others'. True once it is gone. */
+export function forgetLastClock(did) {
+  if (!did || typeof localStorage === 'undefined') return true
+  try {
+    const { [did]: _gone, ...rest } = readMap()
+    if (Object.keys(rest).length) localStorage.setItem(LAST_CLOCK_KEY, JSON.stringify(rest))
+    else localStorage.removeItem(LAST_CLOCK_KEY)
+    return !String(localStorage.getItem(LAST_CLOCK_KEY) || '').includes(JSON.stringify(did))
+  } catch {
+    return false
+  }
+}
+
 /** Whole seconds since an ISO start (0 when the start is not a date). */
 export function elapsedSeconds(startedAt, now = Date.now()) {
   const t = Date.parse(startedAt || '')

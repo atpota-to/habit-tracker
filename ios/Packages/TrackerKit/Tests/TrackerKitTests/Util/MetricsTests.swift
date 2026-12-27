@@ -34,8 +34,8 @@ import Testing
     }
 
     static func tracker(_ value: JSONObject) -> TrackerRef {
-        TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.number/t", rkey: "t",
-                   collection: "to.atpota.tracker.number", value: value)
+        TrackerRef(uri: "at://did:plc:me/app.ethogram.number/t", rkey: "t",
+                   collection: "app.ethogram.number", value: value)
     }
 
     /// A tracker whose goal has this cadence.
@@ -112,8 +112,8 @@ import Testing
         // `[4, 'x', -2]` as records: a string value reads as no value (`Number('x') || 0`).
         let raw: [JSONValue] = [4, "x", -2]
         let records: [EntryRef] = raw.enumerated().map { i, v in
-            EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/e\(i)", rkey: "e\(i)",
-                     collection: "to.atpota.tracker.entry", value: ["date": .string(Self.oct(i + 1)), "value": v])
+            EntryRef(uri: "at://did:plc:me/app.ethogram.entry/e\(i)", rkey: "e\(i)",
+                     collection: "app.ethogram.entry", value: ["date": .string(Self.oct(i + 1)), "value": v])
         }
         #expect(Metrics.allTimeMaxScaled(records.map(\.dayValue)) == 4)
     }
@@ -409,7 +409,7 @@ import Testing
 
     @Test func apiaSkippedDay() {
         // Samoa skipped 30 December 2011: `setDate` into it lands on the 31st,
-        // so the JS lists the 31st twice (its daily streak walk would loop there).
+        // so the JS lists the 31st twice.
         let cal = JSCalendar(timeZone: TimeZone(identifier: "Pacific/Apia")!)
         let m = Metrics(cal: cal)
         let now = cal.make(2012, 0, 1, 12)

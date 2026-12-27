@@ -101,6 +101,11 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   (`account|tracker|entry|comment|challenge`; the column has no CHECK, so
   `comment` needed no migration), `subject_uri`, `subject_did`,
   `subject_collection`, `reason`, `details`, `status` (`open` by default).
+- **A report goes with whoever sent it.** When someone deletes their data
+  (`sql/028`, `docs/design/account-deletion.md` §3.2), or their host says the
+  account is gone, the reports they sent are deleted, open or not; the ones
+  about them stay. So copy out what you need of a report before you act on it.
+  Whether that is right is the owner's to say (§19 there).
 
 An in-app owner review queue is deferred: building it means inventing an admin
 gate (an `ADMIN_DIDS` env allowlist) that no existing backend endpoint needs.

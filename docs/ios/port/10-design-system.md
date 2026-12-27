@@ -135,7 +135,7 @@ ios/
       DesignMetrics.swift             radii, space, sizes, durations (§5), as CGFloat-free Doubles; fadeEdge, fadeFoot (§5.3)
       ChartGeometry.swift             MiniBars/MiniLine/TrendLine/Ring/MonthGrid maths, RouteLineLayout, AmountFit and ProgressBarGeometry (§13)
       A11yText.swift                  the composed text alternatives, starText among them (§13)
-      StepValue.swift                 the step rounding, stepText, parseDecimal and StarSteps (§13)
+      StepValue.swift                 the step rounding, stepText, typed and StarSteps (§13)
       ScrollEdgeState.swift           what a scroll edge hides: ScrollEdgeState.box, footOver (§6.5, §13)
     Sources/TrackerKit/Util/
       Labels.swift                    TrackerLabel and TrackerLabels (04's port of utils/labels.js and trackerGlyph.js#colorIdOf) (built)
@@ -630,7 +630,7 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
 ### 3.6 Themes
 
 - The setting is **System, Light or Dark**, synced in
-  `preferences.theme` (the singleton `to.atpota.tracker.preferences` record);
+  `preferences.theme` (the singleton `app.ethogram.preferences` record);
   the web caches it on the device (`ui-theme`) for the first paint. On iOS,
   cache it in `@AppStorage("ui-theme")` and apply it at the scene root with
   `.preferredColorScheme(choice == .system ? nil : (choice == .dark ? .dark :
@@ -830,15 +830,27 @@ About, or wherever the You port file puts licences). Verify the PostScript
 names at first run in DEBUG (`UIFont.fontNames(forFamilyName:)`) and fail
 loudly if one is missing; a silent fallback to San Francisco would look
 "almost right" and slip past review. Also verify the fonts carry the `tnum`
-feature (Rethink Sans does in the web build; confirm for Gabarito); if a
-family lacks it, `monospacedDigit()` is a no-op for that family and big
-numbers may jitter while a value changes (AmountInput drag): note it in §12.
+feature. **Checked (2026-12-22):** the seven files' names resolve (`FontCheck`
+asserts them at a Debug launch); Gabarito has `tnum`; Rethink Sans has none
+and needs none, its digits being one width at each weight.
 
 ### 4.2 The type scale
 
 CSS px map 1:1 to points. Every role scales with Dynamic Type through
 `Font.custom(name, size:, relativeTo:)`; line height and tracking are applied
-by one modifier, `.type(_ role:, weight:)`.
+by one modifier, `.type(_ role:, weight:)`. The line height is the 27 SDK's
+`lineHeight(.exact(points:))`, and `CentredInLine` moves the letters to the
+middle of the line, where CSS has them (the SDK puts the baseline a point size
+below the line's top, 1 to 13 pt low). Two SDK faults to know: `ImageRenderer`
+misplaces a text with an exact line height and a `minimumScaleFactor`, and
+such a text is cut short where the height runs out, so a widget's line tries
+its roles in turn (`GlanceLine`).
+
+**The face (C-245).** Every heading the web makes with an `h1`, `h2` or `h3`
+is Gabarito, the small ones in a sheet, a flow and a signed-out page too,
+unless an artboard says otherwise. A button's words are Gabarito at 48 and 56,
+its secondary and outline kinds among them; only a small button's are Rethink
+Sans.
 
 | Role (`TypeRole`) | CSS token | Size / line (pt) | Family | Default weight | Tracking | `relativeTo` | Where |
 |---|---|---|---|---|---|---|---|
@@ -1394,7 +1406,7 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
   check-in gets its owner's profile built under it, so the native back
   button pops there (back title `Profile`); a page at its stack's root (a
   profile, a challenge, an unknown handle) has no native back button, and
-  signed out on iPhone its back slot holds "What is [App name]?" to the
+  signed out on iPhone its back slot holds "What is Ethogram?" to the
   landing, drawn as BackLink's `link` form (§9.6).
 - Sheets rise from the bottom: native `.sheet` with detents (§9.7).
 - Flow foot (New tracker, sheets): a bottom bar with 12/16/30 padding and a
@@ -1406,9 +1418,10 @@ take `layout: LayoutMode? = nil` and fall back to the environment.
 
 ### 6.3 iPad (regular width)
 
-- `NavigationSplitView` with a 232pt sidebar column (`SidebarColumn`, §9.12)
-  and the detail as a `NavigationStack` per destination; canvas background
-  (`Palette.canvas`) behind content, surfaces on it.
+- A 232pt sidebar column (`SidebarColumn`, §9.12; 332 at the accessibility text
+  sizes) beside the places, no `NavigationSplitView` (C-14): a
+  `NavigationStack` per destination; canvas background (`Palette.canvas`)
+  behind content, surfaces on it.
 - Main content centred, max 1120pt, padding `mainPad`. Page title 42/48 with
   tools on the right.
 - Two columns where a page has context: `PageColumns` (main flexible, min
@@ -1866,7 +1879,7 @@ handedness).
 | `aria-disabled` on a held control whose press says why (Tile's held action, Post or Send offline: spec §10.5 "A control that needs a connection") | keep it enabled so the press reaches the screen, which says why; draw it held (dim words, no ring) and put the reason in its label or hint. `.disabled(true)` would swallow the press |
 | `aria-busy` (a busy Button, Tile's busy action) | the label kept, `.accessibilityValue(busyLabel)` ("Saving"), presses ignored |
 | `aria-keyshortcuts="Escape"` (FocusBar's exit on desktop) | `.keyboardShortcut(.cancelAction)` on the exit, which the system exposes |
-| `document.title`, `"<the screen's h1> · [App name]"` (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
+| `document.title`, `"<the screen's h1> · Ethogram"` (`hooks/useDocumentTitle.js`) | not ported as a title. The h1 words become the screen's `.navigationTitle` even where the bar is hidden (it names the next page's back button); a screen whose h1 doesn't say where you are (Home, the check-in, its summary, first run) sets its own words (11 owns them) |
 | `aria-expanded` (Disclosure, replies inline) | `.accessibilityValue(open ? "Expanded" : "Collapsed")` on the toggle, or a native `DisclosureGroup` |
 | `aria-controls` (Disclosure's content or a caller's `controls` id, replies inline) | no counterpart and none needed: VoiceOver reads what the toggle opens next in the drawn order |
 | `inert` and `aria-hidden` on an overlay that is going (a toast's `data-leaving`, a menu's `data-closing`, web `ddecb23`) | `.allowsHitTesting(false)` and `.accessibilityHidden(true)` from the first frame of its removal transition (a toast, §9.7; the native `Menu` does its own) |
@@ -2477,7 +2490,10 @@ setting).
   min height 44, radius 12, width hugging its text) and the unit 16/22 at 700
   `dim`, 6 apart, baseline-aligned. Nudge at a limit: 45% opacity, disabled.
 - Behaviour: a nudge steps by `step`; typing commits on return or leaving the
-  field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts; decimals
+  field (`.onSubmit`, focus loss), escape (hardware keyboard) reverts. A press
+  on a button takes no focus, as it does on the web, so what reads the form
+  (Save, Discard, a leaving question, Create) ends typing first
+  (`FirstResponder.endTyping`); decimals
   allowed when the value keeps places (`decimals`, else the step's, above
   0: `keyboardType(.decimalPad)`, else `.numberPad`); the value is clamped
   to the range and rounded to the step, or to `decimals` places when given,
@@ -2606,10 +2622,12 @@ A label above a 52pt input. D4b, D8, DD4; the outline per spec §10.1.
   `onTapGesture { focus = … }`).
 - Messages: hint 13/18 at 500 `dim`, inset 4; error: a 16pt `alert` icon and
   the words, 13/18 at 700 `ink` (never red), 6 apart.
-- `kind: .number`: a text field with `.keyboardType(.decimalPad)`,
+- `kind: .number`: a text field with `.keyboardType(.decimalPad)` (an iPhone's
+  pad; every number field on an iPad has `.numbersAndPunctuation`, since its
+  pads are the whole keyboard),
   `.autocorrectionDisabled()`, `.textInputAutocapitalization(.never)`; the
-  caller parses (accept both "," and "." as the decimal separator; TrackerKit
-  `parseDecimal`). `.email`/`.url` set the matching keyboard and content type.
+  caller parses (04 §2.12.1's `typedNumber`, with the viewer's locale and the
+  figure's places). `.email`/`.url` set the matching keyboard and content type.
 - Accessibility: the `TextField` is labelled by `label` (also when hidden);
   `.accessibilityHint` joins the unit, error and hint (in that order, as the
   web's describedby); an error additionally announces when it appears. Return
@@ -2629,7 +2647,7 @@ A Field for more than a line: a note, a bio, a journal entry.
   Bool = false, active:, disabled:, readOnly:)` using `TextField(_, text:,
   axis: .vertical).lineLimit(minLines...)`; `CharCount(length:, max:, always:)`.
   `DesignSystem/Fields/TextArea.swift`, `CharCount.swift`.
-- Geometry: the Field box grown: padding 12/16, min height 3 × 21 (body line);
+- Geometry: the Field box grown: padding 12/16, min height its rows × 22 and no less than 63;
   text 16/22 at **400** (notes are body text, not values).
 - CharCount: shows when `always`, or when `max − length ≤ ceil(max × 0.2)`
   (the last 20%). Text: **"1 character left"** / **"N characters left"**,
@@ -2947,7 +2965,7 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 - Geometry: 44 high, padding 0 8, gap 2, `chevron.left` 22pt (stroke 2.4), the
   word 16/22 at 700; inherits colour (works on a solid header).
 - `link` (P6.19): the back slot holding a way on that isn't back, a cold
-  public page's "What is [App name]?" to the landing on iPhone (the words are
+  public page's "What is Ethogram?" to the landing on iPhone (the words are
   11's, `app/nav.js#usePublicBack`; on iOS `"What is \(AppInfo.name)?"`):
   a `text` Button at `sm` (§9.3) with no chevron and no "Back to", drawn as
   the sign-in page's own top link; in a sub-page's back row its words start
@@ -3103,7 +3121,8 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   showClose: true, closeLabel: "Close", closeDisabled: false) { body } footer: {
   actions }`. `DesignSystem/Overlays/SheetScaffold.swift`.
 - Presentation modifiers (phone): `.presentationDetents` sized to content
-  (`.height(measured)` via `onGeometryChange`, plus `.large` when it scrolls),
+  (`.height(measured)` via `onGeometryChange`, plus `.large` when it still
+  scrolls once it stands still),
   `.presentationDragIndicator(.visible)` (replaces the 40×5 grabber and adds
   drag-to-dismiss, which the web lacked), `.presentationCornerRadius(32)`,
   `.presentationBackground(Palette.surface)`, `.interactiveDismissDisabled(
@@ -3125,10 +3144,24 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   iPad), fading 24pt at its top or foot while more is hidden there
   (`.scrollEdges()` on the body's `ScrollView`, §6.5; web `7ad3c23`, which
   retired the report sheet's own fade and hairline, 13). The web's
-  `scroll-padding-block: var(--s-2)` on the body is not ported: the system
-  scrolls a focused field into view. The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
+  `scroll-padding-block: var(--s-2)` on the body is not ported:
+  `.keepsTypingInView()` keeps the field typed in in view (the keyboard,
+  below). The foot (16 above, `HStack(spacing: 8)`): secondary on the left at
   natural width, the primary `full` ("Cancel" + "Log 5.9 km"). Bottom padding
   max(28, safe area + 12).
+- The keyboard, on an iPhone: the title stands still, the foot rides on the
+  keyboard, and the field typed in is drawn in every frame. The system lays a
+  sheet out twice for one keyboard, first at its old height inside the
+  keyboard's animation, then at its new one, and what the first pass
+  misplaces is seen travelling. So `SheetRoom` gives the first pass the
+  height the second reaches; `.keepsTypingInView()` has the middle's clip,
+  fade and scroll offset go with the keyboard, scrolling no further than
+  shows the field (its caret, where it is taller than the room); and an edge
+  fade that is new waits until the keyboard has stopped
+  (`.scrollEdges(after:)`). A sheet at the screen's full height says so with
+  `.sheetFillsScreen()`. An iPad's dialog keeps the system's own motion. An
+  iPhone window wide enough for the dialog asks for its content's height, as
+  an iPad's does. `SheetRoomTests` holds it, with real keyboards.
 - A foot `Close` beside the ×: a sheet's foot words are the web's, sheet
   by sheet. Where the web puts a secondary `Close` in the foot (at `7ad3c23`
   the log sheet's refusals, 11 §8.2; a library sheet's wait and gone
@@ -3292,8 +3325,9 @@ A daily count against its target, "5/8". D5 and DD3 "Water".
   no arc at 0; a full circle at ≥ 1; `frac = max > 0 ? clamp(value/max, 0, 1) :
   0`. Centre: "5" display 22 at 800 `ink` with "/8" at 14 in `l.ink`.
 - Text alternative: "5 of 8 today" (with a unit: "5 of 8 glasses today").
-  The centre and the composed text print the raw numbers as JS does ("5", not
-  "5.0"; "2.5" stays "2.5"): format a `Double` with no trailing `.0`.
+  The centre and the composed text print the numbers in the reader's signs, with
+  up to six places and no zeros at the end ("5"; "2.5", "2,5" in German):
+  `formatFixed(n, 6, trim)`.
   BoardTile passes its own `label` (from the tile model), so the composed form
   is only a fallback.
 
@@ -3806,14 +3840,16 @@ A friend's check-in in the feed. D11 (phone), DD5 (iPad, thread inline).
 #### Standings (`Standings.jsx`)
 A challenge's ranking. D13 (full), DD1 rail (compact).
 - Swift: `Standings(rows: [StandingRow(id:, rank:, name:, initials:, value:
-  String, fraction: Double, isYou: Bool, target: ActionTarget?)], color:
+  String, fraction: Double?, isYou: Bool, target: ActionTarget?)], color:
   TrackerLabel, youLabel: "You", unit: String?, compact: Bool = false,
   label: String?)`. `DesignSystem/Social/Standings.swift`.
 - Full rows: min 56, padding 0 10, radius 16, gap 10: rank 14 at 800 `dim`
   (16 wide); a 32pt avatar (yours: `tone: .ink` with "You" at 11pt); the name
   15/20 at 700 (one line; 800 for you) over a 6pt bar (track `sunken`, fill
   `l.mid` at `fraction` of the width; yours: track `surface`, fill `l.solid`
-  with `solidRing`), 5 apart; the value 15 at 800, right, min 62 wide. Your
+  with `solidRing`), 5 apart; the value 15 at 800, right, min 62 wide. A nil
+  `fraction` (a figure that couldn't be read, its value `""`) draws no bar and
+  reads no unit (00 C-252). Your
   row sits on `l.tint` with its rank in `l.ink`.
 - Compact (the rail): rows 40 (44 with a link), radius 12, 14pt, no avatars,
   no bars, gap 2, rank 14 wide.
@@ -4285,19 +4321,19 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
 The iPad navigation column: brand · the four places · New tracker (N) · the
 next check-in as a dark "6 to go · Start" button (on pages other than Home) ·
 your account at the bottom · the sync status. DD1, DD3, DD5.
-- Swift: the sidebar column of the shell's `NavigationSplitView`:
+- Swift: the sidebar column of the shell (C-14):
   `SidebarColumn(appName: String = AppInfo.name, selection: Binding<Destination>,
   badges: [Destination: Int], newTracker: (label: "New tracker", kbd: "N",
   run:), checkin: SidebarCheckin?(name:, text:, startLabel: "Start", run:),
   account: SidebarAccount?(name:, handle:, initials:, avatarURL:, run:),
-  sync: some View)`; `.navigationSplitViewColumnWidth(min: 220, ideal:
-  232, max: 260)` (11's `AppSidebar`, 00 §5).
+  sync: some View)`, 232 wide and never dragged, 332 at the accessibility
+  sizes (11's `AppSidebar`, 00 §5). `Destination` is TrackerKit's `Place`.
   `DesignSystem/Shell/SidebarColumn.swift`.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
   `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
-  app name display 18/22 at 800 (`AppInfo.name`, "[App name]" until D-14; the
-  web's `appName` default is that placeholder because `ui/` imports nothing,
+  app name display 18/22 at 800 (`AppInfo.name`, "Ethogram", D-14; the
+  web's `appName` default is a copy of it because `ui/` imports nothing,
   and the shell passes `constants/app.js#APP_NAME`; a DesignSystem file may
   read the TrackerKit constant directly). Nav: 44pt rows, 4
   apart, padding 0 12, radius 14, gap 12, 20pt icon, 15/20 at 700 `ink3`;
@@ -4344,14 +4380,15 @@ DD2 (check-in), D8, DD4 (New tracker).
   Also provide a drawn `FocusBar` view for places a toolbar cannot reach.
   `DesignSystem/Shell/FocusBar.swift`.
 - Swift: `FocusBar(surface: .checkin | .light, layout: LayoutMode?, exit:
-  FocusExit(label: "Leave" | "Cancel", accessibilityLabel: String?, kbd:
-  "Esc"?, run:), progress: SegmentedProgress?, title: String?, step: String?,
+  FocusExit(label: "Leave" | "Cancel", accessibilityLabel: String?, run:),
+  progress: SegmentedProgress?, title: String?, step: String?,
   context: String?)`.
 - Phone: only a 44pt `xmark` (20) for the exit, named by its accessibility
   label (**"Leave the check-in. Answers so far are saved"**; New tracker:
   "Cancel"); the progress bar fills the middle with the count "3 of 6" (14 at
   700) at the right in a 44 slot; padding 10 below the safe area, 12 right, 6
-  left (so the ring stays on screen). iPad check-in: the exit with its word and
+  left (so the ring stays on screen). iPad sides: 4% of the width, 16 to 40, for
+  a check-in; 3%, 16 to 32, for a light flow. iPad check-in: the exit with its word and
   `KbdHint("Esc")` ("✕ Leave Esc"), the progress (max 640) with "3 of 6"
   centred, the context at the right (15, truncating). iPad light flow (DD4):
   a 64pt `surface` bar with a hairline, the title display 18/22 at 800 in the
@@ -4471,8 +4508,8 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | TabBar / Sidebar | Home, Trackers, Friends, You | the four places, in this order |
 | TabBar / Sidebar | Main • | the nav's name |
 | TabBar / Sidebar | 99+ / , 3 new • | badge text and its words (the shell passes You's as "1 new notification" / "5 new notifications") |
-| Sidebar | [App name] | the brand: `AppInfo.name`, the placeholder until D-14 |
-| BackLink (`link`) | What is [App name]? | the words 11 passes on a cold public page on iPhone (`"What is \(AppInfo.name)?"`) |
+| Sidebar | Ethogram | the brand: `AppInfo.name` (D-14) |
+| BackLink (`link`) | What is Ethogram? | the words 11 passes on a cold public page on iPhone (`"What is \(AppInfo.name)?"`) |
 | Sidebar | New tracker | the button |
 | Sidebar | Start / 6 to go, Start Evening check-in • | the check-in button |
 | FocusBar | Leave / Cancel / Esc | the exit and its key hint (screens pass "Leave the check-in. Answers so far are saved" •) |
@@ -4539,7 +4576,7 @@ unless noted):
 10. **CheckinCard** animates in on appear only; swapping and exit are the
     screen's.
 11. **Tile** has no project-steps chart of its own: DayBoxes with `todo`.
-12. **Sidebar brand** is `AppInfo.name`, "[App name]" until D-14 (deferred).
+12. **Sidebar brand** is `AppInfo.name`, "Ethogram" (D-14).
 13. **A badge's words** on the web follow the item's word in a hidden span of
     their own, so a reader hears a space before the comma ("You , 5 new
     notifications", spec §10.25). Moot on iOS: the label is one composed
@@ -4582,7 +4619,7 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    fully flat app would need `.presentationBackground` everywhere and a custom
    tab bar. Confirm the split.
 5. **Number formatting.** The web formats with a fixed decimal point
-   (`toFixed`) and accepts "," or "." when typing. iOS idiom is the user's locale
+   (`toFixed`) and reads what is typed as the viewer's locale writes it (04 §2.12.1). iOS idiom is the user's locale
    ("5,9 km" in many locales). Recommendation: locale-aware display
    (`FloatingPointFormatStyle` with the step's fraction length), tolerant
    parsing. Spec §7 only says times and dates follow the locale.
@@ -4597,12 +4634,9 @@ Open questions for the owner (iOS-specific; the coordinator should not guess):
    `preferences.haptics` (absent ⇒ on). Recommendation: show the same row on
    iOS (every iPhone can) and gate every `.sensoryFeedback` on it (§5.7). Open
    only whether the iPad, which has no haptics, hides the row.
-8. **Font verification.** Confirm the static instances' PostScript names and
-   that Gabarito carries tabular figures (`tnum`); if not, decide whether big
-   numbers may use Rethink Sans figures or accept proportional digits.
-9. **Line height.** Verify whether the iOS 27 SDK adds a line-height modifier to
-   `Text`; if it does, use it instead of the `lineSpacing` + padding approach in
-   §4.2.
+8. **Font verification.** Answered 2026-12-22 (§4.1): the names resolve and
+   Gabarito carries `tnum`.
+9. **Line height.** Answered 2026-12-22 (§4.2): `lineHeight(.exact(points:))`.
 10. **Dynamic Type caps** on the 96/84/76pt numbers (§4.4: capped at
     `.xxxLarge` with scale-down). Confirm that is acceptable for accessibility
     review. The web has nothing to follow here: it has no Dynamic Type, and
@@ -4661,8 +4695,8 @@ the names below are the built ones)
   `l.mark` on `sunken` pair (§3.7, C-191) is a separate list,
   `iosOnly`, so the parity count stays 520; `decorative` the printed,
   never asserted pairs.
-- Not built yet: `DesignMetrics` (above), and the rest of this section
-  (`ChartGeometry`, `A11yText`, `StepValue`: §2's tree).
+- Built since: `DesignMetrics` (above) and the rest of this section
+  (`ChartGeometry` in parts, `A11yText`, `StepValue`: §2's tree).
 
 **Labels and glyphs** (04's and 05's, listed here because the design
 system draws them; C-23, C-24)
@@ -4744,7 +4778,7 @@ system draws them; C-23, C-24)
   (nil, [], 0) → "no entries yet"; ("October", [], nil) → "October: no entries
   yet".
 - `barsText(values:, labels:, today:, pending:, format:)` (MiniBars, MiniLine),
-  `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:)`,
+  `dayBoxesText(days:, noun:)`, `ringText(value:, max:, unit:, locale:)`,
   `trendText(values:, format:)`, `hbarText(segments:, total:)`.
 - `ledgerRowText(cells:, days:, summary:, words:)` and the `LedgerWords`
   defaults.
@@ -4771,9 +4805,9 @@ system draws them; C-23, C-24)
   `StarRating.jsx#starText`; an `Int?` overload calls it): `n =
   jsRound(v ?? 0)` (nil and NaN read as 0), "No stars" when `n < 1` or `n
   > 10`, else the whole stars `n / 2` (left out when 0), then "½" (U+00BD)
-  when `n` is odd, then " star" when `n ≤ 2`, else " stars". 14's
-  `starWords` (the record's, `library.js`) is a separate function and says
-  nothing for no stars. Vectors (node, `scratch/stars.mjs`, the function
+  when `n` is odd, then " star" when `n ≤ 2`, else " stars". It is 14's
+  `starWords` with "No stars" where that says nothing (the web's too since
+  25 December 2026). Vectors (node, `scratch/stars.mjs`, the function
   cut from `StarRating.jsx` and run as is; group "starText(v)"): 0, nil and
   NaN → "No stars"; 1 → "½ star"; 2 → "1 star"; 3 → "1½ stars"; 4 → "2
   stars"; 5 → "2½ stars"; 6 → "3 stars"; 7 → "3½ stars"; 8 → "4 stars"; 9
@@ -4816,20 +4850,24 @@ system draws them; C-23, C-24)
     an off-grid value moves by the step: 5.23 ± 0.1 → 5.33 / 5.13 (`decimals`
     2), 82.3 ± 0.5 → 82.8 / 81.8 (1), 333 ± 10 → 343 / 323 (0); a drag of
     three steps → 5.53, 83.8, 363.
-  - `stepText(step:, decimals:, format:)`: `format(step)` when `decimals ==
-    decimals(ofStep: step)` (or `decimals` is nil), else the step printed at
-    its own places (`toFixed(decimals(ofStep:))`). Vectors (default format,
+  - `text(_:step:decimals:locale:)` prints the figure in the reader's signs
+    (04 `formatFixed`); `plain(_:step:decimals:)` is what a field is filled
+    with while it is typed in: a point in every language, no grouping.
+  - `stepText(step:, decimals:, locale:, format:)`: `format(step)` when
+    `decimals == decimals(ofStep: step)` (or `decimals` is nil), else the step
+    printed at its own places (`formatFixed`, at `decimals(ofStep:)`). Vectors (default format,
     the names "\(stepText) km less"): (0.1, 2, km) → "0.1 km less" / "0.1
     km more" while the value prints "5.00"; (0.1, nil) → "0.1 km less",
     "5.0"; (0.5, 1, cm) → "0.5 cm less"; (10, 0, ml) → "10 ml less", "5";
     (1, 2, km) → "1 km less", "5.00"; (0.25, 1, kg) → "0.25 kg less", "5.0";
     (0.5, 2, mi) → "0.5 mi less"; (0.1, 2, no unit) → "0.1 less".
-  - `parseDecimal(_:)`: trim, replace the **first** "," with ".", then parse
-    as a decimal number; empty or non-finite is "no value" (the field reverts).
-    "5." → 5, ".5" → 0.5, "1,5" → 1.5, "1,5,3" → nil. Stepper and CountInput
-    first strip every character but digits (and "." "," for a decimal step);
-    AmountInput does not filter, so trim before `Double(_:)` (which rejects
-    surrounding spaces).
+  - `typed(_:locale:places:)` (over 04 §2.12.1's `typedNumber`): empty or
+    non-finite is "no value" (the field reverts). "5." → 5, ".5" → 0.5, "1,5" →
+    1.5, "1,500" → 1500 in English and 1.5 in German, "1,5,3" → nil. Stepper
+    and CountInput first strip every character but digits (and "." "," for a
+    decimal step: `TypedNumber.digits`). While it is edited a Stepper's field
+    holds the plain figure (`TypedNumber.plain`: "1500"), never the grouped one
+    it shows at rest, so what the app put there reads back as it was.
 - `StarSteps` (StarRating, §9.4; web `7ad3c23`, in `StepValue.swift`; the
   web's code is one component, `StarRating.jsx`, cut and run as is by
   `scratch/stars.mjs`):
@@ -5167,7 +5205,7 @@ Roughly 1,000 individual values and about 470 prose claims in all.
   exact accessible names.
 - §10: the adjustable value text row and Empty's live announcement.
 - §13: `StepValue` (decimals, JS-compatible rounding with `jsRound`, clamp,
-  vectors verified in both JS and Swift 6), `parseDecimal` semantics,
+  vectors verified in both JS and Swift 6), `typed` semantics,
   `formatElapsed`/spoken vectors, `countShows` vectors and UTF-16 length, badge
   rules, ordinal and MonthGrid vectors, and how `ConceptIconName` (TrackerKit)
   maps to the app's `ConceptIcon`.
@@ -5993,3 +6031,42 @@ can check)
   position to the scroll range, so a pull past a box's top should show no
   start fade while it bounces, and a box whose content fits none at all;
   check that the offsets run before zero there, as DocC says.
+
+## Update log (2026-12-25: as built)
+
+The design system is built (README A4.1 to A4.3) and every screen drawn from
+it was compared with its artboard and shot in both themes and at the largest
+text. Corrected in place: §4.1, §4.2, §6.3, §9.5, §9.12, §12's items 8 and 9,
+§13. The rest, where this spec and the files differ:
+
+| Section | As built |
+|---|---|
+| §2 | the tree also has `Tokens/PressState.swift`, `Layout/PullToRefresh.swift`, `Layout/WindowControls.swift`, `Lists/RemoteImage.swift`, `Gallery/GalleryParts.swift`; motion is in `Tokens/Metrics.swift`; `Icons.xcassets` is in `Tracker/Resources/`, compiled into the app and the widgets |
+| §3.7 | Increase Contrast draws the next stronger token of each colour (`Color(_:stronger:)`: words at 7:1, outlines at 3:1); `Palette.stepTodo` keeps its grey |
+| §4.4, §5.5, §5.7 | I-30, I-73 and I-50 on their defaults: display figures stop growing at `xxxLarge` and shrink to half on one line; the tick draws in behind a left-to-right mask; a row, a tile and a ledger play no haptic of their own, since the store fires it |
+| §6.4 | `--rail-w-max` holds only beside the main column: under it a rail is as wide as the page |
+| §6.5 | the fades read the scroll view's `visibleRect`, not `containerSize` (SwiftUI leaves the insets out of it). `scrollFoot(…)` takes no `yieldsToTyping`: on a phone a foot goes while the keyboard is up, where the phone is on its side or the text at an accessibility size, and leaves 16 pt; `footHairline()`, `PageBody(bleeds:)` and `placePage(_:)` are new |
+| §8 | a button's name starts with its visible words but for a plan's (24 §8.6, I-128) |
+| §9.2 | `Board` goes to one column at the accessibility sizes; `InspectorPanel`'s title has a line of its own there, still read first |
+| §9.4 | the radio kind of `Segmented` is a native `Picker` to VoiceOver only at the ordinary sizes; the option type is `SelectItem`; `CheckboxRow` and `CheckboxList` (rows past 60 are lazy) are new; a star is not said to be a button |
+| §9.6 | an empty state's line is 281 pt (34ch) |
+| §9.7 | a sheet's middle scrolls to the field being typed in; `escapeCloses:` and `onEscape:` say what Esc does, and the first Esc empties a search; a toast on an iPad at an accessibility size is `min(420, window − 48)` wide; an undo strip's words wrap |
+| §9.8, §9.9 | `Ledger` is equal `HStack`s with fixed columns, not a `Grid` (a modifier on a `GridRow` applies to each cell), takes `scrollLabel:`, and its `.space` footnote carries `notEncrypted`; `PreviewModel.BoardTile`, `ProfilePage.TrackAction` and `TileActionModel` are the names (C-25) |
+| §9.10 | `FeedCard` and `FeedReply` take `badgeName`, read after the person's name; the types are `FeedCardItem`, `FeedCardNote`, `Standings.Row`; strangers' pictures are drawn by `RemoteImage` (C-240) |
+| §9.11 | a check-in's card on a phone's side has its question beside its answer (`CheckinCardLayout`, I-129); long readings wrap in the queue |
+| §9.12 | the bar's middle gives way to its sides; `badgeWords:`; `ActionLink` reads `\.pageOpener` |
+| §13 | a ledger day's `long` is the weekday alone ("Monday"), not `HomeModel.weekLedger`'s "Monday 12"; initials keep a whole emoji |
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: a standing with no figure has no bar (C-252), a
+number field reads a figure as the viewer's locale writes it (04 §2.12.1), and
+what reads a form's draft ends typing first (C-254). The board's inspector draws its section titles small
+on the web too (12 §7.3).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2; 00 C-274, C-275. Here: the number inputs, the ring and
+their spoken names print in the reader's signs, while a field being typed in
+holds a plain figure (§9.4, §9.8, §9.11, §13), and `ConfirmSheet`'s two buttons
+answer only once it has been up for `AskedAgain.reading`, 0.6 s (13 §1.4).

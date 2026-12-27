@@ -85,8 +85,9 @@ ios/Tracker/
                                 open*() movers callable from any code (was nav.js movers + RouterBridge)
     AppRoute.swift              enum AppRoute + enum FlowRoute; DeepLink → (tab, [AppRoute], FlowRoute?)
     RecordRoute.swift           a record permalink's view: RecordUriState (§2.2) + recordTarget (port of RecordRoute.jsx)
-    PhoneShell.swift            TabView (4 tabs) + running-clock accessory
-    PadShell.swift              NavigationSplitView: custom sidebar + detail stacks
+    AppShell.swift              the one shell: AppSidebar beside the places where the window is wide (§2.3, C-14)
+    PlaceTabs.swift             TabView (4 tabs, each a NavigationStack) + running-clock accessory; its bar put away beside the sidebar
+    KeptPlaces.swift            where the app was, for when the system ends it while it is away (§2.8)
     AppSidebar.swift            brand · 4 places · New tracker · next check-in · account · sync
     ScreenScaffold.swift        TabRootHeader / SubPageHeader (port of Screen.jsx Page/ScreenHeader)
     FocusScreen.swift           flow container + FocusBar (port of FocusLayout.jsx)
@@ -303,7 +304,10 @@ port of `gate.js#gatePhase` and `awaitingFirstLoad`:
 
 ```
 if !auth.isReady                                  → .booting
+if deletion.isDone                                → .deleted     // Delete account's done page (13 §12.12)
+if deletion.isStuck                               → .deleting    // this device's part is held, session or not
 if !auth.isAuthenticated                          → .signedOut
+if deletion.isUnderWay                            → .deleting    // the account in use has a flag
 if store.status is .idle or .loading              → .booting
 if onboardingOpen || needsOnboarding(store, sync) → .onboarding
 if awaitingFirstLoad(auth, store, sync)           → .booting
@@ -336,11 +340,12 @@ data-map §5.2 fix 1):
 |---|---|
 | `.booting`, a flow's address (`RouteParser.flowOf(path) != nil`), `GatePhase.flowBootShape(…) == .flow` (the session resolved, or `hadSession()`, and not offline) | the flow's own boot inside `FocusScreen`, never inside the tabs: `BootView(shape: .checkin / .summary / .form)` |
 | `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | bare `BootView(shape: .neutral)` |
-| `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`PhoneShell`/`PadShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
+| `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
 | `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape (bare, so the tabs never flash before first run) |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
+| `.deleting`, `.deleted` | `DeletingAccountView` alone, for any address (13 §12.12; `docs/design/account-deletion.md` §3.3) |
 | `.onboarding` | `FirstRunView()` as the whole window (it is not a sheet; it replaces the shell); while it builds, `BootView(shape: .firstRun)` |
-| `.ready` | `PhoneShell` (compact) or `PadShell` (regular) |
+| `.ready` | `AppShell`: the tab bar where the window is narrow or low, the sidebar where it is wide and tall |
 
 The web also holds `.booting` while its launch update gate asks for a new
 build and installs it behind the boot screen (`utils/updateGate.js`, #164,
@@ -451,6 +456,7 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
       case home, trackers, board, friends, you      // the four places' own pages, and the board
       case checkin, summary, form                    // RouteParser.flowOf
       case profile, record, sub                      // someone's profile and its views; a tracker or a challenge; any other page
+      case area                                      // your folder's permalink
       case firstRun, neutral                         // only when passed
   }
   ```
@@ -459,7 +465,9 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   `/profile` → the place; else `flowOf(path)`; else `publicPageOf(path)`:
   `profile` → `.profile`, except a people list (`followers`, `following`:
   `isPeopleTab(profileTab(tab))`) → `.sub`; `challenge`, or `tracker`
-  without a trailing `/history` → `.record`; anything else → `.sub`.
+  without a trailing `/history` → `.record`; else a folder's permalink
+  (`RouteParser.recordKind` of its collection) → `.area`; anything else →
+  `.sub`.
   Vectors (node, HEAD, the function run as written): `/` home ·
   `/trackers/` trackers · `/trackers/board` board · `/profile` you ·
   `/check-in/ev` checkin · `/check-in/ev/done` summary · `/trackers/new/goal`
@@ -467,8 +475,8 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   `/profile/mira.test/followers` sub · a tracker's permalink record · its
   `/history` sub · `/challenge/did:plc:a/r1` record · `/activity/did:plc:a/r1`
   sub · `/settings`, `/check-ins`, `/notifications` sub. At `ddecb23`
-  (`t1.mjs`; `shapeOf` unchanged): an area's permalink sub (`publicPageOf`
-  is nil for a folder) · `/privacy` sub (`publicPageOf` says `legal`, which
+  (`t1.mjs`): an area's permalink area (sub until 25 December 2026) ·
+  `/privacy` sub (`publicPageOf` says `legal`, which
   falls to "anything else"; on iOS no boot shape is drawn for it, §10.3).
 - **Home**: the real header (kicker `dateLine(now)`, title
   `greetingFor(now)`, the Log pill 73 pt wide on phone / 150 on iPad and a
@@ -508,6 +516,9 @@ sizes below are the web's, 1 px = 1 pt), not the CSS:
   skeleton's neutrals (label `grey`): the back row (on phone with the sync
   words on the glass), the glyph, a 50%-wide name, the figure label, a
   120×48 figure, the note line; then the panel with three rows.
+- **An area's page** (`.area`, `AreaBoot`): the back block, a 200×26 title
+  block, a 70×13 section title over five tracker rows in one card, in
+  Trackers' column.
 - **Any other page** (`.sub`): a 72×20 back block, a 200×26 title block, a
   panel with a section head and six rows, in the 680 pt column.
 - **A check-in** (`.checkin`): the dark check-in page in `FocusScreen` with
@@ -591,12 +602,12 @@ percent-decode is friends (someone's profile that can't be found), and
 are stripped first (`/trackers/` = `/trackers`). Verified vectors (node at
 HEAD, me = `did:plc:me` / `me.test`): `/` home · `/trackers/new/x` nil ·
 `/check-in/ev` nil · `/check-ins/x` you · `/profile/@ME.test` you ·
-`/profile/other.test` friends · `/profile/me.test/to.atpota.tracker.number/abc`
+`/profile/other.test` friends · `/profile/me.test/app.ethogram.number/abc`
 trackers · the same under `other.test` friends · `/zzz` nil ·
 `/profile/%E0%A4%A` friends · `/profile/Edit`, `/profile/%45dit` you ·
-`/privacy`, `/terms`, `/contact` nil · `/profile/me.test/to.atpota.tracker.folder/abc`
+`/privacy`, `/terms`, `/contact` nil · `/profile/me.test/app.ethogram.folder/abc`
 trackers · the same under `other.test` friends ·
-`/space/did:plc:a/to.atpota.tracker.group/x/did:plc:a/to.atpota.tracker.folder/abc`
+`/space/did:plc:a/app.ethogram.group/x/did:plc:a/app.ethogram.folder/abc`
 friends (another member's; web `ddecb23`, the scratch bench `t1.mjs` over
 `nav.js` at HEAD).
 
@@ -615,8 +626,8 @@ public screen at an address, mirroring this table and `recordTarget`.
 → settings, section `goal` · `…/abc/zzz` → not found · `…/entry/abc` →
 activity · `…/challenge/abc/x` (a suffix on a challenge) → not found
 (unchanged). A folder (P8.4; the web's redirect to `/trackers?group=folder`
-is gone): `/profile/me.test/to.atpota.tracker.folder/abc` → area ·
-`/profile/other.test/to.atpota.tracker.folder/abc` → area (the screen opens
+is gone): `/profile/me.test/app.ethogram.folder/abc` → area ·
+`/profile/other.test/app.ethogram.folder/abc` → area (the screen opens
 their profile, 12) · `…folder/abc/edit`, `…/abc/edit/details`,
 `…/abc/history`, `…/abc/log`, `…/abc/bogus` → not found · the same folder
 under `/space/…` (a personal-space or group-space folder) → not found
@@ -670,11 +681,11 @@ Path builders (`trackerPath`, `checkinPath`, `checkinDonePath`,
 `Paths` because share links, OG URLs and App Intents need the web form.
 New at `ddecb23`: `AREAS_PATH` `/trackers?group=folder` (nav.js; where
 `openArea` falls back), `areaPath(folderOrUri)` (08 owns it, `areas.js`:
-`/profile/{did}/to.atpota.tracker.folder/{rkey}` for a folder in a public
+`/profile/{did}/app.ethogram.folder/{rkey}` for a folder in a public
 repo, the DID not percent-encoded since it is 06's `recordPathForUri`, as
 `trackerPath` is; nil for a space folder, a tracker's URI or nil; vectors
-`areaPath("at://did:plc:me/to.atpota.tracker.folder/3kabc")` →
-`/profile/did:plc:me/to.atpota.tracker.folder/3kabc`, from `t3.mjs`), and
+`areaPath("at://did:plc:me/app.ethogram.folder/3kabc")` →
+`/profile/did:plc:me/app.ethogram.folder/3kabc`, from `t3.mjs`), and
 the three legal paths `PRIVACY_PATH` `/privacy`, `TERMS_PATH` `/terms`,
 `CONTACT_PATH` `/contact` (`constants/legal.js`; iOS uses them only to
 recognise a received link, §10.3).
@@ -717,7 +728,10 @@ public func encodeURIComponent(_ x: String) -> String {
 
 ### 2.3 The shell (`Shell.jsx`)
 
-**Phone (`PhoneShell`)**: a native `TabView(selection: $router.selectedTab)`
+One view, `AppShell`, holds both layouts (C-14), so a window that changes size
+keeps every place's pages.
+
+**Phone (`PlaceTabs`)**: a native `TabView(selection: $router.selectedTab)`
 with four `Tab`s, each holding a `NavigationStack(path:)`:
 
 | Tab | Title | SF Symbol (outline / filled when selected) | Root |
@@ -758,15 +772,15 @@ with four `Tab`s, each holding a `NavigationStack(path:)`:
   that the system's edge effect under the tab bar draws nothing over a
   bottom safe-area inset; if it does, accept it]**.
 
-**iPad (`PadShell`)**: `NavigationSplitView(columnVisibility:)` with
-`AppSidebar` as the sidebar column (232 pt ideal width, `.navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`)
-and the selected place's `NavigationStack` as the detail. Do not use
-`.sidebarAdaptable`: the sidebar must carry New tracker, the dark next-check-in
+**iPad**: `AppSidebar` (232 pt wide, 332 at the accessibility text sizes) beside
+the same `PlaceTabs` with its tab bar put away. Not a `NavigationSplitView`:
+the four stacks could not all stay alive in its detail column, and a place
+came back without its page. Do not use `.sidebarAdaptable`: the sidebar must carry New tracker, the dark next-check-in
 button and the account, which a tab sidebar can't.
 
 `AppSidebar` top to bottom (port of `ui/shell/Sidebar.jsx` as the shell fills it):
 
-1. Brand: the mark and `[App name]` (D-14 placeholder; `AppInfo.name`, 01's
+1. Brand: the mark and `Ethogram` (D-14; `AppInfo.name`, 01's
    one constant, the port of `src/constants/app.js#APP_NAME`; the web shell
    passes it to the Sidebar as `appName`), decorative
    (`.accessibilityHidden(true)`).
@@ -786,7 +800,7 @@ button and the account, which a tab sidebar can't.
    `Start` as plain white words, `--checkin-sidebar-go` transparent; dark:
    the `--checkin-chip` grey with `Start` as the hero's white
    `--checkin-on` button) under the check-in's name (`Evening check-in`,
-   hidden from VoiceOver), its text (`6 to go`, `Next at
+   read as part of the button), its text (`6 to go`, `Next at
    20:30`, `One is waiting`, `Not yet`) and `Start` + arrow; accessibility
    label `{text}, Start {name}` ("6 to go, Start Evening check-in"). Tap →
    `openCheckin(id)`.
@@ -822,8 +836,8 @@ opened the page (§2.17); for the check-in's card changes use
 `@AccessibilityFocusState` (§4.8). Drop `SkipLink`.
 
 The browser tab's title (`hooks/useDocumentTitle.js`, P7.3) is not ported
-as `document.title`. The web's tab reads `{the screen's h1} · [App name]`
-(`titleFor`: `Home · [App name]`, `[App name]` alone with no words), and a
+as `document.title`. The web's tab reads `{the screen's h1} · Ethogram`
+(`titleFor`: `Home · Ethogram`, `Ethogram` alone with no words), and a
 screen whose h1 doesn't say where you are names itself instead. Natively a
 screen's `.navigationTitle` is its h1's words (the back button's title too),
 and the words a screen names itself with become the scene's title
@@ -831,7 +845,7 @@ and the words a screen names itself with become the scene's title
 it is up: Home `Home`, the check-in `{Evening check-in}`, its summary
 `{Evening check-in} summary`, first run `Welcome`, the landing `Check in once
 or twice a day`, the sign-in pages `Sign in` / `Create an account`, and
-signed out each public page (12, 13). The web's ` · [App name]` suffix is
+signed out each public page (12, 13). The web's ` · Ethogram` suffix is
 dropped: the system names the app beside the scene.
 
 ### 2.4 Screen chrome (`Screen.jsx`)
@@ -1089,13 +1103,13 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   'at://did:plc:me/buzz.bookhive.book/3k', film: null }`.
 - `findOverlay(kind, same, taken:)` (web): the newest open overlay of a
   kind whose payload `same` accepts and whose id is not in `taken`, else
-  nil; the web's import sheet uses it to find its own id for
+  nil; the web's import sheet uses it to find its own id for the web's
   `setOverlayBusy`. Vectors (`t3.mjs`): over `[ov1 log a, ov2 import w,
   ov3 import w]`, `findOverlay('import', trackerUri == 'w')` → `ov3`; with
   `taken: [ov3]` → `ov2`; another tracker → nil; `findOverlay('log')` →
   `ov1`. **Not ported** (C-186): natively the presented sheet is
   handed its `Overlay` (and so its id) when `OverlayHost` builds it, and
-  nothing on iOS calls `setOverlayBusy` with an id.
+  there is no `setOverlayBusy` on iOS.
 - `composeHandler(payload)` is registered at launch with the composer
   registry (web `state/uiStore.js#setBskyComposeHandler`; 02-store's
   `ComposeRequests.setHandler`), which drains anything queued before it
@@ -1124,9 +1138,8 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
   into `open` first and closed there too, so nothing holds the queue back.
   Signed out, the accounts on this device are Welcome back's (§11.1).
 - Busy flags exist on the web only to defer a PWA reload; there is no
-  equivalent on iOS. `setOverlayBusy` is a no-op (C-186; kept as a
-  name so a later state restoration could use it, called by nothing in
-  this slice); drop the update deferral (the import sheet's and the
+  equivalent on iOS, so there is no `setOverlayBusy` (C-186); drop the update
+  deferral (the import sheet's and the
   library sheet's holds included: an App Store update never reloads a
   running app).
 
@@ -1135,7 +1148,7 @@ TrackerKit `OverlayQueue.holdsCompose(route:, openCount:)`):
 stacked; one presented sheet at a time is the native equivalent, the rest
 wait in `open` order):
 
-- `.log` → `LogSheet` (§8), detents `[.medium, .large]`, starting `.large`
+- `.log` → `LogSheet` (§8), as tall as what is in it (D4b; as built, in place of the detents `[.medium, .large]`), once `.large`
   for a journal/form/session, `.medium` otherwise; on iPad a centred
   form-sheet (`.presentationSizing(.form)` / `.formSheet`, max 520 pt,
   spec §10.4).
@@ -1146,7 +1159,8 @@ wait in `open` order):
 - `.accounts` → `AccountsSheet` (§11.3), detents `[.medium, .large]`
   starting `.medium` (`.large` on Add an account, with the keyboard up);
   on iPad the centred form-sheet; `interactiveDismissDisabled` while a
-  switch runs (the web disables Close then).
+  switch runs (the web disables Close then). As built the sheet is as tall as
+  its step, which is how the web's sits.
 - `.library` → 14's `LibrarySheet(trackerURI:, uri:, film:)`
   (`Screens/Tracker/Library/`, 14 §9.1, drawn in 14 §7 to §9; the web's
   `OverlayHost` loads it lazily, check-shell L626), built from the
@@ -1624,14 +1638,14 @@ form is never public (a space read needs a session). Vectors (node at HEAD;
 | `/profile/mira.test`, `/profile/@mira.test/`, `/profile/did%3Aplc%3Amira`, `/profile/mira.test?ref=x#y` | profile | publicPage |
 | `/profile/mira.test/badges`, `…/activity`, `…/followers` | profile | publicPage |
 | `/profile/mira.test/zzz`, `/profile//mira`, `//profile/mira`, `/profile/%E0%A4%A` | nil | signIn |
-| `/profile/mira.test/to.atpota.tracker.number/abc`, `…/abc/history` | tracker | publicPage |
-| `…/abc/log`, `…/abc/edit`, `/profile/mira.test/to.atpota.tracker.folder/abc`, `/profile/mira.test/app.bsky.feed.post/abc` | nil | signIn |
-| `/profile/mira.test/to.atpota.tracker.challenge/abc`, `/challenge/did:plc:a/r1` | challenge | publicPage |
-| `/profile/mira.test/to.atpota.tracker.entry/abc`, `/activity/did:plc:a/r1` | activity | publicPage |
-| `/challenge/did:plc:a`, `/check-in/ev`, `/check-ins`, `/trackers`, `/friends/groups?group=x`, `/space/did:plc:a/to.atpota.tracker.group/x/did:plc:a/to.atpota.tracker.number/abc` | nil | signIn |
+| `/profile/mira.test/app.ethogram.number/abc`, `…/abc/history` | tracker | publicPage |
+| `…/abc/log`, `…/abc/edit`, `/profile/mira.test/app.ethogram.folder/abc`, `/profile/mira.test/app.bsky.feed.post/abc` | nil | signIn |
+| `/profile/mira.test/app.ethogram.challenge/abc`, `/challenge/did:plc:a/r1` | challenge | publicPage |
+| `/profile/mira.test/app.ethogram.entry/abc`, `/activity/did:plc:a/r1` | activity | publicPage |
+| `/challenge/did:plc:a`, `/check-in/ev`, `/check-ins`, `/trackers`, `/friends/groups?group=x`, `/space/did:plc:a/app.ethogram.group/x/did:plc:a/app.ethogram.number/abc` | nil | signIn |
 | `/privacy`, `/terms`, `/contact`, `/Privacy`, `/TERMS`, `/%70rivacy`, `/privacy/`, `/contact/`, `/privacy?ref=x#y`, `/terms?ref=…` | legal | publicPage |
 | `/privacy/x`, `/legal`, `//privacy`, `/privacy-policy` | nil | signIn |
-| `/profile/me.test/to.atpota.tracker.folder/abc` (an area's page, anyone's) | nil | signIn |
+| `/profile/me.test/app.ethogram.folder/abc` (an area's page, anyone's) | nil | signIn |
 
 `AppRoute.isPublic` (app, `App/AppRoute.swift`) is the route-level form the
 router asks: true for `.profile` (any tab), `.tracker(uri:, suffix: nil |
@@ -1646,7 +1660,7 @@ on a public page links to one, spec §6) pushes `SignInView` returning to
 that route's path instead, as the web's gate shows the sign-in there.
 
 **The frame** (`PublicLayout`, `App/PublicLayout.swift`). Signed out and not
-booting, `AppRootView` draws `PublicLayout` instead of `PhoneShell`/`PadShell`:
+booting, `AppRootView` draws `PublicLayout` instead of `AppShell`:
 one `NavigationStack` rooted at the public route's screen, with no tab bar,
 sidebar, running clock, sync words, account, unread badge or keyboard
 shortcuts (`N` and `/` are the app shell's; no public screen registers a
@@ -1694,7 +1708,7 @@ page's public parent `{ href, label }` (a tracker's or a check-in's owner:
 shared link (a profile, a challenge, a link whose handle no account has).
 The web: pushed, Back pops (labelled `parent.label`, else `Back`); cold
 with a parent, the parent replaces the page and is the visit's first page;
-cold without one, on a phone `What is [App name]?` (a text link with no
+cold without one, on a phone `What is Ethogram?` (a text link with no
 chevron to the landing, carrying `from`, so the landing's Sign in still
 returns here), on desktop nothing (the bar's brand goes there). Never
 Friends, Groups and challenges or Trackers: none of them is public. Native:
@@ -1703,7 +1717,7 @@ profile, the page]`, so the system back button pops to the profile, with
 the back title `Profile` (the profile screen's `backButtonTitle`, the web's
 label); a public page pushed from another pops as usual; at the stack's
 root (a profile, a challenge, an unknown handle) the leading toolbar item
-is, on iPhone, `What is [App name]?` (10's `BackLink` in its `link` form,
+is, on iPhone, `What is Ethogram?` (10's `BackLink` in its `link` form,
 `BackTarget(label:, target:, link: true)`: a text link with no chevron that
 pushes `LandingView`, `from` riding `RouteHints`), and on iPad nothing (the
 banner's brand). A
@@ -1726,9 +1740,9 @@ doesn't.
 ```swift
 // App/LoadErrorCenter.swift (owner 11; injected by AppRootView)
 @MainActor @Observable final class LoadErrorCenter {
-    private(set) var cardShown: Bool = false     // some screen's own failed-load card is up
-    func register()                              // counted, so two screens can't confuse it
-    func unregister()
+    func cardShown(on page: AppRouter.PageOfPlace?) -> Bool     // that page's own failed-load card is up
+    func register(on page: AppRouter.PageOfPlace? = nil)        // counted by page: a card on the page under this one,
+    func unregister(on page: AppRouter.PageOfPlace? = nil)      // or in another place an iPad keeps drawn, doesn't count here
 }
 
 // App/LoadRetry.swift (owner 11; 12 and 13 use it too)
@@ -1738,7 +1752,7 @@ doesn't.
     private(set) var attempt: Int = 0            // retries that came back; key the card with .id(attempt)
     func isBusy(storeRetrying: Bool) -> Bool     // pressing || store.retrying
     func press()                                 // pressing = true; await retry() (errors swallowed); pressing = false; attempt += 1
-    func cardShown(_ shown: Bool, storeRetrying: Bool)   // registers with the center while shown || busy
+    func cardShown(_ shown: Bool, on page: AppRouter.PageOfPlace? = nil, storeRetrying: Bool)   // registers with the center while shown || busy
 }
 ```
 
@@ -2345,7 +2359,9 @@ scrolls sideways` on the scroller when it overflows).
 - Caption (accessibility only): `{Every tracker | Your trackers outside
   spaces}, Monday to Sunday` + `, grouped by check-in` only when there is
   more than one group or any check-in exists (the second form when a live,
-  non-project tracker in a space was left out).
+  non-project tracker in a space was left out). While a Focus shows one area
+  (21 §12) it begins `This area’s trackers` or `This area’s trackers outside
+  spaces`.
 - Columns: `Mon 12` … `Sat 17`, `Today` (`aria-current=date` → `.isSelected`
   on the today header), then `This week`.
 - Groups: one per check-in in the order they come up (`Evening check-in`,
@@ -2388,13 +2404,12 @@ Shown, once the account has loaded (§3.2), when you joined an active
 challenge: `useJoinedChallenge(now)` (`pickChallenge` over every
 participation: active ones you're in, ending soonest). Active is by the
 challenge's days (#177): the hook passes 06's `Groups.phaseOf(v, now:,
-cal:)` as `lifecycleOf` (05 §2.10.9), never `challengeLifecycle`. A
+cal:)` as `lifecycleOf` (05 §2.10.9). A
 challenge's days are stored as local noon (`groups.dayIso`), so its last
-day runs all day, where an instant compare ends it at noon. Vectors
+day runs all day, where comparing instants would end it at noon. Vectors
 (check-home group `the challenge card: its last day runs all day, and its
 pace names the target`, L1159; `TZ=Europe/London`): a challenge from 1 to
-17 Dec at 20:30 on 17 Dec is `active` by `phaseOf` and `ended` by
-`challengeLifecycle`; of that one and one running to 31 Dec, the rail
+17 Dec at 20:30 on 17 Dec is `active` by `phaseOf`; of that one and one running to 31 Dec, the rail
 picks the one ending today, the soonest. Yours come from the
 store; the rest are read as a challenge's page reads them (13's
 `SocialCaches.remoteChallenges.readChallenge`): a public one off its owner's
@@ -2406,12 +2421,8 @@ group's scored from its members' repos, a public one from the AppView.
 - Head (a button to the challenge): `RowIcon` in the challenge's colour with
   its glyph; `h2` name (`Challenge` fallback); meta `{Group challenge |
   Public challenge | Challenge} · {13 days left}` (06's
-  `ChallengeReadings.whenText(ChallengeLifecycle(Groups.phaseOf(v, now:,
-  cal:)), ChallengeReadings.challengeWindow(v, now:, cal:))`, the phase
-  passed as a lifecycle through 06 §3.7's `ChallengeLifecycle(_:)`; the
-  web's `whenText(phaseOf(v, now), challengeWindow(v, now))`,
-  `HomeChallenge.jsx` line 90, so the last day reads as running, not
-  ended).
+  `Groups.whenWords(v, now:, cal:)`, as Groups' row and Friends' strip say
+  it; the web's `homeModel.js#challengeMeta`).
 - Standings (`Standings compact`, label `Standings`): the board's ranked
   rows (ties share a rank), the top three, your row swapped in as third
   when you're lower; names `You` / the member's name / `A member`; values by
@@ -2779,7 +2790,9 @@ form that isn't a workout, which then draws exactly as before).
   or minutes.`, prefixed `{row name}: ` when there is more than one row
   (`Run 2: Moving time needs …`), focus to that field; then the first filled
   row missing a required field → `{Squat} needs {weight and reps}.` (alert,
-  focus to the field); then nothing filled → `Fill in at least one row.`
+  focus to the field), or, for a figure that is there and can't be read or is
+  too large to keep, `{Bench}: {Sets} needs a number, like 12 or 7.5.` (04's
+  `unheldWords`); then nothing filled → `Fill in at least one row.`
   Each row's fields are written through 04's `draftToFields(openDefs, draft,
   tracker:, seed:)`.
 - Foot: `Cancel` (back to the repeat view; only when there was one) and the
@@ -3194,7 +3207,8 @@ top padding, the foot at the column's bottom):
    in this check-in); then a
    secondary — `Carry on` while questions are still to ask (resume the flow),
    else `Share to Bluesky` when something was answered (composer with
-   `checkinSummaryPayload`: only public, non-space answers; the streak only
+   `checkinSummaryPayload`: only public, non-space answers, their figures in
+   American English whatever the reader's signs, 00 C-274; the streak only
    when `preferences.showStreak`) — and the primary `Done`. A dataset
    answer's line is 06's `shareText.js#datasetShareLine(tracker, rows)`
    (P8.3, P8.5): the rows' names, read from each row's public value of the
@@ -3445,7 +3459,7 @@ the copy:
 - Identifier `checkin.{id}.{date}.{n}`, thread `checkin-{id}`, `userInfo`
   the web payload with `url` (`/check-in/{id}`); when an occurrence
   finishes, remove its pending and delivered requests. Re-plan on launch,
-  foreground, `to.atpota.tracker.refresh`, a check-in save, a pause, a
+  foreground, `app.ethogram.refresh`, a check-in save, a pause, a
   finish, a time-zone change (`NSSystemTimeZoneDidChange`) and a
   permission change.
 - Content (I-5): title `Reminders.notificationTitle(name)` (`Time for your
@@ -3485,7 +3499,13 @@ the copy:
 Opened with `OverlayCenter.openLogSheet(trackerUri:, date:, rkey:, edit:)`
 from Home's `Log`/`Log something`, a one-tap `Log`, a tracker page's foot
 and History's Edit, Trackers' rows, a `…/log` permalink, and App Intents.
-Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
+Sheet on phone (as tall as its content), centred form sheet on iPad (520 pt).
+
+**Midnight (iOS, 2026-12-25).** Something typed keeps the day it was typed for:
+a sheet open on Today when the day turns says Yesterday and logs there. One
+with nothing typed moves to the new day, and a press that lands on the turn
+shows the new day and waits for another. The web keeps it on its day too
+since 25 December 2026 (`LogSheet.jsx`, `trackerPageLog.js#keptDay`).
 
 ### 8.1 No tracker yet: the picker
 
@@ -3499,12 +3519,11 @@ Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
   Films (P10, D-31) are connected trackers, so the picker leaves them out
   (their records are written through their own sheet: the one tap, §3.5,
   and the tracker's page, 12); an account whose only live trackers are
-  Books and Films reads `itself` below (`Your trackers log themselves, so
-  there’s nothing to log by hand.`), and the log sheet opened on one says
-  `refusalFor`'s words (§8.2): `Books logs itself from your Bookhive
-  books, so there’s nothing to log by hand.`, `Films logs itself from
-  your Popfeed diary, so there’s nothing to log by hand.` (computed,
-  `1113w/refusal.mjs`; nothing in the web opens the log sheet on one). Picking
+  Books and Films reads `itself` below (`Your books and films are added on
+  their own pages, …`), and the log sheet opened on one says
+  `refusalFor`'s words (§8.2): `Books is kept in Bookhive. Add a book on its
+  page.`, `Films is kept in Popfeed. Log a film on its page.` (05 §2.6;
+  nothing in the web opens the log sheet on one). Picking
   swaps the picker for that tracker's step, and the row that had focus goes
   with it, so focus moves into the step once it has drawn: to its input
   (an amount, a count, a rating, a yes/no, a journal's words), else (a
@@ -3515,7 +3534,8 @@ Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
   `''` when something can be picked; `failed` (`store.status == .error`);
   `unloaded` (ready, offline, and this device never read the account: no
   `settledAt`, no `loadedAt`, no trackers and `!checkinsKnown`); `itself`
-  (live trackers exist but each logs itself or is a project); `archived`
+  (live trackers exist but each logs itself, is a project, or is Books or
+  Films); `archived`
   (trackers exist, all archived); `none`. While the first load is still out
   (ready, never read, online) the list shows three skeleton rows (`Loading
   your trackers`). The words (`emptyWords`, exact):
@@ -3525,7 +3545,7 @@ Sheet on phone (`.medium`/`.large`), centred form sheet on iPad (520 pt).
   | `failed` | `Your trackers didn’t load. Check the connection and try again.` (offline `Your trackers didn’t load. They load when you’re back online.`), drawn with the alert icon and announced once (a status filled 60 ms after it mounts), again after each Try again that fails (`LoadRetry.attempt`) | `Cancel` + online `Try again` (full, busy `Loading`; when the list lands focus goes to its first row, else the sheet) |
   | `unloaded` | `Your trackers haven’t loaded on this device yet. Connect once to load them.` | `Cancel` |
   | `archived` | `Your tracker is archived. Unarchive one to log it here again.` (one) / `Every tracker is archived. Unarchive one to log it here again.` | `Cancel` + `See archived trackers` (full) → close, Trackers with the archived section open |
-  | `itself` | `Your trackers log themselves, so there’s nothing to log by hand.` (no projects) / `Your projects are ticked step by step on their pages, so there’s nothing to log here.` (all projects) / `Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.` | `Cancel` + `New tracker` (full, plus) |
+  | `itself` | `Your trackers log themselves, so there’s nothing to log by hand.` (no projects) / `Your projects are ticked step by step on their pages, so there’s nothing to log here.` (all projects) / `Your books and films are added on their own pages, so there’s nothing to log here.` (all Books or Films) / `Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here.` (some of them) / `Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.` (`pickerItselfWords`, in this order) | `Cancel` + `New tracker` (full, plus) |
   | `none` | `No tracker takes an entry by hand yet. Make one, then log it here.` | `Cancel` + `New tracker` |
 
   Vectors (node at HEAD, the helpers run as written): no trackers and
@@ -3633,7 +3653,9 @@ Body, top to bottom:
      segmented picks ≤6, else a menu with `Not set`; numbers → decimal field
      with unit, a measured column's the viewer's, 07's `figureUnit(tracker,
      field:)`), missing required → `Fill in {Reps and Weight} to log this
-     row.`, photos (new rows only; §8.3) or, in a space, `Photos can’t go in
+     row.`, one that can't be read → `{Weight} needs a number, like 12 or
+     7.5.` (two: `Reps and Weight need a number, …`), both → the two
+     sentences (04's `rowNeeds`), photos (new rows only; §8.3) or, in a space, `Photos can’t go in
      a private space yet.`
      **A locked column** (P8.3; 08's `usePrivateInputLocks(tracker, entry)`):
      a private column whose value can't be written here is a read-only
@@ -3658,7 +3680,9 @@ Body, top to bottom:
      day it started`, category picks (tap again to clear). Seed: the session
      being edited, else the last half hour.
    - match (game): `Result` picks `Won` / `Lost` / `Drew` (when the game has
-     a result), `Against` (optional; versus), `Your score` / `Their score`.
+     a result), `Against` (optional; versus), `Your score` / `Their score`. A
+     score that doesn't read holds the save, `A number, like 12 or 7.5` under it,
+     and so does theirs without yours, `Fill in your score too` under yours.
 3. `Note` field (not for journals or matches), placeholder by kind: session
    `What was it?`, amount/form (a workout's too) `How did it go?`, else
    `Anything to add?`, max 3000; described by the privacy line.
@@ -3725,8 +3749,8 @@ measured figure moves into the new system through its stored integer, never
 re-read as typed: an amount through the old plan's seeds (ADD: a delta, the
 difference from zero, so an affine unit such as °F moves a true step; SET:
 `typedToStored`), a form's measured cells through the draft's seed
-(`amountInSystem`, `draftInSystem`, private helpers in `LogSheet.jsx`; port
-them beside the sheet). The note and everything else stay as typed.
+(`amountInSystem`, a private helper in `LogSheet.jsx`, and
+`dataset.js#draftInSystem`; port them beside the sheet). The note and everything else stay as typed.
 
 ### 8.3 The journal composer (`JournalBody.jsx`)
 
@@ -3753,8 +3777,11 @@ them beside the sheet). The note and everything else stay as typed.
   sport's: `a {noun}`); a form's offline line under its photos is `Photos
   need a connection. You can save this {row|run} without them.`; an upload attempted offline throws
   `Images need a connection. Remove them or reconnect.`
-- Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by
-  TrackerKit `ImagePrep` before `uploadBlob` (NET).
+- Images are resized on device (long edge ≤ 2048, ≤ 950 KB JPEG) by the app's
+  `ImagePrep` before `uploadBlob` (NET). As built, `Add photos` is a menu
+  (`Choose photos`, `Take a photo`) where the device has a camera, as a phone's
+  browser offers for the web's file field; `NSCameraUsageDescription` is "Takes
+  the photos you add to an entry." (00 §2).
 
 ### 8.4 A workout's body (`LogBodies.jsx#WorkoutBody`, P8.5)
 
@@ -3783,9 +3810,10 @@ bottom, under the day (§8.2 item 1):
    focuses it. Locked: a read-only `Moving time` field showing the edited
    row's clock (empty for a new row), the reason as its hint.
 4. Missing required (alert): `Fill in {Label} to log this {noun}.`, the
-   labels as written joined with ` and ` (`… to log this run.`). No workout
-   column this app makes is required, so the line shows only for a required
-   column another client added.
+   labels as written joined with ` and ` (`… to log this run.`); a figure that
+   can't be read, `{Distance} needs a number, like 12 or 7.5.` (`rowNeeds`). No
+   workout column this app makes is required, so the first shows only for a
+   required column another client added.
 5. Photos (new rows only), the noun the sport's: `Photos need a connection.
    You can save this run without them.`; over-picking toasts `Up to 4 images
    a run.`
@@ -4004,7 +4032,7 @@ Everything is offline-first except the Bluesky probe and a picked picture.
 ## 10. The landing (`screens/landing/*`, signed out at `/`)
 
 The signed-out root (`NavigationStack`); its scene title `Check in once or
-twice a day` (the web's tab `[App name] · Check in once or twice a day`,
+twice a day` (the web's tab `Ethogram · Check in once or twice a day`,
 §2.3). Recut as a board in P7.5 (#162, the owner's pick of five directions:
 more shown, less said): the page is one board of a sample week's real
 tiles, the headline its first cell, then a challenge's standings, and under
@@ -4023,7 +4051,8 @@ tiles, challenge }`:
 each way of keeping track), each model the board's own
 `boardTiles.tileModel(tracker, entries, now: moment, ctx:)` (12's tile
 model), with a trend's ` this month` meta shortened for the iPad tile
-(`metaShort`); `challenge` is `LANDING_CHALLENGE` (name `Autumn
+(`metaShort`); `challenge` is `LANDING_CHALLENGE` (Swift
+`LandingSample.challenge(locale)`: its figures are in the reader's signs; name `Autumn
 kilometres`, meta `Public challenge · 13 days left`, unit `km`, colour
 `brick`, rows Jonas Berg 58.3 (rank 1), Mira Okafor 52.0 (2), You 47.6 (3),
 fractions of the best, line `4.4 km to 2nd. Tonight’s run counts.`). The
@@ -4046,7 +4075,7 @@ on the page's scroll view (10 §6.5; #176's `<ScrollFoot>` around
 `WayIn`, background `Palette.page`), so the landing fades into it while it
 runs on under it:
 
-1. Top row: the brand (`[App name]`, `AppInfo.name`), decorative.
+1. Top row: the brand (`Ethogram`, `AppInfo.name`), decorative.
 2. An OAuth error (from a failed sign-in) in plain words with the alert icon
    (`signInErrorWords`), announced.
 3. The board, two columns (10 pt gaps):
@@ -4095,7 +4124,7 @@ a 1280 by 800 window. The page sits at the 1120 pt measure on the canvas;
 
 Sign in and Create an account push `SignInView` / `CreateAccountView`
 carrying `from`: the link a sign-in page sent the visitor here from (`What
-is [App name]?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
+is Ethogram?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
 it, `/` with none), so OAuth still returns to that link.
 
 ### 10.2 `DataLevelsView` (the landing's)
@@ -4130,7 +4159,7 @@ the paths, and `PRIVACY`, `TERMS`, `CONTACT` as blocks `h` / `p` / `ul` with
 bare emails as mailto links), drawn by `LegalPage.jsx`: a sub-page header
 with the title and, for the first two, `Effective {POLICY_DATE}`; Back to
 Settings signed in, the public Back signed out (§2.15); the scene title
-`{title} · [App name]`; the blocks in a 680 pt prose column; a foot `nav`
+`{title} · Ethogram`; the blocks in a 680 pt prose column; a foot `nav`
 labelled `Legal` linking the other two pages, joined by ` · `.
 
 At `7ad3c23` the words also say what Books and films do (#176, P10,
@@ -4237,7 +4266,7 @@ service`).
 
 `AuthFrame`: one centred column (max ~440 pt), the way back at the top, the
 brand, `h1` title + lede, the content. The scene's title is the page's
-title (`Sign in`, `Create an account`; the web's tab `{Title} · [App name]`,
+title (`Sign in`, `Create an account`; the web's tab `{Title} · Ethogram`,
 §2.3). On phone the words (the brand, the h1 and lede, the small notes and
 the privacy line) sit at the 22 pt inset, as the landing's and first run's
 do; fields, buttons and the alert boxes keep the 16 pt gutter (the p618
@@ -4246,7 +4275,7 @@ alignment fix, shipped).
 Auth on iOS: 03's `AuthSession` (00 §5 renames this file's `AuthModel`)
 drives the BFF OAuth with `ASWebAuthenticationSession` on the native
 callback 03 §2.5 names (S0.5: an https callback on the app's associated
-domain, the one to use, else the `to.atpota.tracker://oauth/callback`
+domain, the one to use, else the `app.ethogram://oauth/callback`
 scheme; no URL type is registered, C-15), storing a BFF session token per
 DID in the Keychain (03 §2.2a); `isReady`,
 `isAuthenticated`, `session`, `authError`, `offline`, `needsSignIn`,
@@ -4258,7 +4287,7 @@ called by 14's book and film sheets (14 §2.11), not this file's. The
 screens below also read P9.1's accounts from it (web `useAuth`):
 `accounts` (the list this device has signed in with, each with
 `signedIn` and `active`),
-`switchAccount(did, leavePending:, to:)`, `unsyncedChanges()`,
+`switchAccount(did, leavePending:, to:)`, `changesLeft()`,
 `signOutAccount(did, discardClock:)`, `forgetAccount(did)` and
 `checkAccounts()`; 03 names them in Swift (C-196). A cancelled web
 session maps to `access_denied` → `Sign-in was cancelled. Try again when
@@ -4282,7 +4311,7 @@ you’re ready.` `hadSession` is a UserDefaults flag.
 - Top: on a step with one before it (`found` → `handle`; `handle` →
   `accounts` when this device has accounts), `‹ Back` to that step (from
   `found` it cancels the lookup, as `Not you?` does); else at `/sign-in`,
-  `‹ Back`; on a deep link, `What is [App name]?` (a
+  `‹ Back`; on a deep link, `What is Ethogram?` (a
   small text button with no chevron → the landing, carrying `from:
   returnTo`, so the landing's Sign in and Create an account still return to
   the link: the p618 fix, shipped).
@@ -4306,7 +4335,8 @@ you’re ready.` `hadSession` is a UserDefaults flag.
   and leaves the row busy `Signing in`; that slip is not ported). While
   editing each row loses its chevron and its press, and
   `Forget` (a text button, accessibility `Forget {@handle} on this
-  device`, `accountLabel`) takes it off this device: one still signed in
+  device`, `accountLabel`; its second press for changes never sent or a
+  deletion that isn’t finished: §11.3) takes it off this device: one still signed in
   here is signed out first (`auth.signOutAccount(did, discardClock:)`);
   when its snapshot holds a clock running only on this device the first
   press refuses with the notice `{@handle} has a clock running only on
@@ -4438,8 +4468,9 @@ what was typed, then `@` put back); `Couldn’t look up @a.test just now.`
 `returnPathFor(path)` (`authWords.js`, P6.18/P6.19): `path` is a path with
 its query, if any. Not a string, or not starting with a single `/` → `/`.
 Else resolve it against a dummy origin (`URL(p, 'https://app.invalid')`;
-in Swift `URLComponents` on `https://app.invalid` + path, dot segments
-removed); a resolved path that doesn't start with a single `/`, or that is
+in Swift `WebAddress`, never `URLComponents`: Foundation keeps a backslash, dot
+segments and a host's capitals, so `/\evil.example/x` reads otherwise than in
+a browser); a resolved path that doesn't start with a single `/`, or that is
 `/sign-in` or `/create-account` (a trailing slash allowed) → `/`; else drop
 the query items `ref`, `session`, `did`, `signin`, `error` (the trip's own)
 and return the path and what is left of the query; the hash is dropped.
@@ -4555,8 +4586,18 @@ load is cancelled with the sheet.
   refuses with the notice `{@handle} has a clock running only on this
   device. Sign out again to discard it.`, and a second press on it within
   60 s discards the clock; `Forget` (accessibility `Forget {@handle} on
-  this device`) on a signed-out one → `auth.forgetAccount(did)`; editing
-  ends once a Forget leaves nothing else to edit. The account you're in
+  this device`) on a signed-out one → `auth.forgetAccount(did, losing:)`,
+  which since 26 December 2026 takes everything it left here, its queued
+  changes too. With changes never sent, or a deletion that isn’t finished,
+  the first press only says so (`AccountDeletionWords`) and a second one
+  within 60 s goes on; a second press counts only once its words were up for
+  0.6 s (`AskedAgain`; `CLOCK_WINDOW_MS` is its 60 s), so a double tap
+  answers nothing. Nor does any press on Sign out or Forget in the 0.6 s after
+  either took a row away, since the next account's row comes up under the finger
+  (one instant for both, the web's `screens/accounts/rowMoved.js`). An account
+  whose deletion has begun here reads `Deleting
+  isn’t finished` in its row. Editing ends once a Forget leaves nothing else to
+  edit. The account you're in
   signs out from Settings' Sign out (13 §12.10), never here.
 - **A switch** (an account signed in here, from the list or `found`):
   leave the account you're in (below) with the title `Switch to
@@ -4581,16 +4622,18 @@ load is cancelled with the sheet.
   restore, `useRestored`).
 - **Leaving the account you're in** (`leaveCurrent`): first the
   unsaved-changes ask of §2.1 (I-79); then the row or button is
-  busy while `auth.unsyncedChanges()` sends what it queued (at most 4 s,
+  busy while `auth.changesLeft()` sends what it queued (at most 4 s,
   `SWITCH_FLUSH_MS`) and counts what is left; none → on; some → the sheet
   hands off to a `ConfirmSheet` (13 §1.4, C-39): the title above, the
-  message `switchPendingWords(n, current)` (`One change hasn’t synced yet.
+  message `switchPendingWords(n, current, unkept:)` (`One change hasn’t synced yet.
   It stays on this device and syncs when you’re back as @a.test.` / `3
   changes haven’t synced yet. They stay on this device and sync when you’re
   back as @a.test.`: the account being left, `this account` without one),
   `Stay` (keep; focus starts there) and the confirm; Stay hands back to the
   sheet. The changes stay in the outbox keyed to that DID and drain when it
-  is back (03 §2.2a).
+  is back (03 §2.2a). Those this device's storage wouldn't take don't, and the
+  message says so: `This device can’t keep it, and coming back as @a.test
+  won’t bring it back.` (03 §5.2a has the rows).
 - **add**: `HandleField` (§11.1) in a form; foot `Back` (secondary; cancels
   a lookup and returns to `list`; disabled while leaving) and `Continue`
   (primary, full; busy `Looking up the account` while it looks, `Taking
@@ -4686,7 +4729,7 @@ lives:
 16. First run: the sync words in the top row (§9); the data-levels
     disclosure dropped, `DataLevelsView` the landing's (§9.3, §10.2); the
     profile vocabulary settled on Edit profile's side (§9.2).
-17. Sign in: the deep link kept through `What is [App name]?` (§11.1).
+17. Sign in: the deep link kept through `What is Ethogram?` (§11.1).
 
 ---
 
@@ -4862,7 +4905,7 @@ this file.
 | §8 | picker's empty reasons and words (+ vectors), feet, focus after picking; form repeat words (+ vectors); the sum-goal rule decided | `LogSheet.jsx`, `trackerPageLog.js`, spec §6 |
 | §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` |
 | §10 | rewritten: the landing as a board, `LandingModel` `{ moment, sample, tiles, challenge }` (+ vectors), iPad grid, `from` carried; `DataLevelsView` landing-only with the new space text | `Landing.jsx`, `landingModel.js`, `DataLevels.jsx`, spec §6 "Landing" |
-| §11 | AuthFrame inset; callback per A1; `returnTo`; `What is [App name]?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
+| §11 | AuthFrame inset; callback per A1; `returnTo`; `What is Ethogram?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
 | §15 | the p618 list replaced by where each shipped fix is specified | P6.18 (#158) |
 | §16 | rows for `GatePhase`, `SyncWords.shown`, `RouteParser`/`PageTransition`, `HomeModel`, `NextCheckin`, `LandingModel`, `AuthWords` | as above |
 
@@ -5469,3 +5512,56 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README A4.3, A4.4, A5.1 to A5.5, A5.16, A5.17, K2.9). Corrected in place: §1.1,
+§2.1, §2.3, §2.8, §2.16, §8, §8.3, §11.1. The rest, where this spec and the
+files differ:
+
+| Section | As built |
+|---|---|
+| §2.2 | a profile-form key is decoded before its record is looked for; an empty part of an address under a splat is not found; `RecordUriState`'s pure half is TrackerKit's `RecordUriRule` |
+| §2.3 | the four glyphs are outlined, filled only for the place you're in; the sidebar shows at a regular width with a regular height, so a large iPhone on its side keeps the tab bar |
+| §2.6 | `SyncWords`' `pending` has no default: the web's rows that leave it out mean 0 |
+| §2.7 | the clock is drawn by a `TimelineView` over the store's clock, not `Text(timerInterval:)`, so the previews' fixed time holds; the strip is in the bar on a phone's side |
+| §2.8 | the pages open in each place, not the flows or the sheets, are kept when the app leaves the screen and opened again if the system ended it, for that account only (`KeptPlaces`, in `UserDefaults`; not `@SceneStorage`, which an iPad may hand back empty) |
+| §2.8 | the host sets the heights; the corners, the grabber and an iPad's size are `SheetScaffold`'s |
+| §2.9 | the composer's and first run's state is in TrackerKit; a mention by DID alone reads by its short DID |
+| §2.10 | a state toast's view watches `StateToastKeeper.isGone`, never `isUp`: SwiftUI drops an `onChange` whose value changes twice in a frame, and a prompt whose state ended in the frame it came in stayed for good |
+| §2.11 | with no preferences record haptics go back to on; the outbox, reminders, badge and widgets share one pending background request (C-44) |
+| §2.12 | the keys are scene commands, one owner a key, so holding Command lists them |
+| §2.15 | a public challenge opened cold has no bar on an iPad, as the web's |
+| §4 | on a phone's side a card's question is beside its answer (I-129) |
+| §6, §7.1 | rows can be dragged as well as moved by their buttons; `CheckinQuestion` is in TrackerIntelligence (22) |
+| §8.2 | an amount to add starts at what is left of the goal for today only, at the last one logged for another day; a form with a yes/no column can be saved untouched |
+| §9 | first run's bar is `FirstRunBarLayout`; the mark beside the app's name is decorative, the name is read |
+| §2.3 | a page narrower than the window (a phone on its side, Notifications' 680) has its title over its rows, in the same column (`ScreenScaffold`, `PageBody`) |
+| §10 | `LandingModel.model(now:cal:locale:viewer:)` |
+| §16 | `CheckinSetupDraft` is 04's `CheckinDraft` with `CheckinSetup`; the flow's engine returns a list of `Effect` values |
+
+Small headings are Gabarito (C-245). Opened cold, Create an account and Sign
+in say "What is Ethogram?" where the web says Back.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §3.8 (the days left, counted as Groups counts them), §2.1's `.area` shape, §8's midnight, §8.1's words
+for Books and Films, and the refusal's (05 §2.6). In the check-in: a day's
+note stays when a card logs the day again (C-257), a check-in answered twice
+is merged on the host's copy (I-122, 02 §2.19), and one answered before the
+first load undoes nothing another device changed.
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; `docs/design/account-deletion.md` §3 and §8. Here: two
+phases of the gate (§2.1), Forget's second press and the row `Deleting isn’t
+finished` (§11.1, §11.3). Before the gate, `AuthSession.finishClearing` takes
+up a clearing of this device that was cut short.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: the words for a figure that can't be read and for
+a match with their score alone (§4.5, §8.2, §8.4), a check-in's post composed
+for others (`viewer.forOthers`, American English: §5, 00 C-274), the landing's
+figures in the reader's signs (§10), and Edit in Accounts, where a press just
+after a row went answers nothing (§11.3, 00 C-275).

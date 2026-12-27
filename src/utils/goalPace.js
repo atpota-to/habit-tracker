@@ -43,6 +43,9 @@ export const MAX_CHECKPOINTS = 12
 
 const MS_DAY = 86400000
 
+// A day key that names no day ('junk', '2026-13-45') has no place on a line.
+const readable = (day) => !Number.isNaN(parseDayKey(day).getTime())
+
 /** Whole days from day key `a` to day key `b` (negative when b is earlier). */
 export function daysFrom(a, b) {
   return Math.round((parseDayKey(b) - parseDayKey(a)) / MS_DAY)
@@ -447,7 +450,9 @@ export function goalPlan(tracker, entries, { now = new Date() } = {}) {
   // day), the end.
   let points = []
   let t = 0
-  if (end && originDay) {
+  // A day that can't be read draws no line, and nothing is told of its pace.
+  const broken = !!end && !!originDay && ![originDay, end.day, today].every(readable)
+  if (end && originDay && !broken) {
     const x = (day) => daysFrom(originDay, day) + 1
     points = [{ x: 0, y: baseline }]
     let best = baseline
@@ -470,7 +475,7 @@ export function goalPlan(tracker, entries, { now = new Date() } = {}) {
   }
 
   let pace = null
-  if (end && !noReading) {
+  if (end && !noReading && !broken) {
     const endReached = end.checkpoint ? (down ? current <= end.value : current >= end.value) : met
     if (end.checkpoint && (met || endReached || today > end.day)) pace = null
     else if (met) pace = { state: 'met' }
@@ -669,8 +674,8 @@ export function rateWords(remaining, daysLeft, fig, { reading = false } = {}) {
   return `${fig(per * first[1], { places: 1 })} a ${first[0]}`
 }
 
-// Does a figure print as something (a digit other than 0: "0.0 km" is nothing)?
-const printsSomething = (fig, x) => /[1-9]/.test(String(fig(x, { bare: true })))
+// Does a figure print as something other than none does ("0.0 km" is nothing)?
+const printsSomething = (fig, x) => fig(x, { bare: true }) !== fig(0, { bare: true })
 
 // Is the plan's behind enough to print (more than the figure shows as 0)?
 function behindShows(plan, fig) {
@@ -756,6 +761,7 @@ export function paceRows(plan, fig, now = new Date()) {
   if (p.state === 'met') {
     if (!plan.reachedOn) return []
     const w = whenText(plan.reachedOn, now)
+    if (!w) return []
     return [{ title: 'Reached', value: `${w[0].toUpperCase()}${w.slice(1)}` }]
   }
   if (p.state === 'past') return []
@@ -819,7 +825,7 @@ export function challengePaceWords({ current, target, startDay, endDay, now = ne
   if (!Number.isFinite(cur) || !Number.isFinite(tgt) || tgt <= 0 || cur >= tgt) return ''
   if (!startDay || !endDay || endDay < startDay) return ''
   const today = dayKey(now)
-  if (today < startDay || today > endDay) return ''
+  if (today < startDay || today > endDay || !readable(startDay) || !readable(endDay)) return ''
   const points = [
     { x: 0, y: 0 },
     { x: daysFrom(startDay, endDay) + 1, y: tgt },

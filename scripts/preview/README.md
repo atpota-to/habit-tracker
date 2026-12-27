@@ -34,7 +34,8 @@ PNG.
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
+| `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
 works entirely from outside the app. It imports seven framework-free app
@@ -251,6 +252,7 @@ accessibility tree).
                      (default 2026-10-18T20:20; `now` is the real time; a bare date is noon)
 --clock <iso|live>   the browser clock only (default: pinned to --now); `live` lets it run
 --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
+--locale <tag>       the browser's language, for its figures and dates (default en-GB; de-DE, ar-EG)
 --expect <key>       fail unless every target lands on main[data-screen="<key>"]
 --expect-path <p>    fail unless every target ends at that address (pathname + query as the
                      app leaves it, so no ref; a path or a shortcut: person:Mira), the path
@@ -265,7 +267,11 @@ accessibility tree).
                      (the report sheet's Send offline) is pressed anyway, as a person can.
                      A choice card's radio (New tracker's kinds and sports, New area's
                      templates) is hidden under its label, so a press by the card's own name
-                     ("A workout", "Run") waits out the 4 seconds and then presses the label
+                     ("A workout", "Run") waits out the 4 seconds and then presses the label.
+                     twice:<text> is a double click, 120 ms apart: its second half falls
+                     where the control was, on a sheet that came up over it (--verbose
+                     says on what). A sheet's data-final button (ui/Sheet.jsx) is read
+                     for 600 ms before it is pressed, as the app asks
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,
@@ -335,8 +341,9 @@ accessibility tree).
                      the device's language, en-GB or en-US, the account's left unset). The
                      file name ends -units-<s> (-units-imperial, -units-device-imperial)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
-                     configured (no subscription), supporter (an active one) or appstore
-                     (an active one through the App Store only)
+                     configured (no subscription), supporter (an active one), appstore
+                     (an active one through the App Store only), appstore-ending (that one
+                     cancelled, not over yet) or patreon
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -526,7 +533,7 @@ address it must end at:
 | signed out: the public pages (P6.19), with the people's repos served and the AppView dark (as `--logged-out`) | Mira's profile and her `/followers`, Alex's own profile by handle (just a profile signed out); Mira's Run and its `/history`; `/challenge/…` (Autumn kilometres) and its record permalink; `/activity/…` (Mira's lead) and the entry permalink | `profile`, `tracker`, `challenge`, `activity`, each in the public layout with its bar (`public-…` files) |
 | signed out: the sign-in next to them | Mira's Run `/edit` and `/log`, the folder permalink, Resting pulse in the personal space (the space form needs a session), an unknown nsid, `/profile`, `/profile/edit`, `/friends` | `sign-in` (`sign-in-…` files) |
 
-`--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
+`--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`, `--locale`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
@@ -656,8 +663,8 @@ page opens on Welcome back with all three. The file name says `-accounts`.
 
 A press on Mira switches: the app moves the pointer to her token and reloads,
 and that document is hers (the init script leaves a pointer it didn't set).
-The fake PDS keeps one repo, so her session reads the fixture's records: her
-handle and DID are right, the name and trackers are Alex's. A switch with
+Her session reads and writes her own repo, the one `--social` gives her;
+without it that repo is empty, so the switch opens first run. A switch with
 changes still queued (`--fail-writes 5xx` and a write first) asks first.
 
 ```bash
@@ -670,6 +677,45 @@ node scripts/preview/shoot.mjs /settings --accounts --social --click "Accounts 2
   --expect-path / --tag switched                                                           # the switch
 node scripts/preview/shoot.mjs /sign-in --logged-out --accounts --size both --theme both   # Welcome back
 ```
+
+## `--variant deleting:<state>` and `deleted:<left>` (Delete account)
+
+Delete account's own pages (`docs/design/account-deletion.md` §13.3 to §13.5;
+`deletion.mjs` has every state). They are drawn at any address but the legal
+pages', so the shot is named after the state: `deleting-refused-phone-light.png`.
+The word goes with the fixture's variants (`deleting:records,routes`), with
+`--accounts`, and with steps.
+
+- `deleting:<state>`: a deletion this device began, its flag in the storage.
+  `question` ("Go on deleting?") stays there; any other state presses **Go on
+  deleting** and waits for its own words, the fake host, server or device doing
+  what brings it on: `records`, `records-past`, `spaces`, `server`, `device`,
+  `elsewhere` (another tab), `offline`, `limit`, `limit-tomorrow`, `silent`,
+  `refused`, `refused-1`, `deactivated`, `barred`, `scope`, `signin`, `busy`,
+  `spaces-unread`, `server-silent`, `device-stuck`. A held call stays held
+  until the shot. The waits between tries run forty times as fast where a
+  state is only reached after them.
+- `deleted:<left>`: the done page with that left behind: `nothing`, `refused`,
+  `refused-1`, `deactivated`, `barred`, `silent`, `signin`, `busy`, `spaces`,
+  `spaces-perhaps`, `other`, `stripe`, `stripe-pending`, `billing`,
+  `spaces-off`. Nobody is signed in; with `--accounts`, Mira is, and it says so.
+  `deleted:heard` is the other device: signed in, it hears from the fake
+  backend that the data was deleted elsewhere, and is cleared.
+
+Without the variant the fake host and backend still delete, so the real thing
+runs from its page to its end. After it this tab's storage is left as the app
+left it: nothing is seeded again.
+
+```
+node scripts/preview/shoot.mjs / --variant deleting:refused --size both --theme both
+node scripts/preview/shoot.mjs / --variant deleting:silent --click "Try again" --click "Try again" --tag thrice
+node scripts/preview/shoot.mjs / --variant deleting:records --accounts --click Accounts --tag accounts
+node scripts/preview/shoot.mjs /settings/delete-account --click "Delete my data" --click "Delete it all" --tag run
+node scripts/preview/shoot.mjs / --variant deleted:heard --size both --focus-walk   # its toast covers nothing on the landing
+```
+
+`--all` shoots the page, the question (at `/trackers`), the privacy policy
+while a deletion waits, and the done page.
 
 ## `--booting` (the boot screen)
 
@@ -1126,14 +1172,17 @@ its 4 seconds and then presses the card's label, as `--click "A workout"`
 and `--click Run` do. After a `--type` the harness waits two frames, so what
 the typing shows (the offer) is in the shot.
 
-## `--stripe <off|configured|supporter|appstore>`
+## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
 Support row goes), `configured` (no subscription: Monthly and Yearly),
 `supporter` (an active monthly one: "Supporter", Manage), `appstore` (an
 active yearly one bought in the iOS app and none through Stripe: no Manage,
-the line that says it is changed in the Apple Account's settings). Checkout and the
+the line that says it is changed in the Apple Account's settings),
+`appstore-ending` (that one cancelled, with weeks left) and `patreon`. Each
+answers `billing` as the server does, which Delete account's page reads
+(without the flag that page says what it says when it can't tell). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
 stays put, and `--verbose` prints the Stripe URL it would have opened.
 

@@ -125,7 +125,7 @@
           },
           "auto": {
             "type": "boolean",
-            "description": "true if this datapoint was derived from a connected lexicon (see the tracker's #connection) rather than logged by hand. Auto entries are owned by the sync — the app overwrites/removes them to match the source — so manual logging is disabled on connected trackers. A dataset row may carry it too: an imported workout (decision D-28: a GPX or FIT file, or the companion app planned later), keyed by its source so a second import upserts it."
+            "description": "true if this datapoint was derived from a connected lexicon (see the tracker's #connection) rather than logged by hand. Auto entries are owned by the sync: the app overwrites/removes them to match the source, so manual logging is disabled on connected trackers. A dataset row may carry it too: an imported workout (decision D-28: a GPX or FIT file, or the companion app planned later), keyed by its source so a second import upserts it."
           },
           "backfill": {
             "type": "boolean",

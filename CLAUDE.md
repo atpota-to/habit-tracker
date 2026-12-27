@@ -11,10 +11,11 @@ general-data tracker on the **AT Protocol**. The name (decision D-14) is
 backend's `client_name` (`backend/lib/config.js`) and iOS's `AppInfo.swift`
 keep copies. "tracker" was the working title, and the code's own identifiers
 (`trackerapp`, package names, storage keys) still use it. The lexicons were
-`to.atpota.tracker.*` until 2026-12-27; the iOS app's bundle id, App Group,
-URL scheme and product ids still are (`backend/lib/appstore.js`), and `ios/`
-and `docs/ios/` on main still carry the old names until the iOS build's own
-branch, which renames them, lands.
+`to.atpota.tracker.*` until 2026-12-27, and so were the iOS app's identities:
+its bundle id is `app.ethogram`, its App Group `group.app.ethogram`, its URL
+scheme `app.ethogram` and its products `app.ethogram.supporter.*`
+(`backend/lib/appstore.js`). They begin as the lexicons do but are not
+lexicons, so never find and replace `app.ethogram` blindly.
 Users track data saved to their own PDS as custom `app.ethogram.*` lexicon
 records; an AppView (Supabase + a firehose consumer, authored but not yet
 deployed) powers the social features (follows, the feed, challenges, levels).
@@ -347,7 +348,7 @@ PDS; aggregated social reads come from the Supabase AppView.
   session to an address listed exactly (`backend/lib/config.js`,
   `nativeRedirectKind`), a claimed https one (`NATIVE_HTTPS_REDIRECTS`, an
   associated domain of the app; the one to use) or a private-use scheme
-  (`NATIVE_REDIRECT_URIS`, `to.atpota.tracker://oauth/callback`, the
+  (`NATIVE_REDIRECT_URIS`, `app.ethogram://oauth/callback`, the
   fallback: any app can claim a scheme, so a scheme sign-in asks the
   account's server for its consent page, `prompt=consent`, and is refused,
   `NATIVE_CONSENT_UNSUPPORTED`, when its metadata's `prompt_values_supported`
@@ -1772,7 +1773,8 @@ minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
-production backend, and `ENABLE_SPACES` is on there, checked 2026-12-18;
+production backend, and `ENABLE_SPACES` is off there since 2026-12-27, until the two
+space declarations are published, `docs/SPACES.md`;
 `docs/SETUP.md`'s status), and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner

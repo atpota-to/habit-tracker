@@ -13,29 +13,29 @@
 import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS, spaceAcceptsCollection } from '../constants/spaces.js'
 import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
+import { eachCursor, rowsOf } from '../utils/eachCursor.js'
+import { foreign } from '../utils/foreign.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
+// One account's host may serve spaces and the next one's not, so what a probe
+// heard is kept for each account.
 const SUPPORT_KEY = 'tracker-spaces-support'
+const supportKey = (did) => `${SUPPORT_KEY}-${did}`
 
-// Error codes a PDS returns when it simply doesn't implement Spaces, as opposed
-// to implementing them and refusing this particular request.
-const UNSUPPORTED_CODES = new Set([
-  'MethodNotImplemented',
-  'InvalidRequest',
-  'XRPCNotSupported',
-  'NotImplemented',
-])
+// How a host says it doesn't know the method, as opposed to refusing this
+// request, or to a server in front of it answering while it is away: by an XRPC
+// name (a 501 MethodNotImplemented; the reference PDS passes on what it doesn't
+// serve to its AppView, which says that or a 404 XRPCNotSupported), or in
+// words (it has nobody to pass it on to). Never by a status alone.
+const UNKNOWN_METHOD_CODES = new Set(['MethodNotImplemented', 'XRPCNotSupported', 'NotImplemented'])
+const UNKNOWN_METHOD_WORDS = /(unknown|unsupported) (xrpc )?method|not implemented|no service configured for/i
 
-function looksUnsupported(err) {
-  if (!err) return false
-  if (err.status === 404 || err.status === 501) return true
-  if (UNSUPPORTED_CODES.has(err.code)) return true
-  return /unknown (xrpc )?method|not implemented|unsupported/i.test(err.message || '')
-}
+const doesntKnowSpaces = (err) => UNKNOWN_METHOD_CODES.has(err?.code) || UNKNOWN_METHOD_WORDS.test(err?.message || '')
 
 // ---- capability detection ----
 
-let _supportCache = null
+const _supportCache = new Map() // DID → true | false, heard or read by this page
+let _supportGen = 0 // bumped when one is forgotten: a probe still out must not write it back
 
 // A "no" is only true until the host ships support, and Spaces are rolling out
 // right now — so a negative answer expires and we ask again. A "yes" doesn't
@@ -43,28 +43,32 @@ let _supportCache = null
 // does the call simply fails and the UI degrades.
 const NO_TTL_MS = 24 * 60 * 60 * 1000
 
-function readCachedSupport() {
-  if (_supportCache !== null) return _supportCache
+function readCachedSupport(did) {
+  if (_supportCache.has(did)) return _supportCache.get(did)
+  let known = null
   try {
-    const raw = JSON.parse(localStorage.getItem(SUPPORT_KEY) || 'null')
-    if (raw?.v === true) return (_supportCache = true)
-    if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) return (_supportCache = false)
+    const raw = JSON.parse(localStorage.getItem(supportKey(did)) || 'null')
+    if (raw?.v === true) known = true
+    else if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) known = false
   } catch {}
-  return null
+  if (known !== null) _supportCache.set(did, known)
+  return known
 }
 
-function cacheSupport(value) {
-  _supportCache = value
+function cacheSupport(did, value) {
+  _supportCache.set(did, value)
   try {
-    localStorage.setItem(SUPPORT_KEY, JSON.stringify({ v: value, at: Date.now() }))
+    localStorage.setItem(supportKey(did), JSON.stringify({ v: value, at: Date.now() }))
   } catch {}
 }
 
-/** Forget the cached probe (after sign-out, or when the user asks to re-check). */
-export function resetSupportCache() {
-  _supportCache = null
+/** Forget what `did`'s host was heard to serve (it signed out here, or left the device). */
+export function resetSupportCache(did) {
+  _supportGen++
+  _supportCache.delete(did)
   try {
-    localStorage.removeItem(SUPPORT_KEY)
+    localStorage.removeItem(supportKey(did))
+    localStorage.removeItem(SUPPORT_KEY) // one for the whole device, as builds before this kept it
   } catch {}
 }
 
@@ -74,30 +78,32 @@ export function resetSupportCache() {
  * Two gates, both of which must pass: the backend has to have requested the
  * `space:` OAuth grants (otherwise every call fails on scope no matter what the
  * PDS supports), and the PDS has to answer `listSpaces`. The probe result is
- * cached in localStorage so the app doesn't pay a round-trip on every paint.
+ * cached in localStorage for `did` so the app doesn't pay a round-trip on
+ * every paint.
  *
  * Returns { supported, reason } — `reason` is 'backend' | 'pds' | null.
  */
-export async function probeSupport(oauthClient, { force = false } = {}) {
+export async function probeSupport(oauthClient, did, { force = false } = {}) {
   if (!oauthClient?.agent) return { supported: false, reason: 'backend' }
   if (oauthClient.capabilities?.spaces !== true) return { supported: false, reason: 'backend' }
 
   if (!force) {
-    const cached = readCachedSupport()
+    const cached = readCachedSupport(did)
     if (cached !== null) return { supported: cached, reason: cached ? null : 'pds' }
   }
 
+  const g = _supportGen
   try {
     await oauthClient.agent.com.atproto.space.listSpaces({ limit: 1 })
-    cacheSupport(true)
+    if (g === _supportGen) cacheSupport(did, true)
     return { supported: true, reason: null }
   } catch (err) {
-    if (looksUnsupported(err)) {
-      cacheSupport(false)
+    if (doesntKnowSpaces(err)) {
+      if (g === _supportGen) cacheSupport(did, false)
       return { supported: false, reason: 'pds' }
     }
-    // Anything else (offline, a 5xx, an expired session) is not evidence either
-    // way — don't poison the cache with it.
+    // Anything else (offline, a 5xx, a bare 404, an expired session) is not
+    // evidence either way — don't poison the cache with it.
     return { supported: false, reason: null, error: err }
   }
 }
@@ -107,12 +113,11 @@ export async function probeSupport(oauthClient, { force = false } = {}) {
 /** Every space this account holds a repo in. */
 export async function listSpaces(agent, { type } = {}) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.space.listSpaces({ limit: 100, cursor, ...(type ? { type } : {}) })
-    for (const s of res?.data?.spaces || []) if (s?.uri) out.push(s.uri)
-    cursor = res?.data?.cursor
-  } while (cursor)
+    for (const s of rowsOf(res, 'spaces')) if (s?.uri) out.push(s.uri)
+    return res.data.cursor
+  })
   return out
 }
 
@@ -173,27 +178,14 @@ export async function ensurePersonalSpace(agent, did) {
 }
 
 /**
- * A fresh group space under this account, keyed by TID.
+ * Write (or replace) the folder record that names a group space.
  *
- * A simplespace space has no name of its own — it's just (authority, type,
- * skey) — so the group's identity is a DESCRIPTOR record the creator writes
+ * A simplespace space has no name of its own (it's just authority, type and
+ * skey), so the group's identity is this DESCRIPTOR record its creator writes
  * into it: a `folder`, which already means "a named collection of trackers"
  * and is in the group space type's declared collections. Members read it to
  * learn what the group is called.
  */
-export async function createGroupSpace(agent, did, { name, description, members = [] } = {}) {
-  const skey = generateTid()
-  const uri = (await createSpace(agent, SPACE_TYPES.group, { skey })) || buildSpaceUri(did, SPACE_TYPES.group, skey)
-  // The creator is a member of their own group; everyone else is invited.
-  const dids = [did, ...members.filter((m) => m && m !== did)]
-  for (const m of dids) {
-    await putMember(agent, uri, m, { read: true, write: true })
-  }
-  if (name) await writeSpaceDescriptor(agent, did, uri, { name, description })
-  return uri
-}
-
-/** Write (or replace) the folder record that names a group space. */
 export async function writeSpaceDescriptor(agent, did, space, { name, description, rkey } = {}) {
   const collection = TRACKER_COLLECTIONS.folder
   const key = rkey || generateTid()
@@ -241,12 +233,11 @@ export async function loadSpaceLabel(oauthClient, space) {
 
 export async function listMembers(agent, space) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.simplespace.listMembers({ space, limit: 100, cursor })
-    for (const m of res?.data?.members || []) out.push({ did: m.did, read: !!m.read, write: !!m.write })
-    cursor = res?.data?.cursor
-  } while (cursor)
+    for (const m of rowsOf(res, 'members')) out.push({ did: m.did, read: !!m.read, write: !!m.write })
+    return res.data.cursor
+  })
   return out
 }
 
@@ -289,10 +280,9 @@ export async function getSpaceRecord(agent, space, did, collection, rkey) {
  */
 export async function listSpaceRecords(agent, space, did, collection) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, cursor })
-    for (const r of res?.data?.records || []) {
+    for (const r of rowsOf(res, 'records')) {
       out.push({
         uri: `${space}/${did}/${r.collection || collection}/${r.rkey}`,
         cid: r.cid,
@@ -303,8 +293,8 @@ export async function listSpaceRecords(agent, space, did, collection) {
         value: r.value ?? null,
       })
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+    return res.data.cursor
+  })
   return out
 }
 
@@ -316,11 +306,15 @@ export async function listSpaceRecords(agent, space, did, collection) {
  * Runs in the backend, which holds the DPoP key the space credential is bound
  * to. Returns { records, members, partial, failures }; `partial` is true when a
  * member's host couldn't be read, and the caller must surface that rather than
- * present a short list as the whole group.
+ * present a short list as the whole group. The other members' are held to what
+ * a record can say (foreign.js); yours come whole.
  */
 export async function readAcrossMembers(oauthClient, space, collections, opts = {}) {
   if (!oauthClient?.readSpace) throw new Error('Space reads are not available')
-  return oauthClient.readSpace(space, collections, opts)
+  const out = await oauthClient.readSpace(space, collections, opts)
+  if (!Array.isArray(out?.records)) return out
+  const me = oauthClient.session?.did
+  return { ...out, records: out.records.map((r) => (!r || r.did === me ? r : { ...r, value: foreign(r.value) })) }
 }
 
 /** Convenience: is this URI a space this account is the authority for? */
