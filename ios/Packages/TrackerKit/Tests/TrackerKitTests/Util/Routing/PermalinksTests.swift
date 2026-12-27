@@ -7,21 +7,21 @@ import Testing
 @testable import TrackerKit
 
 @Suite struct PermalinksTests {
-    private let ns = "to.atpota.tracker"
-    private let run = "at://did:plc:test/to.atpota.tracker.number/run"
-    private let inSpace = "at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky"
-    private let group = SpaceAddress(authority: "did:plc:auth", type: "to.atpota.tracker.space.group", skey: "3kx")
+    private let ns = "app.ethogram"
+    private let run = "at://did:plc:test/app.ethogram.number/run"
+    private let inSpace = "at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky"
+    private let group = SpaceAddress(authority: "did:plc:auth", type: "app.ethogram.space.group", skey: "3kx")
 
     // MARK: 5.18, URIs and paths
 
     @Test func recordPaths() {
-        #expect(Permalinks.recordPath(forUri: run) == "/profile/did:plc:test/to.atpota.tracker.number/run")
+        #expect(Permalinks.recordPath(forUri: run) == "/profile/did:plc:test/app.ethogram.number/run")
         #expect(Permalinks.recordPath(forUri: inSpace)
-            == "/space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky")
+            == "/space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky")
         #expect(Permalinks.recordPath(forUri: run, suffix: "edit/goal")
-            == "/profile/did:plc:test/to.atpota.tracker.number/run/edit/goal")
-        #expect(Permalinks.recordPath(forUri: run, suffix: "") == "/profile/did:plc:test/to.atpota.tracker.number/run")
-        #expect(Permalinks.recordPath(forUri: "at://did:plc:auth/space/to.atpota.tracker.space.group/3kx") == nil)
+            == "/profile/did:plc:test/app.ethogram.number/run/edit/goal")
+        #expect(Permalinks.recordPath(forUri: run, suffix: "") == "/profile/did:plc:test/app.ethogram.number/run")
+        #expect(Permalinks.recordPath(forUri: "at://did:plc:auth/space/app.ethogram.space.group/3kx") == nil)
         #expect(Permalinks.recordPath(forUri: "nonsense") == nil)
         #expect(Permalinks.recordPath(forUri: nil) == nil)
     }

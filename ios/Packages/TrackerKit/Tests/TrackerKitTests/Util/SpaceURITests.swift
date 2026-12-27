@@ -10,8 +10,8 @@ import Testing
 @testable import TrackerKit
 
 @Suite struct SpaceURITests {
-    static let personal = "at://did:plc:me/space/to.atpota.tracker.personal/self"
-    static let group = "at://did:plc:me/space/to.atpota.tracker.group/3kgrp"
+    static let personal = "at://did:plc:me/space/app.ethogram.personal/self"
+    static let group = "at://did:plc:me/space/app.ethogram.group/3kgrp"
 
     struct Row {
         let uri: String?
@@ -30,19 +30,19 @@ import Testing
 
     static let rows: [Row] = [
         Row(uri: personal, isSpace: true,
-            parsed: parsed("did:plc:me", "to.atpota.tracker.personal", "self", personal),
+            parsed: parsed("did:plc:me", "app.ethogram.personal", "self", personal),
             spaceOf: personal, rkeyOf: nil, label: "personal"),
-        Row(uri: group + "/did:plc:you/to.atpota.tracker.number/3krec", isSpace: true,
-            parsed: parsed("did:plc:me", "to.atpota.tracker.group", "3kgrp", group, "did:plc:you",
-                           "to.atpota.tracker.number", "3krec"),
+        Row(uri: group + "/did:plc:you/app.ethogram.number/3krec", isSpace: true,
+            parsed: parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you",
+                           "app.ethogram.number", "3krec"),
             spaceOf: group, rkeyOf: "3krec", label: "group · 3kgrp"),
-        Row(uri: "at://did:plc:me/to.atpota.tracker.number/3krec", isSpace: false, parsed: nil, spaceOf: nil,
+        Row(uri: "at://did:plc:me/app.ethogram.number/3krec", isSpace: false, parsed: nil, spaceOf: nil,
             rkeyOf: "3krec", label: ""),
         Row(uri: "at://did:plc:me/space", isSpace: true, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "at://did:plc:me/space/to.atpota.tracker.group", isSpace: true, parsed: nil, spaceOf: nil,
+        Row(uri: "at://did:plc:me/space/app.ethogram.group", isSpace: true, parsed: nil, spaceOf: nil,
             rkeyOf: nil, label: ""),
         Row(uri: group + "/did:plc:you", isSpace: true,
-            parsed: parsed("did:plc:me", "to.atpota.tracker.group", "3kgrp", group, "did:plc:you"),
+            parsed: parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you"),
             spaceOf: group, rkeyOf: nil, label: "group · 3kgrp"),
         Row(uri: "at:/did:plc:me/space/x/y", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "y", label: ""),
         Row(uri: "did:plc:me", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
@@ -62,7 +62,7 @@ import Testing
         Row(uri: "at://x/space/t/k////", isSpace: true, parsed: parsed("x", "t", "k", "at://x/space/t/k"),
             spaceOf: "at://x/space/t/k", rkeyOf: nil, label: "t · k"),
         Row(uri: group + "/did:plc:you/c/", isSpace: true,
-            parsed: parsed("did:plc:me", "to.atpota.tracker.group", "3kgrp", group, "did:plc:you", "c"),
+            parsed: parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you", "c"),
             spaceOf: group, rkeyOf: nil, label: "group · 3kgrp"),
         Row(uri: "at://d/space/x.y/self/did/c/r", isSpace: true,
             parsed: parsed("d", "x.y", "self", "at://d/space/x.y/self", "did", "c", "r"),
@@ -109,7 +109,7 @@ import Testing
     }
 
     @Test func build() {
-        #expect(SpaceURI.build(authority: "did:plc:me", type: "to.atpota.tracker.personal", skey: "self") == Self.personal)
+        #expect(SpaceURI.build(authority: "did:plc:me", type: "app.ethogram.personal", skey: "self") == Self.personal)
         #expect(SpaceURI.build(authority: "", type: "x", skey: "y") == nil)
         #expect(SpaceURI.build(authority: "a", type: nil, skey: "y") == nil)
         #expect(SpaceURI.build(authority: "a", type: "x", skey: "") == nil)
@@ -118,8 +118,8 @@ import Testing
 
     @Test func buildRecord() {
         #expect(SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "did:plc:me",
-                                     collection: "to.atpota.tracker.entry", rkey: "3kabc")
-            == Self.personal + "/did:plc:me/to.atpota.tracker.entry/3kabc")
+                                     collection: "app.ethogram.entry", rkey: "3kabc")
+            == Self.personal + "/did:plc:me/app.ethogram.entry/3kabc")
         #expect(SpaceURI.buildRecord(spaceUri: nil, authorDid: "a", collection: "b", rkey: "c") == nil)
         #expect(SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "a", collection: "b", rkey: "") == nil)
         #expect(SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "", collection: "b", rkey: "c") == nil)
@@ -143,24 +143,24 @@ import Testing
     /// The private parts (ddecb23): their URIs in the personal space.
     @Test func privateParts() {
         let entryPart = SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "did:plc:me",
-                                             collection: "to.atpota.tracker.entryPart", rkey: "3kabc")
-        #expect(entryPart == "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3kabc")
+                                             collection: "app.ethogram.entryPart", rkey: "3kabc")
+        #expect(entryPart == "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kabc")
         #expect(SpaceURI.rkeyOf(entryPart) == "3kabc")
         let folderPart = SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "did:plc:me",
-                                              collection: "to.atpota.tracker.folderPart", rkey: "3kfol")
-        #expect(SpaceURI.parse(folderPart) == Self.parsed("did:plc:me", "to.atpota.tracker.personal", "self",
-                                                          Self.personal, "did:plc:me", "to.atpota.tracker.folderPart",
+                                              collection: "app.ethogram.folderPart", rkey: "3kfol")
+        #expect(SpaceURI.parse(folderPart) == Self.parsed("did:plc:me", "app.ethogram.personal", "self",
+                                                          Self.personal, "did:plc:me", "app.ethogram.folderPart",
                                                           "3kfol"))
         #expect(SpaceURI.spaceOf(folderPart) == Self.personal)
     }
 
     @Test func publicURIs() {
         // 03 §5.5.
-        #expect(buildAtUri(did: "did:plc:x", collection: "to.atpota.tracker.number", rkey: "3k")
-            == "at://did:plc:x/to.atpota.tracker.number/3k")
+        #expect(buildAtUri(did: "did:plc:x", collection: "app.ethogram.number", rkey: "3k")
+            == "at://did:plc:x/app.ethogram.number/3k")
         // Node: /^at:\/\/[^/]+\/([^/]+)\/[^/]+$/ (folders.js collectionOf, its public branch).
         let rows: [(String?, String?)] = [
-            ("at://did:plc:x/to.atpota.tracker.number/3k", "to.atpota.tracker.number"),
+            ("at://did:plc:x/app.ethogram.number/3k", "app.ethogram.number"),
             ("at://did/c/", nil), ("at://did//r", nil), ("at:///c/r", nil), ("at://did/c/r/x", nil),
             ("http://did/c/r", nil), ("at://did/c", nil), ("", nil), (nil, nil),
             (Self.personal, nil), ("at://d/c/r\n", "c"),

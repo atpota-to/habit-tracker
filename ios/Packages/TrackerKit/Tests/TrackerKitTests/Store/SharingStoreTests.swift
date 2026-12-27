@@ -9,8 +9,8 @@ import Testing
 
 @MainActor @Suite struct SharingStoreTests {
     static let did = "did:plc:me"
-    static let run = "at://did:plc:me/to.atpota.tracker.number/run"
-    static let swim = "at://did:plc:me/to.atpota.tracker.number/swim"
+    static let run = "at://did:plc:me/app.ethogram.number/run"
+    static let swim = "at://did:plc:me/app.ethogram.number/swim"
 
     let kv = MemoryKeyValueStore()
 

@@ -222,7 +222,7 @@ import Testing
     // MARK: - A project's steps
 
     @Test func onlyWhatWasChangedOfEachStep() {
-        let uri = "at://did:plc:me/to.atpota.tracker.number/run"
+        let uri = "at://did:plc:me/app.ethogram.number/run"
         func step(_ id: String, _ title: String, _ order: Int, _ rest: JSONObject = [:]) -> Milestone {
             Milestone(raw: ["id": .string(id), "title": .string(title), "order": .int(order)].merging(rest) { $1 })
         }

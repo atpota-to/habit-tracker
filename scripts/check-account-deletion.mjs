@@ -795,13 +795,13 @@ async function model() {
   const err = (status, code, more = {}) => ({ status, code, ...more })
 
   await check('the order: entries before their trackers, a block until the end, preferences last, a stranger before those', () => {
-    const list = M.inDeletionOrder([...at('preferences', 'zebra', 'number', 'entry', 'block', 'habit', 'checkin', 'folder', 'like', 'entry'), 'app.bsky.feed.post', 'to.atpota.other.entry', 'to.atpota.tracker.', null, 7])
+    const list = M.inDeletionOrder([...at('preferences', 'zebra', 'number', 'entry', 'block', 'habit', 'checkin', 'folder', 'like', 'entry'), 'app.bsky.feed.post', 'to.atpota.other.entry', 'app.ethogram.', null, 7])
     same(list, at('checkin', 'entry', 'like', 'folder', 'number', 'habit', 'zebra', 'block', 'preferences'), 'the order')
     same(M.inDeletionOrder(null), [], 'nothing')
   })
   await check('nothing outside this app is ever asked to go', () => {
     same(M.deleteWrites(at('entry')[0], ['a']), [{ $type: 'com.atproto.repo.applyWrites#delete', collection: at('entry')[0], rkey: 'a' }], 'a write')
-    for (const c of ['app.bsky.feed.post', 'to.atpota.trackerother.x', 'to.atpota.tracker.', '', undefined]) {
+    for (const c of ['app.bsky.feed.post', 'app.ethogramother.x', 'app.ethogram.', '', undefined]) {
       let threw = false
       try {
         M.deleteWrites(c, ['a'])

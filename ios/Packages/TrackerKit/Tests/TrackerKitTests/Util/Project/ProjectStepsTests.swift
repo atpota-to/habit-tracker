@@ -18,23 +18,23 @@ import Testing
     static let s = steps()
     static func iso(_ m0: Int, _ d: Int) -> JSONValue { .string(ISOTime.string(B.D(2026, m0, d))) }
 
-    static let run = P.record("at://me/to.atpota.tracker.number/run", [
+    static let run = P.record("at://me/app.ethogram.number/run", [
         "name": "Run", "unit": "km", "scale": 1, "inputMethod": "value",
         "goal": ["type": "reach", "basis": "value", "aggregation": "sum", "direction": "increase", "targetValue": 200,
                  "period": "week", "scope": "current", "cadence": ["frequency": "weekly"]],
     ])
-    static let mood = P.record("at://me/to.atpota.tracker.number/mood", ["name": "Mood", "inputMethod": "rating"])
+    static let mood = P.record("at://me/app.ethogram.number/mood", ["name": "Mood", "inputMethod": "rating"])
     static let streak: JSONValue = ["type": "streak", "cadence": ["frequency": "daily"]]
-    static let old = P.record("at://me/to.atpota.tracker.number/old", ["name": "Old", "archivedAt": "x", "goal": streak])
-    static let space = "at://me/space/to.atpota.tracker.personal/self"
-    static let inSpace = P.record("\(space)/me/to.atpota.tracker.number/p", ["name": "Pulse", "goal": streak])
-    static let project = P.record("at://me/to.atpota.tracker.project/k", [
+    static let old = P.record("at://me/app.ethogram.number/old", ["name": "Old", "archivedAt": "x", "goal": streak])
+    static let space = "at://me/space/app.ethogram.personal/self"
+    static let inSpace = P.record("\(space)/me/app.ethogram.number/p", ["name": "Pulse", "goal": streak])
+    static let project = P.record("at://me/app.ethogram.project/k", [
         "name": "Kitchen", "startDate": iso(6, 11), "targetDate": iso(10, 28),
         "milestones": [
             ["id": "b", "title": "Electrics", "order": 1, "done": false, "dueDate": iso(9, 27)],
             ["id": "a", "title": "Demo", "order": 0, "done": true, "doneAt": iso(6, 13)],
             ["id": "c", "title": "Run it", "order": 2, "trackerUri": .string(run.uri)],
-            ["id": "d", "title": "Gone", "order": 3, "trackerUri": "at://me/to.atpota.tracker.number/gone"],
+            ["id": "d", "title": "Gone", "order": 3, "trackerUri": "at://me/app.ethogram.number/gone"],
         ],
     ])
     static let ctx = ProjectContext(trackers: [run], entriesByTracker: [run.uri: []])
@@ -70,7 +70,7 @@ import Testing
 
     @Test func drawnByOrder() {
         func step(_ id: String, _ order: Int) -> JSONValue { ["id": .string(id), "title": .string(id), "order": .int(order)] }
-        let p = P.record("at://did:plc:x/to.atpota.tracker.project/p",
+        let p = P.record("at://did:plc:x/app.ethogram.project/p",
                          ["name": "P", "milestones": [step("A", 2), step("B", 0), step("C", 1)]])
         let m = Self.s.stepsModel(p, ctx: ProjectContext(trackers: [], entriesByTracker: [:]), now: Self.now)
         #expect(m.rows.map(\.resolved.milestone.id) == ["B", "C", "A"])

@@ -100,7 +100,7 @@ group('Books and Films (D-31): the library connection, fixed, named, the past br
   ok(F.kindOf(amount) === 'amount' && !amount.connection, 'An amount after Books has no connection')
   ok(F.logsItself('books') && F.logsItself('films') && F.logsItself('auto') && !F.logsItself('amount'), 'all three log themselves')
   ok(F.inputWords(books) === 'Kept in Bookhive' && F.inputWords(films) === 'Kept in Popfeed', 'how it is logged, in words')
-  ok(F.createBlocker({ ...books, space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
+  ok(F.createBlocker({ ...books, space: 'at://did:plc:x/space/app.ethogram.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
   ok(F.createBlocker(books) === null || F.createBlocker(books) === '', 'ready to make as it is')
   ok(F.kindById('books').icon === 'book' && F.kindById('films').icon === 'film', 'a book and a film')
 })
@@ -256,7 +256,7 @@ group('the preview', () => {
 group('settings: a stored tracker as a draft reads back the same', () => {
   const run = {
     substrate: 'number',
-    uri: 'at://did:plc:me/to.atpota.tracker.number/run',
+    uri: 'at://did:plc:me/app.ethogram.number/run',
     value: {
       name: 'Run',
       inputMethod: 'value',
@@ -303,7 +303,7 @@ group('settings: a stored tracker as a draft reads back the same', () => {
 
   const strength = {
     substrate: 'dataset',
-    uri: 'at://x/to.atpota.tracker.dataset/s',
+    uri: 'at://x/app.ethogram.dataset/s',
     value: {
       name: 'Strength',
       inputMethod: 'form',
@@ -322,12 +322,12 @@ group('settings: a stored tracker as a draft reads back the same', () => {
   const w = sp.fields.find((f) => f.key === 'weight')
   ok(w.type === 'number' && w.scale === 1 && w.label === 'Load', 'a column with data keeps its type and precision, renames freely')
 
-  const proj = { substrate: 'project', uri: 'at://x/to.atpota.tracker.project/p', value: { name: 'Reno', milestones: [{ id: 'a', title: 'Plan', done: true, order: 0 }], targetDate: '2026-12-01T00:00:00.000Z' } }
+  const proj = { substrate: 'project', uri: 'at://x/app.ethogram.project/p', value: { name: 'Reno', milestones: [{ id: 'a', title: 'Plan', done: true, order: 0 }], targetDate: '2026-12-01T00:00:00.000Z' } }
   const pd = F.draftFromTracker(proj)
   ok(pd.config.targetDate === '2026-12-01', 'a project\'s due date as a day')
   ok(!('milestones' in F.settingsPatch(pd, { ...pd, name: 'Kitchen' }, proj)), 'steps are saved by their own actions, never rewritten (done stays done)')
 
-  const game = { substrate: 'game', uri: 'at://x/to.atpota.tracker.game/g', value: { name: 'Darts', inputMethod: 'scorecard', format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }] } }
+  const game = { substrate: 'game', uri: 'at://x/app.ethogram.game/g', value: { name: 'Darts', inputMethod: 'scorecard', format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }] } }
   const gd = F.draftFromTracker(game)
   ok('format' in F.settingsPatch(gd, { ...gd, config: { ...gd.config, format: 'solo' } }, game, F.locksFor(game, 0)), 'a game with no matches can change its format')
   {
@@ -426,14 +426,14 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.copyName('Run') === 'Run copy', 'Run copy')
   const long = F.copyName('x'.repeat(100))
   ok([...long].length === 100 && long.endsWith(' copy'), 'a copy of a 100-character name stays at 100')
-  const folders = [{ uri: 'at://me/to.atpota.tracker.folder/a', value: { name: 'Body' } }, { uri: 'at://me/space/to.atpota.tracker.group/x/me/to.atpota.tracker.folder/d', space: 'at://me/space/to.atpota.tracker.group/x', value: { name: 'Crew' } }]
+  const folders = [{ uri: 'at://me/app.ethogram.folder/a', value: { name: 'Body' } }, { uri: 'at://me/space/app.ethogram.group/x/me/app.ethogram.folder/d', space: 'at://me/space/app.ethogram.group/x', value: { name: 'Crew' } }]
   ok(same(F.folderChoices(folders, {}).map((f) => f.value.name), ['Body']), 'a group descriptor is never a folder choice')
   // Areas (D-27, P8.4): a tracker in a space by the kind of space.
-  const PERSONAL = 'at://me/space/to.atpota.tracker.personal/self'
-  const GROUP = 'at://me/space/to.atpota.tracker.group/x'
-  const pulse = { uri: `${PERSONAL}/me/to.atpota.tracker.number/p`, space: PERSONAL, value: { name: 'Resting pulse' } }
-  const crewKm = { uri: `${GROUP}/me/to.atpota.tracker.number/k`, space: GROUP, value: { name: 'Crew km' } }
-  const run = { uri: 'at://me/to.atpota.tracker.number/r', space: null, value: { name: 'Run' } }
+  const PERSONAL = 'at://me/space/app.ethogram.personal/self'
+  const GROUP = 'at://me/space/app.ethogram.group/x'
+  const pulse = { uri: `${PERSONAL}/me/app.ethogram.number/p`, space: PERSONAL, value: { name: 'Resting pulse' } }
+  const crewKm = { uri: `${GROUP}/me/app.ethogram.number/k`, space: GROUP, value: { name: 'Crew km' } }
+  const run = { uri: 'at://me/app.ethogram.number/r', space: null, value: { name: 'Run' } }
   ok(same(F.folderChoices(folders, { tracker: run }).map((f) => f.value.name), ['Body']), 'a public tracker gets the public areas')
   ok(same(F.folderChoices(folders, { tracker: run, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a public tracker gets them with a part space too')
   ok(F.folderChoices(folders, { tracker: crewKm }).length === 0, 'a group-space tracker gets no areas')
@@ -441,7 +441,7 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(same(F.folderChoices(folders, { tracker: pulse, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a personal-space tracker with a part space gets the public areas')
   ok(F.folderChoices(folders, { tracker: pulse }).length === 0, 'a personal-space tracker without a part space gets no areas')
   ok(F.folderChoices(folders, { tracker: pulse, partSpace: GROUP }).length === 0, 'a group space is never a part space')
-  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at://you/space/to.atpota.tracker.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
+  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at://you/space/app.ethogram.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
   // New tracker: its destination's kind.
   ok(same(F.folderChoices(folders, { inSpace: 'personal', partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a new tracker headed for your private space gets the public areas where a part can be written')
   ok(F.folderChoices(folders, { inSpace: 'personal' }).length === 0, 'a new tracker headed for your private space without a part space gets none')
@@ -472,9 +472,9 @@ const daysAgo = (k) => {
   d.setDate(d.getDate() - k)
   return dayKey(d)
 }
-const numEntry = (k, value) => ({ uri: `at://me/to.atpota.tracker.entry/e${k}`, value: { date: daysAgo(k), value, trackerKind: 'number' } })
+const numEntry = (k, value) => ({ uri: `at://me/app.ethogram.entry/e${k}`, value: { date: daysAgo(k), value, trackerKind: 'number' } })
 const water = (goal, extra = {}) => ({
-  uri: 'at://me/to.atpota.tracker.number/water',
+  uri: 'at://me/app.ethogram.number/water',
   substrate: 'number',
   value: { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0, createdAt: new Date(Date.now() - 60 * 864e5).toISOString(), goal, ...extra },
 })
@@ -520,15 +520,15 @@ group('the preview tile and row (second review)', () => {
   const noGoal = F.previewTracker(stored, { ...draft, goal: null }, {})
   ok(noGoal.value.goal === undefined && tileModel(noGoal, entries).kind === 'bars', 'No goal: the week as bars')
   ok(F.previewTracker(stored, { ...draft, visibility: 'public' }, {}).value.visibility === 'public', 'who sees it follows the draft')
-  const sp = { ...stored, space: 'at://me/space/to.atpota.tracker.personal/self' }
+  const sp = { ...stored, space: 'at://me/space/app.ethogram.personal/self' }
   ok(F.previewTracker(sp, { ...draft, visibility: 'public' }, {}).value.visibility === undefined, 'a space tracker keeps its space')
   // A workout with rows reads its last session, not "No rows yet".
   const strength = {
-    uri: 'at://me/to.atpota.tracker.dataset/s',
+    uri: 'at://me/app.ethogram.dataset/s',
     substrate: 'dataset',
     value: { name: 'Strength', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number' }] },
   }
-  const rows = [{ uri: 'at://me/to.atpota.tracker.entry/r1', value: { date: daysAgo(0), trackerKind: 'dataset', createdAt: new Date().toISOString(), fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }] } }]
+  const rows = [{ uri: 'at://me/app.ethogram.entry/r1', value: { date: daysAgo(0), trackerKind: 'dataset', createdAt: new Date().toISOString(), fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }] } }]
   const sd = F.draftFromTracker(strength)
   const st = tileModel(F.previewTracker(strength, sd, {}), rows)
   ok(st.kind === 'session' && st.chart.rows.length === 1, `a workout with rows shows its last session (${st.kind})`)
@@ -553,7 +553,7 @@ group('from another app: the rail draws the preview\'s figures (P6.18)', () => {
 group('settings: a stored change read again keeps the column rows (P6.18)', () => {
   const strength = {
     substrate: 'dataset',
-    uri: 'at://x/to.atpota.tracker.dataset/s',
+    uri: 'at://x/app.ethogram.dataset/s',
     value: {
       name: 'Strength',
       fields: [
@@ -574,11 +574,11 @@ group('settings: a stored change read again keeps the column rows (P6.18)', () =
   ok(next.config.fields[2].id && !shown.config.fields.some((f) => f.id === next.config.fields[2].id), 'a new column gets a new id')
   ok(next.config.rollups[0].id === shown.config.rollups[0].id, 'a total keeps its row id too')
   ok(same(buildFields(next).fields, buildFields(F.draftFromTracker(edited)).fields), 'what it would save is unchanged')
-  const game = { substrate: 'game', uri: 'at://x/to.atpota.tracker.game/g', value: { name: 'Darts', inputMethod: 'scorecard', format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }] } }
+  const game = { substrate: 'game', uri: 'at://x/app.ethogram.game/g', value: { name: 'Darts', inputMethod: 'scorecard', format: 'versus', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }] } }
   const gShown = F.draftFromTracker(game)
   const gNext = F.keepRowIds(gShown, F.draftFromTracker({ ...game, value: { ...game.value, name: 'Darts night' } }))
   ok(gNext.config.roundFields[0].id === gShown.config.roundFields[0].id && gNext.name === 'Darts night', 'a game\'s round columns too, when another field changed')
-  const run = { substrate: 'number', uri: 'at://x/to.atpota.tracker.number/r', value: { name: 'Run', inputMethod: 'value', scale: 1, unit: 'km' } }
+  const run = { substrate: 'number', uri: 'at://x/app.ethogram.number/r', value: { name: 'Run', inputMethod: 'value', scale: 1, unit: 'km' } }
   const rd = F.draftFromTracker(run)
   ok(F.keepRowIds(rd, rd) === rd && F.keepRowIds(null, rd) === rd, 'nothing to keep: the draft as read')
 })
@@ -606,7 +606,7 @@ const amountDraft = (extra = {}) => ({
 })
 const measuredRun = (extra = {}) => ({
   substrate: 'number',
-  uri: `at://${ME}/to.atpota.tracker.number/run`,
+  uri: `at://${ME}/app.ethogram.number/run`,
   value: {
     name: 'Run',
     inputMethod: 'value',
@@ -744,7 +744,7 @@ group('units: a stored measured tracker as a draft reads back exactly', () => {
   asViewer('metric', () => {
     const strength = {
       substrate: 'dataset',
-      uri: `at://${ME}/to.atpota.tracker.dataset/s`,
+      uri: `at://${ME}/app.ethogram.dataset/s`,
       value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'weight', label: 'Weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }] },
     }
     const sd = F.draftFromTracker(strength)
@@ -773,7 +773,7 @@ group('units: what it measures is fixed once you log, its unit is not', () => {
     const freed = F.settingsPatch(d, F.setMeasure(d, ''), t, locks)
     ok(!('dimension' in freed) && !('unit' in freed) && !('scale' in freed) && !('presets' in freed), `locked: a measured record stays measured (${JSON.stringify(freed)})`)
 
-    const free = { substrate: 'number', uri: `at://${ME}/to.atpota.tracker.number/f`, value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, presets: [{ id: 'a', value: 50, op: 'set' }] } }
+    const free = { substrate: 'number', uri: `at://${ME}/app.ethogram.number/f`, value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, presets: [{ id: 'a', value: 50, op: 'set' }] } }
     const fd = F.draftFromTracker(free)
     const toMeasure = F.setMeasure(fd, 'distance', 'mi')
     const held = F.settingsPatch(fd, toMeasure, free, F.locksFor(free, 3))
@@ -786,7 +786,7 @@ group('units: what it measures is fixed once you log, its unit is not', () => {
     // Locked columns: a measured one keeps its measure and takes a pin; a free one stays free.
     const strength = {
       substrate: 'dataset',
-      uri: `at://${ME}/to.atpota.tracker.dataset/s`,
+      uri: `at://${ME}/app.ethogram.dataset/s`,
       value: {
         name: 'Strength',
         fields: [
@@ -928,7 +928,7 @@ group('units: the settings readers say the reader\'s unit', () => {
 
 const NOW_M = new Date('2026-10-18T20:20:00Z') // Sun 18 Oct 2026, as check-metrics
 const km = (x) => Math.round(x * 1e6) // a distance at the base scale (metres at 3)
-const runEntry = (date, kmRun, extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.entry/${date}`, value: { date, value: km(kmRun), trackerKind: 'number', createdAt: `${date}T07:00:00.000Z`, ...extra } })
+const runEntry = (date, kmRun, extra = {}) => ({ uri: `at://${ME}/app.ethogram.entry/${date}`, value: { date, value: km(kmRun), trackerKind: 'number', createdAt: `${date}T07:00:00.000Z`, ...extra } })
 // A run a day, five in October (47.6 km) and a longer one in September.
 const RUN_ENTRIES = [runEntry('2026-09-20', 12.4), runEntry('2026-10-02', 10), runEntry('2026-10-09', 12.1), runEntry('2026-10-12', 5.2), runEntry('2026-10-14', 12.1), runEntry('2026-10-18', 8.2)]
 const RUN_METRICS = [
@@ -939,7 +939,7 @@ const RUN_METRICS = [
 const metricRun = (extra = {}) => measuredRun({ goal: undefined, presets: undefined, metrics: RUN_METRICS, ...extra })
 const metricStrength = (metrics) => ({
   substrate: 'dataset',
-  uri: `at://${ME}/to.atpota.tracker.dataset/strength`,
+  uri: `at://${ME}/app.ethogram.dataset/strength`,
   value: {
     name: 'Strength',
     inputMethod: 'form',
@@ -958,12 +958,12 @@ const metricStrength = (metrics) => ({
 })
 const metricReading = () => ({
   substrate: 'time',
-  uri: `at://${ME}/to.atpota.tracker.time/reading`,
+  uri: `at://${ME}/app.ethogram.time/reading`,
   value: { name: 'Reading', inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'], metrics: [{ key: 'fiction-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }] },
 })
 const metricRide = () => ({
   substrate: 'dataset',
-  uri: `at://${ME}/to.atpota.tracker.dataset/ride`,
+  uri: `at://${ME}/app.ethogram.dataset/ride`,
   value: {
     name: 'Ride',
     inputMethod: 'form',
@@ -980,8 +980,8 @@ const metricRide = () => ({
   },
 })
 const RIDE_ROWS = [
-  { uri: 'at://me/to.atpota.tracker.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
-  { uri: 'at://me/to.atpota.tracker.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
+  { uri: 'at://me/app.ethogram.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
+  { uri: 'at://me/app.ethogram.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
 ]
 const byKey = (list, key) => (list || []).find((m) => m.key === key)
 const targetOfKey = (d, key) => byKey(d.metrics, key)?.goal?.targetValue
@@ -1330,7 +1330,7 @@ group('metrics: the editor model (metricForm)', () => {
       ok(MF.metricProblemWords(TM.metricProblem(t, mm)) === words, `metricProblemWords: ${words}`)
     }
     ok(MF.metricProblemWords(null) === '', 'nothing wrong, no words')
-    const overnight = { uri: 'at://did:plc:me/to.atpota.tracker.number/3ktemp', substrate: 'number', value: { name: 'Overnight', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
+    const overnight = { uri: 'at://did:plc:me/app.ethogram.number/3ktemp', substrate: 'number', value: { name: 'Overnight', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
     const tempTotal = { key: 'x', label: 'X', basis: 'value', aggregation: 'sum', period: 'week' }
     ok(MF.metricProblemWords(TM.metricProblem(overnight, tempTotal)) === 'A temperature doesn’t add up' && MF.metricRowMeta(overnight, [], tempTotal) === 'A temperature doesn’t add up', 'a Total of temperatures: its own words')
     for (const w of problems.map((x) => x[2])) ok(!/—/.test(w), `no em dash: ${w}`)
@@ -1353,7 +1353,7 @@ group('metrics: the editor model (metricForm)', () => {
       { id: 'b', key: '', label: 'Moving time', type: 'duration', unit: 'min', scale: 0 },
     ]
     const madeFields = serializeFields(madeRows, { system: 'metric' })
-    const made = { substrate: 'dataset', uri: 'at://did:x/to.atpota.tracker.dataset/t', value: { name: 'Ride', fields: madeFields } }
+    const made = { substrate: 'dataset', uri: 'at://did:x/app.ethogram.dataset/t', value: { name: 'Ride', fields: madeFields } }
     const madeLabels = TM.metricOptions(made).map((o) => o.label)
     ok(madeFields[1].unit === 'min' && madeLabels.includes('Pace') && madeLabels.includes('Speed'), `a form made in the app: Pace and Speed (${madeLabels.join(', ')})`)
     const unitless = { ...made, value: { ...made.value, fields: madeFields.map((f) => (f.type === 'duration' ? { ...f, unit: undefined } : f)) } }
@@ -1371,7 +1371,7 @@ group('metrics: the editor model (metricForm)', () => {
 // ---- private fields (D-26, P8.3) --------------------------------------------------------
 
 // A Ride form: Distance (measured), Moving time, Heart rate (private), Calories (off your profile).
-const RIDE_URI = 'at://did:plc:me/to.atpota.tracker.dataset/ride'
+const RIDE_URI = 'at://did:plc:me/app.ethogram.dataset/ride'
 const rideCols = (vis = {}) => [
   { key: 'distance', label: 'Distance', type: 'number', dimension: 'distance', unit: 'm', scale: 3, ...(vis.distance ? { visibility: vis.distance } : {}) },
   { key: 'moving', label: 'Moving time', type: 'duration', unit: 'min', scale: 0, ...(vis.moving ? { visibility: vis.moving } : {}) },
@@ -1404,7 +1404,7 @@ group('private fields: buildFields writes a column\'s visibility on a form outsi
   ok(same(built.fields, ride.value.fields), `draftFromTracker → buildFields round-trips exactly (${JSON.stringify(built.fields)})`)
   ok(same(F.settingsPatch(d, d, ride, F.locksFor(ride, 5)), {}), 'nothing changed, nothing to save')
   // In a space every column is private already: nothing is written.
-  ok(buildFields({ ...d, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
+  ok(buildFields({ ...d, space: 'at://did:plc:me/space/app.ethogram.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
   // A game's round fields never do.
   const game = { substrate: 'game', inputMethod: 'scorecard', name: 'Darts', config: { format: 'versus', roundFields: [{ id: 'g', key: '', label: 'Score', type: 'number', visibility: 'private' }] } }
   ok(!('visibility' in buildFields(game).roundFields[0]), 'never on a game\'s round fields')
@@ -1441,7 +1441,7 @@ group('private fields: Save carries a column\'s visibility, open once you log (P
   const priv = { ...d, config: { ...d.config, fields: d.config.fields.map((r) => (r.key === 'moving' ? F.withColumnVisibility(r, 'private') : r)) } }
   ok(F.settingsPatch(d, priv, ride, locks).fields.find((f) => f.key === 'moving').visibility === 'private', 'made private')
   // The Strength trip is unchanged (no visibility anywhere).
-  const strength = { substrate: 'dataset', uri: 'at://x/to.atpota.tracker.dataset/s', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }] } }
+  const strength = { substrate: 'dataset', uri: 'at://x/app.ethogram.dataset/s', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }] } }
   ok(same(buildFields(F.draftFromTracker(strength)).fields, strength.value.fields), 'Strength reads back as it was')
 })
 
@@ -1518,7 +1518,7 @@ group('private fields: a choice made, and the draft\'s private columns (P8.3)', 
   // privateColumns.
   const d = F.draftFromTracker(rideOf())
   ok(same(F.privateColumns(d).map((f) => f.key), ['hr']), 'a form\'s private columns, serialized')
-  ok(F.privateColumns({ ...d, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }).length === 0, 'none in a space')
+  ok(F.privateColumns({ ...d, space: 'at://did:plc:me/space/app.ethogram.personal/self' }).length === 0, 'none in a space')
   ok(F.privateColumns({ ...d, visibility: 'space' }).length === 0, 'none when New tracker goes to a space')
   ok(F.privateColumns(F.draftFromTracker(rideOf({}))).length === 0, 'none without one')
   ok(F.privateColumns({ ...F.pickKind(EMPTY_DRAFT, 'game'), config: { roundFields: [{ id: 'x', label: 'S', type: 'number', visibility: 'private' }] } }).length === 0 && F.privateColumns(null).length === 0, 'none for a game, or nothing')
@@ -1539,11 +1539,11 @@ group('private fields: the metric\'s reading line (metricPrivacyLine, P8.3)', ()
   ok(MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' })) === 'Beats uses Moving time and Heart rate, and Heart rate is private, so it is too. Its name and target stay in the public record.', `a total's inputs (${MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' }))})`)
   ok(MF.metricPrivacyLine(ride, pace, 'My pace').startsWith('My pace uses'), 'the row\'s name')
   ok(MF.metricPrivacyLine(rideOf({}), pace) === '', 'no column visibility: no line (every other form draws as it did)')
-  ok(MF.metricPrivacyLine({ ...ride, space: 'at://did:plc:me/space/to.atpota.tracker.personal/self' }, pace) === '', 'in a space: no line')
+  ok(MF.metricPrivacyLine({ ...ride, space: 'at://did:plc:me/space/app.ethogram.personal/self' }, pace) === '', 'in a space: no line')
   ok(MF.metricPrivacyLine(ride, m({ field: 'gone' })) === '', 'a broken metric: no line')
   const unlisted = { ...ride, value: { ...ride.value, visibility: 'unlisted' } }
   ok(MF.metricPrivacyLine(unlisted, pace) === 'Pace uses Distance and Moving time, and both are off your profile.', 'an unlisted tracker reads off your profile')
-  const run = { substrate: 'number', uri: 'at://did:plc:me/to.atpota.tracker.number/run', value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1 } }
+  const run = { substrate: 'number', uri: 'at://did:plc:me/app.ethogram.number/run', value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1 } }
   ok(MF.metricPrivacyLine(run, { key: 'w', label: 'Week', basis: 'value', aggregation: 'sum', period: 'week' }) === '', 'not a form: no line')
   for (const line of [MF.metricPrivacyLine(ride, pace), MF.metricPrivacyLine(ride, ahr)]) ok(!/—/.test(line) && !/encrypt/i.test(line), 'no em dash, never "encrypted"')
   ok(MF.METRIC_PRIVATE_NOTE === 'Its name and target stay in the public record.', 'what a private metric says stays public (METRIC_PRIVATE_NOTE)')
@@ -1599,7 +1599,7 @@ const WD = { did: 'did:plc:workout', now: new Date('2026-11-03T12:00:00Z') }
 function madeWorkout(sport, { system = 'metric', rkey = 'w1', patch = null } = {}) {
   const d = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), sport, { system })
   const value = { visibility: 'public', ...buildFields(d, { system, now: WD.now }), ...(patch || {}) }
-  return { uri: `at://${WD.did}/to.atpota.tracker.dataset/${rkey}`, substrate: 'dataset', value }
+  return { uri: `at://${WD.did}/app.ethogram.dataset/${rkey}`, substrate: 'dataset', value }
 }
 const keysOf = (rows) => (rows || []).map((r) => r.key)
 // These groups read as an owner on the metric system unless they say otherwise.
@@ -1790,7 +1790,7 @@ wgroup('workouts: settings read a workout back, keep its mode, and switch its sp
       U.setUnitsViewer({ system: 'metric' })
     }
   }
-  const strength = { uri: `at://${WD.did}/to.atpota.tracker.dataset/s1`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }] } }
+  const strength = { uri: `at://${WD.did}/app.ethogram.dataset/s1`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }] } }
   const sd = F.draftFromTracker(strength)
   ok(!('entryMode' in sd.config) && !('sport' in sd.config) && F.kindOf(sd) === 'form', 'a plain form\'s draft has no mode or sport')
   ok(!('entryMode' in buildFields(sd)) && !('sport' in buildFields(sd)), 'and its record gains none')
@@ -1879,17 +1879,17 @@ wgroup('routes: draftFromTracker reads them on a workout only, buildFields write
   ok(same(F.settingsPatch(ud, F.setRoutes(ud, 'public'), unknown, F.locksFor(unknown, 3)), { routes: { visibility: 'public' } }), 'Public replaces it')
   const extra = madeWorkout('run', { patch: { routes: { visibility: 'public', note: 'x' } } })
   ok(same(F.draftFromTracker(extra).config.routes, { visibility: 'public' }), 'extra keys are dropped: exactly { visibility }')
-  const strength = { uri: `at://${WD.did}/to.atpota.tracker.dataset/s2`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }], routes: { visibility: 'public' } } }
+  const strength = { uri: `at://${WD.did}/app.ethogram.dataset/s2`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }], routes: { visibility: 'public' } } }
   const sd = F.draftFromTracker(strength)
   ok(!('routes' in sd.config), 'a plain form\'s draft never gains routes')
   ok(!('routes' in buildFields({ ...sd, config: { ...sd.config, routes: { visibility: 'public' } } })), 'nor does its record, even from a draft carrying them')
-  const num = { uri: `at://${WD.did}/to.atpota.tracker.number/n1`, substrate: 'number', value: { name: 'Steps', inputMethod: 'counter', scale: 0, routes: { visibility: 'public' } } }
+  const num = { uri: `at://${WD.did}/app.ethogram.number/n1`, substrate: 'number', value: { name: 'Steps', inputMethod: 'counter', scale: 0, routes: { visibility: 'public' } } }
   ok(!('routes' in F.draftFromTracker(num).config), 'nor a number tracker\'s')
   ok(!('routes' in buildFields({ ...F.draftFromTracker(num), config: { ...F.draftFromTracker(num).config, routes: { visibility: 'public' } } })), 'nor its record')
   // Never for a space draft: a settings draft in a space, New tracker's 'space'.
   const on = F.setRoutes(F.draftFromTracker(run), 'public')
   ok(same(buildFields(on).routes, { visibility: 'public' }), 'on: written')
-  ok(!('routes' in buildFields({ ...on, space: 'at://did:plc:workout/space/to.atpota.tracker.personal/self' })), 'never for a draft in a space')
+  ok(!('routes' in buildFields({ ...on, space: 'at://did:plc:workout/space/app.ethogram.personal/self' })), 'never for a draft in a space')
   ok(!('routes' in buildFields({ ...on, visibility: 'space' })), 'nor for one headed for a space')
   ok(!('routes' in buildFields(F.setRoutes(F.draftFromTracker(run), 'off'))), 'off: no key')
 })
@@ -1936,7 +1936,7 @@ wgroup('routes: Save patches them, never fixed once you log (settingsPatch, P8.6
   const lk = F.locksFor(pub, 5)
   ok(!Object.values(lk).some((x) => x === 'routes') && !('routes' in lk), 'locksFor holds nothing about routes')
   // In a space no routes are offered, so a draft there patches none.
-  const inSpace = { ...pub, space: 'at://did:plc:workout/space/to.atpota.tracker.personal/self', uri: 'at://did:plc:workout/space/to.atpota.tracker.personal/self/did:plc:workout/to.atpota.tracker.dataset/w9', value: { ...pub.value, routes: undefined } }
+  const inSpace = { ...pub, space: 'at://did:plc:workout/space/app.ethogram.personal/self', uri: 'at://did:plc:workout/space/app.ethogram.personal/self/did:plc:workout/app.ethogram.dataset/w9', value: { ...pub.value, routes: undefined } }
   const sd = F.draftFromTracker(inSpace)
   ok(same(F.settingsPatch(sd, F.setRoutes(sd, 'public'), inSpace, F.locksFor(inSpace, 0)), {}), 'a tracker in a space: Public patches nothing')
 })
@@ -1958,7 +1958,7 @@ wgroup('routes: setSport, setColumns and setWorkoutColumn keep them; setRoutes (
   ok(!('routes' in offD.config) && F.setRoutes(offD, 'off') === offD, 'Off removes the key, and Off again is the same draft')
   ok(same(F.setRoutes(offD, 'public').config.routes, { visibility: 'public' }), 'Public sets { visibility }')
   ok(same(Object.keys(F.setRoutes(d, 'public').config), Object.keys(d.config)), 'the rest of the config is untouched')
-  const strength = F.draftFromTracker({ uri: `at://${WD.did}/to.atpota.tracker.dataset/s3`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }] } })
+  const strength = F.draftFromTracker({ uri: `at://${WD.did}/app.ethogram.dataset/s3`, substrate: 'dataset', value: { name: 'Strength', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number', scale: 0 }] } })
   ok(F.setRoutes(strength, 'public') === strength, 'it acts only on a workout')
   ok(F.setRoutes(EMPTY_DRAFT, 'public') === EMPTY_DRAFT && F.setRoutes(null, 'public') === null, 'nor on an empty draft')
 })
@@ -1992,9 +1992,9 @@ wgroup('routes: what Routes offers, by privacy (routeChoice, P8.6)', () => {
   ok(movedOff.value === 'off' && !movedOff.unavailable && movedOff.options.some((o) => o.id === 'private' && o.unavailable), 'moved to Off: the private option stays (unavailable), the note goes')
   ok(F.routeChoice(pd, spaces, { stored: 'private' }).unavailable === false, 'stored private where spaces work: available')
   // Not offered: not a workout, or in a space.
-  ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/to.atpota.tracker.dataset/s', substrate: 'dataset', value: { name: 'S', inputMethod: 'form', fields: [] } }), spaces) === null, 'a plain form: null')
-  ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/to.atpota.tracker.number/n', substrate: 'number', value: { name: 'N', inputMethod: 'toggle' } }), spaces) === null, 'a number tracker: null')
-  ok(F.routeChoice({ ...d, space: 'at://did:plc:workout/space/to.atpota.tracker.personal/self' }, spaces) === null, 'a tracker in a space: null')
+  ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/app.ethogram.dataset/s', substrate: 'dataset', value: { name: 'S', inputMethod: 'form', fields: [] } }), spaces) === null, 'a plain form: null')
+  ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/app.ethogram.number/n', substrate: 'number', value: { name: 'N', inputMethod: 'toggle' } }), spaces) === null, 'a number tracker: null')
+  ok(F.routeChoice({ ...d, space: 'at://did:plc:workout/space/app.ethogram.personal/self' }, spaces) === null, 'a tracker in a space: null')
   ok(F.routeChoice(d, { ...spaces, inSpace: true }) === null && F.routeChoice({ ...d, visibility: 'space' }, spaces) === null, 'privacy in a space, or a draft headed for one: null')
   ok(F.routeChoice(null, spaces) === null && F.routeChoice(EMPTY_DRAFT, spaces) === null, 'no draft: null')
   ok(same(F.routeChoice(d, null).options.map((o) => o.id), ['off', 'public']), 'no privacy read: as where spaces don\'t work')
@@ -2163,7 +2163,7 @@ group('Save’s blocker counts the marked checkpoints (checkpointBlocker)', () =
 
 // ---- a Save over a record that moved on meanwhile ------------------------------
 
-const numberOf = (value) => ({ uri: 'at://did:plc:me/to.atpota.tracker.number/n', rkey: 'n', substrate: 'number', value: { name: 'Distance', inputMethod: 'value', scale: 0, unit: 'km', visibility: 'public', ...value } })
+const numberOf = (value) => ({ uri: 'at://did:plc:me/app.ethogram.number/n', rkey: 'n', substrate: 'number', value: { name: 'Distance', inputMethod: 'value', scale: 0, unit: 'km', visibility: 'public', ...value } })
 // The record a Save leaves, as useTrackerSettings writes it.
 function saved(initial, draft, tracker, count, goalBase = initial.goal) {
   const locks = F.locksFor(tracker, count)
@@ -2216,7 +2216,7 @@ group('Save: what it measures arriving locked leaves the figures in the record�
 })
 
 group('Save: a form’s column keeps its precision and what is set on it', () => {
-  const f = { uri: 'at://did:plc:me/to.atpota.tracker.dataset/d', rkey: 'd', substrate: 'dataset', value: { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 }, { key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 90 }, metrics: [{ key: 'best', label: 'Best', basis: 'field', field: 'weight', aggregation: 'max', period: 'all', goal: { direction: 'increase', targetValue: 100 } }] } }
+  const f = { uri: 'at://did:plc:me/app.ethogram.dataset/d', rkey: 'd', substrate: 'dataset', value: { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 }, { key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 90 }, metrics: [{ key: 'best', label: 'Best', basis: 'field', field: 'weight', aggregation: 'max', period: 'all', goal: { direction: 'increase', targetValue: 100 } }] } }
   const opened = F.draftFromTracker(f)
   const col = (d, p) => F.setColumns(d, d.config.fields.map((r) => (r.key === 'weight' ? { ...r, ...p } : r)))
   const tenths = col(opened, { scale: 1 })
@@ -2244,7 +2244,7 @@ group('a lock that arrives while the form is open (lockedDraft)', () => {
   ok(F.lockedDraft(opened, h, t, F.locksFor(t, 1)) === h, 'and it settles there')
   const counter = { ...opened, inputMethod: 'counter' }
   ok(F.lockedDraft(opened, counter, t, F.locksFor(t, 1)).inputMethod === 'value', 'how you log it goes back too')
-  const g = { uri: 'at://x/to.atpota.tracker.game/g', rkey: 'g', substrate: 'game', value: { name: 'Darts', format: 'solo', roundFields: [{ key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], scoring: { basis: 'rounds' }, visibility: 'public' } }
+  const g = { uri: 'at://x/app.ethogram.game/g', rkey: 'g', substrate: 'game', value: { name: 'Darts', format: 'solo', roundFields: [{ key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], scoring: { basis: 'rounds' }, visibility: 'public' } }
   const gd = F.draftFromTracker(g)
   const gw = { ...gd, config: { ...gd.config, roundFields: gd.config.roundFields.map((r) => ({ ...r, rating: { ...r.rating, max: 10 } })) } }
   ok(F.lockedDraft(gd, gw, g, F.locksFor(g, 1)).config.roundFields[0].rating.max === 5, 'and a scorecard’s rating column')
@@ -2289,7 +2289,7 @@ group('a pace target names its distance whole (paceLegend)', () => {
 })
 
 group('Save: a project’s steps, only what was changed of each (mergeMilestones)', () => {
-  const uri = 'at://did:plc:me/to.atpota.tracker.number/run'
+  const uri = 'at://did:plc:me/app.ethogram.number/run'
   const rows = [{ id: 'a', title: 'Plan' }, { id: 'b', title: 'Tiles' }, { id: 'c', title: 'Paint' }].map((r) => ({ ...r, trackerUri: undefined }))
   const stored = [{ id: 'a', title: 'Plan', order: 0, trackerUri: uri }, { id: 'b', title: 'Tiles', done: true, doneAt: 'x', order: 1 }, { id: 'c', title: 'Paint', done: false, order: 2 }]
   const rename = rows.map((r) => (r.id === 'b' ? { ...r, title: 'Lay tiles' } : r))
@@ -2309,7 +2309,7 @@ group('Save: a project’s steps, only what was changed of each (mergeMilestones
   const re = F.mergeMilestones(stored, rows.map((r) => (r.id === 'c' ? { ...r, trackerUri: uri } : r)), rows)
   ok(re[2].trackerUri === uri && !('done' in re[2]), 'linked here')
   // The rows open in the order they are drawn in.
-  const p = { uri: 'at://x/to.atpota.tracker.project/p', substrate: 'project', value: { name: 'Kitchen', milestones: [{ id: 'q', title: 'Second', order: 1 }, { id: 'p', title: 'First', order: 0 }] } }
+  const p = { uri: 'at://x/app.ethogram.project/p', substrate: 'project', value: { name: 'Kitchen', milestones: [{ id: 'q', title: 'Second', order: 1 }, { id: 'p', title: 'First', order: 0 }] } }
   ok(same(F.draftFromTracker(p).config.milestones.map((r) => r.id), ['p', 'q']), 'as drawn, not as stored')
 })
 

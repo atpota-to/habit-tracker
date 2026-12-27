@@ -2,7 +2,7 @@
 // for the tests of what reads and writes one. A helper, not a suite.
 //
 //     let repo = FakeRepoAgent(did: "did:plc:a")
-//     repo.put("to.atpota.tracker.entry", "3k…", ["date": "2026-10-18"])
+//     repo.put("app.ethogram.entry", "3k…", ["date": "2026-10-18"])
 //     repo.fail("com.atproto.repo.putRecord", with: XRPCError(status: 503, code: nil, message: "down"))
 //
 // Records come back as a PDS lists them, the newest record key first, a page

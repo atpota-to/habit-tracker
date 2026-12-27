@@ -29,7 +29,7 @@ import Testing
         .folder(QuickLogFolderItem(raw: ["type": "folder", "id": .string(id), "name": .string(name), "items": .array(items.map(JSONValue.object))]))
     }
     static func ref(_ uri: String, _ value: JSONObject = [:]) -> TrackerRef {
-        RepoRecord(uri: uri, rkey: uri, collection: "to.atpota.tracker.number", value: value)
+        RepoRecord(uri: uri, rkey: uri, collection: "app.ethogram.number", value: value)
     }
 
     @Test func aStoredLayoutIsRead() {

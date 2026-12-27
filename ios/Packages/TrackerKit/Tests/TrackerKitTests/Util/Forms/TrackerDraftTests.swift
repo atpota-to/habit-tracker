@@ -14,7 +14,7 @@ import Testing
     static let imperial = UnitsViewer(system: .imperial, did: "did:plc:me")
     /// `T0 = new Date(2026, 8, 19, 9, 0)`, in London.
     static let t0 = cal.make(2026, 8, 19, 9, 0)
-    static let water = "at://did:plc:test/to.atpota.tracker.number/water"
+    static let water = "at://did:plc:test/app.ethogram.number/water"
 
     static func object(_ text: String) -> JSONObject { StoreVectors.object(text) }
 
@@ -50,8 +50,8 @@ import Testing
          #"{"name":"Run","inputMethod":"scorecard","format":"solo","roundFields":[{"key":"score","label":"Score","type":"number","scale":0}],"scoring":{"key":"score","aggregation":"sum","direction":"high"},"resultMode":"none"}"#),
         (#"{"substrate":"game","inputMethod":"scorecard","config":{"entryMode":"cricket","roundFields":[]}}"#,
          #"{"name":"Run","inputMethod":"scorecard","format":"versus","entryMode":"cricket","roundFields":[]}"#),
-        (#"{"substrate":"project","inputMethod":null,"goal":{"type":"reach"},"config":{"targetDate":"2026-12-01","milestones":[{"id":"a","title":" Demo "},{"id":"b","title":"","trackerUri":"at://did:plc:test/to.atpota.tracker.number/water"},{"id":"c","title":"  "}]}}"#,
-         #"{"name":"Run","milestones":[{"id":"a","title":"Demo","order":0,"done":false},{"id":"b","title":"Milestone","order":1,"trackerUri":"at://did:plc:test/to.atpota.tracker.number/water"}],"startDate":"2026-09-19T08:00:00.000Z","targetDate":"2026-12-01T00:00:00.000Z"}"#),
+        (#"{"substrate":"project","inputMethod":null,"goal":{"type":"reach"},"config":{"targetDate":"2026-12-01","milestones":[{"id":"a","title":" Demo "},{"id":"b","title":"","trackerUri":"at://did:plc:test/app.ethogram.number/water"},{"id":"c","title":"  "}]}}"#,
+         #"{"name":"Run","milestones":[{"id":"a","title":"Demo","order":0,"done":false},{"id":"b","title":"Milestone","order":1,"trackerUri":"at://did:plc:test/app.ethogram.number/water"}],"startDate":"2026-09-19T08:00:00.000Z","targetDate":"2026-12-01T00:00:00.000Z"}"#),
         (#"{"substrate":"number","inputMethod":"counter","connection":{"collection":"app.bsky.feed.post","metric":"count","dateField":"createdAt"},"connectionBackfill":true}"#,
          #"{"name":"Run","inputMethod":"counter","connection":{"collection":"app.bsky.feed.post","metric":"count","connectedAt":"2026-09-19T08:00:00.000Z"},"scale":0}"#),
     ]
@@ -539,7 +539,7 @@ import Testing
 
     @Test func aPastedSpecCarriesItsMeasure() throws {
         let value = Self.object(#"{"name":"Run","inputMethod":"value","dimension":"distance","unit":"m","scale":3,"unitOverride":"mi","presets":[{"id":"a","label":"Easy","value":5000000,"op":"set"}],"goal":{"type":"reach","basis":"value","aggregation":"sum","direction":"increase","targetValue":100000000}}"#)
-        let text = Spec.serialize(TrackerRef(uri: "at://did:plc:test/to.atpota.tracker.number/mrun", rkey: "mrun",
+        let text = Spec.serialize(TrackerRef(uri: "at://did:plc:test/app.ethogram.number/mrun", rkey: "mrun",
                                              collection: Substrate.number.collection.nsid, value: value), cal: Self.cal)
         #expect(text.contains("\nmeasures: distance\n") && text.contains("\nunit pin: mi\n") && text.contains("\npreset: Easy = 5000\n"))
         for system in UnitSystem.allCases {
@@ -552,7 +552,7 @@ import Testing
             #expect(rebuilt["goal"]?.objectValue?["targetValue"] == 100_000_000)
         }
         let column = Self.object(#"{"name":"Lifts","inputMethod":"form","fields":[{"key":"weight","label":"Weight","type":"number","dimension":"mass","unit":"g","scale":1,"unitOverride":"lb"}]}"#)
-        let lifts = Spec.serialize(TrackerRef(uri: "at://did:plc:test/to.atpota.tracker.dataset/l", rkey: "l",
+        let lifts = Spec.serialize(TrackerRef(uri: "at://did:plc:test/app.ethogram.dataset/l", rkey: "l",
                                               collection: Substrate.dataset.collection.nsid, value: column), cal: Self.cal)
         let row = try #require(Self.fromSpec(lifts).config.fields?.first)
         #expect(row.dimension == "mass" && row.unitPick == "lb")

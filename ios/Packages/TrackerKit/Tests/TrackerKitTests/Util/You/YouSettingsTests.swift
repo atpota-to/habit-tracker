@@ -339,10 +339,10 @@ import Testing
         #expect(!rows.contains { "\($0.title) \($0.detail)".lowercased().contains("folder") })
 
         // A group owner's descriptor scores on its own line.
-        let space = "at://\(alex.did)/space/to.atpota.tracker.group/3crew"
+        let space = "at://\(alex.did)/space/app.ethogram.group/3crew"
         var input = alex.levelingInput
-        input.folders.append(FolderRef(uri: "\(space)/\(alex.did)/to.atpota.tracker.folder/3crew", rkey: "3crew",
-                                       collection: "to.atpota.tracker.folder", space: space,
+        input.folders.append(FolderRef(uri: "\(space)/\(alex.did)/app.ethogram.folder/3crew", rkey: "3crew",
+                                       collection: "app.ethogram.folder", space: space,
                                        value: ["name": "Crew", "members": []]))
         let named = Self.leveling(input)
         #expect(named.stats?.groupNames == 1 && named.stats?.folders == 3 && named.xp == level.xp + 8)
@@ -405,10 +405,10 @@ import Testing
 
     @Test func whichTrackersItStamps() {
         func number(_ uri: String) -> TrackerRef {
-            TrackerRef(uri: uri, rkey: "a", collection: "to.atpota.tracker.number", value: [:])
+            TrackerRef(uri: uri, rkey: "a", collection: "app.ethogram.number", value: [:])
         }
-        let personal = "at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/b"
-        let trackers = [number("at://did:plc:x/to.atpota.tracker.number/a"), number(personal)]
+        let personal = "at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b"
+        let trackers = [number("at://did:plc:x/app.ethogram.number/a"), number(personal)]
         #expect(YouSettings.engagementTargets(trackers) { $0.uri.contains("/space/") }.map(\.uri) == [trackers[0].uri])
         #expect(YouSettings.engagementTargets(trackers).count == 2 && YouSettings.engagementTargets([]).isEmpty)
     }

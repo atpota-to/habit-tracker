@@ -105,7 +105,7 @@ import TrackerKit
             ]
         case "long": post.message = String(repeating: "A long run along the canal, and back over the hill. ", count: 7)
         case "empty": post.message = ""
-        case "private": post.subject = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/x"
+        case "private": post.subject = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/x"
         default: break
         }
         return post

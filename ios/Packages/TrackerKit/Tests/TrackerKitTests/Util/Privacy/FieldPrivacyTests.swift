@@ -11,8 +11,8 @@ import Testing
 enum PrivacyFixtures {
     static let me = "did:plc:me"
     static let them = "did:plc:them"
-    static let personal = "at://did:plc:me/space/to.atpota.tracker.personal/self"
-    static let group = "at://did:plc:me/space/to.atpota.tracker.group/3kgroup"
+    static let personal = "at://did:plc:me/space/app.ethogram.personal/self"
+    static let group = "at://did:plc:me/space/app.ethogram.group/3kgroup"
     static let now = Date(timeIntervalSince1970: 1_793_698_200) // 2026-11-03T09:30:00Z
     static let later = Date(timeIntervalSince1970: 1_793_815_200) // 2026-11-04T18:00:00Z
     static let written = Date(timeIntervalSince1970: 1_793_642_400) // 2026-11-02T18:00:00Z
@@ -41,12 +41,12 @@ enum PrivacyFixtures {
 
     static func record(_ name: String, _ rkey: String, _ value: JSONObject, uri: String? = nil,
                        space: String? = nil) -> TrackerRef {
-        TrackerRef(uri: uri ?? "at://\(me)/to.atpota.tracker.\(name)/\(rkey)", rkey: rkey,
-                   collection: name.isEmpty ? "" : "to.atpota.tracker.\(name)", space: space, value: value)
+        TrackerRef(uri: uri ?? "at://\(me)/app.ethogram.\(name)/\(rkey)", rkey: rkey,
+                   collection: name.isEmpty ? "" : "app.ethogram.\(name)", space: space, value: value)
     }
 
     static let ride = record("dataset", "3kride", [
-        "$type": "to.atpota.tracker.dataset", "name": "Ride", "inputMethod": "form", "visibility": "public",
+        "$type": "app.ethogram.dataset", "name": "Ride", "inputMethod": "form", "visibility": "public",
         "fields": .array(cols), "rollups": .array(rollups), "createdAt": "2026-10-01T08:00:00Z",
     ])
     static func with(_ t: TrackerRef, _ change: (inout JSONObject) -> Void) -> TrackerRef {
@@ -63,9 +63,9 @@ enum PrivacyFixtures {
     static let unlistedRide = with(ride) { $0["visibility"] = "unlisted" }
     static let bareRide = with(ride) { $0["visibility"] = nil }
     static let spaceRide = record("dataset", "3ksride", ride.value,
-                                  uri: "\(group)/did:plc:me/to.atpota.tracker.dataset/3ksride", space: group)
+                                  uri: "\(group)/did:plc:me/app.ethogram.dataset/3ksride", space: group)
     static let strength = record("dataset", "3kstr", [
-        "$type": "to.atpota.tracker.dataset", "name": "Strength", "inputMethod": "form", "visibility": "public",
+        "$type": "app.ethogram.dataset", "name": "Strength", "inputMethod": "form", "visibility": "public",
         "fields": [
             ["key": "exercise", "label": "Exercise", "type": "text"], ["key": "reps", "label": "Reps", "type": "number"],
             ["key": "weight", "label": "Weight", "type": "number", "unit": "g", "scale": 1, "dimension": "mass"],
@@ -98,23 +98,23 @@ enum PrivacyFixtures {
 
     static func entryRow(_ t: TrackerRef, _ rkey: String, _ fields: [JSONValue]?, _ extra: JSONObject = [:]) -> EntryRef {
         var value: JSONObject = [
-            "$type": "to.atpota.tracker.entry", "tracker": .string(t.uri), "trackerKind": "dataset",
+            "$type": "app.ethogram.entry", "tracker": .string(t.uri), "trackerKind": "dataset",
             "date": "2026-11-02", "visibility": t.value["visibility"] ?? "unlisted",
             "createdAt": "2026-11-02T18:00:00.000Z",
         ]
         value["fields"] = fields.map(JSONValue.array)
-        return EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, cid: "cid-\(rkey)",
-                        collection: "to.atpota.tracker.entry", value: value.merging(extra) { $1 })
+        return EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey, cid: "cid-\(rkey)",
+                        collection: "app.ethogram.entry", value: value.merging(extra) { $1 })
     }
     static func partRow(_ t: TrackerRef, _ rkey: String, _ fields: [JSONValue]) -> RepoRecord {
         partRow(rkey, [
-            "$type": "to.atpota.tracker.entryPart", "entry": .string("at://\(me)/to.atpota.tracker.entry/\(rkey)"),
+            "$type": "app.ethogram.entryPart", "entry": .string("at://\(me)/app.ethogram.entry/\(rkey)"),
             "tracker": .string(t.uri), "fields": .array(fields), "createdAt": "2026-11-02T18:00:00.000Z",
         ])
     }
     static func partRow(_ rkey: String, _ value: JSONObject) -> RepoRecord {
-        RepoRecord(uri: "\(personal)/did:plc:me/to.atpota.tracker.entryPart/\(rkey)", rkey: rkey, cid: "pcid-\(rkey)",
-                   collection: "to.atpota.tracker.entryPart", space: personal, value: value)
+        RepoRecord(uri: "\(personal)/did:plc:me/app.ethogram.entryPart/\(rkey)", rkey: rkey, cid: "pcid-\(rkey)",
+                   collection: "app.ethogram.entryPart", space: personal, value: value)
     }
     /// `written(t, rkey, fields)`: the row's entry and its part, as stored.
     static func written(_ t: TrackerRef, _ rkey: String, _ fields: [JSONValue]) -> (entry: EntryRef, part: RepoRecord?) {
@@ -149,13 +149,13 @@ enum PrivacyFixtures {
     static let unknownRun = workout("friends", "3kwunk")
     static let privHrRun = workout("private", "3kwhr", hrPrivate)
     static let pubHrRun = workout("public", "3kwph", hrPrivate)
-    static let spaceRun = workout("public", "3kswrun", uri: "\(group)/did:plc:me/to.atpota.tracker.dataset/3kswrun",
+    static let spaceRun = workout("public", "3kswrun", uri: "\(group)/did:plc:me/app.ethogram.dataset/3kswrun",
                                   space: group)
     static let routedRide = with(ride) { $0["routes"] = ["visibility": "public"] }
     static func publicRunFields(_ n: Int) -> [JSONValue] { [kv("distance", .int(8_541_000 + n)), kv("moving", .int(2700 + n))] }
     static func runFields(_ n: Int, hr: Int? = nil) -> [JSONValue] { publicRunFields(n) + [kv("hr", .int(hr ?? 150 + n))] }
     static func bareEntry(_ rkey: String) -> EntryRef {
-        EntryRef(uri: "", rkey: rkey, collection: "to.atpota.tracker.entry", value: [:])
+        EntryRef(uri: "", rkey: rkey, collection: "app.ethogram.entry", value: [:])
     }
     static func routePart(_ t: TrackerRef, _ rkey: String, _ fields: [JSONValue], _ route: JSONValue) -> RepoRecord {
         partRow(rkey, FieldPrivacy.partFor(entry: bareEntry(rkey), partFields: fields, did: me, trackerURI: t.uri,
@@ -194,7 +194,7 @@ enum PrivacyFixtures {
             .unavailable: "Routes are kept in your private space, which isn’t available here, so no route is saved.",
             .loading: "Routes are kept in your private space, which hasn’t loaded yet.",
         ])
-        #expect(P.partCollection == "to.atpota.tracker.entryPart")
+        #expect(P.partCollection == "app.ethogram.entryPart")
         let said = Array(P.visibilityWords.values) + P.visibilityReading.values + P.privacyNotes.values
             + P.lockWords.values + P.routeHoldWords.values
         for words in said {
@@ -211,7 +211,7 @@ enum PrivacyFixtures {
         let part = lexicons.doc("entryPart")
         #expect(dig(part, "defs", "main", "key") == dig(lexicons.doc("entry"), "defs", "main", "key"))
         #expect(dig(part, "defs", "main", "record", "properties", "fields", "items", "ref")
-            == "to.atpota.tracker.entry#fieldValue")
+            == "app.ethogram.entry#fieldValue")
         func collections(_ short: String) -> [JSONValue]? {
             dig(lexicons.doc(short), "defs", "main", "collections")?.arrayValue
         }
@@ -330,45 +330,45 @@ enum PrivacyFixtures {
         let row = F.entryRow(F.ride, "3kaaa", [])
         let first = try #require(P.partFor(entry: row, partFields: [kv("hr", 141)], now: F.now))
         #expect(first == [
-            "$type": "to.atpota.tracker.entryPart", "entry": "at://did:plc:me/to.atpota.tracker.entry/3kaaa",
-            "tracker": "at://did:plc:me/to.atpota.tracker.dataset/3kride", "fields": [kv("hr", 141)],
+            "$type": "app.ethogram.entryPart", "entry": "at://did:plc:me/app.ethogram.entry/3kaaa",
+            "tracker": "at://did:plc:me/app.ethogram.dataset/3kride", "fields": [kv("hr", 141)],
             "createdAt": "2026-11-03T09:30:00.000Z",
         ])
         var bare = F.bareEntry("3kbbb")
         bare.value = ["tracker": .string(F.ride.uri)]
         let made = P.partFor(entry: bare, partFields: [kv("hr", 1)], did: F.me, now: F.now)
-        #expect(made?["entry"] == "at://did:plc:me/to.atpota.tracker.entry/3kbbb")
+        #expect(made?["entry"] == "at://did:plc:me/app.ethogram.entry/3kbbb")
         #expect(fields(made) == [kv("hr", 1)] && made?["createdAt"] == "2026-11-03T09:30:00.000Z")
         #expect(P.partFor(entry: bare, partFields: [kv("hr", 1)], now: F.now) == nil)
         #expect(P.partFor(entry: row, partFields: [], now: F.now) == nil)
         #expect(P.partFor(entry: row, partFields: [["value": 3]], now: F.now) == nil)
         #expect(P.partFor(entry: row, partFields: [kv("hr", 1)], trackerURI: F.spaceRide.uri, now: F.now) == nil)
         var spaced = row
-        spaced.uri = "\(F.group)/did:plc:me/to.atpota.tracker.entry/3kaaa"
+        spaced.uri = "\(F.group)/did:plc:me/app.ethogram.entry/3kaaa"
         #expect(P.partFor(entry: spaced, partFields: [kv("hr", 1)], now: F.now) == nil)
         let edited = P.partFor(entry: row, partFields: [kv("hr", 150)], now: F.later, prior: first)
         #expect(edited?["createdAt"] == "2026-11-03T09:30:00.000Z" && edited?["updatedAt"] == "2026-11-04T18:00:00.000Z")
         #expect(fields(edited) == [kv("hr", 150)])
-        let unkeyed = EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/3kccc", rkey: "",
-                               collection: "to.atpota.tracker.entry", value: [:])
+        let unkeyed = EntryRef(uri: "at://did:plc:me/app.ethogram.entry/3kccc", rkey: "",
+                               collection: "app.ethogram.entry", value: [:])
         #expect(P.partFor(entry: unkeyed, partFields: [kv("hr", 1)], trackerURI: F.ride.uri, now: F.now)?["entry"]
-            == "at://did:plc:me/to.atpota.tracker.entry/3kccc")
+            == "at://did:plc:me/app.ethogram.entry/3kccc")
         #expect(fields(P.partFor(entry: row, partFields: [kv("hr", 1), .null, "x", kv("  ", 2), kv("kcal", 3)], now: F.now))
             == [kv("hr", 1), kv("kcal", 3)])
     }
 
     @Test func partURI() {
-        let whole = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3kaaa"
+        let whole = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kaaa"
         #expect(P.partRecordURI(personal: F.personal, did: F.me, rkey: "3kaaa") == whole)
         #expect(P.partRecordURI(personal: F.group, did: F.me, rkey: "3kaaa") == nil)
-        let theirs = "at://did:plc:them/space/to.atpota.tracker.personal/self"
+        let theirs = "at://did:plc:them/space/app.ethogram.personal/self"
         #expect(P.partRecordURI(personal: theirs, did: F.me, rkey: "3kaaa") == nil)
         #expect(P.partRecordURI(personal: F.personal, did: F.me, rkey: "") == nil)
-        #expect(P.partRecordURI(personal: F.personal + "/did:plc:me/to.atpota.tracker.entry/x", did: F.me, rkey: "3kaaa") == whole)
+        #expect(P.partRecordURI(personal: F.personal + "/did:plc:me/app.ethogram.entry/x", did: F.me, rkey: "3kaaa") == whole)
         let asked: [(String?, String?)] = [
             (F.personal, F.me), (F.personal, nil), (whole, F.me), (F.group, nil),
-            ("at://did:plc:me/to.atpota.tracker.entry/x", nil), (F.personal, F.them),
-            ("at://did:plc:me/space/to.atpota.tracker.personal/other", F.me), (nil, nil),
+            ("at://did:plc:me/app.ethogram.entry/x", nil), (F.personal, F.them),
+            ("at://did:plc:me/space/app.ethogram.personal/other", F.me), (nil, nil),
         ]
         #expect(asked.map { P.isPersonalSpaceURI($0.0, did: $0.1) } == [true, true, true, false, false, false, false, false])
     }
@@ -453,17 +453,17 @@ enum PrivacyFixtures {
         }
         #expect(read(F.partRow(F.ride, "3kzzz", [kv("hr", 1)])) == [true, true])
         #expect(read(F.partRow(F.strength, "3kaaa", [kv("hr", 1)])) == [true, true])
-        #expect(read(changed { $0.value["entry"] = "at://did:plc:me/to.atpota.tracker.entry/3kbbb" }) == [false, false])
-        #expect(read(changed { $0.value["entry"] = "at://did:plc:them/to.atpota.tracker.entry/3kaaa" }) == [false, true])
+        #expect(read(changed { $0.value["entry"] = "at://did:plc:me/app.ethogram.entry/3kbbb" }) == [false, false])
+        #expect(read(changed { $0.value["entry"] = "at://did:plc:them/app.ethogram.entry/3kaaa" }) == [false, true])
         #expect(read(changed {
-            $0.uri = "\(F.group)/did:plc:me/to.atpota.tracker.entryPart/3kaaa"
+            $0.uri = "\(F.group)/did:plc:me/app.ethogram.entryPart/3kaaa"
             $0.space = F.group
         }) == [false, false])
         #expect(read(changed {
-            $0.uri = "at://did:plc:me/to.atpota.tracker.entryPart/3kaaa"
+            $0.uri = "at://did:plc:me/app.ethogram.entryPart/3kaaa"
             $0.space = nil
         }) == [false, false])
-        #expect(read(changed { $0.uri = "\(F.personal)/did:plc:me/to.atpota.tracker.entry/3kaaa" }) == [false, false])
+        #expect(read(changed { $0.uri = "\(F.personal)/did:plc:me/app.ethogram.entry/3kaaa" }) == [false, false])
         #expect(read(changed { $0.value["fields"] = "x" }) == [false, false])
         #expect(read(changed { $0.value["tracker"] = .string(F.spaceRide.uri) }) == [false, false])
         #expect(read(part) == [true, true])
@@ -774,7 +774,7 @@ enum PrivacyFixtures {
                       route: route)
         }
         #expect(part(F.privRun, [], .put(F.priv)) == [
-            "$type": "to.atpota.tracker.entryPart", "entry": "at://did:plc:me/to.atpota.tracker.entry/3kr1",
+            "$type": "app.ethogram.entryPart", "entry": "at://did:plc:me/app.ethogram.entry/3kr1",
             "tracker": .string(F.privRun.uri), "fields": [], "route": ["polyline": .string(F.line2)],
             "createdAt": "2026-11-03T09:30:00.000Z",
         ])

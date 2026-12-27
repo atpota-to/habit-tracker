@@ -56,7 +56,7 @@ import Testing
             == ["count", "field:reps", "field:weight", "rollup:volume"])
         #expect(ChartModels.datasetSources(nil) == [ChartOption(id: "count", label: "Rows")])
         var inSpace = fx.tracker("run")
-        inSpace.space = "at://did:plc:me/space/to.atpota.tracker.personal/self"
+        inSpace.space = "at://did:plc:me/space/app.ethogram.personal/self"
         let charted = ChartModels.chartableTrackers(fx.trackers + [inSpace])
         #expect(charted == fx.live.filter { [.number, .time, .list, .dataset].contains($0.substrate) })
         #expect(ChartModels.chartableTrackers(nil).isEmpty)
@@ -222,13 +222,13 @@ import Testing
     // MARK: Measured (D-24)
 
     static func number(_ extra: JSONObject) -> TrackerRef {
-        RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.number/m", rkey: "m", collection: TrackerCollection.number.nsid,
+        RepoRecord(uri: "at://did:plc:me/app.ethogram.number/m", rkey: "m", collection: TrackerCollection.number.nsid,
                    value: ["name": "M", "inputMethod": "value"].merging(extra) { $1 })
     }
     static let run = number(["dimension": "distance", "unit": "m", "scale": 3])
     static let weight = number(["dimension": "mass", "unit": "g", "scale": 1])
     static let lifts = RepoRecord(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/l", rkey: "l", collection: TrackerCollection.dataset.nsid, value: [
+        uri: "at://did:plc:me/app.ethogram.dataset/l", rkey: "l", collection: TrackerCollection.dataset.nsid, value: [
             "name": "Lifts", "inputMethod": "form",
             "fields": [["key": "sets", "type": "number", "scale": 0], ["key": "reps", "type": "number", "scale": 0],
                        ["key": "weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1]],

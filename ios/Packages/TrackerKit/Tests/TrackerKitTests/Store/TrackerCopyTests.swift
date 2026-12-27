@@ -64,7 +64,7 @@ import Testing
         let made = store.copyTracker(.dataset, record: [
             "name": "Theirs", "inputMethod": "form", "x": deep, "rollups": [["key": "v", "label": deep]],
             "fields": [["key": "a", "label": "A", "type": "choice", "vocabulary": ["x", "y"]]],
-        ], source: TrackerSource(raw: ["uri": "at://did:plc:them/to.atpota.tracker.dataset/t"]))
+        ], source: TrackerSource(raw: ["uri": "at://did:plc:them/app.ethogram.dataset/t"]))
         #expect(made != nil && made?.value["x"] == nil && made?.value["rollups"] == nil)
         #expect(made?.tracker.name == "Theirs" && made?.value["fields"]?.arrayValue?.count == 1)
     }
@@ -84,7 +84,7 @@ import Testing
 
     @Test func aGoalTrackedToo() async throws {
         await world.signInThenOffline()
-        let source: JSONObject = ["uri": "at://did:plc:mira/to.atpota.tracker.number/books", "did": "did:plc:mira", "handle": "mira.test"]
+        let source: JSONObject = ["uri": "at://did:plc:mira/app.ethogram.number/books", "did": "did:plc:mira", "handle": "mira.test"]
         let copy = try #require(store.copyTracker(.number, record: ["name": "Books", "createdAt": "2025-12-20T10:00:00.000Z", "goal": V.json(Self.plan)],
                                                   source: TrackerSource(raw: source), visibility: "public"))
         #expect(copy.value["goal"] == .object(V.object(Self.plan).merging(V.object(Self.planMoved)) { _, moved in moved }))
@@ -101,7 +101,7 @@ import Testing
         connection["backfilledAt"] = "2026-01-03T10:00:00.000Z"
         let record: JSONObject = ["name": "Mine", "inputMethod": "value", "scale": 0, "createdAt": "2026-01-02T10:00:00.000Z",
                                   "connection": .object(connection)]
-        let source: JSONObject = ["uri": "at://did:plc:mira/to.atpota.tracker.number/books", "did": "did:plc:mira", "handle": "mira.test"]
+        let source: JSONObject = ["uri": "at://did:plc:mira/app.ethogram.number/books", "did": "did:plc:mira", "handle": "mira.test"]
         let copy = try #require(tracked ? store.copyTracker(.number, record: record, source: TrackerSource(raw: source), visibility: "public")
             : store.copyTracker(.number, record: record, source: nil))
         connection["connectedAt"] = .string(Self.today)

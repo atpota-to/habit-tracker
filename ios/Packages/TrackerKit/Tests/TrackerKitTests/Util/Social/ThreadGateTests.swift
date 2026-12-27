@@ -8,7 +8,7 @@ import Testing
 
 @Suite struct ThreadGateTests {
     static let me = "did:plc:me", mira = "did:plc:mira"
-    static let uri = "at://did:plc:mira/to.atpota.tracker.entry/1"
+    static let uri = "at://did:plc:mira/app.ethogram.entry/1"
 
     static func item(_ engagement: String? = nil, owner: String? = mira, live: Bool = false) -> FeedItem {
         FeedItem(id: uri, uri: uri, actorDid: owner, engagement: engagement, live: live)
@@ -68,7 +68,7 @@ import Testing
     @Test func closed() {
         let live = ThreadGate(uri: Self.uri, item: Self.item(live: true), viewerDid: Self.me)
         #expect(!live.allowed && live.ready && live.reason == "Still running. It files when you stop the clock.")
-        let space = ThreadGate(uri: "at://\(Self.mira)/space/to.atpota.tracker.group/3abc/\(Self.mira)/to.atpota.tracker.entry/1",
+        let space = ThreadGate(uri: "at://\(Self.mira)/space/app.ethogram.group/3abc/\(Self.mira)/app.ethogram.entry/1",
                                item: Self.item(), viewerDid: Self.me)
         #expect(!space.allowed && space.ready)
         #expect(space.reason == "Likes and replies aren’t available in a private space yet.")

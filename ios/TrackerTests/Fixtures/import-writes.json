@@ -14,10 +14,10 @@
    "ticks": [],
    "writes": [
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3mvrnj545k2nb",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-09-18",
@@ -52,10 +52,10 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3mwdarldfk2mh",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-09-25",
@@ -90,10 +90,10 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my2ntain22b5",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",
@@ -142,10 +142,10 @@
    ],
    "writes": [
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my2ntain22b5",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",
@@ -179,10 +179,10 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my3at7ha226x",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",
@@ -216,10 +216,10 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my3e6ioj226x",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",
@@ -265,10 +265,10 @@
    "ticks": [],
    "writes": [
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my3at7ha226x",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",
@@ -302,12 +302,12 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.entryPart",
+     "collection": "app.ethogram.entryPart",
      "rkey": "3my3at7ha226x",
-     "space": "at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self",
+     "space": "at://did:plc:preview7harness7fixturez/space/app.ethogram.personal/self",
      "record": {
-      "$type": "to.atpota.tracker.entryPart",
-      "entry": "at://did:plc:preview7harness7fixturez/to.atpota.tracker.entry/3my3at7ha226x",
+      "$type": "app.ethogram.entryPart",
+      "entry": "at://did:plc:preview7harness7fixturez/app.ethogram.entry/3my3at7ha226x",
       "tracker": "the tracker",
       "fields": [],
       "route": {
@@ -329,10 +329,10 @@
    "ticks": [],
    "writes": [
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my3at7ha226x",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",
@@ -379,10 +379,10 @@
    ],
    "writes": [
     {
-     "collection": "to.atpota.tracker.entry",
+     "collection": "app.ethogram.entry",
      "rkey": "3my2ntain22b5",
      "record": {
-      "$type": "to.atpota.tracker.entry",
+      "$type": "app.ethogram.entry",
       "tracker": "the tracker",
       "trackerKind": "dataset",
       "date": "2026-10-17",

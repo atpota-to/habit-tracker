@@ -56,7 +56,7 @@ nonisolated final class HealthBench: Sendable {
     }
 
     static func entry(_ rkey: String, of tracker: TrackerRef, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://\(did)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry", space: tracker.spaceURI,
+        EntryRef(uri: "at://\(did)/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry", space: tracker.spaceURI,
                  value: ["tracker": .string(tracker.uri)].merging(value) { _, given in given })
     }
 

@@ -14,8 +14,8 @@
 // The two collections a row's subject can name. Literal NSIDs, as the legacy
 // sheet had them: `services/trackerService.js#TRACKER_COLLECTIONS` owns the
 // namespace, and a pure util can't import a service.
-const NS_CHALLENGE = 'to.atpota.tracker.challenge'
-const NS_ENTRY = 'to.atpota.tracker.entry'
+const NS_CHALLENGE = 'app.ethogram.challenge'
+const NS_ENTRY = 'app.ethogram.entry'
 
 /** The type as one word: Invite, Join, Follow, Like, Reply, Referral. */
 export const TYPE_WORD = {

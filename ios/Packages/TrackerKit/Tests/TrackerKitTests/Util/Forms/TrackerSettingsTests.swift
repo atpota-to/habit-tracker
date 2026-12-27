@@ -19,7 +19,7 @@ import Testing
                    value: value)
     }
     static func entry(_ day: String, _ value: Int = 1) -> EntryRef {
-        RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/\(day)", rkey: day,
+        RepoRecord(uri: "at://did:plc:me/app.ethogram.entry/\(day)", rkey: day,
                    collection: TrackerCollection.entry.nsid, value: ["date": .string(day), "value": .int(value)])
     }
 
@@ -206,7 +206,7 @@ import Testing
         let rows = TrackerSettings.categoryRows(
             Self.tracker(.time, ["categories": .array(names.map(JSONValue.string))]),
             sessions.enumerated().map { i, s in
-                RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/s\(i)", rkey: "s\(i)",
+                RepoRecord(uri: "at://did:plc:me/app.ethogram.entry/s\(i)", rkey: "s\(i)",
                            collection: TrackerCollection.entry.nsid,
                            value: ["choice": .string(s.0), "value": .int(s.1), "date": .string(s.2)])
             }, now: cal.parseLocal(day: "2026-10-14", hour: 12)!, cal: cal)
@@ -225,7 +225,7 @@ import Testing
         let rows = TrackerSettings.categoryRows(
             Self.tracker(.time, ["categories": ["Deep", "5", 5, .null, "null", "true"]]),
             choices.enumerated().map { i, choice in
-                RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/s\(i)", rkey: "s\(i)",
+                RepoRecord(uri: "at://did:plc:me/app.ethogram.entry/s\(i)", rkey: "s\(i)",
                            collection: TrackerCollection.entry.nsid,
                            value: ["choice": choice, "value": .int(1 << i), "date": "2026-10-14"])
             }, now: cal.parseLocal(day: "2026-10-14", hour: 12)!, cal: cal)

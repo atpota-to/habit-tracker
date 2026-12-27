@@ -2772,7 +2772,7 @@ with it). `V(system, did)` is `UnitsViewer(system:, did:)`.
 `ME = "did:plc:me"`, `THEM = "did:plc:them"`. Fixtures (record values as
 JSON; a holder is `FigureHolder(uri:value:)`):
 
-- `RUN(did, extra)`: `at://<did>/to.atpota.tracker.number/run`, `{ name:
+- `RUN(did, extra)`: `at://<did>/app.ethogram.number/run`, `{ name:
   "Run", inputMethod: "value", dimension: "distance", unit: "m", scale: 3,
   goal: RUN_GOAL, ...extra }`, `RUN_GOAL = { type: "reach", basis: "value",
   aggregation: "sum", direction: "increase", targetValue: 20000000, period:
@@ -2787,7 +2787,7 @@ JSON; a holder is `FigureHolder(uri:value:)`):
 - `MASS(extra)`: `at://ME/…number/w`, `{ inputMethod: "value", dimension:
   "mass", unit: "g", scale: 1, ...extra }`. `TEMP`: `at://ME/…number/t`, `{
   inputMethod: "value", dimension: "temperature", unit: "°C", scale: 2 }`.
-- `LIFT` (THEM's): `at://THEM/to.atpota.tracker.dataset/3kl`, `{ fields: [ {
+- `LIFT` (THEM's): `at://THEM/app.ethogram.dataset/3kl`, `{ fields: [ {
   key: "weight", type: "number", dimension: "mass", unit: "g", scale: 1,
   unitOverride: "lb" }, { key: "reps", type: "number", unit: "reps", scale: 0
   }, { key: "secs", type: "duration", unit: "min", scale: 2 } ], rollups: [ {
@@ -2801,7 +2801,7 @@ JSON; a holder is `FigureHolder(uri:value:)`):
   reps * weight", dimension: "mass", unit: "g", scale: 0 } ] }`; `VOL = {
   type: "reach", basis: "rollup", key: "volume", targetValue: 10000000 }`.
 - `WORK(did, sport, extra, mode = "workout")`:
-  `at://<did>/to.atpota.tracker.dataset/3kw`, `{ entryMode: mode, sport,
+  `at://<did>/app.ethogram.dataset/3kw`, `{ entryMode: mode, sport,
   fields: [ { key: "distance", label: "Distance", type: "number", dimension:
   "distance", unit: "m", scale: 3, ...extra }, { key: "elevation", type:
   "number", dimension: "elevation", unit: "m", scale: 3 }, { key: "moving",
@@ -2925,7 +2925,7 @@ are `x * f` exactly):
 | holder `{ value: { dimension: "parsecs", unit: "pc" } }` | nil |
 | `jsObject { inputMethod: "value", dimension: "mass", unit: "g", scale: 1 }` | `m(mass, nil, nil)` |
 | `jsObject { did: "did:plc:x", dimension: "mass" }` | `m(mass, nil, "did:plc:x")` |
-| uri `at://alice.test/to.atpota.tracker.number/1`, value `{ dimension: "mass" }` | `m(mass, nil, nil)`; with `did: "did:plc:x"` → owner `did:plc:x` |
+| uri `at://alice.test/app.ethogram.number/1`, value `{ dimension: "mass" }` | `m(mass, nil, nil)`; with `did: "did:plc:x"` → owner `did:plc:x` |
 | value `{ inputMethod: "counter", dimension: "distance" }` | nil |
 | value `{ inputMethod: "value", dimension: "distance", connection: { collection: "x.y.z" } }` | nil |
 | value `{ dimension: "distance" }`; `{ inputMethod: "", … }`; `{ connection: "", … }` | `m(distance, nil, nil)` each |
@@ -2935,8 +2935,8 @@ are `x * f` exactly):
 | `DS(ME)` fields `"notype"`, `"emptytype"` | `m(mass, nil, ME)` each |
 | `DS(ME)` `.rollup("volume")`, `.rollup("pinned")` | `m(mass, nil, ME)`, `m(mass, lb, ME)` |
 | `DS(ME)` `.rollup("nope")`, `.rollup("")` | nil, nil |
-| uri `at://did:plc:alex/space/to.atpota.tracker.group/3abc/did:plc:mira/to.atpota.tracker.number/r1` | owner `did:plc:mira` |
-| uri `at://did:plc:alex/space/to.atpota.tracker.group/3abc` (a bare space) | owner nil |
+| uri `at://did:plc:alex/space/app.ethogram.group/3abc/did:plc:mira/app.ethogram.number/r1` | owner `did:plc:mira` |
+| uri `at://did:plc:alex/space/app.ethogram.group/3abc` (a bare space) | owner nil |
 | `WORK(THEM, "swim")` field `distance` | `m(distance, nil, THEM)` with `reads (m, yd)`, `trim true` |
 | `WORK(THEM, "run")` field `distance` | `trim true`, no `reads` |
 | `WORK(THEM, "swim", {}, "generic")` field `distance` | no `trim`, no `reads` |
@@ -3156,7 +3156,7 @@ Read from the checkout with C-51's walk-up (skip outside a checkout; record an
   3.6`, `0.44704`, `1` (in the file's order: km, mi, m, yd, ft, cm, in, mm,
   kg, lb, g, oz, ml, L, fl oz, °C, km/h, mph, m/s); °F is `(f) => ((f - 32) *
   5) / 9`. Its `DIMENSIONS` labels, bases, scales and units equal 2.1.2's.
-- The lexicons (`lexicons/to.atpota.tracker.number.json`, `…dataset.json`,
+- The lexicons (`lexicons/app.ethogram.number.json`, `…dataset.json`,
   `…challenge.json`, `…preferences.json`): every `dimension` knownValues equals
   `MeasureDimension.allCases` raw values in order; every `unitOverride`
   knownValues equals `MeasureUnit.allCases` in order, `maxLength` 16;
@@ -3259,8 +3259,8 @@ THEM)` → `"8.76 of 12.43 mi"`; `RUN(ME, { unitOverride: "km" })` with
 | `tracker: RUN` (with any other fields) | `RUN` itself |
 | `trackerUri: RUN.uri, uri: "at://x/entry/1", inputMethod "value", unit "m", scale 3, dimension "distance", unitOverride "mi"` | `{ uri: RUN.uri, value: { inputMethod: "value", unit: "m", scale: 3, dimension: "distance", unitOverride: "mi" } }` |
 | `trackerUri: "at://x/n/1", unit "glasses"` | `{ uri: "at://x/n/1", value: { unit: "glasses", scale: 0 } }` |
-| `uri: "at://did:plc:a/to.atpota.tracker.entry/1"` only | `{ uri: that, value: { unit: "", scale: 0 } }` |
-| `trackerUri: "at://did:plc:a/to.atpota.tracker.dataset/w", entryMode "workout", sport "swim", fieldSchema [{ key "distance", type "number", dimension "distance", unit "m", scale 3 }]` | `value: { unit: "", scale: 0, fields: [that], entryMode: "workout", sport: "swim" }` |
+| `uri: "at://did:plc:a/app.ethogram.entry/1"` only | `{ uri: that, value: { unit: "", scale: 0 } }` |
+| `trackerUri: "at://did:plc:a/app.ethogram.dataset/w", entryMode "workout", sport "swim", fieldSchema [{ key "distance", type "number", dimension "distance", unit "m", scale 3 }]` | `value: { unit: "", scale: 0, fields: [that], entryMode: "workout", sport: "swim" }` |
 | the same with no sport and no schema | `value: { unit: "", scale: 0, entryMode: "workout" }` |
 | `entryMode "generic", sport "swim"` | `value: { unit: "", scale: 0 }` |
 | nil | `{ uri: nil, value: { unit: "", scale: 0 } }` |
@@ -3930,7 +3930,7 @@ importing `src/utils/metricForm.js` with the bench's fixtures (every
 printed value). `F` is `MetricForm(core: TM)`; `NOW_M =
 2026-10-18T20:20:00Z`; `system: .metric` unless `I`. Fixtures:
 
-- `RUN_M(extra)`: `at://ME/to.atpota.tracker.number/run`, `{ name "Run",
+- `RUN_M(extra)`: `at://ME/app.ethogram.number/run`, `{ name "Run",
   inputMethod "value", dimension "distance", unit "m", scale 3, ...extra
   }` (the bench's `measuredRun` without presets). With `goal { reach, sum,
   20000000, week, current }` it is the weekly-goal run.

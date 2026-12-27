@@ -11,7 +11,7 @@ import Testing
 
     static let metric = UnitsViewer(system: .metric, did: "did:plc:x")
     static let imperial = UnitsViewer(system: .imperial, did: "did:plc:x")
-    static let personal = "at://did:plc:x/space/to.atpota.tracker.personal/self"
+    static let personal = "at://did:plc:x/space/app.ethogram.personal/self"
 
     static func tracker(_ substrate: Substrate, _ rkey: String, _ value: JSONObject, did: String = "did:plc:x",
                         space: String? = nil) -> TrackerRef {
@@ -116,7 +116,7 @@ import Testing
 
     @Test func theTable() {
         let doc = Self.doc(Self.everyKind, handle: "alice.test", did: "did:plc:abc")
-        let at = "at://did:plc:abc/to.atpota.tracker"
+        let at = "at://did:plc:abc/app.ethogram"
         let page = "append a page (TID rkey); `value` is always `1` — the payload is"
         let session = "append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt`"
         let want = [
@@ -141,10 +141,10 @@ import Testing
 
     @Test func theHead() {
         let head = """
-        # Working with my "tracker" data (`to.atpota.tracker.*`)
+        # Working with my "tracker" data (`app.ethogram.*`)
 
         I track habits, goals, and metrics as records in **my own AT Protocol repo**,
-        under the `to.atpota.tracker.*` collections. This explains how that data is modeled so you
+        under the `app.ethogram.*` collections. This explains how that data is modeled so you
         can help me read it and log to it. It's all standard `com.atproto.repo.*`
         records — there's no third-party API.
 
@@ -157,7 +157,7 @@ import Testing
         """
         let doc = Self.doc(Self.everyKind, handle: "alice.test", did: "did:plc:abc")
         #expect(doc.hasPrefix(head))
-        #expect(doc.hasSuffix("under `lexicons/to.atpota.tracker.*.json`.\n"))
+        #expect(doc.hasSuffix("under `lexicons/app.ethogram.*.json`.\n"))
         #expect(doc.contains("${trackerUri}|${date}"), "the sample's own template, not ours")
         let bare = Self.doc([], handle: nil, did: nil)
         #expect(bare.contains("- **Handle:** `your-handle`\n- **DID:** `did:plc:...`\n"))
@@ -167,8 +167,8 @@ import Testing
         let skill = A.skillFile(AgentContext(handle: "alice.test", viewer: Self.metric))
         #expect(Self.lines(skill)[..<5] == [
             "---", "name: tracker-log",
-            "description: Read and log numbers, timed sessions, lists, and structured datasets stored in alice.test's AT Protocol repo as to.atpota.tracker.* records. Use when asked to log a habit, record a value, mark something done, log time spent, add a log entry, fill in a form/row, or check tracker progress.",
-            "---", "# Working with my \"tracker\" data (`to.atpota.tracker.*`)",
+            "description: Read and log numbers, timed sessions, lists, and structured datasets stored in alice.test's AT Protocol repo as app.ethogram.* records. Use when asked to log a habit, record a value, mark something done, log time spent, add a log entry, fill in a form/row, or check tracker progress.",
+            "---", "# Working with my \"tracker\" data (`app.ethogram.*`)",
         ])
     }
 
@@ -181,9 +181,9 @@ import Testing
     }
 
     @Test func aSpaceIsNeverNamed() {
-        let pulseUri = "\(Self.personal)/did:plc:x/to.atpota.tracker.number/pulse"
+        let pulseUri = "\(Self.personal)/did:plc:x/app.ethogram.number/pulse"
         func inSpace(_ value: JSONObject) -> TrackerRef {
-            TrackerRef(uri: pulseUri, rkey: "pulse", collection: "to.atpota.tracker.number", value: value)
+            TrackerRef(uri: pulseUri, rkey: "pulse", collection: "app.ethogram.number", value: value)
         }
         let pulse = inSpace(["name": "Resting pulse", "inputMethod": "value"])
         let notes = Self.tracker(.list, "notes", ["name": "Group notes", "inputMethod": "note"], space: Self.personal)
@@ -313,7 +313,7 @@ import Testing
         #expect(doc.contains("optional `value.choice` category.\(Self.readNote)\n"))
         let skill = A.skillFile(AgentContext(handle: "x.test", did: "did:plc:x", trackers: [Self.ride()], viewer: Self.metric))
         for text in [doc, skill] {
-            for word in ["/space/", "entryPart", "to.atpota.tracker.personal"] { #expect(!text.contains(word), "\(word)") }
+            for word in ["/space/", "entryPart", "app.ethogram.personal"] { #expect(!text.contains(word), "\(word)") }
         }
         // Without one the document is as it was: those three lines are the only difference.
         let before = Self.doc([Self.ride([:]), Self.lift, Self.water])

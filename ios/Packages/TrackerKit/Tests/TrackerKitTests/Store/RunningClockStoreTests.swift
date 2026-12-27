@@ -32,7 +32,7 @@ import Testing
         #expect(store.startClock(a) == nil)
         #expect(store.runningTimer == clock(a))
         #expect(timer?.rkey == "self" && timer?.type == .put)
-        #expect(timer?.record == ["$type": "to.atpota.tracker.timer", "tracker": .string(a.uri), "startedAt": .string(Self.now),
+        #expect(timer?.record == ["$type": "app.ethogram.timer", "tracker": .string(a.uri), "startedAt": .string(Self.now),
                                   "createdAt": .string(Self.now)])
         #expect(!store.isLocalClock())
     }
@@ -126,7 +126,7 @@ import Testing
         world.clock.advance(seconds: 60)
         #expect(store.stopClock() == nil && store.runningTimer != nil && world.queued.isEmpty && world.messages.isEmpty)
         world.services.answer()
-        world.host.put(["$type": "to.atpota.tracker.timer", "tracker": .string(V.uri("time", "gone")), "startedAt": .string(Self.now)],
+        world.host.put(["$type": "app.ethogram.timer", "tracker": .string(V.uri("time", "gone")), "startedAt": .string(Self.now)],
                        did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")
         await store.load()
         #expect(store.status == .ready && store.runningTimer != nil)
@@ -138,7 +138,7 @@ import Testing
     /// read, whether it is stopped or another is started.
     @Test func aTrackerNotRead() async {
         world.host.put(["name": "Focus"], did: V.me, collection: TrackerCollection.time.nsid, rkey: "focus")
-        world.host.put(["$type": "to.atpota.tracker.timer", "tracker": .string(V.uri("time", "focus")), "startedAt": .string(Self.now)],
+        world.host.put(["$type": "app.ethogram.timer", "tracker": .string(V.uri("time", "focus")), "startedAt": .string(Self.now)],
                        did: V.me, collection: TrackerCollection.timer.nsid, rkey: "self")
         world.services.fail { $0.reads(.time) ? StoreWorld.error(502) : nil }
         await world.signIn()
@@ -191,7 +191,7 @@ import Testing
         #expect(store.restoreClock(RunningClock(trackerUri: "", startedAt: Self.now)) == OkResult(ok: false) && store.runningTimer == nil)
         let was = clock(b, "2026-10-18T18:00:00.000Z", category: "Deep", note: "Ch. 3")
         #expect(store.restoreClock(was) == OkResult(ok: true) && store.runningTimer == was)
-        #expect(timer?.record == ["$type": "to.atpota.tracker.timer", "tracker": .string(b.uri), "startedAt": "2026-10-18T18:00:00.000Z",
+        #expect(timer?.record == ["$type": "app.ethogram.timer", "tracker": .string(b.uri), "startedAt": "2026-10-18T18:00:00.000Z",
                                   "createdAt": "2026-10-18T18:00:00.000Z", "category": "Deep", "note": "Ch. 3"])
     }
 

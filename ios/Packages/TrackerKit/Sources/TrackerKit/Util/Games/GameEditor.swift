@@ -20,7 +20,7 @@ public struct GameEditor: Sendable {
         self.config = config
         self.storedKeys = storedKeys
         let value: JSONObject = config.entryMode.map { ["entryMode": .string($0)] } ?? [:]
-        lock = Scorecard.gameLocks(TrackerRef(uri: "", rkey: "", collection: "to.atpota.tracker.game", value: value), count: matches)
+        lock = Scorecard.gameLocks(TrackerRef(uri: "", rkey: "", collection: "app.ethogram.game", value: value), count: matches)
     }
 
     // MARK: - Start from

@@ -89,7 +89,7 @@ import Testing
 
     static let trackers: [Tracker] = {
         func facts(_ collection: String, sport: String? = nil, scope: HealthCopyScope? = nil) -> HealthTrackerFacts {
-            let uri = "at://did:plc:abc/to.atpota.tracker.\(collection)/x"
+            let uri = "at://did:plc:abc/app.ethogram.\(collection)/x"
             return HealthTrackerFacts(uri: uri, name: "X", repo: .publicRepo, scope: scope, sport: sport,
                                       reader: sport.map { _ in uri })
         }
@@ -317,7 +317,7 @@ import Testing
     }()
 
     static let starts: [Start] = {
-        let number = K.facts("Water", uri: "at://did:plc:abc/to.atpota.tracker.number/w")
+        let number = K.facts("Water", uri: "at://did:plc:abc/app.ethogram.number/w")
         let run = K.workout.tracker
         var out: [Start] = []
         func choice(_ preset: String, _ read: Bool, _ save: Bool, _ to: HealthWhere) -> HealthChoice {

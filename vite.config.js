@@ -55,7 +55,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        // The name is D-14's (src/constants/app.js), still the placeholder.
+        // The name is D-14's (src/constants/app.js).
         name: APP_NAME,
         short_name: APP_SHORT_NAME,
         description: APP_DESCRIPTION,

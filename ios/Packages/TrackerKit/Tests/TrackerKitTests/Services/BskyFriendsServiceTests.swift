@@ -224,18 +224,18 @@ struct DiscoveryServiceTests {
 
     @Test func theRows() async throws {
         let net = MockTransport(.json([
-            ["uri": "at://did:plc:a/to.atpota.tracker.number/1", "did": "did:plc:a", "handle": "a.test", "kind": "number", "name": "Run",
+            ["uri": "at://did:plc:a/app.ethogram.number/1", "did": "did:plc:a", "handle": "a.test", "kind": "number", "name": "Run",
              "description": "Miles", "icon": .null, "unit": "km", "save_count": 4, "created_at": "2026-10-01T00:00:00+00:00",
              "record": ["name": "Run", "goal": ["type": "reach"]]],
-            ["uri": "at://did:plc:b/to.atpota.tracker.time/1", "did": "did:plc:b", "save_count": .null, "record": .null], ["did": "did:plc:c"],
+            ["uri": "at://did:plc:b/app.ethogram.time/1", "did": "did:plc:b", "save_count": .null, "record": .null], ["did": "did:plc:c"],
         ]))
         let read = try await (try Self.service(net)).loadDiscoverTrackers()
         #expect(read.configured)
         #expect(read.items == [
-            DiscoveryRow(uri: "at://did:plc:a/to.atpota.tracker.number/1", did: "did:plc:a", handle: "a.test", kind: "number", name: "Run",
+            DiscoveryRow(uri: "at://did:plc:a/app.ethogram.number/1", did: "did:plc:a", handle: "a.test", kind: "number", name: "Run",
                          description: "Miles", unit: "km", saveCount: 4, createdAt: "2026-10-01T00:00:00+00:00",
                          record: ["name": "Run", "goal": ["type": "reach"]]),
-            DiscoveryRow(uri: "at://did:plc:b/to.atpota.tracker.time/1", did: "did:plc:b"),
+            DiscoveryRow(uri: "at://did:plc:b/app.ethogram.time/1", did: "did:plc:b"),
         ])
     }
 
@@ -252,9 +252,9 @@ struct DiscoveryServiceTests {
         let rows: JSONValue = [["did": "did:plc:a", "handle": "a.test", "created_at": "2026-10-01T00:00:00+00:00"], ["did": "did:plc:b", "handle": .null]]
         let net = MockTransport(.json(rows))
         let service = try Self.service(net)
-        #expect(try await service.loadTrackerSavers("at://did:plc:a/to.atpota.tracker.number/1") == rows.arrayValue?.compactMap(\.objectValue))
+        #expect(try await service.loadTrackerSavers("at://did:plc:a/app.ethogram.number/1") == rows.arrayValue?.compactMap(\.objectValue))
         #expect(net.urls == ["https://db.example/rest/v1/trackerapp_tracker_records?select=did%2Chandle%2Ccreated_at"
-                             + "&source_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.number%2F1&order=created_at.desc&limit=12"])
+                             + "&source_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.number%2F1&order=created_at.desc&limit=12"])
         #expect(try await service.loadTrackerSavers(nil) == [])
         #expect(try await service.loadTrackerSavers("") == [])
         #expect(net.requests.count == 1)

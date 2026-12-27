@@ -42,7 +42,7 @@ import Testing
     // MARK: Measured
 
     static func run(_ more: JSONObject) -> TrackerRef {
-        RepoRecord(uri: "at://\(me)/to.atpota.tracker.number/run", rkey: "run", collection: "to.atpota.tracker.number",
+        RepoRecord(uri: "at://\(me)/app.ethogram.number/run", rkey: "run", collection: "app.ethogram.number",
                    value: ["name": "Run", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3]
                        .merging(more) { _, b in b })
     }
@@ -74,7 +74,7 @@ import Testing
 
     @Test func freeTextWithOrWithoutItsTracker() {
         let e: JSONObject = ["min": 40, "max": 120]
-        let sleep = RepoRecord(uri: "at://\(Self.me)/to.atpota.tracker.number/sleep", rkey: "sleep", collection: "to.atpota.tracker.number",
+        let sleep = RepoRecord(uri: "at://\(Self.me)/app.ethogram.number/sleep", rkey: "sleep", collection: "app.ethogram.number",
                                value: ["name": "Sleep", "inputMethod": "value", "unit": "hrs", "scale": 1, "entry": .object(e)])
         for tracker in [nil, sleep] {
             #expect(Self.check(e, 130, scale: 1, unit: "hrs", tracker: tracker).message == "Over the daily cap of 12 hrs")

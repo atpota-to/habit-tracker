@@ -36,7 +36,7 @@ import Testing
     /// An entry on day `i` of the week of 12 October 2026.
     static func on(_ i: Int, _ value: JSONObject) -> EntryRef {
         let day = "2026-10-\(12 + i)"
-        return RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/\(i)-\(value.count)", rkey: "\(i)",
+        return RepoRecord(uri: "at://did:plc:me/app.ethogram.entry/\(i)-\(value.count)", rkey: "\(i)",
                           collection: TrackerCollection.entry.nsid, value: (["date": .string(day)] as JSONObject).merging(value) { $1 })
     }
     static func on(_ values: [(Int, Int)]) -> [EntryRef] { values.map { on($0.0, ["value": .int($0.1)]) } }

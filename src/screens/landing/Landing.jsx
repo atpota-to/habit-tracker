@@ -16,9 +16,9 @@
 // (visually hidden) "A sample week" heading, and a line under the board says
 // it is a sample. An OAuth error returns here (the backend sends every
 // failure to the bare origin), so useAuth().authError is said at the top in
-// the sign-in's words. The tab reads "[App name] · Check in once or twice a
-// day". A visitor sent here from a shared link's sign-in ("What is [App
-// name]?", location state `from`) keeps it: Sign in and Create an account
+// the sign-in's words. The tab reads "Ethogram · Check in once or twice a
+// day". A visitor sent here from a shared link's sign-in ("What is
+// Ethogram?", location state `from`) keeps it: Sign in and Create an account
 // carry it on, so OAuth still returns to the link (screens/auth/SignIn.jsx).
 //
 // No route of its own: the root's gate draws it at / while nobody is signed

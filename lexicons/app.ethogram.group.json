@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.group",
+  "id": "app.ethogram.group",
   "defs": {
     "main": {
       "type": "space",
@@ -8,17 +8,17 @@
       "key": "tid",
       "name": "Tracker group",
       "collections": [
-        "to.atpota.tracker.challenge",
-        "to.atpota.tracker.challengeParticipant",
-        "to.atpota.tracker.number",
-        "to.atpota.tracker.time",
-        "to.atpota.tracker.list",
-        "to.atpota.tracker.dataset",
-        "to.atpota.tracker.game",
-        "to.atpota.tracker.project",
-        "to.atpota.tracker.entry",
-        "to.atpota.tracker.folder",
-        "to.atpota.tracker.comment"
+        "app.ethogram.challenge",
+        "app.ethogram.challengeParticipant",
+        "app.ethogram.number",
+        "app.ethogram.time",
+        "app.ethogram.list",
+        "app.ethogram.dataset",
+        "app.ethogram.game",
+        "app.ethogram.project",
+        "app.ethogram.entry",
+        "app.ethogram.folder",
+        "app.ethogram.comment"
       ]
     }
   }

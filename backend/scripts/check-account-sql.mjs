@@ -105,7 +105,7 @@ const sorted = (rows) => rows.map(text).sort();
 const ANN = 'did:plc:annannannannannannannann';
 const BEN = 'did:plc:benbenbenbenbenbenbenben';
 const CAT = 'did:plc:catcatcatcatcatcatcatcat'; // named by others, holds one follow
-const NS = 'to.atpota.tracker';
+const NS = 'app.ethogram';
 
 async function insert(db, table, row) {
   const cols = Object.keys(row);

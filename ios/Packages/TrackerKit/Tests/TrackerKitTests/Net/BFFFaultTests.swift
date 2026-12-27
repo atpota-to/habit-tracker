@@ -315,11 +315,11 @@ struct BFFFaultTests {
             guard request.path == "/oauth/proxy" else { return try MockTransport.Answer.json(BFFRig.session(request.bearer == "tok-a" ? a : b)).get() }
             await gates.wait("write")
             return try MockTransport.Answer.json(status == 401 ? ["code": "FRONTEND_SESSION_INVALID"]
-                : ["code": "SCOPE_MISSING", "base": true, "collection": "to.atpota.tracker.entry"], status: status).get()
+                : ["code": "SCOPE_MISSING", "base": true, "collection": "app.ethogram.entry"], status: status).get()
         }
         _ = await rig.client.initialize()
         let agent = rig.client.agent(as: a)
-        let write = Task { await rig.refusal { try await agent.putRecord(repo: a, collection: "to.atpota.tracker.entry", rkey: "1", record: [:]) } }
+        let write = Task { await rig.refusal { try await agent.putRecord(repo: a, collection: "app.ethogram.entry", rkey: "1", record: [:]) } }
         await waitFor(rig, 2)
         #expect(await rig.client.switchTo(b).ok)
         #expect(await rig.client.open(b).session?.did == b)

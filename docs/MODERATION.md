@@ -178,7 +178,7 @@ An **app-scoped** block. Like Bluesky's block, the record is public, but it is
 NOT the network-wide Bluesky block and confers no protocol-level protection; it
 hides each account's content from the other **on this app's surfaces only**.
 
-- Lexicon: `to.atpota.tracker.block` (mirrors `follow`: `subject` = a DID,
+- Lexicon: `app.ethogram.block` (mirrors `follow`: `subject` = a DID,
   deterministic rkey per (blocker, subject), so re-block upserts and unblock
   deletes).
 - Store: `trackerStore.blockUser/unblockUser/isBlocked/blockedDids`
@@ -186,7 +186,7 @@ hides each account's content from the other **on this app's surfaces only**.
   also drops the follow; the toast's Undo
   (`screens/moderation/block.js#blockWithUndo`) unblocks and puts the follow
   back. A `blocks` array rides the cache/outbox like `follows`.
-- Consumer: indexes `to.atpota.tracker.block` into `trackerapp_block_records`
+- Consumer: indexes `app.ethogram.block` into `trackerapp_block_records`
   (`subject` to `subject_did`). **No notify()**: a block never notifies the
   blockee.
 - Enforcement lives at the **read surfaces**, in **both directions** (the

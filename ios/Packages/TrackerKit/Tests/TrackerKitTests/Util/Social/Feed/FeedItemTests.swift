@@ -290,7 +290,7 @@ import Testing
     }
 
     @Test func aRowComesBackWhole() throws {
-        let sent = FeedItem(id: "at://x/e/1", uri: "at://x/e/1", trackerUri: "at://did:plc:them/to.atpota.tracker.number/run",
+        let sent = FeedItem(id: "at://x/e/1", uri: "at://x/e/1", trackerUri: "at://did:plc:them/app.ethogram.number/run",
                             actorName: "Mira", substrate: "number", inputMethod: "value", name: "Run", unit: "m", scale: 3,
                             goal: Goal(raw: ["type": "reach", "targetValue": 20_000_000]), dimension: "distance",
                             value: 6_100_000, note: "Along the canal", likeCount: 2, mine: true)
@@ -301,7 +301,7 @@ import Testing
 
     /// 07's figures read the row through a holder of its own words.
     @Test func itsHolder() {
-        let row = FeedItem(id: "a", trackerUri: "at://did:plc:them/to.atpota.tracker.dataset/w", substrate: "dataset",
+        let row = FeedItem(id: "a", trackerUri: "at://did:plc:them/app.ethogram.dataset/w", substrate: "dataset",
                            inputMethod: "form", fieldSchema: [FieldDef(raw: ["key": "distance", "type": "number"])],
                            entryMode: "workout", sport: "run")
         #expect(row.holderRecord.uri == row.trackerUri && row.holderRecord.collection == "")

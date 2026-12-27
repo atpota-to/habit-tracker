@@ -8,7 +8,7 @@ import Testing
 @Suite struct WriteLedgerTests {
     typealias V = StoreVectors
     typealias P = PartVersionsTests
-    static let entryKey = "did:plc:me::to.atpota.tracker.entry::r1"
+    static let entryKey = "did:plc:me::app.ethogram.entry::r1"
 
     /// An outbox the ledger stamps into, as the JS test keeps one map.
     private struct Queue {
@@ -176,7 +176,7 @@ import Testing
         back.versions = [P.put(0, p(150))]
         #expect(outcome("c", "eC", since: 1001, live: nil, [P.put(1000, p(150)), P.delete(1001)]) {
             $0.queuedHere = ["eC"]
-            $0.landed = ["did:plc:me::to.atpota.tracker.entry::c#1000"]
+            $0.landed = ["did:plc:me::app.ethogram.entry::c#1000"]
         } == .replace(back), "as it rode with the write that landed")
 
         #expect(outcome("d", "notHere", since: 1000, live: p(160), [host150, P.put(1000, p(160))]) { _ in } == .leave)

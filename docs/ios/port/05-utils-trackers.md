@@ -7000,7 +7000,7 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
 
 ### 2.22 `connectionForm.js`
 
-- `NS` = `'to.atpota.tracker'` (01). `isOwn(c) = c === NS || c.startsWith(`${NS}.`)`.
+- `NS` = `'app.ethogram'` (01). `isOwn(c) = c === NS || c.startsWith(`${NS}.`)`.
   `SINGLETONS = { 'app.bsky.actor.profile', 'chat.bsky.actor.declaration', 'app.bsky.notification.declaration' }`.
 - `isHiddenSource(c)` = own or singleton (trimmed).
 - `hiddenWhy(c)`: own → `"That's this app's own records, so it would count itself"`;
@@ -7289,7 +7289,7 @@ and `2026-10-17,08:30:00,10.2,3130,,151,`; imperial
 - `collectionOf(uri)`: space URI → `parseSpaceUri(uri)?.collection || null`;
   else `/^at:\/\/[^/]+\/([^/]+)\/[^/]+$/` group 1, else null.
 - `isChallengeUri(uri) = collectionOf(uri) === TRACKER_COLLECTIONS.challenge`
-  (`'to.atpota.tracker.challenge'`).
+  (`'app.ethogram.challenge'`).
 - `seedMembers(folder, trackers)`: members that are strings and either a
   known tracker uri (archived included) or a challenge uri; order kept.
 - `folderCandidates(trackers, folder = null)`: not archived and
@@ -7872,12 +7872,12 @@ to Sunday (`setDate(d - getDay())`), 20:20:00.000 local.
 `buildLandingWeek(now)` (exact):
 
 ```
-iso(d) = new Date(d).toISOString(); did; uriOf(collection, rkey) = `at://${did}/to.atpota.tracker.${collection}/${rkey}`
+iso(d) = new Date(d).toISOString(); did; uriOf(collection, rkey) = `at://${did}/app.ethogram.${collection}/${rkey}`
 today = startOfDay(now); dayAt(offset) = addDays(today, -offset); created = addDays(today, -90); seq = 0
 track(substrate, rkey, value) → { substrate, uri: uriOf(substrate, rkey), rkey, cid: null,
-   value: { $type: `to.atpota.tracker.${substrate}`, visibility: 'public', ...value, createdAt: iso(created), updatedAt: iso(created) } }
+   value: { $type: `app.ethogram.${substrate}`, visibility: 'public', ...value, createdAt: iso(created), updatedAt: iso(created) } }
 entry(t, when, value): when <= now only → rkey = `week${pad4(++seq)}`
-   { uri: uriOf('entry', rkey), rkey, value: { $type: 'to.atpota.tracker.entry', tracker: t.uri, visibility: t.value.visibility, createdAt: iso(when), ...value } }
+   { uri: uriOf('entry', rkey), rkey, value: { $type: 'app.ethogram.entry', tracker: t.uri, visibility: t.value.visibility, createdAt: iso(when), ...value } }
    (seq advances ONLY for entries that land)
 number(t, offset, hour, real) = entry(t, atHour(dayAt(offset), hour), { trackerKind: 'number', date: dayKey(dayAt(offset)), value: Math.round(real * 10 ** (scale || 0)) })
 trackers, in this order (store order):
@@ -7907,14 +7907,14 @@ today: number(weight, 0, 7.08, W_WEIGHT[0]); number(meditate, 0, 7.2, 1)
 session(offset, hour, mins, category): start = atHour(dayAt(offset), hour); end = start + mins min (ms)
    entry(reading, end, { trackerKind: 'time', date: dayKey(start), value: mins * 60, startedAt: iso(start), endedAt: iso(end), choice: category })
 each tracker's list sorted by date then createdAt (string compares)
-checkins = { uri: uriOf('checkins', 'self'), rkey: 'self', cid: null, value: { $type: 'to.atpota.tracker.checkins',
+checkins = { uri: uriOf('checkins', 'self'), rkey: 'self', cid: null, value: { $type: 'app.ethogram.checkins',
    checkins: [{ id: 'morning', name: 'Morning', trackers: [meditate, weight] uris, schedule: { kind: 'times', count: 1 } },
               { id: 'evening', name: 'Evening', trackers: [water, stretch, mood, run, strength, garden] uris, schedule: { kind: 'times', count: 1 } }],
    createdAt: iso(created), updatedAt: same } }
 device = { morning: { times: ['07:00'], window: null, remind: false }, evening: { times: ['20:30'], window: null, remind: false } }
 occurrence(id, offset, members, startHour, finishHour): finishedAt = atHour(day, finishHour); only when <= now
    answered = members with an entry that day, skipped = the rest; rkey = `${id}-${date}-1`
-   { uri: uriOf('checkin', rkey), rkey, cid: null, value: { $type: 'to.atpota.tracker.checkin', checkin: id, date, n: 1, answered, skipped, startedAt: iso(atHour(day, startHour)), finishedAt: iso(finishedAt) } }
+   { uri: uriOf('checkin', rkey), rkey, cid: null, value: { $type: 'app.ethogram.checkin', checkin: id, date, n: 1, answered, skipped, startedAt: iso(atHour(day, startHour)), finishedAt: iso(finishedAt) } }
 evening: o = 23 down to 1 at 20.98 → 21.15; morning: o = 13 down to 0 at 7.05 → 7.2
 → { did, trackers, entriesByTracker, checkins, checkinRecords, device, today: dayKey(now) }
 ```
@@ -8376,9 +8376,9 @@ sheet (`AgentInstructions.build(...)`).
   `` - **PDS:** `${pds}` `` or, without one,
   ``- **PDS:** resolve it from the DID (the DID doc's `#atproto_pds` service, via the PLC directory or `.well-known/did.json`).``
   The body is one template literal (lines 312 to 622 of the 638-line file at `ddecb23`; 6 lines more since the web's second round); its first line is
-  ``# Working with my "tracker" data (`to.atpota.tracker.*`)`` (the quoted
+  ``# Working with my "tracker" data (`app.ethogram.*`)`` (the quoted
   word is `NS.split('.').slice(-1)`, an array stringified, so `tracker`).
-  Interpolations used: `NS` (`to.atpota.tracker`), `handle`, `did`,
+  Interpolations used: `NS` (`app.ethogram`), `handle`, `did`,
   `pdsLine`, `rows`, `entryCollection`, `TRACKER_COLLECTIONS.number|time|list|dataset|project`,
   and (new at `ddecb23`) `measuredNote`, `privateNote`, `privateRead` and
   `measuredSection()`:
@@ -9897,8 +9897,8 @@ vectors of 5.16, which are byte-exact).
 | **F-space** | `buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW, opts)` → `Fixtures/preview-space-london-2026-10-18T2020.json` (`default`, `measured`) | London, 2026-10-18T20:20 | 06 §5.0 (check-spaces); none of this file's suites |
 
 In F-models, `tracker(substrate, rkey, value)` makes
-`{ substrate, uri: 'at://did:plc:test/to.atpota.tracker.<substrate>/<rkey>', cid: null, rkey, value: { $type, visibility: 'public', createdAt: at(-90, 9), ...value } }`,
-`entry(t, v)` makes `{ rkey: v.rkey || 'tid0001'..., value: { $type: 'to.atpota.tracker.entry', tracker: t.uri, trackerKind: t.substrate, visibility: 'public', createdAt: v.createdAt || '<date>T12:00:00.000Z', ...v } }`,
+`{ substrate, uri: 'at://did:plc:test/app.ethogram.<substrate>/<rkey>', cid: null, rkey, value: { $type, visibility: 'public', createdAt: at(-90, 9), ...value } }`,
+`entry(t, v)` makes `{ rkey: v.rkey || 'tid0001'..., value: { $type: 'app.ethogram.entry', tracker: t.uri, trackerKind: t.substrate, visibility: 'public', createdAt: v.createdAt || '<date>T12:00:00.000Z', ...v } }`,
 `day(n)` is the local day key `n` days from NOW, `at(n, h, m)` the ISO of
 that local day at `h:m`.
 
@@ -9932,7 +9932,7 @@ that local day at `h:m`.
 | 8 | `substrate: 'dataset', inputMethod: null, config: { fields: [{ label: 'Lift', type: 'text' }, { label: 'Reps', type: 'number' }, { label: 'Done', type: 'toggle' }], rollups: [{ label: 'Load', expr: 'reps * done' }, { label: 'Bad', expr: 'lift * 2' }] }` | `{ name: 'Run', inputMethod: 'form', fields: [{ key: 'lift', label: 'Lift', type: 'text' }, { key: 'reps', label: 'Reps', type: 'number', scale: 0 }, { key: 'done', label: 'Done', type: 'toggle' }], rollups: [{ key: 'load', expr: 'reps * done', label: 'Load' }] }` (a rollup over a text field is dropped) |
 | 9 | `substrate: 'game', inputMethod: 'scorecard', config: { format: 'solo', entryMode: 'generic', roundFields: [{ label: 'Score', type: 'number' }], scoring: { key: 'score' }, resultMode: 'none' }` | `{ name: 'Run', inputMethod: 'scorecard', format: 'solo', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }], scoring: { key: 'score', aggregation: 'sum', direction: 'high' }, resultMode: 'none' }` (`generic` is not written) |
 | 10 | `substrate: 'game', inputMethod: 'scorecard', config: { entryMode: 'cricket', roundFields: [] }` | `{ name: 'Run', inputMethod: 'scorecard', format: 'versus', entryMode: 'cricket', roundFields: [] }` |
-| 11 | `substrate: 'project', inputMethod: null, goal: { type: 'reach' }, config: { targetDate: '2026-12-01', milestones: [{ id: 'a', title: ' Demo ' }, { id: 'b', title: '', trackerUri: 'at://did:plc:test/to.atpota.tracker.number/water' }, { id: 'c', title: '  ' }] }` | `{ name: 'Run', milestones: [{ id: 'a', title: 'Demo', order: 0, done: false }, { id: 'b', title: 'Milestone', order: 1, trackerUri: 'at://did:plc:test/to.atpota.tracker.number/water' }], startDate: '2026-09-19T08:00:00.000Z', targetDate: '2026-12-01T00:00:00.000Z' }` (no goal on a project; a blank manual step dropped; a blank linked step named `Milestone`; the linked step has no `done`) |
+| 11 | `substrate: 'project', inputMethod: null, goal: { type: 'reach' }, config: { targetDate: '2026-12-01', milestones: [{ id: 'a', title: ' Demo ' }, { id: 'b', title: '', trackerUri: 'at://did:plc:test/app.ethogram.number/water' }, { id: 'c', title: '  ' }] }` | `{ name: 'Run', milestones: [{ id: 'a', title: 'Demo', order: 0, done: false }, { id: 'b', title: 'Milestone', order: 1, trackerUri: 'at://did:plc:test/app.ethogram.number/water' }], startDate: '2026-09-19T08:00:00.000Z', targetDate: '2026-12-01T00:00:00.000Z' }` (no goal on a project; a blank manual step dropped; a blank linked step named `Milestone`; the linked step has no `done`) |
 | 12 | `substrate: 'number', inputMethod: 'counter', connection: { collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt' }, connectionBackfill: true` | `{ name: 'Run', inputMethod: 'counter', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-09-19T08:00:00.000Z' }, scale: 0 }` (the default `dateField` is not written; `connectionBackfill` never is) |
 
 More, same group:
@@ -10134,7 +10134,7 @@ below and in sections 5.8, 5.9 and 5.17.
 | `logsItself('books')`, `('films')`, `('auto')` | `true` (L101) |
 | `logsItself('amount')`, `(null)`, `('Books')` | `false` |
 | `inputWords(books)`, `inputWords(films)` | `'Kept in Bookhive'`, `'Kept in Popfeed'` (L102) |
-| `createBlocker({ ...books, space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
+| `createBlocker({ ...books, space: 'at://did:plc:x/space/app.ethogram.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
 | `createBlocker(books)` | `''` (L104) |
 | `settingsBlocker({ ...books, space })` | `'Books and films can’t go in a private space'` (unchanged: no "to continue" to rewrite) |
 | `stepBlocker('details', { ...books, space })` | `'Books and films can’t go in a private space'` |
@@ -10947,14 +10947,14 @@ The helpers (bench lines 583 to 601): `ME = 'did:plc:me'`, `THEM =
 'did:plc:them'`; `viewing(system, did, fn)` sets 07
 `units.setUnitsViewer({ system, did })` around `fn` (Swift: the call's
 `viewer: UnitsViewer(system:, did:)`). `mRun(extra)` = `{ uri:
-'at://did:plc:me/to.atpota.tracker.number/run', substrate: 'number', value:
+'at://did:plc:me/app.ethogram.number/run', substrate: 'number', value:
 { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm',
 scale: 3, goal: RUN_GOAL, ...extra } }` with `RUN_GOAL = { type: 'reach',
 basis: 'value', aggregation: 'sum', direction: 'increase', targetValue:
 20000000, period: 'week', scope: 'current', cadence: { frequency: 'weekly'
 } }`; `runEntries` = the fixture Run's entries with each `value` × 100000
 (6.1 km at scale 1 → 6,100,000 m at scale 3); `mass(extra)` = `{ uri:
-'at://did:plc:me/to.atpota.tracker.number/w', substrate: 'number', value:
+'at://did:plc:me/app.ethogram.number/w', substrate: 'number', value:
 { inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra }
 }` over Weight's entries × 1000.
 
@@ -11125,7 +11125,7 @@ mi`, line `Longest day: 6.21 mi · at least 6.21 mi`; the `metrics,measured`
 Run's Longest day target `at least 6.21 mi`.
 
 Workouts (group "workouts: the page, the week and the sheet (P8.5)";
-`wo(sport, name, extra, cols)` = `{ uri: 'at://did:plc:me/to.atpota.tracker.dataset/<sport>',
+`wo(sport, name, extra, cols)` = `{ uri: 'at://did:plc:me/app.ethogram.dataset/<sport>',
 substrate: 'dataset', value: { name, inputMethod: 'form', entryMode:
 'workout', sport, visibility: 'public', fields: 09
 workout.workoutColumns(sport, cols), metrics: 09
@@ -11242,7 +11242,7 @@ Date('2027-01-05T12:00:00Z')`; the viewer `{ system: 'metric', did:
 day's noon UTC; `day(date, value)` = `{ uri, value: { date, value } }`.
 
 - `numberTracker(goal, over)` = Books: `{ uri:
-  'at://did:plc:me/to.atpota.tracker.number/t1', substrate: 'number',
+  'at://did:plc:me/app.ethogram.number/t1', substrate: 'number',
   value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0,
   createdAt: '2025-06-01T10:00:00Z', goal, ...over } }`.
 - `BOOK_DAYS` = `day('2025-09-01', 3)`, then `day('2026-MM-10', 2)` for
@@ -11408,7 +11408,7 @@ with no goal is 14's head (14 2.7, 14 3.6), `LibraryHero` with
 
 `refusalFor`, `loggableTrackers` and `logKindOf` (2.6; computed with
 Node 22, `r05/refusal.mjs`, the same under `TZ=America/Los_Angeles` and
-`TZ=Europe/London`; `uri` `at://did:plc:reader/to.atpota.tracker.number/<id>`):
+`TZ=Europe/London`; `uri` `at://did:plc:reader/app.ethogram.number/<id>`):
 
 | Call | Result |
 |---|---|
@@ -11673,7 +11673,7 @@ the trackers are check-library's `BOOKS` and `FILMS`, 5.5.3):
 | a number tracker `Shows` on `social.popfeed.feed.log` with `creativeWorkType eq tv_show` | `plug` (not Films: From another app) |
 
 Workouts (since `ddecb23`; `W(sport, value)` = `glyphNameFor({ uri:
-'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value:
+'at://did:plc:x/app.ethogram.dataset/1', substrate: 'dataset', value:
 { name: 'Thing', inputMethod: 'form', entryMode: 'workout', sport,
 ...value } })`):
 
@@ -12527,7 +12527,7 @@ check-timeprojgame (project CSV with ctx): steps `b 'Second'` (order 1,
 done) and `a 'Run 5 a week'` (order 0, linked to a Run with `reach sum 5
 week current` and 6 logged on 2026-10-18), with
 `{ trackers: [linkedTo], entriesByTracker, now }` →
-line 1 `Run 5 a week,true,at://did:plc:x/to.atpota.tracker.number/run`,
+line 1 `Run 5 a week,true,at://did:plc:x/app.ethogram.number/run`,
 line 2 `Second,true,`; without ctx line 1 starts `Run 5 a week,,`.
 
 ### 5.12 `emojiSearch.js` (generated)
@@ -12677,7 +12677,7 @@ idea in the index is found again.
 - `deviceTimesWrite({ op: 'update', time: '12:00' }, times, ['12:00', '20:30'])`
   → `null` (untouched); for a random or an anytime check-in → `null`.
 - `areaWrites` (`ddecb23`, check-welcome "plan · area writes make or
-  extend each area, never twice"; `pub(c, r) = at://did:plc:me/to.atpota.tracker.<c>/<r>`,
+  extend each area, never twice"; `pub(c, r) = at://did:plc:me/app.ethogram.<c>/<r>`,
   `three = areas.firstRunAreas([strength, sleep, workout])` (08: the
   Training template), `uris` = `preset:athlete-strength` → `pub('dataset',
   's1')`, `preset:athlete-workout` → `pub('number', 'w1')`, `idea:sleep` →
@@ -12752,7 +12752,7 @@ The shape of every preset is the bracketed first word in section 2.33.4.
 
 - `buildLandingWeek(now)` for each moment: deterministic (the same JSON
   twice); 10 trackers whose URIs start
-  `at://did:plc:samplelanding/to.atpota.tracker.<substrate>/` with
+  `at://did:plc:samplelanding/app.ethogram.<substrate>/` with
   `$type`; no entry `createdAt` after `now`, none dated after today; every
   entry has `uri`, `rkey`, and sits in its tracker's list; dataset rows
   omit `value`; time sessions are whole seconds with `startedAt`/`endedAt`;
@@ -13018,8 +13018,8 @@ records, a profile):
 - `sourceChoices(repo)`: `Bluesky posts` first with
   `description 'Each post you write'`, `known`; then `teal.fm plays`; an
   unknown app `xyz.statusphere.status` with `description 'From statusphere.xyz'`,
-  not known. `isHiddenSource('to.atpota.tracker.entry')`,
-  `('to.atpota.tracker')`, `('app.bsky.actor.profile')` true;
+  not known. `isHiddenSource('app.ethogram.entry')`,
+  `('app.ethogram')`, `('app.bsky.actor.profile')` true;
   `('app.bsky.feed.post')` false. Query `teal` →
   `['fm.teal.alpha.feed.play']`; `statusphere` →
   `['xyz.statusphere.status']`; `like` → `['app.bsky.feed.like']`;
@@ -13029,10 +13029,10 @@ records, a profile):
   `'1,200 posts'`; `(2, statusphere)` `'2 records'`.
 - `typedError('')`, `('  ')` → `''`; `('posts')` →
   `'Write it like app.bsky.feed.post'`; `('app.bsky')` → not empty;
-  `(' xyz.statusphere.status ')` → `''`; `('to.atpota.tracker.entry')`
+  `(' xyz.statusphere.status ')` → `''`; `('app.ethogram.entry')`
   matches `/this app's own records/`; `('app.bsky.actor.profile')`
   matches `/one of those per account/`.
-  `connectionBlocker({ collection: 'to.atpota.tracker.entry', metric: 'count' })`
+  `connectionBlocker({ collection: 'app.ethogram.entry', metric: 'count' })`
   → `'Pick records from another app'`;
   `readyConnection({ collection: 'app.bsky.actor.profile', metric: 'count' })` → `null`.
 
@@ -13266,7 +13266,7 @@ fault, reported).
 
 ### 5.16 `agentInstructions.js` (generated, byte-exact)
 
-Fixture: `T(coll, rkey, value) = { uri: 'at://did:plc:abc/to.atpota.tracker.<coll>/<rkey>', substrate: coll, value }`:
+Fixture: `T(coll, rkey, value) = { uri: 'at://did:plc:abc/app.ethogram.<coll>/<rkey>', substrate: coll, value }`:
 
 ```text
 number w1 { name Water, counter }            number m1 { name Mood, rating, rating { min 0, max 10 } }
@@ -13304,19 +13304,19 @@ The table rows of `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:
 ```text
 | Name | Substrate | Input | Tracker AT-URI | What to write |
 | --- | --- | --- | --- | --- |
-| Water | number | counter | `at://did:plc:abc/to.atpota.tracker.number/w1` | the day's count — a non-negative integer (e.g. 1, 2, 3…); `0` clears it (scale 0) |
-| Mood | number | rating | `at://did:plc:abc/to.atpota.tracker.number/m1` | a plain integer from 0 to 10 (rating) |
-| Mood\|B | number | rating | `at://did:plc:abc/to.atpota.tracker.number/m2` | a plain integer from 1 to 5 (rating) |
-| Run | number | value | `at://did:plc:abc/to.atpota.tracker.number/r1` | scaled integer = round(value × 100) (scale 2, unit km; e.g. 2.5 km → 250) |
-| Steps | number | value | `at://did:plc:abc/to.atpota.tracker.number/r2` | plain integer in steps (e.g. 7 steps → 7) |
-| (unnamed) | number | value | `at://did:plc:abc/to.atpota.tracker.number/r3` | plain integer (e.g. 7 → 7) |
-| Gym | number | toggle | `at://did:plc:abc/to.atpota.tracker.number/g1` | use `1` to mark done today, `0` to clear it |
-| NoInput | number | — | `at://did:plc:abc/to.atpota.tracker.number/n1` | plain integer (e.g. 7 → 7) |
-| Focus | time | clock | `at://did:plc:abc/to.atpota.tracker.time/t1` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt` + optional `choice` (a category); see the time section |
-| Clock | time | clock | `at://did:plc:abc/to.atpota.tracker.time/t2` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt`; see the time section |
-| Journal | list | note | `at://did:plc:abc/to.atpota.tracker.list/l1` | append a page (TID rkey); `value` is always `1` — the payload is `note` (+ optional `title`) (+ up to 4 images); see the list section |
-| Coffee | list | choice | `at://did:plc:abc/to.atpota.tracker.list/l2` | append a page (TID rkey); `value` is always `1` — the payload is `note` / `choice` (+ up to 4 images); see the list section |
-| Lifts | dataset | form | `at://did:plc:abc/to.atpota.tracker.dataset/d1` | append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |
+| Water | number | counter | `at://did:plc:abc/app.ethogram.number/w1` | the day's count — a non-negative integer (e.g. 1, 2, 3…); `0` clears it (scale 0) |
+| Mood | number | rating | `at://did:plc:abc/app.ethogram.number/m1` | a plain integer from 0 to 10 (rating) |
+| Mood\|B | number | rating | `at://did:plc:abc/app.ethogram.number/m2` | a plain integer from 1 to 5 (rating) |
+| Run | number | value | `at://did:plc:abc/app.ethogram.number/r1` | scaled integer = round(value × 100) (scale 2, unit km; e.g. 2.5 km → 250) |
+| Steps | number | value | `at://did:plc:abc/app.ethogram.number/r2` | plain integer in steps (e.g. 7 steps → 7) |
+| (unnamed) | number | value | `at://did:plc:abc/app.ethogram.number/r3` | plain integer (e.g. 7 → 7) |
+| Gym | number | toggle | `at://did:plc:abc/app.ethogram.number/g1` | use `1` to mark done today, `0` to clear it |
+| NoInput | number | — | `at://did:plc:abc/app.ethogram.number/n1` | plain integer (e.g. 7 → 7) |
+| Focus | time | clock | `at://did:plc:abc/app.ethogram.time/t1` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt` + optional `choice` (a category); see the time section |
+| Clock | time | clock | `at://did:plc:abc/app.ethogram.time/t2` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt`; see the time section |
+| Journal | list | note | `at://did:plc:abc/app.ethogram.list/l1` | append a page (TID rkey); `value` is always `1` — the payload is `note` (+ optional `title`) (+ up to 4 images); see the list section |
+| Coffee | list | choice | `at://did:plc:abc/app.ethogram.list/l2` | append a page (TID rkey); `value` is always `1` — the payload is `note` / `choice` (+ up to 4 images); see the list section |
+| Lifts | dataset | form | `at://did:plc:abc/app.ethogram.dataset/d1` | append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |
 ```
 
 Whole documents (`length` is JS UTF-16 units; SHA-256 of the UTF-8 bytes):
@@ -13393,10 +13393,10 @@ a figure without a unit, ask which.
 The first 13 lines of the `alice.test` document:
 
 ```text
-# Working with my "tracker" data (`to.atpota.tracker.*`)
+# Working with my "tracker" data (`app.ethogram.*`)
 
 I track habits, goals, and metrics as records in **my own AT Protocol repo**,
-under the `to.atpota.tracker.*` collections. This explains how that data is modeled so you
+under the `app.ethogram.*` collections. This explains how that data is modeled so you
 can help me read it and log to it. It's all standard `com.atproto.repo.*`
 records — there's no third-party API.
 
@@ -13413,7 +13413,7 @@ the empty table row `| _(no manual trackers yet — create one in the app first)
 PDS line ``- **PDS:** `https://pds.example` ``. `buildSkillFile`'s first
 five lines are the front matter of section 2.34 with
 `alice.test's AT Protocol repo`, then the `#` title. Both documents end
-``...under `lexicons/to.atpota.tracker.*.json`.`` plus `\n`.
+``...under `lexicons/app.ethogram.*.json`.`` plus `\n`.
 
 ### 5.17 The small modules
 

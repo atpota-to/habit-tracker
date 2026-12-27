@@ -15,7 +15,7 @@ import Testing
     var world: StoreWorld { w.world }
 
     private func plain(_ rkey: String = "steps", _ more: JSONObject = [:]) -> RepoRecord {
-        var value: JSONObject = ["$type": "to.atpota.tracker.number", "name": .string(rkey.capitalized), "scale": 0, "inputMethod": "value",
+        var value: JSONObject = ["$type": "app.ethogram.number", "name": .string(rkey.capitalized), "scale": 0, "inputMethod": "value",
                                  "visibility": "public", "createdAt": "2026-10-01T08:00:00.000Z"]
         value.merge(more) { _, given in given }
         let tracker = V.row("number", rkey, value)
@@ -172,7 +172,7 @@ import Testing
 
     /// A tracker of another account, or none, is nobody's to change.
     @Test func nobody() {
-        #expect(!store.applyHealth(HealthApply(choice: choice("steps"), linkIn: .record), to: "at://did:plc:me/to.atpota.tracker.number/x"))
+        #expect(!store.applyHealth(HealthApply(choice: choice("steps"), linkIn: .record), to: "at://did:plc:me/app.ethogram.number/x"))
     }
 
     // MARK: The drain asks again (C-210)

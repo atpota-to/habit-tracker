@@ -12,8 +12,8 @@ import Testing
 
     @Test func shareURLs() {
         #expect(links.shareURL([("kind", "challenge"), ("title", "Autumn kilometres"),
-                                ("to", "/profile/did:plc:mira/to.atpota.tracker.challenge/c1")], ref: "@alex.test")
-            == "/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fto.atpota.tracker.challenge%2Fc1&ref=alex.test")
+                                ("to", "/profile/did:plc:mira/app.ethogram.challenge/c1")], ref: "@alex.test")
+            == "/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fapp.ethogram.challenge%2Fc1&ref=alex.test")
         #expect(links.ogImageURL([("kind", "log"), ("title", "B"), ("subtitle", "1 chart"), ("handle", nil)])
             == "/api/og?kind=log&title=B&subtitle=1+chart")
         #expect(AppLinks(origin: "https://app.test/").shareURL([("title", "x")], ref: nil) == "https://app.test/s?title=x")
@@ -25,8 +25,8 @@ import Testing
     // MARK: Where a /s link leads
 
     private static let destinations: [(to: String?, ref: String?, want: String)] = [
-        ("/profile/did:plc:mira/to.atpota.tracker.challenge/c1", "alex.test",
-         "/profile/did:plc:mira/to.atpota.tracker.challenge/c1?ref=alex.test"),
+        ("/profile/did:plc:mira/app.ethogram.challenge/c1", "alex.test",
+         "/profile/did:plc:mira/app.ethogram.challenge/c1?ref=alex.test"),
         (nil, nil, "/"),
         ("/profile/did:plc:me?session=abc&did=did:plc:evil&signin=n&error=e&tab=1", "@alex.test", "/profile/did:plc:me?tab=1&ref=alex.test"),
         ("/profile/x?session=1&did=2", nil, "/profile/x"),
@@ -42,8 +42,8 @@ import Testing
         ("/profile/x?tab=a\\b", nil, "/profile/x?tab=a%5Cb"),
         ("/profile/a b", nil, "/profile/a%20b"),
         ("/profile/x/../y", nil, "/profile/y"),
-        ("/profile/did:plc:mira/to.atpota.tracker.number/run/history", "@alex.test",
-         "/profile/did:plc:mira/to.atpota.tracker.number/run/history?ref=alex.test"),
+        ("/profile/did:plc:mira/app.ethogram.number/run/history", "@alex.test",
+         "/profile/did:plc:mira/app.ethogram.number/run/history?ref=alex.test"),
         // Node 22's handler, past the table.
         ("/a?x=b c&d&&e=%zz", nil, "/a?x=b+c&d=&e=%25zz"),
         ("/é/😀?q=é", nil, "/%C3%A9/%F0%9F%98%80?q=%C3%A9"),

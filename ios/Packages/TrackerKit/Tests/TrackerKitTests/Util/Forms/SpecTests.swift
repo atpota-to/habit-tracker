@@ -88,7 +88,7 @@ import Testing
         visibility: unlisted
         engagement: mutuals
         """)
-        #expect(spec(.number, Self.posts, space: "at://did:plc:me/space/to.atpota.tracker.personal/self") == """
+        #expect(spec(.number, Self.posts, space: "at://did:plc:me/space/app.ethogram.personal/self") == """
         name: Posts
         substrate: number
         input: counter
@@ -165,7 +165,7 @@ import Testing
     /// What a goal keeps and loses on the way through (I-109).
     @Test func aGoalsRoundTrip() throws {
         let entries = [("2026-11-20", 100), ("2026-12-14", 50), ("2026-12-16", 30)].map { day, value in
-            RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/\(day)", rkey: day,
+            RepoRecord(uri: "at://did:plc:me/app.ethogram.entry/\(day)", rkey: day,
                        collection: TrackerCollection.entry.nsid, value: ["date": .string(day), "value": .int(value)])
         }
         let now = cal.make(2026, 11, 17, 12)

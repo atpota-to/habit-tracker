@@ -71,7 +71,7 @@ await group('icons and visibility words', () => {
   eq(G.glyphNameFor({ substrate: 'number', value: { name: 'Evening jog' } }), 'run', 'a word in the name')
   eq(tp.visibilityOf(T('Run')).word, 'Public', 'public')
   eq(tp.visibilityOf(T('Mood')).word, 'Off your profile', 'unlisted reads off your profile')
-  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', value: {} }).kind, 'space', 'a space URI')
+  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).kind, 'space', 'a space URI')
   eq(tp.visibilityOf({ value: {} }).word, 'Off your profile', 'absent visibility is off your profile')
 })
 
@@ -117,7 +117,7 @@ await group('groups by check-in and by folder', () => {
   eq(bg.countTrackers(bg.filterGroups(groups, 'slugs')), 1, 'a description matches (Garden log)')
   const folders = bg.folderGroups(S.trackers, S.folders)
   eq(folders.map((g) => `${g.title}:${g.trackers.length}`).join(','), 'Body:7,Home:3', 'the two folders')
-  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at://x/space/to.atpota.tracker.group/abc/did:x/to.atpota.tracker.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
+  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at://x/space/app.ethogram.group/abc/did:x/app.ethogram.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
   ok(!desc.some((g) => g.title === 'Crew'), 'a group space descriptor is never a folder')
 })
 
@@ -298,7 +298,7 @@ await group('the log sheet (D4b)', () => {
     // A form's own column visibility (P8.3) is named after the tracker's sentence.
     const NE = SPACE_COPY.notEncrypted
     const ride = (vis = 'public', cols = { hr: 'private', kcal: 'unlisted' }, extra = {}) => ({
-      uri: 'at://did:plc:t/to.atpota.tracker.dataset/ride',
+      uri: 'at://did:plc:t/app.ethogram.dataset/ride',
       substrate: 'dataset',
       value: {
         name: 'Ride',
@@ -326,10 +326,10 @@ await group('the log sheet (D4b)', () => {
     }
     ok(lg.privacyFor(four).text.startsWith('Four columns are kept in your private space.'), `more than three are counted (${lg.privacyFor(four).text})`)
     eq(JSON.stringify(lg.privacyFor(ride('public', {}))), JSON.stringify({ kind: 'public', text: 'Ride is public, so this entry and its note will be too.' }), 'a form with no column visibility: as before')
-    const inSpace = { ...ride(), uri: 'at://did:plc:t/space/to.atpota.tracker.personal/self/did:plc:t/to.atpota.tracker.dataset/ride', space: 'at://did:plc:t/space/to.atpota.tracker.personal/self' }
+    const inSpace = { ...ride(), uri: 'at://did:plc:t/space/app.ethogram.personal/self/did:plc:t/app.ethogram.dataset/ride', space: 'at://did:plc:t/space/app.ethogram.personal/self' }
     eq(lg.privacyFor(inSpace).kind, 'space', 'a tracker in a space: the space sentence')
     ok(!lg.privacyFor(inSpace).text.includes('Heart rate'), '…naming no column')
-    const game = { uri: 'at://did:plc:t/to.atpota.tracker.game/g', substrate: 'game', value: { name: 'Darts', visibility: 'public', roundFields: [{ key: 's', label: 'Score', type: 'number', visibility: 'private' }] } }
+    const game = { uri: 'at://did:plc:t/app.ethogram.game/g', substrate: 'game', value: { name: 'Darts', visibility: 'public', roundFields: [{ key: 's', label: 'Score', type: 'number', visibility: 'private' }] } }
     eq(lg.privacyFor(game).text, 'Darts is public, so this entry and its note will be too.', 'a game’s round column never reads a visibility')
     // The page's one line under Who can see it (columnPrivacyNote).
     eq(JSON.stringify(lg.columnPrivacyNote(ride())), JSON.stringify({ kind: 'space', text: 'Calories is off your profile but can still be looked up, and Heart rate is kept in your private space.' }), 'the page names both, under a lock')
@@ -357,7 +357,7 @@ await group('one figure everywhere (review fixes)', () => {
   // A summed goal that is not weekly: the tile, the row and the head all read the goal engine.
   const days = ['2026-10-05', '2026-10-06', '2026-10-12', '2026-10-13', '2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18']
   const drink = (period) => ({
-    uri: `at://did:plc:t/to.atpota.tracker.number/${period}`,
+    uri: `at://did:plc:t/app.ethogram.number/${period}`,
     substrate: 'number',
     value: {
       name: 'Juice',
@@ -382,7 +382,7 @@ await group('one figure everywhere (review fixes)', () => {
 
   // A latest target that is not per day reads the last reading, never a false 0.
   const scale = {
-    uri: 'at://did:plc:t/to.atpota.tracker.number/scale',
+    uri: 'at://did:plc:t/app.ethogram.number/scale',
     substrate: 'number',
     value: { name: 'Scale', visibility: 'public', inputMethod: 'value', unit: 'kg', scale: 1, goal: { type: 'reach', basis: 'value', aggregation: 'latest', direction: 'decrease', targetValue: 700 } },
   }
@@ -436,7 +436,7 @@ await group('one figure everywhere (review fixes)', () => {
   eq(tp.askedIn(T('Run'), [{ id: 'x', name: 'Morning', trackers: [T('Run').uri] }, { id: 'y', name: 'Evening', trackers: [T('Run').uri] }]).words, 'Morning and Evening', 'two by name')
 
   // Words.
-  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
+  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
   ok(/Sep/.test(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date < '2026-10-01')?.day || ''), 'an earlier month carries its month')
   eq(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date === '2026-10-15')?.day, 'Thu 15', 'this month does not')
   eq(lg.sheetHeading(T('Garden log'), E('Garden log'), { now, ctx }).title, 'Add a note to Garden log', 'a note sheet says so')
@@ -469,7 +469,7 @@ await group('one figure everywhere (review fixes)', () => {
   eq(lg.presetWrite(T('Weight'), { value: 714, op: 'set' }).opts.op, 'set', 'a measurement pick sets')
 
   // Track this too drops what acts for the owner.
-  const foreign = tp.foreignCopy({ name: 'X', share: { enabled: true, every: 1 }, engagement: 'mutuals', milestones: [{ id: 'a', title: 'Step', trackerUri: 'at://did:plc:o/to.atpota.tracker.number/1', done: true }] })
+  const foreign = tp.foreignCopy({ name: 'X', share: { enabled: true, every: 1 }, engagement: 'mutuals', milestones: [{ id: 'a', title: 'Step', trackerUri: 'at://did:plc:o/app.ethogram.number/1', done: true }] })
   ok(!('share' in foreign) && !('engagement' in foreign) && !foreign.milestones[0].trackerUri && foreign.milestones[0].done === false && foreign.milestones[0].title === 'Step', `a foreign copy: ${JSON.stringify(foreign)}`)
 })
 
@@ -493,7 +493,7 @@ await group('states and loose ends (P6.18)', async () => {
   eq(`${h.value} ${h.unit} · ${h.note}`, '1 post · 1 post this week.', 'one post, singular (the head)')
   // A tracker that can never be asked has no "Asked in" row.
   ok(tp.askedIn(posts, C.checkins?.value?.checkins || []).never === true, 'one that logs itself is never asked')
-  ok(tp.askedIn({ uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
+  ok(tp.askedIn({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
   ok(tp.askedIn(T('Reading'), S.checkins.value.checkins).never === false, 'one that could be is')
 
   // A list's entries by how it is logged: notes, a journal's entries, picks.
@@ -514,8 +514,8 @@ await group('states and loose ends (P6.18)', async () => {
   // Folders: an empty folder keeps its heading on the list (where it is edited), never on the board.
   const folders = [
     ...S.folders,
-    { uri: 'at://did:plc:x/to.atpota.tracker.folder/empty', value: { name: 'Later', members: [] } },
-    { uri: 'at://did:plc:x/to.atpota.tracker.folder/old', value: { name: 'Old', members: [`${T('Run').uri}-archived`] } },
+    { uri: 'at://did:plc:x/app.ethogram.folder/empty', value: { name: 'Later', members: [] } },
+    { uri: 'at://did:plc:x/app.ethogram.folder/old', value: { name: 'Old', members: [`${T('Run').uri}-archived`] } },
   ]
   const withArchived = [...S.trackers.filter((t) => t.value.name !== 'Weight'), { uri: `${T('Run').uri}-archived`, substrate: 'number', value: { name: 'Old run', archivedAt: '2026-10-01T00:00:00Z' } }]
   const board = bg.folderGroups(withArchived, folders)
@@ -527,21 +527,21 @@ await group('states and loose ends (P6.18)', async () => {
   eq(list.map((g) => g.title).join(','), 'Body,Home,Later,Old', 'in folder order')
   eq(later?.meta, '', 'an empty folder carries no meta (no "Empty")')
   // An area holding only challenges (D-27) counts them and says it has no trackers yet.
-  const chal = (k) => `at://did/to.atpota.tracker.challenge/${k}`
-  const chalArea = (members) => ({ uri: 'at://did:plc:x/to.atpota.tracker.folder/chal', value: { name: 'Together', members } })
+  const chal = (k) => `at://did/app.ethogram.challenge/${k}`
+  const chalArea = (members) => ({ uri: 'at://did:plc:x/app.ethogram.folder/chal', value: { name: 'Together', members } })
   const oneChal = bg.folderGroups(S.trackers, [...S.folders, chalArea([chal('x')])], { withEmpty: true }).find((g) => g.title === 'Together')
   ok(oneChal && oneChal.meta === '1 challenge' && oneChal.empty === 'No trackers in it yet.' && oneChal.trackers.length === 0, `a challenge-only area: ${JSON.stringify(oneChal && { meta: oneChal.meta, empty: oneChal.empty, n: oneChal.trackers.length })}`)
   eq(bg.folderGroups(S.trackers, [...S.folders, chalArea([chal('x'), chal('y')])], { withEmpty: true }).find((g) => g.title === 'Together')?.meta, '2 challenges', 'two challenges counted')
   const chalOld = bg.folderGroups(withArchived, [...S.folders, chalArea([chal('x'), `${T('Run').uri}-archived`])], { withEmpty: true }).find((g) => g.title === 'Together')
   ok(chalOld && chalOld.meta === '1 challenge' && chalOld.empty === 'Its trackers are archived.', `a challenge and an archived tracker: ${JSON.stringify(chalOld && { meta: chalOld.meta, empty: chalOld.empty })}`)
   ok(!bg.folderGroups(S.trackers, [...S.folders, chalArea([chal('x')])]).some((g) => g.title === 'Together'), 'the board leaves a challenge-only area out')
-  const loose = bg.folderGroups([...S.trackers, { uri: 'at://did:plc:x/to.atpota.tracker.number/loose', substrate: 'number', value: { name: 'Loose' } }], folders, { withEmpty: true })
+  const loose = bg.folderGroups([...S.trackers, { uri: 'at://did:plc:x/app.ethogram.number/loose', substrate: 'number', value: { name: 'Loose' } }], folders, { withEmpty: true })
   ok(loose[loose.length - 1].kind === 'none' && loose[loose.length - 1].title === 'In no area', 'In no area stays last')
   eq(bg.folderGroups(S.trackers, [], { withEmpty: true })[0].title, null, 'no folders: one untitled group')
-  const twice = [...S.folders, { uri: 'at://did:plc:x/to.atpota.tracker.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
+  const twice = [...S.folders, { uri: 'at://did:plc:x/app.ethogram.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
   eq(bg.countTrackers(bg.folderGroups(S.trackers, twice)), S.trackers.filter((t) => !t.value.archivedAt).length, 'a tracker in two folders counts once')
   // The folder sheet keeps what it didn't offer, and moves one place at a time.
-  const pickList = bg.folderPickList([...S.trackers, { uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/9', space: 's', value: { name: 'Pulse' } }])
+  const pickList = bg.folderPickList([...S.trackers, { uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9', space: 's', value: { name: 'Pulse' } }])
   ok(!pickList.some((t) => t.value.name === 'Pulse') && !pickList.some((t) => t.value.archivedAt), 'a folder offers public, live trackers only')
   eq(bg.folderMembersToSave(['c1', 'a', 'chal', 'b'], ['b', 'a', 'n'], ['a', 'b', 'n']).join(','), 'b,a,n,c1,chal', 'chosen first in order, then what it held unlisted')
   eq(bg.folderMembersToSave([], ['a', 'a', ''], ['a']).join(','), 'a', 'no repeats, no blanks')
@@ -549,7 +549,7 @@ await group('states and loose ends (P6.18)', async () => {
   const same = ['a', 'b']
   ok(bg.moveMember(same, 'a', -1) === same, 'at an end it stays')
   // Areas (D-27): the list's and the board's words, and a nameless one.
-  eq(bg.folderGroups(S.trackers, [{ uri: 'at://did:plc:x/to.atpota.tracker.folder/anon', value: { members: [T('Run').uri] } }])[0].title, 'Area', 'a nameless area reads Area')
+  eq(bg.folderGroups(S.trackers, [{ uri: 'at://did:plc:x/app.ethogram.folder/anon', value: { members: [T('Run').uri] } }])[0].title, 'Area', 'a nameless area reads Area')
   // A record of yours the store doesn't hold: an absence proves something only after a whole load.
   const ms = tp.missingState
   eq(ms({ status: 'loading' }), 'wait', 'the first load in flight: wait')
@@ -603,16 +603,16 @@ function viewing(system, did, fn) {
 }
 const RUN_GOAL = { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 20000000, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } }
 const mRun = (extra = {}, did = ME) => ({
-  uri: `at://${did}/to.atpota.tracker.number/run`,
+  uri: `at://${did}/app.ethogram.number/run`,
   substrate: 'number',
   value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, goal: RUN_GOAL, ...extra },
 })
 // The fixture's km entries (scale 1) in metres at scale 3: 6.1 km is 6,100,000.
 const runEntries = E('Run').map((e) => ({ ...e, value: { ...e.value, value: e.value.value * 100000 } }))
-const mass = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/w`, substrate: 'number', value: { inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
-const temp = { uri: `at://${ME}/to.atpota.tracker.number/t`, substrate: 'number', value: { inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
+const mass = (extra = {}) => ({ uri: `at://${ME}/app.ethogram.number/w`, substrate: 'number', value: { inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
+const temp = { uri: `at://${ME}/app.ethogram.number/t`, substrate: 'number', value: { inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2 } }
 const lifts = {
-  uri: `at://${ME}/to.atpota.tracker.dataset/lifts`,
+  uri: `at://${ME}/app.ethogram.dataset/lifts`,
   substrate: 'dataset',
   value: {
     name: 'Lifts',
@@ -625,7 +625,7 @@ const lifts = {
     rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps * weight', dimension: 'mass', unit: 'g', scale: 0 }],
   },
 }
-const glasses = { uri: `at://${ME}/to.atpota.tracker.number/g`, substrate: 'number', value: { inputMethod: 'value', unit: 'glasses', scale: 0, goal: { type: 'reach', targetValue: 8 } } }
+const glasses = { uri: `at://${ME}/app.ethogram.number/g`, substrate: 'number', value: { inputMethod: 'value', unit: 'glasses', scale: 0, goal: { type: 'reach', targetValue: 8 } } }
 
 await group('figureHelpers: measuredOf and measuredChange', () => {
   viewing('metric', ME, () => {
@@ -766,7 +766,7 @@ await group('a measured Run: readings, the page, goals and words', () => {
     eq(GT.goalClause(run), 'goal 20 km a week', 'the goal clause')
     eq(tp.goalRowWords(run), '20 km a week', 'the goal row')
     eq(GT.goalWords(run), 'Reach 20 km · in total · every week', 'the goal in a settings row')
-    const posts = { uri: 'at://did:plc:me/to.atpota.tracker.number/p', substrate: 'number', value: { name: 'Posts', inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+    const posts = { uri: 'at://did:plc:me/app.ethogram.number/p', substrate: 'number', value: { name: 'Posts', inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
     eq(GT.goalWords(posts, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 1 }), 'Reach 1 post · in total · every week', 'one post')
     eq(GT.goalWords(posts, { type: 'range', min: 1, max: 1000 }), `Between 1 post and ${(1000).toLocaleString()} posts`, 'from one post')
     eq(GT.specLine(run, { goal: false }), 'Number · an amount · km', 'the spec line names the reader’s unit')
@@ -943,12 +943,12 @@ await group('metrics on a page and in the list (P8.2)', async () => {
   eq(spec(T('Reading'), E('Reading'), 'row', { running: { ...clock, trackerUri: T('Run').uri } }), fs('sum', 'day'), 'another clock leaves it be')
   eq(spec(T('Reading'), E('Reading'), 'head', { running: clock, liveSeconds: 42 * 60 }), fs('sum', 'week'), 'the head reads the week, clock or not')
   // Hand-made shapes, branch by branch.
-  const counter = { uri: 'at://did:plc:x/to.atpota.tracker.number/c', substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter', unit: 'cups', scale: 0 } }
+  const counter = { uri: 'at://did:plc:x/app.ethogram.number/c', substrate: 'number', value: { name: 'Coffee', inputMethod: 'counter', unit: 'cups', scale: 0 } }
   eq(spec(counter, [], 'head') + spec(counter, [], 'row'), fs('*', 'day') + fs('*', 'day'), 'a counter reads today, head and row')
   const weeklyCounter = withValue(counter, { goal: { type: 'reach', aggregation: 'sum', targetValue: 20, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } })
   eq(spec(weeklyCounter, [], 'head'), fs('sum', 'week'), "a counter's summed goal: the head reads the goal first (heroModel)")
   eq(spec(weeklyCounter, [], 'row'), fs('*', 'day'), '…the row reads today first (rowFigure)')
-  const amount = { uri: 'at://did:plc:x/to.atpota.tracker.number/a', substrate: 'number', value: { name: 'Pages', inputMethod: 'value', unit: 'pages', scale: 0 } }
+  const amount = { uri: 'at://did:plc:x/app.ethogram.number/a', substrate: 'number', value: { name: 'Pages', inputMethod: 'value', unit: 'pages', scale: 0 } }
   const goal = (g) => withValue(amount, { goal: g })
   eq(spec(goal({ type: 'reach', aggregation: 'mean', targetValue: 30, period: 'week', scope: 'current' }), [], 'head'), fs('mean', 'week'), 'an average this week')
   eq(spec(goal({ type: 'reach', aggregation: 'sum', targetValue: 3000 }), [], 'row'), fs('sum', 'all'), 'a running total with no period: all time')
@@ -1199,7 +1199,7 @@ const FP = await import('../src/utils/fieldPrivacy.js')
 await group('workouts: the page, the week and the sheet (P8.5)', () => {
   const json = (x) => JSON.stringify(x)
   const wo = (sport, name, extra = {}, cols = null) => ({
-    uri: `at://${ME}/to.atpota.tracker.dataset/${sport}`,
+    uri: `at://${ME}/app.ethogram.dataset/${sport}`,
     substrate: 'dataset',
     value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: WO.workoutColumns(sport, cols), metrics: WO.defaultMetrics(sport), ...extra },
   })
@@ -1448,11 +1448,11 @@ await group('workouts: the page, the week and the sheet (P8.5)', () => {
 await group('workouts: nothing logged yet shows no tiles and no lines (P8.5)', async () => {
   const { PRESETS, buildPresetFields } = await import('../src/constants/onboardingPresets.js')
   const fields = buildPresetFields(PRESETS['workout-run'])
-  const workout = { uri: `at://${ME}/to.atpota.tracker.dataset/wnew`, substrate: 'dataset', value: { ...fields, visibility: 'public' } }
+  const workout = { uri: `at://${ME}/app.ethogram.dataset/wnew`, substrate: 'dataset', value: { ...fields, visibility: 'public' } }
   const { entryMode, sport, ...plainValue } = workout.value
   void entryMode
   void sport
-  const plainForm = { uri: `at://${ME}/to.atpota.tracker.dataset/fnew`, substrate: 'dataset', value: plainValue }
+  const plainForm = { uri: `at://${ME}/app.ethogram.dataset/fnew`, substrate: 'dataset', value: plainValue }
   const oneRow = [{ rkey: 'w1', value: { tracker: workout.uri, trackerKind: 'dataset', date: '2026-10-17', createdAt: '2026-10-17T07:00:00.000Z', fields: [{ key: 'distance', value: 10000000 }, { key: 'moving', value: 3000 }] } }]
   ok(workout.value.metrics?.length === 4, 'the made workout carries its four metrics')
   eq(tp.noWorkoutsYet(workout, []), true, 'a workout, its entries loaded and none: nothing yet')
@@ -1493,7 +1493,7 @@ await group("routes on a workout's page (P8.6)", () => {
   const priv = RT.storedRoute(loop(24), 'private')
   ok(RT.isPublicRoute(pub) && RT.isRouteShape(priv) && !RT.isPublicRoute(priv), 'the routes are a trimmed public one and a whole private one')
   const wo = (sport, name, extra = {}) => ({
-    uri: `at://${ME}/to.atpota.tracker.dataset/${sport}r`,
+    uri: `at://${ME}/app.ethogram.dataset/${sport}r`,
     substrate: 'dataset',
     value: { name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: WO.workoutColumns(sport), metrics: WO.defaultMetrics(sport), ...extra },
   })
@@ -1560,7 +1560,7 @@ await group("routes on a workout's page (P8.6)", () => {
     eq(tp.latestRoute(T('Run'), E('Run'), { now }), null, 'a number tracker: none')
 
     // ---- a private route: the owner's, from the part
-    const part = (rkey, route) => ({ uri: `at://${ME}/space/to.atpota.tracker.personal/self/${ME}/to.atpota.tracker.entryPart/${rkey}`, value: { entry: `at://${ME}/to.atpota.tracker.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
+    const part = (rkey, route) => ({ uri: `at://${ME}/space/app.ethogram.personal/self/${ME}/app.ethogram.entryPart/${rkey}`, value: { entry: `at://${ME}/app.ethogram.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
     const rideRows = [
       { ...row('3m6bbbbbbbb22', '2026-10-16', 24.3, 3600, { auto: true }), part: part('3m6bbbbbbbb22', priv) },
       row('3m6bbbbbbbc22', '2026-10-11', 30, 4300, { auto: true }),
@@ -1611,7 +1611,7 @@ const { dayStamp } = await import('../src/utils/dates.js')
 await group('pace on the rows and the tiles, and a total counting from its start (D-30)', () => {
   const NOW_P = new Date('2026-12-17T12:00:00Z')
   const LATER_P = new Date('2027-01-05T12:00:00Z')
-  const day = (date, value) => ({ uri: `at://${ME}/to.atpota.tracker.entry/${date}`, value: { date, value } })
+  const day = (date, value) => ({ uri: `at://${ME}/app.ethogram.entry/${date}`, value: { date, value } })
   // Books: 3 before the plan, then 2 a month to August and 1 a month after: 23 by 10 Dec.
   const BOOKS = [day('2025-09-01', 3)]
   for (let m = 1; m <= 12; m++) BOOKS.push(day(`2026-${String(m).padStart(2, '0')}-10`, m <= 8 ? 2 : 1))
@@ -1626,7 +1626,7 @@ await group('pace on the rows and the tiles, and a total counting from its start
     ...over,
   })
   const num = (name, unit, goal, over = {}) => ({
-    uri: `at://${ME}/to.atpota.tracker.number/${name.toLowerCase()}`,
+    uri: `at://${ME}/app.ethogram.number/${name.toLowerCase()}`,
     substrate: 'number',
     value: { name, inputMethod: 'value', unit, scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
   })
@@ -1657,11 +1657,11 @@ await group('pace on the rows and the tiles, and a total counting from its start
   eq(row(pushups, [day('2026-07-01', 500), day('2026-12-17', 37)]), `37 push-ups today · 2,463 push-ups to go, past ${GP.dayText('2026-12-10', NOW_P)}`, 'a counter past its date: the same')
   // A journal's row is its last note; the pace follows in its own nouns.
   const notes = []
-  for (let i = 1; i <= 8; i++) notes.push({ uri: `at://${ME}/to.atpota.tracker.entry/n${i}`, value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1, note: 'A note' } })
-  for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ uri: `at://${ME}/to.atpota.tracker.entry/${d}`, value: { date: d, value: 1, note: 'A note' } })
+  for (let i = 1; i <= 8; i++) notes.push({ uri: `at://${ME}/app.ethogram.entry/n${i}`, value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1, note: 'A note' } })
+  for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ uri: `at://${ME}/app.ethogram.entry/${d}`, value: { date: d, value: 1, note: 'A note' } })
   const fewer = notes.filter((n) => n.value.date !== '2026-12-16')
   const sketches = {
-    uri: `at://${ME}/to.atpota.tracker.list/sketches`,
+    uri: `at://${ME}/app.ethogram.list/sketches`,
     substrate: 'list',
     value: {
       name: 'Sketches',
@@ -1674,19 +1674,19 @@ await group('pace on the rows and the tiles, and a total counting from its start
   ok(/^Last note .+ · on pace$/.test(row(sketches, notes)), `a journal: its last note, then on pace (${row(sketches, notes)})`)
   ok(/^Last note .+ · 1 note behind the pace$/.test(row(sketches, fewer)), `one note behind, in the singular (${row(sketches, fewer)})`)
   const piano = {
-    uri: `at://${ME}/to.atpota.tracker.time/piano`,
+    uri: `at://${ME}/app.ethogram.time/piano`,
     substrate: 'time',
     value: { name: 'Piano', inputMethod: 'clock', visibility: 'public', createdAt: '2026-01-01T10:00:00Z', categories: [], goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 360000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01') } },
   }
   const sessions = []
   for (let m = 1; m <= 12; m++) {
     const d = `2026-${String(m).padStart(2, '0')}-05`
-    sessions.push({ uri: `at://${ME}/to.atpota.tracker.entry/s${m}`, value: { date: d, value: 7 * 3600, trackerKind: 'time', startedAt: `${d}T10:00:00Z`, endedAt: `${d}T17:00:00Z` } })
+    sessions.push({ uri: `at://${ME}/app.ethogram.entry/s${m}`, value: { date: d, value: 7 * 3600, trackerKind: 'time', startedAt: `${d}T10:00:00Z`, endedAt: `${d}T17:00:00Z` } })
   }
   eq(row(piano, sessions), 'Nothing this week · 11h 53m behind the pace', 'a time tracker’s hours in all: behind as a duration')
   // A goal over a private column waits for the parts.
   const form = {
-    uri: `at://${ME}/to.atpota.tracker.dataset/pushups`,
+    uri: `at://${ME}/app.ethogram.dataset/pushups`,
     substrate: 'dataset',
     value: {
       name: 'Push-ups',
@@ -1698,7 +1698,7 @@ await group('pace on the rows and the tiles, and a total counting from its start
     },
   }
   const rows = []
-  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://${ME}/to.atpota.tracker.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
+  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://${ME}/app.ethogram.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
   const READ = { partsState: { read: true, reachable: true } }
   eq(row(form, rows), '0 sessions this week', 'a private column not read: no pace')
   eq(row(form, rows, NOW_P, { ctx: READ }), '0 sessions this week · 476 reps behind the pace', 'read whole: the pace')
@@ -1775,7 +1775,7 @@ async function metricsFixture() {
     { key: 'heaviest', label: 'Heaviest', basis: 'field', field: 'weight', aggregation: 'max', period: 'all' },
   ])
   const reading = add('Reading', [{ key: 'fiction-this-week', label: 'Fiction this week', basis: 'value', choice: 'Fiction', aggregation: 'sum', period: 'week' }])
-  const rideUri = `at://${snap.trackers[0].uri.split('/')[2]}/to.atpota.tracker.dataset/ride`
+  const rideUri = `at://${snap.trackers[0].uri.split('/')[2]}/app.ethogram.dataset/ride`
   const ride = {
     uri: rideUri,
     substrate: 'dataset',

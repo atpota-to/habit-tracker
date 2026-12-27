@@ -86,7 +86,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
    rkey `self`) are merge-written; a merge over a value that was never confirmed
    would wipe the PDS record, so writers refuse (or read first) unless the
    singleton is *known* (`state[slice] != null || known.has(slice)`).
-7. **The running clock** is the `to.atpota.tracker.timer/self` singleton (public
+7. **The running clock** is the `app.ethogram.timer/self` singleton (public
    tracker) or device-local only (tracker in a space). One global clock; stop
    commits a time-session entry. `load()` resolves the clock against the outbox
    (`resolveClock`) so a stale PDS read can never stop/resurrect a clock.
@@ -299,10 +299,10 @@ const SINGLETON_SLICE = {
 const SINGLETON_LOADERS = { preferences, progress, referral, profile, checkins } // svc.load*
 ```
 
-`TRACKER_COLLECTIONS` (from `services/trackerService.js`, NS = `to.atpota.tracker`):
+`TRACKER_COLLECTIONS` (from `services/trackerService.js`, NS = `app.ethogram`):
 `number, time, list, dataset, game, project, entry, folder, challenge,
 challengeParticipant, comment, follow, like, block, dashboard,
-dashboardWidget = to.atpota.tracker.dashboard.widget, preferences, progress,
+dashboardWidget = app.ethogram.dashboard.widget, preferences, progress,
 referral, profile, timer, checkins (setup singleton), checkin (one occurrence),
 entryPart, folderPart` (the last two only ever in the personal space).
 The two check-in NSIDs differ by one letter: always go through the constants.
@@ -326,9 +326,9 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 | `status` | `'idle'\|'loading'\|'ready'\|'error'` | `ready` from a snapshot paint OR a landed load. `error` only from a failed load with nothing painted (no snapshot); it stays `error` through every retry until one lands |
 | `trackers` | `TrackerRow[]` | `{ substrate, uri, cid, rkey, space?, value }`, sorted newest first (`byNewest`) |
 | `entriesByTracker` | `{ [trackerUri]: EntryRow[] }` | Each list sorted `byEntryTime`. After a load a tracker with no entries has NO key (the overlay also deletes a key its deletes empty, and `deleteTracker` deletes the key), but the optimistic deletes (`clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession`, a connected sync that removes every auto day) leave an empty array `[]` under the key until the next load. Readers must treat a missing key and `[]` alike. Optimistic rows are `{ rkey, value }` (no `uri`, no `cid`); loaded rows `{ uri, cid, rkey, value }` |
-| `entryParts` | `PartRow[]` | P8.3. The private parts of this account's form rows, read from its personal space: `{ uri, cid, rkey, space, value }`, `value` a `to.atpota.tracker.entryPart` (§2.9). Joined into `entriesByTracker` by rkey on every load (08 `fieldPrivacy.joinEntryParts`); a joined row carries `part` (below). Includes orphans (a part whose entry is gone: kept, never joined, never deleted). Persisted in the snapshot on this device; dropped by a load where spaces are known not to work here (§2.10). Order: a part written here goes first (`withPartRow`), a load's are in bundle order |
+| `entryParts` | `PartRow[]` | P8.3. The private parts of this account's form rows, read from its personal space: `{ uri, cid, rkey, space, value }`, `value` a `app.ethogram.entryPart` (§2.9). Joined into `entriesByTracker` by rkey on every load (08 `fieldPrivacy.joinEntryParts`); a joined row carries `part` (below). Includes orphans (a part whose entry is gone: kept, never joined, never deleted). Persisted in the snapshot on this device; dropped by a load where spaces are known not to work here (§2.10). Order: a part written here goes first (`withPartRow`), a load's are in bundle order |
 | `partsAt` | `ms \| null` | When this session last read the personal space's row parts whole. Never from the snapshot (`initTrackers` sets `null`), and cleared by a refused public entry write (§2.4), so a cold start or a refusal never takes the held parts for the whole list |
-| `folderParts` | `PartRow[]` | P8.4. The private parts of this account's areas (`value` a `to.atpota.tracker.folderPart`: `{ $type, folder, members, createdAt, updatedAt? }`, the area's whole order). Never joined into `folders` (leveling, the gate and the export read those); 08 `areas.areaMembers` joins on demand (`areaMembersOf`). Persisted on this device; held (not dropped) where spaces are known not to work |
+| `folderParts` | `PartRow[]` | P8.4. The private parts of this account's areas (`value` a `app.ethogram.folderPart`: `{ $type, folder, members, createdAt, updatedAt? }`, the area's whole order). Never joined into `folders` (leveling, the gate and the export read those); 08 `areas.areaMembers` joins on demand (`areaMembersOf`). Persisted on this device; held (not dropped) where spaces are known not to work |
 | `folderPartsAt` | `ms \| null` | When this session last read the area parts whole (or learned there can be none: spaces work and no personal space). Never from the snapshot; cleared by a refused public folder write |
 | `folders`, `challenges`, `participations` | `Row[]` | `{ uri, cid, rkey, space?, value }`, newest first |
 | `follows`, `likes`, `blocks`, `dashboards`, `widgets` | `Row[]` | `{ uri, cid, rkey, value }`, newest first (public repo only) |
@@ -370,7 +370,7 @@ writer that re-puts a row starts from `publicValueOf`, never the joined
 `value`, and the enqueue backstop refuses a public entry that gains a
 private value (§2.26). `PartRow` is `{ uri, cid, rkey, space, value }` with
 `uri` the space-record form `partRecordUri(space, did, rkey)`
-(`at://did/space/to.atpota.tracker.personal/self/did/to.atpota.tracker.entryPart/<rkey>`)
+(`at://did/space/app.ethogram.personal/self/did/app.ethogram.entryPart/<rkey>`)
 or, for an area, `folderPartUri(space, folderUri)`.
 
 ### 1.3 Lifecycle and sync
@@ -423,7 +423,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead?, folderPartsRead?}` | §2.10 |
 | `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over; `entryParts` and `folderParts` the held ones in a space) |
 | `heldInSpaces(list)` | | `list.filter(r => spaceOf(r))` |
-| `partsOfGoneTrackers(parts, trackers)` | `→ PartRow[]` | Well-formed parts of this account (08 `fieldPrivacy.isPartRow`) in its personal space whose `value.tracker` is `at://did/to.atpota.tracker.dataset/<rkey>` and not among `trackers`' URIs. A part whose tracker stands but whose entry is gone is NOT one (kept) |
+| `partsOfGoneTrackers(parts, trackers)` | `→ PartRow[]` | Well-formed parts of this account (08 `fieldPrivacy.isPartRow`) in its personal space whose `value.tracker` is `at://did/app.ethogram.dataset/<rkey>` and not among `trackers`' URIs. A part whose tracker stands but whose entry is gone is NOT one (kept) |
 | `deleteParts(parts)` | async | Row parts of gone trackers: grouped by space, each `opKey(did, entryPart, rkey, space)` once a session (`_partsSwept`), one `enqueueDeletes(entryPart, rkeys, space)` per space |
 | `deleteFolderParts(parts)` | async | Area parts of gone folders: each once a session (`_folderPartsSwept`), `enqueueDelete(folderPart, rkey, space)` one by one |
 | `partRkey(p)` | | `p?.rkey \|\| rkeyOfUri(p?.uri)` |
@@ -439,10 +439,10 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `inferSpace(collection, record)` | private | For field in `['tracker','challenge','subject']` in that order: if the field is a string with a space: return that space iff `spaceAcceptsCollection(parseSpaceUri(space).type, collection)`, else return `null` (the FIRST space-naming parent decides; it does not keep looking). No parent names a space → `null` |
 
 `spaceAcceptsCollection(type, collection)` (constants/spaces.js):
-personal (`to.atpota.tracker.personal`) accepts `number, time, list, dataset,
+personal (`app.ethogram.personal`) accepts `number, time, list, dataset,
 game, project, entry, folder, entryPart, folderPart` (the last two since P8.3
 and P8.4, personal only; `inferSpace` never routes them: their writers pass
-`privatePartSpace()` explicitly); group (`to.atpota.tracker.group`) accepts
+`privatePartSpace()` explicitly); group (`app.ethogram.group`) accepts
 `challenge, challengeParticipant, number, time, list, dataset, game, project,
 entry, folder, comment`. Space URIs: `at://{authority}/space/{type}/{skey}` and
 records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
@@ -483,7 +483,7 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 
 ### 1.8 Entry actions (one row per export)
 
-Common record skeleton for every entry: `{ $type: 'to.atpota.tracker.entry',
+Common record skeleton for every entry: `{ $type: 'app.ethogram.entry',
 tracker: tracker.uri, trackerKind: <substrate>, date, …, visibility:
 tracker.value?.visibility || 'unlisted', createdAt: nowIso() }`. Every put goes
 through `enqueuePut(entry, rkey, record)` and so infers its space from
@@ -642,7 +642,7 @@ columns below list what follows it.
 | `quickLogMode` | `(uri)` | `modeFor(getQuickLog(), uri)` |
 | `setQuickLogMode` | `async (uri, mode)` | not known and not ready → return; `saveQuickLog(applyMode(getQuickLog(), uri, mode))` |
 
-### 1.14 Check-in setup (`to.atpota.tracker.checkins/self`)
+### 1.14 Check-in setup (`app.ethogram.checkins/self`)
 
 | Export / private | Signature | Behaviour |
 |---|---|---|
@@ -673,7 +673,7 @@ columns below list what follows it.
 | `pauseCheckins` | `async (until) → { ok }` | §2.18 |
 | `resumeCheckins` | `async ()` | §2.18 |
 
-### 1.15 Check-in occurrences (`to.atpota.tracker.checkin/<id>-<date>-<n>`)
+### 1.15 Check-in occurrences (`app.ethogram.checkin/<id>-<date>-<n>`)
 
 | Export / private | Signature | Behaviour |
 |---|---|---|
@@ -1020,7 +1020,7 @@ Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
 
 | JS | Signature | Behaviour |
 |---|---|---|
-| `privatePartSpace()` | exported `→ spaceUri \| null` | No account → null. `sp = getSpaceState()`; `!sp.supported` → null; `p = parseSpaceUri(sp.personal)`; null unless `p.type === to.atpota.tracker.personal`, `p.authority === did` and `!p.collection`; then `isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null`. The store never makes the space (settings' Save and New tracker call `ensurePersonalSpace`) |
+| `privatePartSpace()` | exported `→ spaceUri \| null` | No account → null. `sp = getSpaceState()`; `!sp.supported` → null; `p = parseSpaceUri(sp.personal)`; null unless `p.type === app.ethogram.personal`, `p.authority === did` and `!p.collection`; then `isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null`. The store never makes the space (settings' Save and New tracker call `ensurePersonalSpace`) |
 | `partsUnreachable(sp)` | private `→ bool` | `!sp` → false; `status === 'unsupported'` → `reason != null` (a probe with no answer is not a "no"); else `status === 'ready' && supported && !personal && !error` |
 | `getPartsState()` | exported `→ frozen { read, reachable }` | `read = partsAt != null`; `reachable = !!privatePartSpace() \|\| !partsUnreachable(getSpaceState())`; the same frozen object until a field changes (`_partsState`). The options of 08 `fieldPrivacy.privatePartsHold` and of 04 `project.goalPartsHold` |
 | `usePartsState()` | hook | `useSyncExternalStore` over the store AND the space store (`subscribePartsState`) |
@@ -1051,7 +1051,7 @@ Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
 | `isPartOp(op)` | `collection` is entryPart or folderPart |
 | `stamped(op)` | `isPartOp(op) \|\| (PARENT_COLLECTIONS.has(op.collection) && !op.space)` |
 | `partCollectionOf(op)` | `op.space` → null; entry → entryPart; folder → folderPart; else null |
-| `personalSpaceOf(d)` | `buildSpaceUri(d, 'to.atpota.tracker.personal', 'self')` |
+| `personalSpaceOf(d)` | `buildSpaceUri(d, 'app.ethogram.personal', 'self')` |
 | `partOpsOf(op, ops)` | the ops of `ops` that are `op`'s part op: collection `partCollectionOf(op)`, same did and rkey, `isPersonalSpaceUri(o.space, o.did)` |
 | `sinceOf(op)` | `op.since ?? op.ts ?? 0` |
 | `tagKey(parentKey, tag)` | `` `${parentKey}#${tag}` `` |
@@ -1077,7 +1077,7 @@ Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
 | JS | Refuses |
 |---|---|
 | `refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null)` | entryPart: `!isPersonalSpaceUri(space, did)` (the EXPLICIT space, not the inferred one). folderPart: `!isFolderPartRecordFor(record, space, rkey)`. folder: `!dest && namesSpace(record)`. entry: `!dest && (carriesPrivateValue(record, prior) \|\| carriesRefusedRoute(record, priorRoute))`. Anything else: never |
-| `isFolderPartRecordFor(record, space, rkey)` | passes only when `did && rkey && isPersonalSpaceUri(space, did)`, `record.folder === at://did/to.atpota.tracker.folder/<rkey>`, `record.members` is an array, and every member is a string that is not a space URI or is in that same space |
+| `isFolderPartRecordFor(record, space, rkey)` | passes only when `did && rkey && isPersonalSpaceUri(space, did)`, `record.folder === at://did/app.ethogram.folder/<rkey>`, `record.members` is an array, and every member is a string that is not a space URI or is in that same space |
 | `carriesPrivateValue(record, prior)` | `record.trackerKind === 'dataset'` with a `fields` array, its tracker in the store (`currentTracker(record.tracker)`), `privateFieldKeys(tracker)` non-empty, and some field with a private key that is not JSON-equal to a field of `prior` (`prior` not an array → `[]`). An unknown tracker never refuses |
 | `carriesRefusedRoute(record, priorRoute)` | `record.route === undefined` → false; else `refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })` (08 `fieldPrivacy.refusesEntryRoute`: a route only on a workout whose routes are Public, unless it is the prior one) |
 | `refusesPublicRow(record, prior, priorRoute = null)` | `refusePrivateLeak(entry, record, null, inferSpace(entry, record), prior, null, priorRoute)`: asked by every form-row writer BEFORE it changes state, so a refused write leaves the row and the snapshot as they were |
@@ -1827,7 +1827,7 @@ load is active; `endLoad` prunes entries every remaining load has seen
 
 ### 2.8 The running clock
 
-**Record**: `to.atpota.tracker.timer/self` = `{ $type, tracker, startedAt,
+**Record**: `app.ethogram.timer/self` = `{ $type, tracker, startedAt,
 createdAt: startedAt, category?, note? }`. In memory: `{ trackerUri, startedAt,
 category: string|null, note: string|null }`.
 
@@ -1953,7 +1953,7 @@ startedAt, which a load will surface).
 
 ```js
 // number (deterministic day rkey = deterministicEntryRkey(trackerUri, date))
-{ $type: 'to.atpota.tracker.entry', tracker, trackerKind: 'number', date, value /* scaled int */, visibility, createdAt, note? /* opts.note truthy */ }
+{ $type: 'app.ethogram.entry', tracker, trackerKind: 'number', date, value /* scaled int */, visibility, createdAt, note? /* opts.note truthy */ }
 // editDay: + createdAt kept from the existing entry, visibility from existing || tracker || 'unlisted', note (opts.note !== undefined ? trimmed : existing.note) if truthy, backfill: true kept; auto dropped
 // connected (sync): { $type, tracker, trackerKind: 'number', date, value, visibility: cur.value.visibility || 'unlisted', auto: true, createdAt: `${date}T12:00:00.000Z`, backfill?: true }
 // time (TID rkey)
@@ -2033,13 +2033,13 @@ Rules:
   carries its part, else the passed one when it does, else the store's),
   never the joined value, so a screen's stale copy never decides what a
   private column holds.
-- **A row's private part** (P8.3; `to.atpota.tracker.entryPart`, in the
+- **A row's private part** (P8.3; `app.ethogram.entryPart`, in the
   personal space, rkey = the entry's), as 08 `fieldPrivacy.partFor` builds
   it:
 
   ```js
-  { $type: 'to.atpota.tracker.entryPart',
-    entry: 'at://<did>/to.atpota.tracker.entry/<rkey>',   // the public entry (never a space URI)
+  { $type: 'app.ethogram.entryPart',
+    entry: 'at://<did>/app.ethogram.entry/<rkey>',   // the public entry (never a space URI)
     tracker: '<the public tracker uri>',
     fields: [ { key, value? | text? | choice? } ],         // only the private columns' values
     route?: { polyline },                                  // a workout's private route (P8.6, only an import writes one: §2.29)
@@ -2059,7 +2059,7 @@ Rules:
   `startedAt` and `endedAt` on a form row):
 
   ```js
-  { $type: 'to.atpota.tracker.entry',
+  { $type: 'app.ethogram.entry',
     tracker: '<the workout tracker uri>',
     trackerKind: 'dataset',
     date: 'YYYY-MM-DD',             // startedAt's LOCAL day (09 route.importTimes)
@@ -2792,14 +2792,14 @@ now ISO`, `end = d.toISOString()`; `pauses = cleanPauses(setup.pauses)`; `last`
 endPausesAt(cleanPauses(setup.pauses), now) })` (the `undefined` key is removed
 by `dropUndefined`).
 
-Setup record shape: `{ $type: 'to.atpota.tracker.checkins', checkins: [{ id,
+Setup record shape: `{ $type: 'app.ethogram.checkins', checkins: [{ id,
 name, trackers: [uri], schedule: { kind, count?, period?, days? }, paused?,
 pauses?: [{ start, end? }], …unknown }], pausedUntil?, pauses?, createdAt,
 updatedAt }`. Clock times, random windows, reminders and Later NEVER reach it.
 
 ### 2.19 Check-in occurrences
 
-Record `to.atpota.tracker.checkin/<checkinId>-<YYYY-MM-DD>-<n>`:
+Record `app.ethogram.checkin/<checkinId>-<YYYY-MM-DD>-<n>`:
 `{ $type, checkin, date, n, answered: [trackerUri], skipped: [trackerUri],
 entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 
@@ -3058,7 +3058,7 @@ catch e: if g != gen: { false, false }
 
 ### 2.25 Faithful-port quirks (keep, but know they are there)
 
-1. `MAX_OCCURRENCE_ENTRIES = 128` matches the lexicon (`to.atpota.tracker.checkin`
+1. `MAX_OCCURRENCE_ENTRIES = 128` matches the lexicon (`app.ethogram.checkin`
    `entries` has `maxLength: 128`; `answered`/`skipped` are 64), and so does the
    drain's merge (`utils/checkinFlowMerge.js`, `MAX_LIST`). Until 25 December
    2026 the web's merge cut `entries` to 64 (I-41 (a)); the port never did.
@@ -3531,7 +3531,7 @@ An area is a public folder of this account's (08 `areas.isAreaFolder`;
 never a group's descriptor or a folder in a space). Its members are the
 trackers and challenges in order; one kept in the personal space can't be
 named by the public folder (the leak rule), so an area holding one keeps its
-WHOLE order in a `to.atpota.tracker.folderPart` in the personal space, rkey
+WHOLE order in a `app.ethogram.folderPart` in the personal space, rkey
 = the folder's (08 `areas.folderPartFor`). The rules are 08's; the store:
 
 1. **The gate.** `areaGateFor(folder)`: `'ready'` when a part space exists
@@ -5569,21 +5569,21 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
 All vectors run with `TimeZone(identifier: "Europe/London")` (the check scripts
 pin `TZ=Europe/London`; BST until 2026-10-25) and a fixed clock where stated.
 Values marked "computed" were produced by running the JS functions in Node.
-`ME = "did:plc:me"`, `NS = "to.atpota.tracker"`.
+`ME = "did:plc:me"`, `NS = "app.ethogram"`.
 
 ### 5.1 Keys and deterministic rkeys
 
 | Input | Expected |
 |---|---|
-| `opKey("did:plc:me", "to.atpota.tracker.entry", "abc")` | `did:plc:me::to.atpota.tracker.entry::abc` |
-| `opKey(ME, entry, "abc", "at://did:plc:me/space/to.atpota.tracker.personal/self")` | `did:plc:me::at://did:plc:me/space/to.atpota.tracker.personal/self::to.atpota.tracker.entry::abc` |
-| `deterministicEntryRkey("at://did:plc:me/to.atpota.tracker.number/run1", "2026-10-18")` | `kgmfbjgx5aguv` (computed) |
-| `deterministicEntryRkey("at://did:plc:me/to.atpota.tracker.number/run1", "2026-10-19")` | `mdhxsybtwxgzp` (computed) |
-| `deterministicEntryRkey("at://did:plc:x/to.atpota.tracker.number/ü", "2028-02-29")` | `vdtsmhirn5bgq` (computed; UTF-8 input) |
-| `deterministicEntryRkey("at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2", "2026-01-01")` | `s6rwcftgrefxj` (computed) |
+| `opKey("did:plc:me", "app.ethogram.entry", "abc")` | `did:plc:me::app.ethogram.entry::abc` |
+| `opKey(ME, entry, "abc", "at://did:plc:me/space/app.ethogram.personal/self")` | `did:plc:me::at://did:plc:me/space/app.ethogram.personal/self::app.ethogram.entry::abc` |
+| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-18")` | `kgmfbjgx5aguv` (computed) |
+| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-19")` | `mdhxsybtwxgzp` (computed) |
+| `deterministicEntryRkey("at://did:plc:x/app.ethogram.number/ü", "2028-02-29")` | `vdtsmhirn5bgq` (computed; UTF-8 input) |
+| `deterministicEntryRkey("at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2", "2026-01-01")` | `s6rwcftgrefxj` (computed) |
 | `deterministicRkey("did:plc:me\|did:plc:mira")` (follow/block rkey) | `pwa34owuukxuk` (computed) |
-| `deterministicRkey("did:plc:me\|at://did:plc:jonas/to.atpota.tracker.challenge/c1")` (participation) | `245u6jk25m7de` (computed) |
-| `deterministicRkey("did:plc:me\|at://did:plc:mira/to.atpota.tracker.entry/e1")` (like) | `xxysqsnacpkyu` (computed) |
+| `deterministicRkey("did:plc:me\|at://did:plc:jonas/app.ethogram.challenge/c1")` (participation) | `245u6jk25m7de` (computed) |
+| `deterministicRkey("did:plc:me\|at://did:plc:mira/app.ethogram.entry/e1")` (like) | `xxysqsnacpkyu` (computed) |
 | `deterministicRkey("")` | `4oymiquy7qobj` (computed) |
 | occurrence rkey `("evening", "2026-10-18", 1)` | `evening-2026-10-18-1` |
 | every deterministic rkey | length 13, alphabet `abcdefghijklmnopqrstuvwxyz234567` |
@@ -5643,7 +5643,7 @@ The rows from 501 down were computed at `ddecb23` from the bundled store's
 tok = beginLoad()            // mark 0
 journalWrite(opA)            // key entry::e1, id A, ts 100
 journalFlushed(opA)          // a load is active → done = 1
-journal                      → [["did:plc:me::to.atpota.tracker.entry::e1", 1]]
+journal                      → [["did:plc:me::app.ethogram.entry::e1", 1]]
 localWritesFor(tok, [])      → [["A", queued: false]]     // flushed after this load began: kept
 endLoad(tok)                 → journal empty               // floor = writeClock = 1, done 1 <= 1
 tok2 = beginLoad(); localWritesFor(tok2, []) → empty
@@ -5656,7 +5656,7 @@ copy is older; a journal op with a ts newer than the queued one replaces it,
 ### 5.5 `overlayLocalWrites` (computed)
 
 Base slices: trackers `t1` (number, cid `c1`, name `Run`, updatedAt 08:00) and
-`t2` (list, cid `c2`); entries of `T1 = at://did:plc:me/to.atpota.tracker.number/t1`:
+`t2` (list, cid `c2`); entries of `T1 = at://did:plc:me/app.ethogram.number/t1`:
 `[old (2026-10-17)]`; folders `[f1 "Remote newer" updatedAt 12:00, uri "f"]`;
 preferences `{uri "p", cid "cp", value {theme dark, updatedAt 06:00}}`.
 
@@ -5670,10 +5670,10 @@ Expected:
 
 ```
 trackers    → [["t1", "Run 2", "c1"]]                                   (t2 deleted; cid kept)
-entries     → { T1: [["e1", "at://did:plc:me/to.atpota.tracker.entry/e1", null]] }   (old deleted)
-folders     → [["f2", "New folder", "at://did:plc:me/to.atpota.tracker.folder/f2"], ["f1", "Remote newer", "f"]]
+entries     → { T1: [["e1", "at://did:plc:me/app.ethogram.entry/e1", null]] }   (old deleted)
+folders     → [["f2", "New folder", "at://did:plc:me/app.ethogram.folder/f2"], ["f1", "Remote newer", "f"]]
               (f2 unshifted; f1's flushed op yields to the newer PDS copy)
-preferences → { uri: "at://did:plc:me/to.atpota.tracker.preferences/self", cid: "cp", rkey: "self", value: { theme: "light", updatedAt: "…09:30…" } }
+preferences → { uri: "at://did:plc:me/app.ethogram.preferences/self", cid: "cp", rkey: "self", value: { theme: "light", updatedAt: "…09:30…" } }
 ```
 
 An entry delete that empties a tracker's list removes the key. A space op
@@ -5687,8 +5687,8 @@ ignored.
 `ClockResolution.drop: RunningClock?`). No session is among the rows unless a
 case says so.
 
-`RUN = at://did:plc:me/to.atpota.tracker.time/t1`, `READ = …/time/t2`,
-`SP = at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.time/s1`,
+`RUN = at://did:plc:me/app.ethogram.time/t1`, `READ = …/time/t2`,
+`SP = at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.time/s1`,
 `T(hh:mm) = 2026-10-18Thh:mm:00.000Z`. `rec(t, s)` = a timer record value
 `{ tracker: t, startedAt: s }`. Ops: `put(t, s)` record `{ tracker, startedAt }`.
 
@@ -5719,13 +5719,13 @@ case says so.
 |---|---|
 | `canReference(nil, RUN)` | true |
 | `canReference(nil, SP)` | false |
-| `canReference("at://did:plc:me/space/to.atpota.tracker.personal/self", SP)` | true |
-| `canReference("at://did:plc:me/space/to.atpota.tracker.group/x", SP)` | false |
+| `canReference("at://did:plc:me/space/app.ethogram.personal/self", SP)` | true |
+| `canReference("at://did:plc:me/space/app.ethogram.group/x", SP)` | false |
 | `canReference(group x, RUN)` | true |
 | `namesSpace({ a: [{ b: SP }] })` | true |
 | `namesSpace({ a: RUN })` | false |
 | `namesSpace("at://did:plc:me/space/x/y")` | true |
-| `inferSpace(entry, { tracker: SP })` | `at://did:plc:me/space/to.atpota.tracker.personal/self` |
+| `inferSpace(entry, { tracker: SP })` | `at://did:plc:me/space/app.ethogram.personal/self` |
 | `inferSpace(dashboard.widget, { tracker: SP })` | nil (personal space doesn't declare widgets) |
 | `inferSpace(comment, { subject: <record in personal space> })` | nil |
 | `inferSpace(comment, { subject: <record in group g> })` | the group space URI |
@@ -5818,7 +5818,7 @@ and `("evening", "0050-01-01")` → rkeys `evening-2026-02-30-1`,
 
 ### 5.10 Occurrence merge (`check-checkin-flow.mjs`, group "two devices, one occurrence")
 
-`T(k) = at://did:example/to.atpota.tracker.number/<k>`, `E(k) = at://did:example/to.atpota.tracker.entry/<k>`.
+`T(k) = at://did:example/app.ethogram.number/<k>`, `E(k) = at://did:example/app.ethogram.entry/<k>`.
 `desktop = { checkin evening, date 2026-10-18, n 1, answered [T(water), T(run), T(strength)], skipped [T(mood)], entries [E(s1), E(s2)], startedAt 19:30Z, finishedAt 19:34Z, createdAt 19:30Z }`;
 `phone = { same checkin/date/n, answered [], skipped [], startedAt 20:20Z, createdAt 20:20Z }`.
 
@@ -5952,7 +5952,7 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
 1. **Number upsert**: `logNumber(run, 5)` on 2026-10-18 → state entry
    `{ rkey: kgmfbjgx5aguv-style day rkey, value: { $type entry, tracker,
    trackerKind "number", date "2026-10-18", value 5, visibility "unlisted",
-   createdAt now } }`; one put op `did::to.atpota.tracker.entry::<rkey>`.
+   createdAt now } }`; one put op `did::app.ethogram.entry::<rkey>`.
    `logNumber(run, 3, op: .add)` → value 8, still one op. `clearDay(run)` → no
    entry; the op is now a delete.
 2. **Guardrail**: `entry: { max: 10 }`, scale 0, unit `km`, `logNumber(t, 11)`
@@ -6183,7 +6183,7 @@ outbox in memory, toasts recorded with their ids, `toastShowing` true while a
 toast is in the list), against an in-memory fake agent whose every read
 answers empty unless a case says otherwise, `navigator.onLine = true`,
 `TZ=Europe/London`. `T1`, `T2`, … are the fresh tracker URIs
-(`at://did:plc:me/to.atpota.tracker.number/<TID>`; `T3` is a list tracker).
+(`at://did:plc:me/app.ethogram.number/<TID>`; `T3` is a list tracker).
 "Toasts" lists the messages up at that moment, all `error`.
 
 ### 5.23 Refused writes (`refused`, `wasRefused`, `claimRefused`) (computed)
@@ -6194,7 +6194,7 @@ Signed in as ME; puts answer `400` unless a step says otherwise.
 |---|---|
 | 1. `createTracker(.number, name "Run")`; flush | `refused == [T1]`; `wasRefused(T1)` true, `wasRefused(nil)` false; toasts `[A change couldn’t be saved and was reverted.]`; after the reload `trackers == []` |
 | 2. `claimRefused(T1)` | `true`; toasts `[]` (it counted only T1) |
-| 3. `claimRefused(T1)` again; `claimRefused(at://did:plc:me/to.atpota.tracker.number/nope)` | `true`, toasts `[]`; `false` |
+| 3. `claimRefused(T1)` again; `claimRefused(at://did:plc:me/app.ethogram.number/nope)` | `true`, toasts `[]`; `false` |
 | 4. `createTracker(T2)` and `createFolder("Mornings")`; flush | toasts `[2 changes couldn’t be saved and were reverted.]`; the folder is not in `refused` |
 | 5. `createTracker(.list, T3)`; flush while step 4's toast is up | toasts `[3 changes couldn’t be saved and were reverted.]` (step 4's dismissed, one new); `refused == [T1, T2, T3]` |
 | 6. `claimRefused(T2)`, then `claimRefused(T3)` | `true`, toasts `[2 changes couldn’t be saved and were reverted.]`; `true`, toasts `[A change couldn’t be saved and was reverted.]` (the folder) |
@@ -6267,7 +6267,7 @@ above for them come from the bundled store.
 
 ### 5.26 Early preferences (computed)
 
-`P` = `{ uri at://did:plc:me/to.atpota.tracker.preferences/self, cid "cp",
+`P` = `{ uri at://did:plc:me/app.ethogram.preferences/self, cid "cp",
 rkey "self", value { $type preferences, onboardedAt "2026-10-01T08:00:00.000Z",
 theme "dark" } }`.
 
@@ -6284,9 +6284,9 @@ theme "dark" } }`.
 
 Computed at `ddecb23` from the bundled store ("How the new vectors were
 computed" in the 2026-12-16 update log). `ME = did:plc:me`, `PERS =
-at://did:plc:me/space/to.atpota.tracker.personal/self`, `RIDE =
-at://did:plc:me/to.atpota.tracker.dataset/ride`; collections are written
-without the `to.atpota.tracker.` prefix; every op is a put unless said.
+at://did:plc:me/space/app.ethogram.personal/self`, `RIDE =
+at://did:plc:me/app.ethogram.dataset/ride`; collections are written
+without the `app.ethogram.` prefix; every op is a put unless said.
 
 The pass's raw order (by `ts`): `entryPart q1` (ts 1000, space PERS,
 record `{ entry: at://ME/…entry/q1, tracker: RIDE, fields: [] }`),
@@ -6296,17 +6296,17 @@ record `{ entry: at://ME/…entry/q1, tracker: RIDE, fields: [] }`),
 | Test | Expected |
 |---|---|
 | `drainOrder(raw)` | `entry q1`, `dataset ride`, `entryPart q1`, `folder home`, `folderPart home`, `entry q2` |
-| `partFollows(entryPart q1)` | `["did:plc:me::to.atpota.tracker.entry::q1", "did:plc:me::to.atpota.tracker.dataset::ride"]` (its entry, then its tracker) |
-| `partFollows(folderPart home)` | `["did:plc:me::to.atpota.tracker.folder::home"]` |
-| `partFollows(delete entryPart q1)` (no record) | `["did:plc:me::to.atpota.tracker.entry::q1"]` |
+| `partFollows(entryPart q1)` | `["did:plc:me::app.ethogram.entry::q1", "did:plc:me::app.ethogram.dataset::ride"]` (its entry, then its tracker) |
+| `partFollows(folderPart home)` | `["did:plc:me::app.ethogram.folder::home"]` |
+| `partFollows(delete entryPart q1)` (no record) | `["did:plc:me::app.ethogram.entry::q1"]` |
 | `partFollows(entry q1)` | `[]` (not a part op) |
-| `partFollows(entryPart c)` whose record names `at://did:plc:other/…dataset/x` | `["did:plc:me::to.atpota.tracker.entry::c"]` (a tracker in another repo is not followed) |
+| `partFollows(entryPart c)` whose record names `at://did:plc:other/…dataset/x` | `["did:plc:me::app.ethogram.entry::c"]` (a tracker in another repo is not followed) |
 | `drainOrder([entryPart q1, entry q2])` | unchanged: a part with nothing of its own queued keeps its place |
 | `drainOrder([entryPart a (ts 10), entryPart b (11), dataset ride (12), entry a (13)])`, both parts naming RIDE | `dataset ride`, `entryPart b`, `entry a`, `entryPart a` (each part right after the last write it follows; two parts waiting on one op keep their order) |
 
 ### 5.28 `PartVersions` (computed; `PartVersionsTests`)
 
-`P(n)` = `{ $type: to.atpota.tracker.entryPart, fields: [{ key: "hr", value: n }] }`.
+`P(n)` = `{ $type: app.ethogram.entryPart, fields: [{ key: "hr", value: n }] }`.
 A version is written `tag type record [host]`. The status function of the
 `partDecision` rows is: tag 0 → `known`; the tags listed → as listed;
 any other → `unsure`. `since` = 5 and `collection` = entryPart unless said.
@@ -6332,7 +6332,7 @@ any other → `unsure`. `since` = 5 and `collection` = entryPart unless said.
 | newer `nil` | older |
 | entryPart, older `{ fields [], route { polyline "abc" } }`, newer `{ fields [], route: null }` | `{ fields [], route: null }` (an explicit null stays) |
 
-`pruneVersions`, parent key `did:plc:me::to.atpota.tracker.entry::h`,
+`pruneVersions`, parent key `did:plc:me::app.ethogram.entry::h`,
 `refusedSince` ∋ `…entry::h#7`: input `0 put P(150) host`, `7 put P(160)`,
 `8 put P(170)`, `8 put P(171)`, `9 delete` → `0 put P(150) host`, `8 put
 P(171)`, `9 delete` (the version is kept whole, its `host` flag with
@@ -6610,7 +6610,7 @@ it") hold `restartedGoal`'s other rules (04 §5).
 | no `createdAt`; reach `mean` 80 (scale 1), `startDate day(2026-03-01)`, `deadline day(2027-03-01)` (an average never builds: no plan) | `startDate 2026-12-17T12:00:00.000Z`, `deadline 2027-03-01T12:00:00.000Z` kept |
 | no `createdAt`; reach `latest` `decrease` 750 (scale 1), no dates | as it was |
 | `.list`, `inputMethod: note`, `2026-11-01T09:00:00.000Z`; reach `basis: count` 30, `deadline day(2026-12-31)` | `deadline 2027-02-16T12:00:00.000Z` (from 1 Nov, two whole months), `startDate 2026-12-17T12:00:00.000Z` |
-| case 1 as Track this too: `source { uri: at://did:plc:mira/to.atpota.tracker.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` | case 1's goal; `source` as given; `visibility public` |
+| case 1 as Track this too: `source { uri: at://did:plc:mira/app.ethogram.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` | case 1's goal; `source` as given; `visibility public` |
 
 **A Books or Films tracker's copy** (P10, D-31; §2.11). Computed with
 Node 22 over the same bundle, `TZ=Europe/London` (scratch
@@ -6622,7 +6622,7 @@ connectedAt: "2026-01-02T10:00:00.000Z", backfilledAt:
 
 | Call | The copy's `connection` |
 |---|---|
-| Books: `copyTracker(.number, record, nil)` (Duplicate); with `source { uri: at://did:plc:mira/to.atpota.tracker.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` (Track this too) | keys `collection`, `metric`, `dateField`, `filters`, `connectedAt`; `connectedAt` the clock's now; no `backfilledAt`; 14's `libraryOf` reads `books` |
+| Books: `copyTracker(.number, record, nil)` (Duplicate); with `source { uri: at://did:plc:mira/app.ethogram.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` (Track this too) | keys `collection`, `metric`, `dateField`, `filters`, `connectedAt`; `connectedAt` the clock's now; no `backfilledAt`; 14's `libraryOf` reads `books` |
 | Films: the same two | the same keys; `libraryOf` reads `films` |
 
 ### 5.34 The units viewer and `setUnits` (computed; `UnitsViewerTests`)
@@ -6633,7 +6633,7 @@ spaces unsupported), `navigator.language` the device locale. `viewer` is
 
 | Device | Signed out | After `initialize` | After the load | `setUnits("bogus")` | `setUnits(.imperial)` | then `setUnits(.metric)` | After `reset` |
 |---|---|---|---|---|---|---|---|
-| en-GB, no preferences | `{ metric, nil }` | `{ metric, did:plc:me }` | metric | resolves `undefined`, 0 ops | 1 op: put `to.atpota.tracker.preferences/self`, record keys `[units, $type, createdAt, updatedAt]`; viewer imperial | viewer metric, still one op (coalesced), `units: metric` | `{ metric, nil }` |
+| en-GB, no preferences | `{ metric, nil }` | `{ metric, did:plc:me }` | metric | resolves `undefined`, 0 ops | 1 op: put `app.ethogram.preferences/self`, record keys `[units, $type, createdAt, updatedAt]`; viewer imperial | viewer metric, still one op (coalesced), `units: metric` | `{ metric, nil }` |
 | en-US, no preferences | imperial | imperial | imperial | as above | as above | as above | imperial |
 | en-GB, preferences `units: imperial` | metric | metric | imperial (the record wins) | as above | record keys `[$type, units, createdAt, updatedAt]` (the loaded record's order) | as above | metric |
 
@@ -6651,7 +6651,7 @@ group space `GRP`; Run, Walk and Swim public number trackers; Resting
 (Resting pulse in some steps) and Pulse in `PERS`; a group tracker; Body
 (`rkey body`) an area whose folder lists `[RUN, WALK]` and whose part, in
 `PERS`, `[RUN, RESTING, WALK, PULSE]`, `createdAt T0`. `F` = the folder
-collection, `FP` = `to.atpota.tracker.folderPart`. Ops are `[type,
+collection, `FP` = `app.ethogram.folderPart`. Ops are `[type,
 collection, rkey, space]`. All in check-spaces at `ddecb23` (357 passed).
 
 | Step | Expected |
@@ -6756,9 +6756,9 @@ The bundled store, `checkinDevice.js` and `spaceStore.js` from the working
 tree at `2ac5180` (esbuild; outbox, toasts and `pushService` stubbed, the
 push stub counting drops and forgotten DIDs; offline; scratch `p91.mjs`,
 `p91b.mjs`). `B = did:plc:b`, `C = did:plc:c`, `BP` = B's personal space.
-A "space clock" is `{ trackerUri: BP/B/to.atpota.tracker.time/x, startedAt,
+A "space clock" is `{ trackerUri: BP/B/app.ethogram.time/x, startedAt,
 category: null, note: null }`; a "public clock" the same at
-`at://B/to.atpota.tracker.time/x`.
+`at://B/app.ethogram.time/x`.
 
 `deviceClockOf` (Swift `deviceClock(of:)`), nothing bound unless said:
 
@@ -6774,7 +6774,7 @@ category: null, note: null }`; a "public clock" the same at
 | a clock whose `trackerUri` is `not-a-uri` | false |
 | `{ runningTimer: { trackerUri: <B's space URI> } }` (nothing else) | true |
 | a space clock with `startedAt: 5` and `trackers: "nope"` | true (one field read; a typed decode would refuse the file) |
-| a clock in a group space (`at://B/space/to.atpota.tracker.group/3kabc/B/…`) | true |
+| a clock in a group space (`at://B/space/app.ethogram.group/3kabc/B/…`) | true |
 | `null` | false |
 | ME bound, painted from a snapshot holding a space clock (`runningTimer` = it) | true; the file then rewritten with a public clock → still true (the state is read) |
 
@@ -6928,7 +6928,7 @@ loaders and comparators, `services/connectionService.js#listForeignRecords`,
 `utils/guardrails.js`, `utils/analytics.js#findSessionConflicts`,
 `constants/spaces.js`, `constants/kinds.js`, `oauth-client-backend.js#_failure`,
 `hooks/useAuth.js`, `app/effects/useBoot.js`, `app/gate.js`, `utils/onboarding.js`,
-`lexicons/to.atpota.tracker.checkin{,s}.json`).
+`lexicons/app.ethogram.checkin{,s}.json`).
 
 **How vectors were re-run.** `trackerStore.js` was bundled with esbuild (installed
 in the scratchpad, not the repo) with its private functions re-exported, React,

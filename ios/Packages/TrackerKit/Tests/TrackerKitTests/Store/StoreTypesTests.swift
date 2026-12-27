@@ -67,7 +67,7 @@ import Testing
         #expect(AreaWriteResult(ok: true).refused.isEmpty)
         #expect(ImportResult(ok: true) == ImportResult(ok: true, written: [], skipped: [], routes: .notKept))
         #expect(ImportWorkout(rkey: "3n4mg3a7fk222", startedAt: nil, endedAt: nil, fields: []).backfill == nil)
-        let bundle = SpaceBundle(space: "at://did:plc:me/space/to.atpota.tracker.personal/self")
+        let bundle = SpaceBundle(space: "at://did:plc:me/space/app.ethogram.personal/self")
         #expect(bundle.failed.isEmpty && bundle.parts.isEmpty && bundle.folderParts.isEmpty)
         let step = MilestoneStatus(milestone: Milestone(raw: ["title": "Tune up"]), done: true, linked: false)
         #expect(step.milestone.title == "Tune up" && step.goalStatus == nil && !step.broken && !step.indeterminate)
@@ -82,7 +82,7 @@ import Testing
     /// The JS snapshot's shape: an absent category or note is left out, and
     /// one a JS snapshot wrote as null reads as absent.
     @Test func runningClock() throws {
-        let clock = RunningClock(trackerUri: "at://did:plc:me/to.atpota.tracker.time/g", startedAt: "2026-10-18T19:00:00.000Z")
+        let clock = RunningClock(trackerUri: "at://did:plc:me/app.ethogram.time/g", startedAt: "2026-10-18T19:00:00.000Z")
         #expect(try encoded(clock) == ["trackerUri": .string(clock.trackerUri), "startedAt": .string(clock.startedAt)])
         let full = RunningClock(trackerUri: "a", startedAt: "b", category: "Practice", note: "Scales")
         #expect(try encoded(full) == ["trackerUri": "a", "startedAt": "b", "category": "Practice", "note": "Scales"])

@@ -23,7 +23,7 @@ import { join, resolve } from 'node:path'
 import { PRESETS, buildPresetFields } from '../../src/constants/onboardingPresets.js'
 import { tidFrom } from '../../src/utils/tid.js'
 
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 const DAY = 864e5
 const COLORS = ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft', undefined]
 const WORDS = 'beans slugs rain early late quiet second hill bread letters kettle north ferry orchard piano ladder window'.split(' ')

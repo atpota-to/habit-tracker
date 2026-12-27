@@ -41,7 +41,7 @@ import Testing
 
     static func entries(_ days: some Sequence<String>) -> [EntryRef] {
         days.map { day in
-            EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(day)", rkey: day, collection: TrackerCollection.entry.nsid,
+            EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(day)", rkey: day, collection: TrackerCollection.entry.nsid,
                      value: ["date": .string(day), "value": 1])
         }
     }

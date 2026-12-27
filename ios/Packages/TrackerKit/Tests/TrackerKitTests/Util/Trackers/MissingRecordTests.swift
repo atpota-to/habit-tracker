@@ -9,7 +9,7 @@ import Testing
     @Test func whoseItIs() {
         let run = DashboardTests.run.uri
         #expect(MissingRecord.isMine(run, did: "did:plc:me"))
-        #expect(MissingRecord.isMine("at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/a",
+        #expect(MissingRecord.isMine("at://did:plc:x/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/a",
                                      did: "did:plc:me"), "a space's record is its author's")
         #expect(!MissingRecord.isMine(run, did: "did:plc:mira") && !MissingRecord.isMine(run, did: "")
             && !MissingRecord.isMine(run, did: nil) && !MissingRecord.isMine(nil, did: "did:plc:me")

@@ -108,7 +108,7 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
         #expect(desk.page.state(of: record(run.uri), suffix: nil) == .page(run))
         #expect(desk.page.state(of: record(run.uri), suffix: .log) == .page(run))
         #expect(desk.page.state(of: record(run.uri), suffix: .history) == .history(run))
-        let theirs = "at://did:plc:someoneelse/to.atpota.tracker.number/abc"
+        let theirs = "at://did:plc:someoneelse/app.ethogram.number/abc"
         #expect(desk.page.state(of: record(theirs), suffix: .history) == .remote(theirs))
     }
 
@@ -116,7 +116,7 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
     @Test func oneOfYoursThatIsntHere() async throws {
         let desk = try await Desk()
         let did = try #require(desk.store.did)
-        let uri = "at://\(did)/to.atpota.tracker.number/nothere"
+        let uri = "at://\(did)/app.ethogram.number/nothere"
         guard case .missing(let gone) = desk.page.state(of: record(uri), suffix: nil) else {
             Issue.record("it isn't missing"); return
         }
@@ -128,7 +128,7 @@ private let idle = ClockReading(running: nil, liveSeconds: 0)
 
         let failed = try await Desk("default", "-first-load", "fail", waits: false)
         try await failed.until { failed.store.status == .error }
-        let mine = "at://\(try #require(failed.store.did))/to.atpota.tracker.number/nothere"
+        let mine = "at://\(try #require(failed.store.did))/app.ethogram.number/nothere"
         guard case .missing(let unread) = failed.page.state(of: record(mine), suffix: nil) else {
             Issue.record("a failed load isn't said"); return
         }

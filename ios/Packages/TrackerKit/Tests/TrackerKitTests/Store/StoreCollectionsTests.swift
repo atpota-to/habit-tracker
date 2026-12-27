@@ -16,7 +16,7 @@ import Testing
         let singles = ["preferences": "preferences", "progress": "progress", "referral": "referral", "profile": "profile",
                        "checkins": "checkins"]
         for collection in TrackerCollection.allCases {
-            let name = String(collection.nsid.dropFirst("to.atpota.tracker.".count))
+            let name = String(collection.nsid.dropFirst("app.ethogram.".count))
             #expect(ListSlice(collection: collection)?.rawValue == lists[name], "\(name)")
             #expect(SingletonSlice(collection: collection)?.rawValue == singles[name], "\(name)")
         }
@@ -29,8 +29,8 @@ import Testing
         var slices = RecordSlices()
         for slice in ListSlice.allCases { slices[slice] = [StoreVectors.row(slice.rawValue, "r")] }
         for slice in SingletonSlice.allCases { slices[slice] = StoreVectors.row(slice.rawValue, "self") }
-        #expect(ListSlice.allCases.allSatisfy { slices[$0].map(\.collection) == ["to.atpota.tracker.\($0.rawValue)"] })
-        #expect(SingletonSlice.allCases.allSatisfy { slices[$0]?.collection == "to.atpota.tracker.\($0.rawValue)" })
+        #expect(ListSlice.allCases.allSatisfy { slices[$0].map(\.collection) == ["app.ethogram.\($0.rawValue)"] })
+        #expect(SingletonSlice.allCases.allSatisfy { slices[$0]?.collection == "app.ethogram.\($0.rawValue)" })
         #expect(slices.entryParts.count == 1 && slices.checkins != nil)
     }
 

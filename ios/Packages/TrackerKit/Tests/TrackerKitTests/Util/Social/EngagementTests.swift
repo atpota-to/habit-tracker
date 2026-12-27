@@ -7,7 +7,7 @@ import Testing
 
 @Suite struct EngagementTests {
     private static let modes: [String?] = ["everyone", "followers", "following", "mutuals", "nobody", "bogus", nil]
-    private static let entry = "at://did:plc:alex/to.atpota.tracker.entry/r2"
+    private static let entry = "at://did:plc:alex/app.ethogram.entry/r2"
 
     private func gates(owner: String?, viewer: String?, rel: Relationship? = nil) -> [Bool] {
         Self.modes.map { Engagement.canEngage(ownerDid: owner, viewerDid: viewer, mode: $0, rel: rel) }
@@ -101,7 +101,7 @@ import Testing
     // MARK: Counting your own like
 
     private func like(_ subject: String) -> LikeRef {
-        LikeRef(uri: "at://did:plc:me/to.atpota.tracker.like/1", rkey: "1", collection: "to.atpota.tracker.like",
+        LikeRef(uri: "at://did:plc:me/app.ethogram.like/1", rkey: "1", collection: "app.ethogram.like",
                 value: ["subject": .string(subject)])
     }
 

@@ -19,7 +19,7 @@ import Testing
     // MARK: The account
 
     static func tracker(_ rkey: String, _ substrate: String, _ value: JSONObject) -> TrackerRef {
-        let collection = "to.atpota.tracker.\(substrate)"
+        let collection = "app.ethogram.\(substrate)"
         return TrackerRef(uri: "at://did:plc:me/\(collection)/\(rkey)", rkey: rkey, collection: collection, value: value)
     }
 
@@ -63,7 +63,7 @@ import Testing
     }
 
     static func entry(_ rkey: String, _ t: TrackerRef, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: CheckinFlowFakeStore.entryUri(rkey), rkey: rkey, collection: "to.atpota.tracker.entry",
+        EntryRef(uri: CheckinFlowFakeStore.entryUri(rkey), rkey: rkey, collection: "app.ethogram.entry",
                  value: ["tracker": .string(t.uri), "date": "2026-10-18", "createdAt": "2026-10-18T19:10:00.000Z"].merging(value) { $1 })
     }
 

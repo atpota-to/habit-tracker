@@ -18,31 +18,31 @@ struct DeepLinkTests {
 
     /// The page a link's Back goes to is under it, and its place is chosen.
     @Test func aLinkOpensOverThePageAboveIt() {
-        let run = "at://did:plc:me/to.atpota.tracker.number/3krun", crew = "at://did:plc:rowan/space/to.atpota.tracker.group/3kcrew"
+        let run = "at://did:plc:me/app.ethogram.number/3krun", crew = "at://did:plc:rowan/space/app.ethogram.group/3kcrew"
         let rows: [(String, Place?, [AppRoute])] = [
             ("/check-ins/evening", .you, [.checkins, .checkinSetup(id: "evening")]),
             ("/settings/invites", .you, [.settings, .invites]),
             ("/settings/delete-account", .you, [.settings, .deleteAccount]),
             ("/leaderboard", .you, [.achievements, .leaderboard]),
             ("/friends/groups?group=x", .friends, [.groups, .group(uri: "x")]),
-            ("/challenge/did:plc:mira/3k", .friends, [.groups, .challenge(uri: "at://did:plc:mira/to.atpota.tracker.challenge/3k")]),
+            ("/challenge/did:plc:mira/3k", .friends, [.groups, .challenge(uri: "at://did:plc:mira/app.ethogram.challenge/3k")]),
             ("/profile/mira.test/followers", .friends, [.profile(actor: "mira.test", tab: nil), .profile(actor: "mira.test", tab: .followers)]),
             ("/profile/alex.test/followers", .you, [.profile(actor: "alex.test", tab: .followers)]),
-            ("/profile/did:plc:me/to.atpota.tracker.number/3krun/history", .trackers,
+            ("/profile/did:plc:me/app.ethogram.number/3krun/history", .trackers,
              [.tracker(uri: run, suffix: nil), .tracker(uri: run, suffix: .history)]),
-            ("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit/goal", .trackers,
+            ("/profile/did:plc:me/app.ethogram.number/3krun/edit/goal", .trackers,
              [.tracker(uri: run, suffix: nil), .trackerSettings(uri: run, section: nil), .trackerSettings(uri: run, section: .goal)]),
-            ("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit", .trackers,
+            ("/profile/did:plc:me/app.ethogram.number/3krun/edit", .trackers,
              [.tracker(uri: run, suffix: nil), .trackerSettings(uri: run, section: nil)]),
-            ("/profile/did:plc:mira/to.atpota.tracker.number/3k", .friends,
-             [.profile(actor: "did:plc:mira", tab: nil), .tracker(uri: "at://did:plc:mira/to.atpota.tracker.number/3k", suffix: nil)]),
-            ("/profile/mira.test/to.atpota.tracker.number/3k/history", .friends,
-             [.profile(actor: "mira.test", tab: nil), .tracker(uri: "at://mira.test/to.atpota.tracker.number/3k", suffix: .history)]),
+            ("/profile/did:plc:mira/app.ethogram.number/3k", .friends,
+             [.profile(actor: "did:plc:mira", tab: nil), .tracker(uri: "at://did:plc:mira/app.ethogram.number/3k", suffix: nil)]),
+            ("/profile/mira.test/app.ethogram.number/3k/history", .friends,
+             [.profile(actor: "mira.test", tab: nil), .tracker(uri: "at://mira.test/app.ethogram.number/3k", suffix: .history)]),
             // A member's tracker is on their group's page, and on no profile.
-            ("/space/did:plc:rowan/to.atpota.tracker.group/3kcrew/did:plc:mira/to.atpota.tracker.number/km", .friends,
-             [.groups, .group(uri: crew), .tracker(uri: "\(crew)/did:plc:mira/to.atpota.tracker.number/km", suffix: nil)]),
-            ("/space/did:plc:rowan/to.atpota.tracker.group/3kcrew/did:plc:me/to.atpota.tracker.number/km", .trackers,
-             [.tracker(uri: "\(crew)/did:plc:me/to.atpota.tracker.number/km", suffix: nil)]),
+            ("/space/did:plc:rowan/app.ethogram.group/3kcrew/did:plc:mira/app.ethogram.number/km", .friends,
+             [.groups, .group(uri: crew), .tracker(uri: "\(crew)/did:plc:mira/app.ethogram.number/km", suffix: nil)]),
+            ("/space/did:plc:rowan/app.ethogram.group/3kcrew/did:plc:me/app.ethogram.number/km", .trackers,
+             [.tracker(uri: "\(crew)/did:plc:me/app.ethogram.number/km", suffix: nil)]),
             ("/friends/groups/new-group", .friends, [.groups]),
             ("/check-in/evening", .home, []),
             ("/trackers/new/goal", .trackers, []),
@@ -55,9 +55,9 @@ struct DeepLinkTests {
             #expect(link.place == place, "\(address)")
             #expect(link.stack == stack, "\(address)")
         }
-        #expect(DeepLink.resolve("/profile/did:plc:me/to.atpota.tracker.folder/3kbody", me: Self.me).trackers == .list(.folder))
-        #expect(DeepLink.resolve("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit/goal?add=checkpoint", me: Self.me).addCheckpoint == run)
-        #expect(DeepLink.resolve("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit?add=checkpoint", me: Self.me).addCheckpoint == nil)
+        #expect(DeepLink.resolve("/profile/did:plc:me/app.ethogram.folder/3kbody", me: Self.me).trackers == .list(.folder))
+        #expect(DeepLink.resolve("/profile/did:plc:me/app.ethogram.number/3krun/edit/goal?add=checkpoint", me: Self.me).addCheckpoint == run)
+        #expect(DeepLink.resolve("/profile/did:plc:me/app.ethogram.number/3krun/edit?add=checkpoint", me: Self.me).addCheckpoint == nil)
         #expect(DeepLink.resolve("/trackers/new?kind=books", me: Self.me).flow == .newTracker(step: .kind, kind: .books, startIn: nil))
         #expect(DeepLink.resolve("/trackers/new?in=personal", me: Self.me).flow == .newTracker(step: .kind, kind: nil, startIn: .personal))
         #expect(DeepLink.resolve("/trackers/new/all?kind=auto&in=group", me: Self.me).flow == .newTracker(step: .all, kind: .auto, startIn: nil))
@@ -67,7 +67,7 @@ struct DeepLinkTests {
 
     /// An address that would read as another record's names none.
     @Test func aSlashInAPartIsNotFound() {
-        for address in ["/challenge/did:plc:b%2Fx/3k", "/activity/did:plc:b/3k%2Fx", "/challenge/@/3k", "/profile/did:plc:b%2Fx/to.atpota.tracker.number/3k",
+        for address in ["/challenge/did:plc:b%2Fx/3k", "/activity/did:plc:b/3k%2Fx", "/challenge/@/3k", "/profile/did:plc:b%2Fx/app.ethogram.number/3k",
                         "/activity/%zz/3k", "/check-ins/%e0", "/profile/%"] {
             #expect(Self.page(address) == "NotFound", "\(address)")
         }
@@ -82,7 +82,7 @@ struct DeepLinkTests {
             #expect(DeepLink.isUnknownProfileTab(address), "\(address)")
         }
         for address in ["/nope", "/settings/nope", "/profile/mira.test/badges", "/profile/mira.test", "/profile/@/x",
-                        "/profile/mira.test/to.atpota.tracker.number/3k", "/profile/%/x"] {
+                        "/profile/mira.test/app.ethogram.number/3k", "/profile/%/x"] {
             #expect(!DeepLink.isUnknownProfileTab(address), "\(address)")
         }
     }
@@ -119,7 +119,7 @@ struct DeepLinkTests {
         ("/trackers/new/goal/x", "NewTracker kind"),
         ("/friends", "Friends"),
         ("/friends/groups", "Groups"),
-        ("/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Ame%2Fspace%2Fto.atpota.tracker.group%2F3k", "Group at://did:plc:me/space/to.atpota.tracker.group/3k"),
+        ("/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Ame%2Fspace%2Fapp.ethogram.group%2F3k", "Group at://did:plc:me/space/app.ethogram.group/3k"),
         ("/friends/groups/new", "NewChallenge"),
         ("/friends/groups/new-group", "NewGroup"),
         ("/friends/groups/x", "NotFound"),
@@ -156,31 +156,31 @@ struct DeepLinkTests {
         ("/profile/mira.test/Badges", "Profile mira.test badges"),
         ("/profile/mira.test/following", "Profile mira.test following"),
         ("/profile/mira.test/nope", "NotFound"),
-        ("/challenge/did:plc:b/3kabc", "Challenge at://did:plc:b/to.atpota.tracker.challenge/3kabc"),
-        ("/challenge/@mira.test/3kabc/", "Challenge at://mira.test/to.atpota.tracker.challenge/3kabc"),
+        ("/challenge/did:plc:b/3kabc", "Challenge at://did:plc:b/app.ethogram.challenge/3kabc"),
+        ("/challenge/@mira.test/3kabc/", "Challenge at://mira.test/app.ethogram.challenge/3kabc"),
         ("/challenge/did:plc:b/3kabc/x", "NotFound"),
-        ("/activity/did:plc:b/3kabc", "Activity at://did:plc:b/to.atpota.tracker.entry/3kabc"),
-        ("/activity/mira.test/a%20b", "Activity at://mira.test/to.atpota.tracker.entry/a b"),
-        ("/profile/did:plc:me/to.atpota.tracker.number/3kabc", "Tracker at://did:plc:me/to.atpota.tracker.number/3kabc suffix=null"),
-        ("/profile/did%3Aplc%3Ame/to.atpota.tracker.time/3kabc/history", "Tracker at://did:plc:me/to.atpota.tracker.time/3kabc suffix=history"),
-        ("/profile/@mira.test/to.atpota.tracker.game/3kabc/log", "Tracker at://mira.test/to.atpota.tracker.game/3kabc suffix=log"),
-        ("/profile/did:plc:me/to.atpota.tracker.list/3kabc/History", "NotFound"),
-        ("/profile/did:plc:me/to.atpota.tracker.dataset/3kabc/edit", "TrackerSettings at://did:plc:me/to.atpota.tracker.dataset/3kabc section=null"),
-        ("/profile/did:plc:me/to.atpota.tracker.project/3kabc/edit/goal", "TrackerSettings at://did:plc:me/to.atpota.tracker.project/3kabc section=goal"),
-        ("/profile/did:plc:me/to.atpota.tracker.project/3kabc/edit/nope", "TrackerSettings at://did:plc:me/to.atpota.tracker.project/3kabc section=null"),
-        ("/profile/did:plc:me/to.atpota.tracker.project/3kabc/edit/goal/x", "TrackerSettings at://did:plc:me/to.atpota.tracker.project/3kabc section=goal"),
-        ("/profile/did:plc:b/to.atpota.tracker.challenge/3kabc", "Challenge at://did:plc:b/to.atpota.tracker.challenge/3kabc"),
-        ("/profile/did:plc:b/to.atpota.tracker.challenge/3kabc/history", "NotFound"),
-        ("/profile/did:plc:b/to.atpota.tracker.entry/3kabc", "Activity at://did:plc:b/to.atpota.tracker.entry/3kabc"),
-        ("/profile/did:plc:me/to.atpota.tracker.folder/3kabc", "Area at://did:plc:me/to.atpota.tracker.folder/3kabc"),
-        ("/profile/did:plc:me/to.atpota.tracker.folder/3kabc/edit", "NotFound"),
-        ("/profile/did:plc:me/to.atpota.tracker.follow/3kabc", "NotFound"),
+        ("/activity/did:plc:b/3kabc", "Activity at://did:plc:b/app.ethogram.entry/3kabc"),
+        ("/activity/mira.test/a%20b", "Activity at://mira.test/app.ethogram.entry/a b"),
+        ("/profile/did:plc:me/app.ethogram.number/3kabc", "Tracker at://did:plc:me/app.ethogram.number/3kabc suffix=null"),
+        ("/profile/did%3Aplc%3Ame/app.ethogram.time/3kabc/history", "Tracker at://did:plc:me/app.ethogram.time/3kabc suffix=history"),
+        ("/profile/@mira.test/app.ethogram.game/3kabc/log", "Tracker at://mira.test/app.ethogram.game/3kabc suffix=log"),
+        ("/profile/did:plc:me/app.ethogram.list/3kabc/History", "NotFound"),
+        ("/profile/did:plc:me/app.ethogram.dataset/3kabc/edit", "TrackerSettings at://did:plc:me/app.ethogram.dataset/3kabc section=null"),
+        ("/profile/did:plc:me/app.ethogram.project/3kabc/edit/goal", "TrackerSettings at://did:plc:me/app.ethogram.project/3kabc section=goal"),
+        ("/profile/did:plc:me/app.ethogram.project/3kabc/edit/nope", "TrackerSettings at://did:plc:me/app.ethogram.project/3kabc section=null"),
+        ("/profile/did:plc:me/app.ethogram.project/3kabc/edit/goal/x", "TrackerSettings at://did:plc:me/app.ethogram.project/3kabc section=goal"),
+        ("/profile/did:plc:b/app.ethogram.challenge/3kabc", "Challenge at://did:plc:b/app.ethogram.challenge/3kabc"),
+        ("/profile/did:plc:b/app.ethogram.challenge/3kabc/history", "NotFound"),
+        ("/profile/did:plc:b/app.ethogram.entry/3kabc", "Activity at://did:plc:b/app.ethogram.entry/3kabc"),
+        ("/profile/did:plc:me/app.ethogram.folder/3kabc", "Area at://did:plc:me/app.ethogram.folder/3kabc"),
+        ("/profile/did:plc:me/app.ethogram.folder/3kabc/edit", "NotFound"),
+        ("/profile/did:plc:me/app.ethogram.follow/3kabc", "NotFound"),
         ("/profile/did:plc:b/app.bsky.feed.post/3kabc", "NotFound"),
-        ("/space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kabc", "Tracker at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kabc suffix=null"),
-        ("/space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kabc/edit/more", "TrackerSettings at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kabc section=more"),
-        ("/space/did:plc:b/to.atpota.tracker.group/3kg/did:plc:b/to.atpota.tracker.challenge/3kabc", "Challenge at://did:plc:b/space/to.atpota.tracker.group/3kg/did:plc:b/to.atpota.tracker.challenge/3kabc"),
-        ("/space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folder/3kabc", "NotFound"),
-        ("/space/did:plc:me/to.atpota.tracker.personal", "NotFound"),
+        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc", "Tracker at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc suffix=null"),
+        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc/edit/more", "TrackerSettings at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc section=more"),
+        ("/space/did:plc:b/app.ethogram.group/3kg/did:plc:b/app.ethogram.challenge/3kabc", "Challenge at://did:plc:b/space/app.ethogram.group/3kg/did:plc:b/app.ethogram.challenge/3kabc"),
+        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folder/3kabc", "NotFound"),
+        ("/space/did:plc:me/app.ethogram.personal", "NotFound"),
         ("/profile/a//b", "NotFound"),
     ]
 

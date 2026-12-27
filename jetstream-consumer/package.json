@@ -1,7 +1,7 @@
 {
   "name": "tracker-jetstream-consumer",
   "version": "1.0.0",
-  "description": "Consumes the Bluesky/ATProto firehose via Jetstream and saves public to.atpota.tracker.* records to Supabase (native JSONB). Registry-driven: add a new lexicon NSID in src/collections.js.",
+  "description": "Consumes the Bluesky/ATProto firehose via Jetstream and saves public app.ethogram.* records to Supabase (native JSONB). Registry-driven: add a new lexicon NSID in src/collections.js.",
   "type": "module",
   "main": "src/index.js",
   "scripts": {

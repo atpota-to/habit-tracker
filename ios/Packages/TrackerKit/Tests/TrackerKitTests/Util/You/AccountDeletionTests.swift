@@ -34,8 +34,8 @@ struct AccountDeletionTests {
     }
 
     @Test func nothingBesideTheAppsOwnName() {
-        for other in ["app.bsky.feed.post", "to.atpota.tracker", "to.atpota.trackers.entry", "to.atpota.trackerentry", "to.atpota.other.tracker.entry",
-                      "TO.ATPOTA.TRACKER.entry", "", "to.atpota.tracker."] {
+        for other in ["app.bsky.feed.post", "app.ethogram", "app.ethograms.entry", "app.ethogramentry", "app.other.ethogram.entry",
+                      "APP.ETHOGRAM.entry", "", "app.ethogram."] {
             #expect(!AccountDeletion.isOurs(other), "\(other)")
             #expect(AccountDeletion.shortName(other) == other)
         }
@@ -118,19 +118,19 @@ struct AccountDeletionTests {
     }
 
     @Test func whoseASpaceIs() {
-        let personal = "at://\(Self.alex)/space/to.atpota.tracker.personal/self", group = "at://\(Self.alex)/space/to.atpota.tracker.group/3lg"
-        let theirs = "at://\(Self.blair)/space/to.atpota.tracker.group/3lh"
-        let others = ["at://\(Self.alex)/space/com.example.notes/self", "at://\(Self.blair)/space/to.atpota.tracker.personal/self", "nonsense",
-                      "\(group)/\(Self.alex)/to.atpota.tracker.entry/one"]
+        let personal = "at://\(Self.alex)/space/app.ethogram.personal/self", group = "at://\(Self.alex)/space/app.ethogram.group/3lg"
+        let theirs = "at://\(Self.blair)/space/app.ethogram.group/3lh"
+        let others = ["at://\(Self.alex)/space/com.example.notes/self", "at://\(Self.blair)/space/app.ethogram.personal/self", "nonsense",
+                      "\(group)/\(Self.alex)/app.ethogram.entry/one"]
         let plan = AccountDeletion.SpacePlan(listed: [personal, theirs] + others, known: [group, personal] + others, did: Self.alex)
         #expect(plan.joined == [theirs] && plan.own == [group, personal] && plan.unlisted == [group])
         for uri in [personal, group] { #expect(AccountDeletion.mayDelete(space: uri, did: Self.alex)) }
         for uri in [theirs] + others { #expect(!AccountDeletion.mayDelete(space: uri, did: Self.alex), "\(uri)") }
-        #expect(!AccountDeletion.mayDelete(space: personal, did: "") && !AccountDeletion.mayDelete(space: "at:///space/to.atpota.tracker.group/x", did: ""))
+        #expect(!AccountDeletion.mayDelete(space: personal, did: "") && !AccountDeletion.mayDelete(space: "at:///space/app.ethogram.group/x", did: ""))
     }
 
     @Test func whatWasHeardOfSpaces() {
-        let mine = ["at://\(Self.alex)/space/to.atpota.tracker.personal/self"]
+        let mine = ["at://\(Self.alex)/space/app.ethogram.personal/self"]
         func after(_ hearing: AccountDeletion.SpaceHearing, _ known: [String]) -> AccountDeletion.AfterSpaces {
             AccountDeletion.afterSpaces(hearing, known: known, did: Self.alex)
         }
@@ -153,14 +153,14 @@ struct AccountDeletionTests {
     private let billing = [SupportBill(provider: "stripe", renews: true, until: "2027-03-03T00:00:00Z"), SupportBill(provider: "patreon")]
 
     private var flag: DeletionFlag {
-        DeletionFlag(handle: "b.example", deleted: 640, total: 1316, spaces: ["at://\(Self.alex)/space/to.atpota.tracker.personal/self"], billing: billing)
+        DeletionFlag(handle: "b.example", deleted: 640, total: 1316, spaces: ["at://\(Self.alex)/space/app.ethogram.personal/self"], billing: billing)
     }
 
     @Test func aFlagIsKeptAsTheWebKeepsIt() throws {
         let kv = MemoryKeyValueStore(), flags = DeletionFlags(kv: kv)
         #expect(flags.begin(Self.alex, flag) && flags.read(Self.alex) == .flag(flag) && flags.dids() == [Self.alex])
         #expect(kv.string(forKey: "tracker-deleting-\(Self.alex)") == #"{"v":1,"handle":"b.example","deleted":640,"total":1316,"#
-            + #""spaces":["at://did:plc:alex/space/to.atpota.tracker.personal/self"],"billing":[{"provider":"stripe","renews":true,"#
+            + #""spaces":["at://did:plc:alex/space/app.ethogram.personal/self"],"billing":[{"provider":"stripe","renews":true,"#
             + #""until":"2027-03-03T00:00:00Z"},{"provider":"patreon","renews":null,"until":null}],"plan":null,"device":null}"#)
         let plan = DeletionPlan(host: "bsky.social", spacesOff: true, left: .init(records: .refused, count: 3, spaces: .known, other: ["habit"]))
         flags.update(Self.alex) { $0.plan = plan }
@@ -232,14 +232,14 @@ struct AccountDeletionTests {
             #expect(note.stripe == .pending && note.billing == billing)
         }
         #expect(DeletionNote(DeletionFlag(), plan: .init(), answer: nil).stripe == nil)
-        let left = DeletionNote(flag, plan: plan, answer: DeletionAnswer(recordsLeft: ["to.atpota.tracker.entry"]))
+        let left = DeletionNote(flag, plan: plan, answer: DeletionAnswer(recordsLeft: ["app.ethogram.entry"]))
         #expect(left.left.records == .busy && !left.left.isNothing)
     }
 
     @Test func anAnswersShape() {
-        let full = DeletionAnswer(json: ["ok": true, "again": false, "recordsLeft": ["to.atpota.tracker.entry"],
+        let full = DeletionAnswer(json: ["ok": true, "again": false, "recordsLeft": ["app.ethogram.entry"],
                                          "support": ["stripe": "pending", "billing": [["provider": "apple", "renews": false, "until": .null]]]])
-        #expect(full == DeletionAnswer(recordsLeft: ["to.atpota.tracker.entry"],
+        #expect(full == DeletionAnswer(recordsLeft: ["app.ethogram.entry"],
                                        support: .init(stripe: .pending, billing: [SupportBill(provider: "apple", renews: false)])))
         #expect(DeletionAnswer(json: ["ok": true, "again": true, "support": ["stripe": "cancelled", "billing": []]]).support == nil)
         #expect(DeletionAnswer(json: ["ok": true, "support": .null]) == DeletionAnswer())
@@ -252,13 +252,13 @@ struct AccountDeletionTests {
             let parts = uri.split(separator: "/").map(String.init)
             return RepoRecord(uri: uri, rkey: parts.last ?? "", collection: parts.dropLast().last ?? "", value: [:])
         }
-        let space = "at://\(Self.alex)/space/to.atpota.tracker.personal/self/\(Self.alex)/to.atpota.tracker"
+        let space = "at://\(Self.alex)/space/app.ethogram.personal/self/\(Self.alex)/app.ethogram"
         var held = RecordSlices()
-        held.trackers = [record("at://\(Self.alex)/to.atpota.tracker.number/a"), record("\(space).number/b")]
-        held.entriesByTracker = ["a": [record("at://\(Self.alex)/to.atpota.tracker.entry/1"), record("at://\(Self.alex)/to.atpota.tracker.entry/2")],
+        held.trackers = [record("at://\(Self.alex)/app.ethogram.number/a"), record("\(space).number/b")]
+        held.entriesByTracker = ["a": [record("at://\(Self.alex)/app.ethogram.entry/1"), record("at://\(Self.alex)/app.ethogram.entry/2")],
                                  "b": [record("\(space).entry/3")]]
-        held.follows = [record("at://\(Self.alex)/to.atpota.tracker.follow/x")]
-        held.preferences = record("at://\(Self.alex)/to.atpota.tracker.preferences/self")
+        held.follows = [record("at://\(Self.alex)/app.ethogram.follow/x")]
+        held.preferences = record("at://\(Self.alex)/app.ethogram.preferences/self")
         #expect(DeletionCounts(held, isClockRunning: true) == DeletionCounts(trackers: 2, entries: 3, total: 6))
         #expect(DeletionCounts(RecordSlices(), isClockRunning: false) == DeletionCounts(trackers: 0, entries: 0, total: 0))
     }

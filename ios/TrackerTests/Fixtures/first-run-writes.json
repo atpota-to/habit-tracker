@@ -15,9 +15,9 @@
    "opens": true,
    "writes": [
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Running",
       "visibility": "unlisted",
       "prompt": "How far did you run?",
@@ -46,9 +46,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Water",
       "visibility": "unlisted",
       "prompt": "How many glasses of water today?",
@@ -69,9 +69,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Mood",
       "visibility": "unlisted",
       "prompt": "How was today, overall?",
@@ -95,9 +95,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.list",
+     "collection": "app.ethogram.list",
      "record": {
-      "$type": "to.atpota.tracker.list",
+      "$type": "app.ethogram.list",
       "name": "Journal",
       "visibility": "unlisted",
       "prompt": "Anything to write down today?",
@@ -109,7 +109,7 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.checkins",
+     "collection": "app.ethogram.checkins",
      "record": {
       "checkins": [
        {
@@ -127,15 +127,15 @@
         }
        }
       ],
-      "$type": "to.atpota.tracker.checkins",
+      "$type": "app.ethogram.checkins",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z"
      }
     },
     {
-     "collection": "to.atpota.tracker.preferences",
+     "collection": "app.ethogram.preferences",
      "record": {
-      "$type": "to.atpota.tracker.preferences",
+      "$type": "app.ethogram.preferences",
       "hand": "right",
       "theme": "light",
       "scheme": "sky",
@@ -175,9 +175,9 @@
    "mornings": true,
    "writes": [
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Weight",
       "visibility": "unlisted",
       "prompt": "What did you weigh this morning?",
@@ -191,9 +191,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.time",
+     "collection": "app.ethogram.time",
      "record": {
-      "$type": "to.atpota.tracker.time",
+      "$type": "app.ethogram.time",
       "name": "Reading",
       "visibility": "unlisted",
       "prompt": "How long did you read today?",
@@ -209,9 +209,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Sleep",
       "visibility": "unlisted",
       "prompt": "How long did you sleep?",
@@ -232,9 +232,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Bluesky posts",
       "visibility": "unlisted",
       "color": "slate",
@@ -252,9 +252,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Practise Spanish",
       "visibility": "unlisted",
       "inputMethod": "toggle",
@@ -265,7 +265,7 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.checkins",
+     "collection": "app.ethogram.checkins",
      "record": {
       "checkins": [
        {
@@ -293,15 +293,15 @@
         }
        }
       ],
-      "$type": "to.atpota.tracker.checkins",
+      "$type": "app.ethogram.checkins",
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z"
      }
     },
     {
-     "collection": "to.atpota.tracker.preferences",
+     "collection": "app.ethogram.preferences",
      "record": {
-      "$type": "to.atpota.tracker.preferences",
+      "$type": "app.ethogram.preferences",
       "hand": "right",
       "theme": "light",
       "scheme": "sky",
@@ -324,11 +324,11 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.profile",
+     "collection": "app.ethogram.profile",
      "record": {
       "displayName": "Alex Rivera",
       "description": "Runner, lifter, slow gardener.",
-      "$type": "to.atpota.tracker.profile",
+      "$type": "app.ethogram.profile",
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z"
      }
@@ -348,9 +348,9 @@
    "opens": true,
    "writes": [
     {
-     "collection": "to.atpota.tracker.list",
+     "collection": "app.ethogram.list",
      "record": {
-      "$type": "to.atpota.tracker.list",
+      "$type": "app.ethogram.list",
       "name": "Gardening",
       "visibility": "unlisted",
       "prompt": "Anything from the garden today?",
@@ -362,9 +362,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Coffee",
       "visibility": "unlisted",
       "prompt": "How many cups of coffee today?",
@@ -378,9 +378,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Steps",
       "visibility": "unlisted",
       "prompt": "How many steps today?",
@@ -401,9 +401,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.list",
+     "collection": "app.ethogram.list",
      "record": {
-      "$type": "to.atpota.tracker.list",
+      "$type": "app.ethogram.list",
       "name": "Journal",
       "visibility": "unlisted",
       "prompt": "Anything to write down today?",
@@ -415,16 +415,16 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.checkins",
+     "collection": "app.ethogram.checkins",
      "record": {
-      "$type": "to.atpota.tracker.checkins",
+      "$type": "app.ethogram.checkins",
       "checkins": [
        {
         "id": "morning",
         "name": "Morning",
         "trackers": [
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvxav2rp22k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mr5ugvnx22k2"
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvxav2rp22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mr5ugvnx22k2"
         ],
         "schedule": {
          "kind": "times",
@@ -435,12 +435,12 @@
         "id": "evening",
         "name": "Evening",
         "trackers": [
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqmb6hgp22k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mv647u6722k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqornevh22k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqrc4ce722k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mujyiii722k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.list/3mqytj2qh22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mqmb6hgp22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mv647u6722k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mqornevh22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mqrc4ce722k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.dataset/3mujyiii722k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.list/3mqytj2qh22k2",
          "made:Gardening",
          "made:Coffee",
          "made:Steps",
@@ -455,7 +455,7 @@
         "id": "mood-sample",
         "name": "Mood",
         "trackers": [
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mqornevh22k2"
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mqornevh22k2"
         ],
         "schedule": {
          "kind": "random",
@@ -469,9 +469,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.preferences",
+     "collection": "app.ethogram.preferences",
      "record": {
-      "$type": "to.atpota.tracker.preferences",
+      "$type": "app.ethogram.preferences",
       "hand": "right",
       "theme": "light",
       "scheme": "sky",
@@ -510,9 +510,9 @@
    ],
    "writes": [
     {
-     "collection": "to.atpota.tracker.dataset",
+     "collection": "app.ethogram.dataset",
      "record": {
-      "$type": "to.atpota.tracker.dataset",
+      "$type": "app.ethogram.dataset",
       "name": "Strength log",
       "visibility": "unlisted",
       "color": "moss",
@@ -568,9 +568,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Workout",
       "visibility": "unlisted",
       "color": "brick",
@@ -588,9 +588,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Run 100 km this month",
       "visibility": "unlisted",
       "color": "mustard",
@@ -613,9 +613,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Water",
       "visibility": "public",
       "prompt": "How many glasses of water today?",
@@ -636,9 +636,9 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.folder",
+     "collection": "app.ethogram.folder",
      "record": {
-      "$type": "to.atpota.tracker.folder",
+      "$type": "app.ethogram.folder",
       "visibility": "unlisted",
       "members": [
        "made:Workout",
@@ -651,7 +651,7 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.checkins",
+     "collection": "app.ethogram.checkins",
      "record": {
       "checkins": [
        {
@@ -669,15 +669,15 @@
         }
        }
       ],
-      "$type": "to.atpota.tracker.checkins",
+      "$type": "app.ethogram.checkins",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z"
      }
     },
     {
-     "collection": "to.atpota.tracker.preferences",
+     "collection": "app.ethogram.preferences",
      "record": {
-      "$type": "to.atpota.tracker.preferences",
+      "$type": "app.ethogram.preferences",
       "hand": "right",
       "theme": "light",
       "scheme": "sky",

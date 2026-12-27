@@ -19,8 +19,8 @@ import Testing
     static let now = cal.make(2026, 9, 18, 20, 20)
 
     static func rec(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://did:plc:checkjournal/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                 collection: "to.atpota.tracker.entry", value: value)
+        EntryRef(uri: "at://did:plc:checkjournal/app.ethogram.entry/\(rkey)", rkey: rkey,
+                 collection: "app.ethogram.entry", value: value)
     }
     /// The bench's `note(rkey, daysAgo, hour, text, extra)`.
     static func note(_ rkey: String, _ n: Int, _ h: Int, _ text: String, _ extra: JSONObject = [:]) -> EntryRef {

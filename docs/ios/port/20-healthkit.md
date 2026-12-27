@@ -891,7 +891,7 @@ Every sample we save carries these keys:
 | `HKMetadataKeyWasUserEntered` | `true` | The person typed or tapped it. This keeps Apple's device data separate from manual data. |
 | `HKMetadataKeyTimeZone` | `TimeZone.autoupdatingCurrent.identifier` | Exact local-day attribution later. Apple recommends it for sleep. |
 | `to.atpota.tracker.tracker` (custom) | the tracker AT-URI | The echo filter for event imports (§7) and bulk delete on unlink. |
-| `to.atpota.tracker.entry` (custom) | the entry AT-URI, when there is one | A direct back-reference. |
+| `app.ethogram.entry` (custom) | the entry AT-URI, when there is one | A direct back-reference. |
 
 `HKMetadataKeyExternalUUID` is optional. It's a string the source assigns, independent of the store's
 UUID, and it doesn't deduplicate. Only the sync id does, so we don't rely on it. Values may be `NSString`,
@@ -1306,7 +1306,7 @@ take over with one tap. Keep this device-local (UserDefaults), not in the record
 
 ### 7.6 Workouts into a workout tracker (web Phase 8, D-28)
 
-A workout tracker is a form (`to.atpota.tracker.dataset`) with `entryMode: 'workout'` and a
+A workout tracker is a form (`app.ethogram.dataset`) with `entryMode: 'workout'` and a
 `sport`. Its columns are fixed (09 `workout.WORKOUT_FIELDS`). The web fills one from GPX and FIT
 files (02 `importWorkouts`, 09 `workoutImport`). The web's `docs/design/companion-app.md` designs a
 native companion that does the same from Apple Health. It's planned, not built: `plan.md` lists
@@ -1942,9 +1942,9 @@ Secondary (developer reports, not Apple statements):
 - "HKStatisticsCollectionQueryDescriptor intermittently returns no data … on iOS 27", forum 838450: https://developer.apple.com/forums/thread/838450
 - "Observe HealthKit data changes with locked iPhone", forum 730202: https://developer.apple.com/forums/thread/730202
 
-Repo context used: `lexicons/to.atpota.tracker.number.json` (`#connection`, `#rating`, `#goal`),
-`lexicons/to.atpota.tracker.entry.json` (`auto`, `backfill`, `startedAt`/`endedAt`, `fields`),
-`lexicons/to.atpota.tracker.time.json` (`categories`), `lexicons/to.atpota.tracker.dataset.json` (`#field`),
+Repo context used: `lexicons/app.ethogram.number.json` (`#connection`, `#rating`, `#goal`),
+`lexicons/app.ethogram.entry.json` (`auto`, `backfill`, `startedAt`/`endedAt`, `fields`),
+`lexicons/app.ethogram.time.json` (`categories`), `lexicons/app.ethogram.dataset.json` (`#field`),
 `src/utils/tid.js` (`deterministicEntryRkey`, `deterministicRkey`), and the CLAUDE.md descriptions of
 `syncConnectedTracker` and the outbox.
 
@@ -2117,7 +2117,7 @@ running the web's JS at `ddecb23` (Node 22, `TZ=Europe/London`, `en-US`).
 | §7.6 | New: the row, the sports, the figures, the route, the seam (`HealthSource.workouts`, `route`), `HealthWorkouts`, `HealthWorkoutLedger`, the plan, copying, the view, deletion, check-ins, waking, one reader per sport | `trackerStore.js` (`importWorkouts`, `heldEntryRkeys`, `routeWriteState`); `route.js` (`importRkey`, `importTimes`, `sameWorkout`, `sameDistance`, `storedRoute`); `workout.js` (`importFields`, `SPORTS`, `cleanRoutes`, `MAX_MOVING`); `workoutImport.js` (`rowIsWorkout`); `routeParse.js` (`summarise`); `fieldPrivacy.js` (`splitRow`); `checkinFlow.js` (`importedRowsOn`); `leveling.js` (`XP.autoEntry`); `companion-app.md`; spec.md §10.31 |
 | §8 | Item 7: workouts, routes and heart rate (a Public route is on the firehose for good; a private one is access control, not encryption; Health heart rate stays on the device) | `src/constants/legal.js` ("A public route is public for good once saved."); spec.md §10.30 |
 | §9 | The intro (25's sensitive rows are R only, C-94; dimensions); distance, weight, water and caffeine rows in base units; the Workout log row replaced by the workout tracker row; the number and dataset bullets | `units.js`, `workout.js` |
-| §10 | No lexicon change needed for workouts; the link's `unit` is moot on a measured tracker | `lexicons/to.atpota.tracker.entry.json` (`route`, `startedAt`, `endedAt`), `…dataset.json` (`entryMode`, `sport`, `routes`) |
+| §10 | No lexicon change needed for workouts; the link's `unit` is moot on a measured tracker | `lexicons/app.ethogram.entry.json` (`route`, `startedAt`, `endedAt`), `…dataset.json` (`entryMode`, `sport`, `routes`) |
 | §11 | Workout, route and unit vectors from the JS, and the plan's own cases | the scripts below |
 | §12 | Items 16 to 19 (workout and route HealthKit names, the source of another device's saves, the uuid across devices) | (none) |
 

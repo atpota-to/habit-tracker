@@ -89,7 +89,7 @@ struct BFFRig {
         let own = ["block", "challenge", "challengeParticipant", "checkin", "checkins", "comment", "dashboard", "dashboard.widget",
                    "dataset", "entry", "folder", "follow", "game", "like", "list", "number", "preferences", "profile", "progress",
                    "project", "referral", "time", "timer"]
-        let words = ["atproto"] + own.map { "repo:to.atpota.tracker.\($0)" }
+        let words = ["atproto"] + own.map { "repo:app.ethogram.\($0)" }
             + ["blob:image/*", "repo:app.bsky.feed.post?action=create&action=update"] + more.map { "repo:\($0)" }
         return ["scope": .string(words.joined(separator: " ")), "generic": false, "anyCollection": false,
                 "collections": .array((["app.bsky.feed.post"] + more).sorted().map(JSONValue.string)),

@@ -29,7 +29,7 @@ import Testing
 
     // MARK: From the challenge's own board
 
-    private static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/to.atpota.tracker.group/3aaaaaaaaaaaa"
+    private static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/app.ethogram.group/3aaaaaaaaaaaa"
 
     private func standing(_ ranked: [(name: String, current: Double, you: Bool)] = [], status: GoalStatus? = HomeChallengeCardTests.status,
                           measure: Groups.BoardMeasure? = .total, inSpace: Bool = false, viewer: UnitsViewer = HomeBench.metric,
@@ -41,8 +41,8 @@ import Testing
             "template": ["unit": "m", "scale": 3, "dimension": "distance", "inputMethod": "value"],
             "startDate": "2026-10-01T12:00:00.000Z", "endDate": "2026-10-31T12:00:00.000Z",
         ]
-        let challenge = ChallengeRef(uri: inSpace ? "\(Self.space)/did:plc:me/to.atpota.tracker.challenge/c" : "at://did:plc:me/to.atpota.tracker.challenge/c",
-                                     rkey: "c", collection: "to.atpota.tracker.challenge", space: inSpace ? Self.space : nil,
+        let challenge = ChallengeRef(uri: inSpace ? "\(Self.space)/did:plc:me/app.ethogram.challenge/c" : "at://did:plc:me/app.ethogram.challenge/c",
+                                     rkey: "c", collection: "app.ethogram.challenge", space: inSpace ? Self.space : nil,
                                      value: record.merging(value) { $1 })
         let rows = ranked.enumerated().map {
             RankedRow(id: $1.name, did: $1.name, name: $1.name, current: $1.current, you: $1.you, rank: $0 + 1)
@@ -132,7 +132,7 @@ import Testing
     @Test func itsColour() {
         #expect(standing(status: nil, ["template": ["color": "moss", "unit": "km"]]).labelID == .moss)
         let own = StoreVectors.row("number", "Run", ["name": "Run", "color": "brick"])
-        let challenge = ChallengeRef(uri: "at://did:plc:me/to.atpota.tracker.challenge/c", rkey: "c", collection: "to.atpota.tracker.challenge",
+        let challenge = ChallengeRef(uri: "at://did:plc:me/app.ethogram.challenge/c", rkey: "c", collection: "app.ethogram.challenge",
                                      value: ["name": "October distance"])
         let read = ChallengeStandingSnapshot(challenge, board: ChallengeBoard(kind: .public, ranked: [], measure: nil, status: nil), tracker: own,
                                              now: HomeBench.at("2026-10-18T20:20"), words: DateWords(locale: HomeBench.en, cal: HomeBench.cal),

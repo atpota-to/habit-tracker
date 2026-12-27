@@ -12,11 +12,11 @@ import Testing
     // MARK: §5.1
 
     @Test func keys() {
-        let entry = "to.atpota.tracker.entry"
-        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc") == "did:plc:me::to.atpota.tracker.entry::abc")
-        let inSpace = "did:plc:me::at://did:plc:me/space/to.atpota.tracker.personal/self::to.atpota.tracker.entry::abc"
+        let entry = "app.ethogram.entry"
+        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc") == "did:plc:me::app.ethogram.entry::abc")
+        let inSpace = "did:plc:me::at://did:plc:me/space/app.ethogram.personal/self::app.ethogram.entry::abc"
         #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: V.personal) == inSpace)
-        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: "") == "did:plc:me::to.atpota.tracker.entry::abc")
+        #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: "") == "did:plc:me::app.ethogram.entry::abc")
         #expect(V.op("a", "entry", "abc", space: V.personal).key == inSpace)
     }
 
@@ -24,12 +24,12 @@ import Testing
         let run = V.uri("number", "run1")
         #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-18") == "kgmfbjgx5aguv")
         #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-19") == "mdhxsybtwxgzp")
-        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:x/to.atpota.tracker.number/ü", date: "2028-02-29") == "vdtsmhirn5bgq")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:x/app.ethogram.number/ü", date: "2028-02-29") == "vdtsmhirn5bgq")
         #expect(deterministicEntryRkey(trackerUri: V.uri(in: V.personal, "number", "r2"), date: "2026-01-01") == "s6rwcftgrefxj")
         let keyed = [
             "did:plc:me|did:plc:mira": "pwa34owuukxuk",
-            "did:plc:me|at://did:plc:jonas/to.atpota.tracker.challenge/c1": "245u6jk25m7de",
-            "did:plc:me|at://did:plc:mira/to.atpota.tracker.entry/e1": "xxysqsnacpkyu",
+            "did:plc:me|at://did:plc:jonas/app.ethogram.challenge/c1": "245u6jk25m7de",
+            "did:plc:me|at://did:plc:mira/app.ethogram.entry/e1": "xxysqsnacpkyu",
             "": "4oymiquy7qobj",
         ]
         let alphabet = Set("abcdefghijklmnopqrstuvwxyz234567")

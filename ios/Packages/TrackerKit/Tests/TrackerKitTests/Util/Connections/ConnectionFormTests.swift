@@ -31,7 +31,7 @@ import Testing
     // MARK: Sources
 
     @Test func knownAppsFirstOursAndSingletonsHidden() {
-        let repo = ["to.atpota.tracker.number", "to.atpota.tracker.entry", "app.bsky.actor.profile", "xyz.statusphere.status",
+        let repo = ["app.ethogram.number", "app.ethogram.entry", "app.bsky.actor.profile", "xyz.statusphere.status",
                     "app.bsky.feed.like", "app.bsky.feed.post", "fm.teal.alpha.feed.play", "chat.bsky.actor.declaration",
                     "app.bsky.graph.follow", "app.bsky.feed.post", "not-an-nsid"]
         let choices = C.sourceChoices(repo)
@@ -41,8 +41,8 @@ import Testing
         #expect(choices[1].title == "teal.fm plays")
         #expect(choices[4] == SourceChoice(value: "xyz.statusphere.status", title: "xyz.statusphere.status",
                                            description: "From statusphere.xyz", known: false))
-        #expect(C.isHiddenSource("to.atpota.tracker.entry") && C.isHiddenSource("to.atpota.tracker") && C.isHiddenSource("app.bsky.actor.profile"))
-        #expect(!C.isHiddenSource("app.bsky.feed.post") && !C.isHiddenSource("to.atpota.trackers.x") && !C.isHiddenSource(nil))
+        #expect(C.isHiddenSource("app.ethogram.entry") && C.isHiddenSource("app.ethogram") && C.isHiddenSource("app.bsky.actor.profile"))
+        #expect(!C.isHiddenSource("app.bsky.feed.post") && !C.isHiddenSource("app.ethograms.x") && !C.isHiddenSource(nil))
         #expect(C.sourceChoices(repo, query: "teal").map(\.value) == ["fm.teal.alpha.feed.play"])
         #expect(C.sourceChoices(repo, query: "statusphere").map(\.value) == ["xyz.statusphere.status"])
         #expect(C.sourceChoices(repo, query: "like").map(\.value) == ["app.bsky.feed.like"])
@@ -89,9 +89,9 @@ import Testing
         #expect(C.typedError("app.bsky") == "Write it like app.bsky.feed.post")
         #expect(C.typedError(" xyz.statusphere.status ") == "")
         // What the list hides can't be typed in either.
-        #expect(C.typedError("to.atpota.tracker.entry") == "That's this app's own records, so it would count itself")
+        #expect(C.typedError("app.ethogram.entry") == "That's this app's own records, so it would count itself")
         #expect(C.typedError("app.bsky.actor.profile") == "There's one of those per account, so there's nothing to count")
-        #expect(C.connectionBlocker(Self.config(["collection": "to.atpota.tracker.entry", "metric": "count"])) == "Pick records from another app")
+        #expect(C.connectionBlocker(Self.config(["collection": "app.ethogram.entry", "metric": "count"])) == "Pick records from another app")
         #expect(C.readyConnection(Self.config(["collection": "app.bsky.actor.profile", "metric": "count"])) == nil)
     }
 
@@ -426,7 +426,7 @@ import Testing
     static func tracker(_ input: String) -> TrackerRef { ConnectionTests.tracker(["name": "X", "inputMethod": .string(input)]) }
 
     static func entry(_ date: JSONValue) -> EntryRef {
-        EntryRef(uri: "at://did:plc:x/to.atpota.tracker.entry/e", rkey: "e", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:x/app.ethogram.entry/e", rkey: "e", collection: "app.ethogram.entry",
                  value: ["date": date, "value": 1, "auto": true])
     }
 

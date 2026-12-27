@@ -16,10 +16,10 @@ import Testing
 
     @Test func entryRkeys() {
         let rows: [(String, String, String)] = [
-            ("at://did:plc:abc/to.atpota.tracker.number/3kabc", "2026-10-20", "p253xkuz3ucjy"),
-            ("at://did:plc:abc/to.atpota.tracker.number/3kabc", "2026-10-21", "xc2ooupzshqq6"),
-            ("at://did:plc:x/to.atpota.tracker.number/ü", "2028-02-29", "vdtsmhirn5bgq"),
-            ("at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/secret",
+            ("at://did:plc:abc/app.ethogram.number/3kabc", "2026-10-20", "p253xkuz3ucjy"),
+            ("at://did:plc:abc/app.ethogram.number/3kabc", "2026-10-21", "xc2ooupzshqq6"),
+            ("at://did:plc:x/app.ethogram.number/ü", "2028-02-29", "vdtsmhirn5bgq"),
+            ("at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret",
              "2026-01-01", "rhuikn6iqzasp"),
             ("", "", "zps47x34eemkt"),
         ]
@@ -36,8 +36,8 @@ import Testing
     @Test func rkeys() {
         let rows: [(String, String)] = [
             ("did:plc:me|did:plc:you", "fkssprjrygurv"),
-            ("did:plc:me|at://did:plc:you/to.atpota.tracker.entry/3kabc", "2g4n4xx4fwnxf"),
-            ("did:plc:me|at://did:plc:you/to.atpota.tracker.challenge/3kxyz", "ydbgju7hzld2u"),
+            ("did:plc:me|at://did:plc:you/app.ethogram.entry/3kabc", "2g4n4xx4fwnxf"),
+            ("did:plc:me|at://did:plc:you/app.ethogram.challenge/3kxyz", "ydbgju7hzld2u"),
             ("", "4oymiquy7qobj"), ("hello", "ftze3os7wcrq4"),
             // Node: UTF-8 bytes, so a precomposed é and e + U+0301 differ
             ("😀", "6bcdunbml32up"), ("e\u{301}", "x4jhm6ypfjlle"), ("\u{e9}", "jkmvk7sagpbvh"),
@@ -52,9 +52,9 @@ import Testing
     @Test func subjectRkeys() {
         #expect(followRkey(myDid: "did:plc:me", subjectDid: "did:plc:you") == "fkssprjrygurv")
         #expect(blockRkey(myDid: "did:plc:me", subjectDid: "did:plc:you") == "fkssprjrygurv")
-        #expect(likeRkey(myDid: "did:plc:me", subjectUri: "at://did:plc:you/to.atpota.tracker.entry/3kabc")
+        #expect(likeRkey(myDid: "did:plc:me", subjectUri: "at://did:plc:you/app.ethogram.entry/3kabc")
             == "2g4n4xx4fwnxf")
-        #expect(participantRkey(myDid: "did:plc:me", challengeUri: "at://did:plc:you/to.atpota.tracker.challenge/3kxyz")
+        #expect(participantRkey(myDid: "did:plc:me", challengeUri: "at://did:plc:you/app.ethogram.challenge/3kxyz")
             == "ydbgju7hzld2u")
     }
 

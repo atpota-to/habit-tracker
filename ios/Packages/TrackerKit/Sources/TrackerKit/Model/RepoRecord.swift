@@ -238,7 +238,7 @@ public struct JoinedPart: Sendable, Hashable, Codable {
     public var rkey: String
     /// The personal space URI (always set by the store).
     public var space: String?
-    /// The `to.atpota.tracker.entryPart` record.
+    /// The `app.ethogram.entryPart` record.
     public var value: JSONObject
     /// The public entry's own `fields` as stored; nil = it had no `fields` key.
     public var entryFields: [JSONValue]?

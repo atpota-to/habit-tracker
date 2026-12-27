@@ -100,7 +100,7 @@ Conventions (as in file 11):
   reads a drawn word plus hidden words as one run (`History, {name}`), the
   port sets that run as the element's `.accessibilityLabel`.
 - Page titles: the web's tab title (`useHeadingTitle`, `useDocumentTitle`:
-  `{h1 as a reader hears it} · [App name]`) is not ported; its words are the
+  `{h1 as a reader hears it} · Ethogram`) is not ported; its words are the
   screen's navigation title or the h1's accessibility label, as each section
   says.
 - No text field takes focus on open and raises the keyboard unless the
@@ -290,7 +290,7 @@ File 11 §1.2 defines `AppRoute`; this file uses and adds:
 | Web path | `AppRoute` / `FlowRoute` | Notes |
 |---|---|---|
 | `/trackers`, `/trackers?group=folder` | the Trackers tab root, `TrackersViewState(view: .list, group:)` | `?group=folder` sets `group = .folder` (grouped by area; `AREAS_PATH`); arriving from an area's `Open on Trackers` carries the area's folder URI as a one-shot hint (§2.8) |
-| `/profile/:actor/to.atpota.tracker.folder/:rkey` | `.area(uri:)` (11's `RecordRoute`) | your own area's page (§3.3); someone else's opens their profile; `openArea(folderOrUri, replace:)` (11) pushes it, and anything that isn't an area opens Trackers grouped by area |
+| `/profile/:actor/app.ethogram.folder/:rkey` | `.area(uri:)` (11's `RecordRoute`) | your own area's page (§3.3); someone else's opens their profile; `openArea(folderOrUri, replace:)` (11) pushes it, and anything that isn't an area opens Trackers grouped by area |
 | `/trackers/board`, `?board=<rkey>`, `?group=folder` | the Trackers tab root with `view: .board`, `boardKey`, `group` | `/insights`, `/insights/*` redirect here; `/folder/*` to `/trackers` (`routes.jsx`) |
 | `/profile/:actor/:nsid/:rkey` and `/space/:authority/:type/:skey/:did/:nsid/:rkey` | `.tracker(uri:, suffix: nil)` | a tracker's page, yours or someone else's (§7.1) |
 | `…/history` | `.tracker(uri:, suffix: .history)` | the whole history |
@@ -925,7 +925,7 @@ status (file 11 §2.6) says so in the header area.
 
 ## 3. Areas: on the list, New area, and an area's page (D-13, D-27, P8.4; `FolderTools.jsx`, `NewArea.jsx`, `screens/area/*`, `hooks/useArea.js`, `utils/boardGroups.js`, 08's `areas.js`)
 
-An area is a public folder in your repo (`to.atpota.tracker.folder`; the UI
+An area is a public folder in your repo (`app.ethogram.folder`; the UI
 says Area and Areas wherever it said folder, the record, the collection,
 the code names and `?group=folder` keep "folder"). Grouped by area, the
 list makes them (`+ New area`) and each heading opens the area's page,
@@ -1020,7 +1020,7 @@ confirmation.
 
 ### 3.3 An area's page: entry and route resolution (`Area.jsx`)
 
-Your own folder's permalink, `/profile/:actor/to.atpota.tracker.folder/:rkey`,
+Your own folder's permalink, `/profile/:actor/app.ethogram.folder/:rkey`,
 reaches 11's `RecordRoute` as `.area(uri:)`; this file draws it
 (`AreaRouteView`). Reached from an area's heading on Trackers grouped by
 area, from New area, and from a link. It is a page further in from
@@ -1847,7 +1847,7 @@ here and `status == .error`, the route registers with `LoadErrorCenter`
 
 **The History page**: navigation title `History`, whose accessibility label
 is `History, {name}` (the web's h1 draws `History` and a reader hears
-`History, Run`; its tab reads `History, Run · [App name]`); the way back is
+`History, Run`; its tab reads `History, Run · Ethogram`); the way back is
 the tracker (its name). Over `FullHistoryView` (§7.5) sits the load line
 with `stale: "This history may be out of date."`, shown only once
 `status == .ready` (a refresh that failed).
@@ -3434,14 +3434,14 @@ looks in the store (it never starts without an account) and draws, for
 - `uri == nil`, `.resolving` (or `.ready` before the uri) →
   `TrackerSkeleton(remote: true)`.
 - `uri == nil`, `.missing` / `.offline` / `.failed` → §7.1's Unresolved
-  cards, except the way on: `.missing` offers `What is [App name]?`
+  cards, except the way on: `.missing` offers `What is Ethogram?`
   (secondary, small → the landing; `AppInfo.name`) unless the back slot
   already is that link (a phone opened cold with no owner to go back to),
   and never `All trackers` (Trackers is not public); `.offline` and
   `.failed` offer none (`.failed` keeps Try again).
 - Navigation title: the tracker's name (`Untitled` when nameless) once the
-  page shows it, else `Tracker` (the web's tab `{name} · [App name]` /
-  `Tracker · [App name]`).
+  page shows it, else `Tracker` (the web's tab `{name} · Ethogram` /
+  `Tracker · Ethogram`).
 
 **Back** (`nav.js#usePublicBack` with the owner's profile as the parent
 `{ profilePath(did), "Profile" }`; the native mapping is 11 §2.15's): the
@@ -3450,7 +3450,7 @@ profile replaces the page (`Profile`) and then counts as the visit's first
 page. Natively a received link to a tracker builds the stack `[the owner's
 profile, the tracker]`, so the system back pops to the profile with the
 back title `Profile`. With no account behind a handle there is no parent:
-at the stack's root the leading item is, on iPhone, `What is [App name]?`
+at the stack's root the leading item is, on iPhone, `What is Ethogram?`
 (a plain text button to the landing that carries this address, so the
 landing's Sign in still returns here), on iPad nothing (the banner's
 brand). Never Friends, Groups or Trackers.
@@ -3524,7 +3524,7 @@ P10's: a Books or Films tracker's From another app, which is 14's
   `false`/`true`, project `false`/`true`.
   Once the tracker is known the title's accessibility label adds its name:
   `{title}, {name}` (`Settings, Run`, `Goal, Run`; the web draws the word
-  and reads one hidden run, and its tab says `Goal, Run · [App name]`).
+  and reads one hidden run, and its tab says `Goal, Run · Ethogram`).
 - **Add a checkpoint from the page** (P9.2, D-30; the web's
   `…/edit/goal?add=checkpoint`, `TrackerSettings.jsx`): the page's `Add`
   and `Add a checkpoint` (§7.14) open the Goal section with a one-shot
@@ -6687,7 +6687,7 @@ the two logs above keep the names they used then (`WorkoutImportModel`,
 Checked at the reconcile's verification: a probe package built against
 TrackerKit (Swift 6.4.1) runs §11.5's call, `SpaceURI.build(authority:
 "did:plc:abc", type: SpaceType.personal.nsid, skey: personalSkey)` →
-`at://did:plc:abc/space/to.atpota.tracker.personal/self`, and §2.5's,
+`at://did:plc:abc/space/app.ethogram.personal/self`, and §2.5's,
 `TrackerLabels.colorIdOf(nil as TrackerRef?)` → `.grey`.
 
 Not verified: no other Swift was compiled, no Node vector re-run (no

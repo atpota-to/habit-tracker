@@ -135,7 +135,7 @@ import Testing
         /// The backend's answer to the next `/spaces/read`.
         func names(_ folder: String?) {
             let rows: [JSONValue] = folder.map { [
-                ["did": .string(SpaceStoreTests.a), "collection": "to.atpota.tracker.folder", "rkey": "f", "uri": "at://f", "value": ["name": .string($0)]],
+                ["did": .string(SpaceStoreTests.a), "collection": "app.ethogram.folder", "rkey": "f", "uri": "at://f", "value": ["name": .string($0)]],
             ] } ?? []
             bff.net.enqueue(.json(["success": true, "data": ["records": .array(rows), "members": []]]))
         }

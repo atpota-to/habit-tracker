@@ -38,7 +38,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 const PARTS_OF_A_RECORD = [`${NS}.entryPart`, `${NS}.folderPart`]
 const DAY = 864e5
 

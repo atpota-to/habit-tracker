@@ -164,7 +164,7 @@ enum ProjectFixtures {
         return TrackerRef(uri: uri, rkey: parts.last ?? "", collection: parts.dropLast().last ?? "", value: value)
     }
     static func rideGoal(_ goal: JSONObject) -> TrackerRef {
-        record("at://did:plc:me/to.atpota.tracker.dataset/ride", [
+        record("at://did:plc:me/app.ethogram.dataset/ride", [
             "name": "Ride",
             "fields": [["key": "km", "label": "Distance", "type": "number"],
                        ["key": "hr", "label": "Heart rate", "type": "number", "visibility": "private"]],
@@ -174,11 +174,11 @@ enum ProjectFixtures {
     static let ride = rideGoal(["type": "reach", "basis": "field", "key": "hr", "aggregation": "mean",
                                 "direction": "decrease", "targetValue": 140])
     static let rideKm = rideGoal(["type": "reach", "basis": "field", "key": "km", "aggregation": "sum", "targetValue": 5])
-    static let run = record("at://did:plc:me/to.atpota.tracker.number/run", [
+    static let run = record("at://did:plc:me/app.ethogram.number/run", [
         "name": "Run", "inputMethod": "value", "goal": ["type": "reach", "aggregation": "sum", "targetValue": 1],
     ])
     static func row(_ rkey: String, _ fields: JSONValue, _ day: String) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry",
                  value: ["tracker": .string(ride.uri), "trackerKind": "dataset", "date": .string(day), "fields": fields,
                          "createdAt": .string("\(day)T08:00:00.000Z")])
     }
@@ -191,7 +191,7 @@ enum ProjectFixtures {
         return [whole, rows[1]]
     }()
     static func linked(_ uri: String) -> TrackerRef {
-        record("at://did:plc:me/to.atpota.tracker.project/p",
+        record("at://did:plc:me/app.ethogram.project/p",
                ["milestones": [["id": "m", "title": "x", "trackerUri": .string(uri)]]])
     }
 }

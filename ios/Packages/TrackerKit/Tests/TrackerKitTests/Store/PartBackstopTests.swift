@@ -32,7 +32,7 @@ import Testing
         #expect(ok(.string(Self.body), [run, inside]) && ok(.string(Self.body), []))
         #expect(!ok(.string(Self.body), [run, inside], space: V.group) && !ok(.string(Self.body), [], space: nil))
         #expect(!ok(.string(Self.body), [], rkey: "mind") && !ok(.string(Self.body), [], rkey: nil))
-        #expect(!ok("at://did:plc:mira/to.atpota.tracker.folder/body", []) && !ok(.null, []) && !ok(.string(Self.body), nil))
+        #expect(!ok("at://did:plc:mira/app.ethogram.folder/body", []) && !ok(.null, []) && !ok(.string(Self.body), nil))
         #expect(!ok(.string(Self.body), [.string(V.uri(in: V.group, "number", "crew"))]) && !ok(.string(Self.body), [5]))
     }
 
@@ -78,7 +78,7 @@ import Testing
         }
         let gone = V.uri("dataset", "gone")
         let parts = [part(Self.ride.uri, "a"), part(gone, "b"), part(gone, "c", space: V.group), part(V.uri("number", "gone"), "d"),
-                     part("at://did:plc:mira/to.atpota.tracker.dataset/gone", "e")]
+                     part("at://did:plc:mira/app.ethogram.dataset/gone", "e")]
         #expect(PartBackstop.partsOfGoneTrackers(parts, trackers: [Self.ride], did: V.me).map(\.rkey) == ["b"])
 
         func area(_ rkey: String, _ folder: String, space: String? = V.personal) -> RepoRecord {

@@ -37,7 +37,7 @@ struct LexiconFixtureTests {
             let doc = try #require(lex.files[name]?.json)
             #expect(dig(doc, "lexicon") == 1, "\(name): lexicon must be 1")
             let id = dig(doc, "id")?.stringValue ?? ""
-            #expect(id.hasPrefix("to.atpota.tracker."), "\(name): id prefix")
+            #expect(id.hasPrefix("app.ethogram."), "\(name): id prefix")
             #expect("\(id).json" == name, "\(name): filename should match id")
             let main = dig(doc, "defs", "main")
             let type = dig(main, "type")?.stringValue
@@ -146,7 +146,7 @@ struct LexiconFixtureTests {
             #expect(dig(p[key], "type") == "string" && dig(p[key], "format") == "at-uri", "\(key) is an at-uri")
         }
         #expect(dig(p["fields"], "type") == "array")
-        #expect(dig(p["fields"], "items", "ref") == "to.atpota.tracker.entry#fieldValue")
+        #expect(dig(p["fields"], "items", "ref") == "app.ethogram.entry#fieldValue")
         let entryMax = dig(props(lex, "entry")["fields"], "maxLength")
         #expect(entryMax == 32)
         #expect(dig(p["fields"], "maxLength") == entryMax)
@@ -159,7 +159,7 @@ struct LexiconFixtureTests {
         let lex = try lexicons()
         let personal = strings(dig(lex.doc("personal"), "defs", "main", "collections")) ?? []
         let group = strings(dig(lex.doc("group"), "defs", "main", "collections")) ?? []
-        for part in ["to.atpota.tracker.entryPart", "to.atpota.tracker.folderPart"] {
+        for part in ["app.ethogram.entryPart", "app.ethogram.folderPart"] {
             #expect(personal.contains(part))
             #expect(!group.contains(part))
         }
@@ -220,7 +220,7 @@ struct LexiconFixtureTests {
         #expect(!(strings(dig(lex.doc("entry"), "defs", "main", "record", "required")) ?? []).contains("route"))
         let partRecord = dig(lex.doc("entryPart"), "defs", "main", "record")
         #expect(dig(partRecord, "properties", "route", "type") == "ref")
-        #expect(dig(partRecord, "properties", "route", "ref") == "to.atpota.tracker.entry#route")
+        #expect(dig(partRecord, "properties", "route", "ref") == "app.ethogram.entry#route")
         let partRequired = strings(dig(partRecord, "required")) ?? []
         #expect(partRequired.contains("fields") && !partRequired.contains("route"))
         let dsRoutes = props(lex, "dataset")["routes"]

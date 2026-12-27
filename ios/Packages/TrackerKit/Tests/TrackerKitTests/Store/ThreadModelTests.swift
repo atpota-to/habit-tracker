@@ -9,7 +9,7 @@ import Testing
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
 private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_records"
 private let follows = "trackerapp_follow_records"
-private let run = "at://did:plc:mira/to.atpota.tracker.entry/3krun"
+private let run = "at://did:plc:mira/app.ethogram.entry/3krun"
 
 private func like(_ did: String, on uri: String = run) -> JSONValue { ["did": .string(did), "subject": .string(uri)] }
 private func comment(_ rkey: String, by did: String, _ text: String, on uri: String = run, at time: String = "2026-10-18T10:00:00.000Z") -> JSONValue {
@@ -231,7 +231,7 @@ private func comment(_ rkey: String, by did: String, _ text: String, on uri: Str
         #expect(counts.counts == [run: ItemCounts(likeCount: 2, likedByMe: true, commentCount: 1)])
         // A 0 would be a figure nobody knows.
         social.net.fail(likes)
-        counts.items = [item(me, uri: "at://did:plc:me/to.atpota.tracker.entry/3kb")]
+        counts.items = [item(me, uri: "at://did:plc:me/app.ethogram.entry/3kb")]
         await social.settle()
         #expect(!counts.isReady && counts.counts.isEmpty)
         counts.items = []
@@ -241,7 +241,7 @@ private func comment(_ rkey: String, by did: String, _ text: String, on uri: Str
 
     // MARK: A challenge's notes
 
-    private let october = "at://did:plc:mira/to.atpota.tracker.challenge/3kc1"
+    private let october = "at://did:plc:mira/app.ethogram.challenge/3kc1"
 
     @Test func aPublicChallengesNotes() async throws {
         let social = try await SocialWorld()

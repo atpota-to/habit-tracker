@@ -602,12 +602,12 @@ percent-decode is friends (someone's profile that can't be found), and
 are stripped first (`/trackers/` = `/trackers`). Verified vectors (node at
 HEAD, me = `did:plc:me` / `me.test`): `/` home · `/trackers/new/x` nil ·
 `/check-in/ev` nil · `/check-ins/x` you · `/profile/@ME.test` you ·
-`/profile/other.test` friends · `/profile/me.test/to.atpota.tracker.number/abc`
+`/profile/other.test` friends · `/profile/me.test/app.ethogram.number/abc`
 trackers · the same under `other.test` friends · `/zzz` nil ·
 `/profile/%E0%A4%A` friends · `/profile/Edit`, `/profile/%45dit` you ·
-`/privacy`, `/terms`, `/contact` nil · `/profile/me.test/to.atpota.tracker.folder/abc`
+`/privacy`, `/terms`, `/contact` nil · `/profile/me.test/app.ethogram.folder/abc`
 trackers · the same under `other.test` friends ·
-`/space/did:plc:a/to.atpota.tracker.group/x/did:plc:a/to.atpota.tracker.folder/abc`
+`/space/did:plc:a/app.ethogram.group/x/did:plc:a/app.ethogram.folder/abc`
 friends (another member's; web `ddecb23`, the scratch bench `t1.mjs` over
 `nav.js` at HEAD).
 
@@ -626,8 +626,8 @@ public screen at an address, mirroring this table and `recordTarget`.
 → settings, section `goal` · `…/abc/zzz` → not found · `…/entry/abc` →
 activity · `…/challenge/abc/x` (a suffix on a challenge) → not found
 (unchanged). A folder (P8.4; the web's redirect to `/trackers?group=folder`
-is gone): `/profile/me.test/to.atpota.tracker.folder/abc` → area ·
-`/profile/other.test/to.atpota.tracker.folder/abc` → area (the screen opens
+is gone): `/profile/me.test/app.ethogram.folder/abc` → area ·
+`/profile/other.test/app.ethogram.folder/abc` → area (the screen opens
 their profile, 12) · `…folder/abc/edit`, `…/abc/edit/details`,
 `…/abc/history`, `…/abc/log`, `…/abc/bogus` → not found · the same folder
 under `/space/…` (a personal-space or group-space folder) → not found
@@ -681,11 +681,11 @@ Path builders (`trackerPath`, `checkinPath`, `checkinDonePath`,
 `Paths` because share links, OG URLs and App Intents need the web form.
 New at `ddecb23`: `AREAS_PATH` `/trackers?group=folder` (nav.js; where
 `openArea` falls back), `areaPath(folderOrUri)` (08 owns it, `areas.js`:
-`/profile/{did}/to.atpota.tracker.folder/{rkey}` for a folder in a public
+`/profile/{did}/app.ethogram.folder/{rkey}` for a folder in a public
 repo, the DID not percent-encoded since it is 06's `recordPathForUri`, as
 `trackerPath` is; nil for a space folder, a tracker's URI or nil; vectors
-`areaPath("at://did:plc:me/to.atpota.tracker.folder/3kabc")` →
-`/profile/did:plc:me/to.atpota.tracker.folder/3kabc`, from `t3.mjs`), and
+`areaPath("at://did:plc:me/app.ethogram.folder/3kabc")` →
+`/profile/did:plc:me/app.ethogram.folder/3kabc`, from `t3.mjs`), and
 the three legal paths `PRIVACY_PATH` `/privacy`, `TERMS_PATH` `/terms`,
 `CONTACT_PATH` `/contact` (`constants/legal.js`; iOS uses them only to
 recognise a received link, §10.3).
@@ -780,7 +780,7 @@ button and the account, which a tab sidebar can't.
 
 `AppSidebar` top to bottom (port of `ui/shell/Sidebar.jsx` as the shell fills it):
 
-1. Brand: the mark and `[App name]` (D-14 placeholder; `AppInfo.name`, 01's
+1. Brand: the mark and `Ethogram` (D-14 placeholder; `AppInfo.name`, 01's
    one constant, the port of `src/constants/app.js#APP_NAME`; the web shell
    passes it to the Sidebar as `appName`), decorative
    (`.accessibilityHidden(true)`).
@@ -836,8 +836,8 @@ opened the page (§2.17); for the check-in's card changes use
 `@AccessibilityFocusState` (§4.8). Drop `SkipLink`.
 
 The browser tab's title (`hooks/useDocumentTitle.js`, P7.3) is not ported
-as `document.title`. The web's tab reads `{the screen's h1} · [App name]`
-(`titleFor`: `Home · [App name]`, `[App name]` alone with no words), and a
+as `document.title`. The web's tab reads `{the screen's h1} · Ethogram`
+(`titleFor`: `Home · Ethogram`, `Ethogram` alone with no words), and a
 screen whose h1 doesn't say where you are names itself instead. Natively a
 screen's `.navigationTitle` is its h1's words (the back button's title too),
 and the words a screen names itself with become the scene's title
@@ -845,7 +845,7 @@ and the words a screen names itself with become the scene's title
 it is up: Home `Home`, the check-in `{Evening check-in}`, its summary
 `{Evening check-in} summary`, first run `Welcome`, the landing `Check in once
 or twice a day`, the sign-in pages `Sign in` / `Create an account`, and
-signed out each public page (12, 13). The web's ` · [App name]` suffix is
+signed out each public page (12, 13). The web's ` · Ethogram` suffix is
 dropped: the system names the app beside the scene.
 
 ### 2.4 Screen chrome (`Screen.jsx`)
@@ -1638,14 +1638,14 @@ form is never public (a space read needs a session). Vectors (node at HEAD;
 | `/profile/mira.test`, `/profile/@mira.test/`, `/profile/did%3Aplc%3Amira`, `/profile/mira.test?ref=x#y` | profile | publicPage |
 | `/profile/mira.test/badges`, `…/activity`, `…/followers` | profile | publicPage |
 | `/profile/mira.test/zzz`, `/profile//mira`, `//profile/mira`, `/profile/%E0%A4%A` | nil | signIn |
-| `/profile/mira.test/to.atpota.tracker.number/abc`, `…/abc/history` | tracker | publicPage |
-| `…/abc/log`, `…/abc/edit`, `/profile/mira.test/to.atpota.tracker.folder/abc`, `/profile/mira.test/app.bsky.feed.post/abc` | nil | signIn |
-| `/profile/mira.test/to.atpota.tracker.challenge/abc`, `/challenge/did:plc:a/r1` | challenge | publicPage |
-| `/profile/mira.test/to.atpota.tracker.entry/abc`, `/activity/did:plc:a/r1` | activity | publicPage |
-| `/challenge/did:plc:a`, `/check-in/ev`, `/check-ins`, `/trackers`, `/friends/groups?group=x`, `/space/did:plc:a/to.atpota.tracker.group/x/did:plc:a/to.atpota.tracker.number/abc` | nil | signIn |
+| `/profile/mira.test/app.ethogram.number/abc`, `…/abc/history` | tracker | publicPage |
+| `…/abc/log`, `…/abc/edit`, `/profile/mira.test/app.ethogram.folder/abc`, `/profile/mira.test/app.bsky.feed.post/abc` | nil | signIn |
+| `/profile/mira.test/app.ethogram.challenge/abc`, `/challenge/did:plc:a/r1` | challenge | publicPage |
+| `/profile/mira.test/app.ethogram.entry/abc`, `/activity/did:plc:a/r1` | activity | publicPage |
+| `/challenge/did:plc:a`, `/check-in/ev`, `/check-ins`, `/trackers`, `/friends/groups?group=x`, `/space/did:plc:a/app.ethogram.group/x/did:plc:a/app.ethogram.number/abc` | nil | signIn |
 | `/privacy`, `/terms`, `/contact`, `/Privacy`, `/TERMS`, `/%70rivacy`, `/privacy/`, `/contact/`, `/privacy?ref=x#y`, `/terms?ref=…` | legal | publicPage |
 | `/privacy/x`, `/legal`, `//privacy`, `/privacy-policy` | nil | signIn |
-| `/profile/me.test/to.atpota.tracker.folder/abc` (an area's page, anyone's) | nil | signIn |
+| `/profile/me.test/app.ethogram.folder/abc` (an area's page, anyone's) | nil | signIn |
 
 `AppRoute.isPublic` (app, `App/AppRoute.swift`) is the route-level form the
 router asks: true for `.profile` (any tab), `.tracker(uri:, suffix: nil |
@@ -1708,7 +1708,7 @@ page's public parent `{ href, label }` (a tracker's or a check-in's owner:
 shared link (a profile, a challenge, a link whose handle no account has).
 The web: pushed, Back pops (labelled `parent.label`, else `Back`); cold
 with a parent, the parent replaces the page and is the visit's first page;
-cold without one, on a phone `What is [App name]?` (a text link with no
+cold without one, on a phone `What is Ethogram?` (a text link with no
 chevron to the landing, carrying `from`, so the landing's Sign in still
 returns here), on desktop nothing (the bar's brand goes there). Never
 Friends, Groups and challenges or Trackers: none of them is public. Native:
@@ -1717,7 +1717,7 @@ profile, the page]`, so the system back button pops to the profile, with
 the back title `Profile` (the profile screen's `backButtonTitle`, the web's
 label); a public page pushed from another pops as usual; at the stack's
 root (a profile, a challenge, an unknown handle) the leading toolbar item
-is, on iPhone, `What is [App name]?` (10's `BackLink` in its `link` form,
+is, on iPhone, `What is Ethogram?` (10's `BackLink` in its `link` form,
 `BackTarget(label:, target:, link: true)`: a text link with no chevron that
 pushes `LandingView`, `from` riding `RouteHints`), and on iPad nothing (the
 banner's brand). A
@@ -4032,7 +4032,7 @@ Everything is offline-first except the Bluesky probe and a picked picture.
 ## 10. The landing (`screens/landing/*`, signed out at `/`)
 
 The signed-out root (`NavigationStack`); its scene title `Check in once or
-twice a day` (the web's tab `[App name] · Check in once or twice a day`,
+twice a day` (the web's tab `Ethogram · Check in once or twice a day`,
 §2.3). Recut as a board in P7.5 (#162, the owner's pick of five directions:
 more shown, less said): the page is one board of a sample week's real
 tiles, the headline its first cell, then a challenge's standings, and under
@@ -4075,7 +4075,7 @@ on the page's scroll view (10 §6.5; #176's `<ScrollFoot>` around
 `WayIn`, background `Palette.page`), so the landing fades into it while it
 runs on under it:
 
-1. Top row: the brand (`[App name]`, `AppInfo.name`), decorative.
+1. Top row: the brand (`Ethogram`, `AppInfo.name`), decorative.
 2. An OAuth error (from a failed sign-in) in plain words with the alert icon
    (`signInErrorWords`), announced.
 3. The board, two columns (10 pt gaps):
@@ -4124,7 +4124,7 @@ a 1280 by 800 window. The page sits at the 1120 pt measure on the canvas;
 
 Sign in and Create an account push `SignInView` / `CreateAccountView`
 carrying `from`: the link a sign-in page sent the visitor here from (`What
-is [App name]?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
+is Ethogram?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
 it, `/` with none), so OAuth still returns to that link.
 
 ### 10.2 `DataLevelsView` (the landing's)
@@ -4159,7 +4159,7 @@ the paths, and `PRIVACY`, `TERMS`, `CONTACT` as blocks `h` / `p` / `ul` with
 bare emails as mailto links), drawn by `LegalPage.jsx`: a sub-page header
 with the title and, for the first two, `Effective {POLICY_DATE}`; Back to
 Settings signed in, the public Back signed out (§2.15); the scene title
-`{title} · [App name]`; the blocks in a 680 pt prose column; a foot `nav`
+`{title} · Ethogram`; the blocks in a 680 pt prose column; a foot `nav`
 labelled `Legal` linking the other two pages, joined by ` · `.
 
 At `7ad3c23` the words also say what Books and films do (#176, P10,
@@ -4266,7 +4266,7 @@ service`).
 
 `AuthFrame`: one centred column (max ~440 pt), the way back at the top, the
 brand, `h1` title + lede, the content. The scene's title is the page's
-title (`Sign in`, `Create an account`; the web's tab `{Title} · [App name]`,
+title (`Sign in`, `Create an account`; the web's tab `{Title} · Ethogram`,
 §2.3). On phone the words (the brand, the h1 and lede, the small notes and
 the privacy line) sit at the 22 pt inset, as the landing's and first run's
 do; fields, buttons and the alert boxes keep the 16 pt gutter (the p618
@@ -4311,7 +4311,7 @@ you’re ready.` `hadSession` is a UserDefaults flag.
 - Top: on a step with one before it (`found` → `handle`; `handle` →
   `accounts` when this device has accounts), `‹ Back` to that step (from
   `found` it cancels the lookup, as `Not you?` does); else at `/sign-in`,
-  `‹ Back`; on a deep link, `What is [App name]?` (a
+  `‹ Back`; on a deep link, `What is Ethogram?` (a
   small text button with no chevron → the landing, carrying `from:
   returnTo`, so the landing's Sign in and Create an account still return to
   the link: the p618 fix, shipped).
@@ -4729,7 +4729,7 @@ lives:
 16. First run: the sync words in the top row (§9); the data-levels
     disclosure dropped, `DataLevelsView` the landing's (§9.3, §10.2); the
     profile vocabulary settled on Edit profile's side (§9.2).
-17. Sign in: the deep link kept through `What is [App name]?` (§11.1).
+17. Sign in: the deep link kept through `What is Ethogram?` (§11.1).
 
 ---
 
@@ -4905,7 +4905,7 @@ this file.
 | §8 | picker's empty reasons and words (+ vectors), feet, focus after picking; form repeat words (+ vectors); the sum-goal rule decided | `LogSheet.jsx`, `trackerPageLog.js`, spec §6 |
 | §9 | sync words in the top row (`useSyncFit`); step transitions; ends on the link it opened on; foot status always mounted; disclosure dropped; Edit profile vocabulary settled | `FirstRun.jsx`, `SetupStep.jsx`, `useSyncFit.js` |
 | §10 | rewritten: the landing as a board, `LandingModel` `{ moment, sample, tiles, challenge }` (+ vectors), iPad grid, `from` carried; `DataLevelsView` landing-only with the new space text | `Landing.jsx`, `landingModel.js`, `DataLevels.jsx`, spec §6 "Landing" |
-| §11 | AuthFrame inset; callback per A1; `returnTo`; `What is [App name]?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
+| §11 | AuthFrame inset; callback per A1; `returnTo`; `What is Ethogram?` carrying `from`; `NO_HANDLE` and how a problem is said; `login(…, redirectPath:)`; `returnPathFor` rules (+ vectors); host row names with the value; Create an account's Sign in always `/sign-in` | `SignIn.jsx`, `CreateAccount.jsx`, `AuthFrame.jsx`, `authWords.js` |
 | §15 | the p618 list replaced by where each shipped fix is specified | P6.18 (#158) |
 | §16 | rows for `GatePhase`, `SyncWords.shown`, `RouteParser`/`PageTransition`, `HomeModel`, `NextCheckin`, `LandingModel`, `AuthWords` | as above |
 
@@ -5541,7 +5541,7 @@ files differ:
 | §16 | `CheckinSetupDraft` is 04's `CheckinDraft` with `CheckinSetup`; the flow's engine returns a list of `Effect` values |
 
 Small headings are Gabarito (C-245). Opened cold, Create an account and Sign
-in say "What is [App name]?" where the web says Back.
+in say "What is Ethogram?" where the web says Back.
 
 ## Update log (2026-12-26: the web's faults, mended in both)
 

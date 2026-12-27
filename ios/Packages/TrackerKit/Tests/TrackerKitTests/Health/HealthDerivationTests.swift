@@ -64,7 +64,7 @@ import Testing
         let entries = D.entries([HealthDayValue(day: "2026-10-18", value: 5), HealthDayValue(day: "2026-10-17", value: 0)], Self.link("steps"), of: tracker)
         #expect(entries == [AutoEntryDiff.Derived(rkey: deterministicEntryRkey(trackerUri: tracker.uri, date: "2026-10-18"), date: "2026-10-18",
                                                   fields: ["value": 5])])
-        #expect(D.record(entries[0], of: tracker) == ["$type": "to.atpota.tracker.entry", "tracker": .string(tracker.uri), "trackerKind": "number",
+        #expect(D.record(entries[0], of: tracker) == ["$type": "app.ethogram.entry", "tracker": .string(tracker.uri), "trackerKind": "number",
                                                       "date": "2026-10-18", "value": 5, "visibility": "unlisted", "auto": true,
                                                       "createdAt": "2026-10-18T12:00:00.000Z"])
         #expect(D.record(entries[0], of: tracker, backfill: true)["backfill"] == true)

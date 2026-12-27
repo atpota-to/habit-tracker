@@ -12,7 +12,7 @@ private let discovery = "trackerapp_tracker_discovery", blocks = "trackerapp_blo
     private func row(_ did: String, _ name: String, kind: String = "number", mode: String? = nil, saves: Int = 0) -> JSONValue {
         var record: JSONObject = ["name": .string(name)]
         if let mode { record["entryMode"] = .string(mode) }
-        return ["uri": .string("at://\(did)/to.atpota.tracker.\(kind)/\(name)"), "did": .string(did), "handle": "h.test", "name": .string(name),
+        return ["uri": .string("at://\(did)/app.ethogram.\(kind)/\(name)"), "did": .string(did), "handle": "h.test", "name": .string(name),
                 "kind": .string(kind), "input_method": .string(kind == "dataset" ? "form" : "toggle"), "save_count": .int(saves),
                 "created_at": "2026-10-01T08:00:00.000Z", "record": .object(record)]
     }

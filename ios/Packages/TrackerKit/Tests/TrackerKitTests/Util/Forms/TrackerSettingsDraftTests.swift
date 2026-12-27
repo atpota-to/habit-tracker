@@ -10,9 +10,9 @@ import Testing
 
     static let morning = CheckinDef(raw: ["id": "morning", "name": "Morning", "trackers": [.string(F.measuredRun.uri)]])
     static let evening = CheckinDef(raw: ["id": "evening", "name": "Evening", "trackers": []])
-    static let area = FolderRef(uri: "at://did:plc:me/to.atpota.tracker.folder/body", rkey: "body", collection: "to.atpota.tracker.folder",
+    static let area = FolderRef(uri: "at://did:plc:me/app.ethogram.folder/body", rkey: "body", collection: "app.ethogram.folder",
                                 value: ["name": "Body", "members": [.string(F.measuredRun.uri)]])
-    static let home = FolderRef(uri: "at://did:plc:me/to.atpota.tracker.folder/home", rkey: "home", collection: "to.atpota.tracker.folder",
+    static let home = FolderRef(uri: "at://did:plc:me/app.ethogram.folder/home", rkey: "home", collection: "app.ethogram.folder",
                                 value: ["name": "Home", "members": []])
 
     static func at(_ t: TrackerRef, entries: [EntryRef] = [], privateOffered: Bool = true) -> TrackerSettingsStanding {

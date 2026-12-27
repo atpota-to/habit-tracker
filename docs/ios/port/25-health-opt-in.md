@@ -1250,7 +1250,7 @@ the file: `UserDefaults` is backed up.
 {
   "version": 1,
   "trackers": {
-    "at://did:plc:abc/to.atpota.tracker.number/3l2x": {
+    "at://did:plc:abc/app.ethogram.number/3l2x": {
       "syncHere": true,
       "metric": "steps",
       "localLink": null,
@@ -1273,7 +1273,7 @@ the file: `UserDefaults` is backed up.
         }
       }
     },
-    "at://did:plc:abc/to.atpota.tracker.dataset/3l2z": {
+    "at://did:plc:abc/app.ethogram.dataset/3l2z": {
       "syncHere": true,
       "metric": "workout",
       "localLink": null,
@@ -1296,7 +1296,7 @@ the file: `UserDefaults` is backed up.
         }
       }
     },
-    "at://did:plc:abc/to.atpota.tracker.list/3l2y": {
+    "at://did:plc:abc/app.ethogram.list/3l2y": {
       "syncHere": true,
       "metric": "menstrualFlow",
       "localLink": { "metric": "menstrualFlow", "direction": "read", "linkedAt": "2026-10-20T09:20:00.000Z" },
@@ -1842,7 +1842,7 @@ publish: true, publishFrom: "2026-10-20"}`, source `record`, tracker
 | P20 | join consent `{from: "2026-10-20", copyPast: true, pastFrom: "2026-10-01"}`, day `2026-10-05`, copyPast | `.publish(backfill: true)` |
 
 Workout base **WB** (§2.6): as B with link metric `workout`, tracker
-`at://did:plc:abc/to.atpota.tracker.dataset/3l2w` with `sport: "run"`,
+`at://did:plc:abc/app.ethogram.dataset/3l2w` with `sport: "run"`,
 `reader` its own URI and `scope` **A**, and the receipt's `copy.scope` A.
 The scopes are D8's: **A** `{entry: [distance, moving, elevation], part: [],
 route: off}`, **B** `{entry: [distance, moving, elevation], part: [calories],
@@ -1970,7 +1970,7 @@ filters: [{ path: status, op: eq, equals: buzz.bookhive.defs#finished }]
 | D2 | `decode(nil)`, `decode("{")`, `decode({"version": 2})` | empty state, `version 1` |
 | D3 | `linkedMetrics()` of D1 (no store, no record links) | `["menstrualFlow", "steps"]` |
 | D4 | `removeAll(did: "did:plc:abc")` | no trackers left |
-| D5 | D1 plus `at://did:plc:abc/space/to.atpota.tracker.group/3k1/did:plc:bob/to.atpota.tracker.number/3l2z`, then `removeAll(did: "did:plc:bob")` | only the `3l2z` key goes; `removeAll(did: "did:plc:abc")` keeps it |
+| D5 | D1 plus `at://did:plc:abc/space/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z`, then `removeAll(did: "did:plc:bob")` | only the `3l2z` key goes; `removeAll(did: "did:plc:abc")` keeps it |
 | D6 (`HealthDeviceStoreTests`) | a file whose `read()` throws, then `update(…)` | state changes in memory, nothing written; after `reload()` reads it, writes resume; a file of another version is moved aside before the first write |
 | D7 | the `3l2z` workout entry of §9.2's example | round-trips equal, `scope` keys in `WORKOUT_KEYS` order; the same receipt with `scope` removed decodes `scope: nil` |
 | D8 (`HealthCopyScope.of`) | A: Running, Public, columns distance, moving, elevation, hr, routes Off. B: A plus calories as A private space, routes Public. C: Cycling, Off your profile, distance, moving, elevation, hr as A private space, cadence, routes A private space. D: a swim tracker in the personal space, distance, moving, calories, routes Public in the record. E: Running, Public, distance Off your profile, moving, elevation as A private space, routes A private space. And a steps number tracker | A `{entry: [distance, moving, elevation], part: [], route: off}`; B `{entry: [distance, moving, elevation], part: [calories], route: entry}`; C `{entry: [distance, moving, elevation, cadence], part: [], route: part}` (hr never); D `{entry: [distance, moving, calories], part: [], route: off}`; E `{entry: [distance, moving], part: [elevation], route: part}`; steps `nil` |
@@ -2740,7 +2740,7 @@ WWDC26 207 for workout zones only).
 Repo context: `docs/design/spec.md` §1, §2 (principles 4, 9), §7;
 `docs/SPACES.md`; `src/constants/spaces.js` (`SPACE_COPY.notEncrypted`);
 `src/utils/firstRunIdeas.js` and `src/constants/onboardingPresets.js` (the
-first-run presets' shapes and units); `lexicons/to.atpota.tracker.entry.json`
+first-run presets' shapes and units); `lexicons/app.ethogram.entry.json`
 (`visibility` enum, default `unlisted`; `auto`, `backfill`);
 `sql/014_social_graph_engagement.sql` (indexes the entry `visibility` the
 feeds filter on); `src/services/feedService.js` and

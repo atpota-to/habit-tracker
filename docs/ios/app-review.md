@@ -28,7 +28,7 @@ Guidelines are quoted from the version of October 16, 2026.
    move `POLICY_DATE` on, and deploy it before the build goes in. The app
    opens the live page.
 3. **Name the app (D-14, I-2).** The landing, the sign-in and other screens
-   still say "[App name]", and the Home Screen says "Tracker". Apple asks for
+   still say "Ethogram", and the Home Screen says "Tracker". Apple asks for
    "placeholder text" to be gone before a submission (2.1(a)). The name is
    `AppInfo.name` (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/AppInfo.swift`)
    and `TRACKER_DISPLAY_NAME` (`ios/Config/Base.xcconfig`).
@@ -59,7 +59,7 @@ For App Review Information › Notes, at most 4,000 characters with both parts:
 they come to 3,924, which leaves 76, enough for one short line with the second
 account's handle and password. App Store Connect's sign-in fields hold only the first.
 Every path was read from the app's own code. If the app has a name by then
-(D-14), begin with it, and put it where "[App name]" stands.
+(D-14), begin with it, and put it where "Ethogram" stands.
 
 ### The app and Apple Health
 
@@ -80,7 +80,7 @@ To see it, signed in with the demo account: open Trackers, tap New, choose From 
 ### Supporters and the rest
 
 ```text
-DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "Delete my [App name] data" deletes what this app keeps in the account, on our server and on the device, in the app, and says when it is done. A subscriber is told that Apple goes on billing, with a button to manage the subscription. The account itself belongs to the person's account host (for example Bluesky) and works in other apps, so "Delete my whole account" opens that host's own account page in Safari: no app can delete it for them. To try it, use the second account in the sign-in notes.
+DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "Delete my Ethogram data" deletes what this app keeps in the account, on our server and on the device, in the app, and says when it is done. A subscriber is told that Apple goes on billing, with a button to manage the subscription. The account itself belongs to the person's account host (for example Bluesky) and works in other apps, so "Delete my whole account" opens that host's own account page in Safari: no app can delete it for them. To try it, use the second account in the sign-in notes.
 
 SUPPORTER (monthly or yearly) shows a supporter badge beside the subscriber's name throughout the app (the You tab, feed cards, replies, the leaderboard, profiles) and on the web app, for as long as the subscription lasts. Nothing else depends on it. To see it: open You, then All settings, then Support the app, and subscribe with a sandbox account. The badge appears on the You tab at once. A sandbox purchase does not light it for other people.
 

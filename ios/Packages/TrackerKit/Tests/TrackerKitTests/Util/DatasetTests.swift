@@ -23,16 +23,16 @@ import Testing
     static let imperial = schema(.imperial)
 
     static func dataset(_ value: JSONObject, did: String = me, rkey: String = "x") -> TrackerRef {
-        TrackerRef(uri: "at://\(did)/to.atpota.tracker.dataset/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.dataset", value: value)
+        TrackerRef(uri: "at://\(did)/app.ethogram.dataset/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.dataset", value: value)
     }
 
     static func entry(_ date: String?, _ fields: [JSONValue], createdAt: String? = nil, rkey: String = "e") -> EntryRef {
         var v: JSONObject = ["trackerKind": "dataset", "fields": .array(fields)]
         if let date { v["date"] = .string(date) }
         if let at = createdAt ?? date.map({ "\($0)T12:00:00.000Z" }) { v["createdAt"] = .string(at) }
-        return EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                        collection: "to.atpota.tracker.entry", value: v)
+        return EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey,
+                        collection: "app.ethogram.entry", value: v)
     }
 
     static func defs(_ raws: [JSONObject]) -> [FieldDef] { raws.map(FieldDef.init(raw:)) }
@@ -389,7 +389,7 @@ import Testing
         #expect(Self.metric.missingRequired(Self.strength, draft: draft).map(\.label) == ["Weight"])
         // Named though it isn't required, and in a measured column too.
         let load = Self.defs([["key": "load", "label": "Load", "type": "number", "dimension": "mass", "unit": "g", "scale": 1]])
-        let tracker = RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.dataset/load", rkey: "load", collection: "to.atpota.tracker.dataset",
+        let tracker = RepoRecord(uri: "at://did:plc:me/app.ethogram.dataset/load", rkey: "load", collection: "app.ethogram.dataset",
                                  value: ["fields": .array(load.map { .object($0.raw) })])
         #expect(Self.metric.draftToFields(load, draft: Self.texts(["load": big]), tracker: tracker).isEmpty)
         #expect(Self.metric.missingRequired(load, draft: Self.texts(["load": big]), tracker: tracker).map(\.key) == ["load"])

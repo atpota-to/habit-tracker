@@ -115,7 +115,7 @@ a manual log never carry a route.
 
 `api/share.js`'s page body (seen only for the moment before the redirect, or
 with scripts and meta refresh off) is the page colour, the mark and one link,
-"Continue to [App name]", in both themes by `prefers-color-scheme`. Its
+"Continue to Ethogram", in both themes by `prefers-color-scheme`. Its
 redirect is always a path on the app's own origin: a `to` that resolves
 elsewhere lands on Home, and leading slashes collapse to one (a path that
 resolves to `//host/…` would be another site to the browser).
@@ -127,7 +127,7 @@ Every surface here takes the name and the tagline from
 the share page's `og:site_name`, `<title>` and link. The same file feeds the
 PWA manifest (`vite.config.js`) and `index.html`'s title and description
 (filled in by `vite.config.js`'s `appWords` plugin). The name is decision
-D-14, still the placeholder `[App name]`; naming the app is an edit there.
+D-14, Ethogram.
 Both functions import it by a relative path, which Vercel's edge bundler
 follows; the file has no imports of its own.
 

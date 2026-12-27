@@ -182,7 +182,7 @@ the web paths they serve:
 | `/friends/groups?group=<space uri>` | `.group(uri:, handoff: GroupHandoff?)` | Friends | `[.groups, .group]` |
 | `/friends/groups/new` (`/challenges/new` redirect) | `FlowRoute.newChallenge(hint: NewChallengeHint)` cover | none | cover over Friends › Groups |
 | `/friends/groups/new-group` | `FlowRoute.newGroup` cover | none | cover over Friends › Groups |
-| `/challenge/:did/:rkey`, a challenge's `/profile/:did/to.atpota.tracker.challenge/:rkey` and `/space/…` permalink | `.challenge(uri:)` | Friends | `[.groups, .challenge]` (the web's back is "Groups and challenges") |
+| `/challenge/:did/:rkey`, a challenge's `/profile/:did/app.ethogram.challenge/:rkey` and `/space/…` permalink | `.challenge(uri:)` | Friends | `[.groups, .challenge]` (the web's back is "Groups and challenges") |
 | `/activity/:did/:rkey`, an entry's record permalink | `.activity(uri:)` | Friends | `[.activity]` |
 | `/profile/:actor`, `/profile/:actor/:tab` (someone else) | `.profile(actor:, tab:)` | Friends | `[.profile]` (people tabs: `[.profile(tab: nil), .profile(tab: .followers)]`) |
 | `/profile/:me` | You tab root | You | `[]` |
@@ -231,7 +231,7 @@ the web paths they serve:
   A public page opened signed out sits under 11's `PublicBar` with no
   tabs. Opened cold from a link, a check-in (`.activity`) gets its owner's
   profile built under it, so Back goes to the profile; a profile or a
-  challenge is the stack's root, with "What is [App name]?" in the back slot
+  challenge is the stack's root, with "What is Ethogram?" in the back slot
   on iPhone (11 §2.15, 00 C-102).
 - **Your own handle** in a profile link goes to You (`isMe` by DID or
   handle, TrackerKit `RouteParser.isMe`), except the people tabs, which stay
@@ -563,17 +563,17 @@ detail is in each section):
 
 | Page | Drops | Keeps | Back (port of `nav.js#usePublicBack`, 11) |
 |---|---|---|---|
-| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is [App name]?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here; natively 11's leading toolbar text button that pushes the landing with `from`); on iPad none (the bar's brand goes there) |
+| Profile (§5) | Follow (head and people lists), Report, Block, Invite to a challenge, Track this too and every tile menu, the cards' More and gate line | the head, counts (to the lists), Share (moved up beside More), More with only `Open on Bluesky`, the tabs, the cards read only | the root of a shared link: pushed it pops; cold on a phone `What is Ethogram?` (a text link to the landing, no chevron, carrying the page so the landing's Sign in returns here; natively 11's leading toolbar text button that pushes the landing with `from`); on iPad none (the bar's brand goes there) |
 | People lists (§5.8) | every row's Follow | the rows | back to the profile (a public page), as signed in |
-| Challenge (§7) | Share (it posts), More, the foot (Invite, Join, the main action), the note field and `Join it to add a note.`, each note's More, every sheet | the band, Standings, Invited and the invite-only line, the notes | the root, as a profile; a challenge that can't be shown, and an unresolved handle, offer `What is [App name]?` in the card unless the back slot already is that link |
-| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (the web replaces the page with it, then the visit's first page; natively 11 builds the stack `[profile, check-in]`, the back title `Profile`); an unresolved handle has no owner: `What is [App name]?` in the card, as above |
+| Challenge (§7) | Share (it posts), More, the foot (Invite, Join, the main action), the note field and `Join it to add a note.`, each note's More, every sheet | the band, Standings, Invited and the invite-only line, the notes | the root, as a profile; a challenge that can't be shown, and an unresolved handle, offer `What is Ethogram?` in the card unless the back slot already is that link |
+| Check-in (§2.8) | Like (a figure), the reply field, the privacy sentence, More on the card and on every reply | the card, its replies, `No replies yet.` once the AppView is proven live | the owner's profile, labelled `Profile` (the web replaces the page with it, then the visit's first page; natively 11 builds the stack `[profile, check-in]`, the back title `Profile`); an unresolved handle has no owner: `What is Ethogram?` in the card, as above |
 
 Likes and replies are figures, not buttons (file 10's `FeedCard` read-only
 counts, read "4 likes", "2 replies"; nothing while unknown or 0). A
 profile's tabs switch in place, never pushing (the web's tabs replace the
 address so Back never steps through them; on iOS the tab is view state
 already, §5.3). The navigation title is the page's `h1` words (the web
-also titles the browser tab `{h1} · [App name]`; `document.title` has no
+also titles the browser tab `{h1} · Ethogram`; `document.title` has no
 port). The app never reads `session`, `did` or `signin` from a link it
 receives (03; C-15).
 
@@ -1149,7 +1149,7 @@ cards apart).
 ### 2.8 The activity page (`Activity.jsx`, `useActivityItem`, `useFriendsCounts`)
 
 **Entry**: `/activity/:did/:rkey` (kept public permalink), an entry's record
-permalink (`/profile/:did/to.atpota.tracker.entry/:rkey`, and its `/space/…`
+permalink (`/profile/:did/app.ethogram.entry/:rkey`, and its `/space/…`
 form), a phone feed card's Replies, a notification (like, reply). Tab:
 Friends.
 
@@ -1206,7 +1206,7 @@ narrow column):
   - reached by a record permalink whose handle didn't resolve
     (`uriStatus`, §1.2): `UnresolvedLink(status, retry: RecordUriState.retry, what:
     "check-in")`, with, signed out and when no account has the handle, the
-    action `What is [App name]?` (secondary sm → the landing) unless the
+    action `What is Ethogram?` (secondary sm → the landing) unless the
     back slot already is that link (a phone, opened cold); `.resolving` →
     the loading state below.
   - blocked by you: `EmptyState` (block icon) `You blocked {person}`,
@@ -1236,7 +1236,7 @@ narrow column):
     check-in is gone` / `It may have been deleted, or the link is wrong.`
     (announced: it follows a loading state).
 - Signed out no moderation sheets are mounted. The web also titles the
-  browser tab `{title} · [App name]` (no port, §1.5).
+  browser tab `{title} · Ethogram` (no port, §1.5).
 
 ### 2.9 Finding people (`PeopleSearch.jsx`, `FindPeople.jsx`, `useActorSearch`)
 
@@ -2490,7 +2490,7 @@ A record permalink whose handle didn't resolve (§1.2): the state page
 (title `Challenge`) with `UnresolvedLink(status, retry: RecordUriState.retry, what:
 "challenge")`, its action when no account has the handle: signed in
 `Groups and challenges` (secondary sm → `.groups`), signed out `What is
-[App name]?` (secondary sm → the landing) unless the back slot already is
+Ethogram?` (secondary sm → the landing) unless the back slot already is
 that link. Signed out, a challenge in a group's space is never read (a
 space read needs a session): it is the unavailable page's `members` case
 (§7.13). Signed out the store never loads, so the loading test below drops
@@ -2595,7 +2595,7 @@ The page fills the screen; the tab bar is hidden when there is a foot.
    (`.toolbarBackground(.hidden)`, `.toolbarColorScheme` dark for every label
    but mustard), so swipe-back works: back `Groups and challenges` (or
    whatever is underneath; signed out §1.5's root back: a phone opened cold
-   draws `What is [App name]?` in the band's on-solid colour). Trailing
+   draws `What is Ethogram?` in the band's on-solid colour). Trailing
    items (none signed out: nothing to share, the composer posts, and
    nothing to choose from More):
    - the sync pill (phone, on solid);
@@ -3151,15 +3151,15 @@ post).
 Title `Challenge` in the navigation bar; an `EmptyState` (live). Signed out
 there is no place to clear (`joined` is false) and the words are a
 visitor's: nothing is kept on this device for them, and the way on is
-`What is [App name]?` (secondary → the landing; nil where the back slot
+`What is Ethogram?` (secondary → the landing; nil where the back slot
 already is that link, a phone opened cold), never Groups and challenges.
 
 | Case | Title | Message | Actions |
 |---|---|---|---|
-| signed out, in a space (`members`) | `This challenge can’t be shown` | `SpacesView.remoteSpaceWhy(.signedOut)` (`RemoteSpaceReason.signedOut`, web `"signedout"`): `It’s kept in a private space, which only its members can open once signed in.` | `What is [App name]?` |
-| gone | `This challenge is gone` | signed in `It may have been deleted, or it is in a group you are not in.`; signed out `It may have been deleted, or the link is wrong.` | joined: `Remove it from your list`; signed out: `What is [App name]?`; else `Groups and challenges` |
+| signed out, in a space (`members`) | `This challenge can’t be shown` | `SpacesView.remoteSpaceWhy(.signedOut)` (`RemoteSpaceReason.signedOut`, web `"signedout"`): `It’s kept in a private space, which only its members can open once signed in.` | `What is Ethogram?` |
+| gone | `This challenge is gone` | signed in `It may have been deleted, or it is in a group you are not in.`; signed out `It may have been deleted, or the link is wrong.` | joined: `Remove it from your list`; signed out: `What is Ethogram?`; else `Groups and challenges` |
 | unreachable, online | `This challenge can’t be reached` | joined: `Its host didn’t answer. Try again, or take it off your list if it doesn’t come back.`; else `Its host didn’t answer. It may load if you try again.` | `Try again` → retry; joined also `Remove it from your list` |
-| offline | signed in `This challenge isn’t on this device yet`; signed out `This challenge needs a connection` | joined: `It needs a connection to load. You can still take it off your list.`; signed out `It opens once you’re back online.`; else `It needs a connection to load. It opens once you are back online.` | joined: `Remove it from your list`; signed out: `What is [App name]?`; else `Groups and challenges` |
+| offline | signed in `This challenge isn’t on this device yet`; signed out `This challenge needs a connection` | joined: `It needs a connection to load. You can still take it off your list.`; signed out `It opens once you’re back online.`; else `It needs a connection to load. It opens once you are back online.` | joined: `Remove it from your list`; signed out: `What is Ethogram?`; else `Groups and challenges` |
 
 `Remove it from your list` (busy `Removing`): `leaveChallenge(uri)` (OFF);
 toast `It’s off your list.` (info; gone 3.5 s; otherwise 6 s with `Undo` →
@@ -4186,9 +4186,9 @@ Settings. Native back names the screen underneath.
    title `Track with me`, text the payload message; copy fallback `Invite
    link`); a secondary sm `Post the invite on Bluesky` → the composer with
    `ShareText.referralInvitePayload(session:)` (kind `invite`, message `I’m
-   tracking my habits and goals on [App name], an open app in the
+   tracking my habits and goals on Ethogram, an open app in the
    Atmosphere where your data stays yours.`, the invite link card `Join
-   @{handle} on [App name]` (no handle: `Join on [App name]`) / `Check in
+   @{handle} on Ethogram` (no handle: `Join on Ethogram`) / `Check in
    once or twice a day. Track anything. Your records stay in your own
    account, not in the app.`, the OG image; disabled without a session).
    The name is `AppInfo.name` and the card's first sentence
@@ -5286,7 +5286,7 @@ Per section:
   gone); `Signed in as` on Settings only; Agent access in full.
 - **§13.2**: followers and following (`useYouFollows` rules), the meta row,
   `LoadFailed`, `handleInHead`.
-- **§14.2**: the referral payload's words now carry `[App name]` and
+- **§14.2**: the referral payload's words now carry `Ethogram` and
   `APP_TAGLINE` (`AppInfo`); the count's loading line, failed status and
   Count again busy/focus; the reader's locale.
 - **§15.2**: first run's vocabulary (`Picture`, `Choose a picture`,

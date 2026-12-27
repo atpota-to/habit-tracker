@@ -8,8 +8,8 @@ import Testing
 
 @MainActor struct ReportFormModelTests {
     private static let mira = ReportTarget(type: "account", did: "did:plc:mira", handle: "mira.test", name: "Mira Okafor")
-    private static let run = ReportTarget(type: "entry", did: "did:plc:mira", uri: "at://did:plc:mira/to.atpota.tracker.entry/r1",
-                                          collection: "to.atpota.tracker.entry", handle: "mira.test", label: "Run 8.4 km")
+    private static let run = ReportTarget(type: "entry", did: "did:plc:mira", uri: "at://did:plc:mira/app.ethogram.entry/r1",
+                                          collection: "app.ethogram.entry", handle: "mira.test", label: "Run 8.4 km")
     private static let key = "report-draft:account:did:plc:mira"
 
     private let net = MockTransport()
@@ -32,7 +32,7 @@ import Testing
         await form.send()
         #expect(form.phase == .sent && !form.isHolding && !form.isSending && kv.string(forKey: Self.key) == nil)
         #expect(net.requests.map(\.url.absoluteString) == ["https://bff.example/moderation/report"])
-        #expect(ServiceRig.body(net.requests.last) == #"{"subjectType":"entry","reason":"spam","subjectUri":"at://did:plc:mira/to.atpota.tracker.entry/r1","subjectDid":"did:plc:mira","subjectCollection":"to.atpota.tracker.entry","details":"Same ad, twice."}"#)
+        #expect(ServiceRig.body(net.requests.last) == #"{"subjectType":"entry","reason":"spam","subjectUri":"at://did:plc:mira/app.ethogram.entry/r1","subjectDid":"did:plc:mira","subjectCollection":"app.ethogram.entry","details":"Same ad, twice."}"#)
         // It has gone: a second press sends nothing.
         await form.send()
         #expect(net.requests.count == 1)

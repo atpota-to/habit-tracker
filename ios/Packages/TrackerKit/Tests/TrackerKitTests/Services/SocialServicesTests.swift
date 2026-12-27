@@ -218,8 +218,8 @@ struct ReferralServiceTests {
         let service = try Self.service()
         #expect(service.buildInviteLink(handle: "@alex.bsky.social", did: nil) == "https://app.example/?ref=alex.bsky.social")
         #expect(service.buildInviteLink(handle: "@alex.bsky.social", did: "did:plc:a", path: "challenge/x", params: [
-            ("c", "at://did:plc:a/to.atpota.tracker.challenge/1"), ("e", ""), ("n", nil),
-        ]) == "https://app.example/challenge/x?ref=alex.bsky.social&c=at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.challenge%2F1")
+            ("c", "at://did:plc:a/app.ethogram.challenge/1"), ("e", ""), ("n", nil),
+        ]) == "https://app.example/challenge/x?ref=alex.bsky.social&c=at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1")
         #expect(service.buildInviteLink(handle: "", did: "did:plc:a", path: "") == "https://app.example/?ref=did%3Aplc%3Aa")
         #expect(service.buildInviteLink(handle: nil, did: nil) == "https://app.example/")
         #expect(try Self.service(origin: "https://app.example/").buildInviteLink(handle: "a.test", did: nil) == "https://app.example/?ref=a.test")
@@ -418,8 +418,8 @@ struct SupporterServiceTests {
 // MARK: - Reports
 
 struct ReportServiceTests {
-    static let entry = ReportSubject(type: .entry, did: "did:plc:a", uri: "at://did:plc:a/to.atpota.tracker.entry/1",
-                                     collection: "to.atpota.tracker.entry")
+    static let entry = ReportSubject(type: .entry, did: "did:plc:a", uri: "at://did:plc:a/app.ethogram.entry/1",
+                                     collection: "app.ethogram.entry")
 
     static func service(_ net: MockTransport, config: AppConfig = ServiceRig.backend) -> ReportService {
         ReportService(config: config, transport: net)
@@ -453,8 +453,8 @@ struct ReportServiceTests {
         #expect(net.requests.allSatisfy { $0.method == .POST })
         #expect(net.requests.allSatisfy { $0.headers == ["Authorization": "Bearer tok", "Content-Type": "application/json"] })
         #expect(net.requests.map(ServiceRig.body) == [
-            #"{"subjectType":"entry","reason":"spam","subjectUri":"at://did:plc:a/to.atpota.tracker.entry/1","subjectDid":"did:plc:a","#
-                + #""subjectCollection":"to.atpota.tracker.entry","details":""# + String(repeating: "x", count: 1000) + #""}"#,
+            #"{"subjectType":"entry","reason":"spam","subjectUri":"at://did:plc:a/app.ethogram.entry/1","subjectDid":"did:plc:a","#
+                + #""subjectCollection":"app.ethogram.entry","details":""# + String(repeating: "x", count: 1000) + #""}"#,
             #"{"subjectType":"account","reason":"other","subjectUri":null,"subjectDid":"did:plc:a","subjectCollection":null,"details":null}"#,
             #"{"reason":"other","subjectUri":null,"subjectDid":null,"subjectCollection":null,"details":null}"#,
         ])

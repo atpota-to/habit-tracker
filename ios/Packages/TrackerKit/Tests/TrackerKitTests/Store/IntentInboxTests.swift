@@ -98,7 +98,7 @@ import Testing
         await world.signInThenOffline()
         let water = tracker("water", ["inputMethod": "counter"])
         ask(.logNumber(trackerID: water.uri, stored: 2), did: "did:plc:other")
-        ask(.logNumber(trackerID: "at://did:plc:me/to.atpota.tracker.number/gone", stored: 2))
+        ask(.logNumber(trackerID: "at://did:plc:me/app.ethogram.number/gone", stored: 2))
         ask(.logNumber(trackerID: water.uri, stored: 3), at: "soon")
         try? file.append(Data("not a request".utf8))
         ask(.logNumber(trackerID: water.uri, stored: 4))

@@ -7,8 +7,8 @@ import Testing
 
 @Suite struct PageTransitionTests {
     private let me = RouteParser.Me(did: "did:plc:me")
-    private let run = "/profile/did:plc:me/to.atpota.tracker.number/run1"
-    private let area = "/profile/did:plc:me/to.atpota.tracker.folder/f1"
+    private let run = "/profile/did:plc:me/app.ethogram.number/run1"
+    private let area = "/profile/did:plc:me/app.ethogram.folder/f1"
 
     private func check(_ rows: [(String?, String?, NavAction, PageTransitionKind?)], me: RouteParser.Me) {
         for (from, to, action, want) in rows {
@@ -18,7 +18,7 @@ import Testing
     }
 
     @Test func whichWayARouteChangeMoves() {
-        let mira = "/profile/did:plc:mira/to.atpota.tracker.number/m1"
+        let mira = "/profile/did:plc:mira/app.ethogram.number/m1"
         check([
             // Another place: a crossfade, from its own page or from deep in another.
             ("/", "/trackers", .push, .tab), ("/trackers", "/friends", .push, .tab), (run, "/profile", .push, .tab),
@@ -57,7 +57,7 @@ import Testing
 
     /// 11 §2.18's own vectors, me = `did:plc:me` / `me.test`.
     @Test func inTheSpec() {
-        let mine = "/profile/me.test/to.atpota.tracker.number/abc"
+        let mine = "/profile/me.test/app.ethogram.number/abc"
         check([
             ("/trackers", mine, .push, .forward), (mine, "/trackers", .pop, .back), ("/", "/trackers", .push, .tab),
             ("\(mine)/history", "/trackers", .push, .back), ("/", "/check-in/ev", .push, .present),
@@ -75,7 +75,7 @@ import Testing
     }
 
     @Test func oneScreen() {
-        let other = "/profile/did:plc:me/to.atpota.tracker.number/run2"
+        let other = "/profile/did:plc:me/app.ethogram.number/run2"
         #expect(PageTransition.sameScreen("\(run)/edit", "\(run)/edit/details"))
         #expect(!PageTransition.sameScreen("\(run)/edit", "\(other)/edit"))
         #expect(!PageTransition.sameScreen(run, "\(run)/edit"))

@@ -239,7 +239,7 @@ private typealias K = HealthCase
     @Test func todayW22() {
         func today(_ preset: String, _ stored: Double) -> [String] {
             let m = K.preset(preset).mapping!
-            let t = FigureHolder(uri: "at://did:plc:abc/to.atpota.tracker.number/1", value: [
+            let t = FigureHolder(uri: "at://did:plc:abc/app.ethogram.number/1", value: [
                 "inputMethod": "value", "dimension": .string(m.dimension!.rawValue), "scale": .int(m.scale),
                 "unit": .string(m.dimension!.base)])
             return [UnitSystem.metric, .imperial].map {
@@ -257,7 +257,7 @@ private typealias K = HealthCase
         func section(_ state: HealthLinkState, _ tracker: HealthTrackerFacts) -> HealthSection {
             W.section(state, tracker: tracker, K.context) ?? HealthSection(rows: [])
         }
-        let water = HealthTrackerFacts(uri: "at://did:plc:abc/to.atpota.tracker.number/w", name: "Water", repo: .publicRepo)
+        let water = HealthTrackerFacts(uri: "at://did:plc:abc/app.ethogram.number/w", name: "Water", repo: .publicRepo)
         #expect(W.section(.notLinked(.noOffer), tracker: water, K.context) == nil)
         #expect(section(.notLinked(.link(["water"])), water)
             == HealthSection(rows: [HealthRowWords("Apple Health", "Not used")], actions: [.use]))

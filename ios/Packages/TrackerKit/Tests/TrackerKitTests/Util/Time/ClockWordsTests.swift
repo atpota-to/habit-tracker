@@ -7,11 +7,11 @@ import Testing
 
 @Suite struct ClockWordsTests {
     static func tracker(_ value: JSONObject) -> TrackerRef {
-        TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.time/reading", rkey: "reading", collection: "to.atpota.tracker.time", value: value)
+        TrackerRef(uri: "at://did:plc:me/app.ethogram.time/reading", rkey: "reading", collection: "app.ethogram.time", value: value)
     }
 
     static func session(_ choice: JSONValue?) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/a", rkey: "a", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/a", rkey: "a", collection: "app.ethogram.entry",
                  value: choice.map { ["choice": $0] } ?? [:])
     }
 
@@ -51,7 +51,7 @@ import Testing
     // MARK: Its page (§8.1)
 
     static func clock(_ seconds: Int, category: String? = nil, since: String = "19:58") -> ClockModel {
-        ClockModel(uri: "at://did:plc:me/to.atpota.tracker.time/piano", name: "Piano", category: category, categories: [], seconds: seconds,
+        ClockModel(uri: "at://did:plc:me/app.ethogram.time/piano", name: "Piano", category: category, categories: [], seconds: seconds,
                    since: since, mine: true, known: true)
     }
 

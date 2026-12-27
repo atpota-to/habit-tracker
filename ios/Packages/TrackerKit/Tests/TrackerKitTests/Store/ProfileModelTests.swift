@@ -12,7 +12,7 @@ private let follows = "trackerapp_follow_records", discovery = "trackerapp_track
 private let supporters = "trackerapp_supporters", profiles = "app.bsky.actor.getProfiles"
 
 @MainActor struct ProfileModelTests {
-    private static let swim = "at://did:plc:mira/to.atpota.tracker.number/swim"
+    private static let swim = "at://did:plc:mira/app.ethogram.number/swim"
 
     private func entry(_ rkey: String, day: String = "2026-10-18", at time: String = "08:00", did: String = mira) -> JSONValue {
         let when = "\(day)T\(time):00.000Z"

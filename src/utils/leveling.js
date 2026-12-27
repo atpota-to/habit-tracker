@@ -4,7 +4,7 @@
 //
 // Everything here is a pure function of the offline-first store's state (trackers,
 // entriesByTracker, folders, challenges, participations, follows, likes,
-// dashboards). The only persisted progression data (in the to.atpota.tracker.
+// dashboards). The only persisted progression data (in the app.ethogram.
 // progress record) is the equipped-badge flair + a claimedLevel bookkeeping value
 // used to decide when to fire a level-up celebration.
 
@@ -40,7 +40,7 @@ export const XP = {
   referral: 100, // each person you brought to the app (mirrors referralService.REFERRAL_XP)
 }
 // NOTE on referrals: unlike everything else here, a referral is scored from
-// records OTHER people wrote (their to.atpota.tracker.referral pointing at you),
+// records OTHER people wrote (their app.ethogram.referral pointing at you),
 // which you don't hold locally. So the referral count is AppView-authoritative —
 // the local derivation only sees it once useLeveling injects the AppView count
 // (state.referrals); offline/pre-deploy it reads 0 and the AppView number wins

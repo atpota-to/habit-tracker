@@ -7,7 +7,7 @@ import Testing
 
 struct RepoAgentTests {
     private static let me = "did:plc:x"
-    private static let space = "at://did:plc:x/space/to.atpota.tracker.group/3k"
+    private static let space = "at://did:plc:x/space/app.ethogram.group/3k"
 
     /// What one call sent, `GET nsid?query` or `POST nsid body` (its keys in
     /// order), and what it read back.
@@ -25,20 +25,20 @@ struct RepoAgentTests {
     }
 
     @Test func writesRecords() async throws {
-        let (me, entry) = (Self.me, "to.atpota.tracker.entry")
+        let (me, entry) = (Self.me, "app.ethogram.entry")
         let created = try await sent(["uri": "at://1", "cid": "c"]) { try await $0.createRecord(["collection": "a.b.c"]) }
         #expect(created.0 == #"POST com.atproto.repo.createRecord {"collection":"a.b.c"}"#)
         #expect(created.1 == WriteOutput(uri: "at://1", cid: "c"))
         let put = try await sent(.null) { try await $0.putRecord(repo: me, collection: entry, rkey: "1", record: ["n": 1]) }
-        #expect(put.0 == #"POST com.atproto.repo.putRecord {"collection":"to.atpota.tracker.entry","record":{"n":1},"repo":"did:plc:x","rkey":"1"}"#)
+        #expect(put.0 == #"POST com.atproto.repo.putRecord {"collection":"app.ethogram.entry","record":{"n":1},"repo":"did:plc:x","rkey":"1"}"#)
         #expect(put.1 == WriteOutput())
         // Over the version it names, or none yet.
         for (swap, named) in [(SwapRecord.version("c1"), #""c1""#), (.absent, "null")] {
             let over = try await sent { try await $0.putRecord(repo: me, collection: entry, rkey: "1", record: [:], swap: swap) }
-            #expect(over.0 == #"POST com.atproto.repo.putRecord {"collection":"to.atpota.tracker.entry","record":{},"repo":"did:plc:x","rkey":"1","swapRecord":\#(named)}"#)
+            #expect(over.0 == #"POST com.atproto.repo.putRecord {"collection":"app.ethogram.entry","record":{},"repo":"did:plc:x","rkey":"1","swapRecord":\#(named)}"#)
         }
         let deleted = try await sent { try await $0.deleteRecord(repo: me, collection: entry, rkey: "1") }
-        #expect(deleted.0 == #"POST com.atproto.repo.deleteRecord {"collection":"to.atpota.tracker.entry","repo":"did:plc:x","rkey":"1"}"#)
+        #expect(deleted.0 == #"POST com.atproto.repo.deleteRecord {"collection":"app.ethogram.entry","repo":"did:plc:x","rkey":"1"}"#)
     }
 
     /// What the backend says of the host's limit comes back with either put
@@ -56,14 +56,14 @@ struct RepoAgentTests {
     }
 
     @Test func readsRecords() async throws {
-        let (me, entry) = (Self.me, "to.atpota.tracker.entry")
+        let (me, entry) = (Self.me, "app.ethogram.entry")
         let one = try await sent(["uri": "at://1", "value": ["n": 1]]) { try await $0.getRecord(repo: me, collection: entry, rkey: "self") }
-        #expect(one.0 == "GET com.atproto.repo.getRecord?repo=did%3Aplc%3Ax&collection=to.atpota.tracker.entry&rkey=self")
+        #expect(one.0 == "GET com.atproto.repo.getRecord?repo=did%3Aplc%3Ax&collection=app.ethogram.entry&rkey=self")
         #expect(one.1 == GetRecordOutput(uri: "at://1", value: ["n": 1]))
         let page = try await sent([
             "records": [["uri": "at://1", "cid": "c", "value": ["n": 1]]], "cursor": "next",
         ]) { try await $0.listRecords(repo: me, collection: entry, limit: 50, cursor: "c 1") }
-        #expect(page.0 == "GET com.atproto.repo.listRecords?repo=did%3Aplc%3Ax&collection=to.atpota.tracker.entry&limit=50&cursor=c+1")
+        #expect(page.0 == "GET com.atproto.repo.listRecords?repo=did%3Aplc%3Ax&collection=app.ethogram.entry&limit=50&cursor=c+1")
         #expect(page.1 == ListRecordsOutput(records: [ListedRecord(uri: "at://1", cid: "c", value: ["n": 1])], cursor: "next"))
         let held = try await sent(["collections": ["a.b.c", "d.e.f"]]) { try await $0.describeRepo(repo: me) }
         #expect(held.0 == "GET com.atproto.repo.describeRepo?repo=did%3Aplc%3Ax" && held.1 == ["a.b.c", "d.e.f"])
@@ -82,7 +82,7 @@ struct RepoAgentTests {
     }
 
     @Test func spaceRecords() async throws {
-        let (me, space, at) = (Self.me, Self.space, "at%3A%2F%2Fdid%3Aplc%3Ax%2Fspace%2Fto.atpota.tracker.group%2F3k")
+        let (me, space, at) = (Self.me, Self.space, "at%3A%2F%2Fdid%3Aplc%3Ax%2Fspace%2Fapp.ethogram.group%2F3k")
         let put = try await sent(["uri": "at://1"]) {
             try await $0.spacePutRecord(space: space, repo: me, collection: "a.b.c", rkey: "1", record: [:])
         }
@@ -101,14 +101,14 @@ struct RepoAgentTests {
         ]))
         let spaces = try await sent(["spaces": [["uri": .string(space)], ["uri": ""], [:]], "cursor": "n"]) { try await $0.listSpaces(limit: 1) }
         #expect(spaces.0 == "GET com.atproto.space.listSpaces?limit=1" && spaces.1.uris == [space] && spaces.1.cursor == "n")
-        let groups = try await sent(["spaces": []]) { try await $0.listSpaces(limit: 100, cursor: "n", type: "to.atpota.tracker.group") }
-        #expect(groups.0 == "GET com.atproto.space.listSpaces?limit=100&cursor=n&type=to.atpota.tracker.group")
+        let groups = try await sent(["spaces": []]) { try await $0.listSpaces(limit: 100, cursor: "n", type: "app.ethogram.group") }
+        #expect(groups.0 == "GET com.atproto.space.listSpaces?limit=100&cursor=n&type=app.ethogram.group")
     }
 
     @Test func spaces() async throws {
         let space = Self.space
-        let made = try await sent(["uri": .string(space)]) { try await $0.createSpace(["type": "to.atpota.tracker.group"]) }
-        #expect(made.0 == #"POST com.atproto.simplespace.createSpace {"type":"to.atpota.tracker.group"}"# && made.1 == space)
+        let made = try await sent(["uri": .string(space)]) { try await $0.createSpace(["type": "app.ethogram.group"]) }
+        #expect(made.0 == #"POST com.atproto.simplespace.createSpace {"type":"app.ethogram.group"}"# && made.1 == space)
         let updated = try await sent { try await $0.updateSpace(["space": .string(space)]) }
         #expect(updated.0 == #"POST com.atproto.simplespace.updateSpace {"space":"\#(space)"}"#)
         let deleted = try await sent { try await $0.deleteSpace(space: space) }
@@ -163,12 +163,12 @@ struct RepoAgentTests {
         #expect(try await repo.describeRepo(repo: Self.me) == ["a.b.c"])
         #expect(repo.calls.last?.nsid == "com.atproto.repo.describeRepo")
 
-        let space = try #require(try await repo.createSpace(["type": "to.atpota.tracker.personal", "skey": "self", "readPolicy": "memberList"]))
-        #expect(space == "at://did:plc:x/space/to.atpota.tracker.personal/self")
+        let space = try #require(try await repo.createSpace(["type": "app.ethogram.personal", "skey": "self", "readPolicy": "memberList"]))
+        #expect(space == "at://did:plc:x/space/app.ethogram.personal/self")
         try await repo.spacePutRecord(space: space, repo: Self.me, collection: "a.b.c", rkey: "1", record: ["n": 1])
         #expect(repo.record("a.b.c", "1") == nil && repo.record("a.b.c", "1", space: space) == ["n": 1])
         #expect(try await repo.spaceListRecords(space: space, repo: Self.me, collection: "a.b.c").records.map(\.rkey) == ["1"])
-        #expect(try await repo.listSpaces(limit: 10, type: "to.atpota.tracker.group").uris.isEmpty)
+        #expect(try await repo.listSpaces(limit: 10, type: "app.ethogram.group").uris.isEmpty)
         #expect(try await repo.listSpaces(limit: 10).uris == [space])
         try await repo.putMember(space: space, did: "did:plc:m", read: true, write: false)
         #expect(try await repo.listMembers(space: space).members.map(\.did) == ["did:plc:x", "did:plc:m"])

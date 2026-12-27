@@ -14,7 +14,7 @@ import Testing
     static let now = Date(timeIntervalSince1970: 1_792_351_200)
     static let metric = UnitsViewer(system: .metric, did: me)
     static let imperial = UnitsViewer(system: .imperial, did: me)
-    static let group = "at://did:plc:me/space/to.atpota.tracker.group/3kcrew"
+    static let group = "at://did:plc:me/space/app.ethogram.group/3kcrew"
     static let mira = PickedPerson(did: "did:plc:mira", handle: "mira.test", displayName: "Mira Okafor")
 
     static func tracker(_ rkey: String, _ substrate: Substrate, _ value: JSONObject) -> TrackerRef {
@@ -23,7 +23,7 @@ import Testing
 
     static let run = tracker("run", .number, ["name": "Run", "inputMethod": "value", "unit": "m", "scale": 3, "dimension": "distance", "visibility": "public", "color": "moss"])
     static let read = tracker("read", .number, ["name": "Reading", "inputMethod": "value", "unit": "pages", "visibility": "unlisted"])
-    static let pulse = TrackerRef(uri: "\(group)/\(me)/to.atpota.tracker.number/pulse", rkey: "pulse", collection: Substrate.number.collection.nsid, space: group,
+    static let pulse = TrackerRef(uri: "\(group)/\(me)/app.ethogram.number/pulse", rkey: "pulse", collection: Substrate.number.collection.nsid, space: group,
                                   value: ["name": "Resting pulse", "inputMethod": "value", "unit": "bpm", "visibility": "unlisted"])
     static let trackers = [run, read, pulse]
 
@@ -225,7 +225,7 @@ import Testing
     @Test func takingPart() throws {
         func made(_ s: NewChallengeState, in space: String? = nil) throws -> ChallengeRef {
             let fields = try #require(Groups.challengeFields(s.draft, trackers: Self.trackers, myDid: Self.me, viewer: Self.metric, locale: Self.locale))
-            return ChallengeRef(uri: "\(space.map { $0 + "/" } ?? "at://")\(Self.me)/to.atpota.tracker.challenge/new", rkey: "new",
+            return ChallengeRef(uri: "\(space.map { $0 + "/" } ?? "at://")\(Self.me)/app.ethogram.challenge/new", rkey: "new",
                                 collection: TrackerCollection.challenge.nsid, space: space, value: fields.json)
         }
         var s = Self.atWho()
@@ -257,7 +257,7 @@ import Testing
     @Test func made() {
         var s = Self.atWho()
         #expect(s.end == nil)
-        let challenge = ChallengeRef(uri: "at://\(Self.me)/to.atpota.tracker.challenge/new", rkey: "new", collection: TrackerCollection.challenge.nsid, value: ["name": "October 100"])
+        let challenge = ChallengeRef(uri: "at://\(Self.me)/app.ethogram.challenge/new", rkey: "new", collection: TrackerCollection.challenge.nsid, value: ["name": "October 100"])
         var open = s
         open.finished(challenge)
         #expect(open.heading == "October 100 is ready" && !open.hasDraft && !open.busy)
@@ -269,7 +269,7 @@ import Testing
         s.finished(challenge)
         #expect(s.end == NewChallengeState.End(line: "Post the invite so they hear about it. It mentions them on Bluesky.", main: "Write the invite post", shares: true))
         var private1 = Self.atWho()
-        private1.finished(ChallengeRef(uri: "\(Self.group)/\(Self.me)/to.atpota.tracker.challenge/new", rkey: "new", collection: TrackerCollection.challenge.nsid, space: Self.group, value: [:]))
+        private1.finished(ChallengeRef(uri: "\(Self.group)/\(Self.me)/app.ethogram.challenge/new", rkey: "new", collection: TrackerCollection.challenge.nsid, space: Self.group, value: [:]))
         #expect(private1.heading == "It is ready")
         #expect(private1.end == NewChallengeState.End(line: "The group’s members can open it now.", main: "Open the challenge", shares: false))
     }
@@ -297,7 +297,7 @@ import Testing
         let pinned = amount.merging(["unitOverride": "mi"]) { $1 }
         #expect(words(.number, pinned) == "An amount · mi" && words(.number, pinned, Self.imperial) == "An amount · mi")
         #expect(NewChallengeState.sourceWords(Self.read, viewer: Self.metric) == "An amount · pages")
-        let kept = TrackerRef(uri: "\(Self.group)/\(Self.me)/to.atpota.tracker.number/m", rkey: "m", collection: Substrate.number.collection.nsid, space: Self.group,
+        let kept = TrackerRef(uri: "\(Self.group)/\(Self.me)/app.ethogram.number/m", rkey: "m", collection: Substrate.number.collection.nsid, space: Self.group,
                               value: ["name": "Meditate", "inputMethod": "toggle"])
         #expect(NewChallengeState.sourceWords(kept, viewer: Self.metric) == "Yes or no · A private space")
     }

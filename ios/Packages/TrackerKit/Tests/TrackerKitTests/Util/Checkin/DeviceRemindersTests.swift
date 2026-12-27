@@ -69,7 +69,7 @@ import Testing
     static func reminds(_ times: String...) -> CheckinDevice { CheckinDevice(times: times, remind: true) }
 
     static func occurrence(_ rkey: String, finished: String? = "2026-10-18T19:40:00.000Z") -> RepoRecord {
-        RepoRecord(uri: "at://did:plc:test/to.atpota.tracker.checkin/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.checkin",
+        RepoRecord(uri: "at://did:plc:test/app.ethogram.checkin/\(rkey)", rkey: rkey, collection: "app.ethogram.checkin",
                    value: finished.map { ["finishedAt": .string($0)] } ?? [:])
     }
 

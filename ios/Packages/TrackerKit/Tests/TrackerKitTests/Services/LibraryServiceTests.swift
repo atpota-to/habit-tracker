@@ -275,7 +275,7 @@ import Testing
             LibraryWriteWords.words(code: code, app: app, online: online)
         }
         #expect(words("InvalidSwap") == "It changed in Popfeed while this was open. Close it and try again.")
-        #expect(words("SCOPE_MISSING") == "Let [App name] save to Popfeed first.")
+        #expect(words("SCOPE_MISSING") == "Let Ethogram save to Popfeed first.")
         #expect(words("FRONTEND_SESSION_INVALID") == "Sign in again first, then try once more.")
         #expect(words("OAUTH_SESSION_MISSING") == "Sign in again first, then try once more.")
         #expect(words("Other") == "That didn’t save. Check your connection and try again.")

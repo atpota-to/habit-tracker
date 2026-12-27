@@ -37,9 +37,9 @@ import Testing
         #expect(World.words(world.hostPart(rkey)?["fields"]) == ["hr 177"] && world.hostEntry(rkey)?["note"] == "Windy")
     }
 
-    static let home: JSONObject = ["$type": "to.atpota.tracker.folder", "name": "Home", "visibility": "unlisted", "members": [.string(ride)],
+    static let home: JSONObject = ["$type": "app.ethogram.folder", "name": "Home", "visibility": "unlisted", "members": [.string(ride)],
                                    "createdAt": .string(World.t0), "updatedAt": .string(World.t0)]
-    static let homePart: JSONObject = ["$type": "to.atpota.tracker.folderPart", "folder": .string(V.uri("folder", "home")),
+    static let homePart: JSONObject = ["$type": "app.ethogram.folderPart", "folder": .string(V.uri("folder", "home")),
                                        "members": [.string(ride)], "createdAt": .string(World.t0)]
 
     /// Queued in any order: a part after its entry and its tracker, an area's

@@ -9,12 +9,12 @@ import Testing
 
 @Suite struct PathsTests {
     private static let me = "did:plc:me"
-    private static let ns = "to.atpota.tracker"
+    private static let ns = "app.ethogram"
     private static let mira = "did:plc:mira"
-    private let run = "at://did:plc:me/to.atpota.tracker.number/run1"
-    private let spaceRun = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2"
-    private let challenge = "at://did:plc:jonas/to.atpota.tracker.challenge/c1"
-    private let entry = "at://did:plc:mira/to.atpota.tracker.entry/e1"
+    private let run = "at://did:plc:me/app.ethogram.number/run1"
+    private let spaceRun = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2"
+    private let challenge = "at://did:plc:jonas/app.ethogram.challenge/c1"
+    private let entry = "at://did:plc:mira/app.ethogram.entry/e1"
 
     // MARK: nav · recordKind
 

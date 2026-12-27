@@ -92,7 +92,7 @@ import Testing
     static func books(_ g: JSONObject = goal, _ over: JSONObject = [:]) -> TrackerRef {
         let v: JSONObject = ["name": "Books", "inputMethod": "value", "unit": "books", "scale": 0,
                              "createdAt": "2025-06-01T10:00:00Z", "goal": .object(g)]
-        return P.record("at://did:plc:me/to.atpota.tracker.number/books", v.merging(over) { $1 })
+        return P.record("at://did:plc:me/app.ethogram.number/books", v.merging(over) { $1 })
     }
     static func day(_ date: String, _ value: Int) -> EntryRef { GoalEngineTests.e(date, .int(value)) }
     static let feb = [day("2026-02-01", 8)]
@@ -188,7 +188,7 @@ import Testing
     }
 
     @Test func aHeldGoalKeepsItsCheckpoints() {
-        let ride = P.record("at://did:plc:me/to.atpota.tracker.dataset/ride", [
+        let ride = P.record("at://did:plc:me/app.ethogram.dataset/ride", [
             "name": "Ride", "createdAt": "2026-01-01T10:00:00Z",
             "fields": [["key": "km", "label": "Distance", "type": "number", "scale": 0, "visibility": "private"]],
             "goal": ["type": "reach", "basis": "field", "key": "km", "aggregation": "sum", "targetValue": 1000,

@@ -10,46 +10,46 @@ import Testing
 @Suite struct CollectionsTests {
     /// Node: Object.values(TRACKER_COLLECTIONS), in key order.
     static let registry = [
-        "to.atpota.tracker.number", "to.atpota.tracker.time", "to.atpota.tracker.list", "to.atpota.tracker.dataset",
-        "to.atpota.tracker.game", "to.atpota.tracker.project", "to.atpota.tracker.entry",
-        "to.atpota.tracker.entryPart", "to.atpota.tracker.folder", "to.atpota.tracker.folderPart",
-        "to.atpota.tracker.challenge", "to.atpota.tracker.challengeParticipant", "to.atpota.tracker.comment",
-        "to.atpota.tracker.follow", "to.atpota.tracker.like", "to.atpota.tracker.block",
-        "to.atpota.tracker.dashboard", "to.atpota.tracker.dashboard.widget", "to.atpota.tracker.preferences",
-        "to.atpota.tracker.progress", "to.atpota.tracker.referral", "to.atpota.tracker.profile",
-        "to.atpota.tracker.timer", "to.atpota.tracker.checkins", "to.atpota.tracker.checkin",
+        "app.ethogram.number", "app.ethogram.time", "app.ethogram.list", "app.ethogram.dataset",
+        "app.ethogram.game", "app.ethogram.project", "app.ethogram.entry",
+        "app.ethogram.entryPart", "app.ethogram.folder", "app.ethogram.folderPart",
+        "app.ethogram.challenge", "app.ethogram.challengeParticipant", "app.ethogram.comment",
+        "app.ethogram.follow", "app.ethogram.like", "app.ethogram.block",
+        "app.ethogram.dashboard", "app.ethogram.dashboard.widget", "app.ethogram.preferences",
+        "app.ethogram.progress", "app.ethogram.referral", "app.ethogram.profile",
+        "app.ethogram.timer", "app.ethogram.checkins", "app.ethogram.checkin",
     ]
 
     /// Node: backend/lib/scopes.js APP_COLLECTIONS.
     static let appCollections = [
-        "to.atpota.tracker.block", "to.atpota.tracker.challenge", "to.atpota.tracker.challengeParticipant",
-        "to.atpota.tracker.checkin", "to.atpota.tracker.checkins", "to.atpota.tracker.comment",
-        "to.atpota.tracker.dashboard", "to.atpota.tracker.dashboard.widget", "to.atpota.tracker.dataset",
-        "to.atpota.tracker.entry", "to.atpota.tracker.folder", "to.atpota.tracker.follow", "to.atpota.tracker.game",
-        "to.atpota.tracker.like", "to.atpota.tracker.list", "to.atpota.tracker.number",
-        "to.atpota.tracker.preferences", "to.atpota.tracker.profile", "to.atpota.tracker.progress",
-        "to.atpota.tracker.project", "to.atpota.tracker.referral", "to.atpota.tracker.time",
-        "to.atpota.tracker.timer",
+        "app.ethogram.block", "app.ethogram.challenge", "app.ethogram.challengeParticipant",
+        "app.ethogram.checkin", "app.ethogram.checkins", "app.ethogram.comment",
+        "app.ethogram.dashboard", "app.ethogram.dashboard.widget", "app.ethogram.dataset",
+        "app.ethogram.entry", "app.ethogram.folder", "app.ethogram.follow", "app.ethogram.game",
+        "app.ethogram.like", "app.ethogram.list", "app.ethogram.number",
+        "app.ethogram.preferences", "app.ethogram.profile", "app.ethogram.progress",
+        "app.ethogram.project", "app.ethogram.referral", "app.ethogram.time",
+        "app.ethogram.timer",
     ]
 
     @Test func theRegistry() {
-        #expect(trackerNS == "to.atpota.tracker")
+        #expect(trackerNS == "app.ethogram")
         #expect(singletonRkey == "self")
         #expect(TrackerCollection.allCases.count == 25)
         #expect(TrackerCollection.allCases.map(\.nsid) == Self.registry)
-        #expect(TrackerCollection.dashboardWidget.nsid == "to.atpota.tracker.dashboard.widget")
+        #expect(TrackerCollection.dashboardWidget.nsid == "app.ethogram.dashboard.widget")
     }
 
     @Test func fromNSID() {
-        #expect(TrackerCollection(nsid: "to.atpota.tracker.checkin") == .checkin)
-        #expect(TrackerCollection(nsid: "to.atpota.tracker.checkins") == .checkins)
-        #expect(TrackerCollection(nsid: "to.atpota.tracker.entryPart") == .entryPart)
-        #expect(TrackerCollection(nsid: "to.atpota.tracker.folderPart") == .folderPart)
-        #expect(TrackerCollection(nsid: "to.atpota.tracker.dashboard.widget") == .dashboardWidget)
+        #expect(TrackerCollection(nsid: "app.ethogram.checkin") == .checkin)
+        #expect(TrackerCollection(nsid: "app.ethogram.checkins") == .checkins)
+        #expect(TrackerCollection(nsid: "app.ethogram.entryPart") == .entryPart)
+        #expect(TrackerCollection(nsid: "app.ethogram.folderPart") == .folderPart)
+        #expect(TrackerCollection(nsid: "app.ethogram.dashboard.widget") == .dashboardWidget)
         for c in TrackerCollection.allCases { #expect(TrackerCollection(nsid: c.nsid) == c) }
-        for bad in ["to.atpota.tracker.dashboardWidget", "to.atpota.tracker.", "to.atpota.tracker", "number",
-                    "to.atpota.trackerx.number", "app.bsky.feed.post", "to.atpota.tracker.Number",
-                    "to.atpota.tracker.personal", ""] {
+        for bad in ["app.ethogram.dashboardWidget", "app.ethogram.", "app.ethogram", "number",
+                    "app.ethogramx.number", "app.bsky.feed.post", "app.ethogram.Number",
+                    "app.ethogram.personal", ""] {
             #expect(TrackerCollection(nsid: bad) == nil, "\(bad)")
         }
     }
@@ -67,15 +67,15 @@ import Testing
         #expect(TrackerCollection.allCases.filter { !$0.isSpaceOnly }.map(\.nsid)
             .sorted { $0.utf8.lexicographicallyPrecedes($1.utf8) } == Self.appCollections)
         #expect(TrackerCollection.allCases.filter(\.isSpaceOnly).map(\.nsid)
-            == ["to.atpota.tracker.entryPart", "to.atpota.tracker.folderPart"])
+            == ["app.ethogram.entryPart", "app.ethogram.folderPart"])
     }
 
     @Test func substrates() {
         #expect(Substrate.order == [.number, .time, .list, .dataset, .game, .project])
         #expect(Substrate.allCases.map(\.collection.nsid) == Array(Self.registry.prefix(6)))
         #expect(TrackerCollection.allCases.compactMap(\.substrate) == Substrate.allCases)
-        #expect(Substrate(collection: "to.atpota.tracker.game") == .game)
-        #expect(Substrate(collection: "to.atpota.tracker.entry") == nil)
+        #expect(Substrate(collection: "app.ethogram.game") == .game)
+        #expect(Substrate(collection: "app.ethogram.entry") == nil)
         #expect(Substrate(collection: "game") == nil)
         #expect(Substrate.allCases.map(\.lexiconDefaultInputMethod) == [nil, .clock, nil, .form, .scorecard, nil])
     }

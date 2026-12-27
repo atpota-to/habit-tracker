@@ -197,9 +197,9 @@ import Testing
         #expect(Self.leave(B.autumn, mine, run, entries: 3) == LeaveModel(copy: false, entries: 3))
         #expect(!Self.leave(B.autumn, Self.part(B.autumn.uri, Self.copy.uri, via: "clone")).copy && !Self.leave(nil).copy && !Self.leave(B.november, nil).copy)
 
-        let other = "at://ana/to.atpota.tracker.challenge/dec"
+        let other = "at://ana/app.ethogram.challenge/dec"
         var all = [Self.part(B.november.uri, Self.copy.uri, via: "clone"), Self.part(other, Self.copy.uri),
-                   Self.part("at://x/c/y", "at://me/to.atpota.tracker.number/else")]
+                   Self.part("at://x/c/y", "at://me/app.ethogram.number/else")]
         let named = Self.leave(B.november, all[0], Self.copy, all) { $0 == other ? "December climb" : "" }
         #expect(named == LeaveModel(copy: true, entries: 0, label: "Also delete my copy (nothing logged yet)", also: 1,
                                     note: "It also counts for December climb."))

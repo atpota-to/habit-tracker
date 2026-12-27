@@ -61,7 +61,7 @@ const one = (t, entries, m, opts = {}) => X.deriveMetric(t, entries, m, { now: N
 
 // A free-text amount, "km" at scale 1 (the default fixture's Run).
 const run = (extra = {}) => ({
-  uri: `at://${ME}/to.atpota.tracker.number/3krun`,
+  uri: `at://${ME}/app.ethogram.number/3krun`,
   substrate: 'number',
   value: { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, ...extra },
 })
@@ -79,7 +79,7 @@ const runEntries = RUN_DAYS.map(([d, km]) => day(d, Math.round(km * 10)))
 
 // The same in metres (a measured distance, base m at scale 3).
 const runM = (extra = {}) => ({
-  uri: `at://${ME}/to.atpota.tracker.number/3krunm`,
+  uri: `at://${ME}/app.ethogram.number/3krunm`,
   substrate: 'number',
   value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra },
 })
@@ -87,7 +87,7 @@ const runMEntries = RUN_DAYS.map(([d, km]) => day(d, Math.round(km * 1e6)))
 
 // A time tracker with two categories.
 const work = {
-  uri: `at://${ME}/to.atpota.tracker.time/3kwork`,
+  uri: `at://${ME}/app.ethogram.time/3kwork`,
   substrate: 'time',
   value: { name: 'Focus', inputMethod: 'clock', categories: ['Deep work', 'Admin'] },
 }
@@ -107,7 +107,7 @@ const workEntries = [
 // A form with a measured weight, a free-text column, a total over them, and
 // one row that lacks the weight (a pull-up: no volume, never 0).
 const gym = (extra = {}, fieldExtra = {}) => ({
-  uri: `at://${ME}/to.atpota.tracker.dataset/3kgym`,
+  uri: `at://${ME}/app.ethogram.dataset/3kgym`,
   substrate: 'dataset',
   value: {
     name: 'Strength',
@@ -144,7 +144,7 @@ const gymEntries = [
 ]
 // The default fixture's Strength: the same in free-text kg.
 const gymFree = {
-  uri: `at://${ME}/to.atpota.tracker.dataset/3kgymfree`,
+  uri: `at://${ME}/app.ethogram.dataset/3kgymfree`,
   substrate: 'dataset',
   value: {
     name: 'Strength',
@@ -165,7 +165,7 @@ const gymFreeEntries = gymEntries.map((e) => ({
 
 // A ride: a measured distance and a moving time in minutes.
 const ride = (timeField = {}) => ({
-  uri: `at://${ME}/to.atpota.tracker.dataset/3kride`,
+  uri: `at://${ME}/app.ethogram.dataset/3kride`,
   substrate: 'dataset',
   value: {
     name: 'Ride',
@@ -193,7 +193,7 @@ const speed = metric({ key: 'speed', basis: 'ratio', field: 'distance', over: 't
 
 group('the vocabulary matches the lexicon, and #metric is identical on number, time and dataset', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
-  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${n}.json`, 'utf8'))
   const defs = ['number', 'time', 'dataset'].map((n) => JSON.stringify(lex(n).defs.metric))
   ok(defs[0] && defs.every((d) => d === defs[0]), '#metric is byte-identical across the three')
   const def = lex('number').defs.metric
@@ -258,7 +258,7 @@ group('number, free text: every aggregation and window, the Monday-start week', 
   // Entries are read unsorted: latest still means the last by day.
   eq(one(t, [...runEntries].reverse(), metric({ aggregation: 'latest', period: 'all' })).text, '7.2 km', 'latest needs no sorted input')
   // A connected count names one record in the singular.
-  const posts = { substrate: 'number', uri: `at://${ME}/to.atpota.tracker.number/3kp`, value: { inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const posts = { substrate: 'number', uri: `at://${ME}/app.ethogram.number/3kp`, value: { inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
   eq(one(posts, [day('2026-10-18', 1, { auto: true })], metric({ period: 'day' })).text, '1 post', 'a connected tracker’s unit through connection.unitFor')
   eq(one(posts, [day('2026-10-18', 3, { auto: true, backfill: true })], metric({ period: 'day' })).text, '3 posts', 'backfilled entries count')
 })
@@ -639,7 +639,7 @@ group('the names offered', () => {
 // A workout (D-28, P8.5): a form with entryMode 'workout' and a sport, its
 // moving time in whole seconds.
 const workout = (sport, name, extra = {}) => ({
-  uri: `at://${ME}/to.atpota.tracker.dataset/3k${sport}`,
+  uri: `at://${ME}/app.ethogram.dataset/3k${sport}`,
   substrate: 'dataset',
   value: {
     name,
@@ -750,7 +750,7 @@ group('readings that don’t add up, and targets at or below zero', () => {
   // A temperature (°C, base at scale 2): its scale is affine, so a Total of
   // readings means nothing and would misprint in °F (the 32° offset once,
   // not once a reading). No Total is offered, and a stored one computes nothing.
-  const temp = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/3ktemp`, substrate: 'number', value: { name: 'Overnight', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2, ...extra } })
+  const temp = (extra = {}) => ({ uri: `at://${ME}/app.ethogram.number/3ktemp`, substrate: 'number', value: { name: 'Overnight', inputMethod: 'value', dimension: 'temperature', unit: '°C', scale: 2, ...extra } })
   const temps = [day('2026-10-16', 300), day('2026-10-17', 450), day('2026-10-18', -120)]
   eq(X.metricOptions(temp()).find((o) => o.id === 'value').aggregations, ['mean', 'max', 'min', 'latest'], 'no Total for a temperature')
   const total = metric({ aggregation: 'sum' })
@@ -759,7 +759,7 @@ group('readings that don’t add up, and targets at or below zero', () => {
   eq([tt.broken, tt.value, tt.text, tt.status.indeterminate, tt.series.length], [true, null, '', true, 0], 'and computes nothing')
   eq([one(temp(), temps, metric({ aggregation: 'mean' }), M).text, one(temp(), temps, metric({ aggregation: 'mean' }), I).text], ['2.1 °C', '35.8 °F'], 'an average converts as one reading')
   eq(one(temp(), temps, metric({ aggregation: 'min' }), I).text, '29.8 °F', 'the coldest too')
-  const brew = { uri: `at://${ME}/to.atpota.tracker.dataset/3kbrew`, substrate: 'dataset', value: { name: 'Brew', inputMethod: 'form', fields: [{ key: 'temp', label: 'Mash', type: 'number', dimension: 'temperature', unit: '°C', scale: 2 }, { key: 'litres', label: 'Volume', type: 'number', dimension: 'volume', unit: 'ml', scale: 0 }] } }
+  const brew = { uri: `at://${ME}/app.ethogram.dataset/3kbrew`, substrate: 'dataset', value: { name: 'Brew', inputMethod: 'form', fields: [{ key: 'temp', label: 'Mash', type: 'number', dimension: 'temperature', unit: '°C', scale: 2 }, { key: 'litres', label: 'Volume', type: 'number', dimension: 'volume', unit: 'ml', scale: 0 }] } }
   eq(X.metricOptions(brew).find((o) => o.id === 'field:temp').aggregations, ['mean', 'max', 'min', 'latest'], 'nor for a temperature column')
   eq(X.metricOptions(brew).find((o) => o.id === 'field:litres').aggregations, ['sum', 'mean', 'max', 'min', 'latest'], 'a volume column keeps it')
   const toTemp = X.withMetricOption({ key: 'k', basis: 'field', field: 'litres', aggregation: 'sum', period: 'week' }, X.metricOptions(brew).find((o) => o.id === 'field:temp'))
@@ -769,10 +769,10 @@ group('readings that don’t add up, and targets at or below zero', () => {
   // A fresh metric on a reading that doesn't add up starts as an Average.
   eq([X.newMetric(temp(), []).aggregation, X.newMetric(temp(), []).label], ['mean', 'Daily average this week'], 'a temperature: an average')
   eq(X.newMetric(brew, []).aggregation, 'mean', 'a temperature column too')
-  const weigh = (extra = {}) => ({ uri: `at://${ME}/to.atpota.tracker.number/3kweigh`, substrate: 'number', value: { name: 'Weight', inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
+  const weigh = (extra = {}) => ({ uri: `at://${ME}/app.ethogram.number/3kweigh`, substrate: 'number', value: { name: 'Weight', inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra } })
   eq(X.newMetric(weigh(), []).aggregation, 'mean', 'a weigh-in: an average')
   eq(X.newMetric(weigh({ goal: { type: 'reach', aggregation: 'sum', targetValue: 1000000, direction: 'increase' } }), []).aggregation, 'sum', 'a weight its goal totals: a total')
-  eq(X.newMetric({ uri: `at://${ME}/to.atpota.tracker.number/3ksp`, substrate: 'number', value: { name: 'Top speed', inputMethod: 'value', dimension: 'speed', unit: 'm/s', scale: 3 } }, []).aggregation, 'mean', 'a speed: an average')
+  eq(X.newMetric({ uri: `at://${ME}/app.ethogram.number/3ksp`, substrate: 'number', value: { name: 'Top speed', inputMethod: 'value', dimension: 'speed', unit: 'm/s', scale: 3 } }, []).aggregation, 'mean', 'a speed: an average')
   eq([X.newMetric(runM(), []).aggregation, X.newMetric(run(), []).aggregation, X.newMetric(ride(), []).aggregation], ['sum', 'sum', 'sum'], 'a distance and a free-text amount still total')
   eq([X.freshAggregation(temp(), X.metricOptions(temp())[0]), X.freshAggregation(runM(), X.metricOptions(runM())[0]), X.freshAggregation(runM(), X.metricOptions(runM())[1])], ['mean', 'sum', 'count'], 'freshAggregation: the same rule for any option, a count’s own')
 
@@ -837,8 +837,8 @@ group('tiles someone else sees (P8.3): a metric reading a private column is left
     ok(!JSON.stringify(theirs).includes('145'), 'no heart rate figure anywhere in their tiles')
     // Off your profile is shown on the tracker's page; in a group's space every column is.
     eq(keys(metricTiles(withVis('unlisted'), rows, { now: NOW, hide: hide(withVis('unlisted')) })), 'week-km,avg-hr,pace', 'an off-your-profile column’s metric stays')
-    const GROUP = `at://${ME}/space/to.atpota.tracker.group/3kg`
-    const grp = { ...priv, uri: `${GROUP}/${ME}/to.atpota.tracker.dataset/3kride`, space: GROUP }
+    const GROUP = `at://${ME}/space/app.ethogram.group/3kg`
+    const grp = { ...priv, uri: `${GROUP}/${ME}/app.ethogram.dataset/3kride`, space: GROUP }
     eq(keys(metricTiles(grp, viewerRows(grp, rows), { now: NOW, hide: hide(grp) })), 'week-km,avg-hr,pace', 'a tracker in a group space shows everything')
   } finally {
     setUnitsViewer({ system: null, did: null })

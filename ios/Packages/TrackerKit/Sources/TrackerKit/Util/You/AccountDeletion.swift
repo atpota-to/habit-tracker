@@ -57,7 +57,7 @@ public enum AccountDeletion {
         }
     }
 
-    /// `habit` of `to.atpota.tracker.habit`.
+    /// `habit` of `app.ethogram.habit`.
     public static func shortName(_ nsid: String) -> String {
         isOurs(nsid) ? String(decoding: nsid.utf8.dropFirst(prefix.utf8.count), as: UTF8.self) : nsid
     }

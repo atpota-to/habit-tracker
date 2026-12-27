@@ -11,10 +11,10 @@ import Testing
 
 enum ImportFixtures {
     static let me = "did:plc:me"
-    static let dataset = "to.atpota.tracker.dataset"
-    static let running = "at://did:plc:me/to.atpota.tracker.dataset/running"
-    static let cycling = "at://did:plc:me/to.atpota.tracker.dataset/cycling"
-    static let spaceRun = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.dataset/sr"
+    static let dataset = "app.ethogram.dataset"
+    static let running = "at://did:plc:me/app.ethogram.dataset/running"
+    static let cycling = "at://did:plc:me/app.ethogram.dataset/cycling"
+    static let spaceRun = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.dataset/sr"
 
     static let runKey = "3my2je6ub22oy"
     static let fitRunKey = "3mxvgqpd4k2pe"
@@ -42,8 +42,8 @@ enum ImportFixtures {
     static let kayak = workout(running, "kayak", ["distance"], nil)
 
     static func row(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                 collection: "to.atpota.tracker.entry", value: value)
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey,
+                 collection: "app.ethogram.entry", value: value)
     }
 
     static func distance(_ metres: Double) -> JSONValue {

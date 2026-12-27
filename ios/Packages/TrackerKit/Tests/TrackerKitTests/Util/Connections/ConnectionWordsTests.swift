@@ -114,7 +114,7 @@ import Testing
 
     @Test func thePastInATrackersSettings() {
         let at = Self.at(Self.number(Self.counted))
-        var s = ConnectionEditorState(uri: "at://did:plc:me/to.atpota.tracker.number/n")
+        var s = ConnectionEditorState(uri: "at://did:plc:me/app.ethogram.number/n")
         s.begin(at)
         #expect(W.bringInPast(at, s, Self.facts(past: 3), online: true, dates: Self.dates)?.detail == "Adds the 3 days before it was connected on Sep 18.")
         // Another source starts over.
@@ -170,7 +170,7 @@ import Testing
 
     @Test func howPrecise() {
         let new = Self.at(Self.number(#"{"name":"Run","inputMethod":"value","scale":1}"#))
-        var s = ConnectionEditorState(uri: "at://did:plc:me/to.atpota.tracker.number/n")
+        var s = ConnectionEditorState(uri: "at://did:plc:me/app.ethogram.number/n")
         s.begin(new)
         s.pickSource("fm.teal.alpha.feed.play")
         #expect(!W.asksPrecision(new, s) && W.precisionLock(new, dates: Self.dates) == nil)
@@ -178,7 +178,7 @@ import Testing
         #expect(W.asksPrecision(new, s))
         // Days it counted before fix it, so it is said even for a count.
         let was = Self.at(Self.number(#"{"name":"Run","inputMethod":"value","scale":1}"#), [F.entry("e", StoreVectors.object(#"{"date":"2026-07-01","value":3,"auto":true}"#))])
-        s = ConnectionEditorState(uri: "at://did:plc:me/to.atpota.tracker.number/n")
+        s = ConnectionEditorState(uri: "at://did:plc:me/app.ethogram.number/n")
         s.begin(was)
         s.pickSource("app.bsky.feed.post")
         #expect(was.scaleFixed && W.asksPrecision(was, s))

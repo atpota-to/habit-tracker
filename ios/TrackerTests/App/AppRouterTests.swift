@@ -11,14 +11,14 @@ import UIKit
 @testable import Tracker
 
 @MainActor struct AppRouterTests {
-    private static let run = "at://did:plc:me/to.atpota.tracker.number/3krun"
-    private static let read = "at://did:plc:me/to.atpota.tracker.time/3kread"
-    private static let theirs = "at://did:plc:mira/to.atpota.tracker.number/3kswim"
-    private static let entry = "at://did:plc:mira/to.atpota.tracker.entry/3kone"
-    private static let challenge = "at://did:plc:mira/to.atpota.tracker.challenge/3krides"
-    private static let area = "at://did:plc:me/to.atpota.tracker.folder/3kbody"
-    private static let group = "at://did:plc:me/space/to.atpota.tracker.group/3kcrew"
-    private static let personal = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kpulse"
+    private static let run = "at://did:plc:me/app.ethogram.number/3krun"
+    private static let read = "at://did:plc:me/app.ethogram.time/3kread"
+    private static let theirs = "at://did:plc:mira/app.ethogram.number/3kswim"
+    private static let entry = "at://did:plc:mira/app.ethogram.entry/3kone"
+    private static let challenge = "at://did:plc:mira/app.ethogram.challenge/3krides"
+    private static let area = "at://did:plc:me/app.ethogram.folder/3kbody"
+    private static let group = "at://did:plc:me/space/app.ethogram.group/3kcrew"
+    private static let personal = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse"
 
     private func router(_ phase: GatePhase? = .ready) -> AppRouter {
         let router = AppRouter(overlays: OverlayCenter())
@@ -135,13 +135,13 @@ import UIKit
         // Once: the next time the gate opens it is only the app.
         router.goBack()
         router.gate(.onboarding)
-        router.leaveFirstRun(to: "/profile/did:plc:mira/to.atpota.tracker.number/3kswim")
+        router.leaveFirstRun(to: "/profile/did:plc:mira/app.ethogram.number/3kswim")
         router.gate(.ready)
         #expect(router.flow == nil)
         #expect(router.path(of: router.selectedTab).last == .tracker(uri: Self.theirs, suffix: nil))
         // The check-in is over the shared page the app was opened at.
         router.gate(.onboarding)
-        router.leaveFirstRun(to: "/profile/did:plc:mira/to.atpota.tracker.number/3kswim", checkin: "morning")
+        router.leaveFirstRun(to: "/profile/did:plc:mira/app.ethogram.number/3kswim", checkin: "morning")
         router.gate(.ready)
         #expect(router.flow == .checkin(id: "morning"))
         #expect(router.path(of: router.selectedTab).last == .tracker(uri: Self.theirs, suffix: nil))
@@ -221,19 +221,19 @@ import UIKit
             ("/settings/invites", .you, [.invites], { $0.openInvites() }),
             ("/settings/blocked", .you, [.blockedAccounts], { $0.openBlockedAccounts() }),
             ("/settings/delete-account", .you, [.deleteAccount], { $0.openDeleteAccount() }),
-            ("/profile/did:plc:me/to.atpota.tracker.number/3krun", .trackers, [.tracker(uri: Self.run, suffix: nil)], { $0.openTracker(Self.run) }),
-            ("/profile/did:plc:me/to.atpota.tracker.number/3krun/history", .trackers, [.tracker(uri: Self.run, suffix: .history)],
+            ("/profile/did:plc:me/app.ethogram.number/3krun", .trackers, [.tracker(uri: Self.run, suffix: nil)], { $0.openTracker(Self.run) }),
+            ("/profile/did:plc:me/app.ethogram.number/3krun/history", .trackers, [.tracker(uri: Self.run, suffix: .history)],
              { $0.openTrackerHistory(Self.run) }),
-            ("/profile/did:plc:me/to.atpota.tracker.number/3krun/edit/goal", .trackers, [.trackerSettings(uri: Self.run, section: .goal)],
+            ("/profile/did:plc:me/app.ethogram.number/3krun/edit/goal", .trackers, [.trackerSettings(uri: Self.run, section: .goal)],
              { $0.openTrackerSettings(Self.run, section: .goal) }),
-            ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim", .friends, [.tracker(uri: Self.theirs, suffix: nil)],
+            ("/profile/did:plc:mira/app.ethogram.number/3kswim", .friends, [.tracker(uri: Self.theirs, suffix: nil)],
              { $0.openTracker(Self.theirs) }),
-            ("/space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kpulse", .trackers,
+            ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse", .trackers,
              [.tracker(uri: Self.personal, suffix: nil)], { $0.openTracker(Self.personal) }),
-            ("/profile/did:plc:me/to.atpota.tracker.folder/3kbody", .trackers, [.area(uri: Self.area)], { $0.openArea(uri: Self.area) }),
+            ("/profile/did:plc:me/app.ethogram.folder/3kbody", .trackers, [.area(uri: Self.area)], { $0.openArea(uri: Self.area) }),
             ("/activity/did%3Aplc%3Amira/3kone", .friends, [.activity(uri: Self.entry)], { $0.openActivity(Self.entry) }),
             ("/challenge/did%3Aplc%3Amira/3krides", .friends, [.challenge(uri: Self.challenge)], { $0.openChallenge(Self.challenge) }),
-            ("/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Ame%2Fspace%2Fto.atpota.tracker.group%2F3kcrew", .friends,
+            ("/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Ame%2Fspace%2Fapp.ethogram.group%2F3kcrew", .friends,
              [.group(uri: Self.group)], { $0.openGroup(Self.group) }),
             ("/profile/mira.test", .friends, [.profile(actor: "mira.test", tab: nil)], { $0.openProfile("mira.test") }),
             ("/profile/mira.test/followers", .friends, [.profile(actor: "mira.test", tab: .followers)],
@@ -260,7 +260,7 @@ import UIKit
         router.openGroup(nil)
         #expect(router.currentPath == "/friends/groups")
         // Not a folder of the public repo: Trackers, by area.
-        for uri in [nil, Self.run, "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folder/3kbody"] {
+        for uri in [nil, Self.run, "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folder/3kbody"] {
             router.trackersView.openList()
             router.openArea(uri: uri)
             #expect(router.currentPath == "/trackers")
@@ -346,7 +346,7 @@ import UIKit
 
     /// In place of a page over the one asked for, it is there once.
     @Test func replacingWithThePageUnderneathGoesBackToIt() {
-        let router = router(), group = "at://did:plc:me/space/to.atpota.tracker.group/3kcrew"
+        let router = router(), group = "at://did:plc:me/space/app.ethogram.group/3kcrew"
         router.openGroups()
         router.openGroup(group)
         #expect(router.friendsPath == [.groups, .group(uri: group)])
@@ -360,7 +360,7 @@ import UIKit
     /// `…/log` opens its sheet, then becomes the tracker's page.
     @Test func theLogAddressBecomesThePage() {
         let router = router()
-        router.open(address: "/profile/did:plc:me/to.atpota.tracker.number/3krun/log")
+        router.open(address: "/profile/did:plc:me/app.ethogram.number/3krun/log")
         #expect(router.trackersPath == [.tracker(uri: Self.run, suffix: .log)])
         router.replaceTop(.tracker(uri: Self.run, suffix: .log), with: .tracker(uri: Self.run, suffix: nil))
         #expect(router.trackersPath == [.tracker(uri: Self.run, suffix: nil)])
@@ -956,15 +956,15 @@ import UIKit
             ("/trackers/new?kind=books", [.signIn(from: "/trackers/new?kind=books")]),
             ("/profile/mira.test", [.page(.profile(actor: "mira.test", tab: nil))]),
             ("/profile/mira.test/following", [.page(.profile(actor: "mira.test", tab: nil)), .page(.profile(actor: "mira.test", tab: .following))]),
-            ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim", [mira, .page(.tracker(uri: Self.theirs, suffix: nil))]),
-            ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim/history",
+            ("/profile/did:plc:mira/app.ethogram.number/3kswim", [mira, .page(.tracker(uri: Self.theirs, suffix: nil))]),
+            ("/profile/did:plc:mira/app.ethogram.number/3kswim/history",
              [mira, .page(.tracker(uri: Self.theirs, suffix: .history))]),
             ("/activity/did:plc:mira/3kone", [mira, .page(.activity(uri: Self.entry))]),
             ("/challenge/did:plc:mira/3krides", [.page(.challenge(uri: Self.challenge))]),
             // An area and anything in a space need an account.
-            ("/profile/did:plc:mira/to.atpota.tracker.folder/3kx", [.signIn(from: "/profile/did:plc:mira/to.atpota.tracker.folder/3kx")]),
-            ("/profile/did:plc:mira/to.atpota.tracker.number/3kswim/edit",
-             [.signIn(from: "/profile/did:plc:mira/to.atpota.tracker.number/3kswim/edit")]),
+            ("/profile/did:plc:mira/app.ethogram.folder/3kx", [.signIn(from: "/profile/did:plc:mira/app.ethogram.folder/3kx")]),
+            ("/profile/did:plc:mira/app.ethogram.number/3kswim/edit",
+             [.signIn(from: "/profile/did:plc:mira/app.ethogram.number/3kswim/edit")]),
         ]
         for (address, stack) in rows {
             let router = router(.booting)
@@ -984,7 +984,7 @@ import UIKit
         let router = router(.signedOut)
         #expect(router.openTracker(Self.theirs))
         #expect(router.visitor.last == .page(.tracker(uri: Self.theirs, suffix: nil)))
-        #expect(router.currentPath == "/profile/did:plc:mira/to.atpota.tracker.number/3kswim")
+        #expect(router.currentPath == "/profile/did:plc:mira/app.ethogram.number/3kswim")
         #expect(router.openSettings())
         #expect(router.visitor.last == .signIn(from: "/settings"))
         router.gate(.booting)
@@ -1009,7 +1009,7 @@ import UIKit
 
         // It is still there under another page, and so is what that one returns to.
         router.openTracker(Self.theirs)
-        #expect(router.visitorReturnPath == "/profile/did:plc:mira/to.atpota.tracker.number/3kswim")
+        #expect(router.visitorReturnPath == "/profile/did:plc:mira/app.ethogram.number/3kswim")
         router.goBack()
         #expect(router.focus.returning == .tracker(uri: Self.theirs, suffix: nil), "VoiceOver goes back to the row that opened it")
         router.openLanding()

@@ -326,7 +326,7 @@ import Testing
         #expect(try page.row(books(), read) == "2 books this year" && page.row(films, []) == "Nothing watched yet")
         #expect(try page.row(books(["visibility": "unlisted"]), read) == "2 books this year · off your profile")
         var kept = try books()
-        kept.space = "at://did:plc:reader/space/to.atpota.tracker.personal/self"
+        kept.space = "at://did:plc:reader/space/app.ethogram.personal/self"
         #expect(page.row(kept, read) == "2 books this year · private space")
         // Another app counted on its own still says so.
         let posts = B.record("number", "posts", ["name": "Posts", "inputMethod": "value", "visibility": "public", "connection": [

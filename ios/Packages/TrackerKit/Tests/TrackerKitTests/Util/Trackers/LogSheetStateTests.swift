@@ -523,8 +523,8 @@ import Testing
         #expect(world.open().photosLine == "" && world.open().tooManyPhotos == "Up to 4 images a run.")
         world.online = false
         #expect(world.open().photosLine == "Photos need a connection. You can save this run without them.")
-        let secret = TrackerRef(uri: "at://\(B.me)/space/to.atpota.tracker.personal/self/\(B.me)/to.atpota.tracker.dataset/l", rkey: "l",
-                                collection: "to.atpota.tracker.dataset", space: "at://\(B.me)/space/to.atpota.tracker.personal/self",
+        let secret = TrackerRef(uri: "at://\(B.me)/space/app.ethogram.personal/self/\(B.me)/app.ethogram.dataset/l", rkey: "l",
+                                collection: "app.ethogram.dataset", space: "at://\(B.me)/space/app.ethogram.personal/self",
                                 value: Self.lifts.value)
         let inside = World(secret).open()
         #expect(inside.inSpace && inside.photosLine == "Photos can’t go in a private space yet." && inside.privacy?.kind == "space")

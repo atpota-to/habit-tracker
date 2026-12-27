@@ -29,13 +29,13 @@ import Testing
     }
 
     @Test func follows() {
-        let entry = "did:plc:me::to.atpota.tracker.entry::"
-        #expect(DrainOrder.partFollows(part("q1", ts: 0)) == [entry + "q1", "did:plc:me::to.atpota.tracker.dataset::ride"])
+        let entry = "did:plc:me::app.ethogram.entry::"
+        #expect(DrainOrder.partFollows(part("q1", ts: 0)) == [entry + "q1", "did:plc:me::app.ethogram.dataset::ride"])
         #expect(DrainOrder.partFollows(V.op("a", "folderPart", "home", space: V.personal))
-            == ["did:plc:me::to.atpota.tracker.folder::home"])
+            == ["did:plc:me::app.ethogram.folder::home"])
         #expect(DrainOrder.partFollows(V.delete("a", "entryPart", "q1", space: V.personal)) == [entry + "q1"])
         #expect(DrainOrder.partFollows(V.op("b", "entry", "q1", ["tracker": .string(Self.ride)])).isEmpty)
-        #expect(DrainOrder.partFollows(part("c", tracker: "at://did:plc:other/to.atpota.tracker.dataset/x", ts: 0))
+        #expect(DrainOrder.partFollows(part("c", tracker: "at://did:plc:other/app.ethogram.dataset/x", ts: 0))
             == [entry + "c"])
         for tracker in ["", "ride", V.uri("folder", "f"), V.uri(in: V.personal, "dataset", "d"), "at://did:plc:me/x"] {
             #expect(DrainOrder.partFollows(part("c", tracker: tracker, ts: 0)) == [entry + "c"], "\(tracker)")

@@ -126,7 +126,7 @@ import Testing
         #expect(add.got == OkResult(ok: true, rkey: rkey))
         #expect(add.ops == ["put entry", "put entryPart in self"] && add.queued.allSatisfy { $0.rkey == rkey })
         #expect(add.entryCells == ["km 120", "kcal 410"])
-        #expect(add.part == ["$type": "to.atpota.tracker.entryPart", "entry": .string(V.uri("entry", rkey)), "tracker": .string(Self.ride),
+        #expect(add.part == ["$type": "app.ethogram.entryPart", "entry": .string(V.uri("entry", rkey)), "tracker": .string(Self.ride),
                              "fields": World.json([("hr", 160)]), "createdAt": try #require(add.entry?["createdAt"])])
         #expect(add.sent.map { "\(World.short($0.collection)) \($0.space ?? "public")" } == ["entry public", "entryPart \(V.personal)"] && !add.leaks)
         #expect(add.queued[1].ts > add.queued[0].ts)
@@ -271,7 +271,7 @@ import Testing
         let world = World()
         world.put("dataset", "ride", World.form("Ride", [("km", "Distance", nil), ("hr", "Heart rate", "private")],
                                                 ["goal": ["type": "reach", "basis": "field", "key": "hr", "aggregation": "mean", "direction": "decrease", "targetValue": 140]]))
-        world.put("project", "p1", ["$type": "to.atpota.tracker.project", "name": "Base", "createdAt": .string(World.t0),
+        world.put("project", "p1", ["$type": "app.ethogram.project", "name": "Base", "createdAt": .string(World.t0),
                                     "milestones": [["id": "m1", "title": "Easy", "trackerUri": .string(Self.ride)]]])
         world.put("dataset", "secret", World.form("Resting", [("bpm", "Resting", nil)], ["visibility": "unlisted"]), space: V.personal)
         world.putEntry("r3", [("km", 8), ("hr", 120)], on: "2026-10-03")
@@ -436,7 +436,7 @@ import Testing
     /// Cycling too, a workout whose routes are private: c1 and a part with only its route.
     private func worldSW(entries: Set<String> = ["r1", "r2", "c1"]) -> World {
         let world = World()
-        world.put("dataset", "cyc", ["$type": "to.atpota.tracker.dataset", "name": "Cycling", "inputMethod": "form", "entryMode": "workout",
+        world.put("dataset", "cyc", ["$type": "app.ethogram.dataset", "name": "Cycling", "inputMethod": "form", "entryMode": "workout",
                                      "sport": "ride", "visibility": "public", "routes": ["visibility": "private"], "createdAt": .string(World.t0),
                                      "updatedAt": .string(World.t0), "fields": .array(Workout.workoutColumns(Workout.sportEntry("ride")).map(JSONValue.object))])
         world.putEntry("c1", [("distance", 10_000_000)], on: "2026-10-05", of: Self.cycling)

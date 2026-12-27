@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = fileURLToPath(import.meta.url);
 const DAY = 86_400_000;
 const MIN = 60_000;
-const C = 'to.atpota.tracker.';
+const C = 'app.ethogram.';
 const [ANN, BEN, STRANGER] = ['did:plc:ann', 'did:plc:ben', 'did:plc:stranger'];
 
 const everAsked = new Set(); // every function called, with its arguments

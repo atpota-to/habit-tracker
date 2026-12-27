@@ -40,7 +40,7 @@ import Testing
         let t = running()
         w.health.setWorkouts([run("A", "2026-10-17")])
         await pass()
-        let uri = "at://did:plc:mira/to.atpota.tracker.challenge/3kc1"
+        let uri = "at://did:plc:mira/app.ethogram.challenge/3kc1"
         let challenge = RepoRecord(uri: uri, rkey: "3kc1", collection: TrackerCollection.challenge.nsid, value: [
             "name": "Hearts", "substrate": "dataset", "startDate": "2026-10-01T12:00:00.000Z", "endDate": "2026-10-31T12:00:00.000Z",
             "goal": ["type": "reach", "aggregation": "latest", "basis": "field", "key": "hr", "targetValue": 200],

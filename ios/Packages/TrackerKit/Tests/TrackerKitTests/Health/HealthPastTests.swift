@@ -394,7 +394,7 @@ extension HealthPastStep {
 
     @Test func whatIsCopiedNext() {
         func row(_ rkey: String, _ date: String, _ at: String = "12:00:00") -> EntryRef {
-            EntryRef(uri: "at://did:plc:abc/to.atpota.tracker.entry/\(rkey)", rkey: rkey, cid: nil, collection: "to.atpota.tracker.entry", space: nil,
+            EntryRef(uri: "at://did:plc:abc/app.ethogram.entry/\(rkey)", rkey: rkey, cid: nil, collection: "app.ethogram.entry", space: nil,
                      value: ["date": .string(date), "createdAt": .string("\(date)T\(at).000Z")])
         }
         // Three naps on 3 May.

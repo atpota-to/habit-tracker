@@ -47,12 +47,12 @@ struct DiscoverPageTests {
 
     @Test func eachNameSaysWhoseItIs() {
         let rows = ["jonas.test", "jonas.test", "mira.test", nil].enumerated().map { at, handle in
-            DiscoveryRow(uri: "at://did:plc:u\(at)/to.atpota.tracker.number/t", did: "did:plc:u\(at)", handle: handle, kind: "number", record: ["name": "Run"])
+            DiscoveryRow(uri: "at://did:plc:u\(at)/app.ethogram.number/t", did: "did:plc:u\(at)", handle: handle, kind: "number", record: ["name": "Run"])
         }
         #expect(DiscoverPage.names(rows) == ["Run by @jonas.test", "Run by @jonas.test (2)", "Run by @mira.test", "Run"])
         #expect(DiscoverPage.menuLabel("Run by @mira.test") == "More: report Run by @mira.test")
         #expect(DiscoverPage.reportTarget(rows[2], title: "Run") == ReportTarget(
-            type: "tracker", did: "did:plc:u2", uri: rows[2].uri, collection: "to.atpota.tracker.number", handle: "mira.test", label: "Run"))
+            type: "tracker", did: "did:plc:u2", uri: rows[2].uri, collection: "app.ethogram.number", handle: "mira.test", label: "Run"))
         #expect([DiscoverySort.popular, .recent].map(DiscoverPage.sortLabel) == ["Most saved", "Newest"])
     }
 }

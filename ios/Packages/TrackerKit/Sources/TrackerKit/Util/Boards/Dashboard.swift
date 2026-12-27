@@ -4,7 +4,7 @@
 // from `ChartModels`, `Analytics`, `Metrics` and `GoalEngine`; this file picks
 // the words and the drawing for each tile.
 //
-// A board is a `to.atpota.tracker.dashboard` record (`title`, an ordered
+// A board is a `app.ethogram.dashboard` record (`title`, an ordered
 // `widgets` list of at-uris); each chart is a `…dashboard.widget` record. Both
 // live in the public repo, so a chart naming a tracker in a private space
 // would publish it: refused, with the reason.

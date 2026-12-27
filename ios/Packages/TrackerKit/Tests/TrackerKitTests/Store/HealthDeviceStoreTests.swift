@@ -77,7 +77,7 @@ import Testing
     /// copy set aside may be another account's only one, so with others here
     /// it is read once more, and only this account's part goes.
     @Test func erasingOneAccount() {
-        let mine = "at://did:plc:abc/to.atpota.tracker.number/a", theirs = "at://did:plc:other/to.atpota.tracker.number/b"
+        let mine = "at://did:plc:abc/app.ethogram.number/a", theirs = "at://did:plc:other/app.ethogram.number/b"
         func text(_ uris: String...) -> String { "{\"version\":1,\"trackers\":{" + uris.map { "\"\($0)\":{\"syncHere\":true}" }.joined(separator: ",") + "}}" }
         func names(_ data: Data?) -> [Bool] { [mine, theirs].map { String(decoding: data ?? Data(), as: UTF8.self).replacing("\\/", with: "/").contains($0) } }
 
@@ -111,7 +111,7 @@ import Testing
         file.readFails = true
         let store = HealthDeviceStore(file: file, log: .silent)
         #expect(store.state.trackers.isEmpty)
-        #expect(!store.update("at://did:plc:abc/to.atpota.tracker.number/new") { $0.syncHere = true })
+        #expect(!store.update("at://did:plc:abc/app.ethogram.number/new") { $0.syncHere = true })
         #expect(!store.update(D.steps) { $0.syncHere = false })
         store.remove(D.run)
         #expect(store.entry(D.steps) == HealthDeviceEntry())

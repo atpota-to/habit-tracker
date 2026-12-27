@@ -15,7 +15,7 @@ import Testing
 // MARK: - The lexicon files
 
 struct LexiconSet {
-    static let prefix = "to.atpota.tracker."
+    static let prefix = "app.ethogram."
 
     /// `<repo>/lexicons`.
     let directory: URL
@@ -160,7 +160,7 @@ struct LexiconExamples {
             if let first = (dig(schema, "enum") ?? dig(schema, "knownValues"))?.arrayValue?.first { return first }
             switch dig(schema, "format")?.stringValue {
             case "datetime": return "2026-10-20T08:00:00.000Z"
-            case "at-uri": return "at://did:plc:me/to.atpota.tracker.number/3kabc"
+            case "at-uri": return "at://did:plc:me/app.ethogram.number/3kabc"
             case "did": return "did:plc:me"
             case "nsid": return "app.bsky.feed.post"
             case "uri": return "https://example.com/x"

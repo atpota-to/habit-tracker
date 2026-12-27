@@ -36,7 +36,7 @@ import TrackerKit
     ]
 
     private func books(_ name: String, rkey: String = "books", marks: [JSONValue] = marks) -> TrackerRef {
-        let nsid = "to.atpota.tracker.number"
+        let nsid = "app.ethogram.number"
         return RepoRecord(uri: "at://did:plc:me/\(nsid)/\(rkey)", rkey: rkey, collection: nsid, value: [
             "name": .string(name), "inputMethod": "value", "unit": "books", "scale": 0, "createdAt": "2025-06-01T10:00:00Z",
             "goal": .object(["type": "reach", "aggregation": "sum", "direction": "increase", "targetValue": 24,
@@ -45,7 +45,7 @@ import TrackerKit
     }
 
     private func log(_ tracker: TrackerRef, _ day: String, _ value: Int) -> EntryRef {
-        let nsid = "to.atpota.tracker.entry"
+        let nsid = "app.ethogram.entry"
         return RepoRecord(uri: "at://did:plc:me/\(nsid)/\(tracker.rkey)-\(day)", rkey: "\(tracker.rkey)-\(day)", collection: nsid, value: [
             "tracker": .string(tracker.uri), "trackerKind": "number", "date": .string(day), "value": .int(value),
             "createdAt": .string("\(day)T09:00:00.000Z"),
@@ -300,7 +300,7 @@ import TrackerKit
 
 @MainActor struct ReconcileTimerWatcherTests {
     private func conflict(_ rkey: String, _ at: String = "2026-12-16T09:00:00.000Z") -> SessionConflict {
-        SessionConflict(trackerUri: "at://did:plc:me/to.atpota.tracker.time/\(rkey)", startedAt: at, sessions: [])
+        SessionConflict(trackerUri: "at://did:plc:me/app.ethogram.time/\(rkey)", startedAt: at, sessions: [])
     }
 
     @Test func eachIsSaidOnceAndNotOnItsOwnPage() async throws {

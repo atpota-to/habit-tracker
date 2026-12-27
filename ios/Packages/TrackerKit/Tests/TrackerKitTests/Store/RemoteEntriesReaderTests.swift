@@ -6,9 +6,9 @@ import Synchronization
 import Testing
 @testable import TrackerKit
 
-private let mira = "did:plc:mira", run = "at://did:plc:mira/to.atpota.tracker.number/run"
+private let mira = "did:plc:mira", run = "at://did:plc:mira/app.ethogram.number/run"
 private let list = "com.atproto.repo.listRecords", crew = StoreVectors.group
-private let crewKm = "\(StoreVectors.group)/did:plc:mira/to.atpota.tracker.number/km"
+private let crewKm = "\(StoreVectors.group)/did:plc:mira/app.ethogram.number/km"
 
 private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObject {
     ["tracker": .string(tracker), "date": .string(date), "value": .int(value), "createdAt": .string("\(date)T08:00:00.000Z")]
@@ -24,7 +24,7 @@ private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObje
         social.net.answer(list) { request in
             let at = Int(SocialWorld.Net.query(request)["cursor"] ?? "") ?? 0
             let rows = days[at].enumerated().map { i, value -> JSONValue in
-                ["uri": .string("at://\(mira)/to.atpota.tracker.entry/\(at)-\(i)"), "cid": "c", "value": .object(value)]
+                ["uri": .string("at://\(mira)/app.ethogram.entry/\(at)-\(i)"), "cid": "c", "value": .object(value)]
             }
             var page: JSONObject = ["records": .array(rows)]
             if at + 1 < days.count { page["cursor"] = .string(String(at + 1)) }
@@ -35,7 +35,7 @@ private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObje
     /// No page's order is the days', and the repo holds every tracker's.
     @Test func everyPageInTheDaysOrder() async throws {
         let social = try await SocialWorld()
-        pages(social, [[logged(run, "2026-10-14", 5), logged("at://did:plc:mira/to.atpota.tracker.number/swim", "2026-10-15", 1)],
+        pages(social, [[logged(run, "2026-10-14", 5), logged("at://did:plc:mira/app.ethogram.number/swim", "2026-10-15", 1)],
                        [logged(run, "2026-10-18", 8)], [["value": 3], logged(run, "2026-10-02", 6)]])
         let entries = reader(social)
         #expect(entries.status == .idle)
@@ -45,7 +45,7 @@ private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObje
         #expect(entries.entries.map { $0.value["date"]?.stringValue } == ["2026-10-02", "2026-10-14", "2026-10-18"])
         #expect(entries.entries.map(\.rkey) == ["2-1", "0-0", "1-0"])
         let asked = social.net.asked(list)
-        #expect(asked.count == 3 && asked.allSatisfy { $0.contains("limit=100") && $0.contains("collection=to.atpota.tracker.entry") })
+        #expect(asked.count == 3 && asked.allSatisfy { $0.contains("limit=100") && $0.contains("collection=app.ethogram.entry") })
         entries.stop()
     }
 
@@ -65,7 +65,7 @@ private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObje
         let social = try await SocialWorld()
         social.net.answer(list) { request in
             let at = Int(SocialWorld.Net.query(request)["cursor"] ?? "") ?? 0
-            return ["records": [["uri": .string("at://\(mira)/to.atpota.tracker.entry/\(at)"), "value": .object(logged(run, "2026-10-18", 1))]],
+            return ["records": [["uri": .string("at://\(mira)/app.ethogram.entry/\(at)"), "value": .object(logged(run, "2026-10-18", 1))]],
                     "cursor": .string(String(at + 1))]
         }
         let entries = reader(social)
@@ -82,7 +82,7 @@ private func logged(_ tracker: String, _ date: String, _ value: Int) -> JSONObje
             let at = Int(SocialWorld.Net.query(request)["cursor"] ?? "") ?? 0
             var value = logged(run, "2026-10-18", 1)
             value["note"] = .string(String(repeating: "a", count: 1000))
-            return ["records": [["uri": .string("at://\(mira)/to.atpota.tracker.entry/\(at)"), "value": .object(value)]], "cursor": .string(String(at + 1))]
+            return ["records": [["uri": .string("at://\(mira)/app.ethogram.entry/\(at)"), "value": .object(value)]], "cursor": .string(String(at + 1))]
         }
         let entries = RemoteEntriesReader(social.cx, uri: run, did: mira, space: nil, maxBytes: 4500) { true }
         entries.start()

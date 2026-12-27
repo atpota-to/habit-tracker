@@ -13,7 +13,7 @@ enum SocialBench {
     static let gb = Locale(identifier: "en_GB")
     static let words = DateWords(locale: us, cal: cal)
     static let NOW = cal.make(2026, 9, 18, 20, 12)
-    static let NS = "to.atpota.tracker"
+    static let NS = "app.ethogram"
     static let DID = "did:plc:alex"
     static let MIRA = "did:plc:mira"
     static let SPACE = "at://\(DID)/space/\(NS).personal/self"

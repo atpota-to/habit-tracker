@@ -12,7 +12,7 @@ import Testing
 
 @MainActor @Suite struct PrivacyMarksTests {
     private static let a = "did:plc:a", b = "did:plc:b"
-    private static let personal = "at://did:plc:a/space/to.atpota.tracker.personal/self"
+    private static let personal = "at://did:plc:a/space/app.ethogram.personal/self"
     private static let route = ImportWorld.Loop.c.private
 
     /// What may be seen by nobody else: a private column's values, a tracker in
@@ -27,7 +27,7 @@ import Testing
         let world = AccountsWorld()
         for did in [Self.a, Self.b] {
             world.backend.allowSpaces(did)
-            world.backend.host(did).has(space: "at://\(did)/space/to.atpota.tracker.personal/self", members: [did])
+            world.backend.host(did).has(space: "at://\(did)/space/app.ethogram.personal/self", members: [did])
         }
         await world.start()
         await world.signIn(Self.b)
@@ -115,7 +115,7 @@ import Testing
         await store.flush()
         await world.settle { world.queued(Self.a).isEmpty }
         let host = world.backend.host(Self.a)
-        #expect(host.record("to.atpota.tracker.entryPart", ImportWorld.c2, space: Self.personal)?["route"]?.objectValue == Self.route)
+        #expect(host.record("app.ethogram.entryPart", ImportWorld.c2, space: Self.personal)?["route"]?.objectValue == Self.route)
 
         // The form renamed and copied, and a clock on a private tracker, which stays on this device.
         store.updateTracker(made.ride, ["name": .set("Rides")])
@@ -140,7 +140,7 @@ import Testing
         }
         #expect(spaces > 8, "and the private ones did go")
         for (collection, rkey) in [("folder", made.body.rkey), ("dataset", made.ride.rkey)] {
-            let record = try #require(host.record("to.atpota.tracker.\(collection)", rkey))
+            let record = try #require(host.record("app.ethogram.\(collection)", rkey))
             #expect(!LeakRule.namesSpace(record))
         }
     }

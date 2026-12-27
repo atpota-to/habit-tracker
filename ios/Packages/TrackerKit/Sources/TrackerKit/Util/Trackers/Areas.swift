@@ -7,7 +7,7 @@
 //
 // A public folder can never name a record kept in a space (the leak rule), so
 // an area that holds trackers from the owner's personal space keeps its WHOLE
-// order in a private part there: a `to.atpota.tracker.folderPart` with the
+// order in a private part there: a `app.ethogram.folderPart` with the
 // folder's rkey. The part names the folder; the folder never names its part.
 //
 // The join rule (`joinedOrder`, `areaMembers`): the part's order wins; a PUBLIC

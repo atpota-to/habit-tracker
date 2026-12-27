@@ -15,7 +15,7 @@ struct CheckinsPageTests {
         "id": "lunch", "name": "Lunch", "trackers": ["at://a/run"], "paused": true, "schedule": ["kind": "count", "count": 2, "period": "week"],
     ])
     private static let morning = CheckinDef(raw: ["id": "morning", "name": "Morning", "trackers": [], "schedule": ["kind": "anytime"]])
-    private static let run = TrackerRef(uri: "at://a/run", rkey: "run", collection: "to.atpota.tracker.number", value: ["name": "Run"])
+    private static let run = TrackerRef(uri: "at://a/run", rkey: "run", collection: "app.ethogram.number", value: ["name": "Run"])
 
     private static func page(_ list: [CheckinDef]?, known: Bool = true, settled: Bool = true) -> CheckinsPage {
         let value = list.map { CheckinsValue(raw: ["checkins": .array($0.map { .object($0.raw) })]) }

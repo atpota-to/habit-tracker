@@ -9,9 +9,9 @@ import Testing
     typealias Page = RemoteTrackerPage
 
     static let run = PageBench.record("number", "run", ["name": "Run", "inputMethod": "value"], did: "did:plc:mira")
-    static let space = "at://did:plc:mira/space/to.atpota.tracker.group/3kcrew"
-    static let crewKm = RepoRecord(uri: "\(space)/did:plc:mira/to.atpota.tracker.number/km", rkey: "km",
-                                   collection: "to.atpota.tracker.number", space: space, value: ["name": "Crew km"])
+    static let space = "at://did:plc:mira/space/app.ethogram.group/3kcrew"
+    static let crewKm = RepoRecord(uri: "\(space)/did:plc:mira/app.ethogram.number/km", rkey: "km",
+                                   collection: "app.ethogram.number", space: space, value: ["name": "Crew km"])
     static let mira = PersonRef(did: "did:plc:mira", handle: "mira.test", name: "Mira")
 
     static func state(_ read: Page.Read, isMine: Bool = false, youBlocked: Bool = false, eitherBlocked: Bool = false,

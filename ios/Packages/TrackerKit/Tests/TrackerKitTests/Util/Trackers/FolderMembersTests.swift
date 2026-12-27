@@ -8,7 +8,7 @@ import Testing
 
 @Suite struct FolderMembersTests {
     static let f = ModelsFixture.shared
-    static let challenge = "at://did:plc:test/to.atpota.tracker.challenge/c1"
+    static let challenge = "at://did:plc:test/app.ethogram.challenge/c1"
     static var folder: FolderRef { BoardGroupsTests.folders[0] }
     static var candidates: [TrackerRef] { FolderMembers.folderCandidates(f.trackers, folder) }
     static func uri(_ rkey: String) -> String { f.tracker(rkey).uri }
@@ -27,15 +27,15 @@ import Testing
         #expect(!FolderMembers.isChallengeUri(nil))
         // One in a space is a challenge too.
         #expect(FolderMembers.isChallengeUri(
-            "at://did:plc:a/space/to.atpota.tracker.space.group/3k/did:plc:b/to.atpota.tracker.challenge/c1"))
+            "at://did:plc:a/space/app.ethogram.space.group/3k/did:plc:b/app.ethogram.challenge/c1"))
     }
 
     @Test func whatCanBeAdded() {
         #expect(Self.candidates == Self.f.live)
         #expect(!Self.candidates.contains(Self.f.tracker("old")))
         let space = BoardGroupsTests.descriptor.space!
-        let secret = RepoRecord(uri: "\(space)/did:plc:test/to.atpota.tracker.number/sp", rkey: "sp",
-                                collection: "to.atpota.tracker.number", space: space, value: ["name": "Secret", "inputMethod": "value"])
+        let secret = RepoRecord(uri: "\(space)/did:plc:test/app.ethogram.number/sp", rkey: "sp",
+                                collection: "app.ethogram.number", space: space, value: ["name": "Secret", "inputMethod": "value"])
         #expect(!FolderMembers.folderCandidates(Self.f.trackers + [secret]).contains(secret))
         #expect(FolderMembers.folderCandidates(Self.f.trackers + [secret], BoardGroupsTests.descriptor) == [secret])
     }

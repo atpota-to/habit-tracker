@@ -159,7 +159,7 @@ import Testing
     }
 
     @Test func aSaveWritesAChangedLink() {
-        let run = "at://me/to.atpota.tracker.number/run", mood = "at://me/to.atpota.tracker.number/mood"
+        let run = "at://me/app.ethogram.number/run", mood = "at://me/app.ethogram.number/mood"
         let stored = steps(#"[{"id":"a","title":"A","done":true,"doneAt":"x","order":0,"weight":2,"dueDate":"d"},{"id":"b","title":"B","trackerUri":"\#(run)","order":1}]"#)
         let out = F.mergeMilestones(stored: stored, rows: rows(#"[{"id":"a","title":"A","trackerUri":"\#(mood)"},{"id":"b","title":"B","trackerUri":null}]"#))
         #expect(out[0].raw["trackerUri"] == .string(mood) && out[0].raw["done"] == nil)

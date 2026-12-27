@@ -60,7 +60,7 @@ import Testing
             (["min": "low", "max": 5], 1, 5), (["min": 2, "max": "high"], 2, 5), (["min": [:], "max": [1, 2]], 1, 5),
         ]
         for (range, min, max) in ranges {
-            let t = TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.number/mood", rkey: "mood", collection: "to.atpota.tracker.number",
+            let t = TrackerRef(uri: "at://did:plc:me/app.ethogram.number/mood", rkey: "mood", collection: "app.ethogram.number",
                                value: ["name": "Mood", "inputMethod": "rating", "rating": .object(range)])
             let r = InputEditor.Rating(TrackerSettingsDraft(t, viewer: FormsFixture.metric, cal: FormsFixture.cal).draft.config.rating)
             #expect(r.min == min && r.max == max, "\(range)")

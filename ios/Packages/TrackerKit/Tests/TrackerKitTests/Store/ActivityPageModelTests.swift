@@ -6,15 +6,15 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira"
-private let run = "at://did:plc:mira/to.atpota.tracker.entry/3krun", tracker = "at://did:plc:mira/to.atpota.tracker.number/run"
+private let run = "at://did:plc:mira/app.ethogram.entry/3krun", tracker = "at://did:plc:mira/app.ethogram.number/run"
 private let blocks = "trackerapp_block_records"
 
 @MainActor struct ActivityPageModelTests {
     private func world() async throws -> SocialWorld {
         let social = try await SocialWorld()
-        social.net.put(mira, .entry, "3krun", ["$type": "to.atpota.tracker.entry", "tracker": .string(tracker), "trackerKind": "number", "value": 5,
+        social.net.put(mira, .entry, "3krun", ["$type": "app.ethogram.entry", "tracker": .string(tracker), "trackerKind": "number", "value": 5,
                                                "date": "2026-10-18", "createdAt": "2026-10-18T10:00:00.000Z"])
-        social.net.put(mira, .number, "run", ["$type": "to.atpota.tracker.number", "name": "Run", "inputMethod": "value", "unit": "km", "visibility": "public",
+        social.net.put(mira, .number, "run", ["$type": "app.ethogram.number", "name": "Run", "inputMethod": "value", "unit": "km", "visibility": "public",
                                               "createdAt": "2026-10-01T10:00:00.000Z"])
         await social.world.signIn()
         return social
@@ -53,7 +53,7 @@ private let blocks = "trackerapp_block_records"
     }
 
     @Test func oneThatIsNotThereIsGone() async throws {
-        let social = try await world(), page = ActivityPageModel(social.cx, uri: "at://did:plc:mira/to.atpota.tracker.entry/none")
+        let social = try await world(), page = ActivityPageModel(social.cx, uri: "at://did:plc:mira/app.ethogram.entry/none")
         page.start()
         await social.until { if case .missing(let record, nil) = page.state { record.why == .gone } else { false } }
         page.stop()

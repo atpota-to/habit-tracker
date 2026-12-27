@@ -83,10 +83,10 @@ nonisolated final class PublicPagesUITests: XCTestCase {
 
         app.navigationBars.buttons["Profile"].tap()
         XCTAssertTrue(app.buttons["Share profile"].waitForExistence(timeout: 30))
-        let landing = app.buttons["What is [App name]?"]
+        let landing = app.buttons["What is Ethogram?"]
         if isPad {
             XCTAssertFalse(landing.exists, "the brand over the page goes there")
-            app.buttons["[App name]"].tap()
+            app.buttons["Ethogram"].tap()
         } else {
             landing.tap()
         }
@@ -140,7 +140,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
         // Gone: the way on is in the card on iPad, and in the bar on a phone.
         app = open("/challenge/did:plc:preview7friend7ana/3knone")
         XCTAssertTrue(anything(app, "label == 'This challenge is gone'").waitForExistence(timeout: 90))
-        let way = app.buttons.matching(NSPredicate(format: "label == 'What is [App name]?'"))
+        let way = app.buttons.matching(NSPredicate(format: "label == 'What is Ethogram?'"))
         XCTAssertTrue(way.firstMatch.waitForExistence(timeout: 90))
         XCTAssertEqual(way.count, 1)
         readsOnly(app, "One that isn't there")
@@ -169,8 +169,8 @@ nonisolated final class PublicPagesUITests: XCTestCase {
     /// A handle nobody has: no profile to go back to, and one way on.
     @MainActor func testALinkThatNamesNobody() {
         for record in ["entry", "number"] {
-            let app = open("/profile/nobody.at.all.test/to.atpota.tracker.\(record)/3kabc")
-            let way = app.buttons.matching(NSPredicate(format: "label == 'What is [App name]?'"))
+            let app = open("/profile/nobody.at.all.test/app.ethogram.\(record)/3kabc")
+            let way = app.buttons.matching(NSPredicate(format: "label == 'What is Ethogram?'"))
             XCTAssertTrue(way.firstMatch.waitForExistence(timeout: 90))
             XCTAssertEqual(way.count, 1, record)
             XCTAssertFalse(app.navigationBars.buttons["Profile"].exists, "the profile under it would be nobody’s")
@@ -186,7 +186,7 @@ nonisolated final class PublicPagesUITests: XCTestCase {
     @MainActor func testTheBarKeepsTheColourBehindItsWords() throws {
         try XCTSkipIf(isPad, "a page's colour is a card on an iPad")
         let app = open("challenge:Autumn kilometres", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
-        let words = app.buttons["What is [App name]?"]
+        let words = app.buttons["What is Ethogram?"]
         XCTAssertTrue(words.waitForExistence(timeout: 90) && app.staticTexts["Standings"].waitForExistence(timeout: 30))
         let beside = CGPoint(x: words.frame.minX - 6, y: words.frame.midY)
         let atRest = try colour(at: beside)

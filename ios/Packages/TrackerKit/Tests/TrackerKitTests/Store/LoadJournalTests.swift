@@ -7,7 +7,7 @@ import Testing
 
 @Suite struct LoadJournalTests {
     typealias V = StoreVectors
-    static let key = "did:plc:me::to.atpota.tracker.entry::e1"
+    static let key = "did:plc:me::app.ethogram.entry::e1"
 
     private func ids(_ writes: LocalWrites) -> [String] {
         writes.all.map { "\($0.op.id) \($0.queued)" }
@@ -108,10 +108,10 @@ import Testing
         #expect(ids(journal.localWrites(for: load, queued: [V.op("a", "entry", "a", ts: 1), V.op("z", "entry", "z", ts: 1)]))
             == ["a true", "z true", "c true", "b true"])
         var writes = LocalWrites(queued: [V.op("a", "entry", "a"), V.op("b", "entry", "b"), V.op("c", "entry", "c")])
-        let b = OutboxOp.key(did: V.me, collection: "to.atpota.tracker.entry", rkey: "b")
+        let b = OutboxOp.key(did: V.me, collection: "app.ethogram.entry", rkey: "b")
         writes[b] = nil
         #expect(ids(writes) == ["a true", "c true"])
-        #expect(writes[OutboxOp.key(did: V.me, collection: "to.atpota.tracker.entry", rkey: "c")]?.op.id == "c")
+        #expect(writes[OutboxOp.key(did: V.me, collection: "app.ethogram.entry", rkey: "c")]?.op.id == "c")
         #expect(writes[b] == nil)
     }
 }

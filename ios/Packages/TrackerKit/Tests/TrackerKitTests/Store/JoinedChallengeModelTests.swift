@@ -8,7 +8,7 @@ import Testing
 private let me = StoreVectors.me, mira = "did:plc:mira"
 
 @MainActor struct JoinedChallengeModelTests {
-    private static func uri(_ did: String, _ rkey: String) -> String { "at://\(did)/to.atpota.tracker.challenge/\(rkey)" }
+    private static func uri(_ did: String, _ rkey: String) -> String { "at://\(did)/app.ethogram.challenge/\(rkey)" }
     private static func value(_ name: String, ends: String) -> JSONObject {
         ["name": .string(name), "substrate": "number", "startDate": "2026-10-01T12:00:00.000Z", "endDate": .string("\(ends)T12:00:00.000Z"),
          "goal": ["type": "reach", "aggregation": "sum", "targetValue": 1000]]

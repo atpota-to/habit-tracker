@@ -18,13 +18,13 @@ import WidgetKit
     private nonisolated static let texts: [DynamicTypeSize] = [.xSmall, .large, .xxxLarge, .accessibility5]
 
     private static func habit(_ name: String, _ i: Int = 0, input: String = "toggle") -> TrackerSnapshot {
-        TrackerSnapshot(id: "at://did:plc:me/to.atpota.tracker.number/\(i)", name: name, substrate: .number, inputMethod: input, labelID: .moss, glyph: .stretch)
+        TrackerSnapshot(id: "at://did:plc:me/app.ethogram.number/\(i)", name: name, substrate: .number, inputMethod: input, labelID: .moss, glyph: .stretch)
     }
 
     private static let today: [TodayGlance] = [
         TodayGlance(done: 0, total: 1, rows: [.init(tracker: habit("Stretch"), isDone: false)]),
         TodayGlance(done: 2, total: 12, rows: (0..<12).map { .init(tracker: habit("Medicine with breakfast \($0)", $0, input: $0 == 3 ? "value" : "toggle"), isDone: $0 < 2) }),
-        TodayGlance(area: FolderSnapshot(id: "at://did:plc:me/to.atpota.tracker.folder/a", name: "Morning and mobility", memberIDs: [], reading: ""), done: 3, total: 3, rows: []),
+        TodayGlance(area: FolderSnapshot(id: "at://did:plc:me/app.ethogram.folder/a", name: "Morning and mobility", memberIDs: [], reading: ""), done: 3, total: 3, rows: []),
     ]
     private static let checkins = ["6 to go", "Next at 20:30", "Not yet", "One is waiting"].flatMap { line in
         ["Evening check-in", "After lunch and before the school run check-in"].map {
@@ -178,9 +178,9 @@ import WidgetKit
 
     /// Each address a widget opens is one the app knows.
     @Test func everyTapLeadsSomewhere() throws {
-        let tracker = "at://did:plc:me/to.atpota.tracker.number/3kabc"
+        let tracker = "at://did:plc:me/app.ethogram.number/3kabc"
         for path in [Paths.homePath, Paths.trackersPath, Paths.checkinsPath, Paths.groupsPath, Paths.trackerPath(tracker), Paths.checkinPath("evening"),
-                     Paths.challengePath("at://did:plc:me/to.atpota.tracker.challenge/3kabc")] {
+                     Paths.challengePath("at://did:plc:me/app.ethogram.challenge/3kabc")] {
             let url = try #require(GlanceLink.url(path))
             #expect(url.scheme == "tracker" && url.path(percentEncoded: true) == path)
         }

@@ -1,7 +1,7 @@
 # tracker-mcp
 
 An [MCP](https://modelcontextprotocol.io) server that lets an AI agent log and
-read your habit / goal / metric trackers. It writes `to.atpota.tracker.*` records
+read your habit / goal / metric trackers. It writes `app.ethogram.*` records
 **directly to your own AT Protocol repo**: the tracker web app isn't in the loop.
 
 It uses the same entry rkeys and scaled-integer values as the app and, for a
@@ -127,4 +127,4 @@ confidential OAuth client in `backend/` that this could build on.
 - Dates are local civil dates (`YYYY-MM-DD`). Date-less logs use the server's
   configured timezone: set `TRACKER_TIMEZONE` (or pass an explicit `date`) so
   "today" matches your day.
-- The data model lives in the repo's `lexicons/to.atpota.tracker.*.json`.
+- The data model lives in the repo's `lexicons/app.ethogram.*.json`.

@@ -7,13 +7,13 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira"
-private let run = "at://did:plc:mira/to.atpota.tracker.number/run"
-private let crew = StoreVectors.group, crewKm = "\(StoreVectors.group)/did:plc:mira/to.atpota.tracker.number/km"
+private let run = "at://did:plc:mira/app.ethogram.number/run"
+private let crew = StoreVectors.group, crewKm = "\(StoreVectors.group)/did:plc:mira/app.ethogram.number/km"
 private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getRecord", list = "com.atproto.repo.listRecords"
 
 @MainActor struct RemoteTrackerModelTests {
     private static let value: JSONObject = [
-        "$type": "to.atpota.tracker.number", "name": "Run", "inputMethod": "value", "unit": "km", "createdAt": "2026-10-01T10:00:00.000Z",
+        "$type": "app.ethogram.number", "name": "Run", "inputMethod": "value", "unit": "km", "createdAt": "2026-10-01T10:00:00.000Z",
         "goal": ["type": "reach", "aggregation": "sum", "targetValue": 25, "cadence": ["frequency": "weekly"]],
         "metrics": [["key": "month", "label": "This month", "basis": "value", "aggregation": "sum", "period": "month"]],
     ]
@@ -192,7 +192,7 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         for name in names {
             let theirs = try #require(trackers.first { $0.value["name"] == .string(name) }), uri = "at://\(mira)/\(theirs.collection)/\(theirs.rkey)"
             social.net.put(mira, try #require(theirs.trackerCollection), theirs.rkey, theirs.value)
-            for entry in account.services.records(did: alex, collection: "to.atpota.tracker.entry") where entry.value["tracker"] == .string(theirs.uri) {
+            for entry in account.services.records(did: alex, collection: "app.ethogram.entry") where entry.value["tracker"] == .string(theirs.uri) {
                 var value = entry.value
                 value["tracker"] = .string(uri)
                 social.net.put(mira, .entry, entry.rkey, value)
@@ -240,7 +240,7 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         page.start()
         await social.until { shown(page) != nil }
         let tracker = try #require(shown(page)), made = try #require(page.trackThisToo(tracker))
-        #expect(made.uri.hasPrefix("at://\(me)/to.atpota.tracker.number/"))
+        #expect(made.uri.hasPrefix("at://\(me)/app.ethogram.number/"))
         #expect(social.cx.toasts.toasts.map(\.message) == ["Run is in your trackers now."] && social.cx.toasts.isShowing(made.toast))
         let copy = try #require(social.store.trackers.first { $0.uri == made.uri })
         #expect(copy.value["source"] == ["uri": .string(run), "did": .string(mira)] && copy.value["visibility"] == .string(social.store.defaultVisibility))
@@ -342,7 +342,7 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         await state(.error)
         // Nothing is asked of someone's own space.
         let asked = social.net.asked("read").count
-        await state(.personal, of: "at://did:plc:mira/space/to.atpota.tracker.personal/self/did:plc:mira/to.atpota.tracker.number/x")
+        await state(.personal, of: "at://did:plc:mira/space/app.ethogram.personal/self/did:plc:mira/app.ethogram.number/x")
         #expect(social.net.asked("read").count == asked)
         await social.set(online: false)
         await state(.offline)

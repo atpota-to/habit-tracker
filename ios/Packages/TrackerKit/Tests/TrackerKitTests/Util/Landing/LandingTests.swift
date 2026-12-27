@@ -61,7 +61,7 @@ import Testing
         #expect(LandingSample.buildWeek(now, cal: Self.cal) == w)
         #expect(w.trackers.count == 10)
         for t in w.trackers {
-            let collection = "to.atpota.tracker.\(try #require(t.substrate).rawValue)"
+            let collection = "app.ethogram.\(try #require(t.substrate).rawValue)"
             #expect(t.uri.hasPrefix("at://\(LandingSample.weekDid)/\(collection)/"))
             #expect(t.value["$type"]?.stringValue == collection)
         }

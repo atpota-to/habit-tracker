@@ -9,7 +9,7 @@ import Testing
 @Suite struct TrackerPageWordsTests {
     typealias B = PageBench
 
-    static let personal = "at://did:plc:t/space/to.atpota.tracker.personal/self"
+    static let personal = "at://did:plc:t/space/app.ethogram.personal/self"
     /// check-trackers' `ride(vis, cols)`: a form whose columns have a
     /// visibility of their own.
     static func ride(_ visibility: String = "public", _ own: [String: String] = ["hr": "private", "kcal": "unlisted"]) -> TrackerRef {
@@ -23,7 +23,7 @@ import Testing
     }
     static let inSpace: TrackerRef = {
         var t = ride()
-        t.uri = "\(personal)/did:plc:t/to.atpota.tracker.dataset/ride"
+        t.uri = "\(personal)/did:plc:t/app.ethogram.dataset/ride"
         t.space = personal
         return t
     }()
@@ -116,7 +116,7 @@ import Testing
     @Test func aForeignCopyDropsWhatActsForItsOwner() throws {
         let copy = TrackerPage.foreignCopy([
             "name": "X", "share": ["enabled": true, "every": 1], "engagement": "mutuals",
-            "milestones": [["id": "a", "title": "Step", "trackerUri": "at://did:plc:o/to.atpota.tracker.number/1", "done": true,
+            "milestones": [["id": "a", "title": "Step", "trackerUri": "at://did:plc:o/app.ethogram.number/1", "done": true,
                             "doneAt": "2026-10-01T10:00:00Z"]],
         ])
         #expect(copy == ["name": "X", "milestones": [["id": "a", "title": "Step", "done": false]]])

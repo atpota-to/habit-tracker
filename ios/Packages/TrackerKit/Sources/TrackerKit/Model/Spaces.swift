@@ -10,7 +10,7 @@ import Foundation
 public enum SpaceType: String, CaseIterable, Sendable {
     case personal, group
 
-    /// `to.atpota.tracker.personal` / `…group`.
+    /// `app.ethogram.personal` / `…group`.
     public var nsid: String { "\(trackerNS).\(rawValue)" }
 
     /// The type for a full NSID (code units); nil for any other.

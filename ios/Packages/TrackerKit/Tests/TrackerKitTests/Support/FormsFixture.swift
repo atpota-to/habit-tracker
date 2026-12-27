@@ -17,7 +17,7 @@ enum FormsFixture {
     static func object(_ text: String) -> JSONObject { StoreVectors.object(text) }
 
     static func tracker(_ substrate: Substrate, _ rkey: String, _ value: JSONObject, space: String? = nil) -> TrackerRef {
-        let collection = "to.atpota.tracker.\(substrate.rawValue)"
+        let collection = "app.ethogram.\(substrate.rawValue)"
         return TrackerRef(uri: space.map { "\($0)/did:plc:me/\(collection)/\(rkey)" } ?? "at://did:plc:me/\(collection)/\(rkey)",
                           rkey: rkey, collection: collection, space: space, value: value)
     }
@@ -34,8 +34,8 @@ enum FormsFixture {
     }
 
     static func entry(_ rkey: String, _ value: JSONObject, part: JoinedPart? = nil) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                 collection: "to.atpota.tracker.entry", value: value, part: part)
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey,
+                 collection: "app.ethogram.entry", value: value, part: part)
     }
 
     // MARK: - Drafts

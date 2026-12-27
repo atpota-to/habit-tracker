@@ -13,7 +13,7 @@ import Foundation
 public func grantAllowsWrite(_ grants: BFFGrants?, _ collection: String?) -> Bool? {
     guard let grants, let collection, !collection.isEmpty else { return nil }
     if grants.generic || grants.anyCollection { return true }
-    if collection.utf8.starts(with: "to.atpota.tracker.".utf8) {
+    if collection.utf8.starts(with: "app.ethogram.".utf8) {
         return !grants.missingAppCollections.contains(collection)
     }
     return grants.collections.contains(collection)

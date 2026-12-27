@@ -7,8 +7,8 @@ import Testing
 
 @Suite struct PartVersionsTests {
     typealias V = StoreVectors
-    static let entryPart = "to.atpota.tracker.entryPart"
-    static let folderPart = "to.atpota.tracker.folderPart"
+    static let entryPart = "app.ethogram.entryPart"
+    static let folderPart = "app.ethogram.folderPart"
 
     static func p(_ hr: Int) -> JSONObject {
         ["$type": .string(entryPart), "fields": [["key": "hr", "value": .int(hr)]]]
@@ -45,9 +45,9 @@ import Testing
     /// Column by column over the host's: whichever of the two writes landed,
     /// no value is lost.
     @Test func merges() {
-        let both = V.object(#"{"$type":"to.atpota.tracker.entryPart","fields":[{"key":"hr","value":150},{"key":"wt","value":70}]}"#)
+        let both = V.object(#"{"$type":"app.ethogram.entryPart","fields":[{"key":"hr","value":150},{"key":"wt","value":70}]}"#)
         #expect(decide([Self.put(0, both, host: true), Self.put(3, Self.p(160)), Self.delete(5)])
-            == .put(V.object(#"{"$type":"to.atpota.tracker.entryPart","fields":[{"key":"hr","value":160},{"key":"wt","value":70}]}"#)))
+            == .put(V.object(#"{"$type":"app.ethogram.entryPart","fields":[{"key":"hr","value":160},{"key":"wt","value":70}]}"#)))
     }
 
     /// An area's part written alone: the host may not have it, so it is sent.
@@ -75,7 +75,7 @@ import Testing
     }
 
     @Test func prune() {
-        let parent = "did:plc:me::to.atpota.tracker.entry::h"
+        let parent = "did:plc:me::app.ethogram.entry::h"
         let p = Self.p
         let input = [Self.put(0, p(150), host: true), Self.put(7, p(160)), Self.put(8, p(170)), Self.put(8, p(171)),
                      Self.delete(9)]

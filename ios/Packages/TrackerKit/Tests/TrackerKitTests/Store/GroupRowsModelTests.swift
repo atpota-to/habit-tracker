@@ -8,7 +8,7 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
 private let crew = StoreVectors.group
-private let theirs = "at://did:plc:mira/space/to.atpota.tracker.group/3kswim"
+private let theirs = "at://did:plc:mira/space/app.ethogram.group/3kswim"
 private let listMembers = "com.atproto.simplespace.listMembers", listSpaces = "com.atproto.space.listSpaces"
 
 private func value(_ name: String, _ start: String = "2026-10-01", _ end: String? = "2026-10-31") -> JSONObject {

@@ -14,7 +14,7 @@ import Synchronization
 final class DeletionHost: Sendable {
     static let alex = "did:plc:alex"
     static let blair = "did:plc:blair"
-    static let ns = "to.atpota.tracker."
+    static let ns = "app.ethogram."
 
     struct Call: Sendable, Hashable {
         /// Whose session it went out with.

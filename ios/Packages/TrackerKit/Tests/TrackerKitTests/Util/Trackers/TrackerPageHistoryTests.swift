@@ -209,7 +209,7 @@ import Testing
         #expect(try foot("Reading") == PageFoot(main: FootAction(kind: .start, label: "Start"), quick: past))
         let clock = try RunningClock(trackerUri: a.t("Reading").uri, startedAt: "2026-10-18T20:00:00Z")
         #expect(try foot("Reading", clock) == PageFoot(main: FootAction(kind: .stop, label: "Stop"), quick: past))
-        let other = RunningClock(trackerUri: "at://did:plc:x/to.atpota.tracker.time/other", startedAt: "2026-10-18T20:00:00Z")
+        let other = RunningClock(trackerUri: "at://did:plc:x/app.ethogram.time/other", startedAt: "2026-10-18T20:00:00Z")
         #expect(try foot("Reading", other).main?.kind == .start)
         #expect(try foot("Strength") == PageFoot(
             main: FootAction(kind: .sheet, label: "Log Strength"),
@@ -295,7 +295,7 @@ import Testing
         let goal: JSONObject = ["goal": ["type": "reach", "aggregation": "sum", "targetValue": 24]]
         #expect(try page.foot(B.library("books", "Books", goal), []) == add("Add a book"))
         var kept = try B.library("books", "Books")
-        kept.uri = "\(TrackerPageWordsTests.personal)/did:plc:t/to.atpota.tracker.number/books"
+        kept.uri = "\(TrackerPageWordsTests.personal)/did:plc:t/app.ethogram.number/books"
         #expect(page.foot(kept, []) == add("Add a book"))
         #expect(try page.foot(B.library("books", "Books", ["archivedAt": "2026-12-01T00:00:00Z"]), []).main?.kind == .unarchive)
         let c = try PageAccount.load("connected")

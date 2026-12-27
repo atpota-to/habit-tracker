@@ -16,17 +16,17 @@
    "audience": "public",
    "writes": [
     {
-     "collection": "to.atpota.tracker.checkins",
+     "collection": "app.ethogram.checkins",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.checkins",
+      "$type": "app.ethogram.checkins",
       "checkins": [
        {
         "id": "morning",
         "name": "Morning",
         "trackers": [
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2"
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n2xrctel22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mw6bjezk22k2"
         ],
         "schedule": {
          "kind": "times",
@@ -37,12 +37,12 @@
         "id": "evening",
         "name": "Evening",
         "trackers": [
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.list/3mvzalk4222k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvmoawsc22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n26mnmr322k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvp6pub222k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvrp6rps22k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.dataset/3mzkiwb3322k2",
+         "at://did:plc:preview7harness7fixturez/app.ethogram.list/3mvzalk4222k2",
          "made:Glasses"
         ],
         "schedule": {
@@ -54,7 +54,7 @@
         "id": "mood-sample",
         "name": "Mood",
         "trackers": [
-         "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2"
+         "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvp6pub222k2"
         ],
         "schedule": {
          "kind": "random",
@@ -68,10 +68,10 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Glasses",
       "visibility": "public",
       "color": "moss",
@@ -99,10 +99,10 @@
    "name": "Vitamins",
    "writes": [
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Vitamins",
       "inputMethod": "toggle",
       "scale": 0,
@@ -128,10 +128,10 @@
    "goal": "reach",
    "writes": [
     {
-     "collection": "to.atpota.tracker.dataset",
+     "collection": "app.ethogram.dataset",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.dataset",
+      "$type": "app.ethogram.dataset",
       "name": "Running",
       "color": "brick",
       "inputMethod": "form",
@@ -228,10 +228,10 @@
    "name": "Guitar",
    "writes": [
     {
-     "collection": "to.atpota.tracker.time",
+     "collection": "app.ethogram.time",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.time",
+      "$type": "app.ethogram.time",
       "name": "Guitar",
       "inputMethod": "clock",
       "categories": [],
@@ -250,10 +250,10 @@
    "name": "Shed",
    "writes": [
     {
-     "collection": "to.atpota.tracker.project",
+     "collection": "app.ethogram.project",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.project",
+      "$type": "app.ethogram.project",
       "name": "Shed",
       "milestones": [],
       "startDate": "2026-12-17T12:00:00.000Z",
@@ -271,10 +271,10 @@
    "search": "sleep",
    "writes": [
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Sleep",
       "icon": "😴",
       "color": "kraft",
@@ -301,10 +301,10 @@
    "kind": "books",
    "writes": [
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Books",
       "inputMethod": "value",
       "connection": {
@@ -341,20 +341,20 @@
    ],
    "writes": [
     {
-     "collection": "to.atpota.tracker.folder",
+     "collection": "app.ethogram.folder",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.folder",
+      "$type": "app.ethogram.folder",
       "name": "Body",
       "icon": "🫀",
       "members": [
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvrp6rps22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.dataset/3mzkiwb3322k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n26mnmr322k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvmoawsc22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n2xrctel22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mw6bjezk22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvp6pub222k2",
        "made:Knees"
       ],
       "visibility": "unlisted",
@@ -363,10 +363,10 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "space": false,
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Knees",
       "inputMethod": "rating",
       "scale": 0,
@@ -381,20 +381,20 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.folderPart",
+     "collection": "app.ethogram.folderPart",
      "space": true,
      "record": {
-      "$type": "to.atpota.tracker.folderPart",
-      "folder": "at://did:plc:preview7harness7fixturez/to.atpota.tracker.folder/3my5ajorl22k2",
+      "$type": "app.ethogram.folderPart",
+      "folder": "at://did:plc:preview7harness7fixturez/app.ethogram.folder/3my5ajorl22k2",
       "members": [
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2",
-       "at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self/did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2smzp7s22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvrp6rps22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.dataset/3mzkiwb3322k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n26mnmr322k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvmoawsc22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n2xrctel22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mw6bjezk22k2",
+       "at://did:plc:preview7harness7fixturez/space/app.ethogram.personal/self/did:plc:preview7harness7fixturez/app.ethogram.number/3n2smzp7s22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvp6pub222k2",
        "made:Knees"
       ],
       "createdAt": "2026-11-22T19:00:00.000Z",
@@ -414,10 +414,10 @@
    ],
    "writes": [
     {
-     "collection": "to.atpota.tracker.number",
+     "collection": "app.ethogram.number",
      "space": true,
      "record": {
-      "$type": "to.atpota.tracker.number",
+      "$type": "app.ethogram.number",
       "name": "Meals",
       "inputMethod": "counter",
       "scale": 0,
@@ -428,20 +428,20 @@
      }
     },
     {
-     "collection": "to.atpota.tracker.folderPart",
+     "collection": "app.ethogram.folderPart",
      "space": true,
      "record": {
-      "$type": "to.atpota.tracker.folderPart",
-      "folder": "at://did:plc:preview7harness7fixturez/to.atpota.tracker.folder/3my5ajorl22k2",
+      "$type": "app.ethogram.folderPart",
+      "folder": "at://did:plc:preview7harness7fixturez/app.ethogram.folder/3my5ajorl22k2",
       "members": [
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvrp6rps22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.dataset/3mzkiwb3322k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n26mnmr322k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvmoawsc22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2xrctel22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mw6bjezk22k2",
-       "at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self/did:plc:preview7harness7fixturez/to.atpota.tracker.number/3n2smzp7s22k2",
-       "at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mvp6pub222k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvrp6rps22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.dataset/3mzkiwb3322k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n26mnmr322k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvmoawsc22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3n2xrctel22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mw6bjezk22k2",
+       "at://did:plc:preview7harness7fixturez/space/app.ethogram.personal/self/did:plc:preview7harness7fixturez/app.ethogram.number/3n2smzp7s22k2",
+       "at://did:plc:preview7harness7fixturez/app.ethogram.number/3mvp6pub222k2",
        "made:Meals"
       ],
       "createdAt": "2026-11-22T19:00:00.000Z",

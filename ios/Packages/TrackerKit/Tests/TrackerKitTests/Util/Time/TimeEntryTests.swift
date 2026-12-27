@@ -17,7 +17,7 @@ import Testing
     static let now = f.cal.make(2026, 8, 19, 14, 32)
     static func iso(_ d: Date) -> String { ISOTime.string(d) }
     static func rec(_ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/r", rkey: "r", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/r", rkey: "r", collection: "app.ethogram.entry",
                  value: value)
     }
 

@@ -38,7 +38,7 @@ import Foundation
     private var made = 0
 
     static let did = "did:plc:me"
-    static func entryUri(_ rkey: String) -> String { "at://\(did)/to.atpota.tracker.entry/\(rkey)" }
+    static func entryUri(_ rkey: String) -> String { "at://\(did)/app.ethogram.entry/\(rkey)" }
 
     init(_ id: String = "evening", flow: CheckinFlow, now: Date) {
         engine = CheckinFlowEngine(checkin: id)
@@ -80,7 +80,7 @@ import Foundation
     func dropEntry(_ uri: String, _ rkey: String) { entriesByTracker[uri]?.removeAll { $0.rkey == rkey } }
 
     func putRecord(_ rkey: String, _ value: JSONObject) {
-        let record = OccurrenceRecord(uri: "at://\(Self.did)/to.atpota.tracker.checkin/\(rkey)", rkey: rkey, value: value)
+        let record = OccurrenceRecord(uri: "at://\(Self.did)/app.ethogram.checkin/\(rkey)", rkey: rkey, value: value)
         if let i = records.firstIndex(where: { $0.rkey == rkey }) { records[i] = record } else { records.append(record) }
     }
 
@@ -97,7 +97,7 @@ import Foundation
         let rkey = "m\(made)"
         var record: JSONObject = ["tracker": .string(t.uri), "createdAt": stamp]
         for (key, v) in value { if let v { record[key] = v } }
-        putEntry(t.uri, EntryRef(uri: Self.entryUri(rkey), rkey: rkey, collection: "to.atpota.tracker.entry", value: record))
+        putEntry(t.uri, EntryRef(uri: Self.entryUri(rkey), rkey: rkey, collection: "app.ethogram.entry", value: record))
         return OkResult(ok: true, rkey: rkey)
     }
 
@@ -116,7 +116,7 @@ import Foundation
         let rkey = "d-\(t.rkey)-\(date)"
         var record: JSONObject = ["tracker": .string(t.uri), "date": .string(date), "value": .int(value), "createdAt": stamp]
         if let note, !note.isEmpty { record["note"] = .string(note) }
-        putEntry(t.uri, EntryRef(uri: Self.entryUri(rkey), rkey: rkey, collection: "to.atpota.tracker.entry", value: record))
+        putEntry(t.uri, EntryRef(uri: Self.entryUri(rkey), rkey: rkey, collection: "app.ethogram.entry", value: record))
         return OkResult(ok: true, rkey: rkey)
     }
 

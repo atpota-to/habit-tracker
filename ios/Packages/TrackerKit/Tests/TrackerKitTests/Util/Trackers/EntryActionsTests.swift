@@ -182,7 +182,7 @@ import Testing
 
     @Test func aMeasuredFigureReadsInItsReadersUnit() {
         func reading(_ stored: Int, pin: String? = nil, _ system: UnitSystem, viewer did: String = ModelsFixture.did) -> String {
-            var run = RepoRecord(uri: "at://\(ModelsFixture.did)/to.atpota.tracker.number/m", rkey: "m",
+            var run = RepoRecord(uri: "at://\(ModelsFixture.did)/app.ethogram.number/m", rkey: "m",
                                  collection: TrackerCollection.number.nsid,
                                  value: ["name": "Run", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3])
             if let pin { run.value["unitOverride"] = .string(pin) }

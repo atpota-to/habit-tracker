@@ -11,9 +11,9 @@ import Testing
 struct AccountDeletionRunnerTests {
     private static let alex = DeletionHost.alex, blair = DeletionHost.blair
     private static let ns = DeletionHost.ns
-    private static let personal = "at://did:plc:alex/space/to.atpota.tracker.personal/self"
-    private static let ownGroup = "at://did:plc:alex/space/to.atpota.tracker.group/3lgroup2222222"
-    private static let theirGroup = "at://did:plc:blair/space/to.atpota.tracker.group/3lgroup3333333"
+    private static let personal = "at://did:plc:alex/space/app.ethogram.personal/self"
+    private static let ownGroup = "at://did:plc:alex/space/app.ethogram.group/3lgroup2222222"
+    private static let theirGroup = "at://did:plc:blair/space/app.ethogram.group/3lgroup3333333"
     private static let otherApp = "at://did:plc:alex/space/com.example.notes/self"
 
     /// Two accounts of the app on one host, each with other apps' records.
@@ -21,7 +21,7 @@ struct AccountDeletionRunnerTests {
         var state = DeletionHost.State()
         for did in [alex, blair] {
             state.repos[did] = DeletionHost.account(entries: did == alex ? entries : 3)
-            for other in ["app.bsky.feed.post", "app.bsky.graph.follow", "to.atpota.trackers.entry", "to.atpota.tracker"] {
+            for other in ["app.bsky.feed.post", "app.bsky.graph.follow", "app.ethograms.entry", "app.ethogram"] {
                 state.repos[did]?[other] = ["one", "two"]
             }
         }
@@ -40,7 +40,7 @@ struct AccountDeletionRunnerTests {
     private func isOthersWhole(_ host: DeletionHost, sourceLocation: SourceLocation = #_sourceLocation) {
         host.read { state in
             for did in [Self.alex, Self.blair] {
-                for other in ["app.bsky.feed.post", "app.bsky.graph.follow", "to.atpota.trackers.entry", "to.atpota.tracker"] {
+                for other in ["app.bsky.feed.post", "app.bsky.graph.follow", "app.ethograms.entry", "app.ethogram"] {
                     #expect(state.repos[did]?[other] == ["one", "two"], "\(did) \(other)", sourceLocation: sourceLocation)
                 }
             }
@@ -466,8 +466,8 @@ struct AccountDeletionRunnerTests {
         #expect(!AccountDeletion.mayDelete(space: Self.theirGroup, did: Self.alex))
         #expect(!AccountDeletion.mayDelete(space: Self.otherApp, did: Self.alex))
         #expect(!AccountDeletion.mayDelete(space: Self.personal, did: Self.alex + "x"))
-        #expect(!AccountDeletion.mayDelete(space: Self.personal + "/did:plc:alex/to.atpota.tracker.entry/x", did: Self.alex))
-        #expect(!AccountDeletion.mayDelete(space: "at://did:plc:alex/to.atpota.tracker.entry/x", did: Self.alex))
+        #expect(!AccountDeletion.mayDelete(space: Self.personal + "/did:plc:alex/app.ethogram.entry/x", did: Self.alex))
+        #expect(!AccountDeletion.mayDelete(space: "at://did:plc:alex/app.ethogram.entry/x", did: Self.alex))
         #expect(!AccountDeletion.mayDelete(space: "", did: ""))
     }
 

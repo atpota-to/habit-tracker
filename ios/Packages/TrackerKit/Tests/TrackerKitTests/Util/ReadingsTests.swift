@@ -25,19 +25,19 @@ enum BenchFixtures {
     static func at(_ n: Int, _ h: Int, _ m: Int = 0) -> String { ISOTime.string(D(2026, 8, 19 + n, h, m)) }
 
     static func tracker(_ substrate: String, _ rkey: String, _ value: JSONObject) -> TrackerRef {
-        let base: JSONObject = ["$type": .string("to.atpota.tracker.\(substrate)"), "visibility": "public",
+        let base: JSONObject = ["$type": .string("app.ethogram.\(substrate)"), "visibility": "public",
                                 "createdAt": .string(at(-90, 9))]
-        return TrackerRef(uri: "at://\(did)/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
-                          collection: "to.atpota.tracker.\(substrate)", value: base.merging(value) { $1 })
+        return TrackerRef(uri: "at://\(did)/app.ethogram.\(substrate)/\(rkey)", rkey: rkey,
+                          collection: "app.ethogram.\(substrate)", value: base.merging(value) { $1 })
     }
     static func entry(_ t: TrackerRef, _ n: Int, _ value: JSONObject, rkey: String? = nil) -> EntryRef {
         let base: JSONObject = [
-            "$type": "to.atpota.tracker.entry", "tracker": .string(t.uri),
+            "$type": "app.ethogram.entry", "tracker": .string(t.uri),
             "trackerKind": .string(t.substrate?.rawValue ?? "number"), "visibility": "public",
             "createdAt": .string("\(day(n))T12:00:00.000Z"), "date": .string(day(n)),
         ]
         let key = rkey ?? "tid\(n)-\(value["createdAt"]?.stringValue ?? "")-\(value["choice"]?.stringValue ?? "")"
-        return EntryRef(uri: "at://\(did)/to.atpota.tracker.entry/\(key)", rkey: key, collection: "to.atpota.tracker.entry",
+        return EntryRef(uri: "at://\(did)/app.ethogram.entry/\(key)", rkey: key, collection: "app.ethogram.entry",
                         value: base.merging(value) { $1 })
     }
     static func e(_ t: TrackerRef, _ n: Int, _ value: Int, _ h: Int = 12, _ m: Int = 0, _ extra: JSONObject = [:]) -> EntryRef {
@@ -392,7 +392,7 @@ enum BenchFixtures {
         let holder = MeasureFixtures.run()
         var value = holder.value.merging(extra) { $1 }
         if !goal { value["goal"] = nil }
-        return TrackerRef(uri: "at://\(me)/to.atpota.tracker.number/run", rkey: "run", collection: "to.atpota.tracker.number",
+        return TrackerRef(uri: "at://\(me)/app.ethogram.number/run", rkey: "run", collection: "app.ethogram.number",
                           value: value)
     }
     /// 04 §5.8's measured entries: 3, 5 and 6.1 km.

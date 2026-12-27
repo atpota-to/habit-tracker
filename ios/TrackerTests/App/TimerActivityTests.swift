@@ -21,7 +21,7 @@ import TrackerKit
     }
 
     private func clock(_ name: String, of did: String, minutes: Double) -> RunningClockSnapshot {
-        RunningClockSnapshot(trackerID: "at://\(did)/to.atpota.tracker.time/\(name)", trackerName: name, category: nil,
+        RunningClockSnapshot(trackerID: "at://\(did)/app.ethogram.time/\(name)", trackerName: name, category: nil,
                              startedAt: Date(timeIntervalSince1970: 1_790_000_000 - minutes * 60), labelID: .moss)
     }
 

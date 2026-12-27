@@ -36,7 +36,7 @@ import Testing
         let row = store.readEntries(for: steps.uri)[1]
         #expect(row.rkey == deterministicEntryRkey(trackerUri: steps.uri, date: "2026-10-18"))
         #expect(row.value["visibility"] == "unlisted" && row.value["createdAt"] == "2026-10-18T12:00:00.000Z")
-        #expect(row.uri == "at://did:plc:me/to.atpota.tracker.entry/\(row.rkey)")
+        #expect(row.uri == "at://did:plc:me/app.ethogram.entry/\(row.rkey)")
     }
 
     @Test func asksNothingItMayNot() async {
@@ -448,7 +448,7 @@ import Testing
         let steps = w.link("steps", "steps"), gone = w.link("gone", "steps"), kept = w.link("kept", "flightsClimbed")
         w.overlay.replace(trackerURI: steps.uri, entries: [w.entry(steps, "2026-10-10", 5, auto: true)], knownFrom: nil)
         w.overlay.replace(trackerURI: gone.uri, entries: [w.entry(gone, "2026-10-10", 5, auto: true)], knownFrom: nil)
-        w.device.update("at://did:plc:other/to.atpota.tracker.number/x") { $0.syncHere = true }
+        w.device.update("at://did:plc:other/app.ethogram.number/x") { $0.syncHere = true }
         await world.host.reset(steps, health: HealthCase.link("flightsClimbed", .read))
         world.host.remove(did: StoreWorld.me, collection: gone.collection, rkey: gone.rkey)
         await world.signIn()
@@ -478,7 +478,7 @@ import Testing
     @Test func anAccountLeaves() async {
         await start()
         let steps = w.link("steps", "steps")
-        let other = "at://did:plc:other/to.atpota.tracker.number/x"
+        let other = "at://did:plc:other/app.ethogram.number/x"
         w.device.update(other) { $0.syncHere = true }
         w.overlay.replace(trackerURI: other, entries: [w.entry(steps, "2026-10-10", 5, auto: true)], knownFrom: nil)
         w.ledger.copied(["a"], into: steps.uri)

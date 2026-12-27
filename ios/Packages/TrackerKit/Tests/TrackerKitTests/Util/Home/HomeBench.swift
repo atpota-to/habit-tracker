@@ -39,10 +39,10 @@ struct HomeBench {
         func records(_ list: JSONValue?, _ collection: String) throws -> [RepoRecord] {
             try (list?.arrayValue ?? []).map { try RepoRecord(persisted: $0.objectValue ?? [:], defaultCollection: collection, did: Self.did) }
         }
-        trackers = try records(snapshot["trackers"], "to.atpota.tracker.number")
-        entriesByTracker = try (snapshot["entriesByTracker"]?.objectValue ?? [:]).mapValues { try records($0, "to.atpota.tracker.entry") }
+        trackers = try records(snapshot["trackers"], "app.ethogram.number")
+        entriesByTracker = try (snapshot["entriesByTracker"]?.objectValue ?? [:]).mapValues { try records($0, "app.ethogram.entry") }
         config = (snapshot["checkins"]?.objectValue?["value"]?.objectValue).map(CheckinsValue.init(raw:))
-        self.records = try records(snapshot["checkinRecords"], "to.atpota.tracker.checkin").map(OccurrenceRecord.init)
+        self.records = try records(snapshot["checkinRecords"], "app.ethogram.checkin").map(OccurrenceRecord.init)
         devices = try (device["settings"]?.objectValue ?? [:]).mapValues {
             try JSONDecoder().decode(CheckinDevice.self, from: JSONEncoder().encode($0))
         }

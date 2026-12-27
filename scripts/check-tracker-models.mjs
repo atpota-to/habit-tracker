@@ -123,17 +123,17 @@ const rk = () => `tid${String(++tid).padStart(4, '0')}`
 
 const tracker = (substrate, rkey, value, extra = {}) => ({
   substrate,
-  uri: `at://did:plc:test/to.atpota.tracker.${substrate}/${rkey}`,
+  uri: `at://did:plc:test/app.ethogram.${substrate}/${rkey}`,
   cid: null,
   rkey,
   ...extra,
-  value: { $type: `to.atpota.tracker.${substrate}`, visibility: 'public', createdAt: at(-90, 9), ...value },
+  value: { $type: `app.ethogram.${substrate}`, visibility: 'public', createdAt: at(-90, 9), ...value },
 })
 
 const entry = (t, v) => ({
   rkey: v.rkey || rk(),
   value: {
-    $type: 'to.atpota.tracker.entry',
+    $type: 'app.ethogram.entry',
     tracker: t.uri,
     trackerKind: t.substrate,
     visibility: 'public',
@@ -415,19 +415,19 @@ group('permalinks', () => {
   const uris = [
     run.uri,
     `at://did:plc:abc/${C.challenge}/3k2a`,
-    'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky',
-    'at://did:plc:auth/space/to.atpota.tracker.space.personal/self/did:plc:me/to.atpota.tracker.number/abc',
+    'at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky',
+    'at://did:plc:auth/space/app.ethogram.space.personal/self/did:plc:me/app.ethogram.number/abc',
     'not-a-uri',
     '',
     null,
     'at://did:plc:x/only-two',
   ]
-  ok(permalinks.recordPathForUri(run.uri) === '/profile/did:plc:test/to.atpota.tracker.number/run', 'the public permalink shape')
+  ok(permalinks.recordPathForUri(run.uri) === '/profile/did:plc:test/app.ethogram.number/run', 'the public permalink shape')
   ok(
-    permalinks.recordPathForUri(uris[2]) === '/space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky',
+    permalinks.recordPathForUri(uris[2]) === '/space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky',
     'the space permalink shape',
   )
-  const space = { authority: 'did:plc:auth', type: 'to.atpota.tracker.space.group', skey: '3kx' }
+  const space = { authority: 'did:plc:auth', type: 'app.ethogram.space.group', skey: '3kx' }
   ok(permalinks.recordUri('did:plc:me', C.time, '3ky', space) === uris[2], 'recordUri round-trips a space uri')
   // An address's `%2F` arrives as a slash inside a part: no record is there.
   const slashed = [['did:plc:me', C.time, 'a/b'], ['did:plc:me', 'x/y', 'a'], ['did:plc:me/x', C.time, 'a'], ['did:plc:me', C.time, 'a/b', space], ['did:plc:me', C.time, 'a', { ...space, skey: '3k/x' }]]
@@ -441,16 +441,16 @@ group('permalinks', () => {
     ['/profile/did:plc:me', { kind: 'profile', actor: 'did:plc:me', tab: null }],
     ['/profile/alice.bsky.social/activity', { kind: 'profile', actor: 'alice.bsky.social', tab: 'activity' }],
     ['/profile/did:plc:me/nsid', { kind: 'profile', actor: 'did:plc:me', tab: null }],
-    ['/profile/did:plc:me/to.atpota.tracker.number/run', rec('did:plc:me', C.number, 'run')],
-    ['/profile/did:plc:me/to.atpota.tracker.number/run/history', rec('did:plc:me', C.number, 'run', { suffix: 'history' })],
-    ['/profile/did:plc:me/to.atpota.tracker.list/x/log', rec('did:plc:me', C.list, 'x', { suffix: 'log' })],
-    ['/profile/did:plc:me/to.atpota.tracker.number/run/edit/goal', { kind: 'record-edit', actor: 'did:plc:me', nsid: C.number, rkey: 'run', space: null, section: 'goal' }],
+    ['/profile/did:plc:me/app.ethogram.number/run', rec('did:plc:me', C.number, 'run')],
+    ['/profile/did:plc:me/app.ethogram.number/run/history', rec('did:plc:me', C.number, 'run', { suffix: 'history' })],
+    ['/profile/did:plc:me/app.ethogram.list/x/log', rec('did:plc:me', C.list, 'x', { suffix: 'log' })],
+    ['/profile/did:plc:me/app.ethogram.number/run/edit/goal', { kind: 'record-edit', actor: 'did:plc:me', nsid: C.number, rkey: 'run', space: null, section: 'goal' }],
     [
-      '/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit/categories',
+      '/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time/3ky/edit/categories',
       { kind: 'record-edit', actor: 'did:plc:me', nsid: C.time, rkey: '3ky', space: { authority: 'did:plc:auth', type: 't', skey: '3kx' }, section: 'categories' },
     ],
     ['/space/a%3Ab/t/k/d/n/r/log', rec('d', 'n', 'r', { space: { authority: 'a:b', type: 't', skey: 'k' }, suffix: 'log' })],
-    ['/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time', null],
+    ['/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time', null],
     ['/profile/edit', null],
     ['/trackers', null],
     ['', null],
@@ -458,7 +458,7 @@ group('permalinks', () => {
   ]
   for (const [p, want] of routes) ok(deq(permalinks.parseRecordRoute(p), want), `parseRecordRoute(${p}): ${JSON.stringify(permalinks.parseRecordRoute(p))}`)
   ok(deq(permalinks.splitAtUri(run.uri), { did: 'did:plc:test', collection: C.number, rkey: 'run', space: null }), 'splitAtUri of a public uri')
-  ok(deq(permalinks.splitAtUri(uris[2]), { did: 'did:plc:me', collection: C.time, rkey: '3ky', space: { authority: 'did:plc:auth', type: 'to.atpota.tracker.space.group', skey: '3kx' } }), 'splitAtUri of a space uri')
+  ok(deq(permalinks.splitAtUri(uris[2]), { did: 'did:plc:me', collection: C.time, rkey: '3ky', space: { authority: 'did:plc:auth', type: 'app.ethogram.space.group', skey: '3kx' } }), 'splitAtUri of a space uri')
   ok(['not-a-uri', '', null, 'at://did:plc:x/only-two'].every((u) => permalinks.splitAtUri(u) === null), 'splitAtUri of what is not a record uri')
   ok(same([C.dataset, C.time, C.game, C.list, C.number, C.project, 'x'].map((n) => permalinks.composerForCollection(n)), ['formComposer', 'timeEntry', 'scorecard', 'logComposer', null, null, null]), 'composerForCollection')
 
@@ -480,11 +480,11 @@ group('permalinks', () => {
     ['/friends', false],
     ['/profile/edit', true],
     ['/profile', false],
-    ['/profile/did:plc:me/to.atpota.tracker.number/run/edit', true],
-    ['/profile/did:plc:me/to.atpota.tracker.number/run/edit/goal', true],
-    ['/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit', true],
-    ['/profile/did:plc:me/to.atpota.tracker.number/run', false],
-    ['/profile/did:plc:me/to.atpota.tracker.list/x/log', false],
+    ['/profile/did:plc:me/app.ethogram.number/run/edit', true],
+    ['/profile/did:plc:me/app.ethogram.number/run/edit/goal', true],
+    ['/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time/3ky/edit', true],
+    ['/profile/did:plc:me/app.ethogram.number/run', false],
+    ['/profile/did:plc:me/app.ethogram.list/x/log', false],
     ['/quick-log', false],
     ['/compose', false],
     [null, false],
@@ -523,7 +523,7 @@ group('project and kept', () => {
   ok(Math.abs(kept.paceFor(run) - 20 / 7) < 1e-9, 'a weekly 20 km sum paces 2.86 a day')
 
   // The fix: a goal-carrying project whose linked step's goal is met.
-  const metWater = { ...water, uri: 'at://did:plc:test/to.atpota.tracker.number/w2' }
+  const metWater = { ...water, uri: 'at://did:plc:test/app.ethogram.number/w2' }
   const metEntries = { [metWater.uri]: [entry(metWater, { date: day(0), value: 9 })] }
   const proj = tracker('project', 'p2', {
     name: 'Linked',
@@ -724,10 +724,10 @@ group('readings', () => {
 group('trackers and folders', () => {
   const challengeUri = `at://did:plc:test/${C.challenge}/c1`
   const fold = [
-    { uri: 'at://did:plc:test/to.atpota.tracker.folder/f1', value: { name: 'Health', members: [water.uri, floss.uri, oldOne.uri, challengeUri] } },
-    { uri: 'at://did:plc:test/to.atpota.tracker.folder/f2', value: { name: 'Empty', members: [] } },
-    { uri: 'at://did:plc:test/to.atpota.tracker.folder/f3', value: { name: 'Gone', members: ['at://did:plc:test/to.atpota.tracker.number/nope'] } },
-    { uri: 'at://did:plc:test/to.atpota.tracker.folder/f4', value: { members: [reading.uri, water.uri] } },
+    { uri: 'at://did:plc:test/app.ethogram.folder/f1', value: { name: 'Health', members: [water.uri, floss.uri, oldOne.uri, challengeUri] } },
+    { uri: 'at://did:plc:test/app.ethogram.folder/f2', value: { name: 'Empty', members: [] } },
+    { uri: 'at://did:plc:test/app.ethogram.folder/f3', value: { name: 'Gone', members: ['at://did:plc:test/app.ethogram.number/nope'] } },
+    { uri: 'at://did:plc:test/app.ethogram.folder/f4', value: { members: [reading.uri, water.uri] } },
   ]
   const g = trackersM.groupTracks(trackers, fold)
   ok(g[0].name === 'Health' && g[0].tracks.length === 2 && g[g.length - 1].name === 'Everything else', 'folders first, then everything else')
@@ -736,7 +736,7 @@ group('trackers and folders', () => {
   ok(same(['', 'gar', 'greenhouse beds', 'GARDEN', 'zzz', '  '].map((q) => trackersM.matchesQuery(garden, q)), [true, true, true, true, false, true]), 'matchesQuery: name or description, any case, words in any order; blank matches all')
   ok(same(trackersM.folderWords([]), []), 'no folders, no filter')
   // The descriptor fix: a group space's folder is never a tracker folder, members or not.
-  const descriptor = { uri: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:test/to.atpota.tracker.folder/d1', space: 'at://did:plc:auth/space/to.atpota.tracker.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
+  const descriptor = { uri: 'at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:test/app.ethogram.folder/d1', space: 'at://did:plc:auth/space/app.ethogram.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
   ok(trackersM.folderWords([descriptor]).length === 0, 'fixed: a descriptor never shows')
   ok(trackersM.isSpaceDescriptor(descriptor) && trackersM.isSpaceDescriptor({ uri: descriptor.uri, value: {} }) && !trackersM.isSpaceDescriptor(fold[0]), 'isSpaceDescriptor')
   ok(trackersM.groupTracks(trackers, [descriptor])[0].name === null, 'a descriptor does not group trackers')
@@ -1949,7 +1949,7 @@ if (esbuild) {
     await groupAsync('hooks · useProjectSteps: a removed step’s Undo', async () => {
       const step = (id, order) => ({ id, title: id, done: false, order })
       // Drawn a, b, c, d; the record holds them in another order.
-      const shed = { uri: 'at://did:plc:test/to.atpota.tracker.project/shed', rkey: 'shed', substrate: 'project', value: { name: 'Shed', milestones: [step('d', 3), step('b', 1), step('a', 0), step('c', 2)] } }
+      const shed = { uri: 'at://did:plc:test/app.ethogram.project/shed', rkey: 'shed', substrate: 'project', value: { name: 'Shed', milestones: [step('d', 3), step('b', 1), step('a', 0), step('c', 2)] } }
       const was = G.state.trackers
       const back = async (id, between) => {
         reset()
@@ -2167,9 +2167,9 @@ if (esbuild) {
 
     await groupAsync('hooks · useTrackerDraft', async () => {
       reset()
-      const folder = { uri: 'at://did:plc:test/to.atpota.tracker.folder/f1', value: { name: 'Body', members: [] } }
+      const folder = { uri: 'at://did:plc:test/app.ethogram.folder/f1', value: { name: 'Body', members: [] } }
       G.state = { trackers, entriesByTracker, folders: [folder] }
-      const made = (substrate, fields) => ({ uri: `at://did:plc:test/to.atpota.tracker.${substrate}/new1`, substrate, value: fields })
+      const made = (substrate, fields) => ({ uri: `at://did:plc:test/app.ethogram.${substrate}/new1`, substrate, value: fields })
       G.returns.createTracker = (substrate, fields) => made(substrate, fields)
       const h = H.renderHook(() => H.useTrackerDraft())
       h.render()
@@ -2410,7 +2410,7 @@ export function subscribeSpaces() { return () => {} }
         const mine = tracker('dataset', 'src', { name: 'Running', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: owned, metrics: defaultMetrics('run') })
         const tpl = buildTemplate({ tracker: mine })
         const challenge = (template, extra = {}) => ({
-          uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(),
+          uri: 'at://did:plc:mira/app.ethogram.challenge/' + rk(),
           value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template, ...extra },
         })
         const ch = challenge(tpl)
@@ -2506,7 +2506,7 @@ export function subscribeSpaces() { return () => {} }
        workout without routes writes what it always did. */
     await groupAsync('routes · the store keeps routes only on a workout (D-28)', async () => {
       const ME = 'did:plc:rtme'
-      const PERS = `at://${ME}/space/to.atpota.tracker.personal/self`
+      const PERS = `at://${ME}/space/app.ethogram.personal/self`
       const notFound = async () => {
         throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
       }
@@ -2578,7 +2578,7 @@ export function subscribeSpaces() { return () => {} }
         ok(same(dupPriv.value.routes, { visibility: 'private' }), 'and private ones')
         const own = await store.copyTracker('dataset', { ...pub.value, name: 'Running copy' }, { uri: pub.uri, did: ME })
         ok(same(own.value.routes, { visibility: 'public' }), 'a copy naming your own tracker keeps them')
-        const theirs = await store.copyTracker('dataset', { ...pub.value, name: 'Running' }, { uri: 'at://did:plc:mira/to.atpota.tracker.dataset/run', did: 'did:plc:mira' }, { visibility: 'public' })
+        const theirs = await store.copyTracker('dataset', { ...pub.value, name: 'Running' }, { uri: 'at://did:plc:mira/app.ethogram.dataset/run', did: 'did:plc:mira' }, { visibility: 'public' })
         ok(!('routes' in theirs.value) && !('routes' in (sentFor(theirs) || {})) && theirs.value.entryMode === 'workout', 'Track this too (someone else’s workout): a workout with routes off')
         const intoSpace = await store.copyTracker('dataset', { ...priv.value, name: 'Cycling copy' }, undefined, { space: PERS })
         ok(!('routes' in intoSpace.value) && !('routes' in (sentFor(intoSpace) || {})), 'a copy kept in a space has none (routes aren’t offered there)')
@@ -2586,11 +2586,11 @@ export function subscribeSpaces() { return () => {} }
         // ---- a challenge's template, and its clone, carry none
         const tpl = buildTemplate({ tracker: pub })
         ok(!('routes' in tpl), `the template has no routes: ${JSON.stringify(Object.keys(tpl))}`)
-        const ch = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(), value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template: tpl } }
+        const ch = { uri: 'at://did:plc:mira/app.ethogram.challenge/' + rk(), value: { name: 'Autumn miles', substrate: 'dataset', visibility: 'public', goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, template: tpl } }
         const clone = await store.joinChallengeByClone(ch, 'Alex')
         ok(clone && !('routes' in (valueOf(clone) || {})) && !('routes' in (sentFor(clone) || {})), 'the clone keeps no routes (off for the joiner)')
         // An older template that says routes: the clone's whitelist never takes it.
-        const dirty = await store.joinChallengeByClone({ ...ch, uri: 'at://did:plc:mira/to.atpota.tracker.challenge/' + rk(), value: { ...ch.value, template: { ...tpl, routes: { visibility: 'public' } } } }, 'Alex')
+        const dirty = await store.joinChallengeByClone({ ...ch, uri: 'at://did:plc:mira/app.ethogram.challenge/' + rk(), value: { ...ch.value, template: { ...tpl, routes: { visibility: 'public' } } } }, 'Alex')
         ok(dirty && !('routes' in (valueOf(dirty) || {})), 'nor from a template that names them')
 
         // ---- updateTracker: on, moved, off (no key), never on a plain form

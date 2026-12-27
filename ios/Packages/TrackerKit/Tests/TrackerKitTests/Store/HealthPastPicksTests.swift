@@ -299,7 +299,7 @@ import Testing
         #expect(store.healthStanding(t).past == HealthPastStanding(firstDay: "2026-10-01", picked: 71, isCopying: true, left: 71))
         let last = runs[69], op = try #require(world.queued.first { $0.rkey == key(last) })
         let record: JSONObject = [
-            "$type": "to.atpota.tracker.entry", "tracker": .string(t.uri), "trackerKind": "dataset", "date": "2020-03-10",
+            "$type": "app.ethogram.entry", "tracker": .string(t.uri), "trackerKind": "dataset", "date": "2020-03-10",
             "startedAt": .string(last.startedAt), "endedAt": .string(last.endedAt ?? ""), "createdAt": .string(last.startedAt),
             "fields": .array([["key": "distance", "value": 10_200_000], ["key": "moving", "value": 3000]]),
             "visibility": "unlisted", "auto": true, "backfill": true,

@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_push_schedules (
   subscription_id  BIGINT NOT NULL
                    REFERENCES trackerapp.trackerapp_push_subscriptions(id) ON DELETE CASCADE,
   did              TEXT NOT NULL,              -- denormalized owner (the PDS read at send time)
-  checkin_id       TEXT NOT NULL,              -- the check-in's id in to.atpota.tracker.checkins
+  checkin_id       TEXT NOT NULL,              -- the check-in's id in app.ethogram.checkins
   name             TEXT NOT NULL,              -- its name ("Evening"), public in that record anyway
   kind             TEXT NOT NULL CHECK (kind IN ('times', 'random')),
   count            INTEGER NOT NULL DEFAULT 1 CHECK (count BETWEEN 1 AND 24),

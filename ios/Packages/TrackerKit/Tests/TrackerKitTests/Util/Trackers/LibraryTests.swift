@@ -36,8 +36,8 @@ import Testing
         return number(library, value.merging(more) { _, new in new })
     }
     static func number(_ rkey: String, _ value: JSONObject) -> TrackerRef {
-        TrackerRef(uri: "at://did:plc:reader/to.atpota.tracker.number/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.number", value: value)
+        TrackerRef(uri: "at://did:plc:reader/app.ethogram.number/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.number", value: value)
     }
     static let books = tracker("books", name: "Books")
     static let films = tracker("films", name: "Films")
@@ -72,8 +72,8 @@ import Testing
     }
 
     static func entry(_ date: String, _ value: JSONValue, _ more: JSONObject = [:]) -> EntryRef {
-        EntryRef(uri: "at://did:plc:reader/to.atpota.tracker.entry/\(date)", rkey: date,
-                 collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:reader/app.ethogram.entry/\(date)", rkey: date,
+                 collection: "app.ethogram.entry",
                  value: ["date": .string(date), "value": value].merging(more) { _, new in new })
     }
 
@@ -105,8 +105,8 @@ import Testing
         owned["filters"] = .array(try #require(books["filters"]?.arrayValue) + [["path": "owned", "op": "eq", "equals": "true"]])
         #expect(number(owned) == .books)                                                                         // 7
         // The same tracker as a dataset record.
-        #expect(Library.libraryOf(TrackerRef(uri: "at://d/to.atpota.tracker.dataset/x", rkey: "x",
-                                             collection: "to.atpota.tracker.dataset",
+        #expect(Library.libraryOf(TrackerRef(uri: "at://d/app.ethogram.dataset/x", rkey: "x",
+                                             collection: "app.ethogram.dataset",
                                              value: ["connection": .object(books)])) == nil)
     }
 

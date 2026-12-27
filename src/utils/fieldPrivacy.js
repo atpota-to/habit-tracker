@@ -21,7 +21,7 @@
 //   PRIVATE     the value never enters a public record. A row with private
 //               values is two records: the public `…entry` (its public and
 //               unlisted values) and its PART, a `…entryPart` in the owner's
-//               personal space (to.atpota.tracker.personal, skey self) with
+//               personal space (app.ethogram.personal, skey self) with
 //               the SAME rkey, { entry, tracker, fields, createdAt }. A
 //               private record may name a public one, never the reverse (the
 //               leak rule): the entry never names its part. `splitRow` splits

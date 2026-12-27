@@ -41,12 +41,12 @@ struct PageAccount: Sendable {
         let config = (snapshot["checkins"]?.objectValue?["value"]?.objectValue).map(CheckinsValue.init(raw:))
         let settings = v["device"]?.objectValue?["settings"]?.objectValue ?? [:]
         return try PageAccount(
-            trackers: records(snapshot["trackers"], "to.atpota.tracker.number"),
+            trackers: records(snapshot["trackers"], "app.ethogram.number"),
             entriesByTracker: (snapshot["entriesByTracker"]?.objectValue ?? [:])
-                .mapValues { try records($0, "to.atpota.tracker.entry") },
+                .mapValues { try records($0, "app.ethogram.entry") },
             checkins: config?.checkins ?? [], config: config,
-            records: records(snapshot["checkinRecords"], "to.atpota.tracker.checkin").map(OccurrenceRecord.init),
-            folders: records(snapshot["folders"], "to.atpota.tracker.folder"),
+            records: records(snapshot["checkinRecords"], "app.ethogram.checkin").map(OccurrenceRecord.init),
+            folders: records(snapshot["folders"], "app.ethogram.folder"),
             devices: settings.mapValues { try JSONDecoder().decode(CheckinDevice.self, from: JSONEncoder().encode($0)) })
     }
 
@@ -77,11 +77,11 @@ struct PageBench {
     // MARK: Records
 
     static func record(_ substrate: String, _ rkey: String, _ value: JSONObject, did: String = "did:plc:x") -> TrackerRef {
-        TrackerRef(uri: "at://\(did)/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.\(substrate)", value: value)
+        TrackerRef(uri: "at://\(did)/app.ethogram.\(substrate)/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.\(substrate)", value: value)
     }
     static func entry(_ value: JSONObject, rkey: String = "e") -> EntryRef {
-        EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry", value: value)
+        EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry", value: value)
     }
     static func day(_ date: String, _ value: Int) -> EntryRef { entry(["date": .string(date), "value": .int(value)], rkey: date) }
 
@@ -182,7 +182,7 @@ struct PageBench {
     /// A row joined to its part, which holds `fields` (and a route).
     static func joined(_ e: EntryRef, part: JSONObject) -> EntryRef {
         var e = e
-        e.part = JoinedPart(uri: "at://\(me)/space/to.atpota.tracker.personal/self/\(me)/to.atpota.tracker.entryPart/\(e.rkey)",
+        e.part = JoinedPart(uri: "at://\(me)/space/app.ethogram.personal/self/\(me)/app.ethogram.entryPart/\(e.rkey)",
                             rkey: e.rkey, space: nil, value: part, entryFields: e.value["fields"]?.arrayValue)
         return e
     }

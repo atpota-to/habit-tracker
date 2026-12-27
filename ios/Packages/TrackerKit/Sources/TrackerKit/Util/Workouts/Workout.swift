@@ -1,7 +1,7 @@
 // Workouts: runs, rides, swims, walks, hikes and rows. `src/utils/workout.js`
 // (docs/ios/port/09-utils-workouts-routes.md §2.5, §3.6).
 //
-// A workout is a FORM, not a kind of its own: a `to.atpota.tracker.dataset`
+// A workout is a FORM, not a kind of its own: a `app.ethogram.dataset`
 // with `entryMode: 'workout'` and a `sport`. Its columns are the KNOWN
 // workout fields, with fixed keys, types and units, each optional. The sport
 // sets the words ("Did you run today?", "3 runs"), whether a row reads a pace

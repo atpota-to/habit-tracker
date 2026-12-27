@@ -173,7 +173,7 @@ function writePending(store, list) {
 export function grantAllowsWrite(grants, collection) {
   if (!grants || !collection) return null
   if (grants.generic || grants.anyCollection) return true
-  if (String(collection).startsWith('to.atpota.tracker.')) {
+  if (String(collection).startsWith('app.ethogram.')) {
     return !(grants.missingAppCollections || []).includes(collection)
   }
   return (grants.collections || []).includes(collection)

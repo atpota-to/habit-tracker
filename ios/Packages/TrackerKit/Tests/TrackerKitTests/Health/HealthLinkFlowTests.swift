@@ -32,7 +32,7 @@ import Testing
         effects.compactMap { if case .apply(let a) = $0 { a } else { nil } }.first
     }
 
-    static let water = K.facts("Water", uri: "at://did:plc:abc/to.atpota.tracker.number/w")
+    static let water = K.facts("Water", uri: "at://did:plc:abc/app.ethogram.number/w")
     static let asked = HealthReceipt(explainedAt: "2026-10-20T09:12:04.000Z", wordsVersion: 1, requestedRead: ["water"],
                                      requestedSave: ["water"], requestedAt: "2026-10-20T09:12:04.000Z")
 

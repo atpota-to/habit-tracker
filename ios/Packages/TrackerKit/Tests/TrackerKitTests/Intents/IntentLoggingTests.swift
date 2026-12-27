@@ -224,7 +224,7 @@ import Testing
 
     @Test func anotherAccounts() {
         #expect(!IntentLogging.isAnothers(V.uri("number", "a"), than: V.me))
-        #expect(IntentLogging.isAnothers("at://did:plc:other/to.atpota.tracker.number/a", than: V.me))
+        #expect(IntentLogging.isAnothers("at://did:plc:other/app.ethogram.number/a", than: V.me))
         // In a group's space it is its writer's.
         let mine = V.row("number", "a", space: V.group, [:]).uri
         #expect(!IntentLogging.isAnothers(mine, than: V.me))

@@ -293,7 +293,7 @@ public enum A11yText {
         "Back to \(place)"
     }
 
-    /// The way in on a public page opened cold: "What is [App name]?".
+    /// The way in on a public page opened cold: "What is Ethogram?".
     public static func whatIsLabel(appName: String = AppInfo.name) -> String {
         "What is \(appName)?"
     }

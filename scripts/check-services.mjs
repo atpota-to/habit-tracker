@@ -237,7 +237,7 @@ await check('a singleton reads as none only when the host says there is no such 
   const svc = await load('src/services/trackerService.js')
   for (const [who, answer] of Object.entries(NO_RECORD)) eq(await svc.loadPreferences(agentThrough(answer), ME), null, who)
   for (const [who, answer] of Object.entries(NO_ANSWER)) ok(await thrown(() => svc.loadPreferences(agentThrough(answer), ME)), `${who}: a failed read, or the next save writes a record of nothing over the one there`)
-  const held = await svc.loadPreferences(agentThrough(() => json({ uri: `at://${ME}/to.atpota.tracker.preferences/self`, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae', value: { theme: 'dark' } })), ME)
+  const held = await svc.loadPreferences(agentThrough(() => json({ uri: `at://${ME}/app.ethogram.preferences/self`, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae', value: { theme: 'dark' } })), ME)
   eq(held.value, { theme: 'dark' }, 'and one that is there is read')
 })
 
@@ -329,10 +329,10 @@ await check('a 404 that doesn’t say is settled by the host’s own list, with 
 
 /* ------------------------------------------- a write the host didn't refuse */
 
-const PERSONAL = `at://${ME}/space/to.atpota.tracker.personal/self`
+const PERSONAL = `at://${ME}/space/app.ethogram.personal/self`
 
 await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
-  const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'to.atpota.tracker.entry', rkey: 'x', record: { $type: 'to.atpota.tracker.entry' } }))
+  const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'app.ethogram.entry', rkey: 'x', record: { $type: 'app.ethogram.entry' } }))
   // The SDK numbers a bare 402, 405, 408, 410 or 421 a 400 of its own.
   for (const status of [401, 402, 403, 404, 405, 408, 410, 421]) {
     for (const [who, answer] of Object.entries({
@@ -367,12 +367,12 @@ await check('a write turned back by a server in front of the host isn’t named 
 
 /* ------------------------------------------------- a 200 that is no answer */
 
-const GROUP = `at://${ME}/space/to.atpota.tracker.group/3kg`
+const GROUP = `at://${ME}/space/app.ethogram.group/3kg`
 const CHECKIN_PAGE = () => page('<html><body>Sign in to the network</body></html>')
 
 await check('your own records in a space: a page in place of an answer is a failed read, never an empty space', async () => {
   const svc = await load('src/services/spaceService.js')
-  const list = (host) => svc.listSpaceRecords(agentThrough(host), PERSONAL, ME, 'to.atpota.tracker.number')
+  const list = (host) => svc.listSpaceRecords(agentThrough(host), PERSONAL, ME, 'app.ethogram.number')
   for (const [what, host] of Object.entries({
     'a page': CHECKIN_PAGE,
     'an answer cut short': () => page('{"records":[{"rk', 200, 'application/json'),
@@ -385,7 +385,7 @@ await check('your own records in a space: a page in place of an answer is a fail
   eq(await list(() => json({ records: null })), [], 'and so is null, as some hosts say it')
   eq((await list(() => json({ records: [{ rkey: 'a', cid: 'c', value: { name: 'Run' } }] }))).map((r) => r.value.name), ['Run'])
   const out = await svc.loadSpaceBundle(agentThrough(CHECKIN_PAGE), ME, PERSONAL)
-  ok(out.failed.includes('to.atpota.tracker.number') && out.failed.includes('to.atpota.tracker.entryPart'), 'the store is told which reads failed, and keeps what it has')
+  ok(out.failed.includes('app.ethogram.number') && out.failed.includes('app.ethogram.entryPart'), 'the store is told which reads failed, and keeps what it has')
 })
 
 await check('a write answered with a page was not saved: it waits in the queue', async () => {
@@ -418,7 +418,7 @@ async function readGroup(answers) {
   const hooks = signingNothing()
   const { hosts, session } = groupWorld(answers)
   try {
-    return await loadBackend('backend/lib/spaces.js', { './hosts': hosts }).readSpaceCollection(session, ME, GROUP, 'to.atpota.tracker.entry')
+    return await loadBackend('backend/lib/spaces.js', { './hosts': hosts }).readSpaceCollection(session, ME, GROUP, 'app.ethogram.entry')
   } finally {
     hooks.deregister()
   }
@@ -553,7 +553,7 @@ await check('a group: however many hosts hang, its read ends in the time a funct
   try {
     const dids = Array.from({ length: 20 }, (_, i) => ({ did: `did:plc:m${i}` }))
     const world = groupWorld({ repos: () => (lists++, json({ repos: [{ did: ME }, ...dids] })), mine: entries('a'), mira: () => new Promise(() => {}) })
-    const collections = ['to.atpota.tracker.challenge', 'to.atpota.tracker.challengeParticipant', 'to.atpota.tracker.entry']
+    const collections = ['app.ethogram.challenge', 'app.ethogram.challengeParticipant', 'app.ethogram.entry']
     const out = await ends(readThrough({ space: GROUP, collections }, world), 'the read')
     eq([out.status, out.body.data?.partial, out.body.data?.records[0]?.rkey, out.body.data?.members.length], [200, true, 'a', 21])
     ok(now - begun < 28_000, `it took ${(now - begun) / 1000} s of the 30`)
@@ -587,7 +587,7 @@ await check('a group: a member whose host is no public https one is never asked,
   process.env.PRIVATE_HOST_ORIGINS = here
   try {
     for (theirs of [`http://127.0.0.1:${port}`, `https://127.0.0.1:${port}`, `https://localhost:${port}`, `http://localhost:${port}`, `https://a:b@127.0.0.1:${port}`, `http://[::1]:${port}`, `http://[::ffff:127.0.0.1]:${port}`, `http://2130706433:${port}`]) {
-      const out = await ends(readThrough({ space: GROUP, collections: ['to.atpota.tracker.entry'] }, { session: { fetchHandler: async () => json({ token: 't' }) } }), theirs)
+      const out = await ends(readThrough({ space: GROUP, collections: ['app.ethogram.entry'] }, { session: { fetchHandler: async () => json({ token: 't' }) } }), theirs)
       eq([out.status, out.body.data?.records.map((r) => r.did), out.body.data?.partial, out.body.data?.failures.map((f) => f.did), met], [200, [ME], true, [MIRA], 0], theirs)
     }
   } finally {
@@ -844,7 +844,7 @@ function device(kept = {}) {
 }
 
 await check('signing out takes the challenge notes and the challenges read along; another account’s stay its own', async () => {
-  const theirs = `at://${MIRA}/to.atpota.tracker.challenge/3kc1`
+  const theirs = `at://${MIRA}/app.ethogram.challenge/3kc1`
   const keys = (did) => [`tracker-challenge-notes-${did}`, `tracker-challenges-read-${did}`]
   const kept = {}
   for (const did of [ME, MIRA, 'did:plc:sam']) {
@@ -881,9 +881,9 @@ await check('signing out takes the challenge notes and the challenges read along
 
 await check('a group’s challenge is what the group’s last read says, on its page as in the lists', async () => {
   const { Read, Groups } = await load({ Read: 'src/hooks/useChallengeRecord.js', Groups: 'src/hooks/useGroupsChallenges.js' })
-  const uri = `${GROUP}/did:plc:mira/to.atpota.tracker.challenge/3kc1`
+  const uri = `${GROUP}/did:plc:mira/app.ethogram.challenge/3kc1`
   let name = 'October'
-  let answer = () => ({ records: name ? [{ uri, rkey: '3kc1', did: 'did:plc:mira', collection: 'to.atpota.tracker.challenge', value: { name } }] : [], members: [], partial: false })
+  let answer = () => ({ records: name ? [{ uri, rkey: '3kc1', did: 'did:plc:mira', collection: 'app.ethogram.challenge', value: { name } }] : [], members: [], partial: false })
   let asked = 0
   const oauthClient = { readSpace: async () => (asked++, answer()) }
   const shown = () => [Read.readState(uri), Read.cachedChallenge(uri, ME)?.value.name ?? null]
@@ -904,7 +904,7 @@ await check('a group’s challenge is what the group’s last read says, on its 
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['ready', 'November'])
   const again = async () => (await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })).challenges.map((c) => c.value.name)
-  const jonas = { uri: `${GROUP}/did:plc:jonas/to.atpota.tracker.challenge/3kc2`, rkey: '3kc2', did: 'did:plc:jonas', collection: 'to.atpota.tracker.challenge', value: { name: 'Swim' } }
+  const jonas = { uri: `${GROUP}/did:plc:jonas/app.ethogram.challenge/3kc2`, rkey: '3kc2', did: 'did:plc:jonas', collection: 'app.ethogram.challenge', value: { name: 'Swim' } }
   answer = () => ({ records: [jonas], members: [], partial: true })
   eq([await again(), shown()], [['Swim', 'November'], ['ready', 'November']], 'one member’s host silent: theirs stays, beside what was read')
   answer = () => ({ records: [{ ...jonas, value: { name: 'Long swim' } }], members: [], partial: true })
@@ -917,7 +917,7 @@ await check('a group’s challenge is what the group’s last read says, on its 
   await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
   eq(shown(), ['gone', null], 'deleted')
   // Nothing here can read a space: that is no answer, not a wait for ever.
-  const other = `at://${ME}/space/to.atpota.tracker.group/3kh/${ME}/to.atpota.tracker.challenge/3kc2`
+  const other = `at://${ME}/space/app.ethogram.group/3kh/${ME}/app.ethogram.challenge/3kc2`
   await Read.readChallenge(other, { oauthClient: null, did: ME })
   eq(Read.readState(other), 'unreachable')
 })
@@ -1026,7 +1026,7 @@ await check('a group named later shows its name, and one whose name couldn’t b
     asked++
     await tick(2)
     if (failing) throw new Error('502')
-    return { records: name ? [{ collection: 'to.atpota.tracker.folder', value: { name } }] : [], members: [], partial: false }
+    return { records: name ? [{ collection: 'app.ethogram.folder', value: { name } }] : [], members: [], partial: false }
   })
   const open = async () => {
     const S = await load('src/state/spaceStore.js')
@@ -1216,7 +1216,7 @@ function pressClock() {
 
 await check('a clock only this device has is discarded by a second press that was read, not by a double one', async () => {
   // Running on a tracker in a space that hasn't loaded, so its session can't be saved.
-  device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at://${ME}/space/to.atpota.tracker.personal/self/${ME}/to.atpota.tracker.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
+  device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at://${ME}/space/app.ethogram.personal/self/${ME}/app.ethogram.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
   const client = `
     export class BackendOAuthClient {
       userDid = '${ME}'
@@ -1368,9 +1368,9 @@ async function unstoredLog() {
   const gone = () => {
     throw Object.assign(new Error('down'), { status: 503 })
   }
-  const water = { uri: `at://${ME}/to.atpota.tracker.number/water`, cid: 'c', value: { $type: 'to.atpota.tracker.number', name: 'Water', inputMethod: 'counter', visibility: 'public', createdAt: '2026-10-01T10:00:00.000Z' } }
+  const water = { uri: `at://${ME}/app.ethogram.number/water`, cid: 'c', value: { $type: 'app.ethogram.number', name: 'Water', inputMethod: 'counter', visibility: 'public', createdAt: '2026-10-01T10:00:00.000Z' } }
   const repo = {
-    listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.number' ? [water] : [] } }),
+    listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.number' ? [water] : [] } }),
     getRecord: async () => {
       throw Object.assign(new Error('Could not locate record'), { status: 400, code: 'RecordNotFound' })
     },

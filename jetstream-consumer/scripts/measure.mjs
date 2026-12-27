@@ -33,7 +33,7 @@ if (!process.env.MEASURE) {
   const { performance } = await import('node:perf_hooks');
   let seed = 7;
   const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
-  const C = 'to.atpota.tracker.';
+  const C = 'app.ethogram.';
   const A32 = '234567abcdefghijklmnopqrstuvwxyz';
   const tid = (n) => { let s = ''; for (let i = 0; i < 13; i++) { s = A32[n % 32] + s; n = Math.floor(n / 32); } return s; };
 

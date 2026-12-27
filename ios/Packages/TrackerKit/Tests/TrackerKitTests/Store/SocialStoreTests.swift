@@ -12,7 +12,7 @@ import Testing
     let world = StoreWorld()
     var store: TrackerStore { world.store }
 
-    static let mira = "did:plc:mira", swim = "at://did:plc:mira/to.atpota.tracker.entry/swim"
+    static let mira = "did:plc:mira", swim = "at://did:plc:mira/app.ethogram.entry/swim"
     static let now: JSONValue = "2026-10-18T19:20:00.000Z"
 
     @Test func aReply() async throws {

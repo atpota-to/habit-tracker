@@ -23,8 +23,8 @@ web at `7ad3c23`:
   to 1.5, 2.4 to 2.5, 3.5 to 3.6, 5.4 to 5.5, written in a second pass).
 - Read for context, ported by other specs: in `src/state/trackerStore.js`,
   `privatePartSpace`, `partsUnreachable`, `getPartsState`, `goalHeld` and
-  `routeWriteState` (02); the lexicons `to.atpota.tracker.entryPart`,
-  `to.atpota.tracker.personal` and the dataset's `#field.visibility` and
+  `routeWriteState` (02); the lexicons `app.ethogram.entryPart`,
+  `app.ethogram.personal` and the dataset's `#field.visibility` and
   `#routeSettings` (01); `docs/SPACES.md` "Private fields";
   `docs/design/decisions.md` D-26. Cited, not read in full: the store's
   `unsavedPrivateWords`, row writers, `enqueueBatch`, `drainOrder` and
@@ -33,7 +33,7 @@ web at `7ad3c23`:
   `areasContaining`, `createFolder`, `createArea`, `seedArea`, `writeArea`,
   `setAreaMembers`, read at `HEAD`; `deleteFolder`, `restoreArea`,
   `dropFromAreas` and the load's sweep cited, all 02's);
-  `lexicons/to.atpota.tracker.folderPart.json` (01); `docs/SPACES.md`
+  `lexicons/app.ethogram.folderPart.json` (01); `docs/SPACES.md`
   "Areas"; D-27; first run's `areaWrites` (05) and `FirstRun.jsx` (11).
 - Benches: `scripts/check-private-fields.mjs` (28 groups, 2938 checks), the
   `rowLocks` and workout-lock groups of `scripts/check-checkin-flow.mjs`, and
@@ -116,7 +116,7 @@ which reads the device's region; 2.4.9).
    (`FIELD_PRIVACY_NOTES.unlisted`).
 5. **A private value never enters a public record.** A row with private
    values is two records: the public `…entry` and its part, a
-   `to.atpota.tracker.entryPart` in the owner's personal space (skey `self`)
+   `app.ethogram.entryPart` in the owner's personal space (skey `self`)
    with the SAME rkey. The part names its entry and tracker, never the
    reverse (the leak rule); `partFor` returns nil rather than build a part
    that names a space record.
@@ -186,7 +186,7 @@ which reads the device's region; 2.4.9).
 
 16. **An area is a public folder in your own repo, never a group's
     descriptor.** `isAreaFolder`: a `…folder` record whose URI is a public
-    one (`at://did/to.atpota.tracker.folder/rkey`, no space form), whose
+    one (`at://did/app.ethogram.folder/rkey`, no space form), whose
     `space` is empty, and (when a DID is given) whose DID is that one. A
     folder with `space` or a space-form `uri` is a group's descriptor
     (05 `TrackerList.isSpaceDescriptor`): never listed, opened, offered or
@@ -194,7 +194,7 @@ which reads the device's region; 2.4.9).
     the collection and every code name keep `folder`.
 17. **The folder never names its part (the leak rule).** An area holding
     trackers from the owner's personal space keeps its WHOLE ordered member
-    list in a `to.atpota.tracker.folderPart` in that space (skey `self`),
+    list in a `app.ethogram.folderPart` in that space (skey `self`),
     with the folder's rkey, `{ $type, folder, members, createdAt,
     updatedAt }`. The part names the folder. The public folder lists only
     the public members (`splitMembers`); a URI in any space is never in it.
@@ -495,7 +495,7 @@ templates from no persona, P8.7), `freeze`. Out-of-scope dep:
 | `PRIVATE_LOCK_WORDS.loading` | `Kept in your private space, which hasn’t loaded yet.` |
 | `ROUTE_HOLD_WORDS.unavailable` | `Routes are kept in your private space, which isn’t available here, so no route is saved.` |
 | `ROUTE_HOLD_WORDS.loading` | `Routes are kept in your private space, which hasn’t loaded yet.` |
-| `PART_COLLECTION` | `to.atpota.tracker.entryPart` (= `TRACKER_COLLECTIONS.entryPart`) |
+| `PART_COLLECTION` | `app.ethogram.entryPart` (= `TRACKER_COLLECTIONS.entryPart`) |
 
 The bench asserts every one of the words, notes and lock words carries no em
 dash and never says "encrypt". `FIELD_PRIVACY_NOTES.private` is shown beside
@@ -638,12 +638,12 @@ order; no columns → the list as given.
 #### 2.1.7 The part record and its URI
 
 - `isPersonalSpaceUri(uri, did)`: `parseSpaceUri(uri)` gives a space (or a
-  record in one) of type `to.atpota.tracker.personal` and skey `self`; with
+  record in one) of type `app.ethogram.personal` and skey `self`; with
   `did`, its authority must be `did`; without, any authority.
 - `partRecordUri(personal, did, rkey)`: null unless
   `isPersonalSpaceUri(personal, did)` and `rkey` has text; else
   `buildSpaceRecordUri(spaceOfUri(personal) || personal, did,
-  'to.atpota.tracker.entryPart', rkey)`. A record URI inside the personal
+  'app.ethogram.entryPart', rkey)`. A record URI inside the personal
   space works as `personal` (its space is taken).
 - `partFor(entry, partFields, { did, trackerUri, now, prior, route })`:
   1. `fields` = `partFields` filtered to objects whose `key` has text (blank
@@ -657,7 +657,7 @@ order; no columns → the list as given.
      both are set, else null; `tracker` = `trackerUri || entry.value.tracker`.
   5. Null when either URI is missing or is a space URI (a part only ever
      names public records).
-  6. The record, keys in this order: `$type` (`to.atpota.tracker.entryPart`),
+  6. The record, keys in this order: `$type` (`app.ethogram.entryPart`),
      `entry`, `tracker`, `fields`, `route` (exactly `{ polyline, trimmed? }`,
      only when `r`), `createdAt` (`prior.createdAt`, else `now` as
      `toISOString()`), `updatedAt` (`now`, only when `prior` is given).
@@ -670,7 +670,7 @@ order; no columns → the list as given.
      `rkeyOfUri(value.entry)`;
   4. with `did`: `value.entry === buildAtUri(did, entry collection, rkey)`;
   5. when `part.uri` parses as a space record, its collection is
-     `to.atpota.tracker.entryPart`;
+     `app.ethogram.entryPart`;
   6. `isPersonalSpaceUri(part.space || parsed(part.uri).spaceUri, did)`.
   A part naming another tracker, or an orphan (no entry with that rkey), is
   well formed: it is simply never joined (2.1.8).
@@ -990,7 +990,7 @@ The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
 - `publicFolder(uri)`: not `hasText`, or a space URI (01
   `SpaceURI.isSpace`) → null; `p = splitAtUri(uri)` (06: exactly
   `at://<did>/<collection>/<rkey>`, three segments); `p && !p.space &&
-  p.collection === 'to.atpota.tracker.folder'` → `p` (`{ did, collection,
+  p.collection === 'app.ethogram.folder'` → `p` (`{ did, collection,
   rkey }`), else null. `ownerOf(folder) = publicFolder(uriOf(folder))?.did ||
   null`.
 - `isAreaFolder(folder, { did })`: not an object, or
@@ -1004,7 +1004,7 @@ The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
   public folder passes too (the store passes its own folders only).
 - `areaPath(folder)`: `uri = uriOf(folder)`; `!publicFolder(uri)` → null;
   an object that `isSpaceDescriptor` → null; else 06
-  `recordPathForUri(uri)` = `/profile/<did>/to.atpota.tracker.folder/<rkey>`.
+  `recordPathForUri(uri)` = `/profile/<did>/app.ethogram.folder/<rkey>`.
   It does not check the owner: someone else's folder has a path too (the
   route opens their profile: 11 and 12).
 
@@ -1018,7 +1018,7 @@ The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
   3. `rkey = part.rkey || rkeyOfUri(part.uri)` has text and equals `f.rkey`;
   4. `own = parseSpaceUri(part.uri)`; a `part.uri` that is set but not a
      space URI fails;
-  5. `own?.collection`, when set, is `to.atpota.tracker.folderPart`;
+  5. `own?.collection`, when set, is `app.ethogram.folderPart`;
   6. `own?.did`, when set, is `f.did` (a part of the folder's owner);
   7. `isPersonalSpaceUri(part.space || own?.spaceUri, f.did)`: the part
      lives in the folder owner's personal space.
@@ -1036,7 +1036,7 @@ The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
 - `folderPartUri(partSpace, folder)`: `f = publicFolder(uriOf(folder))`;
   none, or `!isPersonalSpaceUri(partSpace, f.did)` → null; else
   `buildSpaceRecordUri(spaceOfUri(partSpace) || partSpace, f.did,
-  'to.atpota.tracker.folderPart', f.rkey)`. A record URI inside the
+  'app.ethogram.folderPart', f.rkey)`. A record URI inside the
   personal space works as `partSpace` (its space is taken).
 - `folderPartFor(folder, members, { now = new Date(), prior = null })`:
   1. `uri = uriOf(folder)`; `did = publicFolder(uri)?.did`; none → null;
@@ -1046,7 +1046,7 @@ The counted and named forms are in 2.4.8. Every apostrophe is U+2019.
   3. no space URI left in `list` → null (fact 22);
   4. `at = isoOf(now)` (`toISOString()`; `now` a Date or anything `new
      Date()` takes);
-  5. `{ $type: 'to.atpota.tracker.folderPart', folder: uri, members: list,
+  5. `{ $type: 'app.ethogram.folderPart', folder: uri, members: list,
      createdAt: hasText(prior?.createdAt) ? prior.createdAt : at, updatedAt:
      at }`, keys in that order. `prior.createdAt` is kept as given (not
      parsed: `"yesterday"` stays).
@@ -1451,7 +1451,7 @@ public enum FieldPrivacy {
     public static let privacyNotes: [FieldVisibility: String]         // .private and .unlisted only
     public static let lockWords: [PartsHold: String]                  // PRIVATE_LOCK_WORDS
     public static let routeHoldWords: [PartsHold: String]             // ROUTE_HOLD_WORDS
-    public static let partCollection: String                          // "to.atpota.tracker.entryPart"
+    public static let partCollection: String                          // "app.ethogram.entryPart"
 
     // 2.1.2 to 2.1.4
     public static func inSpace(_ t: TrackerRef?) -> Bool
@@ -1899,8 +1899,8 @@ passed; `check-spaces` 357 passed (in a scratch copy with `react` and
 Fixtures (port as Swift builders in `FieldPrivacyTests`):
 
 - `ME = "did:plc:me"`, `THEM = "did:plc:them"`;
-  `PERSONAL = "at://did:plc:me/space/to.atpota.tracker.personal/self"`;
-  `GROUP = "at://did:plc:me/space/to.atpota.tracker.group/3kgroup"`.
+  `PERSONAL = "at://did:plc:me/space/app.ethogram.personal/self"`;
+  `GROUP = "at://did:plc:me/space/app.ethogram.group/3kgroup"`.
 - `COLS`: `distance` (`Distance`, number, unit `m`, scale 3, dimension
   `distance`), `moving` (`Moving time`, duration, unit `min`, scale 0), `hr`
   (`Heart rate`, number, `bpm`, 0, visibility `private`), `kcal`
@@ -1908,27 +1908,27 @@ Fixtures (port as Swift builders in `FieldPrivacyTests`):
   text).
 - `ROLLUPS`: `beats` `Beats` `hr * moving`; `pacepart` `Moving per km`
   `moving / distance`; `burn` `Burn` `kcal * 1`.
-- `ride`: substrate dataset, uri `at://did:plc:me/to.atpota.tracker.dataset/3kride`,
-  value `{ $type: to.atpota.tracker.dataset, name: Ride, inputMethod: form,
+- `ride`: substrate dataset, uri `at://did:plc:me/app.ethogram.dataset/3kride`,
+  value `{ $type: app.ethogram.dataset, name: Ride, inputMethod: form,
   visibility: public, fields: COLS, rollups: ROLLUPS, createdAt:
   2026-10-01T08:00:00Z }`. `unlistedRide`: visibility `unlisted`. `bareRide`:
   no visibility. `spaceRide`: uri
-  `at://did:plc:me/space/to.atpota.tracker.group/3kgroup/did:plc:me/to.atpota.tracker.dataset/3ksride`,
-  space `GROUP`. `strength`: uri `…/to.atpota.tracker.dataset/3kstr`, name
+  `at://did:plc:me/space/app.ethogram.group/3kgroup/did:plc:me/app.ethogram.dataset/3ksride`,
+  space `GROUP`. `strength`: uri `…/app.ethogram.dataset/3kstr`, name
   `Strength`, fields `exercise` (text), `reps` (number), `weight` (number,
   `g`, scale 1, dimension `mass`), rollup `volume` `reps * weight`. `run`:
-  substrate number, uri `…/to.atpota.tracker.number/3krun`, value `{ name:
+  substrate number, uri `…/app.ethogram.number/3krun`, value `{ name:
   Run, visibility: public, inputMethod: value, unit: km, scale: 1 }`.
 - `rideFields(n)`: `[{distance, 20000n}, {moving, 60n}, {hr, 140+n},
   {kcal, 500n}, {note, text "Ride n"}]` (`{k, v}` is `{ key, value }`,
   `{k, text t}` is `{ key, text }`).
-- `entryRow(t, rkey, fields, extra)`: uri `at://did:plc:me/to.atpota.tracker.entry/<rkey>`,
-  cid `cid-<rkey>`, value `{ $type: to.atpota.tracker.entry, tracker: t.uri,
+- `entryRow(t, rkey, fields, extra)`: uri `at://did:plc:me/app.ethogram.entry/<rkey>`,
+  cid `cid-<rkey>`, value `{ $type: app.ethogram.entry, tracker: t.uri,
   trackerKind: dataset, date: 2026-11-02, fields, visibility: (t's or
   unlisted), createdAt: 2026-11-02T18:00:00.000Z, ...extra }`.
-- `partRow(t, rkey, fields)`: uri `PERSONAL + "/did:plc:me/to.atpota.tracker.entryPart/<rkey>"`,
+- `partRow(t, rkey, fields)`: uri `PERSONAL + "/did:plc:me/app.ethogram.entryPart/<rkey>"`,
   cid `pcid-<rkey>`, space `PERSONAL`, value `{ $type:
-  to.atpota.tracker.entryPart, entry: at://did:plc:me/to.atpota.tracker.entry/<rkey>,
+  app.ethogram.entryPart, entry: at://did:plc:me/app.ethogram.entry/<rkey>,
   tracker: t.uri, fields, createdAt: 2026-11-02T18:00:00.000Z }`.
 - `written(t, rkey, fields)`: `entry = entryRow(t, rkey,
   splitRow(t, fields).entryFields)`, `part = partRow(t, rkey, partFields)`
@@ -1967,9 +1967,9 @@ Fixtures (port as Swift builders in `FieldPrivacyTests`):
 | `privacyNotes` | 2.1.1 verbatim |
 | `lockWords[.unavailable]`, `[.loading]` | 2.1.1 verbatim |
 | `routeHoldWords[.unavailable]`, `[.loading]` | 2.1.1 verbatim |
-| `partCollection` | `to.atpota.tracker.entryPart` |
+| `partCollection` | `app.ethogram.entryPart` |
 | every word, note and lock word | no `—`; no case-insensitive `encrypt` |
-| lexicons (with 01's `LexiconFixtureTests`) | dataset `#field.visibility.knownValues` = `visibilities`, no `default`; entryPart `key` = entry `key`; entryPart `fields.items.ref` = `to.atpota.tracker.entry#fieldValue`; the personal declaration's collections include entryPart, the group's don't; challenge's and game's `#field` copies carry no `visibility` |
+| lexicons (with 01's `LexiconFixtureTests`) | dataset `#field.visibility.knownValues` = `visibilities`, no `default`; entryPart `key` = entry `key`; entryPart `fields.items.ref` = `app.ethogram.entry#fieldValue`; the personal declaration's collections include entryPart, the group's don't; challenge's and game's `#field` copies carry no `visibility` |
 
 #### 5.1.2 A tracker and a column
 
@@ -2031,19 +2031,19 @@ Fixtures (port as Swift builders in `FieldPrivacyTests`):
 
 | Input | Expected |
 |---|---|
-| `partFor(entry: row3kaaa, partFields: [{hr, 141}])` | `{ $type: to.atpota.tracker.entryPart, entry: at://did:plc:me/to.atpota.tracker.entry/3kaaa, tracker: at://did:plc:me/to.atpota.tracker.dataset/3kride, fields: [{hr, 141}], createdAt: 2026-11-03T09:30:00.000Z }` (the tracker from the entry's value) |
-| entry `{ uri: "", rkey: 3kbbb, value: { tracker: ride.uri } }`, `[{hr, 1}]`, `did: ME` | entry `at://did:plc:me/to.atpota.tracker.entry/3kbbb`, fields `[{hr, 1}]`, createdAt `2026-11-03T09:30:00.000Z` |
+| `partFor(entry: row3kaaa, partFields: [{hr, 141}])` | `{ $type: app.ethogram.entryPart, entry: at://did:plc:me/app.ethogram.entry/3kaaa, tracker: at://did:plc:me/app.ethogram.dataset/3kride, fields: [{hr, 141}], createdAt: 2026-11-03T09:30:00.000Z }` (the tracker from the entry's value) |
+| entry `{ uri: "", rkey: 3kbbb, value: { tracker: ride.uri } }`, `[{hr, 1}]`, `did: ME` | entry `at://did:plc:me/app.ethogram.entry/3kbbb`, fields `[{hr, 1}]`, createdAt `2026-11-03T09:30:00.000Z` |
 | the same without `did` | nil |
 | `partFields: []`; `[{value: 3}]` (no key) | nil; nil |
 | `trackerURI: spaceRide.uri` | nil |
-| entry uri `at://did:plc:me/space/to.atpota.tracker.group/3kgroup/did:plc:me/to.atpota.tracker.entry/3kaaa` | nil |
+| entry uri `at://did:plc:me/space/app.ethogram.group/3kgroup/did:plc:me/app.ethogram.entry/3kaaa` | nil |
 | edit: `[{hr, 150}]`, `now: LATER`, `prior:` the first row's record | `createdAt: 2026-11-03T09:30:00.000Z`, `updatedAt: 2026-11-04T18:00:00.000Z`, fields `[{hr, 150}]` |
-| entry with `rkey: ""` and uri `…/to.atpota.tracker.entry/3kccc`, `trackerURI: ride.uri` | entry `at://did:plc:me/to.atpota.tracker.entry/3kccc` |
+| entry with `rkey: ""` and uri `…/app.ethogram.entry/3kccc`, `trackerURI: ride.uri` | entry `at://did:plc:me/app.ethogram.entry/3kccc` |
 | `[{hr, 1}, null, "x", {key: "  ", value: 2}, {kcal, 3}]` | fields `[{hr, 1}, {kcal, 3}]` |
-| `partRecordURI(personal: PERSONAL, did: ME, rkey: "3kaaa")` | `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3kaaa` |
+| `partRecordURI(personal: PERSONAL, did: ME, rkey: "3kaaa")` | `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kaaa` |
 | `personal: GROUP`; THEM's personal space; `rkey: ""` | nil each |
-| `personal: PERSONAL + "/did:plc:me/to.atpota.tracker.entry/x"` | the same URI as the first row |
-| `isPersonalSpaceURI`: (PERSONAL, ME), (PERSONAL), (the part's record URI, ME), (GROUP), (`at://did:plc:me/to.atpota.tracker.entry/x`), (PERSONAL, THEM), (ME's personal type with skey `other`), (nil) | `true, true, true, false, false, false, false, false` |
+| `personal: PERSONAL + "/did:plc:me/app.ethogram.entry/x"` | the same URI as the first row |
+| `isPersonalSpaceURI`: (PERSONAL, ME), (PERSONAL), (the part's record URI, ME), (GROUP), (`at://did:plc:me/app.ethogram.entry/x`), (PERSONAL, THEM), (ME's personal type with skey `other`), (nil) | `true, true, true, false, false, false, false, false` |
 
 #### 5.1.7 Joining
 
@@ -2084,7 +2084,7 @@ rideFields(2))`, `s = written(strength, "3ksss", [{exercise, text Squat},
 | `[ride.uri: [a.entry]]`, `[a.part]`, `trackers: [ride with space GROUP]` | unchanged |
 | `isPartRow(p, did: ME)` / `isPartRow(p)` for: orphan (`3kzzz`, no entry); a part naming another public tracker | `true/true`; `true/true` |
 | entry rkey `3kbbb` on a part keyed `3kaaa`; entry in THEM's repo | `false/false`; `false/true` |
-| part in `GROUP`; part in the public repo (`at://did:plc:me/to.atpota.tracker.entryPart/3kaaa`, no space); part URI in PERSONAL but collection `to.atpota.tracker.entry` | `false/false` each |
+| part in `GROUP`; part in the public repo (`at://did:plc:me/app.ethogram.entryPart/3kaaa`, no space); part URI in PERSONAL but collection `app.ethogram.entry` | `false/false` each |
 | `fields: "x"`; `tracker: spaceRide.uri` | `false/false` each |
 | `a.part`; `a.part` with `rkey: ""`; `a.part` with `space` nil | `true/true`; `true` (with ME); `true` (with ME) |
 
@@ -2229,7 +2229,7 @@ order.
 | `(pubHrRun, runFields(1), PUB)` | the same fields, `entryRoute: PUB` |
 | `(pubRun, [], route:)` `{ ...PUB, points: [[1, 2]] }`; `{ polyline: "x", trimmed: 500 }`; `"abc"`; `{ ...PUB, start: 1 }` | `routeDropped: invalid` each |
 | `(pubRun, [], route: .null)` | no route keys |
-| `partFor(entry: {rkey 3kr1}, partFields: [], did: ME, trackerURI: privRun.uri, now: 2026-11-03T09:30:00.000Z, route: .put(PRIV))` | `{ $type, entry: at://did:plc:me/to.atpota.tracker.entry/3kr1, tracker: privRun.uri, fields: [], route: { polyline: LINE2 }, createdAt: 2026-11-03T09:30:00.000Z }` |
+| `partFor(entry: {rkey 3kr1}, partFields: [], did: ME, trackerURI: privRun.uri, now: 2026-11-03T09:30:00.000Z, route: .put(PRIV))` | `{ $type, entry: at://did:plc:me/app.ethogram.entry/3kr1, tracker: privRun.uri, fields: [], route: { polyline: LINE2 }, createdAt: 2026-11-03T09:30:00.000Z }` |
 | the same with `[{hr, 151}]` and `privHrRun` | fields `[{hr, 151}]`, the route |
 | `prior` = that record at 2026-11-02T18:00:00.000Z; edit `[{hr, 160}]`, `now` 2026-11-04T18:00:00.000Z, `.keepPrior` | fields `[{hr, 160}]`, route kept, `createdAt: 2026-11-02T18:00:00.000Z`, `updatedAt: 2026-11-04T18:00:00.000Z` |
 | the same with `.drop` | no `route` key |
@@ -2314,11 +2314,11 @@ and `SpaceStoreTests` must reproduce with this spec's functions underneath.
 `RIDE` there has `km` (public), `hr` (private), `kcal` (unlisted).
 
 - The space declarations: the personal space's collections include
-  `to.atpota.tracker.entryPart` and, right after it,
-  `to.atpota.tracker.folderPart`; a group space's include neither.
+  `app.ethogram.entryPart` and, right after it,
+  `app.ethogram.folderPart`; a group space's include neither.
 - A space bundle reads `entryPart` once, from the personal space only, as
   rows `[uri, rkey, space, value.fields]` =
-  `[PERSONAL/did/to.atpota.tracker.entryPart/r1, r1, PERSONAL, [{hr, 150}]]`;
+  `[PERSONAL/did/app.ethogram.entryPart/r1, r1, PERSONAL, [{hr, 150}]]`;
   never from a group space; a failed read is named in `failed` and gives no
   parts, never read as none.
 - A load joins each part by rkey: `r1`'s fields `[{km, 100}, {hr, 150},
@@ -2369,7 +2369,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 `AreasTests`):
 
 - `ME`, `THEM`, `PERSONAL`, `GROUP` as in 5's fixtures;
-  `THEIR_PERSONAL = "at://did:plc:them/space/to.atpota.tracker.personal/self"`.
+  `THEIR_PERSONAL = "at://did:plc:them/space/app.ethogram.personal/self"`.
   `NOW = 2026-11-03T09:30:00Z`, `LATER = 2026-11-04T18:00:00Z`.
 - `pub(c, rkey, did = ME) = "at://<did>/<c>/<rkey>"`.
   `tracker(substrate, rkey, name, extra)`: uri `pub(<collection>, rkey)`,
@@ -2380,21 +2380,21 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
   plan`); `old` (number, `3kold`, `Old shoes`, `archivedAt:
   2026-10-01T00:00:00Z`); `gone` = `pub(number, 3kgone)` (no record);
   `pulse` = spaced(PERSONAL, number, `3kpulse`, `Resting pulse`), uri
-  `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kpulse`;
+  `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse`;
   `vo2` = spaced(PERSONAL, number, `3kvo2`, `VO2 max`); `crew` =
   spaced(GROUP, number, `3kcrew`, `Crew km`). `TRACKERS = [run, water,
   plan, old, pulse, vo2, crew]`.
 - `CH = pub(challenge, 3kch)` (record `{ name: Easy rides }`, the one in
   `CHALLENGES`); `JOINED = pub(challenge, 3kx, THEM)` (not held);
-  `GROUP_CH = <GROUP>/did:plc:me/to.atpota.tracker.challenge/3kgch`.
-- `FOLDER_URI = at://did:plc:me/to.atpota.tracker.folder/3kfold`;
+  `GROUP_CH = <GROUP>/did:plc:me/app.ethogram.challenge/3kgch`.
+- `FOLDER_URI = at://did:plc:me/app.ethogram.folder/3kfold`;
   `folder(members)`: uri `FOLDER_URI`, rkey `3kfold`, value `{ $type:
-  to.atpota.tracker.folder, name: Running, visibility: unlisted, members,
+  app.ethogram.folder, name: Running, visibility: unlisted, members,
   createdAt: NOW }`. `partRow(members, folderUri = FOLDER_URI, rkey =
-  3kfold, space = PERSONAL, did = ME)`: uri `<space>/<did>/to.atpota.tracker.folderPart/<rkey>`,
-  `space`, value `{ $type: to.atpota.tracker.folderPart, folder: folderUri,
+  3kfold, space = PERSONAL, did = ME)`: uri `<space>/<did>/app.ethogram.folderPart/<rkey>`,
+  `space`, value `{ $type: app.ethogram.folderPart, folder: folderUri,
   members, createdAt: NOW, updatedAt: NOW }`. `descriptor`: uri
-  `<GROUP>/did:plc:me/to.atpota.tracker.folder/3kdesc`, `space: GROUP`,
+  `<GROUP>/did:plc:me/app.ethogram.folder/3kdesc`, `space: GROUP`,
   value `{ name: Crew, members: [] }`. `f` below is `folder([run])` unless
   given; `p` is `partRow(...)` of the case.
 - In the tables a fixture's name stands for its URI where a URI is meant.
@@ -2417,15 +2417,15 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 | uri `FOLDER_URI + "/x"` (an extra segment) | false |
 | a record with `uri: FOLDER_URI` and an empty value | true |
 | `areaFolders([f, descriptor, THEM's folder 3kt], did: ME)` | `[FOLDER_URI]` |
-| the same without a DID | `[FOLDER_URI, at://did:plc:them/to.atpota.tracker.folder/3kt]` |
+| the same without a DID | `[FOLDER_URI, at://did:plc:them/app.ethogram.folder/3kt]` |
 | `areaFolders(nil)` | `[]` |
-| `areaPath(f)`; `areaPath(uri: FOLDER_URI)` | `/profile/did:plc:me/to.atpota.tracker.folder/3kfold` (both) |
+| `areaPath(f)`; `areaPath(uri: FOLDER_URI)` | `/profile/did:plc:me/app.ethogram.folder/3kfold` (both) |
 | `areaPath(descriptor)`; `(uri: descriptor.uri)`; `f` with `space: GROUP`; `(uri: run)`; `(uri: nil)` | nil each |
-| `areaPath(uri: THEM's folder 3kt)` | `/profile/did:plc:them/to.atpota.tracker.folder/3kt` |
+| `areaPath(uri: THEM's folder 3kt)` | `/profile/did:plc:them/app.ethogram.folder/3kt` |
 
 #### 5.4.3 The part row, its lookup and its URI
 
-`p = partRow([])` (uri `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folderPart/3kfold`):
+`p = partRow([])` (uri `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold`):
 
 | Input | Expected |
 |---|---|
@@ -2445,7 +2445,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 | `folderPartOf([another folder's part], f)`; `([p], descriptor)`; `(nil, f)` | nil each |
 | `folderPartOf([p], folderURI: FOLDER_URI)` | `p` |
 | `folderPartOf([p with space GROUP, p], f)` | `p` (the malformed one skipped) |
-| `folderPartURI(partSpace: PERSONAL, folderURI: FOLDER_URI)` | `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folderPart/3kfold` |
+| `folderPartURI(partSpace: PERSONAL, folderURI: FOLDER_URI)` | `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold` |
 | the same with `partSpace` a record URI inside PERSONAL | the same URI |
 | `partSpace` GROUP; THEIR_PERSONAL; nil; folder `descriptor.uri`; folder `run` | nil each |
 
@@ -2572,7 +2572,7 @@ kind, isPrivate]`:
 
 | Input | Expected |
 |---|---|
-| `folderPartFor(folderURI: FOLDER_URI, members: [pulse, run, crew, CH, pulse], now: NOW)` | `{ $type: to.atpota.tracker.folderPart, folder: FOLDER_URI, members: [pulse, run, CH], createdAt: 2026-11-03T09:30:00.000Z, updatedAt: 2026-11-03T09:30:00.000Z }` |
+| `folderPartFor(folderURI: FOLDER_URI, members: [pulse, run, crew, CH, pulse], now: NOW)` | `{ $type: app.ethogram.folderPart, folder: FOLDER_URI, members: [pulse, run, CH], createdAt: 2026-11-03T09:30:00.000Z, updatedAt: 2026-11-03T09:30:00.000Z }` |
 | then `members: [run, pulse], now: LATER, prior:` that record | `members [run, pulse]`, `createdAt 2026-11-03T09:30:00.000Z`, `updatedAt 2026-11-04T18:00:00.000Z` |
 | `members: [run, CH]` | nil (no private member) |
 | folder `descriptor.uri`, `[pulse]` | nil |
@@ -2714,7 +2714,7 @@ group space; area `BODY` (folder `[RUN, WALK]`, part `[RUN, RESTING,
 WALK, PULSE]`), `HOME` (`[SWIM]`), a `LEGACY` folder `[RUN, RESTING]`;
 `T0 = 2026-10-01T08:00:00.000Z`.
 
-- A space bundle reads `to.atpota.tracker.folderPart` once, from the
+- A space bundle reads `app.ethogram.folderPart` once, from the
   personal space only; a group space's never.
 - After a load: `areaMembersOf(BODY).order` = `[RUN, RESTING, WALK,
   PULSE]`; both gates `ready`; `getAreaPartsState()` = `{ partSpace: PERS,
@@ -2787,7 +2787,7 @@ New spec. Read in full at `HEAD` (`git show HEAD:<path>`):
 `src/hooks/usePrivateInputLocks.js`, the parts of `src/state/trackerStore.js`
 they bind to (`privatePartSpace`, `partsUnreachable`, `getPartsState`,
 `usePartsState`, `goalHeld`, `routeWriteState`),
-`lexicons/to.atpota.tracker.entryPart.json`, the dataset `#field.visibility`
+`lexicons/app.ethogram.entryPart.json`, the dataset `#field.visibility`
 and `#routeSettings`, `docs/SPACES.md` "Private fields" ("A column's
 visibility" to "Deploy"), `docs/design/decisions.md` D-26, `src/constants/kinds.js#substrateOf`, and
 every importer of the three files (`git grep` at `HEAD`) for the caller
@@ -2840,7 +2840,7 @@ so `trackerMetrics.metricProblem`, `suggestedLabel`, `workout.routesOf`,
 Areas added to this spec. Read in full at `HEAD`: `src/utils/areas.js`
 (606 lines), `src/constants/areaTemplates.js`, `scripts/check-areas.mjs`;
 read for context: `docs/SPACES.md` "Areas", `docs/design/decisions.md`
-D-27, `lexicons/to.atpota.tracker.folderPart.json`, the store's area
+D-27, `lexicons/app.ethogram.folderPart.json`, the store's area
 selectors and `createFolder`, `createArea`, `seedArea`, `writeArea` in
 `src/state/trackerStore.js`, the twelve area groups of
 `scripts/check-spaces.mjs` and its `runAreaCases` fixture, and every

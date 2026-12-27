@@ -460,7 +460,7 @@ The top of a tracker's or a challenge's page, in its colour. Artboards: D6, D13.
 #### BackLink (`BackLink.jsx`)
 "‹ Friends", the way up from a sub-page. Artboards: D0b, D12, D13, D15, DD3.
 - Props: `forwardRef({ href, linkAs, onClick, plain = false, link = false, state, className, children, ...rest })`; `state` goes to the router link (`linkAs`) only
-- States: the chevron and the words; `link` is the back slot holding a way on that isn't back (a shared link opened cold on a phone signed out: "What is [App name]?" to the landing, P6.19), a text Button at `sm` with no chevron and no "Back to", drawn as the sign-in page's own top link, its words on the title's edge in a sub-page's back row.
+- States: the chevron and the words; `link` is the back slot holding a way on that isn't back (a shared link opened cold on a phone signed out: "What is Ethogram?" to the landing, P6.19), a text Button at `sm` with no chevron and no "Back to", drawn as the sign-in page's own top link, its words on the title's edge in a sub-page's back row.
 - Accessibility: 44px tall; the name is "Back to Friends" (the visible word is part of it, WCAG 2.5.3); `plain` when the words already say Back, and a `link` is named by its words alone. Takes the colour of where it sits (works on a solid header).
 
 #### Empty (`Empty.jsx`)
@@ -696,7 +696,7 @@ The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D
 
 #### Sidebar (`shell/Sidebar.jsx`)
 The desktop navigation column, 232px with a rule on its right edge. Artboards: DD1, DD3, DD5.
-- Props: `{ as = 'div', brand, appName = '[App name]', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
+- Props: `{ as = 'div', brand, appName = 'Ethogram', items = DESTINATIONS, current, currentSub = false, onNavigate, linkAs, navLabel = 'Main', newTracker, checkin, account, sync, label, className }`; the shell passes `as="aside"` with `label="App"`, so everything in the column sits in a landmark
   - `newTracker`: `{ label?, href | onClick, kbd = 'N' (null hides) }`; `checkin`: `{ name, text, startLabel?, href | onClick, ariaLabel? }` (pages other than Home); `account`: `{ name, handle, initials?, avatarSrc?, href | onClick }` or a node; `sync`: a node under the account (spec 10.5).
 - States: the check-in button is `--checkin-sidebar`: the dark check-in in light; in dark, where the sidebar is the surface grey, it lifts to the chip grey and its Start becomes the hero's white button, so it stays the sidebar's one strong thing.
 - Accessibility: a labelled `nav` of 44px items with `aria-current="page"` (`"true"` with `currentSub`, as TabBar); items take `badge` and `badgeLabel` as TabBar's do (the shell puts You's unread count there); the check-in button is named in the order it reads, "6 to go, Start Evening check-in" (WCAG 2.5.3), with a real space between its two words. The inner column is sticky and paints the surface and the rule, so it is the whole sidebar a page transition holds still; its height is `--sidebar-h` (the viewport by default).
@@ -779,9 +779,9 @@ The four places in order (`[{ id, label, href }]`: home `/`, trackers `/trackers
   L, Space, /) belongs to the screen and `app/keyboard.js`.
 - **Tile** has no built-in project-steps chart; use `DayBoxes` with `'todo'`
   (its text alternative then says "steps").
-- **Sidebar's** `appName` defaults to the "[App name]" placeholder, since
+- **Sidebar's** `appName` defaults to "Ethogram", a copy of the name, since
   `ui/` imports nothing outside itself; the shell passes
-  `constants/app.js#APP_NAME`, the same placeholder until D-14 (spec 10.7),
+  `constants/app.js#APP_NAME`, the same name (spec 10.7),
   and fills its `sync` slot with `app/SyncStatus.jsx`.
 - **TabBar and Sidebar** take hrefs as data; `app/Shell.jsx` maps the route to
   `current` (`app/nav.js#tabForPath`) and sets `currentSub` on the place's

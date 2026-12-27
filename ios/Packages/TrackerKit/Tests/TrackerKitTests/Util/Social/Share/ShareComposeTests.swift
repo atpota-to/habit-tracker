@@ -155,7 +155,7 @@ import Testing
         #expect(!C.isComposable(nil))
         #expect(!C.isComposable(Self.payload("  ")))
         #expect(C.namesSpace(Self.payload(subject: B.pulse.uri)))
-        #expect(!C.namesSpace(Self.payload(subject: "at://did:plc:a/to.atpota.tracker.number/r")))
+        #expect(!C.namesSpace(Self.payload(subject: "at://did:plc:a/app.ethogram.number/r")))
         #expect(!C.namesSpace(nil))
     }
 }

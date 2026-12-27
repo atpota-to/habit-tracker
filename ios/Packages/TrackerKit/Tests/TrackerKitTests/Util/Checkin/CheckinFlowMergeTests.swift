@@ -8,8 +8,8 @@ import Testing
 @testable import TrackerKit
 
 @Suite struct CheckinFlowMergeTests {
-    static func T(_ k: String) -> String { "at://did:example/to.atpota.tracker.number/\(k)" }
-    static func E(_ k: String) -> String { "at://did:example/to.atpota.tracker.entry/\(k)" }
+    static func T(_ k: String) -> String { "at://did:example/app.ethogram.number/\(k)" }
+    static func E(_ k: String) -> String { "at://did:example/app.ethogram.entry/\(k)" }
 
     /// The desktop finished tonight.
     static let desktop: JSONObject = [

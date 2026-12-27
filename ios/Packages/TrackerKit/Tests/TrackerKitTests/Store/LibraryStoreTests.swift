@@ -25,7 +25,7 @@ import Testing
 
     static func tracker(_ library: String, _ rkey: String, _ more: JSONObject = [:], space: String? = nil) -> TrackerRef {
         var t = LibraryTests.tracker(library, more)
-        t.uri = "at://did:plc:a/to.atpota.tracker.number/\(rkey)"
+        t.uri = "at://did:plc:a/app.ethogram.number/\(rkey)"
         t.rkey = rkey
         t.space = space
         return t
@@ -40,7 +40,7 @@ import Testing
         var trackers = [
             LibraryStoreTests.tracker("books", "b1"),
             LibraryStoreTests.tracker("books", "b2", ["archivedAt": "2026-11-01T00:00:00Z"]),
-            LibraryStoreTests.tracker("books", "b3", space: "at://did:plc:a/space/to.atpota.tracker.personal/self"),
+            LibraryStoreTests.tracker("books", "b3", space: "at://did:plc:a/space/app.ethogram.personal/self"),
             LibraryStoreTests.tracker("films", "f1"),
         ]
         /// What a count does before it returns.
@@ -353,7 +353,7 @@ import Testing
         #expect(await store.load(.books) == nil)
         await world.signInThenOffline()
         var books = Self.tracker("books", "b1")
-        books.uri = "at://\(me)/to.atpota.tracker.number/b1"
+        books.uri = "at://\(me)/app.ethogram.number/b1"
         world.store.trackers = [books]
         #expect(await store.load(.books)?.status == .offline && rig.net.requests.count == 1)
 

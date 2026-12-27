@@ -74,7 +74,7 @@ import Testing
         #expect(from == "\(Paths.profilePath("did:plc:mira"))?tab=x")
         #expect(AuthWords.returnPathFor(from) == from)
 
-        let group = "at://did:plc:j/space/to.atpota.tracker.group/3k"
+        let group = "at://did:plc:j/space/app.ethogram.group/3k"
         let back = AuthWords.returnPathFor("\(Paths.groupPagePath(group))&ref=mira.test&session=s1&did=did:plc:me")
         let query = try #require(back.split(separator: "?").last)
         #expect(back.hasPrefix("/friends/groups?"))

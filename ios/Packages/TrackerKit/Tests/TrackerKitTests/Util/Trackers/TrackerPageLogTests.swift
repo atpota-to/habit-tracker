@@ -147,7 +147,7 @@ import Testing
     private func measured() throws -> (run: TrackerRef, runs: [EntryRef], open: TrackerRef, days: [EntryRef], plain: PageAccount) {
         let a = try PageAccount.load("default")
         var run = try a.t("Run")
-        run.uri = "at://\(B.me)/to.atpota.tracker.number/run"
+        run.uri = "at://\(B.me)/app.ethogram.number/run"
         for (key, value) in ["dimension": "distance", "unit": "m", "scale": 3] as JSONObject { run.value[key] = value }
         run.value["presets"] = .array((run.value["presets"]?.arrayValue ?? []).map { p in
             var p = p.objectValue ?? [:]

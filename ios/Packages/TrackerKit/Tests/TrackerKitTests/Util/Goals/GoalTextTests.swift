@@ -39,8 +39,8 @@ import Testing
 
     static func record(_ substrate: String, _ value: JSONObject, did: String = "did:plc:me",
                        collection: String? = nil) -> TrackerRef {
-        TrackerRef(uri: "at://\(did)/\(collection ?? "to.atpota.tracker.\(substrate)")/x", rkey: "x",
-                   collection: collection ?? "to.atpota.tracker.\(substrate)", value: value)
+        TrackerRef(uri: "at://\(did)/\(collection ?? "app.ethogram.\(substrate)")/x", rkey: "x",
+                   collection: collection ?? "app.ethogram.\(substrate)", value: value)
     }
 
     static func goal(_ raw: JSONObject) -> Goal { Goal(raw: raw) }
@@ -228,8 +228,8 @@ import Testing
         let connected: JSONObject = ["name": "Posts", "inputMethod": "value", "unit": "posts", "scale": 0,
                                      "connection": ["collection": "app.bsky.feed.post", "metric": "count"]]
         func words(_ value: JSONObject, _ goal: JSONObject) -> String {
-            Self.gt.goalWords(TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.number/p", rkey: "p",
-                                         collection: "to.atpota.tracker.number", value: value), goal: Self.goal(goal), now: Self.NOW2)
+            Self.gt.goalWords(TrackerRef(uri: "at://did:plc:me/app.ethogram.number/p", rkey: "p",
+                                         collection: "app.ethogram.number", value: value), goal: Self.goal(goal), now: Self.NOW2)
         }
         #expect(words(connected, ["type": "reach", "aggregation": "sum", "period": "week", "targetValue": 1])
             == "Reach 1 post · in total · every week")

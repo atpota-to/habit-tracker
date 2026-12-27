@@ -13,7 +13,7 @@ enum FriendsBench {
     static let dates = Dates(cal: cal, words: DateWords(locale: us, cal: cal))
     static let model = CheckinModel(cal: cal)
     static let NOW = cal.make(2026, 9, 18, 20, 20)
-    static let NS = "to.atpota.tracker"
+    static let NS = "app.ethogram"
 
     /// You, as check-friends signs in.
     static let ME = "did:plc:preview7harness7fixturez"

@@ -12,7 +12,7 @@ private let putMember = "com.atproto.simplespace.putMember"
 
 @MainActor struct ChallengePageModelTests {
     private var now: Date { JSDate.parse("2026-10-18T19:20:00.000Z", cal: StoreVectors.london)! }
-    private let hers = "at://did:plc:mira/to.atpota.tracker.challenge/3kc1"
+    private let hers = "at://did:plc:mira/app.ethogram.challenge/3kc1"
 
     /// Reach 100 km, in km at scale 1.
     private func km(_ more: JSONObject = [:]) -> JSONObject {
@@ -389,7 +389,7 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.openJoin()
         #expect(model.sheet == nil)
         model.stop()
-        let group = ChallengePageModel(social.cx, uri: "\(crew)/\(me)/to.atpota.tracker.challenge/3kc2")
+        let group = ChallengePageModel(social.cx, uri: "\(crew)/\(me)/app.ethogram.challenge/3kc2")
         guard case .unavailable(let why) = group.state else {
             Issue.record("a group's opened to a visitor")
             return

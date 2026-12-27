@@ -49,8 +49,8 @@ import Testing
     static func entry(_ id: Int, _ date: JSONValue?) -> EntryRef {
         var value: JSONObject = ["trackerKind": .string("number")]
         if let date { value["date"] = date }
-        return EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/e\(id)", rkey: "e\(id)",
-                        collection: "to.atpota.tracker.entry", value: value)
+        return EntryRef(uri: "at://did:plc:me/app.ethogram.entry/e\(id)", rkey: "e\(id)",
+                        collection: "app.ethogram.entry", value: value)
     }
 
     // MARK: Days and names (04 §5.12)

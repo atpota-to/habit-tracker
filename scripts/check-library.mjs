@@ -366,8 +366,8 @@ await group('the count after a read: record values, never whole rows', async () 
 
 await group('the row, the tile and the one tap read as the head does: this year, by hand', () => {
   const at = (date) => ({ value: { date, value: 1, auto: true } })
-  const books = { ...BOOKS, uri: 'at://did:plc:reader/to.atpota.tracker.number/books', value: { ...BOOKS.value, visibility: 'public' } }
-  const films = { ...FILMS, uri: 'at://did:plc:reader/to.atpota.tracker.number/films', value: { ...FILMS.value, visibility: 'public' } }
+  const books = { ...BOOKS, uri: 'at://did:plc:reader/app.ethogram.number/books', value: { ...BOOKS.value, visibility: 'public' } }
+  const films = { ...FILMS, uri: 'at://did:plc:reader/app.ethogram.number/films', value: { ...FILMS.value, visibility: 'public' } }
   const read = [at('2025-11-02'), at('2026-10-07'), at('2026-12-03')]
   ok(L.libraryRowWords(books, read, NOW) === '2 books this year', 'the row: this year’s count')
   ok(L.libraryRowWords(books, [at('2026-03-01')], NOW) === '1 book this year', 'one book')
@@ -377,7 +377,7 @@ await group('the row, the tile and the one tap read as the head does: this year,
   ok(rowReading({ ...books, value: { ...books.value, visibility: 'unlisted' } }, read, { now: NOW }) === '2 books this year · off your profile', 'who can see it still follows')
   ok(homeRowReading(books, read, NOW, {}) === '2 books this year', 'Home’s row')
   ok(trackerSubtitle(books, read, NOW, {}) === '2 books this year', 'Home’s line: no "automatic"')
-  const plain = { substrate: 'number', uri: 'at://did:plc:reader/to.atpota.tracker.number/posts', value: { name: 'Posts', inputMethod: 'value', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-12-01T10:00:00Z' } } }
+  const plain = { substrate: 'number', uri: 'at://did:plc:reader/app.ethogram.number/posts', value: { name: 'Posts', inputMethod: 'value', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-12-01T10:00:00Z' } } }
   ok(/automatic$/.test(trackerSubtitle(plain, [], NOW, {})) && /automatic$/.test(rowReading(plain, [], { now: NOW })), 'another app counted on its own still reads "automatic"')
   const t = tileModel(books, read, { now: NOW })
   ok(t.value === '2' && t.unit === 'books this year' && t.note === '1 this month' && t.chart === null, 'the tile: the year’s count, the month’s as the note, no chart')
@@ -448,7 +448,7 @@ await group('one book, one film, one post: the words the app chose agree with th
   for (const unit of ['books', 'films', 'posts']) {
     const conn = unit === 'posts' ? { collection: 'app.bsky.feed.post', metric: 'count' } : L.libraryConnection(unit)
     for (const goal of goals) {
-      const t = { substrate: 'number', uri: 'at://did:plc:reader/to.atpota.tracker.number/x', value: { name: 'X', inputMethod: 'value', unit, visibility: 'public', connection: { ...conn, connectedAt: '2026-12-01T10:00:00Z' }, metrics, ...(goal ? { goal } : {}) } }
+      const t = { substrate: 'number', uri: 'at://did:plc:reader/app.ethogram.number/x', value: { name: 'X', inputMethod: 'value', unit, visibility: 'public', connection: { ...conn, connectedAt: '2026-12-01T10:00:00Z' }, metrics, ...(goal ? { goal } : {}) } }
       strings([heroModel(t, entries, { now: NOW }), metricTiles(t, entries, { now: NOW }), rowReading(t, entries, { now: NOW }), tileModel(t, entries, { now: NOW }), homeRowReading(t, entries, NOW, {}), trackerSubtitle(t, entries, NOW, {}), goalRowWords(t, { now: NOW })])
     }
   }
@@ -458,11 +458,11 @@ await group('one book, one film, one post: the words the app chose agree with th
 })
 
 await group('words that name what is really there', () => {
-  const t = (id, name) => ({ ...(id === 'books' ? BOOKS : FILMS), uri: `at://did:plc:reader/to.atpota.tracker.number/${id}`, value: { ...(id === 'books' ? BOOKS : FILMS).value, name } })
+  const t = (id, name) => ({ ...(id === 'books' ? BOOKS : FILMS), uri: `at://did:plc:reader/app.ethogram.number/${id}`, value: { ...(id === 'books' ? BOOKS : FILMS).value, name } })
   const books = t('books', 'Books')
   const films = t('films', 'Films')
-  const posts = { substrate: 'number', uri: 'at://did:plc:reader/to.atpota.tracker.number/posts', value: { name: 'Posts', inputMethod: 'value', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
-  const project = { substrate: 'project', uri: 'at://did:plc:reader/to.atpota.tracker.project/p', value: { name: 'Garden' } }
+  const posts = { substrate: 'number', uri: 'at://did:plc:reader/app.ethogram.number/posts', value: { name: 'Posts', inputMethod: 'value', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const project = { substrate: 'project', uri: 'at://did:plc:reader/app.ethogram.project/p', value: { name: 'Garden' } }
   ok(refusalFor(books) === 'Books is kept in Bookhive. Add a book on its page.' && refusalFor(films) === 'Films is kept in Popfeed. Log a film on its page.', 'the log sheet names where to add one')
   ok(/logs itself/.test(refusalFor(posts)) && loggableTrackers([books, films, posts, project]).length === 0, 'another connection logs itself; none of them is offered')
   ok(pickerItselfWords([books, films]) === 'Your books and films are added on their own pages, so there’s nothing to log here.', 'only Books and Films')

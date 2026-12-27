@@ -24,7 +24,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-11 | How many check-ins, and how they're scheduled | P1.1, P1.2, P3.9 | decided |
 | D-12 | Tab order and handedness settings | P2.8 | decided |
 | D-13 | Folders | P4.1 | decided |
-| D-14 | App name | P6.1, P7.2 | deferred |
+| D-14 | App name | P6.1, P7.2 | decided |
 | D-15 | Is the check-in required? | Phases 3 and 4 | decided |
 | D-16 | Where "show my streak on my profile" is stored | P5.5 | decided (rec) |
 | D-17 | Keyboard shortcuts setting: synced or per device | P2.8 | decided (rec) |
@@ -68,7 +68,7 @@ run?"). Where are these stored?
 env-gated. (d) Device-local only: private, doesn't sync.
 
 **Decision (2026-10-19, decided).** (b), without clock times. A singleton
-`to.atpota.tracker.checkins` (rkey `self`) holds every check-in's id, name,
+`app.ethogram.checkins` (rkey `self`) holds every check-in's id, name,
 ordered trackers and the *shape* of its schedule (D-11). Clock times, random
 windows and reminder choices stay on each device; a second device asks when to
 remind you there. Each tracker gets an optional `prompt` string (the question;
@@ -87,11 +87,11 @@ server, not to your public records."). Design: `docs/design/reminders.md`.
 Sketch (P1.1 finalises names):
 
 ```
-to.atpota.tracker.checkins   rkey "self"
+app.ethogram.checkins   rkey "self"
 {
   checkins: [
     { id: "evening", name: "Evening",
-      trackers: [ "at://…/to.atpota.tracker.number/…", … ],   // in order
+      trackers: [ "at://…/app.ethogram.number/…", … ],   // in order
       schedule: { kind: "times", count: 1, days: [1,2,3,4,5,6,7] },
       paused: false }
   ],
@@ -114,7 +114,7 @@ entries alone breaks when a check-in's trackers change.
 **Options considered.** (a) An entry with `skipped: true` and no value.
 (b) One record per check-in occurrence. (c) Local only.
 
-**Decision (2026-10-19, decided).** (b). One `to.atpota.tracker.checkin`
+**Decision (2026-10-19, decided).** (b). One `app.ethogram.checkin`
 record per occurrence lists which trackers were answered and which were
 skipped. Streaks and "done" read from these records; entries, aggregations,
 XP and feeds are untouched. The consumer ignores the collection. These records
@@ -124,7 +124,7 @@ said no to); say so where check-ins are set up. "Later" stays on the device.
 Sketch (P1.1 finalises names):
 
 ```
-to.atpota.tracker.checkin   rkey "<checkinId>-<YYYY-MM-DD>-<n>"
+app.ethogram.checkin   rkey "<checkinId>-<YYYY-MM-DD>-<n>"
 {
   checkin: "evening",
   date: "2026-10-18",        // local day
@@ -245,10 +245,25 @@ and becomes a system. The group-by on Trackers stays, as
 
 ## D-14 · App name
 
-The sidebar shows "[App name]". Nothing depends on it until the landing page
-and PWA manifest.
+The sidebar showed "[App name]" until there was one. Nothing depended on it
+until the landing page and PWA manifest.
 
-**Decision.** _(deferred)_
+**Decision (2026-12-27, decided by the owner).** **Ethogram**, at
+**ethogram.app**. An ethogram is a term from ethology, the study of animal
+behaviour: the catalogue of an animal's behaviours that observations are
+recorded against.
+
+The name is `src/constants/app.js#APP_NAME`, with two copies that can't import
+it: the backend's OAuth `client_name` (`backend/lib/config.js`) and the iOS
+app's `AppInfo.swift`. The code's own identifiers keep the working title
+"tracker" (the `trackerapp` schema, package names, storage keys).
+
+**The lexicons (2026-12-27, decided by the owner)** moved from
+`app.ethogram.*` to `app.ethogram.*`, before launch and with no migration:
+records under the old names are read by nothing. The iOS app's Apple identity
+(its bundle id, App Group, URL scheme and App Store product ids) is not a
+lexicon and still says `to.atpota.tracker`; it can't change once the app is on
+the App Store, so whether it follows is the owner's to settle before then.
 
 ## D-15 · Is the check-in required?
 
@@ -348,7 +363,7 @@ a banner with the brand on desktop), whose two links carry the page so OAuth
 returns to it. Each screen drops what writes on `hooks/useSignedOut.js`, the
 store refuses every mutation with no account behind that, likes and replies
 show as figures, and Back on a cold visit goes to the owner's profile (a
-tracker, a check-in) or, on a phone, to the landing ("What is [App name]?":
+tracker, a check-in) or, on a phone, to the landing ("What is Ethogram?":
 a profile, a challenge). Its review found an older hole that shared links
 make easy to reach: a link carrying `?session=&did=` signed its visitor into
 that account. Now a session is taken only from a sign-in the same browser
@@ -448,7 +463,7 @@ that matters.
 Sketch (P8.1 finalises names):
 
 ```
-to.atpota.tracker.number   (and the dataset's #field)
+app.ethogram.number   (and the dataset's #field)
 {
   dimension?: "distance",   // absent: a free-text unit, as now
   unit: "m", scale: 0,      // with a dimension: the stored base unit
@@ -456,7 +471,7 @@ to.atpota.tracker.number   (and the dataset's #field)
   …
 }
 
-to.atpota.tracker.preferences
+app.ethogram.preferences
 { units?: "metric" | "imperial", … }
 ```
 
@@ -567,8 +582,8 @@ a tracker (a form first; later number, time, workout)
   …
 }
 
-to.atpota.tracker.entryPart   in the personal space, rkey = the entry's rkey
-{ entry: "at://did:…/to.atpota.tracker.entry/3k…", fields: [ … ], route?: … }
+app.ethogram.entryPart   in the personal space, rkey = the entry's rkey
+{ entry: "at://did:…/app.ethogram.entry/3k…", fields: [ … ], route?: … }
 ```
 
 The personal space's declaration gains the new collection (additive).
@@ -593,10 +608,10 @@ challenges, likes, privacy, the leak rule) would need one for children.
 **Decision (2026-11-02, decided by the owner).** (b). It supersedes D-13's "no
 folder screen of its own".
 
-- The record stays `to.atpota.tracker.folder`: its `members` already hold
+- The record stays `app.ethogram.folder`: its `members` already hold
   trackers and challenges in order. Every folder is a system; there aren't two
   kinds.
-- The page is the folder's permalink (`/profile/:actor/to.atpota.tracker.folder/:rkey`,
+- The page is the folder's permalink (`/profile/:actor/app.ethogram.folder/:rkey`,
   through `app/RecordRoute.jsx`): each member's figure this week, the
   trackers' metrics (D-26), the challenges' standings, a project's progress,
   and editing the members. Trackers keeps its group-by.
@@ -623,7 +638,7 @@ heart rate, an elevation and often a route, and watches record all of it.
 Today Running is one km figure a day (two runs on one day are added by hand),
 there is no cycling template, and nothing in the data model holds a place.
 
-**Options put to the owner.** A seventh kind (`to.atpota.tracker.workout`,
+**Options put to the owner.** A seventh kind (`app.ethogram.workout`,
 distance as its `value`, so public standings and XP sum it) or a mode of the
 form kind; routes private by default, public and trimmed, or off unless turned
 on; map tiles from OpenFreeMap, self-hosted Protomaps, or no basemap; and
@@ -632,7 +647,7 @@ whether a native companion app (HealthKit, Health Connect) is part of it.
 **Decision (2026-11-02, decided by the owner).**
 
 1. **A mode of the form kind**, as Cricket is a mode of games. A workout
-   tracker is a `to.atpota.tracker.dataset` with `entryMode: "workout"` and a
+   tracker is an `app.ethogram.dataset` with `entryMode: "workout"` and a
    `sport` (run, ride, swim, walk, hike, row): its columns are the known
    workout fields (distance, moving time, elevation gain, average and maximum
    heart rate, cadence, calories), each optional, distance and elevation with
@@ -888,7 +903,7 @@ on iOS. The rest was settled in the design, and §19 of the contract lists what
 is still his to change.
 
 1. **Two things, each said for what it is.** *Delete my [App name] data*: every
-   `to.atpota.tracker.*` record in the repo and in the private spaces, all that
+   `app.ethogram.*` record in the repo and in the private spaces, all that
    our server keeps, and this device's copies. *Delete my whole account*: the
    host's own page, in the browser.
 2. **Told first, asked once.** The page counts what goes and says what stays:

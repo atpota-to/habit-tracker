@@ -52,7 +52,7 @@ async function group(name, fn) {
 
 const ANN = 'did:plc:ann';
 const BEN = 'did:plc:ben';
-const NS = 'to.atpota.tracker';
+const NS = 'app.ethogram';
 const DAY = 86400_000;
 const inDays = (n) => new Date(Date.now() + n * DAY).toISOString();
 

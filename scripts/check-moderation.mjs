@@ -61,18 +61,18 @@ const ok = (v, what) => {
 
 const ME = 'did:plc:alexrivera'
 const MIRA = 'did:plc:miraokafor'
-const ENTRY = `at://${MIRA}/to.atpota.tracker.entry/3kabc`
-const TRACKER = `at://${MIRA}/to.atpota.tracker.number/3ktrk`
-const COMMENT = `at://${MIRA}/to.atpota.tracker.comment/3kcom`
-const CHALLENGE = `at://${MIRA}/to.atpota.tracker.challenge/3kchl`
-const SPACE_COMMENT = `at://${MIRA}/space/to.atpota.tracker.group/3kgrp/${MIRA}/to.atpota.tracker.comment/3kcom`
+const ENTRY = `at://${MIRA}/app.ethogram.entry/3kabc`
+const TRACKER = `at://${MIRA}/app.ethogram.number/3ktrk`
+const COMMENT = `at://${MIRA}/app.ethogram.comment/3kcom`
+const CHALLENGE = `at://${MIRA}/app.ethogram.challenge/3kchl`
+const SPACE_COMMENT = `at://${MIRA}/space/app.ethogram.group/3kgrp/${MIRA}/app.ethogram.comment/3kcom`
 
 const account = { type: 'account', did: MIRA, handle: 'miraokafor.bsky.social', name: 'Mira Okafor' }
-const tracker = { type: 'tracker', did: MIRA, uri: TRACKER, collection: 'to.atpota.tracker.number', handle: 'miraokafor.bsky.social', name: 'Mira Okafor', label: 'Morning run' }
-const entry = { type: 'entry', did: MIRA, uri: ENTRY, collection: 'to.atpota.tracker.entry', name: 'Mira Okafor', label: 'Run 8.4 km' }
-const reply = { type: 'comment', did: MIRA, uri: COMMENT, collection: 'to.atpota.tracker.comment', name: 'Sam Lee', label: 'Dry at last. Same loop tomorrow?' }
+const tracker = { type: 'tracker', did: MIRA, uri: TRACKER, collection: 'app.ethogram.number', handle: 'miraokafor.bsky.social', name: 'Mira Okafor', label: 'Morning run' }
+const entry = { type: 'entry', did: MIRA, uri: ENTRY, collection: 'app.ethogram.entry', name: 'Mira Okafor', label: 'Run 8.4 km' }
+const reply = { type: 'comment', did: MIRA, uri: COMMENT, collection: 'app.ethogram.comment', name: 'Sam Lee', label: 'Dry at last. Same loop tomorrow?' }
 const note = { ...reply, noun: 'note' }
-const challenge = { type: 'challenge', did: MIRA, uri: CHALLENGE, collection: 'to.atpota.tracker.challenge', label: 'Autumn kilometres' }
+const challenge = { type: 'challenge', did: MIRA, uri: CHALLENGE, collection: 'app.ethogram.challenge', label: 'Autumn kilometres' }
 
 /* ---------------------------------------------------------------- reports */
 
@@ -118,7 +118,7 @@ check('never your own, and nothing without a record', () => {
 
 check('the subject a report sends', () => {
   eq(M.reportSubject(account), { type: 'account', did: MIRA })
-  eq(M.reportSubject(reply), { type: 'comment', uri: COMMENT, did: MIRA, collection: 'to.atpota.tracker.comment' })
+  eq(M.reportSubject(reply), { type: 'comment', uri: COMMENT, did: MIRA, collection: 'app.ethogram.comment' })
   eq(M.reportSubject({ ...entry, collection: undefined }), { type: 'entry', uri: ENTRY, did: MIRA, collection: null })
   eq(M.reportSubject({ ...entry, uri: null }), null)
 })
@@ -253,11 +253,11 @@ const V = (body, reporter = ME) => backend.validateReport(body, reporter)
 
 check('the backend takes the five subject types, comment included', () => {
   eq(backend.SUBJECT_TYPES, ['account', 'tracker', 'entry', 'comment', 'challenge'])
-  ok(V({ subjectType: 'comment', reason: 'harassment', subjectUri: COMMENT, subjectDid: MIRA, subjectCollection: 'to.atpota.tracker.comment' }).row, 'a reply')
-  ok(V({ subjectType: 'comment', reason: 'spam', subjectUri: SPACE_COMMENT, subjectDid: MIRA, subjectCollection: 'to.atpota.tracker.comment' }).row, 'a note in a group')
+  ok(V({ subjectType: 'comment', reason: 'harassment', subjectUri: COMMENT, subjectDid: MIRA, subjectCollection: 'app.ethogram.comment' }).row, 'a reply')
+  ok(V({ subjectType: 'comment', reason: 'spam', subjectUri: SPACE_COMMENT, subjectDid: MIRA, subjectCollection: 'app.ethogram.comment' }).row, 'a note in a group')
   ok(V({ subjectType: 'challenge', reason: 'misleading', subjectUri: CHALLENGE }).row, 'a challenge, DID and collection taken from the URI')
   eq(V({ subjectType: 'challenge', reason: 'misleading', subjectUri: CHALLENGE }).row.subject_did, MIRA)
-  eq(V({ subjectType: 'challenge', reason: 'misleading', subjectUri: CHALLENGE }).row.subject_collection, 'to.atpota.tracker.challenge')
+  eq(V({ subjectType: 'challenge', reason: 'misleading', subjectUri: CHALLENGE }).row.subject_collection, 'app.ethogram.challenge')
   eq(V({ subjectType: 'account', reason: 'spam', subjectDid: MIRA }).row.subject_uri, null)
 })
 
@@ -267,10 +267,10 @@ check('the backend stays strict', () => {
   bad({ subjectType: 'entry', reason: 'rude', subjectUri: ENTRY }, 'unknown reason')
   bad({ subjectType: 'entry', reason: 'spam' }, 'content without a URI')
   bad({ subjectType: 'entry', reason: 'spam', subjectUri: 'https://example.com/x' }, 'not an at-uri')
-  bad({ subjectType: 'entry', reason: 'spam', subjectUri: `at://${MIRA}/to.atpota.tracker.entry` }, 'no rkey')
-  bad({ subjectType: 'entry', reason: 'spam', subjectUri: `at://${MIRA}/to.atpota.tracker.entry/a b` }, 'a space in the URI')
+  bad({ subjectType: 'entry', reason: 'spam', subjectUri: `at://${MIRA}/app.ethogram.entry` }, 'no rkey')
+  bad({ subjectType: 'entry', reason: 'spam', subjectUri: `at://${MIRA}/app.ethogram.entry/a b` }, 'a space in the URI')
   bad({ subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, subjectDid: 'did:plc:someoneelse' }, 'DID not the URI repo')
-  bad({ subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, subjectCollection: 'to.atpota.tracker.comment' }, 'collection not the URI one')
+  bad({ subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, subjectCollection: 'app.ethogram.comment' }, 'collection not the URI one')
   bad({ subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, subjectDid: 'mira' }, 'not a DID')
   bad({ subjectType: 'entry', reason: 'spam', subjectUri: `at://${MIRA}/${'x'.repeat(600)}/1` }, 'too long')
   bad({ subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, details: 'x'.repeat(1001) }, 'details over 1000')
@@ -364,7 +364,7 @@ async function call(body, patch = {}) {
   await backend({ method: 'POST', headers: { authorization: 'Bearer t0ken' }, body }, res)
   return res
 }
-const GOOD = { subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, subjectDid: MIRA, subjectCollection: 'to.atpota.tracker.entry' }
+const GOOD = { subjectType: 'entry', reason: 'spam', subjectUri: ENTRY, subjectDid: MIRA, subjectCollection: 'app.ethogram.entry' }
 const handlerChecks = []
 const acheck = (name, fn) => handlerChecks.push([name, fn])
 

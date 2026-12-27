@@ -19,11 +19,11 @@ struct BFFClientTests {
     @Test func proxyQueryAddress() async throws {
         let rig = await BFFRig.signedIn()
         rig.net.enqueue(.json(["success": true, "data": ["records": []]]))
-        let page = try await rig.client.agent.listRecords(repo: "did:plc:alex", collection: "to.atpota.tracker.entry")
+        let page = try await rig.client.agent.listRecords(repo: "did:plc:alex", collection: "app.ethogram.entry")
         #expect(page == ListRecordsOutput())
         let request = try #require(rig.net.requests.last)
         #expect(request.url.absoluteString
-            == "https://bff.test/oauth/proxy?repo=did%3Aplc%3Aalex&collection=to.atpota.tracker.entry&limit=100")
+            == "https://bff.test/oauth/proxy?repo=did%3Aplc%3Aalex&collection=app.ethogram.entry&limit=100")
         #expect(request.method == .GET && request.body == nil)
         #expect(request.headers == ["Authorization": "Bearer tok", "X-XRPC-Method": "com.atproto.repo.listRecords"])
         #expect(request.timeout == nil)
@@ -353,7 +353,7 @@ struct BFFClientTests {
     @Test func rows16To19() async {
         let rig = await BFFRig.signedIn()
         let missing = await proxy(rig, .json([
-            "success": false, "error": "Could not locate record: at://did:plc:x/to.atpota.tracker.profile/self", "code": "RecordNotFound",
+            "success": false, "error": "Could not locate record: at://did:plc:x/app.ethogram.profile/self", "code": "RecordNotFound",
         ], status: 400))
         #expect(missing?.isRecordNotFound == true && missing?.status == 400)
         #expect(await proxy(rig, .text("<html>Bad gateway</html>", status: 502))
@@ -458,25 +458,25 @@ struct BFFClientTests {
         guard case .object(let members) = saved else { Issue.record("not an object"); return }
         #expect(members.map(\.key) == ["session", "capabilities", "grants"])
         #expect(saved["grants"]?.json == BFFRig.base)
-        for (nsid, may) in [("to.atpota.tracker.entry", true), ("app.bsky.feed.post", true), (fm, false),
-                            ("to.atpota.tracker.entryPart", true), ("", nil)] as [(String, Bool?)] {
+        for (nsid, may) in [("app.ethogram.entry", true), ("app.bsky.feed.post", true), (fm, false),
+                            ("app.ethogram.entryPart", true), ("", nil)] as [(String, Bool?)] {
             #expect(await rig.client.hasWriteAccess(nsid) == may, "\(nsid)")
         }
         for none in [JSONValue.null, nil] {
             let older = await BFFRig.signedIn(grants: none)
             #expect(await older.client.grants == nil)
-            #expect(await older.client.hasWriteAccess("to.atpota.tracker.entry") == nil)
+            #expect(await older.client.hasWriteAccess("app.ethogram.entry") == nil)
         }
     }
 
     @Test func row23AnAppCollectionIsMissing() async throws {
         let rig = await BFFRig.signedIn(grants: BFFRig.base)
         let refused = MockTransport.Answer.json([
-            "success": false, "error": "This sign-in can't write to.atpota.tracker.number records yet.", "code": "SCOPE_MISSING",
-            "collection": "to.atpota.tracker.number", "actions": ["create", "update"], "base": true,
+            "success": false, "error": "This sign-in can't write app.ethogram.number records yet.", "code": "SCOPE_MISSING",
+            "collection": "app.ethogram.number", "actions": ["create", "update"], "base": true,
         ], status: 403)
-        let error = XRPCError(status: 403, code: "SCOPE_MISSING", message: "This sign-in can't write to.atpota.tracker.number records yet.",
-                              collection: "to.atpota.tracker.number", actions: ["create", "update"], base: true)
+        let error = XRPCError(status: 403, code: "SCOPE_MISSING", message: "This sign-in can't write app.ethogram.number records yet.",
+                              collection: "app.ethogram.number", actions: ["create", "update"], base: true)
         #expect(await proxy(rig, refused) == error)
         #expect(await rig.client.needsSignIn)
         #expect(await rig.client.signInReason == .scope)
@@ -624,7 +624,7 @@ struct BFFClientTests {
 
     @Test func readsASpace() async throws {
         let rig = await BFFRig.signedIn()
-        let space = "at://did:plc:x/space/to.atpota.tracker.group/3k"
+        let space = "at://did:plc:x/space/app.ethogram.group/3k"
         rig.net.enqueue(.json(["success": true, "data": [
             "space": .string(space),
             "records": [

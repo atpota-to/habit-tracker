@@ -108,13 +108,13 @@ import Testing
     }
 
     static func participation(_ uri: String, _ createdAt: String) -> ParticipantRef {
-        ParticipantRef(uri: "at://me/\(uri)", rkey: uri, collection: "to.atpota.tracker.challengeParticipant",
+        ParticipantRef(uri: "at://me/\(uri)", rkey: uri, collection: "app.ethogram.challengeParticipant",
                        value: ["challenge": .string(uri), "createdAt": .string(createdAt)])
     }
     static func challengeRef(_ uri: String, _ start: String, _ end: String?) -> ChallengeRef {
         var value: JSONObject = ["startDate": .string(start)]
         value["endDate"] = end.map(JSONValue.string)
-        return ChallengeRef(uri: uri, rkey: uri, collection: "to.atpota.tracker.challenge", value: value)
+        return ChallengeRef(uri: uri, rkey: uri, collection: "app.ethogram.challenge", value: value)
     }
 
     /// Active, ending soonest, joined first.
@@ -231,7 +231,7 @@ import Testing
     @Test func aFriendsMeasuredRun() {
         let mira = "did:plc:mirafriend"
         func what(_ pin: String? = nil, _ viewer: UnitsViewer, free: Bool = false) -> String? {
-            let run = FeedItem(id: "r", trackerUri: "at://\(mira)/to.atpota.tracker.number/run", actorDid: mira, actorName: "Mira",
+            let run = FeedItem(id: "r", trackerUri: "at://\(mira)/app.ethogram.number/run", actorDid: mira, actorName: "Mira",
                                substrate: "number", inputMethod: "value", name: "Run", unit: free ? "km" : "m", scale: free ? 1 : 3,
                                dimension: free ? nil : "distance", unitOverride: pin, createdAt: "2026-10-18T18:00", value: free ? 84 : 8_400_000)
             return Self.friends([run], B.did, viewer).first?.what
@@ -250,7 +250,7 @@ import Testing
             let schema = columns.map { f in
                 visibility != nil && f["key"] == "distance" ? f.merging(["visibility": .string(visibility!)]) { $1 } : f
             }
-            let swim = FeedItem(id: "s", uri: "at://did:plc:mira/to.atpota.tracker.entry/3kswim1", trackerUri: "at://did:plc:mira/to.atpota.tracker.dataset/swim",
+            let swim = FeedItem(id: "s", uri: "at://did:plc:mira/app.ethogram.entry/3kswim1", trackerUri: "at://did:plc:mira/app.ethogram.dataset/swim",
                                 actorDid: "did:plc:mira", actorName: "Mira", substrate: "dataset", inputMethod: "form", name: "Pool swims",
                                 fieldSchema: schema.map(FieldDef.init(raw:)), entryMode: "workout", sport: "swim", createdAt: "2026-10-18T08:00:00",
                                 fields: [FieldValue(raw: ["key": "distance", "value": 1_500_000]), FieldValue(raw: ["key": "moving", "value": 1680])])
@@ -356,13 +356,13 @@ import Testing
     /// A reading Apple Health took, and a day's line, say when: they came by
     /// themselves, with no start of a session.
     @Test func aReadingHealthTookKeepsItsTime() throws {
-        let blood = TrackerRef(uri: "at://\(B.did)/to.atpota.tracker.dataset/blood", rkey: "blood", collection: "to.atpota.tracker.dataset",
+        let blood = TrackerRef(uri: "at://\(B.did)/app.ethogram.dataset/blood", rkey: "blood", collection: "app.ethogram.dataset",
                                value: ["name": "Blood pressure", "inputMethod": "form", "fields": [["key": "systolic", "type": "number"]]])
         func reading(_ n: Int, _ at: String?) -> EntryRef {
             var fields: JSONObject = ["fields": [["key": "systolic", "value": 118]]]
             fields["createdAt"] = at.map(JSONValue.string)
             let value = HealthDerivation.record(AutoEntryDiff.Derived(rkey: "r\(n)", date: "2026-10-18", fields: fields), of: blood)
-            return EntryRef(uri: "at://\(B.did)/to.atpota.tracker.entry/r\(n)", rkey: "r\(n)", collection: "to.atpota.tracker.entry", value: value)
+            return EntryRef(uri: "at://\(B.did)/app.ethogram.entry/r\(n)", rkey: "r\(n)", collection: "app.ethogram.entry", value: value)
         }
         func said(_ entries: [EntryRef]) throws -> [String] { try Self.bench(blood, entries, at: "2026-10-18T20:20").soFar().map(\.value) }
         #expect(try said([reading(1, "2026-10-18T06:30:00.000Z"), reading(2, "2026-10-18T17:45:00.000Z")]) == ["Done · 18:45"])
@@ -378,7 +378,7 @@ import Testing
         #expect(cal.dayKey(at) == day)
         let songs = PageBench.record("number", "songs", ["name": "Songs", "inputMethod": "counter", "unit": "songs"])
         func value(_ stamp: String) -> String? {
-            let entry = EntryRef(uri: "at://\(B.did)/to.atpota.tracker.entry/s", rkey: "s", collection: "to.atpota.tracker.entry",
+            let entry = EntryRef(uri: "at://\(B.did)/app.ethogram.entry/s", rkey: "s", collection: "app.ethogram.entry",
                                  value: ["date": .string(day), "value": 3, "auto": .bool(true), "createdAt": .string(stamp)])
             return H.soFarToday(trackers: [songs], entriesByTracker: [songs.uri: [entry]], now: at, cal: cal, locale: B.en, viewer: B.metric)
                 .first?.value
@@ -606,8 +606,8 @@ import Testing
         // Where the ledger's footnote says it, the row doesn't.
         #expect(try b.subtitle(b.t("Mood"), b.e("Mood"), offProfile: false) == "Not rated yet")
         let weight = try b.t("Weight")
-        let spaced = TrackerRef(uri: "at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w", rkey: "w",
-                                collection: weight.collection, space: "at://did:plc:x/space/to.atpota.tracker.personal/self", value: weight.value)
+        let spaced = TrackerRef(uri: "at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w", rkey: "w",
+                                collection: weight.collection, space: "at://did:plc:x/space/app.ethogram.personal/self", value: weight.value)
         #expect(try b.subtitle(spaced, b.e("Weight")) == "71.4 kg today · private space")
         var auto = weight
         auto.value["connection"] = ["collection": "app.bsky.feed.post", "metric": "count"]
@@ -682,9 +682,9 @@ import Testing
     @Test func theLedgersCaption() throws {
         let b = try HomeBench("no-checkins")
         #expect(b.ledger().caption == "Every tracker, Monday to Sunday")
-        let w = try b.t("Weight"), space = "at://did:plc:x/space/to.atpota.tracker.personal/self"
+        let w = try b.t("Weight"), space = "at://did:plc:x/space/app.ethogram.personal/self"
         let spaced = b.change {
-            $0.trackers.append(TrackerRef(uri: "\(space)/did:plc:x/to.atpota.tracker.number/w", rkey: "w", collection: w.collection, space: space, value: w.value))
+            $0.trackers.append(TrackerRef(uri: "\(space)/did:plc:x/app.ethogram.number/w", rkey: "w", collection: w.collection, space: space, value: w.value))
         }
         #expect(spaced.ledger().caption == "Your trackers outside spaces, Monday to Sunday")
     }
@@ -822,7 +822,7 @@ import Testing
     static func workout(_ sport: String = "run", _ name: String = "Running", keys: [String]? = nil, privately: String? = nil, goal: JSONValue? = nil,
                         visibility: String = "public") -> TrackerRef {
         var t = PageBench.workout(sport, name, ["visibility": .string(visibility)], columns: keys)
-        t = TrackerRef(uri: "at://\(HomeBench.did)/to.atpota.tracker.dataset/\(sport)", rkey: sport, collection: t.collection, value: t.value)
+        t = TrackerRef(uri: "at://\(HomeBench.did)/app.ethogram.dataset/\(sport)", rkey: sport, collection: t.collection, value: t.value)
         t.value["goal"] = goal
         t.value["fields"] = .array((t.value["fields"]?.arrayValue ?? []).map { f in
             guard let privately, var o = f.objectValue, o["key"] == .string(privately) else { return f }

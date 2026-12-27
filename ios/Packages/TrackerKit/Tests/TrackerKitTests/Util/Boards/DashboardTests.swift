@@ -20,7 +20,7 @@ import Testing
 
     static func board(_ rkey: String, _ title: String, _ created: String, _ more: JSONObject = [:]) -> DashboardRef {
         let value: JSONObject = ["title": .string(title), "widgets": [], "createdAt": .string(created)]
-        return RepoRecord(uri: "at://\(me)/to.atpota.tracker.dashboard/\(rkey)", rkey: rkey,
+        return RepoRecord(uri: "at://\(me)/app.ethogram.dashboard/\(rkey)", rkey: rkey,
                           collection: TrackerCollection.dashboard.nsid, value: value.merging(more) { $1 })
     }
     static let boards = [
@@ -30,7 +30,7 @@ import Testing
 
     static func tracker(_ substrate: String, _ name: String, _ value: JSONObject, space: String? = nil) -> TrackerRef {
         let rkey = name.lowercased().replacingOccurrences(of: " ", with: "")
-        let nsid = "to.atpota.tracker.\(substrate)"
+        let nsid = "app.ethogram.\(substrate)"
         return RepoRecord(uri: "at://\(me)/\(nsid)/\(rkey)", rkey: rkey, collection: nsid, space: space,
                           value: (["name": .string(name)] as JSONObject).merging(value) { $1 })
     }
@@ -55,11 +55,11 @@ import Testing
     ])
     static let kitchen = tracker("project", "Kitchen", ["milestones": []])
     static let pulse = tracker("number", "Resting pulse", ["inputMethod": "value", "unit": "bpm", "scale": 0],
-                               space: "at://did:plc:x/space/to.atpota.tracker.personal/self")
+                               space: "at://did:plc:x/space/app.ethogram.personal/self")
     static let old = tracker("number", "Old", ["inputMethod": "value", "archivedAt": "2026-01-01T00:00:00Z"])
 
     static func entry(_ rkey: String, _ day: String, _ value: JSONObject) -> EntryRef {
-        RepoRecord(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: TrackerCollection.entry.nsid,
+        RepoRecord(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey, collection: TrackerCollection.entry.nsid,
                    value: (["date": .string(day)] as JSONObject).merging(value) { $1 })
     }
     static func ago(_ n: Int, from at: Date = now) -> String { cal.dayKey(cal.addingDays(-n, to: at)) }

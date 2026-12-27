@@ -320,7 +320,7 @@ struct FeedServiceTests {
     // MARK: Rows as items
 
     @Test func anItem() async throws {
-        let u = "at://did:plc:m/to.atpota.tracker.entry/1"
+        let u = "at://did:plc:m/app.ethogram.entry/1"
         let social = try Social([
             entries: .json([
                 ["uri": .string(u), "did": "did:plc:m", "handle": "m.test", "tracker_uri": "T", "tracker_kind": .null, "entry_date": "2026-10-18",
@@ -343,8 +343,8 @@ struct FeedServiceTests {
         #expect(Set(social.asked) == [blocks, entries, trackers, likes, comments, "app.bsky.actor.getProfiles", "trackerapp_levels", "trackerapp_supporters"])
         #expect(social.asked.count == 8)
         #expect(social.query(trackers) == "select=uri%2Cname%2Cicon%2Ckind%2Cinput_method%2Cunit%2Cscale%2Ccolor%2Cfields%2Cengagement%2Crecord&uri=in.%28T%29")
-        #expect(social.query(likes) == "select=subject%2Cdid&subject=in.%28at%3A%2F%2Fdid%3Aplc%3Am%2Fto.atpota.tracker.entry%2F1%29")
-        #expect(social.query(comments) == "select=subject%2Cdid&visibility=eq.public&subject=in.%28at%3A%2F%2Fdid%3Aplc%3Am%2Fto.atpota.tracker.entry%2F1%29")
+        #expect(social.query(likes) == "select=subject%2Cdid&subject=in.%28at%3A%2F%2Fdid%3Aplc%3Am%2Fapp.ethogram.entry%2F1%29")
+        #expect(social.query(comments) == "select=subject%2Cdid&visibility=eq.public&subject=in.%28at%3A%2F%2Fdid%3Aplc%3Am%2Fapp.ethogram.entry%2F1%29")
     }
 
     /// The columns first, then the record; the profile first, then the row.
@@ -514,7 +514,7 @@ struct FeedServiceTests {
     }
 
     @Test func theRecordALikeNames() {
-        #expect(FeedService.subjectCollection == "to.atpota.tracker.entry")
+        #expect(FeedService.subjectCollection == "app.ethogram.entry")
     }
 }
 

@@ -115,7 +115,7 @@ import UIKit
     @Test func nothingOfItIsLeftHere() async throws {
         let app = try await launch("-fixture default -accounts -spaces -social -health linked"), c = app.container, store = c.store
         try await wait { c.spaces.personal != nil && c.reminders.isLive && !c.reminders.waiting.isEmpty }
-        let reading = try #require(store.trackers.first { $0.uri.contains("/to.atpota.tracker.time/") })
+        let reading = try #require(store.trackers.first { $0.uri.contains("/app.ethogram.time/") })
         store.startClock(reading)
         await c.glance?.clockChanged()
         #expect(app.glance.clock == app.alex)
@@ -148,7 +148,7 @@ import UIKit
         // A queue that couldn't be read once, with changes of both.
         let aside = app.world.files.setAsideOutbox(at: 1_792_351_200)
         try Data([app.alex, Self.mira].map { did in
-            #"{"put":{"key":"\#(did)::e1","id":"\#(did)","did":"\#(did)","type":"put","collection":"to.atpota.tracker.entry","rkey":"e1","record":{"note":"zebra"},"ts":1}}"#
+            #"{"put":{"key":"\#(did)::e1","id":"\#(did)","did":"\#(did)","type":"put","collection":"app.ethogram.entry","rkey":"e1","record":{"note":"zebra"},"ts":1}}"#
         }.joined(separator: "\n").utf8).write(to: aside)
 
         let page = app.page()
@@ -183,7 +183,7 @@ import UIKit
     @Test func whatIsKeptAboutAppleHealth() async throws {
         let names = ["health-device.json", "health-device.unreadable.json", "health-overlay.json", "health-hashes.plist", "health-hashes.unreadable.plist"]
         let app = try await launch("-fixture default -accounts -health linked") { world in
-            let mine = "at://\(try #require(world.did))/to.atpota.tracker.number/steps", hers = "at://\(Self.mira)/to.atpota.tracker.number/steps"
+            let mine = "at://\(try #require(world.did))/app.ethogram.number/steps", hers = "at://\(Self.mira)/app.ethogram.number/steps"
             let device = HealthDeviceState(trackers: [mine: .init(syncHere: true), hers: .init(syncHere: true)]).encoded()
             let saved = try PropertyListEncoder().encode([
                 "1": HealthSync.SavedSample(hash: Data([1]), version: 1, tracker: mine),

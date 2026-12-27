@@ -502,8 +502,8 @@ import Testing
         #expect(m.bindingOptions(fields: Self.workoutFields, rollups: [], goalType: .reach, subject: skate).first
             == GoalBindingOption(id: "count::", basis: .count, key: nil, label: "Workouts", scale: 0, unit: "workouts"))
         // A store record names a workout the same way (C-183's overload).
-        let record = TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.dataset/r", rkey: "r",
-                                collection: "to.atpota.tracker.dataset", value: ["entryMode": "workout", "sport": "run"])
+        let record = TrackerRef(uri: "at://did:plc:me/app.ethogram.dataset/r", rkey: "r",
+                                collection: "app.ethogram.dataset", value: ["entryMode": "workout", "sport": "run"])
         #expect(m.bindingOptions(fields: Self.workoutFields, rollups: [], goalType: .reach, tracker: record).first?.label == "Runs")
         // A plain form still reads rows.
         #expect(m.bindingOptions(fields: Self.workoutFields, rollups: [], goalType: .reach).first?.label == "Row count")

@@ -11,7 +11,7 @@ import Testing
 @MainActor @Suite struct AccountsStoreTests {
     private typealias V = StoreVectors
     private static let me = StoreWorld.me, b = "did:plc:b", c = "did:plc:c"
-    private static let inSpace = "at://did:plc:b/space/to.atpota.tracker.personal/self/did:plc:b/to.atpota.tracker.time/x"
+    private static let inSpace = "at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"
     /// What a sign-out leaves of the keys.
     private static let kept = ["tracker-spaces-", "tracker-share-", "tracker-notif-seen-"]
 
@@ -34,13 +34,13 @@ import Testing
         (#"{"trackers":[]}"#, false),
         (#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"not-a-uri","startedAt":"2026-10-18T10:00:00.000Z"}}"#, false),
         // One field is read, whatever the rest of the file says.
-        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/to.atpota.tracker.personal/self/did:plc:b/to.atpota.tracker.time/x"}}"#, true),
-        (#"{"trackers":"nope","runningTimer":{"trackerUri":"at://did:plc:b/space/to.atpota.tracker.personal/self/did:plc:b/to.atpota.tracker.time/x","startedAt":5}}"#, true),
-        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/to.atpota.tracker.group/3kabc/did:plc:b/to.atpota.tracker.time/x"}}"#, true),
+        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"}}"#, true),
+        (#"{"trackers":"nope","runningTimer":{"trackerUri":"at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x","startedAt":5}}"#, true),
+        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/app.ethogram.group/3kabc/did:plc:b/app.ethogram.time/x"}}"#, true),
         ("null", false),
         // The field of another type.
         (#"{"runningTimer":[]}"#, false),
-        (#"{"runningTimer":"at://did:plc:b/space/to.atpota.tracker.personal/self/did:plc:b/to.atpota.tracker.time/x"}"#, false),
+        (#"{"runningTimer":"at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"}"#, false),
         (#"{"runningTimer":{"trackerUri":5}}"#, false),
     ]
 
@@ -50,7 +50,7 @@ import Testing
         let world = StoreWorld()
         if let json = row.json {
             try world.writeSnapshot(json.replacingOccurrences(of: "SPACE", with: Self.clock(Self.inSpace))
-                .replacingOccurrences(of: "PUBLIC", with: Self.clock("at://did:plc:b/to.atpota.tracker.time/x")), for: Self.b)
+                .replacingOccurrences(of: "PUBLIC", with: Self.clock("at://did:plc:b/app.ethogram.time/x")), for: Self.b)
         }
         if let bound { await world.signIn(bound) }
         #expect(world.store.deviceClock(of: Self.b) == row.expected)

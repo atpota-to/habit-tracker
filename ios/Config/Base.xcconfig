@@ -4,7 +4,7 @@
 //
 // `//` starts a comment in an xcconfig, so a URL is written https:/$()/host.
 
-TRACKER_DISPLAY_NAME = Tracker
+TRACKER_DISPLAY_NAME = Ethogram
 TRACKER_BACKEND_URL =
 TRACKER_SUPABASE_URL =
 TRACKER_SUPABASE_ANON_KEY =

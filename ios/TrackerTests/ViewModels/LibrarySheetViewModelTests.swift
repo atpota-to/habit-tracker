@@ -99,7 +99,7 @@ import TrackerKit
         var toasts: [String] { container.toasts.toasts.filter { !$0.leaving }.map(\.message) }
         /// What reached the account's repo for another app, in order.
         var writes: [Host.Write] {
-            host.state.withLock { $0.writes }.filter { !$0.collection.hasPrefix("to.atpota.tracker.") }
+            host.state.withLock { $0.writes }.filter { !$0.collection.hasPrefix("app.ethogram.") }
         }
 
         init(grants: [String]? = nil, _ more: String...) async throws {

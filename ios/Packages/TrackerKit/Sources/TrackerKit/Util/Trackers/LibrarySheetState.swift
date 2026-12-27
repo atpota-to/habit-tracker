@@ -114,7 +114,7 @@ public struct LibrarySheetState: Sendable, Hashable {
     }
 
     public var accessLine: String { accessError.isEmpty ? info.words.access : accessError }
-    /// "Let [App name] save to Bookhive".
+    /// "Let Ethogram save to Bookhive".
     public var accessButton: String { "Let \(AppInfo.name) save to \(info.app)" }
     public static let accessBusy = "Opening your account"
 

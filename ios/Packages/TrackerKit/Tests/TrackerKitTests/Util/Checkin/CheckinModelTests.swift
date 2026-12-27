@@ -104,7 +104,7 @@ import Testing
 
     @Test func fallsBackToTheRkeyThenTheURI() {
         #expect(Self.m.readOccurrence(OccurrenceRecord(rkey: "mood-sample-2026-10-18-2", value: ["answered": []]))?.checkin == "mood-sample")
-        #expect(Self.m.readOccurrence(OccurrenceRecord(uri: "at://did:plc:test/to.atpota.tracker.checkin/weigh-in-2026-10-14-1",
+        #expect(Self.m.readOccurrence(OccurrenceRecord(uri: "at://did:plc:test/app.ethogram.checkin/weigh-in-2026-10-14-1",
                                                        value: [:]))?.date == "2026-10-14")
         #expect(Self.m.readOccurrence(OccurrenceRecord(bare: ["rkey": "mood-sample-2026-10-18-2"]))?.n == 2)
     }

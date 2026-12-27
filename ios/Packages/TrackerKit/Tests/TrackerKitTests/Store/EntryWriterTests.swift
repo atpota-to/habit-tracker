@@ -36,10 +36,10 @@ import Testing
         let run = await own(.number, "run")
         #expect(store.logNumber(run, value: 5) == OkResult(ok: true))
         let rkey = deterministicEntryRkey(trackerUri: run.uri, date: Self.today)
-        let entry: JSONObject = ["$type": "to.atpota.tracker.entry", "tracker": .string(run.uri), "trackerKind": "number",
+        let entry: JSONObject = ["$type": "app.ethogram.entry", "tracker": .string(run.uri), "trackerKind": "number",
                                  "date": .string(Self.today), "value": 5, "visibility": "unlisted", "createdAt": .string(Self.now)]
         #expect(try only(run) == RepoRecord(uri: V.uri("entry", rkey), rkey: rkey, collection: "\(V.ns).entry", value: entry))
-        #expect(world.queued.map(\.key) == ["\(V.me)::to.atpota.tracker.entry::\(rkey)"] && world.queued[0].record == entry)
+        #expect(world.queued.map(\.key) == ["\(V.me)::app.ethogram.entry::\(rkey)"] && world.queued[0].record == entry)
         #expect(world.queued[0].type == .put && world.sync.pending == 1)
 
         store.logNumber(run, value: 3, op: .add)
@@ -207,7 +207,7 @@ import Testing
             "visibility": "unlisted", "auto": true, "backfill": true, "createdAt": "2026-10-12T12:00:00.000Z",
         ])]
         #expect(store.editDay(run, date: date, value: 7) == OkResult(ok: true))
-        let edited: JSONObject = ["$type": "to.atpota.tracker.entry", "tracker": .string(run.uri), "trackerKind": "number",
+        let edited: JSONObject = ["$type": "app.ethogram.entry", "tracker": .string(run.uri), "trackerKind": "number",
                                   "date": .string(date), "value": 7, "note": " Hilly ", "visibility": "unlisted",
                                   "backfill": true, "createdAt": "2026-10-12T12:00:00.000Z"]
         #expect(try only(run).value == edited && world.queued.map(\.record) == [edited])
@@ -247,7 +247,7 @@ import Testing
                                         category: "  Deep ")
         let entry = try only(reading)
         #expect(result == OkResult(ok: true, rkey: entry.rkey))
-        #expect(entry.value == ["$type": "to.atpota.tracker.entry", "tracker": .string(reading.uri), "trackerKind": "time",
+        #expect(entry.value == ["$type": "app.ethogram.entry", "tracker": .string(reading.uri), "trackerKind": "time",
                                 "date": "2026-10-19", "value": 2730, "startedAt": "2026-10-18T23:30:00.000Z",
                                 "endedAt": "2026-10-19T00:15:30.400Z", "visibility": "unlisted", "createdAt": .string(Self.now),
                                 "choice": "Deep"])
@@ -318,7 +318,7 @@ import Testing
         let result = store.addListEntry(garden, text: " Planted garlic ", title: " Beds ", images: Self.photos(6))
         let entry = try only(garden)
         #expect(result == OkResult(ok: true, rkey: entry.rkey))
-        #expect(entry.value == ["$type": "to.atpota.tracker.entry", "tracker": .string(garden.uri), "trackerKind": "list",
+        #expect(entry.value == ["$type": "app.ethogram.entry", "tracker": .string(garden.uri), "trackerKind": "list",
                                 "date": .string(Self.today), "value": 1, "visibility": "unlisted", "createdAt": .string(Self.now),
                                 "note": "Planted garlic", "title": "Beds",
                                 "images": [["alt": "0"], ["alt": "1"], ["alt": "2"], ["alt": "3"]]])
@@ -367,7 +367,7 @@ import Testing
                                   images: Self.photos(5))
         let row = try only(lifts)
         #expect(result == OkResult(ok: true, rkey: row.rkey) && row.part == nil)
-        #expect(row.value == ["$type": "to.atpota.tracker.entry", "tracker": .string(lifts.uri), "trackerKind": "dataset",
+        #expect(row.value == ["$type": "app.ethogram.entry", "tracker": .string(lifts.uri), "trackerKind": "dataset",
                               "date": .string(Self.today), "fields": [["key": "reps", "value": 5]], "visibility": "unlisted",
                               "createdAt": .string(Self.now), "note": "Heavy",
                               "images": [["alt": "0"], ["alt": "1"], ["alt": "2"], ["alt": "3"]]])
@@ -397,7 +397,7 @@ import Testing
         let result = store.startGameSession(darts, opponent: " Rowan ")
         let started = try only(darts)
         #expect(result == OkResult(ok: true, rkey: started.rkey))
-        #expect(started.value == ["$type": "to.atpota.tracker.entry", "tracker": .string(darts.uri), "trackerKind": "game",
+        #expect(started.value == ["$type": "app.ethogram.entry", "tracker": .string(darts.uri), "trackerKind": "game",
                                   "date": .string(Self.today), "rounds": [], "startedAt": .string(Self.now),
                                   "visibility": "unlisted", "createdAt": .string(Self.now), "opponent": "Rowan"])
         // Every write starts from the store's own copy, never a stale one.
@@ -518,7 +518,7 @@ import Testing
         let rkey = try #require(store.addRow(ride, fields: [Self.cell("km", 40), Self.cell("hr", 141)]).rkey)
         let row = try only(ride)
         #expect(row.value["fields"] == [["key": "km", "value": 40], ["key": "hr", "value": 141]])
-        #expect(row.part?.value == ["$type": "to.atpota.tracker.entryPart", "entry": .string(V.uri("entry", rkey)),
+        #expect(row.part?.value == ["$type": "app.ethogram.entryPart", "entry": .string(V.uri("entry", rkey)),
                                     "tracker": .string(ride.uri), "fields": [["key": "hr", "value": 141]], "createdAt": .string(Self.now)])
         #expect(store.entryParts.map(\.uri) == [V.uri(in: V.personal, "entryPart", rkey)] && store.entryParts[0].value == row.part?.value)
         var ops = world.queued

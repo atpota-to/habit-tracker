@@ -8,7 +8,7 @@ import XCTest
 
 nonisolated final class GroupsUITests: XCTestCase {
     private static let size = "-UIPreferredContentSizeCategoryName"
-    private static let crew = "/friends/groups?group=at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3mvs7x7u722k2"
+    private static let crew = "/friends/groups?group=at://did:plc:preview7harness7fixturez/space/app.ethogram.group/3mvs7x7u722k2"
 
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false

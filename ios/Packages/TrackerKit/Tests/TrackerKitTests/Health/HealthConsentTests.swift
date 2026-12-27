@@ -44,7 +44,7 @@ enum HealthCase {
                     origin: .settings, scope: scope)
     }
 
-    static func facts(_ name: String = "Steps", uri: String = "at://did:plc:abc/to.atpota.tracker.number/3l2x")
+    static func facts(_ name: String = "Steps", uri: String = "at://did:plc:abc/app.ethogram.number/3l2x")
         -> HealthTrackerFacts {
         HealthTrackerFacts(uri: uri, name: name, repo: .publicRepo)
     }
@@ -101,21 +101,21 @@ enum HealthCase {
 
     /// Workout base WB.
     static let workout = Case().with {
-        let uri = "at://did:plc:abc/to.atpota.tracker.dataset/3l2w"
+        let uri = "at://did:plc:abc/app.ethogram.dataset/3l2w"
         $0.link = link("workout", .read, publish: true, from: today)
         $0.entry?.metric = "workout"
         $0.copy = consent(scope: a)
         $0.tracker = HealthTrackerFacts(uri: uri, name: "Running", repo: .publicRepo, scope: a, sport: "run", reader: uri)
     }
 
-    static let otherReader = "at://did:plc:abc/to.atpota.tracker.dataset/3l2a"
+    static let otherReader = "at://did:plc:abc/app.ethogram.dataset/3l2a"
 
     static func preset(_ id: String) -> HealthPreset { HealthPresets.preset(id)! }
 
     static func number(_ value: JSONObject) -> TrackerRef {
         let value = ["name": "X", "createdAt": "2026-01-01T00:00:00.000Z"].merging(value) { $1 }
-        return RepoRecord(uri: "at://did:plc:abc/to.atpota.tracker.number/n1", rkey: "n1",
-                          collection: "to.atpota.tracker.number", value: value)
+        return RepoRecord(uri: "at://did:plc:abc/app.ethogram.number/n1", rkey: "n1",
+                          collection: "app.ethogram.number", value: value)
     }
 }
 
@@ -166,7 +166,7 @@ enum HealthCase {
         func id(_ metric: String, _ collection: String, _ aggregation: HealthAggregation? = nil, sport: String? = nil) -> String {
             var link = HealthCase.link(metric, .read)
             link.aggregation = aggregation
-            return HealthPresets.preset(of: link, trackerURI: "at://did:plc:abc/to.atpota.tracker.\(collection)/x",
+            return HealthPresets.preset(of: link, trackerURI: "at://did:plc:abc/app.ethogram.\(collection)/x",
                                         sport: sport).id
         }
         #expect(id("mindfulSession", "time") == "mindfulSessions")
@@ -179,7 +179,7 @@ enum HealthCase {
         #expect(id("bodyMass", "number", .latest) == "weight")
         #expect(id("menopausalState", "list") == "menopause")
         #expect(id("somethingNew", "number") == "somethingNew")
-        let space = "at://did:plc:abc/space/to.atpota.tracker.personal/self/did:plc:abc/to.atpota.tracker.time/x"
+        let space = "at://did:plc:abc/space/app.ethogram.personal/self/did:plc:abc/app.ethogram.time/x"
         #expect(HealthPresets.preset(of: HealthCase.link("mindfulSession", .read), trackerURI: space, sport: nil).id
             == "mindfulSessions")
     }
@@ -236,8 +236,8 @@ enum HealthScopeTrackers {
         var value: JSONObject = ["name": .string(name), "entryMode": "workout", "sport": .string(sport),
                                  "visibility": .string(visibility), "inputMethod": "form", "fields": .array(columns)]
         if let routes { value["routes"] = ["visibility": .string(routes)] }
-        let space = "at://did:plc:abc/space/to.atpota.tracker.personal/self"
-        let collection = "to.atpota.tracker.dataset"
+        let space = "at://did:plc:abc/space/app.ethogram.personal/self"
+        let collection = "app.ethogram.dataset"
         return RepoRecord(uri: inSpace ? "\(space)/did:plc:abc/\(collection)/\(rkey)" : "at://did:plc:abc/\(collection)/\(rkey)",
                           rkey: rkey, collection: collection, space: inSpace ? space : nil, value: value)
     }
@@ -427,7 +427,7 @@ enum HealthScopeTrackers {
             $0.link = K.link("menstrualFlow", .read)
             $0.source = .device
             $0.entry = HealthDeviceEntry(syncHere: true, metric: "menstrualFlow", limitedFrom: "2026-09-21")
-            $0.tracker = K.facts("Cycle", uri: "at://did:plc:abc/to.atpota.tracker.list/3l2y")
+            $0.tracker = K.facts("Cycle", uri: "at://did:plc:abc/app.ethogram.list/3l2y")
         }
         #expect(cycle.state() == .active(HealthActiveLink(
             summary: HealthLinkSummary(preset: "menstrualFlow", read: true, save: false, figures: .device(locked: true)),
@@ -570,7 +570,7 @@ enum HealthScopeTrackers {
             HealthScopeTrackers.workout("R", sport: sport, [HealthScopeTrackers.column("distance")], rkey: rkey)
         }
         let trackers = [tracker("c"), tracker("b"), tracker("a"), tracker("ride", "ride"), tracker("off")]
-        func uri(_ rkey: String) -> String { "at://did:plc:abc/to.atpota.tracker.dataset/\(rkey)" }
+        func uri(_ rkey: String) -> String { "at://did:plc:abc/app.ethogram.dataset/\(rkey)" }
         func linked(_ at: String?) -> HealthLink { K.link("workout", .read, linkedAt: at) }
         let one = "2026-10-01T08:00:00.000Z", two = "2026-10-02T08:00:00.000Z"
         func reader(_ links: [String: HealthLink]) -> String? {
@@ -592,28 +592,28 @@ enum HealthScopeTrackers {
     /// §9.2's example, with real times for its "…".
     static let example = """
     {"version":1,"trackers":{
-      "at://did:plc:abc/to.atpota.tracker.number/3l2x":{"syncHere":true,"metric":"steps","localLink":null,
+      "at://did:plc:abc/app.ethogram.number/3l2x":{"syncHere":true,"metric":"steps","localLink":null,
         "limitedFrom":"2026-09-21","receipt":{"explainedAt":"2026-10-20T09:12:04.000Z","wordsVersion":1,
           "requestedRead":["steps"],"requestedSave":[],"requestedAt":"2026-10-20T09:12:09.000Z",
           "copy":{"metric":"steps","confirmedAt":"2026-10-20T09:12:01.000Z","wordsVersion":1,"from":"2026-10-20","copyPast":false,
             "pastFrom":null,"repo":"publicRepo","origin":"settings","scope":null}}},
-      "at://did:plc:abc/to.atpota.tracker.dataset/3l2z":{"syncHere":true,"metric":"workout","localLink":null,
+      "at://did:plc:abc/app.ethogram.dataset/3l2z":{"syncHere":true,"metric":"workout","localLink":null,
         "limitedFrom":null,"receipt":{"explainedAt":"2026-12-16T08:30:02.000Z","wordsVersion":1,
           "requestedRead":["workout"],"requestedSave":[],"requestedAt":"2026-12-16T08:30:06.000Z",
           "copy":{"metric":"workout","sport":"run","confirmedAt":"2026-12-16T08:30:00.000Z","wordsVersion":1,"from":"2026-12-16","copyPast":false,
             "pastFrom":null,"repo":"publicRepo","origin":"settings",
             "scope":{"entry":["distance","moving","elevation"],"part":["calories"],"route":"entry"}}}},
-      "at://did:plc:abc/to.atpota.tracker.list/3l2y":{"syncHere":true,"metric":"menstrualFlow",
+      "at://did:plc:abc/app.ethogram.list/3l2y":{"syncHere":true,"metric":"menstrualFlow",
         "localLink":{"metric":"menstrualFlow","direction":"read","linkedAt":"2026-10-20T09:20:00.000Z"},
         "limitedFrom":null,"receipt":{"explainedAt":"2026-10-20T09:19:50.000Z","wordsVersion":1,
           "requestedRead":["menstrualFlow"],"requestedSave":[],"requestedAt":"2026-10-20T09:19:58.000Z","copy":null}}
     }}
     """
-    static let steps = "at://did:plc:abc/to.atpota.tracker.number/3l2x"
-    static let run = "at://did:plc:abc/to.atpota.tracker.dataset/3l2z"
-    static let cycle = "at://did:plc:abc/to.atpota.tracker.list/3l2y"
+    static let steps = "at://did:plc:abc/app.ethogram.number/3l2x"
+    static let run = "at://did:plc:abc/app.ethogram.dataset/3l2z"
+    static let cycle = "at://did:plc:abc/app.ethogram.list/3l2y"
     static let inGroup =
-        "at://did:plc:abc/space/to.atpota.tracker.group/3k1/did:plc:bob/to.atpota.tracker.number/3l2z"
+        "at://did:plc:abc/space/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z"
     static var d1: HealthDeviceState { .decode(Data(example.utf8)) }
 
     @Test func roundTripD1() throws {
@@ -629,7 +629,7 @@ enum HealthScopeTrackers {
         #expect(HealthDeviceState.decode(bytes).encoded() == bytes)
         // What was read, sorted and whole: the nulls too.
         #expect(try TrackerJSON.decode(bytes) == TrackerJSON.decode(Data(Self.example.utf8)))
-        #expect(String(decoding: bytes, as: UTF8.self).hasPrefix(#"{"trackers":{"at://did:plc:abc/to.atpota.tracker.dataset/3l2z":{"limitedFrom":null,"#))
+        #expect(String(decoding: bytes, as: UTF8.self).hasPrefix(#"{"trackers":{"at://did:plc:abc/app.ethogram.dataset/3l2z":{"limitedFrom":null,"#))
         // `Codable` writes the same.
         #expect(try JSONDecoder().decode(HealthDeviceState.self, from: JSONEncoder().encode(state)) == state)
     }
@@ -810,8 +810,8 @@ enum HealthScopeTrackers {
     @Test func whereARepoIs() {
         #expect(HealthRepo(tracker: HealthScopeTrackers.a) == .publicRepo)
         #expect(HealthRepo(tracker: HealthScopeTrackers.d) == .personalSpace)
-        let space = "at://did:plc:abc/space/to.atpota.tracker.group/3k1"
-        let t = RepoRecord(uri: Self.inGroup, rkey: "3l2z", collection: "to.atpota.tracker.number", space: space, value: [:])
+        let space = "at://did:plc:abc/space/app.ethogram.group/3k1"
+        let t = RepoRecord(uri: Self.inGroup, rkey: "3l2z", collection: "app.ethogram.number", space: space, value: [:])
         #expect(HealthRepo(tracker: t) == .groupSpace)
     }
 }
@@ -824,8 +824,8 @@ enum HealthScopeTrackers {
     static func tracker(_ rkey: String, _ name: String, _ health: JSONObject?) -> TrackerRef {
         var value: JSONObject = ["name": .string(name), "inputMethod": "counter", "unit": "steps", "color": "moss"]
         if let health { value["health"] = .object(health) }
-        return RepoRecord(uri: "at://did:plc:abc/to.atpota.tracker.number/\(rkey)", rkey: rkey,
-                          collection: "to.atpota.tracker.number", value: value)
+        return RepoRecord(uri: "at://did:plc:abc/app.ethogram.number/\(rkey)", rkey: rkey,
+                          collection: "app.ethogram.number", value: value)
     }
 
     static func entry(_ metric: String = "steps") -> HealthDeviceEntry { HealthDeviceEntry(syncHere: true, metric: metric) }
@@ -886,7 +886,7 @@ enum HealthScopeTrackers {
     @Test func workouts() {
         func run(_ name: String, _ rkey: String, _ at: String) -> TrackerRef {
             var t = HealthScopeTrackers.b
-            t.uri = "at://did:plc:abc/to.atpota.tracker.dataset/\(rkey)"
+            t.uri = "at://did:plc:abc/app.ethogram.dataset/\(rkey)"
             t.value["name"] = .string(name)
             t.value["health"] = ["metric": "workout", "direction": "read", "publish": true, "publishFrom": "2026-10-20",
                                  "linkedAt": .string(at)]

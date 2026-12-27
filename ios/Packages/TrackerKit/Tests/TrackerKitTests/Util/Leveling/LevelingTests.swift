@@ -20,17 +20,17 @@ import Testing
     static let now = at("2026-10-18T19:20:00Z")
 
     static func tracker(_ kind: String, _ rkey: String, _ value: JSONObject = [:]) -> TrackerRef {
-        let nsid = "to.atpota.tracker.\(kind)"
+        let nsid = "app.ethogram.\(kind)"
         return TrackerRef(uri: "at://\(me)/\(nsid)/\(rkey)", rkey: rkey, collection: nsid, value: value)
     }
 
     static func entry(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry",
                  value: value)
     }
 
     static func folder(_ uri: String, space: String? = nil) -> FolderRef {
-        FolderRef(uri: uri, rkey: "f", collection: "to.atpota.tracker.folder", space: space, value: ["name": "F"])
+        FolderRef(uri: uri, rkey: "f", collection: "app.ethogram.folder", space: space, value: ["name": "F"])
     }
 
     static func stats(_ t: TrackerRef, _ entries: [EntryRef]) -> LevelStats {
@@ -153,7 +153,7 @@ import Testing
         #expect(s.entries == 2 && s.activeDays == 1)
         // Entries under a tracker that is gone score as a number's.
         let gone = Self.leveling.deriveStats(
-            LevelingInput(entriesByTracker: ["at://did:plc:me/to.atpota.tracker.list/gone": rows]), now: Self.now)
+            LevelingInput(entriesByTracker: ["at://did:plc:me/app.ethogram.list/gone": rows]), now: Self.now)
         #expect(gone.entries == 2 && gone.activeDays == 1 && gone.trackers == 0)
     }
 
@@ -181,11 +181,11 @@ import Testing
     @Test func aLinkedStepEarnsNothing() {
         let project = Self.tracker("project", "p", ["milestones": [
             ["id": "1", "title": "By hand", "done": true],
-            ["id": "2", "title": "Linked", "done": true, "trackerUri": "at://did:plc:me/to.atpota.tracker.number/x"],
+            ["id": "2", "title": "Linked", "done": true, "trackerUri": "at://did:plc:me/app.ethogram.number/x"],
             ["id": "3", "title": "Open", "done": false],
         ]])
         let linked = Self.tracker("project", "q", ["milestones": [
-            ["id": "2", "title": "Linked", "done": true, "trackerUri": "at://did:plc:me/to.atpota.tracker.number/x"],
+            ["id": "2", "title": "Linked", "done": true, "trackerUri": "at://did:plc:me/app.ethogram.number/x"],
         ]])
         #expect(Self.stats(project, []).milestones == 1)
         #expect(Self.stats(linked, []).milestones == 0)
@@ -208,14 +208,14 @@ import Testing
 
     // MARK: Areas and the groups you named
 
-    static let descriptorURI = "at://did:plc:me/space/to.atpota.tracker.group/3abc/did:plc:me/to.atpota.tracker.folder/self"
+    static let descriptorURI = "at://did:plc:me/space/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self"
 
     @Test func foldersAndGroupNames() {
-        let areas = [Self.folder("at://did:plc:me/to.atpota.tracker.folder/a"),
-                     Self.folder("at://did:plc:me/to.atpota.tracker.folder/b")]
+        let areas = [Self.folder("at://did:plc:me/app.ethogram.folder/a"),
+                     Self.folder("at://did:plc:me/app.ethogram.folder/b")]
         let s = Self.leveling.deriveStats(LevelingInput(folders: areas + [Self.folder(Self.descriptorURI)]), now: Self.now)
         #expect(s.folders == 3 && s.groupNames == 1)
-        let held = Self.folder("at://did:plc:me/to.atpota.tracker.folder/c", space: "at://did:plc:me/space/x/y")
+        let held = Self.folder("at://did:plc:me/app.ethogram.folder/c", space: "at://did:plc:me/space/x/y")
         #expect(Self.leveling.deriveStats(LevelingInput(folders: [held]), now: Self.now).groupNames == 1)
     }
 
@@ -316,10 +316,10 @@ import Testing
             func count(_ key: String) -> Int { snapshot[key]?.arrayValue?.count ?? 0 }
             self.did = did
             input = try LevelingInput(
-                trackers: records(snapshot["trackers"], "to.atpota.tracker.number"),
+                trackers: records(snapshot["trackers"], "app.ethogram.number"),
                 entriesByTracker: (snapshot["entriesByTracker"]?.objectValue ?? [:])
-                    .mapValues { try records($0, "to.atpota.tracker.entry") },
-                folders: records(snapshot["folders"], "to.atpota.tracker.folder"),
+                    .mapValues { try records($0, "app.ethogram.entry") },
+                folders: records(snapshot["folders"], "app.ethogram.folder"),
                 challenges: count("challenges"), participations: count("participations"), dashboards: count("dashboards"),
                 follows: count("follows"), likes: count("likes"))
         }
@@ -367,8 +367,8 @@ import Testing
         let account = try Account("artboard")
         #expect(Self.leveling.deriveStats(account.input, now: Self.now).groupNames == 0)
         var input = account.input
-        let space = "at://\(account.did)/space/to.atpota.tracker.group/3crew"
-        input.folders.append(Self.folder("\(space)/\(account.did)/to.atpota.tracker.folder/3crew", space: space))
+        let space = "at://\(account.did)/space/app.ethogram.group/3crew"
+        input.folders.append(Self.folder("\(space)/\(account.did)/app.ethogram.folder/3crew", space: space))
         let got = Self.leveling.derive(input, now: Self.now)
         #expect(got.stats?.groupNames == 1 && got.stats?.folders == 3)
         #expect(got.xp == 4168)

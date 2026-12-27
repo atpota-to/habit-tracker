@@ -325,7 +325,7 @@ import Testing
                                 "deadline": G.stamp("2026-12-31")]
         let reads = Self.pagesOf(goal, ["fields": [["key": "pages", "label": "Pages", "type": "number", "unit": "pages",
                                                     "scale": 0, "visibility": "private"]]])
-        let row = EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/r1", rkey: "r1", collection: "to.atpota.tracker.entry",
+        let row = EntryRef(uri: "at://did:plc:me/app.ethogram.entry/r1", rkey: "r1", collection: "app.ethogram.entry",
                            value: ["date": "2026-02-01", "fields": [["key": "pages", "value": 100]]])
         #expect(Self.reading(reads, [row]) == nil, "not read yet")
         #expect(Self.reading(reads, [row], partsState: PartsState(read: false, reachable: false)) == nil, "not here")

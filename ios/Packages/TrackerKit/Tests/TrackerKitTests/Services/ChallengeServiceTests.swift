@@ -10,8 +10,8 @@ import FoundationNetworking
 #endif
 
 struct ChallengeServiceTests {
-    static let uri = "at://did:plc:a/to.atpota.tracker.challenge/1"
-    static let space = "at://did:plc:a/space/to.atpota.tracker.group/3k/did:plc:a/to.atpota.tracker.challenge/1"
+    static let uri = "at://did:plc:a/app.ethogram.challenge/1"
+    static let space = "at://did:plc:a/space/app.ethogram.group/3k/did:plc:a/app.ethogram.challenge/1"
     static let now = Date(timeIntervalSince1970: 1_792_351_200)   // 2026-10-18T19:20:00.000Z
 
     static func service(_ net: MockTransport) throws -> ChallengeService {
@@ -66,7 +66,7 @@ struct ChallengeServiceTests {
         ])
         #expect(net.urls == ["https://db.example/rest/v1/trackerapp_challenge_leaderboard"
                              + "?select=participant_did%2Cparticipant_handle%2Ctotal%2Cdays_logged%2Crank_by"
-                             + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.challenge%2F1&limit=200"])
+                             + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1&limit=200"])
     }
 
     @Test func aStandingKeepsTheViewsNames() throws {
@@ -93,7 +93,7 @@ struct ChallengeServiceTests {
         #expect(sent.method == .HEAD)
         #expect(sent.headers["Prefer"] == "count=exact")
         #expect(sent.url.absoluteString == "https://db.example/rest/v1/trackerapp_challenge_participant_records"
-            + "?select=challenge_uri&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.challenge%2F1")
+            + "?select=challenge_uri&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1")
     }
 
     /// An answer that carries no count reads as nobody.
@@ -204,7 +204,7 @@ struct ChallengeServiceTests {
         #expect(await service.firstFollowedIn(Self.uri, dids: ["x", "did:plc:a", "did:plc:a"]) == nil)
         #expect(await service.firstFollowedIn(Self.uri, dids: ["did:plc:a"]) == nil)
         #expect(net.urls.first == "https://db.example/rest/v1/trackerapp_challenge_participant_records?select=did%2Ccreated_at"
-            + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.challenge%2F1&did=in.%28did%3Aplc%3Aa%29"
+            + "&challenge_uri=eq.at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1&did=in.%28did%3Aplc%3Aa%29"
             + "&order=created_at.asc&limit=1")
         #expect(await service.firstFollowedIn(Self.uri, dids: ["x", ""]) == nil)
         #expect(net.requests.count == 3)

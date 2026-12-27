@@ -12,7 +12,7 @@ enum AreasFixture {
     static let me = "did:plc:me"
     static let them = "did:plc:them"
     static let personal = PrivacyFixtures.personal
-    static let theirs = "at://did:plc:them/space/to.atpota.tracker.personal/self"
+    static let theirs = "at://did:plc:them/space/app.ethogram.personal/self"
     static let group = PrivacyFixtures.group
     static let now = PrivacyFixtures.now
     static let later = PrivacyFixtures.later
@@ -58,7 +58,7 @@ enum AreasFixture {
     }
     static func folder(raw members: JSONValue?, _ rkey: String = "3kfold", did: String = me) -> FolderRef {
         var value: JSONObject = [
-            "$type": "to.atpota.tracker.folder", "name": "Running", "visibility": "unlisted", "createdAt": .string(nowISO),
+            "$type": "app.ethogram.folder", "name": "Running", "visibility": "unlisted", "createdAt": .string(nowISO),
         ]
         value["members"] = members
         return FolderRef(uri: pub(.folder, rkey, did), rkey: rkey, collection: TrackerCollection.folder.nsid, value: value)
@@ -70,7 +70,7 @@ enum AreasFixture {
                         in space: String = personal, did: String = me) -> FolderPartRef {
         FolderPartRef(uri: inSpace(space, .folderPart, rkey, did), rkey: rkey, collection: TrackerCollection.folderPart.nsid,
                       space: space, value: [
-                          "$type": "to.atpota.tracker.folderPart", "folder": .string(folder),
+                          "$type": "app.ethogram.folderPart", "folder": .string(folder),
                           "members": .array(members.map(JSONValue.string)),
                           "createdAt": .string(nowISO), "updatedAt": .string(nowISO),
                       ])
@@ -142,21 +142,21 @@ enum AreasFixture {
     }
 
     @Test func anAreasPage() {
-        let path = "/profile/did:plc:me/to.atpota.tracker.folder/3kfold"
+        let path = "/profile/did:plc:me/app.ethogram.folder/3kfold"
         #expect(Areas.areaPath(f) == path && Areas.areaPath(uri: X.folderURI) == path)
         #expect(Areas.areaPath(X.descriptor) == nil)
         #expect(Areas.areaPath(uri: X.descriptor.uri) == nil)
         #expect(Areas.areaPath(X.with(f, space: X.group)) == nil)
         #expect(Areas.areaPath(uri: X.run.uri) == nil && Areas.areaPath(X.run) == nil)
         #expect(Areas.areaPath(uri: nil) == nil && Areas.areaPath(nil) == nil)
-        #expect(Areas.areaPath(uri: X.pub(.folder, "3kt", X.them)) == "/profile/did:plc:them/to.atpota.tracker.folder/3kt")
+        #expect(Areas.areaPath(uri: X.pub(.folder, "3kt", X.them)) == "/profile/did:plc:them/app.ethogram.folder/3kt")
     }
 
     // MARK: 5.4.3 The part row, its lookup and its URI
 
     @Test func aWellFormedPart() {
         let p = X.partRow([])
-        #expect(p.uri == "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folderPart/3kfold")
+        #expect(p.uri == "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold")
         #expect(Areas.isFolderPartRow(p) && Areas.isFolderPartRow(p, did: X.me) && !Areas.isFolderPartRow(p, did: X.them))
         // Not written yet: no URI, but its rkey and space.
         #expect(Areas.isFolderPartRow(X.with(p, uri: "")))
@@ -203,7 +203,7 @@ enum AreasFixture {
     }
 
     @Test func aPartsOwnURI() {
-        let own = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.folderPart/3kfold"
+        let own = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold"
         #expect(Areas.folderPartURI(partSpace: X.personal, folderURI: X.folderURI) == own)
         #expect(Areas.folderPartURI(partSpace: X.pulse.uri, folderURI: X.folderURI) == own)
         for space in [X.group, X.theirs, nil] { #expect(Areas.folderPartURI(partSpace: space, folderURI: X.folderURI) == nil) }
@@ -251,8 +251,8 @@ enum AreasFixture {
 
     /// Two URIs that only Unicode calls equal are two members, as in the JS.
     @Test func codeUnits() {
-        let composed = "at://did:plc:me/to.atpota.tracker.number/caf\u{e9}"
-        let decomposed = "at://did:plc:me/to.atpota.tracker.number/cafe\u{301}"
+        let composed = "at://did:plc:me/app.ethogram.number/caf\u{e9}"
+        let decomposed = "at://did:plc:me/app.ethogram.number/cafe\u{301}"
         #expect(Areas.joinedOrder(X.folder([composed, decomposed])).count == 2)
         #expect(Areas.splitMembers([composed, decomposed]).folderMembers.count == 2)
         #expect(Areas.areasWith(decomposed, folders: [X.folder([composed])]).isEmpty)
@@ -452,7 +452,7 @@ enum AreasFixture {
             Areas.folderPartFor(folderURI: folder, members: members, now: now, prior: prior)
         }
         func record(_ members: [String], created: String, updated: String) -> JSONObject {
-            ["$type": "to.atpota.tracker.folderPart", "folder": .string(X.folderURI), "members": .array(members.map(JSONValue.string)),
+            ["$type": "app.ethogram.folderPart", "folder": .string(X.folderURI), "members": .array(members.map(JSONValue.string)),
              "createdAt": .string(created), "updatedAt": .string(updated)]
         }
         let first = try #require(part([pulse, run, X.crew.uri, X.ch, pulse], X.now))

@@ -39,13 +39,13 @@ struct WriteAccessTests {
         #expect(grantAllowsWrite(generic, "fm.teal.alpha.feed.play") == true)
         let any = try grants(#"{"generic":false,"anyCollection":true,"collections":[],"missingAppCollections":[],"images":false}"#)
         #expect(grantAllowsWrite(any, "x.y.z") == true)
-        // `atproto repo:to.atpota.tracker.entry`: every other collection of the app's is missing.
-        let one = try grants(#"{"generic":false,"anyCollection":false,"collections":[],"missingAppCollections":["to.atpota.tracker.block","to.atpota.tracker.number","to.atpota.tracker.timer"],"images":false}"#)
-        #expect(grantAllowsWrite(one, "to.atpota.tracker.entry") == true && grantAllowsWrite(one, "to.atpota.tracker.number") == false)
+        // `atproto repo:app.ethogram.entry`: every other collection of the app's is missing.
+        let one = try grants(#"{"generic":false,"anyCollection":false,"collections":[],"missingAppCollections":["app.ethogram.block","app.ethogram.number","app.ethogram.timer"],"images":false}"#)
+        #expect(grantAllowsWrite(one, "app.ethogram.entry") == true && grantAllowsWrite(one, "app.ethogram.number") == false)
         let base = try #require(BFFGrants(json: BFFRig.base))
-        #expect(grantAllowsWrite(base, "to.atpota.tracker.entryPart") == true && grantAllowsWrite(base, "to.atpota.trackerx.y") == false)
-        #expect(grantAllowsWrite(try grants(#"{"collections":[]}"#), "to.atpota.tracker.anything") == true)
-        #expect(grantAllowsWrite(nil, "to.atpota.tracker.entry") == nil)
+        #expect(grantAllowsWrite(base, "app.ethogram.entryPart") == true && grantAllowsWrite(base, "app.ethogramx.y") == false)
+        #expect(grantAllowsWrite(try grants(#"{"collections":[]}"#), "app.ethogram.anything") == true)
+        #expect(grantAllowsWrite(nil, "app.ethogram.entry") == nil)
         #expect(grantAllowsWrite(base, "") == nil && grantAllowsWrite(base, nil) == nil)
         // check-library, "access: the write grants each library asks for".
         let books = try grants(#"{"known":true,"collections":["buzz.bookhive.book"]}"#)
@@ -80,7 +80,7 @@ struct WriteAccessTests {
 
     /// §5.17's table: the list form, over a session with that grant.
     @MainActor @Test func hasWriteAccess() async {
-        let (books, films, entry) = (Self.books, Self.films, "to.atpota.tracker.entry")
+        let (books, films, entry) = (Self.books, Self.films, "app.ethogram.entry")
         let rows: [([String], JSONValue?, Bool?)] = [
             ([books], BFFRig.base, false),
             ([books], BFFRig.grant([books]), true),

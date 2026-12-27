@@ -22,7 +22,7 @@ import TrackerKit
     }
 
     private static let swim = DiscoveryRow(
-        uri: "at://did:plc:jonas/to.atpota.tracker.number/swim", did: "did:plc:jonas", handle: "jonasberg.test", kind: "number", name: "Swim",
+        uri: "at://did:plc:jonas/app.ethogram.number/swim", did: "did:plc:jonas", handle: "jonasberg.test", kind: "number", name: "Swim",
         record: ["name": "Swim", "inputMethod": "toggle", "share": ["enabled": true], "engagement": "nobody", "visibility": "public",
                  "createdAt": "2026-01-01T12:00:00.000Z"])
 

@@ -16,7 +16,7 @@ enum AuthWayBack {
     case system
     /// To the step before, on the same page.
     case step(() -> Void)
-    /// Over nothing, a link's own page: "What is [App name]?" to the landing.
+    /// Over nothing, a link's own page: "What is Ethogram?" to the landing.
     case landing(() -> Void)
 }
 

@@ -39,12 +39,12 @@
 // More holds only Open on Bluesky. Share stays (the share sheet or the
 // clipboard) and moves up beside More, as Follow's row is gone. A
 // profile is the root of a shared link: Back is nav.js#usePublicBack (on a
-// phone "What is [App name]?" to the landing, drawn as a text link, on
+// phone "What is Ethogram?" to the landing, drawn as a text link, on
 // desktop none). Its tabs are views of the one page: a press replaces the
 // address rather than pushing it, so a cold visit stays cold
 // (nav.js#isPushed) and Back never steps through the tabs. Any DID or
 // handle is just a profile, yours too. The tab names the page ("Mira Okafor ·
-// [App name]").
+// Ethogram").
 import { forwardRef, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import {
@@ -873,7 +873,7 @@ function PeopleList({ did, actor, tab, hint }) {
   const dids = all.filter((d) => !exclude.has(d))
   const rows = useProfiles(dids)
   const title = tab === 'following' ? 'Following' : 'Followers'
-  // The tab says whose list it is, as the line under the h1 does: "Followers · Mira Okafor · [App name]".
+  // The tab says whose list it is, as the line under the h1 does: "Followers · Mira Okafor · Ethogram".
   useDocumentTitle(signedOut ? [title, known, APP_NAME].filter(Boolean).join(' · ') : null)
   const avState = useAvState(p.followerDids.length > 0 || p.followingDids.length > 0)
 

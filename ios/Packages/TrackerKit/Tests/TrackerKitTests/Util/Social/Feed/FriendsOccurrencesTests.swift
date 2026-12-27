@@ -36,7 +36,7 @@ import Testing
         #expect(!O.isOccurrenceOf("evening-2026-10-18-1", id: "morning"))
         #expect(!O.isOccurrenceOf("morning-2026-10-18-1", id: "") && !O.isOccurrenceOf(nil, id: "morning"))
         let page = ["morning-2026-10-18-1", "morning-2026-10-17-1", "evening-2026-10-18-1"].map {
-            OccurrenceRecord(uri: "at://x/to.atpota.tracker.checkin/\($0)", value: [:])
+            OccurrenceRecord(uri: "at://x/app.ethogram.checkin/\($0)", value: [:])
         }
         #expect(O.pageFor(id: "morning", records: page) == Array(page.prefix(2)))
     }

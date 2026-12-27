@@ -9,7 +9,7 @@ extension EnvironmentValues {
     /// controls while it is still asking.
     @Entry var isSignedOut = false
 
-    /// The bar over a visitor's page says "What is [App name]?" where Back
+    /// The bar over a visitor's page says "What is Ethogram?" where Back
     /// would be (`usePublicBack`'s `link`), so the page doesn't offer it again.
     @Entry var barLeadsToLanding = false
 }
@@ -21,7 +21,7 @@ struct NamesNobody: PreferenceKey {
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
-/// "What is [App name]?": a visitor's way on from a link that shows nothing.
+/// "What is Ethogram?": a visitor's way on from a link that shows nothing.
 /// Nothing where the bar over the page has it, and nothing signed in.
 struct LandingLink: View {
     var size: ButtonSize = .sm

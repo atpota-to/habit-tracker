@@ -103,7 +103,7 @@ import TrackerKit
 
     @Test func aQuestionIsOneACheckinMayAsk() async throws {
         let model = StandInModel(), service = IntelligenceService(model: model)
-        let run = TrackerRef(uri: "at://did:plc:a/to.atpota.tracker.number/run", rkey: "run", collection: "to.atpota.tracker.number",
+        let run = TrackerRef(uri: "at://did:plc:a/app.ethogram.number/run", rkey: "run", collection: "app.ethogram.number",
                              value: ["name": "Run", "inputMethod": "value", "unit": "km"])
         let facts = QuestionFacts(run, asked: ["How many km today?"], viewer: UnitsViewer(system: .metric, did: nil))
         model.questions = ["how far did you run today!?"]

@@ -10,8 +10,8 @@ import Testing
 
 @MainActor @Suite struct CheckinDeviceStoreTests {
     static let did = "did:plc:me"
-    static let a = "at://did:plc:me/to.atpota.tracker.number/a"
-    static let b = "at://did:plc:me/to.atpota.tracker.number/b"
+    static let a = "at://did:plc:me/app.ethogram.number/a"
+    static let b = "at://did:plc:me/app.ethogram.number/b"
     static let settingsKey = "tracker-checkin-device-did:plc:me"
     static let laterKey = "tracker-checkin-later-did:plc:me"
     static let letGoKey = "tracker-home-letgo-did:plc:me"

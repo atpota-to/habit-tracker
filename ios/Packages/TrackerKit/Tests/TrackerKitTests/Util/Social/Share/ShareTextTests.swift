@@ -13,7 +13,7 @@ import Testing
     static let links = B.links
     static let account = B.account
     static let alex = ShareSession(did: "did:plc:alex", handle: "alex.test")
-    static let CH = "at://did:plc:mira/to.atpota.tracker.challenge/c1"
+    static let CH = "at://did:plc:mira/app.ethogram.challenge/c1"
 
     static func answers() throws -> [SummaryAnswer] {
         [SummaryAnswer(tracker: try account.tracker("Water"), text: "8 of 8"),
@@ -52,7 +52,7 @@ import Testing
         #expect(B.words(p).firstMatch(of: /Mood|Good|pulse|52 bpm/) == nil)
         #expect(p.omitted == ["Mood", "Resting pulse"])
         #expect(p.kind == .log && p.embed?.uri == p.link && p.mentions == nil && p.omittedAll == nil)
-        #expect(p.embed?.title == "Evening check-in · [App name]")
+        #expect(p.embed?.title == "Evening check-in · Ethogram")
         #expect(p.embed?.description == "Water, Stretch, Run. \(B.tagline)")
         let q = B.params(p.link)
         #expect(p.link.hasPrefix("/s?"))
@@ -126,15 +126,15 @@ import Testing
     @Test("the plain invite carries your name") func invite() throws {
         let p = try #require(T.referralInvitePayload(session: B.session, links: Self.links))
         #expect(p.kind == .invite && p.message == T.referralInviteText())
-        #expect(p.message == "I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.")
+        #expect(p.message == "I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.")
         #expect(p.link == "/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+%5BApp+name%5D"
             + "&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social")
         #expect(p.embed == T.inviteCardEmbed(link: p.link, handle: "alexrivera.bsky.social"))
-        #expect(p.embed?.title == "Join @alexrivera.bsky.social on [App name]")
+        #expect(p.embed?.title == "Join @alexrivera.bsky.social on Ethogram")
         #expect(p.embed?.description == "\(B.tagline) \(B.yours)")
         let byDid = try #require(T.referralInvitePayload(session: ShareSession(did: B.ME), links: Self.links))
-        #expect(byDid.embed?.title == "Join on [App name]")
-        #expect(B.params(byDid.link)["ref"] == B.ME && B.params(byDid.link)["title"] == "Join me on [App name]")
+        #expect(byDid.embed?.title == "Join on Ethogram")
+        #expect(B.params(byDid.link)["ref"] == B.ME && B.params(byDid.link)["title"] == "Join me on Ethogram")
         let at = T.referralInvitePayload(session: ShareSession(did: B.ME, handle: "@alex.test"), links: Self.links)
         #expect(B.params(at?.link ?? "")["ref"] == "alex.test")
         #expect(T.referralInvitePayload(session: nil, links: Self.links) == nil)
@@ -150,12 +150,12 @@ import Testing
         let p = try #require(T.challengeInvitePayload(challenge: Self.ref(Self.CH, Self.autumn), mentions: mentions, session: Self.alex,
                                                       links: Self.links, viewer: B.metric))
         #expect(p.kind == .challenge)
-        #expect(p.message == "I started a challenge on [App name]: “Autumn kilometres”. Come compete for the most km.")
+        #expect(p.message == "I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.")
         #expect(p.mentions == [Mention(did: "did:plc:mira", handle: "mira.test")])
-        #expect(p.embed?.title == "Autumn kilometres · [App name]" && p.embed?.description == "Most km in October." && p.embed?.uri == p.link)
+        #expect(p.embed?.title == "Autumn kilometres · Ethogram" && p.embed?.description == "Most km in October." && p.embed?.uri == p.link)
         let og: [(String, String?)] = [("kind", "challenge"), ("title", "Autumn kilometres"), ("subtitle", "Most km in October."),
                                        ("handle", "alex.test")]
-        let page = "/profile/did:plc:mira/to.atpota.tracker.challenge/c1"
+        let page = "/profile/did:plc:mira/app.ethogram.challenge/c1"
         #expect(p.link == Self.links.shareURL(og + [("to", page)], ref: "alex.test"))
         #expect(p.ogImageUrl == Self.links.ogImageURL(og))
         #expect(p.subject == Self.CH)
@@ -164,13 +164,13 @@ import Testing
             .link.contains("to=%2Fchallenges") == true)
         #expect(T.challengeSharePath(uri: Self.CH) == page)
         #expect(T.challengeSharePath(uri: nil) == "/friends/groups")
-        #expect(T.challengeSharePath(uri: "at://did:plc:me/space/to.atpota.tracker.group/g1/did:plc:mira/to.atpota.tracker.challenge/c2")
+        #expect(T.challengeSharePath(uri: "at://did:plc:me/space/app.ethogram.group/g1/did:plc:mira/app.ethogram.challenge/c2")
             == "/friends/groups")
 
         let bare = try #require(T.challengeInvitePayload(challenge: nil, value: Self.value(["substrate": "number", "goal": ["type": "streak"]]),
                                                          links: Self.links, viewer: B.metric))
         #expect(bare.message.contains("“a challenge”") && bare.message.contains("the longest streak"))
-        #expect(bare.embed?.title == "Challenge · [App name]")
+        #expect(bare.embed?.title == "Challenge · Ethogram")
         #expect(bare.embed?.description == "Join this challenge and track together in the Atmosphere.")
         #expect(bare.subject == nil)
         #expect(!B.everything(p).lowercased().contains("league") && !B.everything(bare).lowercased().contains("league"))
@@ -180,10 +180,10 @@ import Testing
             .replacingOccurrences(of: "a league", with: "a challenge"))
         #expect(p.embed == T.challengeCardEmbed(link: p.link, challengeName: "Autumn kilometres", description: "Most km in October."))
         #expect(T.challengeInviteText(challengeName: nil, unit: nil, goalType: nil)
-            == "I started a league on [App name]: “a league”. Come compete for the top spot.")
+            == "I started a league on Ethogram: “a league”. Come compete for the top spot.")
         #expect(T.challengeInviteText(challengeName: "X", unit: "km", goalType: "limit").hasSuffix("Come compete for staying under the cap."))
         let legacy = T.challengeCardEmbed(link: "/s", challengeName: nil, description: nil)
-        #expect(legacy?.title == "League · [App name]" && legacy?.description == "Join this league and track together in the Atmosphere.")
+        #expect(legacy?.title == "League · Ethogram" && legacy?.description == "Join this league and track together in the Atmosphere.")
     }
 
     @Test("a measured challenge's invite is in the inviter's units") func challengeUnits() {
@@ -203,7 +203,7 @@ import Testing
         let p = T.challengeInvitePayload(challenge: autumn, mentions: mentions, session: B.session, links: Self.links, viewer: B.metric)
         #expect(p?.mentions == [Mention(did: B.MIRA, handle: "mira.test")])
         #expect(p?.subject == autumn.uri)
-        let group = "at://\(B.ME)/space/to.atpota.tracker.group/g1/\(B.ME)/to.atpota.tracker.challenge/c1"
+        let group = "at://\(B.ME)/space/app.ethogram.group/g1/\(B.ME)/app.ethogram.challenge/c1"
         #expect(T.challengeInvitePayload(challenge: Self.ref(group, autumn.value), session: B.session, links: Self.links, viewer: B.metric) == nil)
         var spaced = autumn
         spaced.space = B.SPACE
@@ -224,7 +224,7 @@ import Testing
         #expect(T.reportSharePayload(title: nil, links: Self.links)?.message == "Untitled board (0 charts)")
         let one = T.reportSharePayload(title: "B", widgetCount: 1, links: Self.links)
         #expect(one?.link == "/s?kind=log&title=B&subtitle=1+chart&to=%2F")
-        #expect(one?.embed?.title == "B · [App name]" && one?.embed?.description == "1 chart · \(B.tagline)")
+        #expect(one?.embed?.title == "B · Ethogram" && one?.embed?.description == "1 chart · \(B.tagline)")
         var weekly = Self.account.weekly
         weekly.space = B.SPACE
         #expect(T.reportSharePayload(title: "B", dashboard: weekly, links: Self.links) == nil)
@@ -247,12 +247,12 @@ import Testing
         #expect(T.widgetPostText(title: "Run", valueText: "5 km", sublabel: nil) == "Run: 5 km")
         #expect(T.widgetPostText(title: "Run", valueText: nil, sublabel: "s") == "Run (s)")
         let bare = T.widgetCardEmbed(link: "/s", title: nil, valueText: nil), full = T.widgetCardEmbed(link: "/s", title: "Run", valueText: "5 km")
-        #expect(bare?.title == "My progress · [App name]" && bare?.description == B.tagline)
-        #expect(full?.title == "Run · [App name]" && full?.description == "5 km · \(B.tagline)")
+        #expect(bare?.title == "My progress · Ethogram" && bare?.description == B.tagline)
+        #expect(full?.title == "Run · Ethogram" && full?.description == "5 km · \(B.tagline)")
     }
 
     @Test("where a link lands: a public permalink, your profile, else Home") func paths() {
-        #expect(T.recordSharePath("at://did:plc:a/to.atpota.tracker.number/r") == "/profile/did:plc:a/to.atpota.tracker.number/r")
+        #expect(T.recordSharePath("at://did:plc:a/app.ethogram.number/r") == "/profile/did:plc:a/app.ethogram.number/r")
         #expect(T.recordSharePath(B.pulse.uri) == nil)
         #expect(T.recordSharePath(nil) == nil)
         #expect(T.recordSharePath("at://did:plc:a/x") == nil)
@@ -301,7 +301,7 @@ import Testing
         #expect(p.embed?.title == "7-day streak: Run" && p.embed?.description == "\(B.tagline) \(B.yours)")
         let blank = Self.accountability("  ", "time", .log, ShareFigure(valueText: "1h 30m", streak: 3))
         #expect(blank.message == "1h 30m of    today · 3-day streak")
-        #expect(blank.embed?.title == "   · [App name]" && blank.embed?.description == "1h 30m · \(B.tagline)")
+        #expect(blank.embed?.title == "   · Ethogram" && blank.embed?.description == "1h 30m · \(B.tagline)")
         #expect(B.params(blank.ogImageUrl)["title"] == "My tracker")
         #expect(!blank.link.contains("route=") && !blank.ogImageUrl.contains("route="))
     }
@@ -344,7 +344,7 @@ import Testing
             let e = T.logCardEmbed(link: "/s", trackerName: name, event: event, valueText: value, streak: streak, period: period, nameOnly: nameOnly)
             return [e?.title, e?.description]
         }
-        #expect(card("Run", "5 km") == ["Run · [App name]", "5 km · \(B.tagline)"])
+        #expect(card("Run", "5 km") == ["Run · Ethogram", "5 km · \(B.tagline)"])
         #expect(card(nil, "5 km", event: .goal, period: "this week") == ["Goal reached: My tracker", "5 km this week · \(B.tagline)"])
         #expect(card("Run", event: .record) == ["Personal record: Run", "\(B.tagline) \(B.yours)"])
         #expect(card("Run", streak: 7, event: .streak)[0] == "7-day streak: Run")
@@ -491,7 +491,7 @@ import Testing
         try none([handed(off, [Self.row(off, "3kwr3")])], "routes off, a route passed anyway")
         #expect(Self.routed(hidden, [Self.row(hidden, "3kwr4", route: FriendsBench.PUBLIC_ROUTE)]).route == nil)
         var spaced = shown
-        spaced.uri = "\(B.SPACE)/\(B.ME)/to.atpota.tracker.dataset/run"
+        spaced.uri = "\(B.SPACE)/\(B.ME)/app.ethogram.dataset/run"
         spaced.space = B.SPACE
         try none([handed(spaced, [Self.row(shown, "3kwr5")])], "a tracker in a space")
         var unlisted = shown

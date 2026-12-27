@@ -24,8 +24,8 @@ import Testing
     static func config(_ raw: JSONObject) -> ConnectionConfig { ConnectionConfig(raw: raw) }
 
     static func tracker(_ value: JSONObject, substrate: String = "number") -> TrackerRef {
-        TrackerRef(uri: "at://did:plc:x/to.atpota.tracker.\(substrate)/t", rkey: "t",
-                   collection: "to.atpota.tracker.\(substrate)", value: value)
+        TrackerRef(uri: "at://did:plc:x/app.ethogram.\(substrate)/t", rkey: "t",
+                   collection: "app.ethogram.\(substrate)", value: value)
     }
 
     /// The entries as `[[date, value]]`, the shape the bench compares.

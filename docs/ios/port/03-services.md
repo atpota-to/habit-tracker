@@ -204,7 +204,7 @@ query lives in a service.
 
 | Name | Signature | Purpose |
 |---|---|---|
-| `NS` | `'to.atpota.tracker'` | the namespace |
+| `NS` | `'app.ethogram'` | the namespace |
 | `TRACKER_COLLECTIONS` | object (§2.8.1) | the one NSID map |
 | `TRACKER_SUBSTRATES` (= `TRACKER_KINDS`) | `['number','time','list','dataset','game','project']` | substrates with their own collection |
 | `todayLocalDate` | `(d = new Date()) => 'YYYY-MM-DD'` | LOCAL calendar day, zero-padded |
@@ -315,7 +315,7 @@ failure; `onError` hears it, so a screen can say "didn't load" instead of
 | `loadPublicTrackers` | `(did, limit = 30, { onError }) => discoveryRow[]` | |
 | `loadFollowCounts` | `(did, { onError }) => { followers, following }` | |
 | `loadEngagement` | `(subjectUri, viewerDid, blockedDids, { localOutgoing = false, onError }) => { likeCount, likedByMe, comments }` | one thread |
-| `FEED_SUBJECT_COLLECTION` | `'to.atpota.tracker.entry'` | |
+| `FEED_SUBJECT_COLLECTION` | `'app.ethogram.entry'` | |
 
 ### 1.14 `src/services/challengeService.js`
 
@@ -659,7 +659,7 @@ The client keeps it in `grants` (and the profile cache) and answers
 export function grantAllowsWrite(grants, collection) {
   if (!grants || !collection) return null
   if (grants.generic || grants.anyCollection) return true
-  if (String(collection).startsWith('to.atpota.tracker.')) {
+  if (String(collection).startsWith('app.ethogram.')) {
     return !(grants.missingAppCollections || []).includes(collection)
   }
   return (grants.collections || []).includes(collection)
@@ -668,7 +668,7 @@ export function grantAllowsWrite(grants, collection) {
 
 `null` means unknown (an older backend, an offline launch with nothing
 cached, a token the backend could not read): try the write and handle
-`SCOPE_MISSING`. Every `to.atpota.tracker.*` NSID reads as covered unless the
+`SCOPE_MISSING`. Every `app.ethogram.*` NSID reads as covered unless the
 grant names it missing, so `…entryPart` and `…folderPart` (written only
 through the `space:` grants, never a `repo:` one) read `true`. A refused
 outside collection is taken out of `grants.collections` until the next
@@ -983,10 +983,10 @@ that account connected before (`wantedBy`, §2.4.14), and when there are any,
 ask for the base scope plus those of them the published metadata declares
 (`requestScope` over `declaredScope`); with none, or any lookup failing, the
 base scope `config.OAUTH_SCOPE` alone. The base scope is §2.4.14's 26 words
-(`atproto`, 23 `repo:to.atpota.tracker.*`, `blob:image/*`,
+(`atproto`, 23 `repo:app.ethogram.*`, `blob:image/*`,
 `repo:app.bsky.feed.post?action=create&action=update`), plus (only when
 `ENABLE_SPACES === 'true'`, appended last)
-`space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`.
+`space:app.ethogram.personal?manage=create&manage=update&manage=delete space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete`.
 When `generateLoginUrl` fails with `undeclaredScope` (set when the
 library's message matches `/not declared in the client metadata/i`: the
 account's server still holds metadata that doesn't name a wanted collection) and the scope was
@@ -1511,7 +1511,7 @@ and fails when `APP_COLLECTIONS` drifts from `lexicons/`.
   (`block, challenge, challengeParticipant, checkin, checkins, comment,
   dashboard, dashboard.widget, dataset, entry, folder, follow, game, like,
   list, number, preferences, profile, progress, project, referral, time,
-  timer`, each under `to.atpota.tracker.`, in that order).
+  timer`, each under `app.ethogram.`, in that order).
   `SPACE_ONLY_COLLECTIONS`: `entryPart`, `folderPart` (never a `repo:` word:
   they are written only into the personal space under the `space:` grants).
 - The base scope (`baseScopeTokens`), word order exact: `atproto`, then
@@ -1526,10 +1526,10 @@ and fails when `APP_COLLECTIONS` drifts from `lexicons/`.
   `images` = `image/*` uploads allowed. Computed: the base →
   `{ false, false, ['app.bsky.feed.post'], [], true }`; `atproto
   transition:generic` → `{ true, true, [], [], true }`; `atproto
-  repo:to.atpota.tracker.entry` (an old narrow grant) → 22 missing, no
+  repo:app.ethogram.entry` (an old narrow grant) → 22 missing, no
   images; `atproto` → all 23 missing.
 - `connectRefusal(nsid)`: `'not-an-nsid'` (fails the NSID shape, or longer
-  than 317), `'app-namespace'` (`to.atpota.tracker` or under it),
+  than 317), `'app-namespace'` (`app.ethogram` or under it),
   `'reserved'` (`com.atproto.`, `chat.bsky.`, `tools.ozone.`), else null.
 - The registry (fails soft to "none" when the tables are missing or
   Supabase is down): `trackerapp_oauth_collections` (every outside NSID
@@ -1899,22 +1899,22 @@ with `/xrpc/...`.
 
 #### 2.8.1 `trackerService`
 
-`TRACKER_COLLECTIONS` verbatim (the only place NSIDs are built; `NS = 'to.atpota.tracker'`):
+`TRACKER_COLLECTIONS` verbatim (the only place NSIDs are built; `NS = 'app.ethogram'`):
 
 ```
-number: to.atpota.tracker.number        time: to.atpota.tracker.time
-list: to.atpota.tracker.list            dataset: to.atpota.tracker.dataset
-game: to.atpota.tracker.game            project: to.atpota.tracker.project
-entry: to.atpota.tracker.entry          entryPart: to.atpota.tracker.entryPart
-folder: to.atpota.tracker.folder        folderPart: to.atpota.tracker.folderPart
-challenge: to.atpota.tracker.challenge  challengeParticipant: to.atpota.tracker.challengeParticipant
-comment: to.atpota.tracker.comment      follow: to.atpota.tracker.follow
-like: to.atpota.tracker.like            block: to.atpota.tracker.block
-dashboard: to.atpota.tracker.dashboard  dashboardWidget: to.atpota.tracker.dashboard.widget
-preferences: to.atpota.tracker.preferences  progress: to.atpota.tracker.progress
-referral: to.atpota.tracker.referral    profile: to.atpota.tracker.profile
-timer: to.atpota.tracker.timer          checkins: to.atpota.tracker.checkins
-checkin: to.atpota.tracker.checkin
+number: app.ethogram.number        time: app.ethogram.time
+list: app.ethogram.list            dataset: app.ethogram.dataset
+game: app.ethogram.game            project: app.ethogram.project
+entry: app.ethogram.entry          entryPart: app.ethogram.entryPart
+folder: app.ethogram.folder        folderPart: app.ethogram.folderPart
+challenge: app.ethogram.challenge  challengeParticipant: app.ethogram.challengeParticipant
+comment: app.ethogram.comment      follow: app.ethogram.follow
+like: app.ethogram.like            block: app.ethogram.block
+dashboard: app.ethogram.dashboard  dashboardWidget: app.ethogram.dashboard.widget
+preferences: app.ethogram.preferences  progress: app.ethogram.progress
+referral: app.ethogram.referral    profile: app.ethogram.profile
+timer: app.ethogram.timer          checkins: app.ethogram.checkins
+checkin: app.ethogram.checkin
 ```
 
 (`checkins` is the setup singleton, rkey `self`; `checkin` is one record per
@@ -1994,7 +1994,7 @@ both cases.
   `{ supported: false, reason: null, error }` and NOTHING cached.
 - `createSpace` body: `{ type, skey? , readPolicy: readPolicy || {$type:'com.atproto.simplespace.defs#memberListPolicy'}, writePolicy: (same default), appAccess: appAccess || {$type:'com.atproto.simplespace.defs#open'} }`.
 - `updateSpace` sends only the given policies.
-- `ensurePersonalSpace(agent, did)`: `uri = at://${did}/space/to.atpota.tracker.personal/self`;
+- `ensurePersonalSpace(agent, did)`: `uri = at://${did}/space/app.ethogram.personal/self`;
   try create (skey `self`) then `putMember(created || uri, did, read+write)`
   (its error swallowed); return `created || uri`; error code
   `SpaceAlreadyExists` → `uri`; other errors throw.
@@ -3559,7 +3559,7 @@ public struct EngagementCounts: Sendable, Equatable { public var likeCount: Int;
 public struct BlockEdges: Sendable, Hashable { public var outgoing: Set<String>; public var incoming: Set<String>
   public init(outgoing: Set<String> = [], incoming: Set<String> = []) }
 public struct FeedService: Sendable {
-  public static let subjectCollection = "to.atpota.tracker.entry"
+  public static let subjectCollection = "app.ethogram.entry"
   public init(db: AppViewClient?, bsky: BskyService, levels: LevelingService, levelCache: UserLevelCache)
   public func loadBlockEdges(viewerDid: String?, onError: ReadErrorHandler? = nil) async -> BlockEdges
   public func loadBlockExclusion(viewerDid: String?, extra: [String] = [], localOutgoing: Bool = false, onError: ReadErrorHandler? = nil) async -> Set<String>
@@ -3825,7 +3825,7 @@ suite). `query(items:)` keeps `""` as `f=`; `queryDroppingEmpty` (og.js's
 | `URIComponent.encode("did:plc:abc!*'()~ +")` | `did%3Aplc%3Aabc!*'()~%20%2B` |
 | `HostSettings.xrpcURL("m", [("a",.int(1)),("b",nil),("d",.string("x y")),("e",.bool(false)),("f",.string("")),("g",.list(["p","q"]))])` (default host) | `https://public.api.bsky.app/xrpc/m?a=1&d=x+y&e=false&f=&g=p%2Cq` |
 | `xrpcURL("m", [])` | `https://public.api.bsky.app/xrpc/m` (no `?`) |
-| proxy GET for `listRecords(repo: "did:plc:alex", collection: "to.atpota.tracker.entry", limit: 100, cursor: nil)` | URL `<backend>/oauth/proxy?repo=did%3Aplc%3Aalex&collection=to.atpota.tracker.entry&limit=100`, headers `Authorization: Bearer <t>`, `X-XRPC-Method: com.atproto.repo.listRecords`, no body |
+| proxy GET for `listRecords(repo: "did:plc:alex", collection: "app.ethogram.entry", limit: 100, cursor: nil)` | URL `<backend>/oauth/proxy?repo=did%3Aplc%3Aalex&collection=app.ethogram.entry&limit=100`, headers `Authorization: Bearer <t>`, `X-XRPC-Method: com.atproto.repo.listRecords`, no body |
 | typeahead `("mira ok", 8)` | `…/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8` |
 | getProfiles `["did:plc:a", "did:web:ex.com"]` query | `actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com` |
 | `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `to.atpota.tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback` |
@@ -3856,7 +3856,7 @@ Each row: stored state → scripted `/oauth/session` → expected result and sta
 13. `proxyCall` 401 `{ code: "SESSION_EXPIRED" }` → `XRPCError(401, "SESSION_EXPIRED", …)`, sign-in state unchanged.
 14. `proxyCall` 200 while `.reauth` → cleared to nil (yield); while `.expired` → stays.
 15. `proxyCall` 200 while offline → a `/oauth/session` request follows (revalidate).
-16. `proxyCall` 400 `{ success: false, error: "Could not locate record: at://did:plc:x/to.atpota.tracker.profile/self", code: "RecordNotFound" }` → `isRecordNotFound == true`.
+16. `proxyCall` 400 `{ success: false, error: "Could not locate record: at://did:plc:x/app.ethogram.profile/self", code: "RecordNotFound" }` → `isRecordNotFound == true`.
 17. `proxyCall` 502 with an HTML body → `XRPCError(502, nil, "Proxy call failed (502)")`.
 18. `proxyCall` 200 `{ success: false, error: "x" }` → throws `XRPCError(200, nil, "x")`.
 19. `proxyCall` with no token → `XRPCError.notAuthenticated` (status nil), no request.
@@ -3869,8 +3869,8 @@ storage; scratch `bff-vectors.mjs`); `BASE` is the base grant
 `{ scope: <the 26 base words, §2.4.14>, generic: false, anyCollection: false, collections: ["app.bsky.feed.post"], missingAppCollections: [], images: true }`.
 Each row starts signed in on a 200 session answer carrying `grants`.
 
-22. Session 200 with `grants: BASE` → `client.grants == BASE`; the profile cache's JSON keys are `session, capabilities, grants`. `hasWriteAccess`: `to.atpota.tracker.entry` → true, `app.bsky.feed.post` → true, `fm.teal.alpha.feed.play` → false, `to.atpota.tracker.entryPart` → true, `""` → nil. Session 200 with `grants: null` (or absent) → `grants == nil`, `hasWriteAccess("to.atpota.tracker.entry") == nil`.
-23. `proxyCall(.POST, "com.atproto.repo.putRecord", …)` answered 403 `{ success: false, error: "This sign-in can't write to.atpota.tracker.number records yet.", code: "SCOPE_MISSING", collection: "to.atpota.tracker.number", actions: ["create","update"], base: true }` → throws `XRPCError(status: 403, code: "SCOPE_MISSING", message: "This sign-in can't write to.atpota.tracker.number records yet.", collection: "to.atpota.tracker.number", actions: ["create","update"], base: true)`; `needsSignIn == true`, `signInReason == .scope`; one yield. A second base 403 → no yield. A later 200 `proxyCall` → still `.scope` (no yield). `revalidate()` 200 authenticated → `needsSignIn == false`, reason nil, one yield (yields so far: `.scope`, nil).
+22. Session 200 with `grants: BASE` → `client.grants == BASE`; the profile cache's JSON keys are `session, capabilities, grants`. `hasWriteAccess`: `app.ethogram.entry` → true, `app.bsky.feed.post` → true, `fm.teal.alpha.feed.play` → false, `app.ethogram.entryPart` → true, `""` → nil. Session 200 with `grants: null` (or absent) → `grants == nil`, `hasWriteAccess("app.ethogram.entry") == nil`.
+23. `proxyCall(.POST, "com.atproto.repo.putRecord", …)` answered 403 `{ success: false, error: "This sign-in can't write app.ethogram.number records yet.", code: "SCOPE_MISSING", collection: "app.ethogram.number", actions: ["create","update"], base: true }` → throws `XRPCError(status: 403, code: "SCOPE_MISSING", message: "This sign-in can't write app.ethogram.number records yet.", collection: "app.ethogram.number", actions: ["create","update"], base: true)`; `needsSignIn == true`, `signInReason == .scope`; one yield. A second base 403 → no yield. A later 200 `proxyCall` → still `.scope` (no yield). `revalidate()` 200 authenticated → `needsSignIn == false`, reason nil, one yield (yields so far: `.scope`, nil).
 24. With `grants.collections == ["app.bsky.feed.post","fm.teal.alpha.feed.play"]` (`hasWriteAccess(fm) == true`), a 403 `{ …, code: "SCOPE_MISSING", collection: "fm.teal.alpha.feed.play", actions: ["create","update"], base: false }` → thrown with `base: false`; afterwards `hasWriteAccess(fm) == false`, `grants.collections == ["app.bsky.feed.post"]`, `needsSignIn == false`, no yield.
 25. 403 `{ success: false, error: "Missing required scope \"blob:video/*\"", code: "SCOPE_MISSING" }` → `XRPCError(403, "SCOPE_MISSING", "Missing required scope \"blob:video/*\"", collection: nil, actions: [], base: false)`; nothing else changes.
 26. `uploadBlob([1,2,3], encoding: nil)` sends `{"blob":"AQID","encoding":"application/octet-stream"}`; answered 403 `{ success: false, error: "This sign-in can't upload application/octet-stream files.", code: "SCOPE_MISSING", blob: "application/octet-stream" }` → `XRPCError(403, "SCOPE_MISSING", "This sign-in can't upload application/octet-stream files.", collection: nil, actions: [], base: false)`. (The app never sends a nil encoding, §3.4.)
@@ -3885,7 +3885,7 @@ Each row starts signed in on a 200 session answer carrying `grants`.
     | 401 `{ success: false, error: "Invalid or expired session", code: "FRONTEND_SESSION_INVALID" }` | `(401, "FRONTEND_SESSION_INVALID", "Invalid or expired session")` | `.expired` (one yield) |
     | 503, body not JSON | `(503, nil, "Couldn’t ask for access (503)")` | unchanged |
     | no token | `.notAuthenticated`, no request | unchanged |
-30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:to.atpota.tracker.entry` → `to.atpota.tracker.entry` true, `to.atpota.tracker.number` false; `BASE` → `to.atpota.tracker.entryPart` true, `to.atpota.trackerx.y` false; `{ collections: [] }` (the rest defaulted) → `to.atpota.tracker.anything` true; nil grants → nil. P10's (`check-library.mjs` L341, "Bookhive granted, Popfeed not", in the group "access: the write grants each library asks for", L339; computed again with Node 22 at `7ad3c23`): `{ known: true, collections: ["buzz.bookhive.book"] }` (the rest defaulted; `known` is a key neither the web's `grantAllowsWrite` nor `BFFGrants` reads) → `buzz.bookhive.book` true, `social.popfeed.feed.log` false.
+30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:app.ethogram.entry` → `app.ethogram.entry` true, `app.ethogram.number` false; `BASE` → `app.ethogram.entryPart` true, `app.ethogramx.y` false; `{ collections: [] }` (the rest defaulted) → `app.ethogram.anything` true; nil grants → nil. P10's (`check-library.mjs` L341, "Bookhive granted, Popfeed not", in the group "access: the write grants each library asks for", L339; computed again with Node 22 at `7ad3c23`): `{ known: true, collections: ["buzz.bookhive.book"] }` (the rest defaulted; `known` is a key neither the web's `grantAllowsWrite` nor `BFFGrants` reads) → `buzz.bookhive.book` true, `social.popfeed.feed.log` false.
 31. `AuthSession.requestAccess` over a fake `WebAuthenticator` (design rows, no JS counterpart; C-132): step-up `.already` → `.already`, no sheet; `.authURL` + the sheet returning `to.atpota.tracker://oauth/callback?session=tok-new&did=did%3Aplc%3Ame` → `completeSignIn` stores `tok-new`, re-reads the session (its `grants`), `.granted`; the sheet returning `…/oauth/callback?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.` → `completeSignIn` re-checks the stored token (`authError` nil once it checks out, as the web's step 9), `.refused("You signed in as a different account. Nothing changed; try again with the account you use here.")`; the sheet cancelled → `.cancelled`, no session request; step-up 409 → `.failed` with `retryAfter == 600`.
 
 Rows 32 to 34 (P9.1) are the web client's answers at `2ac5180`, computed the
@@ -3955,10 +3955,10 @@ Responses (`AppViewClientTests`):
 `TrackerServiceTests` keeps these as written, through the built names.
 
 - `JSCalendar.current.dayKey(<7 March 2026, 00:30 local>)` → `"2026-03-07"` (local, not UTC; was `todayLocalDate`).
-- `buildAtUri("did:plc:x", "to.atpota.tracker.number", "3k")` → `"at://did:plc:x/to.atpota.tracker.number/3k"`.
-- `deterministicEntryRkey("at://did:plc:alexrivera/to.atpota.tracker.number/3kabc", "2026-10-18")` → `"fzvlox5h7g365"`;
-  `("at://did:plc:abc/to.atpota.tracker.number/3l2b3c4d5e6f7", "2026-01-01")` → `"ijqza7wztfepw"`;
-  `deterministicRkey("at://did:plc:x/to.atpota.tracker.challenge/3kchl")` → `"ez2akch27rbfp"`.
+- `buildAtUri("did:plc:x", "app.ethogram.number", "3k")` → `"at://did:plc:x/app.ethogram.number/3k"`.
+- `deterministicEntryRkey("at://did:plc:alexrivera/app.ethogram.number/3kabc", "2026-10-18")` → `"fzvlox5h7g365"`;
+  `("at://did:plc:abc/app.ethogram.number/3l2b3c4d5e6f7", "2026-01-01")` → `"ijqza7wztfepw"`;
+  `deterministicRkey("at://did:plc:x/app.ethogram.challenge/3kchl")` → `"ez2akch27rbfp"`.
 - TID encoding of micros `Date.parse("2026-10-18T19:20:00Z") * 1000`: clock id 0 → `"3my6d6dhi2222"`, clock id 1023 → `"3my6d6dhi22zz"`.
 - `byEntryTime` stable sort of values `[{date:"2026-10-18",createdAt:"…T10:00:00.000Z"}, {date:"2026-10-17",createdAt:"…T09:00…"}, {date:"2026-10-18",createdAt:"…T08:00…"}, {}]`
   → `[{}, {2026-10-17}, {2026-10-18 08:00}, {2026-10-18 10:00}]`.
@@ -3968,7 +3968,7 @@ Responses (`AppViewClientTests`):
 - Paging: listRecords answers `{records:[r1,r2], cursor:"c1"}` then `{records:[r3]}` → 2 requests (second with `cursor=c1`), 3 records, rkey = last uri segment.
 - `loadSingleton`: getRecord throws `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(404, nil, "x")` asks one page of the list (C-263): whole and without the record → `nil`, the record in it, a cursor or a list that fails → rethrows; `XRPCError(404, nil, "Record not found")` → `nil`, no list asked; `XRPCError(500, nil, "Could not locate record")` → `nil` (message match); `XRPCError(nil, nil, "offline")` → rethrows; success with no value → `value == [:]`, `rkey == "self"`, `cid == nil` when absent.
 - `loadBskyProfileRecord`: `XRPCError(400, "RecordNotFound", …)` → `nil`; `XRPCError(503, nil, …)` → rethrows.
-- `createTracker(substrate: .number, fields: ["name":"Run","visibility":"public"])` → record `{ $type: "to.atpota.tracker.number", visibility: "public", name: "Run", createdAt: T, updatedAt: T }`; with no visibility → `"unlisted"`.
+- `createTracker(substrate: .number, fields: ["name":"Run","visibility":"public"])` → record `{ $type: "app.ethogram.number", visibility: "public", name: "Run", createdAt: T, updatedAt: T }`; with no visibility → `"unlisted"`.
 - `logNumber(note: "")` → no `note` key; `trackerKind == "number"`.
 - `appendEntry(substrate: .dataset, fields: [f])` → no `value` key, `fields == [f]`, `trackerKind == "dataset"`; `.list` → `value == 1`; empty `images` → no key.
 - `stripLinkedDone([{id:"a",done:true,doneAt:"t"}, {id:"b",trackerUri:"u",done:true,doneAt:"t"}])` → `[{id:"a",done:true,doneAt:"t"}, {id:"b",trackerUri:"u"}]`.
@@ -3980,15 +3980,15 @@ Responses (`AppViewClientTests`):
 
 - `doesntKnowSpaces`: a bare 404 → false; a bare 501 → false; `code: "InvalidRequest"` → false; `code: "MethodNotImplemented"`, `"XRPCNotSupported"` or `"NotImplemented"` at any status → true; message `"Unknown XRPC method: com.atproto.space.listSpaces"` → true; `"Not Implemented"` → true; `"No service configured for com.atproto.space.listSpaces"` → true; `(401, "FRONTEND_SESSION_INVALID")` → false; `(nil, nil, "The network connection was lost.")` → false.
 - `probeSupport(capabilities: {spaces:false})` → `{ false, .backend }`, no request; stored `{v:false, at: now − 23 h}` → `{ false, .pds }`, no request; `at: now − 25 h` → probes; probe 501 `MethodNotImplemented` → stores `{v:false}`, `.pds`; probe 503, or a bare 404 → `{ false, nil, error }`, nothing stored; probe 200 → stores `{v:true}`; `force: true` skips the cache.
-- `listSpaceRecords(space: "at://did:plc:a/space/to.atpota.tracker.group/3kg", did: "did:plc:b", collection: "to.atpota.tracker.entry")` with a record `{ rkey: "3k", cid: "c", value: {a:1} }` (no collection) → `{ uri: "at://did:plc:a/space/to.atpota.tracker.group/3kg/did:plc:b/to.atpota.tracker.entry/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: <space>, collection: "to.atpota.tracker.entry", value: {a:1} }`; a record without `value` → `value == nil`.
-- `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at://did:plc:x/space/to.atpota.tracker.personal/self"`; createSpace body `{ type: "to.atpota.tracker.personal", skey: "self", readPolicy: {$type:"com.atproto.simplespace.defs#memberListPolicy"}, writePolicy: {same}, appAccess: {$type:"com.atproto.simplespace.defs#open"} }`; a failing putMember is swallowed.
+- `listSpaceRecords(space: "at://did:plc:a/space/app.ethogram.group/3kg", did: "did:plc:b", collection: "app.ethogram.entry")` with a record `{ rkey: "3k", cid: "c", value: {a:1} }` (no collection) → `{ uri: "at://did:plc:a/space/app.ethogram.group/3kg/did:plc:b/app.ethogram.entry/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: <space>, collection: "app.ethogram.entry", value: {a:1} }`; a record without `value` → `value == nil`.
+- `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at://did:plc:x/space/app.ethogram.personal/self"`; createSpace body `{ type: "app.ethogram.personal", skey: "self", readPolicy: {$type:"com.atproto.simplespace.defs#memberListPolicy"}, writePolicy: {same}, appAccess: {$type:"com.atproto.simplespace.defs#open"} }`; a failing putMember is swallowed.
 - `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`.
 - `writeSpaceDescriptor(name: 250 × "a")` → `name` has 200 UTF-16 units; record has `members: []`, `visibility: "unlisted"`.
-- `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entry"]` order of failure, de-duplicated; `entriesByTracker == [:]`.
-- `loadSpaceBundle`'s parts (P8.3, P8.4; web `spaceService.js` at HEAD bundled with esbuild over a fake agent whose `com.atproto.space.listRecords` logs the collection asked and answers one page; scratch `fv/space-vectors.mjs`). D = `did:plc:alex`, P = `at://did:plc:alex/space/to.atpota.tracker.personal/self`:
-  - P, with `entryPart` answering `[{ rkey: "3lrow1", cid: "c1", value: { entry: "at://did:plc:alex/to.atpota.tracker.entry/3lrow1", tracker: "at://did:plc:alex/to.atpota.tracker.dataset/run", fields: [{ key: "hr", value: 152 }], createdAt: "2026-12-12T09:00:00.000Z" } }]` and `folderPart` answering `[{ rkey: "3lbody", cid: "c2", value: { folder: "at://did:plc:alex/to.atpota.tracker.folder/3lbody", members: ["at://did:plc:alex/to.atpota.tracker.number/water", "<P>/did:plc:alex/to.atpota.tracker.number/pulse"], createdAt: "2026-12-01T09:00:00.000Z" } }]`, every other collection `[]` → the bundle's keys in order `space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed`; collections asked: `number, time, list, dataset, game, project, entry, folder, challenge, challengeParticipant, entryPart, folderPart` (each `to.atpota.tracker.*`); `parts == [{ uri: "<P>/did:plc:alex/to.atpota.tracker.entryPart/3lrow1", cid: "c1", rkey: "3lrow1", space: "<P>", value: <as stored> }]`; `folderParts == [{ uri: "<P>/did:plc:alex/to.atpota.tracker.folderPart/3lbody", cid: "c2", rkey: "3lbody", space: "<P>", value: <as stored> }]`; `failed == []`.
-  - A group space `at://did:plc:alex/space/to.atpota.tracker.group/3lgroupskey22` → the first ten collections asked (no `entryPart`, no `folderPart` request); `parts == []`, `folderParts == []`, `failed == []`.
-  - P with `entryPart` and `time` failing (502) → `parts == []`, `folderParts.count == 1`, `failed == ["to.atpota.tracker.time", "to.atpota.tracker.entryPart"]` (the order the reads settled in the fake; compare as a set unless the mock scripts the order).
+- `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["app.ethogram.time", "app.ethogram.entry"]` order of failure, de-duplicated; `entriesByTracker == [:]`.
+- `loadSpaceBundle`'s parts (P8.3, P8.4; web `spaceService.js` at HEAD bundled with esbuild over a fake agent whose `com.atproto.space.listRecords` logs the collection asked and answers one page; scratch `fv/space-vectors.mjs`). D = `did:plc:alex`, P = `at://did:plc:alex/space/app.ethogram.personal/self`:
+  - P, with `entryPart` answering `[{ rkey: "3lrow1", cid: "c1", value: { entry: "at://did:plc:alex/app.ethogram.entry/3lrow1", tracker: "at://did:plc:alex/app.ethogram.dataset/run", fields: [{ key: "hr", value: 152 }], createdAt: "2026-12-12T09:00:00.000Z" } }]` and `folderPart` answering `[{ rkey: "3lbody", cid: "c2", value: { folder: "at://did:plc:alex/app.ethogram.folder/3lbody", members: ["at://did:plc:alex/app.ethogram.number/water", "<P>/did:plc:alex/app.ethogram.number/pulse"], createdAt: "2026-12-01T09:00:00.000Z" } }]`, every other collection `[]` → the bundle's keys in order `space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed`; collections asked: `number, time, list, dataset, game, project, entry, folder, challenge, challengeParticipant, entryPart, folderPart` (each `app.ethogram.*`); `parts == [{ uri: "<P>/did:plc:alex/app.ethogram.entryPart/3lrow1", cid: "c1", rkey: "3lrow1", space: "<P>", value: <as stored> }]`; `folderParts == [{ uri: "<P>/did:plc:alex/app.ethogram.folderPart/3lbody", cid: "c2", rkey: "3lbody", space: "<P>", value: <as stored> }]`; `failed == []`.
+  - A group space `at://did:plc:alex/space/app.ethogram.group/3lgroupskey22` → the first ten collections asked (no `entryPart`, no `folderPart` request); `parts == []`, `folderParts == []`, `failed == []`.
+  - P with `entryPart` and `time` failing (502) → `parts == []`, `folderParts.count == 1`, `failed == ["app.ethogram.time", "app.ethogram.entryPart"]` (the order the reads settled in the fake; compare as a set unless the mock scripts the order).
   - `space: "not a space uri"` → ten collections asked, `parts == []`, `folderParts == []`, `failed == []`.
 
 ### 5.7 `ConnectionService`
@@ -4075,12 +4075,12 @@ From `scripts/check-referrals.mjs`, `scripts/check-moderation.mjs`, `scripts/che
 - `perks(3)` → `{3, 300, premiumSchemes true, supporter false, "Advocate"}`; `perks(10)` → `supporter true`, `"Ambassador"`; `perks(-4)` → `{0, 0, false, false, nil}`.
 - `nextReward(0)` and `(2)` → `{3, "all premium color schemes"}`; `(3)`, `(9)` → `{10, "supporter perks, free"}`; `(10)` → nil.
 - `readReferralCount`: error answer → nil; thrown → nil; no row → 0; `{referrals: 4}` → 4; no AppView → nil. `loadReferralCount` error → 0.
-- `buildInviteLink(handle: "@alex.bsky.social")` with web origin `https://app.example` → `https://app.example/?ref=alex.bsky.social`; with `path: "challenge/x"` and params `[("c","at://did:plc:a/to.atpota.tracker.challenge/1"), ("e","")]` → `https://app.example/challenge/x?ref=alex.bsky.social&c=at%3A%2F%2Fdid%3Aplc%3Aa%2Fto.atpota.tracker.challenge%2F1`.
+- `buildInviteLink(handle: "@alex.bsky.social")` with web origin `https://app.example` → `https://app.example/?ref=alex.bsky.social`; with `path: "challenge/x"` and params `[("c","at://did:plc:a/app.ethogram.challenge/1"), ("e","")]` → `https://app.example/challenge/x?ref=alex.bsky.social&c=at%3A%2F%2Fdid%3Aplc%3Aa%2Fapp.ethogram.challenge%2F1`.
 - `captureRef(from: https://app.example/?ref=mira.bsky.social)` → `"mira.bsky.social"`, stored under `tracker-pending-ref`; a URL without `ref` → the stored value.
 - `readSupporterSet(["did:plc:a","did:plc:b"])` answering `[{did:"did:plc:a"}]` → `{"did:plc:a"}`; an error answer → nil; thrown → nil; no AppView → nil (even for `[]`); `[]` with an AppView → `[]`, no request. The query reads the sql/027 view: `select=did&status=eq.active&did=in.(…)`.
 - `fetchSupportInfo`: 200 `{success:true, authenticated:true, stripeConfigured:true, appStoreConfigured:false, supporter:{active:true,tier:"monthly",source:"stripe",sources:["stripe"]}}` → `{ok:true, supporter:{true,"monthly","stripe",["stripe"]}, stripeConfigured:true}`; a supporter without `sources` (an older backend) → `sources == ["stripe"]` when active, `[]` when not (24 §6.6); 200 `{success:true, supporter:null, stripeConfigured:true}` → `{ok:true, supporter:nil, true}`; 503 → unknown; 200 non-JSON → unknown; 200 `{success:false}` → unknown; no token → unknown and no request; `stripeConfigured: "yes"` → nil. `appAccountToken` and `verifyAppStore` are 24 §10.1's cases (in `SocialServicesTests`, 00 §4).
 - `ReportService.reasons.map(\.value)` == `["spam","harassment","inappropriate","misleading","other"]` (== backend `REASONS`); `detailsMax == 1000`; `subjectLabels == ["account":"account","tracker":"tracker","entry":"entry","challenge":"challenge"]`; `subjectLabel("entry") == "entry"`, `subjectLabel("nope") == "content"`, `subjectLabel(nil) == "content"`.
-- `submitReport` body for `{type:"entry", uri:U, did:D, collection:"to.atpota.tracker.entry"}`, reason `spam`, details 1200 × "x" → `details` has 1000 units; details `""` → `"details": null`; `subject == nil` → no `subjectType` key (JSON drops undefined) and nulls for the rest.
+- `submitReport` body for `{type:"entry", uri:U, did:D, collection:"app.ethogram.entry"}`, reason `spam`, details 1200 × "x" → `details` has 1000 units; details `""` → `"details": null`; `subject == nil` → no `subjectType` key (JSON drops undefined) and nulls for the rest.
 - Errors: no backend → `XRPCError(nil, "not_configured", "Reporting is not configured.")`; no token → `XRPCError(401, nil, "You must be signed in to report.")`; 429 `{code:"rate_limited", error:"Too many reports. Try again later."}` → `(429, "rate_limited", that)`; 503 `{code:"not_configured"}` → `(503, "not_configured", …)`; 401 `{authenticated:false}` → `(401, nil, "Report failed (401)")`; 200 `{success:true, duplicate:true, report:{id:7}}` → returns `{id:7}`.
 - `utils/moderation.js#reportFailure` (other spec) must read these: offline → `offline`; `not_configured` → `unavailable`; 401 → `signed-out`; 429 `rate_limited` → `rate-limited`; 500 or a thrown fetch → `error`.
 
@@ -4205,7 +4205,7 @@ by running `oauth-client-backend.js` at `71efad6` in node 22; the Swift
   target is `/profile/did:plc:mira?tab=1#x`);
   `…/challenge/did:plc:a/3k?ref=%40mira&signin=n1` → `…/challenge/did:plc:a/3k?ref=%40mira`
   (the pending `ref` still captured afterwards); a URL with none of the four
-  (`…/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fspace%2Fto.atpota.tracker.group%2F3kg`)
+  (`…/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fspace%2Fapp.ethogram.group%2F3kg`)
   is returned unchanged.
 - `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did%3Aplc%3Ax)` reads
   `session "abc"`, `did "did:plc:x"` (§5.2 row 2). Design check (the §2.5
@@ -4272,8 +4272,8 @@ Films is Popfeed's four in `LIBRARIES` order (`social.popfeed.feed.log`,
 | Films, grants unknown (nil) | nil |
 | `[]` | false (nothing asked) |
 | `["", buzz.bookhive.book]` (the web's `[null, '', …]`), `BASE + repo:buzz.bookhive.book` | true (the empty ones dropped) |
-| `[to.atpota.tracker.entry, buzz.bookhive.book]`, `BASE` | false |
-| `[to.atpota.tracker.entry, app.bsky.feed.post]`, `BASE` | true |
+| `[app.ethogram.entry, buzz.bookhive.book]`, `BASE` | false |
+| `[app.ethogram.entry, app.bsky.feed.post]`, `BASE` | true |
 | Films, all four granted, signed out | false |
 
 `allowedFor` over the answers for `[a, b]` (or `[a, b, c]`): `true, true`
@@ -4284,8 +4284,8 @@ cases as 14 §5.5 rows 13 to 15; the `redirecting` end is the web's, the
 app's step-up being a sheet that comes back, §2.2): Films, the step-up
 answering `already` → one `requestAccess` with the four in order (and on
 the web the sheet's `returnPath`, `trackerPath(tracker.uri)`: for
-`at://did:plc:me/to.atpota.tracker.number/books`,
-`/profile/did:plc:me/to.atpota.tracker.number/books`), resolves true,
+`at://did:plc:me/app.ethogram.number/books`,
+`/profile/did:plc:me/app.ethogram.number/books`), resolves true,
 `asking` false; answering `redirecting` → never resolves, `asking` stays
 true; Books, a throw with `code: SCOPE_PENDING, retryAfter: 600` →
 resolves false, `asking` false, the error `Your account’s server needs a
@@ -4320,10 +4320,10 @@ registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
 | `ok` as `redirect_url` (the alias), `collections: []` | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
 | 11 collections | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
 | `["com.atproto.x.y"]` | 400 | `{ success:false, error:"Can't connect com.atproto.x.y.", code:'COLLECTION_REFUSED', collection:'com.atproto.x.y', reason:'reserved' }` |
-| `["to.atpota.tracker.newthing"]` | 400 | the same shape, `reason:'app-namespace'` |
+| `["app.ethogram.newthing"]` | 400 | the same shape, `reason:'app-namespace'` |
 | `["nope"]` | 400 | the same shape, `reason:'not-an-nsid'` |
-| grant `BASE`, `["to.atpota.tracker.entry"]` | 200 | `{ success:true, already:true, collections:[] }` |
-| grant `BASE + repo:fm.teal.alpha.feed.play`, `[fm, "to.atpota.tracker.entry"]`; or `[fm]` sent as a JSON string body | 200 | `{ success:true, already:true, collections:[] }` |
+| grant `BASE`, `["app.ethogram.entry"]` | 200 | `{ success:true, already:true, collections:[] }` |
+| grant `BASE + repo:fm.teal.alpha.feed.play`, `[fm, "app.ethogram.entry"]`; or `[fm]` sent as a JSON string body | 200 | `{ success:true, already:true, collections:[] }` |
 | grant `BASE`, `["app.bsky.feed.post"]` | 200 | `{ success:true, authUrl, collections:['app.bsky.feed.post'] }`; scope ends `blob:image/*`, `repo:app.bsky.feed.post?action=create&action=update`, `repo:app.bsky.feed.post` (the base grant can't delete a post) |
 | grant `BASE`, `[fm]`, registered 20 min ago | 200 | `{ success:true, authUrl:'https://pds.example/oauth/authorize?request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3Areq-1', collections:['fm.teal.alpha.feed.play'] }`; `generateLoginUrl("did:plc:me", …)`, scope ends `…, repo:fm.teal.alpha.feed.play`; state keys `redirect_uri, timestamp, expect_did, add` with `expect_did: "did:plc:me"`, `add: [fm]` |
 | a new NSID `xyz.statusphere.status`, the AS answering `undeclaredScope` | 409, `Retry-After: 600` | `{ success:false, code:'SCOPE_PENDING', error:'Your account’s server hasn’t picked up this connection yet. Try again in a few minutes.', collections:['xyz.statusphere.status'], retryAfter:600 }`; the registry now lists it |
@@ -4331,8 +4331,8 @@ registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
 | `[fm]` registered 4 min ago, `undeclaredScope` | 409, `Retry-After: 360` | `retryAfter:360` |
 | a new NSID, 10 already registered today | 429 | `{ success:false, error:'You’ve connected a lot of new kinds of records today. Try again tomorrow.', code:'TOO_MANY_NEW' }` |
 | a new NSID, the registry unreachable | 503 | `{ success:false, error:'The app can’t record new connections right now.', code:'REGISTRY_UNAVAILABLE' }` |
-| grant unreadable, `["to.atpota.tracker.entry"]` | 200 | `authUrl`, `collections:[]`, scope = `BASE` (an unknown grant is never `already`) |
-| old grant `atproto repo:to.atpota.tracker.entry repo:fm`, `[fm]` | 200 | `authUrl`, `collections:[]`, scope `BASE … repo:fm.teal.alpha.feed.play` (the base is missing, so it signs in again keeping fm) |
+| grant unreadable, `["app.ethogram.entry"]` | 200 | `authUrl`, `collections:[]`, scope = `BASE` (an unknown grant is never `already`) |
+| old grant `atproto repo:app.ethogram.entry repo:fm`, `[fm]` | 200 | `authUrl`, `collections:[]`, scope `BASE … repo:fm.teal.alpha.feed.play` (the base is missing, so it signs in again keeping fm) |
 | grant `BASE + repo:fm`, `org.example.kept` wanted earlier and registered, `["xyz.statusphere.status"]` | 200 | `collections:['xyz.statusphere.status']`, scope ends `…, repo:fm.teal.alpha.feed.play, repo:org.example.kept, repo:xyz.statusphere.status`; with `org.example.kept` wanted but not registered, the same minus `repo:org.example.kept` (`requestScope` drops a word the metadata doesn't declare) |
 | grant `BASE + repo:app.bsky.feed.post`, `[fm]` registered 20 min ago | 200 | `collections:[fm]`, scope ends `blob:image/*, repo:app.bsky.feed.post?action=create&action=update, repo:fm.teal.alpha.feed.play` (the earlier whole `repo:app.bsky.feed.post` is not kept: `beyondBase`, §2.4.13) |
 | grant `BASE`, `["app.bsky.feed.post"]`, the AS answering `undeclaredScope` | 409, `Retry-After: 600` | `collections:['app.bsky.feed.post']`, `retryAfter:600` (no registration date: the whole window) |
@@ -4350,10 +4350,10 @@ registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
 | Request | Status | Body |
 |---|---|---|
 | `createRecord` fm, grant `BASE` | 403 | `{ success:false, error:"This sign-in can't write fm.teal.alpha.feed.play records yet.", code:'SCOPE_MISSING', collection:'fm.teal.alpha.feed.play', actions:['create'], base:false }`; the PDS is not called |
-| `putRecord` number, grant `atproto repo:to.atpota.tracker.entry` | 403 | `{ …, error:"This sign-in can't write to.atpota.tracker.number records yet.", collection:'to.atpota.tracker.number', actions:['create','update'], base:true }` |
+| `putRecord` number, grant `atproto repo:app.ethogram.entry` | 403 | `{ …, error:"This sign-in can't write app.ethogram.number records yet.", collection:'app.ethogram.number', actions:['create','update'], base:true }` |
 | `applyWrites` with a `#delete` of `app.bsky.feed.post`, grant `BASE` | 403 | `{ …, collection:'app.bsky.feed.post', actions:['delete'], base:false }` |
 | `putRecord` entry, grant `BASE`; or grant unreadable | 200 | `{ success:true, data:{ uri, cid } }` (unknown grant: sent to the PDS) |
-| the PDS answers `Missing required scope "repo:to.atpota.tracker.entry?action=delete"` | 403 | `{ …, error:"This sign-in can't write to.atpota.tracker.entry records yet.", collection:'to.atpota.tracker.entry', actions:['delete'], base:true }`; `forgetGrant("did:plc:me")` |
+| the PDS answers `Missing required scope "repo:app.ethogram.entry?action=delete"` | 403 | `{ …, error:"This sign-in can't write app.ethogram.entry records yet.", collection:'app.ethogram.entry', actions:['delete'], base:true }`; `forgetGrant("did:plc:me")` |
 | the PDS answers `Missing required scope "rpc:app.bsky.actor.getProfile?aud=*"` | 403 | `{ success:false, error:'Missing required scope "rpc:app.bsky.actor.getProfile?aud=*"', code:'SCOPE_MISSING' }` |
 | the PDS answers `Missing required scope "repo?collection=fm.teal.alpha.feed.play&action=create"` | 403 | `{ …, collection:'fm.teal.alpha.feed.play', actions:['create'], base:false }` |
 | upload `application/octet-stream`, grant `BASE` | 403 | `{ success:false, error:"This sign-in can't upload application/octet-stream files.", code:'SCOPE_MISSING', blob:'application/octet-stream' }` |
@@ -4406,8 +4406,8 @@ after `dpop_bound_access_tokens`; without them `'none'`); the scope ends `blob:i
 then `repo:fm.teal.alpha.feed.play` (the bad one dropped; recomputed at
 `7ad3c23` with `declaredScope({ registered: [fm, com.atproto.bad.one] })`);
 with `ENABLE_SPACES=true` the two `space:` words
-(`space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete`,
-`space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete`)
+(`space:app.ethogram.personal?manage=create&manage=update&manage=delete`,
+`space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete`)
 come after `repo:app.bsky.feed.post?action=create&action=update` and before
 the bare `repo:app.bsky.feed.post`; headers `Content-Type: application/json`,
 `Cache-Control: no-store, no-cache, must-revalidate`. `policy_uri` / `tos_uri`

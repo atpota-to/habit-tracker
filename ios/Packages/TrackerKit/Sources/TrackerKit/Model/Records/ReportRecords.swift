@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.dashboard`: a title and an ordered list of widget
+/// `app.ethogram.dashboard`: a title and an ordered list of widget
 /// AT-URIs.
 public struct DashboardValue: LexiconRecord {
     public static let collection = TrackerCollection.dashboard
@@ -22,7 +22,7 @@ public struct DashboardValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.dashboard.widget`: one chart, backlinking its board
+/// `app.ethogram.dashboard.widget`: one chart, backlinking its board
 /// and the tracker it charts.
 public struct DashboardWidgetValue: LexiconRecord {
     public static let collection = TrackerCollection.dashboardWidget

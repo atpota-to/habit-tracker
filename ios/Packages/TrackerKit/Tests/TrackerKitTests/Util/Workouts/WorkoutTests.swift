@@ -12,7 +12,7 @@ import Testing
 enum WorkoutFixtures {
     static let me = "did:plc:me"
     static let them = "did:plc:them"
-    static let datasetNSID = "to.atpota.tracker.dataset"
+    static let datasetNSID = "app.ethogram.dataset"
 
     /// check-workouts.mjs's `workout(sport, { did, keys, extra, fieldExtra })`.
     static func workout(_ sport: String?, did: String = me, keys: [String]? = nil, extra: JSONObject = [:],
@@ -52,8 +52,8 @@ enum WorkoutFixtures {
             value["createdAt"] = .string("\(date)T\(at):00Z")
         }
         let rkey = "\(date ?? "x")-\(metres.map { jsNumberString($0) } ?? "null")-\(at)"
-        return EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                        collection: "to.atpota.tracker.entry", value: value)
+        return EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey,
+                        collection: "app.ethogram.entry", value: value)
     }
 
     static let runs: [EntryRef] = [
@@ -264,9 +264,9 @@ enum WorkoutFixtures {
         #expect(W.isWorkout(F.workout("run")))
         #expect(!W.isWorkout(F.plain()))
         #expect(WorkoutSubject(F.workout("run")).substrate == "dataset")
-        #expect(WorkoutSubject(F.workout("run")).uri == "at://did:plc:me/to.atpota.tracker.dataset/3kwrun")
+        #expect(WorkoutSubject(F.workout("run")).uri == "at://did:plc:me/app.ethogram.dataset/3kwrun")
         // A record in another collection says its substrate.
-        let number = TrackerRef(uri: "at://x/to.atpota.tracker.number/1", rkey: "1", collection: "to.atpota.tracker.number",
+        let number = TrackerRef(uri: "at://x/app.ethogram.number/1", rkey: "1", collection: "app.ethogram.number",
                                 value: ["entryMode": "workout"])
         #expect(!W.isWorkout(number))
         #expect(W.isWorkout(subject(["value": ["entryMode": "workout"]]).readingSport("ride")))
@@ -759,19 +759,19 @@ enum WorkoutFixtures {
 
     /// check-routes.mjs's RUN, RIDE and FORM.
     static let runRecord = TrackerRef(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/3run", rkey: "3run", collection: "to.atpota.tracker.dataset",
-        value: ["$type": "to.atpota.tracker.dataset", "name": "Running", "inputMethod": "form", "entryMode": "workout",
+        uri: "at://did:plc:me/app.ethogram.dataset/3run", rkey: "3run", collection: "app.ethogram.dataset",
+        value: ["$type": "app.ethogram.dataset", "name": "Running", "inputMethod": "form", "entryMode": "workout",
                 "sport": "run", "fields": .array(Workout.workoutColumns(Workout.sportEntry("run")).map { .object($0) }),
                 "routes": ["visibility": "public"]])
     static let rideRecord = TrackerRef(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/3ride", rkey: "3ride", collection: "to.atpota.tracker.dataset",
-        value: ["$type": "to.atpota.tracker.dataset", "name": "Cycling", "inputMethod": "form", "entryMode": "workout",
+        uri: "at://did:plc:me/app.ethogram.dataset/3ride", rkey: "3ride", collection: "app.ethogram.dataset",
+        value: ["$type": "app.ethogram.dataset", "name": "Cycling", "inputMethod": "form", "entryMode": "workout",
                 "sport": "ride",
                 "fields": .array(Workout.workoutColumns(Workout.sportEntry("ride"), keys: Workout.keys.map(\.rawValue)).map { .object($0) }),
                 "routes": ["visibility": "private"]])
     static let formRecord = TrackerRef(
-        uri: "at://did:plc:me/to.atpota.tracker.dataset/3lift", rkey: "3lift", collection: "to.atpota.tracker.dataset",
-        value: ["$type": "to.atpota.tracker.dataset", "name": "Lifts", "inputMethod": "form",
+        uri: "at://did:plc:me/app.ethogram.dataset/3lift", rkey: "3lift", collection: "app.ethogram.dataset",
+        value: ["$type": "app.ethogram.dataset", "name": "Lifts", "inputMethod": "form",
                 "fields": [["key": "reps", "label": "Reps", "type": "number"]], "routes": ["visibility": "public"]])
 
     private func runWith(_ key: String, _ value: JSONValue?) -> TrackerRef {

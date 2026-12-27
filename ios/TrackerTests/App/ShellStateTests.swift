@@ -9,15 +9,15 @@ import TrackerKit
 @testable import Tracker
 
 @MainActor struct ShellStateTests {
-    private static let uri = "at://did:plc:me/to.atpota.tracker.time/3kread"
+    private static let uri = "at://did:plc:me/app.ethogram.time/3kread"
 
     // MARK: The running clock (§2.7)
 
     /// `RunningClock.jsx`: hidden on its own tracker's page alone.
     @Test func theClockIsHiddenOnItsOwnPage() {
         let clock = RunningClock(trackerUri: Self.uri, startedAt: "2026-10-18T19:38:00.000Z")
-        let own = "/profile/did:plc:me/to.atpota.tracker.time/3kread"
-        for path in ["/", "/trackers", "\(own)/history", "\(own)/edit", "\(own)2", "/profile/did:plc:me/to.atpota.tracker.number/3kread", ""] {
+        let own = "/profile/did:plc:me/app.ethogram.time/3kread"
+        for path in ["/", "/trackers", "\(own)/history", "\(own)/edit", "\(own)2", "/profile/did:plc:me/app.ethogram.number/3kread", ""] {
             #expect(RunningClockStrip.shown(clock, at: path) == clock, "\(path)")
         }
         #expect(RunningClockStrip.shown(clock, at: own) == nil)
@@ -164,16 +164,16 @@ import TrackerKit
     /// A page's record once its account is known, and why there is none yet.
     @Test func aRecordsPageKnowsItsRecord() {
         func facts(_ uri: String, _ lookup: ActorLookup) -> RecordUriFacts { RecordPage<EmptyView>.facts(Permalinks.splitAtUri(uri), lookup: lookup) }
-        let byHandle = "at://mira.test/to.atpota.tracker.number/3kswim"
-        #expect(facts(byHandle, .ready(did: "did:plc:mira")).uri == "at://did:plc:mira/to.atpota.tracker.number/3kswim")
+        let byHandle = "at://mira.test/app.ethogram.number/3kswim"
+        #expect(facts(byHandle, .ready(did: "did:plc:mira")).uri == "at://did:plc:mira/app.ethogram.number/3kswim")
         #expect(facts(byHandle, .resolving) == RecordUriFacts(uri: nil, status: .resolving))
         #expect(facts(byHandle, .missing) == RecordUriFacts(uri: nil, status: .missing))
         #expect(facts(byHandle, .offline) == RecordUriFacts(uri: nil, status: .offline))
         #expect(facts(byHandle, .failed) == RecordUriFacts(uri: nil, status: .failed))
         // An escaped key is the same key.
-        #expect(facts("at://did:plc:mira/to.atpota.tracker.number/a%b", .ready(did: "did:plc:mira")).uri == "at://did:plc:mira/to.atpota.tracker.number/a%b")
+        #expect(facts("at://did:plc:mira/app.ethogram.number/a%b", .ready(did: "did:plc:mira")).uri == "at://did:plc:mira/app.ethogram.number/a%b")
         // In a space the address names its author's DID already.
-        let inSpace = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3kpulse"
+        let inSpace = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse"
         #expect(facts(inSpace, .ready(did: "did:plc:me")) == RecordUriFacts(uri: inSpace, status: .ready))
         #expect(facts("nonsense", .ready(did: "did:plc:me")) == RecordUriFacts(uri: nil, status: .missing))
     }

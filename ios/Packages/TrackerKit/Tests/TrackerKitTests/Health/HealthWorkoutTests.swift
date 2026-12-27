@@ -30,7 +30,7 @@ private enum W {
     static func rkey(_ w: HealthWorkout) -> String { HealthWorkouts.rkey(w, cal: cal) ?? "" }
 
     static func row(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey, cid: nil, collection: "to.atpota.tracker.entry", space: nil, value: value)
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey, cid: nil, collection: "app.ethogram.entry", space: nil, value: value)
     }
     static func logged(_ rkey: String, km: Double?, day: String = "2026-12-12") -> EntryRef {
         row(rkey, ["date": .string(day), "fields": .array(km.map { [["key": "distance", "value": .int(Int($0 * 1_000_000))]] } ?? []),
@@ -75,7 +75,7 @@ private enum W {
         let plan = W.plan([w], t)
         let row = try #require(plan.overlay.first)
         #expect(plan.overlay.count == 1 && plan.skipped.isEmpty && plan.waiting.isEmpty && plan.sameAs.isEmpty && plan.heartRate.isEmpty)
-        #expect(row.rkey == "3n4hiioj6k23w" && row.uri == "at://did:plc:abc/to.atpota.tracker.entry/3n4hiioj6k23w")
+        #expect(row.rkey == "3n4hiioj6k23w" && row.uri == "at://did:plc:abc/app.ethogram.entry/3n4hiioj6k23w")
         #expect(W.cells(row) == ["distance=10200400", "moving=3130", "hr=152", "hrMax=172"])
         #expect(row.value["auto"] == true && row.value["visibility"] == "unlisted" && row.value["value"] == nil && row.value["route"] == nil)
         #expect(row.value["tracker"] == .string(t.uri) && row.value["trackerKind"] == "dataset" && row.value["date"] == "2026-12-12")
@@ -103,7 +103,7 @@ private enum W {
         bare.startedAt = ""
         #expect(why(bare) == .noStart)
         #expect(why(W.workout(), from: "2026-12-13") == .beforeWindow)
-        #expect(why(W.workout(), held: ["3n4hiioj6k23w": "at://did:plc:me/to.atpota.tracker.dataset/other"]) == .elsewhere)
+        #expect(why(W.workout(), held: ["3n4hiioj6k23w": "at://did:plc:me/app.ethogram.dataset/other"]) == .elsewhere)
         #expect(why(W.workout(), ledger: .init(copied: ["3n4hiioj6k23w"])) == .deletedHere)
         #expect(why(W.workout(), ledger: .init(sameAs: ["3n4hiioj6k23w": "gone"])) == .sameAs)
         #expect(why(W.workout(), W.tracker(keys: ["elevation"])) == .noFigures)
@@ -229,10 +229,10 @@ private enum W {
 
     @Test func inASpace() {
         var t = W.tracker()
-        let space = "at://did:plc:me/space/to.atpota.tracker.personal/self"
-        t = TrackerRef(uri: "\(space)/did:plc:me/to.atpota.tracker.dataset/t", rkey: "t", cid: nil, collection: t.collection, space: space, value: t.value)
+        let space = "at://did:plc:me/space/app.ethogram.personal/self"
+        t = TrackerRef(uri: "\(space)/did:plc:me/app.ethogram.dataset/t", rkey: "t", cid: nil, collection: t.collection, space: space, value: t.value)
         let row = W.plan([W.workout()], t).overlay.first
-        #expect(row?.uri == "\(space)/did:plc:me/to.atpota.tracker.entry/3n4hiioj6k23w" && row?.spaceURI == space)
+        #expect(row?.uri == "\(space)/did:plc:me/app.ethogram.entry/3n4hiioj6k23w" && row?.spaceURI == space)
     }
 
     // MARK: Whose route to ask for
@@ -262,8 +262,8 @@ private enum W {
     typealias Ledger = HealthWorkoutLedger
 
     @Test func file() {
-        let ledger = Ledger(trackers: ["at://did:plc:me/to.atpota.tracker.dataset/run": .init(copied: ["b", "a"].sorted(), sameAs: ["h": "r"])])
-        let text = #"{"trackers":{"at://did:plc:me/to.atpota.tracker.dataset/run":{"copied":["a","b"],"sameAs":{"h":"r"}}},"version":1}"#
+        let ledger = Ledger(trackers: ["at://did:plc:me/app.ethogram.dataset/run": .init(copied: ["b", "a"].sorted(), sameAs: ["h": "r"])])
+        let text = #"{"trackers":{"at://did:plc:me/app.ethogram.dataset/run":{"copied":["a","b"],"sameAs":{"h":"r"}}},"version":1}"#
         #expect(String(data: ledger.encoded(), encoding: .utf8) == text && Ledger.decode(ledger.encoded()) == ledger)
         // Out of order, twice, and with what isn't an rkey.
         let odd = #"{"version":1,"trackers":{"t":{"copied":["b",7,"a","b"],"sameAs":{"h":"r","i":7}},"u":7,"v":{}}}"#
@@ -273,9 +273,9 @@ private enum W {
     }
 
     @Test func anAccountLeaves() {
-        let mine = "at://did:plc:me/to.atpota.tracker.dataset/run", theirs = "at://did:plc:other/to.atpota.tracker.dataset/run"
+        let mine = "at://did:plc:me/app.ethogram.dataset/run", theirs = "at://did:plc:other/app.ethogram.dataset/run"
         // In a group of mine, by another member: theirs.
-        let inGroup = "at://did:plc:me/space/to.atpota.tracker.group/3kgroup/did:plc:other/to.atpota.tracker.dataset/run"
+        let inGroup = "at://did:plc:me/space/app.ethogram.group/3kgroup/did:plc:other/app.ethogram.dataset/run"
         var ledger = Ledger(trackers: [mine: .init(copied: ["a"]), theirs: .init(copied: ["b"]), inGroup: .init(copied: ["c"])])
         ledger.removeAll(did: "did:plc:me")
         #expect(Set(ledger.trackers.keys) == [theirs, inGroup])
@@ -297,7 +297,7 @@ private enum W {
     /// An account whose data was deleted: its rows go, from a copy that was set
     /// aside too, and another's stay (docs/design/account-deletion.md §8.2).
     @MainActor @Test func whatAnErasedAccountCopied() {
-        let mine = "at://did:plc:me/to.atpota.tracker.dataset/a", theirs = "at://did:plc:you/to.atpota.tracker.dataset/b"
+        let mine = "at://did:plc:me/app.ethogram.dataset/a", theirs = "at://did:plc:you/app.ethogram.dataset/b"
         let file = HealthDeviceStoreTests.File(), store = HealthWorkoutLedgerStore(file: file, log: .silent)
         for uri in [mine, theirs] { store.copied(["a"], into: uri) }
         file.aside = file.data

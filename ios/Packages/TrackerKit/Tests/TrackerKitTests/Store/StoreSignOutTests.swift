@@ -8,7 +8,7 @@ import Testing
 
 @MainActor @Suite struct StoreSignOutTests {
     private static let me = StoreWorld.me, b = "did:plc:b", c = "did:plc:c"
-    private static let bPersonal = "at://did:plc:b/space/to.atpota.tracker.personal/self"
+    private static let bPersonal = "at://did:plc:b/space/app.ethogram.personal/self"
     /// What is left of an account's keys once it is signed out of; its
     /// spaces' cache is `theSpacesOfEachAccount`'s.
     private static let kept = ["tracker-spaces-", "tracker-share-", "tracker-notif-seen-"]
@@ -90,7 +90,7 @@ import Testing
     @Test func whatIsAskedFirst() async throws {
         let rig = Rig(), world = rig.world
         #expect(await rig.stores.flushPending() == ChangesLeft() && !rig.stores.deviceClock(of: Self.b) && !rig.stores.deviceClock(of: ""))
-        try world.writeSnapshot(#"{"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/to.atpota.tracker.time/x"}}"#, for: Self.b)
+        try world.writeSnapshot(#"{"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/app.ethogram.time/x"}}"#, for: Self.b)
         #expect(rig.stores.deviceClock(of: Self.b))
         await world.signIn()
         world.create(.number, "a")
@@ -119,7 +119,7 @@ import Testing
     @Test func aSwitch() async throws {
         let rig = Rig()
         let store = rig.world.store
-        try rig.world.writeSnapshot(#"{"trackers":[{"uri":"at://did:plc:b/to.atpota.tracker.number/n","rkey":"n","cid":"1","value":{"name":"Theirs"}}],"entriesByTracker":{}}"#, for: Self.b)
+        try rig.world.writeSnapshot(#"{"trackers":[{"uri":"at://did:plc:b/app.ethogram.number/n","rkey":"n","cid":"1","value":{"name":"Theirs"}}],"entriesByTracker":{}}"#, for: Self.b)
         await rig.world.signIn()
         rig.world.create(.number, "a")
         store.runningTimer = RunningClock(trackerUri: Self.minePrivately, startedAt: "2026-10-18T10:00:00.000Z")
@@ -260,7 +260,7 @@ import Testing
         let rig = Rig()
         var removals = 0
         rig.world.store.device.removeReminders = { removals += 1 }
-        try rig.world.writeSnapshot(#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/to.atpota.tracker.time/x"}}"#, for: Self.b)
+        try rig.world.writeSnapshot(#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"\#(Self.bPersonal)/\#(Self.b)/app.ethogram.time/x"}}"#, for: Self.b)
         await rig.world.signIn(Self.b)
         rig.world.create(.number, "b")
         await rig.stores.switchStores(to: Self.me)
@@ -303,8 +303,8 @@ import Testing
         // One no version of the app has written yet, and the flag.
         for did in [Self.b, Self.me] { kv.setString("x", forKey: "tracker-something-new-\(did)") }
         #expect(DeletionFlags(kv: kv).begin(Self.me, DeletionFlag()))
-        ClockMemory(store: kv).writeLastClock(did: Self.b, uri: "at://\(Self.b)/to.atpota.tracker.time/x")
-        ClockMemory(store: kv).writeLastClock(did: Self.me, uri: "at://\(Self.me)/to.atpota.tracker.time/x")
+        ClockMemory(store: kv).writeLastClock(did: Self.b, uri: "at://\(Self.b)/app.ethogram.time/x")
+        ClockMemory(store: kv).writeLastClock(did: Self.me, uri: "at://\(Self.me)/app.ethogram.time/x")
         for key in ["ui-theme", "tracker-keyboard-shortcuts", "tracker-accounts"] { kv.setString("x", forKey: key) }
         if !inUse { await rig.stores.switchStores(to: Self.b) }
         let before = rig.heard.count
@@ -455,7 +455,7 @@ import Testing
 
         await rig.stores.switchStores(to: Self.b)
         await world.settle()
-        #expect(rig.libraries.entries.isEmpty && world.store.trackers.map(\.uri) == ["at://\(Self.b)/to.atpota.tracker.number/books"])
+        #expect(rig.libraries.entries.isEmpty && world.store.trackers.map(\.uri) == ["at://\(Self.b)/app.ethogram.number/books"])
         gate.open()
         _ = await read.value
         await world.settle()
@@ -463,7 +463,7 @@ import Testing
         #expect(world.store.entriesByTracker.values.joined().isEmpty)
 
         #expect(await rig.libraries.load(.books)?.status == .ready)
-        #expect(rig.shelf.readers == [Self.me, Self.b] && rig.shelf.counted == ["at://\(Self.b)/to.atpota.tracker.number/books"])
+        #expect(rig.shelf.readers == [Self.me, Self.b] && rig.shelf.counted == ["at://\(Self.b)/app.ethogram.number/books"])
     }
 
     /// Another account taken off this device: what is read is still yours.

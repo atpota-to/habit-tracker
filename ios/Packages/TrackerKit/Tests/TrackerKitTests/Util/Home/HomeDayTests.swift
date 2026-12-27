@@ -47,8 +47,8 @@ struct HomeDayTests {
         let all = HomeCounts(b.trackers)
         #expect(all.live == b.trackers.count && all.archived == 0 && !all.projectsOnly)
         var project = try #require(b.trackers.first)
-        project = try RepoRecord(persisted: ["uri": "at://did:plc:me/to.atpota.tracker.project/a", "rkey": "a", "substrate": "project",
-                                             "value": ["name": "Garden"]], defaultCollection: "to.atpota.tracker.project", did: "did:plc:me")
+        project = try RepoRecord(persisted: ["uri": "at://did:plc:me/app.ethogram.project/a", "rkey": "a", "substrate": "project",
+                                             "value": ["name": "Garden"]], defaultCollection: "app.ethogram.project", did: "did:plc:me")
         var unnamed = project, away = project
         unnamed.value["name"] = ""
         away.value["archivedAt"] = "2026-10-01T09:00:00.000Z"
@@ -84,7 +84,7 @@ struct HomeDayTests {
         #expect(day(b, .wide).ledger?.caption == "Every tracker, Monday to Sunday")
         #expect(day(try HomeBench(), .wide, shown: [run]).ledger?.caption == "This area’s trackers, Monday to Sunday, grouped by check-in")
         // One kept in a space isn't in the table.
-        let space = "at://did:plc:x/space/to.atpota.tracker.personal/self", kept = "\(space)/did:plc:x/to.atpota.tracker.number/w"
+        let space = "at://did:plc:x/space/app.ethogram.personal/self", kept = "\(space)/did:plc:x/app.ethogram.number/w"
         let spaced = b.change { $0.trackers.append(TrackerRef(uri: kept, rkey: "w", collection: weight.collection, space: space, value: weight.value)) }
         #expect(day(spaced, .wide, shown: [run, kept]).ledger?.caption == "This area’s trackers outside spaces, Monday to Sunday")
     }

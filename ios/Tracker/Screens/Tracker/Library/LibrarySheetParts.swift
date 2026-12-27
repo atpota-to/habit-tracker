@@ -95,7 +95,7 @@ struct LibraryProblem: View {
     }
 }
 
-/// "Let [App name] save to Bookhive", where Save would be.
+/// "Let Ethogram save to Bookhive", where Save would be.
 struct LibraryAccessButton: View {
     let sheet: LibrarySheetViewModel
     /// The account said yes, and Save is back.

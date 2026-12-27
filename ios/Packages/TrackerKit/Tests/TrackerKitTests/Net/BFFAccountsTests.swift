@@ -209,11 +209,11 @@ struct BFFAccountsTests {
     @Test func row36AsTheirOwnAccount() async throws {
         let (rig, _) = await rig()
         let agent = rig.client.agent(as: b)
-        try await agent.putRecord(repo: b, collection: "to.atpota.tracker.entry", rkey: "1", record: ["n": 1])
+        try await agent.putRecord(repo: b, collection: "app.ethogram.entry", rkey: "1", record: ["n": 1])
         let sent = try #require(rig.net.requests.last)
         #expect(rig.net.requests.count == 2 && sent.path == "/oauth/proxy" && sent.bearer == "tok-b" && sent.method == .POST)
         #expect(sent.headers["X-XRPC-Method"] == "com.atproto.repo.putRecord")
-        #expect(sent.bodyJSON == ["repo": .string(b), "collection": "to.atpota.tracker.entry", "rkey": "1", "record": ["n": 1]])
+        #expect(sent.bodyJSON == ["repo": .string(b), "collection": "app.ethogram.entry", "rkey": "1", "record": ["n": 1]])
         #expect(rig.tokens.activeDid() == a)
         _ = try await agent.uploadBlob(Data([1]), encoding: "image/jpeg")
         #expect(rig.net.requests.last?.bearer == "tok-b")
@@ -239,7 +239,7 @@ struct BFFAccountsTests {
         rig.net.enqueue(
             .json(["success": false, "error": "Invalid or expired session", "code": "FRONTEND_SESSION_INVALID"], status: 401),
             .json(["success": false, "error": "no", "code": "SCOPE_MISSING", "collection": "x.y.z", "base": false], status: 403),
-            .json(["success": false, "error": "no", "code": "SCOPE_MISSING", "collection": "to.atpota.tracker.entry", "base": true], status: 403))
+            .json(["success": false, "error": "no", "code": "SCOPE_MISSING", "collection": "app.ethogram.entry", "base": true], status: 403))
         #expect(await rig.refusal(write)
             == XRPCError(status: 401, code: "FRONTEND_SESSION_INVALID", message: "Invalid or expired session"))
         #expect(await rig.client.signInReason == .reauth)

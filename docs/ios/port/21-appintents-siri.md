@@ -350,7 +350,7 @@ moves into the package, delete the app-target one: there must be exactly one.
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
 | App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkin"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
-| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Tracker" until D-14 names the app (00 I-2; the in-app name is `AppInfo.name`, the web's `[App name]`) |
+| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Tracker" until D-14 names the app (00 I-2; the in-app name is `AppInfo.name`, the web's `Ethogram`) |
 | Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
 
 Spoken alternative app names: the SiriKit-era Info.plist key
@@ -471,7 +471,7 @@ mutating intents can become `[.main, .appIntentsExtension]`.
 import Foundation
 
 public struct TrackerSnapshot: Sendable, Hashable, Identifiable {
-    public var id: String              // AT-URI: at://did/to.atpota.tracker.number/rkey
+    public var id: String              // AT-URI: at://did/app.ethogram.number/rkey
     public var name: String
     public var substrate: String       // number | time | list | dataset | project
     public var inputMethod: String?    // toggle | counter | value | rating | clock | note | composer | choice | form
@@ -1622,7 +1622,7 @@ public struct RateMoodIntent: AppIntent {
 
 ### 7.4 Start / stop the timer (time substrate) with a Live Activity
 
-The running clock is the PDS singleton `to.atpota.tracker.timer/self`. There is
+The running clock is the PDS singleton `app.ethogram.timer/self`. There is
 **one global clock**: starting one stops and logs the previous one. Live
 Activity code is in §11.
 
@@ -2045,7 +2045,7 @@ public struct SeedFixtureIntent: AppIntent {
 
 ### 7.12 Log a workout (a form's workout mode, P8.5)
 
-A workout is a FORM (`to.atpota.tracker.dataset`, `entryMode: 'workout'`,
+A workout is a FORM (`app.ethogram.dataset`, `entryMode: 'workout'`,
 a `sport`), and its rows are form rows (no `value`). The web logs one from
 the log sheet (09's `WorkoutBody`: the day, Distance, Moving time, the
 other columns), and the MCP's `log_row` takes `moving` in whole seconds
@@ -3016,7 +3016,7 @@ Then verify by hand:
 4. **App name.** Every phrase depends on `CFBundleDisplayName`. Pick a name
    that's easy to say in "… in [name]". D-14 is still deferred: the web
    names the app in one constant (`src/constants/app.js`, `APP_NAME =
-   '[App name]'`), mirrored by `AppInfo.name`, while Siri's
+   'Ethogram'`), mirrored by `AppInfo.name`, while Siri's
    `\(.applicationName)` reads `CFBundleDisplayName`, which stays
    `$(TRACKER_DISPLAY_NAME)` ("Tracker") until then; naming the app is
    I-2's three edits. No dialog here names the app (§2's copy rules).
@@ -3328,7 +3328,7 @@ and the app's name; Apple's APIs were not re-researched.
   public pages carry none.
 - §15: a signed-out check among the by-hand checks.
 - §3.2 and §16.4: the app's name follows 00 I-2 (the web's
-  `src/constants/app.js`, `APP_NAME = '[App name]'`, mirrored by
+  `src/constants/app.js`, `APP_NAME = 'Ethogram'`, mirrored by
   `AppInfo.name`; `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)`,
   which Siri speaks).
 

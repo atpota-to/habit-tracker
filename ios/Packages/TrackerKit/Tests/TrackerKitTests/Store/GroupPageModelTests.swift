@@ -7,7 +7,7 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", rowan = "did:plc:rowan"
 private let crew = StoreVectors.group
-private let theirs = "at://did:plc:mira/space/to.atpota.tracker.group/3kswim"
+private let theirs = "at://did:plc:mira/space/app.ethogram.group/3kswim"
 private let putMember = "com.atproto.simplespace.putMember", removeMember = "com.atproto.simplespace.removeMember"
 private let deleteSpace = "com.atproto.simplespace.deleteSpace", putRecord = "com.atproto.space.putRecord"
 private let down = XRPCError(status: 503, code: nil, message: "down")

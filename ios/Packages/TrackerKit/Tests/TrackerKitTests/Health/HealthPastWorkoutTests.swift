@@ -11,7 +11,7 @@ private enum W {
     static let now = JSDate.parse("2026-12-26T12:00:00.000Z", cal: cal)!
     static let tracker = HealthScopeTrackers.workout("Running", sport: "run", ["distance", "moving", "hr"].map { HealthScopeTrackers.column($0) })
     static let start = "2026-12-05"
-    static let ride = "at://did:plc:abc/to.atpota.tracker.dataset/ride"
+    static let ride = "at://did:plc:abc/app.ethogram.dataset/ride"
 
     static func workout(_ uuid: String, _ day: String, _ at: String = "08:30:00", km: Double? = 10.2, minutes: Double? = 52, hr: Double? = nil,
                         sport: SportID = .run, ours: Bool = false) -> HealthWorkout {
@@ -25,7 +25,7 @@ private enum W {
         var value: JSONObject = ["date": .string(day), "createdAt": .string("\(day)T\(at ?? "20:00:00").000Z"),
                                  "fields": .array(km.map { [["key": "distance", "value": .int(Int($0 * 1_000_000))]] } ?? [])]
         if let at { value["startedAt"] = .string("\(day)T\(at).000Z") }
-        return EntryRef(uri: "at://did:plc:abc/to.atpota.tracker.entry/\(rkey)", rkey: rkey, cid: nil, collection: "to.atpota.tracker.entry",
+        return EntryRef(uri: "at://did:plc:abc/app.ethogram.entry/\(rkey)", rkey: rkey, cid: nil, collection: "app.ethogram.entry",
                         space: nil, value: value)
     }
     /// The row this device shows of a workout.
@@ -72,7 +72,7 @@ private enum W {
         #expect(standing(w, rows: [W.row("hand", "2026-03-04", km: 10.1)]) == [.here], "logged by hand")
         #expect(standing(w, rows: [W.row("hand", "2026-03-04", km: 10.1)], ledger: .init(sameAs: [rkey: "hand"])) == [.here])
         #expect(standing(w, held: [rkey: W.ride]) == [.elsewhere("Cycling")])
-        #expect(standing(w, held: [rkey: "at://did:plc:abc/to.atpota.tracker.dataset/new"]) == [.elsewhere("another tracker")])
+        #expect(standing(w, held: [rkey: "at://did:plc:abc/app.ethogram.dataset/new"]) == [.elsewhere("another tracker")])
         #expect(standing(w, ledger: .init(copied: [rkey])) == [.deletedHere])
         #expect(standing(w, ledger: .init(sameAs: [rkey: "hand"])) == [.deletedHere], "its hand-logged row is gone")
         #expect(standing(W.workout("a", "2026-03-04", ours: true)).isEmpty && standing(W.workout("a", "2026-03-04", sport: .ride)).isEmpty)

@@ -8,7 +8,7 @@ import Testing
 @testable import TrackerKit
 
 @Suite struct RecordUriRuleTests {
-    private let number = "to.atpota.tracker.number"
+    private let number = "app.ethogram.number"
 
     @Test func theActorAsLookedUp() {
         #expect(RecordUriRule.actor("  @Mira.test ") == "Mira.test")
@@ -73,11 +73,11 @@ import Testing
     /// An escaped slash can't make one record's address read as another's, or
     /// a public one's as a space's.
     @Test func aCraftedAddressNamesNoRecord() throws {
-        let folder = "to.atpota.tracker.folder", none = RecordUriFacts(uri: nil, status: .missing)
+        let folder = "app.ethogram.folder", none = RecordUriFacts(uri: nil, status: .missing)
         for path in [
             "/profile/did:plc:a%2Fspace%2Ft%2Fk%2Fdid:plc:me/\(folder)/r", "/profile/did:plc:me/\(number)/r%2Fx",
             "/profile/did:plc:me/\(number)/%2Fr", "/profile/did:plc:me%2F/\(number)/r",
-            "/space/did:plc:auth/t/3kx/did:plc:me%2F\(number)%2Fmine/to.atpota.tracker.challenge/r",
+            "/space/did:plc:auth/t/3kx/did:plc:me%2F\(number)%2Fmine/app.ethogram.challenge/r",
             "/space/did:plc:auth/t%2F3kx/did:plc:me/did:plc:me/\(number)/r",
         ] {
             let page = try #require(Permalinks.parseRecordRoute(path))
@@ -88,11 +88,11 @@ import Testing
 
     /// A space's address names its author's DID: nothing is looked up.
     @Test func inASpace() throws {
-        let path = "/space/did:plc:auth/to.atpota.tracker.group/3kx/did:plc:me/\(number)/r2"
+        let path = "/space/did:plc:auth/app.ethogram.group/3kx/did:plc:me/\(number)/r2"
         let page = try #require(Permalinks.parseRecordRoute(path))
         for lookup in [ActorLookup.missing, .resolving, .offline] {
             #expect(RecordUriRule.facts(page, lookup: lookup) == RecordUriFacts(
-                uri: "at://did:plc:auth/space/to.atpota.tracker.group/3kx/did:plc:me/\(number)/r2", status: .ready))
+                uri: "at://did:plc:auth/space/app.ethogram.group/3kx/did:plc:me/\(number)/r2", status: .ready))
         }
         let bare = RecordRoute.record(actor: "", nsid: number, rkey: "r2",
                                       space: SpaceAddress(authority: "did:plc:auth", type: "t", skey: "3kx"), suffix: nil)

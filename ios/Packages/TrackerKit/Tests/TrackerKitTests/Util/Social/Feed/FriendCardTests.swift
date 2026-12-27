@@ -33,7 +33,7 @@ struct FriendCardTests {
     @Test func theirsIsReportedByEntryAndBlocked() {
         let one = FriendCard.reports(card(B.miraMorning), locale: B.us, viewer: B.metric)
         #expect(one.map(\.label) == ["Report this check-in"])
-        #expect(one[0].target == ReportTarget(type: "entry", did: B.mira.did, uri: B.miraMorning[0].uri, collection: "to.atpota.tracker.entry",
+        #expect(one[0].target == ReportTarget(type: "entry", did: B.mira.did, uri: B.miraMorning[0].uri, collection: "app.ethogram.entry",
                                               handle: B.mira.handle, name: B.mira.name, label: "Stretch"))
         // Several name themselves, the one its likes hang off first.
         let card = card(B.miraEvening, lead: 1)
@@ -139,7 +139,7 @@ struct FriendCardTests {
 struct ThreadRowsTests {
     private let jonas = "did:plc:jonas"
     private func comment(_ did: String, handle: String? = nil, uri: String? = nil, _ text: String = "Dry at last") -> ThreadComment {
-        ThreadComment(uri: uri ?? "at://\(did)/to.atpota.tracker.comment/c1", did: did, handle: handle, text: text, createdAt: "2026-10-18T19:20:00.000Z")
+        ThreadComment(uri: uri ?? "at://\(did)/app.ethogram.comment/c1", did: did, handle: handle, text: text, createdAt: "2026-10-18T19:20:00.000Z")
     }
     private func rows(_ comments: [ThreadComment], viewer: String? = B.ME, _ profiles: [BskyProfile] = []) -> [ThreadRows.Row] {
         ThreadRows.rows(comments, me: (viewer, "Alex Rivera")) { did in profiles.first { $0.did == did } }
@@ -157,8 +157,8 @@ struct ThreadRowsTests {
     @Test func someoneElsesCanBeReportedOrBlocked() {
         let row = rows([comment(jonas, handle: "j.test")], [BskyProfile(did: jonas, displayName: "Jonas Berg")])[0]
         #expect(row.menuLabel == "More: Jonas Berg’s reply")
-        #expect(row.report == ReportTarget(type: "comment", did: jonas, uri: "at://did:plc:jonas/to.atpota.tracker.comment/c1",
-                                           collection: "to.atpota.tracker.comment", handle: "j.test", name: "Jonas Berg", label: "Dry at last"))
+        #expect(row.report == ReportTarget(type: "comment", did: jonas, uri: "at://did:plc:jonas/app.ethogram.comment/c1",
+                                           collection: "app.ethogram.comment", handle: "j.test", name: "Jonas Berg", label: "Dry at last"))
         // A handle standing for a name is no name.
         #expect(rows([comment(jonas, handle: "j.test")])[0].person == PersonRef(did: jonas, handle: "j.test"))
         #expect(rows([comment(B.ME)])[0].person == nil && rows([comment(jonas)], viewer: nil)[0].person == nil && rows([comment("")])[0].person == nil)

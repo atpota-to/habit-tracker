@@ -41,9 +41,9 @@ import Testing
         ])
         #expect(out.trackers.map { [$0.rkey, $0.tracker.name, $0.cid] } == [["t1", "Run 2", "c1"]])
         #expect(out.entriesByTracker.mapValues { $0.map { [$0.rkey, $0.uri, $0.cid] } }
-            == [Self.t1: [["e1", "at://did:plc:me/to.atpota.tracker.entry/e1", nil]]])
+            == [Self.t1: [["e1", "at://did:plc:me/app.ethogram.entry/e1", nil]]])
         #expect(out.folders.map { [$0.rkey, $0.folder.name, $0.uri] }
-            == [["f2", "New folder", "at://did:plc:me/to.atpota.tracker.folder/f2"], ["f1", "Remote newer", "f"]])
+            == [["f2", "New folder", "at://did:plc:me/app.ethogram.folder/f2"], ["f1", "Remote newer", "f"]])
         #expect(out.preferences == V.row("preferences", "self", cid: "cp", light))
     }
 

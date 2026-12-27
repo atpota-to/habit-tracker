@@ -999,7 +999,7 @@ replaces (`swapRecord`), so it must be sent while that version is known.
 | Code | Words |
 |---|---|
 | `InvalidSwap` | `` `It changed in ${app} while this was open. Close it and try again.` `` |
-| `SCOPE_MISSING` | `` `Let ${APP_NAME} save to ${app} first.` `` (`Let [App name] save to Popfeed first.`) |
+| `SCOPE_MISSING` | `` `Let ${APP_NAME} save to ${app} first.` `` (`Let Ethogram save to Popfeed first.`) |
 | `FRONTEND_SESSION_INVALID`, `OAUTH_SESSION_MISSING` | `Sign in again first, then try once more.` |
 | any other code, or none, offline (`navigator.onLine === false`) | `You’re offline. This needs a connection.` |
 | any other code, or none, online | `That didn’t save. Check your connection and try again.` |
@@ -2036,7 +2036,7 @@ public struct LibrarySheetState: Sendable, Hashable {
   public mutating func beginAsking(collections: [String]) -> Bool                   // false: none (no request)
   public mutating func accessAnswered(_ outcome: RequestAccessOutcome)              // §2.11's app rule
   public var accessLine: String                            // accessError, else words.access
-  public var accessButton: String                          // "Let [App name] save to Bookhive"
+  public var accessButton: String                          // "Let Ethogram save to Bookhive"
   public static let accessBusy = "Opening your account"
 
   public static func route(tracker: TrackerRef?) -> LibrarySheetRoute
@@ -2183,7 +2183,7 @@ before 02 lands.
   30)` there (`2026-12-17T18:30:00.000Z`).
 - **The fixtures** (the bench's, L51 to L52, L122, L195 to L198):
   - `BOOKS`: a `RepoRecord` at
-    `at://did:plc:reader/to.atpota.tracker.number/books`, value `{ name:
+    `at://did:plc:reader/app.ethogram.number/books`, value `{ name:
     "Books", inputMethod: "value", connection: <libraryConnection("books")
     + connectedAt "2026-12-01T10:00:00Z"> }`; `FILMS` the same with
     `films`, `"Films"`. (The bench's L54 to L325 objects carry no `uri`;
@@ -2641,7 +2641,7 @@ $link: "bafy" }, mimeType: <encoding>, size: <bytes.count> } }`):
 | # | Code, app, online | Words |
 |---|---|---|
 | 24 | `InvalidSwap`, Popfeed, true | `It changed in Popfeed while this was open. Close it and try again.` |
-| 25 | `SCOPE_MISSING`, Popfeed, true | `Let [App name] save to Popfeed first.` |
+| 25 | `SCOPE_MISSING`, Popfeed, true | `Let Ethogram save to Popfeed first.` |
 | 26 | `FRONTEND_SESSION_INVALID`; `OAUTH_SESSION_MISSING` | `Sign in again first, then try once more.` |
 | 27 | `Other`, true; nil, true (Bookhive) | `That didn’t save. Check your connection and try again.` |
 | 28 | `Other`, false | `You’re offline. This needs a connection.` |
@@ -2698,11 +2698,11 @@ All computed from §2.11's rules (the hooks and sheets at `7ad3c23`); 03
 
 | # | Steps | Expected |
 |---|---|---|
-| 1 | `LibrarySheetState(library: .books)` | `saving false`, `error ""`, `refusedScope false`, `asking false`, `accessError ""`, `retryAfter nil`; `accessLine` `Saving to Bookhive needs your account’s say-so once.` (Books' `access`, §2.1); `accessButton` `Let [App name] save to Bookhive` |
+| 1 | `LibrarySheetState(library: .books)` | `saving false`, `error ""`, `refusedScope false`, `asking false`, `accessError ""`, `retryAfter nil`; `accessLine` `Saving to Bookhive needs your account’s say-so once.` (Books' `access`, §2.1); `accessButton` `Let Ethogram save to Bookhive` |
 | 2 | `needsAccess(allowed:)` for false, nil, true; then `refusedScope = true` with true | true, false, false; true |
 | 3 | `beginSave()` twice | true then false (refused while saving); `error` cleared by the first |
 | 4 | `finishSave(.ok(written: []), online: true)` | true; `saving false` |
-| 5 | `finishSave(.failed(code SCOPE_MISSING, done 0), online: true)` (Books) | false; `refusedScope true`; `error` `Let [App name] save to Bookhive first.`; `saving false` |
+| 5 | `finishSave(.failed(code SCOPE_MISSING, done 0), online: true)` (Books) | false; `refusedScope true`; `error` `Let Ethogram save to Bookhive first.`; `saving false` |
 | 6 | `.failed(code InvalidSwap)` (Films) | `error` `It changed in Popfeed while this was open. Close it and try again.`; `refusedScope` unchanged |
 | 7 | `.failed(code nil)`, online false | `error` `You’re offline. This needs a connection.` |
 | 8 | `saveThrew(code: nil, online: true)` | `error` `That didn’t save. Check your connection and try again.`, `saving false` |
@@ -3550,8 +3550,8 @@ with 3 `3 found.`, with 1 `1 found.`, searching `''`.
   the access error, else `Saving to Bookhive needs your account’s say-so
   once.` / `Saving to Popfeed needs your account’s say-so once.`
   (`LibraryWords.access`); the status style, announced when it changes.
-- The access button, in the primary's place: `Let [App name] save to
-  Bookhive` / `Let [App name] save to Popfeed` (`state.accessButton`,
+- The access button, in the primary's place: `Let Ethogram save to
+  Bookhive` / `Let Ethogram save to Popfeed` (`state.accessButton`,
   `AppInfo.name`), primary, full, busy `Opening your account`
   (`LibrarySheetState.accessBusy`) while `asking`, disabled offline.
   `Remove` and `Delete` are disabled while it shows.
@@ -3584,8 +3584,8 @@ verbatim into `14b/screens.mjs`): `SCOPE_PENDING` with `retryAfter` 600
 moment to see this connection. Try again in about 10 minutes.`; 30 → `…
 Try again in about 1 minute.`; `OAUTH_SESSION_MISSING` → `Sign in again
 first, then try once more.`; any other → `That didn’t start. Check your
-connection and try again.` The buttons: `Let [App name] save to
-Bookhive`, `Let [App name] save to Popfeed` (`APP_NAME` at `7ad3c23`).
+connection and try again.` The buttons: `Let Ethogram save to
+Bookhive`, `Let Ethogram save to Popfeed` (`APP_NAME` at `7ad3c23`).
 
 ### 9.5 Saving and the line under the form
 

@@ -101,7 +101,7 @@ This spec builds on:
   `SpaceURI` (`isSpaceUri`, `parse`, `spaceOf`, `rkeyOf`, `buildSpaceUri`,
   `buildSpaceRecordUri`, `sameRepo`), `buildAtUri`, `TrackerCollection` /
   `TRACKER_COLLECTIONS`, `SpaceCopy`, `AppInfo` (`Model/AppInfo.swift`: `name`,
-  `tagline`; the port of `constants/app.js`, `[App name]` until D-14).
+  `tagline`; the port of `constants/app.js`, `Ethogram` until D-14).
 - `04-utils-core.md`: `JSCalendar` (local time, `dayKey`, `parseLocal`,
   `startOfDay`, `addingDays`), `JSFormat.formatNum` / `formatReading` /
   `pluralize`, `DateWords` (+ `DateTemplate`), `DurationText.formatDuration` /
@@ -264,7 +264,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     No em dash (U+2014) anywhere except `formatReading`'s default dash, which
     nothing here reaches. The app name is never a literal: every string that
     names it reads `AppInfo.name` (`APP_NAME` in `src/constants/app.js`,
-    `[App name]` until D-14), and the share tagline reads `AppInfo.tagline`
+    `Ethogram` until D-14), and the share tagline reads `AppInfo.tagline`
     (`APP_TAGLINE`, "Check in once or twice a day. Track anything."), a
     board's card too.
 14. **Nothing here is public that the web would keep private.**
@@ -2273,7 +2273,7 @@ error:          'Couldn’t send the report. Try again.'
 
 ### 2.12 `notifications.js`
 
-- `NS_CHALLENGE = 'to.atpota.tracker.challenge'`, `NS_ENTRY = 'to.atpota.tracker.entry'`
+- `NS_CHALLENGE = 'app.ethogram.challenge'`, `NS_ENTRY = 'app.ethogram.entry'`
   (literal; mirror `TRACKER_COLLECTIONS`).
 - `TYPE_WORD = { challenge_invite: 'Invite', challenge_join: 'Join', follow: 'Follow', like: 'Like', comment: 'Reply', referral: 'Referral' }`.
 - `notificationTime(n)` = `new Date(n?.indexed_at || n?.created_at || 0).getTime()`:
@@ -2412,11 +2412,11 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 ### 2.16 `shareText.js`
 
 Constants: `APP_NAME` and `TAGLINE` come from `src/constants/app.js`
-(`APP_NAME = '[App name]'`, re-exported here; `TAGLINE = APP_TAGLINE =
+(`APP_NAME = 'Ethogram'`, re-exported here; `TAGLINE = APP_TAGLINE =
 'Check in once or twice a day. Track anything.'`). In Swift they are
 `AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so naming the
 app (D-14) changes every post and card at once. Below, `${APP_NAME}` stands
-for that name; with the placeholder a card title reads `Run · [App name]`.
+for that name; with the placeholder a card title reads `Run · Ethogram`.
 `TAIL = 'Your records stay in your own account, not in the app.'` (inline in the JS).
 
 **`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
@@ -2472,9 +2472,9 @@ identical with `challenge` for `league` (`“a challenge”`, `Challenge · ${AP
 `Join this challenge and track together in the Atmosphere.`).
 
 - `referralInviteText()` = `I’m tracking my habits and goals on ${APP_NAME}, an open app in the Atmosphere where your data stays yours.`
-  (with the placeholder: `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`).
+  (with the placeholder: `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`).
 - `inviteCardEmbed({ link, handle })`: `who = handle ? '@' + handle minus leading @ : ''`;
-  title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on [App name]` without a handle);
+  title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on Ethogram` without a handle);
   description `${TAGLINE} ${TAIL}`.
 - `widgetPostText({ title, valueText, sublabel })` =
   `${title || 'My progress'}${valueText ? `: ${valueText}` : ''}${sublabel ? ` (${sublabel})` : ''}`.
@@ -2876,7 +2876,7 @@ the URLs, and `PostService` uploads the `/api/og` PNG as a card's thumb, 03):
 - `/api/og` draws a 1200×630 PNG in Concept D's light colours (P7.2): the
   brand mark and `APP_NAME` top left; `@handle` top right unless the title
   already contains `@handle` (case-insensitive, so a referral's `Join @handle
-  on [App name]` names it once); then the kind's label in the caption voice,
+  on Ethogram` names it once); then the kind's label in the caption voice,
   the title, the figure (`value`, with `unit` after or under it) and the
   `subtitle`. Labels: `challenge` Challenge, `invite` Invitation, `log`
   Progress, `goal` Goal reached, `record` Personal record, `streak` Streak,
@@ -2912,7 +2912,7 @@ the URLs, and `PostService` uploads the `/api/og` PNG as a card's thumb, 03):
   of the eight display fields that are set, in the order `kind, title,
   subtitle, value, unit, handle, route, color` (`route` and `color` new).
   Someone who sees the page itself (scripts and meta refresh
-  off) sees the mark and one link, `Continue to [App name]`.
+  off) sees the mark and one link, `Continue to Ethogram`.
 
 **Where a `/s` link lands: `AppLinks.shareDestination(query:)`.** `api/share.js`
 computes the in-app address inside its handler; the port needs the same
@@ -4756,7 +4756,7 @@ public struct SummaryAnswer: Sendable, Hashable {
     public var route: String? = nil      // new: a workout's stored PUBLIC polyline (the entry's), never a part's
 }
 public enum ShareText {
-    public static var appName: String { AppInfo.name }        // APP_NAME, "[App name]" until D-14: read, never copied
+    public static var appName: String { AppInfo.name }        // APP_NAME, "Ethogram" until D-14: read, never copied
     public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Check in once or twice a day. Track anything."
     public static let groupsPath = "/friends/groups", boardPath = "/trackers/board"
     public static let summaryAnswerMax = 60
@@ -5019,20 +5019,20 @@ answers; Foundation Models (22) must route any generated share text through
   The values the vectors below lean on, restated so most tests need no fixture:
 
 ```
-autumn  = at://did:plc:preview7harness7fixturez/to.atpota.tracker.challenge/3mwkx7bkl22k2
+autumn  = at://did:plc:preview7harness7fixturez/app.ethogram.challenge/3mwkx7bkl22k2
           { name: 'Autumn kilometres', description: 'Most km in October.', substrate: 'number',
             goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' },
             template: { inputMethod: 'value', unit: 'km', scale: 1 },
             startDate: '2026-10-01T11:00:00.000Z', endDate: '2026-10-31T12:00:00.000Z', visibility: 'public' }
-reading = …/to.atpota.tracker.challenge/3mwigqe3t22k2
+reading = …/app.ethogram.challenge/3mwigqe3t22k2
           { name: 'Read every day', description: '20 minutes a day in October.', substrate: 'time',
             goal: { type: 'streak', cadence: { frequency: 'daily' } },
             template: { inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'] },
             startDate: '2026-10-01T11:00:00.000Z', endDate: '2026-10-31T12:00:00.000Z', visibility: 'public' }
-november = at://did:plc:someone/to.atpota.tracker.challenge/3nov
+november = at://did:plc:someone/app.ethogram.challenge/3nov
           { ...autumn.value, name: '100 km in November', goal: { ...autumn.goal, targetValue: 1000 },
             startDate: '2026-11-01T12:00:00.000Z', endDate: '2026-11-30T12:00:00.000Z' }
-Run     = at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mr2t7k2s22k2
+Run     = at://did:plc:preview7harness7fixturez/app.ethogram.number/3mr2t7k2s22k2
           { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, color: 'brick', icon: '🏃',
             goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 200,
                     period: 'week', scope: 'current', cadence: { frequency: 'weekly' } }, visibility: 'public' }
@@ -5043,9 +5043,9 @@ colours/visibility: Meditate moss, Stretch moss, Strength kraft (dataset), Readi
                     Garden log mustard (list), Run brick, Mood plum UNLISTED, Water slate, Kitchen reno kraft (project, 9 steps, 5 manual done)
 ```
 
-- **Social fixture** (`check-social-models.mjs`, inline, `NS = to.atpota.tracker`,
-  `DID = did:plc:alex`, `MIRA = did:plc:mira`, `SPACE = at://did:plc:alex/space/to.atpota.tracker.personal/self`,
-  `GROUP = at://did:plc:alex/space/to.atpota.tracker.group/3kgroup`):
+- **Social fixture** (`check-social-models.mjs`, inline, `NS = app.ethogram`,
+  `DID = did:plc:alex`, `MIRA = did:plc:mira`, `SPACE = at://did:plc:alex/space/app.ethogram.personal/self`,
+  `GROUP = at://did:plc:alex/space/app.ethogram.group/3kgroup`):
   tracker `T(substrate, rkey, value, { space })` → `{ substrate, uri: at://did:plc:alex/<NS>.<substrate>/<rkey>`
   (space form `<space>/did:plc:alex/<NS>.<substrate>/<rkey>`), `rkey`, `space?`,
   `value: { $type, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z', ...value } }`;
@@ -5162,8 +5162,8 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 ### 5.3 Links (`OGTests`)
 
-- `links.shareURL([("kind","challenge"),("title","Autumn kilometres"),("to","/profile/did:plc:mira/to.atpota.tracker.challenge/c1")], ref: "@alex.test")`
-  → `"/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fto.atpota.tracker.challenge%2Fc1&ref=alex.test"`.
+- `links.shareURL([("kind","challenge"),("title","Autumn kilometres"),("to","/profile/did:plc:mira/app.ethogram.challenge/c1")], ref: "@alex.test")`
+  → `"/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fapp.ethogram.challenge%2Fc1&ref=alex.test"`.
 - `links.ogImageURL([("kind","log"),("title","B"),("subtitle","1 chart"),("handle",nil)])` → `"/api/og?kind=log&title=B&subtitle=1+chart"`.
 - `AppLinks(origin: "https://app.test/").shareURL([("title","x")], ref: nil)` → `"https://app.test/s?title=x"`.
 - `buildAppLink(ref: "@alex", path: "invite", params: [("c","at://x"),("e","")])` → `"/invite?ref=alex&c=at%3A%2F%2Fx"`.
@@ -5172,7 +5172,7 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 | `to` | `ref` | Destination |
 |---|---|---|
-| `/profile/did:plc:mira/to.atpota.tracker.challenge/c1` | `alex.test` | `/profile/did:plc:mira/to.atpota.tracker.challenge/c1?ref=alex.test` |
+| `/profile/did:plc:mira/app.ethogram.challenge/c1` | `alex.test` | `/profile/did:plc:mira/app.ethogram.challenge/c1?ref=alex.test` |
 | (none) | (none) | `/` |
 | `/profile/did:plc:me?session=abc&did=did:plc:evil&signin=n&error=e&tab=1` | `@alex.test` | `/profile/did:plc:me?tab=1&ref=alex.test` |
 | `/profile/x?session=1&did=2` | (none) | `/profile/x` |
@@ -5188,15 +5188,15 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 | `/profile/x?tab=a\b` | (none) | `/profile/x?tab=a%5Cb` |
 | `/profile/a b` | (none) | `/profile/a%20b` |
 | `/profile/x/../y` | (none) | `/profile/y` |
-| `/profile/did:plc:mira/to.atpota.tracker.number/run/history` | `@alex.test` | `/profile/did:plc:mira/to.atpota.tracker.number/run/history?ref=alex.test` |
+| `/profile/did:plc:mira/app.ethogram.number/run/history` | `@alex.test` | `/profile/did:plc:mira/app.ethogram.number/run/history?ref=alex.test` |
 
 - What `/s` itself writes for those (web only, recorded so the port's links
   are checked against it): `?kind=challenge&title=Autumn+kilometres&…` →
-  page title `Autumn kilometres · [App name]`, `og:title` `Autumn kilometres`,
+  page title `Autumn kilometres · Ethogram`, `og:title` `Autumn kilometres`,
   description `Check in once or twice a day. Track anything.`; `?title=x` →
-  `x · [App name]`; no title → `[App name]` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
+  `x · Ethogram`; no title → `Ethogram` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
   description `s`, `og:image` `https://app.test/api/og?kind=log&title=Run&subtitle=s`
-  (`hue` dropped); the one link reads `Continue to [App name]`.
+  (`hue` dropped); the one link reads `Continue to Ethogram`.
 
 - Since `ddecb23` (`OGTests`; check-sharing "routes", and scratch Node over `og.js`):
   `ogRouteParam(nil)`, `("")`, `("not a polyline!")` → nil (no `route` key); a two-point line → nil; the stored public route of a
@@ -5231,7 +5231,7 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 - `pickerOptions(default: "followers")` labels → `["Everyone", "Followers · your default", "People you follow", "Mutuals", "No one"]`;
   `default: nil` → first is `"Everyone · your default"`; `"bogus"` → exactly one label carries `your default`.
 - No option label or help contains "comment"; the everyone help contains "reply"; the nobody help contains "new" and not "entirely".
-- `likeCountWithLocal` (`ENTRY = at://did:plc:alex/to.atpota.tracker.entry/r2`, local likes `[subject ENTRY]`):
+- `likeCountWithLocal` (`ENTRY = at://did:plc:alex/app.ethogram.entry/r2`, local likes `[subject ENTRY]`):
   `{likeCount 2, likedByMe false}` → `{true, 3}`; `{3, true}` → `{true, 3}`; `{3, true}` with no local likes → `{false, 2}`;
   `{0, true}` no likes → `{false, 0}`; `{likeCount 1}`, uri ENTRY passed separately → `{true, 2}`; all nil → `{false, 0}`.
 - Not known yet (`known: false`), item `{uri ENTRY, likeCount 3, likedByMe true}`: no local likes → `{true, 3}`;
@@ -5243,10 +5243,10 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 Fixtures: `MIRA = did:plc:miraokafor`, `ME = did:plc:alexrivera`; account
 `{ account, MIRA, handle 'miraokafor.bsky.social', name 'Mira Okafor' }`; tracker
-`{ tracker, MIRA, uri at://MIRA/to.atpota.tracker.number/3ktrk, collection, handle, name, label 'Morning run' }`;
-entry `{ entry, MIRA, uri …/to.atpota.tracker.entry/3kabc, collection, name 'Mira Okafor', label 'Run 8.4 km' }`;
-reply `{ comment, MIRA, uri …/to.atpota.tracker.comment/3kcom, collection, name 'Sam Lee', label 'Dry at last. Same loop tomorrow?' }`;
-note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/to.atpota.tracker.challenge/3kchl, collection, label 'Autumn kilometres' }`.
+`{ tracker, MIRA, uri at://MIRA/app.ethogram.number/3ktrk, collection, handle, name, label 'Morning run' }`;
+entry `{ entry, MIRA, uri …/app.ethogram.entry/3kabc, collection, name 'Mira Okafor', label 'Run 8.4 km' }`;
+reply `{ comment, MIRA, uri …/app.ethogram.comment/3kcom, collection, name 'Sam Lee', label 'Dry at last. Same loop tomorrow?' }`;
+note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/app.ethogram.challenge/3kchl, collection, label 'Autumn kilometres' }`.
 
 - `whoWords({handle '@miraokafor.bsky.social'})` → `@miraokafor.bsky.social`; `{name 'Mira Okafor'}` → `Mira Okafor`; `{}`/nil → `this account`.
 - `personWords({name 'Mira Okafor', handle})` → `Mira Okafor`; `{handle '@miraokafor.bsky.social'}` → `@miraokafor.bsky.social`;
@@ -5256,7 +5256,7 @@ note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/to.atpota.t
   `following: false` (and the default) → without `, and you’ll stop following them`.
 - `canReportTarget` true for each of the five by MIRA with viewer ME; false with `did: ME`; false for entry without uri,
   with `https://example.com`, type `post`, account without did; account with viewer nil → true.
-- `reportSubject(account)` → `{account, MIRA}`; `(reply)` → `{comment, uri, MIRA, 'to.atpota.tracker.comment'}`;
+- `reportSubject(account)` → `{account, MIRA}`; `(reply)` → `{comment, uri, MIRA, 'app.ethogram.comment'}`;
   entry without collection → `collection: nil`; entry with `uri: nil` → nil.
 - `reportTitle`: account → `Report Mira Okafor`; `{account, MIRA, handle}` → `Report @miraokafor.bsky.social`;
   `{account, MIRA}` → `Report this account`; tracker → `Report “Morning run”`; tracker without label, trackerName `Garden log` →
@@ -5274,12 +5274,12 @@ note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/to.atpota.t
   429 + `rate_limited` → rate-limited; a thrown fetch → error. `FAILURE_WORDS.unavailable` has no "server";
   `signed-out` contains "kept".
 - `reportDraftKey(account)` → `report-draft:account:did:plc:miraokafor`; `(entry)` →
-  `report-draft:entry:at://did:plc:miraokafor/to.atpota.tracker.entry/3kabc`; `{tracker, did 'd'}` → `report-draft:tracker:d`; nil → `""`.
+  `report-draft:entry:at://did:plc:miraokafor/app.ethogram.entry/3kabc`; `{tracker, did 'd'}` → `report-draft:tracker:d`; nil → `""`.
 - Every title, detail, failure word and block line: no U+2014, no `!`, first character in `[A-Z“@]`.
 
 ### 5.6 Notifications (`NotificationsTests`; check-social-models, NOW_SOCIAL)
 
-Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
+Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
 `1 invite mira @mira.test CH record {name 'Autumn kilometres'} at(18,9,0)`; `2 join mira CH coll challenge at(18,8,30)`;
 `3 follow mira @mira.test at(17,22,0)`; `4 like mira @mira.test ENTRY at(17,21,0)`;
 `5 comment mira @mira.test ENTRY coll entry record {text 'Dry at last'} created_at at(15,10,0)`;
@@ -5293,7 +5293,7 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 - `typeWord["like"]` → `Like`; `["comment"]` → `Reply`.
 - `target(3)` → `.profile(did: MIRA, handle: "mira.test")`; `target(10)` → nil; `target(1)` → `.challenge(CH)`;
   `target(4)` → `.activity(ENTRY)`; `target(7)` → `.record(run.uri)`; `target(8)` → nil; `target(nil)` → nil;
-  `{comment, subject at://x/to.atpota.tracker.entry/1}` (no collection) → `.record`; `{comment, at://x/y/1, coll entry}` →
+  `{comment, subject at://x/app.ethogram.entry/1}` (no collection) → `.record`; `{comment, at://x/y/1, coll entry}` →
   `.activity`; `{challenge_join, 'u'}` → `.challenge("u")`; `{referral, actor did:s}` → `.profile(did:s, nil)`.
 - `clock(1)` → `09:00`; `clock(9)` → `""`; `time({})` → 0; `time({indexed_at: 'garbage'})` → NaN; `clock(garbage)` → `""`;
   `time(5)` → `Date.parse(at(15,10,0))`.
@@ -5325,13 +5325,13 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 - `running(RunningClock(trackerUri: read.uri, startedAt: at(18,19,30), category: "Novel"), trackers, now: NOW_SOCIAL, did: DID)` →
   `live`, `value 2520`, `total "42m today"`, `date "2026-10-18"`, `id "<read.uri>:live"`; nil clock → nil;
   unknown tracker → nil.
-- `fromRecords(entryURI: at://did:plc:mira/to.atpota.tracker.entry/3kabc, entry {tracker at://did:plc:mira/to.atpota.tracker.number/run, trackerKind number, date 2026-10-18, value 84, note 'Canal loop', createdAt at(18,20,12)}, tracker {name Run, inputMethod value, unit km, scale 1, color moss, engagement followers}, profile {handle mira.test, displayName 'Mira Okafor', avatar https://x/a.jpg})` →
+- `fromRecords(entryURI: at://did:plc:mira/app.ethogram.entry/3kabc, entry {tracker at://did:plc:mira/app.ethogram.number/run, trackerKind number, date 2026-10-18, value 84, note 'Canal loop', createdAt at(18,20,12)}, tracker {name Run, inputMethod value, unit km, scale 1, color moss, engagement followers}, profile {handle mira.test, displayName 'Mira Okafor', avatar https://x/a.jpg})` →
   `actorDid MIRA, rkey "3kabc", id == uri == entryURI, actorName "Mira Okafor", actorHandle "mira.test", actorAvatar "https://x/a.jpg",
   name Run, unit km, scale 1, color moss, engagement followers, inputMethod value`, `entryText` → `8.4 km`, `type entry`, `substrate number`.
   With no tracker and no profile, `did: "did:plc:other", rkey: "r"` → `name "a tracker"`, handle/name nil, inputMethod nil,
   actorDid `did:plc:other`, rkey `r`. No entry → nil.
 - `entries(from: [it (fields nil), {uri …/3kdef, trackerUri: track.uri (nil), date 2026-10-17, value 50}, {uri at://x/y/z}])` →
-  one key `at://did:plc:mira/to.atpota.tracker.number/run` with one entry
+  one key `at://did:plc:mira/app.ethogram.number/run` with one entry
   `{ rkey "3kabc", value { date "2026-10-18", value 84, createdAt at(18,20,12), note "Canal loop", title "", choice "" } }` (no `fields` key).
 - `tracker(fromRow: {uri at://a/b/c, kind time, record {name R}})` → `{uri, substrate time, value {name R}}`; `{}` → nil.
 - `buildFeed` (one tracker, entries with createdAt `…T07:40:00.000Z` and one without): the one without sorts by its
@@ -5359,7 +5359,7 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 ### 5.8 Friends feed (`FriendsFeedTests`; check-friends, NOW_FRIENDS)
 
 Row builder (AppView row as `enrichEntries` shapes it): `row(person, name, color, substrate = number, inputMethod = value, value, unit = "", scale = 0, note = "", at, engagement = nil, choice, title, fields, fieldSchema, trackerUri)`
-with `uri = at://<did>/to.atpota.tracker.entry/3k<seq padded to 11>`, `trackerUri` default
+with `uri = at://<did>/app.ethogram.entry/3k<seq padded to 11>`, `trackerUri` default
 `at://<did>/<collection>/<name lowercased, non-word removed>`, `date = at.prefix(10)`, `createdAt = indexedAt = at`
 (local strings like `2026-10-18T20:05:00`), counts 0/false/0. People: `mira` (`did:plc:preview7friend7mira`), `jonas`.
 
@@ -5569,7 +5569,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `0` → `""`; `111` → `111th`; `2.4` → `2nd`; `2.5` → `3rd`; `-1` → `""`; `"x"` → `""`.
 - `challengeEntries(fixture.challenges, fixture.participations, NOW_FRIENDS)`: names `{Autumn kilometres, Read every day}`, all joined
   and active, `list[0].when == "13 days left"`, `kind "Challenge"`.
-- `mk(name, start, end)` with `uri at://x/to.atpota.tracker.challenge/<name>`, public: `[Old 08-01…08-31, Just ended 10-01…10-15,
+- `mk(name, start, end)` with `uri at://x/app.ethogram.challenge/<name>`, public: `[Old 08-01…08-31, Just ended 10-01…10-15,
   November 11-01…11-30, Soon 10-25…11-25]` → names `["Soon", "November", "Just ended"]`; `featuredChallenge` → Soon;
   `featuredKicker(Soon, en_GB)` → `Public challenge · starts Sunday 25 October`.
 - Computed (NOW = 2026-10-18 20:20): `[a B 10-01…10-20, b A 10-01…10-20, c 'Ended long' 09-01…10-11, d 'Ended week' 09-01…10-12,
@@ -5621,7 +5621,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `dayIso("2026-11-01")` → `2026-11-01T12:00:00.000Z`; `dayOf` of it → `2026-11-01`; `dayIso("nope")` → nil; `("2026-02-30")` → nil;
   `("2026-02-29")` → nil; `("2028-02-29")` → `2028-02-29T12:00:00.000Z`; `(" 2026-10-01")` → nil; `dayOf("2026-09-30T23:00:00.000Z")` →
   `2026-09-30`; `dayOf("2026-10-01T00:00:00+13:00")` → `2026-10-01`; `dayOf("")` → `""`.
-- `Challenge.progress({start dayIso(10-01), end dayIso(10-31), goal reach sum}, {uri at://x/to.atpota.tracker.number/t, value {value, scale 0}, number},
+- `Challenge.progress({start dayIso(10-01), end dayIso(10-31), goal reach sum}, {uri at://x/app.ethogram.number/t, value {value, scale 0}, number},
   [{09-30, 5}, {10-01, 1}, {10-31, 2}])` → `current 3`.
 - `wholeMonth(autumn)`, `(november)` true; `({start dayIso(10-03), end dayIso(10-31)})` false.
 - Rules: `ruleLine(autumn)` → `Most km in October`; `rowLine(autumn)` →
@@ -5647,7 +5647,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `Get down to 75 kg`; `{type other}` → `Track together`; `{coffees, limit 2 daily}` → `Under 2 coffees a day`.
 - Colour: `challengeColor(autumn, Run)` → `brick`; `(reading, Reading tracker)` → `mustard`; `({uri x, color slate}, Run)` → `slate`;
   `({uri x, template {color moss}})` → `moss`; `({uri at://a/b/c})` twice → the same label, one of the six. Computed hash labels:
-  `at://a/b/c` → moss; `at://did:plc:mira/to.atpota.tracker.challenge/c1` → slate; `x` → brick; no uri with name `Named` → kraft;
+  `at://a/b/c` → moss; `at://did:plc:mira/app.ethogram.challenge/c1` → slate; `x` → brick; no uri with name `Named` → kraft;
   `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeGlyph(autumn, "run")` → `trophy`; `(reading, "book")` → `book`;
   `({streak}, nil)` → `trophy`.
 - D13 board `[jb 58.3, mo 52.0, you 47.6 (you), ar 31.0, sl 22.4, tk 9.8]` shuffled `[sl, you, jb, tk, mo, ar]` →
@@ -5696,7 +5696,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `checkin {evening, Evening}`; `checkinWords` → `Add it to the Evening check-in`; `joinSentence(november)` →
   `Joining is public: your name and November km show on the board. Leave any time; what you log stays yours.`
 - A miles template: options `[]`, default `copy`, copy description `Starts empty, set up exactly like everyone else’s.`, checkin `morning`.
-- In a group space (`at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3grp/<did>/to.atpota.tracker.challenge/3c`):
+- In a group space (`at://did:plc:preview7harness7fixturez/space/app.ethogram.group/3grp/<did>/app.ethogram.challenge/3c`):
   options `[]`, checkin nil, sentence `Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.`;
   `joinable` before it starts; not at `2026-11-05` for autumn. Computed `joinable`: game → false; no substrate → false; ending today → true;
   ended yesterday → false.
@@ -5827,11 +5827,11 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   locked target 500 and start 11-05 → no problem, no goal, no startDate.
 - `targetField(time 36000).value` → 10; `targetToStored(time, 12.5)` → 45000; list count 30 → `(count, entries)`;
   `targetToStored(list, 31.7)` → 31.
-- `leaveModel(november, clone participation, copy tracker {uri at://me/to.atpota.tracker.number/c, source.uri november.uri}, 12 entries)` →
+- `leaveModel(november, clone participation, copy tracker {uri at://me/app.ethogram.number/c, source.uri november.uri}, 12 entries)` →
   `{true, 12, Also delete my copy (12 entries), also 0, note ""}`; 1 → `(1 entry)`; 0 → `(nothing logged yet)`; autumn with `bind` and Run → copy false;
   a copy of something else → copy false. Computed: 1500 entries → `Also delete my copy (1,500 entries)`.
-- The copy counting elsewhere (D-3): participations `[{challenge november, tracker copy.uri, clone}, {challenge at://ana/to.atpota.tracker.challenge/dec, tracker copy.uri},
-  {challenge at://x/c/y, tracker at://me/to.atpota.tracker.number/else}]`, `nameOf` naming `dec` `December climb` →
+- The copy counting elsewhere (D-3): participations `[{challenge november, tracker copy.uri, clone}, {challenge at://ana/app.ethogram.challenge/dec, tracker copy.uri},
+  {challenge at://x/c/y, tracker at://me/app.ethogram.number/else}]`, `nameOf` naming `dec` `December climb` →
   `{also 1, note "It also counts for December climb."}`, label `Also delete my copy (nothing logged yet)`; no `nameOf` →
   `It also counts for another challenge.`; `nameOf` returning `"   "` → the same; one more `{challenge at://b/c/z, tracker copy.uri}` →
   `{also 2, note "It also counts for 2 other challenges."}`; the `dec` participation listed twice → `also 1`; only this challenge's own
@@ -5966,7 +5966,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   → `readingText` `14.10 of 100 km`, `heroReading` `{big "14.10 of 100", unit km, paired true}`; `valueFormatter(number, st,
   template)(14100)` → `14.10`; free km → `unit` nil, `target` = `fmt`, the same text as before; a streak and days clean → `unit`
   nil. `rankDescriptor(km)` → `Most km` (and free km `Most km`); imperial → `Most mi` (free km stays `Most km`),
-  `8.76 of 62.14 mi`; `challengeInvitePayload` of "100 mile November", imperial → message `I started a challenge on [App name]:
+  `8.76 of 62.14 mi`; `challengeInvitePayload` of "100 mile November", imperial → message `I started a challenge on Ethogram:
   “100 mile November”. Come compete for the most mi.`
 - Since `ddecb23`, private columns (check-social-models "challenge · private columns"; columns distance km 1, hr, cal; rollups
   effort `hr * 2`, burn `cal + distance`): a template carries no `visibility`; a plain form's `fields` is the same array;
@@ -6044,7 +6044,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   result → `(members, same uri, [b])`.
 - Board (space fixture Crew 400 km, `hrefFor = /profile/<did>`): rows `[(1, Rowan, 48.6), (2, You, 37.9), (3, Imani, 16.3)]`;
   yours has no href; Rowan's → `/profile/did:plc:preview7member7rowan`; with `trackerUri` hrefs a member row starts `/space/` and ends
-  `/did:plc:preview7member7rowan/to.atpota.tracker.number/t1`; fractions: leader 1, Imani in (0.3, 0.35); `groupPlace` → `{2nd, of 3}`;
+  `/did:plc:preview7member7rowan/app.ethogram.number/t1`; fractions: leader 1, Imani in (0.3, 0.35); `groupPlace` → `{2nd, of 3}`;
   alone → nil; `boardLine` → `103 km together. Totals in km, from each person’s tracker for this challenge.`; a streak goal → no `together`.
   Computed asc (`{number s1, limit 5}`, `[a 1, b 4 you, c nil did:c, d 0 Dee]`) → values `[1.0, 4.0, "", 0.0]`, fractions `[0, 0, 0, 1]`,
   names `[A member, You, A member, Dee]`, hrefs `[nil, nil, /p/did:c, /p/did:d]`; streak `[3, 1]` → values `[3, 1]`, fractions `[1, 0.333…]`.
@@ -6080,15 +6080,15 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 
 ### 5.17 Sharing (`ShareTextTests`, `ShareComposeTests`, `ShareBoardTests`, `ShareLogTests`, `ShareTriggersTests`; check-sharing **en-GB** with NOW_FRIENDS, check-social-models)
 
-Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/to.atpota.tracker.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
-with `SPACE = at://<PREVIEW_DID>/space/to.atpota.tracker.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
-`Check in once or twice a day. Track anything.`; `[App name]` is `AppInfo.name` (every vector that names the app was
+Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/app.ethogram.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
+with `SPACE = at://<PREVIEW_DID>/space/app.ethogram.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
+`Check in once or twice a day. Track anything.`; `Ethogram` is `AppInfo.name` (every vector that names the app was
 recomputed with the placeholder).
 
 - `shareableTracker(Run)` true; `(Mood)` false; `(pulse)` false; `({uri pulse.uri, public})` false; nil and `{value {}}` false.
 - Summary with answers `[Water '8 of 8', Stretch 'Done', Mood 'Good', Run '5.9 km', pulse '52 bpm']`, name `Evening check-in`:
   message `"Evening check-in done.\nWater: 8 of 8\nStretch: Done\nRun: 5.9 km"`; nothing of Mood or pulse in the message or card;
-  `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · [App name]`; description starts
+  `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · Ethogram`; description starts
   `Water, Stretch, Run. `. Link path `/s`; params `ref alexrivera.bsky.social`, `to /profile/alexrivera.bsky.social`,
   `title Evening check-in`, `subtitle Water · Stretch · Run`; `ogImageUrl == ogImageURL([kind log, title, subtitle, handle])`.
   Session without handle → `ref` and `to` use the DID.
@@ -6103,24 +6103,24 @@ recomputed with the placeholder).
   reading ≤ 60 scalars, ends `Check-in streak: 24 days.`
 - `fitPostLines(head H, [a, b], tail T)` → `"H\na\nb\nT"`; `([200 x, 200 y, 200 z])` → `"<200 x>\nAnd 2 more."`.
 - Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
-  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on [App name], subtitle <TAGLINE>, handle], ref)`
+  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle], ref)`
   (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+%5BApp+name%5D&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
-  message `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`;
-  embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on [App name]`, description
-  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on [App name]` and ref the DID;
+  message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
+  embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
+  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on Ethogram` and ref the DID;
   handle `@alex.test` → ref `alex.test`; no session → nil.
 - Challenge invite (social fixture, `CH`, value `{Autumn kilometres, 'Most km in October.', number, {reach}, template {km}}`,
   mentions `[{mira, mira.test, avatar}, {did:plc:nohandle, ""}, nil]`, session `{did:plc:alex, alex.test}`):
-  message `I started a challenge on [App name]: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
-  card title `Autumn kilometres · [App name]`, description `Most km in October.`, `uri == link`; link ==
-  `shareURL([kind challenge, title Autumn kilometres, subtitle Most km in October., handle alex.test, to /profile/did:plc:mira/to.atpota.tracker.challenge/c1], ref alex.test)`;
-  `challengeSharePath(CH)` → `/profile/did:plc:mira/to.atpota.tracker.challenge/c1`; no uri → `/friends/groups`; a space URI →
+  message `I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
+  card title `Autumn kilometres · Ethogram`, description `Most km in October.`, `uri == link`; link ==
+  `shareURL([kind challenge, title Autumn kilometres, subtitle Most km in October., handle alex.test, to /profile/did:plc:mira/app.ethogram.challenge/c1], ref alex.test)`;
+  `challengeSharePath(CH)` → `/profile/did:plc:mira/app.ethogram.challenge/c1`; no uri → `/friends/groups`; a space URI →
   `/friends/groups`; a legacy `to: "/challenges"` lands in the link as `to=%2Fchallenges`; no `to=%2Fchallenges|%2Finsights` otherwise;
   OG image `ogImageURL([kind challenge, title, subtitle, handle alex.test])`. A bare value `{number, streak}` with no session →
-  message contains `“a challenge”` and `the longest streak`, card `Challenge · [App name]` / `Join this challenge and track together in the Atmosphere.`;
+  message contains `“a challenge”` and `the longest streak`, card `Challenge · Ethogram` / `Join this challenge and track together in the Atmosphere.`;
   nothing contains `league`. The legacy `challengeInviteText` equals the new message with `a league` for `a challenge`; the legacy card
-  equals the new one when there is a description; `challengeInviteText({})` → `I started a league on [App name]: “a league”. Come compete for the top spot.`;
-  the legacy bare card → `{League · [App name], Join this league and track together in the Atmosphere.}`.
+  equals the new one when there is a description; `challengeInviteText({})` → `I started a league on Ethogram: “a league”. Come compete for the top spot.`;
+  the legacy bare card → `{League · Ethogram, Join this league and track together in the Atmosphere.}`.
   Mentions `[{MIRA, @mira.test}, {MIRA, mira.test}, {did:plc:x, ""}, nil]` → `[{MIRA, mira.test}]`; `subject == autumn.uri`; a space-form
   uri or a record with `space` → nil. `cleanMentions` computed: `[{a, " @x "}, {a, y}, {b, "@"}, {c, z}]` → `[{a, "@x"}, {c, z}]`
   (one leading `@` then trim: `" @x "` keeps its `@`).
@@ -6131,9 +6131,9 @@ recomputed with the placeholder).
   `shareURL([kind log, title Run, value 22.6 km, subtitle this week, handle nil, to /profile/did:plc:alex], ref did:plc:alex)`;
   no headline → nil; `(Mood, {3.3, sublabel})` → nil; pulse → nil; `(Run, {14.1, km}, tracker Run)` → message `Run: 14.1 km`,
   `subject run.uri`. Computed: `widgetPostText()` → `My progress`; `(Run, 5 km)` → `Run: 5 km`; `(Run, sublabel s)` → `Run (s)`;
-  `widgetCardEmbed(L)` → `{My progress · [App name], <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · [App name], 5 km · <TAGLINE>}`;
-  `reportSharePayload(B, 1)` card → `{B · [App name], 1 chart · <TAGLINE>}`.
-- Paths: `recordSharePath(at://did:plc:a/to.atpota.tracker.number/r)` → `/profile/did:plc:a/to.atpota.tracker.number/r`; a space URI → nil;
+  `widgetCardEmbed(L)` → `{My progress · Ethogram, <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · Ethogram, 5 km · <TAGLINE>}`;
+  `reportSharePayload(B, 1)` card → `{B · Ethogram, 1 chart · <TAGLINE>}`.
+- Paths: `recordSharePath(at://did:plc:a/app.ethogram.number/r)` → `/profile/did:plc:a/app.ethogram.number/r`; a space URI → nil;
   `profileSharePath({handle @a.b})` → `/profile/a.b`; `({did did:x})` → `/profile/did:x`; nil → `/`.
 - Boards (dashboards fixture, board `Weekly review`): the Run chart's message starts `<heading>: <value>`, its link `to` is
   Run's `/profile/<did>/<nsid>/<rkey>`; Run's chart shareable; Mood's chart nil and not shareable; a chart with no tracker → nil;
@@ -6142,9 +6142,9 @@ recomputed with the placeholder).
   no board → nil; only Mood's chart → nil; a board in a space → nil. Computed with the tiles' `now` = `NOW_FRIENDS`:
   Run's `chartLine` → `Run: 163.4 km (total, the last 90 days)`; the board's message →
   `"Weekly review:\nRun: 163.4 km (total, the last 90 days)\nWater: 393 glasses (total, the last 90 days)\nReading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)"`;
-  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. <TAGLINE>}`; Run's chart card → `{Run · [App name], 163.4 km · <TAGLINE>}`.
+  the board's card → `{Weekly review · Ethogram, Run, Water, Reading time, Strength volume. <TAGLINE>}`; Run's chart card → `{Run · Ethogram, 163.4 km · <TAGLINE>}`.
 - Accountability: `logShareFigure(Run, entries, now)` → `{14.1 of 20 km, this week, false, 0}`; `accountabilityPost(Run, number, f, handle, ref)` →
-  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · [App name]`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
+  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · Ethogram`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
   OG `value` param `14.1 of 20 km this week`; goal event with `20.3 of 20 km` → `Hit my goal on Run this week: 20.3 of 20 km.`;
   Run with scope and period removed → `total true`, no period, message matches `^Run so far: [\d.,]+ of 20 km$`;
   `goalPeriodWords({current month})` → `this month`; rolling 14 → `in the last 14 days`; `{period week}` → `""`.
@@ -6166,13 +6166,13 @@ recomputed with the placeholder).
   `"  Garlic\n in  "` → `New entry in Garden: “Garlic in”`; list none → `New entry in Garden`; list 150 × `x` → length 163
   (`New entry in Garden: “` + 140 + `”`); project 50% → `Milestone done on Shed (50% complete).`; project → `Milestone done on Shed.`;
   custom `"  Honest.  "` → `"Honest.\nLogged Run: 5 km"`; custom blank → `Logged Run: 5 km`.
-- `logCardEmbed` computed: `{Run, 5 km}` → `{Run · [App name], 5 km · <TAGLINE>}`; goal no name `5 km this week` →
+- `logCardEmbed` computed: `{Run, 5 km}` → `{Run · Ethogram, 5 km · <TAGLINE>}`; goal no name `5 km this week` →
   `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account, not in the app.}`;
   streak 7 → `7-day streak: Run`; streak 7 name only → `Streak: Run`.
 - `accountabilityPost(Run, number, streak event, streak 7, handle alex.test, ref @alex.test)` → message `7-day streak on Run.`, link
   `/s?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days&to=%2F&ref=alex.test`,
   OG `/api/og?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days`.
-  Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · [App name]`, card description
+  Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · Ethogram`, card description
   `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account, not in the app.}`.
 - Composer: `draftBudget("Hello", [{MIRA, mira.test}])` → `{18, 282, 300, 0}`; `budgetWords` → `282 left`; with the mention →
   `282 left, mentions included`; a handle-less mention → `282 left`; 295 × `x` + mention → over 8, `budgetWords` nil, `overWords` →
@@ -6295,11 +6295,11 @@ recomputed with the placeholder).
 
 ### 5.18 Permalinks (`PermalinksTests`; check-tracker-models, check-shell, check-friends, computed)
 
-`run.uri = at://did:plc:test/to.atpota.tracker.number/run`; `uris[2] = at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky`.
+`run.uri = at://did:plc:test/app.ethogram.number/run`; `uris[2] = at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`.
 
-- `recordPath(forUri: run.uri)` → `/profile/did:plc:test/to.atpota.tracker.number/run`; `(uris[2])` →
-  `/space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky`;
-  `recordUri(did:plc:me, time NSID, 3ky, {did:plc:auth, to.atpota.tracker.space.group, 3kx})` → `uris[2]`. Computed: with suffix
+- `recordPath(forUri: run.uri)` → `/profile/did:plc:test/app.ethogram.number/run`; `(uris[2])` →
+  `/space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`;
+  `recordUri(did:plc:me, time NSID, 3ky, {did:plc:auth, app.ethogram.space.group, 3kx})` → `uris[2]`. Computed: with suffix
   `edit/goal` → `…/run/edit/goal`; empty suffix → no trailing part; a bare space URI → nil; `recordUri(did:a, n, r)` → `at://did:a/n/r`;
   with space `{did:b, t, k}` → `at://did:b/space/t/k/did:a/n/r`.
 - `parseRecordRoute`:
@@ -6309,43 +6309,43 @@ recomputed with the placeholder).
 | `/profile/did:plc:me` | `.profile(did:plc:me, nil)` |
 | `/profile/alice.bsky.social/activity` | `.profile(alice.bsky.social, "activity")` |
 | `/profile/did:plc:me/nsid` | `.profile(did:plc:me, nil)` |
-| `/profile/did:plc:me/to.atpota.tracker.number/run` | `.record(did:plc:me, number NSID, run, nil, nil)` |
+| `/profile/did:plc:me/app.ethogram.number/run` | `.record(did:plc:me, number NSID, run, nil, nil)` |
 | `…/run/history` | `.record(…, suffix "history")` |
-| `/profile/did:plc:me/to.atpota.tracker.list/x/log` | `.record(…, list NSID, x, nil, "log")` |
+| `/profile/did:plc:me/app.ethogram.list/x/log` | `.record(…, list NSID, x, nil, "log")` |
 | `…/number/run/edit/goal` | `.recordEdit(did:plc:me, number NSID, run, nil, "goal")` |
-| `/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit/categories` | `.recordEdit(did:plc:me, time NSID, 3ky, {did:plc:auth, t, 3kx}, "categories")` |
+| `/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time/3ky/edit/categories` | `.recordEdit(did:plc:me, time NSID, 3ky, {did:plc:auth, t, 3kx}, "categories")` |
 | `/space/a%3Ab/t/k/d/n/r/log` | `.record(d, n, r, {a:b, t, k}, "log")` |
-| `/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time` | nil |
+| `/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time` | nil |
 | `/profile/edit`, `/trackers`, `""`, nil | nil |
 | `/profile/a%40b/trackers` | `.profile(a@b, "trackers")` |
 | `/profile/did:plc:me/followers/` | `.profile(did:plc:me, "followers")` |
 | `//profile//did:plc:me//` | `.profile(did:plc:me, nil)` |
-| `/profile/did:plc:me/to.atpota.tracker.number/run/weird` | `.record(…, suffix "weird")` |
-| `/profile/did:plc:me/to.atpota.tracker.number/run/edit` | `.recordEdit(…, section nil)` |
+| `/profile/did:plc:me/app.ethogram.number/run/weird` | `.record(…, suffix "weird")` |
+| `/profile/did:plc:me/app.ethogram.number/run/edit` | `.recordEdit(…, section nil)` |
 | `/space/a/t/k/d/n/r/history` | `.record(d, n, r, {a, t, k}, "history")` |
 | `/space/a/t/k/d/n/r/edit` | `.recordEdit(d, n, r, {a, t, k}, nil)` |
 | `/profile` | nil |
 | `/profile/did:x/Trackers` | `.profile(did:x, nil)` (tabs are case-sensitive) |
 | `/profile/Edit`, `/profile/EDIT/`, `/profile/%45dit`, `/profile/%65dit` | nil (your profile's editor in any case) |
 | `/profile/edit/followers` | nil (the actor test comes first) |
-| `/profile/%E0%A4%A`, `/profile/%E0%A4%A/to.atpota.tracker.number/r1`, `…/r1/edit` | nil (malformed escape, no throw) |
-| `/space/%E0%A4%A/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2` | nil |
-| `/space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2/%E0%A4%A` | nil (a malformed suffix too) |
-| `/profile/did:plc:me/to.atpota.tracker.number/r%E0%A4%A` | `.record(did:plc:me, number NSID, "r%E0%A4%A", nil, nil)` (the rkey is not decoded) |
+| `/profile/%E0%A4%A`, `/profile/%E0%A4%A/app.ethogram.number/r1`, `…/r1/edit` | nil (malformed escape, no throw) |
+| `/space/%E0%A4%A/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2` | nil |
+| `/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2/%E0%A4%A` | nil (a malformed suffix too) |
+| `/profile/did:plc:me/app.ethogram.number/r%E0%A4%A` | `.record(did:plc:me, number NSID, "r%E0%A4%A", nil, nil)` (the rkey is not decoded) |
 
-- `splitAtUri(run.uri)` → `{did:plc:test, number NSID, run, nil}`; `(uris[2])` → `{did:plc:me, time NSID, 3ky, {did:plc:auth, to.atpota.tracker.space.group, 3kx}}`;
+- `splitAtUri(run.uri)` → `{did:plc:test, number NSID, run, nil}`; `(uris[2])` → `{did:plc:me, time NSID, 3ky, {did:plc:auth, app.ethogram.space.group, 3kx}}`;
   `not-a-uri`, `""`, nil, `at://did:plc:x/only-two` → nil.
 - `composer(forCollection:)` for `[dataset, time, game, list, number, project, "x"]` → `[formComposer, timeEntry, scorecard, logComposer, nil, nil, nil]`.
 - `isFlowPath` true: `/check-in/evening`, `/check-in/evening/`, `/check-in/evening/done`, `/check-ins/morning`, `/check-ins/new`,
   `/trackers/new`, `/trackers/new/`, `/trackers/new/goal`, `/trackers/new/2`, `/profile/edit`, `/friends/groups/new`,
-  `/friends/groups/new-group`, `/profile/<did>/to.atpota.tracker.number/run/edit`, `…/edit/goal`,
-  `/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit`. False: `/check-in/evening/other`, `/check-in`, `/check-ins`,
-  `/trackers`, `/trackers/board`, `/`, `/friends`, `/profile`, `/profile/<did>/to.atpota.tracker.number/run`,
-  `/profile/<did>/to.atpota.tracker.list/x/log`, `/quick-log`, `/compose`, `/settings`, nil. `firstRun: true` on `/` and `/friends` → true;
+  `/friends/groups/new-group`, `/profile/<did>/app.ethogram.number/run/edit`, `…/edit/goal`,
+  `/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time/3ky/edit`. False: `/check-in/evening/other`, `/check-in`, `/check-ins`,
+  `/trackers`, `/trackers/board`, `/`, `/friends`, `/profile`, `/profile/<did>/app.ethogram.number/run`,
+  `/profile/<did>/app.ethogram.list/x/log`, `/quick-log`, `/compose`, `/settings`, nil. `firstRun: true` on `/` and `/friends` → true;
   `busy: true` on `/friends/groups` → true; `/friends/groups` alone → false.
   Also true: `/profile/edit/`, `//profile/edit`, `/profile/Edit`, `/profile/EDIT/`, `/profile/%45dit`, `/profile/%65DIT`.
   Also false: `/profile/edit/followers` (a profile tab, not the editor), `/profile/did:plc:me/edit`, `/profile/%E0%A4%A`,
-  `/profile/%E0%A4%A/to.atpota.tracker.number/r1/edit` (a malformed actor parses as no record, so not its settings either).
+  `/profile/%E0%A4%A/app.ethogram.number/r1/edit` (a malformed actor parses as no record, so not its settings either).
 
 ### 5.19 Referrals and profile (`ReferralsTests`, `EffectiveProfileTests`; check-referrals)
 
@@ -6694,12 +6694,12 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - **2.14 `referrals.js`.** `countWords`' figure in the device locale.
 - **2.16 `shareText.js`.** `APP_NAME` and `TAGLINE` from `constants/app.js`;
   every string that said `tracker` as the app's name now reads
-  `${APP_NAME}` (`[App name]`), and the tagline is `APP_TAGLINE`.
+  `${APP_NAME}` (`Ethogram`), and the tagline is `APP_TAGLINE`.
 - **2.18 `shareBoard.js`.** `now` threaded to every `widgetTile` call; its
   own `TAGLINE` literal kept as the web has it (section 6 item 11).
 - **2.21 `og.js`, `api/og.js`, `api/share.js`.** `hue` dropped; what the card
   (P7.2's look: labels per kind, clamps, the handle rule, the plain app card)
-  and the `/s` page (title, `og:*`, `Continue to [App name]`) do with the
+  and the `/s` page (title, `og:*`, `Continue to Ethogram`) do with the
   parameters, as reference; the `/s` landing rule (same origin only, leading
   slashes collapsed, `session`, `did`, `signin`, `error` dropped, `ref` set)
   as `AppLinks.shareDestination(query:)`, with the iOS universal-link order

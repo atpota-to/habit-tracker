@@ -229,9 +229,9 @@ struct IdentityTests {
 
     @Test func aRecord() async throws {
         let net = MockTransport(.json(Self.document("https://pds.example")), .json(["uri": "at://x", "cid": "c", "value": ["a": 1]]))
-        let record = try await resolver(net).getRecordFromPds("did:plc:a", collection: "to.atpota.tracker.entry", rkey: "a'b c")
+        let record = try await resolver(net).getRecordFromPds("did:plc:a", collection: "app.ethogram.entry", rkey: "a'b c")
         #expect(record == PdsRecord(did: "did:plc:a", pdsEndpoint: "https://pds.example", uri: "at://x", cid: "c", value: ["a": 1]))
-        #expect(net.urls.last == "https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aa&collection=to.atpota.tracker.entry&rkey=a'b%20c")
+        #expect(net.urls.last == "https://pds.example/xrpc/com.atproto.repo.getRecord?repo=did%3Aplc%3Aa&collection=app.ethogram.entry&rkey=a'b%20c")
     }
 
     @Test(arguments: ["{}", "null", #"{"uri":"","cid":null,"value":null}"#])

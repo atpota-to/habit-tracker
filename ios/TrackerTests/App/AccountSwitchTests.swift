@@ -140,7 +140,7 @@ import UIKit
     @Test func nothingOfTheLastAccountSurvives() async throws {
         let app = try await launch(), c = app.container, router = app.router
         try await wait { c.reminders.isLive && !c.reminders.waiting.isEmpty }
-        let reading = try #require(c.store.trackers.first { $0.uri.contains("/to.atpota.tracker.time/") })
+        let reading = try #require(c.store.trackers.first { $0.uri.contains("/app.ethogram.time/") })
         c.store.startClock(reading)
         #expect(c.store.runningTimer?.trackerUri == reading.uri)
         await c.glance?.clockChanged()

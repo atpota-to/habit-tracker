@@ -71,7 +71,7 @@ import Testing
             let ops = store.outbox.ops(for: try #require(store.did))
             var names = Dictionary(uniqueKeysWithValues: store.trackers.map { ($0.uri, $0.tracker.name) })
             let made = ops.filter { $0.collection.hasSuffix(".entry") && $0.rkey.hasPrefix("3m") }.map(\.rkey).sorted()
-            for (i, rkey) in made.enumerated() { names["at://\(store.did ?? "")/to.atpota.tracker.entry/\(rkey)"] = "t\(i + 1)" }
+            for (i, rkey) in made.enumerated() { names["at://\(store.did ?? "")/app.ethogram.entry/\(rkey)"] = "t\(i + 1)" }
             func named(_ value: JSONValue) -> JSONValue {
                 switch value {
                 case .string(let text): .string(names[text] ?? text)
@@ -93,7 +93,7 @@ import Testing
 
     private static func occurrence(answered: JSONValue, skipped: JSONValue = [], entries: JSONValue? = nil, finished: Bool = true) -> JSONValue {
         var value: JSONObject = [
-            "$type": "to.atpota.tracker.checkin", "checkin": "evening", "date": "2026-10-18", "n": 1, "answered": answered,
+            "$type": "app.ethogram.checkin", "checkin": "evening", "date": "2026-10-18", "n": 1, "answered": answered,
             "skipped": skipped, "startedAt": .string(at), "createdAt": .string(at), "updatedAt": .string(at),
         ]
         value["entries"] = entries
@@ -103,7 +103,7 @@ import Testing
 
     private static func entry(_ tracker: String, _ kind: String, _ more: JSONObject, visibility: String = "public", made: String = at) -> JSONValue {
         let value: JSONObject = [
-            "$type": "to.atpota.tracker.entry", "tracker": .string(tracker), "trackerKind": .string(kind), "date": "2026-10-18",
+            "$type": "app.ethogram.entry", "tracker": .string(tracker), "trackerKind": .string(kind), "date": "2026-10-18",
             "visibility": .string(visibility), "createdAt": .string(made),
         ]
         return .object(value.merging(more) { $1 })
@@ -224,7 +224,7 @@ import Testing
         let queued = try desk.queued()
         #expect(queued["evening-2026-10-18-1"] == Self.occurrence(
             answered: ["Game night", "Reading", "Kitchen reno"],
-            entries: ["at://did:plc:preview7harness7fixturez/to.atpota.tracker.entry/3my6awsncnik2", "t1"]))
+            entries: ["at://did:plc:preview7harness7fixturez/app.ethogram.entry/3my6awsncnik2", "t1"]))
         #expect(queued["t1"] == Self.entry("Reading", "time", [
             "value": 1800, "choice": "Fiction", "startedAt": "2026-10-18T18:50:00.000Z", "endedAt": .string(Self.at),
         ]))
@@ -252,7 +252,7 @@ import Testing
         try desk.answer(.startClock(category: "Fiction"))
         #expect(desk.name == "Sky" && desk.engine.strip?.text == "Reading: clock started")
         #expect(desk.store.outbox.ops(for: desk.store.did ?? "").first { $0.collection.hasSuffix(".timer") }?.record == [
-            "$type": "to.atpota.tracker.timer", "tracker": .string(try #require(desk.store.trackers.first { $0.tracker.name == "Reading" }).uri),
+            "$type": "app.ethogram.timer", "tracker": .string(try #require(desk.store.trackers.first { $0.tracker.name == "Reading" }).uri),
             "startedAt": .string(Self.at), "createdAt": .string(Self.at), "category": "Fiction",
         ])
         try desk.answer(.choice("Cloudy"))

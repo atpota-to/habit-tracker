@@ -214,7 +214,7 @@ that applies:
 |---|---|
 | days or sessions older than the newest year still being read | `Earlier {days} are still being read. They’re read while the app is open.` (no number: it isn't known yet) |
 | ticked workouts not all shown yet | `{164 earlier runs} left to bring in. They’re read while the app is open.` |
-| copying, held back by the host | `{1,250 earlier days} left to copy in. Your host limits how much can be saved at a time. It goes on at about {15:40} if [App name] is still open.` (tomorrow, or another day: as `AccountDeletionWords.limit` puts it) |
+| copying, held back by the host | `{1,250 earlier days} left to copy in. Your host limits how much can be saved at a time. It goes on at about {15:40} if Ethogram is still open.` (tomorrow, or another day: as `AccountDeletionWords.limit` puts it) |
 | copying | `{1,250 earlier days} left to copy in. They’re copied while the app is open.` |
 
 With one left, `It’s read` and `It’s copied`.

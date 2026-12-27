@@ -18,7 +18,7 @@ import Testing
     @Test func canReference() {
         let rows: [(String?, String?, Bool)] = [
             (nil, Self.run, true), (nil, Self.sp, false), (V.personal, Self.sp, true),
-            ("at://did:plc:me/space/to.atpota.tracker.group/x", Self.sp, false), (V.group, Self.run, true),
+            ("at://did:plc:me/space/app.ethogram.group/x", Self.sp, false), (V.group, Self.run, true),
             (nil, Self.inGroup, false), (V.group, Self.inGroup, true), (V.group, Self.sp, false),
             // A part may name its public entry; a public folder no private tracker.
             (V.personal, V.uri("entry", "e1"), true), ("", Self.sp, false), (nil, nil, true), (nil, "", true),

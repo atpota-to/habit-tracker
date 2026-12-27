@@ -277,9 +277,9 @@ import Testing
         var value = fields(d)
         #expect(value["goal"]?.objectValue == row.stored)
         value["createdAt"] = "2026-12-01T00:00:00.000Z"
-        let t = RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.number/run", rkey: "run", collection: "to.atpota.tracker.number", value: value)
+        let t = RepoRecord(uri: "at://did:plc:me/app.ethogram.number/run", rkey: "run", collection: "app.ethogram.number", value: value)
         let entries = [("2026-12-03", 150), ("2026-12-16", 100)].map { day, km in
-            RepoRecord(uri: "at://did:plc:me/to.atpota.tracker.entry/\(day)", rkey: day, collection: "to.atpota.tracker.entry", value: [
+            RepoRecord(uri: "at://did:plc:me/app.ethogram.entry/\(day)", rkey: day, collection: "app.ethogram.entry", value: [
                 "tracker": .string(t.uri), "trackerKind": "number", "value": .int(km), "date": .string(day),
                 "createdAt": .string("\(day)T18:00:00.000Z"),
             ])

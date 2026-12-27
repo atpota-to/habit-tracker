@@ -10,9 +10,9 @@ import Testing
     private static let cal = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
     private static let now = cal.make(2026, 9, 18, 20, 12)
     private static let mira = "did:plc:mira"
-    private static let challenge = "at://did:plc:mira/to.atpota.tracker.challenge/c1"
-    private static let entry = "at://did:plc:alex/to.atpota.tracker.entry/r2"
-    private static let run = "at://did:plc:alex/to.atpota.tracker.number/run"
+    private static let challenge = "at://did:plc:mira/app.ethogram.challenge/c1"
+    private static let entry = "at://did:plc:alex/app.ethogram.entry/r2"
+    private static let run = "at://did:plc:alex/app.ethogram.number/run"
 
     /// The local October day and clock, as ISO.
     private static func at(_ day: Int, _ hour: Int, _ minute: Int) -> String {
@@ -27,16 +27,16 @@ import Testing
         row(1, "challenge_invite", ["actor_did": .string(mira), "actor_handle": "mira.test", "subject_uri": .string(challenge),
                                     "record": ["name": "Autumn kilometres"], "indexed_at": .string(at(18, 9, 0))]),
         row(2, "challenge_join", ["actor_did": .string(mira), "subject_uri": .string(challenge),
-                                  "subject_collection": "to.atpota.tracker.challenge", "indexed_at": .string(at(18, 8, 30))]),
+                                  "subject_collection": "app.ethogram.challenge", "indexed_at": .string(at(18, 8, 30))]),
         row(3, "follow", ["actor_did": .string(mira), "actor_handle": "mira.test", "indexed_at": .string(at(17, 22, 0))]),
         row(4, "like", ["actor_did": .string(mira), "actor_handle": "mira.test", "subject_uri": .string(entry),
                         "indexed_at": .string(at(17, 21, 0))]),
         row(5, "comment", ["actor_did": .string(mira), "actor_handle": "mira.test", "subject_uri": .string(entry),
-                           "subject_collection": "to.atpota.tracker.entry", "record": ["text": "Dry at last"],
+                           "subject_collection": "app.ethogram.entry", "record": ["text": "Dry at last"],
                            "created_at": .string(at(15, 10, 0))]),
         row(6, "referral", ["actor_did": "did:plc:sam", "indexed_at": .string(at(15, 9, 0))]),
         row(7, "mystery", ["actor_handle": "sam.test", "subject_uri": .string(run),
-                           "subject_collection": "to.atpota.tracker.number", "indexed_at": .string(at(12, 9, 0))]),
+                           "subject_collection": "app.ethogram.number", "indexed_at": .string(at(12, 9, 0))]),
         row(8, "like", ["actor_handle": "sam.test", "indexed_at": .string(at(12, 8, 0))]),
         row(9, "challenge_invite", ["record": [:]]),
         row(10, "follow", ["indexed_at": .string(at(18, 7, 0))]),
@@ -73,9 +73,9 @@ import Testing
         #expect(Notifications.target(n(7)) == .record(Self.run))
         #expect(Notifications.target(n(8)) == nil)
         #expect(Notifications.target(nil) == nil)
-        #expect(Notifications.target(row(["type": "comment", "subject_uri": "at://x/to.atpota.tracker.entry/1"]))
-            == .record("at://x/to.atpota.tracker.entry/1"))
-        #expect(Notifications.target(row(["type": "comment", "subject_uri": "at://x/y/1", "subject_collection": "to.atpota.tracker.entry"]))
+        #expect(Notifications.target(row(["type": "comment", "subject_uri": "at://x/app.ethogram.entry/1"]))
+            == .record("at://x/app.ethogram.entry/1"))
+        #expect(Notifications.target(row(["type": "comment", "subject_uri": "at://x/y/1", "subject_collection": "app.ethogram.entry"]))
             == .activity("at://x/y/1"))
         #expect(Notifications.target(row(["type": "challenge_join", "subject_uri": "u"])) == .challenge("u"))
         #expect(Notifications.target(row(["type": "referral", "actor_did": "did:s"])) == .profile(did: "did:s", handle: nil))

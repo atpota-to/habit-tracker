@@ -69,10 +69,10 @@ import Testing
     static let filled = changed(S.draftFrom(nil, device: nil)) { ($0.name, $0.trackers) = ("Evening", ["at://a/b/c"]) }
 
     static let spaceTracker = TrackerRef(
-        uri: "at://did:plc:a/space/to.atpota.tracker.personal/self/did:plc:a/to.atpota.tracker.number/p", rkey: "p",
-        collection: "to.atpota.tracker.number", space: "at://did:plc:a/space/to.atpota.tracker.personal/self",
+        uri: "at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p", rkey: "p",
+        collection: "app.ethogram.number", space: "at://did:plc:a/space/app.ethogram.personal/self",
         value: ["name": "Aardvark", "color": "plum"])
-    static let archived = TrackerRef(uri: "at://x/to.atpota.tracker.number/old", rkey: "old", collection: "to.atpota.tracker.number",
+    static let archived = TrackerRef(uri: "at://x/app.ethogram.number/old", rkey: "old", collection: "app.ethogram.number",
                                      value: ["name": "Old", "archivedAt": "2026-10-18T19:20:00.000Z"])
 
     /// Run, pulling itself in from Bluesky posts.
@@ -394,7 +394,7 @@ import Testing
     }
 
     @Test func sixtyFourTrackersAtMost() {
-        let uris = (0 ..< 66).map { "at://did:plc:a/to.atpota.tracker.number/t\($0)" }
+        let uris = (0 ..< 66).map { "at://did:plc:a/app.ethogram.number/t\($0)" }
         let d = Self.changed(Self.filled) { $0.trackers = uris }
         #expect(S.validateDraft(d, asked: 64)["trackers"] == "A check-in can ask up to 64 trackers. Take 2 out.")
         #expect(S.validateDraft(d, asked: 63, missing: 3)["trackers"]

@@ -113,7 +113,7 @@ import Testing
 
     @Test func allowedKeysEqualTheLexicons() {
         // Node: ["$type", ...Object.keys(defs.main.record.properties)] of each
-        // lexicons/to.atpota.tracker.<substrate>.json, sorted.
+        // lexicons/app.ethogram.<substrate>.json, sorted.
         let rows: [(Substrate, [String])] = [
             (.number, ["$type", "archivedAt", "color", "connection", "createdAt", "description", "dimension",
                        "engagement", "entry", "goal", "icon", "inputMethod", "metrics", "name", "presets", "prompt",
@@ -154,8 +154,8 @@ import Testing
 
     @Test func hasActiveGoalNodeRows() {
         func tracker(_ value: JSONObject) -> TrackerRef {
-            RepoRecord(uri: "at://did:plc:x/to.atpota.tracker.number/r", rkey: "r",
-                       collection: "to.atpota.tracker.number", value: value)
+            RepoRecord(uri: "at://did:plc:x/app.ethogram.number/r", rkey: "r",
+                       collection: "app.ethogram.number", value: value)
         }
         let rows: [(JSONObject, Bool)] = [
             (["goal": ["type": "streak"]], true),

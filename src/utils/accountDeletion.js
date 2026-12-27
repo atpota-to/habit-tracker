@@ -10,7 +10,7 @@
 //
 // The rules everything here keeps: it never says done when it isn't (`left`
 // in the note), what is left is asked of the host and never remembered, and
-// nothing of the person's outside to.atpota.tracker.* is ever named.
+// nothing of the person's outside app.ethogram.* is ever named.
 
 import { APP_NAME, CONTACT_EMAIL } from '../constants/app.js'
 import { formatNum } from './format.js'
@@ -20,7 +20,7 @@ import { isNameless } from './unclearAnswer.js'
    What is deleted, and in which order (§3.1)
    ========================================================================== */
 
-export const OUR_PREFIX = 'to.atpota.tracker.'
+export const OUR_PREFIX = 'app.ethogram.'
 const ours = (...names) => names.map((n) => OUR_PREFIX + n)
 
 /**

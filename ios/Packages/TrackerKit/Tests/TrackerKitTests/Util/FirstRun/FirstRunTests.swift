@@ -255,11 +255,11 @@ import Testing
 
     @Test func areaWritesMakeOrExtendEachAreaNeverTwice() throws {
         let me = "did:plc:me"
-        let pub = { (collection: String, rkey: String) in "at://\(me)/to.atpota.tracker.\(collection)/\(rkey)" }
-        let personal = try #require(SpaceURI.build(authority: me, type: "to.atpota.tracker.personal", skey: "self"))
-        let group = try #require(SpaceURI.build(authority: me, type: "to.atpota.tracker.group", skey: "3kgroup"))
+        let pub = { (collection: String, rkey: String) in "at://\(me)/app.ethogram.\(collection)/\(rkey)" }
+        let personal = try #require(SpaceURI.build(authority: me, type: "app.ethogram.personal", skey: "self"))
+        let group = try #require(SpaceURI.build(authority: me, type: "app.ethogram.group", skey: "3kgroup"))
         func inSpace(_ space: String, _ rkey: String, _ collection: String = "number") throws -> String {
-            try #require(SpaceURI.buildRecord(spaceUri: space, authorDid: me, collection: "to.atpota.tracker.\(collection)", rkey: rkey))
+            try #require(SpaceURI.buildRecord(spaceUri: space, authorDid: me, collection: "app.ethogram.\(collection)", rkey: rkey))
         }
         let (workout, strength, sleep) = ("preset:athlete-workout", "preset:athlete-strength", "idea:sleep")
         let three = Areas.firstRunAreas([strength, sleep, workout])
@@ -287,7 +287,7 @@ import Testing
         }
 
         func folder(_ uri: String, _ name: String, space: String? = nil) -> FolderRef {
-            FolderRef(uri: uri, rkey: "f", collection: "to.atpota.tracker.folder", space: space, value: ["name": .string(name), "members": []])
+            FolderRef(uri: uri, rkey: "f", collection: "app.ethogram.folder", space: space, value: ["name": .string(name), "members": []])
         }
         let training = folder(pub("folder", "f1"), "  training ")
         let descriptor = folder(try inSpace(group, "d1", "folder"), "Training", space: group)

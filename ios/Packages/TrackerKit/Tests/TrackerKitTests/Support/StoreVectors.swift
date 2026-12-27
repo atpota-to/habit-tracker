@@ -6,9 +6,9 @@ import Foundation
 
 enum StoreVectors {
     static let me = "did:plc:me"
-    static let ns = "to.atpota.tracker"
-    static let personal = "at://did:plc:me/space/to.atpota.tracker.personal/self"
-    static let group = "at://did:plc:me/space/to.atpota.tracker.group/3kgrp"
+    static let ns = "app.ethogram"
+    static let personal = "at://did:plc:me/space/app.ethogram.personal/self"
+    static let group = "at://did:plc:me/space/app.ethogram.group/3kgrp"
     static let london = JSCalendar(timeZone: TimeZone(identifier: "Europe/London")!)
 
     /// A public record of `me`'s.

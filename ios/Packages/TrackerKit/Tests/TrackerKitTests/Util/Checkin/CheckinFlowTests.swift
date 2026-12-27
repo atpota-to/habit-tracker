@@ -121,12 +121,12 @@ struct CheckinFlowAccount {
     }
 
     static func made(_ substrate: String, _ value: JSONObject) -> TrackerRef {
-        let nsid = "to.atpota.tracker.\(substrate)"
+        let nsid = "app.ethogram.\(substrate)"
         return TrackerRef(uri: "at://did:plc:me/\(nsid)/made", rkey: "made", collection: nsid, value: value)
     }
 
     static func entry(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        let nsid = "to.atpota.tracker.entry"
+        let nsid = "app.ethogram.entry"
         return EntryRef(uri: "at://did:plc:me/\(nsid)/\(rkey)", rkey: rkey, collection: nsid, value: value)
     }
 
@@ -450,7 +450,7 @@ struct CheckinFlowAccount {
         #expect(found(clock, [before]) == [])
         #expect(found(occ, [mine]) == [])
         var linked = clock
-        linked.value["entries"] = .array((clock.value["entries"]?.arrayValue ?? []) + ["at://did:example/to.atpota.tracker.entry/3later"])
+        linked.value["entries"] = .array((clock.value["entries"]?.arrayValue ?? []) + ["at://did:example/app.ethogram.entry/3later"])
         #expect(found(linked, [mine, later]) == ["3later"])
         let unread = ReadOccurrence(checkin: "evening", date: TODAY, n: 1, rkey: "evening-\(TODAY)-1", startedAt: "nope", record: occ)
         #expect(us.clockSession(unread, entries: [mine]) == nil)

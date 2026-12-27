@@ -53,7 +53,7 @@ import { colorIdOf } from './trackerGlyph.js'
 import { APP_NAME, APP_TAGLINE as TAGLINE } from '../constants/app.js'
 
 // The app's name and its one-line description come from constants/app.js,
-// the one place D-14 names the app.
+// the one place that names the app.
 export { APP_NAME }
 
 // Accountability post body. `event` selects the framing — a routine log, a goal

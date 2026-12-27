@@ -19,11 +19,11 @@ enum MetricFixtures {
     static func at(_ iso: String) -> Date { JSDate.parse(iso, cal: london)! }
 
     static func tracker(_ substrate: String, _ rkey: String, _ value: JSONObject, _ extra: JSONObject = [:]) -> TrackerRef {
-        TrackerRef(uri: "at://\(me)/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.\(substrate)", value: value.merging(extra) { $1 })
+        TrackerRef(uri: "at://\(me)/app.ethogram.\(substrate)/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.\(substrate)", value: value.merging(extra) { $1 })
     }
     static func entry(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry",
                  value: value)
     }
     static func day(_ date: String, _ value: JSONValue, at time: String = "07:00") -> EntryRef {

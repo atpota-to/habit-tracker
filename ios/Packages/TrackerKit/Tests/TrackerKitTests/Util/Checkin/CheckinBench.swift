@@ -33,7 +33,7 @@ enum CheckinBench {
     // MARK: Trackers
 
     static let DID = "did:plc:test"
-    static let NS = "to.atpota.tracker"
+    static let NS = "app.ethogram"
     static let SPACE = "at://\(DID)/space/\(NS).space.personal/self"
     static let GONE = "at://\(DID)/\(NS).number/gone"
 

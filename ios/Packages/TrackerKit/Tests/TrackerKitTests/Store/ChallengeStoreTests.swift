@@ -13,7 +13,7 @@ import Testing
     let world = StoreWorld()
     var store: TrackerStore { world.store }
 
-    static let theirs = "at://did:plc:mira/to.atpota.tracker.challenge/easy"
+    static let theirs = "at://did:plc:mira/app.ethogram.challenge/easy"
     static let run = V.uri("number", "run"), swim = V.uri("number", "swim")
     static let crew = V.uri(in: V.group, "number", "crew"), pulse = V.uri(in: V.personal, "number", "pulse")
 

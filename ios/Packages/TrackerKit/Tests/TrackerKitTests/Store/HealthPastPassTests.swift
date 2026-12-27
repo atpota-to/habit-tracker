@@ -735,7 +735,7 @@ import Testing
         let op = try #require(world.queued.first), rkey = deterministicEntryRkey(trackerUri: steps.uri, date: "2026-03-04")
         #expect(op.rkey == rkey && op.origin == "health")
         #expect(op.record == [
-            "$type": "to.atpota.tracker.entry", "tracker": .string(steps.uri), "trackerKind": "number", "date": "2026-03-04", "value": 1200,
+            "$type": "app.ethogram.entry", "tracker": .string(steps.uri), "trackerKind": "number", "date": "2026-03-04", "value": 1200,
             "visibility": "unlisted", "auto": true, "backfill": true, "createdAt": "2026-03-04T12:00:00.000Z",
         ])
     }
@@ -745,7 +745,7 @@ import Testing
         await world.signInThenOffline()
         let steps = link("steps", "steps", .read, .from("2025-10-19"), copiesFrom: Self.today, pastFrom: "2026-09-01")
         w.entry(steps, "2026-09-05", 11)
-        let row = V.row("entry", "3kagentwrote2", ["$type": "to.atpota.tracker.entry", "tracker": .string(steps.uri), "trackerKind": "number",
+        let row = V.row("entry", "3kagentwrote2", ["$type": "app.ethogram.entry", "tracker": .string(steps.uri), "trackerKind": "number",
                                                   "date": "2026-09-06", "value": 12, "createdAt": "2026-09-06T12:00:00.000Z"])
         store.entriesByTracker[steps.uri]?.append(row)
         w.health.set("steps", ["2026-09-05": 1, "2026-09-06": 2, "2026-09-07": 3])

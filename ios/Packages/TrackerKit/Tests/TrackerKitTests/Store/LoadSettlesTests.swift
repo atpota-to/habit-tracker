@@ -111,7 +111,7 @@ import Testing
                                        category: "  Fiction ", note: " \n")
         #expect(added.ok && world.queued.map(\.rkey) == [added.rkey])
         #expect(world.queued[0].record == [
-            "$type": "to.atpota.tracker.entry", "tracker": .string(read.uri), "trackerKind": "time", "date": "2026-10-18",
+            "$type": "app.ethogram.entry", "tracker": .string(read.uri), "trackerKind": "time", "date": "2026-10-18",
             "value": 2400, "startedAt": "2026-10-17T23:30:00.000Z", "endedAt": "2026-10-18T00:10:00.400Z",
             "visibility": "unlisted", "createdAt": "2026-10-18T19:20:00.000Z", "choice": "Fiction",
         ])

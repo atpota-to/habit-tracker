@@ -32,13 +32,13 @@ struct TrackerServiceTests {
         let halfPastMidnight = JSEpoch.date(ms: 1772843400000) // 7 March 2026, 00:30 in London
         #expect(Self.clock.cal.dayKey(halfPastMidnight) == "2026-03-07")
         #expect(JSCalendar(timeZone: TimeZone(identifier: "America/New_York")!).dayKey(halfPastMidnight) == "2026-03-06")
-        #expect(buildAtUri(did: "did:plc:x", collection: "to.atpota.tracker.number", rkey: "3k") == "at://did:plc:x/to.atpota.tracker.number/3k")
+        #expect(buildAtUri(did: "did:plc:x", collection: "app.ethogram.number", rkey: "3k") == "at://did:plc:x/app.ethogram.number/3k")
     }
 
     @Test func recordKeys() {
-        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:alexrivera/to.atpota.tracker.number/3kabc", date: "2026-10-18") == "fzvlox5h7g365")
-        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:abc/to.atpota.tracker.number/3l2b3c4d5e6f7", date: "2026-01-01") == "ijqza7wztfepw")
-        #expect(deterministicRkey("at://did:plc:x/to.atpota.tracker.challenge/3kchl") == "ez2akch27rbfp")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:alexrivera/app.ethogram.number/3kabc", date: "2026-10-18") == "fzvlox5h7g365")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:abc/app.ethogram.number/3l2b3c4d5e6f7", date: "2026-01-01") == "ijqza7wztfepw")
+        #expect(deterministicRkey("at://did:plc:x/app.ethogram.challenge/3kchl") == "ez2akch27rbfp")
         let micros = UInt64(1_792_351_200_000_000)
         #expect(TID.encode(micros: micros, clockId: 0) == "3my6d6dhi2222")
         #expect(TID.encode(micros: micros, clockId: 1023) == "3my6d6dhi22zz")
@@ -93,23 +93,23 @@ struct TrackerServiceTests {
 
     @Test func pages() async throws {
         let rig = await BFFRig.signedIn()
-        func row(_ rkey: String) -> JSONValue { ["uri": .string("at://did:plc:x/to.atpota.tracker.list/\(rkey)"), "cid": "c", "value": ["n": 1]] }
+        func row(_ rkey: String) -> JSONValue { ["uri": .string("at://did:plc:x/app.ethogram.list/\(rkey)"), "cid": "c", "value": ["n": 1]] }
         rig.net.enqueue(.json(["success": true, "data": ["records": [row("3c"), row("3b")], "cursor": "c1"]]),
                         .json(["success": true, "data": ["records": [row("3a")]]]))
         let service = TrackerService(agent: rig.client.agent, ids: SequenceIDSource(), clock: rig.device)
         let read = try await service.loadTrackers(did: Self.me, substrate: .list)
-        let asked = "repo=did%3Aplc%3Ax&collection=to.atpota.tracker.list&limit=100"
+        let asked = "repo=did%3Aplc%3Ax&collection=app.ethogram.list&limit=100"
         #expect(rig.net.requests.dropFirst().map { $0.url.query(percentEncoded: true) } == [asked, asked + "&cursor=c1"])
         #expect(read.map(\.rkey) == ["3c", "3b", "3a"])
-        #expect(read[0] == RepoRecord(uri: "at://did:plc:x/to.atpota.tracker.list/3c", rkey: "3c", cid: "c",
-                                      collection: "to.atpota.tracker.list", value: ["n": 1]))
+        #expect(read[0] == RepoRecord(uri: "at://did:plc:x/app.ethogram.list/3c", rkey: "3c", cid: "c",
+                                      collection: "app.ethogram.list", value: ["n": 1]))
         #expect(read[0].substrate == .list)
     }
 
     /// A list is never part of one: the second page's failure is the read's.
     @Test func aFailedPageFailsTheRead() async {
         let rig = await BFFRig.signedIn()
-        rig.net.enqueue(.json(["success": true, "data": ["records": [["uri": "at://did:plc:x/to.atpota.tracker.entry/3c", "value": [:]]], "cursor": "c1"]]),
+        rig.net.enqueue(.json(["success": true, "data": ["records": [["uri": "at://did:plc:x/app.ethogram.entry/3c", "value": [:]]], "cursor": "c1"]]),
                         .json(["error": "down"], status: 502))
         let service = TrackerService(agent: rig.client.agent, ids: SequenceIDSource(), clock: rig.device)
         #expect(await rig.refusal { _ = try await service.loadEntriesByTracker(did: Self.me) }?.status == 502)
@@ -143,13 +143,13 @@ struct TrackerServiceTests {
 
     @Test func allTrackers() async {
         let stamp = { (at: String) -> JSONObject in ["updatedAt": .string(at)] }
-        repo.put("to.atpota.tracker.number", "3n", stamp("2026-10-01"))
-        repo.put("to.atpota.tracker.project", "3p", stamp("2026-10-01"))
-        repo.put("to.atpota.tracker.game", "3g", stamp("2026-10-05"))
+        repo.put("app.ethogram.number", "3n", stamp("2026-10-01"))
+        repo.put("app.ethogram.project", "3p", stamp("2026-10-01"))
+        repo.put("app.ethogram.game", "3g", stamp("2026-10-05"))
         let down = XRPCError(status: 502, code: nil, message: "down")
-        let held = RepoRecord(uri: "at://did:plc:x/to.atpota.tracker.list/3x", rkey: "3x", collection: "to.atpota.tracker.list",
+        let held = RepoRecord(uri: "at://did:plc:x/app.ethogram.list/3x", rkey: "3x", collection: "app.ethogram.list",
                               value: stamp("2026-10-01"))
-        repo.fail("com.atproto.repo.listRecords:to.atpota.tracker.list", with: down, down)
+        repo.fail("com.atproto.repo.listRecords:app.ethogram.list", with: down, down)
         // The list's own place is between number and project, so among equal times it reads there.
         let asked = Mutex<[Substrate]>([])
         let all = await service.loadAllTrackers(did: Self.me) { substrate, error in
@@ -180,13 +180,13 @@ struct TrackerServiceTests {
             #expect(try await load(service).map(\.rkey) == ["3b", "3a", "3c"], "\(collection)")
             #expect(try await service.loadOwnCollection(did: Self.me, collection: collection.nsid).map(\.rkey) == ["3c", "3b", "3a"])
         }
-        repo.put("to.atpota.tracker.checkin", "morning-2026-10-18-1", ["date": "2026-10-18", "startedAt": "2026-10-18T07:00:00Z"])
-        repo.put("to.atpota.tracker.checkin", "evening-2026-10-17-1", ["date": "2026-10-17", "startedAt": "2026-10-17T20:00:00Z"])
+        repo.put("app.ethogram.checkin", "morning-2026-10-18-1", ["date": "2026-10-18", "startedAt": "2026-10-18T07:00:00Z"])
+        repo.put("app.ethogram.checkin", "evening-2026-10-17-1", ["date": "2026-10-17", "startedAt": "2026-10-17T20:00:00Z"])
         #expect(try await service.loadCheckinRecords(did: Self.me).map(\.rkey) == ["evening-2026-10-17-1", "morning-2026-10-18-1"])
     }
 
     @Test func singletons() async throws {
-        let collection = "to.atpota.tracker.preferences"
+        let collection = "app.ethogram.preferences"
         func answer(_ error: XRPCError) async throws -> RepoRecord? {
             repo.fail("com.atproto.repo.getRecord", with: error)
             return try await service.loadSingleton(did: Self.me, collection: collection)
@@ -216,10 +216,10 @@ struct TrackerServiceTests {
     /// The web reads an answer with no record in it as an empty one (§5.5),
     /// which the next save would write over the real one.
     @Test func aRecordThatDidntComeIsNotAnEmptyOne() async {
-        let host = ScriptedRepoAgent { _ in ["uri": "at://did:plc:x/to.atpota.tracker.checkins/self"] }
+        let host = ScriptedRepoAgent { _ in ["uri": "at://did:plc:x/app.ethogram.checkins/self"] }
         let service = TrackerService(agent: host, ids: SequenceIDSource(), clock: Self.clock)
         let reads: [() async throws -> RepoRecord?] = [
-            { try await service.loadSingleton(did: Self.me, collection: "to.atpota.tracker.checkins") },
+            { try await service.loadSingleton(did: Self.me, collection: "app.ethogram.checkins") },
             { try await service.updateTracker(did: Self.me, substrate: .number, rkey: "3k", patch: ["name": .set("Run")]) },
             { try await service.mutateProject(did: Self.me, rkey: "3k") { $0.raw["name"] = "Run" } },
             { try await service.mutateProject(did: Self.me, rkey: "3k", space: "at://did:plc:x/space/t/s") { $0.raw["name"] = "Run" } },
@@ -258,7 +258,7 @@ struct TrackerServiceTests {
     @Test func aLargeRepoIsReadWhole() async throws {
         let rows = (0 ..< 20000).map { i -> JSONValue in
             let at = JSEpoch.date(ms: 1_700_000_000_000 + (i * 7919) % 20000 * 3_600_000)
-            return ["uri": .string("at://did:plc:x/to.atpota.tracker.entry/\(i)"), "value": [
+            return ["uri": .string("at://did:plc:x/app.ethogram.entry/\(i)"), "value": [
                 "tracker": .string("at://t/\(i % 20)"), "date": .string(Self.clock.cal.dayKey(at)), "createdAt": .string(ISOTime.string(at)),
             ]]
         }
@@ -305,7 +305,7 @@ struct TrackerServiceTests {
 
     @Test func logsANumber() async throws {
         let entry = TrackerCollection.entry.nsid
-        let tracker = "at://did:plc:alexrivera/to.atpota.tracker.number/3kabc"
+        let tracker = "at://did:plc:alexrivera/app.ethogram.number/3kabc"
         let made = try await service.logNumber(did: Self.me, trackerUri: tracker, date: "2026-10-18", value: 3, note: "")
         #expect(made.rkey == "fzvlox5h7g365")
         #expect(made.value == ["$type": .string(entry), "tracker": .string(tracker), "trackerKind": "number", "date": "2026-10-18", "value": 3,
@@ -320,13 +320,13 @@ struct TrackerServiceTests {
     @Test func appendsAnEntry() async throws {
         let field = FieldValue(raw: ["key": "km", "value": 5])
         let row = try await service.appendEntry(did: Self.me, .init(trackerUri: "at://t", substrate: .dataset, date: "2026-10-18", fields: [field], images: []))
-        #expect(row.value == ["$type": "to.atpota.tracker.entry", "tracker": "at://t", "trackerKind": "dataset", "date": "2026-10-18",
+        #expect(row.value == ["$type": "app.ethogram.entry", "tracker": "at://t", "trackerKind": "dataset", "date": "2026-10-18",
                               "visibility": "unlisted", "createdAt": .string(Self.now), "fields": [["key": "km", "value": 5]]])
         let note = try await service.appendEntry(did: Self.me, .init(trackerUri: "at://t", substrate: .list, date: "2026-10-18", note: "Hi", title: ""))
         #expect(note.value["value"] == 1 && note.value["note"] == "Hi" && note.value["title"] == nil)
         #expect(note.rkey != row.rkey)
         try await service.deleteEntry(did: Self.me, rkey: note.rkey)
-        #expect(repo.record("to.atpota.tracker.entry", note.rkey) == nil)
+        #expect(repo.record("app.ethogram.entry", note.rkey) == nil)
     }
 
     // MARK: Projects
@@ -369,7 +369,7 @@ struct TrackerServiceTests {
 
     /// A private project is read from its space and written back there, never into the public repo.
     @Test func aSpacesProjectStaysInIt() async throws {
-        let space = "at://did:plc:x/space/to.atpota.tracker.personal/self"
+        let space = "at://did:plc:x/space/app.ethogram.personal/self"
         repo.put(Self.project, "3p", ["milestones": [["id": "b", "trackerUri": "u", "done": true]]], space: space)
         let next = try await service.mutateProject(did: Self.me, rkey: "3p", space: space) { $0.raw["name"] = "Private" }
         #expect(next.uri == "\(space)/did:plc:x/\(Self.project)/3p" && next.space == space && next.cid == "cid1")

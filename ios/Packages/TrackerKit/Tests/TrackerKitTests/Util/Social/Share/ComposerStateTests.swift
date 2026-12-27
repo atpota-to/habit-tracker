@@ -27,7 +27,7 @@ import Testing
         #expect(State.refusal(Self.payload()) == nil)
         #expect(State.refusal(nil) == State.Refusal(words: nil) && State.refusal(Self.payload(" ")) == State.Refusal(words: nil))
         #expect(State.refusal(Self.payload("", link: "https://x.test/a")) == nil)
-        let secret = "at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/pulse"
+        let secret = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/pulse"
         let words = State.Refusal(words: "That’s in a private space, so it isn’t posted to Bluesky.")
         #expect(State.refusal(Self.payload(subject: secret)) == words && State.refusal(Self.payload("", tracker: secret)) == words)
     }

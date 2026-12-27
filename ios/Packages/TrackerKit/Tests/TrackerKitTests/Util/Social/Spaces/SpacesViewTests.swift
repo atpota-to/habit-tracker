@@ -9,7 +9,7 @@ import Testing
     typealias V = SpacesView
     typealias B = GroupsBench
 
-    static let PERSONAL = "at://did:x/space/to.atpota.tracker.personal/self"
+    static let PERSONAL = "at://did:x/space/app.ethogram.personal/self"
     static let ROWAN = "did:plc:preview7member7rowan"
     static let IMANI = "did:plc:preview7member7imani"
     static let ME = "did:plc:preview7harness7fixturez"
@@ -361,7 +361,7 @@ import Testing
         }, locale: B.gb, viewer: B.metric)
         let href = try #require(linked[0].href)
         #expect(href.hasPrefix("/space/"))
-        #expect(href.hasSuffix("/\(Self.ROWAN)/to.atpota.tracker.number/t1"))
+        #expect(href.hasSuffix("/\(Self.ROWAN)/app.ethogram.number/t1"))
         #expect(linked[1].href == nil)
         #expect(rows[0].fraction == 1)
         let last = try #require(rows[2].fraction)

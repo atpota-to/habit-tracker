@@ -94,9 +94,9 @@ answering, so nothing is deleted yet." (§4.3).
 
 ### 3.1 Records in the public repo
 
-Everything under `to.atpota.tracker.`, deleted by the app in this order:
+Everything under `app.ethogram.`, deleted by the app in this order:
 
-| Step | Collections (`to.atpota.tracker.…`) | What it means for other people |
+| Step | Collections (`app.ethogram.…`) | What it means for other people |
 |---|---|---|
 | 1 | `checkin`, `entry` | gone from feeds, profiles and standings once the index hears |
 | 2 | `comment`, `like`, `challengeParticipant`, `follow`, `referral` | they leave the threads, counts, boards and the inviter's count |
@@ -324,7 +324,7 @@ and reaches nothing that belongs to whichever account is in use (§6, §14).
 ### 5.1 One round
 
 1. `describeRepo(did)`: the collections present, those starting with
-   `to.atpota.tracker.`, in §3.1's order. Nothing else in the account is ever
+   `app.ethogram.`, in §3.1's order. Nothing else in the account is ever
    touched. An answer without a list of collections is no answer.
 2. If one of the 23 is in `/oauth/session`'s `grants.missingAppCollections`,
    stop with "Sign in again first" (§5.4): one collection the sign-in doesn't
@@ -1657,7 +1657,7 @@ second demo account to delete, and what is left of the risk (§19.4).
 |---|---|---|
 | web | `scripts/check-account-deletion.mjs`, part `lists` | **a collection** in `lexicons/`, `TRACKER_COLLECTIONS`, `SPACE_ONLY_COLLECTIONS` or `SPACE_COLLECTIONS` that §3's order hasn't, or the other way; **a storage key** (what `src/` and `oauth-client-backend.js` hand to `localStorage`, `sessionStorage` and `indexedDB`) that §8.1's table hasn't; a space type in `lexicons/` with no rule |
 | | part `model` | every row of §4.3, §5.4, §6 and §9.1; "Your data is deleted" with anything in `left`; a flag written once it is gone; every word of §13, singular and plural |
-| | part `runs`: the app's own client, stores, runner and gate over a fake host and server (`scripts/deletion-world.mjs`) | at EVERY call in turn: the connection dropped before and after the host did it, a 429, a 500, a page of HTML, each refusal, a Stop, a switch of account; the page closed between any two effects; 0, 1, 200, 201 and 30,000 records; an unreadable flag begun without a question; a collection the sign-in doesn't cover, once and not for ever; anything outside `to.atpota.tracker.` sent; a clock a day out changing a wait; Done shown before the rest is cleared; another account's records, ops or keys touched |
+| | part `runs`: the app's own client, stores, runner and gate over a fake host and server (`scripts/deletion-world.mjs`) | at EVERY call in turn: the connection dropped before and after the host did it, a 429, a 500, a page of HTML, each refusal, a Stop, a switch of account; the page closed between any two effects; 0, 1, 200, 201 and 30,000 records; an unreadable flag begun without a question; a collection the sign-in doesn't cover, once and not for ever; anything outside `app.ethogram.` sent; a clock a day out changing a wait; Done shown before the rest is cleared; another account's records, ops or keys touched |
 | | part `device` | with a flag, or with no token: an op queued, a drain, a load; `DATA_DELETED` at each of the four places, with and without a flag, and from a proxy (nothing happens); a sign-in between the question and its answer; the first drain after a sign-in with the account emptied, with a first run waiting, and with no answer |
 | | part `presses` | a double press that answers words nobody has read; Back while it asks our server; a question that comes back by itself; an account that changed under an open sheet |
 | | `check-shell`, `check-you`, `check-spaces` | the two phases; the row last in Your account, on Settings only; the policy's lines and periods; groups of theirs, others' and none, members unread, `listed: false` |

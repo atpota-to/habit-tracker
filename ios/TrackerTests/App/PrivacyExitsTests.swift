@@ -161,7 +161,7 @@ import TrackerKit
         // Nothing was logged here, so an entry sent is one of Apple Health's.
         for request in app.network.requests {
             let body = String(decoding: request.body ?? Data(), as: UTF8.self)
-            #expect(!body.contains("\"to.atpota.tracker.entry\"") && !body.contains("to.atpota.tracker.entryPart"), "\(Self.method(request)): \(body.prefix(300))")
+            #expect(!body.contains("\"app.ethogram.entry\"") && !body.contains("app.ethogram.entryPart"), "\(Self.method(request)): \(body.prefix(300))")
         }
         let sensitive = linked.filter { tracker in
             overlay.entriesByTracker[tracker.uri]?.isEmpty == false

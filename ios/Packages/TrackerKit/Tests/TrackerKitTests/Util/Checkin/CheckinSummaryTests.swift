@@ -55,7 +55,7 @@ import Testing
     /// `CheckinDone.jsx`'s `lastAnswer`.
     @Test func undoIsForItsOwnOccurrence() throws {
         let rkey = "evening-\(TODAY)-1", s = try #require(try CheckinSummary(us, reading(done, done.occurrence(rkey))))
-        let run = try done.tracker("Run"), swim = "at://did:plc:alex/to.atpota.tracker.number/gone"
+        let run = try done.tracker("Run"), swim = "at://did:plc:alex/app.ethogram.number/gone"
         func last(_ uri: String, _ text: String = "Run: 5.9 km") -> CarriedUndo {
             CarriedUndo(plan: UndoPlan(uri: uri), text: text, name: "Run", reopen: true)
         }
@@ -126,7 +126,7 @@ import Testing
     // MARK: A challenge
 
     @Test func theRace() {
-        let c = ChallengeRef(uri: "at://did:plc:me/to.atpota.tracker.challenge/c", rkey: "c", collection: "to.atpota.tracker.challenge", value: [
+        let c = ChallengeRef(uri: "at://did:plc:me/app.ethogram.challenge/c", rkey: "c", collection: "app.ethogram.challenge", value: [
             "name": "Autumn kilometres", "substrate": "number", "goal": ["type": "reach", "aggregation": "sum", "targetValue": 1000],
             "template": ["substrate": "number", "unit": "km", "scale": 1], "startDate": "2026-10-01", "endDate": "2026-10-31",
         ])

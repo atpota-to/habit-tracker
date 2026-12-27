@@ -147,7 +147,7 @@ nonisolated final class ShellTests: XCTestCase {
         XCTAssertTrue(app.buttons["Create an account"].waitForExistence(timeout: 60))
         XCTAssertEqual(app.tabBars.count, 0, "none of the places is a visitor's")
         XCTAssertFalse(landing.exists)
-        app.buttons[isPad ? "[App name]" : "What is [App name]?"].firstMatch.tap()
+        app.buttons[isPad ? "Ethogram" : "What is Ethogram?"].firstMatch.tap()
         XCTAssertTrue(landing.waitForExistence(timeout: 10))
         back(app)
         XCTAssertTrue(landing.waitForNonExistence(timeout: 10))

@@ -8,10 +8,10 @@ import Testing
 @Suite struct ModerationTests {
     private static let mira = "did:plc:miraokafor", me = "did:plc:alexrivera"
     private static let handle = "miraokafor.bsky.social"
-    private static func uri(_ kind: String, _ rkey: String) -> String { "at://\(mira)/to.atpota.tracker.\(kind)/\(rkey)" }
+    private static func uri(_ kind: String, _ rkey: String) -> String { "at://\(mira)/app.ethogram.\(kind)/\(rkey)" }
     private static func target(_ type: String, _ kind: String, _ rkey: String, handle: String? = nil, name: String? = nil,
                                label: String? = nil, noun: String? = nil) -> ReportTarget {
-        ReportTarget(type: type, did: mira, uri: uri(kind, rkey), collection: "to.atpota.tracker.\(kind)", handle: handle,
+        ReportTarget(type: type, did: mira, uri: uri(kind, rkey), collection: "app.ethogram.\(kind)", handle: handle,
                      name: name, label: label, noun: noun)
     }
 
@@ -72,7 +72,7 @@ import Testing
     @Test func subjects() {
         #expect(Moderation.reportSubject(Self.account) == ReportSubject(type: .account, did: Self.mira))
         #expect(Moderation.reportSubject(Self.reply)
-            == ReportSubject(type: .comment, did: Self.mira, uri: Self.uri("comment", "3kcom"), collection: "to.atpota.tracker.comment"))
+            == ReportSubject(type: .comment, did: Self.mira, uri: Self.uri("comment", "3kcom"), collection: "app.ethogram.comment"))
         var bare = Self.entry
         bare.collection = nil
         #expect(Moderation.reportSubject(bare) == ReportSubject(type: .entry, did: Self.mira, uri: Self.uri("entry", "3kabc")))
@@ -146,7 +146,7 @@ import Testing
 
     @Test func draftKeys() {
         #expect(Moderation.reportDraftKey(Self.account) == "report-draft:account:did:plc:miraokafor")
-        #expect(Moderation.reportDraftKey(Self.entry) == "report-draft:entry:at://did:plc:miraokafor/to.atpota.tracker.entry/3kabc")
+        #expect(Moderation.reportDraftKey(Self.entry) == "report-draft:entry:at://did:plc:miraokafor/app.ethogram.entry/3kabc")
         #expect(Moderation.reportDraftKey(ReportTarget(type: "tracker", did: "d")) == "report-draft:tracker:d")
         #expect(Moderation.reportDraftKey(nil) == "")
     }

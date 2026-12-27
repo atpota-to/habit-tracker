@@ -13,7 +13,7 @@ import Testing
     var world: StoreWorld { w.world }
 
     private func plain(_ rkey: String, _ more: JSONObject = [:]) -> RepoRecord {
-        var value: JSONObject = ["$type": "to.atpota.tracker.number", "name": .string(rkey.capitalized), "scale": 0, "inputMethod": "value",
+        var value: JSONObject = ["$type": "app.ethogram.number", "name": .string(rkey.capitalized), "scale": 0, "inputMethod": "value",
                                  "visibility": "public", "createdAt": "2026-10-01T08:00:00.000Z"]
         value.merge(more) { _, given in given }
         let tracker = V.row("number", rkey, value)
@@ -258,7 +258,7 @@ import Testing
         }
         #expect(store.healthTrackers.count == 4)
         // One in a space that didn't load, and another account's.
-        let away = V.uri(in: V.group, "number", "away"), theirs = "at://did:plc:mira/to.atpota.tracker.number/steps"
+        let away = V.uri(in: V.group, "number", "away"), theirs = "at://did:plc:mira/app.ethogram.number/steps"
         for uri in [away, theirs] { w.device.update(uri) { $0.syncHere = true; $0.metric = "steps" } }
 
         store.stopHealthEverywhere(deleteCopied: deletes, removeSaved: deletes)

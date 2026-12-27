@@ -1,15 +1,16 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.time",
+  "id": "app.ethogram.dataset",
   "defs": {
     "main": {
       "type": "record",
-      "description": "A time tracker: start/stop-clock sessions about one subject (deep work, practice, reading, freelance projects), each optionally bucketed into a category. Each session is a to.atpota.tracker.entry record with trackerKind 'time', a TID rkey (many per day, time-sortable), `value` = the session duration in whole seconds (scale 0), the picked category in `choice`, and `startedAt`/`endedAt` timestamps for timeline rendering. The running clock is device-local state — a session only becomes a record when it is stopped (or logged manually). `inputMethod` is always `clock`. `categories` is the fixed set of buckets to pick from (same role as a choice list's vocabulary). An optional embedded `goal` (#goal) may be a streak (log time on schedule), a reach on summed/average daily duration, or a limit (cap time per window); omit for an open tracker.",
+      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is an app.ethogram.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns, and keeps a route with each workout only when its owner turns `routes` on.",
       "key": "tid",
       "record": {
         "type": "object",
         "required": [
           "name",
+          "fields",
           "visibility",
           "createdAt"
         ],
@@ -33,25 +34,50 @@
           "inputMethod": {
             "type": "string",
             "enum": [
-              "clock"
+              "form"
             ],
-            "default": "clock",
-            "description": "clock = start/stop stopwatch (plus manual add/edit of past sessions). The single input method for the time substrate."
+            "default": "form",
+            "description": "the multi-field composer sheet (one control per field)"
           },
-          "categories": {
+          "entryMode": {
+            "type": "string",
+            "knownValues": ["generic", "workout"],
+            "default": "generic",
+            "description": "how the form is entered and read (decision D-28). generic = the owner's own columns. workout = a run, ride, swim, walk, hike or row (`sport`): its columns are the known workout fields with fixed keys and types (distance, moving, elevation, hr, hrMax, cadence, calories), each optional; distance and elevation are measured (D-24: metres at scale 3), moving is a duration in whole seconds (unit s, scale 0); no rollups (its figures are `metrics`). Fixed at create. Absent = generic."
+          },
+          "sport": {
+            "type": "string",
+            "knownValues": ["run", "ride", "swim", "walk", "hike", "row"],
+            "description": "entryMode workout only: what the workout is. It sets the words, whether a pace or a speed is read and the columns offered; it never changes a stored figure, so it may be edited."
+          },
+          "routes": {
+            "type": "ref",
+            "ref": "#routeSettings",
+            "description": "entryMode workout only (decision D-28): whether its workouts keep a route and where. Absent = off: no route is written. A change applies to workouts written from then on; routes already written stay where they are."
+          },
+          "fields": {
             "type": "array",
-            "maxLength": 64,
+            "minLength": 1,
+            "maxLength": 32,
             "items": {
-              "type": "string",
-              "maxLength": 80,
-              "maxGraphemes": 40
+              "type": "ref",
+              "ref": "#field"
             },
-            "description": "the fixed set of buckets a session may be filed under (stored in entry.choice). Unordered/nominal categories, same role as a choice list's vocabulary."
+            "description": "ordered schema: one column per field. Row values are stored in each entry's `fields` array keyed by #field.key."
+          },
+          "rollups": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#rollup"
+            },
+            "description": "computed per-row values derived from field keys (e.g. volume = reps * weight); chartable and goal-bindable like a field"
           },
           "goal": {
             "type": "ref",
             "ref": "#goal",
-            "description": "optional objective; for a time tracker streak (log time on schedule), reach on summed or average daily duration (seconds, scale 0), or limit (cap per window) are meaningful. Absent = open tracker."
+            "description": "optional objective bound to a numeric field/rollup (basis=field|rollup, key=that key) or to the count of rows (basis=count). Absent = open dataset."
           },
           "metrics": {
             "type": "array",
@@ -60,7 +86,7 @@
               "type": "ref",
               "ref": "#metric"
             },
-            "description": "optional figures worked out from the sessions (#metric, decision D-26): the week's time, a category's time, the longest session, the number of sessions. Every figure is in seconds. Derived, never stored; each may carry a reach target. The tracker's own `goal` stays its main goal. Ordered as the owner arranged them; at most 8."
+            "description": "optional figures worked out from the rows (#metric, decision D-26): a column's or a total's sum, average, best or latest over a period, the number of rows, or a ratio of two columns' totals such as a pace or a speed. `field` and `over` name #field keys (`field` names a #rollup key for basis rollup). Derived, never stored; each may carry a reach target. The tracker's own `goal` stays its main goal. Ordered as the owner arranged them; at most 8."
           },
           "color": {
             "type": "string",
@@ -76,19 +102,6 @@
             "type": "ref",
             "ref": "#source",
             "description": "backlink to the tracker this was copied/saved from, if any"
-          },
-          "reminders": {
-            "type": "array",
-            "maxLength": 16,
-            "items": {
-              "type": "ref",
-              "ref": "#reminder"
-            }
-          },
-          "share": {
-            "type": "ref",
-            "ref": "#share",
-            "description": "auto cross-post this tracker's logged sessions to Bluesky for public accountability"
           },
           "engagement": {
             "type": "string",
@@ -116,6 +129,142 @@
             "type": "string",
             "format": "datetime"
           }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "description": "One column in a structured tracker's schema. `key` is the stable identifier used in entry.fields and in goal/rollup bindings; `type` sets the field's substrate. number/duration store a scaled integer per row (use `scale`); rating stores a bounded integer (use `min`/`max`, optional `labels`); toggle stores 1/0; choice stores one of `vocabulary`; text stores free text.",
+      "required": [
+        "key",
+        "label",
+        "type"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier (referenced by entry.fields[].key, #rollup.expr, and goal.key)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "number",
+            "text",
+            "choice",
+            "rating",
+            "duration",
+            "toggle"
+          ],
+          "description": "field substrate: number=scaled decimal + unit; text=free text; choice=pick from vocabulary; rating=bounded int; duration=scaled time; toggle=1/0"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "for number/duration fields (e.g. kg, reps, min)"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0,
+          "description": "decimal places for number/duration fields: stored integers are realValue*10^scale"
+        },
+        "dimension": {
+          "type": "string",
+          "knownValues": ["distance", "elevation", "length", "mass", "volume", "temperature", "speed"],
+          "description": "what this column measures, when it is a physical quantity (decision D-24). Present: every stored figure is in the dimension's base unit at its fixed scale (distance and elevation: metres at scale 3; length: metres at scale 4; mass: grams at scale 1; volume: millilitres at scale 1; temperature: °C at scale 2; speed: metres a second at scale 3), and `unit`/`scale` hold that base unit and scale, so a reader that ignores `dimension` still reads a true figure. Each viewer reads it in their own system (D-25). Absent: `unit` is free text and nothing converts."
+        },
+        "unitOverride": {
+          "type": "string",
+          "maxLength": 16,
+          "knownValues": ["km", "m", "cm", "mm", "mi", "yd", "ft", "in", "kg", "g", "lb", "oz", "ml", "L", "fl oz", "°C", "°F", "km/h", "mph"],
+          "description": "the owner's unit for this column when it differs from their system's (a swimmer's yards on a metric account). Only meaningful with `dimension`. The owner types and reads in it; other viewers read its counterpart in their own system. Never changes what is stored."
+        },
+        "min": {
+          "type": "integer",
+          "description": "for rating fields: lowest value"
+        },
+        "max": {
+          "type": "integer",
+          "description": "for rating fields: highest value"
+        },
+        "labels": {
+          "type": "array",
+          "maxLength": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 40,
+            "maxGraphemes": 20
+          },
+          "description": "for rating fields: optional label per step, ordered min to max"
+        },
+        "vocabulary": {
+          "type": "array",
+          "maxLength": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "maxGraphemes": 40
+          },
+          "description": "for choice fields: the fixed set of allowed labels"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false,
+          "description": "whether a row must supply this field"
+        },
+        "visibility": {
+          "type": "string",
+          "knownValues": ["public", "unlisted", "private"],
+          "description": "who sees this column's values (decision D-26). Absent = public: the values ride the public entry like the rest of the row. unlisted = still in the public entry, but this app keeps them out of its broadcast surfaces (the feeds, public profiles, Bluesky posts and share cards); NOT hidden from anyone reading the record. private = the values are never in the public entry: they live in an app.ethogram.entryPart with the entry's rkey in the owner's personal space (app.ethogram.personal, skey self), which is access control, not encryption. The column's name, unit, goal and metrics stay in this public record either way. Never more visible than the tracker (on an unlisted tracker a public column reads as unlisted), and meaningless on a tracker kept in a space, whose columns are all private already."
+        }
+      }
+    },
+    "rollup": {
+      "type": "object",
+      "description": "A per-row computed value derived from field keys, evaluated client-side. `expr` is a simple arithmetic expression over numeric/rating/duration/toggle field keys (e.g. 'reps * weight', 'calories / 100'). Rollups are chartable and can carry a goal like any numeric field.",
+      "required": [
+        "key",
+        "expr"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier (referenced by goal.key)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40
+        },
+        "expr": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "arithmetic expression over field keys, e.g. reps * weight. Operates on real (unscaled) values; the result's scale is inferred client-side."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "optional display unit for the computed value"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0,
+          "description": "decimal places for the computed value"
+        },
+        "dimension": {
+          "type": "string",
+          "knownValues": ["distance", "elevation", "length", "mass", "volume", "temperature", "speed"],
+          "description": "what the rollup's figure measures, when its expression scales one measured column (reps * weight is a weight). Its figure is then in that dimension's base unit, as the column's is (decision D-24)."
         }
       }
     },
@@ -354,42 +503,18 @@
         }
       }
     },
-    "reminder": {
+    "routeSettings": {
       "type": "object",
-      "description": "A local reminder time. Delivery (web push) is a later feature; this only stores intent.",
+      "description": "Where a workout tracker's routes go (decision D-28). Present only when routes are on.",
       "required": [
-        "time"
+        "visibility"
       ],
       "properties": {
-        "time": {
+        "visibility": {
           "type": "string",
-          "maxLength": 5,
-          "description": "HH:MM, 24-hour, local time"
-        },
-        "daysOfWeek": {
-          "type": "array",
-          "maxLength": 7,
-          "items": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 6
-          }
-        },
-        "enabled": {
-          "type": "boolean",
-          "default": true
+          "knownValues": ["public", "private"],
+          "description": "public = the route rides the public entry with its first and last 500 m cut off before writing, on the firehose for good once written; private = kept in the row's app.ethogram.entryPart in the owner's personal space (access control, not encryption), and where that space can't be written no route is saved."
         }
-      }
-    },
-    "share": {
-      "type": "object",
-      "description": "Auto cross-post to Bluesky. When enabled, logging a session on this tracker publishes an app.bsky.feed.post to the user's own Bluesky account (framed as public accountability), with a link back to the app. Personal automation config — the consumer ignores it. Posts are only created by explicit per-tracker opt-in and can be paused app-wide from Settings.",
-      "required": ["enabled"],
-      "properties": {
-        "enabled": { "type": "boolean", "default": false, "description": "auto-post this tracker's logs to Bluesky" },
-        "every": { "type": "integer", "minimum": 1, "default": 1, "description": "post once per this many new logs (e.g. 3 = every third log)" },
-        "includeStreak": { "type": "boolean", "default": true, "description": "include streak/progress detail in the post text" },
-        "message": { "type": "string", "maxLength": 300, "maxGraphemes": 200, "description": "optional custom line prepended to the post" }
       }
     },
     "source": {

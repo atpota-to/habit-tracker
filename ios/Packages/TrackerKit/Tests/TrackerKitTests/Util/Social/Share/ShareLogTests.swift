@@ -43,7 +43,7 @@ import Testing
         #expect(f == Self.F("14.1 of 20 km", "this week"))
         #expect(post.message == "Run this week: 14.1 of 20 km")
         #expect(!post.message.contains("163") && post.embed?.description.contains("163") == false)
-        #expect(post.embed?.title == "Run · [App name]")
+        #expect(post.embed?.title == "Run · Ethogram")
         #expect(post.embed?.description == "14.1 of 20 km this week · \(B.tagline)")
         #expect(B.params(post.link)["value"] == "14.1 of 20 km this week")
         #expect(Self.post("Run", "number", Self.F("20.3 of 20 km", "this week"), .goal).message == "Hit my goal on Run this week: 20.3 of 20 km.")

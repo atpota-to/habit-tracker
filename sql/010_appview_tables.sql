@@ -2,7 +2,7 @@
 -- 010_appview_tables.sql — Tracker AppView ingest tables (trackerapp schema)
 --
 -- The data model the social layer reads from: activity feed, public
--- accountability, challenges, and leaderboards over public to.atpota.tracker.*
+-- accountability, challenges, and leaderboards over public app.ethogram.*
 -- records. Written by the jetstream consumer (jetstream-consumer/) with the
 -- service-role key, which ingests ALL visibilities. `visibility` is a
 -- DISCOVERABILITY setting, not an access wall (ATProto records are already public
@@ -75,7 +75,7 @@ CREATE POLICY "Public read access" ON trackerapp.trackerapp_tracker_records
 
 
 -- ── 2. trackerapp_entry_records ──────────────────────────────────────────────
--- to.atpota.tracker.entry — one datapoint on a date. tracker_uri is a durable
+-- app.ethogram.entry — one datapoint on a date. tracker_uri is a durable
 -- at-uri to the parent tracker. Only public entries are ingested.
 CREATE TABLE IF NOT EXISTS trackerapp.trackerapp_entry_records (
   id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

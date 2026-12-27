@@ -13,7 +13,7 @@ struct BackTarget {
     var target: ActionTarget
     /// The words already say Back.
     var plain: Bool
-    /// A way on that isn't back: "What is [App name]?".
+    /// A way on that isn't back: "What is Ethogram?".
     var link: Bool
 
     init(label: String, target: ActionTarget, plain: Bool = false, link: Bool = false) {
@@ -118,7 +118,7 @@ struct BackBar<Actions: View>: View {
     VStack(alignment: .leading) {
         BackLink("Friends", target: .perform {})
         BackLink("Back", plain: true, target: .perform {})
-        BackLink("What is [App name]?", link: true, target: .perform {})
+        BackLink("What is Ethogram?", link: true, target: .perform {})
         BackLink("Trackers", target: .perform {})
             .foregroundStyle(TrackerLabel.brick.palette.onSolid)
             .background(TrackerLabel.brick.palette.solid)

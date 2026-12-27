@@ -289,7 +289,7 @@ import TrackerKit
     @Test func aStartOverAClockThatHasntLoaded() async throws {
         let app = try app("-fixture default -offline -now 2026-10-18T14:00") { saved in
             let did = try #require(saved["trackers"]?.arrayValue?.first?.objectValue?["uri"]?.stringValue).split(separator: "/")[1]
-            saved["runningTimer"] = ["trackerUri": .string("at://\(did)/to.atpota.tracker.time/elsewhere"), "startedAt": "2026-10-18T12:50:00.000Z"]
+            saved["runningTimer"] = ["trackerUri": .string("at://\(did)/app.ethogram.time/elsewhere"), "startedAt": "2026-10-18T12:50:00.000Z"]
         }
         let service = app.service
         _ = try await service.trackers()
@@ -374,7 +374,7 @@ import TrackerKit
     /// An intent that opens the app moves it as a link does; one that launches
     /// it waits for the gate.
     @Test func openingAPage() throws {
-        let run = "at://did:plc:me/to.atpota.tracker.number/3krun", router = AppRouter(overlays: OverlayCenter())
+        let run = "at://did:plc:me/app.ethogram.number/3krun", router = AppRouter(overlays: OverlayCenter())
         router.me = { RouteParser.Me(did: "did:plc:me", handle: "alex.test") }
         let navigator = TrackerNavigator(router)
         navigator.open(Paths.trackerPath(run))
@@ -400,7 +400,7 @@ import TrackerKit
 
     /// Said to Siri by its entity, and opened by its address on another device.
     @Test func onscreen() {
-        let activity = NSUserActivity(activityType: OnscreenActivity.tracker.rawValue), uri = "at://did:plc:me/to.atpota.tracker.number/3krun"
+        let activity = NSUserActivity(activityType: OnscreenActivity.tracker.rawValue), uri = "at://did:plc:me/app.ethogram.number/3krun"
         #expect(OnscreenActivity.tracker.address(activity) == nil)
         OnscreenActivity.tracker.describe(activity, uri, called: "Run")
         #expect(activity.title == "Run" && activity.appEntityIdentifier == EntityIdentifier(for: TrackerEntity.self, identifier: uri))

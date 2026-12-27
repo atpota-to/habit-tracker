@@ -30,8 +30,8 @@ import Testing
     static func stamp(_ day: String) -> JSONValue { .string(Dates.dayStamp(day)!) }
 
     static func record(_ substrate: String, _ value: JSONObject, rkey: String = "t1") -> TrackerRef {
-        TrackerRef(uri: "at://did:plc:me/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.\(substrate)", value: value)
+        TrackerRef(uri: "at://did:plc:me/app.ethogram.\(substrate)/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.\(substrate)", value: value)
     }
 
     /// `numberTracker(goal, over)`: Books, a whole count of books.
@@ -43,7 +43,7 @@ import Testing
     }
 
     static func day(_ date: String, _ value: Double) -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(date)", rkey: "e", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(date)", rkey: "e", collection: "app.ethogram.entry",
                  value: ["date": .string(date), "value": JSONValue.safeInt(value).map(JSONValue.int) ?? .double(value)])
     }
 
@@ -87,7 +87,7 @@ import Testing
 
     static let SESSIONS: [EntryRef] = [("2026-03-01", 3600), ("2026-06-30", 1800), ("2026-07-01", 1800),
                                        ("2026-07-01", 600), ("2026-12-01", 3600)].map { d, s in
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(d)", rkey: "e", collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(d)", rkey: "e", collection: "app.ethogram.entry",
                  value: ["date": .string(d), "value": .int(s), "startedAt": .string("\(d)T10:00:00Z")])
     }
 

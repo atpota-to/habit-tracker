@@ -11,7 +11,7 @@ private let standings = "trackerapp_challenge_leaderboard", blocks = "trackerapp
 private let group = StoreVectors.group
 
 @MainActor struct ChallengeBoardModelTests {
-    private let public1 = "at://did:plc:mira/to.atpota.tracker.challenge/3kc1"
+    private let public1 = "at://did:plc:mira/app.ethogram.challenge/3kc1"
 
     /// Reach 100 km, in km at scale 1.
     private func km(_ uri: String, space: String? = nil, _ more: JSONObject = [:]) -> RepoRecord {
@@ -154,7 +154,7 @@ private let group = StoreVectors.group
         model.start()
         await social.until { model.board.kind == .public }
         let gate = social.net.hold(standings)
-        model.challenge = km("at://did:plc:mira/to.atpota.tracker.challenge/3kc2")
+        model.challenge = km("at://did:plc:mira/app.ethogram.challenge/3kc2")
         #expect(model.board.kind == .own && model.board.loading)
         model.challenge = km(public1)
         await social.change(to: "did:plc:two")
@@ -181,7 +181,7 @@ private let group = StoreVectors.group
         people.retry()
         await social.until { people.count.count == 2 }
         #expect(social.appView.live)
-        people.challenge = km("at://did:plc:mira/to.atpota.tracker.challenge/3kc2")
+        people.challenge = km("at://did:plc:mira/app.ethogram.challenge/3kc2")
         #expect(people.count == .init())
         social.net.fail(table)
         people.retry()

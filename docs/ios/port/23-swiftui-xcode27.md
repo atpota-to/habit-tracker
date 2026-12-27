@@ -316,7 +316,7 @@ targets:
           - RethinkSans-Bold.ttf
           - RethinkSans-ExtraBold.ttf
         UIBackgroundModes: [fetch]      # BGAppRefreshTask (20-healthkit §5.5); add `processing` only with a BGProcessingTask
-        NSUserActivityTypes: [to.atpota.tracker.viewTracker, to.atpota.tracker.checkIn]   # doc 21 §3.2
+        NSUserActivityTypes: [to.atpota.tracker.viewTracker, app.ethogram.checkIn]   # doc 21 §3.2
         BGTaskSchedulerPermittedIdentifiers: [to.atpota.tracker.health-refresh]
         ITSAppUsesNonExemptEncryption: false
     entitlements:
@@ -1288,7 +1288,7 @@ Info.plist keys this app needs, and where each lives:
 | `UIAppFonts` | **file** | array of file names *with extension*, bundle-relative **[V doc]**; all seven `.ttf` files of 10-design-system §4.1 |
 | `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | **file** | `20-healthkit.md` §5.5: `fetch` only (a `BGAppRefreshTask`) |
 | `NSSupportsLiveActivities` | `INFOPLIST_KEY_NSSupportsLiveActivities = YES` **[V doc]** | doc 21 §3.2 (the timer Live Activity); set in §4.3 |
-| `NSUserActivityTypes` | **file** | doc 21 §3.2: `to.atpota.tracker.viewTracker`, `to.atpota.tracker.checkIn`; set in §4.3 |
+| `NSUserActivityTypes` | **file** | doc 21 §3.2: `to.atpota.tracker.viewTracker`, `app.ethogram.checkIn`; set in §4.3 |
 | `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO` **[V doc]**, or the file (§4.3 uses the file) | |
 | `NSExtension` (widget) | **file** | |
 | `UTImportedTypeDeclarations` | **file** | P8.6: `com.topografix.gpx` for the workout import (§6.18; 00 §1.3 edit 11); FIT is not declared |

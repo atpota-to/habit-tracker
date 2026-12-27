@@ -466,7 +466,7 @@ import Testing
 
     // MARK: §5.26, the preferences early
 
-    static let prefs: JSONObject = ["$type": "to.atpota.tracker.preferences", "onboardedAt": "2026-10-01T08:00:00.000Z", "theme": "dark"]
+    static let prefs: JSONObject = ["$type": "app.ethogram.preferences", "onboardedAt": "2026-10-01T08:00:00.000Z", "theme": "dark"]
 
     @Test func theFirstToLand() async {
         put(.preferences, "self", Self.prefs)

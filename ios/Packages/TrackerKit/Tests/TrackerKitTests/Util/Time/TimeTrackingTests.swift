@@ -25,8 +25,8 @@ import Testing
     static func iso(_ d: Date) -> String { ISOTime.string(d) }
 
     static func rec(_ value: JSONObject, _ rkey: String = "r") -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                 collection: "to.atpota.tracker.entry", value: value)
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey,
+                 collection: "app.ethogram.entry", value: value)
     }
     /// The bench's `session(rkey, start, minutes, choice, note)`.
     static func session(_ rkey: String, _ start: Date, _ minutes: Int, _ choice: String? = nil,
@@ -38,7 +38,7 @@ import Testing
         v["note"] = note.map(JSONValue.string)
         return rec(v, rkey)
     }
-    static func tracker(_ uri: String, _ value: JSONObject, collection: String = "to.atpota.tracker.time") -> TrackerRef {
+    static func tracker(_ uri: String, _ value: JSONObject, collection: String = "app.ethogram.time") -> TrackerRef {
         TrackerRef(uri: uri, rkey: "t", collection: collection, value: value)
     }
 
@@ -287,18 +287,18 @@ import Testing
         let memory = ClockMemory(store: store)
         #expect(ClockMemory.key == "tracker-last-clock")
         #expect(memory.readLastClock(did: "did:plc:a") == nil)
-        memory.writeLastClock(did: "did:plc:a", uri: "at://did:plc:a/to.atpota.tracker.time/r")
+        memory.writeLastClock(did: "did:plc:a", uri: "at://did:plc:a/app.ethogram.time/r")
         memory.writeLastClock(did: "did:plc:b", uri: "at://x/y/z")
-        #expect(memory.readLastClock(did: "did:plc:a") == "at://did:plc:a/to.atpota.tracker.time/r")
+        #expect(memory.readLastClock(did: "did:plc:a") == "at://did:plc:a/app.ethogram.time/r")
         #expect(memory.readLastClock(did: "did:plc:b") == "at://x/y/z")
         #expect(store.string(forKey: ClockMemory.key)
-            == #"{"did:plc:a":"at://did:plc:a/to.atpota.tracker.time/r","did:plc:b":"at://x/y/z"}"#)
+            == #"{"did:plc:a":"at://did:plc:a/app.ethogram.time/r","did:plc:b":"at://x/y/z"}"#)
         #expect(memory.readLastClock(did: nil) == nil)
         #expect(memory.readLastClock(did: "") == nil)
         memory.writeLastClock(did: nil, uri: "at://x")
         memory.writeLastClock(did: "did:plc:a", uri: nil)
         memory.writeLastClock(did: "did:plc:a", uri: "")
-        #expect(memory.readLastClock(did: "did:plc:a") == "at://did:plc:a/to.atpota.tracker.time/r")
+        #expect(memory.readLastClock(did: "did:plc:a") == "at://did:plc:a/app.ethogram.time/r")
         // A memory that can't be read is none, and a write starts it again.
         for broken in ["{not json", "null", "5", #""x""#] {
             store.setString(broken, forKey: ClockMemory.key)
@@ -314,7 +314,7 @@ import Testing
         let reading = T.tracker("at://r", ["name": "Reading"])
         let practice = T.tracker("at://p", ["name": "Practice"])
         let shelved = T.tracker("at://s", ["name": "Old", "archivedAt": "2026-01-01T00:00:00.000Z"])
-        let run = T.tracker("at://n", ["name": "Run"], collection: "to.atpota.tracker.number")
+        let run = T.tracker("at://n", ["name": "Run"], collection: "app.ethogram.number")
         let one = [run, reading, shelved], two = [run, reading, shelved, practice]
         #expect(Clocks.timeTrackers(two) == [reading, practice])
         #expect(Clocks.armedClockTracker(one, running: RunningClock(trackerUri: "at://r", startedAt: "x"), lastUri: nil)

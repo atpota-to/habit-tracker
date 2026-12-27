@@ -354,7 +354,7 @@ import Testing
 
     @Test func supporter() throws {
         func item(_ id: String, _ who: String, _ minute: Int, _ supporter: Bool? = nil, name: String? = nil) -> FeedItem {
-            FeedItem(id: id, uri: "at://\(who)/to.atpota.tracker.entry/\(id)", actorDid: who, actorName: name, actorSupporter: supporter,
+            FeedItem(id: id, uri: "at://\(who)/app.ethogram.entry/\(id)", actorDid: who, actorName: name, actorSupporter: supporter,
                      date: "2026-10-18", createdAt: "2026-10-18T19:\(minute):00.000Z")
         }
         func flag(_ items: [FeedItem]) -> Bool? { Self.cluster(items).first?.actorSupporter }

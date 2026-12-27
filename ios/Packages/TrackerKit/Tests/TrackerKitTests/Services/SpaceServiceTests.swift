@@ -9,8 +9,8 @@ import Testing
 
 struct SpaceServiceTests {
     private static let alex = "did:plc:alex"
-    private static let personal = "at://did:plc:alex/space/to.atpota.tracker.personal/self"
-    private static let group = "at://did:plc:alex/space/to.atpota.tracker.group/3lgroupskey22"
+    private static let personal = "at://did:plc:alex/space/app.ethogram.personal/self"
+    private static let group = "at://did:plc:alex/space/app.ethogram.group/3lgroupskey22"
     private static let list = "com.atproto.space.listRecords"
     private static let down = XRPCError(status: 502, code: nil, message: "down")
     private static let on: BFFCapabilities = {
@@ -41,7 +41,7 @@ struct SpaceServiceTests {
     /// A host that answers every listing with nothing, but for these.
     private static func lists(_ rows: [String: JSONValue] = [:], failing: Set<String> = []) -> ScriptedRepoAgent {
         ScriptedRepoAgent { call in
-            let name = call.input["collection"]?.stringValue.map { String($0.dropFirst("to.atpota.tracker.".count)) } ?? ""
+            let name = call.input["collection"]?.stringValue.map { String($0.dropFirst("app.ethogram.".count)) } ?? ""
             if failing.contains(name) { throw down }
             return ["records": rows[name] ?? []]
         }
@@ -180,10 +180,10 @@ struct SpaceServiceTests {
             if call.nsid.hasSuffix("createSpace") { throw XRPCError(status: 400, code: "SpaceAlreadyExists", message: "exists") }
             return [:]
         }
-        #expect(try await Rig(agent).service.ensurePersonalSpace(did: "did:plc:x") == "at://did:plc:x/space/to.atpota.tracker.personal/self")
+        #expect(try await Rig(agent).service.ensurePersonalSpace(did: "did:plc:x") == "at://did:plc:x/space/app.ethogram.personal/self")
         let members: JSONValue = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
         #expect(agent.calls == [.init(nsid: "com.atproto.simplespace.createSpace", input: [
-            "type": "to.atpota.tracker.personal", "skey": "self", "readPolicy": members, "writePolicy": members,
+            "type": "app.ethogram.personal", "skey": "self", "readPolicy": members, "writePolicy": members,
             "appAccess": ["$type": "com.atproto.simplespace.defs#open"],
         ])])
 
@@ -206,14 +206,14 @@ struct SpaceServiceTests {
     @Test func aGroupItsMembersAndItsName() async throws {
         let agent = FakeRepoAgent(did: Self.alex), service = Rig(agent).service
         let space = try #require(try await service.createSpace(type: SpaceType.group.nsid, skey: "3kcrew"))
-        #expect(space == "at://did:plc:alex/space/to.atpota.tracker.group/3kcrew")
+        #expect(space == "at://did:plc:alex/space/app.ethogram.group/3kcrew")
         for did in [Self.alex, "did:plc:mira"] { try await service.putMember(space, did: did) }
         let folder = try await service.writeSpaceDescriptor(did: Self.alex, space: space, name: "Crew", description: "Hills").rkey
         #expect(agent.calls.map(\.nsid.last!) == ["e", "r", "r", "d"])
         #expect(agent.calls[1 ... 2].map { $0.input["did"] } == [.string(Self.alex), "did:plc:mira"])
         #expect(folder == TID.encode(micros: 1_792_351_200_000_001, clockId: 0))
-        #expect(agent.record("to.atpota.tracker.folder", folder, space: space) == [
-            "$type": "to.atpota.tracker.folder", "name": "Crew", "description": "Hills", "members": [], "visibility": "unlisted",
+        #expect(agent.record("app.ethogram.folder", folder, space: space) == [
+            "$type": "app.ethogram.folder", "name": "Crew", "description": "Hills", "members": [], "visibility": "unlisted",
             "createdAt": "2026-10-18T19:20:00.000Z", "updatedAt": "2026-10-18T19:20:00.000Z",
         ])
         let refusing = FakeRepoAgent(did: Self.alex)
@@ -228,7 +228,7 @@ struct SpaceServiceTests {
         #expect(rkey == "3kfolder")
         #expect(value["name"]?.stringValue.map(JSText.utf16Count) == 200 && value["description"]?.stringValue.map(JSText.utf16Count) == 3000)
         #expect(value["members"] == [] && value["visibility"] == "unlisted")
-        #expect(agent.record("to.atpota.tracker.folder", "3kfolder", space: Self.group) == value)
+        #expect(agent.record("app.ethogram.folder", "3kfolder", space: Self.group) == value)
         let bare = try await Rig(agent).service.writeSpaceDescriptor(did: Self.alex, space: Self.group, name: nil, description: "")
         #expect(bare.value["name"] == "" && bare.value["description"] == nil && bare.rkey.utf8.count == 13)
     }
@@ -270,7 +270,7 @@ struct SpaceServiceTests {
         let agent = Self.lists(["entry": [["rkey": "3k", "value": [:]], ["value": ["tracker": "at://t"]]]])
         let service = Rig(agent).service
         await #expect(throws: XRPCError.self) { try await service.loadSpaceEntriesByTracker(did: Self.alex, space: Self.personal) }
-        #expect(await service.loadSpaceBundle(did: Self.alex, space: Self.group).failed == ["to.atpota.tracker.entry"])
+        #expect(await service.loadSpaceBundle(did: Self.alex, space: Self.group).failed == ["app.ethogram.entry"])
     }
 
     @Test func policiesAndMembers() async throws {
@@ -294,12 +294,12 @@ struct SpaceServiceTests {
     // MARK: Records
 
     @Test func recordsTakeTheirAddressFromTheSpace() async throws {
-        let space = "at://did:plc:a/space/to.atpota.tracker.group/3kg"
+        let space = "at://did:plc:a/space/app.ethogram.group/3kg"
         let agent = ScriptedRepoAgent { call in
             call.input["cursor"] == nil ? ["records": [["rkey": "3k", "cid": "c", "value": ["a": 1]]], "cursor": "n"]
                 : ["records": [["rkey": "3l", "collection": "a.b.c"]]]
         }
-        let entry = "to.atpota.tracker.entry"
+        let entry = "app.ethogram.entry"
         #expect(try await Rig(agent).service.listSpaceRecords(space: space, did: "did:plc:b", collection: entry) == [
             SpaceRecord(uri: "\(space)/did:plc:b/\(entry)/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: space, collection: entry, value: ["a": 1]),
             SpaceRecord(uri: "\(space)/did:plc:b/a.b.c/3l", cid: nil, rkey: "3l", did: "did:plc:b", space: space, collection: "a.b.c", value: nil),
@@ -317,14 +317,14 @@ struct SpaceServiceTests {
         let rig = await BFFRig.signedIn(Self.alex)
         let service = Rig(FakeRepoAgent(did: Self.alex), client: rig.client).service
         func row(_ name: String, _ value: JSONValue) -> JSONValue {
-            ["did": "did:plc:b", "collection": .string("to.atpota.tracker.\(name)"), "rkey": "1", "uri": "at://1", "value": value]
+            ["did": "did:plc:b", "collection": .string("app.ethogram.\(name)"), "rkey": "1", "uri": "at://1", "value": value]
         }
         func label(_ rows: JSONValue...) async throws -> String? {
             rig.net.enqueue(.json(["success": true, "data": ["records": .array(rows)]]))
             return try await service.loadSpaceLabel(Self.group)
         }
         #expect(try await label(row("challenge", ["name": "League"]), row("folder", ["name": ""]), row("folder", ["name": "Family"])) == "Family")
-        #expect(rig.net.requests.last?.bodyJSON == ["space": .string(Self.group), "collections": ["to.atpota.tracker.challenge", "to.atpota.tracker.folder"]])
+        #expect(rig.net.requests.last?.bodyJSON == ["space": .string(Self.group), "collections": ["app.ethogram.challenge", "app.ethogram.folder"]])
         #expect(try await label(row("challenge", ["name": "League"])) == "League")
         #expect(try await label() == nil)
         #expect(try await label(row("folder", .null)) == nil)
@@ -342,7 +342,7 @@ struct SpaceServiceTests {
         let service = Rig(agent).service
         let bundle = await service.loadSpaceBundle(did: Self.alex, space: Self.group)
         func record(_ name: String, _ rkey: String, _ value: JSONObject) -> RepoRecord {
-            RepoRecord(uri: "\(Self.group)/\(Self.alex)/to.atpota.tracker.\(name)/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.\(name)",
+            RepoRecord(uri: "\(Self.group)/\(Self.alex)/app.ethogram.\(name)/\(rkey)", rkey: rkey, collection: "app.ethogram.\(name)",
                        space: Self.group, value: value)
         }
         #expect(bundle.space == Self.group && bundle.failed.isEmpty)
@@ -359,11 +359,11 @@ struct SpaceServiceTests {
         let agent = Self.lists(["number": [["rkey": "n1", "value": [:]]]], failing: ["entry", "time"])
         let service = Rig(agent).service
         let bundle = await service.loadSpaceBundle(did: Self.alex, space: Self.group)
-        #expect(Set(bundle.failed) == ["to.atpota.tracker.time", "to.atpota.tracker.entry"] && bundle.failed.count == 2)
+        #expect(Set(bundle.failed) == ["app.ethogram.time", "app.ethogram.entry"] && bundle.failed.count == 2)
         #expect(bundle.entriesByTracker.isEmpty && bundle.trackers.map(\.rkey) == ["n1"])
         await #expect(throws: Self.down) { try await service.loadSpaceEntriesByTracker(did: Self.alex, space: Self.group) }
         // A substrate that failed is what the caller says, else nothing.
-        let held = RepoRecord(uri: "at://held", rkey: "held", collection: "to.atpota.tracker.time", value: [:])
+        let held = RepoRecord(uri: "at://held", rkey: "held", collection: "app.ethogram.time", value: [:])
         #expect(await service.loadSpaceTrackers(did: Self.alex, space: Self.group) { substrate, _ in substrate == .time ? [held] : [] }.map(\.rkey) == ["n1", "held"])
         #expect(await service.loadSpaceTrackers(did: Self.alex, space: Self.group).map(\.rkey) == ["n1"])
     }
@@ -373,17 +373,17 @@ struct SpaceServiceTests {
         let settled = Mutex(false)
         let agent = ScriptedRepoAgent { call in
             switch call.input["collection"] {
-            case "to.atpota.tracker.time":
+            case "app.ethogram.time":
                 settled.withLock { $0 = true }
                 throw Self.down
-            case "to.atpota.tracker.entry":
+            case "app.ethogram.entry":
                 while !settled.withLock({ $0 }) { await Task.yield() }
                 try await Task.sleep(for: .milliseconds(100))
                 throw Self.down
             default: return ["records": []]
             }
         }
-        #expect(await Rig(agent).service.loadSpaceBundle(did: Self.alex, space: Self.group).failed == ["to.atpota.tracker.time", "to.atpota.tracker.entry"])
+        #expect(await Rig(agent).service.loadSpaceBundle(did: Self.alex, space: Self.group).failed == ["app.ethogram.time", "app.ethogram.entry"])
     }
 
     /// A row that came without its record is a read that failed: the store
@@ -391,17 +391,17 @@ struct SpaceServiceTests {
     @Test func aRowWithoutItsRecord() async {
         let bundle = await Rig(Self.lists(["entryPart": [["rkey": "1", "value": [:]], ["rkey": "2"]]])).service
             .loadSpaceBundle(did: Self.alex, space: Self.personal)
-        #expect(bundle.parts.isEmpty && bundle.failed == ["to.atpota.tracker.entryPart"])
+        #expect(bundle.parts.isEmpty && bundle.failed == ["app.ethogram.entryPart"])
     }
 
     @Test func theParts() async {
         let part: JSONObject = [
-            "entry": "at://did:plc:alex/to.atpota.tracker.entry/3lrow1", "tracker": "at://did:plc:alex/to.atpota.tracker.dataset/run",
+            "entry": "at://did:plc:alex/app.ethogram.entry/3lrow1", "tracker": "at://did:plc:alex/app.ethogram.dataset/run",
             "fields": [["key": "hr", "value": 152]], "createdAt": "2026-12-12T09:00:00.000Z",
         ]
         let folderPart: JSONObject = [
-            "folder": "at://did:plc:alex/to.atpota.tracker.folder/3lbody", "createdAt": "2026-12-01T09:00:00.000Z",
-            "members": ["at://did:plc:alex/to.atpota.tracker.number/water", .string("\(Self.personal)/did:plc:alex/to.atpota.tracker.number/pulse")],
+            "folder": "at://did:plc:alex/app.ethogram.folder/3lbody", "createdAt": "2026-12-01T09:00:00.000Z",
+            "members": ["at://did:plc:alex/app.ethogram.number/water", .string("\(Self.personal)/did:plc:alex/app.ethogram.number/pulse")],
         ]
         let rows: [String: JSONValue] = [
             "entryPart": [["rkey": "3lrow1", "cid": "c1", "value": .object(part)]],
@@ -413,8 +413,8 @@ struct SpaceServiceTests {
         let bundle = await Rig(own).service.loadSpaceBundle(did: Self.alex, space: Self.personal)
         #expect(asked(own) == (ten + ["entryPart", "folderPart"]).sorted())
         func at(_ name: String, _ rkey: String, _ cid: String, _ value: JSONObject) -> RepoRecord {
-            RepoRecord(uri: "\(Self.personal)/did:plc:alex/to.atpota.tracker.\(name)/\(rkey)", rkey: rkey, cid: cid,
-                       collection: "to.atpota.tracker.\(name)", space: Self.personal, value: value)
+            RepoRecord(uri: "\(Self.personal)/did:plc:alex/app.ethogram.\(name)/\(rkey)", rkey: rkey, cid: cid,
+                       collection: "app.ethogram.\(name)", space: Self.personal, value: value)
         }
         #expect(bundle.parts == [at("entryPart", "3lrow1", "c1", part)])
         #expect(bundle.folderParts == [at("folderPart", "3lbody", "c2", folderPart)])
@@ -431,7 +431,7 @@ struct SpaceServiceTests {
         let failing = Self.lists(rows, failing: ["entryPart", "time"])
         let partly = await Rig(failing).service.loadSpaceBundle(did: Self.alex, space: Self.personal)
         #expect(partly.parts.isEmpty && partly.folderParts.count == 1)
-        #expect(Set(partly.failed) == ["to.atpota.tracker.time", "to.atpota.tracker.entryPart"])
+        #expect(Set(partly.failed) == ["app.ethogram.time", "app.ethogram.entryPart"])
     }
 
     // MARK: A group's challenge
@@ -440,7 +440,7 @@ struct SpaceServiceTests {
         let rig = await BFFRig.signedIn(Self.alex)
         let service = Rig(FakeRepoAgent(did: Self.alex), client: rig.client).service
         func row(_ did: String, _ name: String, _ rkey: String, _ value: JSONValue) -> JSONValue {
-            ["did": .string(did), "collection": .string("to.atpota.tracker.\(name)"), "rkey": .string(rkey), "uri": .string("at://\(did)/\(rkey)"), "value": value]
+            ["did": .string(did), "collection": .string("app.ethogram.\(name)"), "rkey": .string(rkey), "uri": .string("at://\(did)/\(rkey)"), "value": value]
         }
         rig.net.enqueue(.json(["success": true, "data": ["records": [
             row("a", "challengeParticipant", "1", [:]), row("b", "number", "t", ["name": "Swim"]),
@@ -449,7 +449,7 @@ struct SpaceServiceTests {
         ], "members": ["a", "b", "c"], "partial": true]]))
         let field = try await service.loadSpaceChallengeField(space: Self.group, substrate: "number")
         #expect(rig.net.requests.last?.bodyJSON?.objectValue?["collections"]
-            == ["to.atpota.tracker.challengeParticipant", "to.atpota.tracker.entry", "to.atpota.tracker.number"])
+            == ["app.ethogram.challengeParticipant", "app.ethogram.entry", "app.ethogram.number"])
         #expect(field.participants.map(\.did) == ["a"] && field.trackers.map(\.rkey) == ["t"])
         #expect(field.entriesByTracker.mapValues { $0.map(\.rkey) } == ["at://t": ["early", "late"]])
         #expect(field.partial && field.members == ["a", "b", "c"])

@@ -349,7 +349,7 @@ import Testing
         #expect(store.maySaveToHealth(water.uri))
         w.health.setSaveStatus(.denied)
         #expect(store.logNumber(water, value: 5).refusal == .logsItself("Water"))
-        #expect(!store.maySaveToHealth(water.uri) && !store.maySaveToHealth("at://did:plc:x/to.atpota.tracker.number/gone"))
+        #expect(!store.maySaveToHealth(water.uri) && !store.maySaveToHealth("at://did:plc:x/app.ethogram.number/gone"))
     }
 
     // MARK: What changes while it is on its way

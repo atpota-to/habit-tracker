@@ -83,7 +83,7 @@ import Testing
         #expect(at.isFolded && at.isLoading && at.note == nil)
         #expect(at.cards.map(\.title) == ["com.example.thing"] && at.chosen == .source("com.example.thing"))
         // One this can't count is a typed name, and says why.
-        let own = s.shown(Repo(), collection: "to.atpota.tracker.entry", tried: false)
+        let own = s.shown(Repo(), collection: "app.ethogram.entry", tried: false)
         #expect(own.chosen == .typed && own.offersTyped)
         #expect(own.typedError == "That's this app's own records, so it would count itself")
     }
@@ -99,7 +99,7 @@ import Testing
         #expect(at(.failed).retries && !at(.offline).retries && !at(.ready).retries)
         #expect(at(.ready).note == "Nothing from another app is in your account yet. If you use one, type its collection name.")
         // Only this app's own records is nothing to count.
-        #expect(at(.ready, ["to.atpota.tracker.entry", "app.bsky.actor.profile"]).note == at(.ready).note)
+        #expect(at(.ready, ["app.ethogram.entry", "app.bsky.actor.profile"]).note == at(.ready).note)
         #expect(at(.offline, ["app.bsky.feed.post"]).note == nil)
     }
 

@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.checkins",
+  "id": "app.ethogram.checkins",
   "defs": {
     "main": {
       "type": "record",
@@ -40,7 +40,7 @@
         "id": {
           "type": "string",
           "maxLength": 32,
-          "description": "Stable id, unique within this record and never reused (not even after the check-in is deleted). It is the prefix of every to.atpota.tracker.checkin occurrence rkey (<id>-<YYYY-MM-DD>-<n>), so it must be record-key safe: lowercase a-z, 0-9 and '-', starting with a letter or digit (e.g. 'morning', 'evening', or a TID for user-created ones). Renaming a check-in changes `name`, never `id`."
+          "description": "Stable id, unique within this record and never reused (not even after the check-in is deleted). It is the prefix of every app.ethogram.checkin occurrence rkey (<id>-<YYYY-MM-DD>-<n>), so it must be record-key safe: lowercase a-z, 0-9 and '-', starting with a letter or digit (e.g. 'morning', 'evening', or a TID for user-created ones). Renaming a check-in changes `name`, never `id`."
         },
         "name": {
           "type": "string",

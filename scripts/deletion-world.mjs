@@ -34,7 +34,7 @@ import { MINI_REACT } from './mini-react.mjs'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const BFF = 'https://bff.test'
 export const APP = 'https://app.test'
-export const NS = 'to.atpota.tracker.'
+export const NS = 'app.ethogram.'
 
 /* ---- the bundle ---- */
 

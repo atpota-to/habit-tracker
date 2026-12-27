@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.dashboard.widget",
+  "id": "app.ethogram.dashboard.widget",
   "defs": {
     "main": {
       "type": "record",
@@ -13,7 +13,7 @@
           "dashboard": {
             "type": "string",
             "format": "at-uri",
-            "description": "backlink to the owning to.atpota.tracker.dashboard record"
+            "description": "backlink to the owning app.ethogram.dashboard record"
           },
           "tracker": {
             "type": "string",

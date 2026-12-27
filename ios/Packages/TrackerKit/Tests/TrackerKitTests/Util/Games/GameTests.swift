@@ -10,10 +10,10 @@ import Testing
 /// The matches both games suites read.
 enum GameFixtures {
     static func tracker(_ value: JSONObject) -> TrackerRef {
-        TrackerRef(uri: "at://me/to.atpota.tracker.game/g", rkey: "g", collection: "to.atpota.tracker.game", value: value)
+        TrackerRef(uri: "at://me/app.ethogram.game/g", rkey: "g", collection: "app.ethogram.game", value: value)
     }
     static func entry(_ rkey: String, _ value: JSONObject) -> EntryRef {
-        EntryRef(uri: "at://me/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://me/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry",
                  value: value)
     }
     static func round(_ index: Int, _ key: String, _ mine: Int, _ opp: Int) -> JSONValue {

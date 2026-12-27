@@ -1,7 +1,7 @@
 {
   "name": "tracker-backend",
   "version": "1.0.0",
-  "description": "Confidential-OAuth BFF backend (ATProto) for the tracker app",
+  "description": "Confidential-OAuth BFF backend (ATProto) for Ethogram",
   "main": "index.js",
   "scripts": {
     "dev": "vercel dev",

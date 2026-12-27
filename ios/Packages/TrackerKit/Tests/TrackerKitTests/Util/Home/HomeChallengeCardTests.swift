@@ -7,8 +7,8 @@ import Testing
 @testable import TrackerKit
 
 struct HomeChallengeCardTests {
-    static let run = "at://did:plc:me/to.atpota.tracker.number/run"
-    static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/to.atpota.tracker.group/3aaaaaaaaaaaa"
+    static let run = "at://did:plc:me/app.ethogram.number/run"
+    static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/app.ethogram.group/3aaaaaaaaaaaa"
     static let status = GoalStatus(type: "reach", met: false, progress: 0.476, current: 47.6, target: 100, unit: "km", direction: "increase")
     static let pace = "Behind the pace, 3.7 km a day reaches 100 km."
 
@@ -34,10 +34,10 @@ struct HomeChallengeCardTests {
             "goal": ["type": "reach", "aggregation": "sum", "targetValue": 1000], "template": ["unit": "km", "scale": 1],
             "startDate": "2026-10-01T11:00:00.000Z", "endDate": "2026-10-31T12:00:00.000Z",
         ]
-        let challenge = ChallengeRef(uri: g.inSpace ? "\(Self.space)/did:plc:me/to.atpota.tracker.challenge/c" : "at://did:plc:me/to.atpota.tracker.challenge/c",
-                                     rkey: "c", collection: "to.atpota.tracker.challenge", space: g.inSpace ? Self.space : nil,
+        let challenge = ChallengeRef(uri: g.inSpace ? "\(Self.space)/did:plc:me/app.ethogram.challenge/c" : "at://did:plc:me/app.ethogram.challenge/c",
+                                     rkey: "c", collection: "app.ethogram.challenge", space: g.inSpace ? Self.space : nil,
                                      value: value.merging(g.value) { $1 })
-        let tracker = TrackerRef(uri: Self.run, rkey: "run", collection: "to.atpota.tracker.number",
+        let tracker = TrackerRef(uri: Self.run, rkey: "run", collection: "app.ethogram.number",
                                  value: (["name": "Run", "color": "brick"] as JSONObject).merging(g.tracker) { $1 })
         let board = ChallengeBoard(kind: g.inSpace ? .group : .public, ranked: g.ranked, loading: g.loading, failed: g.failed,
                                    measure: g.inSpace ? nil : g.measure, status: g.status, answered: g.answered)

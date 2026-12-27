@@ -38,7 +38,7 @@ at `d56a583`.
   store's `importWorkouts` and `routeWriteState` (02), `fieldPrivacy.js`'s
   route split (08), `scripts/preview/fixture.mjs` and
   `scripts/preview/fixtures/build.mjs` (the harness's sample files),
-  `lexicons/to.atpota.tracker.entry.json` `#route`,
+  `lexicons/app.ethogram.entry.json` `#route`,
   `docs/design/decisions.md` D-28, `docs/OG.md` "The route",
   `docs/design/companion-app.md` (the planned HealthKit import keys by the
   same `importRkey`).
@@ -196,7 +196,7 @@ hook's `useMinute` is 13's `MinuteClock` on iOS.
 
 ### 0.2 Workouts and the import (`workout.js`, `workoutImport.js`, `useWorkoutImport.js`)
 
-1. **A workout is a form, not a kind** (D-28): a `to.atpota.tracker.dataset`
+1. **A workout is a form, not a kind** (D-28): a `app.ethogram.dataset`
    with `entryMode: 'workout'` (01 `FormEntryMode`) and a `sport` (01
    `SportID`'s six, or another client's string, kept as stored). No new
    collection, no SQL, no consumer change. `entryMode` is fixed at create
@@ -3343,7 +3343,7 @@ per session. Every sample sniffs as its extension says.
 ### 5.5 `WorkoutTests` (`workout.js`)
 
 The trackers are `check-workouts.mjs`'s `workout(sport, { keys, extra,
-fieldExtra })`: `at://did:plc:me/to.atpota.tracker.dataset/3kw<sport>`,
+fieldExtra })`: `at://did:plc:me/app.ethogram.dataset/3kw<sport>`,
 substrate dataset, the sport's `workoutColumns`, public. A row is
 `row(date, metres, secs, other)`: distance stored as `Math.round(metres *
 1000)`, moving in whole seconds, `other` stored as given. `M` and `I` are
@@ -3689,7 +3689,7 @@ with each file's `WorkoutFileResult` for routes off, public and private
 and the sports `run` and `ride` (polylines whole), which is what
 `importCandidates` takes, and the bench's seven-file `readWorkoutFiles`
 run (5.3), both built at S0.8 (2026-12-17). The suite builds the bench's trackers:
-`RUNNING` `at://did:plc:me/to.atpota.tracker.dataset/running` (run,
+`RUNNING` `at://did:plc:me/app.ethogram.dataset/running` (run,
 columns distance, moving and hr, routes public unless a case says),
 `CYCLING` `…/cycling` (ride, distance, moving, elevation and hr, routes
 private, named Cycling) and `SPACE_RUN` in the personal space. `NOW` is

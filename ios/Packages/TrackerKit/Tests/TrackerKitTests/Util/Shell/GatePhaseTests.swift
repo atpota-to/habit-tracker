@@ -86,7 +86,7 @@ import Testing
     // MARK: gate · signedOutView
 
     @Test func signedOutViews() {
-        let ns = "to.atpota.tracker"
+        let ns = "app.ethogram"
         let rows: [(String, SignedOutView)] = [
             ("/", .landing), ("", .landing), ("/create-account", .createAccount), ("/create-account/", .createAccount),
             ("/sign-in", .signIn), ("/sign-in/", .signIn), ("/profile/did:plc:mira", .publicPage),
@@ -112,7 +112,7 @@ import Testing
 
     /// 11 §2.15's table: each address's public page, and what it draws.
     @Test func signedOutTable() {
-        let ns = "to.atpota.tracker", abc = "/profile/mira.test/to.atpota.tracker.number/abc"
+        let ns = "app.ethogram", abc = "/profile/mira.test/app.ethogram.number/abc"
         let rows: [([String], PublicPage?, SignedOutView)] = [
             (["/"], nil, .landing), (["/create-account/"], nil, .createAccount),
             (["/sign-in", "/profile", "/profile/edit", "/profile/Edit", "/profile/%45dit"], nil, .signIn),
@@ -170,7 +170,7 @@ import Testing
     // MARK: 11 §2.1, BootScreen.jsx#shapeOf
 
     @Test func bootShapes() {
-        let tracker = "/profile/did:plc:me/to.atpota.tracker.number/run1"
+        let tracker = "/profile/did:plc:me/app.ethogram.number/run1"
         let rows: [(String, BootShape)] = [
             ("/", .home), ("/trackers/", .trackers), ("/trackers/board", .board), ("/friends", .friends), ("/profile", .you),
             ("/check-in/ev", .checkin), ("/check-in/ev/done", .summary), ("/trackers/new/goal", .form),
@@ -178,7 +178,7 @@ import Testing
             ("/profile/mira.test/people", .sub), ("/profile/mira.test/Following", .sub),
             (tracker, .record), ("\(tracker)/history", .sub), ("\(tracker)/", .record), ("/challenge/did:plc:a/r1", .record),
             ("/activity/did:plc:a/r1", .sub), ("/settings", .sub), ("/check-ins", .sub), ("/notifications", .sub),
-            ("/profile/did:plc:me/to.atpota.tracker.folder/f1", .area), ("/privacy", .sub), ("/trackers?group=folder", .trackers),
+            ("/profile/did:plc:me/app.ethogram.folder/f1", .area), ("/privacy", .sub), ("/trackers?group=folder", .trackers),
             ("\(tracker)/edit", .sub), ("/profile/edit", .sub), ("/nowhere", .sub),
         ]
         for (path, want) in rows { #expect(GatePhase.bootShape(path: path) == want, "\(path)") }

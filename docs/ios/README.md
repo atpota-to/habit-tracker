@@ -71,6 +71,47 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 
 ## Next session: start here
 
+**The Ethogram rename is half done (2026-12-27). Finish this first.** `main`
+at `8888166c` is merged here, and `ios/`, `docs/ios/` and this branch's own web,
+backend and consumer files say `app.ethogram.*` and Ethogram. The last commit
+with every test green is `bfabef83`, from before the rename. Don't open or merge
+a PR until the list below is done. What was run since: 45 of the 45 web,
+backend and consumer check scripts pass, the lexicon lint passes, the exporters
+say "0 written", and TrackerKit builds. TrackerKit's 5,528 tests give 45 issues,
+all in expected values. The app itself has not been built or tested since.
+
+What stays `to.atpota.tracker` on purpose (Apple identities, not lexicons): the
+bundle ids, the App Group, the URL scheme, the App Store product ids, the
+background task, widget and control ids, the Keychain service, the log
+subsystem, the Handoff types (`.viewTracker` and `.checkin`), and the Apple
+Health sync prefix and metadata keys (`.tracker` and `.entry`). Never run a
+blind find and replace over them.
+
+1. **Mend the expected values**, each worked out from the web's JS
+   (`src/utils/tid.js`, `groups.js`, `agentInstructions.js`), never copied from
+   what Swift printed: the hashed keys in `Base32Tests`, `SHA256Tests`,
+   `RecordKeyTests`, `OutboxTests#rkeys`, `TrackerServiceTests` (`recordKeys`,
+   `logsANumber`) and `RecordBuilderTests#numberEntryVector`; the colour of
+   `at://did:plc:mira/app.ethogram.challenge/c1` in `GroupsTests#colour`; the
+   lengths and SHA-256s in `AgentInstructionsTests#theWebsOwnBytes`, and in
+   `theHead` the title, which reads `my "ethogram" data` as the web's does. By
+   hand: `AppInfoTests` counts are `[8, 8, 45, 82]`; `ShareTextTests:130` has
+   `on+Ethogram`; `IntentLoggingTests:231` replaces `/to.` and must replace
+   `/app.`; `StoreCoreTests` 562 and 572 expect the queue's old order (it sorts
+   by key, and `app.` comes before a space's `at://` where `to.` came after).
+2. **Build the app and run** `TrackerTests` and `TrackerUITests` on an iPhone and
+   an iPad (see "Tests"). Expect more of the same: keys, order, the name.
+3. **The specs**: the same old keys stand in `port/`'s vectors (01 §6, 02 §5,
+   03 §5 and others): replace old by new. Lines saying "until D-14" or
+   "placeholder" about the name are out of date, and so is the step below that
+   says "Ethogram" until then; the comment at `src/screens/settings/DeleteAccount.jsx:3` says "[App name]".
+4. **`claude/web-faults`** conflicts with `main` in 4 files (`data-map.md`,
+   `check-preview-social.mjs`, `check-spaces.mjs`, `EditProfile.jsx`): keep its
+   side with the new names, and rename what it added.
+5. A row in the session log here and in `docs/design/plan.md`, then push. The
+   owner still has to say whether the Apple identities follow the new name
+   (`decisions.md`, D-14): they can't change once the app is on the App Store.
+
 1. If the owner has answered something, build from the answer: 00 §8 says for
    each question what the app does now and what the other choices change.
    The owner's list is [below](#yours-to-do-in-order).
@@ -253,7 +294,7 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
    (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/AppInfo.swift`; the tests
    that print it, `AppInfoTests` first, have to follow) and
    `TRACKER_DISPLAY_NAME` (`ios/Config/Base.xcconfig`). Several screens say
-   "[App name]" until then.
+   "Ethogram" until then.
 10. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
     `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
     anon key, the web app's address and host, and
@@ -338,7 +379,7 @@ and what is in Apple Health, which must still be there.
   app is open."; in the list "Already here." and "You deleted it here."; in a
   tracker's settings "Stop copying earlier days" and "1,250 earlier days left to
   copy in. Your host limits how much can be saved at a time. It goes on at about
-  15:40 if [App name] is still open."
+  15:40 if Ethogram is still open."
 - Waiting: "Loading your trackers", "Waiting on this iPhone", "Your trackers
   haven’t loaded yet. Try again in a moment.", "This clock’s tracker hasn’t
   loaded yet. Try again in a moment."
@@ -474,7 +515,7 @@ changes too, after a second press that says how many)
 ```md
 **Delete account** (D-32; `docs/design/account-deletion.md`, binding).
 `/settings/delete-account` (`screens/settings/DeleteAccount.jsx`) deletes
-everything this app keeps of the account in use: every `to.atpota.tracker.*`
+everything this app keeps of the account in use: every `app.ethogram.*`
 record in the repo, the spaces it made, what it added to others' groups, what
 our server and index hold, its Stripe support, and this device's copies. The
 account itself is the host's: Delete my whole account only opens the host's

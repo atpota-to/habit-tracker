@@ -99,8 +99,8 @@ Gabarito and Rethink Sans with no font cache to fetch.
      `/__bff/` → an empty success. With `--verbose` every write the app makes
      (create, put, delete, an upload, a report, a Stripe hand-off) is printed;
      a write to a space names the space before the collection
-     (`com.atproto.space.putRecord at://<did>/space/to.atpota.tracker.personal/self
-     to.atpota.tracker.entryPart/<rkey> {…}`: a row's private part, P8.3), so
+     (`com.atproto.space.putRecord at://<did>/space/app.ethogram.personal/self
+     app.ethogram.entryPart/<rkey> {…}`: a row's private part, P8.3), so
      a public write (`com.atproto.repo.*`) and a private one read apart.
    Every request to another host (Supabase, `public.api.bsky.app`,
    `plc.directory`, …) gets a harmless empty answer of the right type
@@ -784,8 +784,8 @@ preview account:
 
 | Space | Contents |
 |---|---|
-| `…/space/to.atpota.tracker.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. With `--variant private-fields` Ride's entry parts, with `--variant areas` Body's area part, and with `--variant routes` Cycling's private routes, three entry parts each holding only a route (below). |
-| `…/space/to.atpota.tracker.group/<tid>` | A `folder` DESCRIPTOR named **Morning run crew** (that is how a group gets a name); a **Crew km** track in each member's own repo; and the league **Crew 400 km** with one participant record per member. Members: you + Rowan + Imani. |
+| `…/space/app.ethogram.personal/self` | **Resting pulse** (number · value, bpm, plum) with four days of entries. Not "Weight": the public account has one. With `--variant private-fields` Ride's entry parts, with `--variant areas` Body's area part, and with `--variant routes` Cycling's private routes, three entry parts each holding only a route (below). |
+| `…/space/app.ethogram.group/<tid>` | A `folder` DESCRIPTOR named **Morning run crew** (that is how a group gets a name); a **Crew km** track in each member's own repo; and the league **Crew 400 km** with one participant record per member. Members: you + Rowan + Imani. |
 
 The group's league is the one cross-user board that works without the
 consumer, because its field is assembled from the three member repos through
@@ -806,7 +806,7 @@ own page (`space:"Crew km"`; not "This month", which would print the head's
 member's tracker without tiles).
 
 With `--variant private-fields` (P8.3) the personal space also holds the
-**private parts** of Ride's rows: one `to.atpota.tracker.entryPart` per Ride
+**private parts** of Ride's rows: one `app.ethogram.entryPart` per Ride
 entry, in Alex's own repo there, with the entry's rkey, `{ entry: <the public
 entry's at:// URI>, tracker: <Ride's>, fields: [{ key: 'hr', value }],
 createdAt }` (`fixture.mjs#rideParts`, from the same rows `buildFixture`
@@ -820,7 +820,7 @@ Without the variant the personal space answers its `listRecords` of
 `…entryPart` with none.
 
 With `--variant areas` (P8.4, D-27) the personal space also holds **Body's
-private part**: one `to.atpota.tracker.folderPart` in Alex's own repo there,
+private part**: one `app.ethogram.folderPart` in Alex's own repo there,
 with Body's rkey, `{ folder: <Body's public at:// URI>, members: <Body's
 members with Resting pulse's space URI after Weight's>, createdAt, updatedAt
 }` (`fixture.mjs#areaParts`, reading Body from `buildFixture`). A part names
@@ -834,7 +834,7 @@ partial, and a part the app writes lands in the space (with `--writes`,
 `public: false`).
 
 With `--variant routes` (P8.6, D-28) the personal space also holds
-**Cycling's private routes**: one `to.atpota.tracker.entryPart` per routed
+**Cycling's private routes**: one `app.ethogram.entryPart` per routed
 ride (its three newest), after Ride's, in Alex's own repo there, with the
 entry's rkey, `{ entry, tracker: <Cycling's>, fields: [], route: {
 polyline }, createdAt }` (a part holding only a route: `fields` stays,
@@ -1092,7 +1092,7 @@ node scripts/preview/shoot.mjs --referral miraokafor.bsky.social /settings --ful
 
 ## `--referrals <n>` (people who joined through your link)
 
-Puts a `to.atpota.tracker.referral` record naming the fixture account in `n`
+Puts an `app.ethogram.referral` record naming the fixture account in `n`
 crowd accounts' repos (1 to 100, dated days back), which the fake AppView
 indexes with the consumer's own mapper, so `trackerapp_referrals` counts `n`
 for Alex. It implies `--social` (only the fake AppView answers the count). The
@@ -1325,7 +1325,7 @@ node scripts/preview/shoot.mjs --first-load fail / --click "Try again" --tag ret
 node scripts/preview/shoot.mjs --first-load fail / --click Log --tag log            # the log sheet's picker
 node scripts/preview/shoot.mjs --first-load hold / /profile --size both              # the boot screen, held
 node scripts/preview/shoot.mjs --first-load fail --no-cold "/trackers/board?board=gone" \
-  /profile/did:plc:preview7harness7fixturez/to.atpota.tracker.number/gone        # a link the snapshot lacks: didn't load, not gone
+  /profile/did:plc:preview7harness7fixturez/app.ethogram.number/gone        # a link the snapshot lacks: didn't load, not gone
 node scripts/preview/shoot.mjs --cold / --size both                                   # a new device, once it has loaded
 ```
 
@@ -1391,7 +1391,7 @@ node scripts/preview/shoot.mjs --appview hold /friends /notifications
 node scripts/preview/shoot.mjs --appview error /notifications /friends --size both
 node scripts/preview/shoot.mjs --appview empty /friends
 node scripts/preview/shoot.mjs --social --fail-writes 5xx /friends --click Like --wait 1500   # "1 change to sync"
-node scripts/preview/shoot.mjs --social --fail-writes 4xx:to.atpota.tracker.like /friends --click Like --wait 1500
+node scripts/preview/shoot.mjs --social --fail-writes 4xx:app.ethogram.like /friends --click Like --wait 1500
 ```
 
 ## `--pds <error|hold>[:<who>]` (someone's server not answering)
@@ -1620,12 +1620,12 @@ everyone (a viewer applies a tracker's own field, and one without it is
 open); the account default, `defaultEngagement: 'following'`, is only what a
 new tracker is stamped with.
 
-**Check-ins.** The `to.atpota.tracker.checkins` singleton holds three:
+**Check-ins.** The `app.ethogram.checkins` singleton holds three:
 `morning` (Meditate, Weight) and `evening` (Water, Stretch, Mood, Run,
 Strength, Garden log, in that order), both `times` once a day, and
 `mood-sample` (Mood, `random` three a day), **paused**, so it never asks for
 Mood by day (D4's "Not rated yet"); Mood stays in the evening too. The
-occurrence records (`to.atpota.tracker.checkin`, rkey
+occurrence records (`app.ethogram.checkin`, rkey
 `<id>-<YYYY-MM-DD>-<n>`) are generated from the entries: a tracker with an
 entry that day is `answered`, one without is `skipped` (a real "No run
 today"), and list and dataset answers list their entry URIs in `entries`.
@@ -1688,7 +1688,7 @@ states the artboards draw; comma-separate to combine.
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 4372 (Ride adds 212: 20 for the tracker, 12 for each of its 16 days of rows) | P8.2 |
-| `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
+| `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, an `app.ethogram.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
 | `workouts` | three workouts (P8.5, D-28), each a public dataset with `entryMode: 'workout'` and a `sport`, its columns and metrics the sport's defaults straight from `src/utils/workout.js` (`workoutColumns`, `defaultMetrics`: distance in metres at scale 3, moving time in whole seconds, elevation gain in metres at scale 3, heart rate and cadence whole numbers), with no `unitOverride` and no `prompt` (so the sport's question asks), in no folder, board or challenge. Each row is a form row (`fields[]`, no `value`, no `startedAt` or `endedAt`: a manual log) keyed and dated when the workout ended. **Running** (`run`, `brick`, 🏃: Distance, Moving time, Elevation gain, Average heart rate): twelve runs over the last month, 5 to 21.1 km at 4:45 to 6:10 /km, 20 to 250 m up, 141 to 168 bpm, two on Thursday, none today: this week "27.5 km" and "4 runs", Pace this month 5:30 /km, Longest run 21.1 km, a row "10.2 km · 52:10 · 5:07 /km". **Cycling** (`ride`, `mustard`, 🚴, Cadence in rpm too): eight rides of 20 to 80 km at 22 to 30 km/h: 83.6 km and 2 rides this week, Speed this month 26.3 km/h, Longest ride 80.2 km. **Pool swims** (`swim`, `slate`, 🏊: Distance and Moving time): six swims of 1,000 to 2,500 m at 1:45 to 2:10 /100 m: 2,200 m and 1 swim this week, Pace this month 1:54 /100 m, Longest swim 2,500 m. Running joins the **evening** check-in last (after Ride with `private-fields`; seven to ask, "Did you run today?" with "No run today"): `evening:6` leaves its card to do, `evening:done` answers it with today's only run at 21:14 (5 km in 26:15). Reach them with `detail:Running`, `detail:Cycling`, `"detail:Pool swims"`, `log:Running`, `history:Running` and `settings:Running/<section>` (named `tracker-running-workouts`, `tracker-pool-swims-workouts`…; `detail:Run` is still Run). With `--units imperial` Running reads mi and /mi (17.09 mi, 8:52 /mi), Pool swims yd and /100 yd (2,406 yd, 1:44 /100 yd) and Cycling mph (16.4 mph). New area's Running template finds Running ("You have Running: it joins the area.") and its Cycling template Cycling. XP 4520, Level 10 Dedicated (the three add 360: 20 each, and 12 for each day with rows: 11, 8 and 6) | P8.5, P8.7 |

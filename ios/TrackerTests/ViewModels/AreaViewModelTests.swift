@@ -72,13 +72,13 @@ import TrackerKit
             #expect(missing.title == title && missing.line == line)
         }
         #expect(state(record(desk.page.uri)) == .page(uri: desk.page.uri))
-        #expect(state(record("at://did:plc:someoneelse/to.atpota.tracker.folder/abc")) == .remote(did: "did:plc:someoneelse"))
-        guard case .missing(let gone) = state(record("at://\(did)/to.atpota.tracker.folder/nothere")) else {
+        #expect(state(record("at://did:plc:someoneelse/app.ethogram.folder/abc")) == .remote(did: "did:plc:someoneelse"))
+        guard case .missing(let gone) = state(record("at://\(did)/app.ethogram.folder/nothere")) else {
             Issue.record("one the load came back without isn't missing"); return
         }
         #expect(gone.why == .gone && gone.title == "This area is gone")
         #expect(gone.line == "It may have been deleted, here or on another device." && !gone.announced)
-        #expect(!AreaRouteState.saysLoadError("at://\(did)/to.atpota.tracker.folder/nothere", store: store))
+        #expect(!AreaRouteState.saysLoadError("at://\(did)/app.ethogram.folder/nothere", store: store))
     }
 
     /// A group names itself with a folder in its space, which is no area.

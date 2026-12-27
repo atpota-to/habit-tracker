@@ -7476,7 +7476,7 @@ stated. `D(y, m0, d, h, mi)` means `JSCalendar.make(...)` (a JS `new Date`).
 `TODAY = '2026-10-18'` (a Sunday), `NOW = D(2026, 9, 18, 20, 20)`,
 `MON_AM = D(2026, 9, 19, 7, 30)`, `MONDAY = '2026-10-19'`. Records in the
 check-in groups are occurrence records
-`{ uri: 'at://did:plc:test/to.atpota.tracker.checkin/<rkey>', rkey, value: { checkin, date, n, answered, skipped, startedAt, createdAt, finishedAt? } }`
+`{ uri: 'at://did:plc:test/app.ethogram.checkin/<rkey>', rkey, value: { checkin, date, n, answered, skipped, startedAt, createdAt, finishedAt? } }`
 with `startedAt = iso(date, start)`, `finishedAt = iso(date, finish)`
 (defaults start `20:31`, finish `20:52`; `finish: null` = no `finishedAt`).
 
@@ -7507,7 +7507,7 @@ with `startedAt = iso(date, start)`, `finishedAt = iso(date, finish)`
 
 Fixtures (inline in the bench; port them as Swift builders):
 
-- Trackers (`at://did:plc:test/to.atpota.tracker.<substrate>/<rkey>`, all
+- Trackers (`at://did:plc:test/app.ethogram.<substrate>/<rkey>`, all
   `visibility: 'public'` unless noted): `water` number counter glasses scale 0
   goal `{ reach, latest, 8, cadence daily }`; `stretch` number toggle goal
   `{ streak, daily }`; `mood` number rating 1..5, unlisted, prompt `How was
@@ -7516,7 +7516,7 @@ Fixtures (inline in the bench; port them as Swift builders):
   1); `garden` list note; `meditate` number toggle; `weight` number value kg
   scale 1; `reading` time clock categories Fiction, Non-fiction; `old` number
   toggle archived; `steps` number with `connection: { collection: 'app.bsky.feed.post' }`;
-  `secret` a space tracker (`uri` in `at://did:plc:test/space/to.atpota.tracker.space.personal/self/...`).
+  `secret` a space tracker (`uri` in `at://did:plc:test/space/app.ethogram.space.personal/self/...`).
 - Entries (day `back(n)` = n days before Sunday 18 Oct): water `[8,7,8,6,8,8,5]`
   for back(6..0) (5 today); stretch `1` for back(5..1); mood `[3,4,2,3,4,4]` for
   back(6..1); run 80 back(3), 61 back(1); strength rows back(6), back(3); garden
@@ -8034,7 +8034,7 @@ a week's nil; `cadence: { frequency: 'monthly' }` nil; `{ sum, 55, period:
 
 ### 5.5 Occurrence merge (`CheckinFlowMergeTests`)
 
-`T(k)` = `at://did:example/to.atpota.tracker.number/<k>`, `E(k)` = `.../entry/<k>`.
+`T(k)` = `at://did:example/app.ethogram.number/<k>`, `E(k)` = `.../entry/<k>`.
 desktop = `{ checkin: 'evening', date: TODAY, n: 1, answered: [T(water), T(run), T(strength)], skipped: [T(mood)], entries: [E(s1), E(s2)], startedAt: '2026-10-18T19:30:00.000Z', finishedAt: '2026-10-18T19:34:00.000Z', createdAt: '2026-10-18T19:30:00.000Z' }`;
 phone = `{ …, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z', createdAt: '2026-10-18T20:20:00.000Z' }`.
 
@@ -8545,7 +8545,7 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `levelWords({2, 'Sprout'})` | span 0 |
 | `isSchemeUnlocked('sky')`, `('sunset', 2)`, `('sunset', 3)`, `('gold', 1, true)`, `('nope', 99)` | true, false, true, true, false |
 | The preview fixture's local derivation (02-store / preview spec) | equals the AppView view's XP for the same records (`check-preview-social.mjs`: 4162 with the social variant) |
-| `deriveStats` with folders `at://did:plc:me/to.atpota.tracker.folder/a`, `…/b` and a group's descriptor at `at://did:plc:me/space/to.atpota.tracker.group/3abc/did:plc:me/to.atpota.tracker.folder/self` (scratch `vec3.mjs`) | `folders 3, groupNames 1` |
+| `deriveStats` with folders `at://did:plc:me/app.ethogram.folder/a`, `…/b` and a group's descriptor at `at://did:plc:me/space/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self` (scratch `vec3.mjs`) | `folders 3, groupNames 1` |
 | a public-URI folder carrying a `space` field | `groupNames 1` |
 | `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Groups you named', 1, 8, each 8}]` |
 | `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Groups you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |
@@ -8910,7 +8910,7 @@ UTC; `goal` = `{ reach, sum, increase, 24, deadline: dayStamp('2026-12-31'),
 startDate: dayStamp('2026-01-01'), checkpoints: [{ 10, dayStamp('2026-06-30')
 }, { 15, name: 'Halfway' }, { 20, name: 'Almost there' }] }`; `books(g,
 over)` = Books (number, `value`, unit `books`, scale 0, `createdAt
-'2025-06-01T10:00:00Z'`) at `at://did:plc:me/to.atpota.tracker.number/books`;
+'2025-06-01T10:00:00Z'`) at `at://did:plc:me/app.ethogram.number/books`;
 `snap(t, entries, prev)` = `completionSnapshot([t], {uri: entries}, now:
 NOW_P, prev:)`; `FEB` = 8 on 2026-02-01; `states` = each checkpoint's
 `(key, reached, name)`.
@@ -9010,7 +9010,7 @@ Fixtures (bench lines 54 to 80 and 405 to 417; 05 5.5.2 states the same):
   `2026-06-29T23:00:00.000Z`); `dayStamp(day)` = the day's noon UTC.
 - `books(goal, over)` = Books: number, `value`, unit `books`, scale 0,
   `createdAt '2025-06-01T10:00:00Z'`, at
-  `at://did:plc:me/to.atpota.tracker.number/t1`. `day(d, v)` = an entry
+  `at://did:plc:me/app.ethogram.number/t1`. `day(d, v)` = an entry
   `{ date: d, value: v }`.
 - `BOOK_DAYS` = 3 on 2025-09-01, then 2 on the 10th of each month from
   January to August 2026 and 1 from September to December (23 in all, 20

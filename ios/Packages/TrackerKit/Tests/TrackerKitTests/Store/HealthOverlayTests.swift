@@ -8,10 +8,10 @@ import Testing
 
 @MainActor @Suite struct HealthOverlayTests {
     typealias V = StoreVectors
-    static let mine = "at://did:plc:me/to.atpota.tracker.number/a"
-    static let theirs = "at://did:plc:other/to.atpota.tracker.number/a"
+    static let mine = "at://did:plc:me/app.ethogram.number/a"
+    static let theirs = "at://did:plc:other/app.ethogram.number/a"
     /// Another member's, in a space of `me`'s.
-    static let inGroup = "\(V.group)/did:plc:other/to.atpota.tracker.number/a"
+    static let inGroup = "\(V.group)/did:plc:other/app.ethogram.number/a"
 
     let timers = ManualStoreTimers()
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("overlay-\(UUID().uuidString).json")

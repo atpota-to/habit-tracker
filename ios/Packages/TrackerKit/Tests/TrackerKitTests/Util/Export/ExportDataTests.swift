@@ -13,7 +13,7 @@ import Testing
     static let cal = PreviewAccount.cal
     static let now = PreviewAccount.now
     static let me = "did:plc:x"
-    static let personal = "at://\(me)/space/to.atpota.tracker.personal/self"
+    static let personal = "at://\(me)/space/app.ethogram.personal/self"
     static let metric = UnitsViewer(system: .metric, did: me)
     static let imperial = UnitsViewer(system: .imperial, did: me)
 
@@ -25,7 +25,7 @@ import Testing
     }
 
     static func entry(_ value: JSONObject, rkey: String = "e") -> EntryRef {
-        EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/\(rkey)", rkey: rkey, collection: "to.atpota.tracker.entry",
+        EntryRef(uri: "at://\(me)/app.ethogram.entry/\(rkey)", rkey: rkey, collection: "app.ethogram.entry",
                  value: value)
     }
 
@@ -323,7 +323,7 @@ import Testing
             return .object(field)
         }
         return tracker(.dataset, "ride", [
-            "$type": "to.atpota.tracker.dataset", "name": "Ride", "inputMethod": "form", "visibility": "public",
+            "$type": "app.ethogram.dataset", "name": "Ride", "inputMethod": "form", "visibility": "public",
             "fields": [
                 column("distance", "Distance", ["type": "number", "dimension": "distance", "unit": "m", "scale": 3]),
                 column("moving", "Moving time", ["type": "duration", "unit": "min", "scale": 0]),
@@ -338,7 +338,7 @@ import Testing
     /// One ride as the store holds it: the entry, its part, and the two joined.
     struct Ride {
         let entry = ExportDataTests.entry([
-            "$type": "to.atpota.tracker.entry", "tracker": .string(ExportDataTests.ride().uri), "trackerKind": "dataset",
+            "$type": "app.ethogram.entry", "tracker": .string(ExportDataTests.ride().uri), "trackerKind": "dataset",
             "date": "2026-10-17", "visibility": "public", "createdAt": "2026-10-17T07:30:00.000Z",
             "fields": [["key": "distance", "value": 24_300_000], ["key": "moving", "value": 62], ["key": "calories", "value": 610]],
         ], rkey: ExportDataTests.rideRkey)
@@ -356,7 +356,7 @@ import Testing
 
     static func partRecord(_ entry: EntryRef, _ value: JSONObject) throws -> RepoRecord {
         RepoRecord(uri: try #require(FieldPrivacy.partRecordURI(personal: personal, did: me, rkey: entry.rkey)),
-                   rkey: entry.rkey, collection: "to.atpota.tracker.entryPart", space: personal, value: value)
+                   rkey: entry.rkey, collection: "app.ethogram.entryPart", space: personal, value: value)
     }
 
     @Test func aJoinedRowsCsv() throws {
