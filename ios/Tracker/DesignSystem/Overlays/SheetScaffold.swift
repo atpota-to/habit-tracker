@@ -31,7 +31,10 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     @State private var headHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
     @State private var footHeight: CGFloat = 0
-    @State private var safeBottom: CGFloat = 0
+    /// What the window keeps clear at its foot: a home indicator's room, or the
+    /// curve of a small window's corners.
+    @State private var home: CGFloat = 0
+    @State private var isTyping = false
     /// Whether the keyboard was up when the sheet last stood still, and nil
     /// while it moves.
     @State private var rested: Bool? = false
@@ -86,7 +89,10 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
+            isTyping = SheetRoom.isKeyboard(inset)
+            home = UIWindow.inFront?.safeAreaInsets.bottom ?? home
+        }
         .task(id: [scrolls, isTyping]) {
             // Once it stands still: it scrolls while it comes up at half the
             // screen too, and the system goes by the heights it had then.
@@ -212,8 +218,14 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
 
     private var side: CGFloat { layout == .phone ? Space.s4 : Space.s6 }
 
-    /// At least 28 from the bottom edge, and 12 over the home indicator.
-    private var bottom: CGFloat { layout == .phone ? max(Space.s7 - safeBottom, Space.s3) : Space.s6 }
+    /// At least 28 from the bottom edge, and 12 over the home indicator or a
+    /// keyboard.
+    ///
+    /// By the window's inset, never the sheet's own: this is part of how tall the
+    /// sheet is, and in an iPad's small window a keyboard moves the sheet by how
+    /// tall it is. Each then goes by the other, and the app lays the sheet out
+    /// for ever.
+    private var bottom: CGFloat { layout == .phone ? max(Space.s7 - (isTyping ? Space.s7 : home), Space.s3) : Space.s6 }
 
     // MARK: Size
 
@@ -231,8 +243,6 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         let parts = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight)
         return parts > 0 ? parts + bottom : 0
     }
-
-    private var isTyping: Bool { SheetRoom.isKeyboard(safeBottom) }
 
     /// How long a keyboard takes to come or go.
     private static var keyboardMoves: TimeInterval { 0.4 }
