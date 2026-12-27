@@ -165,7 +165,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 >
 > ▢ **Old sessions and sign-in steps** are cleared by
 > `trackerapp_sweep_sessions`, which the consumer calls once a day. Until it is
-> deployed nothing does, and the privacy policy says a day. Supabase can:
+> deployed only one sign-in in twenty clears the steps, so the privacy policy
+> says "from time to time". Supabase can do it daily:
 > `select cron.schedule('trackerapp-sweep-sessions', '41 3 * * *', 'select trackerapp.trackerapp_sweep_sessions()');`
 > It does no harm beside the consumer's.
 >
@@ -508,10 +509,17 @@ generated key pair.
 
 ## 9. Sign-in scopes and connecting other apps — ✅ `sql/025_oauth_scopes.sql` applied
 
-Sign-in asks only for what the app writes: its own `app.ethogram.*`
-records, image uploads and Bluesky posts (`backend/lib/scopes.js`). A tracker
-that needs to write another app's records asks for that one collection later,
-and the person signs in once more to allow it (`POST /oauth/step-up`).
+Sign-in asks only for what the app writes (`backend/lib/scopes.js`, D-33): its
+own `app.ethogram.*` records, image uploads, Bluesky posts, and Bookhive's and
+Popfeed's records for Books and Films. A tracker that needs to write any other
+app's records asks for that one collection later, and the person signs in once
+more to allow it (`POST /oauth/step-up`).
+
+Our own records are one word, `include:app.ethogram.authFull`, a permission set
+published with the other lexicons (`node scripts/publish-lexicons.mjs
+--publish`). **Publish it before the backend that names a changed one**, and a
+day before the app writes a new record type: hosts keep a set for up to a day.
+A host that can't look it up is asked again with the collections one by one.
 
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/025_oauth_scopes.sql` in the Supabase SQL editor (idempotent).

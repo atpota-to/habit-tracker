@@ -596,8 +596,6 @@ check('the policy says what deleting does (account-deletion.md §15.1), and link
   const kept = [
     'you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
     'Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
-    // a step's hour, then the day's sweep (trackerapp_sweep_sessions)
-    'Sign-in steps in progress are deleted within about a day.',
     'Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts.',
     'Delete your {app} data in Settings, under [[Delete account|/settings/delete-account]]: your records, what our server keeps under your account, and the copy on your device. The same page opens your account host’s own, where you can delete the whole account.',
     'Ask us what we hold about you, or to delete any one thing we keep, through the [[Contact page|/contact]].',
@@ -607,12 +605,14 @@ check('the policy says what deleting does (account-deletion.md §15.1), and link
   // What only the consumer does, at its longest (account-deletion.md §15.1):
   // these go out with it, so all of them are there or none is.
   const consumers = [
+    // a step's hour, then the day's sweep (trackerapp_sweep_sessions)
+    'Sign-in steps in progress are deleted within about a day.',
     'or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
     'When you delete a record or your account, we remove our copy once the network tells us.',
     'we delete what our server keeps under it, within about two weeks.',
     'and delete the rest after 90 days.',
   ]
-  const said = /six weeks|two weeks|90 days|taken down|a record or your account/.test(privacy)
+  const said = /within about a day|six weeks|two weeks|90 days|taken down|a record or your account/.test(privacy)
   for (const line of said ? [...kept, ...consumers] : kept)
     ok(privacy.includes(line), `the policy lost “${line.slice(0, 60)}…”`)
   ok(terms.includes('sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.'), 'the terms')

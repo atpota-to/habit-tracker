@@ -162,7 +162,7 @@ step: 3's merge brings the same mends.
 **Delete account: 1 to 3 are done, 4 to 8 are left.** It is built in both apps
 and on the server ([account-deletion.md](../design/account-deletion.md)), and
 since 2026-12-27 it is on in the web app. It comes first because App Review
-looks for it (5.1.1(v)). Until 4 is done, four of the policy's lines wait (5).
+looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
 
 1. **Ask the live database five things.** ✅ Done on 2026-12-27; the answers are
    in [SETUP.md](../SETUP.md) §1. Supabase → the project → SQL Editor →
@@ -223,8 +223,9 @@ looks for it (5.1.1(v)). Until 4 is done, four of the policy's lines wait (5).
    Supabase key, restart it: until then it waits, and loses nothing.
 5. **The privacy policy's lines about deleting.** What the app and the server
    do is in `src/constants/legal.js`. What only the consumer does is not: a
-   silent host, a whole account that is gone, paused or taken down, and the 90
-   days. Those four are in `git show aa319bc9:src/constants/legal.js`; put
+   silent host, a whole account that is gone, paused or taken down, the 90
+   days, and old sign-in steps gone within a day (today's line says less).
+   Those five are in `git show aa319bc9:src/constants/legal.js`; put
    them in on the day 4 is done, all of them (`check-you` takes all or none),
    and move `POLICY_DATE`. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
    Apple Health's figures do) can go in with them; they are in

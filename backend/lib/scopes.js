@@ -5,15 +5,17 @@
  * Three layers (atproto granular permissions, https://atproto.com/specs/permission):
  *
  *   1. BASE: every sign-in asks for `atproto`, write access to the app's own
- *      `app.ethogram.*` record collections (one `repo:<nsid>` each),
- *      image uploads (`blob:image/*`) and creating Bluesky posts (sharing a
- *      check-in; create and update only, never delete). Nothing else: no
- *      blanket `transition:generic`, no other app's records.
+ *      `app.ethogram.*` record collections (one permission set,
+ *      `include:app.ethogram.authFull`, which the consent page shows as one
+ *      titled line), image uploads (`blob:image/*`), creating Bluesky posts
+ *      (sharing a check-in; create and update only, never delete), and
+ *      Bookhive's and Popfeed's records for the Books and Films trackers.
+ *      No blanket `transition:generic`.
  *   2. INTEGRATIONS: another app's collections the app knows it writes
  *      (Bluesky posts; Bookhive's books and Popfeed's diary, reviews and
- *      lists for the Books and Films trackers, D-31). Always declared in the
- *      client metadata, never registered, so a step-up to them never waits
- *      on the account's server to see a new collection.
+ *      lists, D-31). Always declared in the client metadata, never
+ *      registered. A session from before they were in the base gets them
+ *      with a step-up.
  *   3. REGISTERED: any other collection someone asked to connect with a
  *      "step-up" sign-in (api/oauth/step-up.js), recorded in
  *      lib/scope-registry.js so the client metadata can declare it too.
@@ -22,6 +24,15 @@
  * word for word, in the client metadata's `scope` (the reference PDS compares
  * strings; it does not reason about `repo:*` covering `repo:x`). So "any
  * collection, later" means the metadata has to grow to name it first.
+ *
+ * A permission set is a lexicon (lexicons/app.ethogram.authFull.json) the
+ * account's server looks up on the network when the sign-in starts, and it
+ * refuses the whole request when it can't (our publishing account's host is
+ * down, or it holds an older copy of our metadata). So the metadata declares
+ * the same grants word by word as well, and a refused sign-in is asked again
+ * in that `plain` form (api/oauth/login.js). A server caches a set for up to a
+ * day: a new record lexicon goes in the set, published, a day before the app
+ * writes it. The token names the set's collections one by one.
  *
  * Reads need none of this: com.atproto.repo.listRecords / getRecord /
  * describeRepo are public, so a tracker that counts another app's records
@@ -62,6 +73,11 @@ const APP_COLLECTIONS = Object.freeze([
   'app.ethogram.timer',
 ]);
 
+// The published set of all of them, asked for at sign-in in their place. Its
+// file's collections are these, in full (scripts/check-oauth-scopes.mjs).
+const APP_SET = 'app.ethogram.authFull';
+const APP_SET_SCOPE = `include:${APP_SET}`;
+
 // Record lexicons the app writes only into the personal space, never the
 // public repo: a form row's private part and an area's (P8.3, P8.4;
 // src/constants/spaces.js#SPACE_COLLECTIONS). A space write is covered by the
@@ -85,7 +101,8 @@ const BLOB_SCOPE = 'blob:image/*';
 const BSKY_POST_SCOPE = 'repo:app.bsky.feed.post?action=create&action=update';
 
 // Other apps' collections the app knows it writes to. Declared in full
-// (`repo:<nsid>`) so a step-up may widen them; the base asks for less.
+// (`repo:<nsid>`) so a step-up may widen them. The base asks for less of
+// Bluesky (BSKY_POST_SCOPE) and all of the others (SIGN_IN_COLLECTIONS).
 const INTEGRATIONS = Object.freeze({
   bluesky: Object.freeze({ id: 'bluesky', collections: Object.freeze(['app.bsky.feed.post']) }),
   // Books (D-31): a book on your Bookhive shelf. src/utils/library.js#LIBRARIES.
@@ -102,6 +119,13 @@ const INTEGRATIONS = Object.freeze({
     ]),
   }),
 });
+
+// The other apps' collections every sign-in asks for, so a first book or film
+// is saved without a trip back to the account's server.
+const SIGN_IN_COLLECTIONS = Object.freeze([
+  ...INTEGRATIONS.bookhive.collections,
+  ...INTEGRATIONS.popfeed.collections,
+]);
 
 // NSIDs that are never handed out through a step-up, whatever is asked:
 // protocol and account-level namespaces, and Bluesky's private chat.
@@ -152,9 +176,20 @@ function uniq(list) {
   return [...new Set(list.filter(Boolean))];
 }
 
-/** The scope tokens every sign-in asks for. `extraTokens` are the opt-in `space:` grants. */
-function baseScopeTokens({ extraTokens = [] } = {}) {
-  return uniq(['atproto', ...APP_COLLECTIONS.map(repoScope), BLOB_SCOPE, BSKY_POST_SCOPE, ...extraTokens]);
+/**
+ * The scope tokens every sign-in asks for. `extraTokens` are the opt-in
+ * `space:` grants. `plain`: the app's collections one by one in place of the
+ * set, for a server that couldn't look the set up.
+ */
+function baseScopeTokens({ extraTokens = [], plain = false } = {}) {
+  return uniq([
+    'atproto',
+    ...(plain ? APP_COLLECTIONS.map(repoScope) : [APP_SET_SCOPE]),
+    BLOB_SCOPE,
+    BSKY_POST_SCOPE,
+    ...SIGN_IN_COLLECTIONS.map(repoScope),
+    ...extraTokens,
+  ]);
 }
 
 /**
@@ -167,30 +202,52 @@ function beyondBase(collections, { extraTokens = [] } = {}) {
 }
 
 /**
- * The client metadata's `scope`: the most this client may ever ask for. Base,
- * every integration, and every registered outside collection.
+ * The client metadata's `scope`: the most this client may ever ask for. Base
+ * (with the set, and word by word), every integration, and every registered outside collection.
  */
 function declaredScope({ registered = [], extraTokens = [] } = {}) {
   const outside = uniq([...integrationCollections(), ...registered.filter((n) => !connectRefusal(n))]);
-  return uniq([...baseScopeTokens({ extraTokens }), ...outside.map(repoScope)]).join(' ');
+  return uniq([
+    ...baseScopeTokens({ extraTokens }),
+    ...baseScopeTokens({ extraTokens, plain: true }),
+    ...outside.map(repoScope),
+  ]).join(' ');
 }
 
 /**
  * The scope for one sign-in: base plus write access to `collections` (outside
  * collections only; anything refused or not in `declared` is left out, since
  * the server would refuse the whole request over one undeclared word).
- * Returns { scope, collections, undeclared }.
+ * `plain` as in baseScopeTokens. Returns { scope, collections, undeclared }.
  */
-function requestScope({ collections = [], declared, extraTokens = [] } = {}) {
+function requestScope({ collections = [], declared, extraTokens = [], plain = false } = {}) {
   const declaredSet = new Set(String(declared || '').split(' ').filter(Boolean));
   const asked = uniq(collections).filter((n) => !connectRefusal(n));
   const undeclared = declared ? asked.filter((n) => !declaredSet.has(repoScope(n))) : [];
   const granted = asked.filter((n) => !undeclared.includes(n));
   return {
-    scope: uniq([...baseScopeTokens({ extraTokens }), ...granted.map(repoScope)]).join(' '),
+    scope: uniq([...baseScopeTokens({ extraTokens, plain }), ...granted.map(repoScope)]).join(' '),
     collections: granted,
     undeclared,
   };
+}
+
+/**
+ * Ask for each of `scopes` until the account's server takes one: `ask(scope)`
+ * throws an error with `refused` when the server turned the request down
+ * (lib/oauth-client.js#generateLoginUrl). Any other failure, and the last
+ * refusal, is thrown.
+ */
+async function askInTurn(scopes, ask) {
+  const list = uniq(scopes);
+  for (let i = 0; ; i++) {
+    try {
+      return await ask(list[i]);
+    } catch (error) {
+      if (!error.refused || i === list.length - 1) throw error;
+      console.warn(`⚠️ [Scopes] Refused (${error.message}); asking another way`);
+    }
+  }
 }
 
 // ---- reading a granted scope ----
@@ -222,6 +279,9 @@ const REPO_ACTIONS = ['create', 'update', 'delete'];
 function repoPermissions(scope) {
   const out = [];
   for (const token of String(scope || '').split(' ')) {
+    // A server spells the set out in the token; one that hands the word back
+    // as it was asked means the same.
+    if (token === APP_SET_SCOPE) out.push({ collections: [...APP_COLLECTIONS], actions: REPO_ACTIONS });
     const t = parseToken(token);
     if (!t || t.resource !== 'repo') continue;
     if (t.positional != null && t.params.collection) continue; // invalid: both forms
@@ -330,6 +390,9 @@ function firstMissingWrite(scope, writes) {
 
 module.exports = {
   APP_COLLECTIONS,
+  APP_SET,
+  APP_SET_SCOPE,
+  SIGN_IN_COLLECTIONS,
   SPACE_ONLY_COLLECTIONS,
   APP_NAMESPACE,
   BLOB_SCOPE,
@@ -345,6 +408,7 @@ module.exports = {
   beyondBase,
   declaredScope,
   requestScope,
+  askInTurn,
   parseToken,
   allowsRepo,
   allowsBlob,

@@ -251,6 +251,10 @@ class OAuthClientWrapper {
       // The account's server refused a scope word: the published metadata it
       // holds doesn't name it yet (a collection registered moments ago).
       wrapped.undeclaredScope = /not declared in the client metadata/i.test(error.message || '');
+      // It answered the request with an error of any kind: that, or a
+      // permission set it couldn't look up. Asking again in fewer or plainer
+      // words may pass (lib/scopes.js#askInTurn).
+      wrapped.refused = wrapped.undeclaredScope || typeof error.error === 'string';
       wrapped.cause = error;
       throw wrapped;
     }

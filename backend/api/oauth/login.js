@@ -34,30 +34,37 @@ const scopes = require('../../lib/scopes');
 const { registeredNsids, wantedBy } = require('../../lib/scope-registry');
 
 /**
- * The scope for an ordinary sign-in: the base scope (the app's own lexicons),
- * plus any outside collections this account connected before, so signing in
- * again doesn't quietly take back access a tracker relies on. Only collections
- * the published client metadata declares are asked for. Any lookup that fails
- * falls back to the base scope: a sign-in never waits on the registry.
+ * The scopes for an ordinary sign-in, the one to ask for first: the base scope
+ * (the app's own lexicons), plus any outside collections this account
+ * connected before, so signing in again doesn't quietly take back access a
+ * tracker relies on. Only collections the published client metadata declares
+ * are asked for. Any lookup that fails leaves the base scope: a sign-in never
+ * waits on the registry. Then what to ask for if the account's server refuses
+ * that: the same word by word (it couldn't look up the permission set, or
+ * holds our metadata from before it), and the app's own words alone (it
+ * doesn't see an outside collection, or a `space:` word, yet).
  */
-async function signInScope(handle) {
+async function signInScopes(handle) {
+  const own = scopes.baseScopeTokens({ plain: true }).join(' ');
+  const base = [
+    config.OAUTH_SCOPE,
+    scopes.baseScopeTokens({ extraTokens: config.EXTRA_SCOPE_TOKENS, plain: true }).join(' '),
+    own,
+  ];
   try {
     const did = await oauthClient.resolveDid(handle);
-    if (!did) return config.OAUTH_SCOPE;
+    if (!did) return base;
     const wanted = await wantedBy(did);
-    if (!wanted.length) return config.OAUTH_SCOPE;
+    if (!wanted.length) return base;
     const declared = scopes.declaredScope({
       registered: await registeredNsids(),
       extraTokens: config.EXTRA_SCOPE_TOKENS,
     });
-    return scopes.requestScope({
-      collections: wanted,
-      declared,
-      extraTokens: config.EXTRA_SCOPE_TOKENS,
-    }).scope;
+    const ask = { collections: wanted, declared, extraTokens: config.EXTRA_SCOPE_TOKENS };
+    return [scopes.requestScope(ask).scope, scopes.requestScope({ ...ask, plain: true }).scope, own];
   } catch (error) {
     console.warn('⚠️ [Login] Using the base scope:', error.message);
-    return config.OAUTH_SCOPE;
+    return base;
   }
 }
 
@@ -132,24 +139,9 @@ module.exports = async (req, res) => {
         : otherOptions;
 
     // The caller's own `scope` is ignored: the backend decides what to ask for.
-    const scope = await signInScope(handle);
-    let authUrl;
-    try {
-      authUrl = await oauthClient.generateLoginUrl(handle, {
-        ...authOptions,
-        scope,
-        state: JSON.stringify(stateData),
-      });
-    } catch (error) {
-      // An extra collection the account's server doesn't see declared yet must
-      // never block signing in: retry with the base scope alone.
-      if (!error.undeclaredScope || scope === config.OAUTH_SCOPE) throw error;
-      authUrl = await oauthClient.generateLoginUrl(handle, {
-        ...authOptions,
-        scope: config.OAUTH_SCOPE,
-        state: JSON.stringify(stateData),
-      });
-    }
+    // A word the account's server doesn't take must never block signing in.
+    const authUrl = await scopes.askInTurn(await signInScopes(handle), (scope) =>
+      oauthClient.generateLoginUrl(handle, { ...authOptions, scope, state: JSON.stringify(stateData) }));
 
     console.log(`🔗 [Login] Generated auth URL type: ${typeof authUrl}`);
     console.log(`🔗 [Login] Auth URL length: ${authUrl ? authUrl.length : 'N/A'}`);
