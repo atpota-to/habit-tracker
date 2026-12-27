@@ -26,6 +26,12 @@
 //   unmounts (a 120ms fade under reduced motion). A sheet that opens as
 //   another goes takes that one's scrim over at once (data-handoff), so the
 //   page behind keeps one dimness through the swap.
+// - A bottom sheet on an iPhone, with the keyboard up: iOS ends every fixed
+//   layer above the keyboard and its glass, and draws the page on under
+//   them. A fill beside the layer in the portal, page content rather than
+//   fixed, carries the sheet's surface and the scrim's dimness down there
+//   (useKeyboardFill.js). iOS only, from the moment one of the sheet's
+//   fields takes focus until the keyboard is down.
 //
 // Props
 //   open, onClose          controlled; onClose runs on Esc, scrim, the close button
@@ -56,11 +62,15 @@ import { createPortal } from 'react-dom'
 import IconButton from './IconButton.jsx'
 import { Icons } from './icons.jsx'
 import { useScrollEdges } from './scrollEdges.js'
+import useKeyboardFill from './useKeyboardFill.js'
 import { wasRead } from '../utils/readFirst.js'
 import s from './Sheet.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 const KINDS = { sheet: s.sheet, dialog: s.dialog, responsive: s.responsive }
+// The kinds that are a bottom sheet on a phone, and so have a fill under the
+// keyboard there (a responsive one's is off from 1000px, by CSS).
+const FILLS = { sheet: s.fill, responsive: cx(s.fill, s.fillResponsive) }
 
 // Open modals, topmost last; and the scroll lock they share.
 const stack = []
@@ -131,6 +141,8 @@ export function Modal({
   const titleId = `${uid}-title`
   const descId = `${uid}-desc`
   const panelRef = useRef(null)
+  const layerRef = useRef(null)
+  const fillRef = useRef(null)
   // The body fades at an edge while more of it is hidden there (base.css).
   const bodyEdges = useScrollEdges('y')
   const onCloseRef = useRef(onClose)
@@ -179,6 +191,13 @@ export function Modal({
   useLayoutEffect(() => {
     if (host && mounted) host.setAttribute('data-overlay', closing ? 'closing' : '')
   }, [host, mounted, closing])
+
+  // On an iPhone with the keyboard up the page shows under the sheet, where
+  // no fixed layer can draw: the fill covers it (useKeyboardFill.js), from
+  // the rise to the end of the exit. After the effect that puts the host on
+  // the page, so its first measure has something to read.
+  const fillClass = inline ? null : FILLS[kind in KINDS ? kind : 'sheet']
+  useKeyboardFill(layerRef, panelRef, fillRef, mounted && !!fillClass)
 
   // While active: inert the rest of the page, lock scroll, move focus in;
   // on the way out, undo all three and give focus back.
@@ -303,7 +322,7 @@ export function Modal({
 
   const hasHead = title || leading || showClose
   const node = (
-    <div className={cx(s.layer, KINDS[kind] || s.sheet, inline && s.inline, closing && s.closing)}>
+    <div ref={layerRef} className={cx(s.layer, KINDS[kind] || s.sheet, inline && s.inline, closing && s.closing)}>
       <div className={s.scrim} aria-hidden="true" onClick={inline ? undefined : () => onCloseRef.current?.()} />
       <div
         ref={panelRef}
@@ -357,7 +376,14 @@ export function Modal({
       </div>
     </div>
   )
-  return host ? createPortal(node, host) : node
+  if (!host) return node
+  return createPortal(
+    <>
+      {fillClass && <div ref={fillRef} className={cx(fillClass, closing && s.fillClosing)} aria-hidden="true" />}
+      {node}
+    </>,
+    host,
+  )
 }
 
 export default function Sheet(props) {

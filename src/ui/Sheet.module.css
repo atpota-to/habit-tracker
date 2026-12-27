@@ -189,6 +189,67 @@
   animation: sheetOut var(--dur-sink) var(--ease-settle) both;
 }
 
+/* ------------------------------------------------------ under the keyboard */
+
+/*
+ * A bottom sheet on an iPhone with the keyboard up. iOS leaves the layout
+ * viewport as it was and pans the visual one, so the sheet ends where the
+ * keyboard's cover begins: the keys, their bar and Safari's address pill,
+ * all glass since iOS 26. WebKit clips every fixed layer at that edge and
+ * draws the page on under the glass, so the page shows below the sheet,
+ * undimmed, and no fixed box can cover it.
+ *
+ * The fill can: it sits beside the layer in the portal, absolute, so it is
+ * page content. useKeyboardFill.js keeps its top where the layer ends and
+ * turns it on (data-on) while the keyboard is up. It carries the scrim's
+ * dimness across the page and, under the sheet (--fill-x, --fill-w), the
+ * sheet's surface, reaching up behind the sheet by --fill-overlap so a late
+ * frame shows no seam. It is a screen tall (--fill-h), more than any
+ * keyboard and its glass; near the page's end it makes the page longer,
+ * by a screen at the most.
+ *
+ * iOS only (-webkit-touch-callout is WebKit's there and nowhere else):
+ * elsewhere nothing is drawn past the layout viewport.
+ */
+.fill {
+  display: none;
+}
+
+@supports (-webkit-touch-callout: none) {
+  .fill[data-on] {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: var(--fill-h, 100vh);
+    z-index: calc(var(--z-overlay) - 1);
+    background: var(--scrim);
+    pointer-events: none;
+  }
+
+  .fill[data-on]::before {
+    content: '';
+    position: absolute;
+    top: calc(-1 * var(--fill-overlap, 0px));
+    bottom: 0;
+    left: var(--fill-x, 0px);
+    width: var(--fill-w, 100%);
+    background: var(--surface);
+  }
+
+  /* It goes with the sheet: the page comes back as the scrim's does. */
+  .fillClosing[data-on] {
+    animation: fadeOut var(--dur-sink) var(--ease-in-out) both;
+  }
+
+  @media (min-width: 1000px) {
+    .fillResponsive[data-on] {
+      display: none;
+    }
+  }
+}
+
 /* ---------------------------------------------------------------- dialog */
 
 .dialog {

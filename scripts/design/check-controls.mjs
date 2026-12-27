@@ -7,6 +7,7 @@
 // at least 44px (measured by hit-testing, so a pseudo-element that extends a
 // link's hit area counts); no focus ring is cut off by an overflow ancestor;
 // a data-final answer is not pressed by the double click that opened its sheet;
+// a bottom sheet's fill covers the page under a simulated iOS keyboard;
 // and the check-in inputs: a digit typed on the amount slider starts the
 // value, arrows on a rating never mark an answer that was not logged, and a
 // nudge that reaches its limit keeps focus.
@@ -92,13 +93,14 @@ function check(name, ok, detail = '') {
   else failures.push(`${name}${detail ? `: ${detail}` : ''}`)
 }
 
-async function open(section, { phone = false, theme = 'light' } = {}) {
+async function open(section, { phone = false, theme = 'light', init = null } = {}) {
   const ctx = await browser.newContext(
     phone
       ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: theme }
       : { viewport: { width: 1280, height: 900 }, colorScheme: theme },
   )
   const page = await ctx.newPage()
+  if (init) await page.addInitScript(...init)
   const errors = []
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   page.on('pageerror', (e) => errors.push(e.message))
@@ -444,6 +446,157 @@ async function overlays(phone) {
   await ctx.close()
 }
 
+// ------------------------------------------------------------ under the keyboard
+
+// A bottom sheet's fill under the iOS keyboard (ui/useKeyboardFill.js). No
+// Chromium has that keyboard, so this is its geometry, simulated: the
+// visual viewport is faked a keyboard short, the sheet's fixed layer is
+// pushed up by the keyboard's height and clipped at its own edges (as WebKit
+// clips it from iOS 26), and the rules iOS alone reads, inside @supports
+// (-webkit-touch-callout: none), are copied out of it. What it shows is that
+// the fill, page content, sits where the layer ends and covers what is
+// below; what iOS paints there is for an iPhone to say.
+const KEYBOARD = 340
+
+function fakeKeyboard({ ios }) {
+  const real = window.visualViewport
+  const events = new EventTarget()
+  window.__keyboard = 0
+  const fake = {
+    get height() { return real.height - window.__keyboard },
+    get width() { return real.width },
+    get scale() { return 1 },
+    get offsetTop() { return window.__keyboard },
+    get offsetLeft() { return 0 },
+    addEventListener: (...a) => events.addEventListener(...a),
+    removeEventListener: (...a) => events.removeEventListener(...a),
+    dispatchEvent: (e) => events.dispatchEvent(e),
+  }
+  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => fake })
+  if (!ios) return
+  const supports = CSS.supports.bind(CSS)
+  CSS.supports = (...a) => (String(a[0]).includes('-webkit-touch-callout') ? true : supports(...a))
+}
+
+async function keyboardFill({ phone = true, ios = true } = {}) {
+  const tag = `${ios ? 'iOS' : 'not iOS'}${phone ? '' : ' desktop'} keyboard`
+  const { ctx, page, errors } = await open('14-Overlays', { phone, init: [fakeKeyboard, { ios }] })
+  const height = phone ? 844 : 900
+  const rules = await page.evaluate(() => {
+    const out = []
+    const walk = (list) => {
+      for (const rule of list) {
+        if (rule instanceof CSSSupportsRule && rule.conditionText.includes('-webkit-touch-callout')) out.push(...[...rule.cssRules].map((r) => r.cssText))
+        else if (rule.cssRules && !(rule instanceof CSSStyleRule)) walk(rule.cssRules)
+      }
+    }
+    for (const sheet of document.styleSheets) walk(sheet.cssRules)
+    const style = document.createElement('style')
+    style.textContent = out.join('\n')
+    document.head.appendChild(style)
+    return out.length
+  })
+  check(`${tag}: the sheet has rules for iOS alone`, rules >= 3, `${rules}`)
+
+  // up: the keyboard's height, 0 for down. The layer moves as iOS moves it.
+  const keyboard = (up) =>
+    page.evaluate((h) => {
+      let style = document.getElementById('fake-keyboard')
+      if (!style) {
+        style = document.head.appendChild(document.createElement('style'))
+        style.id = 'fake-keyboard'
+      }
+      style.textContent = h ? `[data-overlay] > [class*="layer"] { top: -${h}px !important; bottom: ${h}px !important; overflow: clip !important; }` : ''
+      window.__keyboard = h
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    }, up)
+  const read = () =>
+    page.evaluate(() => {
+      const host = [...document.querySelectorAll('[data-overlay]')].pop()
+      const box = (el) => el.getBoundingClientRect()
+      const fill = host?.querySelector('[class*="fill"]')
+      if (!fill) return { fill: false, overlays: document.querySelectorAll('[data-overlay]').length, page: document.documentElement.scrollHeight }
+      const surface = getComputedStyle(fill, '::before')
+      return {
+        fill: true,
+        on: fill.hasAttribute('data-on'),
+        drawn: getComputedStyle(fill).display !== 'none',
+        top: Math.round(box(fill).top),
+        bottom: Math.round(box(fill).bottom),
+        layer: Math.round(box(host.querySelector('[class*="layer"]')).bottom),
+        panel: [Math.round(box(host.querySelector('[role="dialog"]')).left), Math.round(box(host.querySelector('[role="dialog"]')).width)],
+        surface: [parseFloat(surface.left), parseFloat(surface.width), parseFloat(surface.top)],
+        fading: getComputedStyle(fill).animationName !== 'none',
+        page: document.documentElement.scrollHeight,
+      }
+    })
+  const settle = () => page.waitForTimeout(150)
+
+  const opener = phone ? page.locator('[data-testid="open-sheet"]') : page.getByRole('button', { name: 'Join', exact: true }).last()
+  await opener.scrollIntoViewIfNeeded()
+  const pageBefore = await page.evaluate(() => document.documentElement.scrollHeight)
+  await opener.click()
+  await page.waitForTimeout(900)
+  let g = await read()
+  check(`${tag}: a sheet has a fill, off while no field has focus`, g.fill && !g.on && !g.drawn && g.page === pageBefore, JSON.stringify(g))
+
+  const field = page.locator('[data-overlay] input[type="text"], [data-overlay] textarea, [data-overlay] input:not([type])').first()
+  if (phone && ios) {
+    await field.focus()
+    await settle()
+    g = await read()
+    check(`${tag}: a field takes focus and the fill is on, where the layer ends`, g.on && g.drawn && Math.abs(g.top - g.layer) <= 1, JSON.stringify(g))
+    check(`${tag}: the page is no longer for it`, g.page === pageBefore, `${g.page} vs ${pageBefore}`)
+
+    await keyboard(KEYBOARD)
+    await settle()
+    g = await read()
+    check(`${tag}: the keyboard is up: the fill starts where the layer ends`, g.layer === height - KEYBOARD && Math.abs(g.top - g.layer) <= 1, JSON.stringify(g))
+    check(`${tag}: and covers the page to the screen's bottom`, g.bottom >= height, `${g.bottom}`)
+    check(`${tag}: the sheet's surface spans the sheet and reaches up behind it`, g.surface[0] === g.panel[0] && g.surface[1] === g.panel[1] && g.surface[2] === -64, JSON.stringify(g))
+
+    await page.evaluate(() => window.scrollBy(0, 140))
+    await settle()
+    g = await read()
+    check(`${tag}: the page moves under the layer and the fill follows`, Math.abs(g.top - g.layer) <= 1, JSON.stringify(g))
+
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await settle()
+    }
+    g = await read()
+    check(`${tag}: at the page's end it still covers the screen`, Math.abs(g.top - g.layer) <= 1 && g.bottom >= height, JSON.stringify(g))
+    check(`${tag}: and has made the page a screen longer at the most`, g.page > pageBefore && g.page <= pageBefore + height + 1, `${g.page - pageBefore}px`)
+
+    await page.evaluate(() => document.activeElement.blur())
+    await keyboard(0)
+    await settle()
+    g = await read()
+    check(`${tag}: the keyboard is down: off, and the page is as long as it was`, !g.on && !g.drawn && g.page === pageBefore, JSON.stringify(g))
+
+    await field.focus()
+    await keyboard(KEYBOARD)
+    await settle()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(80)
+    g = await read()
+    check(`${tag}: closing with the keyboard up, the fill goes with the sheet`, g.fill && g.fading, JSON.stringify(g))
+    await keyboard(0)
+    await page.waitForTimeout(600)
+    g = await read()
+    check(`${tag}: closed: nothing is left on the page`, !g.fill && g.overlays === 0 && g.page === pageBefore, JSON.stringify(g))
+  } else {
+    if (await field.count()) await field.focus()
+    await keyboard(KEYBOARD)
+    await settle()
+    g = await read()
+    check(`${tag}: ${ios ? 'a dialog has' : 'there is'} no fill drawn`, g.fill && !g.drawn, JSON.stringify(g))
+  }
+
+  check(`${tag}: no console errors`, errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
 // ------------------------------------------------------------ choosing
 
 async function choosing() {
@@ -775,6 +928,9 @@ try {
   for (const section of SECTIONS) for (const phone of [false, true]) await audit(section, phone)
   await overlays(false)
   await overlays(true)
+  await keyboardFill()
+  await keyboardFill({ ios: false })
+  await keyboardFill({ phone: false })
   await choosing()
   await choosingMore()
   await fields()
