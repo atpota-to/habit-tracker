@@ -33,7 +33,7 @@ struct YourDataSheet: View {
         }
         .saysNotLoaded(again) { isAtDownload = true }
         .savesFile($file) {
-            toasts.push("Saved tracker-data.json to this device.")
+            toasts.push("Saved \($0) to this device.")
             dismiss()
         } onFailure: {
             toasts.push("Couldn’t make the file. Try again.", .error)

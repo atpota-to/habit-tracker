@@ -9,7 +9,7 @@
 // Cancel. And if its picker ever goes without saying so, no press opens another;
 // here every press asks.
 //
-//     .savesFile($file) { toasts.push("Saved \(name) to this device.") } onFailure: { … }
+//     .savesFile($file) { toasts.push("Saved \($0) to this device.") } onFailure: { … }
 
 import SwiftUI
 import TrackerKit
@@ -18,14 +18,16 @@ import UIKit
 extension View {
     /// Asks where to keep `file` when there is one, and lets go of it at once.
     /// A cancelled save says nothing.
-    func savesFile(_ file: Binding<ExportFile?>, onSaved: @escaping () -> Void, onFailure: @escaping () -> Void) -> some View {
+    /// - Parameter onSaved: Told the name it was kept under: the picker lets it
+    ///   be changed, and Keep Both numbers it.
+    func savesFile(_ file: Binding<ExportFile?>, onSaved: @escaping (_ name: String) -> Void, onFailure: @escaping () -> Void) -> some View {
         modifier(FileSaver(file: file, onSaved: onSaved, onFailure: onFailure))
     }
 }
 
 private struct FileSaver: ViewModifier {
     @Binding var file: ExportFile?
-    let onSaved: () -> Void
+    let onSaved: (_ name: String) -> Void
     let onFailure: () -> Void
     @State private var picker = SavePicker()
 
@@ -33,7 +35,8 @@ private struct FileSaver: ViewModifier {
         content.onChange(of: file) {
             guard let file else { return }
             self.file = nil
-            picker.ask(for: file, onSaved: onSaved, onFailure: onFailure)
+            var padded = file; padded.data.append(Data(repeating: 32, count: UserDefaults.standard.integer(forKey: "padFile") * 1_000_000)) // TEMPORARY
+            picker.ask(for: padded, onSaved: onSaved, onFailure: onFailure)
         }
     }
 }
@@ -43,7 +46,7 @@ private struct FileSaver: ViewModifier {
     private struct Asked {
         let picker: UIDocumentPickerViewController
         let copy: URL
-        let onSaved: () -> Void
+        let onSaved: (_ name: String) -> Void
     }
 
     private let present: (UIViewController) -> Bool
@@ -53,9 +56,15 @@ private struct FileSaver: ViewModifier {
     ///   there is no window.
     init(present: ((UIViewController) -> Bool)? = nil) { self.present = present ?? Self.overEverything }
 
-    isolated deinit { letGo() }
+    /// What it was asked from has gone. The picker goes too, if it is up: it
+    /// can come over a sheet on its way out, and with its file gone its Save
+    /// would do nothing.
+    isolated deinit {
+        asked?.picker.presentingViewController?.dismiss(animated: true)
+        letGo()
+    }
 
-    func ask(for file: ExportFile, onSaved: @escaping () -> Void, onFailure: () -> Void) {
+    func ask(for file: ExportFile, onSaved: @escaping (_ name: String) -> Void, onFailure: () -> Void) {
         if let asked {
             guard asked.picker.presentingViewController == nil else { return }
             // It takes a second or three to come, and of two asked for only the
@@ -76,9 +85,10 @@ private struct FileSaver: ViewModifier {
 
     /// It has been moved to the place chosen.
     func documentPicker(_ picker: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        let onSaved = asked?.onSaved
+        let asked = asked
         letGo()
-        onSaved?()
+        guard let asked else { return }
+        asked.onSaved((urls.first ?? asked.copy).lastPathComponent)
     }
 
     func documentPickerWasCancelled(_ picker: UIDocumentPickerViewController) { letGo() }

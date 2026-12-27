@@ -22,7 +22,7 @@ import UIKit
     }
 
     private func ask(_ picker: SavePicker, for file: ExportFile? = nil) {
-        picker.ask(for: file ?? self.file) { [unowned self] in said.append("saved") } onFailure: { said.append("failed") }
+        picker.ask(for: file ?? self.file) { [unowned self] in said.append("saved \($0)") } onFailure: { said.append("failed") }
     }
 
     /// Every copy of it in the app's temporary folder.
@@ -40,12 +40,13 @@ import UIKit
         #expect(said.isEmpty)
     }
 
+    /// Under the name it was kept by, which the picker lets anyone change.
     @Test func aSaveLeavesNothingAndSaysSo() throws {
         let picker = picker()
         ask(picker)
-        picker.documentPicker(try #require(shown.first), didPickDocumentsAt: [URL(filePath: "/elsewhere/\(file.name)")])
+        picker.documentPicker(try #require(shown.first), didPickDocumentsAt: [URL(filePath: "/elsewhere/My data 2.json")])
         #expect(left().isEmpty)
-        #expect(said == ["saved"])
+        #expect(said == ["saved My data 2.json"])
     }
 
     @Test func nothingToShowItOverSaysItFailed() {
@@ -81,5 +82,30 @@ import UIKit
         #expect(left().count == 1)
         picker = nil
         #expect(left().isEmpty)
+    }
+
+    /// Asked for from a sheet on its way out, it comes over what is under it:
+    /// it goes with the sheet, and leaves nothing up that has no file.
+    @Test func thePickerGoesWithTheScreen() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene), page = UIViewController()
+        window.rootViewController = page
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for wait in [Duration.zero, .milliseconds(100), .seconds(2)] {
+            var picker: SavePicker? = SavePicker { [unowned self] in
+                page.present($0, animated: true)
+                if let picker = $0 as? UIDocumentPickerViewController { shown.append(picker) }
+                return true
+            }
+            if let picker { ask(picker) }
+            #expect(page.presentedViewController === shown.last)
+            try await Task.sleep(for: wait)
+            picker = nil
+            let end = ContinuousClock.now + .seconds(10)
+            while page.presentedViewController != nil, .now < end { try await Task.sleep(for: .milliseconds(50)) }
+            #expect(page.presentedViewController == nil, "still up, let go of after \(wait)")
+            #expect(left().isEmpty)
+        }
     }
 }

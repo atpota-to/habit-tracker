@@ -32,7 +32,7 @@ struct AgentSheet: View {
             Button("Copy") { Task { await copy() } }
                 .buttonStyle(.concept(.secondary, busy: model.making == .copy, busyLabel: "Copying"))
                 .disabled(!isReady || model.making == .file)
-            Button("Download SKILL.md") { Task { file = await model.skillFile() } }
+            Button("Download SKILL.md") { Task { let made = await model.skillFile(); try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "slowSkill"))); file = made } } // TEMPORARY
                 .buttonStyle(.concept(.primary, full: true, busy: model.making == .file, busyLabel: "Making the file"))
                 .disabled(!isReady || model.making == .copy)
                 .accessibilityFocused($isAtDownload)
@@ -40,7 +40,7 @@ struct AgentSheet: View {
         .onAppear { model.opened() }
         .saysNotLoaded(again) { isAtDownload = true }
         .savesFile($file) {
-            toasts.push("Saved SKILL.md to this device.")
+            toasts.push("Saved \($0) to this device.")
             dismiss()
         } onFailure: {
             toasts.push("Couldn’t make the file. Try again.", .error)
