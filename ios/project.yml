@@ -1,0 +1,243 @@
+# ios/project.yml: the XcodeGen spec for Tracker.xcodeproj, the source of truth
+# (docs/ios/port/23-swiftui-xcode27.md §4.3 with 00-conventions §1.3's edits).
+# Change this file, never the project in Xcode; then, from ios/, run
+# `xcodegen generate` and commit Tracker.xcodeproj and Config/ with it.
+name: Tracker
+
+configFiles:                      # every TRACKER_* value and the team (00 §1.4)
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+
+options:
+  bundleIdPrefix: app.ethogram
+  deploymentTarget:
+    iOS: "27.0"
+  xcodeVersion: "27.0"            # LastUpgradeCheck / LastUpgradeVersion = 2700
+  projectFormat: xcode16_0        # objectVersion 77; opens in Xcode 16 to 27.x
+  defaultSourceDirectoryType: syncedFolder
+  developmentLanguage: en
+  createIntermediateGroups: true
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"                      # Swift 6 language mode (the compiler is Swift 6.4)
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor  # SE-0466
+    SWIFT_APPROACHABLE_CONCURRENCY: YES       # SE-0461 / SE-0470 / ...
+    SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    CODE_SIGN_STYLE: Automatic                # DEVELOPMENT_TEAM is in Config/ (a value here would hide it)
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+fileGroups:
+  - Config/Tracker.storekit         # in the navigator, in no target (24 §9.6)
+
+packages:
+  TrackerKit:
+    path: Packages/TrackerKit
+
+targets:
+  Tracker:
+    type: application
+    platform: iOS
+    sources:
+      - path: Tracker
+        type: syncedFolder
+      - path: TrackerGlance             # the widgets' views, for the tests that draw them; Release leaves them out
+        type: syncedFolder
+    dependencies:
+      - package: TrackerKit
+        products: [TrackerKit, TrackerIntents, TrackerIntelligence]
+      - target: TrackerWidgets          # embedded into PlugIns/ ("Embed Foundation Extensions")
+    preBuildScripts:                    # both read only build settings, so they run sandboxed (C-35)
+      - name: Check web origin
+        basedOnDependencyAnalysis: false
+        script: '[ "$CONFIGURATION" != Release ] || [ -n "$TRACKER_WEB_APP_URL" ] || { echo "error: TRACKER_WEB_APP_URL is empty"; exit 1; }'
+      - name: Check privacy policy      # 24 §9.2, I-48
+        basedOnDependencyAnalysis: false
+        script: '[ "$CONFIGURATION" != Release ] || [ -n "$TRACKER_PRIVACY_POLICY_URL" ] || { echo "error: TRACKER_PRIVACY_POLICY_URL is empty"; exit 1; }'
+    info:
+      path: Config/Tracker-Info.plist   # XcodeGen writes it; Xcode merges it with INFOPLIST_KEY_* below
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)   # otherwise XcodeGen hard-codes "1.0"
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:                     # every file in Resources/Fonts (10 §4.1)
+          - Gabarito-Bold.ttf
+          - Gabarito-ExtraBold.ttf
+          - RethinkSans-Regular.ttf
+          - RethinkSans-Medium.ttf
+          - RethinkSans-SemiBold.ttf
+          - RethinkSans-Bold.ttf
+          - RethinkSans-ExtraBold.ttf
+        UILaunchScreen:                 # the page colour in each appearance (10 §3.6, I-50)
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:     # one window: `AppContainer.shared` holds one router and one set of overlays
+          UIApplicationSupportsMultipleScenes: false
+        UIBackgroundModes: [fetch]      # BGAppRefreshTask; no BGProcessingTask exists
+        NSUserActivityTypes: [app.ethogram.activity.viewTracker, app.ethogram.activity.checkin]   # C-48
+        BGTaskSchedulerPermittedIdentifiers: [app.ethogram.refresh, app.ethogram.health-refresh]
+        ITSAppUsesNonExemptEncryption: false
+        UTImportedTypeDeclarations:     # 23 §6.18: GPX as Apple DTS gave it, plus the MIME type
+          - UTTypeIdentifier: com.topografix.gpx
+            UTTypeReferenceURL: https://www.topografix.com/gpx.asp
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [gpx]
+              public.mime-type: [application/gpx+xml]
+        # What AppConfig (03 §3.2) reads, from Config/*.xcconfig (00 §1.4). An empty value reads as unset.
+        TrackerBackendURL: $(TRACKER_BACKEND_URL)
+        TrackerSupabaseURL: $(TRACKER_SUPABASE_URL)
+        TrackerSupabaseAnonKey: $(TRACKER_SUPABASE_ANON_KEY)
+        TrackerWebAppURL: $(TRACKER_WEB_APP_URL)
+        TrackerTermsURL: $(TRACKER_TERMS_URL)                     # 24 §9.2
+        TrackerPrivacyPolicyURL: $(TRACKER_PRIVACY_POLICY_URL)    # 24 §9.2, I-48
+        TrackerOAuthCallbackURL: $(TRACKER_OAUTH_CALLBACK_URL)
+        TrackerBookhiveURL: $(TRACKER_BOOKHIVE_URL)               # 14: empty reads as AppConfig.defaultBookhive
+        TrackerWikidataSparqlURL: $(TRACKER_WIKIDATA_SPARQL_URL)  # 14: empty reads as AppConfig.defaultWikidataSparql
+        TrackerCommit: $(TRACKER_COMMIT)
+        TrackerBuildTimestamp: $(TRACKER_BUILD_TIMESTAMP)
+    entitlements:
+      path: Config/Tracker.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.healthkit.background-delivery: true
+        com.apple.security.application-groups: [group.app.ethogram]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: $(TRACKER_DISPLAY_NAME)   # I-2
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        # 25 §10.6's exact copy
+        INFOPLIST_KEY_NSHealthShareUsageDescription: "Reads the Apple Health data you link to a tracker, such as steps, sleep or a run and its route, so that tracker fills in on its own. What it reads stays on this device unless you choose to copy it into your account."
+        INFOPLIST_KEY_NSHealthUpdateUsageDescription: "Saves what you log in a linked tracker, such as water or weight, to Apple Health."
+        # A journal's or a row's photos can be taken there and then (11 §8.3)
+        INFOPLIST_KEY_NSCameraUsageDescription: "Takes the photos you add to an entry."
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES      # the timer Live Activity (21 §3.2)
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+        ENABLE_PREVIEWS: YES
+      configs:
+        Release:
+          EXCLUDED_SOURCE_FILE_NAMES: "fixture-*.json *GlanceView.swift"   # Resources/Preview/ and TrackerGlance/ stay out of Release (00 §4.3)
+
+  TrackerWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: TrackerWidgets
+        type: syncedFolder
+      - path: TrackerGlance
+        type: syncedFolder
+      # The app's own colours, type, sizes, icons and fonts (10 §3 to §7): one copy, compiled into both.
+      - path: Tracker/DesignSystem/Tokens/Color+Tokens.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Typography.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Metrics.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Shapes.swift
+        type: file
+      - path: Tracker/DesignSystem/Tokens/Environment+Design.swift
+        type: file
+      - path: Tracker/DesignSystem/Icons/ConceptIcon.swift
+        type: file
+      - path: Tracker/Resources/Icons.xcassets
+        type: file
+      - path: Tracker/Resources/Fonts/Gabarito-Bold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/Gabarito-ExtraBold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-Regular.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-Medium.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-SemiBold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-Bold.ttf
+        type: file
+      - path: Tracker/Resources/Fonts/RethinkSans-ExtraBold.ttf
+        type: file
+    dependencies:
+      - package: TrackerKit
+        products: [TrackerKit, TrackerIntents]   # the widget's AppIntentsPackage includes TrackerIntentsPackage (21 §3)
+    info:
+      path: Config/TrackerWidgets-Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:                     # the app's own (10 §4.1)
+          - Gabarito-Bold.ttf
+          - Gabarito-ExtraBold.ttf
+          - RethinkSans-Regular.ttf
+          - RethinkSans-Medium.ttf
+          - RethinkSans-SemiBold.ttf
+          - RethinkSans-Bold.ttf
+          - RethinkSans-ExtraBold.ttf
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Config/TrackerWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.app.ethogram]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Tracker Widgets
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # 00 §4.4: XcodeGen sets none for an extension
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
+        SKIP_INSTALL: YES
+
+  TrackerTests:                         # hosted by the app: 00 §4.5
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: TrackerTests
+        type: syncedFolder
+    dependencies:
+      - target: Tracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  TrackerUITests:                       # accessibility audits: 10 §11
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: TrackerUITests
+        type: syncedFolder
+    dependencies:
+      - target: Tracker
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: UprightDevice    # TrackerUITests/UprightDevice.swift
+        TEST_TARGET_NAME: Tracker
+
+schemes:
+  Tracker:
+    build:
+      targets:
+        Tracker: all
+    run:
+      config: Debug
+      # What Xcode's Run buys from. An app simctl or xcodebuild started reaches Apple's sandbox instead.
+      storeKitConfiguration: Config/Tracker.storekit
+    test:
+      config: Debug
+      targets: [TrackerTests, TrackerUITests]
+    profile:
+      config: Release
+    archive:
+      config: Release

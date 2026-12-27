@@ -18,6 +18,7 @@
 // analytics helpers before running the shared number logic.
 
 import { fromStored } from './scale.js'
+import { formatFixed } from './format.js'
 import { substrateOf, goalOf } from '../constants/kinds.js'
 import {
   habitStreak,
@@ -158,7 +159,7 @@ function deriveStreak(tracker, entries, goal, now) {
   const cadence = goal.cadence || {}
   const freq = cadence.frequency || 'daily'
   const times = Math.max(1, Math.floor(Number(cadence.timesPerPeriod)) || 1)
-  const unitWord = PERIOD_LABEL[freq] || 'day'
+  const unitWord = (Object.hasOwn(PERIOD_LABEL, freq) && PERIOD_LABEL[freq]) || 'day'
   const streak = habitStreak(series, freq, times, now)
   const rate = Math.floor(Number(cadence.rate)) || 0
 
@@ -297,7 +298,7 @@ function deriveLimit(goal, series, outputScale, targetScale, unit, now) {
 
 function round(n) {
   if (n == null || !Number.isFinite(n)) return ''
-  return Math.round(n * 100) / 100
+  return formatFixed(n, 2, { trim: true })
 }
 
 /**

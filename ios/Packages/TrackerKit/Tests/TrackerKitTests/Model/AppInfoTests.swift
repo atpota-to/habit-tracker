@@ -9,12 +9,12 @@ import Testing
 
 @Suite struct AppInfoTests {
     @Test func equalsAppJS() {
-        #expect(AppInfo.name == "[App name]")
-        #expect(AppInfo.shortName == "[App name]")
+        #expect(AppInfo.name == "Ethogram")
+        #expect(AppInfo.shortName == "Ethogram")
         #expect(AppInfo.tagline == "Check in once or twice a day. Track anything.")
         #expect(AppInfo.description == "Check in once or twice a day. Track anything. Your data lives in your own account.")
         #expect([AppInfo.name, AppInfo.shortName, AppInfo.tagline, AppInfo.description].map(\.utf16.count)
-            == [10, 10, 45, 82])
+            == [8, 8, 45, 82])
         #expect([AppInfo.name, AppInfo.tagline, AppInfo.description].allSatisfy { $0.unicodeScalars.allSatisfy(\.isASCII) })
     }
 

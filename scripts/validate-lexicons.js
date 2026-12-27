@@ -31,9 +31,10 @@ for (const f of files) {
     problems.push('defs.main.type must be "record" or "space"')
   } else if (main.type === 'space') {
     if (!main.key) problems.push('defs.main.key is required')
-    if (typeof main.name !== 'string' || !main.name.trim()) {
-      problems.push('space declarations need a human-readable `name` (shown on the OAuth consent screen)')
+    if (typeof main.title !== 'string' || !main.title.trim() || main.title.length > 64) {
+      problems.push('space declarations need a human-readable `title` of at most 64 characters (shown on the OAuth consent screen)')
     }
+    if ('name' in main) problems.push('space declarations have a `title`, not a `name` (the lexicon spec, "Space Type")')
     if (!Array.isArray(main.collections) || main.collections.length === 0) {
       problems.push('space declarations need a non-empty `collections` array')
     } else if (main.collections.includes('*')) {

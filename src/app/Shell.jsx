@@ -21,8 +21,10 @@
 // under it are the public pages (P6.19: gate.js#signedOutView), and Shell
 // draws PublicLayout instead: no places, no account, no shortcuts, one bar
 // with the way in. The app's chrome is AppShell, so each layout keeps its
-// own hooks in order.
-import { Link, Outlet, useLocation } from 'react-router-dom'
+// own hooks in order. The same frame, without its bar, is a legal page's
+// while an account is being deleted (`HELD`, the root outlet's context then:
+// AppRoot).
+import { Link, Outlet, useLocation, useOutletContext } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.js'
 import { useSignedOut } from '../hooks/useSignedOut.js'
 import { useAvatarUrl } from '../hooks/useAvatarUrl.js'
@@ -58,8 +60,13 @@ function useAccount() {
   }
 }
 
+/** The root outlet's context while the account is held still (gate.js#phaseHolds). */
+export const HELD = Object.freeze({ held: true })
+
 export default function Shell({ booting = false, children }) {
   const signedOut = useSignedOut()
+  const outlet = useOutletContext()
+  if (outlet?.held && !booting) return <PublicLayout wayIn={false}>{children}</PublicLayout>
   if (signedOut && !booting) return <PublicLayout>{children}</PublicLayout>
   return <AppShell booting={booting}>{children}</AppShell>
 }

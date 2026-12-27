@@ -15,7 +15,17 @@ import { Button, Empty, Icons, List, ListRow, Loading, ProgressBar, Section, Ske
 import { openLibrarySheet } from '../../app/overlays.js'
 import { loadLibrary, useLibrary } from '../../state/libraryStore.js'
 import { MAX_PAGES } from '../../services/libraryService.js'
-import { BOOKHIVE_BOOK, LIBRARIES, POPFEED, bookShelf, filmDiary, filmWatchlist, libraryOf } from '../../utils/library.js'
+import {
+  BOOKHIVE_BOOK,
+  LIBRARIES,
+  LIBRARY_WORDS,
+  POPFEED,
+  bookShelf,
+  filmDiary,
+  filmWatchlist,
+  libraryOf,
+  libraryOfflineWords,
+} from '../../utils/library.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import Cover, { didOfUri } from './Cover.jsx'
@@ -41,10 +51,17 @@ function Rows({ label, rows, render }) {
 
 /** The library's read, waiting, failed or offline: what the section says meanwhile. */
 function ReadState({ lib, entry, headingLevel }) {
+  // Try again keeps the card, busy, while it reads.
   const [busy, setBusy] = useState(false)
   if (entry.status === 'ready') return null
-  if (entry.status === 'error' || entry.status === 'offline') {
-    const offline = entry.status === 'offline'
+  if (entry.status === 'offline') {
+    return (
+      <Empty live headingLevel={headingLevel + 1} icon={<Icons.offline />} title="You’re offline">
+        {libraryOfflineWords(lib.id)}
+      </Empty>
+    )
+  }
+  if (busy || entry.status === 'error') {
     const retry = () => {
       setBusy(true)
       loadLibrary(lib.id, { force: true }).finally(() => setBusy(false))
@@ -53,17 +70,15 @@ function ReadState({ lib, entry, headingLevel }) {
       <Empty
         live
         headingLevel={headingLevel + 1}
-        icon={offline ? <Icons.offline /> : <Icons.alert />}
+        icon={<Icons.alert />}
         title={lib.id === 'books' ? `Your ${lib.app} shelf didn’t load` : `Your ${lib.app} diary didn’t load`}
         action={
-          offline ? undefined : (
-            <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading again" onClick={retry}>
-              Try again
-            </Button>
-          )
+          <Button variant="secondary" size="sm" busy={busy} busyLabel="Loading again" onClick={retry}>
+            Try again
+          </Button>
         }
       >
-        {offline ? 'It loads once you’re back online.' : `${lib.app} keeps it in your account, and it didn’t answer.`}
+        {`${lib.app} keeps it in your account, and it didn’t answer.`}
       </Empty>
     )
   }
@@ -103,7 +118,7 @@ function Shelf({ tracker, entry, headingLevel, now }) {
   if (!shelf.total) {
     return (
       <Section title="Your shelf" headingLevel={headingLevel}>
-        <Empty headingLevel={headingLevel + 1} icon={<Icons.book />} title="Nothing on your shelf yet">
+        <Empty headingLevel={headingLevel + 1} icon={<Icons.book />} title={LIBRARY_WORDS.books.empty}>
           Add a book you’re reading, or one you want to read.
         </Empty>
       </Section>
@@ -162,7 +177,7 @@ function Diary({ tracker, entry, headingLevel, now }) {
   if (!diary.total && !watchlist.length) {
     return (
       <Section title="Your diary" headingLevel={headingLevel}>
-        <Empty headingLevel={headingLevel + 1} icon={<Icons.film />} title="Nothing in your diary yet">
+        <Empty headingLevel={headingLevel + 1} icon={<Icons.film />} title={LIBRARY_WORDS.films.empty}>
           Log a film you’ve watched, or one you want to watch.
         </Empty>
       </Section>
@@ -212,7 +227,7 @@ export default function LibraryParts({ tracker, headingLevel = 2 }) {
   return (
     <div data-label={colorIdOf(tracker)} className={c.parts}>
       {id === 'books' ? <Shelf tracker={tracker} entry={entry} headingLevel={headingLevel} now={now} /> : <Diary tracker={tracker} entry={entry} headingLevel={headingLevel} now={now} />}
-      {entry.capped && <p className={c.note}>{`Only your latest ${(MAX_PAGES * 100).toLocaleString('en')} show here.`}</p>}
+      {entry.capped && <p className={c.note}>{`Only your latest ${(MAX_PAGES * 100).toLocaleString()} show here.`}</p>}
     </div>
   )
 }

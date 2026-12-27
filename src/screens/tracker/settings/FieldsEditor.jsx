@@ -237,7 +237,13 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
                 <span className={s.readValue}>{durationUnit}</span>
               </div>
             )}
-            {/* One lock line for the column: its type, and its precision, unit or what it measures where it has one. */}
+            {row.type === 'rating' && (
+              <div className={s.readRow}>
+                <span className={s.readTitle}>From</span>
+                <span className={s.readValue}>{`${Number(row.rating?.min ?? 1)} to ${Number(row.rating?.max ?? 5)}`}</span>
+              </div>
+            )}
+            {/* One lock line for the column: its type, and its range, precision, unit or what it measures where it has one. */}
             <p className={s.lock}>
               <Icons.lock size={14} />
               <span>
@@ -279,7 +285,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           </div>
         )}
         {canMeasure && !cm && <MeasureOffer offer={recogniseUnit(row.unit)} onMeasure={measure} focusRef={measuresRef} />}
-        {row.type === 'rating' && (
+        {row.type === 'rating' && !locked && (
           <div className={s.stepperPair}>
             <div>
               <span className={s.miniLabel}>From</span>

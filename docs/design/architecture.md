@@ -17,8 +17,9 @@ src/
     routes.jsx          the one route table (createBrowserRouter)
     AppRoot.jsx         the root route: the app-wide effects, then the gate
     gate.js             the gate's phase, pure (html[data-app] = booting |
-                        signed-out | onboarding | ready), and signedOutView:
-                        what a signed-out address draws
+                        deleted | signed-out | deleting | onboarding |
+                        ready), and signedOutView: what a signed-out
+                        address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
                         wrapper (Lazy), preloadScreen, preloadScreens (all,
                         once idle after boot) and screenReady
@@ -34,8 +35,8 @@ src/
     RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
-                        the report sheet, the import sheet and Accounts,
-                        each in an error boundary
+                        the report sheet, the import sheet, Accounts and
+                        Leave the app?, each in an error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -163,7 +164,8 @@ src/
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
-                        P10); router.js (the
+                        P10), deletionStore (an account whose data is being
+                        deleted, rule 17); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         routeFiles.js (Import from a file's reader, P8.6)
@@ -172,7 +174,9 @@ src/
                         Worker: the worker wraps the pure utils/routeParse.js;
                         catalogService.js (Bookhive's search, Wikidata's
                         films) and libraryService.js (another app's
-                        records read whole and written in order, P10)
+                        records read whole and written in order, P10);
+                        accountDeletionService.js (Delete account's run,
+                        and an account taken off this device, D-32)
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -412,6 +416,23 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     book, one list item per film per list). Nothing here goes into a space
     (the records are public in their app), and writing needs the step-up
     grant (`useWriteAccess`), asked for in the sheet.
+17. **An account whose data is being deleted is the run's alone** (D-32,
+    `docs/design/account-deletion.md` §7). Whatever writes, queues, sends or
+    reads something of an account asks `state/deletionStore.js#mayWrite(did)`
+    first (`mayWriteHere` in a store), and again after an `await`. A no means
+    do nothing, and say nothing. And whoever adds
+    - **a collection** gives it a place in
+      `utils/accountDeletion.js#DELETION_STEPS`: what names another record
+      goes before it;
+    - **a storage key** (local, session or a database) puts it in
+      `accountDeletion.js#DEVICE_KEYS`, with whose it is;
+    - **a space type** gives it a rule in `SPACE_RULES`;
+    - **a table** puts it in `backend/scripts/account-tables.mjs`, in the
+      contract's §3.2, and in the function that deletes an account (the newest
+      migration that has it).
+
+    `check-account-deletion` and the backend's `npm run check` fail until it
+    is done.
 
 ## Theme
 
@@ -462,14 +483,17 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `state/router.js`, so a store callback or a toast's action can move.
   `goBack` and `useBack` are the way out of a sub-page: back in history when
   the app pushed the page, else replace it with the parent, so a page opened
-  cold from a shared link still leads into the app. The one legacy opener
+  cold from a shared link still leads into the app. A page that deletes its
+  own record leaves by `useLeaveRecord(uri, fallback)`: back past every page
+  of that record (`state/router.js#getTrail`), so Back never opens one that is
+  gone, and the delete runs once the page has gone. The one legacy opener
   the store still calls, `openBskyCompose`, stays in `state/uiStore.js`
   (rule 10). The other legacy names (`openDetail`, `openHistory`,
   `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
   in `nav.js`; nothing imports them now.
 - Flows (a check-in and its summary, New tracker, New challenge and New
-  group: `FOCUS_ROUTES`) use `FocusLayout`, and so does first run, which the
-  gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
+  group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run and a deletion
+  that is going on or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
   be signed in a flow's address boots in FocusLayout, never inside the tabs.
   Everything else signed in uses `Shell`. Signed out, the gate draws the
   landing at `/` and Create an account at `/create-account`, in neither
@@ -548,7 +572,10 @@ by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
-Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1)
+Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1),
+the question before a trip to another site would lose a change (`leave`,
+`screens/accounts/LeaveSheet.jsx`, asked for through
+`state/uiStore.js#askToLeave`, since a hook never imports the app)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

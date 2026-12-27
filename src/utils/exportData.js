@@ -29,9 +29,15 @@ const slug = (s) =>
     .replace(/^-+|-+$/g, '')
     .slice(0, 60) || 'tracker'
 
+// A spreadsheet runs a cell opening with one of these (their wide forms and
+// a tab too) as a formula; an apostrophe before it makes it the text it is.
+const FORMULA = /^[=+\-@\t\r\n＝＋－＠]/
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
+
 function csvCell(v) {
-  const s = v == null ? '' : String(v)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  const raw = v == null ? '' : String(v)
+  const s = FORMULA.test(raw) && !NUMBER.test(raw) ? `'${raw}` : raw
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 
 // Local wall-clock time (HH:MM:SS) from an ISO timestamp, matching the date

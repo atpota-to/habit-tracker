@@ -150,15 +150,6 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
   return out
 }
 
-/**
- * What to write for each planned check-in: `[{ op: 'create' | 'update',
- * planId, id, name, time, trackers, added? }]` (`planId` is the plan's
- * 'evening' or 'morning', `id` the check-in to create or extend). `uris` maps an idea id to its tracker's URI (the
- * new one, or what a replay already had). A check-in the account already has
- * (same id, or the same name) is extended with the trackers it doesn't ask
- * yet, so a replay never makes a second Evening; one left with nothing new
- * to ask is dropped.
- */
 const checkinList = (config) => {
   const v = config?.value && typeof config.value === 'object' ? config.value : config
   return Array.isArray(v?.checkins) ? v.checkins.filter((c) => c && typeof c.id === 'string') : []
@@ -213,6 +204,16 @@ export function deviceTimesWrite(write, existing, current = []) {
   return [write.time, ...cur.slice(1)]
 }
 
+/**
+ * What to write for each planned check-in: `[{ op: 'create' | 'update',
+ * planId, id, name, time, trackers, added? }]` (`planId` is the plan's
+ * 'evening' or 'morning', `id` the check-in to create or extend). `uris`
+ * maps an idea id to its tracker's URI (the new one, or what a replay already
+ * had). A check-in the account already has (same id, or the same name) is
+ * extended with the trackers it doesn't ask yet, so a replay never makes a
+ * second Evening; one with nothing new to ask stays in with `added: 0`,
+ * since its time may have changed (deviceTimesWrite).
+ */
 export function checkinWrites(plan, uris, config) {
   const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
   const existing = checkinList(config)

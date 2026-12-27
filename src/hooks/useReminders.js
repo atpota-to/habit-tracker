@@ -272,9 +272,10 @@ function openFromReminder(path) {
  * The app-wide half (see the top of this file). Mounted once, in AppRoot.
  * Renders nothing, returns nothing.
  */
-export function useAppReminders() {
+export function useAppReminders({ held = false } = {}) {
   const { oauthClient, session } = useAuth()
-  const did = session?.did || null
+  // `held`: the account is being deleted, so nothing is sent for it.
+  const did = (!held && session?.did) || null
   const { online } = useSync()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()

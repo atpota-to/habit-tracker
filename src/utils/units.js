@@ -39,6 +39,7 @@
 
 import { isSpaceUri, parseSpaceUri } from './spaceUri.js'
 import { clockText } from './duration.js'
+import { formatPlaces } from './format.js'
 
 /** The two measurement systems (D-24). */
 export const SYSTEMS = ['metric', 'imperial']
@@ -409,23 +410,15 @@ export function unitWords(unitId) {
 
 // ---- printing ------------------------------------------------------------------
 
-function groupNumber(n, decimals) {
-  return Number(n).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
-}
-
 /**
  * A REAL display figure as text: thousands grouped, the unit's places
- * ("5.23", "1,650"). `trim` drops trailing zeros ("100" not "100.00"), for
- * targets and picks.
+ * ("5.23", "1,650"), in the reader's signs (format.js#formatPlaces). `trim`
+ * drops trailing zeros ("100" not "100.00"), for targets and picks.
  */
 export function formatNumberIn(realDisplay, unitId, { trim = false } = {}) {
   const n = Number(realDisplay)
   if (realDisplay == null || !Number.isFinite(n)) return ''
-  const d = decimalsFor(unitId)
-  let s = groupNumber(n, d)
-  if (trim && s.includes('.')) s = s.replace(/\.?0+$/, '')
-  if (/^-0(\.0+)?$/.test(s)) s = s.slice(1)
-  return s
+  return formatPlaces(n, decimalsFor(unitId), { trim })
 }
 
 /**

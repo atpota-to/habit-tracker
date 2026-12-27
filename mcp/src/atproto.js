@@ -18,6 +18,8 @@ import { measureOfColumn, measureOfTracker, pinOf, toStoredIn, unitIdFor } from 
 import { privateColumnKeys, refusePrivateColumn } from './privacy.js'
 
 const DEFAULT_SERVICE = 'https://bsky.social'
+// How many times log reads a day that changes before it is written.
+const LOG_TRIES = 3
 
 export class TrackerRepo {
   constructor(agent, did, { timezone = 'UTC' } = {}) {
@@ -46,9 +48,11 @@ export class TrackerRepo {
     return todayInTz(this.timezone)
   }
 
-  // Read every record of a collection from the user's repo (paginated).
+  // Read every record of a collection from the user's repo (paginated). A
+  // cursor that comes round would be followed for ever: it ends the read.
   async #listAll(collection) {
     const out = []
+    const seen = new Set()
     let cursor
     do {
       const res = await this.agent.com.atproto.repo.listRecords({
@@ -60,19 +64,62 @@ export class TrackerRepo {
       for (const r of res?.data?.records || []) {
         out.push({ uri: r.uri, cid: r.cid, rkey: r.uri.split('/').pop(), value: r.value })
       }
-      cursor = res?.data?.cursor
+      cursor = res?.data?.cursor || undefined
+      // By its words: JSON makes an object cursor a new one in every answer.
+      if (cursor && seen.has(String(cursor))) throw new Error(`The list of ${collection} records goes in a circle`)
+      if (cursor) seen.add(String(cursor))
     } while (cursor)
     return out
   }
 
+  // The entry a number tracker's day holds now, `{ value, cid }`, or null. A
+  // 404 that doesn't say the record isn't there may be a server in front of an
+  // absent host, so the whole list settles it. Throws when the day couldn't be
+  // read.
+  async #entryAt(rkey) {
+    try {
+      const res = await this.agent.com.atproto.repo.getRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey })
+      const value = res?.data?.value
+      if (!value || typeof value !== 'object') throw new Error('the answer had no record in it')
+      return { value, cid: res.data.cid }
+    } catch (e) {
+      if (e?.error === 'RecordNotFound' || /could not locate record|record not found/i.test(String(e?.message || ''))) return null
+      if (e?.status !== 404) throw e
+      return (await this.#listAll(COLLECTIONS.entry)).find((r) => r.rkey === rkey) || null
+    }
+  }
+
+  // Writes a number tracker's day with the note it has: over the version that
+  // was read (null: over none), or not at all. One that changed in between is
+  // read again.
+  async #putKeepingNote(name, rkey, record) {
+    for (let tries = 1; ; tries++) {
+      const held = await this.#entryAt(rkey).catch((e) => {
+        throw new Error(`Couldn't read what "${name}" has for ${record.date}, so nothing was logged (its note would be lost): ${e?.message || e}`)
+      })
+      if (held?.value.note) record.note = held.value.note
+      else delete record.note
+      try {
+        return await this.agent.com.atproto.repo.putRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey, record, swapRecord: held ? held.cid : null })
+      } catch (e) {
+        if (e?.error !== 'InvalidSwap' && !/record was at/i.test(String(e?.message || ''))) throw e
+        if (tries === LOG_TRIES) throw new Error(`What "${name}" has for ${record.date} kept changing, so nothing was logged. Try again.`)
+      }
+    }
+  }
+
   // All loggable trackers (number/time/list/dataset), normalized.
-  // `includeArchived` off by default.
-  async listTrackers({ includeArchived = false } = {}) {
+  // `includeArchived` off by default. Throws when one of the kinds couldn't be
+  // read: without it the list would say its trackers aren't there, and a name
+  // could stand for another tracker.
+  async listTrackers({ includeArchived = false, kinds = LOGGABLE } = {}) {
     const lists = await Promise.all(
-      LOGGABLE.map((substrate) =>
+      kinds.map((substrate) =>
         this.#listAll(COLLECTIONS[substrate])
           .then((recs) => recs.map((r) => normalizeTracker(substrate, r)))
-          .catch(() => []),
+          .catch((e) => {
+            throw new Error(`Couldn't read your ${substrate} trackers. Try again: ${e?.message || e}`)
+          }),
       ),
     )
     let trackers = lists.flat()
@@ -83,7 +130,9 @@ export class TrackerRepo {
   // Resolve a tracker by AT-URI or by (case-insensitive) name.
   async resolveTracker(ref) {
     if (!ref || typeof ref !== 'string') throw new Error('A tracker (name or AT-URI) is required')
-    const trackers = await this.listTrackers({ includeArchived: true })
+    // An address says which kind it is, so the others needn't be read.
+    const kinds = ref.startsWith('at://') ? LOGGABLE.filter((k) => ref.split('/')[3] === COLLECTIONS[k]) : LOGGABLE
+    const trackers = await this.listTrackers({ includeArchived: true, kinds })
     if (ref.startsWith('at://')) {
       const hit = trackers.find((t) => t.uri === ref)
       if (!hit) throw new Error(`No tracker found with URI ${ref}`)
@@ -109,8 +158,9 @@ export class TrackerRepo {
     throw new Error(`No tracker named "${ref}". Use list_trackers to see available trackers.`)
   }
 
-  // Upsert one number datapoint (deterministic per-day rkey; re-logging a day
-  // overwrites it). Number substrate only — time appends via log_session, list
+  // Upsert one number datapoint (deterministic per-day rkey; logging a day
+  // again replaces its value and keeps its note unless one is given, as the app
+  // does). Number substrate only — time appends via log_session, list
   // via log_note and dataset via log_row (all TID rkeys, no upsert). A tracker
   // that measures (D-24) takes `unit` (any unit of its dimension) and stores the
   // figure converted to the dimension's base unit at its fixed scale; a
@@ -160,14 +210,11 @@ export class TrackerRepo {
       visibility: t.visibility || 'unlisted',
       createdAt: new Date().toISOString(),
     }
-    if (note) record.note = String(note).slice(0, 3000)
-
-    const res = await this.agent.com.atproto.repo.putRecord({
-      repo: this.did,
-      collection: COLLECTIONS.entry,
-      rkey,
-      record,
-    })
+    let res
+    if (note) {
+      record.note = String(note).slice(0, 3000)
+      res = await this.agent.com.atproto.repo.putRecord({ repo: this.did, collection: COLLECTIONS.entry, rkey, record })
+    } else res = await this.#putKeepingNote(t.name, rkey, record)
     const uri = res?.data?.uri || `at://${this.did}/${COLLECTIONS.entry}/${rkey}`
     if (t.measure) {
       return {
@@ -180,6 +227,7 @@ export class TrackerRepo {
         value: Number(value),
         unit: unitId,
         stored: { value: fromStored(stored, t.measure.scale), unit: t.measure.base },
+        ...(record.note ? { note: record.note } : {}),
         uri,
       }
     }
@@ -191,6 +239,7 @@ export class TrackerRepo {
       date: day,
       value: t.inputMethod === 'toggle' ? stored : fromStored(stored, t.scale),
       unit: t.unit || null,
+      ...(record.note ? { note: record.note } : {}),
       uri,
     }
   }

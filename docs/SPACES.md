@@ -110,8 +110,14 @@ getDelegationToken (your PDS, OAuth)
 
 `backend/lib/spaces.js` implements it; `backend/api/spaces/read.js` exposes it at
 `POST /spaces/read` and returns `{ records, members, partial, failures }`.
-`partial` is true when a member's host didn't answer, and callers must surface
-that rather than present a short list as the whole group.
+`partial` is true when a member's host didn't answer (each has 8 seconds for a
+collection, and the whole read 25, so one that hangs holds nobody else up), and
+callers must surface that rather than present a short list as the whole group.
+
+A member's host is whatever their DID document says, so the backend asks only
+`https` hosts at public addresses, at the usual port, and follows no redirect
+(`backend/lib/hosts.js`); a member at any other counts as one whose host didn't
+answer. Your own host may be at a port of its own.
 
 Both reads need a session, so nothing in a space is read signed out. The
 public pages a visitor can open (P6.19, `app/nav.js#publicPageOf`) leave out
@@ -156,8 +162,37 @@ someone else's DID; `manage=*` is what lets the app create and administer spaces
 through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
+Hosts now look the two space declarations up when a sign-in asks for them, and
+refuse it whole when they can't ("invalid_scope: Unable to retrieve space
+declarations"; pds.atpota.to and bsky.social both did on 2026-12-27, for the
+old names too). So before the flag goes on, both must be published where a host
+finds them: a `_lexicon.ethogram.app` TXT record (`did=<the publishing
+account's DID>`, there since 2026-12-27, with `_lexicon.dashboard.ethogram.app`
+for the chart lexicon) and, in that account's repo, a
+`com.atproto.lexicon.schema` record for each of `app.ethogram.personal` and
+`app.ethogram.group`, with the NSID as its key. `scripts/publish-lexicons.mjs`
+writes those and every other lexicon: run it with no flag to see what would
+change, and with `--publish` and the account's app password in
+`ETHO_GRAM_PASSWORD` to write. All 27 were published on 2026-12-27, to
+`did:plc:t6nrcpfchakxdkz7zzeahgkd`. Run it again after any change to
+`lexicons/`.
+
+**Publishing them is not enough to turn the flag on.** This branch still speaks
+the alpha: `com.atproto.simplespace.*`, `getSpaceCredential` and `at://…/space/…`
+addresses. The protocol as documented on 2026-12-27 has none of them (it has
+`com.atproto.space.*` with policies, `com.atproto.memberspace.*`,
+`authorizeSpaceSync` and `at:space/…`). The port to it is on
+`claude/wonderful-pascal-hkl3yd`, written against the old lexicon names and not
+merged. Bring that in first, then start a sign-in against a real host before
+telling anyone.
+
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
-`listSpaces` once and caches the answer in `localStorage`. Today this means the
+`listSpaces` once and caches the answer in `localStorage` for that account. Only an answer that
+says the method is unknown is a no: an XRPC `MethodNotImplemented` (501) or
+`XRPCNotSupported` (404: the reference PDS passes on what it doesn't serve to
+its AppView), or words to that effect. Anything else (a bare 404, a page, a
+5xx, a refusal) says nothing: what was known stays, and it is asked again next
+time. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
 alpha. Settings → Private spaces (`/settings/spaces`) says which gate failed and
 offers Check again, except for gate 1, where only signing out and back in once
@@ -276,8 +311,12 @@ writes exactly what it always did.
   stored entry didn't already hold ("A change that would have made private
   space data public wasn’t saved."). The flush drops a queued part bound
   anywhere else without sending it. A host that answers a space write with
-  a 501 (or `MethodNotImplemented`) is permanent too: no retry changes it, so
-  the op is dropped like a 4xx rather than holding every op queued behind it.
+  a 501 (or `MethodNotImplemented`, or a 404 named `XRPCNotSupported`) is
+  permanent too: no retry changes it, so the op is dropped like a refused
+  write rather than sent for ever. An answer that isn't the host's word (a
+  404, 403, 401 or any other 4xx with no error name of its own that isn't
+  about the request itself, `trackerStore.js#isUnclear`) refuses nothing: the op waits, the parts that
+  follow it with it, and the rest goes on.
   The form-row writers (`addRow`, `editRow`, `setEntryVisibility`,
   `restoreEntry`) ask the backstop before they change anything on the
   device: a refused write leaves the store's row and the snapshot as they
@@ -295,7 +334,8 @@ writes exactly what it always did.
   folder) op carries the stamp of the oldest write it stands for that no
   pass has sent: its own, or, when it replaces a queued op under its key
   that no pass in this tab has taken, the one that op carried (the outbox
-  coalesces, last write wins). It is stored with the op. An op replacing
+  coalesces, last write wins). A new stamp is later than every one found
+  waiting, whatever the device's clock says. It is stored with the op. An op replacing
   one that may have been sent starts its own: one in a pass's snapshot
   (`_sent`: the pass sends what it read, even when an edit replaces it
   meanwhile), one whose request has left (`_tried`, kept when the pass
@@ -315,7 +355,8 @@ writes exactly what it always did.
   0 or riding with a write this tab saw land, then the newest per write,
   none of a write this tab saw refused (`pruneVersions`).
 - **A refused write never takes a private value with it.** When the
-  server turns an entry's put or delete down for good (a 4xx) and the
+  server turns an entry's put or delete down for good (a 4xx in the host's
+  own words) and the
   drain drops it, the host keeps the entry as it was, unless an earlier
   attempt of that op landed (one that may have landed, below: an attempt
   whose answer never came, or a send from before this page queued it). Its live part op is
@@ -648,8 +689,9 @@ the part is read, its own order wins.
 - **The part is deleted when no private member is left**, and only a part
   the store holds: an edit never deletes a part this session didn't read.
 - **The gate** (`areaGateFor`, `areas.js#areaPartGate`). A part may be
-  written once it is held or the personal space's parts were read whole
-  this session (`'ready'`). Before that, while the personal space exists
+  written once it is held, or this device deleted it this session with its
+  last private member (so an Undo then isn't refused), or the personal
+  space's parts were read whole this session (`'ready'`). Before that, while the personal space exists
   (`'loading'`: a part written from what this device knows could clobber
   another device's), and where there is no part space (`'unavailable'`), an
   edit writes only the folder and leaves the part as it is, and a private
@@ -783,6 +825,25 @@ in the public record.
   reloads) and its read fails (the parts held stay, never read as none).
 - `backend/lib/config.js` needs no change: its `space:` grants name the
   space types, not collections.
+
+## Deleting an account (D-32)
+
+What Delete account does to each space (`docs/design/account-deletion.md` §6):
+
+- **the personal space** goes whole, and with it every private part;
+- **a group they made** is deleted for everyone in it. The page and the
+  confirmation name each one, with how many people are in it, so
+  `spaceStore.membersRead` tells a list that failed to load from an empty one;
+- **someone else's group**: the records they added go, and they stay on the
+  member list until its owner takes them off.
+
+**Once `ENABLE_SPACES` has been on, leave it on.** With it off the backend
+doesn't ask for the `space:` grants, so nobody's spaces can be found, and the
+done page can only say that it didn't look.
+
+A new space type needs a rule in `utils/accountDeletion.js#SPACE_RULES`: a
+space without one is left alone, and nobody is told (`check-account-deletion`
+fails until it has one).
 
 ## What's deferred
 

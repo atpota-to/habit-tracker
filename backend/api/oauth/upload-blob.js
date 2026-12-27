@@ -8,6 +8,7 @@
 const oauthClient = require('../../lib/oauth-client');
 const scopes = require('../../lib/scopes');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
+const { statusOf } = require('../../lib/xrpc-status');
 const { Agent } = require('@atproto/api');
 
 module.exports = async (req, res) => {
@@ -44,7 +45,7 @@ module.exports = async (req, res) => {
     const sessionToken = authHeader.substring(7);
 
     // Validate frontend session and get user DID
-    const userDid = await frontendSessionStore.validate(sessionToken);
+    const userDid = await frontendSessionStore.validate(sessionToken, { cached: true });
     if (!userDid) {
       return res.status(401).json({
         success: false,
@@ -111,7 +112,7 @@ module.exports = async (req, res) => {
         result = await agent.uploadBlob(uint8Array, { encoding });
         break;
       } catch (uploadError) {
-        const status = uploadError.status || uploadError.statusCode;
+        const status = statusOf(uploadError);
         const isTransient = !status || status >= 500 || status === 408 || status === 429;
         lastError = uploadError;
         if (isTransient && attempt < MAX_ATTEMPTS - 1) {
@@ -142,11 +143,14 @@ module.exports = async (req, res) => {
       return res.status(403).json({ success: false, error: error.message, code: 'SCOPE_MISSING' });
     }
 
-    // Check if it's an auth error
+    // Check if it's an auth error; an answer that never came or can't be read
+    // ("an invalid response") is not.
+    const status = statusOf(error);
     const errorMessage = error.message?.toLowerCase() || '';
-    if (errorMessage.includes('expired') ||
+    if (!(status >= 500) &&
+        (errorMessage.includes('expired') ||
         errorMessage.includes('invalid') ||
-        errorMessage.includes('unauthorized')) {
+        errorMessage.includes('unauthorized'))) {
       return res.status(401).json({
         success: false,
         error: 'Session expired. Please re-authenticate.',
@@ -154,7 +158,7 @@ module.exports = async (req, res) => {
       });
     }
 
-    res.status(error.status || 500).json({
+    res.status(status || 500).json({
       success: false,
       error: error.message
     });

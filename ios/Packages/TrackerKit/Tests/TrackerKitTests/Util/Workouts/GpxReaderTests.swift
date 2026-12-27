@@ -293,18 +293,32 @@ import Testing
     /// Node, at 1,200 bytes a row). K2.1c's verification.
     @Test func unmatchedTextIsLinear() throws {
         let rows = ["<!--", "<![CDATA[", "<?", "<!", "<a b", "</a ", "<a /", "<a \"", "<a '", "<a '\"<a \"'", "<a b=\"<a b='<a "]
-        let clock = ContinuousClock()
-        let took = clock.measure {
+        let took = cpuSeconds {
             for row in rows {
                 let text = "<gpx>" + String(repeating: row, count: (1 << 20) / row.utf8.count)
                 #expect(problem(text) == .damaged, "\(row)")
             }
         }
-        #expect(took < .seconds(20))
+        #expect(took < 20)
         // A point after a MiB of failed `<`s is still read.
         let after = "<gpx><trk><name>" + String(repeating: "a < b ", count: 175_000) + "</name><trkseg>\(pt(1, 1))</trkseg></trk></gpx>"
         let w = try workouts(after)
         #expect(w.count == 1 && w[0].points.count == 1 && w[0].name?.hasPrefix("a < b a < b") == true)
+    }
+
+    /// The rest of `check-routes`' unmatched texts (09 §2.2.2): an opening
+    /// once, then what repeats after it, 256 KiB of each (minutes for a reader
+    /// that looks again at every `<`).
+    @Test func unmatchedTextAfterAnOpeningIsLinear() {
+        let rows = [("", "<a/ "), ("", "<a b='x'"), ("", "<a \"<a '"), ("<!--", "<a"), ("<![CDATA[", "<a"), ("<?", "<a"),
+                    ("<a b=\"", "<a "), ("<", "a")]
+        let took = cpuSeconds {
+            for (open, row) in rows {
+                let text = "<gpx>" + open + String(repeating: row, count: (1 << 18) / row.utf8.count)
+                #expect(problem(text) == .damaged, "\(open), then \(row)")
+            }
+        }
+        #expect(took < 20)
     }
 
     /// 09 §2.2's porting note: one pass, allocating per point.

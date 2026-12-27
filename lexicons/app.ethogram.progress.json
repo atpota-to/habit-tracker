@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "The signed-in user's leveling/progression state, kept as a singleton record (rkey 'self'). XP and level are DERIVED from the user's world-readable activity records (entries, milestones, challenges, follows, likes, dashboards) — they are not stored here, so the number can be recomputed on any device and can't drift. This record only holds the bits that are NOT derivable: which earned badge the user has equipped as profile flair, and `claimedLevel` bookkeeping so the app knows when to celebrate a fresh level-up. All PDS records are world-readable, so a viewer could compute anyone's level from their public records — this is the social-ready anchor for that.",
+      "description": "The signed-in user's leveling/progression state, kept as a singleton record (rkey 'self'). XP and level are DERIVED from the user's world-readable activity records (entries, milestones, challenges, follows, likes, dashboards); they are not stored here, so the number can be recomputed on any device and can't drift. This record only holds the bits that are NOT derivable: which earned badge the user has equipped as profile flair, and `claimedLevel` bookkeeping so the app knows when to celebrate a fresh level-up. All PDS records are world-readable, so a viewer could compute anyone's level from their public records: this is the social-ready anchor for that.",
       "key": "literal:self",
       "record": {
         "type": "object",

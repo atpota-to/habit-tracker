@@ -43,7 +43,7 @@ import { habitStreak, habitPeriod, habitTarget } from './metrics.js'
 import { dailyDurationTotals, dailyItemCounts } from './analytics.js'
 import { formatDuration } from './duration.js'
 import { fromStored } from './scale.js'
-import { formatNum } from './format.js'
+import { forOthers, formatNum } from './format.js'
 import { isMeasured, measuredFigure, measuredFigureStored } from './figures.js'
 
 const localDay = (d) => {
@@ -68,7 +68,9 @@ const withUnit = (n, unit) => `${formatNum(n)}${unit ? ` ${unit}` : ''}`
  * `valueScaled` (a stored value) overrides the derived figure (a record's
  * value). `now` pins the clock.
  */
-export function logShareFigure(tracker, entries = [], { valueScaled = null, now = new Date() } = {}) {
+export const logShareFigure = (tracker, entries = [], opts = {}) => forOthers(() => shareFigure(tracker, entries, opts))
+
+function shareFigure(tracker, entries, { valueScaled = null, now = new Date() }) {
   const out = { valueText: '', period: '', total: false, streak: 0 }
   if (!tracker) return out
   const v = tracker.value || {}
@@ -102,8 +104,8 @@ export function logShareFigure(tracker, entries = [], { valueScaled = null, now 
         }
         // A total counting from its start (D-30) says from when: "Books
         // since 1 Jan: 7 of 24 books"; only a total over all time is "so far".
-        const since = countFromDay(goal, 'sum', tracker)
-        out.period = goalPeriodWords(goal) || (since ? `since ${dayText(since, now)}` : '')
+        const since = dayText(countFromDay(goal, 'sum', tracker), now)
+        out.period = goalPeriodWords(goal) || (since ? `since ${since}` : '')
         out.total = !out.period
       } else if (agg === 'mean') {
         out.valueText = `${mf(s.current) ?? withUnit(s.current, u)} avg`

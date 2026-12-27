@@ -26,15 +26,8 @@ import { resultModeOf } from '../../utils/game.js'
 import { figureUnit } from '../../utils/figures.js'
 import s from './LogSheet.module.css'
 
-const decimalsOf = (step) => {
-  const t = String(step)
-  return t.includes('e-') ? Number(t.split('e-')[1]) : (t.split('.')[1] || '').length
-}
-
 export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) {
   const unit = plan.unit
-  // A measured amount keeps its unit's places (km: 2), more than its step's.
-  const d = plan.decimals ?? decimalsOf(plan.step)
   return (
     <div className={s.tight}>
       <AmountInput
@@ -42,6 +35,7 @@ export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) 
         value={value}
         onChange={onChange}
         step={plan.step}
+        // A measured amount keeps its unit's places (km: 2), more than its step's.
         {...(plan.decimals != null ? { decimals: plan.decimals } : {})}
         min={plan.min}
         max={plan.max}
@@ -51,7 +45,6 @@ export function AmountBody({ tracker, plan, value, onChange, color, inputRef }) 
         surface="page"
         color={color}
         showLog={false}
-        format={(v) => Number(v).toFixed(d)}
       />
       {plan.hint && <p className={s.hint}>{plan.hint}</p>}
     </div>
@@ -209,12 +202,12 @@ function FieldControl({ f, value, onChange, tracker, lock, held }) {
 }
 
 /**
- * A form's row: one input per column, Same as Thursday, the required line and
- * photos. `locks` ({ [key]: words }, hooks/usePrivateInputLocks.js) locks a
+ * A form's row: one input per column, Same as Thursday, what it still `needs`
+ * (dataset.js#rowNeeds) and photos. `locks` ({ [key]: words }, hooks/usePrivateInputLocks.js) locks a
  * private column that can't be written here, with its reason; an edit shows
  * the value it holds.
  */
-export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, missing, locks }) {
+export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, images, edit, needs, locks }) {
   const fields = tracker.value?.fields || []
   const errId = useId()
   return (
@@ -229,10 +222,10 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
       {fields.map((f) => (
         <FieldControl key={f.key} f={f} tracker={tracker} value={draft[f.key]} onChange={(v) => setDraft({ ...draft, [f.key]: v })} lock={locks?.[f.key]} held={!!edit} />
       ))}
-      {missing.length > 0 && (
+      {needs && (
         <p className={s.error} id={errId} role="alert">
           <Icons.alert size={16} />
-          {`Fill in ${missing.map((m) => m.label).join(' and ')} to log this row.`}
+          {needs}
         </p>
       )}
       {!edit && <Photos images={images} noun="row" />}
@@ -243,14 +236,14 @@ export function FormBody({ tracker, draft, setDraft, onRepeat, repeatLabel, imag
 /**
  * A workout's row (D-28, P8.5): its columns in the workout's order
  * (workout.orderedColumns: Distance and Moving time first, then the others
- * it has on), Same as Thursday, the required line and photos, as a form's.
+ * it has on), Same as Thursday, what it still needs and photos, as a form's.
  * Distance is typed in the reader's unit (km or mi; a swim's or a row's m or
  * yd); Moving time is one text field taking h:mm:ss, mm:ss or minutes, its
  * `error` (dataset.js#movingError) shown once it is left or a save is tried
  * (`tried`), and `movingRef` its input (a refused save focuses it). `locks`
  * as FormBody's; a locked moving time shows its clock.
  */
-export function WorkoutBody({ tracker, draft, setDraft, locks, edit, error = '', tried = false, movingRef, onRepeat, repeatLabel, images, missing = [] }) {
+export function WorkoutBody({ tracker, draft, setDraft, locks, edit, error = '', tried = false, movingRef, onRepeat, repeatLabel, images, needs = '' }) {
   const sport = sportOf(tracker)
   const columns = orderedColumns(tracker)
   const errId = useId()
@@ -295,10 +288,10 @@ export function WorkoutBody({ tracker, draft, setDraft, locks, edit, error = '',
           )
         })}
       </div>
-      {missing.length > 0 && (
+      {needs && (
         <p className={s.error} id={errId} role="alert">
           <Icons.alert size={16} />
-          {`Fill in ${missing.map((m) => m.label).join(' and ')} to log this ${sport?.noun || 'row'}.`}
+          {needs}
         </p>
       )}
       {!edit && images && <Photos images={images} noun={sport?.noun || 'row'} />}
@@ -336,7 +329,7 @@ export function SessionBody({ tracker, session, setSession }) {
   )
 }
 
-export function MatchBody({ tracker, match, setMatch }) {
+export function MatchBody({ tracker, match, setMatch, errors = null }) {
   const v = tracker.value || {}
   const versus = v.format !== 'solo'
   const scored = !!v.scoring?.key && v.entryMode !== 'cricket'
@@ -362,8 +355,8 @@ export function MatchBody({ tracker, match, setMatch }) {
       {versus && <Field label="Against" note="optional" value={match.opponent} onChange={(e) => setMatch({ ...match, opponent: e.target.value })} />}
       {scored && (
         <div className={versus ? s.pair : undefined}>
-          <Field label="Your score" type="number" value={match.mine} onChange={(e) => setMatch({ ...match, mine: e.target.value })} />
-          {versus && <Field label="Their score" type="number" value={match.theirs} onChange={(e) => setMatch({ ...match, theirs: e.target.value })} />}
+          <Field label="Your score" type="number" value={match.mine} error={errors?.mine || undefined} onChange={(e) => setMatch({ ...match, mine: e.target.value })} />
+          {versus && <Field label="Their score" type="number" value={match.theirs} error={errors?.theirs || undefined} onChange={(e) => setMatch({ ...match, theirs: e.target.value })} />}
         </div>
       )}
     </div>

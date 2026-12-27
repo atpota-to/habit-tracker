@@ -256,8 +256,8 @@ function deviceTimes(device) {
 // (22:00 to 02:00) keeps its late moments on this day's occurrence, so `end`
 // can run past 1440. Missing or malformed falls back to DEFAULT_RANDOM_WINDOW.
 function windowMinutes(window) {
-  let start = parseClock(window?.start ?? window?.from)
-  let end = parseClock(window?.end ?? window?.to)
+  let start = parseClock(window?.from ?? window?.start)
+  let end = parseClock(window?.to ?? window?.end)
   if (start == null || end == null || start === end || start >= 1440) {
     start = parseClock(DEFAULT_RANDOM_WINDOW.start)
     end = parseClock(DEFAULT_RANDOM_WINDOW.end)

@@ -344,13 +344,13 @@ moves into the package, delete the app-target one: there must be exactly one.
 
 | Where | Key | Value / note |
 |---|---|---|
-| App + widget ext (+ intents ext if added) | `com.apple.security.application-groups` | `["group.to.atpota.tracker"]` (placeholder id; format `group.<name>`) |
-| App + extensions that must call the BFF | Keychain access group | none of its own: `kSecAttrAccessGroup = "group.to.atpota.tracker"`, the App Group, with only the application-groups entitlement (00 C-17). It holds a token per account and the active pointer (03 §2.2a, P9.1); v1's extensions send no network writes (§3.4) |
+| App + widget ext (+ intents ext if added) | `com.apple.security.application-groups` | `["group.app.ethogram"]` (placeholder id; format `group.<name>`) |
+| App + extensions that must call the BFF | Keychain access group | none of its own: `kSecAttrAccessGroup = "group.app.ethogram"`, the App Group, with only the application-groups entitlement (00 C-17). It holds a token per account and the active pointer (03 §2.2a, P9.1); v1's extensions send no network writes (§3.4) |
 | App Info.plist | `NSSupportsLiveActivities` | `YES` (needed to start the timer Live Activity) |
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
-| App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkin"]` for the onscreen `userActivity` types |
+| App Info.plist | `NSUserActivityTypes` | `["app.ethogram.activity.viewTracker", "app.ethogram.activity.checkin"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
-| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Tracker" until D-14 names the app (00 I-2; the in-app name is `AppInfo.name`, the web's `[App name]`) |
+| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Ethogram" (D-14, 00 I-2), the same as the in-app name, `AppInfo.name` |
 | Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
 
 Spoken alternative app names: the SiriKit-era Info.plist key
@@ -366,7 +366,7 @@ Activity:
 import Foundation
 
 public enum SharedContainer {
-    public static let groupID = "group.to.atpota.tracker"
+    public static let groupID = "group.app.ethogram"
     public static var url: URL {
         guard let url = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: groupID) else {
@@ -400,8 +400,8 @@ public enum SharedClockMirror {
         } else {
             SharedContainer.defaults.removeObject(forKey: key)
         }
-        ControlCenter.shared.reloadControls(ofKind: "to.atpota.tracker.control.timer")   // [18]
-        WidgetCenter.shared.reloadTimelines(ofKind: "to.atpota.tracker.widget.today")
+        ControlCenter.shared.reloadControls(ofKind: "app.ethogram.control.timer")   // [18]
+        WidgetCenter.shared.reloadTimelines(ofKind: "app.ethogram.widget.today")
     }
 }
 ```
@@ -420,9 +420,13 @@ Multi-process rules:
 - If a second process ever *writes*, coordinate (`NSFileCoordinator`, or a
   Darwin notification `CFNotificationCenterPostNotification` on the darwin
   centre) so the app reloads and flushes the outbox.
-- `SharedClockMirror.write` is `@MainActor`. Intents call it with `await` from
-  their nonisolated `perform()`. It is also the single place that reloads the
-  timer control and the Today widget.
+- As built the app alone writes the running clock (`GlanceSurfaces`), and an
+  extension's service writes it for what it queued; an intent never does, and
+  calls `TimerActivityController.follow(_:)` in place of `show` and `end`.
+- An intent run by a widget's or a control's button writes the file before it
+  returns: the system redraws at once, and a second later is too late.
+- A request left in the inbox by another account waits for that account
+  (`InboxFile.take(where:)`; nothing is dropped, C-223).
 
 ### 3.4 Which process runs what
 
@@ -467,7 +471,7 @@ mutating intents can become `[.main, .appIntentsExtension]`.
 import Foundation
 
 public struct TrackerSnapshot: Sendable, Hashable, Identifiable {
-    public var id: String              // AT-URI: at://did/to.atpota.tracker.number/rkey
+    public var id: String              // AT-URI: at://did/app.ethogram.number/rkey
     public var name: String
     public var substrate: String       // number | time | list | dataset | project
     public var inputMethod: String?    // toggle | counter | value | rating | clock | note | composer | choice | form
@@ -525,7 +529,8 @@ public protocol TrackerIntentService: Sendable {
     func logNumber(trackerID: String, value: Double, unit: String?, day: Date) async throws -> LoggedNumber   // §3.6
     func logWorkout(trackerID: String, distance: Double?, distanceUnit: String?, moving: String?,
                     elevation: Double?, elevationUnit: String?, day: Date) async throws -> LoggedRow        // §3.6, §7.12
-    func setDone(trackerID: String, done: Bool, day: Date) async throws
+    func setDone(trackerID: String, done: Bool, day: Date) async throws -> DayBefore?   // as built: what the day held, nil when nothing changed
+    func putBack(_ before: DayBefore) async throws                     // as built: Undo puts the day back whole
     func clearDay(trackerID: String, day: Date) async throws
     func startClock(trackerID: String, category: String?) async throws -> ClockChange
     func stopClock() async throws -> SessionSnapshot?
@@ -1306,7 +1311,7 @@ import TrackerKit
 
 public enum TrackerSpotlight {
     // Apple: "use a named CSSearchableIndex … not the default index".
-    static let indexName = "to.atpota.tracker.trackers"
+    static let indexName = "app.ethogram.trackers"
 
     public static func index(_ trackers: [TrackerSnapshot]) async throws {
         let entities = trackers.filter { !$0.isArchived }.map(TrackerEntity.init(snapshot:))
@@ -1563,10 +1568,9 @@ public struct MarkHabitDoneIntent: SetValueIntent, UndoableIntent {
 
     public func perform() async throws -> some IntentResult & ProvidesDialog {
         let habit = self.habit, done = value, service = backend.service
-        try await service.setDone(trackerID: habit.id, done: done, day: .now)
-        // UndoableIntent [26]: the system hands us the most relevant UndoManager (may be nil).
-        await undoManager?.registerUndo(withTarget: backend) { backend in
-            Task { try? await backend.service.setDone(trackerID: habit.id, done: !done, day: .now) }
+        // UndoableIntent [26]: undone, the day is put back as it was (its note, its figure), never toggled.
+        if let before = try await service.setDone(trackerID: habit.id, done: done, day: .now) {
+            await Self.offerUndo(of: before, backend, to: undoManager)
         }
         return .result(dialog: done ? "\(habit.name) is done for today." : "\(habit.name) is cleared for today.")
     }
@@ -1618,7 +1622,7 @@ public struct RateMoodIntent: AppIntent {
 
 ### 7.4 Start / stop the timer (time substrate) with a Live Activity
 
-The running clock is the PDS singleton `to.atpota.tracker.timer/self`. There is
+The running clock is the PDS singleton `app.ethogram.timer/self`. There is
 **one global clock**: starting one stops and logs the previous one. Live
 Activity code is in §11.
 
@@ -1832,6 +1836,11 @@ RootView()
     }
 ```
 
+**As built (2026-12-24)** the intents that open a page do it in `perform()`,
+through `TrackerNavigator`, and are not `TargetContentProvidingIntent`s: under App
+Intents Testing with the app in front `onAppIntentExecution` was never called
+and no page opened. The two blocks above are what the documentation says.
+
 Apple: "The system runs your action closure shortly before foregrounding the
 app. Therefore, you can only read the parameter values from the intent." The
 `onAppIntentExecution(_:perform:)` [26] docs add that the closure runs "before
@@ -1953,7 +1962,7 @@ parameter list can't express. Ship
 `LogRowIntent(tracker: DatasetTrackerEntity, values: String)` where `values` is
 `"reps=10, weight=60"` parsed against the tracker's fields (the MCP `log_row`
 contract). Give it no App Shortcut. A richer form would use a `@UnionValue`
-per field type [unverified usability]. Phase 2.
+per field type [unverified usability]. Phase 2: **not built.**
 
 Since P8.1 and P8.3 (the MCP's `log_row` did the same at `ddecb23`):
 
@@ -2019,6 +2028,9 @@ public struct SearchTrackersIntent: ShowInAppSearchResultsIntent {
 
 ### 7.11 Test-only seed intent
 
+**Not written.** UI tests launch with `-fixture`, which every other suite uses
+(README "How to build, test and shoot it").
+
 ```swift
 #if DEBUG
 public struct SeedFixtureIntent: AppIntent {
@@ -2033,7 +2045,7 @@ public struct SeedFixtureIntent: AppIntent {
 
 ### 7.12 Log a workout (a form's workout mode, P8.5)
 
-A workout is a FORM (`to.atpota.tracker.dataset`, `entryMode: 'workout'`,
+A workout is a FORM (`app.ethogram.dataset`, `entryMode: 'workout'`,
 a `sport`), and its rows are form rows (no `value`). The web logs one from
 the log sheet (09's `WorkoutBody`: the day, Distance, Moving time, the
 other columns), and the MCP's `log_row` takes `moving` in whole seconds
@@ -2304,13 +2316,16 @@ Notes:
 
 ## 9. Onscreen awareness and donations
 
+An `NSUserActivity` is offered to the owner's other devices by default, so the
+app opens the page a handed-off one names (Handoff; not tried on two devices).
+
 Annotate what's visible. These are the iOS 18.4 modifiers; WWDC26 calls them
 the "View Annotations API":
 
 ```swift
 // Tracker solo (one primary entity on screen): NSUserActivity with the entity id.
 TrackerSoloScreen(tracker: tracker)
-    .userActivity("to.atpota.tracker.viewTracker", element: tracker) { tracker, activity in
+    .userActivity("app.ethogram.activity.viewTracker", element: tracker) { tracker, activity in
         activity.title = tracker.name
         activity.appEntityIdentifier = EntityIdentifier(for: TrackerEntity.self, identifier: tracker.id)
     }
@@ -2363,7 +2378,9 @@ Donations (`AppIntent.donate()` / `IntentDonationManager.shared.donate(intent:re
 ### 10.1 Interactive "Today" widget
 
 The widget reads the App Group snapshot and its buttons run
-`MarkHabitDoneIntent`. "When the button or toggle's intent completes", WidgetKit
+`MarkHabitDoneIntent`. As built a yes or no is a `Toggle(isOn:intent:)`, which the
+system flips as it is pressed; trackers that can't be ticked are shown too, and
+open their page. "When the button or toggle's intent completes", WidgetKit
 reloads the timeline.
 
 ```swift
@@ -2374,7 +2391,7 @@ import TrackerIntents
 
 struct TodayHabitsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "to.atpota.tracker.widget.today", provider: TodayProvider()) { entry in
+        StaticConfiguration(kind: "app.ethogram.widget.today", provider: TodayProvider()) { entry in
             VStack(alignment: .leading) {
                 ForEach(entry.habits.prefix(4), id: \.id) { habit in
                     Button(intent: MarkHabitDoneIntent(habit: HabitEntity(snapshot: habit.snapshot), value: !habit.done)) {
@@ -2459,7 +2476,7 @@ nonisolated struct TimerControlProvider: AppIntentControlValueProvider {
 }
 
 struct TimerControl: ControlWidget {
-    static let kind = "to.atpota.tracker.control.timer"
+    static let kind = "app.ethogram.control.timer"
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: Self.kind, provider: TimerControlProvider()) { state in
             ControlWidgetToggle(
@@ -2720,9 +2737,14 @@ struct CompactElapsed: View {
 - Limits are from "Displaying live data with Live Activities": "Static and dynamic
   data … can't exceed a combined size of 4 KB", and eight hours active, then
   "up to four additional hours" on the Lock Screen (12 h maximum).
-- Never hardcode a hex: `Color("Paper")` is an asset colour generated from the
-  tokens (see the design-system port doc).
-- The Stop button runs `StopTimerIntent`. As a `LiveActivityIntent` it runs in
+- Never hardcode a hex. As built the widgets draw from 10's `Palette`: Today's
+  ground is `Palette.surface`, the activity's its tracker's tint, and nothing
+  uses `Color("Paper")`.
+- `Text(timerInterval:)` to `Date.distantFuture` asks for a very wide line; under a
+  `minimumScaleFactor` the real Lock Screen drew it at its smallest and off the
+  line, which no in-app picture shows. `ElapsedText` has a slot of fixed width.
+- The Stop button runs `StopShownTimerIntent(startedAt:)`, which stops the clock the
+  activity shows and no other. As a `LiveActivityIntent` it runs in
   the **app process**, so it can reach the store and outbox and end the
   activity.
 
@@ -2769,9 +2791,12 @@ public struct TrackerFocusFilter: SetFocusFilterIntent {
 - Call `TrackerFocusFilter.invalidateFocusFilterAppContext()` when area names
   change.
 - The app applies the mirror's `folderURI` through 08 `areas.areaMembers`
-  (the joined order, personal-space members included), so Home under the
-  Focus shows the same trackers the area's page lists. An area deleted
-  since the Focus was set reads as no area (every tracker), never as an
+  (personal-space members included), so Home under the Focus shows the same
+  trackers the area's page lists, in the order Home always has: the
+  check-ins', then the account's (C-221). An area deleted
+  since the Focus was set, or one with nothing in it to log (empty, or only
+  projects and trackers that fill themselves in), reads as no area (every
+  tracker), never as an
   empty Home; a group's descriptor folder is never offered (§3.6). So does
   an area of another account on this device (P9.1, §3.5): the filter is a
   device setting, and the app applies it to the active account's areas
@@ -2886,7 +2911,7 @@ final class TrackerIntentsTests: XCTestCase {
     override func setUp() async throws {
         app.launchArguments = ["-fixture", "artboard"]     // same sample account as scripts/preview/fixture.mjs
         app.launch()
-        definitions = IntentDefinitions(bundleIdentifier: "to.atpota.tracker")
+        definitions = IntentDefinitions(bundleIdentifier: "app.ethogram")
     }
 
     func testLogWater() async throws {
@@ -2988,13 +3013,11 @@ Then verify by hand:
 3. **Public-record honesty for voice.** The Shortcuts action descriptions above
    carry the public-record sentence once. Spoken results don't, because it
    would repeat on every log. Is that the right "once per surface"?
-4. **App name.** Every phrase depends on `CFBundleDisplayName`. Pick a name
-   that's easy to say in "… in [name]". D-14 is still deferred: the web
-   names the app in one constant (`src/constants/app.js`, `APP_NAME =
-   '[App name]'`), mirrored by `AppInfo.name`, while Siri's
-   `\(.applicationName)` reads `CFBundleDisplayName`, which stays
-   `$(TRACKER_DISPLAY_NAME)` ("Tracker") until then; naming the app is
-   I-2's three edits. No dialog here names the app (§2's copy rules).
+4. **App name.** Settled (D-14, 2026-12-27): Ethogram. Every phrase depends on
+   `CFBundleDisplayName`, `$(TRACKER_DISPLAY_NAME)`, which now says it, as
+   `src/constants/app.js` and `AppInfo.name` do. How well Siri hears
+   "… in Ethogram" has not been tried on a device. No dialog here names the
+   app (§2's copy rules).
 5. **Phase 8 (web `ddecb23`).** Units in a spoken log, the private-column
    refusal, a workout's App Shortcut, areas in Spotlight and metrics on
    glance surfaces are I-87 to I-92 in the 2026-12-16 update
@@ -3303,9 +3326,9 @@ and the app's name; Apple's APIs were not re-researched.
   public pages carry none.
 - §15: a signed-out check among the by-hand checks.
 - §3.2 and §16.4: the app's name follows 00 I-2 (the web's
-  `src/constants/app.js`, `APP_NAME = '[App name]'`, mirrored by
-  `AppInfo.name`; `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)`,
-  which Siri speaks).
+  `src/constants/app.js`, `APP_NAME = 'Ethogram'`, mirrored by
+  `AppInfo.name`; `CFBundleDisplayName` is `$(TRACKER_DISPLAY_NAME)`, the
+  same name since D-14, which Siri speaks).
 
 **Checked and unchanged.** `src/utils/checkin.js`, `goals.js`, `scale.js`
 and `exportData.js`, which the facade's ports follow, did not change. The
@@ -3432,8 +3455,9 @@ first.
   snapshot when the Units row or a pin changes (§10.3).
 - **C-221.** Every folder picker the system shows (the Focus filter,
   the Today widget's configuration) lists areas only (08
-  `areas.isAreaFolder`), never a group's descriptor folder, and filters by
-  08 `areas.areaMembers`' joined order (§3.6, §12).
+  `areas.isAreaFolder`), never a group's descriptor folder. A widget lists 08
+  `areas.areaMembers` in their joined order (§3.6); Home under a Focus shows
+  the same trackers in its own order (§12).
 
 **Owner questions:**
 
@@ -3574,7 +3598,7 @@ claims parity with (`mcp/src/server.js`, `atproto.js`, `units.js`,
 unit coefficients were checked in the DocC JSON
 (`appintents/intentparameter`, `foundation/unitlength`, `unitmass`,
 `unitvolume`, `unitspeed`, `unittemperature`). Vectors from
-`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v1.mjs`,
+`<scratch>/spec21-23-write/v1.mjs`,
 `v1b.mjs` and `v2.mjs` (Node 22, `TZ=Europe/London`, importing a
 `git archive` of `ddecb23`'s `src/`), and `swift/conv.swift` (`swiftc`,
 Swift 6.4.1, Linux) for Foundation's integers.
@@ -3713,3 +3737,25 @@ says so.
   14's `Library`) and the `book` and `film` SF Symbols, checked on a Mac as §17 does the sport
   symbols.
 - README: S0.10's 21 item (Books and Films left out of the logging queries) is carried.
+
+## Update log (2026-12-25: as built)
+
+Built (README N6.1, N6.2, K3.7), and run on the simulator through App
+Intents Testing; by voice, in Spotlight's own results, under a Focus, on a real
+Lock Screen and with Handoff nothing has been tried. Corrected in place: §3.3,
+§3.5, §7.2, §7.6, §7.9, §7.11, §9, §10.1, §11.3. The rest, where this spec and the
+files differ:
+
+| Section | As built |
+|---|---|
+| §3.1 | the one `AppShortcutsProvider` is in the app target, and has to be: one in the package gave no App Shortcuts (C-67) |
+| §3.5 | `FolderSnapshot` has `reading`, already worded ("5 trackers and 1 challenge") |
+| §7 | `IntentFailure.notLoaded`: "Your trackers haven’t loaded yet. Try again in a moment.", when a first load doesn't come back in 12 s |
+| §7.1 | a number logged by an intent sets the day's value; it doesn't add to it |
+| §7.4 | `StartTimerIntent.tracker` is optional: with none it takes the usual one (`usualTimer()`: the one running or last started here, else the only one) and otherwise asks which; starting the clock that already runs, with the same category or none said, leaves it running |
+| §7.8 | a streak is said in its goal's own period: weeks for a weekly goal |
+| §7 | `ExportDataIntent` is here too; whether it should run on a locked phone is I-116 |
+| §8 | `ShortcutsLink` stands under Settings' last section, not in a row; the Siri tip shows once a device on Home, after the first yes or no ticked by hand |
+| §10 | names and figures are `.privacySensitive()`; the running time isn't. A challenge's widget reads its standings only while one is placed; nobody else on it is named |
+| §10.2 | the timer control with no tracker chosen starts nothing |
+| §11 | the activity has the `.small` family too (Smart Stack, CarPlay), with no Stop there; the island uses the bright colours, being black in either theme |

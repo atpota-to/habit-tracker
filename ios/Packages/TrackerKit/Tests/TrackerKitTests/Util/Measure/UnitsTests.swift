@@ -30,30 +30,30 @@ enum MeasureFixtures {
             "name": "Run", "inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3,
             "goal": .object(runGoal),
         ]
-        return FigureHolder(uri: "at://\(did)/to.atpota.tracker.number/run",
+        return FigureHolder(uri: "at://\(did)/app.ethogram.number/run",
                             value: value.merging(extra) { $1 })
     }
 
-    static let water = FigureHolder(uri: "at://\(me)/to.atpota.tracker.number/3kw",
+    static let water = FigureHolder(uri: "at://\(me)/app.ethogram.number/3kw",
                                     value: ["inputMethod": "counter", "unit": "glasses", "scale": 0])
-    static let sleep = FigureHolder(uri: "at://\(me)/to.atpota.tracker.number/s",
+    static let sleep = FigureHolder(uri: "at://\(me)/app.ethogram.number/s",
                                     value: ["inputMethod": "value", "unit": "hrs", "scale": 1])
     static let odd = FigureHolder(uri: nil, value: ["inputMethod": "value", "unit": "x", "scale": 9])
     static let glassesGoal: JSONObject = ["type": "reach", "targetValue": 8]
-    static let glasses = FigureHolder(uri: "at://\(me)/to.atpota.tracker.number/g",
+    static let glasses = FigureHolder(uri: "at://\(me)/app.ethogram.number/g",
                                       value: ["inputMethod": "value", "unit": "glasses", "scale": 0,
                                               "goal": .object(glassesGoal)])
 
     static func mass(_ extra: JSONObject = [:]) -> FigureHolder {
         let value: JSONObject = ["inputMethod": "value", "dimension": "mass", "unit": "g", "scale": 1]
-        return FigureHolder(uri: "at://\(me)/to.atpota.tracker.number/w", value: value.merging(extra) { $1 })
+        return FigureHolder(uri: "at://\(me)/app.ethogram.number/w", value: value.merging(extra) { $1 })
     }
 
-    static let temp = FigureHolder(uri: "at://\(me)/to.atpota.tracker.number/t",
+    static let temp = FigureHolder(uri: "at://\(me)/app.ethogram.number/t",
                                    value: ["inputMethod": "value", "dimension": "temperature", "unit": "°C",
                                            "scale": 2])
 
-    static let lift = FigureHolder(uri: "at://\(them)/to.atpota.tracker.dataset/3kl", value: [
+    static let lift = FigureHolder(uri: "at://\(them)/app.ethogram.dataset/3kl", value: [
         "fields": [
             ["key": "weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1, "unitOverride": "lb"],
             ["key": "reps", "type": "number", "unit": "reps", "scale": 0],
@@ -65,7 +65,7 @@ enum MeasureFixtures {
         ],
     ])
 
-    static let lifts = FigureHolder(uri: "at://\(me)/to.atpota.tracker.dataset/lifts", value: [
+    static let lifts = FigureHolder(uri: "at://\(me)/app.ethogram.dataset/lifts", value: [
         "name": "Lifts", "inputMethod": "form",
         "fields": [
             ["key": "sets", "label": "Sets", "type": "number", "scale": 0],
@@ -83,7 +83,7 @@ enum MeasureFixtures {
                      mode: String = "workout") -> FigureHolder {
         let distance: JSONObject = ["key": "distance", "label": "Distance", "type": "number",
                                     "dimension": "distance", "unit": "m", "scale": 3]
-        return FigureHolder(uri: "at://\(did)/to.atpota.tracker.dataset/3kw", value: [
+        return FigureHolder(uri: "at://\(did)/app.ethogram.dataset/3kw", value: [
             "entryMode": .string(mode), "sport": .string(sport),
             "fields": [
                 .object(distance.merging(extra) { $1 }),
@@ -94,7 +94,7 @@ enum MeasureFixtures {
     }
 
     static func ds(_ did: String) -> FigureHolder {
-        FigureHolder(uri: "at://\(did)/to.atpota.tracker.dataset/3kx", value: [
+        FigureHolder(uri: "at://\(did)/app.ethogram.dataset/3kx", value: [
             "fields": [
                 ["key": "exercise", "type": "text"],
                 ["key": "weight", "type": "number", "dimension": "mass", "unit": "g", "scale": 1, "unitOverride": "lb"],
@@ -386,7 +386,7 @@ enum MeasureFixtures {
                                                        "scale": 1])) == m(.mass, nil, nil))
         #expect(Units.measureOf(FigureHolder(jsObject: ["did": "did:plc:x", "dimension": "mass"]))
             == m(.mass, nil, "did:plc:x"))
-        let handle = "at://alice.test/to.atpota.tracker.number/1"
+        let handle = "at://alice.test/app.ethogram.number/1"
         #expect(Units.measureOf(FigureHolder(uri: handle, value: ["dimension": "mass"])) == m(.mass, nil, nil))
         #expect(Units.measureOf(FigureHolder(uri: handle, did: "did:plc:x", value: ["dimension": "mass"]))
             == m(.mass, nil, "did:plc:x"))
@@ -449,9 +449,9 @@ enum MeasureFixtures {
     }
 
     @Test func measureOfOwners() {
-        let member = "at://did:plc:alex/space/to.atpota.tracker.group/3abc/did:plc:mira/to.atpota.tracker.number/r1"
+        let member = "at://did:plc:alex/space/app.ethogram.group/3abc/did:plc:mira/app.ethogram.number/r1"
         #expect(Units.measureOf(FigureHolder(uri: member, value: ["dimension": "mass"]))?.ownerDid == "did:plc:mira")
-        let bare = "at://did:plc:alex/space/to.atpota.tracker.group/3abc"
+        let bare = "at://did:plc:alex/space/app.ethogram.group/3abc"
         #expect(Units.measureOf(FigureHolder(uri: bare, value: ["dimension": "mass"])) == Measure(dimension: .mass))
         // Node
         let rows: [(String, String?)] = [
@@ -622,35 +622,35 @@ enum MeasureFixtures {
         #expect(f(0.178, F.spec(.length), .cm) == "17.8 cm")
         #expect(Units.formatStoredMeasure(5_230_000, dist, FigureOpts(unit: .km), viewer: v) == "5.23 km")
         #expect(Units.formatStoredMeasure(5_230_000, dist, FigureOpts(unit: .mi), viewer: v) == "3.25 mi")
-        #expect(Units.formatNumberIn(1650.5, "yd") == "1,651")
-        #expect(Units.formatNumberIn(5, "glasses") == "5")
-        #expect(Units.formatNumberIn(5.5, "glasses") == "6")
-        #expect(Units.formatNumberIn(-0.004, "km") == "0.00")
-        #expect(Units.formatNumberIn(-0.004, "km", trim: true) == "0")
-        #expect(Units.formatNumberIn(-1.5, "km") == "-1.50")
-        #expect(Units.formatNumberIn(10.10, "km", trim: true) == "10.1")
-        #expect(Units.formatNumberIn(1e21, "m") == "1,000,000,000,000,000,000,000")
-        #expect(Units.formatNumberIn(.double(.infinity), "m") == "")
-        #expect(Units.formatNumberIn("3.1", "km") == "3.10")
+        #expect(Units.formatNumberIn(1650.5, "yd", locale: Units.enUS) == "1,651")
+        #expect(Units.formatNumberIn(5, "glasses", locale: Units.enUS) == "5")
+        #expect(Units.formatNumberIn(5.5, "glasses", locale: Units.enUS) == "6")
+        #expect(Units.formatNumberIn(-0.004, "km", locale: Units.enUS) == "0.00")
+        #expect(Units.formatNumberIn(-0.004, "km", trim: true, locale: Units.enUS) == "0")
+        #expect(Units.formatNumberIn(-1.5, "km", locale: Units.enUS) == "-1.50")
+        #expect(Units.formatNumberIn(10.10, "km", trim: true, locale: Units.enUS) == "10.1")
+        #expect(Units.formatNumberIn(1e21, "m", locale: Units.enUS) == "1,000,000,000,000,000,000,000")
+        #expect(Units.formatNumberIn(.double(.infinity), "m", locale: Units.enUS) == "")
+        #expect(Units.formatNumberIn("3.1", "km", locale: Units.enUS) == "3.10")
         #expect(Units.decimalsFor("glasses") == 0)
         #expect(Units.stepFor("glasses") == 1)
         #expect(Units.unitWords("glasses") == "glasses")
         #expect(Units.unitWords("") == "")
         #expect(Units.unitWords(nil) == "")
         // Node
-        #expect(Units.formatNumberIn(nil, "km") == "")
-        #expect(Units.formatNumberIn(.null, "km") == "")
-        #expect(Units.formatNumberIn("", "km") == "0.00")
-        #expect(Units.formatNumberIn(-0.0, "m") == "0")
-        #expect(Units.formatNumberIn(-0.0, "km", trim: true) == "0")
-        #expect(Units.formatNumberIn(1000, "m", trim: true) == "1,000")
-        #expect(Units.formatNumberIn(1.005, "km") == "1.01")
-        #expect(Units.formatNumberIn(-1234.5678, "L") == "-1,234.57")
-        #expect(Units.formatNumberIn(0.5, nil) == "1")
-        #expect(Units.formatNumberIn(-0.5, "constructor") == "-1")
-        #expect(Units.formatNumberIn(-0.4, "g") == "0")
-        #expect(Units.formatNumberIn(-0.0001, "fl oz", trim: true) == "0")
-        #expect(Units.formatNumberIn(true, "m") == "1")
+        #expect(Units.formatNumberIn(nil, "km", locale: Units.enUS) == "")
+        #expect(Units.formatNumberIn(.null, "km", locale: Units.enUS) == "")
+        #expect(Units.formatNumberIn("", "km", locale: Units.enUS) == "0.00")
+        #expect(Units.formatNumberIn(-0.0, "m", locale: Units.enUS) == "0")
+        #expect(Units.formatNumberIn(-0.0, "km", trim: true, locale: Units.enUS) == "0")
+        #expect(Units.formatNumberIn(1000, "m", trim: true, locale: Units.enUS) == "1,000")
+        #expect(Units.formatNumberIn(1.005, "km", locale: Units.enUS) == "1.01")
+        #expect(Units.formatNumberIn(-1234.5678, "L", locale: Units.enUS) == "-1,234.57")
+        #expect(Units.formatNumberIn(0.5, nil, locale: Units.enUS) == "1")
+        #expect(Units.formatNumberIn(-0.5, "constructor", locale: Units.enUS) == "-1")
+        #expect(Units.formatNumberIn(-0.4, "g", locale: Units.enUS) == "0")
+        #expect(Units.formatNumberIn(-0.0001, "fl oz", trim: true, locale: Units.enUS) == "0")
+        #expect(Units.formatNumberIn(true, "m", locale: Units.enUS) == "1")
         #expect(f(0, dist, nil) == "0.00 km")
         #expect(f("", dist, nil) == "0.00 km")
         #expect(f(nil, dist, .km) == "")

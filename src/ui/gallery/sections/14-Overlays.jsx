@@ -12,7 +12,7 @@ import DayPicker from '../../DayPicker.jsx'
 import PrivacyNote from '../../PrivacyNote.jsx'
 import Field from '../../Field.jsx'
 import ChoiceCard, { ChoiceGroup } from '../../ChoiceCard.jsx'
-import { RowIcon } from '../../ListRow.jsx'
+import ListRow, { RowIcon } from '../../ListRow.jsx'
 import { SkeletonRow } from '../../Skeleton.jsx'
 import PageHeader from '../../PageHeader.jsx'
 import { Demo, Demos, Note, Row, Stack } from '../controls-demo.jsx'
@@ -147,6 +147,19 @@ function JoinSheetPicture() {
   )
 }
 
+// A list that ends the sheet: its last row keeps its whole focus ring.
+function ListSheetPicture() {
+  return (
+    <div className={s.phone}>
+      <Behind />
+      <Sheet inline open title="Which tracker?">
+        <ListRow title="Run" subtitle="14.1 of 20 km" leading={<RowIcon color="brick" icon={<I.run size={22} />} />} onClick={() => {}} />
+        <ListRow title="Kitchen reno" subtitle="3 of 8 steps" leading={<RowIcon color="kraft" icon={<I.project size={22} />} />} onClick={() => {}} />
+      </Sheet>
+    </div>
+  )
+}
+
 function DialogPicture() {
   return (
     <div className={s.desk}>
@@ -209,6 +222,46 @@ function LiveDialog() {
         }
       />
     </>
+  )
+}
+
+// Delete is data-final: the double click that opened the sheet never answers it.
+function LiveDelete() {
+  const [open, setOpen] = useState(false)
+  const [said, setSaid] = useState('Nothing deleted yet.')
+  const close = () => setOpen(false)
+  return (
+    <Row>
+      <Button variant="secondary" onClick={() => setOpen(true)} data-testid="open-delete">
+        Delete Run
+      </Button>
+      <span className={s.said} role="status" data-testid="delete-said">
+        {said}
+      </span>
+      <ResponsiveSheet
+        open={open}
+        onClose={close}
+        title="Delete Run?"
+        description="Its 212 entries are deleted from your account too. This can't be undone."
+        footer={
+          <>
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button
+              full
+              data-final=""
+              onClick={() => {
+                setSaid('Deleted.')
+                close()
+              }}
+            >
+              Delete
+            </Button>
+          </>
+        }
+      />
+    </Row>
   )
 }
 
@@ -298,6 +351,10 @@ export function Section() {
         <JoinSheetPicture />
       </Demo>
 
+      <Demo title="List sheet" flush note="No foot: the last row ends the sheet, and its focus ring is whole.">
+        <ListSheetPicture />
+      </Demo>
+
       <Demo title="Desktop dialog" flush note="Not drawn (spec 10.4): centred, max 520px, the same anatomy.">
         <DialogPicture />
       </Demo>
@@ -309,7 +366,8 @@ export function Section() {
             <LiveDialog />
             <LiveJoin />
           </Row>
-          <Note>Log a run is a Sheet, Leave is a Dialog, Join is a ResponsiveSheet (a dialog from 1000px).</Note>
+          <LiveDelete />
+          <Note>Log a run is a Sheet, Leave is a Dialog, Join is a ResponsiveSheet (a dialog from 1000px). Delete counts a press once the sheet has been up for a moment.</Note>
         </Stack>
       </Demo>
 

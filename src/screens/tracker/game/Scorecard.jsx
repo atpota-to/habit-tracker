@@ -12,6 +12,7 @@ import { Button, Checkbox, Field, Icons, Menu, ResponsiveSheet, Segmented, Selec
 import { useScrollEdges } from '../../../ui/scrollEdges.js'
 import { useCricketTurn } from '../../../hooks/useCricketTurn.js'
 import {
+  NOT_A_SCORE,
   blankRound,
   cricketGrid,
   isCricket,
@@ -26,6 +27,7 @@ import {
   roundToDraft,
 } from '../../../utils/gameScorecard.js'
 import { cricketDecided } from '../../../utils/cricket.js'
+import { viewerLocale } from '../../../utils/format.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import g from './Game.module.css'
 
@@ -132,12 +134,13 @@ function Input({ f, value, onChange, error, hideLabel }) {
 export function RoundForm({ tracker, session, initial = null, onSubmit, submitLabel, busy = false, formId, hideSubmit = false }) {
   const fields = roundFieldsOf(tracker)
   const versus = isVersus(tracker)
+  const locale = viewerLocale()
   const opp = oppName(session)
   const [draft, setDraft] = useState(() => initial || blankRound(fields))
   const [tried, setTried] = useState(false)
   const [empty, setEmpty] = useState(false)
   const ref = useRef(null)
-  const errors = roundErrors(fields, draft, { versus })
+  const errors = roundErrors(fields, draft, { versus, locale })
   const single = fields.length === 1
   const set = (side, key) => (v) => {
     setEmpty(false)
@@ -148,7 +151,7 @@ export function RoundForm({ tracker, session, initial = null, onSubmit, submitLa
     e.preventDefault()
     setTried(true)
     if (busy || errors.mine.length || errors.opp.length) return
-    const round = roundFromDraft(fields, draft, { versus })
+    const round = roundFromDraft(fields, draft, { versus, locale })
     if (!round) {
       setEmpty(true)
       return
@@ -171,7 +174,7 @@ export function RoundForm({ tracker, session, initial = null, onSubmit, submitLa
             <legend className={versus ? g.sideLegend : 'sr'}>{side === 'mine' ? 'You' : opp}</legend>
             <div className={single ? g.inputsOne : g.inputs}>
               {fields.map((f) => (
-                <Input key={f.key} f={f} value={draft[side]?.[f.key]} onChange={set(side, f.key)} hideLabel={single && versus} error={tried && errors[side].includes(f.key) ? 'A number, like 12 or 7.5' : ''} />
+                <Input key={f.key} f={f} value={draft[side]?.[f.key]} onChange={set(side, f.key)} hideLabel={single && versus} error={tried && errors[side].includes(f.key) ? NOT_A_SCORE : ''} />
               ))}
             </div>
           </fieldset>

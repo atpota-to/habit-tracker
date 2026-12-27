@@ -2,8 +2,7 @@
 // vectors §5.14; `src/utils/goalText.js`): the spec-grammar line a pasted
 // spec reads back (`goalLine`), the clause a tracker's spec line carries
 // (`goalClause`, `specLine`), the plain phrase a settings row prints
-// (`goalWords`), the per-day pace a summing goal works out to
-// (`paceWords`), a count in the tracker's own nouns (`countNouns`,
+// (`goalWords`), a count in the tracker's own nouns (`countNouns`,
 // `countText`) and the span a goal that builds over time runs
 // (`goalSpan`, P9.2, D-30). Copy is spec §7's: durations as "1h 06m",
 // "3 times a week", plain words for input methods.
@@ -80,7 +79,6 @@ public struct GoalText: Sendable {
     private static let periodEvery = ["day": "every day", "week": "every week", "month": "every month",
                                       "rolling": "over a rolling window"]
     private static let aggWord = ["latest": "latest", "sum": "in total", "mean": "on average"]
-    private static let perDay: [String: Double] = ["day": 1, "week": 7, "month": 30.4, "year": 365]
 
     /// `TABLE[key]`: the key's `String()` (`undefined` names nothing), own
     /// keys only (C-179: `'toString'` is no key here).
@@ -132,11 +130,12 @@ public struct GoalText: Sendable {
     /// `GoalEngine.countFromDay` takes it (nil reads the goal's own).
     public func goalSpan(_ t: TrackerRef?, _ g: Goal?, agg: String?, now: Date) -> String {
         guard let g, GoalPace.buildsOverTime(t, g) else { return "" }
-        let by = dates.stampDay(raw: g.raw["deadline"])
-        let from = engine.countFromDay(g, agg: agg, tracker: t)
-        if !from.isEmpty, !by.isEmpty { return "from \(dayText(from, now)) to \(dayText(by, now))" }
-        if !from.isEmpty { return "since \(dayText(from, now))" }
-        return by.isEmpty ? "" : "by \(dayText(by, now))"
+        // A stored day that is none ("2026-13-45") has no words, and is left out.
+        let by = dayText(dates.stampDay(raw: g.raw["deadline"]), now)
+        let from = dayText(engine.countFromDay(g, agg: agg, tracker: t), now)
+        if !from.isEmpty, !by.isEmpty { return "from \(from) to \(by)" }
+        if !from.isEmpty { return "since \(from)" }
+        return by.isEmpty ? "" : "by \(by)"
     }
 
     private func dayText(_ day: String, _ now: Date) -> String {
@@ -270,7 +269,6 @@ public struct GoalText: Sendable {
         let substrate = t.substrate
         let time = substrate == .time
         let scale: JSONValue = substrate == .number && jsTruthy(v["scale"]) ? v["scale"]! : .int(0)
-        let unit = time || !jsTruthy(v["unit"]) ? "" : jsString(v["unit"])
         let cadence = goal["cadence"]?.objectValue
         let freq: JSONValue = jsTruthy(cadence?["frequency"]) ? cadence!["frequency"]! : .string("daily")
         // A measured goal reads in the reader's units.
@@ -283,7 +281,8 @@ public struct GoalText: Sendable {
             }
             let r = fromStored(Self.numberOr0(raw), scale: Scale.clamp(scale))
             if time { return DurationText.formatDurationPadded(r) }
-            return "\(Self.fmtShort(r, scale: scale, locale: locale))\(unit.isEmpty ? "" : " \(unit)")"
+            let unit = Connections.unitFor(t, r)
+            return "\(Readings.fmtShort(r, scale: jsNumber(scale), locale: locale, viewer: viewer))\(unit.isEmpty ? "" : " \(unit)")"
         }
         let type = goal["type"]
         if Units.isString(type, "streak") {
@@ -394,7 +393,8 @@ public struct GoalText: Sendable {
             let r = fromStored(Self.numberOr0(raw), scale: scale)
             if time { return DurationText.formatDurationPadded(jsRound(r)) }
             let n = JSFormat.formatNum(jsRound(r * 100) / 100, locale: locale)
-            return unit.isEmpty ? n : "\(n) \(unit)"
+            let word = Connections.hasConnection(t) ? Connections.unitFor(t, r) : unit
+            return word.isEmpty ? n : "\(n) \(word)"
         }
         let cadence = goal["cadence"]?.objectValue
         let freq: JSONValue = jsTruthy(cadence?["frequency"]) ? cadence!["frequency"]! : .string("daily")
@@ -416,35 +416,11 @@ public struct GoalText: Sendable {
         if jsTruthy(goal["aggregation"]), let w = Self.lookup(Self.aggWord, goal["aggregation"]) { bits.append(w) }
         if jsTruthy(goal["period"]), let w = Self.lookup(Self.periodEvery, goal["period"]) { bits.append(w) }
         let counts = Units.isString(goal["basis"], "count") || substrate == .list || substrate == .game
-        let from = engine.countFromDay(g, agg: (counts ? Agg.sum : Agg(goal["aggregation"])).param, tracker: t)
-        if !from.isEmpty { bits.append("from \(dayText(from, now))") }
-        let by = dates.stampDay(raw: goal["deadline"])
-        if !by.isEmpty { bits.append("by \(dayText(by, now))") }
+        let from = dayText(engine.countFromDay(g, agg: (counts ? Agg.sum : Agg(goal["aggregation"])).param, tracker: t), now)
+        if !from.isEmpty { bits.append("from \(from)") }
+        let by = dayText(dates.stampDay(raw: goal["deadline"]), now)
+        if !by.isEmpty { bits.append("by \(by)") }
         return bits.joined(separator: " · ")
-    }
-
-    /// `paceWords(tracker, goal)`: "2.9 km a day", what a summing goal over
-    /// a week, a month or a year works out to per day; `""` for anything
-    /// else (a streak, a latest or mean target, a duration, an all-time
-    /// total, a daily period, nothing above 0). A measured goal reads in
-    /// the reader's unit at its places ("2.86 km a day", "1.78 mi a day").
-    public func paceWords(_ t: TrackerRef, goal: Goal?) -> String {
-        guard let g = goal, Units.isString(g.raw["type"], "reach"),
-              Units.isString(g.raw["aggregation"], "sum") else { return "" }
-        let period = g.raw["period"]
-        guard jsTruthy(period), let days = Self.lookup(Self.perDay, period), !Units.isString(period, "day") else {
-            return ""
-        }
-        if t.substrate == .time { return "" }
-        let target = fromStored(Self.numberOr0(g.raw["targetValue"]), scale: Self.goalScaleOf(t.tracker, g))
-        let per = target / days
-        guard per.isFinite, per > 0 else { return "" }
-        let holder = FigureHolder(t)
-        if let o = FigureHelpers.goalFigureOpts(holder, goal: g.raw) {
-            return "\(Figures.measuredFigure(holder, per, o, viewer: viewer) ?? "") a day"
-        }
-        let unit = Self.goalUnit(t, g, viewer: viewer)
-        return "\(JSFormat.formatNum(jsRound(per * 10) / 10, locale: locale))\(unit.isEmpty ? "" : " \(unit)") a day"
     }
 
     /// `readTarget(fmt, unit, value)`: "8.0 km", a target with its unit in
@@ -490,12 +466,12 @@ public struct GoalText: Sendable {
             let basis = g?.raw["basis"]
             let key = g?.raw["key"]
             if Units.isString(basis, "field") {
-                guard let f = findByKey(v["fields"], key) else { return "" }
+                guard let f = GoalEngine.findByKey(v["fields"], key) else { return "" }
                 let u = f.objectValue?["unit"]
                 return read(jsTruthy(u) ? jsString(u) : "", columnRef(key))
             }
             if Units.isString(basis, "rollup") {
-                guard findByKey(v["rollups"], key) != nil else { return "" }
+                guard GoalEngine.findByKey(v["rollups"], key) != nil else { return "" }
                 guard case .string(let k)? = key, !k.isEmpty else { return "" }
                 return read("", FigureOpts(field: .rollup(k)))
             }
@@ -512,14 +488,6 @@ public struct GoalText: Sendable {
     private static func columnRef(_ key: JSONValue?) -> FigureOpts? {
         if case .string(let k)? = key { return FigureOpts(field: k.isEmpty ? nil : .column(k)) }
         return jsTruthy(key) ? nil : FigureOpts()
-    }
-
-    /// `(list || []).find((x) => x.key === key)`: the first item whose `key`
-    /// is `===` the goal's. A null item (where the JS throws) or a list that
-    /// isn't an array names nothing.
-    private static func findByKey(_ list: JSONValue?, _ key: JSONValue?) -> JSONValue? {
-        guard case .array(let items)? = list else { return nil }
-        return items.first { $0 != .null && Units.jsSame($0.objectValue?["key"], key) }
     }
 
     // MARK: Numbers
@@ -589,7 +557,8 @@ public struct GoalText: Sendable {
             if u == "\u{03A3}", casedLetter(scalars, from: i, step: -1), !casedLetter(scalars, from: i, step: 1) {
                 out.append("\u{03C2}")
             } else {
-                out.append(contentsOf: u.properties.lowercaseMapping.unicodeScalars)
+                // One at a time: `append(contentsOf:)` counts what is already there.
+                for lower in u.properties.lowercaseMapping.unicodeScalars { out.append(lower) }
             }
         }
         return String(out)
@@ -606,26 +575,5 @@ public struct GoalText: Sendable {
             j += step
         }
         return false
-    }
-
-    /// `fmtShort(n, scale)`: a target as short as it is true, "20" not
-    /// "20.0": `toFixed(min(scale, 3))` when the raw scale is above 0, else
-    /// `formatNum`; then, when it holds a `.`, trailing zeros (and a `.`
-    /// before them) dropped, as `/\.?0+$/` does. `""` for a figure that
-    /// isn't finite.
-    private static func fmtShort(_ n: Double, scale: JSONValue, locale: Locale) -> String {
-        guard n.isFinite else { return "" }
-        // `scale > 0` and `Math.min(scale, 3)` read the raw scale as a number.
-        let s = jsNumber(scale)
-        let text = s > 0 ? jsToFixed(n, Int(Swift.min(s, 3).rounded(.towardZero))) : JSFormat.formatNum(n, locale: locale)
-        guard text.contains(".") else { return text }
-        var scalars = Array(text.unicodeScalars)
-        let end = scalars.count
-        while let last = scalars.last, last == "0" { scalars.removeLast() }
-        guard scalars.count < end else { return text }
-        if scalars.last == "." { scalars.removeLast() }
-        var out = String.UnicodeScalarView()
-        out.append(contentsOf: scalars)
-        return String(out)
     }
 }

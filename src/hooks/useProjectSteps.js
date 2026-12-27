@@ -11,6 +11,7 @@ import {
   updateTracker,
 } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
+import { stepsInOrder } from '../utils/project.js'
 import { clampStepTitle, restoreStep } from '../utils/projectSteps.js'
 
 /**
@@ -23,7 +24,7 @@ import { clampStepTitle, restoreStep } from '../utils/projectSteps.js'
  *   rename(id, title)      a blank title is refused (false)
  *   move(id, -1 | 1)       up or down
  *   link(id, uri | '')     link to a tracker, or unlink ('')
- *   remove(id)             with Undo, which puts it back where it was
+ *   remove(id)             with Undo, which puts it back where it was drawn
  *
  * Each reads the project's current record, so two quick edits never undo
  * each other.
@@ -66,7 +67,7 @@ export function useProjectSteps(project) {
   const remove = useCallback(
     async (id) => {
       const before = cur()
-      const list = before?.value?.milestones || []
+      const list = stepsInOrder(before?.value?.milestones)
       const index = list.findIndex((m) => m.id === id)
       if (index < 0) return false
       const removed = list[index]
@@ -75,8 +76,10 @@ export function useProjectSteps(project) {
         label: 'Undo',
         onAction: () => {
           const now = cur()
-          const back = restoreStep(now?.value?.milestones || [], removed, index).map((m, k) => ({ ...m, order: k }))
-          return updateTracker(now, { milestones: back })
+          const steps = stepsInOrder(now?.value?.milestones)
+          const back = restoreStep(steps, removed, index)
+          if (back === steps) return undefined // it is there already
+          return updateTracker(now, { milestones: back.map((m, k) => ({ ...m, order: k })) })
         },
       })
       return true

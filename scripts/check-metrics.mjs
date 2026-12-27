@@ -619,6 +619,8 @@ group('the names offered', () => {
   eq(L(work, { period: 'week' }), 'This week’s time', 'time')
   eq(L(work, { choice: 'Deep work', period: 'week' }), 'This week’s deep work', 'a category')
   eq(L(work, { aggregation: 'max', period: 'all' }), 'Longest session', 'the longest session')
+  eq(L(work, { basis: 'field', aggregation: 'max', period: 'all' }), 'Session', 'a session has no columns: no word for its most')
+  eq(L(work, { basis: 'field', aggregation: 'min', choice: 'Deep work', period: 'week' }), 'Deep work session this week', '…nor its least')
   eq(L(work, { basis: 'count', aggregation: 'count', period: 'week' }), 'Sessions this week', 'sessions')
   eq(L(ride(), { basis: 'count', aggregation: 'count', period: 'all' }), 'Rows', 'rows')
   for (const t of [run(), runM(), work, gym(), gymFree, ride()]) {

@@ -678,6 +678,7 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
     [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/app.ethogram.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
     ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
   )
+  eq(['/privacy', '/terms/', '/Contact?x=1'].map(F.signedOutScreen), ['privacy', 'terms', 'contact'], 'the legal pages are three screens')
   eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax'), F.landingAddress('/?error=access_denied')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax', '/'], 'less what the app takes off at boot')
   // H2: a path that starts '//' is a path, not a host; the sign-in's nonce and a link's stray session come off too.
   eq([F.landingAddress(`//profile/${MIRA}`), F.landingAddress(`/profile//${MIRA}?ref=a`), F.landingAddress('/x?signin=n1&tab=2'), F.landingAddress('/x?session=t&did=d'), F.landingAddress('/x?ref='), F.landingAddress('/x?signin=n1?error=e')], [`//profile/${MIRA}`, `/profile//${MIRA}`, '/x?tab=2', '/x', '/x?ref=', '/x'], "'//', the nonce, a stray session, an empty ref (kept, as the app keeps it), the backend's second '?'")
@@ -858,6 +859,7 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   const status = (mode) => JSON.parse(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: mode, state: { blobs: 0 } }).body)
   eq([status('off').stripeConfigured, status('configured').supporter, status('supporter').supporter.active], [false, null, true])
   eq([status('appstore').supporter.sources, status('appstore').appStoreConfigured, status('supporter').supporter.sources], [['apple'], true, ['stripe']], '--stripe appstore: an App Store supporter')
+  eq(['off', 'supporter', 'appstore-ending', 'patreon'].map((m) => status(m).billing.map((b) => [b.provider, b.renews])), [[], [['stripe', true]], [['apple', false]], [['patreon', null]]], '--stripe: what goes on billing them')
   eq(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: null, state: { blobs: 0 } }), null, 'without --stripe: the old answer')
   eq(F.bffExtra('/api/stripe/create-checkout-session', { http: 'POST', postData: 'plan=yearly', state: { blobs: 0 } }).status, 204)
   const st = { blobs: 0 }
@@ -865,6 +867,11 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   ok(blob().ref.$link !== blob().ref.$link, 'two uploads, two CIDs')
   ok(/^com\.atproto\.repo\.putRecord app\.ethogram\.like\/abc /.test(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'app.ethogram.like', rkey: 'abc', record: {} }) })), 'write line')
   eq(F.describeWrite('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '' }), null, 'reads are not writes')
+  // Your own PDS holds your repo and no one else's.
+  const me = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
+  const asked = (repo, method = 'listRecords') => F.foreignRepo(`com.atproto.repo.${method}`, { repo, collection: 'app.ethogram.number' }, me)
+  eq([asked(PREVIEW_DID), asked('AlexRivera.bsky.social'), asked(undefined), asked(MIRA, 'putRecord')], [null, null, null, null], 'yours, by DID or handle')
+  eq(['getRecord', 'listRecords', 'describeRepo'].map((m) => asked(MIRA, m)?.code), ['InvalidRequest', 'InvalidRequest', 'InvalidRequest'], 'someone else’s is not in it')
   // A long copy still shows who sees it and where it came from, whole.
   const copy = { $type: 'app.ethogram.number', name: 'Run', notes: 'x'.repeat(2000), visibility: 'unlisted', source: { uri: 'at://did:plc:mira/app.ethogram.number/3abc', did: 'did:plc:mira' } }
   const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'app.ethogram.number', rkey: 'r1', record: copy }) })
@@ -2169,8 +2176,8 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: '7d157a67d8de61ee', snapshot: '4965fb601a128aed', storage: 'fd75489b21ebe083', spaces: 'b62f6861b81b5734', social: '3bd6492b9e6335ac', socialSnap: 'e486fecb3d74c1ab', tables: '725ca0a900c3758f', views: 'a4aa91da42ee25e0' },
-    metrics: { records: 'b42cb7752bed65e9', snapshot: 'bc342c7db9395882', storage: 'fd75489b21ebe083', spaces: 'ade6283a9f64e732', social: 'aea45525c0056d86', socialSnap: '091775f225e41241', tables: '067868fef7e79a1d', views: '8fb0a7b7687dd534' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '97d9fb28db7fb9ca', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'a4aa91da42ee25e0' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'f7fef5c5a59bb921', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '8fb0a7b7687dd534' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })

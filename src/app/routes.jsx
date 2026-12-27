@@ -64,6 +64,7 @@ export const SHELL_ROUTES = [
   { path: 'settings/blocked', element: page(S.Blocked) },
   { path: 'settings/spaces', element: page(S.Spaces) },
   { path: 'settings/invites', element: page(S.Invites) },
+  { path: 'settings/delete-account', element: page(S.DeleteAccount) },
   { path: 'notifications', element: page(S.Notifications) },
   { path: 'achievements', element: page(S.Achievements) },
   { path: 'leaderboard', element: page(S.Leaderboard) },

@@ -63,7 +63,7 @@ import { readOccurrence } from './checkin.js'
 import { isSpaceUri } from './spaceUri.js'
 import { broadcastFields, fieldOnBroadcast } from './fieldPrivacy.js'
 import { isWorkout, routeLabel, rowFigure, rowReading } from './workout.js'
-import { routeDayWords } from './dates.js'
+import { isDayOnly, routeDayWords } from './dates.js'
 import { canEngage, engagementBlockedReason, FOLLOWS_UNKNOWN, likeCountWithLocal, needsOwnerEdge, needsViewerEdge } from './engagement.js'
 
 /** A person's entries this close together (minutes, same day) share a card. */
@@ -107,18 +107,22 @@ export function itemTime(item) {
  */
 export function whenWords(ms, now = new Date()) {
   if (!Number.isFinite(ms)) return ''
+  return [dayBefore(ms, now), hhmm(new Date(ms))].filter(Boolean).join(' ')
+}
+
+// The day of `ms` as whenWords says it: '' today, "Yesterday", "Sat", "12 Oct".
+function dayBefore(ms, now) {
   const d = new Date(ms)
   const nowMs = now instanceof Date ? now.getTime() : Number(now)
   const today = startOfDay(nowMs)
   const day = startOfDay(ms)
-  const time = hhmm(d)
-  if (day === today) return time
+  if (day === today) return ''
   // Whole days back, rounded so a DST change can't make yesterday 0.96 days ago.
   const back = Math.round((today - day) / DAY)
-  if (back === 1) return `Yesterday ${time}`
-  if (back > 1 && back < 7) return `${WEEKDAY[d.getDay()]} ${time}`
+  if (back === 1) return 'Yesterday'
+  if (back > 1 && back < 7) return WEEKDAY[d.getDay()]
   const year = d.getFullYear() !== new Date(nowMs).getFullYear() ? ` ${d.getFullYear()}` : ''
-  return `${d.getDate()} ${MONTH[d.getMonth()]}${year} ${time}`
+  return `${d.getDate()} ${MONTH[d.getMonth()]}${year}`
 }
 
 /** "Evening" → "Evening check-in"; a name that already says check-in is kept. */
@@ -304,7 +308,7 @@ export function occurrenceIndex(records = [], config = null) {
  * their supporter read failed, so a false is "not proven", never primed into
  * hooks/useSupporters; null when no item came with it), where `newest`, `oldest`
  * and `at` are ms; `at` is the time the card prints (its check-in's finish,
- * else its newest item) and the order cards come in. The lead is the item a
+ * else its newest item with a time of its own) and the order cards come in. The lead is the item a
  * caller showed as a lead before (`leads`, a Set of entry URIs), else the
  * earliest. Items with no time are dropped.
  */
@@ -363,10 +367,22 @@ export function clusterItems(items = [], { occurrenceOf = () => null, gapMin = S
   return cards
 }
 
-/** The moment a card prints: its check-in's finish (else start), else its newest item. */
+/**
+ * The moment a card prints: its check-in's finish (else start), else its newest
+ * item with a time of its own (dates.js#isDayOnly), else its newest item.
+ */
 function cardTime(card) {
   const occAt = card?.occ?.at ? parse(card.occ.at) : null
-  return occAt ?? card?.newest ?? 0
+  const timed = (card?.items || []).filter((i) => !isDayOnly(i)).pop()
+  return occAt ?? (timed ? itemTime(timed) : null) ?? card?.newest ?? 0
+}
+
+// When a card was, in words: whenWords, or the day alone ("Today", "Sat") where
+// nothing on it says a time.
+function cardWhen(card, now) {
+  const items = card?.items || []
+  if (card?.occ?.at || !items.length || items.some((i) => !isDayOnly(i))) return whenWords(cardTime(card), now)
+  return dayBefore(parse(`${items[items.length - 1].date}T12:00:00`), now) || 'Today'
 }
 
 /**
@@ -545,7 +561,8 @@ export function cardRoute(card, now = new Date()) {
 /**
  * What a card prints: `{ meta, chips: [{ id, text, color }], notes: [{ id,
  * tracker, color, text }], shown, route? }`. `meta` is "Evening check-in ·
- * 20:12", "Run · 20:12" (one tracker) or "20:12". Chips are in the order
+ * 20:12", "Run · 20:12" (one tracker) or "20:12"; "Songs · Today" for
+ * automatic figures, which have no time. Chips are in the order
  * things were logged, one per tracker (a tracker's timed sessions add up);
  * `shown` is false when nothing on the card is worth showing (only recorded
  * misses). `route` (`cardRoute`) only when an item on it carries a public
@@ -575,7 +592,7 @@ export function cardWords(card, now = new Date()) {
     const reading = c.item.substrate === 'time' ? formatDurationPadded(c.seconds) : c.reading
     return { id: c.id, text: reading ? `${c.name} ${reading}` : c.name, color: c.color }
   })
-  const when = whenWords(cardTime(card), now)
+  const when = cardWhen(card, now)
   let meta = when
   if (card?.occ) meta = `${card.occ.name} · ${when}`
   else if (out.length === 1 && chips[0]) meta = `${chips[0].name} · ${when}`

@@ -99,6 +99,7 @@ import {
   firstLoadAction,
   firstLoadFailure,
   flagSuffix,
+  foreignRepo,
   gotoPath,
   isPublicPath,
   isWriteMethod,
@@ -127,6 +128,8 @@ import {
   watchScripts,
   writeRow,
 } from './flags.mjs'
+// --variant deleting:<state> and deleted:<left>: Delete account's pages.
+import { deletionAnswer, deletionName, deletionPage, deletionPhase, deletionSession, deletionStorage, parseDeletion, playDeletion, settleDeletion } from './deletion.mjs'
 // --axe, --aria, --focus-walk: accessibility checks of the screen as shot.
 import { ariaText, axeLines, axeReport, focusLines, focusWalk, loadAxe, parseA11yFlag, runAxe } from './a11y.mjs'
 
@@ -138,7 +141,7 @@ const SESSION_TOKEN = 'preview-harness-session-token'
 // --accounts: the other accounts this device has signed in with. Mira is
 // still signed in here (her own token); Jonas signed out (none).
 const ACCOUNT_TOKENS = { 'preview-account-mira': FRIENDS[0] }
-function deviceAccounts(fixture, now, signedIn) {
+function deviceAccounts(fixture, now, signedIn, gone = false) {
   const t = now.getTime()
   const day = 86400000
   const [mira, jonas] = FRIENDS
@@ -147,7 +150,8 @@ function deviceAccounts(fixture, now, signedIn) {
     { did: mira.did, handle: mira.handle, displayName: mira.displayName, lastUsed: t - day },
     { did: jonas.did, handle: jonas.handle, displayName: jonas.displayName, lastUsed: t - 9 * day, signedOut: true },
   ]
-  return { list: JSON.stringify(list), tokens: signedIn ? { [mira.did]: 'preview-account-mira' } : {} }
+  // Gone: the fixture's own account was deleted here, and Mira is carried on as.
+  return { list: JSON.stringify(gone ? list.slice(1) : list), tokens: signedIn ? { [mira.did]: 'preview-account-mira' } : {}, active: gone ? mira.did : null }
 }
 
 const SIZES = {
@@ -165,7 +169,9 @@ const SIZE_WORDS = {
 }
 const THEMES = ['light', 'dark', 'system']
 const THEME_WORDS = { both: ['light', 'dark'], all: ['light', 'dark', 'system'] }
-const PHASES = ['booting', 'signed-out', 'onboarding', 'ready'] // src/app/gate.js GATE_PHASES
+const PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'onboarding', 'ready'] // src/app/gate.js GATE_PHASES
+// Where Delete account can leave a page: under way, done, stopped, carried on as another account, or signed out.
+const DELETION_PHASES = ['deleting', 'deleted', 'ready', 'onboarding', 'signed-out']
 const WEB_FONTS = ['Rethink Sans', 'Gabarito'] // src/ui/fonts.css
 const CLICK_ROLES = ['button', 'link', 'tab', 'radio', 'checkbox', 'switch', 'option', 'menuitem', 'menuitemradio', 'menuitemcheckbox']
 
@@ -200,7 +206,8 @@ Usage: node scripts/preview/shoot.mjs [flags] <target> [target…]
 Targets (paths; the file is named from the path, e.g. /trackers/board -> trackers-board)
   /  /check-ins  /check-ins/evening  /check-in/evening  /check-in/morning/done
   /trackers  /trackers/board  /trackers/new  /friends  /friends/groups
-  /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites  /notifications
+  /profile  /profile/edit  /settings  /settings/blocked  /settings/spaces  /settings/invites
+  /settings/delete-account  /notifications
   /achievements  /leaderboard  /profile/<did>[/<tab>]  /profile/<did>/<nsid>/<rkey>[/history|/log|/edit[/<section>]]
   Fixture shortcuts (the rkeys are generated, so these look the path up):
   detail:<Tracker>  history:<Tracker>  log:<Tracker>  settings:<Tracker>[/<section>]
@@ -263,12 +270,19 @@ Flags
                        counting up to 100 km: its pace on the challenge and Home), library
                        (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
                        repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
-                       detail:Films; --writes shows a save; not with pace);
+                       detail:Films; --writes shows a save; not with pace),
+                       deleting:<state> (Delete account under way, whatever the address: question,
+                       records, spaces, server, device, elsewhere, offline, limit, silent,
+                       refused, deactivated, barred, scope, signin, busy, spaces-unread,
+                       server-silent, device-stuck, …), deleted:<left> (its done page: nothing,
+                       refused, deactivated, silent, spaces, other, stripe-pending, billing, …;
+                       scripts/preview/deletion.mjs has them all; either goes with --accounts);
                        comma-separate to combine. first-run expects data-app="onboarding"
   --now <iso>          the fixture's moment AND the browser clock (default: the artboards'
                        ${ARTBOARD_NOW}; \`now\` is the real time; a bare date means local noon)
   --clock <iso|live>   the browser clock only (default: pinned to --now). \`live\` lets it run
   --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
+  --locale <tag>       the browser's language, for its figures and dates (default en-GB; de-DE, ar-EG)
   --expect <key>       fail unless every target lands on main[data-screen="<key>"]
   --expect-path <p>    fail unless every target ends at that address (a path, or a shortcut:
                        person:Mira), its path segments compared decoded (did%3Aplc%3A… is
@@ -279,7 +293,9 @@ Flags
                        match; a choice card's hidden radio through its label, after 4s);
                        repeatable, in order. sel:<css> clicks a selector,
                        nth:<n>:<text> the n-th match (0-based), choose:<label>=<option>
-                       picks an option in the native <select> with that label
+                       picks an option in the native <select> with that label;
+                       twice:<text> double-clicks, the second half wherever the control was
+                       (--verbose says on what)
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
@@ -358,6 +374,7 @@ Flags
                        device:metric | device:imperial (only the device's language, en-GB or en-US,
                        leaving the account's unset). The file name says -units-<s>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
+                       | appstore-ending (cancelled, not over yet) | patreon
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -457,6 +474,7 @@ function parseArgs(argv) {
     now: null,
     clock: null,
     tz: null,
+    locale: 'en-GB',
     expect: null,
     expectPath: null,
     spaces: false,
@@ -517,6 +535,7 @@ function parseArgs(argv) {
       const next = argv[i + 1]
       o.clock = next && (/^\d{4}-\d{2}-\d{2}/.test(next) || ['live', 'now', 'artboard'].includes(next)) ? argv[++i] : 'fixture'
     } else if (a === '--tz') o.tz = val()
+    else if (a === '--locale') o.locale = val()
     else if (a === '--expect') o.expect = val()
     else if (a === '--expect-path') o.expectPath = val()
     else if (a === '--wait') o.wait = Number(val()) || 0
@@ -623,6 +642,13 @@ function parseArgs(argv) {
   if (o.cold == null) o.cold = !!o.firstLoad
   if (o.preload == null) o.preload = o.offline
   if (o.all && o.firstLoad) throw new Error('--all checks every route lands on its screen; --first-load keeps them from loading (shoot the routes you want instead)')
+  // --variant deleting:<state> | deleted:<left>: the harness's own word, not
+  // the fixture's (deletion.mjs).
+  const del = parseDeletion(o.variant)
+  o.deletion = del.deletion
+  o.variant = del.rest
+  if (o.deletion?.spaces) o.spaces = true
+  if (o.all && o.deletion) throw new Error(`--all --variant ${deletionName(o.deletion)}: it is drawn at every address; shoot it at one`)
   // --variant private-fields: its parts live in the personal space, so it
   // needs it served (--spaces) or said not to be (--spaces off).
   const pfProblem = privateFieldsProblem({ variant: o.variant, spaces: o.spaces, spacesOff: o.spacesOff, variantFlags: fixtureVariantFlags })
@@ -931,6 +957,8 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
         return ok({})
     }
   }
+  const foreign = foreignRepo(method, params, fixture)
+  if (foreign) return fail(foreign.error, foreign.code)
   switch (method) {
     case 'com.atproto.repo.listRecords': {
       const rows = repo.list(params.collection)
@@ -985,6 +1013,7 @@ function handleXrpc(repo, fixture, method, params, body, spaces) {
 }
 
 function handleBff(repo, fixture, pathname, searchParams, method, postData, spaces, loggedOut = false, extra = null) {
+  if (extra?.deleting) return extra.deleting
   const route = pathname.slice(BFF_PATH.length) || '/'
   // Stripe (--stripe, and the checkout hand-off), blob uploads: flags.mjs.
   const own = extra && bffExtra(route, { http: method.http, xrpc: method.header, postData, stripe: extra.stripe, failWrites: extra.failWrites, report: extra.report, state: extra.state })
@@ -1004,7 +1033,8 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
-      capabilities: { spaces: !!spaces },
+      capabilities: { spaces: !!spaces, accountDeletion: true },
+      ...deletionSession(extra?.deletion),
     })
   }
   // The one read that can't go through the XRPC proxy: another member's
@@ -1030,6 +1060,13 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
       try {
         body = JSON.parse(postData)
       } catch {}
+    }
+    // --accounts: the account switched to has its own repo, the people's
+    // when --social gives it one.
+    const other = ACCOUNT_TOKENS[method.bearer]
+    if (other) {
+      const own = (extra.state.repos[other.did] ??= makeRepo({ did: other.did, records: extra.repos?.[other.did] || {} }))
+      return handleXrpc(own, other, xrpc, params, body, spaces)
     }
     return handleXrpc(repo, fixture, xrpc, params, body, spaces)
   }
@@ -1401,6 +1438,7 @@ function resolvePath(raw, fixture, spaceFixture, social = null) {
 // What the gate must settle on for a scenario (src/app/gate.js): a phase, or
 // the phases it may settle on.
 function phaseFor(sc) {
+  if (sc.deletion && !(sc.loggedOut && sc.deletion.kind === 'deleting')) return deletionPhase(sc.deletion)
   // The update gate holds booting whoever is signed in (signed out too);
   // --updating reload settles on the scenario's phase once it has reloaded.
   if (sc.updating && sc.updating !== 'reload') return 'booting'
@@ -1412,6 +1450,9 @@ function phaseFor(sc) {
   if (sc.firstLoad === 'hold' && sc.cold) return ['booting', 'ready']
   return 'ready'
 }
+// Does this shot's page go through a deletion?
+const deletes = (sc, job) => !sc.loggedOut && (!!sc.deletion || job.path.startsWith('/settings/delete-account'))
+const isLegalPath = (path) => /^\/(privacy|terms|contact)\/?$/i.test(String(path).split(/[?#]/)[0])
 const phaseOk = (app, phase) => (Array.isArray(phase) ? phase.includes(app) : app === phase)
 const phaseWords = (phase) => (Array.isArray(phase) ? phase.join('" or "') : phase)
 
@@ -1427,12 +1468,15 @@ function withVariant(own, extra) {
   return [...new Set([...own.split(','), ...extra.split(',')])].join(',')
 }
 
-const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces, !!sc.spacesOff])
+const scenarioKey = (sc) => JSON.stringify([!!sc.loggedOut, !!sc.booting, sc.variant || 'artboard', !!sc.spaces, !!sc.spacesOff, sc.deletion ? deletionName(sc.deletion) : ''])
 
 // A target's file name under a scenario, so shots of the same path in
 // different states never overwrite each other. `explicit`: the target named
 // itself (an --all row).
 function scenarioName(name, path, sc, explicit = false) {
+  // Delete account's pages are the same at every address.
+  if (sc.deletion && !sc.loggedOut) return (explicit ? name : deletionName(sc.deletion)) + flagSuffix(sc)
+  if (sc.deletion) return `${baseScenarioName(name, path, sc, explicit)}-${deletionName(sc.deletion)}${flagSuffix(sc)}`
   // The run-wide flags (--social, --offline, …) add their own suffix.
   return baseScenarioName(name, path, sc, explicit) + flagSuffix(sc)
 }
@@ -1501,6 +1545,7 @@ function allJobs(fixture, spaceFixture, social) {
     job('/settings/blocked', 'blocked'),
     job('/settings/spaces', 'spaces'),
     job('/settings/invites', 'invites'),
+    job('/settings/delete-account', 'delete-account'),
     job('/notifications', 'notifications'),
     job('/achievements', 'achievements'),
     job('/leaderboard', 'leaderboard'),
@@ -1569,6 +1614,10 @@ function allJobs(fixture, spaceFixture, social) {
     out('/friends', 'sign-in'),
     job('/', 'first-run', { scenario: { variant: 'first-run' }, name: 'first-run' }),
     job('/', 'booting', { scenario: { booting: true } }),
+    // Delete account under way, and done: at any address but the legal pages'
+    job('/trackers', 'deleting', { scenario: { ...IN, ...parseDeletion('deleting:question') } }),
+    job('/privacy', 'privacy', { scenario: { ...IN, ...parseDeletion('deleting:question') }, name: 'privacy-deleting' }),
+    job('/trackers', 'deleted', { scenario: { ...IN, ...parseDeletion('deleted:refused') } }),
   ]
 }
 
@@ -1659,7 +1708,7 @@ async function main() {
   // --preload: the lazy screens' module URLs, read off the route table.
   const lazyUrls = opts.preload ? lazyModuleUrls(ROOT) : []
 
-  const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces, spacesOff: opts.spacesOff }
+  const cliScenario = { loggedOut: opts.loggedOut, booting: opts.booting, variant: opts.variant || 'artboard', spaces: opts.spaces, spacesOff: opts.spacesOff, deletion: opts.deletion }
   // --expect-path: a path or a shortcut, the address every target must end at.
   const expectPath = opts.expectPath ? resolvePath(opts.expectPath, targetFixture, opts.spaces ? baseSpaces : null, baseSocial) : null
   const jobs = opts.all
@@ -1750,7 +1799,7 @@ async function main() {
     const phase = phaseFor(scenario)
     const label = `[${sizeName} ${themeLabel}${scenario.loggedOut ? ' signed-out' : ''}${scenario.booting ? ' booting' : ''}${
       scenario.variant !== 'artboard' ? ` ${scenario.variant}` : ''
-    }${scenario.spaces ? ' spaces' : ''}${scenario.spacesOff ? ' spaces-off' : ''}]`
+    }${scenario.spaces ? ' spaces' : ''}${scenario.spacesOff ? ' spaces-off' : ''}${scenario.deletion ? ` ${deletionName(scenario.deletion)}` : ''}]`
 
     // --units metric|imperial: the account's choice, on its preferences
     // record; device:<system> leaves the record without one.
@@ -1800,7 +1849,7 @@ async function main() {
     // What holds a read on purpose until the shot (--appview hold, --pds
     // hold): a region still busy then is the state being shot.
     const holding = opts.appview === 'hold' || pds?.mode === 'hold'
-    const bffState = { blobs: 0 }
+    const bffState = { blobs: 0, repos: {} }
     // The sign-in round trip of the target under way: what the fake
     // /oauth/login was asked (null until a step signs in), and the problems
     // already said for it (once each).
@@ -1816,7 +1865,7 @@ async function main() {
     // --units device:<system>, and --units signed out (a visitor has no
     // account to read a choice from): the device's language says the system
     // (units.js reads navigator.language for the region). The context's own
-    // locale stays en-GB, so dates format as they always do.
+    // locale stays --locale's, so dates format as they always do.
     const deviceLanguage = opts.units && (opts.units.device || scenario.loggedOut) ? (opts.units.system === 'imperial' ? 'en-US' : 'en-GB') : null
 
     const context = await browser.newContext({
@@ -1825,7 +1874,7 @@ async function main() {
       isMobile: size.isMobile,
       hasTouch: size.hasTouch,
       colorScheme: os,
-      locale: 'en-GB',
+      locale: opts.locale,
       timezoneId,
       // No transition mid-shot, unless --motion asks for the frames of one.
       reducedMotion: opts.motion ? 'no-preference' : 'reduce',
@@ -1839,7 +1888,7 @@ async function main() {
     // it. Signed out, only the device keys a stranger's browser could hold
     // land: the theme choice and the shortcuts setting.
     await context.addInitScript(
-      ({ did, token, snapshot, storage, themeKey, theme, signedIn, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always, deviceLanguage, accounts }) => {
+      ({ did, token, snapshot, storage, themeKey, theme, signedIn: here, seen, seenNotifications, unread, shortcutsKey, shortcutsOff, always, deviceLanguage, accounts, once, heard }) => {
         // --units: the device's language, before the app reads it.
         if (deviceLanguage) {
           try {
@@ -1849,6 +1898,17 @@ async function main() {
         }
         try {
           const q = new URLSearchParams(location.search)
+          // Once a deletion ended here, this tab's device is as the app left
+          // it: nothing is seeded again and nothing wiped. What a
+          // deleting:<state> starts with is there once.
+          if (here && localStorage.getItem('tracker-deleted')) sessionStorage.setItem('preview-account-gone', '1')
+          const gone = !!sessionStorage.getItem('preview-account-gone')
+          const signedIn = here && !gone
+          if (once && !sessionStorage.getItem('preview-seeded-once')) {
+            sessionStorage.setItem('preview-seeded-once', '1')
+            if (heard) sessionStorage.setItem('preview-account-gone', '1')
+            for (const [k, v] of Object.entries(once)) localStorage.setItem(k, v)
+          }
           // Device keys any browser could hold (--referral's pending invite).
           for (const [k, v] of Object.entries(always || {})) localStorage.setItem(k, v)
           // --accounts: a switch moved the pointer to another account's
@@ -1867,7 +1927,7 @@ async function main() {
             const notif = seenNotifications != null && (unread || location.pathname.startsWith('/notifications')) ? seenNotifications : seen
             localStorage.setItem('tracker-notif-seen-' + did, String(notif))
             for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, v)
-          } else if (!signedIn && !(q.has('session') && q.has('signin'))) {
+          } else if (!signedIn && !gone && !(q.has('session') && q.has('signin'))) {
             // Signed out, every target starts as a stranger's browser: a
             // session an earlier target's sign-in round trip left (its token,
             // the hint, the snapshot its load wrote), a sign-in it started
@@ -1883,10 +1943,14 @@ async function main() {
           }
           // --accounts: the other accounts after the wipe above, so a
           // stranger's browser keeps none from an earlier target.
-          if (accounts) {
+          if (accounts && !gone) {
             localStorage.setItem('tracker-accounts', accounts.list)
             for (const [d, tok] of Object.entries(accounts.tokens)) localStorage.setItem('tracker-backend-session-' + d, tok)
-          } else if (!signedIn && !(q.has('session') && q.has('signin'))) localStorage.removeItem('tracker-accounts')
+            if (accounts.active) {
+              localStorage.setItem('tracker-backend-did', accounts.active)
+              localStorage.setItem('tracker-had-session', '1')
+            }
+          } else if (!signedIn && !gone && !(q.has('session') && q.has('signin'))) localStorage.removeItem('tracker-accounts')
           localStorage.setItem(themeKey, theme)
           if (shortcutsOff) localStorage.setItem(shortcutsKey, '0')
         } catch {}
@@ -1898,7 +1962,10 @@ async function main() {
         storage: fixture.storage,
         themeKey: THEME_KEY,
         theme,
-        signedIn: !scenario.loggedOut,
+        signedIn: !scenario.loggedOut && (scenario.deletion?.kind !== 'deleted' || !!scenario.deletion.heard),
+        // deleted:heard: gone from its first document on.
+        heard: !!scenario.deletion?.heard,
+        once: scenario.deletion ? deletionStorage(scenario.deletion, fixture) : null,
         // --social: read up to last night, so the evening's and today's are new.
         seen: (clock || now).getTime(),
         seenNotifications: social ? social.notifSeen : null,
@@ -1907,9 +1974,10 @@ async function main() {
         shortcutsOff: !opts.shortcuts,
         always: referrer ? { 'tracker-pending-ref': referrer } : {},
         deviceLanguage,
-        accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut) : null,
+        accounts: opts.accounts ? deviceAccounts(fixture, clock || now, !scenario.loggedOut, scenario.deletion?.kind === 'deleted' && !scenario.deletion.heard) : null,
       },
     )
+    if (scenario.deletion) await context.addInitScript(deletionPage, { page: scenario.deletion.page, fast: scenario.deletion.fast, did: fixture.did })
 
     // --updating: a service worker that controls the page and whose update
     // starts installing and never finishes, so the real launch update gate
@@ -2001,7 +2069,11 @@ async function main() {
       // --first-load: the account's own reads fail (each collection's first)
       // or are held until the shot (all of them).
       const firstLoad = firstLoadAction(url.pathname.slice(BFF_PATH.length), { xrpc, params: url.searchParams, did: fixture.did, mode: opts.firstLoad, seen: firstLoadSeen })
+      // Delete account's calls, and what a deletion:<state> answers (deletion.mjs).
+      const own = bearerOf(req.headers()) === SESSION_TOKEN
+      const deleting = own ? deletionAnswer(scenario.deletion, { route: url.pathname.slice(BFF_PATH.length), http: req.method(), xrpc, postData: req.postData(), did: fixture.did, repo, stripe: opts.stripe }) : null
       const held =
+        deleting === 'hold' ||
         (scenario.booting && url.pathname === `${BFF_PATH}/oauth/session`) || (opts.report === 'hold' && url.pathname === `${BFF_PATH}/moderation/report`) || firstLoad === 'hold' ? hold : null
       if (!held) activity.inflight++
       activity.last = Date.now()
@@ -2030,7 +2102,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, failWrites: opts.failWrites, report: opts.report, state: bffState, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2149,7 +2221,7 @@ async function main() {
     try {
       for (const job of unit.jobs) {
         currentPath = job.path
-        if (scenario.booting || holding || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
+        if (scenario.booting || scenario.deletion || holding || opts.report === 'hold' || opts.firstLoad === 'hold') hold = deferred()
         // Every target's first load is a first load, and a signed-out one
         // starts signed out.
         firstLoadSeen.clear()
@@ -2173,6 +2245,8 @@ async function main() {
           if (!scenario.loggedOut && !scenario.booting && /^\/(profile|space)\/.+\/log$/.test(job.path.split('?')[0])) {
             await page.waitForSelector('[role="dialog"]', { state: 'visible', timeout: 10_000 }).catch(() => {})
           }
+          // deleting:<state>: "Go on deleting", and the words it comes to.
+          if (scenario.deletion && !scenario.loggedOut && !isLegalPath(job.path)) await playDeletion(page, scenario.deletion)
           // --updating: the words come once the hold has lasted (ANNOUNCE_MS).
           if (opts.updating) {
             await page.waitForFunction(() => [...document.querySelectorAll('[role="status"]')].some((e) => e.textContent.includes('Updating the app')), null, {
@@ -2215,11 +2289,14 @@ async function main() {
                   : null
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
               for (const f of (await frames) || []) notes.push(tag(`--motion: ${f}`))
+              if (deletes(scenario, job) && step.kind !== 'absent' && step.kind !== 'type') await settleDeletion(page)
               // The step left the document: back from signing in, the gate
               // settles on the account's phase (ready); anything else on the
               // scenario's own. Either way it is a new page: wait for the app.
               if (documents !== before) {
                 if (trip.login) jobPhase = phaseFor({ ...scenario, loggedOut: false })
+                // Delete account reloads as it ends, stops or lets go of a device.
+                if (deletes(scenario, job)) jobPhase = DELETION_PHASES
                 await waitForApp(page, jobPhase, activity)
               }
               // Where the step led draws before the next step reads the page:
@@ -2254,7 +2331,7 @@ async function main() {
           const want = job.expectPath || (roundTrip ? startedAt : signedOut && !opts.steps.length ? landingAddress(job.path) : null)
           // Steps that finish first run (Not now, Done, Skip) leave the gate
           // ready: a first-run scenario with steps may settle on either.
-          const settledPhase = opts.steps.length && jobPhase === 'onboarding' ? ['onboarding', 'ready'] : jobPhase
+          const settledPhase = opts.steps.length && jobPhase === 'onboarding' ? ['onboarding', 'ready'] : opts.steps.length && deletes(scenario, job) ? DELETION_PHASES : jobPhase
           for (const p of contractProblems(f, { phase: settledPhase, screen, theme: os, want, roundTrip, signedOut, steps: opts.steps.length })) {
             problems.push(tag(p))
           }
@@ -2472,8 +2549,11 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   if (f.rootEmpty) out.push('#root rendered nothing')
   if (!phaseOk(f.app, phase)) out.push(`html[data-app] is "${f.app}", wanted "${phaseWords(phase)}"`)
   if (!PHASES.includes(f.app)) out.push(`html[data-app] "${f.app}" is not one of ${PHASES.join(', ')}`)
-  if (phase !== 'signed-out' && f.signin) out.push('the sign-in page is showing while signed in')
-  if (phase !== 'signed-out' && f.publicShells) out.push('the public layout ([data-shell="public"]) is showing while signed in')
+  const mayBeOut = phaseOk('signed-out', phase)
+  if (!mayBeOut && f.signin) out.push('the sign-in page is showing while signed in')
+  // The legal pages open while an account is being deleted, with no shell of its.
+  const legalMeanwhile = (f.app === 'deleting' || f.app === 'deleted') && isLegalPath(f.path)
+  if (!mayBeOut && !legalMeanwhile && f.publicShells) out.push('the public layout ([data-shell="public"]) is showing while signed in')
   // Signed out, a public page reads in the public layout with its bar; every
   // other address is the sign-in's (or the landing's) frame.
   if (signedOut && f.app === 'signed-out') {
@@ -2510,7 +2590,8 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
 // Scripted steps (--click / --type / --press / --goto / --absent / --upload),
 // applied to every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
-// `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match.
+// `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match;
+// `twice:` before either is a double click.
 async function runStep(page, step, log = null) {
   // --goto: the app moves on to another path, no reload (flags.mjs#gotoPath);
   // --verbose says how and where it landed.
@@ -2541,9 +2622,11 @@ async function runStep(page, step, log = null) {
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })
   else {
-    const m = /^nth:(\d+):(.*)$/.exec(step.arg)
+    const twice = step.arg.startsWith('twice:')
+    const arg = twice ? step.arg.slice('twice:'.length) : step.arg
+    const m = /^nth:(\d+):(.*)$/.exec(arg)
     const nth = m ? Number(m[1]) : 0
-    const text = m ? m[2] : step.arg
+    const text = m ? m[2] : arg
     if (text.startsWith('choose:')) {
       await chooseOption(page, text.slice('choose:'.length), nth)
       await page.waitForTimeout(350)
@@ -2570,6 +2653,20 @@ async function runStep(page, step, log = null) {
     // and says why it can't act, like the report sheet's Send offline), but
     // Playwright waits for it to be enabled: press it as a person would.
     const marked = await loc.evaluate((el) => !!el.closest('[aria-disabled="true"]'), null, { timeout: 4000 })
+    if (twice) {
+      await loc.scrollIntoViewIfNeeded({ timeout: 4000 })
+      const box = await loc.boundingBox()
+      const at = [box.x + box.width / 2, box.y + box.height / 2]
+      await page.mouse.click(...at)
+      await page.waitForTimeout(120)
+      const under = await page.evaluate(([x, y]) => (document.elementFromPoint(x, y)?.closest('button, a, [role="dialog"]') || document.elementFromPoint(x, y))?.outerHTML.slice(0, 120), at)
+      log?.(`--click ${step.arg}: the second half at ${at.map(Math.round)} fell on ${under}`)
+      await page.mouse.click(...at, { clickCount: 2 })
+      await page.waitForTimeout(350)
+      return
+    }
+    // An answer that can't be undone (ui/Sheet.jsx, data-final) is read first.
+    if (await loc.evaluate((el) => !!el.closest('[data-final]'))) await page.waitForTimeout(600)
     try {
       await loc.click({ timeout: 4000, force: marked })
     } catch (e) {

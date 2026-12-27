@@ -152,8 +152,8 @@ This spec builds on:
   (`TrackerRef`, `RecordRef<V>`, `EntryRef`, `FolderRef`, ...), `RecordPatch`,
   the enums (`Substrate`, `InputMethod`, `GoalType`, ...), `Kinds`
   (`SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `PRESET_CATALOG`,
-  `substrateOf`, `isConnectable`, ...), `Scale` (`toStored`, `fromStored`,
-  `formatStored`), `jsRound`, `jsNumberString`, `jsToFixed`,
+  `substrateOf`, `isConnectable`, ...), `Scale` (`toStored`, `fromStored`),
+  `jsRound`, `jsNumberString`, `jsToFixed`,
   `jsLocaleCompare`, `stableSorted(by:)`, `SpaceURI` (`isSpaceUri`,
   `sameRepo`, `parseSpaceUri`, `shortSpaceLabel`), `TID`/`generateRkey`,
   `TRACKER_COLLECTIONS`, `NS`.
@@ -585,7 +585,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `setNoteStyle` | `(draft, method) → draft` | switch a list's input |
 | `NUMBER_INPUTS` | const | the four number inputs in words |
 | `inputWords` | `(draft) → string` | "How it's logged" for a read-only row (Books and Films: `Kept in Bookhive`, `Kept in Popfeed`) |
-| `precisionOptions` | `(current = 0) → [{ value, label }]` | `5`, `5.2`, `5.25` (+ the stored one past 2) |
+| `precisionOptions` | `(current = 0) → [{ value, label }]` | `5`, `5.2`, `5.25` (+ the stored one past 2), in the reader's signs |
 | `setPrecision` | `(draft, scale) → draft` | change the scale, rescaling the goal and value metric targets (a measured amount: only the hidden `config.scale`) |
 | `draftMeasure` | `(d, { system }) → { dimension, unit, scale, measure } \| null` | what an amount measures, in the unit typed (new) |
 | `columnMeasure` | `(row, { system }) → { dimension, unit, scale, measure } \| null` | the same for a form's number column row (new) |
@@ -725,7 +725,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `dayChoiceFor` | `(date, now) → 'today'\|'yesterday'\|'pick'` | a date back to its chip |
 | `amountPlan` | `(tracker, entries, date, { now, edit }) → plan` | the amount/count picker (a measured amount's carries stored integers too; a total counting from its start counts what is left from that day) |
 | `numberWrite` | `(tracker, plan, date, real, note = '', { seededNote }) → { call, value, date?, opts }` | the store call a save makes |
-| `presetWrite` | `(tracker, preset) → { value, opts: { op, note } }` | a quick pick's write |
+| `presetWrite` | `(tracker, preset) → { value, opts: { op, presetNote } }` | a quick pick's write |
 | `logLabel` | `(kind, { value, unit, scale, plan, word, yes, seconds, edit, tracker }) → string` | the primary button (`tracker` new: a measured amount, a workout's noun) |
 | `sheetHeading` | `(tracker, entries, { now, edit, ctx }) → { title, description }` | title and the line under it |
 | `privacyFor` | `(tracker, what = 'entry and its note') → { kind, text }` | the one privacy sentence (naming a form's own column visibilities) |
@@ -979,6 +979,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
 | `flattenPaths` | `(obj, prefix = '', out = [], seen = 0) → [{ path, preview, array? }]` | sample fields |
 | `deriveEntries` | `(records, connection, scale = 0, { since }) → syntheticEntry[]` | records → per-day entries |
+| `reachedDay` | `(records, connection) → day \| null` | the day a capped read stopped in |
 | `cleanConnection` | `(draft) → connection \| null` | a storable connection |
 | `summarizeEntries` | `(entries, metric = 'count') → { days, total, metric }` | |
 | `looksLikeNsid` | `(s) → bool` | three or more segments |
@@ -1114,7 +1115,6 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 
 | Export | Signature | Purpose |
 |---|---|---|
-| `isRecordNotFound` | `(e) → bool` | |
 | `probeBskyProfile` | `async (agent, did) → { status, record }` | found/absent/failed (network; never throws) |
 | `inviterName` | `(ref, profile) → string \| null` | |
 | `inviterHandle` | `(ref, profile) → string \| null` | |
@@ -1218,7 +1218,8 @@ See section 2.31 for the full list (58 exports in `youSettings.js` since
 
 `String(n)` for a number in JS prints the shortest round-trip form
 (`71.4`, `8`, `1e21`); always `jsNumberString` (01). `n.toFixed(k)` →
-`jsToFixed` (01). `formatNum` → `Format.formatNum` (04: `toLocaleString(undefined,
+`jsToFixed` (01), for a number's sake only: what a reader sees at set places is
+`formatFixed` or `formatPlaces` (04 §2.0.2, 00 C-274), in the web too. `formatNum` → `Format.formatNum` (04: `toLocaleString(undefined,
 { maximumFractionDigits: 3 })`, grouping on, half away from zero on the
 shortest decimal). `Number(x).toLocaleString()` with no options (youSettings
 `xpRows`, `levelCardProps`, `levelNote`) is `formatNum` with the default 3
@@ -1427,7 +1428,10 @@ becomes record fields.
   `units.storedToDisplay(stored, measure, { unit })` and
   `units.displayToStored(real, measure, { unit })` instead of
   `fromStored`/`toStored`, at full precision, so a pick nobody edits comes
-  back to the same integer; `scale` is then the dimension's
+  back to the same integer. A pick that adds is a difference, so its figure
+  is read from the unit's 0, both ways (`read(stored) - read(0)`,
+  `write(real) - write(0)`): "+1 °F" is stored 56 (0.56 °C more) and reads 1;
+  one that sets is a temperature. `scale` is then the dimension's
   (`units.DIMENSIONS[dim].scale`, 3 for a distance). A label is never
   rewritten (D-25): a pick labelled "5 km" keeps its label in miles.
   `deserializePresets([{ value: 5000000, op: 'set' }, { value: 1609344, op: 'add', label: 'Mile' }], 3, { measure: distance, unit: 'mi' })`
@@ -2079,14 +2083,15 @@ plays.
 
 #### 2.3.2 Precision
 
-- `precisionOptions(current = 0)`: `[{0,'5'},{1,'5.2'},{2,'5.25'}]`, plus
-  `{ value: s, label: (5.25).toFixed(s) }` when `clamp6(current) > 2`
-  (`'5.250'`, ...). `toFixed` here is exact (5.25 is representable).
+- `precisionOptions(current = 0)`: `[{0,'5'},{1,'5.2'},{2,'5.25'}]` (`5,2` in
+  German: `formatNum`), plus `{ value: s, label: formatFixed(5.25, s) }` when
+  `clamp6(current) > 2` (`'5.250'`, ...).
 - `setPrecision(draft, scale)`: `from = clamp6(draft?.config?.scale)`,
   `to = clamp6(scale)`; equal → identity; a measured amount
   (`draftMeasure(draft)` non-null) → only `config.scale = to` (the hidden
   free-text precision; its goal is in the base unit and the control is
-  hidden); else goal rescaled, `config.scale = to`, and each metric target
+  hidden); else goal rescaled (one that counts entries never moves),
+  `config.scale = to`, and each metric target
   on the amount (`basis: 'value'`, not a count) moved
   `toStored(fromStored(v, from), to)` (section 2.3.24).
 - `draftMeasure(d, { system })` (exported, ddecb23): null unless `d` is a
@@ -2386,7 +2391,7 @@ unit = figures.figureUnit(s, { owner: true })                                 //
 pickWords = s.presets.slice(0, 2).map(p => figures.pickName(s, p, { owner: true })
              || (figures.measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true })
                  ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
-open = figures.isMeasured(s) ? (0).toFixed(figures.figureDecimals(s, { owner: true })) : (0).toFixed(clamp6(s.scale))
+open = figures.isMeasured(s) ? zero(figures.figureDecimals(s, { owner: true })) : zero(s.scale)      // zero(k) = formatFixed(0, clamp6(k))
 defaults: card = { kind: 'yesno' }, action = 'Log', tile = { value: '0', unit: 'this week', chart: 'bars' }
 k = kindOf(d)
 yesno  → card { kind: 'yesno' }; action 'Done'; tile { value: '0', unit: 'days in a row', chart: 'boxes' }
@@ -2518,19 +2523,16 @@ Jan 1 to Dec 31'` (counting from the start: "in all" goes), `'24 books
 since Jan 1'` (checkpoints and no By when), `'30 notes from Nov 1 to Dec
 31'`, `'75 kg by Dec 31'` (a latest reading with a date drops ", the
 latest one"), while a weekly total never names one (`'20 books a week'`
-is not built over time). The JS calls `goalSpan` without `now`, so the
-year reads the real clock; the Swift passes the caller's `now` (C-31)
-and the locale (`dayText` is `toLocaleDateString(undefined, { month:
+is not built over time). Both pass the caller's `now` (C-31; the JS read
+the real clock until 25 December 2026), and the Swift the locale (`dayText` is `toLocaleDateString(undefined, { month:
 'short', day: 'numeric' })`, the year added when it differs).
 
-`shapeOf(d)` (section 2.3.9) carries no `createdAt`, so for a goal
-counting from its start with no `startDate` the span's `from` and
-`counted` are both empty and the line reads `'24 books in all by Dec
-31'`; 2.5.1's `goalRowWords` on the stored tracker reads the tracker's
-`createdAt` there (`'24 books from Jun 1, 2025 to Dec 31'`). The form
-always stamps a `startDate` with `countFrom` (04 `goalForm`), so only a
-goal written elsewhere shows the difference; keep both as the JS has
-them.
+For a goal counting from its start with no `startDate`, the settings pass the
+tracker's `createdAt` with the shape (since 25 December 2026), so the line
+and 2.5.1's `goalRowWords` read the same: `'24 books from Jun 1, 2025 to Dec
+31'`. A draft in New tracker has no `createdAt` and reads `'24 books in all
+by Dec 31'`; the form always stamps a `startDate` with `countFrom` (04
+`goalForm`), so only a goal written elsewhere reaches either.
 
 Since ddecb23 a measured amount or column reads in its owner's unit
 (`'20 km a week, in total'`, `'12.43 mi a week, in total'`, `'7 to 9 km'`),
@@ -2676,6 +2678,14 @@ a dataset at count 0 → `entryMode: true`, the rest false).
 
 #### 2.3.18 `settingsPatch(initial, draft, tracker, locks = locksFor(tracker, 0))` (exact)
 
+A Save runs `settleDraft(initial, draft, tracker, locks, { goalBase })` first
+(since 25 December 2026, 00 C-255): the record may have been logged to, or
+changed elsewhere, since the page opened. Quick picks, the goal and metric
+targets the person left alone stay the record's; those they changed are
+written at the precision and the measure the record is left with, and a
+setting that has locked meanwhile goes back to the stored one
+(`lockedDraft`). Swift: `TrackerForm+Save.swift`.
+
 ```
 now = new Date(0)                       // so project startDate/connectedAt compare equal
 a = buildFields(initial, { now }); b = buildFields(draft, { now }); cur = tracker?.value || {}
@@ -2753,7 +2763,7 @@ if !tracker || !draft → tracker || null
 stored = tracker.value || {}; value = { ...stored, ...(fields || {}) }     // a patch removal (undefined) removes the key
 value.goal = draft.goal?.type ? draft.goal : undefined
 if !tracker.space && (draft.visibility || 'unlisted') !== (stored.visibility || 'unlisted') → value.visibility = public ? 'public' : 'unlisted'
-if tracker.substrate === 'project' → value.milestones = mergeMilestones(stored.milestones, draft.config?.milestones)
+if tracker.substrate === 'project' → value.milestones = mergeMilestones(stored.milestones, draft.config?.milestones)      // the store's Save passes the rows the page opened on too (2.3.21)
 return { ...tracker, value }
 ```
 
@@ -2771,7 +2781,16 @@ ARE compared here (unlike `settingsPatch`); since ddecb23 so are `metrics`,
 `routes`, `sport`, a column's `visibility` and a measured amount's
 `unitOverride` (all in `buildFields`).
 
-#### 2.3.21 `mergeMilestones(stored = [], rows = [])` (exact)
+#### 2.3.21 `mergeMilestones(stored = [], rows = [], opened = null)` (exact)
+
+`opened` is the rows as the page opened them (since 25 December 2026, 00
+C-255). Given, only what the person changed is written over what is stored
+now: a title or a link that reads as it was opened leaves the stored one; a
+step removed elsewhere comes back only if it was changed here; one added
+elsewhere stays, after the step it follows; and the order is the stored one
+as drawn (`stepsInOrder`) unless a row was moved here. The settings draft
+lists the steps in that drawn order, by each one's `order`. With no `opened`
+it is as below.
 
 ```
 byId = Map(stored.filter(m => m?.id).map(m => [m.id, m]))
@@ -2858,7 +2877,7 @@ remeasure(spec, dimension, unit, system) → { spec, move, repick?, roundTo? } o
   read = old ? v => units.storedToDisplay(v, old.measure, { unit: old.unit }) : v => fromStored(v, clamp6(spec.scale))
   → { spec: { ...spec, dimension, unitPick: pick }, move: v => units.displayToStored(read(v), next, { unit: pick }) }
 repickPresets(rows, from, to):            // picks typed in `from` re-expressed in `to`, full precision
-  each p: t = String(p?.value ?? '').trim(); n = Number(t.replace(',', '.')); blank or not finite → p
+  each p: t = String(p?.value ?? '').trim(); n = Number(t); blank or not finite → p   // the field's own plain figure
      v = units.toDisplay(units.toBase(n, from), to); if p.op === 'add' → v -= units.toDisplay(units.toBase(0, from), to)   // a step moves as a difference (°F)
      → { ...p, value: String(v) }
 roundPresets(rows, scale):                // back to free text at `scale` places
@@ -3166,7 +3185,7 @@ reads it inside), C-142.
   missing: `{ points: [], scale: 0, unit: '', fmt: num }`; rollup → found:
   `{ points: rollupSeries(entries, r, scales), ... unit: '' }` with
   `scales = { [f.key]: f.scale || 0 }`; else (dataset count) `{ points: dailyItemCounts(entries), unit: 'rows' }`;
-  number → `{ points: entries, scale: v.scale || 0, unit: v.unit || '', fmt: n => formatStored(Math.round(n * 10 ** s), s) }`.
+  number → `{ points: entries, scale: v.scale || 0, unit: v.unit || '', fmt: n => formatFixed(Math.round(n * 10 ** s) / 10 ** s, s) }`.
   **Since ddecb23** every branch passes through
   `read(base, figure)` and the result gains `figure` and `measured`
   (key order `points, scale, unit, fmt, figure, measured`):
@@ -4398,17 +4417,17 @@ through the locale's date-format template, as
 !tracker → 'This tracker is gone.'
 name = value.name || 'This tracker'
 archivedAt → `${name} is archived. Unarchive it to log again.`
+library = libraryOf(tracker) → `${name} is kept in ${libraryById(library).app}. ${LIBRARY_WORDS[library].add} on its page.`
 number && hasConnection → `${name} logs itself from ${sourceName(connection.collection)}, so there’s nothing to log by hand.`
 project → `${name} is a project. Tick its steps on its page.`
 → ''
 ```
 
-  Books and Films (#176) are connected number trackers, so they take the
-  connection's line, named by 2.21.1's `KNOWN_SOURCES` through
-  `sourceName`: `'Books logs itself from your Bookhive books, so
-  there’s nothing to log by hand.'` and `'Films logs itself from your
-  Popfeed diary, so there’s nothing to log by hand.'` (a goal changes
-  nothing; archived, the archived line wins). They are logged through
+  Books and Films (#176) are connected number trackers with a line of their
+  own (since 25 December 2026; they took the connection's before): `'Books is
+  kept in Bookhive. Add a book on its page.'` and `'Films is kept in
+  Popfeed. Log a film on its page.'` (a goal changes nothing; archived, the
+  archived line wins). They are logged through
   14's sheet, never the log sheet (2.5.7, 2.17). Vectors: section 5.5.3.
 - `loggableTrackers(trackers)` = `trackers.filter(t => t?.uri && !refusalFor(t))`
   (fixture: 9 of 10; Books and Films are never in it).
@@ -4496,7 +4515,9 @@ sums && targetValue != null && day === dayKey(now):
    left = roundTo(target - recordToDisplay(tracker, rec(sumStored)), decimals)
    reachStored = (Number(targetValue) || 0) - sumStored                            // exact, in stored units
 picks = up to 3 presets with value != null:
-   { value: shown(stored), label: pickName(tracker, p) || measuredFigureStored(tracker, stored, { trim: true }), stored }
+   reading = pickReading(tracker, p)                                              // 07 figureHelpers: an add pick from the unit's 0
+   { value: shown(reading), label: pickName(tracker, p) || measuredFigureStored(tracker, reading, { trim: true }), stored: writes(reading) }
+   writes(reading) = mode === 'add' ? reading - storedZero(tracker) : reading       // added to the day it is a difference
 mode === 'add' && leftRecord > 0 && left > 0:
    same = picks.find(p => p.stored === reachStored || sameShown(p.value, left))
    same → same.stored = reachStored                                                 // a pick reading as what is left writes exactly that
@@ -4507,10 +4528,10 @@ last = the last entry (array order) with a date and a value; lastStored, lastSho
 initial, initialStored, in order:
    add && leftRecord > 0 && left > 0 → (left, reachStored)
    set && existing != null           → (existing, existingStored)
-   last                              → (lastShown, lastStored)
+   last                              → (lastShown, writes(lastStored))
    picks[0]                          → (picks[0].value, picks[0].stored)
    else                              → (0, null)
-   initial < min → (min, finite cfg.min ? cfg.min : null); max != null && initial > max → (max, cfg.max)
+   initial < min → (min, finite cfg.min ? writes(cfg.min) : null); max != null && initial > max → (max, writes(cfg.max))
 hint as before with fig = measuredFigure(tracker, rec(existingStored))
 → { mode, existing, existingNote, initial: roundTo(initial, decimals), step, min, max, unit, scale: decimals, decimals,
     picks, hint, target, left, existingStored, initialStored: Number.isInteger(initialStored) ? initialStored : null }
@@ -4558,7 +4579,10 @@ Weight with a value today → `editDay`; seeded empty → `''`; unseen →
 `undefined`.
 
 - `presetWrite(tracker, preset)` →
-  `{ value: Number(preset?.value) || 0, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', note: preset?.note || undefined } }`.
+  `{ value, opts: { op: sums || preset?.op === 'add' ? 'add' : 'set', presetNote: preset?.note || undefined } }`,
+  `value` the pick's stored figure, less `storedZero(tracker)` for one that
+  sets and is added by a summing goal: 68 °F is added as 68 of the reader's degrees
+  (02's writer keeps the day's own note over a pick's: 00 C-257).
 - `logLabel(kind, { value, unit = '', scale = 0, plan = null, word = '', yes = null, seconds = null, edit = false, tracker = null })`:
 
 ```
@@ -5342,7 +5366,7 @@ number: real = fromStored(Number(LAST entry's value) || 0, scale)
   toggle → { text: real > 0 ? 'Done' : 'Not done', clock: true }
   rating → { text: ratingWord(tracker, real) || figure(real, scale), clock: true }
   else   → { text: measuredFigure(tracker, real) ?? `${figure(real, scale)}${unit ? ` ${unit}` : ''}`, clock: true }   // 07
-figure(n, scale) = !finite → '' : scale > 0 ? n.toFixed(min(scale, 3)) : formatReading(n, '', '')    // formatReading = formatNum when a number
+figure(n, scale) = !finite → '' : scale > 0 ? formatFixed(n, min(scale, 3)) : formatReading(n, '', '')    // formatReading = formatNum when a number
 ratingWord(t, real) = labels[Math.round(real) - min] || ''   (min = finite Number(rating.min) else 1)
 workoutDayText(tracker, list, entries, partsState):
   no column keyed 'distance' → 'Done'
@@ -5362,7 +5386,8 @@ and a day whose rows carry none reads `'Done'`.
   invalid now → `[]`; for each tracker in check-in order: skip not live,
   `pending.has(uri)`, project; `w = dayWords(t, entries, key, { partsState })`; none → skip;
   `last = today's entries' stamps (updatedAt || createdAt || endedAt) with finite Date.parse, .sort().pop()`
-  (string sort of ISO stamps); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
+  (string sort of ISO stamps; both leave out a stamp that is its own day's
+  noon in UTC, on an entry with no `startedAt`, C-246: `dates.js#isDayStamp`); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
   push `{ uri, name: name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text }`.
   D1: `['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m']`.
 - `todayTrackers({ trackers, entriesByTracker, config, now })`: key =
@@ -5393,7 +5418,7 @@ number && (input || 'value') === 'value' && !today.length && !(g reach with targ
      when = last.date === addDays(key, -1) ? 'yesterday' : `on ${dayName(new Date(`${last.date}T12:00:00`))}`
      → `Last ${w.text} ${when}`
 → zeroOf(trackerReading(tracker, list, now, ctx))        // 04 readings
-zeroOf(text) = String(text ?? '').replace(/^0\.0+ of /, '0 of ')
+zeroOf(text) = "0.0 of " at its start → "0 of ", in the reader's digits and decimal sign (zero = formatNum(0))
 trackerSubtitle(tracker, entries, now, ctx, { offProfile = true }):
   connected = hasConnection; auto = connected && !library.libraryOf(tracker)   // Books and Films: never "automatic"
   reading = rowReading(...); connected → reading = String(reading || '').replace(/ · auto$/, '')
@@ -5525,7 +5550,8 @@ section 5.8.
 
 #### 2.10.9 Friends and the challenge rail
 
-- `itemDay(it)`: `Date.parse(it.createdAt || it.startedAt || '')` finite →
+- `itemDay(it)`: `dates.js#isDayOnly(it)` (its stamp is its own day's noon in
+  UTC) → `it.date`; `Date.parse(it.createdAt || it.startedAt || '')` finite →
   `dayKey(new Date(t))`, else `it.date || null`.
 - `friendsToday(items, now, myDid = null)`:
 
@@ -5542,10 +5568,11 @@ per person: sorted = items sorted by String(createdAt).localeCompare (ascending)
            last = items.at(-1)
            m = measuredFigureStored(itemTracker(last), last.value); m → `${name} ${m}`          // 07: the reader's units
            real = fromStored(Number(last.value) || 0, last.scale || 0)
-           `${name} ${(last.scale || 0) > 0 ? real.toFixed(min(scale, 3)) : formatReading(real, '', '')}${last.unit ? ` ${last.unit}` : ''}`
+           `${name} ${figure(real, last.scale || 0)}${last.unit ? ` ${last.unit}` : ''}`
        else → name).join(', ')
    latest = sorted.at(-1); t = Date.parse(latest.createdAt)
-   push { did, name, handle, avatar, what, time: finite ? hhmm(new Date(t)) : '', count: sorted.length, latest: finite ? t : 0 }
+   at = Date.parse(the last of sorted that isn't isDayOnly .createdAt)      // C-246: a connected or Apple Health day is no time
+   push { did, name, handle, avatar, what, time: at finite ? hhmm(new Date(at)) : '', count: sorted.length, latest: finite ? t : 0 }
 sort by latest descending (b.latest - a.latest)
 ```
 
@@ -5593,10 +5620,9 @@ loading     → null
   `endOf = Date.parse(endDate)` or `Infinity`, `joined = String(createdAt || rkey || '')`;
   return `active[0] || null`. Two `Infinity` ends → NaN → falls through to `joined`.
   The caller (11's `useJoinedChallenge`, 11 §3.8) passes 06's
-  `Groups.phaseOf(v, now)` as `lifecycleOf` (#177), not
-  `challenge.challengeLifecycle`: a challenge's days are stored as local
-  noon (`groups.dayIso`), so its last day is active all day, where an
-  instant compare ends it at noon. `pickChallenge` itself is unchanged;
+  `Groups.phaseOf(v, now)` as `lifecycleOf` (#177): a challenge's days are
+  stored as noon UTC (`groups.dayIso`), so its last day is active all day,
+  where comparing instants would end it at noon. `pickChallenge` itself is unchanged;
   the vector is in section 5.8.
 - `daysFmt(n)` = `plural(Math.round(Number(n) || 0), 'day', 'days')` (new;
   a figure counted in days: a streak, a board of days logged; `1.4` →
@@ -6465,10 +6491,9 @@ this contract.
 
 Ledger words (verbatim): `STILL_TO_COME = 'Still to come tonight'`,
 `NOTHING = 'Nothing'`, `NOT_YET = 'Not yet'`. `fmtFigure(n, scale)`: null or
-not finite → `''`; `scale > 0` → `n.toFixed(min(scale, 3))`; else
-`formatNum(n)`. `fmtShort(n, scale)` = `fmtFigure` with trailing zeros after
-a `.` stripped (`/\.?0+$/`; locale gotcha: a `.` group separator would be
-stripped too, open question 6).
+not finite → `''`; `scale > 0` → `formatFixed(n, min(scale, 3))`; else
+`formatNum(n)`. `fmtShort(n, scale)` = the same with the zeros at the end of
+the decimals dropped (`trim`), a whole number as it is.
 
 - `cellFor(tracker, list)` (private): empty → null; time →
   `{ mark: 'figure', figure: d, text: d }` with `d = fmtDur(Σ)`; list →
@@ -6489,7 +6514,9 @@ stripped too, open question 6).
   `ledgerRows` row has no cells).
 - `dailyRun(tracker, entries, now, ctx)`: `d = now`; not kept today → step
   back a day; `first` = min entry date (from `dayKey(d)`); count back while
-  `dayKey(d) >= first && keptOnDate(...)`.
+  `dayKey(d) >= first && keptOnDate(...)`, and in the port at most as many
+  days as have an entry (the JS never returns where the day before is the
+  same day again: 31 December 2011 in Apia; `SkippedDayTests`).
 - `weekSummary(tracker, entries, { window, now, ctx })` (exact):
 
 ```
@@ -6585,7 +6612,7 @@ oneTapFor(tracker, entries = [], running = null):
     toggle → done = (today || 0) >= 1 → { action: 'toggle', label: 'Done', ariaLabel: `${name} done today`, done, pressed: done, step: null }
              // one name whatever the state; `pressed` says whether it is done ("Stretch done today, toggle button, pressed")
     counter → stepReal = Number(entry?.step) > 0 ? Number(step) : 1; step = toStored(stepReal, scale) || 1
-              { action: 'step', label: `+${stepReal}`, ariaLabel: `Add ${stepReal} to ${name}`, done: (today || 0) > 0, pressed: null, step }
+              { action: 'step', label: `+${formatNum(stepReal)}`, ariaLabel: `Add ${formatNum(stepReal)} to ${name}`, done: (today || 0) > 0, pressed: null, step }
     else → { action: 'sheet', label: 'Log', ariaLabel: `Log ${name}`, done: today != null, pressed: null, step: null }
   time → mine → { action: 'stop', label: 'Stop', ariaLabel: `Stop the clock on ${name}`, done: false, pressed: null, step: null }
          else { action: 'start', label: 'Start', ariaLabel: `Start the clock on ${name}`, ... }
@@ -6593,10 +6620,10 @@ oneTapFor(tracker, entries = [], running = null):
   else (game, project) → { action: 'open', label: 'Open', ariaLabel: `Open ${name}`, done: false, pressed: null, step: null }
 ```
 
-`+${stepReal}` prints the raw number (`+2.5`, not `formatNum`), unlike
-`mainAction`'s `+${formatNum(stepReal)}`. Swift:
-`OneTap.action(for:entries:running:now:cal:)` (00's name table), with
-`now: Date` and `cal: JSCalendar` for today's day key (no default, C-31).
+`+${formatNum(stepReal)}`, as `mainAction`'s ("+2,5" in German; it was the
+raw number until 26 December 2026). Swift:
+`OneTap.action(for:entries:running:device:now:cal:locale:)` (00's name table),
+with `now: Date` and `cal: JSCalendar` for today's day key (no default, C-31).
 The toggle's name no longer changes with its state (since 80b1978): the
 row's button is a toggle button whose state is its pressed trait, so
 SwiftUI gives it `.accessibilityLabel("\(name) done today")` and
@@ -6807,10 +6834,10 @@ map has no entry for either, so both draw the plug.
   then `k = knownSource(collection)`; `k && unit === k.many` → `k.one`; else
   `unit === 'records' ? 'record' : unit`. (Distinct one artist stays
   `'artists'`.) Bookhive's `books` is its known `many`, so Books reads
-  `'1 book'`; Popfeed's known `many` is `entries`, so Films' `films` is
-  never made singular: `unitFor(films, 1)` is `'films'`, and a Films
-  tracker whose goal is not a reach of a total reads `'1 films today'`
-  (section 5.15; a web fault, reported).
+  `'1 book'`; Popfeed's known `many` is `entries`, and its source also has
+  `units: { films: 'film' }`, so Films reads `'1 film'` (since 25 December
+  2026). A unit someone typed stays as typed: `'1 books'` on a tracker that
+  isn't connected (left, web-faults.md §1, B).
 - `getByPath(obj, path)`: `!path` → undefined;
   `String(path).split('.').reduce((o, k) => o == null ? undefined : o[k], obj)`.
   Array indices work (`'langs.0'`), and so do inherited JS properties (a
@@ -6883,6 +6910,11 @@ preview `''`.
 
 - `toEntries(perDay, scale)`: dates sorted ascending; each
   `{ synthetic: true, rkey: `conn-${date}`, value: { date, value: toStored(perDay[date], scale) } }`.
+- `reachedDay(records, connection)`: `records` newest added first, from a read
+  that stopped at its limit → the latest `recordLocalDate` (under
+  `connection.dateField || 'createdAt'`) among the last 10, null when none of
+  them has a day. That day was read in part and the ones before it weren't;
+  the latest of ten, since any one record may be dated back (02 §2.11).
 - `deriveEntries(records, connection, scale = 0, { since })` (exact):
 
 ```
@@ -6953,6 +6985,7 @@ extension Connections {
     public static func getByPath(_ obj: JSONValue?, _ path: String?) -> JSONValue?          // nil = JS undefined
     public static func recordLocalDate(_ rec: JSONValue?, dateField: String = "createdAt", cal: JSCalendar) -> String?
     public static func localDateOf(_ iso: String?, cal: JSCalendar) -> String?
+    public static func reachedDay(_ records: [JSONValue], connection: ConnectionConfig?, cal: JSCalendar) -> String?
     public static func deriveEntries(_ records: [JSONValue], connection: ConnectionConfig?, scale: Int = 0,
                                      since: String? = nil, cal: JSCalendar) -> [SyntheticEntry]
 }
@@ -6967,7 +7000,7 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
 
 ### 2.22 `connectionForm.js`
 
-- `NS` = `'to.atpota.tracker'` (01). `isOwn(c) = c === NS || c.startsWith(`${NS}.`)`.
+- `NS` = `'app.ethogram'` (01). `isOwn(c) = c === NS || c.startsWith(`${NS}.`)`.
   `SINGLETONS = { 'app.bsky.actor.profile', 'chat.bsky.actor.declaration', 'app.bsky.notification.declaration' }`.
 - `isHiddenSource(c)` = own or singleton (trimmed).
 - `hiddenWhy(c)`: own → `"That's this app's own records, so it would count itself"`;
@@ -6983,7 +7016,7 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
   name; else the last segment capitalized (first UTF-16 unit) or `'Posts'`.
 - `sourceChoices(collections, { query = '' })`: trimmed ids, deduped, not
   hidden, NSID-like → `{ value: id, title: s.name, description: s.about, known }`;
-  sorted by `rank(x) = known ? index in KNOWN_SOURCES : 5`, then
+  sorted by `rank(x) = known ? index in KNOWN_SOURCES : KNOWN_SOURCES.length` (7), then
   `a.value.localeCompare(b.value)`; `q` lowercased and trimmed → keep those
   whose title, value or description lower-cased includes `q`. Fixture order:
   `post, play, like, follow, statusphere`.
@@ -7139,9 +7172,12 @@ datetime or a day key).
 ### 2.23 `exportData.js`
 
 - `slug(s)` = `String(s || 'tracker').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'tracker'`.
-- `csvCell(v)`: `s = v == null ? '' : String(v)`; `/[",\n]/` → quoted with
+- `csvCell(v)`: `s = v == null ? '' : String(v)`; text that isn't a number and
+  begins with `=`, `+`, `-`, `@`, a tab, a line break or a full-width `＝＋－＠`
+  gets a `'` before it, so a spreadsheet reads a formula in a note as text
+  (since 25 December 2026); `/[",\r\n]/` → quoted with
   `"` doubled; else `s`. `String(number)` uses `jsNumberString`;
-  `String(true)` = `'true'`. Only `\n` (not `\r`) triggers quoting.
+  `String(true)` = `'true'`. A lone `\r` triggers quoting too.
 - `localTime(iso) = iso ? new Date(iso).toTimeString().slice(0, 8) : ''`
   (local `HH:mm:ss`).
 - `gameScale(v)`: no scoring key or `aggregation === 'count'` → 0; else the
@@ -7253,7 +7289,7 @@ and `2026-10-17,08:30:00,10.2,3130,,151,`; imperial
 - `collectionOf(uri)`: space URI → `parseSpaceUri(uri)?.collection || null`;
   else `/^at:\/\/[^/]+\/([^/]+)\/[^/]+$/` group 1, else null.
 - `isChallengeUri(uri) = collectionOf(uri) === TRACKER_COLLECTIONS.challenge`
-  (`'to.atpota.tracker.challenge'`).
+  (`'app.ethogram.challenge'`).
 - `seedMembers(folder, trackers)`: members that are strings and either a
   known tracker uri (archived included) or a challenge uri; order kept.
 - `folderCandidates(trackers, folder = null)`: not archived and
@@ -7539,13 +7575,14 @@ Workouts (`idea:workouts`) is still a plain form, not a workout (its
 
 ### 2.29 `firstRunProfile.js`
 
-- `isRecordNotFound(e)`: `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || e.status === 404 || /could not locate record/i.test(e.message)`.
+- `isRecordNotFound(e)` and `isRecordMissing(e, rkey, list)` are `utils/recordNotFound.js`'s, the ones the services and the store use: the first is `e.code === 'RecordNotFound' || e.error === 'RecordNotFound' || /could not locate record|record not found/i.test(e.message)`; never the status alone (00 C-250); the second asks one page of the collection's list about a 404 that doesn't say (00 C-263).
 - `probeBskyProfile(agent, did)` (Net; never throws): no `getRecord` or no
   did → `{ status: 'failed', record: null }`; `getRecord({ repo: did, collection: 'app.bsky.actor.profile', rkey: 'self' })`;
-  `record = res?.data?.value || null` → `found` or `absent`; error →
-  `isRecordNotFound ? 'absent' : 'failed'`. Swift: over 03's repo client
-  (`XRPCError` with `error == "RecordNotFound"` or HTTP 404 → absent; any
-  transport error or 5xx → failed).
+  `record = res?.data?.value || null` → `found` or `failed`; error →
+  `isRecordMissing ? 'absent' : 'failed'` (the list: 100 of
+  `app.bsky.actor.profile`). Swift: over 03's repo client, by its
+  `isRecordMissing`. An answer with no record in it → `failed` in both
+  apps (the web's said `absent` until 26 December 2026).
 - `inviterName(ref, profile)`: `profile.displayName` → it; `profile.handle` →
   `@${handle without a leading @}`; `r = String(ref?.ref || '').trim()`; `r`
   not starting `did:` → `@${r without @}`; else null.
@@ -7725,14 +7762,22 @@ shows nothing. U+2019 in `hasn’t`, `people’s`.
 
 #### 2.31.4 Sign out, names, data
 
-- `signOutWarning(pending)`: 0 → `''`; 1 →
+- `signOutWarning(pending, unkept = 0)`: 0 → `''`; 1 →
   `'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.'`;
   n → `${n} changes haven’t synced yet. They stay on this device and sync the next time you sign in here.`
+  `unkept` of them are only in memory (02 §2.30): all of them → `One change
+  hasn’t synced yet. This device can’t keep it, and signing back in won’t
+  bring it back.` / `${n} changes haven’t synced yet. This device can’t keep
+  them, and signing back in won’t bring them back.`; some → the words above
+  for the others, then `This device can’t keep one more, and signing back in
+  won’t bring it back.` / `This device can’t keep ${n} more, and signing back
+  in won’t bring them back.` (03's `AccountList.pendingWords`, shared with the
+  switch question).
 - `hasDeviceCheckinSettings(device)`: `has(o)` = an object with some value
   that is truthy and (not an object, or an object with keys); for
   `device.checkins` or `device.later`.
 - `SIGN_OUT_DEVICE_LINE` = `'This device forgets your check-in times and anything saved for later. Signing back in won’t bring them back.'`
-- `signOutMessage(pending, hasDevice, next = null)` = the warning, the
+- `signOutMessage(pending, hasDevice, next = null, unkept = 0)` = the warning, the
   device line and (since `2ac5180`, P9.1) `carryOnWords(next)` joined by
   a space, each when it applies. `carryOnWords` is 03's
   (`utils/accounts.js`, §1.24 there): `next` → `You’ll carry on as
@@ -7742,7 +7787,7 @@ shows nothing. U+2019 in `hasn’t`, `people’s`.
   account still signed in on this device), so a sign-out that loses nothing still asks when
   another account is signed in here (13 §12.10). Swift:
   `YouSettings.signOutMessage(_ pending: Int, _ hasDevice: Bool,
-  hasHealth: Bool = false, next: AccountEntry? = nil) -> String` over 03
+  hasHealth: Bool = false, next: AccountEntry? = nil, unkept: Int = 0) -> String` over 03
   `AccountList.carryOnWords`; the caller passes the `entry` of the first
   of `AuthSession.accounts` with `signedIn` and not `active` (the web's
   `SignOut.jsx`; 13 §12.10), the account `logout()` carries on as, else
@@ -7827,12 +7872,12 @@ to Sunday (`setDate(d - getDay())`), 20:20:00.000 local.
 `buildLandingWeek(now)` (exact):
 
 ```
-iso(d) = new Date(d).toISOString(); did; uriOf(collection, rkey) = `at://${did}/to.atpota.tracker.${collection}/${rkey}`
+iso(d) = new Date(d).toISOString(); did; uriOf(collection, rkey) = `at://${did}/app.ethogram.${collection}/${rkey}`
 today = startOfDay(now); dayAt(offset) = addDays(today, -offset); created = addDays(today, -90); seq = 0
 track(substrate, rkey, value) → { substrate, uri: uriOf(substrate, rkey), rkey, cid: null,
-   value: { $type: `to.atpota.tracker.${substrate}`, visibility: 'public', ...value, createdAt: iso(created), updatedAt: iso(created) } }
+   value: { $type: `app.ethogram.${substrate}`, visibility: 'public', ...value, createdAt: iso(created), updatedAt: iso(created) } }
 entry(t, when, value): when <= now only → rkey = `week${pad4(++seq)}`
-   { uri: uriOf('entry', rkey), rkey, value: { $type: 'to.atpota.tracker.entry', tracker: t.uri, visibility: t.value.visibility, createdAt: iso(when), ...value } }
+   { uri: uriOf('entry', rkey), rkey, value: { $type: 'app.ethogram.entry', tracker: t.uri, visibility: t.value.visibility, createdAt: iso(when), ...value } }
    (seq advances ONLY for entries that land)
 number(t, offset, hour, real) = entry(t, atHour(dayAt(offset), hour), { trackerKind: 'number', date: dayKey(dayAt(offset)), value: Math.round(real * 10 ** (scale || 0)) })
 trackers, in this order (store order):
@@ -7862,14 +7907,14 @@ today: number(weight, 0, 7.08, W_WEIGHT[0]); number(meditate, 0, 7.2, 1)
 session(offset, hour, mins, category): start = atHour(dayAt(offset), hour); end = start + mins min (ms)
    entry(reading, end, { trackerKind: 'time', date: dayKey(start), value: mins * 60, startedAt: iso(start), endedAt: iso(end), choice: category })
 each tracker's list sorted by date then createdAt (string compares)
-checkins = { uri: uriOf('checkins', 'self'), rkey: 'self', cid: null, value: { $type: 'to.atpota.tracker.checkins',
+checkins = { uri: uriOf('checkins', 'self'), rkey: 'self', cid: null, value: { $type: 'app.ethogram.checkins',
    checkins: [{ id: 'morning', name: 'Morning', trackers: [meditate, weight] uris, schedule: { kind: 'times', count: 1 } },
               { id: 'evening', name: 'Evening', trackers: [water, stretch, mood, run, strength, garden] uris, schedule: { kind: 'times', count: 1 } }],
    createdAt: iso(created), updatedAt: same } }
 device = { morning: { times: ['07:00'], window: null, remind: false }, evening: { times: ['20:30'], window: null, remind: false } }
 occurrence(id, offset, members, startHour, finishHour): finishedAt = atHour(day, finishHour); only when <= now
    answered = members with an entry that day, skipped = the rest; rkey = `${id}-${date}-1`
-   { uri: uriOf('checkin', rkey), rkey, cid: null, value: { $type: 'to.atpota.tracker.checkin', checkin: id, date, n: 1, answered, skipped, startedAt: iso(atHour(day, startHour)), finishedAt: iso(finishedAt) } }
+   { uri: uriOf('checkin', rkey), rkey, cid: null, value: { $type: 'app.ethogram.checkin', checkin: id, date, n: 1, answered, skipped, startedAt: iso(atHour(day, startHour)), finishedAt: iso(finishedAt) } }
 evening: o = 23 down to 1 at 20.98 → 21.15; morning: o = 13 down to 0 at 7.05 → 7.2
 → { did, trackers, entriesByTracker, checkins, checkinRecords, device, today: dayKey(now) }
 ```
@@ -7896,7 +7941,7 @@ LANDING_CHALLENGE = { name: 'Autumn kilometres', meta: 'Public challenge · 13 d
   rows: [{ id: 'jb', rank: 1, name: 'Jonas Berg', initials: 'JB', value: '58.3', fraction: 1 },
          { id: 'mo', rank: 2, name: 'Mira Okafor', initials: 'MO', value: '52.0', fraction: 52 / 58.3 },
          { id: 'you', rank: 3, name: 'You', value: '47.6', fraction: 47.6 / 58.3, you: true }],
-  line: '4.4 km to 2nd. Tonight’s run counts.' }
+  line: '4.4 km to 2nd. Tonight’s run counts.' }     // its four figures through formatFixed(n, 1); Swift LandingSample.challenge(_ locale)
 at = landingMoment(now); sample = buildLandingWeek(at)
 ctx = { trackers: sample.trackers, entriesByTracker: sample.entriesByTracker }
 tiles = LANDING_TILES.map(name => the first sample tracker with that name).filter(Boolean)
@@ -8330,10 +8375,10 @@ sheet (`AgentInstructions.build(...)`).
   `entryCollection = TRACKER_COLLECTIONS.entry`. PDS line:
   `` - **PDS:** `${pds}` `` or, without one,
   ``- **PDS:** resolve it from the DID (the DID doc's `#atproto_pds` service, via the PLC directory or `.well-known/did.json`).``
-  The body is one template literal (lines 312 to 622 of the 638-line file at `ddecb23`); its first line is
-  ``# Working with my "tracker" data (`to.atpota.tracker.*`)`` (the quoted
-  word is `NS.split('.').slice(-1)`, an array stringified, so `tracker`).
-  Interpolations used: `NS` (`to.atpota.tracker`), `handle`, `did`,
+  The body is one template literal (lines 312 to 622 of the 638-line file at `ddecb23`; 6 lines more since the web's second round); its first line is
+  ``# Working with my "ethogram" data (`app.ethogram.*`)`` (the quoted
+  word is `NS.split('.').slice(-1)`, an array stringified, so `ethogram`; `tracker` until D-14's rename).
+  Interpolations used: `NS` (`app.ethogram`), `handle`, `did`,
   `pdsLine`, `rows`, `entryCollection`, `TRACKER_COLLECTIONS.number|time|list|dataset|project`,
   and (new at `ddecb23`) `measuredNote`, `privateNote`, `privateRead` and
   `measuredSection()`:
@@ -8370,8 +8415,11 @@ sheet (`AgentInstructions.build(...)`).
   ``The full record schemas live in the app's source under `lexicons/${NS}.*.json`.`` and a final `\n`.
 - An account with no measured tracker or column, no private column and no
   workout gets the document it had at `71efad6` plus the measured section
-  (the only unconditional change; section 5.16's hashes moved for that
-  alone). A measured tracker's or column's example is in the owner's
+  and, since 26 December 2026, three sentences every document has: a day
+  written again is read first and keeps its `note`; the `cid` read goes with
+  the write as `swapRecord`, and an `InvalidSwap` means to read again; and a
+  picture's place is taken out of the file before it is uploaded (section
+  5.16's hashes moved for these alone). A measured tracker's or column's example is in the owner's
   reading unit, so with one the document depends on the viewer's system:
   Swift passes the system explicitly (C-142).
 - `buildSkillFile(ctx = {})` = front matter + body:
@@ -8524,6 +8572,12 @@ Vectors in section 5.18.
 ---
 
 ## 3. Swift mapping
+
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
 
 ### 3.1 Files
 
@@ -8856,7 +8910,7 @@ public enum TrackerForm {
         // .books/.films → the private pickLibrary(_:_:viewer:) (2.3.1), over 14 Library.libraryById and libraryConnection
     public static func setNoteStyle(_ d: TrackerDraft, _ m: InputMethod) -> TrackerDraft
     public static func inputWords(_ d: TrackerDraft) -> String
-    public static func precisionOptions(current: Int = 0) -> [PrecisionOption]
+    public static func precisionOptions(current: Int = 0, locale: Locale) -> [PrecisionOption]
     public static func setPrecision(_ d: TrackerDraft, _ scale: Int, viewer: UnitsViewer) -> TrackerDraft
     public static func rescaleGoal(_ g: Goal?, from: Int, to: Int) -> Goal?           // every figure through 04 GoalPace.mapGoalFigures (2.3.2)
     // 7ad3c23 (2.3.3): a marked checkpoint blocks last. 04's stampDay reads a stored day that is not noon UTC as a local day, so cal:.
@@ -8893,8 +8947,8 @@ public enum TrackerForm {
     public static let routeChoices: [(id: String, title: String)]                    // ROUTE_CHOICES: off, public, private
     public static let routePrivateWords: String, routesUnavailableNote: String
     public static let routesMovedNotes: [RouteVisibility: String]
-    public static func routeTrimWords(system: UnitSystem) -> String
-    public static func routePublicWords(system: UnitSystem) -> String
+    public static func routeTrimWords(system: UnitSystem, locale: Locale) -> String
+    public static func routePublicWords(system: UnitSystem, locale: Locale) -> String
     public static func routeChoice(_ d: TrackerDraft, inSpace: Bool = false, privateOffered: Bool = false, stored: RouteVisibility? = nil, viewer: UnitsViewer) -> RouteChoice?
     public static func setRoutes(_ d: TrackerDraft, _ v: String) -> TrackerDraft    // "off" | "public" | "private"; anything else unchanged
     public static func routesMovedNote(from: String, to: String, routed: Int = 0) -> String
@@ -9021,7 +9075,7 @@ public enum TrackerPageLog {
     public static func dayChoice(for date: String, now: Date, cal: JSCalendar) -> DayChoice
     public static func amountPlan(_ t: TrackerRef, _ entries: [EntryRef], date: String, now: Date, edit: Bool = false, viewer: UnitsViewer) -> AmountPlan   // 7ad3c23: a total counts from 04 countFromDay (2.6); cal: by 3.2's rule
     public static func numberWrite(_ t: TrackerRef, _ plan: AmountPlan, date: String, real: Double, note: String = "", seededNote: Bool = false, viewer: UnitsViewer) -> Write
-    public static func presetWrite(_ t: TrackerRef, _ p: Preset) -> (value: Int, op: AmountMode, note: String?)
+    public static func presetWrite(_ t: TrackerRef, _ p: Preset, viewer: UnitsViewer) -> (value: Int, op: AmountMode, note: String?)
     public static func logLabel(_ kind: LogKind, _ args: LogLabelArgs, viewer: UnitsViewer) -> String   // LogLabelArgs gains `tracker: TrackerRef?` (ddecb23)
     public static func sheetHeading(_ t: TrackerRef, _ entries: [EntryRef], now: Date, edit: Bool = false, ctx: TrackerContext? = nil, viewer: UnitsViewer) -> (title: String, description: String)
     public static func privacy(for t: TrackerRef, what: String = "entry and its note") -> PrivacySentence
@@ -9274,7 +9328,7 @@ vector 5.11; the top level gained `entryParts` and `folderParts` at
 `ddecb23`, and `entries` holds each row's public record). 01's `JSONObject` is `[String: JSONValue]`, an unordered
 `Dictionary`, and neither `JSONEncoder` (with or without `.sortedKeys`) nor
 `JSONSerialization` keeps insertion order, so write the top level by hand
-(the 18 keys in the documented order, each value encoded with
+(its 20 keys, `exportedAt` first, in the documented order, each value encoded with
 `TrackerJSON.encoder`) or carry an ordered `[(String, JSONValue)]` for it.
 `StoreSnapshot` is 02's offline snapshot type. The app shares an
 `ExportFile` through `ShareLink(item:)` (a `Transferable` wrapper) or
@@ -9843,8 +9897,8 @@ vectors of 5.16, which are byte-exact).
 | **F-space** | `buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW, opts)` → `Fixtures/preview-space-london-2026-10-18T2020.json` (`default`, `measured`) | London, 2026-10-18T20:20 | 06 §5.0 (check-spaces); none of this file's suites |
 
 In F-models, `tracker(substrate, rkey, value)` makes
-`{ substrate, uri: 'at://did:plc:test/to.atpota.tracker.<substrate>/<rkey>', cid: null, rkey, value: { $type, visibility: 'public', createdAt: at(-90, 9), ...value } }`,
-`entry(t, v)` makes `{ rkey: v.rkey || 'tid0001'..., value: { $type: 'to.atpota.tracker.entry', tracker: t.uri, trackerKind: t.substrate, visibility: 'public', createdAt: v.createdAt || '<date>T12:00:00.000Z', ...v } }`,
+`{ substrate, uri: 'at://did:plc:test/app.ethogram.<substrate>/<rkey>', cid: null, rkey, value: { $type, visibility: 'public', createdAt: at(-90, 9), ...value } }`,
+`entry(t, v)` makes `{ rkey: v.rkey || 'tid0001'..., value: { $type: 'app.ethogram.entry', tracker: t.uri, trackerKind: t.substrate, visibility: 'public', createdAt: v.createdAt || '<date>T12:00:00.000Z', ...v } }`,
 `day(n)` is the local day key `n` days from NOW, `at(n, h, m)` the ISO of
 that local day at `h:m`.
 
@@ -9878,7 +9932,7 @@ that local day at `h:m`.
 | 8 | `substrate: 'dataset', inputMethod: null, config: { fields: [{ label: 'Lift', type: 'text' }, { label: 'Reps', type: 'number' }, { label: 'Done', type: 'toggle' }], rollups: [{ label: 'Load', expr: 'reps * done' }, { label: 'Bad', expr: 'lift * 2' }] }` | `{ name: 'Run', inputMethod: 'form', fields: [{ key: 'lift', label: 'Lift', type: 'text' }, { key: 'reps', label: 'Reps', type: 'number', scale: 0 }, { key: 'done', label: 'Done', type: 'toggle' }], rollups: [{ key: 'load', expr: 'reps * done', label: 'Load' }] }` (a rollup over a text field is dropped) |
 | 9 | `substrate: 'game', inputMethod: 'scorecard', config: { format: 'solo', entryMode: 'generic', roundFields: [{ label: 'Score', type: 'number' }], scoring: { key: 'score' }, resultMode: 'none' }` | `{ name: 'Run', inputMethod: 'scorecard', format: 'solo', roundFields: [{ key: 'score', label: 'Score', type: 'number', scale: 0 }], scoring: { key: 'score', aggregation: 'sum', direction: 'high' }, resultMode: 'none' }` (`generic` is not written) |
 | 10 | `substrate: 'game', inputMethod: 'scorecard', config: { entryMode: 'cricket', roundFields: [] }` | `{ name: 'Run', inputMethod: 'scorecard', format: 'versus', entryMode: 'cricket', roundFields: [] }` |
-| 11 | `substrate: 'project', inputMethod: null, goal: { type: 'reach' }, config: { targetDate: '2026-12-01', milestones: [{ id: 'a', title: ' Demo ' }, { id: 'b', title: '', trackerUri: 'at://did:plc:test/to.atpota.tracker.number/water' }, { id: 'c', title: '  ' }] }` | `{ name: 'Run', milestones: [{ id: 'a', title: 'Demo', order: 0, done: false }, { id: 'b', title: 'Milestone', order: 1, trackerUri: 'at://did:plc:test/to.atpota.tracker.number/water' }], startDate: '2026-09-19T08:00:00.000Z', targetDate: '2026-12-01T00:00:00.000Z' }` (no goal on a project; a blank manual step dropped; a blank linked step named `Milestone`; the linked step has no `done`) |
+| 11 | `substrate: 'project', inputMethod: null, goal: { type: 'reach' }, config: { targetDate: '2026-12-01', milestones: [{ id: 'a', title: ' Demo ' }, { id: 'b', title: '', trackerUri: 'at://did:plc:test/app.ethogram.number/water' }, { id: 'c', title: '  ' }] }` | `{ name: 'Run', milestones: [{ id: 'a', title: 'Demo', order: 0, done: false }, { id: 'b', title: 'Milestone', order: 1, trackerUri: 'at://did:plc:test/app.ethogram.number/water' }], startDate: '2026-09-19T08:00:00.000Z', targetDate: '2026-12-01T00:00:00.000Z' }` (no goal on a project; a blank manual step dropped; a blank linked step named `Milestone`; the linked step has no `done`) |
 | 12 | `substrate: 'number', inputMethod: 'counter', connection: { collection: 'app.bsky.feed.post', metric: 'count', dateField: 'createdAt' }, connectionBackfill: true` | `{ name: 'Run', inputMethod: 'counter', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-09-19T08:00:00.000Z' }, scale: 0 }` (the default `dateField` is not written; `connectionBackfill` never is) |
 
 More, same group:
@@ -10080,7 +10134,7 @@ below and in sections 5.8, 5.9 and 5.17.
 | `logsItself('books')`, `('films')`, `('auto')` | `true` (L101) |
 | `logsItself('amount')`, `(null)`, `('Books')` | `false` |
 | `inputWords(books)`, `inputWords(films)` | `'Kept in Bookhive'`, `'Kept in Popfeed'` (L102) |
-| `createBlocker({ ...books, space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
+| `createBlocker({ ...books, space: 'at://did:plc:x/space/app.ethogram.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
 | `createBlocker(books)` | `''` (L104) |
 | `settingsBlocker({ ...books, space })` | `'Books and films can’t go in a private space'` (unchanged: no "to continue" to rewrite) |
 | `stepBlocker('details', { ...books, space })` | `'Books and films can’t go in a private space'` |
@@ -10173,9 +10227,9 @@ iso('2026-12-31'), startDate: iso('2026-01-01'), checkpoints: [{ value:
 | `{ reach, basis 'count', targetValue 2 }` | list, composer | `2 entries in all` |
 | `booksGoal` with `countFrom: 'start'` and no `startDate` | books (no `createdAt`: `shapeOf` gives none) | `24 books in all by Dec 31` (no start day to count from) |
 
-The last row is where the line and `goalRowWords` (section 2.5.1) differ:
-the page's row passes the tracker, so the same goal on a tracker made
-`2025-06-01` reads `24 books from Jun 1, 2025 to Dec 31`. Keep both.
+With the tracker's `createdAt` in the shape, as settings pass it, the last row
+on a tracker made `2025-06-01` reads `24 books from Jun 1, 2025 to Dec 31`,
+as `goalRowWords` (section 2.5.1) does.
 
 Blockers (since `7ad3c23`; check-tracker-form.mjs group "Save’s blocker
 counts the marked checkpoints (checkpointBlocker)", line 2125, `g(cps)` =
@@ -10677,7 +10731,7 @@ Node 22, `TZ=Europe/London`):
 
 ```text
 measured run = number { name Run, value, dimension distance, unit m, scale 3, unitOverride mi,
-  presets [{ id p1, value 5000000, op set }] (no label), goal { reach, sum, targetValue 20000000, period week, scope current } }
+  presets [{ id p1, value 5000000, op set }] (no label; read back it has its figure as its label, "5"), goal { reach, sum, targetValue 20000000, period week, scope current } }
   (no visibility: the spec says unlisted)
 →
 name: Run
@@ -10893,14 +10947,14 @@ The helpers (bench lines 583 to 601): `ME = 'did:plc:me'`, `THEM =
 'did:plc:them'`; `viewing(system, did, fn)` sets 07
 `units.setUnitsViewer({ system, did })` around `fn` (Swift: the call's
 `viewer: UnitsViewer(system:, did:)`). `mRun(extra)` = `{ uri:
-'at://did:plc:me/to.atpota.tracker.number/run', substrate: 'number', value:
+'at://did:plc:me/app.ethogram.number/run', substrate: 'number', value:
 { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm',
 scale: 3, goal: RUN_GOAL, ...extra } }` with `RUN_GOAL = { type: 'reach',
 basis: 'value', aggregation: 'sum', direction: 'increase', targetValue:
 20000000, period: 'week', scope: 'current', cadence: { frequency: 'weekly'
 } }`; `runEntries` = the fixture Run's entries with each `value` × 100000
 (6.1 km at scale 1 → 6,100,000 m at scale 3); `mass(extra)` = `{ uri:
-'at://did:plc:me/to.atpota.tracker.number/w', substrate: 'number', value:
+'at://did:plc:me/app.ethogram.number/w', substrate: 'number', value:
 { inputMethod: 'value', dimension: 'mass', unit: 'g', scale: 1, ...extra }
 }` over Weight's entries × 1000.
 
@@ -11071,7 +11125,7 @@ mi`, line `Longest day: 6.21 mi · at least 6.21 mi`; the `metrics,measured`
 Run's Longest day target `at least 6.21 mi`.
 
 Workouts (group "workouts: the page, the week and the sheet (P8.5)";
-`wo(sport, name, extra, cols)` = `{ uri: 'at://did:plc:me/to.atpota.tracker.dataset/<sport>',
+`wo(sport, name, extra, cols)` = `{ uri: 'at://did:plc:me/app.ethogram.dataset/<sport>',
 substrate: 'dataset', value: { name, inputMethod: 'form', entryMode:
 'workout', sport, visibility: 'public', fields: 09
 workout.workoutColumns(sport, cols), metrics: 09
@@ -11188,7 +11242,7 @@ Date('2027-01-05T12:00:00Z')`; the viewer `{ system: 'metric', did:
 day's noon UTC; `day(date, value)` = `{ uri, value: { date, value } }`.
 
 - `numberTracker(goal, over)` = Books: `{ uri:
-  'at://did:plc:me/to.atpota.tracker.number/t1', substrate: 'number',
+  'at://did:plc:me/app.ethogram.number/t1', substrate: 'number',
   value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0,
   createdAt: '2025-06-01T10:00:00Z', goal, ...over } }`.
 - `BOOK_DAYS` = `day('2025-09-01', 3)`, then `day('2026-MM-10', 2)` for
@@ -11354,14 +11408,14 @@ with no goal is 14's head (14 2.7, 14 3.6), `LibraryHero` with
 
 `refusalFor`, `loggableTrackers` and `logKindOf` (2.6; computed with
 Node 22, `r05/refusal.mjs`, the same under `TZ=America/Los_Angeles` and
-`TZ=Europe/London`; `uri` `at://did:plc:reader/to.atpota.tracker.number/<id>`):
+`TZ=Europe/London`; `uri` `at://did:plc:reader/app.ethogram.number/<id>`):
 
 | Call | Result |
 |---|---|
-| `refusalFor(BOOKS)` | `Books logs itself from your Bookhive books, so there’s nothing to log by hand.` |
-| `refusalFor(FILMS)` | `Films logs itself from your Popfeed diary, so there’s nothing to log by hand.` |
-| `refusalFor` Books with no name | `This tracker logs itself from your Bookhive books, so there’s nothing to log by hand.` |
-| `refusalFor` Books with `goal { reach, sum, targetValue: 24 }` | `Books logs itself from your Bookhive books, so there’s nothing to log by hand.` |
+| `refusalFor(BOOKS)` | `Books is kept in Bookhive. Add a book on its page.` |
+| `refusalFor(FILMS)` | `Films is kept in Popfeed. Log a film on its page.` |
+| `refusalFor` Books with no name | `This tracker is kept in Bookhive. Add a book on its page.` |
+| `refusalFor` Books with `goal { reach, sum, targetValue: 24 }` | `Books is kept in Bookhive. Add a book on its page.` |
 | `refusalFor` Books archived (`archivedAt '2026-12-01T00:00:00Z'`) | `Books is archived. Unarchive it to log again.` |
 | `loggableTrackers([BOOKS, FILMS]).length` | `0` |
 | `logKindOf(BOOKS)` | `amount` |
@@ -11619,7 +11673,7 @@ the trackers are check-library's `BOOKS` and `FILMS`, 5.5.3):
 | a number tracker `Shows` on `social.popfeed.feed.log` with `creativeWorkType eq tv_show` | `plug` (not Films: From another app) |
 
 Workouts (since `ddecb23`; `W(sport, value)` = `glyphNameFor({ uri:
-'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value:
+'at://did:plc:x/app.ethogram.dataset/1', substrate: 'dataset', value:
 { name: 'Thing', inputMethod: 'form', entryMode: 'workout', sport,
 ...value } })`):
 
@@ -11816,7 +11870,7 @@ Other states (same file; the variant and moments are in the script):
 | `trackerSubtitle(Mood, { offProfile: false })` | `Not rated yet` |
 | Weight in a space | `71.4 kg today · private space` |
 | auto-tracked | never in todo or done; `steadySplit(base, new Map())` = base; a pressed row keeps its place while pinned |
-| ledger caption | `Every tracker, Monday to Sunday`; with a space tracker `Your trackers outside spaces, Monday to Sunday` |
+| ledger caption | `Every tracker, Monday to Sunday`; with a space tracker `Your trackers outside spaces, Monday to Sunday`. The app's own, while a Focus shows one area (21 §12): `This area’s trackers, Monday to Sunday`, and `This area’s trackers outside spaces, Monday to Sunday` |
 | empty input | `hasCheckins false`; `soFarToday({ now })` `[]`; `newWeekReadings` `[]`; `todayTrackers` `{ todo: [], done: [], all: [] }`; `steadySplit(null, null)` `{ todo: [], done: [] }`; `weekLedger({ now }).empty` true; `friendsToday(null, now)` `[]`; `homeCheckins({ config: null, now: Invalid })` `hasCheckins false` |
 | Monday morning Run | `trackerSubtitle` `0 of 20 km`; new week `0 of 20 km · last week 20.0`; Sunday `14.1 of 20 km` |
 | let go (route) | before: `['resume', '2026-10-18']`; after: `['start', '2026-10-19']`; Home has no evening catch-up, hero `Morning check-in` |
@@ -11937,10 +11991,10 @@ Group "the challenge card: its last day runs all day, and its pace names
 the target", line 1159 (06's `groups.dayIso`, `phaseOf`; `last` a
 challenge from `dayIso('2026-12-01')` to `dayIso('2026-12-17')`, `whole`
 to `dayIso('2026-12-31')`, `eve = new Date(2026, 11, 17, 20, 30)`):
-`[phaseOf(last, eve), challengeLifecycle(last, eve)]` → `['active',
-'ended']`; `pickChallenge([p('a', '1'), p('b', '2')], byUri, v =>
+`phaseOf(last, eve)` → `'active'`, though the noon it stores is past;
+`pickChallenge([p('a', '1'), p('b', '2')], byUri, v =>
 phaseOf(v, eve))?.challenge.uri` → `'a'` (the one ending today, the
-soonest; through `challengeLifecycle` it would be `'b'`, computed). The
+soonest). The
 group's `paceLine` rows are 06's (`challengeView.js`).
 
 Books and Films on Home (#176; check-library.mjs group "the row, the
@@ -12170,14 +12224,14 @@ London):
 | Books with the 24 goal | `value '3'`, `unit 'of 24'`, `note '21 to go'`, `summary 'Books, 3 of 24 so far, 21 to go'` (the number tile) |
 | the `pickLibrary` Books with the 52 goal | `value '1'`, `unit 'of 52 books'`, `note '51 books to go'`, `summary 'Books, 1 of 52 books so far, 51 books to go'` |
 
-Films' unit is never made singular (2.21.2, `unitFor`): a Films tracker
+Films' unit is made singular beside 1, as Books' is (2.21.2, `unitFor`, since
+25 December 2026; `1 films` before): a Films tracker
 (`unit 'films'`) with a goal that is not a reach of a total, one film
 today (London, `new Date(2026, 11, 17, 18, 30)`, `05b/vec-unit2.mjs`): a weekly streak of 2 → `rowReading` and
-`trackerSubtitle` `1 films today`, the head's note `1 films today.`, the
-tile `unit 'films'`, note `Today. 1 films this week`; a weekly limit of
-3 → the row `1 films today`, the head `This week`, `1`, `of 3 films`,
-`2 films left this week.`, the tile `of 3 films`, note `this week`. A port matching the web prints `1 films`
-(reported as a web fault; Books reads `1 book`).
+`trackerSubtitle` `1 film today`, the head's note `1 film today.`, the
+tile `unit 'film'`, note `Today. 1 film this week`; a weekly limit of
+3 → the row `1 film today`, the head `This week`, `1`, `of 3 films`,
+`2 films left this week.`, the tile `of 3 films`, note `this week`.
 
 ### 5.10 Charts and boards (F-models group "charts"; `check-journalboard.mjs`; `check-sharing.mjs`)
 
@@ -12473,7 +12527,7 @@ check-timeprojgame (project CSV with ctx): steps `b 'Second'` (order 1,
 done) and `a 'Run 5 a week'` (order 0, linked to a Run with `reach sum 5
 week current` and 6 logged on 2026-10-18), with
 `{ trackers: [linkedTo], entriesByTracker, now }` →
-line 1 `Run 5 a week,true,at://did:plc:x/to.atpota.tracker.number/run`,
+line 1 `Run 5 a week,true,at://did:plc:x/app.ethogram.number/run`,
 line 2 `Second,true,`; without ctx line 1 starts `Run 5 a week,,`.
 
 ### 5.12 `emojiSearch.js` (generated)
@@ -12623,7 +12677,7 @@ idea in the index is found again.
 - `deviceTimesWrite({ op: 'update', time: '12:00' }, times, ['12:00', '20:30'])`
   → `null` (untouched); for a random or an anytime check-in → `null`.
 - `areaWrites` (`ddecb23`, check-welcome "plan · area writes make or
-  extend each area, never twice"; `pub(c, r) = at://did:plc:me/to.atpota.tracker.<c>/<r>`,
+  extend each area, never twice"; `pub(c, r) = at://did:plc:me/app.ethogram.<c>/<r>`,
   `three = areas.firstRunAreas([strength, sleep, workout])` (08: the
   Training template), `uris` = `preset:athlete-strength` → `pub('dataset',
   's1')`, `preset:athlete-workout` → `pub('number', 'w1')`, `idea:sleep` →
@@ -12698,7 +12752,7 @@ The shape of every preset is the bracketed first word in section 2.33.4.
 
 - `buildLandingWeek(now)` for each moment: deterministic (the same JSON
   twice); 10 trackers whose URIs start
-  `at://did:plc:samplelanding/to.atpota.tracker.<substrate>/` with
+  `at://did:plc:samplelanding/app.ethogram.<substrate>/` with
   `$type`; no entry `createdAt` after `now`, none dated after today; every
   entry has `uri`, `rkey`, and sits in its tracker's list; dataset rows
   omit `value`; time sessions are whole seconds with `startedAt`/`endedAt`;
@@ -12901,6 +12955,8 @@ None of the new words has an em dash or `!`.
 Sign-out: `signOutWarning(0)` `''`; `(1)` →
 `'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.'`;
 `(3)` → `'3 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.'`.
+`(1, 1)` → `'One change hasn’t synced yet. This device can’t keep it, and signing back in won’t bring it back.'`;
+`(2, 1)` → `(1)`'s, then `' This device can’t keep one more, and signing back in won’t bring it back.'`; `(0, 2)` `''`.
 `hasDeviceCheckinSettings({ checkins: { evening: { times: ['20:30'] } }, later: {} })`
 true; `({ checkins: {}, later: {} })` false; empty entries false; Later
 alone true. `signOutMessage(0, false)` `''`; `(0, true)` →
@@ -12962,8 +13018,8 @@ records, a profile):
 - `sourceChoices(repo)`: `Bluesky posts` first with
   `description 'Each post you write'`, `known`; then `teal.fm plays`; an
   unknown app `xyz.statusphere.status` with `description 'From statusphere.xyz'`,
-  not known. `isHiddenSource('to.atpota.tracker.entry')`,
-  `('to.atpota.tracker')`, `('app.bsky.actor.profile')` true;
+  not known. `isHiddenSource('app.ethogram.entry')`,
+  `('app.ethogram')`, `('app.bsky.actor.profile')` true;
   `('app.bsky.feed.post')` false. Query `teal` →
   `['fm.teal.alpha.feed.play']`; `statusphere` →
   `['xyz.statusphere.status']`; `like` → `['app.bsky.feed.like']`;
@@ -12973,10 +13029,10 @@ records, a profile):
   `'1,200 posts'`; `(2, statusphere)` `'2 records'`.
 - `typedError('')`, `('  ')` → `''`; `('posts')` →
   `'Write it like app.bsky.feed.post'`; `('app.bsky')` → not empty;
-  `(' xyz.statusphere.status ')` → `''`; `('to.atpota.tracker.entry')`
+  `(' xyz.statusphere.status ')` → `''`; `('app.ethogram.entry')`
   matches `/this app's own records/`; `('app.bsky.actor.profile')`
   matches `/one of those per account/`.
-  `connectionBlocker({ collection: 'to.atpota.tracker.entry', metric: 'count' })`
+  `connectionBlocker({ collection: 'app.ethogram.entry', metric: 'count' })`
   → `'Pick records from another app'`;
   `readyConnection({ collection: 'app.bsky.actor.profile', metric: 'count' })` → `null`.
 
@@ -13210,7 +13266,7 @@ fault, reported).
 
 ### 5.16 `agentInstructions.js` (generated, byte-exact)
 
-Fixture: `T(coll, rkey, value) = { uri: 'at://did:plc:abc/to.atpota.tracker.<coll>/<rkey>', substrate: coll, value }`:
+Fixture: `T(coll, rkey, value) = { uri: 'at://did:plc:abc/app.ethogram.<coll>/<rkey>', substrate: coll, value }`:
 
 ```text
 number w1 { name Water, counter }            number m1 { name Mood, rating, rating { min 0, max 10 } }
@@ -13229,7 +13285,7 @@ dataset d1 { name Lifts, form }  project p1 { name Book }
 fixture has no space tracker, no measured tracker or column, no private
 column and no workout, so the table rows below are unchanged at `ddecb23`
 and the three documents changed only by the measured section every
-document now carries (re-run with `vec/agent.mjs`, Node 22, `TZ=Europe/London`,
+document carries and by the three sentences of 26 December 2026 (2.34; re-run with `vec/agent.mjs`, Node 22, `TZ=Europe/London`,
 the viewer unpinned and pinned to each system: the same three hashes every
 time; adding a space number tracker to the list leaves the `alice.test`
 document byte-identical).
@@ -13248,34 +13304,36 @@ The table rows of `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:
 ```text
 | Name | Substrate | Input | Tracker AT-URI | What to write |
 | --- | --- | --- | --- | --- |
-| Water | number | counter | `at://did:plc:abc/to.atpota.tracker.number/w1` | the day's count — a non-negative integer (e.g. 1, 2, 3…); `0` clears it (scale 0) |
-| Mood | number | rating | `at://did:plc:abc/to.atpota.tracker.number/m1` | a plain integer from 0 to 10 (rating) |
-| Mood\|B | number | rating | `at://did:plc:abc/to.atpota.tracker.number/m2` | a plain integer from 1 to 5 (rating) |
-| Run | number | value | `at://did:plc:abc/to.atpota.tracker.number/r1` | scaled integer = round(value × 100) (scale 2, unit km; e.g. 2.5 km → 250) |
-| Steps | number | value | `at://did:plc:abc/to.atpota.tracker.number/r2` | plain integer in steps (e.g. 7 steps → 7) |
-| (unnamed) | number | value | `at://did:plc:abc/to.atpota.tracker.number/r3` | plain integer (e.g. 7 → 7) |
-| Gym | number | toggle | `at://did:plc:abc/to.atpota.tracker.number/g1` | use `1` to mark done today, `0` to clear it |
-| NoInput | number | — | `at://did:plc:abc/to.atpota.tracker.number/n1` | plain integer (e.g. 7 → 7) |
-| Focus | time | clock | `at://did:plc:abc/to.atpota.tracker.time/t1` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt` + optional `choice` (a category); see the time section |
-| Clock | time | clock | `at://did:plc:abc/to.atpota.tracker.time/t2` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt`; see the time section |
-| Journal | list | note | `at://did:plc:abc/to.atpota.tracker.list/l1` | append a page (TID rkey); `value` is always `1` — the payload is `note` (+ optional `title`) (+ up to 4 images); see the list section |
-| Coffee | list | choice | `at://did:plc:abc/to.atpota.tracker.list/l2` | append a page (TID rkey); `value` is always `1` — the payload is `note` / `choice` (+ up to 4 images); see the list section |
-| Lifts | dataset | form | `at://did:plc:abc/to.atpota.tracker.dataset/d1` | append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |
+| Water | number | counter | `at://did:plc:abc/app.ethogram.number/w1` | the day's count — a non-negative integer (e.g. 1, 2, 3…); `0` clears it (scale 0) |
+| Mood | number | rating | `at://did:plc:abc/app.ethogram.number/m1` | a plain integer from 0 to 10 (rating) |
+| Mood\|B | number | rating | `at://did:plc:abc/app.ethogram.number/m2` | a plain integer from 1 to 5 (rating) |
+| Run | number | value | `at://did:plc:abc/app.ethogram.number/r1` | scaled integer = round(value × 100) (scale 2, unit km; e.g. 2.5 km → 250) |
+| Steps | number | value | `at://did:plc:abc/app.ethogram.number/r2` | plain integer in steps (e.g. 7 steps → 7) |
+| (unnamed) | number | value | `at://did:plc:abc/app.ethogram.number/r3` | plain integer (e.g. 7 → 7) |
+| Gym | number | toggle | `at://did:plc:abc/app.ethogram.number/g1` | use `1` to mark done today, `0` to clear it |
+| NoInput | number | — | `at://did:plc:abc/app.ethogram.number/n1` | plain integer (e.g. 7 → 7) |
+| Focus | time | clock | `at://did:plc:abc/app.ethogram.time/t1` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt` + optional `choice` (a category); see the time section |
+| Clock | time | clock | `at://did:plc:abc/app.ethogram.time/t2` | append a session (TID rkey); `value` = the duration in **whole seconds** (scale 0), with `startedAt`/`endedAt`; see the time section |
+| Journal | list | note | `at://did:plc:abc/app.ethogram.list/l1` | append a page (TID rkey); `value` is always `1` — the payload is `note` (+ optional `title`) (+ up to 4 images); see the list section |
+| Coffee | list | choice | `at://did:plc:abc/app.ethogram.list/l2` | append a page (TID rkey); `value` is always `1` — the payload is `note` / `choice` (+ up to 4 images); see the list section |
+| Lifts | dataset | form | `at://did:plc:abc/app.ethogram.dataset/d1` | append a row (TID rkey); **omit `value`** — the data goes in `fields[]`; see the dataset section |
 ```
 
 Whole documents (`length` is JS UTF-16 units; SHA-256 of the UTF-8 bytes):
 
 | Call | Length | Lines | SHA-256 |
 |---|---|---|---|
-| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 16693 | 333 | `6b873244bd717efda7510be277ac5a28b8bddaccdd10d7fe6fd401b7d9ae0d39` |
-| `buildAgentInstructions({})` | 14732 | 321 | `b38eac0c8f0a7cf916ac6cb13d0d3582e3240ec3ecf920900c301d1bb55276c5` |
-| `buildSkillFile({ handle: 'alice.test' })` | 15059 | 325 | `1315a416e5a16b12261bf6dd3175faa851c83dd9f565f45bf22a129296aa986d` |
-| measured fixture below, viewer `metric` | 17558 | 336 | `0552b8c2bfec273758ba51b1aa1f473b92ac5883ca0db45268146e57d60f3a20` |
-| measured fixture below, viewer `imperial` | 17560 | 336 | `be75a2521ef606681a1d18f038301d954957e53602cc2913fb0fcc29d9ae5f12` |
+| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 16887 | 341 | `cb2a7df2995de8df498fffbc13cee6b30e53bc4f5c03e16807c87be4f69977b7` |
+| `buildAgentInstructions({})` | 14991 | 329 | `855f0682bd4d90089f99343f3653230236a24c5b115a1202cefe7c290df8709b` |
+| `buildSkillFile({ handle: 'alice.test' })` | 15313 | 333 | `4e4f0d296c475d2655f2bb73560427ec00c04af59b04760ffef828faaa3cedd9` |
+| measured fixture below, viewer `metric` | 17782 | 344 | `e21a4dd5e3a2f97c9b5195f93a872f6dc6d5498adbd9ccc835824c58462ac0e0` |
+| measured fixture below, viewer `imperial` | 17784 | 344 | `af98cd2343bc1cccd77c60c732efe0af1d69c30ea0b50001d1d11627958d9c1c` |
 
 At `71efad6` the first three were 15723 / 323 / `389a41c0…`, 13762 /
 `9930caa0…` and 14089 / `9caa163e…`; each grew by 970 UTF-16 units and 10
-lines, the measured section and its blank line.
+lines, the measured section and its blank line, then by 388 and 8, the three
+sentences of 26 December 2026. The rename of 27 December (D-14) then made them
+194, 129 and 134 shorter, as it did the title's quoted word.
 
 The measured fixture (`vec/agent3.mjs`; `buildAgentInstructions({ handle:
 'alice.test', did: 'did:plc:abc', trackers })` with the viewer pinned by
@@ -13336,10 +13394,10 @@ a figure without a unit, ask which.
 The first 13 lines of the `alice.test` document:
 
 ```text
-# Working with my "tracker" data (`to.atpota.tracker.*`)
+# Working with my "ethogram" data (`app.ethogram.*`)
 
 I track habits, goals, and metrics as records in **my own AT Protocol repo**,
-under the `to.atpota.tracker.*` collections. This explains how that data is modeled so you
+under the `app.ethogram.*` collections. This explains how that data is modeled so you
 can help me read it and log to it. It's all standard `com.atproto.repo.*`
 records — there's no third-party API.
 
@@ -13356,7 +13414,7 @@ the empty table row `| _(no manual trackers yet — create one in the app first)
 PDS line ``- **PDS:** `https://pds.example` ``. `buildSkillFile`'s first
 five lines are the front matter of section 2.34 with
 `alice.test's AT Protocol repo`, then the `#` title. Both documents end
-``...under `lexicons/to.atpota.tracker.*.json`.`` plus `\n`.
+``...under `lexicons/app.ethogram.*.json`.`` plus `\n`.
 
 ### 5.17 The small modules
 
@@ -13610,10 +13668,9 @@ what this spec recommends; none blocks starting the port.
    affects tests).
 6. **`fmtShort` strips trailing zeros with `/\.?0+$/` after `toFixed`**: in
    a locale whose decimal or group separator is not `.` the regex either
-   misses or eats a group separator. The JS uses `toFixed` (always `.`),
-   so it is safe today; keep Swift on `jsToFixed` (POSIX) and never
-   localize these figures, or decide to localize figures app-wide (a
-   bigger product question for 10-design-system).
+   misses or eats a group separator. **Settled (2026-12-26, 00 C-274):**
+   both apps print these figures in the reader's signs, and drop the zeros
+   by the places asked for, never in the text.
 7. **`connection.getByPath` reads inherited JS properties**, so a path
    ending `.length` gives a string's or array's length. Swift supports
    object keys, integer array indices and `length` (UTF-16 for strings)
@@ -14560,3 +14617,51 @@ tokenizer became a linear scanner (with a TEST-ONLY `gpxTokensForTest`),
 names the new export; 09 alone cites those parts (00's Web baseline). None
 of this spec's web files changed, so nothing in it changes but the front
 matter, which now names main (`git diff 7ad3c23e d56a5833`).
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.5 to K2.7, K2.9). Corrected in place: §2.22's rank, §3.3's
+export, §5.4's round trip. The rest, where §3 and the files differ:
+
+| Section | As built |
+|---|---|
+| §2.5.1 to §2.5.14, §2.6, §3.3 | the functions that print a figure or a day take `cal:`, `locale:` or `viewer:` (C-31, C-142): `shapeOf(system:)`, `questionFor(viewer:)`, `previewModel(viewer:locale:)`, `settingsPatch(system:cal:)`, `draftFromTracker(viewer:cal:)`, `buildFields(cal:)`, `presetFields(cal:)`, `seedItems(now:system:cal:)`, `trackerCsv(…, cal:)`, `goalFigureWords(…, locale:)`, `dayWords(_:now:cal:)` and the connection's words among them |
+| §2.5 | `running:` is `RunningClock?`; the model's own scope is `PageGoalScope`; `shiftMonth`, `logKind`, `numberWrite` are optional, and `refusal(for:)` takes an optional tracker ("This tracker is gone."); a tile's `bar` is `HeroProgress?` |
+| §2.5.8 | `OrderedJSON.ParseError` reads as failed, like the `SyntaxError` it stands for (03's log) |
+| §2.10, §2.17, §3.1, §3.3 | `BoardTiles.tileModel` and `rowReading`, `HomeModel.trackerSubtitle` and `OneTap.action` take `device: HealthDeviceEntry?` with no default; `todayTrackers` takes a closure from a URI (C-8, C-214); "· automatic" leaves Books and Films out |
+| §2.10 | `rankLine` takes `locale:` and `viewer:`; `pickChallenge` takes `cal:`; a week row's `id` is the tracker's URI (there are no links); Home's chip is `HomeQueueChip`; `CatchUpCard` is `CatchUpCardModel` |
+| §2.25 | a `RepoAgent` always has `uploadBlob`; signed out, `BFFClient` answers "Not authenticated" |
+| §2.32.2 | `LandingModel.model(now:cal:locale:viewer:)`; a signed-out visitor's viewer is `UnitsViewer(system:, did: nil)` |
+| §3.1 | `CheckinMembership` is defined and used by nothing: not built. `ConnectionPreviewResult` is `ConnectionPreview`; the suite is `ConnectionTests`; `Charts` is `ChartModels` (00 §5); `SyntheticEntry` and `SamplePath` are in `Util/Connections/Connections.swift` |
+| §3.3 | `MilestoneRow` is `ProjectSteps.StepDraft`, whose `link` says unchanged, linked or unlinked where the JS tests for the key; `DraftConfig` has no `entry`; the two export documents are `OrderedJSON` (C-33); `FirstRun.planCheckins` takes `[FirstRunIdea?]`; `ExportContext`, `PauseEnd` and `PauseChoice` are declared |
+| §5.6, §5.7 | the glyph's vectors are §5.7's |
+| §5.13.2 | the seed's `running` is a distance in metres at scale 3, as §5.13.1's row has it |
+
+`getByPath` finds own keys, an array's index and `length`; an inherited JS
+name, or a letter of a text by its index, is nil (§6 question 7).
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: a Save over a record changed meanwhile
+(§2.3.18, §2.3.21, 00 C-255), a goal's line in settings (§2.3.12), `unitFor`
+(§2.21.2), `refusalFor` for Books and Films (§2.6, §5.5.3), a day that is no
+time (§2.10, C-246), a pick's note (§2.6), `csvCell`, and "no such record"
+(§2.29). A connected amount moved to another precision moves its picks and
+entry bounds with its goal, a rating column's From and To are fixed with its
+type once it holds rows, and `ShareBoard`'s and the libraries' words are one
+copy each. The web draws every picture again (§2.25) and gives up on an
+import's line that would take minutes, as the port did. The second round: a
+quick pick that adds to a temperature is a difference (§2.2.2, §2.6; 00
+C-268), every figure typed here is read by 04 §2.12.1 (C-266), Agent access
+says to read a day before writing it again (§2.34, §5.16), and first run's
+look for a Bluesky profile settles a bare 404 by the list (§2.29, C-263).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: every figure at set places in the reader's signs
+(00 C-274: §2.3.2, §2.3.12, §2.10, §2.17, §3.3; `precisionOptions`,
+`routeTrimWords`, `routePublicWords`, `OneTap.action`, `Library.bookProblem`
+and `filmProblem`, `RoundFormState.notANumber` and `LandingSample.challenge`
+take a locale; open question 6 settled), first run's look for a Bluesky profile
+(§2.29), Agent access's third sentence and the five pins (§2.34, §5.16), and
+their score without yours, `LogSheetState.yourScoreToo` (00 C-271).

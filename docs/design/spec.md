@@ -463,7 +463,9 @@ artboard.
   close (to `<main>` when its opener has gone), Esc closes, the page behind
   is `inert`. D4b, D14.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12", the logged items as chips on their tints (only what was logged, only
+  20:12" (a card of automatic figures alone says its day, "Songs · Today":
+  they are stamped with the day and no time, and nowhere else is one printed
+  for them), the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.
@@ -508,6 +510,7 @@ the comment at the head of its file names any artboard it borrows from.
 | You | D16 | `/profile` (keep) | Level, badges, followers and following, settings rows (§10.15), All settings |
 | Edit profile | not drawn | `/profile/edit` | |
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
+| Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -594,8 +597,10 @@ Just you).
 - **Log sheet.** A form's repeat fills the last session's first row: "Same
   as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
   several. An empty picker says why: every tracker is archived (See archived
-  trackers), the rest log themselves or are projects, or there are none (New
-  tracker for both), or the first load failed (Try again).
+  trackers), the rest log themselves, are projects or are Books and Films
+  ("Your books and films are added on their own pages, so there’s nothing to
+  log here."), or there are none (New tracker for both), or the first load
+  failed (Try again).
 - **Check-ins list.** On a phone, New check-in and Change the order stack
   full width in one column. Pause check-ins pauses them all until a date; a
   check-in's own page pauses or deletes that one.
@@ -696,7 +701,7 @@ Just you).
     which asks "Delete the Body area?" ("Its 3 trackers stay, with
     everything logged. Only the area goes.", the count including private
     trackers this device can't draw; Keep it and Delete area), goes
-    back to Trackers and toasts "Deleted the Body area. Its trackers are
+    back to the page before it (Trackers when opened cold) and toasts "Deleted the Body area. Its trackers are
     still here." with Undo.
   - **An empty area** says "Add trackers to this area" with Add, and draws
     no count and no Edit.
@@ -815,9 +820,13 @@ Just you).
   - **Start something together.** An amount from scratch has the same
     Measures select and the same offer. A measured challenge has no Unit
     and no precision, its target is typed in your unit, and it carries a
-    dimension, never a unit of its own, so everyone reads it in theirs.
+    dimension, never a unit of its own, so everyone reads it in theirs. A
+    target counted in entries, or in a number with no decimals, is whole,
+    here and in a challenge's edit ("The target is a whole number, 1 or
+    more.").
   - **Exports.** A CSV is in your units, the unit named in each column
-    head; the JSON is the records as stored.
+    head, and a note a spreadsheet would run as a formula starts with an
+    apostrophe; the JSON is the records as stored.
 - **Metrics** (D-26, P8.2). A metric is a figure a tracker works out from
   its own entries over today, this week, this month, this year or all time
   ("This week’s distance", "Longest run", "Pace"), with an optional target
@@ -1505,7 +1514,8 @@ Just you).
     from Bookhive's record; a film draws its glyph on the tint: Wikidata has
     no posters) and opens its sheet. While it reads, skeleton rows; when it
     can't, "Your Bookhive shelf didn’t load" with Try again (rule 9), and
-    offline "Your shelf loads once you’re back online." Empty: "Nothing on
+    offline "You’re offline" over "Your shelf loads once you’re back
+    online.", which it does by itself. Empty: "Nothing on
     your shelf yet" ("Nothing in your diary yet"). On desktop the shelf
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
@@ -1575,7 +1585,9 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps; New group is one page, and a
-  group left half made offers Finish it.
+  group left half made offers Finish it. A new group made from Start
+  something together says what is missing under its name, and Create goes on
+  with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows
@@ -1598,7 +1610,9 @@ Just you).
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
-  Esc, the scrim and the close button skip that one post. Every shared link
+  Esc, the scrim and the close button skip that one post. A later one that
+  finds no connection goes once there is one, the same day; one Bluesky
+  refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
 - **Report and block.** The report sheet's privacy sentence sits in its
@@ -1671,9 +1685,31 @@ Just you).
   account with changes it couldn't send asks first ("Switch to @…?", "One
   change hasn’t synced yet. It stays on this device and syncs when you’re
   back as @…", Stay or Switch); they stay in this device's outbox, keyed to
-  that account. Offline, signing in says "You’re offline. Signing in needs a
-  connection." The list (`tracker-accounts`) keeps only public fields: the
+  that account. One the browser wouldn't store can't stay, and the question
+  says so, here, at Sign out and where a page has to be reloaded ("One change
+  hasn’t synced yet. This device can’t keep it, and signing back in won’t
+  bring it back."; "coming back as @…", "reloading"). So does a trip to
+  another site and back (signing in again, access to another app's records,
+  Stripe): "Leave the app?", the same words with "coming back", Stay or Leave.
+  Closing or reloading the tab with one is asked by the browser itself.
+  Offline, signing in says "You’re offline. Signing in needs a connection."
+  The list (`tracker-accounts`) keeps only public fields: the
   DID, handle, name and avatar, and when the account was last used here.
+
+- **Delete account** (D-32; the binding contract, with every word, is
+  `docs/design/account-deletion.md`). The last row of Your account in
+  Settings, never on You. The page has two parts: *Delete my [App name] data*
+  (what goes, with counts; what stays; Download your data; Delete my data) and
+  *Delete my whole account* (what that is, and Open bsky.social, the host's own
+  page in a new tab). One confirmation says the count and names the groups that
+  go for everyone in them. Then the app is held: no places, no other screen,
+  `FocusLayout` with a bar that fills, a line for what it is doing or what
+  stopped it, Stop and Accounts. It ends on "Your data is deleted", or "Most of
+  your data is deleted" with each thing that is left. Closed half way, it asks
+  "Go on deleting?" at the next launch. In Accounts such an account reads
+  "Deleting isn’t finished", and forgetting an account now says what would be
+  lost and takes a second press. No colour marks any of it as a danger: the
+  words do.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -1763,8 +1799,11 @@ Just you).
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
-- Units after values ("5.9 km"); durations as "1h 06m"; times and dates follow
-  the user's locale (the artboards show 24-hour en-GB).
+- Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
+  dates follow the user's locale: "5,9 km" in German (the artboards show
+  24-hour en-GB). The figures of a post (a log's, a check-in's, a shared
+  chart's), written once for others, are in American English; a pace and a
+  moving time are in 0 to 9, as every clock is.
 - **Whose units** (D-25). A figure that measures something reads in the
   viewer's own units (the Units row, §10.15): a friend's 5 km run reads
   "3.11 mi" on imperial, and a challenge's target and standings read in
@@ -2029,9 +2068,10 @@ accessibility, product and privacy, a first-time user) led to:
      and the rail's card; Trackers its switch, count and rows with their
      buttons (the board its selects and tiles); Friends its switch, groups
      and feed cards; You its head, level card, badges and settings rows;
-     someone's profile its head, Follow, tabs and tiles; any other page its
-     back row, title and a panel of rows in the 680px column. A title that
-     needs no data is drawn as itself. The boot screen sits in the app's
+     someone's profile its head, Follow, tabs and tiles; an area its back
+     row, title, count and Trackers' rows; any other page its back row, title
+     and a panel of rows in the 680px column. A title that needs no data is
+     drawn as itself. The boot screen sits in the app's
      chrome once the account is known to be set up (its preferences say
      first run is done; they are read first), and bare before that, so no
      tabs show before first run. A tracker's or a challenge's page is its
@@ -2134,7 +2174,8 @@ accessibility, product and privacy, a first-time user) led to:
      account. Make it again.", New tracker), and the toasts that said it was
      made and reverted go.
    - **Toasts** sit above the tab bar on a phone (above a page's own foot or
-     a sticky Save, at the top while a sheet is open) and bottom right on
+     a sticky Save; at the top while a sheet is open, and on the landing,
+     whose legal links end the page right above its foot) and bottom right on
      desktop, in the band right of the page's main column where one is
      marked (at least 280px wide, so under about 1240px one can reach over
      the column's end: item 25), as beside a dialog. Their region is named
@@ -2574,7 +2615,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Signing out of another account keeps its queued writes.** Its
       snapshot, check-in times and spaces cache go, but a change it couldn't
       send stays in this device's outbox, keyed to it, and drains when it
-      signs in here again. Forgetting it doesn't drop them either.
+      signs in here again. Forgetting it does drop them, after saying how
+      many there are (D-32).
     - **A switch reloads.** Every per-account cache is keyed by DID, so the
       page reloads into the other account rather than swapping stores in
       place; a switch lands on Home (the sign-in page's Welcome back lands
@@ -2648,4 +2690,9 @@ accessibility, product and privacy, a first-time user) led to:
     and the popups that drop over the page (a search's results, the
     handle's accounts) don't fade: a mask would cut the shadow or the
     rule they draw outside themselves.
+36. **Delete account** (§6 "Delete account"; D-32). No artboard draws the
+    row, the page, its confirmation, what is drawn while it goes on, or Done:
+    they are made of the Settings pages', a sheet's and a flow's own parts.
+    What is left open is in `docs/design/account-deletion.md`: §18 (what it
+    can't do), §19 (the owner's) and §21 (what nobody has seen).
 

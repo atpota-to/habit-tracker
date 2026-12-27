@@ -49,8 +49,8 @@ import Testing
     static func entry(_ id: Int, _ date: JSONValue?) -> EntryRef {
         var value: JSONObject = ["trackerKind": .string("number")]
         if let date { value["date"] = date }
-        return EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/e\(id)", rkey: "e\(id)",
-                        collection: "to.atpota.tracker.entry", value: value)
+        return EntryRef(uri: "at://did:plc:me/app.ethogram.entry/e\(id)", rkey: "e\(id)",
+                        collection: "app.ethogram.entry", value: value)
     }
 
     // MARK: Days and names (04 §5.12)
@@ -221,6 +221,14 @@ import Testing
         #expect(ISOTime.string(d.shiftWeek(Self.D(2026, 9, 21, 1, 30), by: -1)) == "2026-10-14T00:30:00.000Z")
         #expect(ISOTime.string(d.shiftWeek(Self.D(2026, 9, 21, 1, 30), by: 1)) == "2026-10-28T01:30:00.000Z")
         #expect(ISOTime.string(d.shiftWeek(Self.D(2026, 2, 22, 1, 30), by: 1)) == "2026-03-29T01:30:00.000Z")
+    }
+
+    /// Node: past ±14,285,714 weeks from now, still inside JS's range.
+    @Test func shiftWeekAcrossTheRange() {
+        let d = Self.dates
+        #expect(ISOTime.string(d.shiftWeek(Self.now2, by: 14_282_050)) == "+275747-03-11T14:32:00.000Z")
+        #expect(ISOTime.string(d.shiftWeek(Self.now2, by: -14_288_661)) == "-271821-07-17T14:33:15.000Z")
+        #expect(ISOTime.string(d.shiftWeek(Self.now2, by: -14_285_714)) == "-271764-01-09T14:33:15.000Z")
     }
 
     @Test func weekWindowOfNow() {

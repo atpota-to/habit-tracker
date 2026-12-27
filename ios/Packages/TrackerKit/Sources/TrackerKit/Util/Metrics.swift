@@ -203,7 +203,7 @@ public struct Metrics: Sendable {
         case "weekly": return cal.addingDays(-7, to: s)
         case "monthly": return cal.addingMonths(-1, to: s)
         case "yearly": return cal.addingYears(-1, to: s)
-        default: return cal.addingDays(-1, to: s)
+        default: return cal.dayBefore(s)
         }
     }
 

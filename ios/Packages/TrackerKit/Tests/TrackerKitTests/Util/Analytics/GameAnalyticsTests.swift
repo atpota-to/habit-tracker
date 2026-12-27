@@ -21,8 +21,8 @@ import Testing
         return EntryValue(raw: v)
     }
     static func rec(_ value: JSONObject, _ rkey: String = "r") -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                 collection: "to.atpota.tracker.entry", value: value)
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey,
+                 collection: "app.ethogram.entry", value: value)
     }
     static func scoring(_ raw: JSONObject) -> ScoringRule { ScoringRule(raw: raw) }
 

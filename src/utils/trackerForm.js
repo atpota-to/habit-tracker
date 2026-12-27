@@ -74,12 +74,13 @@
 import { INPUT_METHODS, substrateOf } from '../constants/kinds.js'
 import { toDraftRoundFields } from '../constants/gamePresets.js'
 import { formatDurationPadded } from './duration.js'
-import { formatNum } from './format.js'
+import { formatFixed, formatNum } from './format.js'
 import { fromStored, toStored } from './scale.js'
 import { labelOf } from './labels.js'
 import { isoToDate } from './dates.js'
+import { unitFor } from './connection.js'
 import { connectionBlocker, recordsWords, sourceOf } from './connectionForm.js'
-import { fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
+import { NUMERIC_FIELD_TYPES, fieldsToRows, inferRollupDimension, isValidExpr, numericFieldKeys, rollupsToRows, serializeFields, serializeRollups, slug } from './dataset.js'
 import {
   EMPTY_DRAFT,
   applyPreset,
@@ -93,14 +94,15 @@ import {
   withConnection,
   withDefaultGoal,
 } from './trackerDraft.js'
-import { goalScaleOf } from './trackerSettings.js'
+import { goalEquals, goalScaleOf } from './trackerSettings.js'
+import { stepsInOrder } from './project.js'
 import { paceFor } from './kept.js'
 import { generateRkey } from './tid.js'
 import { questionFor as cardQuestion } from './checkinFlow.js'
 import * as U from './units.js'
 import { displayToRecord, figureDecimals, figureUnit, isMeasured, measuredFigure, pickName } from './figures.js'
-import { goalFigure } from './figureHelpers.js'
-import { checkpointProblemCount, mapGoalFigures } from './goalPace.js'
+import { goalFigure, pickReading } from './figureHelpers.js'
+import { checkpointProblemCount, dayText, mapGoalFigures } from './goalPace.js'
 import { countFromDay } from './goals.js'
 import { countNouns, goalSpan } from './goalText.js'
 import { isBrokenMetric } from './trackerMetrics.js'
@@ -129,7 +131,7 @@ import {
   routesOf,
 } from './workout.js'
 import { ROUTE_TRIM_METRES } from './route.js'
-import { LIBRARY_IDS, libraryById, libraryConnection, libraryOf } from './library.js'
+import { LIBRARY_IDS, LIBRARY_WORDS, libraryById, libraryConnection, libraryOf } from './library.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -188,7 +190,8 @@ export function kindOf(draft) {
   if (!draft?.substrate) return null
   const { substrate, inputMethod } = draft
   if (substrate === 'number') {
-    if (draft.connection) return libraryOf(draft) || 'auto'
+    // One built by hand stays in From another app's form, whatever it comes to count.
+    if (draft.connection) return (!draft.connection.byHand && libraryOf(draft)) || 'auto'
     if (inputMethod === 'toggle') return 'yesno'
     if (inputMethod === 'counter') return 'count'
     if (inputMethod === 'rating') return 'rating'
@@ -252,7 +255,9 @@ export function pickKind(draft, kindId) {
     const amount = d.substrate === 'number' && d.inputMethod === 'value' ? d : applyPreset(d, presetFor('number', 'value'))
     const base = setMeasure(amount, '')
     const plain = libraryOf(base) ? { ...base, connection: null, connectionBackfill: false } : base
-    return withConnection(plain.config?.dimension !== undefined || plain.config?.unitPick !== undefined ? { ...plain, config: dropMeasureKeys(plain.config) } : plain)
+    const auto = withConnection(plain.config?.dimension !== undefined || plain.config?.unitPick !== undefined ? { ...plain, config: dropMeasureKeys(plain.config) } : plain)
+    // `byHand` is the draft's alone: cleanConnection leaves it out of the record.
+    return { ...auto, connection: { ...auto.connection, byHand: true } }
   }
   if (LIBRARY_IDS.includes(kindId)) return pickLibrary(d, kindId)
   const kind = KIND_BY_ID[kindId]
@@ -266,19 +271,21 @@ export function pickKind(draft, kindId) {
  * app's records by the library's own connection (fixed: settings never
  * offer to change it), named for the library unless a name was typed, and
  * starting with the past brought in (the books you've already finished
- * count), which step 2 can turn off.
+ * count), which step 2 can turn off. Quick picks don't come along: nothing
+ * logs one by hand.
  */
 function pickLibrary(d, id) {
   const lib = libraryById(id)
   const amount = d.substrate === 'number' && d.inputMethod === 'value' && !d.connection ? d : applyPreset(d, presetFor('number', 'value'))
   const base = setMeasure(amount, '')
   const clean = base.config?.dimension !== undefined || base.config?.unitPick !== undefined ? { ...base, config: dropMeasureKeys(base.config) } : base
+  const { presets: _picks, ...config } = clean.config || {}
   const typed = String(d.name || '').trim()
   const named = !typed || LIBRARY_IDS.some((x) => libraryById(x).name === typed)
   return {
     ...clean,
     name: named ? lib.name : d.name,
-    config: { ...(clean.config || {}), unit: lib.many, scale: 0 },
+    config: { ...config, unit: lib.many, scale: 0 },
     connection: libraryConnection(id),
     connectionBackfill: true,
     goal: null,
@@ -489,11 +496,11 @@ export function inputWords(draft) {
 export function precisionOptions(current = 0) {
   const opts = [
     { value: 0, label: '5' },
-    { value: 1, label: '5.2' },
-    { value: 2, label: '5.25' },
+    { value: 1, label: formatNum(5.2) },
+    { value: 2, label: formatNum(5.25) },
   ]
   const s = clamp6(current)
-  if (s > 2) opts.push({ value: s, label: (5.25).toFixed(s) })
+  if (s > 2) opts.push({ value: s, label: formatFixed(5.25, s) })
   return opts
 }
 
@@ -509,9 +516,10 @@ export function setPrecision(draft, scale) {
   const to = clamp6(scale)
   if (from === to) return draft
   if (draftMeasure(draft)) return { ...draft, config: { ...(draft.config || {}), scale: to } }
-  const goal = draft.goal ? rescaleGoal(draft.goal, from, to) : draft.goal
-  // A metric on the amount is stored at its precision too (its counts are not).
-  const metrics = moveMetricGoals(draft.metrics, onAmount, (v) => toStored(fromStored(v, from), to))
+  // Its goal and the metrics on the amount are stored at its precision (a count of entries is not).
+  const move = (v) => toStored(fromStored(v, from), to)
+  const goal = moveGoal(draft.goal, move)
+  const metrics = moveMetricGoals(draft.metrics, onAmount, move)
   return { ...draft, goal, config: { ...(draft.config || {}), scale: to }, ...withMetrics(draft, metrics) }
 }
 
@@ -615,7 +623,7 @@ function repickPresets(rows, from, to) {
   if (!Array.isArray(rows) || from === to) return rows
   return rows.map((p) => {
     const t = String(p?.value ?? '').trim()
-    const n = Number(t.replace(',', '.'))
+    const n = Number(t)
     if (!t || !Number.isFinite(n)) return p
     let v = U.toDisplay(U.toBase(n, from), to)
     if (p.op === 'add') v -= U.toDisplay(U.toBase(0, from), to)
@@ -627,7 +635,7 @@ function repickPresets(rows, from, to) {
 function roundPresets(rows, scale) {
   return rows.map((p) => {
     const t = String(p?.value ?? '').trim()
-    const n = Number(t.replace(',', '.'))
+    const n = Number(t)
     if (!t || !Number.isFinite(n)) return p
     return { ...p, value: String(Math.round(n * 10 ** scale) / 10 ** scale) }
   })
@@ -739,6 +747,11 @@ export function setColumnMeasure(d, rowId, dimension, unit = null, { system = U.
 
 const rowKey = (r) => String(r?.key || '').trim() || slug(r?.label)
 
+// The places a free-text column's figures are stored at: its own for a
+// number or a duration, whole for the rest (their rows keep a hidden one).
+const columnPlaces = (r) => (!r?.type || r.type === 'number' || r.type === 'duration' ? clamp6(r?.scale) : 0)
+const storesFigures = (r) => NUMERIC_FIELD_TYPES.includes(r?.type || 'number')
+
 // A goal on a total, re-written from what the total measured (`was`, a
 // dimension or null) to what it measures now, so it reads the same figure.
 // A rollup goal is stored at scale 0 (trackerSettings.js#goalScaleOf): the
@@ -767,6 +780,28 @@ function moveRollupGoal(goal, before, after, system) {
 // goal on that total would be (both are stored at scale 0).
 const rollupMove = (before, after, system) => (v, m) => moveRollupGoal({ type: 'reach', key: m.field, targetValue: v }, before, after, system).targetValue
 
+/**
+ * What a stored free amount (`value`, its record) needs re-written when it
+ * goes from `from` to `to` decimals, so everything stored at its precision
+ * reads the same: `{ goal?, metrics?, presets?, entry? }`, only what moves.
+ * A count's figures stay, and a figure that isn't a number is left as it is.
+ */
+export function rescaleAmount(value, from, to) {
+  const v = value || {}
+  const out = {}
+  const move = (n) => toStored(fromStored(n, from), to)
+  if (from === to) return out
+  const goal = moveGoal(v.goal, move)
+  if (!sameValue(goal, v.goal)) out.goal = goal
+  const metrics = moveMetricGoals(v.metrics, onAmount, move)
+  if (metrics !== v.metrics) out.metrics = metrics
+  const presets = moveStoredPicks(v.presets, move)
+  if (!sameValue(presets, v.presets)) out.presets = presets
+  const entry = moveEntry(v.entry, move)
+  if (!sameValue(entry, v.entry)) out.entry = entry
+  return out
+}
+
 /** A goal's scaled figures read at `from` decimals, written at `to`. */
 export function rescaleGoal(goal, from, to) {
   if (!goal || from === to) return goal
@@ -776,6 +811,14 @@ export function rescaleGoal(goal, from, to) {
 /* ==========================================================================
    What stops Next, and the steps
    ========================================================================== */
+
+/** The toast once a tracker is made; one whose past waits for a connection names the control in its settings. */
+export function madeWords(tracker, { deferredImport = false } = {}) {
+  const ready = `${tracker?.value?.name || 'Your tracker'} is ready.`
+  if (!deferredImport) return ready
+  const library = libraryOf(tracker)
+  return `${ready} ${library ? LIBRARY_WORDS[library].importLabel : 'Bring in past history'} from its settings once you’re back online.`
+}
 
 /**
  * What stops the tracker being created, in words for the button ('' when
@@ -795,7 +838,7 @@ export function createBlocker(d, { goal = true } = {}) {
   }
   // Books or Films is kept public (D-31: its app's records are public, and
   // a space tracker could never name them).
-  if (LIBRARY_IDS.includes(kindOf(d)) && d.space) return 'Books and films can’t go in a private space'
+  if (libraryOf(d) && d.space) return 'Books and films can’t go in a private space'
   const base = blockerFor(d)
   if (base) return base
   if (d?.substrate === 'number' && d.inputMethod === 'rating') {
@@ -916,7 +959,8 @@ const IDENT = /[A-Za-z_][A-Za-z0-9_]*/g
  * goal bound to it, or to a total worked out from it, moves the way the
  * Measures control's Something else would move it, so it reads the same
  * figure, and the column's free-text unit comes back as Something else
- * gives it. A free-text column is left as it is.
+ * gives it. A free-text column at another precision keeps what a goal or a
+ * target on it reads, stored at the new one.
  */
 export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
   const prev = draft?.config?.fields || []
@@ -935,14 +979,27 @@ export function setColumns(draft, rows, { system = U.viewerSystem() } = {}) {
   // The same move for a metric on such a column, by the column's old key.
   const columnMoves = new Map()
   let lost = false
+  const moves = (old, fn) => {
+    const key = rowKey(old)
+    if (!fn || !key) return
+    columnMoves.set(key, fn)
+    if (g0?.basis === 'field' && g0.key === key) goalMove = fn
+  }
   const mapped = (rows || []).map((r) => {
     const old = r?.id ? prevById.get(r.id) : null
-    if (!old || !columnMeasure(old, { system }) || columnMeasure(r, { system })) return r
+    if (!old || columnMeasure(r, { system })) return r
+    if (!columnMeasure(old, { system })) {
+      // Free text at another precision: what a goal on it reads stays.
+      const from = columnPlaces(old)
+      const to = columnPlaces(r)
+      if (from !== to && storesFigures(old) && storesFigures(r)) moves(old, (v) => toStored(fromStored(v, from), to))
+      return r
+    }
     const back = remeasure(old, '', null, system)
     if (!back) return r
     lost = true
-    if (back.move && rowKey(old)) columnMoves.set(rowKey(old), back.move)
-    if (back.move && g0?.basis === 'field' && g0.key === rowKey(old)) goalMove = back.move
+    const places = columnPlaces(r.scale == null ? { ...r, scale: back.spec.scale } : r)
+    moves(old, places === back.roundTo ? back.move : (v) => toStored(fromStored(back.move(v), back.roundTo), places))
     let out = r
     if (r.scale == null) out = { ...out, scale: back.spec.scale }
     // A duration column has a unit of its own; the others read none until they are a number again.
@@ -1297,7 +1354,7 @@ export function questionFor(shape) {
   return cardQuestion({ substrate: shape?.substrate, value })
 }
 
-const zero = (scale) => (0).toFixed(clamp6(scale))
+const zero = (scale) => formatFixed(0, clamp6(scale))
 
 /**
  * The live preview (DD4 "How it will look"): the card the check-in will show,
@@ -1318,8 +1375,8 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
   const unit = figureUnit(s, { owner: true })
   const pickWords = (s.presets || [])
     .slice(0, 2)
-    .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(p.value, s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
-  const open = isMeasured(s) ? (0).toFixed(figureDecimals(s, { owner: true })) : zero(s.scale)
+    .map((p) => pickName(s, p, { owner: true }) || (measuredFigure(s, fromStored(pickReading(s, p, { owner: true }), s.scale), { owner: true, trim: true }) ?? `${formatNum(fromStored(p.value, s.scale))}${unit ? ` ${unit}` : ''}`))
+  const open = isMeasured(s) ? zero(figureDecimals(s, { owner: true })) : zero(s.scale)
   let card = { kind: 'yesno' }
   let action = 'Log'
   let tile = { value: '0', unit: 'this week', chart: 'bars' }
@@ -1330,7 +1387,7 @@ export function previewModel(d, { subtitle = 'No goal yet' } = {}) {
     tile = { value: '0', unit: 'days in a row', chart: 'boxes' }
   } else if (k === 'count') {
     card = { kind: 'count', value: '0', unit, picks: pickWords }
-    action = `+${s.step || 1}`
+    action = `+${formatNum(s.step || 1)}`
     // The board's rule (boardTiles.tileModel): a ring against the day's
     // target when the goal sets one, else the week's bars.
     const target = paceFor({ substrate: 'number', value: { inputMethod: 'counter', scale: s.scale, goal: d.goal?.type ? d.goal : undefined } })
@@ -1414,7 +1471,7 @@ export function autoPreviewTile(facts, { connection = null, unit = '', importPas
   const values = (facts.last7 || []).map((v, i) => (importPast || i === last ? (v == null ? null : Number(v) || 0) : null))
   const week = values.reduce((n, v) => n + (v || 0), 0)
   const todayWords = words(today)
-  const unitWord = todayWords.replace(/^[\d,.\s]+/, '')
+  const unitWord = todayWords.slice(formatNum(today).length).trim()
   return {
     value: formatNum(today),
     unit: unitWord,
@@ -1440,7 +1497,7 @@ export function projectStepsWords(d) {
    Goals
    ========================================================================== */
 
-const PERIOD_A = { day: 'a day', week: 'a week', month: 'a month', year: 'a year', daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
+const PERIOD_A = { __proto__: null, day: 'a day', week: 'a week', month: 'a month', year: 'a year', daily: 'a day', weekly: 'a week', monthly: 'a month', yearly: 'a year' }
 
 /**
  * A goal in one line, for the chosen card (D9 "20 km a week, in total") and
@@ -1452,9 +1509,11 @@ const PERIOD_A = { day: 'a day', week: 'a week', month: 'a month', year: 'a year
  * day", "30m to 1h"), its figures whole seconds (D-28).
  *
  * @param {object} goal  a stored #goal (scaled figures)
- * @param {{ substrate, scale?, unit?, fields? }} shape
+ * @param {{ substrate, scale?, unit?, fields?, createdAt? }} shape
+ *   `createdAt` the tracker's own, which a goal counting from its start with
+ *   no start of its own counts from (goals.js#countFromDay)
  */
-export function goalLineFor(goal, shape = {}) {
+export function goalLineFor(goal, shape = {}, { now = new Date() } = {}) {
   if (!goal?.type) return ''
   const time = shape.substrate === 'time'
   const scale = shape.substrate === 'dataset' ? goalScaleOf({ fields: shape.fields }, goal) : goal.basis === 'count' ? 0 : shape.scale || 0
@@ -1481,7 +1540,9 @@ export function goalLineFor(goal, shape = {}) {
     if (time || moving) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
     return measured(raw, true) ?? formatNum(Math.round(fromStored(Number(raw) || 0, scale) * 1000) / 1000)
   }
-  const fig = (raw) => (moving ? bare(raw) : measured(raw, false) ?? (unit ? `${bare(raw)} ${unit}` : bare(raw)))
+  // One of what a source counts reads singular ("1 post a week").
+  const word = (raw) => (shape.connection ? unitFor({ value: shape }, fromStored(Number(raw) || 0, scale)) : unit)
+  const fig = (raw) => (moving ? bare(raw) : measured(raw, false) ?? (word(raw) ? `${bare(raw)} ${word(raw)}` : bare(raw)))
   if (goal.type === 'streak') {
     const freq = goal.cadence?.frequency || 'daily'
     const times = Number(goal.cadence?.timesPerPeriod) || 1
@@ -1499,9 +1560,10 @@ export function goalLineFor(goal, shape = {}) {
   // books in all by 31 Dec", "24 books from 1 Jan to 31 Dec".
   const tracker = { substrate: shape.substrate, value: shape }
   const count = goal.basis === 'count' || shape.substrate === 'list' || shape.substrate === 'game'
-  const span = goalSpan(tracker, goal, count ? 'sum' : goal.aggregation || 'latest')
+  const agg = count ? 'sum' : goal.aggregation || 'latest'
+  const span = goalSpan(tracker, goal, agg, now)
   if (!span) return reachLine(goal, shape, { workout, fig })
-  return `${reachLine(goal, shape, { workout, fig, dated: true, counted: !!countFromDay(goal, count ? 'sum' : goal.aggregation) })} ${span}`
+  return `${reachLine(goal, shape, { workout, fig, dated: true, counted: !!dayText(countFromDay(goal, agg, tracker), now) })} ${span}`
 }
 
 // A reach goal's words before its date ("24 books in all", "20 km a week,
@@ -1955,7 +2017,7 @@ export function draftFromTracker(tracker) {
     if (v.scoring?.key) config.scoring = { ...v.scoring }
     if (v.resultMode) config.resultMode = v.resultMode
   } else if (substrate === 'project') {
-    config.milestones = (v.milestones || []).map((m) => ({ id: m.id, title: m.title || '', trackerUri: m.trackerUri, done: m.trackerUri ? undefined : !!m.done }))
+    config.milestones = stepsInOrder(v.milestones || []).map((m) => ({ id: m.id, title: m.title || '', trackerUri: m.trackerUri, done: m.trackerUri ? undefined : !!m.done }))
     config.targetDate = isoToDate(v.targetDate)
   }
   return {
@@ -2051,6 +2113,234 @@ const stable = (o) => {
 /** Are two values the same once serialized (key order and undefined keys ignored)? */
 export const sameValue = (a, b) => stable(a) === stable(b)
 
+/* ---- What a Save stores its figures in ---------------------------------------
+   A quick pick, a goal's figures and a metric's target are stored at the
+   precision and the measure of the amount or the column they are on, so a
+   Save writes them at the ones it leaves the record with. Those are the
+   record's own where they are locked (a first entry can arrive while the
+   form is open) or where the person left them alone (another device may have
+   changed them), else the draft's. */
+
+// A number that starts or stops measuring stays the number it was, in one
+// unit: `via` says which, the one its typed unit names ("km", the default),
+// the one picked, or the system's.
+const VIA = ['unit', 'pick', 'system']
+function viaUnit(via, typed, dimension, pick, system) {
+  if (via === 'system') return U.pickedUnit({ dimension }, system)
+  const known = via === 'unit' ? U.recogniseUnit(String(typed || '').trim()) : null
+  return known && U.isUnitOf(known.unit, dimension) ? known.unit : pick
+}
+
+// `d` with its figures at the terms `to` names: a dimension and the unit its
+// owner reads, or free text (`unit`, `scale`). What they read stays.
+function inNumberTerms(d, to, system, via = 'unit') {
+  const now = draftMeasure(d, { system })
+  if (!U.isDimension(to.dimension)) {
+    if (!now) return setPrecision(d, to.scale)
+    const read = setMeasureUnit(d, viaUnit(via, to.unit, now.dimension, now.unit, system), { system })
+    return setPrecision(setMeasure(read, '', null, { system }), to.scale)
+  }
+  const pick = U.isUnitOf(to.unitPick, to.dimension) ? to.unitPick : U.pickedUnit({ dimension: to.dimension }, system)
+  const unit = now?.dimension === to.dimension ? now.unit : viaUnit(via, d.config?.unit, to.dimension, pick, system)
+  return setMeasureUnit(setMeasure(d, to.dimension, unit, { system }), pick, { system })
+}
+
+// A form's column (`row`, as a draft) with its type, precision and measure as `like` has them.
+function inColumnTerms(d, row, like, system, via = 'unit') {
+  const type = (r) => r.type || 'number'
+  const set = (from, p) => setColumns(from, from.config.fields.map((r) => (r.id === row.id ? { ...r, ...p } : r)), { system })
+  if (type(row) !== type(like)) {
+    const { id: _id, key: _key, label: _label, required: _required, visibility: _visibility, ...terms } = like
+    return setColumns(d, d.config.fields.map((r) => (r.id === row.id ? { ...dropMeasureKeys(r), ...terms } : r)), { system })
+  }
+  if (type(row) === 'duration') return set(d, { unit: like.unit, scale: like.scale })
+  if (type(row) !== 'number') return set(d, { scale: like.scale })
+  const now = columnMeasure(row, { system })
+  const want = columnMeasure(like, { system })
+  if (want) return setColumnMeasure(d, row.id, want.dimension, viaUnit(via, row.unit, want.dimension, want.unit, system), { system })
+  if (!now) return set(d, { scale: like.scale })
+  const read = setColumnMeasure(d, row.id, now.dimension, viaUnit(via, like.unit, now.dimension, now.unit, system), { system })
+  return set(setColumnMeasure(read, row.id, '', null, { system }), { scale: like.scale })
+}
+
+const columnTerms = (r, system) => {
+  const type = r?.type || 'number'
+  const m = columnMeasure(r, { system })
+  return `${type}|${m ? m.dimension : columnPlaces(r)}|${type === 'duration' ? r.unit || '' : ''}`
+}
+
+const columnsByKey = (d) => new Map((d?.config?.fields || []).filter((r) => r?.key).map((r) => [r.key, r]))
+
+// `d` with each column `likes` holds (by key) in that column's terms.
+function inFormTerms(d, likes, system, via = 'unit') {
+  let out = d
+  for (const [key, like] of likes) {
+    const row = columnsByKey(out).get(key)
+    if (row && columnTerms(row, system) !== columnTerms(like, system)) out = inColumnTerms(out, row, like, system, via)
+  }
+  return out
+}
+
+const NUMBER_TERMS = ['dimension', 'unitPick', 'unit', 'scale', 'presets']
+
+/**
+ * An edited settings draft as a Save writes it, and the record it is written
+ * over in the same shape: `{ base, draft, carry }`. A figure the person left
+ * alone (a pick, the goal, a metric's target) is the record's own, moved
+ * only when its precision or measure moves; one they changed is written at
+ * the terms the Save leaves (above). `carry(stored)` moves a figure of the
+ * record's amount the same way, or is null when nothing moves.
+ *
+ * @param {object} initial  the draft the page opened on
+ * @param {object} draft    the edited draft
+ * @param {object} tracker  the tracker as the store holds it now
+ * @param {ReturnType<typeof locksFor>} locks
+ * @param {{ goalBase?: object|null }} [opts]  the goal the draft's is an edit
+ *   of, as the goal form read it (`initial.goal` when it never did)
+ */
+export function settleDraft(initial, draft, tracker, locks = locksFor(tracker, 0), { goalBase = initial?.goal, system = U.viewerSystem() } = {}) {
+  if (!tracker?.value || !initial || !draft) return { base: initial, draft, carry: null }
+  const stored = draftFromTracker(tracker)
+  const opened = { ...initial, goal: goalBase || null }
+  const base = { ...initial, goal: stored.goal, ...withStoredMetrics(initial, stored) }
+  // What the person left alone: what the opened draft reads in the edited one's terms.
+  const alone = (was) => ({
+    presets: sameValue(was.config?.presets || [], draft.config?.presets || []),
+    goal: goalEquals(was.goal, draft.goal),
+    metrics: sameValue(was.metrics || [], draft.metrics || []),
+  })
+  // The unit its numbers went through, by how much of the draft it explains.
+  const through = (read) => {
+    const kept = VIA.map((via) => ({ via, same: alone(read(via)) }))
+    const count = (x) => Object.values(x.same).filter(Boolean).length
+    return kept.reduce((best, x) => (count(x) > count(best) ? x : best))
+  }
+  const figures = (same, mine, theirs) => ({
+    goal: (same.goal ? theirs.goal : mine.goal) || null,
+    ...(Array.isArray(draft.metrics) ? { metrics: same.metrics ? theirs.metrics || [] : mine.metrics } : {}),
+  })
+  if (draft.substrate === 'dataset') {
+    const theirs = keepRowIds(draft, stored)
+    const storedRows = columnsByKey(theirs)
+    const openedRows = columnsByKey(opened)
+    const mineRows = columnsByKey(draft)
+    const to = new Map()
+    for (const [key, like] of storedRows) {
+      const mine = mineRows.get(key)
+      if (!mine) continue
+      const was = openedRows.get(key)
+      const edited = !was || columnTerms(was, system) !== columnTerms(mine, system)
+      to.set(key, edited && !locks?.fieldKeys?.has(key) ? mine : like)
+    }
+    const { via, same } = through((v) => inFormTerms(opened, mineRows, system, v))
+    const next = inFormTerms(draft, to, system, via)
+    return {
+      base: { ...base, config: { ...base.config, fields: inFormTerms({ ...initial, goal: null, metrics: undefined }, storedRows, system).config.fields } },
+      draft: { ...next, ...figures(same, next, inFormTerms(theirs, to, system, via)) },
+      carry: null,
+    }
+  }
+  if (draft.substrate !== 'number') return { base, draft: { ...draft, ...figures(alone(opened), draft, stored) }, carry: null }
+
+  const methodEdited = draft.inputMethod !== initial.inputMethod
+  const own = { ...base, inputMethod: stored.inputMethod, config: { ...base.config } }
+  if (draft.inputMethod !== stored.inputMethod && (locks?.inputMethod || !methodEdited)) {
+    // Another way of logging it: this one's picks, goal and targets fit nothing here.
+    return { base: { ...own, config: stored.config }, draft: { ...draft, inputMethod: stored.inputMethod, config: stored.config, goal: stored.goal, ...withStoredMetrics(draft, stored) }, carry: null }
+  }
+  for (const k of NUMBER_TERMS) {
+    if (stored.config[k] === undefined) delete own.config[k]
+    else own.config[k] = stored.config[k]
+  }
+  const mine = draft.config || {}
+  const was = opened.config || {}
+  const measureEdited = (draftMeasure(draft, { system })?.dimension || null) !== (draftMeasure(opened, { system })?.dimension || null)
+  const like = !locks?.dimension && (measureEdited || methodEdited) ? mine : stored.config
+  const to = { dimension: like.dimension, unitPick: like.unitPick, unit: like.unit, scale: like.scale }
+  if (U.isDimension(to.dimension) && to.dimension === mine.dimension && (mine.unitPick !== was.unitPick || measureEdited)) to.unitPick = mine.unitPick
+  if (!U.isDimension(to.dimension) && !locks?.scale && clamp6(mine.scale) !== clamp6(was.scale)) to.scale = mine.scale
+  const { via, same } = through((v) => inNumberTerms(opened, mine, system, v))
+  const next = inNumberTerms(draft, to, system, via)
+  const theirs = inNumberTerms(stored, to, system, via)
+  const config = { ...next.config, presets: (same.presets ? theirs : next).config.presets }
+  if (!U.isDimension(to.dimension) && (was.unit || '') === (mine.unit || '')) {
+    if (theirs.config.unit) config.unit = theirs.config.unit
+    else delete config.unit
+  }
+  const amount = (d) => `${clamp6(d.config?.scale)}|${draftMeasure(d, { system })?.dimension || ''}`
+  return {
+    base: own,
+    draft: { ...next, config, ...figures(same, next, theirs) },
+    carry: amount(stored) === amount(theirs) ? null : (v) => inNumberTerms({ ...stored, goal: { type: 'range', min: Number(v) || 0 }, metrics: undefined }, to, system, via).goal.min,
+  }
+}
+
+// `d`'s metrics key as the record holds them, where `d` has one.
+const withStoredMetrics = (d, stored) => (Array.isArray(d.metrics) ? { metrics: stored.metrics } : {})
+
+/** Stored entry bounds (`#entryConfig`) with each figure re-written by `carry`; a tap's step is a difference. */
+export function moveEntry(entry, carry) {
+  if (!isObject(entry) || !carry) return entry
+  const figure = (v) => (v == null || !Number.isFinite(Number(v)) ? v : carry(Number(v)))
+  const out = { ...entry }
+  for (const k of ['min', 'max']) if (k in out) out[k] = figure(out[k])
+  if (Number.isFinite(Number(out.step)) && out.step != null) out.step = Math.max(1, Math.abs(carry(Number(out.step)) - carry(0)))
+  if (Array.isArray(out.options)) out.options = out.options.map((o) => (isObject(o) && 'value' in o ? { ...o, value: figure(o.value) } : o))
+  return out
+}
+
+/** Stored quick picks with each figure re-written by `carry`; an add pick is a difference (a °F step is right). */
+export function moveStoredPicks(presets, carry) {
+  if (!Array.isArray(presets) || !carry) return presets
+  return presets.map((p) => (p?.value == null || !Number.isFinite(Number(p.value)) ? p : { ...p, value: p.op === 'add' ? carry(Number(p.value)) - carry(0) : carry(Number(p.value)) }))
+}
+
+/**
+ * The goal a settings Save writes: `{ changed, goal }`, its figures at the
+ * precision and measure the Save leaves (`settleDraft`); null removes it.
+ */
+export function settingsGoal(initial, draft, tracker, locks, { goalBase = initial?.goal } = {}) {
+  const now = tracker?.value?.goal || null
+  const goal = settleDraft(initial, draft, tracker, locks, { goalBase }).draft?.goal || null
+  return { changed: !goalEquals(now, goal), goal: goal?.type ? goal : null }
+}
+
+/**
+ * The draft with what is now fixed put back as the record has it, its goal,
+ * targets and picks moved with it: a first entry can arrive while the form is
+ * open. The same draft when it already is.
+ */
+export function lockedDraft(initial, draft, tracker, locks, { goalBase = initial?.goal, system = U.viewerSystem() } = {}) {
+  if (!locks?.count || !tracker?.value || !draft) return draft
+  const stored = draftFromTracker(tracker)
+  const range = (r) => `${Number(r?.min ?? 1)}|${Number(r?.max ?? 5)}`
+  const rated = (r) => (r.type === 'rating' ? range(r.rating) : '')
+  const list = draft.substrate === 'game' ? 'roundFields' : 'fields'
+  const was = new Map((stored.config[list] || []).filter((r) => locks.fieldKeys.has(r.key)).map((r) => [r.key, r]))
+  const strays = (d) => {
+    if (locks.inputMethod && d.inputMethod !== stored.inputMethod) return true
+    const a = draftMeasure(d, { system })?.dimension || null
+    const b = draftMeasure(stored, { system })?.dimension || null
+    if (locks.dimension && a !== b) return true
+    if (locks.scale && !a && clamp6(d.config?.scale) !== clamp6(stored.config.scale)) return true
+    if (locks.ratingRange && range(d.config?.rating) !== range(stored.config.rating)) return true
+    return (d.config?.[list] || []).some((r) => was.has(r?.key) && (columnTerms(r, system) !== columnTerms(was.get(r.key), system) || rated(r) !== rated(was.get(r.key))))
+  }
+  if (!strays(draft)) return draft
+  let next = settleDraft(initial, draft, tracker, locks, { goalBase, system }).draft
+  if (locks.ratingRange && next.config?.rating) next = { ...next, config: { ...next.config, rating: { ...next.config.rating, min: stored.config.rating.min, max: stored.config.rating.max } } }
+  if (was.size) {
+    const rows = next.config[list].map((r) => {
+      const old = was.get(r?.key)
+      if (!old || (columnTerms(r, system) === columnTerms(old, system) && rated(r) === rated(old))) return r
+      const like = list === 'roundFields' ? { ...r, type: old.type, unit: old.unit, scale: old.scale } : r
+      return old.type === 'rating' ? { ...like, rating: { ...like.rating, min: old.rating.min, max: old.rating.max } } : like
+    })
+    next = { ...next, config: { ...next.config, [list]: rows } }
+  }
+  return strays(next) ? draft : next
+}
+
 // Handled by their own setters, or by the project's step actions.
 const NOT_IN_PATCH = new Set(['goal', 'visibility', 'engagement', 'connection', 'milestones', 'startDate'])
 // What a game's first match fixes (the rest of its settings stay open).
@@ -2063,7 +2353,9 @@ const GAME_KEYS = new Set(['format', 'entryMode'])
  * store drops it). Locked settings are held to the stored record, the
  * counter step keeps the guardrails stored beside it in `entry`, and a name
  * is never cleared. Goal, visibility, engagement, connection and project
- * steps have their own setters and are left out.
+ * steps have their own setters and are left out. Quick picks, metrics'
+ * targets and the entry bounds are written at the precision and measure the
+ * record is left with (`settleDraft`).
  *
  * @param {object} initial  `draftFromTracker(tracker)` when the page opened
  * @param {object} draft    the edited draft
@@ -2072,8 +2364,9 @@ const GAME_KEYS = new Set(['format', 'entryMode'])
  */
 export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker, 0)) {
   const now = new Date(0)
-  const a = buildFields(initial, { now })
-  const b = buildFields(draft, { now })
+  const settled = settleDraft(initial, draft, tracker, locks)
+  const a = buildFields(settled.base, { now })
+  const b = buildFields(settled.draft, { now })
   const cur = tracker?.value || {}
   const patch = {}
   // What it measures is fixed once you log (D-24): a measured record keeps
@@ -2100,8 +2393,10 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
     patch[k] = b[k]
   }
   if ('name' in patch && !String(patch.name || '').trim()) delete patch.name
-  if ('entry' in patch) {
-    const keep = { ...(cur.entry || {}) }
+  const bounds = moveEntry(cur.entry, settled.carry)
+  if (!('entry' in patch) && !sameValue(bounds, cur.entry)) patch.entry = bounds
+  else if ('entry' in patch) {
+    const keep = { ...(bounds || {}) }
     delete keep.step
     const next = { ...keep, ...(patch.entry || {}) }
     patch.entry = Object.keys(next).length ? next : undefined
@@ -2118,6 +2413,13 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
       const out = { ...f, type: old.type }
       if (old.scale != null) out.scale = old.scale
       else delete out.scale
+      // Its rows are answers within this range (its answers' words stay open).
+      if (old.type === 'rating') {
+        for (const end of ['min', 'max']) {
+          if (old[end] != null) out[end] = old[end]
+          else delete out[end]
+        }
+      }
       if (U.isDimension(old.dimension)) {
         // A measured column keeps what it measures and its base unit; the
         // owner's pin is the draft's (it never changes a stored figure).
@@ -2161,16 +2463,19 @@ export function settingsPatch(initial, draft, tracker, locks = locksFor(tracker,
  * @param {object} tracker  the stored tracker
  * @param {object} draft    the settings draft
  * @param {object} [fields] `settingsPatch(initial, draft, tracker, locks)`
+ * @param {{ goal?: object|null, opened?: object[] }} [opts]  the goal the
+ *   Save writes (`settingsGoal`; the draft's own when left out), and a
+ *   project's steps as the page opened (`mergeMilestones`)
  */
-export function previewTracker(tracker, draft, fields = {}) {
+export function previewTracker(tracker, draft, fields = {}, { goal = draft?.goal, opened = null } = {}) {
   if (!tracker || !draft) return tracker || null
   const stored = tracker.value || {}
   const value = { ...stored, ...(fields || {}) }
-  value.goal = draft.goal?.type ? draft.goal : undefined
+  value.goal = goal?.type ? goal : undefined
   if (!tracker.space && (draft.visibility || 'unlisted') !== (stored.visibility || 'unlisted')) {
     value.visibility = draft.visibility === 'public' ? 'public' : 'unlisted'
   }
-  if (tracker.substrate === 'project') value.milestones = mergeMilestones(stored.milestones, draft.config?.milestones)
+  if (tracker.substrate === 'project') value.milestones = mergeMilestones(stored.milestones, draft.config?.milestones, opened)
   return { ...tracker, value }
 }
 
@@ -2222,24 +2527,64 @@ export function checkinWhen(checkin, device = {}) {
  * `done`, or becomes a step you tick, not done. The store strips `done` off
  * linked steps.
  *
+ * `opened` is the rows as the page opened them: then only what the person
+ * changed since is written over what is stored now, step by step. A step
+ * linked, renamed, added, moved or removed elsewhere meanwhile stays so,
+ * unless they changed the same thing of it here.
+ *
  * @param {object[]} stored  the tracker's milestones now
  * @param {Array<{ id, title, trackerUri? }>} rows  the editor's rows, in order
+ * @param {Array<{ id, title, trackerUri? }>|null} [opened]  the rows they were edited from
  */
-export function mergeMilestones(stored = [], rows = []) {
+export function mergeMilestones(stored = [], rows = [], opened = null) {
   const byId = new Map((stored || []).filter((m) => m?.id).map((m) => [m.id, m]))
-  return (rows || [])
-    .filter((r) => byId.has(r.id) || String(r.title || '').trim() || r.trackerUri)
-    .map((r, i) => {
-      const old = byId.get(r.id)
-      // The lexicon's two limits (200 graphemes, 400 bytes), or the PDS refuses the project.
-      const title = clampText(String(r.title || '').trim(), 200, 400).trim()
-      if (old && 'trackerUri' in r && (r.trackerUri || null) !== (old.trackerUri || null)) {
+  const before = new Map((opened || []).filter((r) => r?.id).map((r) => [r.id, r]))
+  const text = (r) => String(r?.title || '').trim()
+  const renamed = (r) => !before.has(r.id) || text(r) !== text(before.get(r.id))
+  const relinked = (r) => 'trackerUri' in r && (!before.has(r.id) || (r.trackerUri || null) !== (before.get(r.id).trackerUri || null))
+  const kept = (rows || []).filter((r) => {
+    if (byId.has(r.id)) return true
+    // One removed elsewhere comes back only when it was changed here.
+    if (before.has(r.id) && !renamed(r) && !relinked(r)) return false
+    return text(r) || r.trackerUri
+  })
+  return (opened ? mergedRows(stored || [], rows, kept, before) : kept).map((r, i) => {
+    const old = byId.get(r.id)
+    // The lexicon's two limits (200 graphemes, 400 bytes), or the PDS refuses the project.
+    const title = clampText(text(r), 200, 400).trim()
+    if (old) {
+      const named = (renamed(r) && title) || old.title || 'Milestone'
+      if (relinked(r) && (r.trackerUri || null) !== (old.trackerUri || null)) {
         const { done, doneAt, trackerUri, ...keep } = old
-        const base = { ...keep, title: title || old.title || 'Milestone', order: i }
+        const base = { ...keep, title: named, order: i }
         return r.trackerUri ? { ...base, trackerUri: r.trackerUri } : { ...base, done: false }
       }
-      if (old) return { ...old, title: title || old.title || 'Milestone', order: i }
-      const m = { id: r.id || generateRkey(), title: title || 'Milestone', order: i }
-      return r.trackerUri ? { ...m, trackerUri: r.trackerUri } : { ...m, done: false }
-    })
+      return { ...old, title: named, order: i }
+    }
+    const m = { id: r.id || generateRkey(), title: title || 'Milestone', order: i }
+    return r.trackerUri ? { ...m, trackerUri: r.trackerUri } : { ...m, done: false }
+  })
+}
+
+// The rows a Save leaves a project's steps as, in order: those stored now, as
+// drawn, less the ones removed here and with each new one after the row it
+// follows; or, when the person moved any, their own order with each step
+// added elsewhere after the one it follows.
+function mergedRows(stored, rows, kept, before) {
+  const listed = new Map((rows || []).filter((r) => r?.id).map((r) => [r.id, r]))
+  const there = stepsInOrder(stored)
+    .filter((m) => m?.id && (listed.has(m.id) || !before.has(m.id)))
+    .map((m) => listed.get(m.id) || { id: m.id, title: m.title })
+  const now = kept.filter((r) => before.has(r.id)).map((r) => r.id)
+  const was = [...before.keys()].filter((id) => now.includes(id))
+  return now.some((id, i) => id !== was[i]) ? woven(kept, there) : woven(there, kept)
+}
+
+// `list` with each row only `other` has set after the one it follows there.
+function woven(list, other) {
+  const out = [...list]
+  other.forEach((r, i) => {
+    if (!out.includes(r)) out.splice(out.indexOf(other[i - 1]) + 1, 0, r)
+  })
+  return out
 }

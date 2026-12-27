@@ -112,7 +112,7 @@ extension Units {
     /// `didOfUri(uri)`: whose record a URI names. A public URI's authority
     /// when it is a DID; a space record's author (the segment after the skey),
     /// never the space's authority; nil for anything else.
-    static func didOfUri(_ uri: String?) -> String? {
+    public static func didOfUri(_ uri: String?) -> String? {
         guard let s = uri, hasPrefix(s, "at://") else { return nil }
         if SpaceURI.isSpace(s) {
             let author = SpaceURI.parse(s)?.did ?? ""
@@ -274,7 +274,7 @@ extension Units {
         let unit = forcedUnit(m, opts, viewer: viewer)
         let trim = opts.trim ?? m.trim
         let display = toDisplay(realBase, unit.rawValue)
-        let s = formatNumberIn(display.map(JSONValue.double), unit.rawValue, trim: trim)
+        let s = formatNumberIn(display.map(JSONValue.double), unit.rawValue, trim: trim, locale: viewer.locale)
         return opts.bare ? s : "\(s) \(unit.rawValue)"
     }
 

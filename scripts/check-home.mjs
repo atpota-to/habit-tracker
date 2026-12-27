@@ -10,11 +10,16 @@
 // its goal's and its streak's words, its day's distance, "Done, 2 runs" in
 // the ledger. Pure Node, no browser: `node scripts/check-home.mjs`.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { buildFixture, PREVIEW_DID, CHECKIN_DEVICE_KEYS } from './preview/fixture.mjs'
 import * as H from '../src/utils/homeModel.js'
 import * as G from '../src/utils/trackerGlyph.js'
 import { fmtFor, rankRows } from '../src/utils/groups.js'
 import * as K from '../src/utils/kept.js'
+import * as R from '../src/utils/readings.js'
+import { goalClause } from '../src/utils/goalText.js'
+import { goalPhrase } from '../src/utils/friendsProfile.js'
 import * as U from '../src/utils/units.js'
 import { weekWindow } from '../src/utils/dates.js'
 import * as BT from '../src/utils/boardTiles.js'
@@ -178,6 +183,35 @@ check('rank line names ranks, not people', () => {
   // Time: a duration, no unit after it.
   const time = { substrate: 'time', goal: { type: 'reach', aggregation: 'sum', targetValue: 36000 } }
   eq(line(time, [{ current: 5400 }, { you: true, current: 3000 }], 'h'), '40m to 1st.')
+})
+
+// An automatic figure is stamped with its day's noon in UTC (trackerStore.js):
+// no time anything was logged, so none is printed.
+check('a figure stamped with only its day has no clock', () => {
+  const now = new Date('2026-06-18T09:00')
+  const day = '2026-06-18'
+  const noon = `${day}T12:00:00.000Z`
+  const songs = { uri: 'at://me/n/songs', substrate: 'number', value: { name: 'Songs', inputMethod: 'value', unit: 'songs' } }
+  const says = (value) => H.soFarToday({ trackers: [songs], entriesByTracker: { [songs.uri]: [{ rkey: 'a', value: { date: day, value: 3, ...value } }] }, now })[0]?.value
+  eq(says({ createdAt: noon, auto: true }), '3 songs')
+  eq(says({ createdAt: noon }), '3 songs', 'changed by hand since, its stamp kept')
+  eq(says({ createdAt: noon, updatedAt: new Date('2026-06-18T08:15').toISOString() }), '3 songs · 08:15', 'a time of its own')
+  const clock = (iso) => new Date(iso).toTimeString().slice(0, 5)
+  eq(says({ createdAt: '2026-06-17T12:00:00.000Z' }), `3 songs · ${clock(noon)}`, 'another day’s noon is a time')
+  const run = { uri: 'at://me/d/run', substrate: 'dataset', value: { name: 'Run', inputMethod: 'form', fields: [] } }
+  eq(
+    H.soFarToday({ trackers: [run], entriesByTracker: { [run.uri]: [{ rkey: 'b', value: { date: day, createdAt: noon, startedAt: noon, auto: true } }] }, now })[0].value,
+    `Done · ${clock(noon)}`,
+    'a run that started at noon has its time',
+  )
+  // A friend's, as the AppView writes its stamps.
+  const it = (name, createdAt, extra = {}) => ({ actorDid: 'mira', actorName: 'Mira', name, trackerUri: name, date: day, createdAt, substrate: 'number', inputMethod: 'counter', value: 3, ...extra })
+  const time = (...items) => H.friendsToday(items, new Date('2026-06-18T18:00'), 'me')[0].time
+  eq(time(it('Songs', `${day}T12:00:00+00:00`)), '')
+  eq(time(it('Songs', noon), it('Water', new Date('2026-06-18T07:05').toISOString())), '07:05', 'the latest that has a time')
+  // Started then, on the day it was for whoever reads it.
+  const read = new Date(Date.parse(noon) + 60000)
+  eq(H.friendsToday([it('Run', noon, { startedAt: noon })], read, 'me')[0].time, clock(noon))
 })
 
 check('friends today: today only, each tracker once, latest first, never you', () => {
@@ -1061,7 +1095,6 @@ const PACE = await import('../src/utils/goalPace.js')
 const { dayStamp: stampOf } = await import('../src/utils/dates.js')
 const { paceLine: challengePace } = await import('../src/utils/challengeView.js')
 const { dayIso, phaseOf } = await import('../src/utils/groups.js')
-const { challengeLifecycle } = await import('../src/utils/challenge.js')
 const NOW_P = new Date(2026, 11, 17, 12)
 const LATER_P = new Date(2027, 0, 5, 12)
 const pday = (date, value) => ({ uri: `at://${PREVIEW_DID}/app.ethogram.entry/${date}`, value: { date, value } })
@@ -1157,23 +1190,88 @@ check('kept.js#paceFor: a total in all sets no day’s benchmark (D-30)', () => 
 })
 
 check('the challenge card: its last day runs all day, and its pace names the target', () => {
-  // Stored as local noon (groups.js#dayIso), its last evening is still running
-  // by its days (phaseOf, the card's), where an instant compare had ended it.
+  // Stored as noon UTC (groups.js#dayIso): it runs all of its last day by its
+  // days (phaseOf, the card's), after that instant has gone by too.
   const runs = { name: 'December runs', substrate: 'dataset', goal: { type: 'reach', basis: 'count', targetValue: 20 }, template: { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run') } }
   const last = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-17') }
   const whole = { ...runs, startDate: dayIso('2026-12-01'), endDate: dayIso('2026-12-31') }
   const eve = new Date(2026, 11, 17, 20, 30)
-  eq([phaseOf(last, eve), challengeLifecycle(last, eve)], ['active', 'ended'], 'by its days, still active on its last evening')
+  for (let h = 0; h < 24; h++) eq(phaseOf(last, new Date(2026, 11, 17, h, 30)), 'active', `its last day, at ${h}:30`)
+  eq(phaseOf(last, new Date(2026, 11, 18, 0, 30)), 'ended', 'the day after')
+  // The line under its name: the same words from midnight to midnight.
+  const meta = (v, day, opts) => [...new Set(Array.from({ length: 24 }, (_, h) => H.challengeMeta(v, { now: new Date(2026, 11, day, h, 30), ...opts })))]
+  eq(meta(last, 17), ['Challenge · Ends today'], 'its last day')
+  eq(meta({ ...last, visibility: 'public' }, 16), ['Public challenge · 1 day left'], 'the day before')
+  eq(meta(last, 5, { space: true }), ['Group challenge · 12 days left'], 'in a group')
+  eq(H.challengeMeta({ visibility: 'public' }), 'Public challenge', 'no last day')
+  // Over the clocks going back (where they do), its days are still days.
+  const over = { startDate: dayIso('2026-10-10'), endDate: dayIso('2026-11-20') }
+  for (let h = 0; h < 24; h++) eq(H.challengeMeta(over, { now: new Date(2026, 9, 12, h, 30) }), 'Challenge · 39 days left', `12 October, at ${h}:30`)
   const byUri = { a: { uri: 'a', value: last }, b: { uri: 'b', value: whole } }
   const p = (uri, createdAt) => ({ rkey: uri, value: { challenge: uri, createdAt } })
   eq(H.pickChallenge([p('a', '1'), p('b', '2')], (u) => byUri[u], (v) => phaseOf(v, eve))?.challenge.uri, 'a', 'the rail shows the one ending today, the soonest')
   const st = (current, target = 20) => ({ type: 'reach', direction: 'increase', current, target, met: current >= target })
   eq(challengePace(last, st(15), phaseOf(last, eve), eve, { withTarget: true }), 'Behind the pace, 5 runs today reaches 20 runs.', 'its last day: what is left today, the target named in its sport’s nouns')
-  eq(challengePace(last, st(15), challengeLifecycle(last, eve), eve, { withTarget: true }), '', 'read as ended, it would have said nothing')
+  eq(challengePace(last, st(15), 'ended', eve, { withTarget: true }), '', 'read as ended, it would have said nothing')
   eq(challengePace(whole, st(5), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), 'Behind the pace, 1 run a day reaches 20 runs.', 'behind: the rate, the target named')
   eq(challengePace(whole, st(5), phaseOf(whole, NOW_P), NOW_P), 'Behind the pace, 1 run a day gets you there.', 'the page’s own line leaves the target to the head')
   eq(challengePace(whole, st(12), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), 'On pace, 21 runs at this rate.', 'on pace: the projection, floored to whole runs')
   eq(challengePace(whole, st(20), phaseOf(whole, NOW_P), NOW_P, { withTarget: true }), '', 'met: nothing')
+})
+
+check('the rail’s own figure: nothing to read is no figure, not a 0', () => {
+  const km = { fmt: (n) => n.toFixed(1), unit: 'km' }
+  eq(H.ownFigure({ type: 'reach', current: 47.6, indeterminate: false }, km), '47.6 km')
+  eq(H.ownFigure({ type: 'reach', current: 0, indeterminate: false }, km), '0.0 km', 'a read 0 is a 0')
+  eq(H.ownFigure({ type: 'streak', current: 1 }, { streak: true }), '1 day')
+  eq(H.ownFigure({ type: 'none', current: null, indeterminate: false }, km), '', 'no goal, nothing logged in its days')
+  eq(H.ownFigure({ type: 'range', current: null, indeterminate: true }, km), '', 'a range with nothing logged')
+  eq([H.ownFigure(null, km), H.ownFigure({ stopped: { reason: 'private' }, current: 3 }, km)], ['', ''])
+})
+
+check('a thousand reads as a thousand where "." groups', () => {
+  const real = Number.prototype.toLocaleString
+  // This device in German: a figure asked for in "its" locale groups with ".".
+  Number.prototype.toLocaleString = function (locale, o) {
+    return real.call(this, locale ?? 'de-DE', o)
+  }
+  try {
+    eq([R.fmtShort(1000), R.fmtShort(20, 1), R.fmtShort(1000, 1)], ['1.000', '20', '1000'])
+    const steps = (goal, scale = 0) => ({ uri: 'at://me/app.ethogram.number/s', substrate: 'number', value: { name: 'Steps', inputMethod: 'value', unit: 'steps', scale, goal } })
+    const weekly = { type: 'reach', aggregation: 'sum', targetValue: 1000, period: 'week', cadence: { frequency: 'weekly' } }
+    eq(goalClause(steps(weekly)), 'goal 1.000 steps a week')
+    const e = (date, value) => ({ value: { date, value } })
+    const list = [e('2026-10-13', 1250), e('2026-10-19', 500)]
+    const monday = new Date('2026-10-19T08:00')
+    eq(H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value), ['500 of 1.000 steps · last week 1.250'])
+    eq(K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }), '1.250 of 1.000 steps')
+    const row = (goal, scale = 0) => ({ uri: 'at://them/app.ethogram.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
+    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })), '1.000 km a day')
+    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)), '10.000 km a day')
+    eq(goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })), '2.000 entries a day')
+  } finally {
+    Number.prototype.toLocaleString = real
+  }
+})
+
+check('a daily run walks past a day the calendar skipped (Samoa, 30 December 2011)', () => {
+  // In a process of its own with a limit, so a walk that never ends fails here rather than hanging the script.
+  const code = `
+    const { habitStreak } = await import('./src/utils/metrics.js')
+    const K = await import('./src/utils/kept.js')
+    const now = new Date(2012, 0, 5, 12)
+    const on = (days) => days.map((date) => ({ value: { date, value: 1 } }))
+    const jan = ['2012-01-05', '2012-01-04', '2012-01-03', '2012-01-02', '2012-01-01', '2011-12-31']
+    const run = [...jan, '2011-12-29', '2011-12-28']
+    const gap = [...jan, '2011-12-20', '2011-12-19', '2011-12-18']
+    const t = { substrate: 'number', value: { name: 'Swim', inputMethod: 'toggle', goal: { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: 1 } } } }
+    const window = { start: new Date(2012, 0, 2), end: new Date(2012, 0, 9) }
+    const read = (days) => [habitStreak(on(days), 'daily', 1, now), K.weekSummary(t, on(days), { window, now })]
+    console.log(JSON.stringify([read(run), read(gap)]))
+  `
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, TZ: 'Pacific/Apia' }, timeout: 20000, encoding: 'utf8' })
+  ok(!r.error, `it ends (${r.error?.code})`)
+  eq(r.stdout.trim(), JSON.stringify([[8, '8-day streak'], [6, '6-day streak']]), r.stderr)
 })
 
 console.log(`check-home: ${passed} passed, ${failed} failed`)

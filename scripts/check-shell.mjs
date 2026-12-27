@@ -331,6 +331,7 @@ await group('nav · tabForPath', () => {
     ['/settings/blocked', 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
+    [nav.DELETE_ACCOUNT_PATH, 'you'],
     ['/friends/groups/new-group', 'friends'],
     ['/notifications', 'you'],
     ['/achievements', 'you'],
@@ -385,6 +386,7 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
+    ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
     [`${run}/history`, run, 'PUSH', 'back'],
     ['/settings', '/profile', 'POP', 'back'],
@@ -428,7 +430,7 @@ await group('pageTransition · which way a route change moves', async () => {
   ok(eq(NEW_TRACKER_STEPS, [...form.STEPS.map((s) => s.path), form.ONE_PAGE]), 'New tracker’s steps in order agree with utils/trackerForm.js')
 })
 
-await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
+await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', async () => {
   ok(!nav.isPushed(null) && !nav.isPushed(undefined), 'no location')
   ok(!nav.isPushed({ key: 'default', state: null }), 'the first entry of a visit')
   ok(nav.isPushed({ key: 'k1', state: null }), 'a page the app pushed')
@@ -450,10 +452,68 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
     routerBridge.setLocation({ key: 'k4', state: null })
     nav.goBack('/')
     ok(eq(calls.pop(), [-1, undefined]), 'pushed: back in history')
+    // A write that takes a while moves on only from the page it was pressed on.
+    const here = nav.pageHere()
+    ok(here() && here(), 'pageHere: nothing moved')
+    routerBridge.setLocation({ key: 'k5', state: null })
+    ok(!here(), 'pageHere: somewhere else by the time it answered')
+    routerBridge.setLocation({ key: 'k6', state: null })
+    ok(!here(), 'pageHere: the same address opened again is another page')
   } finally {
     routerBridge.setNavigator(null)
     routerBridge.setLocation(null)
   }
+  // A deleted tracker's page and a deleted area's: Back never opens one of its pages again.
+  const T = `at://${ME}/${NS}.number/run`
+  const page = nav.trackerPath(T)
+  const visit = (...paths) => {
+    globalThis.window = { history: { state: null } }
+    paths.forEach((pathname, idx) => {
+      window.history.state = { idx, ...(idx ? { key: `k${idx}` } : {}) }
+      routerBridge.setLocation({ pathname, key: idx ? `k${idx}` : 'default', state: null })
+    })
+  }
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    for (const [paths, back] of [
+      [['/trackers', page], -1],
+      [['/', '/trackers', page, `${page}/edit`, `${page}/edit/more`], -3],
+      [['/', nav.trackerPath(`at://${ME}/${NS}.number/walk`), `${page}/edit`], -1],
+      [[page, '/friends', page, `${page}/history`, `${page}/edit`], -3],
+    ]) {
+      visit(...paths)
+      ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [[back, undefined]]), `leaveRecord: ${paths.join(' ')} goes ${back}`)
+    }
+    const place = ['/trackers', { replace: true, state: { firstOfVisit: true } }]
+    visit(page)
+    ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [place]), 'leaveRecord: opened cold, the fallback in its place')
+    visit(page, `${page}/edit`)
+    const rest = nav.leaveRecord(T, '/trackers')
+    ok(eq(calls.splice(0), [[-1, undefined]]), 'leaveRecord: its settings, opened cold: to its first page')
+    rest()
+    ok(eq(calls.splice(0), [place]), 'and the fallback in that one’s place')
+    // A page reloaded further in knows of nothing before it.
+    window.history.state = { idx: 9, key: 'k9' }
+    routerBridge.setLocation({ pathname: page, key: 'k9', state: null })
+    ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [['/trackers', { replace: true }]]), 'leaveRecord: after a reload, the fallback in its place')
+  } finally {
+    delete globalThis.window
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
+  // A deleted challenge's page and a deleted group's go back the same way: put
+  // in their place, Groups would be there twice.
+  const { readFileSync } = await import('node:fs')
+  for (const f of ['challenge/Challenge.jsx', 'groups/GroupPage.jsx']) {
+    const text = readFileSync(path.join(ROOT, 'src/screens', f), 'utf8')
+    ok(/useGoBack\(GROUPS_PATH\)/.test(text) && !/navigate\(GROUPS_PATH, \{ replace/.test(text), `${f}: gone, it goes back`)
+  }
+  // Asked before the write is waited for, and what it answers is what opens the page.
+  const made = readFileSync(path.join(ROOT, 'src/screens/groups/NewGroup.jsx'), 'utf8')
+  for (const w of ['create', 'finish'])
+    ok(new RegExp(`const here = pageHere\\(\\)\\s+go\\(await maker\\.${w}\\(\\), here\\)`).test(made), `New group, ${w}: only from the page it was pressed on`)
+  ok(/if \(!here\(\)\) return[^}]*navigate\(groupPagePath/.test(made), 'New group: one left while it was made is not opened over where you went')
+  ok(/const here = pageHere\(\)\s+if \(await deleteGroup\(uri\)\) \{[\s\S]{0,120}?if \(here\(\)\) leave\(\)/.test(readFileSync(path.join(ROOT, 'src/screens/groups/GroupPage.jsx'), 'utf8')), 'a deleted group’s page is left only while it is up')
   // A page under You reads the same rule (hooks/useYouBack.js).
   ok(youBack.backParent({ key: 'k5', state: { from: 'you' } }, 'settings').pushed, 'opened from You: pushed')
   ok(!youBack.backParent({ key: 'k6', state: { from: 'you', firstOfVisit: true } }, 'settings').pushed, 'a first page is not pushed under You either')
@@ -481,7 +541,21 @@ await group('gate · gatePhase', () => {
   ok(G({ store: empty, sync: { online: false } }) === 'ready', 'empty while offline: not first run')
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
-  ok(gate.GATE_PHASES.length === 4, 'four phases')
+  ok(gate.GATE_PHASES.length === 6, 'six phases')
+
+  // Delete account (docs/design/account-deletion.md §4.2).
+  const D = (deletion, o) => G({ deletion: { note: null, clearing: null, flag: null, ...deletion }, ...o })
+  const out = { isReady: true, isAuthenticated: false }
+  ok(D({}) === 'ready' && D({}, { auth: out }) === 'signed-out', 'nothing deleted: as before')
+  ok(D({ flag: {} }) === 'deleting', 'a deletion begun: its page')
+  for (const store of [{ status: 'idle' }, { status: 'loading' }, empty, { ...empty, loadedAt: null }]) ok(D({ flag: {} }, { store }) === 'deleting', 'before the store loads, and never first run')
+  ok(D({ flag: {} }, { onboardingOpen: true, sync: { online: false } }) === 'deleting', 'offline, or with a replay asked for')
+  ok(D({ flag: {} }, { auth: { ...signedIn, needsSignIn: true, offline: true } }) === 'deleting', 'with the sign-in ended, or our server unreachable')
+  ok(D({ flag: {} }, { auth: out }) === 'signed-out', 'signed out it waits: the sign-in says so')
+  ok(D({ clearing: ME }) === 'deleting' && D({ clearing: ME }, { auth: out }) === 'deleting', 'a device that hasn’t let go of everything, whoever is in')
+  for (const o of [{}, { auth: out }, { store: empty }, { store: { status: 'idle' } }]) ok(D({ note: {}, flag: {}, clearing: ME }, o) === 'deleted', 'Done until it is read, whoever is in')
+  ok(D({ note: {}, flag: {}, clearing: ME }, { auth: { isReady: false } }) === 'booting', 'and nothing before the session is known')
+  for (const p of gate.GATE_PHASES) ok(gate.phaseHolds(p) === (p === 'deleting' || p === 'deleted'), `${p}: the app ${p.startsWith('delet') ? 'holds still' : 'goes on'}`)
 })
 
 await group('gate · signedOutView (what a signed-out address draws)', () => {
@@ -505,6 +579,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     [nav.trackerPath(SPACE_RUN), 'sign-in'],
     ['/profile', 'sign-in'],
     ['/profile/edit', 'sign-in'],
+    [nav.DELETE_ACCOUNT_PATH, 'sign-in'],
     ['/profile/Edit', 'sign-in'],
     ['/profile/%45dit', 'sign-in'],
     ['//profile/did:plc:mira', 'sign-in'],
@@ -520,7 +595,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
   const out = { isReady: true, isAuthenticated: false }
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: true }, onboardingOpen: false }) === 'signed-out', 'signed out, the store never started: signed-out')
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: false }, onboardingOpen: true }) === 'signed-out', 'offline or with a replay asked for: still signed-out')
-  ok(gate.GATE_PHASES.length === 4 && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
+  ok(!gate.GATE_PHASES.includes('public') && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
 })
 
 await group('gate · flowBootShape', () => {
@@ -1067,7 +1142,9 @@ const ops = (globalThis.__checkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const letGo = () => {}
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { return ops.get(key) }
@@ -1424,6 +1501,9 @@ await group('auth · the accounts on this device, pure (P9.1)', () => {
   ok(A.accountsRowValue(1) === '' && A.accountsRowValue(2) === '2 signed in', 'the Accounts row counts only when there is more than one')
   ok(A.switchPendingWords(0, a) === '' && A.switchPendingWords(1, a) === 'One change hasn’t synced yet. It stays on this device and syncs when you’re back as @a.test.', 'one change left behind')
   ok(A.switchPendingWords(3, a) === '3 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test.', 'several')
+  ok(A.switchPendingWords(1, a, 1) === 'One change hasn’t synced yet. This device can’t keep it, and coming back as @a.test won’t bring it back.', 'one the browser wouldn’t store')
+  ok(A.switchPendingWords(3, a, 1) === '2 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test. This device can’t keep one more, and coming back as @a.test won’t bring it back.', 'and one of several')
+  ok(A.pendingWords(2, 2, { back: 'reloading' }) === '2 changes haven’t synced yet. This device can’t keep them, and reloading won’t bring them back.', 'a page that has to be opened again')
   ok(A.carryOnWords(b) === 'You’ll carry on as @b.test.' && A.carryOnWords(null) === '', 'signing out with another here')
 })
 
@@ -2170,6 +2250,46 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
         else delete globalThis[k]
       }
     }
+  })
+}
+
+// The boot screen's shape by the address, rendered: an area's is the Trackers
+// list's (760px, from the left), not the 680px column other sub-pages share.
+if (!esbuild) console.log('skip  the boot screen’s shapes  (esbuild is not installed)')
+else {
+  const out = await esbuild.build({
+    stdin: {
+      // A server render asks each store for its server snapshot: its own does.
+      contents: "import React, { createElement as h } from 'react'; const live = React.useSyncExternalStore; React.useSyncExternalStore = (sub, get, server) => live(sub, get, server || get); import { renderToStaticMarkup } from 'react-dom/server'; import { MemoryRouter } from 'react-router-dom'; import BootScreen from './src/app/BootScreen.jsx'; export const boot = (path) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(BootScreen)));",
+      loader: 'jsx',
+      resolveDir: ROOT,
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
+    plugins: [
+      {
+        name: 'css',
+        setup(build) {
+          build.onResolve({ filter: /\.css$/ }, (args) => ({ path: args.path, namespace: 'css' }))
+          build.onLoad({ filter: /.*/, namespace: 'css' }, () => ({ contents: 'export default new Proxy({}, { get: (_, k) => String(k) })', loader: 'js' }))
+        },
+      },
+    ],
+  })
+  const { boot } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  await group('the boot screen takes the shape of the page at its address', () => {
+    const shape = (path) => ['listCol', 'subColumn', 'recordPanel', 'homeBody'].filter((c) => new RegExp(`class="[^"]*\\b${c}\\b`).test(boot(path))).join(' ')
+    const record = (kind) => `/profile/did:plc:me/app.ethogram.${kind}/3mtgvcvay22k2`
+    ok(shape(record('folder')) === 'listCol', `an area: ${shape(record('folder'))}`)
+    ok(shape(`${record('folder')}/`) === 'listCol', 'with a slash after it')
+    ok(shape('/trackers') === 'listCol' && shape('/settings') === 'subColumn' && shape(`${record('number')}/history`) === 'subColumn', 'Trackers, Settings, a history')
+    ok(shape(record('number')) === 'recordPanel', `a tracker: ${shape(record('number'))}`)
   })
 }
 

@@ -50,11 +50,12 @@ import { bestByName, bestPerField, lastSession, namingField, fieldDisplay } from
 import { liveMatchRkey, matchReading, matchWho } from './game.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, pickName, recordScale, recordToDisplay } from './figures.js'
 import { goalFigureOpts, measuredChange } from './figureHelpers.js'
-import { MAX_CHECKPOINTS, canStartAgain, checkpointRow, checkpointsOf, countsWhole, dayText, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows, paceShort, reachAggOf, startAgainWords } from './goalPace.js'
+import { MAX_CHECKPOINTS, canStartAgain, checkpointRow, checkpointsOf, countsWhole, dayText, goalPlan, hasPlan, paceLine, paceMark, paceNote, paceRows, paceShort, reachAggOf, startAgainGoal, startAgainWords } from './goalPace.js'
 import { PERIOD_WORDS, deriveMetric, deriveMetrics, metricsOf } from './trackerMetrics.js'
 import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate, routeOf, stripForTemplate } from './fieldPrivacy.js'
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
 import { routeDayWords } from './dates.js'
+import { isRecordNotFound } from './recordNotFound.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -97,14 +98,16 @@ export function missingState({ status, loadedAt = null, settledAt = null } = {},
 
 /**
  * Someone else's record whose public read threw: 'missing' when something
- * answered no (its PDS has no such record, 400 or 404; the PLC directory
- * has no such account or a tombstone, 404 or 410; a handle that no longer
- * resolves; a DID this app can't resolve or one with no PDS), 'failed' when
- * nothing answered (a network error, a server error, a timeout, a page that
- * isn't JSON), so Try again can help. The resolver's own errors carry the
- * HTTP status only in their message ("…: HTTP 404"), so it is read from there.
+ * answered no (its PDS has no such record; the PLC directory has no such
+ * account or a tombstone, 404 or 410; a handle that no longer resolves; a DID
+ * this app can't resolve or one with no PDS), 'failed' when nothing answered
+ * (a network error, a server error, a timeout, a page that isn't JSON, a
+ * PDS's 404 that doesn't say the record isn't there), so Try again can help.
+ * The resolver's own errors carry the HTTP status only in their message
+ * ("…: HTTP 404"), so it is read from there.
  */
 export function remoteReadFailure(e) {
+  if (e?.status === 404 && !isRecordNotFound(e)) return 'failed'
   const status = Number(e?.status) || Number(/HTTP (\d{3})\b/.exec(String(e?.message || ''))?.[1]) || 0
   if (status) return status >= 500 || status === 408 || status === 429 ? 'failed' : 'missing'
   const name = e?.name || ''
@@ -170,9 +173,9 @@ export function visibilityOf(tracker) {
  * The Goal row's value (D6 "20 km a week"): the goal in a few words, "No
  * goal" for an open tracker. A project has steps, not a goal: null.
  */
-export function goalRowWords(tracker) {
+export function goalRowWords(tracker, { now = new Date() } = {}) {
   if (substrateOf(tracker) === 'project') return null
-  const clause = goalClause(tracker)
+  const clause = goalClause(tracker, { now })
   if (!clause) return 'No goal'
   let words = clause.replace(/^goal /, '')
   const g = goalOf(tracker)
@@ -279,7 +282,7 @@ export function listWords(tracker) {
 
 const SCOPE_LABEL = { day: 'Today', week: 'This week', month: 'This month', year: 'This year' }
 const SCOPE_WORDS = { day: 'today', week: 'this week', month: 'this month', year: 'this year' }
-const FREQ_SCOPE = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+const FREQ_SCOPE = { __proto__: null, daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
 
 function inWeek(entries, now) {
   const w = weekWindow(now, now)
@@ -634,8 +637,8 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
       return { ...empty, label: 'Latest', note: auto ? 'Nothing synced yet.' : 'Nothing logged yet.' }
     } else current = deriveGoalStatus(tracker, entries || [], { now })?.current ?? 0
     // A total counting from its start (D-30) says from when: "Since 1 Jan".
-    const from = latest ? '' : countFromDay(g, g.aggregation, tracker)
-    const label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : g.aggregation === 'mean' ? 'Average' : from ? `Since ${dayText(from, now)}` : 'So far'
+    const from = latest ? '' : dayText(countFromDay(g, g.aggregation, tracker), now)
+    const label = scope ? SCOPE_LABEL[scope] : latest ? 'Latest' : g.aggregation === 'mean' ? 'Average' : from ? `Since ${from}` : 'So far'
     const scopeWords = scope ? ` ${SCOPE_WORDS[scope]}` : ''
     const left = Math.max(0, Math.round((target - current) * 1000) / 1000)
     const down = g.direction === 'decrease'
@@ -646,9 +649,9 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     if (down) {
       note =
         current <= target
-          ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unit)}.`
-          : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unit)} to lose.`
-    } else note = left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unit)} to go${scopeWords}.` : `Goal reached${scopeWords}.`
+          ? `At or under ${targetFig ?? withUnit(fmtShort(target, scale), unitFor(tracker, target))}.`
+          : `${measuredChange(tracker, target, current)?.text ?? withUnit(fmtReal(current - target, scale), unitFor(tracker, current - target))} to lose.`
+    } else note = left > 0 ? `${measuredChange(tracker, current, target)?.text ?? withUnit(fmtReal(left, scale), unitFor(tracker, left))} to go${scopeWords}.` : `Goal reached${scopeWords}.`
     // A goal with a date (D-30): the note says the pace and the bar marks
     // where the line stands today; a goal without one reads as before.
     const plan = hasPlan(tracker, g) ? goalPlan(tracker, entries || [], { now }) : null
@@ -657,7 +660,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     return {
       label,
       value: measuredFigure(tracker, current, { bare: true }) ?? fmtReal(current, scale),
-      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
+      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unitFor(tracker, target)),
       progress: target > 0 && !down ? { value: Math.min(current, target), max: target, ...(mark != null ? { mark } : {}) } : null,
       note: paced || note,
     }
@@ -670,7 +673,7 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     const word = PERIOD_LABEL[freq] || 'day'
     let note
     if (input === 'toggle') note = (todayReal || 0) >= 1 ? 'Done today.' : 'Not done yet today.'
-    else note = todayReal != null ? `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unit)} today.` : 'Nothing yet today.'
+    else note = todayReal != null ? `${measuredFigure(tracker, todayReal) ?? withUnit(fmtReal(todayReal, scale), unitFor(tracker, todayReal))} today.` : 'Nothing yet today.'
     return { label: 'Streak', value: String(n), unit: `${n === 1 ? word : `${word}s`}`, progress: null, note }
   }
 
@@ -686,12 +689,12 @@ export function heroModel(tracker, entries = [], { now = new Date(), ctx, liveSe
     return {
       label: SCOPE_LABEL[scope],
       value: measuredFigure(tracker, cur, { bare: true }) ?? fmtReal(cur, scale),
-      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unit),
+      unit: targetFig != null ? `of ${targetFig}` : withUnit(`of ${fmtShort(target, scale)}`, unitFor(tracker, target)),
       progress: { value: Math.min(cur, target), max: target },
       note:
         cur <= target
-          ? `${measuredChange(tracker, cur, target)?.text ?? withUnit(fmtReal(target - cur, scale), unit)} left ${SCOPE_WORDS[scope]}.`
-          : `Over by ${measuredChange(tracker, target, cur)?.text ?? withUnit(fmtReal(cur - target, scale), unit)} ${SCOPE_WORDS[scope]}.`,
+          ? `${measuredChange(tracker, cur, target)?.text ?? withUnit(fmtReal(target - cur, scale), unitFor(tracker, target - cur))} left ${SCOPE_WORDS[scope]}.`
+          : `Over by ${measuredChange(tracker, target, cur)?.text ?? withUnit(fmtReal(cur - target, scale), unitFor(tracker, cur - target))} ${SCOPE_WORDS[scope]}.`,
     }
   }
 
@@ -954,6 +957,17 @@ export function goalPlanSections(tracker, entries, { now = new Date() } = {}) {
   const addNext = !plan.met && !restart && !ahead && checkpointsOf(g).length < MAX_CHECKPOINTS
   if (!pace && !checkpoints && !restart && !addNext) return null
   return { pace, checkpoints, restart, addNext }
+}
+
+/**
+ * Start again pressed on Pace: `{ goal, said }`, the same plan from the
+ * page's `now`, the clock everything beside it was read by, and its toast.
+ * null when there is nothing to start again.
+ */
+export function startAgainWrite(tracker, now) {
+  const goal = startAgainGoal(tracker, now)
+  if (!goal || goal === tracker.value?.goal) return null
+  return { goal, said: `Started again: ${goalRowWords({ ...tracker, value: { ...tracker.value, goal } }, { now })}.` }
 }
 
 /* ==========================================================================

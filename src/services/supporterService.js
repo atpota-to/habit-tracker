@@ -62,9 +62,12 @@ export function openBillingPortal(oauthClient) {
 // unknown, so a caller keeps what it knew rather than reading "not a
 // supporter". stripeConfigured is null when unknown for the same reason, so
 // the UI can stay optimistic rather than hiding Stripe on a transient error.
+// `billing` is every support that isn't over, whatever it came through
+// (docs/design/account-deletion.md §9.2: `[{ provider, renews, until }]`), or
+// null when it couldn't be read or the backend is too old to say.
 export async function fetchSupportInfo(oauthClient) {
   const token = oauthClient?.sessionToken
-  const unknown = { ok: false, supporter: null, stripeConfigured: null }
+  const unknown = { ok: false, supporter: null, stripeConfigured: null, billing: null }
   if (!BACKEND_URL || !token) return unknown
   try {
     const res = await fetch(`${BACKEND_URL}/api/stripe/status`, {
@@ -77,6 +80,7 @@ export async function fetchSupportInfo(oauthClient) {
       ok: true,
       supporter: data.supporter || null,
       stripeConfigured: typeof data.stripeConfigured === 'boolean' ? data.stripeConfigured : null,
+      billing: Array.isArray(data.billing) ? data.billing : null,
     }
   } catch {
     return unknown

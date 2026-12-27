@@ -15,11 +15,11 @@
 //   - a new group's draft: what stops Create and what the foot says
 //     (newGroupProblem, newGroupWhy), what it writes (cleanGroupDraft), and
 //     after a failed create, whether it was made (afterFailedCreate) and
-//     what is left to do in words (halfMadeWords);
+//     what is left to do in words (halfMadeWords, stoppedGroup);
 //   - what deleting a group takes with it (deleteGroupWords);
-//   - a group challenge's standings as Standings rows (groupBoardRows) and
-//     the line under them (boardLine: the combined total without a target,
-//     decision D-9, then what the figures are);
+//   - your place on a group challenge's board (groupPlace) and the line under
+//     its standings (boardLine: the combined total without a target, decision
+//     D-9, then what the figures are);
 //   - why someone else's tracker in a space can't be shown (remoteSpaceWhy,
 //     spaceReadReason).
 //
@@ -28,7 +28,7 @@
 // open, so the owner's choice stays a one-line change). Copy follows spec §7:
 // sentence case, no em dashes, the three visibility words, ranks not names.
 
-import { boardNote, fmtFor, ordinal, rankOrder, togetherWords } from './groups.js'
+import { boardNote, ordinal, togetherWords } from './groups.js'
 import { clampText } from './trackerDraft.js'
 import { hasPrivateRoutes, privateFieldKeys } from './fieldPrivacy.js'
 import { namesWords } from './format.js'
@@ -229,7 +229,7 @@ export function newGroupProblem(d = {}, { online = true, supported = true } = {}
   return null
 }
 
-/** What createGroup is called with: a trimmed, clamped name and description, and each member's DID once. */
+/** What createGroupSteps is called with: a trimmed, clamped name and description, and each member's DID once. */
 export function cleanGroupDraft(d = {}, myDid = null) {
   const name = clampText(String(d.name || '').trim(), GROUP_NAME_MAX, GROUP_NAME_MAX * 2).trim()
   const description = clampText(String(d.description || '').trim(), GROUP_ABOUT_MAX, GROUP_ABOUT_MAX * 2).trim()
@@ -310,6 +310,34 @@ export function halfMadeWords({ failed, pending = [], owner = null, picked = 0 }
 }
 
 /**
+ * Where making a group stopped, from utils/groupMaking.js' state: made but not
+ * finished, or it couldn't tell whether it was made. `{ title, line, status,
+ * action, busyLabel }` (`status` the foot's line, '' for none), or null while
+ * there is nothing to go on with.
+ */
+export function stoppedGroup(made, { owner = null, online = true } = {}) {
+  if (made?.half) {
+    return {
+      title: 'The group is made, but not finished',
+      line: halfMadeWords({ ...made.half, owner, picked: made.picked }),
+      status: !online ? 'You’re offline. Finishing it needs a connection.' : made.retried ? 'It still didn’t finish. Try again in a moment.' : '',
+      action: 'Finish it',
+      busyLabel: 'Finishing',
+    }
+  }
+  if (made?.outcome === 'unsure') {
+    return {
+      title: 'Couldn’t tell whether it was made',
+      line: 'The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.',
+      status: !online ? 'You’re offline. Checking needs a connection.' : made.checkedAgain ? 'Still couldn’t tell. Try again in a moment.' : '',
+      action: 'Check again',
+      busyLabel: 'Checking',
+    }
+  }
+  return null
+}
+
+/**
  * What deleting a group takes with it, for its confirm: the space goes, and
  * with it every record kept in it, so your trackers in it (named, with their
  * entries: it can't be undone) and everything the other members keep there.
@@ -333,38 +361,19 @@ export function deleteGroupWords({ trackers = [] } = {}) {
   return { description: `${yours} ${rest}`, button: `Delete it and ${plural(n, 'tracker')}` }
 }
 
-/* ==========================================================================
-   A group challenge's standings (Standings rows)
-   ========================================================================== */
-
 /**
- * useGroupBoard's ranked rows as Standings rows: rank, name (yours is
- * "You"), the figure, the bar's fraction of the leader. `hrefFor(did, row)`
- * links a member's row (their tracker in the group, else their profile; none
- * for yours).
+ * Said once people are in: `added` are those who went in, by name, never one
+ * who was refused; '' when nobody was.
  */
-export function groupBoardRows(ranked, v, { hrefFor = null } = {}) {
-  const rows = ranked || []
-  const order = rankOrder(v)
-  const days = v?.goal?.type === 'streak'
-  const vals = rows.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
-  const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
-  const fmt = fmtFor(v, days ? 'streak' : 'reach')
-  return rows.map((r) => {
-    const cur = Number(r.current)
-    const known = r.current != null && Number.isFinite(cur)
-    const fraction = !known ? 0 : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
-    return {
-      id: r.id || r.did,
-      rank: r.rank,
-      name: r.you ? 'You' : r.name || 'A member',
-      value: known ? fmt(cur) : '',
-      fraction: Math.max(0, Math.min(1, fraction)),
-      you: !!r.you,
-      href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
-    }
-  })
+export function addedWords(added, group) {
+  const names = added || []
+  if (!names.length) return ''
+  return `${names.length === 1 ? `${names[0] || 'A member'} is` : `${names.length} people are`} in ${group || 'the group'} now.`
 }
+
+/* ==========================================================================
+   A group challenge's standings
+   ========================================================================== */
 
 /** Your place on a group board, "2nd" "of 3"; null off the board or alone on it. */
 export function groupPlace(ranked) {

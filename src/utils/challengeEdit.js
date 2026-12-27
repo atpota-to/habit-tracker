@@ -24,9 +24,9 @@
 // with it, "Also delete my copy (12 entries)", off by default; your own
 // tracker that you bound to it is never offered.
 
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber } from './scale.js'
 import { dayKey } from './dates.js'
-import { dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
+import { WHOLE_TARGET, dayIso, dayOf, hasTarget, phaseOf } from './groups.js'
 import { displayToStoredNumber, figureDecimals, figureStep, figureUnit, isMeasured, recordToDisplay, storedToDisplayNumber } from './figures.js'
 import { goalFigureOpts, goalStoredScale, goalTyped } from './figureHelpers.js'
 import { isMovingField, sportOf } from './workout.js'
@@ -101,12 +101,20 @@ export function targetField(v) {
   return { kind: 'amount', value: fromStored(raw, scale), unit: String(tplOf(v).unit || '').trim(), step: scale ? 1 / 10 ** Math.min(scale, 2) : 1 }
 }
 
+// The places its field is filled at (targetField), which typedNumber reads by.
+function targetPlaces(v) {
+  if (v?.substrate === 'time' || movingTarget(v)) return 2
+  const o = measuredOpts(v)
+  if (o) return figureDecimals(tplOf(v), o)
+  return v?.substrate === 'list' || v?.substrate === 'dataset' || v?.goal?.basis === 'count' ? 0 : clamp6(tplOf(v).scale)
+}
+
 /**
- * A real target as the record stores it (seconds, a whole count, or scaled;
- * a measured one typed in the viewer's unit, stored in the base unit).
+ * A real target, or one as typed, as the record stores it (seconds, a whole count, or scaled;
+ * a measured one typed in the viewer's unit, stored in the base unit). `locale` is the viewer's.
  */
-export function targetToStored(v, real) {
-  const t = Number(real)
+export function targetToStored(v, real, { locale } = {}) {
+  const t = typedNumber(real, { locale, places: targetPlaces(v) })
   if (!Number.isFinite(t) || t <= 0) return null
   if (v?.substrate === 'time' || movingTarget(v)) return Math.round(t * 3600)
   const o = measuredOpts(v)
@@ -163,9 +171,10 @@ const clip = (s, n) => Array.from(String(s || '').trim()).slice(0, n).join('')
  * The fields to save from a draft `{ name, about, start, end, target }` (dates
  * as 'YYYY-MM-DD', the target real), or the first problem: `{ fields,
  * problem: { field, message } | null }`. Only what changed (and is allowed
- * to) is in `fields`; `fields.goal` is the goal with its new target.
+ * to) is in `fields`; `fields.goal` is the goal with its new target. `locale`
+ * is the viewer's, which the target is read by.
  */
-export function editFields(challenge, draft = {}, model = editModel(challenge)) {
+export function editFields(challenge, draft = {}, model = editModel(challenge), { locale } = {}) {
   const v = challenge?.value || {}
   const fail = (field, message) => ({ fields: null, problem: { field, message } })
   const name = clip(draft.name, NAME_MAX)
@@ -195,10 +204,16 @@ export function editFields(challenge, draft = {}, model = editModel(challenge)) 
   // A measured target left as it was shown writes nothing: read back from
   // the viewer's unit it would not be the stored figure (62.14 mi is not
   // 100 km to the metre).
-  const untouched = !!measuredOpts(v) && model.target && Number(draft.target) === Number(model.target.value)
+  const typed = typedNumber(draft.target, { locale, places: targetPlaces(v) })
+  const untouched = !!measuredOpts(v) && model.target && typed === Number(model.target.value)
   if (model.target?.editable && !untouched && draft.target !== undefined && draft.target !== null && draft.target !== '') {
-    const stored = targetToStored(v, draft.target)
-    if (stored == null) return fail('target', 'Give it a target above 0.')
+    const stored = targetToStored(v, typed)
+    const { kind, step } = model.target
+    // A measured one's step is its unit's: its base unit holds the rest.
+    const whole = kind === 'count' || (kind === 'amount' && step === 1 && !measuredOpts(v))
+    if (whole && stored != null && !Number.isInteger(typed)) return fail('target', WHOLE_TARGET)
+    // Too small to be stored as anything but 0.
+    if (!(stored > 0)) return fail('target', 'Give it a target above 0.')
     if (stored !== Number(v.goal?.targetValue)) fields.goal = { ...v.goal, targetValue: stored }
   }
   return { fields, problem: null }

@@ -9,12 +9,12 @@ import Testing
 
 @Suite struct SpacesTests {
     @Test func spaceTypes() {
-        #expect(SpaceType.personal.nsid == "to.atpota.tracker.personal")
-        #expect(SpaceType.group.nsid == "to.atpota.tracker.group")
-        #expect(SpaceType(nsid: "to.atpota.tracker.personal") == .personal)
-        #expect(SpaceType(nsid: "to.atpota.tracker.group") == .group)
+        #expect(SpaceType.personal.nsid == "app.ethogram.personal")
+        #expect(SpaceType.group.nsid == "app.ethogram.group")
+        #expect(SpaceType(nsid: "app.ethogram.personal") == .personal)
+        #expect(SpaceType(nsid: "app.ethogram.group") == .group)
         #expect(SpaceType(nsid: "personal") == nil)
-        #expect(SpaceType(nsid: "to.atpota.tracker.number") == nil)
+        #expect(SpaceType(nsid: "app.ethogram.number") == nil)
         #expect(SpaceType.personal.keyRule == "literal:self")
         #expect(SpaceType.group.keyRule == "tid")
         #expect(SpaceType.personal.displayName == "Private tracking")
@@ -26,23 +26,23 @@ import Testing
         #expect(SpaceType.personal.collections.count == 10)
         #expect(SpaceType.group.collections.count == 11)
         #expect(SpaceType.personal.collections.map(\.nsid) == [
-            "to.atpota.tracker.number", "to.atpota.tracker.time", "to.atpota.tracker.list",
-            "to.atpota.tracker.dataset", "to.atpota.tracker.game", "to.atpota.tracker.project",
-            "to.atpota.tracker.entry", "to.atpota.tracker.folder", "to.atpota.tracker.entryPart",
-            "to.atpota.tracker.folderPart",
+            "app.ethogram.number", "app.ethogram.time", "app.ethogram.list",
+            "app.ethogram.dataset", "app.ethogram.game", "app.ethogram.project",
+            "app.ethogram.entry", "app.ethogram.folder", "app.ethogram.entryPart",
+            "app.ethogram.folderPart",
         ])
         #expect(SpaceType.group.collections.map(\.nsid) == [
-            "to.atpota.tracker.challenge", "to.atpota.tracker.challengeParticipant", "to.atpota.tracker.number",
-            "to.atpota.tracker.time", "to.atpota.tracker.list", "to.atpota.tracker.dataset",
-            "to.atpota.tracker.game", "to.atpota.tracker.project", "to.atpota.tracker.entry",
-            "to.atpota.tracker.folder", "to.atpota.tracker.comment",
+            "app.ethogram.challenge", "app.ethogram.challengeParticipant", "app.ethogram.number",
+            "app.ethogram.time", "app.ethogram.list", "app.ethogram.dataset",
+            "app.ethogram.game", "app.ethogram.project", "app.ethogram.entry",
+            "app.ethogram.folder", "app.ethogram.comment",
         ])
     }
 
     @Test func spaceAcceptsCollectionNodeRows() {
         let personal = SpaceType.personal.nsid
         let group = SpaceType.group.nsid
-        let c = { (name: String) in "to.atpota.tracker.\(name)" }
+        let c = { (name: String) in "app.ethogram.\(name)" }
         let rows: [(String?, String, Bool)] = [
             (personal, c("comment"), false), (group, c("comment"), true), (personal, c("entry"), true),
             ("nope", c("entry"), false), (personal, c("timer"), false),

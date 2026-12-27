@@ -125,6 +125,16 @@ export function engagementBlockedReason(mode) {
   }
 }
 
+// What a list of likes is of, worked out once a list: a feed asks about every
+// entry in it. The store never changes a list in place, it makes a new one.
+const likedIn = new WeakMap()
+function likedSubjects(likes) {
+  if (!Array.isArray(likes)) return null
+  let set = likedIn.get(likes)
+  if (!set) likedIn.set(likes, (set = new Set(likes.map((l) => l?.value?.subject))))
+  return set
+}
+
 /**
  * An item's like count with your own fresh tap folded in, before the AppView
  * has indexed it: `{ liked, count }`. `liked` is whether your local likes
@@ -139,7 +149,7 @@ export function engagementBlockedReason(mode) {
  */
 export function likeCountWithLocal(item, likes, uri = item?.uri, { known = true, unliked = null } = {}) {
   const theirs = !known && !!item?.likedByMe && !unliked?.has(uri)
-  const liked = !!uri && ((likes || []).some((l) => l?.value?.subject === uri) || theirs)
+  const liked = !!uri && (likedSubjects(likes)?.has(uri) || theirs)
   const delta = (liked ? 1 : 0) - (item?.likedByMe ? 1 : 0)
   return { liked, count: Math.max(0, (Number(item?.likeCount) || 0) + delta) }
 }

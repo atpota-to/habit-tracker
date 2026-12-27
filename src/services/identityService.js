@@ -18,12 +18,14 @@
 import { buildXrpcUrl } from '../utils/appViewService.js'
 import { fetchFromPlcDirectory } from '../utils/plcDirectoryService.js'
 import { extractPdsEndpoint } from '../utils/didResolver.js'
+import { foreign } from '../utils/foreign.js'
 import {
   IdentityLookupError,
   IdentityNotFoundError,
   hostFromResourceMeta,
   hostLabelForPds,
   identityFromProfile,
+  saysNoAccount,
 } from '../utils/signInIdentity.js'
 
 const PROFILE_TIMEOUT_MS = 8000
@@ -100,7 +102,7 @@ export async function resolveSignInIdentity(input, { signal } = {}) {
   let identity = null
   try {
     const res = await fetchWithin(buildXrpcUrl('app.bsky.actor.getProfile', { actor: input }), PROFILE_TIMEOUT_MS, signal)
-    if (res.ok) identity = identityFromProfile(await res.json().catch(() => null), input)
+    if (res.ok) identity = identityFromProfile(foreign(await res.json().catch(() => null)), input)
   } catch {
     if (signal?.aborted) throw abortError()
   }
@@ -116,11 +118,9 @@ export async function resolveSignInIdentity(input, { signal } = {}) {
         if (signal?.aborted) throw abortError()
         throw new IdentityLookupError(input, e)
       }
-      // resolveHandle answers a handle no one has with a 400; anything else
-      // (a 5xx, a timeout) says nothing about the handle.
-      if (res.status >= 400 && res.status < 500) throw new IdentityNotFoundError(input)
-      const data = res.ok ? await res.json().catch(() => null) : null
-      if (!data?.did) throw new IdentityLookupError(input, new Error(`resolveHandle ${res.status}`))
+      const data = await res.json().catch(() => null)
+      if (saysNoAccount(res.status, data)) throw new IdentityNotFoundError(input)
+      if (!res.ok || !data?.did) throw new IdentityLookupError(input, new Error(`resolveHandle ${res.status}`))
       identity = { did: data.did, handle: input, displayName: null, avatar: null }
     }
   }
@@ -143,7 +143,7 @@ export async function loadAccountProfiles(dids, { signal } = {}) {
     const base = buildXrpcUrl('app.bsky.actor.getProfiles')
     const res = await fetchWithin(`${base}?${params}`, PROFILE_TIMEOUT_MS, signal)
     if (!res.ok) return {}
-    const data = await res.json().catch(() => null)
+    const data = foreign(await res.json().catch(() => null))
     const out = {}
     for (const p of data?.profiles || []) {
       const id = identityFromProfile(p, null)

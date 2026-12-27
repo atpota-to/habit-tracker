@@ -276,6 +276,7 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   eq(lines[0], 'Weekly review:', 'the board’s name heads it')
   ok(lines.includes(B.chartLine(runChart, run, entries(run))), `Run’s figure as its tile shows it (${b.message})`)
   ok(!/Mood/.test(words(b)), 'nothing of Mood in the post or the card')
+  ok(b.embed.external.description.endsWith('. Check in once or twice a day. Track anything.'), `the card ends on the app’s one line (${b.embed.external.description})`)
   eq(b.omitted, ['Mood'], 'Mood named as left out')
   eq(C.composerPrivacy({ payload: b }), 'Bluesky posts are public, so Mood is left out.', 'and the composer says so')
   eq(b.subject, weekly.uri, 'names the board')
@@ -966,6 +967,19 @@ await check('postService: a message the composer’s budget accepts is posted wh
   const agent2 = fakeAgent()
   await sendComposedPost(agent2, PREVIEW_DID, { message: 'z'.repeat(400) })
   ok(points(agent2.calls.put[0].record.text) <= POST_MAX_GRAPHEMES, 'an over-long message is still clamped by the service')
+})
+
+/* --------------------------------------------------------- where /s lands */
+
+await check('/s lands on a path of this site, whatever `to` says', async () => {
+  const { default: share } = await import('../api/share.js')
+  const lands = async (to) => {
+    const res = share(new Request(`https://app.test/s?${new URLSearchParams({ title: 'Run', ref: 'mira.test', to })}`))
+    return [res.status, /<a href="([^"]*)">/.exec(await res.text())?.[1]]
+  }
+  for (const to of ['//', '///', '//a b/x', '/\\', '//evil.test/x', '/\\evil.test', 'https://evil.test', '']) eq(await lands(to), [200, '/?ref=mira.test'], `to=${to}`)
+  eq(await lands('/profile/mira.test'), [200, '/profile/mira.test?ref=mira.test'])
+  eq(await lands('/x/..//evil.test'), [200, '/evil.test?ref=mira.test'], 'never another site')
 })
 
 /* ----------------------------------------------------------------- copy */

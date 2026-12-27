@@ -13,13 +13,17 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const { Agent } = require('@atproto/api');
 const { isSpaceNsid, rawXrpc } = require('../../lib/spaces');
+const { sayingNoRecord } = require('../../lib/record-not-found');
+const { namingUnclear } = require('../../lib/unclear-answer');
+const { hostErrorCode, rateLimitOf, retryAfterOf } = require('../../lib/host-answer');
+const { statusOf } = require('../../lib/xrpc-status');
 const scopes = require('../../lib/scopes');
 
 // A write the session's grant doesn't cover, in one shape the frontend can act
 // on: `base` true means one of the app's own collections (the session predates
 // a scope change: sign in again); false means an outside collection (ask for
 // it with POST /oauth/step-up).
-function scopeMissing(res, collection, actions) {
+function scopeMissing(res, collection, actions, more = {}) {
   return res.status(403).json({
     success: false,
     error: `This sign-in can't write ${collection} records yet.`,
@@ -27,6 +31,7 @@ function scopeMissing(res, collection, actions) {
     collection,
     actions,
     base: scopes.isAppCollection(collection),
+    ...more,
   });
 }
 
@@ -68,7 +73,7 @@ module.exports = async (req, res) => {
     const sessionToken = authHeader.substring(7);
 
     // Validate frontend session with detailed result
-    const validation = await frontendSessionStore.validateWithDetails(sessionToken);
+    const validation = await frontendSessionStore.validateWithDetails(sessionToken, { cached: true });
     if (!validation.userDid) {
       if (validation.error) {
         console.warn(`⚠️ [Proxy] Transient validation failure: ${validation.error}`);
@@ -201,7 +206,8 @@ module.exports = async (req, res) => {
         });
       }
 
-      const agent = new Agent(session);
+      const answering = xrpcMethod === 'com.atproto.repo.getRecord' ? sayingNoRecord : req.method === 'POST' ? namingUnclear : (s) => s;
+      const agent = new Agent(answering(session));
       let targetAgent = agent;
 
       if (proxyHeader) {
@@ -246,12 +252,15 @@ module.exports = async (req, res) => {
       const MAX_XRPC_ATTEMPTS = 2;
       for (let xrpcAttempt = 0; xrpcAttempt < MAX_XRPC_ATTEMPTS; xrpcAttempt++) {
         try {
-          const result = await executeXrpcCall(oauthSession, proxyHeader);
-          return result.data;
+          return await executeXrpcCall(oauthSession, proxyHeader);
         } catch (xrpcError) {
+          // `invalid_token` is what a host calls every way a token can be
+          // wrong, "Invalid DPoP key binding" among them: a copy of this
+          // server that still holds the sign-in before the last one.
           const isInvalidToken = xrpcError.message === 'Invalid token' ||
             xrpcError.message?.includes('Invalid token') ||
-            xrpcError.error === 'InvalidToken';
+            xrpcError.error === 'InvalidToken' ||
+            xrpcError.error === 'invalid_token';
 
           if (isInvalidToken && xrpcAttempt < MAX_XRPC_ATTEMPTS - 1) {
             console.warn(`⚠️ [Proxy] "Invalid token" for ${xrpcMethod} — likely token rotation race, re-restoring session...`);
@@ -285,14 +294,23 @@ module.exports = async (req, res) => {
       }
     }
 
+    // What the host lets this account write, on every repo or space write,
+    // beside `data` or `error`: a job of many writes (deleting an account)
+    // paces itself by it. Absent when the host sends no RateLimit-* headers.
+    const isWrite = !isReadRequest && (isSpaceNsid(xrpcMethod) || xrpcMethod.startsWith('com.atproto.repo.'));
+    function limitOf(headers) {
+      const limit = isWrite ? rateLimitOf(headers) : null;
+      return limit ? { limit } : {};
+    }
+
     // Send an XRPC failure to the frontend in the established response shape.
     function sendXrpcError(xrpcError) {
       const scopeGap = missingScopeFromError(xrpcError);
       if (scopeGap) {
         // Our cached grant was stale; read it afresh next time.
         oauthClient.forgetGrant(userDid);
-        if (scopeGap.collection) return scopeMissing(res, scopeGap.collection, scopeGap.actions);
-        return res.status(403).json({ success: false, error: xrpcError.message, code: 'SCOPE_MISSING' });
+        if (scopeGap.collection) return scopeMissing(res, scopeGap.collection, scopeGap.actions, limitOf(xrpcError.headers));
+        return res.status(403).json({ success: false, error: xrpcError.message, code: 'SCOPE_MISSING', ...limitOf(xrpcError.headers) });
       }
       if (xrpcError.reauth) {
         return res.status(401).json({
@@ -301,17 +319,19 @@ module.exports = async (req, res) => {
           code: 'OAUTH_SESSION_MISSING'
         });
       }
-      const errorStatus = xrpcError.status || xrpcError.statusCode;
+      const errorStatus = statusOf(xrpcError);
       return res.status(errorStatus || 500).json({
         success: false,
         error: xrpcError.message,
-        code: xrpcError.error
+        code: hostErrorCode(xrpcError.error),
+        ...limitOf(xrpcError.headers),
+        ...(errorStatus === 429 ? { retryAfter: retryAfterOf(xrpcError.headers) } : {})
       });
     }
 
     try {
-      const data = await callWithTokenRetry(customProxyHeader);
-      return res.json({ success: true, data });
+      const { data, headers } = await callWithTokenRetry(customProxyHeader);
+      return res.json({ success: true, data, ...limitOf(headers) });
     } catch (xrpcError) {
       // AppView fallback: a READ whose chosen (non-Bluesky) AppView is down or
       // erroring — a network failure or a 5xx — retries once against Bluesky's
@@ -319,12 +339,12 @@ module.exports = async (req, res) => {
       // re-auth, and clean 4xx (a real not-found/bad-request just repeats on
       // Bluesky). The retry reuses the same PDS session, only swapping which
       // AppView the PDS forwards to.
-      const status = xrpcError.status || xrpcError.statusCode;
+      const status = statusOf(xrpcError);
       const isUpstreamFailure = !status || status >= 500;
       if (isReadRequest && usingCustomAppView && !xrpcError.reauth && isUpstreamFailure) {
         console.warn(`⚠️ [Proxy] AppView failed for ${xrpcMethod} (${status || 'network error'}); falling back to Bluesky AppView`);
         try {
-          const data = await callWithTokenRetry(BLUESKY_APPVIEW_PROXY);
+          const { data } = await callWithTokenRetry(BLUESKY_APPVIEW_PROXY);
           return res.json({ success: true, data });
         } catch (fallbackError) {
           console.error(`❌ [Proxy] Bluesky AppView fallback also failed for ${xrpcMethod}:`, fallbackError.message);

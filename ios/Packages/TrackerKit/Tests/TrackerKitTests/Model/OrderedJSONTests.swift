@@ -179,6 +179,73 @@ import Testing
         #expect(throws: Never.self) { try parse(ok) }
         let deep = String(repeating: "[", count: 513) + String(repeating: "]", count: 513)
         #expect(throws: OrderedJSON.ParseError.self) { try parse(deep) }
+        let deepObject = String(repeating: #"{"a":"#, count: 512) + "1" + String(repeating: "}", count: 512)
+        #expect(throws: OrderedJSON.ParseError.self) { try parse(deepObject) }
+    }
+
+    /// A file of the app's own holds an answer's deepest value inside its own layers.
+    @Test func aKeptValueMayBeDeeper() throws {
+        let wrapped = Data((String(repeating: "[", count: 520) + String(repeating: "]", count: 520)).utf8)
+        #expect(throws: OrderedJSON.ParseError.self) { try TrackerJSON.decode(wrapped) }
+        #expect(try TrackerJSON.encode(TrackerJSON.decodeKept(wrapped)) == wrapped)
+        #expect(throws: OrderedJSON.ParseError.self) {
+            try TrackerJSON.decodeKept(Data((String(repeating: "[", count: 600) + String(repeating: "]", count: 600)).utf8))
+        }
+    }
+
+    @Test func nesting() {
+        let three: JSONValue = ["a": [["b": 1]], "c": 2]
+        #expect(three.nests(past: 2) && !three.nests(past: 3))
+        #expect(!JSONValue.string("x").nests(past: 0) && JSONValue.array([]).nests(past: 0))
+    }
+
+    /// The deepest value it reads also prints, converts and goes back on this
+    /// thread: Darwin gives a secondary thread 512 KB, Linux 8 MB.
+    @Test func deepestValueFitsASecondaryThread() throws {
+        let doc = String(repeating: #"{"a":["#, count: 255) + "1" + String(repeating: "]}", count: 255)
+        let value = try parse(doc)
+        #expect(value.stringify() == doc)
+        #expect(OrderedJSON(value.json) == value)
+        #expect(value.stringify(indent: 2).hasPrefix("{\n  \"a\": [\n    {"))
+    }
+
+    /// A key said again keeps its place and takes the last value, however many
+    /// there are: a long object finds its keys another way than a short one.
+    @Test(arguments: [5, 23, 24, 25, 60]) func aKeySaidAgain(_ count: Int) throws {
+        var text = (0..<count).map { "\"k\($0)\":\($0)" }
+        text += ["\"k3\":\"again\"", "\"k\(count - 1)\":\"last\"", "\"\u{e9}\":1", "\"e\u{301}\":2", "\"\u{e9}\":3"]
+        guard case .object(let members) = try parse("{\(text.joined(separator: ","))}") else { Issue.record("no object"); return }
+        #expect(members.map(\.key.utf8.count) == (0..<count).map { "k\($0)".utf8.count } + [2, 3], "one that is spelled another way is another")
+        #expect(members[3].value == .string("again") && members[count - 1].value == .string("last"))
+        #expect(members.suffix(2).map(\.value) == [.int(3), .int(2)])
+    }
+
+    /// With an escape anywhere, or none.
+    @Test func stringsWithAndWithoutEscapes() throws {
+        for (text, value) in [
+            ("\"\"", ""), (#""plain é 😀""#, "plain é 😀"), (#""\n""#, "\n"), (#""a\"b""#, "a\"b"), (#""\u00e9tude""#, "étude"),
+            (#""at the end\\""#, "at the end\\"), (#""\ud83d\ude00!""#, "😀!"),
+        ] { #expect(try parse(text) == .string(value), "\(text)") }
+        for text in ["\"", #""open"#, "\"a\u{1}\"", "\"line\nbreak\"", #""open\"#, #""\x""#] {
+            #expect(throws: (any Error).self, "\(text)") { try parse(text) }
+        }
+    }
+
+    /// Reading takes time in proportion to the text: a container copied for
+    /// each value it holds took minutes on a repo's worth of records.
+    @Test func readsLongContainersInProportion() throws {
+        func seconds(_ count: Int) throws -> Double {
+            let list = "[" + (0..<count).map { "{\"n\":\($0)}" }.joined(separator: ",") + "]"
+            let object = "{" + (0..<count).map { "\"k\($0)\":\($0)" }.joined(separator: ",") + "}"
+            return try cpuSeconds {
+                guard case .array(let a) = try OrderedJSON.parse(Data(list.utf8)),
+                      case .object(let o) = try OrderedJSON.parse(Data(object.utf8)) else { Issue.record("wrong kind"); return }
+                #expect(a.count == count && o.count == count && o.last?.key == "k\(count - 1)")
+            }
+        }
+        // 16 times the text: 16 times as long, or 256 when each value copies.
+        let small = try seconds(2_000), large = try seconds(32_000)
+        #expect(large < small * 80, "2,000 values: \(small) s; 32,000: \(large) s")
     }
 
     @Test func fromJSONValueOrder() {

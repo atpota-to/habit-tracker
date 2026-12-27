@@ -74,8 +74,8 @@ import Testing
         // Node 22: labelOf(tracker) and colorIdOf(tracker) read value.color
         // through String(raw); 123 is "123", the hex #112233.
         func record(_ value: JSONObject) -> TrackerRef {
-            RepoRecord(uri: "at://did:plc:x/to.atpota.tracker.number/3k", rkey: "3k",
-                       collection: "to.atpota.tracker.number", value: value)
+            RepoRecord(uri: "at://did:plc:x/app.ethogram.number/3k", rkey: "3k",
+                       collection: "app.ethogram.number", value: value)
         }
         let rows: [(TrackerRef?, TrackerLabel?, TrackerLabel)] = [
             (record(["color": "brick"]), .brick, .brick),

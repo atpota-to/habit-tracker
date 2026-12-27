@@ -51,11 +51,13 @@ import { REACH_AGG_FOR_INPUT, goalsForInput } from '../constants/kinds.js'
 import { dayKey, dayStamp, stampDay } from './dates.js'
 import { formatNum } from './format.js'
 import { WORKOUT_FALLBACK, isWorkout, sportOf, storedSportOf } from './workout.js'
+import { unitFor } from './connection.js'
+import { countNouns } from './goalText.js'
 import { MAX_CHECKPOINTS, buildsOverTime, checkpointIssuesFor, orderCheckpoints } from './goalPace.js'
 import { clampText } from './trackerDraft.js'
 
 /** Days in each period, for the per-day pace a sum goal implies. */
-export const PER_DAY = { day: 1, week: 7, month: 30.4, year: 365 }
+export const PER_DAY = { __proto__: null, day: 1, week: 7, month: 30.4, year: 365 }
 
 /** The goal kinds in words: `short` for a compact picker, `long` + `blurb` for option rows. */
 export const GOAL_KIND_WORDS = {
@@ -619,7 +621,23 @@ export function goalFormPace(form, ctx) {
   if (!Number.isFinite(perDay) || perDay <= 0) return ''
   // A measured one at its unit's places ("That is 2.86 km a day.").
   if (ctx.measured) return `That is ${formatNumberIn(perDay, ctx.unit)} ${ctx.unit} a day.`
-  return `That is ${formatNum(Math.round(perDay * 10) / 10)}${ctx.unit ? ` ${ctx.unit}` : ''} a day.`
+  const n = Math.round(perDay * 10) / 10
+  // One of what a source counts reads singular ("1 post a day").
+  const unit = goalUnit(ctx, n)
+  return `That is ${formatNum(n)}${unit ? ` ${unit}` : ''} a day.`
+}
+
+/**
+ * The unit beside the figure `n` in the goal's steppers: a count's noun and
+ * what a source counts go in one ("1 run", "1 post"); a unit someone typed
+ * stays as they typed it.
+ */
+export function goalUnit(ctx, n, { isCount = false } = {}) {
+  if (isCount) {
+    const w = countNouns(formTracker(ctx))
+    return Number(n) === 1 ? w.one : w.many
+  }
+  return (ctx.spec?.connection ? unitFor({ value: ctx.spec }, n) : ctx.unit) || ''
 }
 
 /** "That is 2h 15m.": the duration a time form's hours and minutes make, or ''. */

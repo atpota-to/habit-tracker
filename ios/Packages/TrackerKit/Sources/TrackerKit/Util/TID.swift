@@ -14,6 +14,23 @@ public enum TID {
     /// `Number.MAX_SAFE_INTEGER` (2^53 − 1), the largest `micros` `tidFrom` takes.
     public static let maxMicros = 9_007_199_254_740_991
 
+    /// `trackerStore.js#TID_RE`: 13 sortable characters whose top bit is clear.
+    static func isTID(_ s: String) -> Bool {
+        let chars = Array(s.utf8)
+        return chars.count == 13 && sortable.prefix(16).contains(chars[0]) && chars.allSatisfy(sortable.contains)
+    }
+
+    /// The two parts `encode` made one of; nil for what isn't a TID.
+    static func parts(of tid: String) -> (micros: Int, clockId: Int)? {
+        guard isTID(tid) else { return nil }
+        let n = tid.utf8.reduce(UInt64(0)) { $0 << 5 | UInt64(sortable.firstIndex(of: $1) ?? 0) }
+        return (Int(n >> 10), Int(n & 0x3ff))
+    }
+
+    /// The microseconds since 1970 a TID was made of: when an imported workout
+    /// started (`WorkoutRoute.importRkey`). nil for what isn't a TID.
+    public static func micros(of tid: String) -> Int? { parts(of: tid)?.micros }
+
     /// `(micros << 10 | clockId & 0x3ff)` as 13 characters, most significant
     /// first. Bits shifted past 64 are dropped (only a `micros` of 2^54 or more
     /// loses any; `from` never passes one).

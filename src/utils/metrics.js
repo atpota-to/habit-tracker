@@ -1,5 +1,6 @@
 // Pure metric helpers derived from a tracker's entries. Entries are
 // { value: { date:'YYYY-MM-DD', value:<scaled int>, ... } }.
+import { dayBefore } from './dates.js'
 
 function localKey(d) {
   const y = d.getFullYear()
@@ -27,8 +28,9 @@ export function habitPeriod(tracker) {
   return tracker?.value?.goal?.cadence?.frequency || 'daily'
 }
 
-export const PERIOD_LABEL = { daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
-export const PERIOD_THIS = { daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
+// Tables read with a record's own word: no prototype, so "constructor" is a word like any other it doesn't know.
+export const PERIOD_LABEL = { __proto__: null, daily: 'day', weekly: 'week', monthly: 'month', yearly: 'year' }
+export const PERIOD_THIS = { __proto__: null, daily: 'today', weekly: 'this week', monthly: 'this month', yearly: 'this year' }
 
 // How many completions a streak expects per period (default 1).
 export function habitTarget(tracker) {
@@ -75,7 +77,7 @@ function prevPeriodStart(d, period) {
   if (period === 'weekly') s.setDate(s.getDate() - 7)
   else if (period === 'monthly') s.setMonth(s.getMonth() - 1)
   else if (period === 'yearly') s.setFullYear(s.getFullYear() - 1)
-  else s.setDate(s.getDate() - 1)
+  else return dayBefore(s)
   return s
 }
 

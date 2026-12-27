@@ -29,8 +29,8 @@ import Testing
 
     static func dv(_ date: String?, _ value: Double?) -> DayValue { DayValue(date: date, value: value) }
     static func rec(_ value: JSONObject, _ rkey: String = "r") -> EntryRef {
-        EntryRef(uri: "at://did:plc:me/to.atpota.tracker.entry/\(rkey)", rkey: rkey,
-                 collection: "to.atpota.tracker.entry", value: value)
+        EntryRef(uri: "at://did:plc:me/app.ethogram.entry/\(rkey)", rkey: rkey,
+                 collection: "app.ethogram.entry", value: value)
     }
     static func iso(_ d: Date?) -> String { d.map { ISOTime.string($0) } ?? "Invalid" }
 

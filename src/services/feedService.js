@@ -75,7 +75,7 @@ export async function loadBlockExclusion(viewerDid, extra = [], { localOutgoing 
 
 // The follow relationship between a viewer and a tracker owner, for engagement
 // gates: { viewerFollowsOwner, ownerFollowsViewer }. Each is null when unknown
-// (AppView dark) — canEngage() treats null as "deny" for following/mutuals gates.
+// (AppView dark, or its read failed) — canEngage() treats null as "deny" for following/mutuals gates.
 // The client should still trust its LOCAL follow store for viewerFollowsOwner.
 export async function loadRelationship(viewerDid, ownerDid) {
   const rel = { viewerFollowsOwner: null, ownerFollowsViewer: null }
@@ -85,8 +85,9 @@ export async function loadRelationship(viewerDid, ownerDid) {
       supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', viewerDid).eq('subject_did', ownerDid),
       supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', ownerDid).eq('subject_did', viewerDid),
     ])
-    rel.viewerFollowsOwner = (a.count || 0) > 0
-    rel.ownerFollowsViewer = (b.count || 0) > 0
+    // A read that failed counts nobody, which is not a no.
+    if (!a.error) rel.viewerFollowsOwner = (a.count || 0) > 0
+    if (!b.error) rel.ownerFollowsViewer = (b.count || 0) > 0
     return rel
   } catch {
     return rel

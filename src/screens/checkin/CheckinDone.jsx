@@ -53,6 +53,7 @@ import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useChallengeBoard } from '../../hooks/useChallengeBoard.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { substrateOf } from '../../constants/kinds.js'
+import { forOthers } from '../../utils/format.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { broadcastRoute, routeOf } from '../../utils/fieldPrivacy.js'
 import { isWorkout, routeLabel } from '../../utils/workout.js'
@@ -493,7 +494,7 @@ function challengeLine(challenge, part, st, rank = null) {
 // checkinSummaryPayload keeps only the public answers (the check-in alone
 // when none is); null when nothing was answered.
 function summarySharePayload({ checkin, occ, answered, st, date, today, streakText, session }) {
-  const answers = answered.map((x) => {
+  const answerOf = (x) => {
     const t = x.tracker
     const kind = cardKindFor(t)
     const entries = st.entriesByTracker[t.uri] || []
@@ -509,11 +510,11 @@ function summarySharePayload({ checkin, occ, answered, st, date, today, streakTe
       today,
     })
     return { tracker: t, text: typeof r.value === 'string' ? r.value : '', entries: mine }
-  })
+  }
   return checkinSummaryPayload({
     name: `${checkin?.name || 'Your'} check-in`,
     dateLabel: date === today ? '' : longDate(date),
-    answers,
+    answers: forOthers(() => answered.map(answerOf)),
     streak: st.preferences?.value?.showStreak === true && streakText ? streakText.value : '',
     session,
   })
