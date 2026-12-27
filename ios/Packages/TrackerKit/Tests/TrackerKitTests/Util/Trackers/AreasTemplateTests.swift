@@ -127,9 +127,38 @@ import Testing
         let ride = items[0].fields
         #expect(ride["entryMode"] == "workout" && ride["sport"] == "ride" && ride["inputMethod"] == "form" && ride["name"] == "Cycling")
         #expect(ride["metrics"]?.arrayValue?.count == 4)
+        // Its heart rate is off your profile until Public is picked (D-35).
         for item in items {
-            #expect(item.fields == Drafts.presetFields(OnboardingPresets.preset(item.id), now: X.now, system: .metric, cal: Self.cal))
+            let built = Drafts.presetFields(OnboardingPresets.preset(item.id), now: X.now, system: .metric, cal: Self.cal) ?? [:]
+            #expect(item.fields == HealthData.withHeartVisibility(built, nil) && (item.fields == built) == (item.id != "workout-ride"))
         }
+    }
+
+    /// check-areas.mjs' vectors: what has to be picked first, and where the
+    /// answers go (D-35).
+    @Test func whoCanSeeThem() throws {
+        let draft = Areas.templateDraft(id: "cycling")
+        func asks(_ rows: [AreaTemplateRow]) -> [String] { Areas.templatePicks(rows).map(\.name) }
+        #expect(asks(draft) == ["Cycling’s heart rate", "Resting heart rate", "Sleep"])
+        #expect(asks(Areas.templateDraft(id: "cycling", starts: .unlisted)) == ["Resting heart rate", "Sleep"])
+        #expect(asks(draft.map { row in
+            var out = row
+            out.checked = row.presetId != "gen-sleep"
+            return out
+        }) == ["Cycling’s heart rate", "Resting heart rate"], "never about one left out")
+        let running = [X.tracker(.dataset, "3krun", "Running")]
+        #expect(asks(Areas.templateDraft(id: "running", trackers: running)) == ["Resting heart rate", "Sleep"], "nor one you already have")
+        let answered = draft.map { row in
+            var out = row
+            if row.asks.tracker { out.visibility = .unlisted }
+            if row.asks.heart { out.heart = .public }
+            return out
+        }
+        #expect(Areas.templatePicks(answered).allSatisfy { $0.value != nil })
+        let made = Dictionary(uniqueKeysWithValues: seeds(answered).map { ($0.id, $0.fields) })
+        #expect(made["gen-sleep"]?["visibility"] == "unlisted" && made["athlete-rhr"]?["visibility"] == "unlisted")
+        let ride = try #require(made["workout-ride"])
+        #expect(ride["visibility"] == nil && ride["fields"]?.arrayValue?.contains { $0.objectValue?["visibility"] != nil } == false)
     }
 
     /// The template's order, your water in gen-water's place.

@@ -15,7 +15,8 @@
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. And
 // 'leave' (a trip to another site would lose a change: leaveHandler, asked
-// for through state/uiStore.js#askToLeave). A group's members
+// for through state/uiStore.js#askToLeave) and 'who' (who can see a health
+// tracker about to be copied, askWhoCanSee, D-35). A group's members
 // are a block on the group page (screens/groups/GroupPage.jsx, whose sheets
 // for adding people and naming the group are its own), and the double-stop
 // resolver is a card on the tracker's page
@@ -37,6 +38,7 @@
 // without its id finds its own overlay by kind and payload (`findOverlay`).
 
 import { useSyncExternalStore } from 'react'
+import { healthAsks } from '../utils/healthData.js'
 
 let seq = 0
 let state = { open: [], held: [] }
@@ -115,11 +117,25 @@ export function openAccounts(intent = null) {
 }
 
 /**
+ * Before a tracker is copied (Track this too, Duplicate): a health one, or a
+ * workout with heart rate, has no default for who can see it, so this asks
+ * (D-35). `starts` is what the copy would be unasked, `action` the button's
+ * words. Resolves to copyTracker's answers, `{ visibility, heart }`, at once
+ * when there is nothing to ask, and to null when it was put away. Drawn by
+ * screens/shared/WhoCanSeeSheet.jsx.
+ */
+export function askWhoCanSee(record, { name, starts, action }) {
+  const asks = healthAsks(record, starts)
+  if (!asks.tracker && !asks.heart) return Promise.resolve({ visibility: starts })
+  return new Promise((answer) => openOverlay('who', { name, asks, starts, action, answer }))
+}
+
+/**
  * The kinds that act as the account (they post, log, report, import or
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'who'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

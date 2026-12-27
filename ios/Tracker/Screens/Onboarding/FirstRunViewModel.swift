@@ -63,7 +63,7 @@ import UIKit
         let devices = Dictionary(device.checkins.keys.map { ($0, device.settings(for: $0)) }) { $1 }
         return FirstRunState.Reading(
             trackers: store.trackers, checkins: store.checkins?.checkins, devices: .map(devices),
-            defaultVisibility: store.preferences?.preferences.defaultVisibility,
+            defaultVisibility: store.defaultVisibility,
             hasProfile: EffectiveProfile.resolve(store.profile?.profile, session: me).hasCustom,
             sessionName: me?.displayName ?? "", sessionHandle: me?.handle ?? "", referrer: store.pendingReferrer,
             hasHealth: store.healthIsAvailable)
@@ -297,7 +297,7 @@ import UIKit
 
     private func makeTrackers(now: Date) throws {
         let ideas = state.ideas, filled = Dictionary(state.filled.map { ($0.idea.id, $0.preset) }) { $1 }
-        let visibility = Dictionary(ideas.map { ($0.id, state.visibility(of: $0)) }) { $1 }
+        let visibility = Dictionary(ideas.compactMap { idea in state.visibility(of: idea).map { (idea.id, $0) } }) { $1 }
         // A replay keeps what it has, and a retry what it made.
         let items = FirstRun.seedItems(ideas, visibility: visibility, skip: Set(state.uris.keys), now: now,
                                        system: cx.store.unitsViewer.system, cal: cx.clock.cal)

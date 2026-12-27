@@ -400,13 +400,6 @@
   overflow-wrap: anywhere;
 }
 
-.whoSub {
-  font-size: var(--fs-micro);
-  line-height: var(--lh-micro);
-  font-weight: var(--fw-semibold);
-  color: var(--dim);
-}
-
 /* ---- the flow foot (spec 4.1) ------------------------------------------ */
 
 .foot {

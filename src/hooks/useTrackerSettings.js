@@ -281,7 +281,7 @@ export function useTrackerSettings(tracker, { entryCount = 0, checkins = [] } = 
     else load(tracker)
   }, [tracker, uri, clean, saving, load])
 
-  const blocker = useMemo(() => (draft ? settingsBlocker(draft, { storedKeys }) : ''), [draft, storedKeys])
+  const blocker = useMemo(() => (draft ? settingsBlocker(draft, { storedKeys, privacy }) : ''), [draft, storedKeys, privacy])
   const removed = useMemo(() => (tracker && draft ? removedParts(tracker, draft) : { columns: [], totals: [], metrics: [] }), [tracker, draft])
 
   const save = useCallback(async () => {

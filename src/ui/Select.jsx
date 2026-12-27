@@ -22,6 +22,8 @@ import s from './Select.module.css'
  *   options       [{ value, label, disabled? }]
  *   label         the accessible name (required; "Group by", "Running
  *                 visibility"); keep the visible lead word inside it
+ *   placeholder   the face's words while `value` is none of the options
+ *                 ("Choose": nothing is picked yet, D-35)
  *   lead          a quieter word before the value ("Group by", "Show"): DD3
  *   look          'sunken' (D0b: 40px on --sunken, 12px radius) | 'outline'
  *                 (DD3: --surface with a hairline) | 'bare' (D4, D5: words
@@ -36,7 +38,7 @@ import s from './Select.module.css'
  * of field 52px.
  */
 const Select = forwardRef(function Select(
-  { value, onChange, options = [], label, lead, look = 'sunken', size = 'md', className, disabled, ...rest },
+  { value, onChange, options = [], label, placeholder = '', lead, look = 'sunken', size = 'md', className, disabled, ...rest },
   ref,
 ) {
   if (!label && !rest['aria-labelledby'] && import.meta.env?.DEV) console.error('Select needs a label (its accessible name).')
@@ -46,7 +48,7 @@ const Select = forwardRef(function Select(
     <span className={[s.root, className].filter(Boolean).join(' ')} data-look={look} data-size={size} data-disabled={disabled || undefined}>
       <span className={s.face} aria-hidden="true">
         {lead && <span className={s.lead}>{lead}</span>}
-        <span className={s.value}>{current ? current.label : ''}</span>
+        <span className={s.value}>{current ? current.label : placeholder}</span>
         <Icons.chevronDown size={14} />
       </span>
       <select
@@ -61,7 +63,11 @@ const Select = forwardRef(function Select(
         }}
         {...rest}
       >
-        {index < 0 && <option value="" disabled hidden />}
+        {index < 0 && (
+          <option value="" disabled hidden>
+            {placeholder}
+          </option>
+        )}
         {options.map((o, i) => (
           <option key={String(o.value)} value={String(i)} disabled={o.disabled}>
             {o.label}

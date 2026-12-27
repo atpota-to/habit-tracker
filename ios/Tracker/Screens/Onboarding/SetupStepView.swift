@@ -1,7 +1,8 @@
 // First run's last step (docs/ios/port/11-screens-home-checkin.md §9.3;
 // `src/screens/onboarding/SetupStep.jsx`; D0b): the evening and the morning
 // check-in at this device's time, who joins which, the areas they make, and who
-// can see each one.
+// can see each one. A health tracker's starts with nothing chosen, and First
+// check-in, Not now and Done wait for it (D-35).
 
 import SwiftUI
 import TrackerKit
@@ -9,6 +10,8 @@ import TrackerKit
 struct SetupStepView: View {
     let model: FirstRunViewModel
     @Environment(\.layoutMode) private var layout
+    /// Where a press that was stopped goes: the first pick still to be answered.
+    @AccessibilityFocusState private var asked: String?
 
     var body: some View {
         let state = model.state
@@ -49,7 +52,7 @@ struct SetupStepView: View {
             Text(verbatim: "Who can see each one").type(.buttonSm, line: 24)
                 .padding(.horizontal, 6)
                 .heading(2)
-            Text(verbatim: "Public puts it on your profile, like a Bluesky post. Off your profile keeps it out of the feed here, but it’s still public data, like an unlisted link.")
+            Text(verbatim: TrackerVisibilityWords.means)
                 .type(.caption)
                 .foregroundStyle(Palette.ink2)
                 .padding(.horizontal, 6)
@@ -58,20 +61,27 @@ struct SetupStepView: View {
                 let ideas = state.ideas
                 ForEach(ideas) { idea in
                     WhoRow(idea: idea, visibility: Binding(
-                        get: { model.state.visibility(of: idea) }, set: { model.state.setVisibility(idea, $0) }))
+                        get: { model.state.visibility(of: idea) }, set: { if let to = $0 { model.state.setVisibility(idea, to) } }),
+                        missing: state.whoNote, asked: $asked)
+                        .id(idea.id)
                         // The iPad's panel goes on under the last one.
                         .hairline(.bottom, layout == .phone && idea.id == ideas.last?.id ? .clear : Palette.rule)
                 }
             }
         }
         .padding(.top, 2)
+        .onChange(of: state.stops) { asked = model.state.stillToPick.first?.id }
     }
 }
 
 /// One pick, and whether it is on your profile.
 private struct WhoRow: View {
     let idea: FirstRunIdea
-    @Binding var visibility: TrackerVisibility
+    /// Nil for a health one nobody has picked for yet.
+    @Binding var visibility: TrackerVisibility?
+    /// What is still to be picked, once a way to finish was stopped by it.
+    let missing: String
+    let asked: AccessibilityFocusState<String?>.Binding
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -80,24 +90,14 @@ private struct WhoRow: View {
         layout {
             HStack(spacing: Space.s3) {
                 Swatch().trackerLabel(TrackerLabels.colorIdOf(idea.preset.color))
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: idea.label).type(.row)
-                    if let about = idea.sensitive {
-                        Text(verbatim: "Suggested for \(about)").type(.micro, weight: .semibold).foregroundStyle(Palette.dim)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(verbatim: idea.label).type(.row).frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityElement(children: .combine)
-            SelectMenu(label: "\(idea.label): who can see it", options: Self.choices, selection: $visibility)
+            WhoSelect(name: idea.label, visibility: $visibility, missing: missing).accessibilityFocused(asked, equals: idea.id)
         }
         .padding(6)
         .frame(minHeight: 52)
     }
-
-    private static let choices: [SelectItem<TrackerVisibility>] = [
-        SelectItem(value: .public, title: "Public"), SelectItem(value: .unlisted, title: "Off your profile"),
-    ]
 }
 
 private struct Swatch: View {

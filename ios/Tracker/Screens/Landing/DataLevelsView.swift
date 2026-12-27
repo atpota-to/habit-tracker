@@ -46,10 +46,10 @@ private enum DataLevel: CaseIterable {
 
     var text: String {
         switch self {
-        case .everyone: "On your profile and in friends’ feeds, like a Bluesky post."
+        case .everyone: "On your profile and in friends’ feeds, like a Bluesky post. "
+                + "New trackers start here, except health ones, which ask you first."
         case .offProfile:
-            "Kept off feeds and your profile here. The record can still be looked up, like an unlisted link. "
-                + "New trackers start here."
+            "Kept off feeds and your profile here. The record can still be looked up, like an unlisted link."
         case .space: "Only the people in it can ask for it. Spaces are new, so you may not be able to make one yet."
         }
     }

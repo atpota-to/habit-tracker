@@ -239,7 +239,9 @@ public struct TrackerSettingsDraft: Sendable, Hashable {
 
     /// What stops Save; `""` when nothing.
     public func blocker(_ at: TrackerSettingsStanding, cal: JSCalendar) -> String {
-        TrackerForm.settingsBlocker(draft, storedKeys: at.storedKeys, cal: cal)
+        TrackerForm.settingsBlocker(
+            draft, storedKeys: at.storedKeys,
+            privacy: ColumnPrivacy(visibility: draft.visibility ?? .unlisted, inSpace: at.isInSpace, privateOffered: at.privateOffered), cal: cal)
     }
 
     /// The stored parts a Save would remove, and the metrics it would break.

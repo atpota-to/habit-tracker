@@ -3974,10 +3974,16 @@ Chrome:
 - With picks: `Who can see each one` (h2), `Public puts it on your profile,
   like a Bluesky post. Off your profile keeps it out of the feed here, but
   it’s still public data, like an unlisted link.`; one row per pick: a
-  label swatch, the name (+ `Suggested for mood` / `Suggested for weight` for
-  sensitive ones), a menu `Public` / `Off your profile` (accessibility
-  `{Running}: who can see it`). Sensitive ideas start off your profile; the
-  rest follow `preferences.defaultVisibility` (absent → off your profile).
+  label swatch, the name, a menu `Public` / `Off your profile` (accessibility
+  `{Running}: who can see it`). They start as the account's trackers do
+  (`store.defaultVisibility`: Public until it is changed). **A health one
+  (05's `HealthData`, D-35) starts on nothing**: its menu reads `Choose`
+  (`WhoSelect`, 10's `placeholder`), and every way to finish waits.
+  `FirstRunState.stillToPick` is those not picked; a press of `Done`, `First
+  check-in` or `Not now` with any counts in `stops`, writes nothing, and says
+  so over the foot: `Pick who can see {Mood} to go on.`, `… {Sleep and Mood}
+  …`, or past two `Pick who can see each one to go on.` (`whoNote`), read out
+  by VoiceOver. `Skip` still leaves.
 - No `How your data works` disclosure any more (the web dropped it in
   P6.18: it said the same two facts again, one fact one place, and its "New
   trackers start here" could disagree with the pickers on a replay whose
@@ -4133,13 +4139,14 @@ A definition list of three cards (stacked on phone; three in a row on iPad):
 
 | Icon | Word | Text |
 |---|---|---|
-| globe | `Public` | `On your profile and in friends’ feeds, like a Bluesky post.` |
-| eye-slash | `Off your profile` | `Kept off feeds and your profile here. The record can still be looked up, like an unlisted link. New trackers start here.` |
+| globe | `Public` | `On your profile and in friends’ feeds, like a Bluesky post. New trackers start here, except health ones, which ask you first.` |
+| eye-slash | `Off your profile` | `Kept off feeds and your profile here. The record can still be looked up, like an unlisted link.` |
 | lock | `A private space` | `Only the people in it can ask for it. Spaces are new, so you may not be able to make one yet.` + `SpaceCopy.notEncrypted` (`A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.`, D-8) |
 
 The landing alone draws it now (first run dropped its disclosure, §9.3), so
-the p618 questions settled this way: "New trackers start here." is the
-new-account default (D-6), true for whoever reads the landing; and since a
+the p618 questions settled this way: "New trackers start here" is the
+new-account default (D-6, Public since D-35), true for whoever reads the
+landing; and since a
 signed-out page can't know whether the visitor's host serves spaces, the
 space card always shows and says they may not be able to make one yet,
 rather than asking `SpaceStore`.
@@ -4411,7 +4418,8 @@ you’re ready.` `hadSession` is a UserDefaults flag.
 - `New to the Atmosphere?` + `Create an account` (secondary), pushing
   `CreateAccountView` with `from: returnTo`.
 - Privacy line: `What you log is saved to your own account, where anyone can
-  look it up. New trackers start off your profile.`
+  look it up. New trackers start Public, except health ones, which ask you
+  first.`
 
 Error words (`signInErrorWords`): `Sign-in was cancelled. Try again when
 you’re ready.` · `That sign-in link has expired or was already used. Sign in

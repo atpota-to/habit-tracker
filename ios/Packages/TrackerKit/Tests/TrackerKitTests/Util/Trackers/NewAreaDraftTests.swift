@@ -34,7 +34,7 @@ import Testing
         s.from = .empty
         #expect(s.press(trackers: []) == .moved(.name))
         #expect(s.step == .area && s.rows.isEmpty && s.error == nil)
-        #expect(s.press(trackers: []) == .stopped)
+        #expect(s.press(trackers: []) == .stopped(.name))
         #expect(s.error == "Give the area a name")
         s.name = "  Body  "
         #expect(s.error == nil && s.press(trackers: []) == .make(.create(name: "Body")))
@@ -59,6 +59,33 @@ import Testing
         // Its rows are inert while it is made.
         s.tick(first, true)
         #expect(!s.rows[0].checked && s.back() == nil)
+    }
+
+    /// The health ones, and a Public workout's heart rate, are picked first
+    /// (D-35).
+    @Test func whoCanSeeThem() throws {
+        var s = Self.opened(.template("cycling"))
+        #expect(s.picks.map(\.name) == ["Cycling’s heart rate", "Resting heart rate", "Sleep"] && s.pickNote.isEmpty)
+        s.name = ""
+        #expect(s.press(trackers: []) == .stopped(.name))
+        s.name = "Cycling"
+        #expect(s.press(trackers: []) == .stopped(.pick("workout-ride:heart")) && s.pickNote == "Pick who can see each one to go on.")
+        s.pick(s.picks[0], .public)
+        s.pick(s.picks[1], .unlisted)
+        #expect(s.press(trackers: []) == .stopped(.pick("gen-sleep:visibility")) && s.pickNote == "Pick who can see Sleep to go on.")
+        // One left out isn't asked about.
+        var without = s
+        without.tick("gen-sleep", false)
+        guard case .make = without.press(trackers: []) else { return #expect(Bool(false)) }
+        s.pick(s.picks[2], .unlisted)
+        #expect(s.pickNote.isEmpty)
+        guard case .make(.seed(_, let rows)) = s.press(trackers: []) else { return #expect(Bool(false)) }
+        #expect(rows.map(\.visibility) == [nil, .unlisted, .unlisted, nil] && rows[0].heart == .public)
+        // Heart rate only where the workout would be Public.
+        var off = NewAreaDraft()
+        off.from = .template("cycling")
+        _ = off.press(trackers: [], starts: .unlisted)
+        #expect(off.picks.map(\.name) == ["Resting heart rate", "Sleep"])
     }
 
     /// §3.2's vectors, over the harness's own trackers.
@@ -104,7 +131,7 @@ import Testing
         // A blank name stops it, on a template too.
         var blank = Self.opened(.template("reader"))
         blank.name = " \n "
-        #expect(blank.press(trackers: []) == .stopped && blank.tried)
+        #expect(blank.press(trackers: []) == .stopped(.name) && blank.tried)
     }
 
     /// A template this app hasn't got is an empty start.

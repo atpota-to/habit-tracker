@@ -18,7 +18,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
 import { TRACKERS_PATH, trackerPath, useLeaveRecord } from '../../../app/nav.js'
-import { copyTracker, deleteTracker, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
+import { askWhoCanSee } from '../../../app/overlays.js'
+import { copyTracker, deleteTracker, getDefaultVisibility, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { substrateOf } from '../../../constants/kinds.js'
 import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.js'
@@ -94,9 +95,15 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
         : 'Nothing logged yet, so nothing to export.'
 
   const duplicate = async () => {
+    const space = spaceOf(tracker)
+    const record = { ...v, name: copyName(v.name) }
+    // A health one asks; any other is never more visible than this one (D-35).
+    const starts = v.visibility === 'public' ? getDefaultVisibility() : 'unlisted'
+    const who = space ? { space } : await askWhoCanSee(record, { name: record.name, starts, action: 'Duplicate' })
+    if (!who) return
     setBusy(true)
     try {
-      const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
+      const copy = await copyTracker(substrateOf(tracker), record, undefined, who)
       if (copy) {
         const toast = pushToast(`Made ${copy.value?.name || 'a copy'}.`)
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).

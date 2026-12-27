@@ -1705,7 +1705,7 @@ states the artboards draw; comma-separate to combine.
 | `no-checkins` | no check-ins record, no occurrences, no device keys | Home without check-ins (P3.2) |
 | `random-due` | the Mood check-in is not paused | P3.2 |
 | `count` | plus "Weigh in", twice a week, done once this week | P3.2 |
-| `first-run` | only `preferences` (no `onboardedAt`) and `progress`; the gate settles on `onboarding` | D0a, D0b |
+| `first-run` | only `preferences` (no `onboardedAt`, no `defaultVisibility`: new trackers start Public, health ones on nothing, D-35) and `progress`; the gate settles on `onboarding` | D0a, D0b |
 | `legacy-extra` | plus the Cribbage scorecard and a running clock on Reading (Fiction, 42 minutes) | P6.4, P6.6 |
 | `depth` | plus **Game night** (points, against Sam, a match in play) and **Darts** (cricket, against Jonas, a match in play), and three linked steps on Kitchen reno (to Run, to Meditate, and one whose tracker is gone). Combine with `legacy-extra` for the running clock | P6.5, P6.6 |
 | `double-stop` | plus a double stop on today's Reading (one clock from 19:05, stopped on two devices at 19:40 and 19:52): the card on its page and the "stopped on two devices" toast | P6.4 |

@@ -1,8 +1,9 @@
 // "How your data works" in the three visibility words (spec 7): Public, Off
 // your profile, and a private space with SPACE_COPY.notEncrypted after it.
 // The landing's (first run says the same in D0b's one sentence, SetupStep).
-// "New trackers start here" is the new-account default (D-6), true for
-// whoever reads the landing. A visitor's account may not get spaces yet (they
+// "New trackers start here" is the new-account default (D-6), and a health
+// tracker asks instead (D-35): true for whoever reads the landing. A visitor's
+// account may not get spaces yet (they
 // need this app to switch them on and the host to serve them, and the
 // landing can't know which), so the space card says so rather than promise
 // one.
@@ -18,13 +19,13 @@ export const DATA_WORDS = [
     id: 'public',
     icon: <Icons.globe size={20} />,
     word: 'Public',
-    text: 'On your profile and in friends’ feeds, like a Bluesky post.',
+    text: 'On your profile and in friends’ feeds, like a Bluesky post. New trackers start here, except health ones, which ask you first.',
   },
   {
     id: 'off',
     icon: <Icons.eyeOff size={20} />,
     word: 'Off your profile',
-    text: 'Kept off feeds and your profile here. The record can still be looked up, like an unlisted link. New trackers start here.',
+    text: 'Kept off feeds and your profile here. The record can still be looked up, like an unlisted link.',
   },
   {
     id: 'space',

@@ -280,8 +280,9 @@ Why these:
   set-up (substrate, input, unit, a choice tracker's words, a form's
   columns), and 20 §9's shapes for sensitive types can say what they are
   (menopause stages as choice words, `systolic`/`diastolic` columns). So
-  New tracker seeds no name for a sensitive preset, starts it Off your
-  profile, and says that its name and set-up are public data (§3.2); in a
+  New tracker seeds no name for a sensitive preset, starts with nothing
+  chosen for who can see it, as every tracker from Apple Health does (D-35),
+  and says that its name and set-up are public data (§3.2); in a
   private space the record is off the firehose. I-46 asks whether to go
   further.
 
@@ -529,8 +530,11 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   placeholder only, so nothing is stored unless the person types it) and
   adds one note under `Name`: `Its name and how it’s set up are public
   data. Only what Apple Health fills in stays on this iPhone.` (not in a
-  space, whose own note covers it); it also starts Off your profile at step
-  4, like first run's sensitive ideas (11 §9.3). Then, only for a preset the
+  space, whose own note covers it). **Every** preset, sensitive or not, has
+  nothing chosen under `Who can see it` at step 4, and Create waits for a
+  choice (D-35; 12 §11.5). That is who sees the tracker: where its figures go
+  is its own question below, Only on this iPhone until changed, and copied
+  figures are Off your profile whatever is chosen here (I-44). Then, only for a preset the
   person may save: `Save what you log here to Apple Health` (checkbox, off)
   with the preset's save line. Then the measure (web P8.1, D-24, D-25;
   C-212): for a preset of a dimension (weight: mass; walking and
@@ -2442,7 +2446,7 @@ logged* and unit locks of §5.1), §10.8 (the Bluesky reason lines of §7),
 .health`, `?kind=health`), §11.3 (the *From Apple Health* card), §11.4
 (the *What it reads* form, the unit default, a sensitive preset's unnamed
 start and its note), §11.5 (step 4's *Where its figures go*, the blocked
-check-in sentence, and a sensitive preset starting Off your profile), §11.6 (the preview line), §11.7 (the create
+check-in sentence, and nothing chosen for who can see it, D-35), §11.6 (the preview line), §11.7 (the create
 order of §3.2), §7.3.2 (the *Its figures* about row), §12.2 and §12.4
 (superseded).
 
@@ -2642,8 +2646,8 @@ Owner questions (the build uses each default until answered):
 - **I-46 A sensitive tracker's public shape.** Its link and figures stay on
   the device, but its record (name, unit, choice words, columns) is public
   data unless it is in a space, and 20 §9's shapes can name what it is.
-  Options: §3.2's default (no seeded name, one note, starts Off your
-  profile); offer sensitive presets only as A private space where Spaces
+  Options: §3.2's default (no seeded name, one note, and who can see it
+  picked by its owner, D-35); offer sensitive presets only as A private space where Spaces
   work; generic shapes (no words or columns in the record, the device
   supplying them). **Default: §3.2's.**
 - **Privacy label now** (I-12's first item). Whether User ID, Name, Photos

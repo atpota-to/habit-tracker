@@ -9,7 +9,8 @@ import Foundation
 
 /// What New tracker reads of the account and the device.
 public struct CreateTrackerStanding: Sendable, Hashable {
-    /// `preferences.defaultVisibility` and `defaultEngagement`.
+    /// What an ordinary tracker starts as (`TrackerStore.defaultVisibility`),
+    /// and `preferences.defaultEngagement`.
     public var defaultVisibility: TrackerVisibility
     public var defaultEngagement: String
     public var online: Bool
@@ -45,7 +46,8 @@ public struct CreateTrackerState: Sendable, Hashable {
     public private(set) var step: NewTrackerStep
     /// Next or Create was pressed and something stopped it: it says why.
     public private(set) var tried = false
-    /// Untouched, the account's default is written (D-6).
+    /// Untouched, the account's default is written (D-6); a health tracker
+    /// has none, and waits (D-35).
     public private(set) var chosen: Audience?
     /// Which space; `""` for just you.
     public var spaceURI = ""
@@ -76,15 +78,23 @@ public struct CreateTrackerState: Sendable, Hashable {
 
     /// A step's page: one a draft isn't ready for sends back to the first it
     /// needs. The one page, always.
-    public mutating func open(_ next: NewTrackerStep, cal: JSCalendar) {
+    public mutating func open(_ next: NewTrackerStep, _ at: CreateTrackerStanding, cal: JSCalendar) {
         if next != step { tried = false }
-        move(next.formStep.map { NewTrackerStep(rawValue: TrackerForm.reachableStep($0, draft, cal: cal).rawValue) ?? .kind } ?? next)
+        let asks = privacy(at)
+        move(next.formStep.map { NewTrackerStep(rawValue: TrackerForm.reachableStep($0, draft, privacy: asks, cal: cal).rawValue) ?? .kind } ?? next)
     }
 
     /// What stops Next, or Create; `""` when nothing.
-    public func blocker(cal: JSCalendar) -> String {
+    public func blocker(_ at: CreateTrackerStanding, cal: JSCalendar) -> String {
         if isOnePage, !hasDraft { return "Pick what it tracks to continue" }
-        return isLast ? TrackerForm.createBlocker(draft, cal: cal) : step.formStep.map { TrackerForm.stepBlocker($0, draft, cal: cal) } ?? ""
+        return isLast ? createBlocker(at, cal: cal)
+            : step.formStep.map { TrackerForm.stepBlocker($0, draft, privacy: privacy(at), cal: cal) } ?? ""
+    }
+
+    /// What stops Create: the draft, then a health one nobody has picked for.
+    private func createBlocker(_ at: CreateTrackerStanding, cal: JSCalendar) -> String {
+        let why = TrackerForm.createBlocker(draft, privacy: privacy(at), cal: cal)
+        return why.isEmpty && audience(at) == nil ? HealthData.pickWho : why
     }
 
     /// A workout with no sport yet.
@@ -97,6 +107,9 @@ public struct CreateTrackerState: Sendable, Hashable {
         case source, connection
         /// From Apple Health: what it reads.
         case preset
+        /// Who can see a workout's heart rate, by the column's key, or a health
+        /// tracker (D-35).
+        case heart(String), audience
     }
 
     public enum Press: Sendable, Hashable {
@@ -108,10 +121,11 @@ public struct CreateTrackerState: Sendable, Hashable {
     }
 
     /// Next, or Create on the last step.
-    public mutating func press(cal: JSCalendar) -> Press {
-        guard blocker(cal: cal).isEmpty else {
+    public mutating func press(_ at: CreateTrackerStanding, cal: JSCalendar) -> Press {
+        let why = blocker(at, cal: cal)
+        guard why.isEmpty else {
             tried = true
-            return .stopped(missing)
+            return .stopped(missing(at, why))
         }
         guard !isLast, let i = index else { return .create }
         let next = Self.order[i + 1]
@@ -128,15 +142,18 @@ public struct CreateTrackerState: Sendable, Hashable {
         step = next
     }
 
-    private var missing: Missing? {
+    private func missing(_ at: CreateTrackerStanding, _ why: String) -> Missing? {
         if !hasDraft { return .kind }
+        if why == HealthData.pickWho { return .audience }
         if needsSport, step == .kind || isOnePage { return .sport }
         guard step == .details || isOnePage else { return nil }
         if !TrackerForm.healthBlocker(draft).isEmpty { return .preset }
         if TrackerForm.kindOf(draft) == .auto, !ConnectionForm.connectionBlocker(draft.connection).isEmpty {
             return JSText.trim(Analytics.truthyString(draft.connection?.raw["collection"]) ?? "").isEmpty ? .source : .connection
         }
-        return JSText.trim(draft.name).isEmpty ? .name : nil
+        if JSText.trim(draft.name).isEmpty { return .name }
+        guard let heart = TrackerForm.heartToPick(draft, privacy(at)), why == HealthData.pickHeartWords(heart.label) else { return nil }
+        return .heart(heart.key)
     }
 
     public mutating func back() {
@@ -178,29 +195,45 @@ public struct CreateTrackerState: Sendable, Hashable {
         return [SelectOption("", "Just you")] + at.groups.map { $0.label.isEmpty ? SelectOption($0.value, "A group") : $0 }
     }
 
-    public func audience(_ at: CreateTrackerStanding) -> Audience {
-        if let chosen, chosen != .space || spaces(at) != nil { return chosen }
-        return at.defaultVisibility == .public && !startsOffProfile ? .public : .unlisted
-    }
+    /// A health tracker as named now: who can see it has no default (D-35).
+    public var isHealth: Bool { HealthData.isHealth(draft) }
 
-    /// A sensitive type of Apple Health's, whatever the account's default
-    /// (25 §3.2).
-    private var startsOffProfile: Bool { TrackerForm.healthPreset(draft)?.isSensitive == true }
+    /// What was picked, where it can still be had.
+    private func picked(_ at: CreateTrackerStanding) -> Audience? { chosen == .space && spaces(at) == nil ? nil : chosen }
+
+    /// What was picked, else the account's default; nil for a health tracker
+    /// nobody has picked for yet, which stops Create.
+    public func audience(_ at: CreateTrackerStanding) -> Audience? {
+        picked(at) ?? (isHealth ? nil : at.defaultVisibility == .public ? .public : .unlisted)
+    }
 
     public func inSpace(_ at: CreateTrackerStanding) -> Bool { audience(at) == .space }
 
-    /// The visibility its columns' choices read, and whether they can be
-    /// private.
-    public func visibility(_ at: CreateTrackerStanding) -> TrackerVisibility { audience(at) == .public ? .public : .unlisted }
+    /// What its columns' choices were drawn against before it was picked.
+    private func drawnAs(_ at: CreateTrackerStanding) -> TrackerVisibility { isHealth ? .public : at.defaultVisibility }
+
+    /// The visibility its columns' choices read.
+    public func visibility(_ at: CreateTrackerStanding) -> TrackerVisibility {
+        switch audience(at) {
+        case .public?: .public
+        case .unlisted?, .space?: .unlisted
+        case nil: drawnAs(at)
+        }
+    }
+
+    /// The whole of what they read.
+    public func privacy(_ at: CreateTrackerStanding) -> ColumnPrivacy {
+        ColumnPrivacy(visibility: visibility(at), inSpace: inSpace(at), privateOffered: at.spacesSupported, isOpen: picked(at) == nil)
+    }
 
     /// A form's columns that follow who can see the tracker, under that choice
     /// on the last step: with your default off your profile, the step before
     /// drew them so. nil where none does.
     public func columnsFollow(_ at: CreateTrackerStanding) -> String? {
         guard let kind = TrackerForm.kindOf(draft), [.form, .workout].contains(kind) else { return nil }
-        let names = TrackerForm.columnsFollowingTracker(draft.config.fields ?? [], visibility: at.defaultVisibility, inSpace: false,
+        let names = TrackerForm.columnsFollowingTracker(draft.config.fields ?? [], visibility: drawnAs(at), inSpace: false,
                                                         privateOffered: at.spacesSupported)
-        return names.isEmpty ? nil : TrackerForm.columnsFollowWords(names, visibility: inSpace(at) ? nil : visibility(at))
+        return names.isEmpty ? nil : TrackerForm.columnsFollowWords(names, visibility: audience(at) == .public ? .public : nil)
     }
 
     /// Why no check-in can ask about it; nil when one can.
@@ -324,7 +357,7 @@ public struct CreateTrackerState: Sendable, Hashable {
     /// `areas`: the ones it can be in (`TrackerForm.folderChoices`).
     public mutating func create(_ at: CreateTrackerStanding, areas offered: [FolderRef], system: UnitSystem, cal: JSCalendar) -> Create {
         guard !isCreating, !isMade else { return .busy }
-        let blocker = TrackerForm.createBlocker(draft, cal: cal)
+        let blocker = createBlocker(at, cal: cal)
         guard blocker.isEmpty else { return .blocked(blocker, isError: false) }
 
         var destination = Plan.Destination.repo, ready = false
@@ -345,11 +378,10 @@ public struct CreateTrackerState: Sendable, Hashable {
 
         let deferred = draft.connectionBackfill && draft.connection != nil && !at.online
         var made = draft
-        made.visibility = switch chosen {
+        made.visibility = switch picked(at) {
         case .public?: .public
         case .unlisted?: .unlisted
-        case nil where startsOffProfile: .unlisted
-        default: nil
+        case .space?, nil: nil
         }
         if deferred { made.connectionBackfill = false }
         let automatic = jsTruthy(draft.connection?.raw["collection"])

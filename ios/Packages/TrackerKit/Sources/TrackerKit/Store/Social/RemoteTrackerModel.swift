@@ -172,10 +172,21 @@ import Observation
         public var toast: Int
     }
 
+    /// What has to be picked before `trackThisToo`; nil when nothing has: an
+    /// ordinary tracker, one in a group's space, and while it only says why it
+    /// waits.
+    public func asking(_ tracker: TrackerRef) -> WhoCanSeeAsk? {
+        guard space == nil, case .offer(_, nil, _) = copying(tracker) else { return nil }
+        return WhoCanSeeAsk(TrackerPage.foreignCopy(tracker.value), name: name(of: tracker), starts: cx.store.defaultVisibility,
+                            action: RemoteTrackerWords.trackThisToo)
+    }
+
     /// Makes your own copy: the same setup, none of their entries, in the same
     /// group for one in a space. nil when it makes none, with a toast that says
     /// why while your trackers are still to be read.
-    public func trackThisToo(_ tracker: TrackerRef) -> Made? {
+    ///
+    /// - Parameter answer: what `asking` came to.
+    public func trackThisToo(_ tracker: TrackerRef, _ answer: WhoCanSeeAsk.Answer? = nil) -> Made? {
         guard case .offer(_, let waits, _) = copying(tracker), let substrate = tracker.substrate else { return nil }
         if let waits {
             cx.toasts.push(waits.toast)
@@ -185,7 +196,7 @@ import Observation
         source.uri = uri
         source.did = did
         guard let copy = cx.store.copyTracker(substrate, record: TrackerPage.foreignCopy(tracker.value), source: source,
-                                              visibility: space == nil ? cx.store.defaultVisibility : nil, space: space) else {
+                                              visibility: space == nil ? answer?.visibility : nil, heart: answer?.heart, space: space) else {
             cx.toasts.push(TrackThisToo.failed, .error, ttl: TrackThisToo.failedTTL)
             return nil
         }

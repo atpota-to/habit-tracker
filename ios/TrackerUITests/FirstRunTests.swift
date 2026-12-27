@@ -21,6 +21,17 @@ nonisolated final class FirstRunTests: XCTestCase {
         UIDevice.current.userInterfaceIdiom == .pad ? app.buttons["Home"].firstMatch : app.tabBars.buttons["Home"]
     }
 
+    /// Who can see one, in its menu on the last step.
+    @MainActor private func choose(_ who: String, for idea: String, in app: XCUIApplication) {
+        let menu = app.buttons["\(idea): who can see it"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        XCTAssertEqual(menu.value as? String, "Choose")
+        for _ in 0..<6 where !menu.isHittable { app.swipeUp(velocity: .slow) }
+        menu.tap()
+        app.buttons[who].firstMatch.tap()
+        XCTAssertTrue(menu.wait(for: \.valueText, toEqual: who, timeout: 5))
+    }
+
     @MainActor func testANewAccountIsSetUp() {
         let app = open("first-run")
         XCTAssertTrue(app.staticTexts["1 of 3"].exists)
@@ -57,6 +68,10 @@ nonisolated final class FirstRunTests: XCTestCase {
         if mornings.value as? String == "1" { mornings.tap() }
         let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5), "no check-in to open")
+        // Mood is a health one: nothing is chosen for it, and Done waits.
+        done.tap()
+        XCTAssertTrue(app.staticTexts["Pick who can see Mood to go on."].waitForExistence(timeout: 5))
+        choose("Off your profile", for: "Mood", in: app)
         done.tap()
         XCTAssertTrue(app.staticTexts["When should we check in?"].waitForNonExistence(timeout: 20))
         XCTAssertTrue(home(app).waitForExistence(timeout: 20))
@@ -70,6 +85,7 @@ nonisolated final class FirstRunTests: XCTestCase {
         app.buttons["Next"].tap()
         let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'First check-in'")).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 10))
+        choose("Off your profile", for: "Mood", in: app)
         first.tap()
         XCTAssertTrue(app.buttons["Leave the check-in. Answers so far are saved"].waitForExistence(timeout: 20))
         XCTAssertFalse(home(app).isHittable, "the check-in covers the places")
@@ -108,4 +124,8 @@ nonisolated final class FirstRunTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["When should we check in?"].waitForExistence(timeout: 10))
         try auditThemes(app, "setup")
     }
+}
+
+extension XCUIElement {
+    fileprivate var valueText: String { value as? String ?? "" }
 }
