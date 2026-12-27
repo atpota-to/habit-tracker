@@ -288,7 +288,7 @@ A handle of `unknown`, the index's word for one it can't confirm, is none
 Now: `` `nav.js` (paths and the `open*` movers)``
 In its place: `` `nav.js` (paths, the `open*` movers and the ways out: `useBack`, `useGoBack`, `useLeaveRecord`)``.
 
-**28. The consumer has been running since 30 June 2026**, on a server of yours (`docs/ios/README.md`, "Yours to do, in order", 4); CLAUDE.md says in four places that it isn't deployed. None of this depends on a merge. We haven't looked at the server itself.
+**28. The consumer has been running since 30 June 2026**, on a server of yours (`docs/ios/README.md`, "Yours to do, in order", 4); CLAUDE.md says in four places that it isn't deployed. None of this depends on a merge. We haven't looked at the server itself. **Done on 2026-12-27, but for the reminders' scheduler, in other words than these**: CLAUDE.md now says it runs and is due an update, since the public index held nothing under `app.ethogram.*`. Once it is updated and indexing, these are the words:
 - "Project overview", `an AppView (Supabase + a firehose consumer, authored but not yet deployed)`: becomes `an AppView (Supabase + a firehose consumer, running on a server of its own)`.
 - "Status", the line beginning "Underneath:", `the Jetstream consumer (authored, not deployed)`: becomes `the Jetstream consumer (deployed by hand, not from `main`)`.
 - "Status", **Dark until the consumer deploys.**: the paragraph's rule stays true whenever the index can't be reached, so only its first words change, to `**Dark while the index can't be reached.**`, and `are authored but dark until the consumer is deployed and indexing` to `go dark when it doesn't answer`.

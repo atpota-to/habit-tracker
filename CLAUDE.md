@@ -17,8 +17,9 @@ scheme `app.ethogram` and its products `app.ethogram.supporter.*`
 (`backend/lib/appstore.js`). They begin as the lexicons do but are not
 lexicons, so never find and replace `app.ethogram` blindly.
 Users track data saved to their own PDS as custom `app.ethogram.*` lexicon
-records; an AppView (Supabase + a firehose consumer, authored but not yet
-deployed) powers the social features (follows, the feed, challenges, levels).
+records; an AppView (Supabase + a firehose consumer, which is due an update:
+Status, "Dark until the consumer is updated") powers the social features
+(follows, the feed, challenges, levels).
 
 Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
 backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
@@ -109,7 +110,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-*.mjs` scripts, and `account-tables.mjs`, every table and what a
   deleted account's rows become).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
-  `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
+  `src/collections.js`). Not Vercel: a server of the owner's, as `tracker-jetstream`.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -679,7 +680,7 @@ checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
-(authored, not deployed) and the optimistic offline-first data layer. Each
+(on the owner's server, due an update) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
 `docs/design/data-map.md` lists every screen's store, service and util calls.
 
@@ -1448,7 +1449,7 @@ advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 number/list in `sql/020`, time added in `sql/022`); dataset, game, project and
 range/limit ordering are on-device self-progress, and the public board stays dark
-until the consumer deploys. A private group's board is assembled from its members'
+until the consumer is updated. A private group's board is assembled from its members'
 repos and works today (see Spaces). Notes on a challenge are `…comment` with
 `subjectCollection = …challenge`. UI: Groups and challenges at `/friends/groups`
 (`screens/groups/Groups.jsx`; a group's page at `?group=<space uri>`,
@@ -1550,7 +1551,7 @@ type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
 migration with the function that deletes it (`sql/031` now). Another of the
 person's devices learns of it from the server (`DATA_DELETED`) and clears
 itself. The backend, web and SQL are live since 2026-12-27; the consumer's part
-(an account the network says is gone) waits on its deploy, and no real account
+(an account the network says is gone) waits on its update, and no real account
 has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
 
@@ -1613,7 +1614,7 @@ SQL and JS totals identical. `deriveLeveling(state)` is the entry point;
 `022` and `023`; its weights mirror `XP`, a documented
 parity contract like `TRACKER_COLLECTIONS`) through `services/levelingService.js`
 (`loadLevel`/`loadLevels`/`loadLeaderboard`), and falls back to the local
-derivation offline or before the consumer deploys. Referral XP is the one
+derivation offline or while the index is empty. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
 only `equippedBadge` and `claimedLevel` (`saveProgress`/`equipBadge`/
@@ -1884,11 +1885,16 @@ instructions never name the personal space or a part. A workout (P8.5) is named
 with its sport, and its `moving` column as whole seconds. The `mcp/` server is the
 other route.
 
-**Dark until the consumer deploys.** The AppView-dependent surfaces (public
+**Dark until the consumer is updated.** The owner has run the consumer on a
+server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the
+public index held none, with five number trackers already made on the network.
+Most likely it still runs code from before that day's rename (nobody has looked
+at the server from here). Updating it is the owner's: `docs/ios/README.md`,
+"Yours to do, in order", 4. The AppView-dependent surfaces (public
 challenge standings, cross-user notifications, others' replies, the Following and
 All feeds and their counts, follower counts, levels from the view and the
 leaderboard, Discover, referral counts) are authored but dark until the consumer
-is deployed and indexing; each says it is coming online (an empty answer from an
+is indexing; each says it is coming online (an empty answer from an
 AppView not yet seen answering proves nothing, so counts hedge rather than print
 0), and the app keeps working. Writes (log, follow, like, reply, block) and
 personal reads work now against the PDS. What SQL is applied where:
@@ -1909,7 +1915,7 @@ never run again: its webhook would drop Stripe's events unretried,
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
 production backend, and `ENABLE_SPACES` and `ENABLE_GROUPS` are on there since
 2026-12-27: leave `ENABLE_SPACES` on, `docs/SPACES.md`, `docs/GROUPS.md`;
-`docs/SETUP.md`'s status), and the consumer (now covering
+`docs/SETUP.md`'s status), and the consumer's update (its code now covers
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
