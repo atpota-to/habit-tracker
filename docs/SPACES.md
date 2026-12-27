@@ -167,7 +167,9 @@ for the chart lexicon) and, in that account's repo, a
 `app.ethogram.group`, with the NSID as its key. `scripts/publish-lexicons.mjs`
 writes those and every other lexicon: run it with no flag to see what would
 change, and with `--publish` and the account's app password in
-`ETHO_GRAM_PASSWORD` to write. Run it again after any change to `lexicons/`.
+`ETHO_GRAM_PASSWORD` to write. All 27 were published on 2026-12-27, to
+`did:plc:t6nrcpfchakxdkz7zzeahgkd`. Run it again after any change to
+`lexicons/`.
 
 **Publishing them is not enough to turn the flag on.** This branch still speaks
 the alpha: `com.atproto.simplespace.*`, `getSpaceCredential` and `at://…/space/…`
