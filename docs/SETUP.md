@@ -52,12 +52,17 @@ on a server of its own) — plus **Supabase**.
   so the consumer can deploy on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
   and the web since 2026-12-27 (#183), `sql/028_account_deletion.sql` the same
-  day, and the daily sweep (§1). ▢ Still to do: the consumer. Nobody has
+  day, and the daily sweep (§1). ▢ Still to do: the consumer (below). Nobody has
   deleted a real account with it yet: `docs/ios/README.md`, "Yours to do, in
   order", 6.
 
-The consumer (§6) runs on a server of the owner's, as `tracker-jetstream`. To
-update it: `docs/ios/README.md`, "Yours to do, in order", 4.
+- ▢ **The consumer needs updating** (§6). It has run on a server of the owner's since
+  30 June 2026, as `tracker-jetstream`, but isn't indexing `app.ethogram.*`: on 2026-12-27 the
+  public index held one comment from July and nothing under the new names, with
+  five number trackers already made on the network. Most likely it still runs
+  code from before that day's rename; `journalctl -u tracker-jetstream` on the
+  server would say. To update it: `docs/ios/README.md`, "Yours to do, in order",
+  4. Its first look at every account then reads what it missed.
 
 ## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 
