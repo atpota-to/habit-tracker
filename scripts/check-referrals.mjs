@@ -592,7 +592,7 @@ await check('useSupporters: no AppView, no reads', async () => {
 /* ------------------------------------------------------------ feed cards */
 
 const F = await import('../src/utils/friendsFeed.js')
-const item = (id, did, minute, sup) => ({ id, uri: `at://${did}/to.atpota.tracker.entry/${id}`, actorDid: did, loggedAt: `2026-10-18T19:${String(minute).padStart(2, '0')}:00.000Z`, date: '2026-10-18', ...(sup === undefined ? {} : { actorSupporter: sup }) })
+const item = (id, did, minute, sup) => ({ id, uri: `at://${did}/app.ethogram.entry/${id}`, actorDid: did, loggedAt: `2026-10-18T19:${String(minute).padStart(2, '0')}:00.000Z`, date: '2026-10-18', ...(sup === undefined ? {} : { actorSupporter: sup }) })
 
 await check('friendsFeed: a card carries actorSupporter', () => {
   const [a] = F.clusterItems([item('a1', 'did:plc:a', 10, false), item('a2', 'did:plc:a', 12, true)])

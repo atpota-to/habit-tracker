@@ -186,7 +186,7 @@ Outside `src/`: `index.html` (the pre-paint theme script; its title,
 `ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, the PNG
 icons that `scripts/icons/render-icons.mjs` renders from `scripts/icons/*.svg`,
 and `sw-push.js`) and two Vercel functions, `api/og.js` (the share card) and
-`api/share.js` (the `/s` page). Naming the app (D-14) is an edit to
+`api/share.js` (the `/s` page). The app's name (D-14) is in
 `constants/app.js`.
 
 The legacy UI (`src/components/**`, `src/styles/main/`, `public/theme.css`,
@@ -486,7 +486,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   which never leaves `idle` without an account.
 - Back signed out is `nav.js#usePublicBack(parent)`: pushed, it pops; cold
   with a parent (a tracker's or a check-in's owner), the parent replaces the
-  page; cold without one, a phone's "What is [App name]?" link to the
+  page; cold without one, a phone's "What is Ethogram?" link to the
   landing and nothing on desktop. Every "did the app push this?" test goes
   through `nav.js#isPushed` (the key isn't `'default'` and the state isn't
   `FIRST_OF_VISIT`): a cold Back's replace carries that state, so the parent

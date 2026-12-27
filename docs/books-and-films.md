@@ -110,7 +110,7 @@ a way to write it.** In data terms, a book or film tracker is a connected
 
 Why not the alternatives:
 
-- **A new substrate with its own collection** (`to.atpota.tracker.shelf`) would
+- **A new substrate with its own collection** (`app.ethogram.shelf`) would
   need a lexicon, a SQL table, consumer and MCP changes, and would still have to
   write the partner records, leaving two copies to drift apart.
 - **Writing both** (a `list` entry here and the partner record) duplicates every

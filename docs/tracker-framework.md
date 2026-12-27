@@ -7,15 +7,15 @@ recut of how trackers are modeled and created; the implementation contract is
 user data (test accounts only), so the recut was a clean cut-over rather than
 a migration. Since it was written:
 
-- the substrate it calls Structured is `dataset` (`to.atpota.tracker.dataset`);
+- the substrate it calls Structured is `dataset` (`app.ethogram.dataset`);
 - Time (the addendum in §3) and a sixth substrate, Game
-  (`to.atpota.tracker.game`, input method scorecard), joined
+  (`app.ethogram.game`, input method scorecard), joined
   (`src/constants/kinds.js#SUBSTRATE_ORDER`);
 - Number has no Timer input any more (its input methods are toggle, counter,
   value and rating), so Time is the app's only timer, and the Number Timer in
   §3, §5, §7 and §8 is history;
 - the running clock is not device-local: it is a PDS singleton,
-  `to.atpota.tracker.timer` (rkey `self`), so a clock started on one device
+  `app.ethogram.timer` (rkey `self`), so a clock started on one device
   can be stopped on another.
 - a form may be a workout (D-28, P8.5): a `dataset` with
   `entryMode: "workout"` and a `sport` (run, ride, swim, walk, hike, row),
@@ -165,7 +165,7 @@ milestones persist a `done` flag — so it can't drift and recomputes identicall
 on any device / offline.
 
 ### Time (addendum — added after the recut)
-`to.atpota.tracker.time`: **start/stop-clock sessions** bucketed into per-tracker
+`app.ethogram.time`: **start/stop-clock sessions** bucketed into per-tracker
 preset **categories** — Toggl-style time tracking. This is genuinely a fifth data
 shape, not an input method: a session is a *timestamped interval* (many per day,
 TID rkey) whose entry carries `value` = duration in whole seconds (scale 0, a real
@@ -316,25 +316,25 @@ Because there's no data to preserve, collapse to the clean shape directly.
 
 **Tracker substrate collections: 4 (+ `entry`) → replaces 5.**
 
-- **`to.atpota.tracker.number`** — absorbs `habit` + `target` + `average`.
+- **`app.ethogram.number`** — absorbs `habit` + `target` + `average`.
   - `inputMethod`: `toggle | counter | value | rating | timer`
   - `unit`, `scale`, `presets`, `entry` (existing input config), `connection`
   - `rating`: `{ min, max, labels[] }` (when `inputMethod = rating`)
   - `goal?`: embedded `#goal` object (see below)
-- **`to.atpota.tracker.list`** — renames/absorbs `logbook`.
+- **`app.ethogram.list`** — renames/absorbs `logbook`.
   - `inputMethod`: `note | composer | choice`
   - `vocabulary?`: `string[]` (when `inputMethod = choice`)
   - `goal?`: embedded `#goal` (only `none | streak | reach(count)`)
-- **`to.atpota.tracker.dataset`** — Structured. *(id is an open decision, §10)*
+- **`app.ethogram.dataset`** — Structured. *(id is an open decision, §10)*
   - `fields`: ordered array of `#field` — `{ key, label, type, unit?, scale?,
     vocabulary?, required? }` where `type` ∈ `number|text|choice|rating|duration|toggle`
   - `rollups?`: array of `#rollup` — `{ key, label, expr }` (e.g. `reps * weight`)
   - `goal?`: embedded `#goal` bound to a `field`/`rollup` key or row count
-- **`to.atpota.tracker.project`** — milestones gain optional linking.
+- **`app.ethogram.project`** — milestones gain optional linking.
   - each milestone: `{ id, title, order, done?, trackerUri? }`. When `trackerUri`
     is set the milestone is **linked** — `done` is *not* stored; completion is
     derived from the linked tracker's goal status at read time.
-- **`to.atpota.tracker.entry`** — near-unchanged; already carries `value`
+- **`app.ethogram.entry`** — near-unchanged; already carries `value`
   (Number), `note` / `title` / images (List). Add optional **`choice`** (string,
   Choice) and **`fields`** (array of `{ key, value?/text?/choice? }`, Structured).
   `auto` / `backfill` stay. Number → deterministic day rkey; List & Structured →

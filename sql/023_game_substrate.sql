@@ -2,9 +2,9 @@
 -- 023_game_substrate.sql — Game / score substrate (scorecard matches) (trackerapp)
 --
 -- The substrate set grows from five to SIX: number | time | list | dataset |
--- game | project. A `to.atpota.tracker.game` tracker is a scorecard: a per-round
+-- game | project. An `app.ethogram.game` tracker is a scorecard: a per-round
 -- schema (`round_fields`), a `scoring` rule (which field totals the match + who
--- wins), and a `format` (solo|versus). Its matches reuse to.atpota.tracker.entry
+-- wins), and a `format` (solo|versus). Its matches reuse app.ethogram.entry
 -- with trackerKind='game', a fresh TID rkey (many matches per day), the rounds in
 -- `rounds` (#round[]), an optional head-to-head `opponent`, a `result`
 -- (win|loss|draw), startedAt/endedAt (endedAt absent = in progress), and an
@@ -31,7 +31,7 @@
 --
 -- ⚠ DEPLOY ORDER: apply THIS migration (columns must exist — db.js treats a
 -- missing column as a real upsert error) BEFORE redeploying the consumer with
--- the to.atpota.tracker.game registry entry, or every game-tracker upsert (and
+-- the app.ethogram.game registry entry, or every game-tracker upsert (and
 -- every entry upsert, which now writes rounds/opponent/result) fails.
 --
 -- Idempotent: safe to re-run (ADD COLUMN IF NOT EXISTS / CREATE OR REPLACE).

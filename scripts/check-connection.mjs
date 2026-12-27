@@ -38,8 +38,8 @@ const NOW = new Date(2026, 9, 18, 20, 20) // Sunday 18 October 2026, 20:20 local
 
 group('sources: known apps by name, the rest by NSID, ours and singletons hidden', () => {
   const repo = [
-    'to.atpota.tracker.number',
-    'to.atpota.tracker.entry',
+    'app.ethogram.number',
+    'app.ethogram.entry',
     'app.bsky.actor.profile',
     'xyz.statusphere.status',
     'app.bsky.feed.like',
@@ -62,7 +62,7 @@ group('sources: known apps by name, the rest by NSID, ours and singletons hidden
   ok(choices[1].title === 'teal.fm plays', 'teal.fm plays by name')
   const other = choices.find((c) => c.value === 'xyz.statusphere.status')
   ok(other.title === 'xyz.statusphere.status' && other.description === 'From statusphere.xyz' && !other.known, 'an unknown app by its NSID and domain')
-  ok(C.isHiddenSource('to.atpota.tracker.entry') && C.isHiddenSource('to.atpota.tracker') && C.isHiddenSource('app.bsky.actor.profile'), 'our records and singletons are hidden')
+  ok(C.isHiddenSource('app.ethogram.entry') && C.isHiddenSource('app.ethogram') && C.isHiddenSource('app.bsky.actor.profile'), 'our records and singletons are hidden')
   ok(!C.isHiddenSource('app.bsky.feed.post'), 'posts are not hidden')
   ok(same(C.sourceChoices(repo, { query: 'teal' }).map((c) => c.value), ['fm.teal.alpha.feed.play']), 'search by name')
   ok(same(C.sourceChoices(repo, { query: 'statusphere' }).map((c) => c.value), ['xyz.statusphere.status']), 'search by NSID or domain')
@@ -79,9 +79,9 @@ group('typing a collection name', () => {
   ok(C.typedError('app.bsky') !== '', 'two parts are not enough')
   ok(C.typedError(' xyz.statusphere.status ') === '', 'a real NSID passes, trimmed')
   // What the list hides on purpose can't be typed in either.
-  ok(/this app's own records/.test(C.typedError('to.atpota.tracker.entry')), `our own records: ${C.typedError('to.atpota.tracker.entry')}`)
+  ok(/this app's own records/.test(C.typedError('app.ethogram.entry')), `our own records: ${C.typedError('app.ethogram.entry')}`)
   ok(/one of those per account/.test(C.typedError('app.bsky.actor.profile')), 'a one-per-account record')
-  ok(C.connectionBlocker({ collection: 'to.atpota.tracker.entry', metric: 'count' }) === 'Pick records from another app', 'the blocker says so too')
+  ok(C.connectionBlocker({ collection: 'app.ethogram.entry', metric: 'count' }) === 'Pick records from another app', 'the blocker says so too')
   ok(C.readyConnection({ collection: 'app.bsky.actor.profile', metric: 'count' }) === null, 'and nothing previews it')
 })
 
@@ -178,7 +178,7 @@ group('what stops a save', () => {
   const blank = pickKind(EMPTY_DRAFT, 'auto')
   ok(createBlocker(blank) === 'Pick where it counts from to continue', `nothing chosen, nothing named: ${createBlocker(blank)}`)
   ok(/Name/i.test(createBlocker({ ...blank, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })), `then the name: ${createBlocker({ ...blank, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })}`)
-  ok(createBlocker({ ...auto, connection: { collection: 'to.atpota.tracker.entry', metric: 'count' } }) === 'Pick records from another app to continue', 'never our own records')
+  ok(createBlocker({ ...auto, connection: { collection: 'app.ethogram.entry', metric: 'count' } }) === 'Pick records from another app to continue', 'never our own records')
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
   ok(createBlocker({ ...teal, connection: { ...teal.connection, field: 'artistName' } }) === '', 'and then it can be made')
@@ -344,7 +344,7 @@ group('new ones are new across the whole collection, before or after connecting'
 })
 
 group('settings: where it can be connected, and what a save does', () => {
-  const tracker = (inputMethod, extra = {}) => ({ uri: 'at://did:plc:x/to.atpota.tracker.number/t', value: { name: 'X', inputMethod, ...extra } })
+  const tracker = (inputMethod, extra = {}) => ({ uri: 'at://did:plc:x/app.ethogram.number/t', value: { name: 'X', inputMethod, ...extra } })
   ok(same(C.connectOffer(tracker('counter'), 0), { can: true, why: '' }), 'an empty count can be connected')
   ok(same(C.connectOffer(tracker('value'), 7), { can: false, why: 'logged' }), 'one with days logged points to a new tracker')
   ok(same(C.connectOffer(tracker('rating'), 0), { can: false, why: 'rating' }), 'a rating never counts records')

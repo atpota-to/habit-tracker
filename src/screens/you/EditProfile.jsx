@@ -2,7 +2,7 @@
 // primitives): your picture and banner, your name, a few words about you
 // with a count (first run's words for the same fields: ProfileStep), and
 // Import from Bluesky when there is a Bluesky profile to copy. The record is
-// your app profile (`to.atpota.tracker.profile`), which wins field by field
+// your app profile (`app.ethogram.profile`), which wins field by field
 // over Bluesky's wherever the app shows you.
 //
 // A field left empty, or a picture removed, falls back to your Bluesky one

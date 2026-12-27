@@ -1,5 +1,5 @@
 // Effective profile resolution. The app's custom profile record
-// (to.atpota.tracker.profile) takes precedence per-field over the user's Bluesky
+// (app.ethogram.profile) takes precedence per-field over the user's Bluesky
 // profile (surfaced through the session), so a user with no Bluesky profile still
 // has a real identity and a user who imported/edited theirs sees their own values.
 // Pure — the blob refs are resolved to URLs separately (useAvatarUrl).

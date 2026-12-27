@@ -330,7 +330,7 @@ function Page({ tracker }) {
  * While a handle in the link resolves, its loading shape; one that didn't
  * says so. Back is the owner's profile (nav.js#usePublicBack), or with no
  * account behind the handle none: on a phone opened cold the back slot is
- * the landing's link ("What is [App name]?"), so the card doesn't offer it
+ * the landing's link ("What is Ethogram?"), so the card doesn't offer it
  * again; on desktop the card's is the one (beside the bar's brand). The tab
  * names the page (useDocumentTitle); RemoteTracker names it once it has
  * the uri.

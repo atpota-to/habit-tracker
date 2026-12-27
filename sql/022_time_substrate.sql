@@ -2,9 +2,9 @@
 -- 022_time_substrate.sql — Time substrate (start/stop clock) (trackerapp schema)
 --
 -- The substrate set grows from four to FIVE: number | time | list | dataset |
--- project. A `to.atpota.tracker.time` tracker is a start/stop clock with
+-- project. An `app.ethogram.time` tracker is a start/stop clock with
 -- optional category buckets (`categories`, same role as the list `vocabulary`);
--- its sessions reuse to.atpota.tracker.entry with trackerKind='time', a fresh
+-- its sessions reuse app.ethogram.entry with trackerKind='time', a fresh
 -- TID rkey (many per day), the duration in WHOLE SECONDS as `value` (scale 0),
 -- startedAt/endedAt timestamps, and an optional `choice` = category label. A
 -- session crossing midnight belongs wholly to startedAt's local day. This
@@ -31,7 +31,7 @@
 --
 -- ⚠ DEPLOY ORDER: apply THIS migration (columns must exist — db.js treats a
 -- missing column as a real upsert error) BEFORE redeploying the consumer with
--- the to.atpota.tracker.time registry entry, or every time-tracker upsert (and
+-- the app.ethogram.time registry entry, or every time-tracker upsert (and
 -- every entry upsert, which now writes started_at/ended_at) fails.
 --
 -- Idempotent: safe to re-run (ADD COLUMN IF NOT EXISTS / CREATE OR REPLACE).

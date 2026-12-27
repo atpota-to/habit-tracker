@@ -583,7 +583,7 @@ export function evalRollup(ast, values = {}) {
 
 // ---- Game substrate (score sessions / matches) ----
 //
-// A game session (a to.atpota.tracker.entry with trackerKind 'game') holds an
+// A game session (an app.ethogram.entry with trackerKind 'game') holds an
 // ordered `rounds[]`, each `{ fields:#fieldValue[], oppFields?:#fieldValue[] }`.
 // The game tracker's `scoring` ({ key, aggregation, direction }) says which
 // roundField aggregates into a session total and who wins. These helpers are

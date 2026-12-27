@@ -1,6 +1,6 @@
 // An area's page (plan P8.4, D-27; not drawn: built from the primitives the
 // Trackers list and a tracker's page use, spec §6 "An area") at your own
-// folder's permalink, /profile/:actor/to.atpota.tracker.folder/:rkey
+// folder's permalink, /profile/:actor/app.ethogram.folder/:rkey
 // (app/RecordRoute.jsx). The UI says Area; the record stays a folder.
 //
 //   - the head: the name, the description if it has one, and one reading

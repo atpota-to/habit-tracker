@@ -188,7 +188,7 @@ GRANT SELECT ON trackerapp.trackerapp_levels TO anon, authenticated;
 
 
 -- ── 4. Cutover: drop stale retired-NSID rows ──────────────────────────────────
--- The consumer previously indexed to.atpota.tracker.{habit,target,average,
+-- The consumer previously indexed app.ethogram.{habit,target,average,
 -- logbook} records; those NSIDs are gone. Old rows won't self-clear, and there's
 -- no real production data yet, so truncate and let the redeployed consumer
 -- re-index the substrate records clean. (Run once at cutover.)

@@ -90,14 +90,14 @@ export const COLLECTIONS = [
   // nullable — read them from `record` jsonb; see sql/019_substrate_recut.sql.
   // ---------------------------------------------------------------------------
 
-  // to.atpota.tracker.number — a number per day (toggle/counter/value/rating/timer);
+  // app.ethogram.number — a number per day (toggle/counter/value/rating/timer);
   // absorbs the old habit/target/average kinds. inputMethod picks the entry UI;
   // the embedded goal (streak/reach/range/limit) carries the old direction/
   // aggregation/targetValue/schedule. `rating` holds the rating scale. An amount
   // that measures a physical quantity (D-24) promotes `dimension` and the owner's
   // pin `unit_override` (NULL for free text; deploy sql/025_units.sql first).
   {
-    nsid: 'to.atpota.tracker.number',
+    nsid: 'app.ethogram.number',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
@@ -116,13 +116,13 @@ export const COLLECTIONS = [
     }),
   },
 
-  // to.atpota.tracker.time — start/stop clock sessions (inputMethod 'clock').
+  // app.ethogram.time — start/stop clock sessions (inputMethod 'clock').
   // Entries are TID-rkey sessions (many per day) carrying the duration in WHOLE
   // SECONDS as `value` (scale 0), plus startedAt/endedAt timestamps and an
   // optional `choice` category label. `categories` holds the tracker's category
   // buckets (same role as the list `vocabulary`).
   {
-    nsid: 'to.atpota.tracker.time',
+    nsid: 'app.ethogram.time',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
@@ -140,11 +140,11 @@ export const COLLECTIONS = [
     }),
   },
 
-  // to.atpota.tracker.list — a running log (note/composer/choice); absorbs the old
+  // app.ethogram.list — a running log (note/composer/choice); absorbs the old
   // logbook kind. Entries are TID-rkey pages (many per day, value=1). `vocabulary`
   // holds the choice-list labels; only streak / reach(count) goals apply.
   {
-    nsid: 'to.atpota.tracker.list',
+    nsid: 'app.ethogram.list',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
@@ -162,11 +162,11 @@ export const COLLECTIONS = [
     }),
   },
 
-  // to.atpota.tracker.dataset — a structured form / table (inputMethod 'form').
+  // app.ethogram.dataset — a structured form / table (inputMethod 'form').
   // `fields` is the schema (#field[]); `rollups` are derived per-row computations
   // (#rollup[]). Entries are TID-rkey rows carrying #fieldValue[] (value omitted).
   {
-    nsid: 'to.atpota.tracker.dataset',
+    nsid: 'app.ethogram.dataset',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
@@ -185,13 +185,13 @@ export const COLLECTIONS = [
     }),
   },
 
-  // to.atpota.tracker.game — a score / match tracker (inputMethod 'scorecard').
+  // app.ethogram.game — a score / match tracker (inputMethod 'scorecard').
   // `roundFields` is the per-round schema (#field[]); `scoring` says which field
   // totals the match + who wins; `format` is solo|versus. Sessions are TID-rkey
   // …entry records (many matches per day) carrying `rounds[]`, an `opponent`, a
   // `result` (win|loss|draw), and startedAt/endedAt (promoted in the entry entry).
   {
-    nsid: 'to.atpota.tracker.game',
+    nsid: 'app.ethogram.game',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
@@ -212,14 +212,14 @@ export const COLLECTIONS = [
     }),
   },
 
-  // to.atpota.tracker.project — milestones with a pace line. Milestones are an
+  // app.ethogram.project — milestones with a pace line. Milestones are an
   // embedded array, promoted to its own jsonb column for cheap checklist reads.
   // LINKED milestones (rows with `trackerUri`) ride inside the `milestones` jsonb
   // VERBATIM — their completion is derived at read time and NOT stored (no
   // done/doneAt on a linked row); the AppView/leveling view ignores `done` when
   // `trackerUri` is set (see sql/019_substrate_recut.sql). No Axis-2 goal.
   {
-    nsid: 'to.atpota.tracker.project',
+    nsid: 'app.ethogram.project',
     table: 'trackerapp_tracker_records',
     conflictKey: 'uri',
     fields: {
@@ -244,7 +244,7 @@ export const COLLECTIONS = [
   // but we handle both shapes defensively.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.entry',
+    nsid: 'app.ethogram.entry',
     table: 'trackerapp_entry_records',
     conflictKey: 'uri',
     fields: {
@@ -286,7 +286,7 @@ export const COLLECTIONS = [
   // to its own jsonb column. Ingested at all visibilities; RLS gates public reads.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.folder',
+    nsid: 'app.ethogram.folder',
     table: 'trackerapp_folder_records',
     conflictKey: 'uri',
     fields: {
@@ -305,7 +305,7 @@ export const COLLECTIONS = [
   // (`rule`/`targetValue` are retired.)
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.challenge',
+    nsid: 'app.ethogram.challenge',
     table: 'trackerapp_challenge_records',
     conflictKey: 'uri',
     fields: {
@@ -336,7 +336,7 @@ export const COLLECTIONS = [
           actor_did: did,
           actor_handle: handle,
           subject_uri: uri,
-          subject_collection: 'to.atpota.tracker.challenge',
+          subject_collection: 'app.ethogram.challenge',
           reason_uri: uri,
           created_at: record?.createdAt || null,
           record: { name: record?.name ?? null },
@@ -350,7 +350,7 @@ export const COLLECTIONS = [
   // strings (handle both shapes defensively).
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.challengeParticipant',
+    nsid: 'app.ethogram.challengeParticipant',
     table: 'trackerapp_challenge_participant_records',
     conflictKey: 'uri',
     fields: {
@@ -374,7 +374,7 @@ export const COLLECTIONS = [
           actor_did: did,
           actor_handle: handle,
           subject_uri: chUri,
-          subject_collection: 'to.atpota.tracker.challenge',
+          subject_collection: 'app.ethogram.challenge',
           reason_uri: uri,
           created_at: record?.createdAt || null,
           record: { displayName: record?.displayName ?? null },
@@ -389,7 +389,7 @@ export const COLLECTIONS = [
   // Ingested at all visibilities; RLS gates public reads.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.comment',
+    nsid: 'app.ethogram.comment',
     table: 'trackerapp_comment_records',
     conflictKey: 'uri',
     fields: {
@@ -427,7 +427,7 @@ export const COLLECTIONS = [
   // one follow per (follower, subject), so re-follows upsert on `uri`.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.follow',
+    nsid: 'app.ethogram.follow',
     table: 'trackerapp_follow_records',
     conflictKey: 'uri',
     fields: {
@@ -446,7 +446,7 @@ export const COLLECTIONS = [
           actor_did: did,
           actor_handle: handle,
           subject_uri: uri,
-          subject_collection: 'to.atpota.tracker.follow',
+          subject_collection: 'app.ethogram.follow',
           reason_uri: uri,
           created_at: record?.createdAt || null,
           record: {},
@@ -466,7 +466,7 @@ export const COLLECTIONS = [
   // firehose events in isolation and can't cross-reference existing rows.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.block',
+    nsid: 'app.ethogram.block',
     table: 'trackerapp_block_records',
     conflictKey: 'uri',
     fields: {
@@ -483,7 +483,7 @@ export const COLLECTIONS = [
   // visibilities; RLS gates public reads.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.like',
+    nsid: 'app.ethogram.like',
     table: 'trackerapp_like_records',
     conflictKey: 'uri',
     fields: {
@@ -525,7 +525,7 @@ export const COLLECTIONS = [
   // all visibilities (it's a public, social-ready record); no notification.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.progress',
+    nsid: 'app.ethogram.progress',
     table: 'trackerapp_progress_records',
     conflictKey: 'did',
     fields: {
@@ -545,7 +545,7 @@ export const COLLECTIONS = [
   // only be referred once). Notifies the referrer of the new signup.
   // ---------------------------------------------------------------------------
   {
-    nsid: 'to.atpota.tracker.referral',
+    nsid: 'app.ethogram.referral',
     table: 'trackerapp_referral_records',
     conflictKey: 'did',
     fields: {
@@ -564,7 +564,7 @@ export const COLLECTIONS = [
           actor_did: did,
           actor_handle: handle,
           subject_uri: uri,
-          subject_collection: 'to.atpota.tracker.referral',
+          subject_collection: 'app.ethogram.referral',
           reason_uri: uri,
           created_at: record?.createdAt || null,
           record: {},

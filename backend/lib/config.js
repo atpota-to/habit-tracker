@@ -8,7 +8,7 @@
 
 // ─── OAuth scope ────────────────────────────────────────────────────────────
 // Granular atproto permissions (lib/scopes.js): every sign-in asks for write
-// access to the app's own `to.atpota.tracker.*` collections, image uploads and
+// access to the app's own `app.ethogram.*` collections, image uploads and
 // creating Bluesky posts, nothing more. Any other app's collection (a lexicon
 // a tracker writes to) is asked for later, when it's needed, by a second
 // sign-in (api/oauth/step-up.js). The client metadata declares the
@@ -29,8 +29,8 @@ const scopes = require('./scopes');
 // serve Spaces at all, so the grant would buy nothing. Turn it on (ENABLE_SPACES
 // = 'true') only against a PDS running the Spaces alpha. See docs/SPACES.md.
 const SPACE_SCOPES = [
-  'space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete',
-  'space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete',
+  'space:app.ethogram.personal?manage=create&manage=update&manage=delete',
+  'space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete',
 ].join(' ');
 
 const SPACES_ENABLED = process.env.ENABLE_SPACES === 'true';
@@ -393,11 +393,10 @@ class Config {
     const hasPrivateKeys = this.oauthPrivateKeys.length > 0;
     const metadata = {
       client_id: this.oauthClientId,
-      // The name an account's host may show at sign-in. It must follow
-      // decision D-14 (the app's name, still deferred): the frontend's one
-      // constant is src/constants/app.js#APP_NAME, which this separate Vercel
-      // project can't import, so name the app here too (spec §10.7).
-      client_name: 'tracker',
+      // The name an account's host may show at sign-in (D-14): a copy of the
+      // frontend's src/constants/app.js#APP_NAME, which this separate Vercel
+      // project can't import (spec §10.7).
+      client_name: 'Ethogram',
       client_uri: this.baseUrl,
       ...this.legalUris,
       redirect_uris: [this.oauthRedirectUri],

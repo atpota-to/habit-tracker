@@ -76,7 +76,7 @@ let sessionGen = 0
 //
 // Private fields (D-26, P8.3): `entryParts` is the private parts of this
 // account's form rows, read from its personal space ({ uri, cid, rkey,
-// space, value }, value a to.atpota.tracker.entryPart), and each one is
+// space, value }, value an app.ethogram.entryPart), and each one is
 // joined to its entry in `entriesByTracker` by rkey (utils/fieldPrivacy.js
 // #joinEntryParts), so the owner's screens read whole rows. Kept in the
 // snapshot on this device only. `partsAt` is when this session last read
@@ -87,7 +87,7 @@ let sessionGen = 0
 //
 // Areas (D-27, P8.4): `folderParts` is the private parts of this account's
 // areas, read from its personal space ({ uri, cid, rkey, space, value },
-// value a to.atpota.tracker.folderPart: the area's whole order, the trackers
+// value an app.ethogram.folderPart: the area's whole order, the trackers
 // kept in the personal space included). Kept in the snapshot on this device
 // only, and never joined into `folders` (those stay the public records:
 // leveling, the first-run gate and the export read them); utils/areas.js
@@ -1027,7 +1027,7 @@ export const refresh = resync
 
 // ---- auto-tracking sync (materialize connected sources into real entries) ----
 //
-// A connected tracker's datapoints are REAL to.atpota.tracker.entry records so
+// A connected tracker's datapoints are REAL app.ethogram.entry records so
 // they persist and flow to the AppView/firehose like manual logs. We reconcile
 // rather than blindly rewrite: read the source collection, derive one value per
 // day, and enqueue only the diffs (new/changed days as puts, vanished days as
@@ -1368,9 +1368,9 @@ export function flush() {
 // The order a pass sends its ops in: the outbox's (by `ts`), except that a
 // private part (D-26, D-27) never goes ahead of the public write it follows,
 // whatever queued it and however old its op is. A row's part
-// (to.atpota.tracker.entryPart, put or delete) follows every queued op on its
+// (app.ethogram.entryPart, put or delete) follows every queued op on its
 // public entry (the same rkey, no space) and, for a put, on the tracker
-// record it names; an area's part (to.atpota.tracker.folderPart) follows
+// record it names; an area's part (app.ethogram.folderPart) follows
 // every queued op on its folder (the same rkey, no space). Everything else
 // keeps its place (a stable reorder: a part waiting on a later op goes just
 // after it, parts waiting on the same op in their own order). The drain
@@ -1406,8 +1406,8 @@ function drainOrder(ops) {
 // kept beside the entry the host has) or an orphan (a part whose entry
 // never landed) is the accepted cost.
 //
-// A part op (a row's to.atpota.tracker.entryPart, an area's
-// to.atpota.tracker.folderPart, put or delete) carries `versions`, oldest
+// A part op (a row's app.ethogram.entryPart, an area's
+// app.ethogram.folderPart, put or delete) carries `versions`, oldest
 // first, each { tag, type, record? }: what the part was to be beside each
 // public write it rode with. The op's own type and record are its newest
 // version. A version's `tag` is the `since` of the entry (or folder) op
@@ -2141,7 +2141,7 @@ async function enqueueDeletes(collection, rkeys, space = null) {
 // ---- private fields (D-26, P8.3) ----
 // A form column may be kept in A private space: a row's values for it never
 // enter the public entry, they go in the row's private PART, a
-// to.atpota.tracker.entryPart in the account's personal space with the
+// app.ethogram.entryPart in the account's personal space with the
 // entry's rkey (utils/fieldPrivacy.js holds every rule; the store only
 // routes). Every dataset-row writer passes the chokepoints below: a tracker
 // in a space, or a form with no private column and no known part, writes
@@ -2208,7 +2208,7 @@ export function goalHeld(tracker, entries = state.entriesByTracker[tracker?.uri]
 // ---- areas (D-27, P8.4): an area's private part ----
 // A public folder never names a tracker kept in a space (the leak rule), so
 // an area holding trackers from the personal space keeps its whole order in
-// a private part there (to.atpota.tracker.folderPart, the folder's rkey;
+// a private part there (app.ethogram.folderPart, the folder's rkey;
 // utils/areas.js holds every rule, the store only routes). Every write of an
 // area's members goes through setAreaMembers; an area with no private member
 // writes exactly what a folder always did.
@@ -2890,7 +2890,7 @@ export async function deleteTimeEntry(tracker, entry) {
 }
 
 // ---- Running clock (the ONE global timer; a PDS singleton, rkey 'self') --------
-// The running session is a to.atpota.tracker.timer record so it syncs across
+// The running session is an app.ethogram.timer record so it syncs across
 // devices: start on one device, keep using the app while it runs, continue/stop
 // on another. It exists only while running and is deleted on stop/cancel; on stop
 // the client turns it into a completed …entry session (addTimeEntry). State is

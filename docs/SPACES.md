@@ -52,8 +52,8 @@ Both are declared as `"type": "space"` lexicons in `lexicons/`, which is also wh
 
 | Type | Key | What's in it |
 | --- | --- | --- |
-| `to.atpota.tracker.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
-| `to.atpota.tracker.group` | TID | A space several people share. Trackers, entries, folders, comments, and a challenge plus its participants. |
+| `app.ethogram.personal` | `self` | One private space per account: your trackers, entries and folders, off the firehose, the private parts of your public form rows, and the private parts of your areas (both below). |
+| `app.ethogram.group` | TID | A space several people share. Trackers, entries, folders, comments, and a challenge plus its participants. |
 
 `SPACE_COLLECTIONS` in `src/constants/spaces.js` mirrors each declaration's
 `collections`. That list is load-bearing: the OAuth `space:` grant defaults to
@@ -147,8 +147,8 @@ sign-in down for every user, to buy nothing on a PDS that doesn't serve spaces
 anyway. The grants requested are:
 
 ```
-space:to.atpota.tracker.personal?manage=create&manage=update&manage=delete
-space:to.atpota.tracker.group?authority=*&manage=create&manage=update&manage=delete
+space:app.ethogram.personal?manage=create&manage=update&manage=delete
+space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete
 ```
 
 `authority=*` on the group scope is what lets you into a group anchored on
@@ -208,18 +208,18 @@ space.
 A row with private values is two records with the same rkey:
 
 ```
-at://{did}/to.atpota.tracker.entry/{rkey}
+at://{did}/app.ethogram.entry/{rkey}
     the public entry: the public and off-your-profile values
-at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.entryPart/{rkey}
+at://{did}/space/app.ethogram.personal/self/{did}/app.ethogram.entryPart/{rkey}
     its private part: the private values
 ```
 
-The part (`lexicons/to.atpota.tracker.entryPart.json`, `PART_COLLECTION`,
+The part (`lexicons/app.ethogram.entryPart.json`, `PART_COLLECTION`,
 `TRACKER_COLLECTIONS.entryPart`) is `{ entry, tracker, fields, createdAt,
 updatedAt? }`: `entry` is the public entry's at:// URI, `tracker` the public
 tracker's, and `fields` the private values as the entry's `#fieldValue`
 items (at most 32). It lives only in the owner's personal space
-(`to.atpota.tracker.personal`, skey `self`). `SPACE_COLLECTIONS[personal]`
+(`app.ethogram.personal`, skey `self`). `SPACE_COLLECTIONS[personal]`
 and the personal declaration's `collections` end with it; the group
 declaration doesn't name it, so a part can't follow anything into a group
 space (`scripts/validate-lexicons.js` asserts both lists item for item).
@@ -234,7 +234,7 @@ whose rkey isn't its entry's.
 **A workout's private route** (D-28, P8.6) is in the part too.
 A workout whose routes go to A private space (the dataset's `routes: {
 visibility: 'private' }`) keeps each imported row's route only in its
-part, as `route` (`to.atpota.tracker.entry#route`: `{ polyline }`, the
+part, as `route` (`app.ethogram.entry#route`: `{ polyline }`, the
 simplified line, whole and untrimmed; never the full track), after
 `fields`. A part holding only a route writes `fields: []` (`fields` stays
 required). The entry carries no route at all, and nothing in it says the
@@ -253,8 +253,8 @@ A row with no private value writes no part, and a form with no private column
 writes exactly what it always did.
 
 - **Both ride the outbox, each keyed to its own repo, in one transaction.**
-  The entry's op is `did::to.atpota.tracker.entry::rkey`; the part's is
-  `did::<personal space>::to.atpota.tracker.entryPart::rkey`, so the two
+  The entry's op is `did::app.ethogram.entry::rkey`; the part's is
+  `did::<personal space>::app.ethogram.entryPart::rkey`, so the two
   coalesce apart and the drain sends the part through `com.atproto.space.*`.
   Every writer of a row queues the entry's op and its part's op together
   (`trackerStore#enqueueBatch`: one IndexedDB transaction): `addRow`,
@@ -563,7 +563,7 @@ offering A private space for a column shows `SPACE_COPY.notEncrypted`.
 
 ### Deploy
 
-- Publish the personal declaration with `to.atpota.tracker.entryPart` in its
+- Publish the personal declaration with `app.ethogram.entryPart` in its
   `collections` before any part is written.
 - A session whose authorization snapshotted the old collection list may need
   a fresh sign-in (sign out and back in).
@@ -575,7 +575,7 @@ entries. A workout's private route (P8.6) is the part's `route`, above.
 
 ## Areas (P8.4, D-27)
 
-An area is a public `to.atpota.tracker.folder` with a page of its own: the
+An area is a public `app.ethogram.folder` with a page of its own: the
 UI says Area, the record and the code keep `folder`, and its `members` are
 its trackers and challenges in order. A public folder can never name a
 record kept in a space (the leak rule), so an area that holds trackers from
@@ -587,10 +587,10 @@ area.
 ### The part
 
 ```
-at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.folderPart/{rkey}
+at://{did}/space/app.ethogram.personal/self/{did}/app.ethogram.folderPart/{rkey}
 ```
 
-The part (`lexicons/to.atpota.tracker.folderPart.json`,
+The part (`lexicons/app.ethogram.folderPart.json`,
 `TRACKER_COLLECTIONS.folderPart`) is `{ folder, members, createdAt,
 updatedAt? }`: `folder` the public folder's at:// URI, and `members` the
 area's **whole** ordered member list (at most 1000, as the folder's), public
@@ -642,7 +642,7 @@ the part is read, its own order wins.
   `privatePartSpace()`, the store's `canReference` for this record: the
   folder gets the public subsequence; when any member is kept in the
   personal space, the part gets the whole order, its own outbox op keyed
-  `did::<personal space>::to.atpota.tracker.folderPart::rkey`. A folder with
+  `did::<personal space>::app.ethogram.folderPart::rkey`. A folder with
   no private member is written exactly as a folder always was, and no part
   is made.
 - **The part is deleted when no private member is left**, and only a part
@@ -777,7 +777,7 @@ in the public record.
 
 ### Deploy
 
-- Republish the personal declaration with `to.atpota.tracker.folderPart` in
+- Republish the personal declaration with `app.ethogram.folderPart` in
   its `collections` before an area can hold private trackers. Until then a
   part write is refused (the store drops it, says a change wasn't saved and
   reloads) and its read fails (the parts held stay, never read as none).

@@ -50,7 +50,7 @@ function group(name, fn) {
 const near = (a, b, eps = 1e-9) => a != null && b != null && Math.abs(a - b) <= eps
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${n}.json`, 'utf8'))
 
 // Sunday 18 October 2026, 21:20 in London: this week is Mon 12 to Sun 18.
 const NOW = new Date('2026-10-18T20:20:00Z')
@@ -61,7 +61,7 @@ const I = { system: 'imperial' }
 
 // A workout record as the store holds it.
 const workout = (sport, { did = ME, keys = null, name = null, extra = {}, fieldExtra = {} } = {}) => ({
-  uri: `at://${did}/to.atpota.tracker.dataset/3kw${sport || 'x'}`,
+  uri: `at://${did}/app.ethogram.dataset/3kw${sport || 'x'}`,
   substrate: 'dataset',
   value: {
     name: name || W.getSport(sport)?.name || 'Training',
@@ -415,7 +415,7 @@ group('the workout presets (P8.7): valid dataset records, on either system', () 
       ok(Object.keys(f).every((k) => k in record.properties), `workout-${s.id} on ${system}: only the record’s keys`)
       ok(f.fields.length >= 1 && f.fields.length <= 32 && f.fields.every((c) => Object.keys(c).every((k) => k in field.properties)), `workout-${s.id} on ${system}: columns in the lexicon’s shape`)
       ok(f.metrics.length <= X.MAX_METRICS && JSON.stringify(X.cleanMetrics(f.metrics)) === JSON.stringify(f.metrics), `workout-${s.id} on ${system}: metrics within P8.2’s limits`)
-      const t = { uri: `at://${ME}/to.atpota.tracker.dataset/3kp`, substrate: 'dataset', value: f }
+      const t = { uri: `at://${ME}/app.ethogram.dataset/3kp`, substrate: 'dataset', value: f }
       ok(f.metrics.every((m) => !X.isBrokenMetric(t, m)), `workout-${s.id} on ${system}: every metric computes`)
       eq(presetFields(p, { system }), f, `workout-${s.id} on ${system}: New tracker writes the same`)
     }

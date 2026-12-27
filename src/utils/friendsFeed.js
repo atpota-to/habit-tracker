@@ -4,7 +4,7 @@
 // `feedItem.myFeedItems`) become one card per person per check-in session:
 //
 // - Your own entries name the check-in occurrence that asked for them
-//   (`occurrenceIndex` over your `to.atpota.tracker.checkin` records: the
+//   (`occurrenceIndex` over your `app.ethogram.checkin` records: the
 //   answered trackers that day, and the exact entry URIs list, time and
 //   dataset answers carry, D-19), so a card reads "Evening check-in · 20:12".
 // - Anyone else's are grouped by time, because the AppView doesn't index

@@ -15,7 +15,7 @@
 // Celebrations (a goal reached, a level up) are held while the cards are up
 // and said on the summary.
 //
-// The tab reads the check-in's name ("Evening check-in · [App name]"), since
+// The tab reads the check-in's name ("Evening check-in · Ethogram"), since
 // the h1 is the card's question. A card the summary reopened goes back to it
 // naming that card (Esc, or its answer), so the summary can put focus back
 // on the card's row (spec §8).

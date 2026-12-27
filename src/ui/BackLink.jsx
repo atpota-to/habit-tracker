@@ -3,7 +3,7 @@
 //
 //   <BackLink href="/friends" linkAs={Link}>Friends</BackLink>
 //   <BackLink onClick={goBack}>Back</BackLink>
-//   <BackLink href="/" linkAs={Link} state={{ from }} link>What is [App name]?</BackLink>
+//   <BackLink href="/" linkAs={Link} state={{ from }} link>What is Ethogram?</BackLink>
 //
 // `state` rides a router link (`linkAs`) only; anything else goes to the
 // element.
@@ -13,7 +13,7 @@
 // it works on a tracker's solid header (D6, D13).
 //
 // link={true} is the back slot holding a way on that isn't back (a cold
-// public page's "What is [App name]?" to the landing, app/nav.js
+// public page's "What is Ethogram?" to the landing, app/nav.js
 // #usePublicBack): a text Button with no chevron and no "Back to", drawn as
 // the sign-in page's own top link (screens/auth/SignIn.jsx). In a sub-page's
 // back row (PageHeader, a profile's head) its words start on the title's

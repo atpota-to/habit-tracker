@@ -4,7 +4,7 @@
 // (`widgetModel`, `computeStat`, `projectSeries`), `analytics.js` and
 // `goals.js`; this file picks the words and the drawing for each tile.
 //
-// A board is a `to.atpota.tracker.dashboard` record (`title`, an ordered
+// A board is an `app.ethogram.dashboard` record (`title`, an ordered
 // `widgets` list of at-uris); each chart is a `…dashboard.widget` record
 // (`dashboard`, `tracker`, `type` heatmap | line | area | bar | stat,
 // `title?`, `config`). Both live in the public repo, so a chart naming a

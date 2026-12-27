@@ -1,16 +1,16 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.game",
+  "id": "app.ethogram.list",
   "defs": {
     "main": {
       "type": "record",
-      "description": "A game / score tracker: each entry is a match SESSION made of one or more rounds (darts legs, tennis sets, golf holes, board-game rounds), optionally head-to-head against an opponent. A session is a to.atpota.tracker.entry record with trackerKind 'game', a TID rkey (many sessions per day, time-sortable), the per-round values in the entry's `rounds` array, an optional `opponent` label, an optional `result` (win/loss/draw), and `startedAt`/`endedAt` timestamps (endedAt absent = a match still in progress). The tracker record defines the SCORECARD schema: `roundFields` (one #field per column, reusing the structured field types), an optional `scoring` rule (which field aggregates into a session total and whether high or low wins), a `resultMode` (derive win/loss from the totals, set it manually, or none for a solo score log), and optional computed `rollups`. `inputMethod` is always 'scorecard'. An optional embedded `goal` (#goal) may be a streak (play on a cadence) or a reach on the count of matches; omit for an open tracker.",
+      "description": "A list tracker: timestamped entries about one subject — a journal / maintenance log (a garden, a car, a project diary) or a growing collection of items (words learned, books read, birds spotted). Absorbs the retired logbook kind. Each entry is an app.ethogram.entry record with trackerKind 'list', a TID rkey (many per day are expected, time-sortable), text in `note` and optional `title`. `inputMethod`: note (one-line inline write box), composer (title + body + up to 4 images), or choice (pick a label from `vocabulary` — the entry stores it in `choice`, whose native analytics view is a distribution). An optional embedded `goal` (#goal) may only be a streak (logged on schedule) or a reach on the count of items; omit for an open list.",
       "key": "tid",
       "record": {
         "type": "object",
         "required": [
           "name",
-          "roundFields",
+          "inputMethod",
           "visibility",
           "createdAt"
         ],
@@ -34,66 +34,26 @@
           "inputMethod": {
             "type": "string",
             "enum": [
-              "scorecard"
+              "note",
+              "composer",
+              "choice"
             ],
-            "default": "scorecard",
-            "description": "scorecard = start a match, log its rounds, end with a result. The single input method for the game substrate."
+            "description": "note=one-line inline write box; composer=title + body + up to 4 images; choice=pick from `vocabulary` (stored in entry.choice)"
           },
-          "format": {
-            "type": "string",
-            "enum": [
-              "solo",
-              "versus"
-            ],
-            "default": "versus",
-            "description": "solo = a personal score log (golf, high score); versus = head-to-head, the scorecard captures an opponent's parallel score per round."
-          },
-          "entryMode": {
-            "type": "string",
-            "enum": [
-              "generic",
-              "cricket"
-            ],
-            "default": "generic",
-            "description": "how the scorecard is entered and scored. generic = the roundFields form + the `scoring` rule. cricket = standard darts Cricket: roundFields are the 15-20 + bull target columns, each round records mark counts, and the winner/points are derived by the Cricket engine (closing + points on numbers the opponent hasn't closed), ignoring `scoring`."
-          },
-          "roundFields": {
+          "vocabulary": {
             "type": "array",
-            "minLength": 1,
-            "maxLength": 32,
+            "maxLength": 64,
             "items": {
-              "type": "ref",
-              "ref": "#field"
+              "type": "string",
+              "maxLength": 80,
+              "maxGraphemes": 40
             },
-            "description": "ordered schema for ONE round (one column per field). Applied to both sides in a versus game. Round values are stored in each session entry's `rounds` array keyed by #field.key."
-          },
-          "scoring": {
-            "type": "ref",
-            "ref": "#scoring",
-            "description": "how a session total is aggregated from its rounds and who wins. Omit for a pure log with no computed total."
-          },
-          "resultMode": {
-            "type": "string",
-            "enum": [
-              "derived",
-              "manual",
-              "none"
-            ],
-            "description": "derived = win/loss/draw computed from my session total vs the opponent's via scoring.direction (versus only); manual = the user sets the result; none = a solo score log with no win/loss. Absent = derived for versus, none for solo."
-          },
-          "rollups": {
-            "type": "array",
-            "maxLength": 16,
-            "items": {
-              "type": "ref",
-              "ref": "#rollup"
-            },
-            "description": "computed per-round values derived from field keys (e.g. vsPar = strokes - par); chartable and can be the scoring key or a goal basis like a field"
+            "description": "the fixed set of labels to pick from when inputMethod=choice (unordered/nominal categories; ordered scales are Number+rating, not choice)"
           },
           "goal": {
             "type": "ref",
             "ref": "#goal",
-            "description": "optional objective; for a game tracker streak (play on a cadence) or reach on the count of matches (basis=count) are meaningful. Absent = open tracker."
+            "description": "optional objective; for a list only streak (logged on schedule) or reach with basis=count (count of items) is meaningful. Absent = open list."
           },
           "color": {
             "type": "string",
@@ -109,19 +69,6 @@
             "type": "ref",
             "ref": "#source",
             "description": "backlink to the tracker this was copied/saved from, if any"
-          },
-          "reminders": {
-            "type": "array",
-            "maxLength": 16,
-            "items": {
-              "type": "ref",
-              "ref": "#reminder"
-            }
-          },
-          "share": {
-            "type": "ref",
-            "ref": "#share",
-            "description": "auto cross-post this tracker's finished matches to Bluesky for public accountability"
           },
           "engagement": {
             "type": "string",
@@ -149,152 +96,6 @@
             "type": "string",
             "format": "datetime"
           }
-        }
-      }
-    },
-    "scoring": {
-      "type": "object",
-      "description": "How a match's rounds roll up into a session total, and which side wins. `key` names the #field or #rollup aggregated; `aggregation` how (sum a running score, take the last round, count rounds, or average); `direction` who wins on that total (high = the higher total wins, e.g. darts points; low = the lower total wins, e.g. golf strokes). All computed client-side; the total is a convenience the client may denormalize onto the session entry's `value`.",
-      "properties": {
-        "key": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "the #field or #rollup key aggregated into the session total"
-        },
-        "aggregation": {
-          "type": "string",
-          "enum": [
-            "sum",
-            "last",
-            "count",
-            "mean"
-          ],
-          "default": "sum",
-          "description": "sum = add each round; last = the final round's value; count = number of rounds; mean = average per round"
-        },
-        "direction": {
-          "type": "string",
-          "enum": [
-            "high",
-            "low"
-          ],
-          "default": "high",
-          "description": "high = higher session total wins (darts points); low = lower total wins (golf strokes)"
-        }
-      }
-    },
-    "field": {
-      "type": "object",
-      "description": "One column in a structured tracker's schema. `key` is the stable identifier used in entry.fields and in goal/rollup bindings; `type` sets the field's substrate. number/duration store a scaled integer per row (use `scale`); rating stores a bounded integer (use `min`/`max`, optional `labels`); toggle stores 1/0; choice stores one of `vocabulary`; text stores free text.",
-      "required": [
-        "key",
-        "label",
-        "type"
-      ],
-      "properties": {
-        "key": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "stable identifier (referenced by entry.fields[].key, #rollup.expr, and goal.key)"
-        },
-        "label": {
-          "type": "string",
-          "maxLength": 80,
-          "maxGraphemes": 40
-        },
-        "type": {
-          "type": "string",
-          "enum": [
-            "number",
-            "text",
-            "choice",
-            "rating",
-            "duration",
-            "toggle"
-          ],
-          "description": "field substrate: number=scaled decimal + unit; text=free text; choice=pick from vocabulary; rating=bounded int; duration=scaled time; toggle=1/0"
-        },
-        "unit": {
-          "type": "string",
-          "maxLength": 32,
-          "description": "for number/duration fields (e.g. kg, reps, min)"
-        },
-        "scale": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6,
-          "default": 0,
-          "description": "decimal places for number/duration fields: stored integers are realValue*10^scale"
-        },
-        "min": {
-          "type": "integer",
-          "description": "for rating fields: lowest value"
-        },
-        "max": {
-          "type": "integer",
-          "description": "for rating fields: highest value"
-        },
-        "labels": {
-          "type": "array",
-          "maxLength": 16,
-          "items": {
-            "type": "string",
-            "maxLength": 40,
-            "maxGraphemes": 20
-          },
-          "description": "for rating fields: optional label per step, ordered min to max"
-        },
-        "vocabulary": {
-          "type": "array",
-          "maxLength": 64,
-          "items": {
-            "type": "string",
-            "maxLength": 80,
-            "maxGraphemes": 40
-          },
-          "description": "for choice fields: the fixed set of allowed labels"
-        },
-        "required": {
-          "type": "boolean",
-          "default": false,
-          "description": "whether a row must supply this field"
-        }
-      }
-    },
-    "rollup": {
-      "type": "object",
-      "description": "A per-row computed value derived from field keys, evaluated client-side. `expr` is a simple arithmetic expression over numeric/rating/duration/toggle field keys (e.g. 'reps * weight', 'calories / 100'). Rollups are chartable and can carry a goal like any numeric field.",
-      "required": [
-        "key",
-        "expr"
-      ],
-      "properties": {
-        "key": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "stable identifier (referenced by goal.key)"
-        },
-        "label": {
-          "type": "string",
-          "maxLength": 80,
-          "maxGraphemes": 40
-        },
-        "expr": {
-          "type": "string",
-          "maxLength": 512,
-          "description": "arithmetic expression over field keys, e.g. reps * weight. Operates on real (unscaled) values; the result's scale is inferred client-side."
-        },
-        "unit": {
-          "type": "string",
-          "maxLength": 32,
-          "description": "optional display unit for the computed value"
-        },
-        "scale": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 6,
-          "default": 0,
-          "description": "decimal places for the computed value"
         }
       }
     },
@@ -471,44 +272,6 @@
           "maximum": 100,
           "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
         }
-      }
-    },
-    "reminder": {
-      "type": "object",
-      "description": "A local reminder time. Delivery (web push) is a later feature; this only stores intent.",
-      "required": [
-        "time"
-      ],
-      "properties": {
-        "time": {
-          "type": "string",
-          "maxLength": 5,
-          "description": "HH:MM, 24-hour, local time"
-        },
-        "daysOfWeek": {
-          "type": "array",
-          "maxLength": 7,
-          "items": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 6
-          }
-        },
-        "enabled": {
-          "type": "boolean",
-          "default": true
-        }
-      }
-    },
-    "share": {
-      "type": "object",
-      "description": "Auto cross-post to Bluesky. When enabled, logging a session on this tracker publishes an app.bsky.feed.post to the user's own Bluesky account (framed as public accountability), with a link back to the app. Personal automation config — the consumer ignores it. Posts are only created by explicit per-tracker opt-in and can be paused app-wide from Settings.",
-      "required": ["enabled"],
-      "properties": {
-        "enabled": { "type": "boolean", "default": false, "description": "auto-post this tracker's logs to Bluesky" },
-        "every": { "type": "integer", "minimum": 1, "default": 1, "description": "post once per this many new logs (e.g. 3 = every third log)" },
-        "includeStreak": { "type": "boolean", "default": true, "description": "include streak/progress detail in the post text" },
-        "message": { "type": "string", "maxLength": 300, "maxGraphemes": 200, "description": "optional custom line prepended to the post" }
       }
     },
     "source": {

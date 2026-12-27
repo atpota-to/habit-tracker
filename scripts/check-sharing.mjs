@@ -116,8 +116,8 @@ const mood = tracker('Mood')
 const water = tracker('Water')
 const stretch = tracker('Stretch')
 const session = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
-const SPACE = `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self`
-const pulse = { uri: `${SPACE}/${PREVIEW_DID}/to.atpota.tracker.number/p1`, space: SPACE, value: { name: 'Resting pulse', visibility: 'public' } }
+const SPACE = `at://${PREVIEW_DID}/space/app.ethogram.personal/self`
+const pulse = { uri: `${SPACE}/${PREVIEW_DID}/app.ethogram.number/p1`, space: SPACE, value: { name: 'Resting pulse', visibility: 'public' } }
 const MIRA = 'did:plc:mira7okafor7fixturez'
 
 // Every string a payload carries into a post or a card.
@@ -150,7 +150,7 @@ await check('checkinSummaryPayload: only the public answers, the rest named as l
   ok(!/Mood|Good|pulse|52 bpm/.test(words(p)), 'nothing of Mood or the space tracker in the post or the card')
   eq(p.omitted, ['Mood', 'Resting pulse'], 'what was left out')
   ok(p.kind === 'log' && p.embed.external.uri === p.link, 'a log post with its card')
-  eq(p.embed.external.title, 'Evening check-in · [App name]', 'the card title')
+  eq(p.embed.external.title, 'Evening check-in · Ethogram', 'the card title')
   ok(p.embed.external.description.startsWith('Water, Stretch, Run. '), `the card names the public trackers (${p.embed.external.description})`)
   ok(!('mentions' in p) || !p.mentions?.length, 'no mentions')
 })
@@ -197,7 +197,7 @@ await check('checkinSummaryPayload: an earlier day, and the streak only when giv
 })
 
 await check('checkinSummaryPayload: fits a post; what doesn’t fit is counted', () => {
-  const many = Array.from({ length: 12 }, (_, i) => ({ tracker: { uri: `at://${PREVIEW_DID}/to.atpota.tracker.number/t${i}`, value: { name: `Tracker number ${i + 1}`, visibility: 'public' } }, text: 'x'.repeat(80) }))
+  const many = Array.from({ length: 12 }, (_, i) => ({ tracker: { uri: `at://${PREVIEW_DID}/app.ethogram.number/t${i}`, value: { name: `Tracker number ${i + 1}`, visibility: 'public' } }, text: 'x'.repeat(80) }))
   const p = T.checkinSummaryPayload({ name: 'Evening check-in', answers: many, streak: '24 days', session })
   ok(points(p.message) <= POST_MAX_GRAPHEMES, `within the limit (${points(p.message)})`)
   ok(postBudget(p.message, []).used <= POST_MAX_GRAPHEMES, 'and within the composer’s budget')
@@ -220,10 +220,10 @@ await check('referralInvitePayload: the invite, the card and the ?ref link', () 
   eq(q.get('ref'), 'alexrivera.bsky.social', 'the referral code')
   eq(q.get('to'), '/', 'lands on Home')
   eq(q.get('kind'), 'referral', 'the referral OG card')
-  ok(p.link === shareUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on [App name]', subtitle: 'Check in once or twice a day. Track anything.', handle: 'alexrivera.bsky.social', ref: 'alexrivera.bsky.social', to: '/' }), 'shareUrl, built from the session')
+  ok(p.link === shareUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Check in once or twice a day. Track anything.', handle: 'alexrivera.bsky.social', ref: 'alexrivera.bsky.social', to: '/' }), 'shareUrl, built from the session')
   ok(JSON.stringify(p.embed) === JSON.stringify(T.inviteCardEmbed({ link: p.link, handle: 'alexrivera.bsky.social' })), 'inviteCardEmbed')
-  eq(p.embed.external.title, 'Join @alexrivera.bsky.social on [App name]', 'the card title')
-  eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).embed.external.title, 'Join on [App name]', 'no handle: no stray space')
+  eq(p.embed.external.title, 'Join @alexrivera.bsky.social on Ethogram', 'the card title')
+  eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).embed.external.title, 'Join on Ethogram', 'no handle: no stray space')
   eq(params(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).link).get('ref'), PREVIEW_DID, 'the DID refers when there is no handle')
   eq(params(T.referralInvitePayload({ session: { did: PREVIEW_DID, handle: '@alex.test' } }).link).get('ref'), 'alex.test', 'the "@" is dropped')
   ok(T.referralInvitePayload({}) === null && T.referralInvitePayload({ session: null }) === null, 'no session, no code, nothing')
@@ -241,7 +241,7 @@ await check('challengeInvitePayload: mentions cleaned; never for a challenge in 
   })
   eq(p.mentions, [{ did: MIRA, handle: 'mira.test' }], 'one per DID, no "@", none without a handle')
   eq(p.subject, autumn.uri, 'names the challenge')
-  ok(T.challengeInvitePayload({ challenge: { uri: `${SPACE.replace('personal/self', 'group/g1')}/${PREVIEW_DID}/to.atpota.tracker.challenge/c1`, value: autumn.value }, session }) === null, 'a space-form uri: null')
+  ok(T.challengeInvitePayload({ challenge: { uri: `${SPACE.replace('personal/self', 'group/g1')}/${PREVIEW_DID}/app.ethogram.challenge/c1`, value: autumn.value }, session }) === null, 'a space-form uri: null')
   ok(T.challengeInvitePayload({ challenge: { ...autumn, space: SPACE }, session }) === null, 'a record with a space: null')
 })
 
@@ -865,7 +865,7 @@ await check('shareCompose: the one privacy sentence', () => {
 })
 
 await check('shareCompose: a settings preview reads the visibility on screen', () => {
-  const run = (visibility) => ({ uri: `at://${PREVIEW_DID}/to.atpota.tracker.number/run`, value: { name: 'Run', visibility } })
+  const run = (visibility) => ({ uri: `at://${PREVIEW_DID}/app.ethogram.number/run`, value: { name: 'Run', visibility } })
   eq(C.offProfileName(run('public')), null, 'a public tracker: the plain sentence')
   eq(C.offProfileName(run('unlisted')), 'Run', 'saved off your profile')
   eq(C.offProfileName(run('public'), { visibility: 'unlisted' }), 'Run', 'Off your profile chosen, not saved: already off')
@@ -873,7 +873,7 @@ await check('shareCompose: a settings preview reads the visibility on screen', (
   eq(C.offProfileName(run('public'), { visibility: 'bogus' }), null, 'an unknown word falls back to the saved one')
   eq(C.offProfileName(run(undefined)), 'Run', 'no visibility saved reads as off your profile (the store’s default)')
   eq(C.offProfileName({ uri: run().uri, value: { visibility: 'unlisted' } }), '', 'unnamed: the sentence says This tracker')
-  eq(C.offProfileName({ ...run('unlisted'), space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }), null, 'in a space: refused outright, not this sentence')
+  eq(C.offProfileName({ ...run('unlisted'), space: 'at://did:plc:x/space/app.ethogram.personal/self' }), null, 'in a space: refused outright, not this sentence')
   eq(C.offProfileName(null), null, 'nothing named')
   eq(
     C.composerPrivacy({ payload: { message: 'x', visibility: 'unlisted' }, offProfile: C.offProfileName(run('public'), { visibility: 'unlisted' }) }),

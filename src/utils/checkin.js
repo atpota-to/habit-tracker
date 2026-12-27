@@ -1,10 +1,10 @@
 // Check-ins: the pure model (plan P1.2; decisions D-1, D-2, D-11, D-18, D-19).
 //
 // A check-in is a named, ordered run of trackers asked one card at a time. The
-// PDS keeps only its SHAPE (the to.atpota.tracker.checkins singleton: id, name,
+// PDS keeps only its SHAPE (the app.ethogram.checkins singleton: id, name,
 // trackers, schedule kind/count/period/days, paused); each device keeps the
 // clock times, the random window and Later (state/checkinDevice.js). Every
-// occurrence that is started becomes a to.atpota.tracker.checkin record, rkey
+// occurrence that is started becomes an app.ethogram.checkin record, rkey
 // `<id>-<YYYY-MM-DD>-<n>`, listing what was answered and what got a real no.
 //
 // Everything below is derived from those three inputs plus `now`, which is

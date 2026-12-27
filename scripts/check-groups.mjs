@@ -73,7 +73,7 @@ const run = st.trackers.find((t) => t.value.name === 'Run')
 
 // A challenge like D14's "100 km in November", built from Autumn kilometres.
 const november = {
-  uri: 'at://did:plc:someone/to.atpota.tracker.challenge/3nov',
+  uri: 'at://did:plc:someone/app.ethogram.challenge/3nov',
   value: {
     ...autumn.value,
     name: '100 km in November',
@@ -126,7 +126,7 @@ check('a stored day reads the same in every zone and every reader', () => {
   eq(G.dayOf(''), '')
   // utils/challenge.js windows with the same date part, so the last day counts.
   const v = { startDate: G.dayIso('2026-10-01'), endDate: G.dayIso('2026-10-31'), goal: { type: 'reach', aggregation: 'sum' } }
-  const t = { uri: 'at://x/to.atpota.tracker.number/t', value: { inputMethod: 'value', scale: 0 }, substrate: 'number' }
+  const t = { uri: 'at://x/app.ethogram.number/t', value: { inputMethod: 'value', scale: 0 }, substrate: 'number' }
   const res = challengeProgressFor(v, t, [{ value: { date: '2026-09-30', value: 5 } }, { value: { date: '2026-10-01', value: 1 } }, { value: { date: '2026-10-31', value: 2 } }], { substrateOf, deriveGoalStatus })
   eq(res.current, 3, 'the first and the last day count, the day before does not')
   ok(G.wholeMonth(autumn.value), 'October is a whole month')
@@ -326,7 +326,7 @@ check('your figure on the board is measured as everyone’s is', () => {
 
 check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
   // Its counted column went private: challenge.js's stopped status, read nowhere as a figure.
-  const NS = 'to.atpota.tracker'
+  const NS = 'app.ethogram'
   const fields = (hr) => [
     { key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 },
     { key: 'hr', label: 'Heart rate', type: 'number', scale: 0, ...(hr ? { visibility: hr } : {}) },
@@ -365,13 +365,13 @@ check('a tracker that stopped counting has no figure (P8.3, D-26)', () => {
 })
 
 check('invite only: the board counts only the people on its list', () => {
-  const c = { uri: 'at://did:plc:maker/to.atpota.tracker.challenge/3x', value: { ...november.value, allowlist: ['did:plc:maker', 'did:plc:mira'] } }
+  const c = { uri: 'at://did:plc:maker/app.ethogram.challenge/3x', value: { ...november.value, allowlist: ['did:plc:maker', 'did:plc:mira'] } }
   ok(G.notInvited(c, 'did:plc:sam'), 'not on the list')
   ok(!G.notInvited(c, 'did:plc:mira'), 'on the list')
   ok(!G.notInvited(c, null) === false, 'signed out is not on it')
   ok(!G.notInvited(november, 'did:plc:sam'), 'an open challenge')
-  const space = 'at://did:plc:maker/space/to.atpota.tracker.group/3g'
-  ok(!G.notInvited({ uri: `${space}/did:plc:maker/to.atpota.tracker.challenge/3c`, value: c.value }, 'did:plc:sam'), 'a group is its members')
+  const space = 'at://did:plc:maker/space/app.ethogram.group/3g'
+  ok(!G.notInvited({ uri: `${space}/did:plc:maker/app.ethogram.challenge/3c`, value: c.value }, 'did:plc:sam'), 'a group is its members')
 })
 
 check('the main action names the tracker on a challenge page', () => {
@@ -411,7 +411,7 @@ check('joining: your compatible tracker by default, the copy one tap away (D14)'
 })
 
 check('joining: no compatible tracker means a copy', () => {
-  const kg = { uri: 'at://x/to.atpota.tracker.challenge/kg', value: { ...november.value, template: { inputMethod: 'value', unit: 'miles', scale: 1 } } }
+  const kg = { uri: 'at://x/app.ethogram.challenge/kg', value: { ...november.value, template: { inputMethod: 'value', unit: 'miles', scale: 1 } } }
   const m = G.joinModel(kg, st.trackers, { checkins: st.checkins.value.checkins })
   eq(m.options, [])
   eq(m.defaultValue, 'copy')
@@ -420,8 +420,8 @@ check('joining: no compatible tracker means a copy', () => {
 })
 
 check('joining a group: no check-in, the members see it', () => {
-  const space = 'at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3grp'
-  const c = { uri: `${space}/did:plc:preview7harness7fixturez/to.atpota.tracker.challenge/3c`, value: november.value }
+  const space = 'at://did:plc:preview7harness7fixturez/space/app.ethogram.group/3grp'
+  const c = { uri: `${space}/did:plc:preview7harness7fixturez/app.ethogram.challenge/3c`, value: november.value }
   const m = G.joinModel(c, st.trackers, { checkins: st.checkins.value.checkins })
   eq(m.options, [], 'a public tracker cannot count in a space')
   eq(m.checkin, null)
@@ -506,11 +506,11 @@ check('the first problem names its control', () => {
 
 check('taking part as you make it: bound only where it can count as it is (D-3)', () => {
   const spaceOfT = (t) => t?.space || null
-  const pub = { uri: 'at://me/to.atpota.tracker.number/run', value: { name: 'Run', visibility: 'public' } }
-  const off = { uri: 'at://me/to.atpota.tracker.number/mood', value: { name: 'Mood', visibility: 'unlisted' } }
-  const grp = 'at://me/space/to.atpota.tracker.group/3g'
-  const inGroup = { uri: `${grp}/me/to.atpota.tracker.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
-  const personal = { uri: 'at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p', space: 'at://me/space/to.atpota.tracker.personal/self', value: { name: 'Resting pulse', visibility: 'unlisted' } }
+  const pub = { uri: 'at://me/app.ethogram.number/run', value: { name: 'Run', visibility: 'public' } }
+  const off = { uri: 'at://me/app.ethogram.number/mood', value: { name: 'Mood', visibility: 'unlisted' } }
+  const grp = 'at://me/space/app.ethogram.group/3g'
+  const inGroup = { uri: `${grp}/me/app.ethogram.number/c`, space: grp, value: { name: 'Crew km', visibility: 'unlisted' } }
+  const personal = { uri: 'at://me/space/app.ethogram.personal/self/me/app.ethogram.number/p', space: 'at://me/space/app.ethogram.personal/self', value: { name: 'Resting pulse', visibility: 'unlisted' } }
   ok(G.bindsAsIs(pub, { where: 'public' }, spaceOfT), 'a public tracker in a public challenge')
   ok(!G.bindsAsIs(off, { where: 'public' }, spaceOfT), 'off your profile: a copy, as the join sheet would')
   ok(G.bindsAsIs(inGroup, { where: 'group', group: grp }, spaceOfT), 'in its own group')
@@ -521,7 +521,7 @@ check('taking part as you make it: bound only where it can count as it is (D-3)'
   eq(G.takePartWords(personal, { where: 'public' }, spaceOfT).description, 'Resting pulse is in a private space, so a new one set up the same way counts for you.')
   eq(G.takePartWords(null, { where: 'public' }, spaceOfT), { label: 'Take part with a tracker set up for it', description: '' })
   ok(G.setupLeaves(personal, { where: 'public' }, spaceOfT), 'a private tracker’s setup into a public challenge')
-  ok(G.setupLeaves(inGroup, { where: 'group', group: 'at://me/space/to.atpota.tracker.group/other' }, spaceOfT), 'into another group')
+  ok(G.setupLeaves(inGroup, { where: 'group', group: 'at://me/space/app.ethogram.group/other' }, spaceOfT), 'into another group')
   ok(!G.setupLeaves(inGroup, { where: 'group', group: grp }, spaceOfT), 'its own group')
   ok(!G.setupLeaves(pub, { where: 'public' }, spaceOfT), 'a public tracker')
 })
@@ -660,7 +660,7 @@ check('a group named in the chooser, never two alike', () => {
   eq(G.tidTime(tid(t)), t)
   eq(G.tidTime('self'), null)
   eq(G.tidTime(''), null)
-  const grp = (skey, name) => ({ uri: `at://did:plc:me/space/to.atpota.tracker.group/${skey}`, skey, name })
+  const grp = (skey, name) => ({ uri: `at://did:plc:me/space/app.ethogram.group/${skey}`, skey, name })
   eq(G.groupChoices([grp(tid(t), 'Morning run crew')]), [{ value: grp(tid(t)).uri, label: 'Morning run crew' }])
   eq(G.groupChoices([grp(tid(t), '')])[0].label, 'A private group', 'no name yet')
   const two = G.groupChoices([grp(tid(t), ''), grp(tid(t + 9 * 86400000), '')])
@@ -676,22 +676,22 @@ const N = await import('../src/utils/groupsNotes.js')
 check('notes: each once, oldest first, yours marked', () => {
   const me = 'did:plc:me'
   const read = [
-    { uri: 'at://did:plc:mira/to.atpota.tracker.comment/3b', did: 'did:plc:mira', text: 'Out in the rain', createdAt: '2026-10-17T08:00:00Z' },
-    { uri: `at://${me}/to.atpota.tracker.comment/3a`, did: me, text: 'Week one done', createdAt: '2026-10-12T19:00:00Z' },
-    { uri: 'at://did:plc:jonas/to.atpota.tracker.comment/3c', did: 'did:plc:jonas', text: '   ', createdAt: '2026-10-18T08:00:00Z' },
+    { uri: 'at://did:plc:mira/app.ethogram.comment/3b', did: 'did:plc:mira', text: 'Out in the rain', createdAt: '2026-10-17T08:00:00Z' },
+    { uri: `at://${me}/app.ethogram.comment/3a`, did: me, text: 'Week one done', createdAt: '2026-10-12T19:00:00Z' },
+    { uri: 'at://did:plc:jonas/app.ethogram.comment/3c', did: 'did:plc:jonas', text: '   ', createdAt: '2026-10-18T08:00:00Z' },
   ]
   const kept = [
-    { uri: `at://${me}/to.atpota.tracker.comment/3a`, did: me, text: 'Week one done', createdAt: '2026-10-12T19:00:00Z' },
-    { uri: `at://${me}/to.atpota.tracker.comment/3d`, did: me, text: 'Just now', createdAt: '2026-10-18T20:20:00Z' },
+    { uri: `at://${me}/app.ethogram.comment/3a`, did: me, text: 'Week one done', createdAt: '2026-10-12T19:00:00Z' },
+    { uri: `at://${me}/app.ethogram.comment/3d`, did: me, text: 'Just now', createdAt: '2026-10-18T20:20:00Z' },
   ]
   const notes = N.mergeNotes(read, kept, me)
   eq(notes.map((n) => n.text), ['Week one done', 'Out in the rain', 'Just now'])
   eq(notes.map((n) => n.mine), [true, false, true])
   // A space read and the post's answer name the same record the same way.
-  const sp = 'at://did:plc:me/space/to.atpota.tracker.group/3grp'
+  const sp = 'at://did:plc:me/space/app.ethogram.group/3grp'
   const inSpace = N.mergeNotes(
-    [{ uri: `${sp}/did:plc:rowan/to.atpota.tracker.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
-    [{ uri: `${sp}/did:plc:rowan/to.atpota.tracker.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
+    [{ uri: `${sp}/did:plc:rowan/app.ethogram.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
+    [{ uri: `${sp}/did:plc:rowan/app.ethogram.comment/3x`, did: 'did:plc:rowan', text: 'Go crew', createdAt: '2026-10-18T07:00:00Z' }],
     me,
   )
   eq(inSpace.length, 1)
@@ -781,15 +781,15 @@ check('targets: hours for time, whole entries for a list', () => {
 
 check('leaving: only a copy made for it may go too, with the honest count', () => {
   const clone = { value: { challenge: november.uri, joinedVia: 'clone' } }
-  const copy = { uri: 'at://me/to.atpota.tracker.number/c', value: { name: '100 km in November', source: { uri: november.uri } } }
+  const copy = { uri: 'at://me/app.ethogram.number/c', value: { name: '100 km in November', source: { uri: november.uri } } }
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: new Array(12).fill({}) }), { copy: true, entries: 12, label: 'Also delete my copy (12 entries)', also: 0, note: '' })
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [{}] }).label, 'Also delete my copy (1 entry)')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, entries: [] }).label, 'Also delete my copy (nothing logged yet)')
   eq(E.leaveModel({ challenge: autumn, participation: { value: { joinedVia: 'bind' } }, tracker: run, entries: [] }).copy, false, 'your own tracker is never offered')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: { value: { source: { uri: 'at://else' } } } }).copy, false, 'a copy of something else stays')
   // The copy is public and set up like it, so another challenge may count with it too (D-3).
-  const other = { value: { challenge: 'at://ana/to.atpota.tracker.challenge/dec', tracker: copy.uri } }
-  const mineToo = [{ value: { ...clone.value, tracker: copy.uri } }, other, { value: { challenge: 'at://x/c/y', tracker: 'at://me/to.atpota.tracker.number/else' } }]
+  const other = { value: { challenge: 'at://ana/app.ethogram.challenge/dec', tracker: copy.uri } }
+  const mineToo = [{ value: { ...clone.value, tracker: copy.uri } }, other, { value: { challenge: 'at://x/c/y', tracker: 'at://me/app.ethogram.number/else' } }]
   const named = E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: mineToo, nameOf: (u) => (u === other.value.challenge ? 'December climb' : '') })
   eq([named.label, named.also, named.note], ['Also delete my copy (nothing logged yet)', 1, 'It also counts for December climb.'], 'a copy that counts elsewhere says where')
   eq(E.leaveModel({ challenge: november, participation: clone, tracker: copy, participations: mineToo }).note, 'It also counts for another challenge.', 'unnamed: another challenge')
@@ -820,9 +820,9 @@ check('a form bound to a column or a total reads that column, never rows (P8.3�
 // form's rule (a measured distance matches a measured distance).
 const workoutOf = (rkey, sport, extra = {}) => ({
   substrate: 'dataset',
-  uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/${rkey}`,
+  uri: `at://${PREVIEW_DID}/app.ethogram.dataset/${rkey}`,
   rkey,
-  value: { $type: 'to.atpota.tracker.dataset', name: W.getSport(sport)?.name || 'Workout', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport, fields: W.workoutColumns(sport), metrics: W.defaultMetrics(sport), visibility: 'public', ...extra },
+  value: { $type: 'app.ethogram.dataset', name: W.getSport(sport)?.name || 'Workout', icon: '🏃', inputMethod: 'form', entryMode: 'workout', sport, fields: W.workoutColumns(sport), metrics: W.defaultMetrics(sport), visibility: 'public', ...extra },
 })
 const mineRunning = workoutOf('wrun', 'run', { fields: W.workoutColumns('run').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f.key === 'distance' ? { ...f, unitOverride: 'mi' } : f)) })
 
@@ -834,7 +834,7 @@ check('a workout: started from one, its template names the mode and the sport', 
   eq([f.template.entryMode, f.template.sport], ['workout', 'run'])
   eq(f.template.fields, W.workoutColumns('run'), 'its columns without the owner’s pin or a private column')
   ok(!('metrics' in f.template) && f.icon === '🏃', 'no metrics; its icon on the challenge')
-  const form = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const form = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/app.ethogram.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
   const ff = G.challengeFields({ ...draft, trackerUri: form.uri }, { trackers: [form] })
   eq(Object.keys(ff.template), ['inputMethod', 'fields'], 'a plain form’s template as it was')
 })
@@ -869,7 +869,7 @@ check('a workout: a count reads in the sport’s nouns, never rows', () => {
   eq(G.togetherWords([{ current: 3 }, { current: 4 }], count(mineRunning, most)), '7 runs together')
   eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout', sport: 'ride' })[0].title, 'Most rides')
   eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout' })[0].title, 'Most workouts', 'no sport: the fallback’s nouns')
-  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/app.ethogram.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
   eq(G.whatWords(count(lifts, most)), 'Most rows', 'a plain form keeps its rows')
   eq(G.whatWords(count(lifts, reach12)), 'Reach 12 rows')
   eq(G.winOptions({ substrate: 'dataset', inputMethod: 'form' })[0].title, 'Most rows')
@@ -887,7 +887,7 @@ check('a workout: starting one from it offers the sport’s nouns, the record as
   eq(G.winOptions(G.metricOf({ source: 'tracker', trackerUri: swim.uri }, [swim]))[0].title, 'Most swims')
   const noSport = workoutOf('wnone', undefined)
   eq(G.metricOf({ source: 'tracker', trackerUri: noSport.uri }, [noSport]), { ...base, entryMode: 'workout' }, 'no sport: no key')
-  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
+  const lifts = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/app.ethogram.dataset/lift`, rkey: 'lift', value: { name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], visibility: 'public' } }
   const lm = G.metricOf({ source: 'tracker', trackerUri: lifts.uri }, [lifts])
   eq(lm, base, 'a plain form’s metric as it was')
   eq(Object.keys(lm), ['substrate', 'inputMethod', 'unit', 'scale', 'rating'])
@@ -939,7 +939,7 @@ check('a workout: a goal on its moving time reads and is typed as a time, never 
   } finally {
     U.setUnitsViewer({ system: null, did: null })
   }
-  const timed = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/timed`, rkey: 'timed', value: { name: 'Sessions', inputMethod: 'form', fields: [{ key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 }], visibility: 'public' } }
+  const timed = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/app.ethogram.dataset/timed`, rkey: 'timed', value: { name: 'Sessions', inputMethod: 'form', fields: [{ key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 }], visibility: 'public' } }
   const plain = on(timed, { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 18000 })
   eq(G.whatWords(plain), 'Reach 18,000 s', 'a plain form’s duration column keeps its seconds')
   eq(G.challengeUnit(plain), 's')
@@ -947,9 +947,9 @@ check('a workout: a goal on its moving time reads and is typed as a time, never 
 
 check('a workout: joining with yours takes a workout of its sport, the copy one tap away', () => {
   const f = G.challengeFields({ ...G.emptyDraft(now), source: 'tracker', trackerUri: mineRunning.uri, win: 'reach', target: '100', name: 'Autumn runs' }, { trackers: [mineRunning] })
-  const challenge = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/wk', value: { ...f, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, visibility: 'public' } }
+  const challenge = { uri: 'at://did:plc:mira/app.ethogram.challenge/wk', value: { ...f, goal: { type: 'reach', basis: 'field', key: 'distance', aggregation: 'sum', targetValue: 100000000 }, visibility: 'public' } }
   const ride = workoutOf('wride', 'ride')
-  const freeKm = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/log`, rkey: 'log', value: { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }], visibility: 'public' } }
+  const freeKm = { substrate: 'dataset', uri: `at://${PREVIEW_DID}/app.ethogram.dataset/log`, rkey: 'log', value: { name: 'Log', inputMethod: 'form', fields: [{ key: 'distance', label: 'Distance', type: 'number', unit: 'km', scale: 1 }], visibility: 'public' } }
   const m = G.joinModel(challenge, [mineRunning, ride, freeKm], { spaceOf: (t) => t.space || null })
   eq(m.options.map((o) => o.tracker.rkey), ['wrun'], 'a run of yours counts; a ride, or a form with a free-text distance, doesn’t')
   eq(m.options[0].title, 'Your Running tracker')

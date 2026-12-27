@@ -271,7 +271,7 @@ function SubHeaders() {
       <div className={s.frame}>
         <PageHeader
           headingLevel={3}
-          back={{ label: 'What is [App name]?', href: '#landing', link: true }}
+          back={{ label: 'What is Ethogram?', href: '#landing', link: true }}
           backActions={<IconButton variant="bare" label="Share profile" icon={<I.share />} />}
           title="Mira Okafor"
           description="@miraokafor.bsky.social"
@@ -459,7 +459,7 @@ export function Section() {
           <SolidHero
             color="plum"
             headingLevel={3}
-            back={{ label: 'What is [App name]?', href: '#landing', link: true }}
+            back={{ label: 'What is Ethogram?', href: '#landing', link: true }}
             backActions={<IconButton variant="bare" label="Share this challenge" icon={<I.share />} />}
             eyebrow="Public challenge · 5 people"
             eyebrowIcon={<I.globe size={14} />}

@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.like",
+  "id": "app.ethogram.like",
   "defs": {
     "main": {
       "type": "record",
@@ -23,7 +23,7 @@
           "subjectCollection": {
             "type": "string",
             "maxLength": 128,
-            "description": "NSID of the subject record (e.g. to.atpota.tracker.entry)"
+            "description": "NSID of the subject record (e.g. app.ethogram.entry)"
           },
           "createdAt": { "type": "string", "format": "datetime" }
         }

@@ -39,7 +39,7 @@ const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps
 const ME = 'did:plc:me'
 const THEM = 'did:plc:them'
 const run = (did, extra = {}) => ({
-  uri: `at://${did}/to.atpota.tracker.number/3krun`,
+  uri: `at://${did}/app.ethogram.number/3krun`,
   value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra },
 })
 
@@ -122,11 +122,11 @@ group('whose units (D-25): the viewer’s system; the owner’s pin for the owne
 
 group('whose units in a space: the record’s author is its owner, not the space’s', () => {
   const v = { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, unitOverride: 'yd' }
-  const g = buildSpaceUri('did:plc:alex', 'to.atpota.tracker.group', '3abc')
-  const personal = buildSpaceUri('did:plc:mira', 'to.atpota.tracker.personal', 'self')
-  const uri = buildSpaceRecordUri(g, 'did:plc:mira', 'to.atpota.tracker.number', 'r1')
+  const g = buildSpaceUri('did:plc:alex', 'app.ethogram.group', '3abc')
+  const personal = buildSpaceUri('did:plc:mira', 'app.ethogram.personal', 'self')
+  const uri = buildSpaceRecordUri(g, 'did:plc:mira', 'app.ethogram.number', 'r1')
   ok(U.measureOf({ uri, value: v }).ownerDid === 'did:plc:mira', 'a group space record’s owner is its author')
-  ok(U.measureOf({ uri: buildSpaceRecordUri(personal, 'did:plc:mira', 'to.atpota.tracker.number', 'r1'), value: v }).ownerDid === 'did:plc:mira', 'and a personal space record’s')
+  ok(U.measureOf({ uri: buildSpaceRecordUri(personal, 'did:plc:mira', 'app.ethogram.number', 'r1'), value: v }).ownerDid === 'did:plc:mira', 'and a personal space record’s')
   ok(U.measureOf({ uri: g, value: v }).ownerDid === null, 'a bare space uri names no owner')
   U.setUnitsViewer({ system: 'metric', did: 'did:plc:mira' })
   ok(F.figureUnit({ uri, value: v }) === 'yd', 'the author reads their pin')
@@ -137,7 +137,7 @@ group('whose units in a space: the record’s author is its owner, not the space
 
 group('form columns and rollups carry their own measure', () => {
   const t = {
-    uri: `at://${ME}/to.atpota.tracker.dataset/3kx`,
+    uri: `at://${ME}/app.ethogram.dataset/3kx`,
     value: {
       fields: [
         { key: 'exercise', type: 'text' },
@@ -191,7 +191,7 @@ group('pace per a workout’s distance (P8.5): per 100 m, 100 yd or 500 m with a
 
 group('a workout’s distance (D-28): a swim or a row in metres or yards for every viewer, trimmed', () => {
   const work = (did, sport, extra = {}, mode = 'workout') => ({
-    uri: `at://${did}/to.atpota.tracker.dataset/3kw`,
+    uri: `at://${did}/app.ethogram.dataset/3kw`,
     value: {
       ...(mode ? { entryMode: mode } : {}),
       sport,
@@ -234,7 +234,7 @@ group('a workout’s distance (D-28): a swim or a row in metres or yards for eve
     ok(JSON.stringify(m) === JSON.stringify(U.measureOfSpec({ dimension: 'distance' }, THEM)), `a form with entryMode ${mode ?? '(none)'}: the distance measure is what it was`)
     ok(U.formatStoredMeasure(10200000, m, { system: 'metric' }) === '10.20 km', `entryMode ${mode ?? '(none)'}: still prints its places`)
   }
-  const swimAmount = { uri: `at://${THEM}/to.atpota.tracker.number/3ka`, value: { entryMode: 'workout', sport: 'swim', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 } }
+  const swimAmount = { uri: `at://${THEM}/app.ethogram.number/3ka`, value: { entryMode: 'workout', sport: 'swim', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 } }
   ok(JSON.stringify(U.measureOf(swimAmount)) === JSON.stringify(U.measureOfSpec({ dimension: 'distance' }, THEM)), 'a tracker-level measure never reads a sport')
 })
 
@@ -289,8 +289,8 @@ group('measureOf: only an amount or a number column measures, never a connection
 
 group('figures: the one adapter; free text untouched, measured converts', () => {
   U.setUnitsViewer({ system: 'imperial', did: ME })
-  const water = { uri: `at://${ME}/to.atpota.tracker.number/3kw`, value: { inputMethod: 'counter', unit: 'glasses', scale: 0 } }
-  const sleep = { uri: `at://${ME}/to.atpota.tracker.number/3ks`, value: { inputMethod: 'value', unit: 'hrs', scale: 1 } }
+  const water = { uri: `at://${ME}/app.ethogram.number/3kw`, value: { inputMethod: 'counter', unit: 'glasses', scale: 0 } }
+  const sleep = { uri: `at://${ME}/app.ethogram.number/3ks`, value: { inputMethod: 'value', unit: 'hrs', scale: 1 } }
   ok(!F.isMeasured(water) && !F.isMeasured(sleep), 'free-text trackers are not measured')
   ok(F.figureUnit(sleep) === 'hrs' && F.recordScale(sleep) === 1 && F.figureDecimals(sleep) === 1, 'free text keeps its unit and scale')
   ok(F.recordToDisplay(sleep, 7.5) === 7.5 && F.displayToRecord(sleep, 7.5) === 7.5, 'free text: display is the record number')
@@ -310,7 +310,7 @@ group('figures: the one adapter; free text untouched, measured converts', () => 
   ok(F.displayNumberText(r, 3.1) === '3.10' && F.displayNumberText(sleep, 7.5) === '7.5', 'bare display text at the reader’s places')
   ok(F.figureUnit(r, { system: 'metric' }) === 'km', 'an explicit system wins over the registry')
 
-  const lift = { uri: `at://${THEM}/to.atpota.tracker.dataset/3kl`, value: { fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }, { key: 'reps', type: 'number', unit: 'reps', scale: 0 }] } }
+  const lift = { uri: `at://${THEM}/app.ethogram.dataset/3kl`, value: { fields: [{ key: 'weight', type: 'number', dimension: 'mass', unit: 'g', scale: 1, unitOverride: 'lb' }, { key: 'reps', type: 'number', unit: 'reps', scale: 0 }] } }
   U.setUnitsViewer({ system: 'metric', did: ME })
   ok(F.figureUnit(lift, { field: 'weight' }) === 'kg', "someone else's pounds read as kg on metric")
   ok(F.figureUnit(lift, { field: 'reps' }) === 'reps', 'a free-text column keeps its unit')
@@ -320,7 +320,7 @@ group('figures: the one adapter; free text untouched, measured converts', () => 
 
 group('a quick pick: a name is kept, a figure written as text converts', () => {
   const r = run(ME)
-  const sleep = { uri: `at://${ME}/to.atpota.tracker.number/3ks`, value: { inputMethod: 'value', unit: 'hrs', scale: 1 } }
+  const sleep = { uri: `at://${ME}/app.ethogram.number/3ks`, value: { inputMethod: 'value', unit: 'hrs', scale: 1 } }
   ok(F.pickName(r, { label: '5 km', value: 5000000 }) === null, '"5 km" on a measured tracker is a figure: the caller prints it in the reader’s unit')
   ok(F.pickName(r, { label: '5k' }) === null && F.pickName(r, { label: '+2.5' }) === null && F.pickName(r, { label: ' 10 mi ' }) === null, '"5k", "+2.5" and "10 mi" are figures too')
   ok(F.pickName(r, { label: 'Short loop' }) === 'Short loop' && F.pickName(r, { label: '10 km loop' }) === '10 km loop', 'a name is never rewritten (D-25)')
