@@ -28,7 +28,7 @@ nonisolated final class SupportTests: XCTestCase {
         // The page behind has rows of the same names; only the sheet's can be
         // pressed.
         func link(_ name: String) -> XCUIElement? {
-            app.links.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.first { $0.isHittable }
+            app.links.matching(NSPredicate(format: "label == %@", name)).hittable
         }
         XCTAssertNotNil(link("Privacy policy"))
         let terms = try XCTUnwrap(link("Terms of use"))

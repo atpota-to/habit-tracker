@@ -38,8 +38,8 @@ nonisolated final class FriendsUITests: XCTestCase {
         let priya = app.buttons["Priya Nair · Supporter"].firstMatch
         XCTAssertTrue(priya.waitForExistence(timeout: 20), app.debugDescription)
         // A row of people to follow says what they track, and has no badge.
-        let cards = app.buttons.matching(NSPredicate(format: "label == 'Priya Nair'")).allElementsBoundByIndex
-            .filter { ($0.value as? String ?? "").isEmpty }
+        let cards = app.buttons.matching(NSPredicate(format: "label == 'Priya Nair'")).allElementsBoundByAccessibilityElement
+            .compactMap { try? $0.snapshot() }.filter { ($0.value as? String ?? "").isEmpty }
         XCTAssertEqual(cards.map(\.frame), [], "never without it")
 
         app = open("person:Priya/check-ins")

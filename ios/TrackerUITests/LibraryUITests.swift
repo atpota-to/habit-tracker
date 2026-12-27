@@ -92,7 +92,7 @@ nonisolated final class LibraryUITests: XCTestCase {
         remove.tap()
         XCTAssertTrue(app.buttons["Keep it"].waitForExistence(timeout: 10))
         // The sheet's own Remove stands under the question.
-        app.buttons.matching(identifier: "Remove").allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        app.button("Remove", beside: app.buttons["Keep it"])?.tap()
         XCTAssertTrue(app.staticTexts["Removed from your shelf."].waitForExistence(timeout: 15))
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
     }
