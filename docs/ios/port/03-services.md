@@ -1376,10 +1376,10 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   web's answers are byte for byte as before. `parseNativeRedirects` and
   `parseNativeHttpsRedirects` are exported for the checks.
 - Client metadata: `client_id = OAUTH_CLIENT_ID || https://${VERCEL_URL}/oauth-client-metadata.json`,
-  `client_name: 'tracker'` (the name an account's host may show at sign-in,
-  in the sheet the native app presents too; the comment at HEAD says it must
-  follow D-14, the app's name, and the backend cannot import
-  `src/constants/app.js#APP_NAME`, so naming the app is an edit here as well),
+  `client_name: 'Ethogram'` (the name an account's host may show at sign-in,
+  in the sheet the native app presents too; a copy of
+  `src/constants/app.js#APP_NAME`, which the backend cannot import, so another
+  name is an edit here as well),
   `redirect_uris = [OAUTH_REDIRECT_URI || https://${VERCEL_URL}/oauth/callback]`,
   `grant_types ['authorization_code','refresh_token']`, `response_types ['code']`,
   `application_type 'web'`, `dpop_bound_access_tokens: true`,
@@ -3956,9 +3956,9 @@ Responses (`AppViewClientTests`):
 
 - `JSCalendar.current.dayKey(<7 March 2026, 00:30 local>)` → `"2026-03-07"` (local, not UTC; was `todayLocalDate`).
 - `buildAtUri("did:plc:x", "app.ethogram.number", "3k")` → `"at://did:plc:x/app.ethogram.number/3k"`.
-- `deterministicEntryRkey("at://did:plc:alexrivera/app.ethogram.number/3kabc", "2026-10-18")` → `"fzvlox5h7g365"`;
-  `("at://did:plc:abc/app.ethogram.number/3l2b3c4d5e6f7", "2026-01-01")` → `"ijqza7wztfepw"`;
-  `deterministicRkey("at://did:plc:x/app.ethogram.challenge/3kchl")` → `"ez2akch27rbfp"`.
+- `deterministicEntryRkey("at://did:plc:alexrivera/app.ethogram.number/3kabc", "2026-10-18")` → `"3ecf2fsqwpi7u"`;
+  `("at://did:plc:abc/app.ethogram.number/3l2b3c4d5e6f7", "2026-01-01")` → `"r4h2bcn6m7m5t"`;
+  `deterministicRkey("at://did:plc:x/app.ethogram.challenge/3kchl")` → `"ghscvwgofqm5o"`.
 - TID encoding of micros `Date.parse("2026-10-18T19:20:00Z") * 1000`: clock id 0 → `"3my6d6dhi2222"`, clock id 1023 → `"3my6d6dhi22zz"`.
 - `byEntryTime` stable sort of values `[{date:"2026-10-18",createdAt:"…T10:00:00.000Z"}, {date:"2026-10-17",createdAt:"…T09:00…"}, {date:"2026-10-18",createdAt:"…T08:00…"}, {}]`
   → `[{}, {2026-10-17}, {2026-10-18 08:00}, {2026-10-18 10:00}]`.
@@ -4646,7 +4646,7 @@ environment): the new Swift declarations are unchecked by a compiler.
   base's `/` and query kept), replacing the `encodeURIComponent` string join;
   the success redirect keeps the web's `?signin=`; neither error redirect
   carries it (`backend/api/oauth/callback.js`).
-- **§2.4.11**: `client_name: 'tracker'` and the HEAD comment tying it to D-14
+- **§2.4.11**: `client_name` (`'tracker'` then, `'Ethogram'` since D-14) and the HEAD comment tying it to D-14
   (`backend/lib/config.js`; a comment-only change there).
 - **§2.5**: change 2 reuses `withError` for both targets; step 3's decoding
   note follows `withError`; new paragraph "The sign-in nonce, and why the

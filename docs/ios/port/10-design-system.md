@@ -4332,8 +4332,8 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
   sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
   `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
-  app name display 18/22 at 800 (`AppInfo.name`, "Ethogram" until D-14; the
-  web's `appName` default is that placeholder because `ui/` imports nothing,
+  app name display 18/22 at 800 (`AppInfo.name`, "Ethogram", D-14; the
+  web's `appName` default is a copy of it because `ui/` imports nothing,
   and the shell passes `constants/app.js#APP_NAME`; a DesignSystem file may
   read the TrackerKit constant directly). Nav: 44pt rows, 4
   apart, padding 0 12, radius 14, gap 12, 20pt icon, 15/20 at 700 `ink3`;
@@ -4508,7 +4508,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 | TabBar / Sidebar | Home, Trackers, Friends, You | the four places, in this order |
 | TabBar / Sidebar | Main • | the nav's name |
 | TabBar / Sidebar | 99+ / , 3 new • | badge text and its words (the shell passes You's as "1 new notification" / "5 new notifications") |
-| Sidebar | Ethogram | the brand: `AppInfo.name`, the placeholder until D-14 |
+| Sidebar | Ethogram | the brand: `AppInfo.name` (D-14) |
 | BackLink (`link`) | What is Ethogram? | the words 11 passes on a cold public page on iPhone (`"What is \(AppInfo.name)?"`) |
 | Sidebar | New tracker | the button |
 | Sidebar | Start / 6 to go, Start Evening check-in • | the check-in button |
@@ -4576,7 +4576,7 @@ unless noted):
 10. **CheckinCard** animates in on appear only; swapping and exit are the
     screen's.
 11. **Tile** has no project-steps chart of its own: DayBoxes with `todo`.
-12. **Sidebar brand** is `AppInfo.name`, "Ethogram" until D-14 (deferred).
+12. **Sidebar brand** is `AppInfo.name`, "Ethogram" (D-14).
 13. **A badge's words** on the web follow the item's word in a hidden span of
     their own, so a reader hears a space before the comma ("You , 5 new
     notifications", spec §10.25). Moot on iOS: the label is one composed

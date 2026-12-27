@@ -420,7 +420,7 @@ its own `Local.xcconfig`. **`//` starts a comment in an xcconfig**, so URLs
 are written with the `$()` break: `https:/$()/backend.example.com`.
 
 ```
-TRACKER_DISPLAY_NAME = Tracker
+TRACKER_DISPLAY_NAME = Ethogram
 TRACKER_BACKEND_URL =
 TRACKER_SUPABASE_URL =
 TRACKER_SUPABASE_ANON_KEY =
@@ -482,7 +482,7 @@ One table; "App" is `Tracker`, "Widget" is `TrackerWidgets`.
 | Keychain access group | `group.to.atpota.tracker` (an App Group is a keychain access group; no `keychain-access-groups` entitlement) | `KeychainTokenStore` `kSecAttrAccessGroup` | A4, C-17 |
 | Keychain item | `kSecClassGenericPassword`, service `to.atpota.tracker.bff-session`, account = DID (one item per account signed in here, P9.1), active DID under account `active`, `kSecAttrAccessibleAfterFirstUnlock` | `Platform/Auth/KeychainTokenStore.swift` | 03 §3.4, C-136 |
 | OAuth callback | release: an https address in `TrackerOAuthCallbackURL` (`AppConfig.nativeCallback` `.https(host:path:)`), backend `NATIVE_HTTPS_REDIRECTS`; fallback and Debug default: `to.atpota.tracker://oauth/callback` (`.customScheme("to.atpota.tracker")`), backend `NATIVE_REDIRECT_URIS`, with the account's consent page forced (§1.4) | `TrackerOAuthCallbackURL`, backend | A1, A4, 03 §2.5, §3.2, C-135, I-61 |
-| `CFBundleDisplayName` | `$(TRACKER_DISPLAY_NAME)` = `Tracker` until D-14 (I-2) | `INFOPLIST_KEY_CFBundleDisplayName` | 21 §3.2, 23 |
+| `CFBundleDisplayName` | `$(TRACKER_DISPLAY_NAME)` = `Ethogram` (I-2, D-14) | `INFOPLIST_KEY_CFBundleDisplayName` | 21 §3.2, 23 |
 | `UILaunchScreen` | `{ UIColorName: LaunchBackground }` (the `LaunchBackground` color set); no `INFOPLIST_KEY_UILaunchScreen_Generation` | Info.plist file (§1.3 edits 4–5) | 23 §2.3 (27 SDK rejects apps without) |
 | `UIApplicationSceneManifest` | `{ UIApplicationSupportsMultipleScenes: false }`, written out: the generated one says true, and this app keeps one window (the store, the outbox and the router are one each) | Info.plist file | 23 §2.3, §4.3 |
 | Orientations | iPhone portrait + landscape L/R; iPad all four | App settings | 23 §4.3 |
@@ -3062,18 +3062,20 @@ the end. I-105, which 26 answers, is decided.
   in to, can still read it." (byte for byte `src/constants/spaces.js`, curly
   apostrophe), one constant every surface reads. Touches 01, 10, 11, 12, 13,
   20 §8, 25.
-- **I-2 (D-14) App name.** Options: a name now, or keep the working title.
-  **Default: the web now names the app in one file, `src/constants/app.js`
-  (`APP_NAME = 'Ethogram'`, `APP_SHORT_NAME`, `APP_TAGLINE`,
-  `APP_DESCRIPTION`), and the port mirrors it in one enum, `AppInfo`
-  (01, `Model/AppInfo.swift`): every string that names the app, the share
-  text and the link cards read `AppInfo.name`, so they match the web byte for
-  byte. `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)` = "Tracker",
-  the label under the icon, where a bracketed placeholder would be all a
-  tester sees; Siri phrases use `\(.applicationName)`. Naming the app is then
-  four edits: `app.js`, the backend's `client_name` (`backend/lib/config.js`,
-  the name an account's host may show at sign-in), `AppInfo.swift` and
-  `TRACKER_DISPLAY_NAME`.**
+- **I-2 (D-14) App name. SETTLED (D-14 decided 2026-12-27): Ethogram, at
+  ethogram.app.** The web names the app in one file, `src/constants/app.js`
+  (`APP_NAME`, `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION`), and the
+  port mirrors it in one enum, `AppInfo` (01, `Model/AppInfo.swift`): every
+  string that names the app, the share text and the link cards read
+  `AppInfo.name`, so they match the web byte for byte. `CFBundleDisplayName`,
+  the label under the icon and what Siri phrases say
+  (`\(.applicationName)`), is `$(TRACKER_DISPLAY_NAME)`, the same name. All
+  four places say it: `app.js`, the backend's `client_name`
+  (`backend/lib/config.js`, the name an account's host may show at sign-in),
+  `AppInfo.swift` and `TRACKER_DISPLAY_NAME`. **Still open: whether Apple's
+  identities** (the bundle ids, the App Group, the URL scheme, the product
+  ids) **follow it.** They are `to.atpota.tracker` and can't change once the
+  app is on the App Store.
   Touches 01, 06, 10, 11, 13, 21 §16.4, 23.
 - **I-3 (D-22) Signed-out visitors on a shared link. SETTLED for the web
   (D-22 decided 2026-10-20: read-only public pages, built in P6.19); the port

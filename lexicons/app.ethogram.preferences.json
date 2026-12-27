@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "The signed-in user's app preferences, kept as a singleton record (rkey 'self') so device-local settings sync across devices. Handedness (which thumb the log/save controls and FAB sit under), color theme (light/dark mode), color scheme (hue identity), UI style (aesthetic — shape + typeface), and the Quick Log layout are the source of truth here; local storage is only a fast pre-paint cache that this record overwrites on sign-in. These are personal UI settings, not social data — the AppView/consumer ignores this collection.",
+      "description": "The signed-in user's app preferences, kept as a singleton record (rkey 'self') so device-local settings sync across devices. Handedness (which thumb the log/save controls and FAB sit under), color theme (light/dark mode), color scheme (hue identity), UI style (aesthetic: shape + typeface), and the Quick Log layout are the source of truth here; local storage is only a fast pre-paint cache that this record overwrites on sign-in. These are personal UI settings, not social data: the AppView/consumer ignores this collection.",
       "key": "literal:self",
       "record": {
         "type": "object",
@@ -31,13 +31,13 @@
             "type": "string",
             "enum": ["sky", "indigo", "violet", "ocean", "emerald", "rose", "amber", "slate", "sunset", "nebula", "aurora", "gold"],
             "default": "sky",
-            "description": "Color scheme (hue identity). Independent of the light/dark theme mode — each scheme works in both. Drives the accent and the monochromatic-plus-complementary palette. The last four (sunset/nebula/aurora/gold) are unlockable rewards from the leveling system; the client only offers them once the user's level qualifies, but any value is accepted here."
+            "description": "Color scheme (hue identity). Independent of the light/dark theme mode: each scheme works in both. Drives the accent and the monochromatic-plus-complementary palette. The last four (sunset/nebula/aurora/gold) are unlockable rewards from the leveling system; the client only offers them once the user's level qualifies, but any value is accepted here."
           },
           "uiStyle": {
             "type": "string",
             "enum": ["default", "anisota"],
             "default": "default",
-            "description": "UI style (aesthetic identity). Independent of the color scheme and light/dark mode — it changes only the shape language (corner radii) and typeface, not colors. 'default' is the app's rounded, sans-serif look; 'anisota' is square-edged with a serif face."
+            "description": "UI style (aesthetic identity). Independent of the color scheme and light/dark mode: it changes only the shape language (corner radii) and typeface, not colors. 'default' is the app's rounded, sans-serif look; 'anisota' is square-edged with a serif face."
           },
           "quickLog": {
             "type": "ref",
@@ -62,7 +62,7 @@
             "type": "string",
             "enum": ["everyone", "followers", "following", "mutuals", "nobody"],
             "default": "everyone",
-            "description": "Account-wide default for who may engage (like/comment) with your trackers on the app's social surfaces: stamped onto NEW trackers when the create flow doesn't set one, and onto every tracker by 'Use it for all'. Viewers never read it: a tracker without its own `engagement` is open to everyone. Personal UI setting — the consumer ignores this record. everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one."
+            "description": "Account-wide default for who may engage (like/comment) with your trackers on the app's social surfaces: stamped onto NEW trackers when the create flow doesn't set one, and onto every tracker by 'Use it for all'. Viewers never read it: a tracker without its own `engagement` is open to everyone. Personal UI setting: the consumer ignores this record. everyone=anyone; followers=accounts that follow you; following=accounts you follow; mutuals=both; nobody=no one."
           },
           "defaultVisibility": {
             "type": "string",
@@ -78,7 +78,7 @@
           "haptics": {
             "type": "boolean",
             "default": true,
-            "description": "Whether subtle haptic feedback (vibration) plays on interactions like completing a habit, dragging, and celebrations. Device capability only — no-ops where the Vibration API is unsupported (e.g. iOS). Defaults on."
+            "description": "Whether subtle haptic feedback (vibration) plays on interactions like completing a habit, dragging, and celebrations. Device capability only: no-ops where the Vibration API is unsupported (e.g. iOS). Defaults on."
           },
           "createdAt": { "type": "string", "format": "datetime" },
           "updatedAt": { "type": "string", "format": "datetime" }

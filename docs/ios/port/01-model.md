@@ -160,8 +160,8 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
 | `app.ethogram.timer` | record | `literal:self` | tracker, startedAt, createdAt | The one running clock; exists only while running. |
 | `app.ethogram.checkins` | record | `literal:self` | checkins, createdAt | Check-in setup: ids, names, ordered trackers, schedule shape, pauses. |
 | `app.ethogram.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
-| `app.ethogram.personal` | **space** | `literal:self` | n/a | One private space per account (10 collections, the two parts included); name "Private tracking". |
-| `app.ethogram.group` | **space** | `tid` | n/a | Shared group/challenge space (11 collections, no parts); name "Tracker group". |
+| `app.ethogram.personal` | **space** | `literal:self` | n/a | One private space per account (10 collections, the two parts included); title "Private tracking". |
+| `app.ethogram.group` | **space** | `tid` | n/a | Shared group/challenge space (11 collections, no parts); title "Tracker group". |
 
 `scripts/validate-lexicons.js` rules (ported as `LexiconFixtureTests` over
 `<repo>/lexicons`, C-51; 6.14 lists them all): `lexicon === 1`; id starts
@@ -826,7 +826,7 @@ datetime; `createdAt` (R), `updatedAt`. rkey = `<checkin>-<date>-<n>`. Empty
 
 ### 2.9 Space declarations
 
-**`app.ethogram.personal`**: key `literal:self`; name `Private tracking`;
+**`app.ethogram.personal`**: key `literal:self`; title `Private tracking`;
 collections (in order): number, time, list, dataset, game, project, entry,
 folder, entryPart, folderPart (the last two added at `ddecb23`; only this
 space declares them).
@@ -1701,7 +1701,7 @@ export const APP_TAGLINE = 'Check in once or twice a day. Track anything.'
 export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
 ```
 
-- `APP_NAME` is the placeholder until D-14 names the app (00 I-2). It is the
+- `APP_NAME` is D-14's name, decided 2026-12-27 (00 I-2). It is the
   one name every web surface reads: the screens through
   `screens/auth/Brand.jsx` and `screens/auth/authWords.js` (re-exports),
   composed posts and link cards through `utils/shareText.js` (re-export;
@@ -3212,7 +3212,7 @@ record's `rkey` is the last `/` segment of its `uri`. 6.15's vectors are
 
 ```swift
 /// src/constants/app.js: the app's name and the sentences that say what it is.
-/// The placeholder until D-14 (00 I-2); naming the app edits this file, app.js and
+/// The name is D-14's (00 I-2); another edits this file, app.js, the backend's client_name and
 /// TRACKER_DISPLAY_NAME together.
 public enum AppInfo: Sendable {
     public static let name = "Ethogram"                                        // APP_NAME
@@ -3231,9 +3231,9 @@ public enum AppInfo: Sendable {
   (`` `${words} · ${APP_NAME}` ``) is not ported; what a screen keeps of its
   words as a navigation title or an accessibility label is the screen spec's
   call (11, 12, 13), and any of it that names the app reads `AppInfo.name`.
-- **Not the home-screen label.** `CFBundleDisplayName` stays
-  `$(TRACKER_DISPLAY_NAME)` (`Tracker` until D-14, 00 I-2), because a bracketed
-  placeholder under the icon would be all a tester sees; Siri phrases use
+- **Not the home-screen label.** `CFBundleDisplayName` is
+  `$(TRACKER_DISPLAY_NAME)`, a build setting (`ios/Config/Base.xcconfig`) that
+  says the same name since D-14 (00 I-2); Siri phrases use
   `\(.applicationName)`.
 - `shortName` and `description` have no reader in the native app (the web's
   are the PWA manifest and `index.html`, which a native app has none of); they
@@ -3344,7 +3344,7 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | `"a" x 56` | `b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a` |
 | `"a" x 64` | `ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb` |
 | `"a" x 1000` | `41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3` |
-| `"at://did:plc:abc/app.ethogram.number/3kabc\|2026-10-20"` | `7ebbbbaa99dd049c300f2549af54a74070fac53f3fcbf0635b8d23a8ebdb31ca` |
+| `"at://did:plc:abc/app.ethogram.number/3kabc\|2026-10-20"` | `d4eebfed78a8aaaeed1e26ad9ea1db437df7e7e4da9a6f2eee207323689aaa1c` |
 | `"did:plc:me\|did:plc:you"` | `2aa527c531c1a91a80ec207a526e7deb13febc5e8c8a405fa0aef8d7b7622be9` |
 
 | `Base32.encodeLower` input | output |
@@ -3354,7 +3354,7 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | bytes of `"foobar"` | `mzxw6ytboi` |
 | `SHA256("")` | `4oymiquy7qobjgx36tejs35zeqt24qpemsnzgtfeswmrw6csxbkq` |
 | `SHA256("abc")` | `xj4bnp4pahh6uqkbidpf3lrceoyagyndsylxvhfucd7wd4qacwwq` |
-| `SHA256("at://did:plc:abc/app.ethogram.number/3kabc\|2026-10-20")` | `p253xkuz3ucjymapeve26vfhibypvrj7h7f7ay23rur2r263ghfa` |
+| `SHA256("at://did:plc:abc/app.ethogram.number/3kabc\|2026-10-20")` | `2txl73lyvcvk53i6e2wz5io3in67pz7e3kng6lxoebzsg2e2vioa` |
 
 ### 6.2 Deterministic rkeys (`RecordKeyTests`)
 
@@ -3362,10 +3362,10 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 
 | trackerUri | date | rkey |
 |---|---|---|
-| `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-20` | `p253xkuz3ucjy` |
-| `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-21` | `xc2ooupzshqq6` |
-| `at://did:plc:x/app.ethogram.number/ü` | `2028-02-29` | `vdtsmhirn5bgq` |
-| `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret` | `2026-01-01` | `rhuikn6iqzasp` |
+| `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-20` | `2txl73lyvcvk5` |
+| `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-21` | `7wi2fje4fpvs6` |
+| `at://did:plc:x/app.ethogram.number/ü` | `2028-02-29` | `3fxk7igiikzfk` |
+| `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret` | `2026-01-01` | `vhs4etolwxgdx` |
 | `""` | `""` | `zps47x34eemkt` (the hash of the one-character string `\|`) |
 
 `deterministicRkey(_:)`:
@@ -3373,8 +3373,8 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | input | rkey |
 |---|---|
 | `did:plc:me\|did:plc:you` (follow/block) | `fkssprjrygurv` |
-| `did:plc:me\|at://did:plc:you/app.ethogram.entry/3kabc` (like) | `2g4n4xx4fwnxf` |
-| `did:plc:me\|at://did:plc:you/app.ethogram.challenge/3kxyz` (participant) | `ydbgju7hzld2u` |
+| `did:plc:me\|at://did:plc:you/app.ethogram.entry/3kabc` (like) | `cpkp7kg7xvj5v` |
+| `did:plc:me\|at://did:plc:you/app.ethogram.challenge/3kxyz` (participant) | `7eriigeope2v5` |
 | `""` | `4oymiquy7qobj` |
 | `hello` | `ftze3os7wcrq4` |
 
@@ -3757,7 +3757,7 @@ The last five rows are the built `projectPercentEdges` (Node 22 at `2ac5180`).
 
 `numberEntry(trackerUri: "at://did:plc:abc/app.ethogram.number/3kabc", date: "2026-10-20", value: 15, note: nil, visibility: .public, now: "2026-10-20T08:00:00.000Z")`
 → `{"$type":"app.ethogram.entry","createdAt":"2026-10-20T08:00:00.000Z","date":"2026-10-20","tracker":"at://did:plc:abc/app.ethogram.number/3kabc","trackerKind":"number","value":15,"visibility":"public"}`
-(rkey `p253xkuz3ucjy`). With `note: ""` → no `note` key. With `note: "  "` →
+(rkey `2txl73lyvcvk5`). With `note: ""` → no `note` key. With `note: "  "` →
 `"note":"  "` (the service does not trim; JS `if (note)`).
 
 `appendedEntry` list: `(T, .list, "2026-10-20", note: "Planted tomatoes", title: "", choice: nil, fields: nil, images: [], .unlisted)`
@@ -4077,12 +4077,12 @@ behaviour the service must keep. K1.2 built none of them.
 
 ### 6.16 App name constants (`AppInfoTests`)
 
-Computed with node from `src/constants/app.js` at `71efad6` (the file is byte-identical at `ddecb23`):
+Computed with node from `src/constants/app.js` (the name and its length again after D-14, at `8888166c`; the other two as at `71efad6`):
 
 | Constant | Value | UTF-16 units |
 |---|---|---|
-| `AppInfo.name` (`APP_NAME`) | `Ethogram` | 10 |
-| `AppInfo.shortName` (`APP_SHORT_NAME`) | `Ethogram` (equal to `name`) | 10 |
+| `AppInfo.name` (`APP_NAME`) | `Ethogram` | 8 |
+| `AppInfo.shortName` (`APP_SHORT_NAME`) | `Ethogram` (equal to `name`) | 8 |
 | `AppInfo.tagline` (`APP_TAGLINE`) | `Check in once or twice a day. Track anything.` | 45 |
 | `AppInfo.description` (`APP_DESCRIPTION`) | `Check in once or twice a day. Track anything. Your data lives in your own account.` | 82 |
 

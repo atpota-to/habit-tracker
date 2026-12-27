@@ -101,7 +101,7 @@ This spec builds on:
   `SpaceURI` (`isSpaceUri`, `parse`, `spaceOf`, `rkeyOf`, `buildSpaceUri`,
   `buildSpaceRecordUri`, `sameRepo`), `buildAtUri`, `TrackerCollection` /
   `TRACKER_COLLECTIONS`, `SpaceCopy`, `AppInfo` (`Model/AppInfo.swift`: `name`,
-  `tagline`; the port of `constants/app.js`, `Ethogram` until D-14).
+  `tagline`; the port of `constants/app.js`, `Ethogram`, D-14).
 - `04-utils-core.md`: `JSCalendar` (local time, `dayKey`, `parseLocal`,
   `startOfDay`, `addingDays`), `JSFormat.formatNum` / `formatReading` /
   `pluralize`, `DateWords` (+ `DateTemplate`), `DurationText.formatDuration` /
@@ -264,7 +264,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     No em dash (U+2014) anywhere except `formatReading`'s default dash, which
     nothing here reaches. The app name is never a literal: every string that
     names it reads `AppInfo.name` (`APP_NAME` in `src/constants/app.js`,
-    `Ethogram` until D-14), and the share tagline reads `AppInfo.tagline`
+    `Ethogram`, D-14), and the share tagline reads `AppInfo.tagline`
     (`APP_TAGLINE`, "Check in once or twice a day. Track anything."), a
     board's card too.
 14. **Nothing here is public that the web would keep private.**
@@ -2414,9 +2414,9 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 Constants: `APP_NAME` and `TAGLINE` come from `src/constants/app.js`
 (`APP_NAME = 'Ethogram'`, re-exported here; `TAGLINE = APP_TAGLINE =
 'Check in once or twice a day. Track anything.'`). In Swift they are
-`AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so naming the
-app (D-14) changes every post and card at once. Below, `${APP_NAME}` stands
-for that name; with the placeholder a card title reads `Run · Ethogram`.
+`AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so the name
+(D-14) is on every post and card at once. Below, `${APP_NAME}` stands for
+that name; a card title reads `Run · Ethogram`.
 `TAIL = 'Your records stay in your own account, not in the app.'` (inline in the JS).
 
 **`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
@@ -4756,7 +4756,7 @@ public struct SummaryAnswer: Sendable, Hashable {
     public var route: String? = nil      // new: a workout's stored PUBLIC polyline (the entry's), never a part's
 }
 public enum ShareText {
-    public static var appName: String { AppInfo.name }        // APP_NAME, "Ethogram" until D-14: read, never copied
+    public static var appName: String { AppInfo.name }        // APP_NAME: read, never copied
     public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Check in once or twice a day. Track anything."
     public static let groupsPath = "/friends/groups", boardPath = "/trackers/board"
     public static let summaryAnswerMax = 60
@@ -5647,7 +5647,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `Get down to 75 kg`; `{type other}` → `Track together`; `{coffees, limit 2 daily}` → `Under 2 coffees a day`.
 - Colour: `challengeColor(autumn, Run)` → `brick`; `(reading, Reading tracker)` → `mustard`; `({uri x, color slate}, Run)` → `slate`;
   `({uri x, template {color moss}})` → `moss`; `({uri at://a/b/c})` twice → the same label, one of the six. Computed hash labels:
-  `at://a/b/c` → moss; `at://did:plc:mira/app.ethogram.challenge/c1` → slate; `x` → brick; no uri with name `Named` → kraft;
+  `at://a/b/c` → moss; `at://did:plc:mira/app.ethogram.challenge/c1` → moss; `x` → brick; no uri with name `Named` → kraft;
   `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeGlyph(autumn, "run")` → `trophy`; `(reading, "book")` → `book`;
   `({streak}, nil)` → `trophy`.
 - D13 board `[jb 58.3, mo 52.0, you 47.6 (you), ar 31.0, sl 22.4, tk 9.8]` shuffled `[sl, you, jb, tk, mo, ar]` →
@@ -6104,7 +6104,7 @@ recomputed with the placeholder).
 - `fitPostLines(head H, [a, b], tail T)` → `"H\na\nb\nT"`; `([200 x, 200 y, 200 z])` → `"<200 x>\nAnd 2 more."`.
 - Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
   link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle], ref)`
-  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+%5BApp+name%5D&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
+  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
   message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
   embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
   `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on Ethogram` and ref the DID;

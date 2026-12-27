@@ -27,11 +27,10 @@ Guidelines are quoted from the version of October 16, 2026.
 2. **Put the policy's lines on the web page** ([below](#lines-the-privacy-policy-needs)),
    move `POLICY_DATE` on, and deploy it before the build goes in. The app
    opens the live page.
-3. **Name the app (D-14, I-2).** The landing, the sign-in and other screens
-   still say "Ethogram", and the Home Screen says "Tracker". Apple asks for
-   "placeholder text" to be gone before a submission (2.1(a)). The name is
-   `AppInfo.name` (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/AppInfo.swift`)
-   and `TRACKER_DISPLAY_NAME` (`ios/Config/Base.xcconfig`).
+3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
+   Home Screen, so no "placeholder text" is left of it (2.1(a)). Still to
+   say, before the record in App Store Connect is made: whether the bundle id
+   and Apple's other identities follow it. They can't change afterwards.
 4. **Answer the defaults** ([below](#put-in-on-a-default)): the four types of
    I-12, Search History, Contacts and Precise Location.
 5. **Set the release's own values** in `ios/Config/Local.xcconfig` or on the
@@ -56,10 +55,9 @@ Guidelines are quoted from the version of October 16, 2026.
 ## Notes for App Review
 
 For App Review Information › Notes, at most 4,000 characters with both parts:
-they come to 3,924, which leaves 76, enough for one short line with the second
+they come to 3,922, which leaves 78, enough for one short line with the second
 account's handle and password. App Store Connect's sign-in fields hold only the first.
-Every path was read from the app's own code. If the app has a name by then
-(D-14), begin with it, and put it where "Ethogram" stands.
+Every path was read from the app's own code.
 
 ### The app and Apple Health
 

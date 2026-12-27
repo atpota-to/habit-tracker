@@ -780,7 +780,7 @@ button and the account, which a tab sidebar can't.
 
 `AppSidebar` top to bottom (port of `ui/shell/Sidebar.jsx` as the shell fills it):
 
-1. Brand: the mark and `Ethogram` (D-14 placeholder; `AppInfo.name`, 01's
+1. Brand: the mark and `Ethogram` (D-14; `AppInfo.name`, 01's
    one constant, the port of `src/constants/app.js#APP_NAME`; the web shell
    passes it to the Sidebar as `appName`), decorative
    (`.accessibilityHidden(true)`).

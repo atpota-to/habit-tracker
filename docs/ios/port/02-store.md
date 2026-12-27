@@ -5577,13 +5577,13 @@ Values marked "computed" were produced by running the JS functions in Node.
 |---|---|
 | `opKey("did:plc:me", "app.ethogram.entry", "abc")` | `did:plc:me::app.ethogram.entry::abc` |
 | `opKey(ME, entry, "abc", "at://did:plc:me/space/app.ethogram.personal/self")` | `did:plc:me::at://did:plc:me/space/app.ethogram.personal/self::app.ethogram.entry::abc` |
-| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-18")` | `kgmfbjgx5aguv` (computed) |
-| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-19")` | `mdhxsybtwxgzp` (computed) |
-| `deterministicEntryRkey("at://did:plc:x/app.ethogram.number/ü", "2028-02-29")` | `vdtsmhirn5bgq` (computed; UTF-8 input) |
-| `deterministicEntryRkey("at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2", "2026-01-01")` | `s6rwcftgrefxj` (computed) |
+| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-18")` | `bqfqltwm5aply` (computed) |
+| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-19")` | `b3ta4rcz5z2cx` (computed) |
+| `deterministicEntryRkey("at://did:plc:x/app.ethogram.number/ü", "2028-02-29")` | `3fxk7igiikzfk` (computed; UTF-8 input) |
+| `deterministicEntryRkey("at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2", "2026-01-01")` | `jup5gkb26bdgx` (computed) |
 | `deterministicRkey("did:plc:me\|did:plc:mira")` (follow/block rkey) | `pwa34owuukxuk` (computed) |
-| `deterministicRkey("did:plc:me\|at://did:plc:jonas/app.ethogram.challenge/c1")` (participation) | `245u6jk25m7de` (computed) |
-| `deterministicRkey("did:plc:me\|at://did:plc:mira/app.ethogram.entry/e1")` (like) | `xxysqsnacpkyu` (computed) |
+| `deterministicRkey("did:plc:me\|at://did:plc:jonas/app.ethogram.challenge/c1")` (participation) | `ard2voyeoiwis` (computed) |
+| `deterministicRkey("did:plc:me\|at://did:plc:mira/app.ethogram.entry/e1")` (like) | `wak4pyv6kmmti` (computed) |
 | `deterministicRkey("")` | `4oymiquy7qobj` (computed) |
 | occurrence rkey `("evening", "2026-10-18", 1)` | `evening-2026-10-18-1` |
 | every deterministic rkey | length 13, alphabet `abcdefghijklmnopqrstuvwxyz234567` |
@@ -5950,7 +5950,7 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
 ### 5.16 Entry writers (store integration with a fake `StoreServices`)
 
 1. **Number upsert**: `logNumber(run, 5)` on 2026-10-18 → state entry
-   `{ rkey: kgmfbjgx5aguv-style day rkey, value: { $type entry, tracker,
+   `{ rkey: bqfqltwm5aply-style day rkey, value: { $type entry, tracker,
    trackerKind "number", date "2026-10-18", value 5, visibility "unlisted",
    createdAt now } }`; one put op `did::app.ethogram.entry::<rkey>`.
    `logNumber(run, 3, op: .add)` → value 8, still one op. `clearDay(run)` → no

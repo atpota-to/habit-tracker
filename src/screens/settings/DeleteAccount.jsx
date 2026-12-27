@@ -1,6 +1,6 @@
 // Delete account (/settings/delete-account; docs/design/account-deletion.md
 // §13.1, §13.2, §12), reached from Settings' Your account. Two ways, each its
-// own section: Delete my [App name] data, which goes on in
+// own section: Delete my Ethogram data, which goes on in
 // DeletingAccount.jsx once it is confirmed, and Delete my whole account,
 // which is done on the account host's own page and only linked here.
 //

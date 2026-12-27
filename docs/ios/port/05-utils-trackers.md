@@ -8376,8 +8376,8 @@ sheet (`AgentInstructions.build(...)`).
   `` - **PDS:** `${pds}` `` or, without one,
   ``- **PDS:** resolve it from the DID (the DID doc's `#atproto_pds` service, via the PLC directory or `.well-known/did.json`).``
   The body is one template literal (lines 312 to 622 of the 638-line file at `ddecb23`; 6 lines more since the web's second round); its first line is
-  ``# Working with my "tracker" data (`app.ethogram.*`)`` (the quoted
-  word is `NS.split('.').slice(-1)`, an array stringified, so `tracker`).
+  ``# Working with my "ethogram" data (`app.ethogram.*`)`` (the quoted
+  word is `NS.split('.').slice(-1)`, an array stringified, so `ethogram`; `tracker` until D-14's rename).
   Interpolations used: `NS` (`app.ethogram`), `handle`, `did`,
   `pdsLine`, `rows`, `entryCollection`, `TRACKER_COLLECTIONS.number|time|list|dataset|project`,
   and (new at `ddecb23`) `measuredNote`, `privateNote`, `privateRead` and
@@ -13323,16 +13323,17 @@ Whole documents (`length` is JS UTF-16 units; SHA-256 of the UTF-8 bytes):
 
 | Call | Length | Lines | SHA-256 |
 |---|---|---|---|
-| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 17081 | 341 | `b0d04fb1621f5401df2a0c201c13850376574b0c7968ad8d84a047320caea234` |
-| `buildAgentInstructions({})` | 15120 | 329 | `f65efb22643905e771fe7ac44bfc6fe58643d2ffb144bf2c426892ea302622c5` |
-| `buildSkillFile({ handle: 'alice.test' })` | 15447 | 333 | `3bdbf4f41a567674832e6ee997205d0f2a8516cb16023518922ad645aefa0a38` |
-| measured fixture below, viewer `metric` | 17946 | 344 | `48527c00d07037f40a55716e20ce8f93e55b37a22f4dc9c6f7fdce669c3a4a02` |
-| measured fixture below, viewer `imperial` | 17948 | 344 | `60d32ca067629e9342fa7b4b0bd09f19073dc096e7239f417046a991d0170f62` |
+| `buildAgentInstructions({ handle: 'alice.test', did: 'did:plc:abc', trackers })` | 16887 | 341 | `cb2a7df2995de8df498fffbc13cee6b30e53bc4f5c03e16807c87be4f69977b7` |
+| `buildAgentInstructions({})` | 14991 | 329 | `855f0682bd4d90089f99343f3653230236a24c5b115a1202cefe7c290df8709b` |
+| `buildSkillFile({ handle: 'alice.test' })` | 15313 | 333 | `4e4f0d296c475d2655f2bb73560427ec00c04af59b04760ffef828faaa3cedd9` |
+| measured fixture below, viewer `metric` | 17782 | 344 | `e21a4dd5e3a2f97c9b5195f93a872f6dc6d5498adbd9ccc835824c58462ac0e0` |
+| measured fixture below, viewer `imperial` | 17784 | 344 | `af98cd2343bc1cccd77c60c732efe0af1d69c30ea0b50001d1d11627958d9c1c` |
 
 At `71efad6` the first three were 15723 / 323 / `389a41c0…`, 13762 /
 `9930caa0…` and 14089 / `9caa163e…`; each grew by 970 UTF-16 units and 10
 lines, the measured section and its blank line, then by 388 and 8, the three
-sentences of 26 December 2026.
+sentences of 26 December 2026. The rename of 27 December (D-14) then made them
+194, 129 and 134 shorter, as it did the title's quoted word.
 
 The measured fixture (`vec/agent3.mjs`; `buildAgentInstructions({ handle:
 'alice.test', did: 'did:plc:abc', trackers })` with the viewer pinned by
@@ -13393,7 +13394,7 @@ a figure without a unit, ask which.
 The first 13 lines of the `alice.test` document:
 
 ```text
-# Working with my "tracker" data (`app.ethogram.*`)
+# Working with my "ethogram" data (`app.ethogram.*`)
 
 I track habits, goals, and metrics as records in **my own AT Protocol repo**,
 under the `app.ethogram.*` collections. This explains how that data is modeled so you
