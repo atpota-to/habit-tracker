@@ -64,6 +64,11 @@ public struct TrackerVisibilityWords: Sendable, Hashable {
     public static let space = TrackerVisibilityWords(
         title: "A private space",
         description: "Only you, or a group you pick. It can't be moved out later.")
+
+    /// `VISIBILITY_MEANS`: what the first two mean, said once over a list of
+    /// trackers (first run's last step, New area).
+    public static let means = "Public puts it on your profile, like a Bluesky post. "
+        + "Off your profile keeps it out of the feed here, but it’s still public data, like an unlisted link."
 }
 
 /// One kind New tracker offers, in its words. The substrate and the input
@@ -405,8 +410,10 @@ public enum TrackerForm {
 
     /// `createBlocker(d, { goal })`: what stops the tracker being made, in the
     /// button's words, "" when nothing does: `Drafts.blocker`, and what the
-    /// editors can leave half done.
-    public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, cal: JSCalendar) -> String {
+    /// editors can leave half done. `privacy` (what a column's Who can see it
+    /// reads): a workout's heart rate column offered there waits for its answer
+    /// (D-35).
+    public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, privacy: ColumnPrivacy? = nil, cal: JSCalendar) -> String {
         let health = healthBlocker(d)
         if !health.isEmpty { return health }
         let workout = workoutBlocker(d)
@@ -429,6 +436,7 @@ public enum TrackerForm {
             let why = formBlocker(d)
             if !why.isEmpty { return why }
         }
+        if let privacy, let heart = heartToPick(d, privacy) { return HealthData.pickHeartWords(heart.label) }
         return goal ? checkpointBlocker(d.goal, cal: cal) : ""
     }
 
@@ -458,7 +466,7 @@ public enum TrackerForm {
     /// `settingsBlocker(d, { storedKeys })`: what stops Save, worded for
     /// saving. A column that holds data and lost its name comes first: saving
     /// would delete it.
-    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = [], cal: JSCalendar) -> String {
+    public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = [], privacy: ColumnPrivacy? = nil, cal: JSCalendar) -> String {
         if JSText.trim(d.name).isEmpty { return "Name it to save" }
         let rows = switch d.substrate {
         case .dataset?: d.config.fields ?? []
@@ -468,7 +476,7 @@ public enum TrackerForm {
         if rows.contains(where: { !$0.key.isEmpty && storedKeys.contains($0.key) && JSText.trim($0.label).isEmpty }) {
             return "Name every column that holds data"
         }
-        let why = createBlocker(d, cal: cal), ending = " to continue"
+        let why = createBlocker(d, privacy: privacy, cal: cal), ending = " to continue"
         return why.hasSuffix(ending) ? why.dropLast(ending.count) + " to save" : why
     }
 
@@ -492,10 +500,10 @@ public enum TrackerForm {
 
     /// `stepBlocker(step, d)`: what stops a step's Next. The last never blocks,
     /// and the goal's only for a marked checkpoint.
-    public static func stepBlocker(_ s: FormStep, _ d: TrackerDraft, cal: JSCalendar) -> String {
+    public static func stepBlocker(_ s: FormStep, _ d: TrackerDraft, privacy: ColumnPrivacy? = nil, cal: JSCalendar) -> String {
         switch s {
         case .kind: d.substrate == nil && d.health == nil ? "Pick a kind to continue" : workoutBlocker(d, columns: false)
-        case .details: createBlocker(d, goal: false, cal: cal)
+        case .details: createBlocker(d, goal: false, privacy: privacy, cal: cal)
         case .goal: checkpointBlocker(d.goal, cal: cal)
         case .who: ""
         }
@@ -503,8 +511,8 @@ public enum TrackerForm {
 
     /// `reachableStep(step, d)`: the furthest step a draft may open, the first
     /// whose Next is blocked, so a cold link to Goal starts at the beginning.
-    public static func reachableStep(_ s: FormStep, _ d: TrackerDraft, cal: JSCalendar) -> FormStep {
-        FormStep.allCases.prefix { $0 != s }.first { !stepBlocker($0, d, cal: cal).isEmpty } ?? s
+    public static func reachableStep(_ s: FormStep, _ d: TrackerDraft, privacy: ColumnPrivacy? = nil, cal: JSCalendar) -> FormStep {
+        FormStep.allCases.prefix { $0 != s }.first { !stepBlocker($0, d, privacy: privacy, cal: cal).isEmpty } ?? s
     }
 
     /// `stepValue(step, d, { visibility, space })`: the words under a done

@@ -1,7 +1,7 @@
 // The lexicons against the model (docs/ios/port/01-model.md §6.14, C-51).
 // Reads the repo's `lexicons/*.json` in place (Support/Lexicons.swift) and
 // ports `scripts/validate-lexicons.js` check for check (items 1–10; the
-// script prints "All 27 lexicons OK." at HEAD), then the Swift-side checks
+// script prints "All 28 lexicons OK." at HEAD), then the Swift-side checks
 // (items 11–14): every declared key is reachable through its lens, every
 // enum and knownValues list equals its Swift enum, the required lists are
 // as 01 §2 documents them, and the collection registry matches the files.
@@ -32,7 +32,7 @@ struct LexiconFixtureTests {
 
     @Test func item1EveryFile() throws {
         let lex = try lexicons()
-        #expect(lex.fileNames.count == 27)
+        #expect(lex.fileNames.count == 28)
         for name in lex.fileNames {
             let doc = try #require(lex.files[name]?.json)
             #expect(dig(doc, "lexicon") == 1, "\(name): lexicon must be 1")
@@ -41,7 +41,24 @@ struct LexiconFixtureTests {
             #expect("\(id).json" == name, "\(name): filename should match id")
             let main = dig(doc, "defs", "main")
             let type = dig(main, "type")?.stringValue
-            #expect(type == "record" || type == "space", "\(name): defs.main.type")
+            #expect(type == "record" || type == "space" || type == "permission-set", "\(name): defs.main.type")
+            if type == "permission-set" {
+                // What a sign-in asks for, as one titled line (D-33).
+                for key in ["title", "detail"] {
+                    let words = dig(main, key)?.stringValue ?? ""
+                    #expect(!JSText.trim(words).isEmpty, "\(name): a permission set needs a \(key)")
+                }
+                let permissions = dig(main, "permissions")?.arrayValue ?? []
+                #expect(!permissions.isEmpty, "\(name): a permission set needs permissions")
+                for p in permissions {
+                    let resource = dig(p, "resource")?.stringValue
+                    let type = dig(p, "type")?.stringValue
+                    #expect(type == "permission" && (resource == "repo" || resource == "space"), "\(name): each is a permission, for repo or space")
+                    let names = resource == "space" ? [dig(p, "spaceType")?.stringValue ?? ""] : strings(dig(p, "collection")) ?? []
+                    #expect(!names.isEmpty && names.allSatisfy { $0.hasPrefix("app.ethogram.") }, "\(name): only app.ethogram.* names")
+                }
+                continue
+            }
             #expect(jsTruthy(dig(main, "key")), "\(name): defs.main.key is required")
             if type == "space" {
                 let title = dig(main, "title")?.stringValue ?? ""

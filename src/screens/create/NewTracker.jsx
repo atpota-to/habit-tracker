@@ -22,8 +22,9 @@ import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.j
 import { pushToast } from '../../state/toastStore.js'
 import { Button, ResponsiveSheet, ScrollFoot, StepList } from '../../ui'
 import { LIBRARY_IDS } from '../../utils/library.js'
-import { ONE_PAGE, STEPS, autoPreviewTile, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
+import { ONE_PAGE, STEPS, autoPreviewTile, heartToPick, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
+import { PICK_WHO } from '../../utils/healthData.js'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
 import OnePage from './OnePage.jsx'
 import Preview from './Preview.jsx'
@@ -126,7 +127,7 @@ export default function NewTracker() {
 
   if (step === null) return <Navigate to={NEW_TRACKER_PATH} replace />
   if (step !== ONE_PAGE) {
-    const reach = reachableStep(step, c.draft)
+    const reach = reachableStep(step, c.draft, { privacy: c.form.privacy })
     if (reach !== step) {
       const p = pathForStep(reach)
       return <Navigate to={p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH} replace />
@@ -135,26 +136,35 @@ export default function NewTracker() {
 
   const onePage = step === ONE_PAGE
   const last = step === 'who' || onePage
-  const blocker = onePage ? (!c.draft.substrate ? 'Pick what it tracks to continue' : c.blocker) : last ? c.blocker : stepBlocker(step, c.draft)
+  const blocker = onePage ? (!c.draft.substrate ? 'Pick what it tracks to continue' : c.blocker) : last ? c.blocker : stepBlocker(step, c.draft, { privacy: c.form.privacy })
   const whyId = `${titleId}-why`
   // While Next or Create is held for want of a kind, the message describes the kinds;
   // for want of a workout's sport (D-28), the sports.
   const kindProps = { 'data-kind-grid': '', 'aria-describedby': tried && blocker && !c.draft.substrate ? whyId : undefined }
   const noSport = kindOf(c.draft) === 'workout' && !String(c.draft.config?.sport || '').trim()
   const sportProps = { 'aria-describedby': tried && blocker && noSport ? whyId : undefined }
+  // And while it waits for who can see it (D-35), that choice.
+  const whoProps = { 'data-who-can-see': '', 'aria-describedby': tried && blocker === PICK_WHO ? whyId : undefined }
   const name = (c.draft.name || '').trim()
   const primaryWords = last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]
 
+  // A group that still has to be answered: its first radio, the whole of it in view.
+  const focusFirst = (group) =>
+    requestAnimationFrame(() => {
+      const el = formRef.current?.querySelector(`${group} input[type="radio"]`)
+      el?.focus()
+      el?.closest('fieldset')?.scrollIntoView({ block: 'nearest' })
+    })
   const onSubmit = (e) => {
     e.preventDefault()
     if (blocker) {
       setTried(true)
       if (!c.draft.substrate) {
         // Nothing chosen yet: focus goes to the first kind.
-        requestAnimationFrame(() => formRef.current?.querySelector('[data-kind-grid] input[type="radio"]')?.focus())
+        focusFirst('[data-kind-grid]')
       } else if (noSport && (step === 'kind' || onePage)) {
         // A workout with no sport yet: focus goes to the first sport.
-        requestAnimationFrame(() => formRef.current?.querySelector('[data-sport-grid] input[type="radio"]')?.focus())
+        focusFirst('[data-sport-grid]')
       } else if (step === 'details' || onePage) {
         // From another app asks where it counts from first (createBlocker):
         // focus goes to that group, or to the field it shows an error on.
@@ -166,7 +176,10 @@ export default function NewTracker() {
             el?.focus()
           })
         } else if (!name) nameRef.current?.focus()
+        // Who can see a workout's heart rate (its column's card).
+        else if (heartToPick(c.draft, c.form.privacy)) focusFirst('[data-undecided]')
       }
+      if (blocker === PICK_WHO) focusFirst('[data-who-can-see]')
       return
     }
     if (last) create()
@@ -232,8 +245,8 @@ export default function NewTracker() {
             }} />}
             {step === 'details' && <DetailsStep c={c} isMobile={isMobile} nameRef={nameRef} tried={tried} onPreview={setAutoFacts} />}
             {step === 'goal' && <GoalStep c={c} />}
-            {step === 'who' && <WhoStep c={c} />}
-            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} kindProps={kindProps} sportProps={sportProps} />}
+            {step === 'who' && <WhoStep c={c} whoProps={whoProps} />}
+            {onePage && <OnePage c={c} isMobile={isMobile} tried={tried} onPreview={setAutoFacts} kindProps={kindProps} sportProps={sportProps} whoProps={whoProps} />}
             <div className={s.phoneOnly}>{onePageLink}</div>
           </div>
           {/* It fades over the content running on under it, and on each step,

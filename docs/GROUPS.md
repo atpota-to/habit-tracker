@@ -73,19 +73,27 @@ Group sessions redirect to `/groups/callback` beside the main callback
 
 Everything the app does in a group is one of two things, never mixed.
 
-**As the person**, with their ordinary sign-in at their own PDS. The scopes
-are what the spec's `org.atgrp.authParticipate` permission set holds, spelled
-out one by one rather than as `include:org.atgrp.authParticipate`, since a PDS
-that can't read that set's lexicon would refuse the include (group-host's join
-example says as much):
+**As the person**, with their ordinary sign-in at their own PDS. Sign-in asks
+for the spec's published permission set, which a consent page shows as one
+line, and two grants the set doesn't hold: listing the groups you're in (a host
+answers `listSpaces` only to a grant that covers any key), and the group host's
+own methods (`org.atgrp.internal.*`, "Host-specific" below):
+
+```
+include:org.atgrp.authParticipate
+space:org.atgrp.members?authority=*&action=read_self
+rpc?lxm=org.atgrp.internal.createGroup&lxm=…&aud=*
+```
+
+A PDS that can't look the set up refuses the whole request, so the sign-in is
+asked again with the set spelled out (`backend/lib/config.js`,
+`PARTICIPATE_SCOPES`; `api/oauth/login.js`):
 
 ```
 space:org.atgrp.meta?authority=*&skey=self&action=read
 space:org.atgrp.members?authority=*&skey=self&collection=org.atgrp.confirmation
 space:org.atgrp.inbox?skey=self&action=read&manage=create
-rpc:org.atgrp.requestJoin?aud=*  rpc:org.atgrp.cancelJoinRequest?aud=*
-rpc:org.atgrp.leaveGroup?aud=*   rpc:org.atgrp.internal.createGroup?aud=*
-rpc:org.atgrp.internal.getJoinRequest?aud=*
+rpc?lxm=org.atgrp.requestJoin&lxm=org.atgrp.cancelJoinRequest&lxm=org.atgrp.leaveGroup&aud=*
 ```
 
 With these the app reads a group's profile and roster (through the backend's

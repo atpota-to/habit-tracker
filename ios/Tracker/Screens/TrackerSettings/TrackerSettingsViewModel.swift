@@ -220,13 +220,26 @@ import TrackerKit
 
     // MARK: More
 
-    /// A copy, with its own page in place of this one.
+    /// A copy, with its own page in place of this one. A health one asks who can
+    /// see it first; any other is never more visible than this one (D-35).
     func duplicate() {
+        let tracker = tracker
+        guard tracker.spaceURI == nil else { return copy(nil) }
+        let starts = tracker.tracker.visibility == .public ? store.defaultVisibility : .unlisted
+        guard let ask = WhoCanSeeAsk(
+            tracker.value, name: TrackerForm.copyName(tracker.tracker.name), starts: starts,
+            linked: store.healthStanding(tracker).link != nil, action: "Duplicate"
+        ) else { return copy(.init(visibility: starts)) }
+        tools.router.overlays.askWhoCanSee(ask) { [weak self] in self?.copy($0) }
+    }
+
+    private func copy(_ who: WhoCanSeeAsk.Answer?) {
         let tracker = tracker
         guard let substrate = tracker.substrate else { return }
         var record = tracker.value
         record["name"] = .string(TrackerForm.copyName(tracker.tracker.name))
-        guard let copy = store.copyTracker(substrate, record: record, source: nil, space: tracker.spaceURI) else { return }
+        guard let copy = store.copyTracker(substrate, record: record, source: nil, visibility: who?.visibility, heart: who?.heart,
+                                           space: tracker.spaceURI) else { return }
         let usesHealth = store.healthStanding(tracker).link != nil
         let toast = tools.toasts.push(usesHealth ? HealthWords.duplicated(copy.tracker.name) : SettingsWords.duplicated(copy.tracker.name))
         tools.router.openTracker(copy.uri, replace: true, madeToast: toast)

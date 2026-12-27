@@ -20,6 +20,11 @@ struct DraftForm {
     var isInSpace: Bool
     /// Whether a private value can be kept: a personal space there is, or can be.
     var privateOffered: Bool
+    /// New tracker only: nobody has picked who can see it yet.
+    var isOpen = false
+    /// The column New tracker's last press stopped at for want of who can see
+    /// it, and which press that was.
+    var askedColumn: AskedColumn?
     /// What Apple Health fixes while it fills the tracker in.
     var healthLocks = HealthFormLocks()
     /// The line over a timer's categories: where its last seven days went.
@@ -32,18 +37,30 @@ struct DraftForm {
 
     init(
         draft: Binding<TrackerDraft>, standing: TrackerSettingsStanding? = nil, visibility: TrackerVisibility? = nil,
-        isInSpace: Bool = false, privateOffered: Bool = false, healthLocks: HealthFormLocks = .init(), categoryNote: String? = nil,
-        tries: Int = 0, onPreview: ((PreviewFacts?) -> Void)? = nil
+        isInSpace: Bool = false, privateOffered: Bool = false, isOpen: Bool = false, askedColumn: AskedColumn? = nil,
+        healthLocks: HealthFormLocks = .init(), categoryNote: String? = nil, tries: Int = 0, onPreview: ((PreviewFacts?) -> Void)? = nil
     ) {
         _draft = draft
         self.standing = standing
         self.visibility = visibility ?? draft.wrappedValue.visibility ?? .public
         self.isInSpace = isInSpace
         self.privateOffered = privateOffered
+        self.isOpen = isOpen
+        self.askedColumn = askedColumn
         self.healthLocks = healthLocks
         self.categoryNote = categoryNote
         self.tries = tries
         self.onPreview = onPreview
+    }
+
+    struct AskedColumn: Equatable {
+        var key: String
+        var press: Int
+    }
+
+    /// What the choice on one of its columns is read against.
+    func privacy(of row: FieldDraftRow) -> ColumnPrivacy {
+        ColumnPrivacy(visibility: visibility, inSpace: isInSpace, privateOffered: privateOffered, isOpen: isOpen).forColumn(row.key)
     }
 
     /// Whether this is a tracker's settings, not New tracker.

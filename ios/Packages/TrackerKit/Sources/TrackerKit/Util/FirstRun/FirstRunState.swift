@@ -45,8 +45,8 @@ public struct FirstRunState: Sendable {
         public var trackers: [TrackerRef]
         public var checkins: CheckinsValue?
         public var devices: CheckinDeviceLookup
-        /// `preferences.defaultVisibility`.
-        public var defaultVisibility: TrackerVisibility?
+        /// `TrackerStore.defaultVisibility`.
+        public var defaultVisibility: TrackerVisibility
         /// The account has a profile of its own in this app.
         public var hasProfile: Bool
         /// Its Bluesky name and handle, as the session has them.
@@ -56,7 +56,7 @@ public struct FirstRunState: Sendable {
         public var hasHealth: Bool
 
         public init(trackers: [TrackerRef] = [], checkins: CheckinsValue? = nil, devices: CheckinDeviceLookup = .map([:]),
-                    defaultVisibility: TrackerVisibility? = nil, hasProfile: Bool = false, sessionName: String = "",
+                    defaultVisibility: TrackerVisibility = .public, hasProfile: Bool = false, sessionName: String = "",
                     sessionHandle: String = "", referrer: PendingReferrer? = nil, hasHealth: Bool = false) {
             self.trackers = trackers
             self.checkins = checkins
@@ -116,6 +116,9 @@ public struct FirstRunState: Sendable {
     public private(set) var asksToSkip = false
     /// Next was pressed with nothing picked.
     private var tried = false
+    /// How often a way to finish was stopped for want of an answer
+    /// (`stillToPick`), so the page can go to the first each time.
+    public private(set) var stops = 0
 
     private var madeUris: [String: String] = [:]
     /// The areas a Finish has made or extended: the template's id, the
@@ -386,17 +389,35 @@ public struct FirstRunState: Sendable {
         FirstRun.plannedCounts(plan, uris: trackedUris, config: reading.checkins)
     }
 
-    public func visibility(of i: FirstRunIdea) -> TrackerVisibility {
-        chosenVisibility[i.id] ?? FirstRun.startVisibility(i, accountDefault: reading.defaultVisibility)
+    /// Who can see it: what was picked, else what an ordinary one starts as;
+    /// nil for a health one nobody has picked for (D-35). One Apple Health
+    /// fills in is a health one whatever it is called.
+    public func visibility(of i: FirstRunIdea) -> TrackerVisibility? {
+        if let chosen = chosenVisibility[i.id] { return chosen }
+        if filled.contains(where: { JSText.utf8Equal($0.idea.id, i.id) }) { return nil }
+        return FirstRun.startVisibility(i, accountDefault: reading.defaultVisibility)
     }
+
+    /// `stillToPick`: the picks it can't finish without an answer for. One a
+    /// replay tracks, or a Finish has made, isn't asked.
+    public var stillToPick: [FirstRunIdea] { toMake.filter { visibility(of: $0) == nil } }
+
+    /// The status line under them, empty until one of the ways to finish was
+    /// stopped: "Pick who can see Sleep and Mood to go on."
+    public var whoNote: String { stops > 0 ? HealthData.pickEachWords(stillToPick.map(\.label)) : "" }
 
     public mutating func setVisibility(_ i: FirstRunIdea, _ to: TrackerVisibility) { chosenVisibility[i.id] = to }
 
     // MARK: - Finishing
 
-    /// A button that ends it was pressed; false while another is still at it.
+    /// A button that ends it was pressed; false while another is still at it,
+    /// and to finish without an answer it needs (`whoNote`).
     public mutating func begin(_ way: Way) -> Bool {
         guard busy == nil else { return false }
+        if way != .skip, !stillToPick.isEmpty {
+            stops += 1
+            return false
+        }
         busy = way
         return true
     }

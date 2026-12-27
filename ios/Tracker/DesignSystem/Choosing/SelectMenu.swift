@@ -40,6 +40,7 @@ struct SelectMenu<Value: Hashable>: View {
     private let lead: String?
     private let look: SelectLook
     private let size: SelectSize
+    private let placeholder: String
     private let options: [SelectItem<Value>]
     @Binding private var selection: Value
     private let disabled: Bool
@@ -49,14 +50,17 @@ struct SelectMenu<Value: Hashable>: View {
     ///   - label: What it chooses, for VoiceOver: "Running visibility". With a
     ///     `lead`, say the same words.
     ///   - lead: Quieter words before the value: "Group by".
+    ///   - placeholder: What it shows while the selection is none of its
+    ///     options: "Choose".
     init(
-        label: String, lead: String? = nil, look: SelectLook = .sunken, size: SelectSize = .md,
+        label: String, lead: String? = nil, look: SelectLook = .sunken, size: SelectSize = .md, placeholder: String = "",
         options: [SelectItem<Value>], selection: Binding<Value>, disabled: Bool = false
     ) {
         self.label = label
         self.lead = lead
         self.look = look
         self.size = size
+        self.placeholder = placeholder
         self.options = options
         _selection = selection
         self.disabled = disabled
@@ -64,15 +68,22 @@ struct SelectMenu<Value: Hashable>: View {
 
     var body: some View {
         Menu {
-            Picker(selection: Binding(get: { selection }, set: choose)) {
-                ForEach(options, id: \.value) { option in
-                    Text(verbatim: option.title).tag(option.value).selectionDisabled(option.disabled)
+            if options.contains(where: { $0.value == selection }) {
+                Picker(selection: Binding(get: { selection }, set: choose)) {
+                    ForEach(options, id: \.value) { option in
+                        Text(verbatim: option.title).tag(option.value).selectionDisabled(option.disabled)
+                    }
+                } label: {
+                    Text(verbatim: label)
                 }
-            } label: {
-                Text(verbatim: label)
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } else {
+                // A picker needs a tag for what is chosen, and nothing is.
+                ForEach(options, id: \.value) { option in
+                    Button { choose(option.value) } label: { Text(verbatim: option.title) }.disabled(option.disabled)
+                }
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
         } label: {
             Text(verbatim: current)
         }
@@ -87,7 +98,7 @@ struct SelectMenu<Value: Hashable>: View {
         .haptic(.select, trigger: choices)
     }
 
-    private var current: String { options.first { $0.value == selection }?.title ?? "" }
+    private var current: String { options.first { $0.value == selection }?.title ?? placeholder }
 
     private func choose(_ value: Value) {
         guard value != selection else { return }

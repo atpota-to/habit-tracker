@@ -23,6 +23,9 @@ Bookhive and Popfeed (D-31); what it leaves open is spec §10.34 (TMDB's
 terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
 web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
+**Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
+asks who can see it. Built in both apps; the iOS app hasn't been built with
+Xcode since, and the preferences lexicon has to be published again (P12.3).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -519,6 +522,24 @@ The contract is `docs/design/account-deletion.md`.
 
 ---
 
+## Phase 12 · New trackers start Public (D-35)
+
+- [x] **P12.1** The web: `utils/healthData.js` (what counts as health, what a
+  new tracker starts as, what a copy asks), the store's default and its copies,
+  New tracker, first run, New area, Track this too and Duplicate
+  (`screens/shared/WhoCanSeeSheet.jsx`), a workout's heart rate column, the
+  setting's words, the landing, the sign-in and the policy. `check-health-data`.
+  Spec §6 "Health trackers ask", §10.37.
+- [x] **P12.2** iOS: the same (`Util/Health/HealthData.swift`,
+  `WhoCanSeeAsk.swift`, `Screens/Shared/WhoCanSeeSheet.swift`; 00's C-282).
+  TrackerKit is built and tested on Linux. The app and its tests are written
+  and parsed, not built.
+- [ ] **P12.3** Left for the owner: build the iOS app and run `TrackerTests` and
+  `TrackerUITests` on a Mac; publish the preferences lexicon again
+  (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
+  read the policy's two sentences (`constants/legal.js`); and have someone
+  qualified look at a Public default against data protection law (D-35).
+
 ## Session log
 
 Newest first. One line per session or PR: date, PR, items, anything the next
@@ -526,6 +547,8 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-27 | claude/keen-hawking-zpb19n | D-35, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |
+| 2026-12-27 | claude/beautiful-sagan-gknrg3 | A sheet over the iOS keyboard | Owner's report (iOS 26 Safari, Add a book): with a sheet's field focused the page showed, undimmed, between the sheet and the keys. Cause, read in WebKit's source: the keyboard never resizes the layout viewport, the sheet's fixed layer ends where the keyboard's cover begins, and with the content inset fill on (iOS 26) `RenderLayerCompositor::viewportConstrainedSublayers` gives every fixed layer a clipping layer at that edge while the page is drawn on under the glass (keyboard, its bar, Safari's pill). So nothing fixed can cover it, a bleed on the sheet included. Fix: a fill beside the layer in the sheet's portal, `position: absolute` (page content), kept where the layer ends (`ui/useKeyboardFill.js`, rules in `utils/keyboardFill.js`, `ui/Sheet.module.css`): the scrim's dimness across the page, the sheet's surface under the sheet, on from the moment a keyboard field takes focus, a screen tall, past the page's end (a screen at most) only once the keyboard is measured up; iOS only (`@supports (-webkit-touch-callout: none)`), a Dialog has none. Checks: `check-shell` (the fill's rules), `check-tokens`, the build, and `check-controls` 322, which now simulates that keyboard on the gallery's sheet (the layer pushed up 340px and clipped, a faked `visualViewport`, the iOS-only rules copied out of their `@supports`: on at focus with the page no longer, where the layer ends and down to the screen's bottom, following a scroll, a screen past the page's end at the most, gone with the keyboard and on close; never on off iOS or under a dialog; with the fill switched off, 8 of them fail); shot before and after in both themes and at a tablet's width, and the harness's Add a book unchanged in both themes. **Not run on iOS**: what WebKit paints, and the timing of `visualViewport`'s events as the keyboard rises, need an iPhone (Safari and the home-screen app, a long page and a short one, both themes). Open: on iOS the scroll lock doesn't hold with the keyboard up, and at a page's end the fill gives the page behind up to a screen more to drag; `hooks/useKeyboardInset.js` is still unused. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-33 | A sign-in asks for the published permission set `app.ethogram.authFull` in place of 23 collections (word by word again when a host refuses it, `scopes.askInTurn`), and for Bookhive's and Popfeed's records, so a first book or film needs no second trip. |
 | 2026-12-27 | #183, claude/pensive-hamilton-9jkfgd | P11.4 (part) | The iOS branch merged into `main` (the web and the backend deployed with it), then `sql/028` on the live database after its five questions (`docs/SETUP.md` §1). The policy says what the app and the server delete; the consumer's four lines wait for the consumer. Next: `docs/ios/README.md`, "Yours to do, in order", 4 and 6. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-34 | Private spaces and Atmosphere Groups brought from `claude/wonderful-pascal-hkl3yd` onto main, as `app.ethogram.*`, with what main had gained since. **Backend**: every read of someone else's host goes through `lib/hosts.js` (public https only) with a time limit; a sign-in as a group is kept by its own sign-in alone (`sessionStore.whileSigningIn`) and given back on sign-out and on Delete account; sign-in asks for the published set `org.atgrp.authParticipate`, with a plain form to fall back on; `sql/031` teaches account deletion and the sweep about 029's and 030's tables. **Web**: `listSpaces` is asked per type (the reference server refuses one of every type), an old build's alpha addresses are dropped from the cache, and a device forgets an account's groups with the account. **Checked**: every bench (the fakes speak the live format now), the published `org.atgrp.*` definitions compared with what the app sends, and pds.atpota.to and bsky.social both answering the spaces methods. **Not checked**: a private space or a group with a real signed-in account; the iOS app, which still speaks the alpha (its exporter reads the sample account in that form). |

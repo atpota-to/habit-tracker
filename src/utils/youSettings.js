@@ -31,21 +31,17 @@ export function checkinsWord(count, known = true) {
   return n ? String(n) : 'None'
 }
 
-/** New trackers start as (D-6): absent or anything else is Off your profile. */
-export function defaultVisibilityOf(preferences) {
-  return preferences?.defaultVisibility === 'public' ? 'public' : 'unlisted'
-}
 export function visibilityWord(visibility) {
   return VISIBILITY[visibility === 'public' ? 'public' : 'unlisted'].title
 }
 
-/** The two choices for "New trackers start as", in the words D10 uses (Off your profile is the app's default). */
+/** The two choices for "New trackers start as" (D-6), in the words D10 uses; Public is the app's default. */
 export function visibilityChoices() {
   return ['public', 'unlisted'].map((v) => ({
     value: v,
     title: VISIBILITY[v].title,
     description: VISIBILITY[v].description,
-    badge: v === 'unlisted' ? 'Default' : undefined,
+    badge: v === 'public' ? 'Default' : undefined,
   }))
 }
 

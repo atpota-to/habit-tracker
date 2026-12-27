@@ -195,12 +195,17 @@ import Testing
 
     @Test func whoSeesAnIdeaAtFirst() {
         let idea = { (key: String) in Self.ideas(key).first }
-        #expect(FirstRun.startVisibility(idea("running"), accountDefault: nil) == .unlisted)
         #expect(FirstRun.startVisibility(idea("running"), accountDefault: .unlisted) == .unlisted)
         #expect(FirstRun.startVisibility(idea("running"), accountDefault: .public) == .public)
-        #expect(FirstRun.startVisibility(idea("mood"), accountDefault: .public) == .unlisted)
-        #expect(FirstRun.startVisibility(idea("weight"), accountDefault: .public) == .unlisted)
         #expect(FirstRun.startVisibility(nil, accountDefault: .public) == .public)
+        // A health one starts on nothing, whatever the default (D-35).
+        let rhr = FirstRunIdeas.ideaIndex()["preset:athlete-rhr"]
+        for start in [TrackerVisibility.public, .unlisted] {
+            for idea in [idea("mood"), idea("weight"), idea("sleep"), FirstRunIdeas.customIdea("migraines"), rhr] {
+                #expect(idea != nil && FirstRun.startVisibility(idea, accountDefault: start) == nil)
+            }
+        }
+        #expect(FirstRunIdeas.ideas.filter { FirstRun.startVisibility($0, accountDefault: .public) == nil }.map(\.label) == ["Mood", "Sleep", "Weight"])
     }
 
     @Test func aReplayKnowsWhatItAlreadyTracks() {

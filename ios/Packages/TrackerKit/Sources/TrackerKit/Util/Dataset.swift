@@ -77,10 +77,14 @@ public struct FieldDraftRow: Sendable, Hashable, Identifiable {
     public var unitPick: String?
     /// P8.3: `unlisted` or `private`; nil is public.
     public var visibility: String?
+    /// A workout's heart rate column nobody has picked for yet (D-35,
+    /// `HealthData.askHeart`). The editor's own mark, never written.
+    public var undecided: Bool
 
     public init(id: String, key: String = "", label: String = "", type: String = "number", unit: String = "",
                 scale: JSONValue = 0, rating: FieldRating = FieldRating(), vocabulary: [String] = [],
-                required: Bool = false, dimension: String? = nil, unitPick: String? = nil, visibility: String? = nil) {
+                required: Bool = false, dimension: String? = nil, unitPick: String? = nil, visibility: String? = nil,
+                undecided: Bool = false) {
         self.id = id
         self.key = key
         self.label = label
@@ -93,6 +97,7 @@ public struct FieldDraftRow: Sendable, Hashable, Identifiable {
         self.dimension = dimension
         self.unitPick = unitPick
         self.visibility = visibility
+        self.undecided = undecided
     }
 }
 
@@ -400,7 +405,8 @@ public struct DatasetSchema: Sendable {
     /// `measureFields` (the dimension, its base unit and scale, and the
     /// owner's pin when `system` wouldn't give them the unit they picked) in
     /// place of a typed unit and step. `withVisibility` (a form outside a
-    /// space, P8.3) writes `unlisted` and `private`, never anything else.
+    /// space, P8.3) writes `unlisted` and `private`, never anything else; a
+    /// heart rate column nobody has picked for is written `unlisted` (D-35).
     public static func serializeFields(_ rows: [FieldDraftRow], system: UnitSystem,
                                        withVisibility: Bool = false) -> [FieldDef] {
         var seen = Set<[UInt8]>()
@@ -440,7 +446,9 @@ public struct DatasetSchema: Sendable {
                 let vocabulary = f.vocabulary.map(JSText.trim).filter { !$0.isEmpty }
                 if !vocabulary.isEmpty { field["vocabulary"] = .array(vocabulary.map(JSONValue.string)) }
             }
-            if withVisibility, let v = hiddenVisibility(f.visibility) { field["visibility"] = .string(v) }
+            if withVisibility, let v = hiddenVisibility(f.visibility) ?? (f.undecided ? "unlisted" : nil) {
+                field["visibility"] = .string(v)
+            }
             out.append(FieldDef(raw: field))
         }
         return out

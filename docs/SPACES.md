@@ -278,12 +278,13 @@ rules are `src/utils/fieldPrivacy.js` (pure, frozen with `units.js`,
 
 A form (dataset) column's `#field` may carry `visibility`: `public`,
 `unlisted` or `private` (knownValues, no default). Absent means public, the
-opposite of a tracker, whose absent visibility reads off your profile. Only
+opposite of a stored tracker, whose absent visibility reads off your profile. Only
 form columns take it: a number or time tracker has one figure, which the
 tracker's own visibility covers, and the challenge's and game's copies of
 `#field` never carry it. A workout (D-28, P8.5: a form with `entryMode:
 workout`) is a form here too: each of its columns takes it the same way,
-heart rate included, and starts public like any column. The words are the
+and starts public like any column, but for heart rate, which has no default
+and is picked where the workout is made (D-35). The words are the
 tracker's (`FIELD_VISIBILITY_WORDS`): Public, Off your profile, A private
 space.
 

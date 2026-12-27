@@ -2409,7 +2409,9 @@ One choice from a short list, showing its value and a chevron. D0b (each row's
 visibility "Public ⌄"), D4 "Grouped by check-in ⌄", D5 "This week ⌄", DD3
 "Group by Check-in ⌄", "Show This week ⌄".
 - Swift: `SelectMenu<V: Hashable>(label: String, lead: String? = nil, look:
-  .sunken | .outline | .bare | .field, size: .md | .sm, options:
+  .sunken | .outline | .bare | .field, size: .md | .sm, placeholder: String =
+  "" (what the face reads while the selection is none of the options:
+  `Choose`, D-35), options:
   [SelectOption<V>], selection: Binding<V>, disabled: Bool)` built as `Menu {
   Picker(label, selection:) { ForEach … Text(title).tag(value) } } label: {
   face }` so iOS supplies the menu, the checkmark, keyboard and VoiceOver.

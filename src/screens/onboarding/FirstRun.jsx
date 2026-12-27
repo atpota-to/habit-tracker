@@ -68,6 +68,7 @@ import {
   seedOnboarding,
   setAreaMembers,
   updateCheckin,
+  useDefaultVisibility,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
@@ -88,8 +89,10 @@ import {
   seedItemsFor,
   startTimes,
   startVisibility,
+  stillToPick,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
+import { pickEachWords } from '../../utils/healthData.js'
 import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { looksFirstRun } from '../../utils/onboarding.js'
@@ -202,8 +205,11 @@ export default function FirstRun() {
   const index_ = useMemo(() => ideaIndex(custom), [custom])
   const ideas = picked.map((id) => index_.get(id)).filter(Boolean)
   const have = useCallback((i) => !!alreadyTracking(i, store.trackers), [store.trackers])
-  const defaultVis = store.preferences?.value?.defaultVisibility
+  const defaultVis = useDefaultVisibility()
   const visibilityOf = (i) => vis[i.id] || startVisibility(i, defaultVis)
+  // A health pick has no start: finishing waits until each is answered (D-35).
+  const unpicked = stillToPick(ideas, visibilityOf, have)
+  const missingId = `${titleId}-missing`
   const plan = planCheckins(ideas, times)
   const areas = useMemo(() => firstRunAreas(ideas), [ideas])
   const sentence = joinSentence(plan)
@@ -277,7 +283,12 @@ export default function FirstRun() {
     else skip()
   }
 
-  const finish = (open) =>
+  const finish = (open) => {
+    if (unpicked.length) {
+      setTried(true)
+      document.querySelector('[data-screen="first-run"] select[data-unpicked]')?.focus()
+      return
+    }
     finishWith(async () => {
       const now = new Date()
       // 1. The profile ("Use Bluesky" writes nothing).
@@ -363,6 +374,7 @@ export default function FirstRun() {
       if (target) go(checkinPath(target), { replace: landing === '/' })
       else go(landing, { replace: true })
     }, open ? 'checkin' : 'home')
+  }
 
   const next = () => {
     if (step === 'ideas') {
@@ -377,6 +389,7 @@ export default function FirstRun() {
         return
       }
     }
+    setTried(false)
     stepTransition('forward', () => setStep(steps[index + 1]))
   }
   const back = index > 0 ? () => stepTransition('back', () => setStep(steps[index - 1])) : null
@@ -459,6 +472,8 @@ export default function FirstRun() {
         areaLine={firstRunAreasLine(areas, { kept: ideas })}
         visibilityOf={visibilityOf}
         onVisibility={(i, v) => setVis((x) => ({ ...x, [i.id]: v }))}
+        missing={unpicked}
+        missingId={tried ? missingId : undefined}
       />
     )
 
@@ -501,27 +516,32 @@ export default function FirstRun() {
     )
   } else {
     foot = (
-      <div className={s.footRow}>
-        {!isMobile && (
-          <Button variant="outline" onClick={back} disabled={!!busy}>
-            Back
-          </Button>
-        )}
-        {first ? (
-          <>
-            <Button variant="secondary" size="lg" className={s.notNow} busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
-              Not now
+      <>
+        <p id={missingId} className={s.footNote} role="status">
+          {tried ? pickEachWords(unpicked.map((i) => i.label)) : ''}
+        </p>
+        <div className={s.footRow}>
+          {!isMobile && (
+            <Button variant="outline" onClick={back} disabled={!!busy}>
+              Back
             </Button>
-            <Button full sub={first.sub} busy={busy === 'checkin'} busyLabel="Setting up" onClick={() => finish(true)}>
-              First check-in
+          )}
+          {first ? (
+            <>
+              <Button variant="secondary" size="lg" className={s.notNow} busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
+                Not now
+              </Button>
+              <Button full sub={first.sub} busy={busy === 'checkin'} busyLabel="Setting up" onClick={() => finish(true)}>
+                First check-in
+              </Button>
+            </>
+          ) : (
+            <Button full busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
+              Done
             </Button>
-          </>
-        ) : (
-          <Button full busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
-            Done
-          </Button>
-        )}
-      </div>
+          )}
+        </div>
+      </>
     )
   }
 

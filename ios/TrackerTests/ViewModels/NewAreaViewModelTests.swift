@@ -61,6 +61,26 @@ import TrackerKit
         #expect(sheet.desk.toasts.isEmpty, "its page is the confirmation")
     }
 
+    /// Running's Sleep and Resting heart rate, and the run's own heart rate,
+    /// have no default (D-35): the press goes to the first, and nothing is made
+    /// until each is picked.
+    @Test func itsHealthTrackersAsk() async throws {
+        let sheet = try await Sheet("first-run")
+        sheet.model.draft.from = try #require(NewAreaDraft.choices.first { $0.title == "Running" }).id
+        sheet.model.press()
+        let picks = sheet.model.draft.picks
+        #expect(!picks.isEmpty && picks.allSatisfy { $0.value == nil } && sheet.model.draft.pickNote.isEmpty)
+        sheet.model.press()
+        #expect(sheet.model.focus?.on == .pick(try #require(picks.first).id) && !sheet.model.draft.pickNote.isEmpty)
+        #expect(sheet.made.isEmpty && sheet.desk.store.trackers.isEmpty)
+        for pick in picks { sheet.model.draft.pick(pick, .unlisted) }
+        sheet.model.press()
+        try await sheet.desk.until { !sheet.made.isEmpty }
+        let made = sheet.desk.store.trackers
+        #expect(made.first { $0.tracker.name == "Sleep" }?.tracker.visibility == .unlisted)
+        #expect(made.first { $0.tracker.name == "Running" }?.tracker.visibility == .public)
+    }
+
     @Test func backGoesToTheChoice() async throws {
         let sheet = try await Sheet()
         sheet.model.press()

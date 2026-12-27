@@ -416,6 +416,14 @@ and what is in Apple Health, which must still be there.
   signing back in won’t bring them back." ("coming back as Alice" at a
   switch; on the web's error page "reloading"), or, after what is kept, "This
   device can’t keep one more, and …".
+- New trackers start Public (D-35), the same on the web: "Pick who can see it to
+  continue", "Pick who can see average heart rate to continue", "Pick who can
+  see Mood to go on." ("Sleep and Mood", then "each one"), "Choose", "Who can see
+  Sleep?", "Who can see Running’s heart rate?", "Who can see its heart rate"; in
+  Settings, "Copies start this way too, unless your original is off your
+  profile. Health trackers always ask."; on the welcome page and at Sign in,
+  "New trackers start here, except health ones, which ask you first." and "New
+  trackers start Public, except health ones, which ask you first."
 - Delete account: every word of both apps is in
   [account-deletion.md](../design/account-deletion.md) §13; none has been read
   by you. The first to read are the page and its confirmation (§13.1, §13.2),
@@ -425,7 +433,8 @@ and what is in Apple Health, which must still be there.
 ### Words for CLAUDE.md
 
 Two sets are here: the app's own, and Delete account's. The rest, for the bugs
-mended in both apps and for Apple Health's past, are in
+mended in both apps, for Apple Health's past and for new trackers starting
+Public, are in
 [claude-md-words.md](claude-md-words.md).
 
 In "Repository layout", in place of the `docs/ios/` bullet:
@@ -2157,14 +2166,16 @@ default until you answer. These matter most:
     after Phase 8 (I-87 to I-93), Foundation Models (I-94 to I-96), iOS's
     Measurement System setting (I-66), the share card (I-63) and the done
     check (I-73).
-  - Seven are the web's questions too (I-54, I-64, I-68, I-71, I-78,
-    I-80, I-109), and two of the build's (I-119, I-127): an answer other
+  - Six are the web's questions too (I-54, I-64, I-68, I-71, I-80,
+    I-109), and two of the build's (I-119, I-127): an answer other
     than the default changes both apps together.
   - Settled by the fixes of 25 and 26 December 2026, in both apps: I-38 (a
     challenge's days, in Groups' words everywhere), I-51 (one tagline), I-122
     (two devices answering one check-in, `swapRecord`), I-41's first point
     (a check-in's record holds 128 entries) and the signs in I-28 (a figure is
     written as its reader writes it, C-274); its digits are still yours.
+  - I-78 is settled (D-35, 2026-12-27): a workout's heart rate has no
+    default, its owner picks.
   - I-79 is settled: an account change over a tracker's settings with
     unsaved changes asks first. I-60 is settled by P10: the book and film
     sheets ask for write access to Bookhive's and Popfeed's records
@@ -2780,3 +2791,24 @@ What the research could not confirm without Xcode, and what the build found:
   The Handoff types and the Health keys got a word of their own (`activity`,
   `health`), as `app.ethogram.checkin` and `app.ethogram.entry` are records.
   Checked on Linux (the package's tests, the backend's); not built with Xcode.
+- 2026-12-27: **new trackers start Public, and health ones ask** (web D-35,
+  00's C-282; it answers I-78), from a cloud session with no Mac, so **the app
+  is not built or tested since**.
+  - TrackerKit: `HealthData` and `WhoCanSeeAsk`, the store's default and copies,
+    the drafts of New tracker, first run and New area.
+    On Linux, 5,536 tests: all pass but `TypedNumberTests`'
+    `groupedAsItsLanguageGroups`, which fails there without this change too, and
+    `HealthPastPassTests`' `heldThenStopped`, which failed once in a loaded run,
+    then passed 20 times alone and twice with its part of the run.
+  - The app: `WhoCanSeeSheet`, `SelectMenu`'s `placeholder`, and the pages that
+    ask. Its tests are changed to match, and all of it was only parsed
+    (`swiftc -frontend -parse`). First on a Mac: build it, then `FriendsTests`,
+    `FirstRunViewModelTests`, `HealthNewTrackerTests`, `NewTrackerViewModelTests`,
+    `NewAreaViewModelTests`, `TrackerSettingsViewModelTests`, `ChoosingTests`,
+    `FirstRunTests` and `HealthUITests`, then the rest.
+  - `first-run-writes.json` and `new-tracker-writes.json` hold what the web
+    writes now. Every run this changes was pressed through again: three of first
+    run's and two of New tracker's.
+  - From `main`'s D-33: `LexiconFixtureTests` knows the 28th lexicon,
+    `authFull`, a permission set; it failed there without this.
+  - The next free numbers are C-283 and I-135.
