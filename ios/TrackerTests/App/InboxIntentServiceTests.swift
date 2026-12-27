@@ -132,6 +132,20 @@ import TrackerKit
         }
     }
 
+    /// What the app took with some left for another account is written anew: one
+    /// stopped half way leaves those lines beside the file, and the next taking
+    /// clears them away with nobody else writing.
+    @Test func aTakingCutShortGoes() throws {
+        let folder = URL.temporaryDirectory.appending(path: "inbox-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inbox = CoordinatedInboxFile(url: folder.appending(path: "intents.jsonl"))
+        for line in ["mine", "hers"] { try inbox.append(Data(line.utf8)) }
+        try Data("mine\nhers\n".utf8).write(to: folder.appending(path: "intents.jsonl.sb-a4e00fc1-WfKGEv"))
+        #expect(try inbox.take { $0 == Data("mine".utf8) } == [Data("mine".utf8)])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path()) == ["intents.jsonl"])
+        #expect(try inbox.take { _ in true } == [Data("hers".utf8)])
+    }
+
     /// Asked for here, a log is the one the app would have made.
     @Test func whatItLeavesIsDoneByTheApp() async throws {
         let widget = try await widget(), service = widget.service
