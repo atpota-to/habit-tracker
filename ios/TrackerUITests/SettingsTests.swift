@@ -196,7 +196,8 @@ extension XCUIApplication {
         // The sheet may still be rising between one frame and the next.
         for _ in 0..<5 {
             let line = other.frame.midY
-            if let found = buttons.matching(identifier: name).allElementsBoundByIndex.first(where: { abs($0.frame.midY - line) < 2 }) { return found }
+            if let found = buttons.matching(identifier: name).allElementsBoundByAccessibilityElement
+                .first(where: { ((try? $0.snapshot()).map { abs($0.frame.midY - line) } ?? 99) < 2 }) { return found }
         }
         return nil
     }
