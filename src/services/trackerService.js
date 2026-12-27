@@ -23,7 +23,7 @@ import { generateTid, deterministicEntryRkey } from '../utils/tid.js'
 import { buildSpaceRecordUri } from '../utils/spaceUri.js'
 
 // Single source of truth for the namespace — the only place to touch on rename.
-export const NS = 'to.atpota.tracker'
+export const NS = 'app.ethogram'
 export const TRACKER_COLLECTIONS = {
   number: `${NS}.number`,
   time: `${NS}.time`,

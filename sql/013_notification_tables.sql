@@ -2,7 +2,7 @@
 -- 013_notification_tables.sql — Comments + notifications (trackerapp schema)
 --
 -- Two AppView tables written by the jetstream consumer (service-role):
---   * trackerapp_comment_records  — to.atpota.tracker.comment records. Following
+--   * trackerapp_comment_records  — app.ethogram.comment records. Following
 --     the 010 model, ingested at all visibilities with PERMISSIVE reads (USING
 --     true); `visibility` is a discoverability flag applied at surfaces, not RLS.
 --   * trackerapp_notifications    — rows DERIVED by the consumer's notify() hooks

@@ -6,7 +6,7 @@
 // keep the 16px gutter. The landing at / has its own frame
 // (screens/landing). `data-shell="signin"` marks a signed-out page for the
 // preview harness (data-map §10.2). The browser tab reads "<title> ·
-// [App name]".
+// Ethogram".
 //
 // A page in steps (Sign in: your accounts, your handle, "Is this you?")
 // passes `step`, a key for the one on show: the h1 and what follows it are

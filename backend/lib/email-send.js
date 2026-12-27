@@ -56,7 +56,7 @@ function trimmed(name) {
  */
 function emailConfig() {
   const apiKey = trimmed('RESEND_API_KEY');
-  const from = trimmed('EMAIL_FROM'); // e.g. "Habit tracker <hello@atpota.to>", on a domain verified in Resend
+  const from = trimmed('EMAIL_FROM'); // e.g. "Ethogram <hello@updates.ethogram.app>", on a domain verified in Resend
   const unsubscribeSecret = trimmed('EMAIL_UNSUBSCRIBE_SECRET');
   const missing = [];
   if (!apiKey) missing.push('RESEND_API_KEY');
@@ -80,7 +80,7 @@ function emailConfig() {
     replyTo: trimmed('EMAIL_REPLY_TO'),
     postalAddress: trimmed('EMAIL_POSTAL_ADDRESS') || DEFAULT_POSTAL_ADDRESS,
     unsubscribeSecret,
-    appName: trimmed('APP_NAME') || 'Habit tracker',
+    appName: trimmed('APP_NAME') || 'Ethogram',
     appUrl: trimmed('EMAIL_APP_URL') || appUrl,
     backendUrl: trimmed('EMAIL_LINK_BASE_URL') || backendUrl,
     missing,

@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.preferences",
+  "id": "app.ethogram.preferences",
   "defs": {
     "main": {
       "type": "record",
@@ -73,7 +73,7 @@
           "showStreak": {
             "type": "boolean",
             "default": false,
-            "description": "Show my check-in streak on my profile (decisions D-10, D-16). Absent = off. Other viewers' clients read it from this record, and it hides the streak on this app's surfaces only: the to.atpota.tracker.checkin records are public, so anyone who reads them can still work the streak out."
+            "description": "Show my check-in streak on my profile (decisions D-10, D-16). Absent = off. Other viewers' clients read it from this record, and it hides the streak on this app's surfaces only: the app.ethogram.checkin records are public, so anyone who reads them can still work the streak out."
           },
           "haptics": {
             "type": "boolean",

@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.comment",
+  "id": "app.ethogram.comment",
   "defs": {
     "main": {
       "type": "record",
@@ -23,7 +23,7 @@
           "subjectCollection": {
             "type": "string",
             "maxLength": 128,
-            "description": "NSID of the subject record (e.g. to.atpota.tracker.challenge)"
+            "description": "NSID of the subject record (e.g. app.ethogram.challenge)"
           },
           "text": { "type": "string", "maxLength": 3000, "maxGraphemes": 1500 },
           "visibility": { "type": "string", "enum": ["public", "unlisted"], "default": "public" },

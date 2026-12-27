@@ -1,7 +1,7 @@
 # Tracker Jetstream Consumer
 
 Consumes the Bluesky / ATProto firehose via [Jetstream](https://github.com/bluesky-social/jetstream)
-and writes `to.atpota.tracker.*` records into Supabase, powering the AppView
+and writes `app.ethogram.*` records into Supabase, powering the AppView
 (activity feed, public accountability, challenges, leaderboards). It ingests **all
 visibilities** (public + unlisted); `visibility` is a *discoverability* flag the app
 applies at the surface (the global feed / public profile filter `visibility='public'`),
@@ -14,7 +14,7 @@ deliberate deviation: it writes NATIVE JSONB** (see "JSON storage" below).
 > **Deploy target.** Long-lived WebSocket worker; run it under systemd on an
 > always-on host. Easiest: **alongside the anisota consumer on the same droplet**,
 > as a SECOND service in its OWN directory (`/root/tracker-jetstream-consumer`, NOT
-> anisota's `/root/jetstream-consumer`). It subscribes only to `to.atpota.tracker.*`
+> anisota's `/root/jetstream-consumer`). It subscribes only to `app.ethogram.*`
 > and writes the `trackerapp` schema, so it never touches anisota's collections or
 > tables. See "Deploy" below. Records created before it starts can be backfilled
 > one-shot by replaying `listRecords` through the same row mapper.
@@ -45,7 +45,7 @@ promoted columns:
 
 ```js
 {
-  nsid: 'to.atpota.tracker.list',
+  nsid: 'app.ethogram.list',
   table: 'trackerapp_tracker_records', // must already exist in the trackerapp schema
   conflictKey: 'uri',                // 'uri', or 'did' for one-row-per-user
   fields: { ...same('name', 'color'), archivedAt: 'archived_at' }, // recordField -> dbColumn
@@ -61,22 +61,22 @@ to `trackerapp.<name>`). Current entries:
 
 | NSID | Table (schema `trackerapp`) | Notes |
 |---|---|---|
-| `to.atpota.tracker.number` | `trackerapp_tracker_records` | `kind='number'`. `inputMethod` → `input_method`; `goal`, `rating` promoted. A measured amount (D-24) promotes `dimension` and the owner's pin `unitOverride` → `unit_override` (NULL for free text, a non-amount or a connected tracker; `sql/025_units.sql`). |
-| `to.atpota.tracker.time` | `trackerapp_tracker_records` | `kind='time'`. `categories` promoted (`sql/022`). |
-| `to.atpota.tracker.list` | `trackerapp_tracker_records` | `kind='list'`. `vocabulary` promoted. |
-| `to.atpota.tracker.dataset` | `trackerapp_tracker_records` | `kind='dataset'`. `fields`, `rollups` promoted to jsonb (a column's or rollup's `dimension` rides inside them). |
-| `to.atpota.tracker.game` | `trackerapp_tracker_records` | `kind='game'`. `format`, `roundFields` → `round_fields`, `scoring` promoted (`sql/023`). |
-| `to.atpota.tracker.project` | `trackerapp_tracker_records` | `kind='project'`. `milestones` promoted to jsonb. |
-| `to.atpota.tracker.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. A measured tracker's `value` is already in its base unit; nothing converts here. A workout's public route (D-28) promotes its polyline only, `route.polyline` → `route` (NULL without one; `sql/026_routes.sql`). A private route is never in an entry, so never here. |
-| `to.atpota.tracker.folder` | `trackerapp_folder_records` | Phase-2 social. `members` (at-uri array) promoted to jsonb. |
-| `to.atpota.tracker.challenge` | `trackerapp_challenge_records` | Phase-2 social. `template.unit` → `unit`, `template.dimension` → `dimension` (an amount's only, `sql/025`); `goal`, `template`, `allowlist` promoted. `notify()` → challenge-invite rows. |
-| `to.atpota.tracker.challengeParticipant` | `trackerapp_challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. `notify()` → challenge-join row for the owner. |
-| `to.atpota.tracker.comment` | `trackerapp_comment_records` | Phase-2 social. `notify()` → reply row for `subjectDid` (skips unlisted). |
-| `to.atpota.tracker.follow` | `trackerapp_follow_records` | `subject` → `subject_did`. `notify()` → follow row. |
-| `to.atpota.tracker.block` | `trackerapp_block_records` | `subject` → `subject_did`. No `notify()`, ever. |
-| `to.atpota.tracker.like` | `trackerapp_like_records` | `notify()` → like row for `subjectDid`. |
-| `to.atpota.tracker.progress` | `trackerapp_progress_records` | Singleton, keyed on `did`. |
-| `to.atpota.tracker.referral` | `trackerapp_referral_records` | Singleton, keyed on `did`. `notify()` → referral row. |
+| `app.ethogram.number` | `trackerapp_tracker_records` | `kind='number'`. `inputMethod` → `input_method`; `goal`, `rating` promoted. A measured amount (D-24) promotes `dimension` and the owner's pin `unitOverride` → `unit_override` (NULL for free text, a non-amount or a connected tracker; `sql/025_units.sql`). |
+| `app.ethogram.time` | `trackerapp_tracker_records` | `kind='time'`. `categories` promoted (`sql/022`). |
+| `app.ethogram.list` | `trackerapp_tracker_records` | `kind='list'`. `vocabulary` promoted. |
+| `app.ethogram.dataset` | `trackerapp_tracker_records` | `kind='dataset'`. `fields`, `rollups` promoted to jsonb (a column's or rollup's `dimension` rides inside them). |
+| `app.ethogram.game` | `trackerapp_tracker_records` | `kind='game'`. `format`, `roundFields` → `round_fields`, `scoring` promoted (`sql/023`). |
+| `app.ethogram.project` | `trackerapp_tracker_records` | `kind='project'`. `milestones` promoted to jsonb. |
+| `app.ethogram.entry` | `trackerapp_entry_records` | `tracker` is a durable at-uri string → `tracker_uri`. A measured tracker's `value` is already in its base unit; nothing converts here. A workout's public route (D-28) promotes its polyline only, `route.polyline` → `route` (NULL without one; `sql/026_routes.sql`). A private route is never in an entry, so never here. |
+| `app.ethogram.folder` | `trackerapp_folder_records` | Phase-2 social. `members` (at-uri array) promoted to jsonb. |
+| `app.ethogram.challenge` | `trackerapp_challenge_records` | Phase-2 social. `template.unit` → `unit`, `template.dimension` → `dimension` (an amount's only, `sql/025`); `goal`, `template`, `allowlist` promoted. `notify()` → challenge-invite rows. |
+| `app.ethogram.challengeParticipant` | `trackerapp_challenge_participant_records` | Phase-2 social. `challenge`/`tracker` at-uri strings. `notify()` → challenge-join row for the owner. |
+| `app.ethogram.comment` | `trackerapp_comment_records` | Phase-2 social. `notify()` → reply row for `subjectDid` (skips unlisted). |
+| `app.ethogram.follow` | `trackerapp_follow_records` | `subject` → `subject_did`. `notify()` → follow row. |
+| `app.ethogram.block` | `trackerapp_block_records` | `subject` → `subject_did`. No `notify()`, ever. |
+| `app.ethogram.like` | `trackerapp_like_records` | `notify()` → like row for `subjectDid`. |
+| `app.ethogram.progress` | `trackerapp_progress_records` | Singleton, keyed on `did`. |
+| `app.ethogram.referral` | `trackerapp_referral_records` | Singleton, keyed on `did`. `notify()` → referral row. |
 
 The challenge leaderboard (`sql/025`) compares a challenge's `dimension` with
 each participant tracker's, so standings leave out a tracker that measures

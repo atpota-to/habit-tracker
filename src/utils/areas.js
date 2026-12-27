@@ -1,11 +1,11 @@
 // Areas (pure; D-27, P8.4): a folder with a page of its own.
 //
 // The UI says Area; the record, the collection and the code keep `folder`
-// (`to.atpota.tracker.folder`, its `members` the area's trackers and
+// (`app.ethogram.folder`, its `members` the area's trackers and
 // challenges in order). A public folder can never name a record kept in a
 // space (the leak rule, docs/SPACES.md), so an area that holds trackers from
 // the owner's personal space keeps its WHOLE order in a private part there:
-// a `to.atpota.tracker.folderPart` with the folder's rkey, `{ folder,
+// an `app.ethogram.folderPart` with the folder's rkey, `{ folder,
 // members, createdAt, updatedAt }`. The part names the folder; the folder
 // never names its part.
 //
@@ -129,7 +129,7 @@ const inPersonalOf = (uri, did) => !!did && isSpaceUri(uri) && isPersonalSpaceUr
 // ---- which folders are areas ------------------------------------------------------------
 
 /**
- * Is this folder an area: a public `to.atpota.tracker.folder` (in the
+ * Is this folder an area: a public `app.ethogram.folder` (in the
  * owner's repo when `did` is given)? A group's descriptor (a folder inside
  * a space, written by spaceService to name the group) never is, nor is any
  * other folder kept in a space.

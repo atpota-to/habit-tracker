@@ -80,9 +80,9 @@ const ROLLUPS = [
 ]
 const tracker = (over = {}, valueOver = {}) => ({
   substrate: 'dataset',
-  uri: `at://${ME}/to.atpota.tracker.dataset/3kride`,
+  uri: `at://${ME}/app.ethogram.dataset/3kride`,
   ...over,
-  value: { $type: 'to.atpota.tracker.dataset', name: 'Ride', inputMethod: 'form', visibility: 'public', fields: COLS, rollups: ROLLUPS, createdAt: '2026-10-01T08:00:00Z', ...valueOver },
+  value: { $type: 'app.ethogram.dataset', name: 'Ride', inputMethod: 'form', visibility: 'public', fields: COLS, rollups: ROLLUPS, createdAt: '2026-10-01T08:00:00Z', ...valueOver },
 })
 // A public Ride: Heart rate private, Calories off your profile.
 const ride = tracker()
@@ -90,10 +90,10 @@ const ride = tracker()
 const unlistedRide = tracker({}, { visibility: 'unlisted' })
 const bareRide = tracker({}, { visibility: undefined })
 // The same columns on a tracker kept in a space (every column private already).
-const spaceRide = tracker({ uri: buildSpaceRecordUri(GROUP, ME, 'to.atpota.tracker.dataset', '3ksride'), space: GROUP })
+const spaceRide = tracker({ uri: buildSpaceRecordUri(GROUP, ME, 'app.ethogram.dataset', '3ksride'), space: GROUP })
 // A form with no column visibility anywhere (the default fixture's Strength): rule 1.
 const strength = tracker(
-  { uri: `at://${ME}/to.atpota.tracker.dataset/3kstr` },
+  { uri: `at://${ME}/app.ethogram.dataset/3kstr` },
   {
     name: 'Strength',
     fields: [
@@ -104,7 +104,7 @@ const strength = tracker(
     rollups: [{ key: 'volume', label: 'Volume', expr: 'reps * weight' }],
   },
 )
-const run = { substrate: 'number', uri: `at://${ME}/to.atpota.tracker.number/3krun`, value: { name: 'Run', visibility: 'public', inputMethod: 'value', unit: 'km', scale: 1 } }
+const run = { substrate: 'number', uri: `at://${ME}/app.ethogram.number/3krun`, value: { name: 'Run', visibility: 'public', inputMethod: 'value', unit: 'km', scale: 1 } }
 
 // ---- rows -----------------------------------------------------------------------------------
 
@@ -154,11 +154,11 @@ group('the vocabulary, the lexicons and the personal space', () => {
     ok(!/—/.test(s), `no em dash in UI copy: ${s}`)
     ok(!/encrypt/i.test(s), `never says encrypted: ${s}`)
   }
-  eq(P.PART_COLLECTION, 'to.atpota.tracker.entryPart', 'the part’s collection')
+  eq(P.PART_COLLECTION, 'app.ethogram.entryPart', 'the part’s collection')
   eq(TRACKER_COLLECTIONS.entryPart, P.PART_COLLECTION, 'TRACKER_COLLECTIONS.entryPart')
   ok(spaceAcceptsCollection(SPACE_TYPES.personal, P.PART_COLLECTION), 'the personal space takes parts')
   ok(!spaceAcceptsCollection(SPACE_TYPES.group, P.PART_COLLECTION), 'a group space never does')
-  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${n}.json`, 'utf8'))
   eq(lex('personal').defs.main.collections, SPACE_COLLECTIONS[SPACE_TYPES.personal], 'the personal declaration and SPACE_COLLECTIONS agree, in order')
   eq(lex('group').defs.main.collections, SPACE_COLLECTIONS[SPACE_TYPES.group], 'the group declaration and SPACE_COLLECTIONS agree, in order')
   const vis = lex('dataset').defs.field.properties.visibility
@@ -166,7 +166,7 @@ group('the vocabulary, the lexicons and the personal space', () => {
   ok(vis.default === undefined, 'no default: absent means public')
   const part = lex('entryPart').defs.main
   eq(part.key, lex('entry').defs.main.key, 'the part’s key type is the entry’s (same rkey)')
-  eq(part.record.properties.fields.items.ref, 'to.atpota.tracker.entry#fieldValue', 'the part’s fields are the entry’s #fieldValue')
+  eq(part.record.properties.fields.items.ref, 'app.ethogram.entry#fieldValue', 'the part’s fields are the entry’s #fieldValue')
   for (const n of ['challenge', 'game']) {
     const defs = lex(n).defs
     ok(!Object.values(defs).some((d) => d?.properties?.visibility && d?.properties?.label && d?.properties?.key), `${n}’s #field copy carries no visibility`)
@@ -344,7 +344,7 @@ group('the owner’s join of every entry and part', () => {
   eq(stale[ride.uri][1].value.fields, rideFields(2), 'the other stays joined')
   // Orphans and malformed parts are ignored.
   const orphan = partRow(ride, '3kzzz', [{ key: 'hr', value: 1 }])
-  const otherTracker = partRow({ uri: `at://${ME}/to.atpota.tracker.dataset/3kother` }, '3kaaa', [{ key: 'hr', value: 2 }])
+  const otherTracker = partRow({ uri: `at://${ME}/app.ethogram.dataset/3kother` }, '3kaaa', [{ key: 'hr', value: 2 }])
   const wrongRkey = partRow(ride, '3kaaa', [{ key: 'hr', value: 3 }], {})
   wrongRkey.value = { ...wrongRkey.value, entry: `at://${ME}/${ENTRY}/3kbbb` }
   const theirs = partRow(ride, '3kaaa', [{ key: 'hr', value: 4 }])
@@ -624,10 +624,10 @@ const HR_PRIVATE = WCOLS.map((f) => (f.key === 'hr' ? { ...f, visibility: 'priva
 // A Running workout whose routes are `routes` ('public', 'private', or null: off).
 const workout = (routes, over = {}, valueOver = {}) => ({
   substrate: 'dataset',
-  uri: `at://${ME}/to.atpota.tracker.dataset/3kwrun`,
+  uri: `at://${ME}/app.ethogram.dataset/3kwrun`,
   ...over,
   value: {
-    $type: 'to.atpota.tracker.dataset',
+    $type: 'app.ethogram.dataset',
     name: 'Running',
     inputMethod: 'form',
     entryMode: 'workout',
@@ -639,15 +639,15 @@ const workout = (routes, over = {}, valueOver = {}) => ({
     ...valueOver,
   },
 })
-const dsUri = (rkey) => `at://${ME}/to.atpota.tracker.dataset/${rkey}`
+const dsUri = (rkey) => `at://${ME}/app.ethogram.dataset/${rkey}`
 const pubRun = workout('public', { uri: dsUri('3kwpub') })
 const privRun = workout('private')
 const offRun = workout(null, { uri: dsUri('3kwoff') })
 const unknownRun = workout(null, { uri: dsUri('3kwunk') }, { routes: { visibility: 'friends' } })
 // Private routes and a private column (heart rate); public routes and one.
-const privHrRun = workout('private', { uri: `at://${ME}/to.atpota.tracker.dataset/3kwhr` }, { fields: HR_PRIVATE })
-const pubHrRun = workout('public', { uri: `at://${ME}/to.atpota.tracker.dataset/3kwph` }, { fields: HR_PRIVATE })
-const spaceRun = workout('public', { uri: buildSpaceRecordUri(GROUP, ME, 'to.atpota.tracker.dataset', '3kswrun'), space: GROUP })
+const privHrRun = workout('private', { uri: `at://${ME}/app.ethogram.dataset/3kwhr` }, { fields: HR_PRIVATE })
+const pubHrRun = workout('public', { uri: `at://${ME}/app.ethogram.dataset/3kwph` }, { fields: HR_PRIVATE })
+const spaceRun = workout('public', { uri: buildSpaceRecordUri(GROUP, ME, 'app.ethogram.dataset', '3kswrun'), space: GROUP })
 // A plain form that says it keeps routes: never (routes are a workout's).
 const routedRide = tracker({}, { routes: { visibility: 'public' } })
 
@@ -681,10 +681,10 @@ const withoutRoute = (v) => {
 }
 
 group('routes: where a workout’s go, in effect (P8.6)', () => {
-  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${n}.json`, 'utf8'))
   eq(ROUTE_VISIBILITIES, ['public', 'private'], 'two places a route may go')
   eq(lex('dataset').defs.routeSettings.properties.visibility.knownValues, ROUTE_VISIBILITIES, 'the dataset #routeSettings knownValues are the model’s')
-  eq(lex('entryPart').defs.main.record.properties.route.ref, 'to.atpota.tracker.entry#route', 'the part’s route is the entry’s #route')
+  eq(lex('entryPart').defs.main.record.properties.route.ref, 'app.ethogram.entry#route', 'the part’s route is the entry’s #route')
   ok(lex('entryPart').defs.main.record.required.includes('fields'), 'a part still requires fields (one holding only a route writes [])')
   eq(Object.keys(lex('entry').defs.route.properties), ['polyline', 'trimmed'], 'the #route def takes only the line and what was cut')
 

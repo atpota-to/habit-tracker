@@ -81,7 +81,7 @@ group('landing week · the store’s own shapes, nothing after now', () => {
     const w = L.buildLandingWeek(now)
     ok(JSON.stringify(L.buildLandingWeek(now)) === JSON.stringify(w), `${label}: deterministic`)
     ok(w.trackers.length === 10, `${label}: ten trackers`)
-    ok(w.trackers.every((t) => t.uri.startsWith(`at://${L.LANDING_WEEK_DID}/to.atpota.tracker.${t.substrate}/`) && t.value.$type === `to.atpota.tracker.${t.substrate}`), `${label}: tracker records carry uri and $type`)
+    ok(w.trackers.every((t) => t.uri.startsWith(`at://${L.LANDING_WEEK_DID}/app.ethogram.${t.substrate}/`) && t.value.$type === `app.ethogram.${t.substrate}`), `${label}: tracker records carry uri and $type`)
     const all = Object.values(w.entriesByTracker).flat()
     ok(all.every((e) => Date.parse(e.value.createdAt) <= now.getTime()), `${label}: no entry after now`)
     ok(all.every((e) => e.value.date <= dayKey(now)), `${label}: no entry dated after today`)
@@ -435,11 +435,11 @@ group('metrics · a streak and the period are read at `now`', () => {
 
   group('plan · area writes make or extend each area, never twice', () => {
     const me = 'did:plc:me'
-    const pub = (c, r) => `at://${me}/to.atpota.tracker.${c}/${r}`
-    const personal = buildSpaceUri(me, 'to.atpota.tracker.personal', 'self')
-    const groupSpace = buildSpaceUri(me, 'to.atpota.tracker.group', '3kgroup')
-    const privateUri = buildSpaceRecordUri(personal, me, 'to.atpota.tracker.number', 'pulse')
-    const groupUri = buildSpaceRecordUri(groupSpace, me, 'to.atpota.tracker.number', 'crew')
+    const pub = (c, r) => `at://${me}/app.ethogram.${c}/${r}`
+    const personal = buildSpaceUri(me, 'app.ethogram.personal', 'self')
+    const groupSpace = buildSpaceUri(me, 'app.ethogram.group', '3kgroup')
+    const privateUri = buildSpaceRecordUri(personal, me, 'app.ethogram.number', 'pulse')
+    const groupUri = buildSpaceRecordUri(groupSpace, me, 'app.ethogram.number', 'crew')
     const three = AR.firstRunAreas([strength, sleep, workout])
     const uris = new Map([['preset:athlete-strength', pub('dataset', 's1')], ['preset:athlete-workout', pub('number', 'w1')], ['idea:sleep', pub('number', 'z1')]])
     eq(F.areaWrites(three, uris), [{ templateId: 'athlete', name: 'Training', members: [pub('number', 'w1'), pub('dataset', 's1'), pub('number', 'z1')], into: null }], 'the template’s order, not the pick order')
@@ -453,7 +453,7 @@ group('metrics · a streak and the period are read at `now`', () => {
     const grp = { 'preset:athlete-workout': pub('number', 'w1'), 'preset:athlete-strength': pub('dataset', 's1'), 'idea:sleep': groupUri }
     ok([null, personal, groupSpace].every((partSpace) => !F.areaWrites(three, grp, { partSpace })[0].members.includes(groupUri)), 'a group-space tracker is always dropped')
     const area = { uri: pub('folder', 'f1'), rkey: 'f1', value: { name: '  training ', members: [pub('number', 'old')] } }
-    const descriptor = { uri: buildSpaceRecordUri(groupSpace, me, 'to.atpota.tracker.folder', 'd1'), rkey: 'd1', space: groupSpace, value: { name: 'Training', members: [] } }
+    const descriptor = { uri: buildSpaceRecordUri(groupSpace, me, 'app.ethogram.folder', 'd1'), rkey: 'd1', space: groupSpace, value: { name: 'Training', members: [] } }
     const other = { uri: pub('folder', 'f2'), rkey: 'f2', value: { name: 'Training plan', members: [] } }
     ok(F.areaWrites(three, uris, { folders: [descriptor, other, area] })[0].into === area, 'an area with the same name, case and spacing aside, is extended (a replay makes no second Training)')
     ok(F.areaWrites(three, uris, { folders: [descriptor, other] })[0].into === null, 'a group’s descriptor or another name is never it')
@@ -468,7 +468,7 @@ group('auth words', () => {
   ok(A.signInErrorWords('') === '' && A.signInErrorWords(null) === '', 'no error, no words')
   ok(A.returnPathFor('/sign-in') === '/' && A.returnPathFor('//evil.example') === '/' && A.returnPathFor('/friends') === '/friends', 'return paths stay on this app')
   {
-    const group = 'at://did:plc:j/space/to.atpota.tracker.group/3k'
+    const group = 'at://did:plc:j/space/app.ethogram.group/3k'
     const back = A.returnPathFor(`/friends/groups?group=${encodeURIComponent(group)}&ref=mira.test&session=s1&did=did:plc:me`)
     ok(back.startsWith('/friends/groups?') && new URLSearchParams(back.split('?')[1]).get('group') === group && !/ref=|session=|did=/.test(back), 'a deep link keeps its query, less the referral code and the callback’s own')
     ok(A.returnPathFor('/sign-in?x=1') === '/' && A.returnPathFor('/friends?ref=mira.test') === '/friends' && A.returnPathFor('/\\evil.example/x') === '/x', 'the sign-in pages go Home with a query too; a backslash never names another host')

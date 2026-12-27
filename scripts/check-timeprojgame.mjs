@@ -133,13 +133,13 @@ group('time: the category editor rules', () => {
 
 /* ================================================================= projects */
 
-const RUN = { substrate: 'number', uri: 'at://me/to.atpota.tracker.number/run', value: { name: 'Run', unit: 'km', scale: 1, inputMethod: 'value', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 200, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } } }
-const MOOD = { substrate: 'number', uri: 'at://me/to.atpota.tracker.number/mood', value: { name: 'Mood', inputMethod: 'rating' } }
-const OLD = { substrate: 'number', uri: 'at://me/to.atpota.tracker.number/old', value: { name: 'Old', archivedAt: 'x', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
-const SPACE_T = { substrate: 'number', uri: 'at://me/space/to.atpota.tracker.personal/self/me/to.atpota.tracker.number/p', space: 'at://me/space/to.atpota.tracker.personal/self', value: { name: 'Pulse', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
+const RUN = { substrate: 'number', uri: 'at://me/app.ethogram.number/run', value: { name: 'Run', unit: 'km', scale: 1, inputMethod: 'value', goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 200, period: 'week', scope: 'current', cadence: { frequency: 'weekly' } } } }
+const MOOD = { substrate: 'number', uri: 'at://me/app.ethogram.number/mood', value: { name: 'Mood', inputMethod: 'rating' } }
+const OLD = { substrate: 'number', uri: 'at://me/app.ethogram.number/old', value: { name: 'Old', archivedAt: 'x', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
+const SPACE_T = { substrate: 'number', uri: 'at://me/space/app.ethogram.personal/self/me/app.ethogram.number/p', space: 'at://me/space/app.ethogram.personal/self', value: { name: 'Pulse', goal: { type: 'streak', cadence: { frequency: 'daily' } } } }
 const PROJECT = {
   substrate: 'project',
-  uri: 'at://me/to.atpota.tracker.project/k',
+  uri: 'at://me/app.ethogram.project/k',
   value: {
     name: 'Kitchen',
     startDate: new Date(2026, 6, 11).toISOString(),
@@ -148,7 +148,7 @@ const PROJECT = {
       { id: 'b', title: 'Electrics', order: 1, done: false, dueDate: new Date(2026, 9, 27).toISOString() },
       { id: 'a', title: 'Demo', order: 0, done: true, doneAt: new Date(2026, 6, 13).toISOString() },
       { id: 'c', title: 'Run it', order: 2, trackerUri: RUN.uri },
-      { id: 'd', title: 'Gone', order: 3, trackerUri: 'at://me/to.atpota.tracker.number/gone' },
+      { id: 'd', title: 'Gone', order: 3, trackerUri: 'at://me/app.ethogram.number/gone' },
     ],
   },
 }
@@ -216,12 +216,12 @@ group('projects: a settings Save writes a changed link (trackerForm.mergeMilesto
 
 const NIGHT = {
   substrate: 'game',
-  uri: 'at://me/to.atpota.tracker.game/n',
+  uri: 'at://me/app.ethogram.game/n',
   value: { name: 'Game night', format: 'versus', roundFields: [{ key: 'points', label: 'Points', type: 'number', scale: 0 }], scoring: { key: 'points', aggregation: 'sum', direction: 'high' }, resultMode: 'derived' },
 }
 const GOLF = {
   substrate: 'game',
-  uri: 'at://me/to.atpota.tracker.game/g',
+  uri: 'at://me/app.ethogram.game/g',
   value: {
     name: 'Golf',
     format: 'solo',
@@ -234,7 +234,7 @@ const GOLF = {
     scoring: { key: 'strokes', aggregation: 'sum', direction: 'low' },
   },
 }
-const DARTS = { substrate: 'game', uri: 'at://me/to.atpota.tracker.game/d', value: { name: 'Darts', format: 'versus', entryMode: 'cricket', resultMode: 'derived' } }
+const DARTS = { substrate: 'game', uri: 'at://me/app.ethogram.game/d', value: { name: 'Darts', format: 'versus', entryMode: 'cricket', resultMode: 'derived' } }
 const match = (rkey, rounds, extra = {}) => ({ rkey, value: { rounds, startedAt: '2026-10-18T19:40:00.000Z', createdAt: '2026-10-18T19:40:00.000Z', ...extra } })
 
 group('games: the round form, typed words in, the lexicon round out', () => {
@@ -443,7 +443,7 @@ function storeMoves() {
 group('projects: the store moves the steps the page draws (one order)', () => {
   const step = (id, order) => ({ id, title: id, ...(order === undefined ? {} : { order }) })
   // Written out of order by another client: the array says A, B, C; `order` says B, C, A.
-  const project = { uri: 'at://did:plc:x/to.atpota.tracker.project/p', substrate: 'project', value: { name: 'P', milestones: [step('A', 2), step('B', 0), step('C', 1)] } }
+  const project = { uri: 'at://did:plc:x/app.ethogram.project/p', substrate: 'project', value: { name: 'P', milestones: [step('A', 2), step('B', 0), step('C', 1)] } }
   const drawn = P.stepsModel(project, { trackers: [], entriesByTracker: {} }).rows.map((m) => m.id).join('')
   ok(drawn === 'BCA', `the page draws by order: ${drawn}`)
   ok(stepsInOrder(project.value.milestones).map((m) => m.id).join('') === drawn, 'stepsInOrder is the page order')
@@ -465,9 +465,9 @@ group('projects: the store moves the steps the page draws (one order)', () => {
 })
 
 group('projects: the CSV reads a linked step as the page does', () => {
-  const linkedTo = { uri: 'at://did:plc:x/to.atpota.tracker.number/run', substrate: 'number', value: { name: 'Run', inputMethod: 'value', scale: 0, goal: { type: 'reach', targetValue: 5, aggregation: 'sum', period: 'week', scope: 'current' } } }
+  const linkedTo = { uri: 'at://did:plc:x/app.ethogram.number/run', substrate: 'number', value: { name: 'Run', inputMethod: 'value', scale: 0, goal: { type: 'reach', targetValue: 5, aggregation: 'sum', period: 'week', scope: 'current' } } }
   const project = {
-    uri: 'at://did:plc:x/to.atpota.tracker.project/p',
+    uri: 'at://did:plc:x/app.ethogram.project/p',
     substrate: 'project',
     value: { name: 'P', milestones: [{ id: 'b', title: 'Second', order: 1, done: true }, { id: 'a', title: 'Run 5 a week', order: 0, trackerUri: linkedTo.uri }] },
   }
@@ -483,10 +483,10 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
   // Distance stored in metres at scale 3 (D-24); the goal label converts, the line reads it as before.
   const run = {
     substrate: 'number',
-    uri: 'at://did:plc:me/to.atpota.tracker.number/mrun',
+    uri: 'at://did:plc:me/app.ethogram.number/mrun',
     value: { ...RUN.value, unit: 'm', scale: 3, dimension: 'distance', goal: { ...RUN.value.goal, targetValue: 20000000 } },
   }
-  const project = { substrate: 'project', uri: 'at://did:plc:me/to.atpota.tracker.project/m', value: { name: 'Base', milestones: [{ id: 'r', title: 'Run it', order: 0, trackerUri: run.uri }] } }
+  const project = { substrate: 'project', uri: 'at://did:plc:me/app.ethogram.project/m', value: { name: 'Base', milestones: [{ id: 'r', title: 'Run it', order: 0, trackerUri: run.uri }] } }
   const entries = { [run.uri]: [{ value: { date: '2026-10-15', value: 8000000 } }, { value: { date: '2026-10-17', value: 6100000 } }] }
   const lineIn = (system, did) => {
     U.setUnitsViewer({ system, did })
@@ -506,8 +506,8 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
 
 {
   const ME = 'did:plc:me'
-  const RIDE = `at://${ME}/to.atpota.tracker.dataset/ride`
-  const RUN_URI = `at://${ME}/to.atpota.tracker.number/run`
+  const RIDE = `at://${ME}/app.ethogram.dataset/ride`
+  const RUN_URI = `at://${ME}/app.ethogram.number/run`
   const now = new Date('2026-10-08T12:00:00')
   const ride = { uri: RIDE, substrate: 'dataset', value: { name: 'Ride', fields: [{ key: 'km', label: 'Distance', type: 'number' }, { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' }], goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', direction: 'decrease', targetValue: 140 } } }
   const rideKm = { ...ride, value: { ...ride.value, goal: { type: 'reach', basis: 'field', key: 'km', aggregation: 'sum', targetValue: 5 } } }
@@ -515,7 +515,7 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
   const e = (rkey, fields, d) => ({ rkey, value: { tracker: RIDE, trackerKind: 'dataset', date: d, fields, createdAt: `${d}T08:00:00.000Z` } })
   const rows = [e('r1', [{ key: 'km', value: 10 }], '2026-10-05'), e('r3', [{ key: 'km', value: 8 }, { key: 'hr', value: 120 }], '2026-10-07')]
   const joined = [{ ...rows[0], value: { ...rows[0].value, fields: [{ key: 'km', value: 10 }, { key: 'hr', value: 150 }] }, part: { rkey: 'r1', value: { fields: [{ key: 'hr', value: 150 }] }, entryFields: [{ key: 'km', value: 10 }] } }, rows[1]]
-  const project = (uri) => ({ uri: 'at://did:plc:me/to.atpota.tracker.project/p', substrate: 'project', value: { milestones: [{ id: 'm', title: 'x', trackerUri: uri }] } })
+  const project = (uri) => ({ uri: 'at://did:plc:me/app.ethogram.project/p', substrate: 'project', value: { milestones: [{ id: 'm', title: 'x', trackerUri: uri }] } })
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
   const READ = { read: true, reachable: true }
   const OFF = { read: false, reachable: false }
@@ -573,7 +573,7 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
   const { dayStamp } = await import('../src/utils/dates.js')
   // Thursday 17 December 2026, noon in London; a goal's dates as day stamps.
   const NOW_P = new Date('2026-12-17T12:00:00Z')
-  const URI = 'at://did:plc:me/to.atpota.tracker.number/books'
+  const URI = 'at://did:plc:me/app.ethogram.number/books'
   const goal = {
     type: 'reach',
     aggregation: 'sum',
@@ -584,7 +584,7 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
     checkpoints: [{ value: 10, date: dayStamp('2026-06-30') }, { value: 15, name: 'Halfway' }, { value: 20, name: 'Almost there' }],
   }
   const books = (g = goal, over = {}) => ({ uri: URI, substrate: 'number', value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, createdAt: '2025-06-01T10:00:00Z', goal: g, ...over } })
-  const day = (date, value) => ({ uri: `at://did:plc:me/to.atpota.tracker.entry/${date}`, value: { date, value } })
+  const day = (date, value) => ({ uri: `at://did:plc:me/app.ethogram.entry/${date}`, value: { date, value } })
   const snap = (t, entries, prev = null, extra = {}) => completionSnapshot([t], { [URI]: entries }, { now: NOW_P, prev, ...extra })
   const states = (s) => [...(s.checkpoints.get(URI) || new Map())].map(([k, c]) => [k, c.reached, c.name])
   const FEB = [day('2026-02-01', 8)] // 8 by 1 Feb: none reached
@@ -651,7 +651,7 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
   }
 
   group('checkpoints: a goal over a private column keeps the snapshot before while its parts are held', () => {
-    const RIDE = 'at://did:plc:me/to.atpota.tracker.dataset/ride'
+    const RIDE = 'at://did:plc:me/app.ethogram.dataset/ride'
     const ride = {
       uri: RIDE,
       substrate: 'dataset',

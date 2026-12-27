@@ -1,15 +1,16 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.time",
+  "id": "app.ethogram.game",
   "defs": {
     "main": {
       "type": "record",
-      "description": "A time tracker: start/stop-clock sessions about one subject (deep work, practice, reading, freelance projects), each optionally bucketed into a category. Each session is a to.atpota.tracker.entry record with trackerKind 'time', a TID rkey (many per day, time-sortable), `value` = the session duration in whole seconds (scale 0), the picked category in `choice`, and `startedAt`/`endedAt` timestamps for timeline rendering. The running clock is device-local state — a session only becomes a record when it is stopped (or logged manually). `inputMethod` is always `clock`. `categories` is the fixed set of buckets to pick from (same role as a choice list's vocabulary). An optional embedded `goal` (#goal) may be a streak (log time on schedule), a reach on summed/average daily duration, or a limit (cap time per window); omit for an open tracker.",
+      "description": "A game / score tracker: each entry is a match SESSION made of one or more rounds (darts legs, tennis sets, golf holes, board-game rounds), optionally head-to-head against an opponent. A session is an app.ethogram.entry record with trackerKind 'game', a TID rkey (many sessions per day, time-sortable), the per-round values in the entry's `rounds` array, an optional `opponent` label, an optional `result` (win/loss/draw), and `startedAt`/`endedAt` timestamps (endedAt absent = a match still in progress). The tracker record defines the SCORECARD schema: `roundFields` (one #field per column, reusing the structured field types), an optional `scoring` rule (which field aggregates into a session total and whether high or low wins), a `resultMode` (derive win/loss from the totals, set it manually, or none for a solo score log), and optional computed `rollups`. `inputMethod` is always 'scorecard'. An optional embedded `goal` (#goal) may be a streak (play on a cadence) or a reach on the count of matches; omit for an open tracker.",
       "key": "tid",
       "record": {
         "type": "object",
         "required": [
           "name",
+          "roundFields",
           "visibility",
           "createdAt"
         ],
@@ -33,34 +34,66 @@
           "inputMethod": {
             "type": "string",
             "enum": [
-              "clock"
+              "scorecard"
             ],
-            "default": "clock",
-            "description": "clock = start/stop stopwatch (plus manual add/edit of past sessions). The single input method for the time substrate."
+            "default": "scorecard",
+            "description": "scorecard = start a match, log its rounds, end with a result. The single input method for the game substrate."
           },
-          "categories": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "solo",
+              "versus"
+            ],
+            "default": "versus",
+            "description": "solo = a personal score log (golf, high score); versus = head-to-head, the scorecard captures an opponent's parallel score per round."
+          },
+          "entryMode": {
+            "type": "string",
+            "enum": [
+              "generic",
+              "cricket"
+            ],
+            "default": "generic",
+            "description": "how the scorecard is entered and scored. generic = the roundFields form + the `scoring` rule. cricket = standard darts Cricket: roundFields are the 15-20 + bull target columns, each round records mark counts, and the winner/points are derived by the Cricket engine (closing + points on numbers the opponent hasn't closed), ignoring `scoring`."
+          },
+          "roundFields": {
             "type": "array",
-            "maxLength": 64,
+            "minLength": 1,
+            "maxLength": 32,
             "items": {
-              "type": "string",
-              "maxLength": 80,
-              "maxGraphemes": 40
+              "type": "ref",
+              "ref": "#field"
             },
-            "description": "the fixed set of buckets a session may be filed under (stored in entry.choice). Unordered/nominal categories, same role as a choice list's vocabulary."
+            "description": "ordered schema for ONE round (one column per field). Applied to both sides in a versus game. Round values are stored in each session entry's `rounds` array keyed by #field.key."
+          },
+          "scoring": {
+            "type": "ref",
+            "ref": "#scoring",
+            "description": "how a session total is aggregated from its rounds and who wins. Omit for a pure log with no computed total."
+          },
+          "resultMode": {
+            "type": "string",
+            "enum": [
+              "derived",
+              "manual",
+              "none"
+            ],
+            "description": "derived = win/loss/draw computed from my session total vs the opponent's via scoring.direction (versus only); manual = the user sets the result; none = a solo score log with no win/loss. Absent = derived for versus, none for solo."
+          },
+          "rollups": {
+            "type": "array",
+            "maxLength": 16,
+            "items": {
+              "type": "ref",
+              "ref": "#rollup"
+            },
+            "description": "computed per-round values derived from field keys (e.g. vsPar = strokes - par); chartable and can be the scoring key or a goal basis like a field"
           },
           "goal": {
             "type": "ref",
             "ref": "#goal",
-            "description": "optional objective; for a time tracker streak (log time on schedule), reach on summed or average daily duration (seconds, scale 0), or limit (cap per window) are meaningful. Absent = open tracker."
-          },
-          "metrics": {
-            "type": "array",
-            "maxLength": 8,
-            "items": {
-              "type": "ref",
-              "ref": "#metric"
-            },
-            "description": "optional figures worked out from the sessions (#metric, decision D-26): the week's time, a category's time, the longest session, the number of sessions. Every figure is in seconds. Derived, never stored; each may carry a reach target. The tracker's own `goal` stays its main goal. Ordered as the owner arranged them; at most 8."
+            "description": "optional objective; for a game tracker streak (play on a cadence) or reach on the count of matches (basis=count) are meaningful. Absent = open tracker."
           },
           "color": {
             "type": "string",
@@ -88,7 +121,7 @@
           "share": {
             "type": "ref",
             "ref": "#share",
-            "description": "auto cross-post this tracker's logged sessions to Bluesky for public accountability"
+            "description": "auto cross-post this tracker's finished matches to Bluesky for public accountability"
           },
           "engagement": {
             "type": "string",
@@ -116,6 +149,152 @@
             "type": "string",
             "format": "datetime"
           }
+        }
+      }
+    },
+    "scoring": {
+      "type": "object",
+      "description": "How a match's rounds roll up into a session total, and which side wins. `key` names the #field or #rollup aggregated; `aggregation` how (sum a running score, take the last round, count rounds, or average); `direction` who wins on that total (high = the higher total wins, e.g. darts points; low = the lower total wins, e.g. golf strokes). All computed client-side; the total is a convenience the client may denormalize onto the session entry's `value`.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "the #field or #rollup key aggregated into the session total"
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "sum",
+            "last",
+            "count",
+            "mean"
+          ],
+          "default": "sum",
+          "description": "sum = add each round; last = the final round's value; count = number of rounds; mean = average per round"
+        },
+        "direction": {
+          "type": "string",
+          "enum": [
+            "high",
+            "low"
+          ],
+          "default": "high",
+          "description": "high = higher session total wins (darts points); low = lower total wins (golf strokes)"
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "description": "One column in a structured tracker's schema. `key` is the stable identifier used in entry.fields and in goal/rollup bindings; `type` sets the field's substrate. number/duration store a scaled integer per row (use `scale`); rating stores a bounded integer (use `min`/`max`, optional `labels`); toggle stores 1/0; choice stores one of `vocabulary`; text stores free text.",
+      "required": [
+        "key",
+        "label",
+        "type"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier (referenced by entry.fields[].key, #rollup.expr, and goal.key)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "number",
+            "text",
+            "choice",
+            "rating",
+            "duration",
+            "toggle"
+          ],
+          "description": "field substrate: number=scaled decimal + unit; text=free text; choice=pick from vocabulary; rating=bounded int; duration=scaled time; toggle=1/0"
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "for number/duration fields (e.g. kg, reps, min)"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0,
+          "description": "decimal places for number/duration fields: stored integers are realValue*10^scale"
+        },
+        "min": {
+          "type": "integer",
+          "description": "for rating fields: lowest value"
+        },
+        "max": {
+          "type": "integer",
+          "description": "for rating fields: highest value"
+        },
+        "labels": {
+          "type": "array",
+          "maxLength": 16,
+          "items": {
+            "type": "string",
+            "maxLength": 40,
+            "maxGraphemes": 20
+          },
+          "description": "for rating fields: optional label per step, ordered min to max"
+        },
+        "vocabulary": {
+          "type": "array",
+          "maxLength": 64,
+          "items": {
+            "type": "string",
+            "maxLength": 80,
+            "maxGraphemes": 40
+          },
+          "description": "for choice fields: the fixed set of allowed labels"
+        },
+        "required": {
+          "type": "boolean",
+          "default": false,
+          "description": "whether a row must supply this field"
+        }
+      }
+    },
+    "rollup": {
+      "type": "object",
+      "description": "A per-row computed value derived from field keys, evaluated client-side. `expr` is a simple arithmetic expression over numeric/rating/duration/toggle field keys (e.g. 'reps * weight', 'calories / 100'). Rollups are chartable and can carry a goal like any numeric field.",
+      "required": [
+        "key",
+        "expr"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "stable identifier (referenced by goal.key)"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 80,
+          "maxGraphemes": 40
+        },
+        "expr": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "arithmetic expression over field keys, e.g. reps * weight. Operates on real (unscaled) values; the result's scale is inferred client-side."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "optional display unit for the computed value"
+        },
+        "scale": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "default": 0,
+          "description": "decimal places for the computed value"
         }
       }
     },
@@ -291,66 +470,6 @@
           "minimum": 0,
           "maximum": 100,
           "description": "optional forgiving-streak target: percent of periods that must be met (e.g. 80 = 'hit 80% of days')"
-        }
-      }
-    },
-    "metric": {
-      "type": "object",
-      "description": "A figure worked out from the tracker's entries over a period (decision D-26): this week's distance, the longest run, a pace. Derived on every read and never stored. The tracker's own `goal` stays its main goal (the one check-ins, challenges and linked milestones read); a metric's goal is only a target on the metric's figure. Shared shape across number/time/dataset. Every figure is a record number: a measured tracker's or column's base unit, seconds for a time tracker and for a duration column whose unit is a time unit, else the record's own unit. `basis` is what each entry gives: value = the entry's value (a number tracker's figure for its day, a time session's seconds); field = the numeric dataset column named by `field`; rollup = the dataset total (#rollup) named by `field`; count = 1 per entry (days logged, sessions, rows); ratio = the total of column `field` over the total of column `over`, across the rows in the period that carry both (pace = time over distance, speed = distance over time), never a mean of per-row ratios. `choice` keeps only the entries whose `choice` is that word (a time tracker's category). `aggregation` folds the period's values and is ignored for count and ratio. `period` is today, the current Monday-start week, the current calendar month or year, or all time, in the reader's local days.",
-      "required": [
-        "key",
-        "label",
-        "basis",
-        "aggregation",
-        "period"
-      ],
-      "properties": {
-        "key": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "stable identifier, unique within the tracker; never changes when the label does"
-        },
-        "label": {
-          "type": "string",
-          "maxLength": 640,
-          "maxGraphemes": 64,
-          "description": "the metric's name as its owner wrote it (e.g. 'This week's distance', 'Longest run')"
-        },
-        "basis": {
-          "type": "string",
-          "knownValues": ["value", "field", "rollup", "count", "ratio"],
-          "description": "what each entry gives (see the def's description); value and count on number and time, field, rollup, count and ratio on dataset"
-        },
-        "field": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "basis field: a #field key; basis rollup: a #rollup key; basis ratio: the numerator's #field key"
-        },
-        "over": {
-          "type": "string",
-          "maxLength": 64,
-          "description": "basis ratio only: the denominator's #field key"
-        },
-        "choice": {
-          "type": "string",
-          "maxLength": 80,
-          "maxGraphemes": 40,
-          "description": "only the entries filed under this choice (a time tracker's category, one of its categories)"
-        },
-        "aggregation": {
-          "type": "string",
-          "knownValues": ["sum", "mean", "max", "min", "latest", "count"],
-          "description": "how the period's values fold into one: sum, mean, max, min, latest (the last by day, then by time), or count (how many entries carry a value). Ignored for basis count and ratio (writers put count and sum)."
-        },
-        "period": {
-          "type": "string",
-          "knownValues": ["day", "week", "month", "year", "all"],
-          "description": "the window: day = today, week = the current Monday-start week, month and year = the current calendar ones, all = every entry"
-        },
-        "goal": {
-          "type": "ref",
-          "ref": "#goal",
-          "description": "optional target on this metric's figure: only type reach, targetValue and direction (increase = at least, decrease = at most). targetValue is a scaled integer at the metric's own scale: the tracker's scale for value on a number tracker, the column's scale for field, 0 for count, rollup and anything in seconds (time, a duration column with a time unit), and 6 for ratio (record units over record units, so a pace is seconds per metre x 10^6 and a speed metres per second x 10^6)."
         }
       }
     },

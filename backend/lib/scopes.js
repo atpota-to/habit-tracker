@@ -5,7 +5,7 @@
  * Three layers (atproto granular permissions, https://atproto.com/specs/permission):
  *
  *   1. BASE: every sign-in asks for `atproto`, write access to the app's own
- *      `to.atpota.tracker.*` record collections (one `repo:<nsid>` each),
+ *      `app.ethogram.*` record collections (one `repo:<nsid>` each),
  *      image uploads (`blob:image/*`) and creating Bluesky posts (sharing a
  *      check-in; create and update only, never delete), and reading the
  *      account's email address (`account:email`, read only: never changing
@@ -39,29 +39,29 @@
 // CLAUDE.md lists: a new record lexicon goes here too (or below), or a write
 // to it fails with SCOPE_MISSING.
 const APP_COLLECTIONS = Object.freeze([
-  'to.atpota.tracker.block',
-  'to.atpota.tracker.challenge',
-  'to.atpota.tracker.challengeParticipant',
-  'to.atpota.tracker.checkin',
-  'to.atpota.tracker.checkins',
-  'to.atpota.tracker.comment',
-  'to.atpota.tracker.dashboard',
-  'to.atpota.tracker.dashboard.widget',
-  'to.atpota.tracker.dataset',
-  'to.atpota.tracker.entry',
-  'to.atpota.tracker.folder',
-  'to.atpota.tracker.follow',
-  'to.atpota.tracker.game',
-  'to.atpota.tracker.like',
-  'to.atpota.tracker.list',
-  'to.atpota.tracker.number',
-  'to.atpota.tracker.preferences',
-  'to.atpota.tracker.profile',
-  'to.atpota.tracker.progress',
-  'to.atpota.tracker.project',
-  'to.atpota.tracker.referral',
-  'to.atpota.tracker.time',
-  'to.atpota.tracker.timer',
+  'app.ethogram.block',
+  'app.ethogram.challenge',
+  'app.ethogram.challengeParticipant',
+  'app.ethogram.checkin',
+  'app.ethogram.checkins',
+  'app.ethogram.comment',
+  'app.ethogram.dashboard',
+  'app.ethogram.dashboard.widget',
+  'app.ethogram.dataset',
+  'app.ethogram.entry',
+  'app.ethogram.folder',
+  'app.ethogram.follow',
+  'app.ethogram.game',
+  'app.ethogram.like',
+  'app.ethogram.list',
+  'app.ethogram.number',
+  'app.ethogram.preferences',
+  'app.ethogram.profile',
+  'app.ethogram.progress',
+  'app.ethogram.project',
+  'app.ethogram.referral',
+  'app.ethogram.time',
+  'app.ethogram.timer',
 ]);
 
 // Record lexicons the app writes only into the personal space, never the
@@ -71,13 +71,13 @@ const APP_COLLECTIONS = Object.freeze([
 // for these: a `repo:` grant would only let a session put a private part in
 // the public repo, which the outbox refuses anyway.
 const SPACE_ONLY_COLLECTIONS = Object.freeze([
-  'to.atpota.tracker.entryPart',
-  'to.atpota.tracker.folderPart',
+  'app.ethogram.entryPart',
+  'app.ethogram.folderPart',
 ]);
 
 // The app's own namespace: a collection under it is the app's, never an
 // "outside" lexicon to connect.
-const APP_NAMESPACE = 'to.atpota.tracker';
+const APP_NAMESPACE = 'app.ethogram';
 
 // Uploads are images (avatars, banners, journal photos, a post's card image).
 const BLOB_SCOPE = 'blob:image/*';

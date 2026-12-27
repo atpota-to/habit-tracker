@@ -1,4 +1,4 @@
-// Lightweight sanity check for the to.atpota.tracker.* lexicons.
+// Lightweight sanity check for the app.ethogram.* lexicons.
 // Not a full lexicon validator — just catches obvious mistakes before commit.
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -21,7 +21,7 @@ for (const f of files) {
   }
   const problems = []
   if (doc.lexicon !== 1) problems.push('lexicon must be 1')
-  if (!doc.id || !doc.id.startsWith('to.atpota.tracker.')) problems.push('id must start with to.atpota.tracker.')
+  if (!doc.id || !doc.id.startsWith('app.ethogram.')) problems.push('id must start with app.ethogram.')
   if (`${doc.id}.json` !== f) problems.push(`filename should match id (${doc.id}.json)`)
   const main = doc.defs && doc.defs.main
   // Two shapes live in this directory: record lexicons (the tracker data model)
@@ -61,7 +61,7 @@ for (const f of files) {
 // dataset only, with `metrics` (at most 8) on those three records.
 function readLexicon(name) {
   try {
-    return JSON.parse(readFileSync(join(dir, `to.atpota.tracker.${name}.json`), 'utf8'))
+    return JSON.parse(readFileSync(join(dir, `app.ethogram.${name}.json`), 'utf8'))
   } catch {
     return null
   }
@@ -133,8 +133,8 @@ function fail(what) {
     for (const k of ['entry', 'tracker']) {
       if (props[k]?.type !== 'string' || props[k]?.format !== 'at-uri') fail(`entryPart: ${k} must be an at-uri string`)
     }
-    if (props.fields?.type !== 'array' || props.fields?.items?.ref !== 'to.atpota.tracker.entry#fieldValue') {
-      fail('entryPart: fields must be an array of to.atpota.tracker.entry#fieldValue')
+    if (props.fields?.type !== 'array' || props.fields?.items?.ref !== 'app.ethogram.entry#fieldValue') {
+      fail('entryPart: fields must be an array of app.ethogram.entry#fieldValue')
     }
     const entryMax = readLexicon('entry')?.defs?.main?.record?.properties?.fields?.maxLength
     if (props.fields?.maxLength !== entryMax) fail(`entryPart: fields.maxLength must match the entry's (${entryMax})`)
@@ -143,8 +143,8 @@ function fail(what) {
   }
   const personal = readLexicon('personal')?.defs?.main?.collections || []
   const groupList = readLexicon('group')?.defs?.main?.collections || []
-  if (!personal.includes('to.atpota.tracker.entryPart')) fail('personal: collections must include to.atpota.tracker.entryPart')
-  if (groupList.includes('to.atpota.tracker.entryPart')) fail('group: collections must not include to.atpota.tracker.entryPart (parts live only in the personal space)')
+  if (!personal.includes('app.ethogram.entryPart')) fail('personal: collections must include app.ethogram.entryPart')
+  if (groupList.includes('app.ethogram.entryPart')) fail('group: collections must not include app.ethogram.entryPart (parts live only in the personal space)')
   const vis = readLexicon('dataset')?.defs?.field?.properties?.visibility
   if (JSON.stringify(vis?.knownValues) !== JSON.stringify(['public', 'unlisted', 'private']) || vis?.type !== 'string') {
     fail('dataset: #field.visibility must be a string with knownValues public, unlisted, private')
@@ -211,7 +211,7 @@ function fail(what) {
   if (er?.type !== 'ref' || er?.ref !== '#route') bad('entry: record.properties.route must be a ref to #route')
   if ((entry.main?.record?.required || []).includes('route')) bad('entry: route is optional (only a workout whose routes are Public carries one)')
   const part = readLexicon('entryPart')?.defs?.main?.record || {}
-  if (part.properties?.route?.type !== 'ref' || part.properties?.route?.ref !== 'to.atpota.tracker.entry#route') bad('entryPart: record.properties.route must be a ref to to.atpota.tracker.entry#route')
+  if (part.properties?.route?.type !== 'ref' || part.properties?.route?.ref !== 'app.ethogram.entry#route') bad('entryPart: record.properties.route must be a ref to app.ethogram.entry#route')
   if (!(part.required || []).includes('fields')) bad('entryPart: fields stays required (a part holding only a route writes fields: [])')
   if ((part.required || []).includes('route')) bad('entryPart: route is optional')
   const ds = readLexicon('dataset')?.defs || {}
@@ -267,8 +267,8 @@ function fail(what) {
   if (names.length) fail(`folder: a public folder never names its part (found ${names.join(', ')})`)
   const personal = readLexicon('personal')?.defs?.main?.collections || []
   const groupList = readLexicon('group')?.defs?.main?.collections || []
-  if (!personal.includes('to.atpota.tracker.folderPart')) fail('personal: collections must include to.atpota.tracker.folderPart')
-  if (groupList.includes('to.atpota.tracker.folderPart')) fail('group: collections must not include to.atpota.tracker.folderPart (parts live only in the personal space)')
+  if (!personal.includes('app.ethogram.folderPart')) fail('personal: collections must include app.ethogram.folderPart')
+  if (groupList.includes('app.ethogram.folderPart')) fail('group: collections must not include app.ethogram.folderPart (parts live only in the personal space)')
 }
 // The in-app copy of the space declarations (constants/spaces.js) agrees with
 // the lexicons, item for item and in order. Read as text so this script stays

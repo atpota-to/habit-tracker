@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto'
 
-export const NS = 'to.atpota.tracker'
+export const NS = 'app.ethogram'
 export const COLLECTIONS = {
   number: `${NS}.number`,
   time: `${NS}.time`,

@@ -453,7 +453,7 @@ export function useBack(fallback, label) {
  *   - the app pushed the page: Back pops, labelled `parent.label` (else "Back")
  *   - a cold visit with a parent: the parent replaces the page, as useBack
  *     does, still the visit's first page (isPushed)
- *   - a cold visit with no parent: on a phone "What is [App name]?", a link
+ *   - a cold visit with no parent: on a phone "What is Ethogram?", a link
  *     to the landing drawn as a text link, not a Back (`link`: it goes on,
  *     not back; ui/BackLink), that carries this address (location state
  *     `from`, so the landing's Sign in still returns here); on desktop null

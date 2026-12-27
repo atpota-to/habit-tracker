@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.challengeParticipant",
+  "id": "app.ethogram.challengeParticipant",
   "defs": {
     "main": {
       "type": "record",

@@ -9,7 +9,7 @@
 
 import { dayKey, hhmm, parseDayKey } from './dates.js'
 
-/** The lexicon's limits for what a journal entry holds (`to.atpota.tracker.entry`). */
+/** The lexicon's limits for what a journal entry holds (`app.ethogram.entry`). */
 export const JOURNAL_LIMITS = Object.freeze({
   title: 200, // maxGraphemes 200
   text: 3000, // maxGraphemes 3000

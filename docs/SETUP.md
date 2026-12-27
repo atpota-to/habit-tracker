@@ -21,6 +21,7 @@ deferred to the social phase) — plus **Supabase**.
   (§1): `SUPABASE_SERVICE_KEY` is set.
 - ✅ **Deploy two Vercel projects** — backend first, then frontend — with env vars (§3).
 - ✅ **Backfill** the backend's `FRONTEND_URL` once the frontend domain exists, redeploy (§3).
+- ✅ **`ethogram.app` and `api.ethogram.app`** (2026-12-27; §3, "The domain").
 - ▢ **Verify** login + a write reaching your PDS (§5).
 - ▢ **Reminders** (optional): the VAPID keys and `CRON_SECRET` are set on the
   production backend (checked 2026-12-18); left: the scheduler that calls
@@ -39,11 +40,11 @@ deferred to the social phase) — plus **Supabase**.
   the two are unrelated, like the two 025s), so sign-in keeps the account's email address and
   its two opt-ins (§9).
 - ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
-- ⏸ **Email through Resend — on hold (Dec 14)** until the app's brand name and
-  domain are chosen; email will send from a subdomain of that domain (§9a).
+- ▢ **Email through Resend** (held Dec 14 for the name and domain, which came
+  Dec 27): email sends from `updates.ethogram.app` (§9a).
   `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` and `CRON_SECRET` are set
-  on the backend; `RESEND_API_KEY` and `EMAIL_FROM` are left. Until they're
-  set, nothing is sent.
+  on the backend; left: verify the subdomain in Resend, then `RESEND_API_KEY`
+  and `EMAIL_FROM`. Until they're set, nothing is sent.
 - ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`true` in
   production, checked 2026-12-18), and the personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
@@ -241,6 +242,33 @@ import the same repo twice.
 3. Set the backend's `FRONTEND_URL` to the real frontend domain and **redeploy the
    backend** (the callback only redirects back to an allowed origin).
 
+### The domain: `ethogram.app`
+
+Registered at Cloudflare on 2026-12-27; its DNS is there too, every record
+**DNS only** (grey cloud), since Vercel issues the certificates.
+
+| Record | Value | For |
+|--------|-------|-----|
+| `A ethogram.app` | `216.150.1.1` and `216.150.16.1` | the frontend (✅ added) |
+| `CNAME www` | `1ab48d49a8ad1a47.vercel-dns-016.com` | redirects to `ethogram.app` (✅ added) |
+| `CNAME api` | `ab3bd0efee2f1cc3.vercel-dns-016.com` | the backend (✅ added) |
+
+What points where, on the production projects:
+
+| Project | Var | Value |
+|---------|-----|-------|
+| backend | `FRONTEND_URL` | `https://ethogram.app` |
+| backend | `BASE_URL` | `https://api.ethogram.app` |
+| backend | `OAUTH_CLIENT_ID` | `https://api.ethogram.app/oauth-client-metadata.json` |
+| backend | `OAUTH_REDIRECT_URI` | `https://api.ethogram.app/oauth/callback` |
+| frontend | `VITE_BACKEND_URL` | `https://api.ethogram.app` |
+
+`isAllowedFrontend` takes `FRONTEND_URL`'s one origin, so nobody can sign in at
+the frontend's old `*.vercel.app` address. The client id is an address too:
+changing the backend's domain signs everyone out, which is why it moved before
+launch. The backend's old address still answers, but nothing should be pointed
+at it.
+
 ## 4. Local development
 
 ```bash
@@ -267,15 +295,15 @@ OAuth needs the client metadata served over HTTPS at a URL the PDS can fetch, so
    records are really on your PDS (not just local state):
    - Resolve your PDS: open `https://plc.directory/<your-did>` → the `#atproto_pds`
      service endpoint.
-   - `https://<your-pds>/xrpc/com.atproto.repo.listRecords?repo=<your-did>&collection=to.atpota.tracker.number`
+   - `https://<your-pds>/xrpc/com.atproto.repo.listRecords?repo=<your-did>&collection=app.ethogram.number`
      → the tracker.
-   - `…collection=to.atpota.tracker.entry` → an entry with today's `date` and `value:1`.
+   - `…collection=app.ethogram.entry` → an entry with today's `date` and `value:1`.
 3. The same day, open the tracker, choose **Log** *name* and answer **Not done**
    (or answer **No, not today** in a check-in) → re-list: the **same entry
    rkey** now has `value:0` (deterministic-rkey upsert, no duplicate). Ticking
    a ticked one on the list clears the day instead: the entry is deleted.
 4. **An amount** tracker: log a number → entry `value == round(input * 10^scale)`.
-5. **A project** tracker: tick a step → re-list `…collection=to.atpota.tracker.project`
+5. **A project** tracker: tick a step → re-list `…collection=app.ethogram.project`
    → that record's `milestones[i].done` is `true` with a `doneAt` (read-merge-write;
    the record still calls steps milestones).
 6. Delete a tracker (its settings, More) → it and its entries disappear from
@@ -443,7 +471,7 @@ generated key pair.
 
 ## 9. Sign-in scopes and connecting other apps — ✅ `sql/025_oauth_scopes.sql` applied
 
-Sign-in asks only for what the app writes: its own `to.atpota.tracker.*`
+Sign-in asks only for what the app writes: its own `app.ethogram.*`
 records, image uploads and Bluesky posts, plus reading the account's email
 address (`account:email`, read only) (`backend/lib/scopes.js`). A tracker
 that needs to write another app's records asks for that one collection later,
@@ -480,21 +508,20 @@ Optional backend env:
 | `OAUTH_MAX_REGISTERED_COLLECTIONS` | `400` | Outside collections the metadata may declare in all |
 | `PUBLIC_APPVIEW_URL` | `https://public.api.bsky.app` | Where `/oauth/session` reads the profile (it no longer needs an authenticated call) |
 
-## 9a. Sending email through Resend — ⏸ on hold
+## 9a. Sending email through Resend — ▢ ready to connect
 
-> **On hold (Dec 14, 2026):** Dame is waiting to choose the app's brand name
-> and register its domain. Email will send from a **separate subdomain of that
-> domain** (for example `updates.<brand domain>`), not the domain the PDS
-> sends from, so a spam complaint about a newsletter can't hurt the PDS's
-> sign-in emails. Already set on `habit-tracker-backend` (production):
+> **Was on hold (Dec 14, 2026)** until the app had its name and domain; it now
+> has both (Ethogram, `ethogram.app`, Dec 27). Email sends from a **separate
+> subdomain**, `updates.ethogram.app` (any subdomain works), not the domain
+> the PDS sends from, so a spam complaint about a newsletter can't hurt the
+> PDS's sign-in emails. Already set on `habit-tracker-backend` (production):
 > `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` (revealable in Vercel when
-> sending a newsletter) and `CRON_SECRET`. Still to do once the domain exists:
-> verify the subdomain in Resend (Domains, then its DNS records), create an
-> API key with sending access for that subdomain only, and add
-> `RESEND_API_KEY` (Sensitive) and `EMAIL_FROM` (e.g.
-> `<Brand> <hello@updates.<brand domain>>`) on Vercel, plus `EMAIL_REPLY_TO`
-> (e.g. `contact@atpota.to`) if replies should reach a real inbox. Until
-> then the code is safe to have live: without `RESEND_API_KEY` and
+> sending a newsletter) and `CRON_SECRET`. Left: add `updates.ethogram.app`
+> in Resend (Domains) and its DNS records at the registrar, create an API key
+> with sending access for that domain only, and add `RESEND_API_KEY`
+> (Sensitive) and `EMAIL_FROM` (e.g. `Ethogram <hello@updates.ethogram.app>`)
+> on Vercel, plus `EMAIL_REPLY_TO` if replies should reach a real inbox.
+> Until then the code is safe to have live: without `RESEND_API_KEY` and
 > `EMAIL_FROM` nothing sends, and the daily digest cron answers 503.
 
 The backend sends three kinds of email through Resend's HTTP API
@@ -505,9 +532,9 @@ sends one yet). Every newsletter and notification email carries an
 unsubscribe link (`/email/unsubscribe`, signed per account and kind, with
 RFC 8058 one-click headers) and atpotato's postal address.
 
-1. **Resend.** Verify the sending domain in Resend (DNS records on the domain;
-   the domain your PDS already sends from works) and create an API key with
-   "Sending access" for that domain only.
+1. **Resend.** Add `updates.ethogram.app` in Resend (Domains), put the DNS
+   records it lists on `ethogram.app` at the registrar, wait for it to show
+   Verified, and create an API key with "Sending access" for that domain only.
 2. **`sql/028_email_sending.sql`** (idempotent) is applied on
    `zdzjtziydmwkxbzlkwxv`. Without it the digest answers 503 and sends
    nothing; the newsletter doesn't need it.
@@ -516,13 +543,13 @@ RFC 8058 one-click headers) and atpotato's postal address.
    | Variable | What it is |
    |---|---|
    | `RESEND_API_KEY` | the Resend API key (secret) |
-   | `EMAIL_FROM` | the From line, e.g. `Habit tracker <hello@atpota.to>`, on the verified domain |
+   | `EMAIL_FROM` | the From line, e.g. `Ethogram <hello@updates.ethogram.app>`, on the verified domain |
    | `EMAIL_UNSUBSCRIBE_SECRET` | any long random string (secret), e.g. `openssl rand -base64 32`; signs unsubscribe links, so changing it breaks the links in emails already sent |
    | `EMAIL_ADMIN_SECRET` | another long random string (secret); the Bearer token for sending a newsletter |
    | `CRON_SECRET` | the same one reminders use (§8); Vercel sends it to the digest cron |
    | `EMAIL_REPLY_TO` | optional: where replies go |
    | `EMAIL_POSTAL_ADDRESS` | optional: the footer's postal address (default: atpotato's, as in the privacy policy) |
-   | `APP_NAME` | optional: the app's name in emails (default `Habit tracker`) |
+   | `APP_NAME` | optional: the app's name in emails (default `Ethogram`) |
    | `EMAIL_APP_URL` | optional: the app's address for links (default `FRONTEND_URL`) |
 
 4. **Email notifications** go out once a day: `backend/vercel.json` has a
@@ -538,7 +565,7 @@ RFC 8058 one-click headers) and atpotato's postal address.
    ```bash
    curl -fsS -X POST https://<backend-domain>/email/newsletter \
      -H "Authorization: Bearer $EMAIL_ADMIN_SECRET" -H "Content-Type: application/json" \
-     -d '{"issue":"2027-01","subject":"News from the habit tracker","body":"Hello!\n\nHere is what changed.","dryRun":true}'
+     -d '{"issue":"2027-01","subject":"News from Ethogram","body":"Hello!\n\nHere is what changed.","dryRun":true}'
    ```
    The answer says how many accounts would get it. Send it with
    `"dryRun": false`; the same `issue` sent again within a day doesn't send
@@ -553,10 +580,10 @@ so leave it off unless the account's host serves Spaces). Existing sessions
 keep the scope they were granted: sign out and back in after turning it on.
 
 **Private fields** (P8.3, D-26) keep a form column's values in a
-`to.atpota.tracker.entryPart` record in the owner's personal space:
+`app.ethogram.entryPart` record in the owner's personal space:
 
-- Publish the `to.atpota.tracker.personal` declaration with
-  `to.atpota.tracker.entryPart` in its `collections` before any part is
+- Publish the `app.ethogram.personal` declaration with
+  `app.ethogram.entryPart` in its `collections` before any part is
   written.
 - A session whose authorization snapshotted the old collection list may need
   a fresh sign-in.
@@ -565,7 +592,7 @@ keep the scope they were granted: sign out and back in after turning it on.
   is never on the firehose, so the consumer and the AppView never see it.
 
 **Routes** (P8.6, D-28): a workout whose routes are set to A private space
-keeps each imported route in that row's `to.atpota.tracker.entryPart`
+keeps each imported route in that row's `app.ethogram.entryPart`
 (`docs/SPACES.md` "A workout's private route"):
 
 - The same declaration covers it: publish it with `entryPart` before a
@@ -576,11 +603,11 @@ keeps each imported route in that row's `to.atpota.tracker.entryPart`
   line); a private route is never in an entry, so never in the AppView.
 
 **Areas** (P8.4, D-27) keep an area's trackers from the personal space in a
-`to.atpota.tracker.folderPart` record there, with the area's folder's rkey
+`app.ethogram.folderPart` record there, with the area's folder's rkey
 (`docs/SPACES.md` "Areas"):
 
-- Republish the `to.atpota.tracker.personal` declaration with
-  `to.atpota.tracker.folderPart` in its `collections` (after `entryPart`)
+- Republish the `app.ethogram.personal` declaration with
+  `app.ethogram.folderPart` in its `collections` (after `entryPart`)
   before an area can hold a private tracker. Until then a part write is
   refused: the store drops it, says a change wasn't saved and reloads, and
   the area keeps only its public members. A part read fails too: the parts

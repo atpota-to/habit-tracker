@@ -258,7 +258,7 @@ check("a challenge's row: a trophy for a race, the counted tracker's glyph for a
 })
 
 check("a streak you don't count yet wears what its own setup makes, the glyph its clone will", () => {
-  const streak = (value) => ({ uri: 'at://did:plc:x/to.atpota.tracker.challenge/1', value: { goal: { type: 'streak' }, ...value } })
+  const streak = (value) => ({ uri: 'at://did:plc:x/app.ethogram.challenge/1', value: { goal: { type: 'streak' }, ...value } })
   // Not joined (Groups' "Not joined", a group's page), or New challenge's preview.
   eq(challengeIcon(streak({ name: 'Meditate daily', substrate: 'number', template: { inputMethod: 'toggle' } })), 'meditate')
   eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: { inputMethod: 'toggle' } })), 'yesNo', 'the template’s input method')
@@ -285,8 +285,8 @@ check("a streak you don't count yet wears what its own setup makes, the glyph it
   eq(challengeIcon({ value: v }, G.challengeAsTracker(v)), challengeIcon({ value: v }))
   // A group's streak: the row on the group's page and on Groups both pass the
   // tracker you count it with, so both wear it (GroupPage.jsx, Groups.jsx).
-  const mine = { uri: 'at://did:plc:x/to.atpota.tracker.number/2', substrate: 'number', value: { name: 'Morning stretch', icon: '🤸', inputMethod: 'toggle' } }
-  const group = { uri: 'at://did:plc:x/space/to.atpota.tracker.group/3k/did:plc:x/to.atpota.tracker.challenge/1', value: { ...v, name: 'Crew streak' } }
+  const mine = { uri: 'at://did:plc:x/app.ethogram.number/2', substrate: 'number', value: { name: 'Morning stretch', icon: '🤸', inputMethod: 'toggle' } }
+  const group = { uri: 'at://did:plc:x/space/app.ethogram.group/3k/did:plc:x/app.ethogram.challenge/1', value: { ...v, name: 'Crew streak' } }
   eq(challengeIcon(group, mine), 'stretch')
   eq(challengeIcon(group), 'yesNo', 'before you count it: its setup’s glyph, never a different tracker’s')
 })
@@ -459,7 +459,7 @@ check('the names the presets meant (the merged tables)', () => {
 // its emoji and its name (SPORT_GLYPH), on its idea row, in New tracker's
 // preview, once made, and as a challenge's clone; a plain form stays a form.
 check("a workout wears its sport's glyph after its emoji and its name", () => {
-  const W = (sport, value = {}) => G.glyphNameFor({ uri: 'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value: { name: 'Thing', inputMethod: 'form', entryMode: 'workout', sport, ...value } })
+  const W = (sport, value = {}) => G.glyphNameFor({ uri: 'at://did:plc:x/app.ethogram.dataset/1', substrate: 'dataset', value: { name: 'Thing', inputMethod: 'form', entryMode: 'workout', sport, ...value } })
   eq(Object.keys(G.SPORT_GLYPH), SPORT_IDS, 'one glyph per sport, in the sports’ order')
   for (const sport of SPORT_IDS) {
     eq(W(sport), G.SPORT_GLYPH[sport], `${sport}: a neutral name, no emoji`)
@@ -484,7 +484,7 @@ check("New tracker's workout: the preview, its settings and a challenge's clone 
       for (const name of [null, 'Thing', 'Pool laps']) {
         const base = pickSport(picked, sport, { system })
         const d = name ? { ...base, name } : base
-        const made = { uri: 'at://did:plc:x/to.atpota.tracker.dataset/1', substrate: 'dataset', value: buildFields(d, { system }) }
+        const made = { uri: 'at://did:plc:x/app.ethogram.dataset/1', substrate: 'dataset', value: buildFields(d, { system }) }
         eq(drafted(d), G.glyphNameFor(made), `${system} ${sport} "${d.name}": the preview is the made tracker`)
         eq(drafted(d, 'workout'), G.glyphNameFor(made), `${sport}: the card kind changes nothing`)
         eq(G.glyphNameFor(made), name ? 'run' : G.glyphNameFor({ substrate: 'dataset', value: { name: d.name, entryMode: 'workout', sport, inputMethod: 'form' } }), `${sport}: made`)

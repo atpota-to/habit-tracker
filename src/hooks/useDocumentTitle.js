@@ -2,14 +2,14 @@
 //
 // useHeadingTitle(): the one mechanism, run by the three layouts (the app's
 // shell, FocusLayout, PublicLayout). The tab reads "<the screen's h1> ·
-// [App name]" ("Settings · [App name]", "History, Run · [App name]"), and
+// Ethogram" ("Settings · Ethogram", "History, Run · Ethogram"), and
 // follows the h1 as it changes (a tracker's name arriving, a step of a flow).
 // The h1 is the one in <main id="main">, read as a screen reader hears it:
 // its aria-label, else its words with aria-hidden parts left out (hidden
 // text kept). No h1 yet (a screen still loading): the app's name alone.
 //
 // useDocumentTitle(title): a screen that names itself wins over its h1 for
-// as long as it is up: a public page ("Mira Okafor · [App name]"), sign-in,
+// as long as it is up: a public page ("Mira Okafor · Ethogram"), sign-in,
 // first run, a screen whose h1 doesn't say where you are. A falsy title
 // claims nothing, so a page that only names itself signed out passes null
 // signed in. When it goes, the newest claim left wins, else the h1 again.
@@ -35,7 +35,7 @@ export function headingWords(el) {
   return parts.join('').replace(/\s+/g, ' ').trim()
 }
 
-/** "Settings · [App name]" from the h1's words; the name alone without any. */
+/** "Settings · Ethogram" from the h1's words; the name alone without any. */
 export function titleFor(words) {
   const w = String(words || '').trim()
   return w ? `${w} · ${APP_NAME}` : APP_NAME

@@ -77,7 +77,7 @@ What the BFF route costs:
 ## Which records it writes
 
 Only workout entries, on the tracker the user picked for each sport (a
-`to.atpota.tracker.dataset` with `entryMode: 'workout'`, `utils/workout.js#isWorkout`;
+`app.ethogram.dataset` with `entryMode: 'workout'`, `utils/workout.js#isWorkout`;
 never an archived one). Its settings list the user's workout trackers by
 sport and map each platform workout type to one (as `routeParse.js#sportFromFit`
 maps FIT's codes: running to run, cycling to ride, swimming to swim, walking
@@ -88,7 +88,7 @@ Each workout is one entry, exactly as `trackerStore#importWorkouts` writes an
 imported one, key for key:
 
 ```
-{ $type: 'to.atpota.tracker.entry', tracker, trackerKind: 'dataset', date,
+{ $type: 'app.ethogram.entry', tracker, trackerKind: 'dataset', date,
   startedAt, endedAt?, fields, route?, visibility, auto: true, backfill?,
   createdAt }
 ```
@@ -109,7 +109,7 @@ imported one, key for key:
 - **`visibility`** the tracker's, as every entry copies it.
 - **Private columns** (P8.3) are split as every form row is
   (`fieldPrivacy.js#splitRow`): their values go in the row's part, a
-  `to.atpota.tracker.entryPart` with the same rkey in the personal space, never
+  `app.ethogram.entryPart` with the same rkey in the personal space, never
   in the entry. Where the personal space can't be written, a private value is
   not written at all.
 - **The route**, only as the tracker's routes say (`routes.visibility`, P8.6),

@@ -369,7 +369,7 @@ export async function loadSpaceEntriesByTracker(agent, did, space) {
 
 /**
  * The user's folders in one space. Throws on a failed read. Never an area's
- * private part (to.atpota.tracker.folderPart): a row here is a folder in the
+ * private part (app.ethogram.folderPart): a row here is a folder in the
  * space (a group's descriptor), and loadSpaceBundle reads parts on their own.
  */
 export async function loadSpaceFolders(agent, did, space) {
@@ -393,7 +393,7 @@ async function loadOwnSpaceCollection(agent, did, space, collection) {
  * it and never read a blip as "this record was deleted".
  *
  * `parts` is the private parts of public form rows (D-26, P8.3:
- * to.atpota.tracker.entryPart, { uri, cid, rkey, space, value }), read only
+ * app.ethogram.entryPart, { uri, cid, rkey, space, value }), read only
  * from a space whose type declares the collection, which is the personal
  * space alone; a group space makes no request and returns []. They are read
  * as a list of their own, never through loadSpaceEntriesByTracker: a part's
@@ -401,7 +401,7 @@ async function loadOwnSpaceCollection(agent, did, space, collection) {
  * that tracker's public entries.
  *
  * `folderParts` is the private parts of areas (D-27, P8.4:
- * to.atpota.tracker.folderPart, the same row shape), read the same way: only
+ * app.ethogram.folderPart, the same row shape), read the same way: only
  * from a space whose type declares the collection (the personal space), a
  * group space making no request and returning [], a failed read named in
  * `failed`. Never through loadSpaceFolders: a part is not a folder, and a
