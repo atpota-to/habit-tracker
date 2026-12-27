@@ -95,17 +95,17 @@ import Testing
         }
         let abc = "did:plc:abc"
         for viewer in [Self.metric, Self.imperial] {
-            pin(Self.doc(Self.everyKind, viewer, handle: "alice.test", did: abc), 17081, 341,
-                "b0d04fb1621f5401df2a0c201c13850376574b0c7968ad8d84a047320caea234", "every kind")
-            pin(Self.doc([], viewer, handle: nil, did: nil), 15120, 329,
-                "f65efb22643905e771fe7ac44bfc6fe58643d2ffb144bf2c426892ea302622c5", "nothing known")
-            pin(A.skillFile(AgentContext(handle: "alice.test", viewer: viewer)), 15447, 333,
-                "3bdbf4f41a567674832e6ee997205d0f2a8516cb16023518922ad645aefa0a38", "the skill")
+            pin(Self.doc(Self.everyKind, viewer, handle: "alice.test", did: abc), 16887, 341,
+                "cb2a7df2995de8df498fffbc13cee6b30e53bc4f5c03e16807c87be4f69977b7", "every kind")
+            pin(Self.doc([], viewer, handle: nil, did: nil), 14991, 329,
+                "855f0682bd4d90089f99343f3653230236a24c5b115a1202cefe7c290df8709b", "nothing known")
+            pin(A.skillFile(AgentContext(handle: "alice.test", viewer: viewer)), 15313, 333,
+                "4e4f0d296c475d2655f2bb73560427ec00c04af59b04760ffef828faaa3cedd9", "the skill")
         }
-        pin(Self.doc(Self.measured, Self.metric, handle: "alice.test", did: abc), 17946, 344,
-            "48527c00d07037f40a55716e20ce8f93e55b37a22f4dc9c6f7fdce669c3a4a02", "measured, metric")
-        pin(Self.doc(Self.measured, Self.imperial, handle: "alice.test", did: abc), 17948, 344,
-            "60d32ca067629e9342fa7b4b0bd09f19073dc096e7239f417046a991d0170f62", "measured, imperial")
+        pin(Self.doc(Self.measured, Self.metric, handle: "alice.test", did: abc), 17782, 344,
+            "e21a4dd5e3a2f97c9b5195f93a872f6dc6d5498adbd9ccc835824c58462ac0e0", "measured, metric")
+        pin(Self.doc(Self.measured, Self.imperial, handle: "alice.test", did: abc), 17784, 344,
+            "af98cd2343bc1cccd77c60c732efe0af1d69c30ea0b50001d1d11627958d9c1c", "measured, imperial")
     }
 
     @Test func aDayWrittenAgainKeepsItsNoteAndAPhotoLosesItsPlace() {
@@ -141,7 +141,7 @@ import Testing
 
     @Test func theHead() {
         let head = """
-        # Working with my "tracker" data (`app.ethogram.*`)
+        # Working with my "ethogram" data (`app.ethogram.*`)
 
         I track habits, goals, and metrics as records in **my own AT Protocol repo**,
         under the `app.ethogram.*` collections. This explains how that data is modeled so you
@@ -168,7 +168,7 @@ import Testing
         #expect(Self.lines(skill)[..<5] == [
             "---", "name: tracker-log",
             "description: Read and log numbers, timed sessions, lists, and structured datasets stored in alice.test's AT Protocol repo as app.ethogram.* records. Use when asked to log a habit, record a value, mark something done, log time spent, add a log entry, fill in a form/row, or check tracker progress.",
-            "---", "# Working with my \"tracker\" data (`app.ethogram.*`)",
+            "---", "# Working with my \"ethogram\" data (`app.ethogram.*`)",
         ])
     }
 

@@ -22,7 +22,7 @@ import Testing
             ("", "4oymiquy7qobjgx36tejs35zeqt24qpemsnzgtfeswmrw6csxbkq"),
             ("abc", "xj4bnp4pahh6uqkbidpf3lrceoyagyndsylxvhfucd7wd4qacwwq"),
             ("at://did:plc:abc/app.ethogram.number/3kabc|2026-10-20",
-             "p253xkuz3ucjymapeve26vfhibypvrj7h7f7ay23rur2r263ghfa"),
+             "2txl73lyvcvk53i6e2wz5io3in67pz7e3kng6lxoebzsg2e2vioa"),
         ]
         for (input, want) in rows {
             #expect(Base32.encodeLower(SHA256.hash(Array(input.utf8))) == want, "\(input)")

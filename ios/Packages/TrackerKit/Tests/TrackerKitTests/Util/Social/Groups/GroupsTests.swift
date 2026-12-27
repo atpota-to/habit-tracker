@@ -175,7 +175,7 @@ import Testing
         #expect(G.challengeColor(bare("x", ["template": ["color": "moss"]])) == "moss")
         #expect(G.challengeColor(bare("x"), tracker: SocialBench.stretch) == "grey")
         #expect(G.challengeColor(bare("at://a/b/c")) == "moss" && G.challengeColor(bare("x")) == "brick")
-        #expect(G.challengeColor(bare("at://did:plc:mira/app.ethogram.challenge/c1")) == "slate")
+        #expect(G.challengeColor(bare("at://did:plc:mira/app.ethogram.challenge/c1")) == "moss")
         #expect(G.challengeColor(bare("", ["name": "Named"])) == "kraft")
         #expect(G.hashLabel("Autumn kilometres") == .moss && G.hashLabel("🏃") == .brick && G.hashLabel(nil) == .brick)
         #expect(G.challengeGlyph(autumn, trackerGlyph: "run") == "trophy" && G.challengeGlyph(reading, trackerGlyph: "book") == "book")

@@ -71,46 +71,30 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 
 ## Next session: start here
 
-**The Ethogram rename is half done (2026-12-27). Finish this first.** `main`
-at `8888166c` is merged here, and `ios/`, `docs/ios/` and this branch's own web,
-backend and consumer files say `app.ethogram.*` and Ethogram. The last commit
-with every test green is `bfabef83`, from before the rename. Don't open or merge
-a PR until the list below is done. What was run since: 45 of the 45 web,
-backend and consumer check scripts pass, the lexicon lint passes, the exporters
-say "0 written", and TrackerKit builds. TrackerKit's 5,528 tests give 45 issues,
-all in expected values. The app itself has not been built or tested since.
+**The Ethogram rename: build and test the app itself first (2026-12-27).**
+`main` at `8888166c` is merged here, and the code, the package's tests and
+these specs all say `app.ethogram.*` and Ethogram. TrackerKit's tests pass on
+Linux but for four checks that only fail there ([below](#trackerkit-on-linux)).
+**Nothing with Xcode has been run since**: the last commit on which the app and
+its tests were built and run is `bfabef83`, from before the rename. On a Mac:
+
+1. `swift test --package-path ios/Packages/TrackerKit`: all should pass.
+2. Build the app and run `TrackerTests` and `TrackerUITests` on an iPhone and an
+   iPad (see "Tests"). Expect a few old values: hashed keys, the queue's order
+   (`app.` sorts before a space's `at://`, where `to.` came after), the app's
+   name. Work each out from the web's JS (`src/utils/tid.js` and the rest),
+   never from what Swift printed; one the rename doesn't explain is a bug.
+3. Write what was run in the session log, and take this block out.
 
 What stays `to.atpota.tracker` on purpose (Apple identities, not lexicons): the
 bundle ids, the App Group, the URL scheme, the App Store product ids, the
 background task, widget and control ids, the Keychain service, the log
 subsystem, the Handoff types (`.viewTracker` and `.checkin`), and the Apple
 Health sync prefix and metadata keys (`.tracker` and `.entry`). Never run a
-blind find and replace over them.
+blind find and replace over them. Whether they follow the name is the owner's
+to say (step 9 of [Yours to do](#yours-to-do-in-order)).
 
-1. **Mend the expected values**, each worked out from the web's JS
-   (`src/utils/tid.js`, `groups.js`, `agentInstructions.js`), never copied from
-   what Swift printed: the hashed keys in `Base32Tests`, `SHA256Tests`,
-   `RecordKeyTests`, `OutboxTests#rkeys`, `TrackerServiceTests` (`recordKeys`,
-   `logsANumber`) and `RecordBuilderTests#numberEntryVector`; the colour of
-   `at://did:plc:mira/app.ethogram.challenge/c1` in `GroupsTests#colour`; the
-   lengths and SHA-256s in `AgentInstructionsTests#theWebsOwnBytes`, and in
-   `theHead` the title, which reads `my "ethogram" data` as the web's does. By
-   hand: `AppInfoTests` counts are `[8, 8, 45, 82]`; `ShareTextTests:130` has
-   `on+Ethogram`; `IntentLoggingTests:231` replaces `/to.` and must replace
-   `/app.`; `StoreCoreTests` 562 and 572 expect the queue's old order (it sorts
-   by key, and `app.` comes before a space's `at://` where `to.` came after).
-2. **Build the app and run** `TrackerTests` and `TrackerUITests` on an iPhone and
-   an iPad (see "Tests"). Expect more of the same: keys, order, the name.
-3. **The specs**: the same old keys stand in `port/`'s vectors (01 §6, 02 §5,
-   03 §5 and others): replace old by new. Lines saying "until D-14" or
-   "placeholder" about the name are out of date, and so is the step below that
-   says "Ethogram" until then; the comment at `src/screens/settings/DeleteAccount.jsx:3` says "[App name]".
-4. **`claude/web-faults`** conflicts with `main` in 4 files (`data-map.md`,
-   `check-preview-social.mjs`, `check-spaces.mjs`, `EditProfile.jsx`): keep its
-   side with the new names, and rename what it added.
-5. A row in the session log here and in `docs/design/plan.md`, then push. The
-   owner still has to say whether the Apple identities follow the new name
-   (`decisions.md`, D-14): they can't change once the app is on the App Store.
+Then:
 
 1. If the owner has answered something, build from the answer: 00 §8 says for
    each question what the app does now and what the other choices change.
@@ -287,14 +271,13 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
 
 **The app itself: 9 to 17.**
 
-9. **Name the app** (D-14, I-2), in four places: `APP_NAME` in
-   `src/constants/app.js` and `client_name` in `backend/lib/config.js` (a
-   release of the web and the backend, so the best time is with 5: the privacy
-   page the app opens prints the first); `AppInfo.name`
-   (`ios/Packages/TrackerKit/Sources/TrackerKit/Model/AppInfo.swift`; the tests
-   that print it, `AppInfoTests` first, have to follow) and
-   `TRACKER_DISPLAY_NAME` (`ios/Config/Base.xcconfig`). Several screens say
-   "Ethogram" until then.
+9. **Say whether Apple's identities follow the name** (D-14, I-2). The app is
+   named: Ethogram, in all four places that say it (`src/constants/app.js`,
+   `backend/lib/config.js`, `AppInfo.swift`, `ios/Config/Base.xcconfig`), and
+   the web and the backend have said it live since 27 December. The bundle
+   ids, the App Group, the URL scheme and the product ids are still
+   `to.atpota.tracker`, and can't change once the app is on the App Store, so
+   answer before 12 registers them with your team.
 10. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
     `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
     anon key, the web app's address and host, and
@@ -761,8 +744,7 @@ ios/
   scopes for Bookhive's and Popfeed's collections came with #176).
 - Bundle id `to.atpota.tracker`, widgets `to.atpota.tracker.widgets`, App
   Group `group.to.atpota.tracker`. The display name reads
-  `$(TRACKER_DISPLAY_NAME)` (default "Tracker") until the app has a name
-  (I-2, D-14).
+  `$(TRACKER_DISPLAY_NAME)`, Ethogram (I-2, D-14).
 
 ### The two backend changes
 
@@ -878,10 +860,17 @@ In an xcconfig, `//` starts a comment, so write URLs as `https:/$()/host`
 
 ## TrackerKit on Linux
 
-The core package's first half (S0.2 to K2.2) was built and tested on Linux
-with the Swift 6.4.1 toolchain (Ubuntu 24.04). Everything after it was built
-on a Mac and **has not been run on Linux**: it keeps to C-78's imports, but
-expect to mend a little before a cloud session can work on it.
+The whole package builds and its tests run on Linux with the Swift 6.4.1
+toolchain (Ubuntu 24.04), last on 27 December 2026, with nothing mended for it.
+A first build is slow (the largest test file alone takes 4 GB of memory); the
+tests then take about three minutes.
+
+**Four checks fail on Linux only**, all in
+`TypedNumberTests#groupedAsItsLanguageGroups`: `12,34,567`, `12,34,567.25` and
+`1,00,000` in Hindi, and `१२,३४,५६७.५` in Nepali. Linux's `NumberFormatter`
+groups every language in threes (its `secondaryGroupingSize` is 0, and it writes
+`1,234,567` for `hi-IN`), and `JSLocaleNumber` learns a language's grouping from
+it. Apple's has the Indian grouping, and they pass there.
 
 **Install** (or put these two lines in the cloud environment's setup
 script):
@@ -901,7 +890,7 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 738 tests in 54 suites when last run on Linux (2026-12-18)
+swift test --package-path ios/Packages/TrackerKit          # 5,516 tests in 458 suites on Linux (2026-12-27), 4 issues, all in one test (above)
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
@@ -2115,9 +2104,8 @@ default until you answer. These matter most:
   link).
 - **I-17 Which Apple Intelligence features ship.** Built on the default:
   shaping an idea and suggesting a question, each asked for with a press.
-- **I-2 The app name** (D-14), still open on the web too. The web names the
-  app in one file (`src/constants/app.js`); the port mirrors it in
-  `AppInfo`.
+- **I-2 The app name** (D-14) is settled: Ethogram. What is left of it is
+  whether Apple's identities follow (step 9 above).
 - **I-3 Signed-out public pages** (D-22) are built (A5.16) and wait for
   universal links (I-7) to be reached.
 - **I-50 to I-53**, raised by the 2026-11-22 update: the launch screen's
@@ -2747,3 +2735,17 @@ What the research could not confirm without Xcode, and what the build found:
     6; with the timer's test stopping its own clock, none in 6.
   - Starting a timer and stopping it within a second, from a shortcut, stops it,
     logs nothing and says `No timer is running.` The words are 21's; left.
+- 2026-12-27: **the Ethogram rename, in the package and the specs**, from a
+  cloud session with no Mac, so the app is not built or tested since.
+  - The 45 expected values that still held the old names were worked out by
+    running the web's own JS over the new addresses (`tid.js`, `groups.js`,
+    `agentInstructions.js`, `shareText.js`), and the queue's new order by the
+    outbox's own sort. The same scripts over the old addresses gave the old
+    values. Swift agreed with every one; none was a fault in the app.
+  - Sixteen old keys in `port/` were found by hashing every address in the docs,
+    tests and scripts under the old names. The lines that said "until D-14" now
+    say Ethogram.
+  - The package's second half ran on Linux for the first time: four checks fail
+    there only (Indian digit grouping, "TrackerKit on Linux", above).
+  - The lexicons' space declarations have a `title`, as the protocol's spec
+    says, where they had `name`; `LexiconFixtureTests` reads it.

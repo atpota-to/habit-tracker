@@ -228,7 +228,7 @@ import Testing
         // In a group's space it is its writer's.
         let mine = V.row("number", "a", space: V.group, [:]).uri
         #expect(!IntentLogging.isAnothers(mine, than: V.me))
-        #expect(IntentLogging.isAnothers(mine.replacingOccurrences(of: "/\(V.me)/to.", with: "/did:plc:other/to."), than: V.me))
+        #expect(IntentLogging.isAnothers(mine.replacingOccurrences(of: "/\(V.me)/app.", with: "/did:plc:other/app."), than: V.me))
         #expect(!IntentLogging.isAnothers("morning", than: V.me))
     }
 

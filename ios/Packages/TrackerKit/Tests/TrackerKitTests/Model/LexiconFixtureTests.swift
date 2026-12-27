@@ -44,8 +44,9 @@ struct LexiconFixtureTests {
             #expect(type == "record" || type == "space", "\(name): defs.main.type")
             #expect(jsTruthy(dig(main, "key")), "\(name): defs.main.key is required")
             if type == "space" {
-                let spaceName = dig(main, "name")?.stringValue ?? ""
-                #expect(!JSText.trim(spaceName).isEmpty, "\(name): a space needs a name")
+                let title = dig(main, "title")?.stringValue ?? ""
+                #expect(!JSText.trim(title).isEmpty && title.count <= 64, "\(name): a space needs a title")
+                #expect(dig(main, "name") == nil, "\(name): a space has a title, not a name")
                 let collections = dig(main, "collections")?.arrayValue ?? []
                 #expect(!collections.isEmpty, "\(name): non-empty collections")
                 #expect(!collections.contains("*"), "\(name): no wildcard")
@@ -278,7 +279,7 @@ struct LexiconFixtureTests {
             let declared = strings(dig(lex.doc(type.rawValue), "defs", "main", "collections"))
             #expect(declared == type.collections.map(\.nsid), "\(type): SPACE_COLLECTIONS differs from the lexicon")
             #expect(dig(lex.doc(type.rawValue), "defs", "main", "key")?.stringValue == type.keyRule)
-            #expect(dig(lex.doc(type.rawValue), "defs", "main", "name")?.stringValue == type.displayName)
+            #expect(dig(lex.doc(type.rawValue), "defs", "main", "title")?.stringValue == type.displayName)
         }
         #expect(SpaceType.personal.collections.count == 10)
         #expect(SpaceType.group.collections.count == 11)

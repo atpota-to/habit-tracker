@@ -22,14 +22,14 @@ import Testing
 
     @Test func rkeys() {
         let run = V.uri("number", "run1")
-        #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-18") == "kgmfbjgx5aguv")
-        #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-19") == "mdhxsybtwxgzp")
-        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:x/app.ethogram.number/ü", date: "2028-02-29") == "vdtsmhirn5bgq")
-        #expect(deterministicEntryRkey(trackerUri: V.uri(in: V.personal, "number", "r2"), date: "2026-01-01") == "s6rwcftgrefxj")
+        #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-18") == "bqfqltwm5aply")
+        #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-19") == "b3ta4rcz5z2cx")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:x/app.ethogram.number/ü", date: "2028-02-29") == "3fxk7igiikzfk")
+        #expect(deterministicEntryRkey(trackerUri: V.uri(in: V.personal, "number", "r2"), date: "2026-01-01") == "jup5gkb26bdgx")
         let keyed = [
             "did:plc:me|did:plc:mira": "pwa34owuukxuk",
-            "did:plc:me|at://did:plc:jonas/app.ethogram.challenge/c1": "245u6jk25m7de",
-            "did:plc:me|at://did:plc:mira/app.ethogram.entry/e1": "xxysqsnacpkyu",
+            "did:plc:me|at://did:plc:jonas/app.ethogram.challenge/c1": "ard2voyeoiwis",
+            "did:plc:me|at://did:plc:mira/app.ethogram.entry/e1": "wak4pyv6kmmti",
             "": "4oymiquy7qobj",
         ]
         let alphabet = Set("abcdefghijklmnopqrstuvwxyz234567")

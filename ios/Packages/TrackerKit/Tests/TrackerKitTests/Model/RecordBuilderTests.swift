@@ -59,7 +59,7 @@ import Testing
         let entry = RecordBuilders.numberEntry(trackerUri: Self.trackerUri, date: "2026-10-20", value: 15, note: nil,
                                                visibility: .public, now: Self.now)
         #expect(try sortedJSON(entry) == #"{"$type":"app.ethogram.entry","createdAt":"2026-10-20T08:00:00.000Z","date":"2026-10-20","tracker":"at://did:plc:abc/app.ethogram.number/3kabc","trackerKind":"number","value":15,"visibility":"public"}"#)
-        #expect(deterministicEntryRkey(trackerUri: Self.trackerUri, date: "2026-10-20") == "p253xkuz3ucjy")
+        #expect(deterministicEntryRkey(trackerUri: Self.trackerUri, date: "2026-10-20") == "2txl73lyvcvk5")
         let empty = RecordBuilders.numberEntry(trackerUri: Self.trackerUri, date: "2026-10-20", value: 15, note: "",
                                                visibility: .public, now: Self.now)
         #expect(empty.raw["note"] == nil)

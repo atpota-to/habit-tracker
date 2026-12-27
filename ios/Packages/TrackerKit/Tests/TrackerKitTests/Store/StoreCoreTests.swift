@@ -559,7 +559,7 @@ import Testing
         store.enqueuePut(.folderPart, "body", ["folder": .string(V.uri("folder", "body")), "members": [.string(V.uri(in: V.personal, "number", "pulse"))]],
                          space: V.personal)
         #expect(world.messages.count == 5)
-        #expect(world.queuedKeys == ["put folderPart/body", "put entry/r", "put entryPart/r"])
+        #expect(world.queuedKeys == ["put entry/r", "put folderPart/body", "put entryPart/r"])
     }
 
     /// A record follows what it names into its space, and a delete says where.
@@ -569,7 +569,7 @@ import Testing
         store.enqueuePut(.entry, "e", ["tracker": .string(pulse), "value": 60])
         store.enqueueDelete(.entry, "f", space: V.personal)
         store.enqueueDelete(.entry, "g")
-        #expect(world.queued.map(\.space) == [V.personal, V.personal, nil])
+        #expect(world.queued.map(\.space) == [nil, V.personal, V.personal])
         await world.flush()
         #expect(world.host.record(did: V.me, collection: TrackerCollection.entry.nsid, rkey: "e", space: V.personal) != nil)
     }

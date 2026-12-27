@@ -36,9 +36,9 @@ struct TrackerServiceTests {
     }
 
     @Test func recordKeys() {
-        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:alexrivera/app.ethogram.number/3kabc", date: "2026-10-18") == "fzvlox5h7g365")
-        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:abc/app.ethogram.number/3l2b3c4d5e6f7", date: "2026-01-01") == "ijqza7wztfepw")
-        #expect(deterministicRkey("at://did:plc:x/app.ethogram.challenge/3kchl") == "ez2akch27rbfp")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:alexrivera/app.ethogram.number/3kabc", date: "2026-10-18") == "3ecf2fsqwpi7u")
+        #expect(deterministicEntryRkey(trackerUri: "at://did:plc:abc/app.ethogram.number/3l2b3c4d5e6f7", date: "2026-01-01") == "r4h2bcn6m7m5t")
+        #expect(deterministicRkey("at://did:plc:x/app.ethogram.challenge/3kchl") == "ghscvwgofqm5o")
         let micros = UInt64(1_792_351_200_000_000)
         #expect(TID.encode(micros: micros, clockId: 0) == "3my6d6dhi2222")
         #expect(TID.encode(micros: micros, clockId: 1023) == "3my6d6dhi22zz")
@@ -307,7 +307,7 @@ struct TrackerServiceTests {
         let entry = TrackerCollection.entry.nsid
         let tracker = "at://did:plc:alexrivera/app.ethogram.number/3kabc"
         let made = try await service.logNumber(did: Self.me, trackerUri: tracker, date: "2026-10-18", value: 3, note: "")
-        #expect(made.rkey == "fzvlox5h7g365")
+        #expect(made.rkey == "3ecf2fsqwpi7u")
         #expect(made.value == ["$type": .string(entry), "tracker": .string(tracker), "trackerKind": "number", "date": "2026-10-18", "value": 3,
                                "visibility": "unlisted", "createdAt": .string(Self.now)])
         let again = try await service.logNumber(did: Self.me, trackerUri: tracker, date: "2026-10-18", value: 4, note: "wet", visibility: .public)
