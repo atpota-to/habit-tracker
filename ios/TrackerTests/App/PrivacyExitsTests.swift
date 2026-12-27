@@ -278,6 +278,21 @@ import TrackerKit
         #expect(left().isEmpty)
     }
 
+    /// The app itself, launched after one that was closed over a share sheet or
+    /// a picker, and after an older build whose every save given up left the
+    /// whole account behind. The folder is the test's own.
+    @Test func theNextLaunchTakesWhatWasLeft() throws {
+        let manager = FileManager.default, temporary = URL.temporaryDirectory.appending(path: "launch-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? manager.removeItem(at: temporary) }
+        for path in ["exports/\(UUID().uuidString)/ride.csv", "\(UUID().uuidString)/tracker-data.json", "outbox-\(UUID().uuidString).jsonl"] {
+            let file = temporary.appending(path: path)
+            try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("zebra".utf8).write(to: file)
+        }
+        _ = AppContainer.live(temporary: temporary)
+        #expect(try manager.contentsOfDirectory(atPath: temporary.path()) == [])
+    }
+
     // MARK: Pictures
 
     /// Pictures come from anyone's host, so they carry no cookie to it and keep

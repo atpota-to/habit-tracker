@@ -34,6 +34,7 @@ public struct CoordinatedInboxFile: InboxFile {
     public func take(where isTaken: (Data) -> Bool) throws -> [Data] {
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         return try held { url in
+            clearHalfWritten(beside: url)
             let lines = try Data(contentsOf: url).split(separator: Self.lineBreak).map { Data($0) }
             var taken: [Data] = [], left = Data()
             for line in lines {
@@ -47,6 +48,16 @@ public struct CoordinatedInboxFile: InboxFile {
                 try left.write(to: url, options: .atomic)
             }
             return taken
+        }
+    }
+
+    /// What another file beside it is: a taking stopped before the lines left
+    /// were in place. Nobody is writing one while this one is held.
+    private func clearHalfWritten(beside url: URL) {
+        let manager = FileManager.default
+        for other in (try? manager.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)) ?? []
+        where other.lastPathComponent.hasPrefix(url.lastPathComponent + ".") {
+            try? manager.removeItem(at: other)
         }
     }
 
