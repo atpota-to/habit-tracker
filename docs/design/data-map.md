@@ -97,11 +97,17 @@ carry `.code` and `.status`):
 
 ```
 com.atproto.repo.{createRecord, putRecord, deleteRecord, getRecord, listRecords, describeRepo}
-com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords, listSpaces}
-com.atproto.simplespace.{createSpace, updateSpace, deleteSpace, getSpace, putMember, removeMember, listMembers}
+com.atproto.space.{createRecord, putRecord, deleteRecord, getRecord, listRecords, listSpaces,
+                   createSpace, updateSpace, deleteSpace, getSpace}
+com.atproto.memberspace.{putMembers, removeMembers, listMembers}
 app.bsky.actor.getProfile          (unused)
 uploadBlob(bytes, { encoding })    POST /oauth/upload-blob, NET
 ```
+
+Beside the agent, the client's own calls: `readSpace` (POST `/spaces/read`)
+and the Atmosphere Groups ones (`/groups/*`: `groupHost`, `resolveGroup`,
+`groupSignIn`, `groupSession`, `groupSignOut`, `asGroup`, `groupRpc`,
+`uploadGroupBlob`, `groupBlobUrl`; `docs/GROUPS.md`).
 
 Anything else: `oauthClient.proxyCall('GET'|'POST', nsid, params, body, { atprotoProxy: getAppViewProxyHeader() })`.
 
@@ -1166,7 +1172,9 @@ through `utils/groupMaking.js`, which keeps what was made between presses),
 `nameGroup(space, { name, description? })` → bool
 (a group whose name was never written), `loadSpaceLabel(space)` → name \|
 null (cached in `labelsBySpace`), `loadMembers(space)` → `[{ did, read, write
-}]` (`[]` when refused; `membersRead[space]` is true once they were read and
+}]` (the authority asks `memberspace.listMembers`; anyone else reads the list
+the memberspace publishes into the space, `spaceService.readPublishedMembers`;
+`[]` when refused; `membersRead[space]` is true once they were read and
 false when the read failed, for whoever must not take one for the other),
 `addMember(space, did, access = { read: true, write:
 true })` → bool, `removeMember(space, did)` → bool, `deleteGroup(space)` →
@@ -1185,6 +1193,42 @@ column first goes private; NET) ever makes the space for them.
 Members are added one at a time, so a mid-way failure leaves a half-made
 group, which the next press goes on with. The settings
 page and a group's page read `utils/spacesView.js`.
+
+
+### 2.20a Atmosphere Groups (`state/groupStore.js`)
+
+`initGroups(oauthClient, did)` (`app/effects/useBoot.js`, after the Spaces
+probe; `status: 'off'` with `reason: 'backend' | 'pds'` where they can't
+work), `resetGroups({ forgetCache })`, `refreshGroups()` (your groups and
+invites; makes your inbox once), `resolveGroupRef(handleOrDid)`,
+`loadGroup(did, { force })`, `loadProfile`, `loadRoster`, `loadSession(did)`
+→ `{ signedIn, scope }`. As the person: `joinGroup(did, { message, invite })` →
+`'admitted' | 'pending' | false`, `withdrawRequest`, `confirmGroup`,
+`leaveGroup`, `loadHost()`, `startGroup(draft)` → `{ did } | { error, code }`.
+As the group: `signInAsGroup(did, returnTo)` (leaves the page),
+`signOutOfGroup`, `saveGroupProfile(did, patch, file?)`, `setJoinPolicy`,
+`loadRequests`, `admit`, `deny`, `setRoles`, `removeFromGroup`,
+`invitePeople(did, dids, { message })` → how many were sent, `setUpTracking`
+→ the tracker space's URI. Running it (Run the group's sheets,
+`GroupAdminSheets.jsx`): `loadDetail` (group-host's `getGroup`: what you may
+give), `saveRole(did, draft, roleId?)`, `removeRole`, `saveRule(did, draft,
+rkey?)`, `removeRule`, `moveRule(did, from, to)`, `loadPolicy(did, space,
+{ quiet })`, `setProfilePublic`, `setTrackingRoles`, `loadDeclared` /
+`setListed` (the declaration), `loadInvitesSent` / `revokeInviteSent`,
+`deleteWholeGroup`; as the person, `declineGroupInvite`. Failures toast in
+the host's words (`utils/atgroups.js#groupErrorWords`). Notifications:
+`state.events` (being let in, noticed by `refreshGroups`), the invites and
+each run group's waiting requests feed `utils/atgroups.js#groupNotifications`,
+which `state/notificationStore.js` merges (`subscribeGroups`); at sign-in,
+`registerInviteNotify` asks the backend to register for your inbox where
+`capabilities.groupNotify`. Finding: `loadDiscover()` → `state.discover`
+(`{ state, list }`, the AppView's declarations, then each profile). Hooks:
+`hooks/useAtGroups.js` (`useAtGroups`, `useAtGroup(ref)`, `useFindGroups`,
+`useGroupAvatar`, `useTrackerSpaceGroup`). Screens: Groups'
+`AtGroupsSection.jsx` (with Find a group), `AtGroupPage.jsx` and
+`GroupAdminSheets.jsx`, New group's `NewAtGroupForm.jsx`, Notifications;
+NewChallenge offers a group's tracker space; `useGroupRows` leaves those
+tracker spaces out of the friends groups.
 
 ### 2.21 Dashboards (D-4: extra boards on Trackers)
 
@@ -1520,6 +1564,27 @@ members' repos; `probeSupport`/`resetSupportCache` own the cached capability
 probe (`tracker-spaces-support-<did>`, one for each account; a "no" is only an answer that says the
 method is unknown, and expires after 24 h). Pure and safe
 anywhere: `isOwnSpace(spaceUri, did)`.
+
+### 3.13a `services/groupService.js` (Atmosphere Groups, NET)
+
+Called through `groupStore` (§2.20a); `docs/GROUPS.md`. As the person:
+`myGroupDids(agent)` (`listSpaces` of `org.atgrp.members`), `ensureInbox`,
+`loadInvites`, `loadProfile` (meta space, the group's repo only),
+`loadRoster` (two reads of the members space), `requestJoin`,
+`cancelJoinRequest`, `myJoinRequest` (group-host's own method; `undefined`
+when unknown), `confirmMembership` / `removeConfirmation`, `leaveGroup`,
+`createGroup` (group-host's `org.atgrp.internal.createGroup`). As the group
+(`oauthClient.asGroup`, a per-person session): `saveAbout`,
+`saveJoinPolicy`, `listJoinRequests`, `denyJoinRequest`, `putMembership`,
+`removeMembership`, `sendInvite`, `revokeInvite`, `createTrackerSpace`,
+`uploadGroupAvatar`, `putRole`, `deleteRole`, `putRule`, `deleteRule`,
+`getSpacePolicy`, `setSpacePolicy`, `getDeclaration`, `setDeclaration` (the
+one public-repo record); group-host's own `groupDetail`, `invitesSent`,
+`declineInvite`, `hostInvites`, `deleteGroup`; `groupAvatarUrl` reads a
+picture through the backend. AppView: `loadDeclaredGroups()` (Supabase,
+`trackerapp_group_declarations`; null with no AppView). Backend:
+`registerInviteNotify` (`POST /groups/notify`). Pure shapes:
+`utils/atgroups.js` (`check-atgroups.mjs`).
 
 ### 3.14 Images (`utils/images.js`, NET)
 

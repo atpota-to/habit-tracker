@@ -100,7 +100,7 @@ group('Books and Films (D-31): the library connection, fixed, named, the past br
   ok(F.kindOf(amount) === 'amount' && !amount.connection, 'An amount after Books has no connection')
   ok(F.logsItself('books') && F.logsItself('films') && F.logsItself('auto') && !F.logsItself('amount'), 'all three log themselves')
   ok(F.inputWords(books) === 'Kept in Bookhive' && F.inputWords(films) === 'Kept in Popfeed', 'how it is logged, in words')
-  ok(F.createBlocker({ ...books, space: 'at://did:plc:x/space/app.ethogram.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
+  ok(F.createBlocker({ ...books, space: 'at:space/did:plc:x/app.ethogram.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
   ok(F.createBlocker(books) === null || F.createBlocker(books) === '', 'ready to make as it is')
   ok(F.kindById('books').icon === 'book' && F.kindById('films').icon === 'film', 'a book and a film')
 })
@@ -426,14 +426,14 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.copyName('Run') === 'Run copy', 'Run copy')
   const long = F.copyName('x'.repeat(100))
   ok([...long].length === 100 && long.endsWith(' copy'), 'a copy of a 100-character name stays at 100')
-  const folders = [{ uri: 'at://me/app.ethogram.folder/a', value: { name: 'Body' } }, { uri: 'at://me/space/app.ethogram.group/x/me/app.ethogram.folder/d', space: 'at://me/space/app.ethogram.group/x', value: { name: 'Crew' } }]
+  const folders = [{ uri: 'at://did:plc:me/app.ethogram.folder/a', value: { name: 'Body' } }, { uri: 'at:space/did:plc:me/app.ethogram.group/x/did:plc:me/app.ethogram.folder/d', space: 'at:space/did:plc:me/app.ethogram.group/x', value: { name: 'Crew' } }]
   ok(same(F.folderChoices(folders, {}).map((f) => f.value.name), ['Body']), 'a group descriptor is never a folder choice')
   // Areas (D-27, P8.4): a tracker in a space by the kind of space.
-  const PERSONAL = 'at://me/space/app.ethogram.personal/self'
-  const GROUP = 'at://me/space/app.ethogram.group/x'
+  const PERSONAL = 'at:space/did:plc:me/app.ethogram.personal/self'
+  const GROUP = 'at:space/did:plc:me/app.ethogram.group/x'
   const pulse = { uri: `${PERSONAL}/me/app.ethogram.number/p`, space: PERSONAL, value: { name: 'Resting pulse' } }
   const crewKm = { uri: `${GROUP}/me/app.ethogram.number/k`, space: GROUP, value: { name: 'Crew km' } }
-  const run = { uri: 'at://me/app.ethogram.number/r', space: null, value: { name: 'Run' } }
+  const run = { uri: 'at://did:plc:me/app.ethogram.number/r', space: null, value: { name: 'Run' } }
   ok(same(F.folderChoices(folders, { tracker: run }).map((f) => f.value.name), ['Body']), 'a public tracker gets the public areas')
   ok(same(F.folderChoices(folders, { tracker: run, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a public tracker gets them with a part space too')
   ok(F.folderChoices(folders, { tracker: crewKm }).length === 0, 'a group-space tracker gets no areas')
@@ -441,7 +441,7 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(same(F.folderChoices(folders, { tracker: pulse, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a personal-space tracker with a part space gets the public areas')
   ok(F.folderChoices(folders, { tracker: pulse }).length === 0, 'a personal-space tracker without a part space gets no areas')
   ok(F.folderChoices(folders, { tracker: pulse, partSpace: GROUP }).length === 0, 'a group space is never a part space')
-  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at://you/space/app.ethogram.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
+  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at:space/did:plc:you/app.ethogram.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
   // New tracker: its destination's kind.
   ok(same(F.folderChoices(folders, { inSpace: 'personal', partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a new tracker headed for your private space gets the public areas where a part can be written')
   ok(F.folderChoices(folders, { inSpace: 'personal' }).length === 0, 'a new tracker headed for your private space without a part space gets none')
@@ -472,9 +472,9 @@ const daysAgo = (k) => {
   d.setDate(d.getDate() - k)
   return dayKey(d)
 }
-const numEntry = (k, value) => ({ uri: `at://me/app.ethogram.entry/e${k}`, value: { date: daysAgo(k), value, trackerKind: 'number' } })
+const numEntry = (k, value) => ({ uri: `at://did:plc:me/app.ethogram.entry/e${k}`, value: { date: daysAgo(k), value, trackerKind: 'number' } })
 const water = (goal, extra = {}) => ({
-  uri: 'at://me/app.ethogram.number/water',
+  uri: 'at://did:plc:me/app.ethogram.number/water',
   substrate: 'number',
   value: { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0, createdAt: new Date(Date.now() - 60 * 864e5).toISOString(), goal, ...extra },
 })
@@ -520,15 +520,15 @@ group('the preview tile and row (second review)', () => {
   const noGoal = F.previewTracker(stored, { ...draft, goal: null }, {})
   ok(noGoal.value.goal === undefined && tileModel(noGoal, entries).kind === 'bars', 'No goal: the week as bars')
   ok(F.previewTracker(stored, { ...draft, visibility: 'public' }, {}).value.visibility === 'public', 'who sees it follows the draft')
-  const sp = { ...stored, space: 'at://me/space/app.ethogram.personal/self' }
+  const sp = { ...stored, space: 'at:space/did:plc:me/app.ethogram.personal/self' }
   ok(F.previewTracker(sp, { ...draft, visibility: 'public' }, {}).value.visibility === undefined, 'a space tracker keeps its space')
   // A workout with rows reads its last session, not "No rows yet".
   const strength = {
-    uri: 'at://me/app.ethogram.dataset/s',
+    uri: 'at://did:plc:me/app.ethogram.dataset/s',
     substrate: 'dataset',
     value: { name: 'Strength', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number' }] },
   }
-  const rows = [{ uri: 'at://me/app.ethogram.entry/r1', value: { date: daysAgo(0), trackerKind: 'dataset', createdAt: new Date().toISOString(), fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }] } }]
+  const rows = [{ uri: 'at://did:plc:me/app.ethogram.entry/r1', value: { date: daysAgo(0), trackerKind: 'dataset', createdAt: new Date().toISOString(), fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }] } }]
   const sd = F.draftFromTracker(strength)
   const st = tileModel(F.previewTracker(strength, sd, {}), rows)
   ok(st.kind === 'session' && st.chart.rows.length === 1, `a workout with rows shows its last session (${st.kind})`)
@@ -980,8 +980,8 @@ const metricRide = () => ({
   },
 })
 const RIDE_ROWS = [
-  { uri: 'at://me/app.ethogram.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
-  { uri: 'at://me/app.ethogram.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
+  { uri: 'at://did:plc:me/app.ethogram.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
+  { uri: 'at://did:plc:me/app.ethogram.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
 ]
 const byKey = (list, key) => (list || []).find((m) => m.key === key)
 const targetOfKey = (d, key) => byKey(d.metrics, key)?.goal?.targetValue
@@ -1404,7 +1404,7 @@ group('private fields: buildFields writes a column\'s visibility on a form outsi
   ok(same(built.fields, ride.value.fields), `draftFromTracker → buildFields round-trips exactly (${JSON.stringify(built.fields)})`)
   ok(same(F.settingsPatch(d, d, ride, F.locksFor(ride, 5)), {}), 'nothing changed, nothing to save')
   // In a space every column is private already: nothing is written.
-  ok(buildFields({ ...d, space: 'at://did:plc:me/space/app.ethogram.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
+  ok(buildFields({ ...d, space: 'at:space/did:plc:me/app.ethogram.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
   // A game's round fields never do.
   const game = { substrate: 'game', inputMethod: 'scorecard', name: 'Darts', config: { format: 'versus', roundFields: [{ id: 'g', key: '', label: 'Score', type: 'number', visibility: 'private' }] } }
   ok(!('visibility' in buildFields(game).roundFields[0]), 'never on a game\'s round fields')
@@ -1518,7 +1518,7 @@ group('private fields: a choice made, and the draft\'s private columns (P8.3)', 
   // privateColumns.
   const d = F.draftFromTracker(rideOf())
   ok(same(F.privateColumns(d).map((f) => f.key), ['hr']), 'a form\'s private columns, serialized')
-  ok(F.privateColumns({ ...d, space: 'at://did:plc:me/space/app.ethogram.personal/self' }).length === 0, 'none in a space')
+  ok(F.privateColumns({ ...d, space: 'at:space/did:plc:me/app.ethogram.personal/self' }).length === 0, 'none in a space')
   ok(F.privateColumns({ ...d, visibility: 'space' }).length === 0, 'none when New tracker goes to a space')
   ok(F.privateColumns(F.draftFromTracker(rideOf({}))).length === 0, 'none without one')
   ok(F.privateColumns({ ...F.pickKind(EMPTY_DRAFT, 'game'), config: { roundFields: [{ id: 'x', label: 'S', type: 'number', visibility: 'private' }] } }).length === 0 && F.privateColumns(null).length === 0, 'none for a game, or nothing')
@@ -1539,7 +1539,7 @@ group('private fields: the metric\'s reading line (metricPrivacyLine, P8.3)', ()
   ok(MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' })) === 'Beats uses Moving time and Heart rate, and Heart rate is private, so it is too. Its name and target stay in the public record.', `a total's inputs (${MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' }))})`)
   ok(MF.metricPrivacyLine(ride, pace, 'My pace').startsWith('My pace uses'), 'the row\'s name')
   ok(MF.metricPrivacyLine(rideOf({}), pace) === '', 'no column visibility: no line (every other form draws as it did)')
-  ok(MF.metricPrivacyLine({ ...ride, space: 'at://did:plc:me/space/app.ethogram.personal/self' }, pace) === '', 'in a space: no line')
+  ok(MF.metricPrivacyLine({ ...ride, space: 'at:space/did:plc:me/app.ethogram.personal/self' }, pace) === '', 'in a space: no line')
   ok(MF.metricPrivacyLine(ride, m({ field: 'gone' })) === '', 'a broken metric: no line')
   const unlisted = { ...ride, value: { ...ride.value, visibility: 'unlisted' } }
   ok(MF.metricPrivacyLine(unlisted, pace) === 'Pace uses Distance and Moving time, and both are off your profile.', 'an unlisted tracker reads off your profile')
@@ -1908,7 +1908,7 @@ wgroup('routes: draftFromTracker reads them on a workout only, buildFields write
   // Never for a space draft: a settings draft in a space, New tracker's 'space'.
   const on = F.setRoutes(F.draftFromTracker(run), 'public')
   ok(same(buildFields(on).routes, { visibility: 'public' }), 'on: written')
-  ok(!('routes' in buildFields({ ...on, space: 'at://did:plc:workout/space/app.ethogram.personal/self' })), 'never for a draft in a space')
+  ok(!('routes' in buildFields({ ...on, space: 'at:space/did:plc:workout/app.ethogram.personal/self' })), 'never for a draft in a space')
   ok(!('routes' in buildFields({ ...on, visibility: 'space' })), 'nor for one headed for a space')
   ok(!('routes' in buildFields(F.setRoutes(F.draftFromTracker(run), 'off'))), 'off: no key')
 })
@@ -1955,7 +1955,7 @@ wgroup('routes: Save patches them, never fixed once you log (settingsPatch, P8.6
   const lk = F.locksFor(pub, 5)
   ok(!Object.values(lk).some((x) => x === 'routes') && !('routes' in lk), 'locksFor holds nothing about routes')
   // In a space no routes are offered, so a draft there patches none.
-  const inSpace = { ...pub, space: 'at://did:plc:workout/space/app.ethogram.personal/self', uri: 'at://did:plc:workout/space/app.ethogram.personal/self/did:plc:workout/app.ethogram.dataset/w9', value: { ...pub.value, routes: undefined } }
+  const inSpace = { ...pub, space: 'at:space/did:plc:workout/app.ethogram.personal/self', uri: 'at:space/did:plc:workout/app.ethogram.personal/self/did:plc:workout/app.ethogram.dataset/w9', value: { ...pub.value, routes: undefined } }
   const sd = F.draftFromTracker(inSpace)
   ok(same(F.settingsPatch(sd, F.setRoutes(sd, 'public'), inSpace, F.locksFor(inSpace, 0)), {}), 'a tracker in a space: Public patches nothing')
 })
@@ -2013,7 +2013,7 @@ wgroup('routes: what Routes offers, by privacy (routeChoice, P8.6)', () => {
   // Not offered: not a workout, or in a space.
   ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/app.ethogram.dataset/s', substrate: 'dataset', value: { name: 'S', inputMethod: 'form', fields: [] } }), spaces) === null, 'a plain form: null')
   ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/app.ethogram.number/n', substrate: 'number', value: { name: 'N', inputMethod: 'toggle' } }), spaces) === null, 'a number tracker: null')
-  ok(F.routeChoice({ ...d, space: 'at://did:plc:workout/space/app.ethogram.personal/self' }, spaces) === null, 'a tracker in a space: null')
+  ok(F.routeChoice({ ...d, space: 'at:space/did:plc:workout/app.ethogram.personal/self' }, spaces) === null, 'a tracker in a space: null')
   ok(F.routeChoice(d, { ...spaces, inSpace: true }) === null && F.routeChoice({ ...d, visibility: 'space' }, spaces) === null, 'privacy in a space, or a draft headed for one: null')
   ok(F.routeChoice(null, spaces) === null && F.routeChoice(EMPTY_DRAFT, spaces) === null, 'no draft: null')
   ok(same(F.routeChoice(d, null).options.map((o) => o.id), ['off', 'public']), 'no privacy read: as where spaces don\'t work')

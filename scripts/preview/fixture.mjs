@@ -706,7 +706,7 @@ function rideRows(now, { privateFields = false, evening = null } = {}) {
 export function rideParts(did, now, variant) {
   const { flags, evening } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
   if (!flags.has('private-fields')) return []
-  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const space = `at:space/${did}/${SPACE_NS.personal}/self`
   const tracker = rideUri(did, now)
   const out = []
   for (const row of rideRows(now, { privateFields: true, evening })) {
@@ -1060,7 +1060,7 @@ export function cyclingUri(did, now) {
 export function cyclingRouteParts(did, now, variant) {
   const { flags } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
   if (!flags.has('routes')) return []
-  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const space = `at:space/${did}/${SPACE_NS.personal}/self`
   const tracker = cyclingUri(did, now)
   const out = []
   for (const imp of routedImports('ride', now).values()) {
@@ -1092,7 +1092,7 @@ const BODY_PART_OFF = 25
 
 /** Resting pulse's space URI for `did` at `now`: what buildSpaceFixture's put() gives it. */
 export function pulseUri(did, now) {
-  return `at://${did}/space/${SPACE_NS.personal}/self/${did}/${C.number}/${tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())}`
+  return `at:space/${did}/${SPACE_NS.personal}/self/${did}/${C.number}/${tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())}`
 }
 
 // Body's part, in the store's shape, from the folders and trackers a
@@ -1100,7 +1100,7 @@ export function pulseUri(did, now) {
 function bodyParts(did, now, folders, trackers) {
   const body = folders.find((f) => f.value?.name === 'Body')
   if (!body) return []
-  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const space = `at:space/${did}/${SPACE_NS.personal}/self`
   const weight = trackers.find((t) => t.value?.name === 'Weight')
   const members = [...body.value.members]
   const after = weight ? members.indexOf(weight.uri) : -1
@@ -2787,8 +2787,8 @@ export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
 // has to show.
 //
 // Two spaces, both anchored on the preview account:
-//   personal  at://<did>/space/app.ethogram.personal/self   (one track in it)
-//   group     at://<did>/space/app.ethogram.group/<tid>     (three members,
+//   personal  at:space/<did>/app.ethogram.personal/self   (one track in it)
+//   group     at:space/<did>/app.ethogram.group/<tid>     (three members,
 //             named by a `folder` DESCRIPTOR record, as spaceService writes it)
 //
 // A record inside a space lives in the writer's own repo for that space, so
@@ -2825,8 +2825,8 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
   const variant = parseVariant(opts.variant)
   const flags = [...variant.flags]
   const groupSkey = tidAt(at(now, 30, 9).getTime())
-  const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
-  const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
+  const personalUri = `at:space/${did}/${SPACE_NS.personal}/self`
+  const groupUri = `at:space/${did}/${SPACE_NS.group}/${groupSkey}`
 
   // space → repo → collection → [{ rkey, cid, value }]
   const repos = {}
@@ -2999,7 +2999,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
       { uri: personalUri, type: SPACE_NS.personal, skey: 'self' },
       { uri: groupUri, type: SPACE_NS.group, skey: groupSkey },
     ],
-    // What com.atproto.simplespace.listMembers answers, per space.
+    // What com.atproto.memberspace.listMembers answers, per space.
     members: {
       [personalUri]: [{ did, read: true, write: true }],
       [groupUri]: [

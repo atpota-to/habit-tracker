@@ -255,8 +255,8 @@ const NOW = new Date(2026, 9, 18, 20, 12, 0, 0) // Sunday 18 October 2026, 20:12
 const NS = 'app.ethogram'
 const DID = 'did:plc:alex'
 const MIRA = 'did:plc:mira'
-const SPACE = `at://${DID}/space/${NS}.personal/self`
-const GROUP = `at://${DID}/space/${NS}.group/3kgroup`
+const SPACE = `at:space/${DID}/${NS}.personal/self`
+const GROUP = `at:space/${DID}/${NS}.group/3kgroup`
 
 const T = (substrate, rkey, value, { did = DID, space = null } = {}) => ({
   substrate,
@@ -1186,7 +1186,7 @@ await group('foreign · what someone else wrote is held to what a record can say
     globalThis.fetch = real
   }
   const group = { session: { did: 'did:plc:me' }, readSpace: async () => ({ partial: false, records: ['did:plc:me', 'did:plc:x'].map((did) => ({ did, value: { name } })) }) }
-  const read = await readAcrossMembers(group, 'at://did:plc:me/space/x/y', ['n'])
+  const read = await readAcrossMembers(group, 'at:space/did:plc:me/x/y', ['n'])
   ok(read.records[0].value.name.length === 900000 && read.records[1].value.name.length === 200 && read.partial === false, 'a group’s records: the others’ held, yours whole')
 })
 

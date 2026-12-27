@@ -73,8 +73,8 @@ async function stateOfDenial(params) {
 async function askPlainly(userDID, granted, stateData) {
   const { scope } = scopes.requestScope({
     collections: scopes.beyondBase(scopes.describeGrant(granted).collections, { extraTokens: config.EXTRA_SCOPE_TOKENS }),
-    declared: scopes.declaredScope({ registered: await registeredNsids(), extraTokens: config.EXTRA_SCOPE_TOKENS }),
-    extraTokens: config.EXTRA_SCOPE_TOKENS,
+    declared: scopes.declaredScope({ registered: await registeredNsids(), extraTokens: config.DECLARED_EXTRA_TOKENS }),
+    extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN,
     plain: true,
   });
   return oauthClient.generateLoginUrl(userDID, {

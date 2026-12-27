@@ -31,10 +31,13 @@
 // had no answer (not a no) it says that, and offers Check again here.
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
+import { Button, Card, ChoiceCard, ChoiceGroup, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed, pageHere } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
+import { loadHost, useGroupStore } from '../../state/groupStore.js'
+import { GROUP_COPY } from '../../constants/groups.js'
+import NewAtGroupForm from './NewAtGroupForm.jsx'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -111,6 +114,17 @@ export default function NewGroup() {
   const [noAnswer, setNoAnswer] = useState(false)
   const busy = making.busy || checking
   const done = useRef(false)
+  // Which kind (docs/GROUPS.md): a group of its own (an Atmosphere Group on
+  // the app's group host), offered where groups work and a host is set, or a
+  // private group on your account (a space with a member list).
+  const atg = useGroupStore()
+  const [kind, setKind] = useState(() => (new URLSearchParams(location.search).get('kind') === 'own' ? 'own' : 'private'))
+  const [ownDraft, setOwnDraft] = useState(false)
+  useEffect(() => {
+    if (atg.status !== 'off' && atg.status !== 'idle') loadHost()
+  }, [atg.status])
+  const canOwn = atg.status !== 'off' && atg.status !== 'idle' && !!atg.host?.url && (atg.host.domains || []).length > 0
+  const own = canOwn && kind === 'own'
   const patch = useCallback(
     (p) => {
       maker.edited()
@@ -120,7 +134,7 @@ export default function NewGroup() {
   )
 
   // Leaving with something typed or chosen asks first; making it never does.
-  const hasDraft = groupDraftHasContent(draft) && !half
+  const hasDraft = (own ? ownDraft : groupDraftHasContent(draft)) && !half
   const guard = useBlocker(useCallback(() => hasDraft && !done.current, [hasDraft]))
   useEffect(() => {
     if (!hasDraft) return undefined
@@ -305,6 +319,60 @@ export default function NewGroup() {
   }
 
   const why = newGroupWhy(draft, { online, supported: !!sp.supported, tried, outcome })
+  const kindPicker = canOwn ? (
+    <ChoiceGroup legend="What kind of group" value={kind} onChange={setKind}>
+      <ChoiceCard value="own" title={GROUP_COPY.kindGroup} description={GROUP_COPY.kindGroupSub} />
+      <ChoiceCard value="private" title={GROUP_COPY.kindPrivate} description={GROUP_COPY.kindPrivateSub} />
+    </ChoiceGroup>
+  ) : null
+  const leaveSheet = (
+    <ResponsiveSheet
+      open={guard.state === 'blocked'}
+      onClose={() => guard.state === 'blocked' && guard.reset()}
+      closeLabel="Keep setting it up"
+      title={name ? `Leave without making ${name}?` : 'Leave without making it?'}
+      description="What you’ve set up so far isn’t kept."
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => guard.state === 'blocked' && guard.reset()}>
+            Keep going
+          </Button>
+          <Button
+            full
+            data-final=""
+            onClick={() => {
+              done.current = true
+              if (guard.state === 'blocked') guard.proceed()
+            }}
+          >
+            Leave
+          </Button>
+        </>
+      }
+    />
+  )
+  if (own) {
+    return frame(
+      <>
+        <div className={`${c.columns} ${s.centred}`}>
+          <NewAtGroupForm
+            titleId={titleId}
+            kindPicker={kindPicker}
+            host={atg.host}
+            online={online}
+            phone={phone}
+            onDraft={setOwnDraft}
+            onMade={({ handle, name: made }) => {
+              done.current = true
+              pushToast(`${made} is made.`)
+              navigate(groupPagePath(handle), { replace: true })
+            }}
+          />
+        </div>
+        {leaveSheet}
+      </>,
+    )
+  }
   return frame(
     <>
       <div className={`${c.columns} ${s.centred}`}>
@@ -313,6 +381,7 @@ export default function NewGroup() {
             <h1 id={titleId} className={c.title}>
               Make a private group
             </h1>
+            {kindPicker}
             <Field
               ref={nameRef}
               label="Name"
@@ -354,30 +423,7 @@ export default function NewGroup() {
         </form>
         {!phone && <Preview draft={draft} />}
       </div>
-      <ResponsiveSheet
-        open={guard.state === 'blocked'}
-        onClose={() => guard.state === 'blocked' && guard.reset()}
-        closeLabel="Keep setting it up"
-        title={name ? `Leave without making ${name}?` : 'Leave without making it?'}
-        description="What you’ve set up so far isn’t kept."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => guard.state === 'blocked' && guard.reset()}>
-              Keep going
-            </Button>
-            <Button
-              full
-              data-final=""
-              onClick={() => {
-                done.current = true
-                if (guard.state === 'blocked') guard.proceed()
-              }}
-            >
-              Leave
-            </Button>
-          </>
-        }
-      />
+      {leaveSheet}
     </>,
   )
 }

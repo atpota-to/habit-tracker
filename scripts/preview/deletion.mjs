@@ -23,7 +23,7 @@ const refused = (status, code, more = {}) => ({ status, body: { success: false, 
 const said = (data) => ({ status: 200, body: { success: true, data } })
 // What one call was: `xrpc` the host's method without its prefix, or `route` one of our server's.
 const only = (xrpc, answer) => (c) => (c.xrpc === xrpc ? answer : null)
-const host = (answer) => (c) => (c.xrpc && !c.xrpc.startsWith('space.') && !c.xrpc.startsWith('simplespace.') ? answer : null)
+const host = (answer) => (c) => (c.xrpc && !c.xrpc.startsWith('space.') && !c.xrpc.startsWith('memberspace.') ? answer : null)
 const server = (answer) => (c) => (c.route === '/account/delete' ? answer : null)
 const empty = (c) => (c.xrpc === 'repo.describeRepo' ? said({ did: c.did, handle: '', collections: [] }) : null)
 

@@ -668,7 +668,7 @@ export function describeWrite(route, { http, xrpc, postData }) {
     body = JSON.parse(postData || '{}')
   } catch {}
   if (route === '/oauth/proxy' && xrpc) {
-    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.simplespace\./.test(xrpc)) {
+    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.(space\.(createSpace|updateSpace|deleteSpace)|memberspace\.(putMembers|removeMembers))$/.test(xrpc)) {
       const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
       const keys = keyFields(body.record)
       return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`

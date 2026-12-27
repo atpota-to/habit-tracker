@@ -122,7 +122,7 @@ const updateGate = await load('src/utils/updateGate.js')
 const ME = 'did:plc:me'
 const NS = 'app.ethogram'
 const RUN = `at://${ME}/${NS}.number/run1`
-const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.number/r2`
+const SPACE_RUN = `at:space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`
 const CH = `at://did:plc:jonas/${NS}.challenge/c1`
 const ENTRY = `at://did:plc:mira/${NS}.entry/e1`
 const enc = encodeURIComponent
@@ -166,7 +166,7 @@ await group('nav · openArea (an area’s page, P8.4)', () => {
     ok(nav.openArea(F) === true && eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: false, state: undefined }]), 'from the at-uri: its permalink')
     nav.openArea({ uri: F, rkey: 'f1', value: { name: 'Body', members: [] } }, { replace: true })
     ok(eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: true, state: undefined }]), 'from the folder, replacing the page')
-    nav.openArea(`at://${ME}/space/${NS}.group/g1/${ME}/${NS}.folder/f2`)
+    nav.openArea(`at:space/${ME}/${NS}.group/g1/${ME}/${NS}.folder/f2`)
     ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a folder in a space is no area: Trackers grouped by area')
     nav.openArea(RUN)
     ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a tracker is no area: Trackers grouped by area')

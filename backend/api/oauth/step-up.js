@@ -126,7 +126,7 @@ module.exports = async (req, res) => {
     );
     const declared = scopes.declaredScope({
       registered: await registeredNsids(),
-      extraTokens: config.EXTRA_SCOPE_TOKENS,
+      extraTokens: config.DECLARED_EXTRA_TOKENS,
     });
     const ask = { collections: [...keep, ...missing], declared, extraTokens: config.EXTRA_SCOPE_TOKENS };
     const { scope, undeclared } = scopes.requestScope(ask);
@@ -143,7 +143,7 @@ module.exports = async (req, res) => {
 
     let authUrl;
     try {
-      authUrl = await scopes.askInTurn([scope, scopes.requestScope({ ...ask, plain: true }).scope], (words) =>
+      authUrl = await scopes.askInTurn([scope, scopes.requestScope({ ...ask, extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN, plain: true }).scope], (words) =>
         oauthClient.generateLoginUrl(did, { scope: words, state: JSON.stringify(state) }));
     } catch (error) {
       if (error.undeclaredScope) return pending(res, registered, missing);

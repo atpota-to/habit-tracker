@@ -593,7 +593,10 @@ function answers(F, SF, AV, SN, root, shootText) {
   })
 
   // The shortcuts, by the harness's own resolver.
-  const resolver = shootText.slice(shootText.indexOf('function recordPath('), shootText.indexOf('// ------------------------------------------------------------------ scenarios'))
+  // It is given the app's form of a space's address (export-trackerkit-data.mjs, FIXTURE_URL).
+  const resolver = shootText
+    .slice(shootText.indexOf('function recordPath('), shootText.indexOf('// ------------------------------------------------------------------ scenarios'))
+    .replace('const u = String(uri)', "const u = String(uri).replace(/^at:\\/\\/([^/]+)\\/space\\//, 'at:space/$1/')")
   const deps = { NS, splitUri, SOCIAL_PDS: SF.SOCIAL_PDS, PREVIEW_DID: F.PREVIEW_DID, PREVIEW_HANDLE: F.PREVIEW_HANDLE, FRIENDS: F.FRIENDS, SPACE_MEMBERS: F.SPACE_MEMBERS, BLOCKED: F.BLOCKED, findPerson: SF.findPerson, socialPath: SF.socialPath }
   const { resolvePath, pdsWho } = new Function(...Object.keys(deps), `${resolver}return { resolvePath, pdsWho }`)(...Object.values(deps))
   const routes = []

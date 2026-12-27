@@ -171,6 +171,7 @@
       "uri"
     ],
     "trackerapp_frontend_sessions": ["created_at","data_deleted","expires_at","token","user_did"],
+    "trackerapp_group_declarations": ["cid","collection","created_at","did","handle","id","indexed_at","type","uri"],
     "trackerapp_levels": [
       "active_days",
       "auto_entries",
@@ -291,6 +292,7 @@
       "subject_uri",
       "updated_at"
     ],
+    "trackerapp_space_notify": ["created_at","did","id","last_update_at","registered_at","space","token"],
     "trackerapp_supporter_entitlements": [
       "counts",
       "created_at",
