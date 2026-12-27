@@ -29,6 +29,13 @@
 //   utils/mobileAutofocus.js  autoFocusedField over fake elements: what a
 //                     touch device blurs (a field that mounted focused) and
 //                     keeps (data-tap-focus, a time or date picker, a radio)
+//   utils/keyboardFill.js  what covers the page under a bottom sheet on an
+//                     iPhone while the keyboard is up: when the keyboard is
+//                     up (not a toolbar, not a pinch), where the fill goes
+//                     and how far the sheet's colour reaches behind the
+//                     sheet, and its height (a screen past the page's end at
+//                     the most, and not past it while the keyboard is only
+//                     expected)
 //   state/toastStore.js  holdToast (a held toast waits, let go it runs on),
 //                     ACTION_TTL (a toast with an action lives at least 8s)
 //   hooks/useDocumentTitle.js  headingWords and titleFor: the tab reads
@@ -1095,6 +1102,43 @@ await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', a
   ok(autoFocusedField(el('div'), el('input')) === null, 'focus outside the node added: nothing is blurred')
   ok(autoFocusedField(el('div'), null) === null && autoFocusedField({ nodeType: 3 }, el('input')) === null, 'no active element, or a text node added: nothing')
   ok(opensKeyboard(el('input', { type: 'email' })) && !opensKeyboard(el('select')), 'opensKeyboard: an email field yes, a select no')
+})
+
+await group('keyboardFill · what covers the page under a sheet while the keyboard is up', async () => {
+  const { keyboardUp, fillBox, fillHeight, KEYBOARD_MIN, FILL_OVERLAP } = await load('src/utils/keyboardFill.js')
+  // An iPhone 17 Pro Max in Safari: an 874px layout viewport, 440px left above the keyboard.
+  ok(keyboardUp(874, { height: 440, scale: 1 }), 'the visual viewport a keyboard short of the layout one: up')
+  ok(!keyboardUp(874, { height: 874, scale: 1 }) && !keyboardUp(874, { height: 880, scale: 1 }), 'as tall, or taller (a toolbar gone): down')
+  ok(!keyboardUp(874, { height: 850, scale: 1 }), 'iOS 26 leaves 24px out after a keyboard: not a keyboard')
+  ok(!keyboardUp(874, { height: 874 - KEYBOARD_MIN, scale: 1 }) && keyboardUp(874, { height: 874 - KEYBOARD_MIN - 1, scale: 1 }), `the line is ${KEYBOARD_MIN}px`)
+  ok(!keyboardUp(874, { height: 437, scale: 2 }), 'a pinch halves the height and nothing else: down')
+  ok(keyboardUp(874, { height: 220, scale: 2 }), 'a pinch with the keyboard up: up')
+  ok(keyboardUp(874, { height: 440 }), 'no scale reads as 1')
+  ok(!keyboardUp(874, null) && !keyboardUp(0, { height: 440, scale: 1 }) && !keyboardUp(874, { height: 0, scale: 1 }), 'no viewport, or a layer not on the page yet: down')
+
+  // The layer pushed up by the keyboard: it ends at 501 on the screen.
+  const layer = { top: -373, bottom: 501, left: 0, width: 440, height: 874 }
+  const landed = { top: 206, bottom: 501, left: 0, width: 440, height: 295 }
+  const box = fillBox(layer, landed, { top: 0, left: 0 }, 32)
+  ok(box.dy === 501, 'a fill at the top of the page moves to where the layer ends')
+  ok(fillBox(layer, landed, { top: 501, left: 0 }, 32).dy === 0, 'one already there stays')
+  ok(fillBox(layer, landed, { top: 321, left: 0 }, 32).dy === 180, 'the page moved up 180px under the layer: it follows')
+  ok(box.overlap === FILL_OVERLAP, `under a sheet that has landed the surface reaches up ${FILL_OVERLAP}px`)
+  ok(fillBox(layer, { ...landed, top: 501 }, { top: 501, left: 0 }, 32).overlap === 0, 'a sheet still below the edge: none')
+  ok(fillBox(layer, { ...landed, top: 481 }, { top: 501, left: 0 }, 32).overlap === 0, 'only its round corners up: none')
+  ok(fillBox(layer, { ...landed, top: 449 }, { top: 501, left: 0 }, 32).overlap === 20, 'rising: as far as its square part')
+  const wide = fillBox({ ...layer, width: 820 }, { ...landed, left: 130, width: 560 }, { top: 501, left: 0 }, 32)
+  ok(wide.x === 130 && wide.width === 560, 'on a wide screen the surface spans the sheet, not the page')
+
+  ok(fillHeight(2000, 5000, 956) === 956, 'mid-page: a screen tall')
+  ok(fillHeight(5000, 5000, 956) === 956, 'at the page\'s end: a screen past it')
+  ok(fillHeight(5300, 5000, 956) === 656, 'dragged 300px past the end: it ends where it did')
+  ok(fillHeight(5956, 5000, 956) === 0 && fillHeight(7000, 5000, 956) === 0, 'a screen past the end: nothing more')
+  ok(fillHeight(2000, 5000, 0) === 0, 'no screen height: nothing')
+  ok(fillHeight(2000, 5000, 956, 0) === 956, 'the keyboard only expected, mid-page: a screen tall')
+  ok(fillHeight(4700, 5000, 956, 0) === 300, 'expected, 300px of page left below the sheet: those, and no more')
+  ok(fillHeight(5000, 5000, 956, 0) === 0, 'expected, at the page\'s end: the page gets no longer')
+  ok(fillHeight(5000, 5000, 956, 2000) === 956, 'never more than a screen past the end')
 })
 
 await group('toastStore · a toast waits while held, and an action buys time', async () => {
