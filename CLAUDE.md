@@ -1765,7 +1765,8 @@ minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
-production backend, and `ENABLE_SPACES` is on there, checked 2026-12-18;
+production backend, and `ENABLE_SPACES` is off there since 2026-12-27, until the two
+space declarations are published, `docs/SPACES.md`;
 `docs/SETUP.md`'s status), and the consumer (now covering
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
