@@ -31,7 +31,7 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-storage');
 const config = require('../../lib/config');
 const scopes = require('../../lib/scopes');
-const { rememberWanted } = require('../../lib/scope-registry');
+const { rememberWanted, registeredNsids } = require('../../lib/scope-registry');
 const { recordAccountEmail } = require('../../lib/account-email');
 
 // The frontend address with `error` set as a query param (never joined as
@@ -65,6 +65,24 @@ async function stateOfDenial(params) {
     return error.appState ?? null;
   }
   return null;
+}
+
+// The sign-in asked once more, our collections one by one, for a server that
+// handed the permission set's word back unread (lib/scopes.js#setLeftUnread).
+// `plain` in the state: once, never a loop. A scheme sign-in asks for the
+// consent page again, as login.js did.
+async function askPlainly(userDID, granted, stateData) {
+  const { scope } = scopes.requestScope({
+    collections: scopes.beyondBase(scopes.describeGrant(granted).collections, { extraTokens: config.EXTRA_SCOPE_TOKENS }),
+    declared: scopes.declaredScope({ registered: await registeredNsids(), extraTokens: config.EXTRA_SCOPE_TOKENS }),
+    extraTokens: config.EXTRA_SCOPE_TOKENS,
+    plain: true,
+  });
+  return oauthClient.generateLoginUrl(userDID, {
+    ...(config.nativeRedirectKind(stateData.redirect_uri) === 'scheme' ? { prompt: 'consent' } : {}),
+    scope,
+    state: JSON.stringify({ ...stateData, plain: true }),
+  });
 }
 
 // Where a redirect goes, for the logs (never its query, which holds the
@@ -166,6 +184,10 @@ module.exports = async (req, res) => {
     let granted = null;
     try {
       granted = await oauthClient.grantedScope(userDID, session);
+      if (scopes.setLeftUnread(granted) && !stateData.plain) {
+        console.warn(`⚠️ [Callback] ${userDID}'s server left the permission set unread; asking word by word`);
+        return res.redirect(await askPlainly(userDID, granted, stateData));
+      }
       if (granted) {
         const outside = scopes.beyondBase(scopes.describeGrant(granted).collections, { extraTokens: config.EXTRA_SCOPE_TOKENS });
         await rememberWanted(userDID, outside);

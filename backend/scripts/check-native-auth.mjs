@@ -568,6 +568,53 @@ await group('callback, NATIVE_REDIRECT_URIS unset: the web\'s answers as before 
 });
 
 /* ==========================================================================
+   4b. The permission set (D-33): refused, or left unread, asked word by word
+   ========================================================================== */
+
+await group('the permission set: a server that refuses it, or hands it back unread, is asked word by word', async () => {
+  const h = await load({ NATIVE_REDIRECT_URIS: NATIVE });
+  const S = require(join(BACKEND, 'lib/scopes.js'));
+  const plain = S.baseScopeTokens({ plain: true }).join(' ');
+  const ask = h.oauthClient.generateLoginUrl;
+  const last = () => h.authorizeCalls.at(-1);
+
+  await startSignIn(h, `${WEB}/`);
+  ok(last().options.scope === h.config.OAUTH_SCOPE && last().options.scope.includes(S.APP_SET_SCOPE), 'asked with the set first');
+
+  const tried = [];
+  h.oauthClient.generateLoginUrl = async (handle, options) => {
+    tried.push(options.scope);
+    if (options.scope.includes('include:')) throw Object.assign(new Error('Could not resolve Lexicon'), { refused: true });
+    return ask(handle, options);
+  };
+  await startSignIn(h, `${WEB}/`);
+  ok(same(tried, [h.config.OAUTH_SCOPE, plain]), 'refused: asked again, our collections one by one');
+  h.oauthClient.generateLoginUrl = async () => { throw new Error('Failed to resolve identity'); };
+  const down = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(`${WEB}/`)}`, JSON_ACCEPT);
+  ok(down.statusCode >= 400, 'any other failure is still a failure');
+  h.oauthClient.generateLoginUrl = ask;
+
+  // Left unread: the token holds the word, and no collection of ours.
+  h.oauthClient.grantedScope = async () => h.config.OAUTH_SCOPE;
+  const web = `${WEB}/profile/x?signin=n1`;
+  const minted = h.tokens.length;
+  let res = await get(h.callback, callbackPath(await startSignIn(h, web)), UA);
+  ok(res.headers.location.startsWith(`${ISS}/oauth/authorize?`) && h.tokens.length === minted, 'back to the server, with no session made');
+  ok(last().handle === ALICE && last().options.scope === plain && !('prompt' in last().options), 'by its DID, in the plain form');
+  ok(JSON.parse(last().options.state).redirect_uri === web && JSON.parse(last().options.state).plain === true, 'the way back kept');
+  res = await get(h.callback, callbackPath(`state-${h.keys}`), UA);
+  ok(res.headers.location === `${web}&session=${h.tokens.at(-1)}&did=${DID_Q}`, 'once: unread again, it signs in all the same');
+
+  res = await get(h.callback, callbackPath(await startSignIn(h, NATIVE)), UA);
+  ok(res.headers.location.startsWith(ISS) && last().options.prompt === 'consent', 'a scheme sign-in asks for the consent page again');
+
+  h.oauthClient.grantedScope = async () => plain;
+  const calls = h.authorizeCalls.length;
+  res = await get(h.callback, callbackPath(await startSignIn(h, web)), UA);
+  ok(h.authorizeCalls.length === calls + 1 && res.headers.location.startsWith(`${web}&session=`), 'spelled out in the token: signed in at once');
+});
+
+/* ==========================================================================
    5. GET /oauth/callback: the native app's answers
    ========================================================================== */
 

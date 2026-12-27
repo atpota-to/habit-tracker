@@ -46,6 +46,11 @@ await group('app collections match the record lexicons', () => {
   const listed = [...S.APP_COLLECTIONS, ...S.SPACE_ONLY_COLLECTIONS]
   ok(same([...listed].sort(), records), `APP_COLLECTIONS and SPACE_ONLY_COLLECTIONS list exactly the record lexicons (missing: ${records.filter((r) => !listed.includes(r)).join(', ') || 'none'}; extra: ${listed.filter((r) => !records.includes(r)).join(', ') || 'none'})`)
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !S.APP_COLLECTIONS.includes(n)), 'no collection is in both lists')
+  const set = JSON.parse(readFileSync(join(root, 'lexicons', `${S.APP_SET}.json`), 'utf8'))
+  const main = set.defs.main
+  ok(set.id === S.APP_SET && main.type === 'permission-set' && S.APP_SET_SCOPE === `include:${set.id}`, 'the permission set the sign-in names')
+  ok(main.permissions.length === 1 && main.permissions[0].resource === 'repo' && !main.permissions[0].action, 'one repo permission, in full')
+  ok(same([...main.permissions[0].collection].sort(), [...S.APP_COLLECTIONS].sort()), 'the set names exactly APP_COLLECTIONS (publish it: scripts/publish-lexicons.mjs)')
 })
 
 await group('space-only collections (P8.3, P8.4): the personal space holds them, the base never asks to write them', () => {
@@ -61,8 +66,14 @@ await group('space-only collections (P8.3, P8.4): the personal space holds them,
   ok(S.SPACE_ONLY_COLLECTIONS.every((n) => !S.isAppCollection(n)), 'a repo write to one is not a base gap to sign in again for')
 })
 
-await group('base scope: own lexicons, images, Bluesky posts, email (read); nothing blanket', () => {
-  const base = S.baseScopeTokens()
+await group('base scope: own lexicons, images, Bluesky posts, books and films, email (read); nothing blanket', () => {
+  ok(same(S.baseScopeTokens().filter((t) => t.includes('app.ethogram')), ['include:app.ethogram.authFull']), 'our own as one set')
+  ok(S.setLeftUnread(S.baseScopeTokens().join(' ')) && !S.allowsRepo(S.baseScopeTokens().join(' '), 'app.ethogram.entry'), 'a token with the word alone grants no write, and is seen as unread')
+  ok(!S.setLeftUnread(S.baseScopeTokens({ plain: true }).join(' ')) && !S.setLeftUnread('atproto repo:app.ethogram.entry') && !S.setLeftUnread(null), 'the collections spelled out, an older narrow grant, or none: not')
+  ok(!S.setLeftUnread(`${S.APP_SET_SCOPE} ${S.baseScopeTokens({ plain: true }).join(' ')}`), 'nor the word beside them')
+  ok(same(S.baseScopeTokens({ plain: true }).filter((t) => !S.baseScopeTokens().includes(t)), S.APP_COLLECTIONS.map((n) => `repo:${n}`)), 'plain: the collections in its place, the rest the same')
+  const base = S.baseScopeTokens({ plain: true })
+  ok(!base.some((t) => t.startsWith('include:')), 'and no set')
   ok(base[0] === 'atproto', 'starts with atproto')
   ok(!base.includes('transition:generic'), 'no transition:generic')
   ok(!base.some((t) => t === 'repo:*' || t.startsWith('repo?')), 'no wildcard repo grant')
@@ -70,6 +81,7 @@ await group('base scope: own lexicons, images, Bluesky posts, email (read); noth
   ok(base.includes('blob:image/*'), 'image uploads')
   ok(base.includes('repo:app.bsky.feed.post?action=create&action=update'), 'Bluesky posts: create and update only')
   ok(base.includes('account:email') && !base.some((t) => t.startsWith('account:email?action=manage')), 'email: read only, never manage')
+  ok(S.baseScopeTokens().includes('account:email'), 'the set form asks for the email too')
   ok(!base.some((t) => t.startsWith('identity:') || t === 'account:repo' || t.startsWith('account:repo?')), 'no identity or repo-import grants')
   const scope = base.join(' ')
   ok(S.allowsEmail(scope), 'the base grant lets sign-in read the email')
@@ -82,11 +94,12 @@ await group('base scope: own lexicons, images, Bluesky posts, email (read); noth
 await group('declared scope: base, integrations, registered', () => {
   const declared = S.declaredScope({ registered: ['fm.teal.alpha.feed.play', 'com.atproto.server.foo', 'app.ethogram.x', 'not an nsid'] }).split(' ')
   ok(S.baseScopeTokens().every((t) => declared.includes(t)), 'covers the base word for word')
+  ok(S.baseScopeTokens({ plain: true }).every((t) => declared.includes(t)), 'and its plain form')
   ok(declared.includes('repo:app.bsky.feed.post'), 'Bluesky posts in full, for a step-up')
-  // Books and Films (D-31): their apps' collections are declared from the start.
+  // Books and Films (D-31): in every sign-in, so a first book needs no second trip.
   for (const n of ['buzz.bookhive.book', 'social.popfeed.feed.log', 'social.popfeed.feed.review', 'social.popfeed.feed.listItem', 'social.popfeed.feed.list']) {
-    ok(declared.includes(`repo:${n}`), `${n} declared for a step-up`)
-    ok(!S.baseScopeTokens().includes(`repo:${n}`), `${n} not asked for at sign-in`)
+    ok(declared.includes(`repo:${n}`), `${n} declared`)
+    ok(S.baseScopeTokens().includes(`repo:${n}`) && S.baseScopeTokens({ plain: true }).includes(`repo:${n}`), `${n} asked for at sign-in`)
   }
   ok(declared.includes('repo:fm.teal.alpha.feed.play'), 'a registered collection')
   ok(!declared.some((t) => t.includes('com.atproto.server') || t.includes('app.ethogram.x') || t.includes('not an')), 'refused names never declared')
@@ -99,6 +112,25 @@ await group('request scope: only declared words', () => {
   ok(same(r.undeclared, ['xyz.statusphere.status']), 'undeclared one held back, named')
   ok(!r.scope.includes('chat.bsky'), 'reserved one dropped')
   ok(S.requestScope({}).scope === S.baseScopeTokens().join(' '), 'nothing extra: the base')
+})
+
+await group('a refused sign-in is asked again', async () => {
+  const refuse = (refused) => Object.assign(new Error('no'), { refused })
+  const quiet = console.warn
+  console.warn = () => {}
+  try {
+    let asked = []
+    const got = await S.askInTurn(['a', 'b', 'b', 'c'], async (s) => { asked.push(s); if (s !== 'c') throw refuse(true); return `url ${s}` })
+    ok(got === 'url c' && same(asked, ['a', 'b', 'c']), 'each wording once, until one is taken')
+    asked = []
+    const first = await S.askInTurn(['a', 'b'], async (s) => { asked.push(s); return s })
+    ok(first === 'a' && same(asked, ['a']), 'the first one taken: nothing more')
+    asked = []
+    const network = await S.askInTurn(['a', 'b'], async (s) => { asked.push(s); throw refuse(undefined) }).catch((e) => e)
+    ok(network instanceof Error && same(asked, ['a']), 'not a refusal (no such account, no network): not asked again')
+    const last = await S.askInTurn(['a', 'b'], async (s) => { throw Object.assign(refuse(true), { word: s }) }).catch((e) => e)
+    ok(last.word === 'b', 'refused every way: the last refusal')
+  } finally { console.warn = quiet }
 })
 
 await group('connect refusals', () => {
@@ -114,13 +146,16 @@ await group('reading a grant', () => {
   ok(S.allowsRepo('atproto repo:*', 'a.b.c') && S.allowsRepo('atproto repo?collection=a.b.c&action=delete', 'a.b.c', ['delete']), 'wildcard and query forms')
   ok(!S.allowsRepo('atproto repo:a.b.c?action=create', 'a.b.c', ['update']), 'an action not granted')
   ok(S.allowsBlob('blob:image/*', 'image/png') && !S.allowsBlob('blob:image/*', 'video/mp4') && S.allowsBlob('blob?accept=video/mp4&accept=image/png', 'video/mp4'), 'blob accept')
-  const g = S.describeGrant(`${S.baseScopeTokens().join(' ')} repo:fm.teal.alpha.feed.play`)
+  const g = S.describeGrant(`${S.baseScopeTokens({ plain: true }).join(' ')} repo:fm.teal.alpha.feed.play`)
   ok(!g.generic && !g.anyCollection, 'not blanket')
-  ok(same(g.collections, ['app.bsky.feed.post', 'fm.teal.alpha.feed.play']), 'outside collections it can create in')
+  ok(same(g.collections, ['app.bsky.feed.post', ...S.SIGN_IN_COLLECTIONS, 'fm.teal.alpha.feed.play'].sort()), 'outside collections it can create in')
+  // What a server puts in the token: the set spelled out, in its own form.
+  const spelled = S.describeGrant(`atproto repo?${S.APP_COLLECTIONS.map((n) => `collection=${n}`).join('&')} blob:image/* repo:buzz.bookhive.book`)
+  ok(same(spelled.missingAppCollections, []) && same(spelled.collections, ['buzz.bookhive.book']), 'the set spelled out in a token')
   ok(same(g.missingAppCollections, []) && g.images, 'all of ours, and images')
   const old = S.describeGrant('atproto repo:app.ethogram.entry')
   ok(old.missingAppCollections.includes('app.ethogram.number') && !old.missingAppCollections.includes('app.ethogram.entry'), 'an out-of-date grant names what it lacks')
-  ok(same(S.beyondBase(g.collections), ['fm.teal.alpha.feed.play']), 'beyond the base: posts are already in it')
+  ok(same(S.beyondBase(g.collections), ['fm.teal.alpha.feed.play']), 'beyond the base: posts, books and films are already in it')
   ok(g.email === true && S.describeGrant('atproto repo:a.b.c').email === false, 'describeGrant says whether the email is readable')
   ok(S.allowsEmail('atproto account:email') && S.allowsEmail('atproto account:email?action=read') && S.allowsEmail('atproto account:email?action=manage') && S.allowsEmail('atproto account?attr=email'), 'account:email forms')
   ok(S.allowsEmail('atproto transition:email') && !S.allowsEmail('atproto transition:generic'), 'transition:email yes; the blanket grant never covered email')
@@ -132,7 +167,7 @@ await group('which writes a call makes', () => {
   ok(same(S.repoWritesOf('com.atproto.repo.deleteRecord', { collection: 'a.b.c' }), [{ collection: 'a.b.c', actions: ['delete'] }]), 'deleteRecord')
   ok(S.repoWritesOf('com.atproto.repo.applyWrites', { writes: [{ $type: 'com.atproto.repo.applyWrites#create', collection: 'x.y.z' }] })[0].actions[0] === 'create', 'applyWrites')
   ok(S.repoWritesOf('com.atproto.repo.listRecords', { collection: 'a.b.c' }).length === 0, 'a read writes nothing')
-  const base = S.baseScopeTokens().join(' ')
+  const base = S.baseScopeTokens({ plain: true }).join(' ')
   ok(S.firstMissingWrite(base, S.repoWritesOf('com.atproto.repo.putRecord', { collection: 'app.ethogram.entry' })) === null, 'our own put is covered')
   ok(S.firstMissingWrite(base, S.repoWritesOf('com.atproto.repo.putRecord', { collection: 'fm.teal.alpha.feed.play' }))?.collection === 'fm.teal.alpha.feed.play', 'an outside put is not')
 })
@@ -307,7 +342,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
 await group('frontend: grantAllowsWrite', async () => {
   // oauth-client-backend.js reads import.meta.env only when constructed.
   const { grantAllowsWrite } = await import('../oauth-client-backend.js')
-  const grants = S.describeGrant(S.baseScopeTokens().join(' '))
+  const grants = S.describeGrant(S.baseScopeTokens({ plain: true }).join(' '))
   ok(grantAllowsWrite(null, 'a.b.c') === null, 'unknown grant: null')
   ok(grantAllowsWrite(grants, 'app.ethogram.entry') === true, 'our own')
   ok(grantAllowsWrite(grants, 'app.bsky.feed.post') === true, 'Bluesky posts')
