@@ -125,7 +125,7 @@ nonisolated final class BoardsTests: XCTestCase {
         wait(app.buttons["Delete the board"], 10)
         app.buttons["Delete the board"].tap()
         wait(starting(app, "Its 5 charts go with it."), 10)
-        app.buttons.matching(NSPredicate(format: "label == 'Delete the board'")).allElementsBoundByIndex.last?.tap()
+        app.button("Delete the board", beside: app.buttons["Cancel"].firstMatch)?.tap()
         isOn(app, "Your trackers")
     }
 
