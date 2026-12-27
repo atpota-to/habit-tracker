@@ -21,8 +21,8 @@ Start again (D-30); what they leave open is spec §10.32 and §10.33.
 **Phase 10** (2026-12-17) is P10.1 to P10.3, Books and Films kept in
 Bookhive and Popfeed (D-31); what it leaves open is spec §10.34 (TMDB's
 terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
-web, iOS and the server (D-32): built and checked against fakes, not
-deployed. Its deployment, P11.4, is the owner's, in the order written there.
+web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
+no real account yet. What is left of its deployment, P11.4, is the owner's.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -520,6 +520,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-27 | #183, claude/pensive-hamilton-9jkfgd | P11.4 (part) | The iOS branch merged into `main` (the web and the backend deployed with it), then `sql/028` on the live database after its five questions (`docs/SETUP.md` §1). The policy says what the app and the server delete; the consumer's four lines wait for the consumer. Next: `docs/ios/README.md`, "Yours to do, in order", 4 and 6. |
 | 2026-12-27 | claude/ios-app-build | D-14 | The iOS app's Apple identities moved from `to.atpota.tracker` to `app.ethogram` before anything was registered (the owner): the bundle ids, App Group, URL scheme, product ids (`backend/lib/appstore.js` too), Handoff types and Health keys. Next: the README's Mac step, and `NATIVE_REDIRECT_URIS=app.ethogram://oauth/callback` when the app's sign-in is turned on. |
 | 2026-12-27 | claude/ios-app-build | D-14 | The rename finished in TrackerKit's tests and the iOS specs, each new value worked out by the web's JS (`docs/ios/README.md`, the session log); `DeleteAccount.jsx`'s comment says Ethogram. The lexicons are as they are to be published: the space declarations have a `title` where they had `name`, the descriptions lose their dashes, and `scripts/publish-lexicons.mjs` writes them to the brand account. TrackerKit runs on Linux with 4 issues in 5,516 tests, all of them Linux's own. All 36 check scripts, the backend's and the consumer's, the lexicon lint and `check-tokens` pass, and the iOS exporters write nothing. Next: build the iOS app on a Mac and run its tests, which nothing has done since the rename. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-14 | The owner named the app: **Ethogram**, at ethogram.app. `constants/app.js#APP_NAME`, the backend's `client_name`, `Sidebar.jsx`'s default, the check scripts and the docs that quoted the placeholder. `POLICY_DATE` moved on, since the legal pages say the name. The lexicons moved from `to.atpota.tracker.*` to `app.ethogram.*` with no migration (no users yet); a deterministic rkey hashes the record's address, so every one changed, and `check-preview-social`'s digests were re-taken after checking the fakes differ only in the names, those hashes and the order they sort in. `api.ethogram.app` is the backend (`docs/SETUP.md` "The domain"). Left for the iOS build's branch: `ios/` and `docs/ios/`. The Apple bundle id, App Group, URL scheme and product ids stay `to.atpota.tracker`. |
