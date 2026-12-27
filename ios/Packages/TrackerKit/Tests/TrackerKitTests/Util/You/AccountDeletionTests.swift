@@ -316,6 +316,8 @@ struct AccountDeletionTests {
             "Posts you shared to Bluesky", "Copies others already made",
             "What others wrote to you, and reports others sent about you, so they can be looked into", "Server logs and backups, until they run out",
         ])
+        facts.spacesOff = true
+        #expect(AccountDeletionWords.stays(facts)[1] == "What you keep in private spaces or added to groups on the web, until you delete it there")
         // Support that couldn't be read may be theirs: what would end is said.
         facts.isBillingUnread = true
         #expect(AccountDeletionWords.goes(facts, locale: gb).last == "Support through Stripe, if you pay that way, ends. The days left aren’t refunded.")
@@ -377,6 +379,10 @@ struct AccountDeletionTests {
         #expect(lines(DeletionCounts(trackers: 0, entries: 0, total: 4)) == lines(nil))
         let spaced = DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 0, total: 0), hasSpaces: true)
         #expect(AccountDeletionWords.confirmLines(spaced, locale: gb) == lines(nil))
+        // Nor is it nothing where the app can't look, and what stays is said.
+        let off = DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 0, total: 0), spacesOff: true)
+        #expect(AccountDeletionWords.confirmLines(off, locale: gb)
+            == lines(nil) + ["What you keep in private spaces or added to groups on the web stays until you delete it there."])
         #expect(AccountDeletionWords.goes(DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 1, total: 1)), locale: gb)[0]
             == "1 entry, your photos, and your check-ins, areas, boards and challenges")
         let grouped = DeletionPageFacts(ownGroups: [.init(name: "Crew km", people: nil)])
@@ -515,7 +521,7 @@ struct AccountDeletionTests {
         let page = try done(DeletionNote(host: "bsky.social", billing: [SupportBill(provider: "patreon")], stripe: .cancelled, spacesOff: true), next: next)
         #expect(page.notes.map(\.text) == [
             "Your support through Stripe is cancelled.", "Patreon goes on billing until you cancel there.",
-            "Private spaces are switched off here at the moment, so none was looked for.",
+            "This app can’t use private spaces or groups yet, so nothing in them was deleted. If you use them on the web, sign in there and choose Delete account again.",
             "If bsky.social still lists \(Self.app) as a connected app, you can remove it there.", "You’ll carry on as @blair.example.",
         ])
         #expect(try done(DeletionNote(billing: [], stripe: .pending)).notes.map(\.text) == [

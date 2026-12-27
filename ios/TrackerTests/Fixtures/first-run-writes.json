@@ -148,7 +148,6 @@
        "trackers"
       ],
       "defaultEngagement": "following",
-      "defaultVisibility": "unlisted",
       "showStreak": false,
       "haptics": false,
       "autoShareEnabled": false,
@@ -317,7 +316,6 @@
        "trackers"
       ],
       "defaultEngagement": "following",
-      "defaultVisibility": "unlisted",
       "showStreak": false,
       "haptics": false,
       "autoShareEnabled": false,
@@ -694,7 +692,6 @@
        "trackers"
       ],
       "defaultEngagement": "following",
-      "defaultVisibility": "unlisted",
       "showStreak": false,
       "haptics": false,
       "autoShareEnabled": false,

@@ -7,7 +7,9 @@
 // one asks the system for, the Info.plist and the privacy manifests. What is a
 // Debug build's own is read from the source: a type declared nowhere but in
 // `#if DEBUG` has its name in no Release binary. Exits 1 with a line for each
-// fault. A Mac's: it uses `plutil`, `nm` and `strings`.
+// fault. A signed one must have every entitlement of `ios/Config`; an unsigned
+// one is for this check alone, and it says so. A Mac's: it uses `plutil`,
+// `nm`, `strings` and `codesign`.
 
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
@@ -17,6 +19,13 @@ import { fileURLToPath } from 'node:url'
 const ios = dirname(dirname(fileURLToPath(import.meta.url)))
 const run = (tool, ...args) => execFileSync('xcrun', [tool, ...args], { encoding: 'latin1', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'ignore'] })
 const plist = (file) => JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' }))
+// What a bundle's signature lets it do; null when it isn't signed.
+const entitlements = (bundle) => {
+  try {
+    const xml = execFileSync('codesign', ['-d', '--entitlements', '-', '--xml', bundle], { stdio: ['ignore', 'pipe', 'ignore'] })
+    return xml.length ? JSON.parse(execFileSync('plutil', ['-convert', 'json', '-o', '-', '-'], { input: xml, encoding: 'utf8' })) : {}
+  } catch { return null }
+}
 const walk = (dir) => readdirSync(dir, { withFileTypes: true })
   .flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]))
 
@@ -26,7 +35,7 @@ if (!given || !existsSync(given)) {
   process.exit(2)
 }
 const app = extname(given.replace(/\/$/, '')) === '.xcarchive' ? join(given, 'Products/Applications/Tracker.app') : given
-const faults = []
+const faults = [], unsigned = []
 const check = (ok, words) => { if (!ok) faults.push(words) }
 
 // The types of `folders`, by whether a Release build compiles them.
@@ -100,6 +109,20 @@ for (const bundle of bundles) {
 
   for (const one of unasked) say(!undefinedSymbols.includes(`_OBJC_CLASS_$_${one}`), `uses ${one}, which needs a purpose string or an answer on the label`)
   say(!JSON.stringify(info).includes('$('), 'Info.plist has a build setting left as it was written')
+  if (bundle === app) say(/^https:\/\/[^/]/.test(info.TrackerBackendURL ?? ''), 'TrackerBackendURL is empty or no address: nobody could sign in')
+  // Signing it later wouldn't bring them back: an export signs with what the
+  // archive's own signature holds. A simulator's build has none to read.
+  if (info.DTPlatformName === 'iphoneos') {
+    const held = entitlements(bundle)
+    if (!held) unsigned.push(name)
+    else {
+      const asked = plist(join(ios, 'Config', `${bundle === app ? 'Tracker' : 'TrackerWidgets'}.entitlements`))
+      for (const [key, value] of Object.entries(asked)) {
+        const has = Array.isArray(value) ? value.every((v) => held[key]?.includes?.(v)) : held[key] === value
+        say(has, `signed without ${key}`)
+      }
+    }
+  }
   const reasons = Object.keys(info).filter((k) => k.endsWith('UsageDescription')).sort()
   say(reasons.join() === (bundle === app ? 'NSCameraUsageDescription,NSHealthShareUsageDescription,NSHealthUpdateUsageDescription' : ''), `purpose strings: ${reasons.join(', ')}`)
   for (const key of ['CFBundleURLTypes', 'NSAppTransportSecurity', 'UIFileSharingEnabled', 'LSSupportsOpeningDocumentsInPlace']) say(!(key in info), key)
@@ -112,4 +135,5 @@ for (const bundle of bundles) {
 }
 
 console.log(faults.length ? `\n${faults.length} fault(s):\n- ${faults.join('\n- ')}` : `\nok: none of Debug's ${types.debug.length} types, no fixture, no path of the Mac that built it`)
+if (unsigned.length) console.log(`\nNOT SIGNED: ${unsigned.join(', ')}. For this check alone: never sign or upload this one, as it would go without Apple Health and the App Group. Archive again with your team.`)
 process.exit(faults.length ? 1 : 0)

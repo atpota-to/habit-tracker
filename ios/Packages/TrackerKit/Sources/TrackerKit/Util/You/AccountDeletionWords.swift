@@ -37,6 +37,9 @@ public struct DeletionPageFacts: Sendable, Hashable {
     public var ownGroups: [DeletionGroup]
     /// They have a private space, or are in a group.
     public var hasSpaces: Bool
+    /// This app can't use private spaces (C-283), so it can't see or delete
+    /// what they keep in one, or in a group, on the web.
+    public var spacesOff: Bool
     public var isInOthersGroup: Bool
     public var hasChallenges: Bool
     public var hasLibraryTracker: Bool
@@ -48,12 +51,13 @@ public struct DeletionPageFacts: Sendable, Hashable {
     /// Support is theirs or was.
     public var everSupported: Bool
 
-    public init(counts: DeletionCounts? = nil, ownGroups: [DeletionGroup] = [], hasSpaces: Bool = false, isInOthersGroup: Bool = false,
-                hasChallenges: Bool = false, hasLibraryTracker: Bool = false, savedToHealth: Bool = false, billing: [SupportBill]? = nil,
-                isBillingUnread: Bool = false, everSupported: Bool = false) {
+    public init(counts: DeletionCounts? = nil, ownGroups: [DeletionGroup] = [], hasSpaces: Bool = false, spacesOff: Bool = false,
+                isInOthersGroup: Bool = false, hasChallenges: Bool = false, hasLibraryTracker: Bool = false,
+                savedToHealth: Bool = false, billing: [SupportBill]? = nil, isBillingUnread: Bool = false, everSupported: Bool = false) {
         self.counts = counts
         self.ownGroups = ownGroups
         self.hasSpaces = hasSpaces
+        self.spacesOff = spacesOff
         self.isInOthersGroup = isInOthersGroup
         self.hasChallenges = hasChallenges
         self.hasLibraryTracker = hasLibraryTracker
@@ -135,6 +139,7 @@ public enum AccountDeletionWords {
 
     public static func stays(_ f: DeletionPageFacts) -> [String] {
         var lines = ["Posts you shared to Bluesky"]
+        if f.spacesOff { lines.append("What you keep in private spaces or added to groups on the web, until you delete it there") }
         if f.hasLibraryTracker { lines.append("Books in Bookhive and films in Popfeed") }
         if f.savedToHealth { lines.append("What \(app) saved to Apple Health") }
         lines.append("Copies others already made")
@@ -215,10 +220,11 @@ public enum AccountDeletionWords {
         var lines = ["Everything \(app) keeps in this account. \(undone)"]
         if !counted.isEmpty {
             lines = ["\(counted.joined(separator: " and ")), and everything else \(app) keeps in this account. \(undone)"]
-        } else if f.counts?.total == 0, !f.hasSpaces {
+        } else if f.counts?.total == 0, !f.hasSpaces, !f.spacesOff {
             lines = ["This account has nothing in it yet. What our server and this device keep goes too. \(undone)"]
         }
         if let groups = groups(f.ownGroups, locale: locale) { lines.append(groups) }
+        if f.spacesOff { lines.append("What you keep in private spaces or added to groups on the web stays until you delete it there.") }
         return lines
     }
 
@@ -335,7 +341,10 @@ public enum AccountDeletionWords {
         case nil: break
         }
         notes += billing(note.billing, store: store, now: now, locale: locale, cal: cal)
-        if note.spacesOff { notes.append(.init("Private spaces are switched off here at the moment, so none was looked for.")) }
+        if note.spacesOff {
+            notes.append(.init("This app can’t use private spaces or groups yet, so nothing in them was deleted. "
+                + "If you use them on the web, sign in there and choose Delete account again."))
+        }
         notes.append(.init("If \(middle(host)) still lists \(app) as a connected app, you can remove it there."))
         if next != nil { notes.append(.init(AccountList.carryOnWords(next))) }
         guard !note.left.isNothing else {

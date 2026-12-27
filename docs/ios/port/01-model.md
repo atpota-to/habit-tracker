@@ -131,7 +131,7 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
 
 ## 1. Inventory
 
-### 1.1 Lexicon files (27: 25 records, 2 spaces)
+### 1.1 Lexicon files (28: 25 records, 2 spaces, 1 permission set)
 
 | File (NSID) | Type | Key | Required | Purpose |
 |---|---|---|---|---|
@@ -162,12 +162,14 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
 | `app.ethogram.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
 | `app.ethogram.personal` | **space** | `literal:self` | n/a | One private space per account (10 collections, the two parts included); title "Private tracking". |
 | `app.ethogram.group` | **space** | `tid` | n/a | Shared group/challenge space (11 collections, no parts); title "Tracker group". |
+| `app.ethogram.authFull` | **permission-set** | n/a | n/a | What a sign-in asks for, as one line on the host's consent page (#184, web D-33): the 23 records of the public repo, not the two parts. The backend's; the app never names it. |
 
 `scripts/validate-lexicons.js` rules (ported as `LexiconFixtureTests` over
 `<repo>/lexicons`, C-51; 6.14 lists them all): `lexicon === 1`; id starts
 `app.ethogram.`; filename equals `${id}.json`; `defs.main.type` is
-`record` or `space`; a record has `defs.main.key` and `record.required`
-includes `createdAt`; a space has `key`, a non-blank `name`, a non-empty
+`record`, `space` or `permission-set`; a record has `defs.main.key` and
+`record.required` includes `createdAt`; a space has `key`, a non-blank
+`title` of at most 64 characters and no `name`, a non-empty
 `collections` array with no `*` and every item an NSID with at least 3
 dot-separated segments. Since `ddecb23` it also asserts the cross-file
 invariants of Phase 8: `#goal`/`#cadence` byte-identical across the five
@@ -883,8 +885,8 @@ declared on time, game and project only; `trigger` nowhere;
    the trackers' less `startDate`, `countFrom` and `checkpoints` (#177), each
    other property byte-identical (6.14 item 2).
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
-   substrates (time, game added) and 27 files (25 records, 2 spaces). The
-   tree wins.
+   substrates (time, game added) and 28 files (25 records, 2 spaces and,
+   since #184, a permission set). The tree wins.
 9. The group descriptor folder (`spaceService.writeSpaceDescriptor`) cuts
    `description` to 3000 UTF-16 code units, more than the folder lexicon's
    `description` limit (2000 bytes / 1000 graphemes). Port the JS cut as is;
@@ -3941,12 +3943,13 @@ checks.
 
 The script's checks:
 
-1. **Every file:** 28 files (a permission set among them, `authFull`, D-33:
-   a `title`, a `detail`, and `permissions` that name only `app.ethogram.*`);
-   each `lexicon == 1`; id prefix
+1. **Every file:** 28 files; each `lexicon == 1`; id prefix
    `app.ethogram.`; filename `== id + ".json"`; `defs.main.type` is
-   `record` or `space`. A record has `key` and `required ∋ createdAt`; a space
-   has `key`, a non-blank `name`, and a non-empty `collections` of NSIDs (at
+   `record`, `space` or, since #184, `permission-set`
+   (`app.ethogram.authFull`, what a sign-in asks for, web D-33: a `title`, a
+   `detail` and `permissions` naming only `app.ethogram.*`; the app never
+   names it). A record has `key` and `required ∋ createdAt`; a space
+   has `key`, a non-blank `title` of at most 64 characters, no `name`, and a non-empty `collections` of NSIDs (at
    least three dot-separated parts) without `*`.
 2. **Parity:** `defs.goal`, `defs.cadence` and (since `42a9fe7`)
    `defs.checkpoint` are byte-identical (`JSON.stringify` equal, none

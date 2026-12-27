@@ -18,7 +18,8 @@ import UIKit
         #expect(Bundle.main.bundleIdentifier == "app.ethogram")
         #expect(info("CFBundleShortVersionString", as: String.self)?.contains("$") == false)
         #expect(info("CFBundleVersion", as: String.self)?.contains("$") == false)
-        #expect(info("CFBundleDisplayName", as: String.self)?.isEmpty == false)
+        #expect(info("CFBundleDisplayName", as: String.self) == AppInfo.name)
+        #expect(info("CFBundleName", as: String.self) == AppInfo.name)
     }
 
     /// Every configuration key reaches the app, empty where nothing is set,

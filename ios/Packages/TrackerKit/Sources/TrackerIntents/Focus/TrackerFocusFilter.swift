@@ -6,7 +6,7 @@ import AppIntents
 import Foundation
 
 public struct TrackerFocusFilter: SetFocusFilterIntent {
-    public static let title: LocalizedStringResource = "Set Tracker Focus"
+    public static let title: LocalizedStringResource = "Set Area and Notifications"
     public static let description = IntentDescription("Shows one area on Home and quiets social notifications.")
 
     @Parameter(title: "Area")
