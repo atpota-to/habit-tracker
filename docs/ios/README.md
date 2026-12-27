@@ -32,16 +32,20 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Live Activity, and their tests, built between 21 and 26 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests.** The last whole run, on 26 December 2026 at `3166b538`. The package:
-  5,527 tests in 457 suites, all passing on macOS. `TrackerTests`: 1,000, all
-  passing on an iPhone 17 and on an iPad Air 11. `TrackerUITests`: 310, in 36
+- **Tests.** The last whole run, on 27 December 2026 at `a7bb4e98`. The package:
+  5,528 tests in 457 suites, all passing on macOS. `TrackerTests`: 1,005. On an iPad Air 11
+  all passed; on an iPhone 17 one failed, a new test that compared half a point
+  exactly on a screen of three pixels to a point. `TrackerUITests`: 310, in 36
   classes. On the iPhone 302 passed, none failed, and 8 are for an iPad and were
   skipped. On the iPad 302 passed, 7 are for a phone and were skipped, and one
-  failed: IPADNOTE
+  failed: the app had come up signed out, after a clock another test left
+  running ("An app that comes up signed out", below). Both were the
+  tests' own. They were mended and their classes run again (REPEATS); the whole
+  was not run a second time, as nothing but those two test files changed after.
   Neither build prints a warning.
 - **The release build**, made the same day from the same commit with example
   addresses, passes `ios/Tools/check-release.mjs` (51 MB; none of Debug's types,
-  fixtures or paths), and a Release build opens on both simulators at the
+  fixtures or paths). The same, built for a simulator, opens on both at the
   welcome page, in light and dark, and takes no notice of Debug's launch
   arguments.
 - **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
@@ -2691,3 +2695,12 @@ What the research could not confirm without Xcode, and what the build found:
     preview's device learned it was offline a moment late, StoreKitTest didn't
     forget a purchase, and a tap fell while a sheet was rising. "If a UI test
     fails once", above, has the ones still about.
+- 2026-12-27: **everything run once more**, at `a7bb4e98`, on both devices, and a
+  release build made and opened. The two tests that failed were at fault
+  themselves, and the numbers are under "Tests", above.
+  - A page test found the app signed out for the second time, so it was followed
+    to its end in the system's own log. Repeated on the iPad as the runs had it
+    (the timer's test, then the page's after a new install), it failed 4 times in
+    6; with the timer's test stopping its own clock, none in 6.
+  - Starting a timer and stopping it within a second, from a shortcut, stops it,
+    logs nothing and says `No timer is running.` The words are 21's; left.
