@@ -32,18 +32,22 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Live Activity, and their tests, built between 21 and 26 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests.** The last whole run, on 26 December 2026 at `3166b538`. The package:
-  5,527 tests in 457 suites, all passing on macOS. `TrackerTests`: 1,000, all
-  passing on an iPhone 17 and on an iPad Air 11. `TrackerUITests`: 310, in 36
+- **Tests.** The last whole run, on 27 December 2026 at `a7bb4e98`. The package:
+  PACKAGECOUNT, all passing on macOS. `TrackerTests`: 1,005. On an iPad Air 11
+  all passed; on an iPhone 17 one failed, a new test that compared half a point
+  exactly on a screen of three pixels to a point. `TrackerUITests`: 310, in 36
   classes. On the iPhone 302 passed, none failed, and 8 are for an iPad and were
   skipped. On the iPad 302 passed, 7 are for a phone and were skipped, and one
-  failed: IPADNOTE
+  failed: the app had come up signed out, after a clock another test left
+  running (the second to last under "If a UI test fails once"). Both were the
+  tests' own. They were mended and their classes run again (REPEATS); the whole
+  was not run a second time, as nothing but those two test files changed after.
   Neither build prints a warning.
 - **The release build**, made the same day from the same commit with example
-  addresses, passes `ios/Tools/check-release.mjs` (51 MB; none of Debug's types,
-  fixtures or paths), and a Release build opens on both simulators at the
-  welcome page, in light and dark, and takes no notice of Debug's launch
-  arguments.
+  addresses, passes `ios/Tools/check-release.mjs` (RELEASESIZE; none of Debug's
+  types, fixtures or paths). One made from `3166b538`, two fixes earlier, was
+  opened on both simulators: the welcome page, in light and dark, with no notice
+  taken of Debug's launch arguments.
 - **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
   fixes of 25 and 26 December in, which are on this branch and on
   `claude/web-faults`, not on `main` and not deployed. Where it means to
