@@ -1,6 +1,6 @@
 // One logged entry with its likes and replies (plan P5.1; spec §6), at the
 // kept /activity/:did/:rkey and at an entry's record permalink
-// (/profile/:did/to.atpota.tracker.entry/:rkey, app/RecordRoute.jsx). A
+// (/profile/:did/app.ethogram.entry/:rkey, app/RecordRoute.jsx). A
 // permalink whose handle didn't resolve says so (UnresolvedLink).
 //
 // hooks/useActivityItem finds it: the feed row the app opened it from (in

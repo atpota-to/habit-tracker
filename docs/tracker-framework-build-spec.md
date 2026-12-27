@@ -56,11 +56,11 @@ Single source of truth for downstream implementation agents. Supersedes all draf
 **STATUS: authored, 15/15 lint green, old-kind lexicons deleted.** Downstream agents treat the on-disk JSON as authoritative and mirror it into registries/tables/services. **Exception:** the corrections in §1f MUST be applied to the lexicon JSON by the lexicon owner (Wave-1 A0, see §5) and re-linted before Wave-1 foundation code is written against them.
 
 ### 1a. Files (authoritative on disk after §1f)
-- `lexicons/to.atpota.tracker.number.json` — absorbs habit+target+average. `key:"tid"`; required `[name, inputMethod, visibility, createdAt]`. `inputMethod ∈ toggle|counter|value|rating|timer`. Carries `unit`, `scale`(0–6), `#rating`, `presets[]`(`#preset`), `entry`(`#entry`/`#entryOption`), `reminders[]`, `connection`(`#connection`/`#connectionFilter`, Number-only), `source`, embedded `goal`(`#goal`).
-- `lexicons/to.atpota.tracker.list.json` — absorbs logbook. Required `[name, inputMethod, visibility, createdAt]`. `inputMethod ∈ note|composer|choice`; `vocabulary:string[]`(choice); embedded `goal` (only `streak` and `reach` with `basis=count` meaningful). No connection/scale/unit/presets.
-- `lexicons/to.atpota.tracker.dataset.json` — Structured. Required `[name, fields, visibility, createdAt]`. `fields[]`(`#field`), `rollups[]`(`#rollup`), `inputMethod:['form']` default `form`, embedded `goal` bound via `basis=field|rollup|count`+`key`.
-- `lexicons/to.atpota.tracker.entry.json` — modified (§1c).
-- `lexicons/to.atpota.tracker.project.json` — modified (§1d).
+- `lexicons/app.ethogram.number.json` — absorbs habit+target+average. `key:"tid"`; required `[name, inputMethod, visibility, createdAt]`. `inputMethod ∈ toggle|counter|value|rating|timer`. Carries `unit`, `scale`(0–6), `#rating`, `presets[]`(`#preset`), `entry`(`#entry`/`#entryOption`), `reminders[]`, `connection`(`#connection`/`#connectionFilter`, Number-only), `source`, embedded `goal`(`#goal`).
+- `lexicons/app.ethogram.list.json` — absorbs logbook. Required `[name, inputMethod, visibility, createdAt]`. `inputMethod ∈ note|composer|choice`; `vocabulary:string[]`(choice); embedded `goal` (only `streak` and `reach` with `basis=count` meaningful). No connection/scale/unit/presets.
+- `lexicons/app.ethogram.dataset.json` — Structured. Required `[name, fields, visibility, createdAt]`. `fields[]`(`#field`), `rollups[]`(`#rollup`), `inputMethod:['form']` default `form`, embedded `goal` bound via `basis=field|rollup|count`+`key`.
+- `lexicons/app.ethogram.entry.json` — modified (§1c).
+- `lexicons/app.ethogram.project.json` — modified (§1d).
 
 ### 1b. Shared `#goal` + `#cadence` defs — PARITY CONTRACT (byte-identical in number/list/dataset)
 Any edit to either def lands in **all three** tracker lexicons (like the old `#connection` duplication). The `description` strings must also be **byte-identical** across the three (see §1f correction 3). Substrate-specific guidance goes in the record-level `goal` *property* description (which may differ), never in the shared def. Authoritative shape:
@@ -109,7 +109,7 @@ Old→new goal mapping (lossless): habit good→`{type:streak,cadence}`; habit b
 - Lexicon cannot enforce `trackerUri` XOR `done`; correctness depends on the client stripping `done` on link (§2e mutateProject chokepoint) and consumer/SQL ignoring `done` when `trackerUri` is set (§4b).
 
 ### 1e. Delete list (ALREADY EXECUTED — verified absent)
-`to.atpota.tracker.{habit,target,average,logbook}.json` — confirmed gone.
+`app.ethogram.{habit,target,average,logbook}.json` — confirmed gone.
 
 ### 1f. **REQUIRED lexicon JSON corrections (apply, then re-lint → "All 15 lexicons OK")** — owner A0
 1. **`#cadence` for limit (R13):** in all three tracker lexicons, change `goal.cadence.description` to `"streak and limit only: for streak, how often the tracker must be met; for limit, the window the cap applies to (default daily)."` No shape change.
@@ -431,10 +431,10 @@ Store deps use the §2e canonical names.
 
 ### 4a. Consumer — `jetstream-consumer/src/collections.js`
 Replace the 5 tracker defs with 4; `mapper.js`/`db.js` need **no code change** (registry-driven).
-- `to.atpota.tracker.number`: base fields + `derive:({record})=>({ kind:'number', input_method:record?.inputMethod??null, goal:record?.goal??null, rating:record?.rating??null, ...sourceCols(record), record })`.
-- `to.atpota.tracker.list`: `derive:()=>({ kind:'list', input_method:record?.inputMethod??null, vocabulary:record?.vocabulary??null, goal:record?.goal??null, ...sourceCols, record })`.
-- `to.atpota.tracker.dataset`: `derive:()=>({ kind:'dataset', input_method:record?.inputMethod??'form', fields:record?.fields??null, rollups:record?.rollups??null, goal:record?.goal??null, ...sourceCols, record })`.
-- `to.atpota.tracker.project`: keep (`kind:'project', milestones`); linked milestones ride inside `milestones` jsonb verbatim.
+- `app.ethogram.number`: base fields + `derive:({record})=>({ kind:'number', input_method:record?.inputMethod??null, goal:record?.goal??null, rating:record?.rating??null, ...sourceCols(record), record })`.
+- `app.ethogram.list`: `derive:()=>({ kind:'list', input_method:record?.inputMethod??null, vocabulary:record?.vocabulary??null, goal:record?.goal??null, ...sourceCols, record })`.
+- `app.ethogram.dataset`: `derive:()=>({ kind:'dataset', input_method:record?.inputMethod??'form', fields:record?.fields??null, rollups:record?.rollups??null, goal:record?.goal??null, ...sourceCols, record })`.
+- `app.ethogram.project`: keep (`kind:'project', milestones`); linked milestones ride inside `milestones` jsonb verbatim.
 - **Entry def:** add `choice:'choice'` to fields; in `derive` add `fields: record?.fields ?? null`. `tracker_kind` now carries the substrate. `value` optional → mapper writes null.
 - **Sequencing (hard dep):** `db.js` treats a missing column as a real upsert error — promoted columns MUST exist (apply `018`) **before** the consumer redeploys.
 
@@ -489,7 +489,7 @@ The services, utils, constants and state files named here remain.
 Each file appears under exactly one owner. **Import-only ≠ edit.** Interfaces pinned by §1–§4.
 
 ### WAVE 0 — Lexicon corrections (the pre-gate; blocks Wave 1 foundation)
-- **A0 lexicons:** apply §1f corrections to `lexicons/to.atpota.tracker.{number,list,dataset,entry}.json`, re-lint → green. (Also updates `docs/tracker-framework.md` §8 wording.)
+- **A0 lexicons:** apply §1f corrections to `lexicons/app.ethogram.{number,list,dataset,entry}.json`, re-lint → green. (Also updates `docs/tracker-framework.md` §8 wording.)
 
 ### WAVE 1 — Foundation (the gate; Wave-2 imports these). Files disjoint → parallel.
 - **A1 registry+service:** `src/services/trackerService.js`
@@ -567,7 +567,7 @@ Each existing sheet is assigned to exactly one cluster; each cluster needing new
 ---
 
 ### Key file references (absolute)
-- Lexicons (authoritative post-§1f): `/home/user/habit-tracker/lexicons/to.atpota.tracker.{number,list,dataset,entry,project}.json`
+- Lexicons (authoritative post-§1f): `/home/user/habit-tracker/lexicons/app.ethogram.{number,list,dataset,entry,project}.json`
 - Wave 1: `/home/user/habit-tracker/src/services/trackerService.js`, `/src/state/{trackerStore.js,outbox.js,uiStore.js}`, `/src/constants/kinds.js`, `/src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `/public/theme.css`
 - Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/019_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
 - Parity anchors: `sql/017_leveling.sql` `trackerapp_levels` weights ⇄ `src/utils/leveling.js` `XP` (now incl. per-active-day de-dupe for list/dataset); the `#goal`/`#cadence` defs byte-identical across the three tracker lexicons.
@@ -580,7 +580,7 @@ Added after the recut; `docs/design/decisions.md` D-24 and D-25 are the
 decisions, `src/utils/units.js` the model and `scripts/check-units.mjs` the
 asserted contract.
 
-- **Fields.** `dimension` and `unitOverride` on `to.atpota.tracker.number`
+- **Fields.** `dimension` and `unitOverride` on `app.ethogram.number`
   and on the dataset `#field`; `dimension` alone on `#rollup` and on the
   challenge `#template` (and its `#field`/`#rollup` copies);
   `preferences.units` (`metric` | `imperial`). All optional: absent, a unit
@@ -658,7 +658,7 @@ entries over a period ("This week’s distance", "Longest run", "Pace"), with an
 optional target of its own.
 
 - **The def.** `#metric` sits after `#cadence` and is byte-identical on
-  `to.atpota.tracker.number`, `.time` and `.dataset`; each record carries
+  `app.ethogram.number`, `.time` and `.dataset`; each record carries
   `metrics` right after `goal`, an array of at most 8 `#metric` refs in the
   owner's order. List, game and project carry neither. `scripts/validate-lexicons.js`
   asserts the `#metric` parity, the `metrics` array and its absence
@@ -803,14 +803,14 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   `public`, and the store's `cleanFieldPrivacy(substrate, record, { inSpace })`
   at every create and update only deletes keys (`public` or unknown, any in a
   space, any on another substrate).
-- **The `entryPart` lexicon** (`to.atpota.tracker.entryPart`,
+- **The `entryPart` lexicon** (`app.ethogram.entryPart`,
   `TRACKER_COLLECTIONS.entryPart`, `fieldPrivacy.PART_COLLECTION`): a record,
   key `any`, required `entry` (at-uri: the public entry), `tracker` (at-uri:
-  the public dataset), `fields` (at most 32 `to.atpota.tracker.entry#fieldValue`
+  the public dataset), `fields` (at most 32 `app.ethogram.entry#fieldValue`
   refs) and `createdAt`; optional `updatedAt`, and (P8.6) optional `route`
-  (a ref to `to.atpota.tracker.entry#route`: a workout's private route,
+  (a ref to `app.ethogram.entry#route`: a workout's private route,
   whole), after `fields`; a part holding only a route writes `fields: []`.
-  Written only into the owner's personal space (`to.atpota.tracker.personal`, skey `self`), with the public
+  Written only into the owner's personal space (`app.ethogram.personal`, skey `self`), with the public
   entry's rkey. The personal declaration's `collections` and
   `SPACE_COLLECTIONS[personal]` end with it; the group declaration never
   names it. The entry's own lexicon gained description notes only.
@@ -829,8 +829,8 @@ the asserted contract; `docs/SPACES.md` "Private fields" has the spaces side.
   visibility at write time; with no private column `entryFields` is the same
   array and no part is written, so a tracker with no private column writes
   byte-identical records. Both go through the
-  outbox: the entry under `did::to.atpota.tracker.entry::rkey`, the part under
-  `did::<personal space>::to.atpota.tracker.entryPart::rkey`
+  outbox: the entry under `did::app.ethogram.entry::rkey`, the part under
+  `did::<personal space>::app.ethogram.entryPart::rkey`
   (`enqueuePut(C.entryPart, rkey, part, space)`), where
   `trackerStore.privatePartSpace()` is the personal space URI, or null where
   spaces don't work here or it isn't made (the store never makes it:
@@ -990,7 +990,7 @@ the model (pure; it imports only `scale.js`, `format.js`, `duration.js`,
 asserted contract. Routes and GPX or FIT import (P8.6) are
 under Routes, at the end.
 
-- **The record.** A workout tracker is a `to.atpota.tracker.dataset` with
+- **The record.** A workout tracker is an `app.ethogram.dataset` with
   two optional properties after `inputMethod`: `entryMode` (`knownValues`
   `generic`, `workout`; default `generic`, absent = generic, as the game
   lexicon's `entryMode` is its own enum, `generic` and `cricket`) and

@@ -1,5 +1,5 @@
 // atproto Spaces (permissioned data, proposal 0016) — the app's two space types
-// and the vocabulary around them. Mirrors lexicons/to.atpota.tracker.{personal,
+// and the vocabulary around them. Mirrors lexicons/app.ethogram.{personal,
 // group}.json; those declarations are the source of truth and this file is the
 // in-app copy of them, the way TRACKER_COLLECTIONS mirrors the record lexicons.
 //

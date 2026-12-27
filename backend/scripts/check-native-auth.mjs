@@ -133,7 +133,7 @@ async function load(env = {}) {
   const library = new NodeOAuthClient({
     clientMetadata: {
       client_id: 'https://backend.example/oauth-client-metadata.json',
-      client_name: 'tracker',
+      client_name: 'Ethogram',
       client_uri: 'https://backend.example',
       redirect_uris: ['https://backend.example/oauth/callback'],
       grant_types: ['authorization_code', 'refresh_token'],
@@ -670,7 +670,7 @@ await group('callback, a claimed https address: the session, a denial and a fail
 await group('step-up: the native app can ask for more, and the new session comes back to it', async () => {
   const h = native;
   const auth = { authorization: 'Bearer good-token' };
-  let res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: NATIVE }, auth);
+  let res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: NATIVE }, auth);
   ok(res.statusCode === 200 && res.body?.success === true && typeof res.body.authUrl === 'string', `redirect_uri=${NATIVE} → 200 (got ${res.statusCode} ${JSON.stringify(res.body)})`);
   const call = h.authorizeCalls.at(-1);
   const state = JSON.parse(call.options.state);
@@ -681,7 +681,7 @@ await group('step-up: the native app can ask for more, and the new session comes
   let back = await get(h.callback, callbackPath(key), UA);
   ok(back.headers.location === `${NATIVE}?session=${h.tokens.at(-1)}&did=${DID_Q}`, 'the callback hands the new session to the app');
 
-  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: NATIVE }, auth);
+  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: NATIVE }, auth);
   h.returnAs = 'did:plc:bob';
   const minted = h.tokens.length;
   back = await get(h.callback, callbackPath(`state-${h.keys}`), UA);
@@ -689,21 +689,21 @@ await group('step-up: the native app can ask for more, and the new session comes
   ok(back.headers.location === `${NATIVE}?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.`, 'another account coming back → the app, with the error');
   ok(h.tokens.length === minted, 'and no session for it');
 
-  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: NATIVE_HTTPS_OTHER }, auth);
+  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: NATIVE_HTTPS_OTHER }, auth);
   back = await get(h.callback, callbackPath(`state-${h.keys}`), UA);
   ok(res.statusCode === 200 && back.headers.location === `${NATIVE_HTTPS_OTHER}?session=${h.tokens.at(-1)}&did=${DID_Q}`, 'a step-up to the claimed https address comes back there');
 
   for (const bad of ['evil.app://oauth/callback', `${NATIVE}?x=1`, 'tracker://oauth/callback', `${NATIVE_HTTPS_OTHER}?x=1`]) {
-    res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: bad }, auth);
+    res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: bad }, auth);
     ok(res.statusCode === 400 && res.body?.code === 'BAD_REDIRECT', `redirect_uri=${bad} → 400 BAD_REDIRECT`);
   }
-  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: NATIVE }, { authorization: 'Bearer nope' });
+  res = await post(h.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: NATIVE }, { authorization: 'Bearer nope' });
   ok(res.statusCode === 401, 'no session, no step-up');
 
   const web = await load({});
-  res = await post(web.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: NATIVE }, auth);
+  res = await post(web.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: NATIVE }, auth);
   ok(res.statusCode === 400 && res.body?.code === 'BAD_REDIRECT', 'NATIVE_REDIRECT_URIS unset: refused, as before');
-  res = await post(web.stepUp, '/api/oauth/step-up', { collections: ['to.atpota.tracker.number'], redirect_uri: `${WEB}/trackers?signin=n1` }, auth);
+  res = await post(web.stepUp, '/api/oauth/step-up', { collections: ['app.ethogram.number'], redirect_uri: `${WEB}/trackers?signin=n1` }, auth);
   ok(res.statusCode === 200, 'the web\'s step-up is unchanged');
 });
 

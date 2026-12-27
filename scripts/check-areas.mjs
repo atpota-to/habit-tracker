@@ -90,10 +90,10 @@ const descriptor = { uri: buildSpaceRecordUri(GROUP, ME, C.folder, '3kdesc'), rk
 // ---- the collection and the declarations -------------------------------------------------
 
 group('the part collection: personal only, in the declarations', () => {
-  eq(C.folderPart, 'to.atpota.tracker.folderPart', 'TRACKER_COLLECTIONS.folderPart')
+  eq(C.folderPart, 'app.ethogram.folderPart', 'TRACKER_COLLECTIONS.folderPart')
   ok(spaceAcceptsCollection(SPACE_TYPES.personal, C.folderPart), 'the personal space takes area parts')
   ok(!spaceAcceptsCollection(SPACE_TYPES.group, C.folderPart), 'a group space never does')
-  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+  const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${n}.json`, 'utf8'))
   eq(lex('personal').defs.main.collections, SPACE_COLLECTIONS[SPACE_TYPES.personal], 'the personal declaration and SPACE_COLLECTIONS agree, in order')
   eq(lex('group').defs.main.collections, SPACE_COLLECTIONS[SPACE_TYPES.group], 'the group declaration and SPACE_COLLECTIONS agree, in order')
   const part = lex('folderPart').defs.main

@@ -318,7 +318,7 @@ group('which occurrence opens (P3.4)', () => {
   const wi = C.checkin('weigh-in')
   eq(resolveOccurrence(wi, NOW, C.ctx('weigh-in')), { action: 'none', next: null, logged: true }, 'count: nothing to ask, nothing started')
   const opened = {
-    uri: 'at://did:example/to.atpota.tracker.checkin/weigh-in-2026-10-18-1',
+    uri: 'at://did:example/app.ethogram.checkin/weigh-in-2026-10-18-1',
     rkey: `weigh-in-${TODAY}-1`,
     value: { checkin: 'weigh-in', date: TODAY, n: 1, answered: [C.byName('Weight').uri], skipped: [], startedAt: '2026-10-18T07:06:00.000Z', finishedAt: '2026-10-18T07:07:00.000Z', createdAt: '2026-10-18T07:06:00.000Z' },
   }
@@ -342,7 +342,7 @@ group('clock answers, games, catch-up times (D-19)', () => {
   eq(occurrenceEntries(clockOcc, r, [before, mine, later]).map((e) => e.rkey), ['3mine'], 'a clock answer: the first session after the occurrence began')
   eq(occurrenceEntries(clockOcc, r, [before]).length, 0, 'none after it: nothing (the clock was put away)')
   eq(occurrenceEntries(occ, r, [mine]).length, 0, 'not answered: never guessed')
-  const linked = { ...clockOcc, value: { ...clockOcc.value, entries: [...(clockOcc.value.entries || []), `at://did:example/to.atpota.tracker.entry/3later`] } }
+  const linked = { ...clockOcc, value: { ...clockOcc.value, entries: [...(clockOcc.value.entries || []), `at://did:example/app.ethogram.entry/3later`] } }
   eq(occurrenceEntries(linked, r, [mine, later]).map((e) => e.rkey), ['3later'], 'once linked, the listed one')
   eq(answerReading(r, 'time', { status: 'answered', entries: [], running: false }).value, 'Clock stopped', 'a clock answer with no session')
   eq(answerReading(r, 'time', { status: 'answered', entries: [], running: true }).value, 'Clock running', 'still running')
@@ -395,8 +395,8 @@ group('changing a workout in place (data-map §2.3)', () => {
 })
 
 group('two devices, one occurrence (D-2, the drain’s merge)', () => {
-  const T = (k) => `at://did:example/to.atpota.tracker.number/${k}`
-  const E = (k) => `at://did:example/to.atpota.tracker.entry/${k}`
+  const T = (k) => `at://did:example/app.ethogram.number/${k}`
+  const E = (k) => `at://did:example/app.ethogram.entry/${k}`
   // The desktop finished tonight; the phone opened it from a stale snapshot.
   const desktop = { checkin: 'evening', date: TODAY, n: 1, answered: [T('water'), T('run'), T('strength')], skipped: [T('mood')], entries: [E('s1'), E('s2')], startedAt: '2026-10-18T19:30:00.000Z', finishedAt: '2026-10-18T19:34:00.000Z', createdAt: '2026-10-18T19:30:00.000Z' }
   const phone = { checkin: 'evening', date: TODAY, n: 1, answered: [], skipped: [], startedAt: '2026-10-18T20:20:00.000Z', createdAt: '2026-10-18T20:20:00.000Z' }
@@ -577,7 +577,7 @@ group('the summary’s words (D3)', () => {
     { key: 'hr', label: 'Heart rate', type: 'number', visibility: 'private' },
     { key: 'calories', label: 'Calories', type: 'number', visibility: 'unlisted' },
   ]
-  const ride = { uri: 'at://did:plc:me/to.atpota.tracker.dataset/ride', value: { name: 'Ride', substrate: 'dataset', visibility: 'public', fields: rideCols } }
+  const ride = { uri: 'at://did:plc:me/app.ethogram.dataset/ride', value: { name: 'Ride', substrate: 'dataset', visibility: 'public', fields: rideCols } }
   // A column kept in your private space: the not-encrypted sentence follows, as on the log sheet.
   const NE = SPACE_COPY.notEncrypted
   eq(privacySentence([ride]).text, `Ride’s Calories is off your profile, and Ride’s Heart rate is kept in your private space. The rest is public. ${NE}`, 'one form: its columns named')
@@ -816,7 +816,7 @@ group('a row’s locked inputs: utils/rowLocks.js (P8.3, D-26)', () => {
   eq(withoutLocked(whole, off).find((fv) => fv.key === 'kcal'), { key: 'kcal', value: 540 }, 'Calories (off your profile) still logs')
 
   // An edit shows what the row holds; a new row shows nothing of a locked column.
-  const part = { rkey: rideE[0].rkey, space: 'at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.personal/self', value: { fields: [{ key: 'hr', value: 148 }] } }
+  const part = { rkey: rideE[0].rkey, space: 'at://did:plc:preview7harness7fixturez/space/app.ethogram.personal/self', value: { fields: [{ key: 'hr', value: 148 }] } }
   const joined = joinPart({ ...rideE[0], value: { ...rideE[0].value, fields: [...rideE[0].value.fields, { key: 'kcal', value: 512 }] } }, part, priv)
   const held = rowToDraft(defs, joined, { tracker: priv })
   eq([held.hr, held.kcal], ['148', '512'], 'the joined row seeds Heart rate: the owner sees their private value')
@@ -851,7 +851,7 @@ group('a row’s locked inputs: utils/rowLocks.js (P8.3, D-26)', () => {
 group('a workout: its card and its moving time (P8.5, D-28)', () => {
   const owner = 'did:plc:workout7check7owner7zz'
   const mk = (sport, extra = {}) => ({
-    uri: `at://${owner}/to.atpota.tracker.dataset/3m${sport}`,
+    uri: `at://${owner}/app.ethogram.dataset/3m${sport}`,
     rkey: `3m${sport}`,
     substrate: 'dataset',
     value: { name: W.getSport(sport).name, inputMethod: 'form', entryMode: 'workout', sport, visibility: 'public', fields: W.workoutColumns(sport), ...extra },
@@ -947,7 +947,7 @@ group('a workout: its card and its moving time (P8.5, D-28)', () => {
   })
   // A plain form's duration column reads as it always has (rule 1).
   const plainDur = { key: 'moving', label: 'Moving time', type: 'duration', unit: 's', scale: 0 }
-  const plainForm = { uri: `at://${owner}/to.atpota.tracker.dataset/3p`, value: { name: 'Laps', fields: [plainDur] } }
+  const plainForm = { uri: `at://${owner}/app.ethogram.dataset/3p`, value: { name: 'Laps', fields: [plainDur] } }
   eq([fieldDisplay(plainDur, { key: 'moving', value: 3130 }, plainForm), fieldHead(plainDur, plainForm), fieldKeyLine(plainDur, plainForm)], ['3,130 s', 'Moving time (s)', 'Moving time (s)'], 'a plain form’s ’s’ column: 3,130 s')
   eq(rowToDraft([plainDur], rowE('p', TODAY, [{ key: 'moving', value: 3130 }]), { tracker: plainForm }).moving, '3130', 'and drafts its figure')
   eq(draftToFields([plainDur], { moving: '52:10' }, { tracker: plainForm }), [], 'a clock in a plain form is still no number')
@@ -987,7 +987,7 @@ group('a workout: its card and its moving time (P8.5, D-28)', () => {
 const { dayStamp } = await import('../src/utils/dates.js')
 const { dayText } = await import('../src/utils/goalPace.js')
 const P_TODAY = '2026-12-17'
-const pday = (date, value) => ({ uri: `at://did:plc:me/to.atpota.tracker.entry/${date}`, value: { date, value } })
+const pday = (date, value) => ({ uri: `at://did:plc:me/app.ethogram.entry/${date}`, value: { date, value } })
 // Books: 3 before the plan, then 2 a month to August and 1 a month after: 23 by 10 Dec.
 const P_BOOKS = [pday('2025-09-01', 3)]
 for (let m = 1; m <= 12; m++) P_BOOKS.push(pday(`2026-${String(m).padStart(2, '0')}-10`, m <= 8 ? 2 : 1))
@@ -1002,7 +1002,7 @@ const pBooksGoal = (over = {}) => ({
   ...over,
 })
 const pNumber = (goal, over = {}) => ({
-  uri: 'at://did:plc:me/to.atpota.tracker.number/books',
+  uri: 'at://did:plc:me/app.ethogram.number/books',
   substrate: 'number',
   value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
 })
@@ -1024,10 +1024,10 @@ group('pace: a card’s meta says where the goal stands and its pace (cardMeta)'
   eq(cardMeta(pushups, 'count', [], P_TODAY), null, '“3,000 push-ups” in all is never “Goal 3,000 a day”')
   // A journal's card reads its notes and its own nouns, as of the day before.
   const notes = []
-  for (let i = 1; i <= 8; i++) notes.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/n${i}`, value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1, note: 'A sketch' } })
-  for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/${d}`, value: { date: d, value: 1, note: 'A sketch' } })
+  for (let i = 1; i <= 8; i++) notes.push({ uri: `at://did:plc:me/app.ethogram.entry/n${i}`, value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1, note: 'A sketch' } })
+  for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ uri: `at://did:plc:me/app.ethogram.entry/${d}`, value: { date: d, value: 1, note: 'A sketch' } })
   const sketches = {
-    uri: 'at://did:plc:me/to.atpota.tracker.list/sketches',
+    uri: 'at://did:plc:me/app.ethogram.list/sketches',
     substrate: 'list',
     value: {
       name: 'Sketches',
@@ -1043,18 +1043,18 @@ group('pace: a card’s meta says where the goal stands and its pace (cardMeta)'
   eq(cardMeta({ ...sketches, value: { ...sketches.value, goal: undefined } }, 'note', notes, P_TODAY, { locale: 'en-GB' }), 'Last note yesterday', 'no plan: its last note, as before')
   // A time tracker's hours in all, as durations.
   const piano = {
-    uri: 'at://did:plc:me/to.atpota.tracker.time/piano',
+    uri: 'at://did:plc:me/app.ethogram.time/piano',
     substrate: 'time',
     value: { name: 'Piano', inputMethod: 'clock', visibility: 'public', createdAt: '2026-01-01T10:00:00Z', categories: [], goal: { type: 'reach', aggregation: 'sum', direction: 'increase', targetValue: 360000, deadline: dayStamp('2026-12-31'), startDate: dayStamp('2026-01-01') } },
   }
   const sessions = []
-  for (let m = 1; m <= 12; m++) sessions.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/s${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, value: 7 * 3600, trackerKind: 'time' } })
+  for (let m = 1; m <= 12; m++) sessions.push({ uri: `at://did:plc:me/app.ethogram.entry/s${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, value: 7 * 3600, trackerKind: 'time' } })
   eq(cardMeta(piano, cardKindFor(piano), sessions, P_TODAY), '84h of 100h, 11h 53m behind the pace', 'a time card: hours as durations')
 })
 
 group('pace: a card over a private column waits for its parts (cardMeta, answerReading)', () => {
   const form = {
-    uri: 'at://did:plc:me/to.atpota.tracker.dataset/pushups',
+    uri: 'at://did:plc:me/app.ethogram.dataset/pushups',
     substrate: 'dataset',
     value: {
       name: 'Push-ups',
@@ -1066,11 +1066,11 @@ group('pace: a card over a private column waits for its parts (cardMeta, answerR
     },
   }
   const rows = []
-  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://did:plc:me/to.atpota.tracker.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
+  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://did:plc:me/app.ethogram.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
   const READ = { read: true, reachable: true }
   eq(cardMeta(form, 'workout', rows, P_TODAY), null, 'the parts not said read: nothing, never a figure short')
   eq(cardMeta(form, 'workout', rows, P_TODAY, { partsState: READ }), '2,400 of 3,000 reps, 476 reps behind the pace', 'read whole: the column’s figure and its pace')
-  const today = { uri: 'at://did:plc:me/to.atpota.tracker.entry/rt', rkey: 'rt', value: { date: P_TODAY, trackerKind: 'dataset', fields: [{ key: 'reps', value: 50 }] } }
+  const today = { uri: 'at://did:plc:me/app.ethogram.entry/rt', rkey: 'rt', value: { date: P_TODAY, trackerKind: 'dataset', fields: [{ key: 'reps', value: 50 }] } }
   const answer = { status: 'answered', pace: true, entries: [today], allEntries: [...rows, today], date: P_TODAY, today: P_TODAY }
   eq(answerReading(form, 'workout', answer).extra, null, 'the summary waits too')
   eq(answerReading(form, 'workout', { ...answer, partsState: READ }).extra, '426 reps behind the pace', 'read whole: the summary says it, today’s row counted')

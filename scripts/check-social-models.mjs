@@ -252,7 +252,7 @@ const reportService = await bundled('src/services/reportService.js')
    ========================================================================== */
 
 const NOW = new Date(2026, 9, 18, 20, 12, 0, 0) // Sunday 18 October 2026, 20:12
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 const DID = 'did:plc:alex'
 const MIRA = 'did:plc:mira'
 const SPACE = `at://${DID}/space/${NS}.personal/self`
@@ -416,7 +416,7 @@ group('challenge · templates and the metric', () => {
   ok(same(templateFromDraft({ substrate: 'number' }, (d) => ({ ...d, unit: 'km', scale: 2, junk: 1 })), { unit: 'km', scale: 2 }), 'templateFromDraft keeps the template keys of what buildFields returns')
   const m = metricFor({ tracker: { ...run, value: { ...run.value, scale: 9 } } })
   ok(same(m, { substrate: 'number', inputMethod: 'value', scale: 6, unit: 'km', rating: null, fields: [], rollups: [] }), `scale clamps to 6 ${show(m)}`)
-  const c = { uri: 'at://did:plc:mira/to.atpota.tracker.challenge/c1', value: { substrate: 'time', template: { inputMethod: 'clock', scale: -3 } } }
+  const c = { uri: 'at://did:plc:mira/app.ethogram.challenge/c1', value: { substrate: 'time', template: { inputMethod: 'clock', scale: -3 } } }
   ok(same(metricFor({ challenge: c }), { substrate: 'time', inputMethod: 'clock', scale: 0, unit: '', rating: null, fields: [], rollups: [] }), 'a stored template, scale clamped to 0')
   ok(metricFor({ tracker: run, challenge: c }).substrate === 'number', 'a tracker wins over a challenge')
   const draft = { substrate: 'dataset', inputMethod: 'form', config: { scale: '3', unit: 'kg', fields: [{ label: 'Reps', type: 'number' }], rollups: [{ label: 'X', expr: 'reps' }] } }

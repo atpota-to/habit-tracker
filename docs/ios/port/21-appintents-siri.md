@@ -350,7 +350,7 @@ moves into the package, delete the app-target one: there must be exactly one.
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
 | App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkin"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
-| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Ethogram" (D-14, 00 I-2; the in-app name is `AppInfo.name`, the web's `APP_NAME`) |
+| App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Tracker" until D-14 names the app (00 I-2; the in-app name is `AppInfo.name`, the web's `[App name]`) |
 | Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
 
 Spoken alternative app names: the SiriKit-era Info.plist key
@@ -2988,12 +2988,13 @@ Then verify by hand:
 3. **Public-record honesty for voice.** The Shortcuts action descriptions above
    carry the public-record sentence once. Spoken results don't, because it
    would repeat on every log. Is that the right "once per surface"?
-4. **App name. Settled (D-14, 2026-12-27): Ethogram.** Every phrase depends
-   on `CFBundleDisplayName`, `$(TRACKER_DISPLAY_NAME)`, which Siri's
-   `\(.applicationName)` reads; the web's constant (`src/constants/app.js`,
-   `APP_NAME = 'Ethogram'`) is mirrored by `AppInfo.name`. Check by ear that
-   Siri hears "… in Ethogram", and add an `INAlternativeAppNames` entry if it
-   doesn't. No dialog here names the app (§2's copy rules).
+4. **App name.** Every phrase depends on `CFBundleDisplayName`. Pick a name
+   that's easy to say in "… in [name]". D-14 is still deferred: the web
+   names the app in one constant (`src/constants/app.js`, `APP_NAME =
+   '[App name]'`), mirrored by `AppInfo.name`, while Siri's
+   `\(.applicationName)` reads `CFBundleDisplayName`, which stays
+   `$(TRACKER_DISPLAY_NAME)` ("Tracker") until then; naming the app is
+   I-2's three edits. No dialog here names the app (§2's copy rules).
 5. **Phase 8 (web `ddecb23`).** Units in a spoken log, the private-column
    refusal, a workout's App Shortcut, areas in Spotlight and metrics on
    glance surfaces are I-87 to I-92 in the 2026-12-16 update
@@ -3302,8 +3303,8 @@ and the app's name; Apple's APIs were not re-researched.
   public pages carry none.
 - §15: a signed-out check among the by-hand checks.
 - §3.2 and §16.4: the app's name follows 00 I-2 (the web's
-  `src/constants/app.js`, `APP_NAME = 'Ethogram'`, mirrored by
-  `AppInfo.name`; `CFBundleDisplayName` is `$(TRACKER_DISPLAY_NAME)`,
+  `src/constants/app.js`, `APP_NAME = '[App name]'`, mirrored by
+  `AppInfo.name`; `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)`,
   which Siri speaks).
 
 **Checked and unchanged.** `src/utils/checkin.js`, `goals.js`, `scale.js`

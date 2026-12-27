@@ -4,7 +4,7 @@
 -- =============================================================================
 -- A tracker can be "connected" to another AT Protocol collection in the user's
 -- PDS (see the tracker lexicons' #connection def): the app materializes one
--- to.atpota.tracker.entry per day derived from that source collection.
+-- app.ethogram.entry per day derived from that source collection.
 --
 --   auto      true  → this datapoint was derived from a connected lexicon (not a
 --                     manual log). Purely informational for the AppView.

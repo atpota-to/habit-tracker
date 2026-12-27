@@ -359,8 +359,8 @@ await group('the count after a read: record values, never whole rows', async () 
 
 await group('the row, the tile and the one tap read as the head does: this year, by hand', () => {
   const at = (date) => ({ value: { date, value: 1, auto: true } })
-  const books = { ...BOOKS, uri: 'at://did:plc:reader/to.atpota.tracker.number/books', value: { ...BOOKS.value, visibility: 'public' } }
-  const films = { ...FILMS, uri: 'at://did:plc:reader/to.atpota.tracker.number/films', value: { ...FILMS.value, visibility: 'public' } }
+  const books = { ...BOOKS, uri: 'at://did:plc:reader/app.ethogram.number/books', value: { ...BOOKS.value, visibility: 'public' } }
+  const films = { ...FILMS, uri: 'at://did:plc:reader/app.ethogram.number/films', value: { ...FILMS.value, visibility: 'public' } }
   const read = [at('2025-11-02'), at('2026-10-07'), at('2026-12-03')]
   ok(L.libraryRowWords(books, read, NOW) === '2 books this year', 'the row: this year’s count')
   ok(L.libraryRowWords(books, [at('2026-03-01')], NOW) === '1 book this year', 'one book')
@@ -370,7 +370,7 @@ await group('the row, the tile and the one tap read as the head does: this year,
   ok(rowReading({ ...books, value: { ...books.value, visibility: 'unlisted' } }, read, { now: NOW }) === '2 books this year · off your profile', 'who can see it still follows')
   ok(homeRowReading(books, read, NOW, {}) === '2 books this year', 'Home’s row')
   ok(trackerSubtitle(books, read, NOW, {}) === '2 books this year', 'Home’s line: no "automatic"')
-  const plain = { substrate: 'number', uri: 'at://did:plc:reader/to.atpota.tracker.number/posts', value: { name: 'Posts', inputMethod: 'value', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-12-01T10:00:00Z' } } }
+  const plain = { substrate: 'number', uri: 'at://did:plc:reader/app.ethogram.number/posts', value: { name: 'Posts', inputMethod: 'value', visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-12-01T10:00:00Z' } } }
   ok(/automatic$/.test(trackerSubtitle(plain, [], NOW, {})) && /automatic$/.test(rowReading(plain, [], { now: NOW })), 'another app counted on its own still reads "automatic"')
   const t = tileModel(books, read, { now: NOW })
   ok(t.value === '2' && t.unit === 'books this year' && t.note === '1 this month' && t.chart === null, 'the tile: the year’s count, the month’s as the note, no chart')

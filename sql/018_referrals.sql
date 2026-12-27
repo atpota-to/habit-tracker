@@ -2,7 +2,7 @@
 -- 018_referrals.sql — Referral program (trackerapp schema)
 --
 -- Attribution is record-based (no central account DB). A new user who arrives
--- through someone's invite link writes a to.atpota.tracker.referral record whose
+-- through someone's invite link writes an app.ethogram.referral record whose
 -- author is the NEW user and whose `referrer` is the inviter's DID. The consumer
 -- indexes it here; `trackerapp_referrals` counts referrals per referrer, and the
 -- `trackerapp_levels` view (re-created below) folds a referral XP term in.

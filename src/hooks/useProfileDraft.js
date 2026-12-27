@@ -48,7 +48,7 @@ export async function blobForDraft(oauthClient, draft) {
 }
 
 /**
- * Editing your own app profile (`to.atpota.tracker.profile`). Salvaged from
+ * Editing your own app profile (`app.ethogram.profile`). Salvaged from
  * `EditProfileSheet` (data-map §7.2).
  *
  * - The name and bio start from the record (else your Bluesky name). Opened

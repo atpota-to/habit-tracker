@@ -398,7 +398,7 @@ its own `Local.xcconfig`. **`//` starts a comment in an xcconfig**, so URLs
 are written with the `$()` break: `https:/$()/backend.example.com`.
 
 ```
-TRACKER_DISPLAY_NAME = Ethogram
+TRACKER_DISPLAY_NAME = Tracker
 TRACKER_BACKEND_URL =
 TRACKER_SUPABASE_URL =
 TRACKER_SUPABASE_ANON_KEY =
@@ -460,7 +460,7 @@ One table; "App" is `Tracker`, "Widget" is `TrackerWidgets`.
 | Keychain access group | `group.to.atpota.tracker` (an App Group is a keychain access group; no `keychain-access-groups` entitlement) | `KeychainTokenStore` `kSecAttrAccessGroup` | A4, C-17 |
 | Keychain item | `kSecClassGenericPassword`, service `to.atpota.tracker.bff-session`, account = DID (one item per account signed in here, P9.1), active DID under account `active`, `kSecAttrAccessibleAfterFirstUnlock` | `Platform/Auth/KeychainTokenStore.swift` | 03 §3.4, C-136 |
 | OAuth callback | release: an https address in `TrackerOAuthCallbackURL` (`AppConfig.nativeCallback` `.https(host:path:)`), backend `NATIVE_HTTPS_REDIRECTS`; fallback and Debug default: `to.atpota.tracker://oauth/callback` (`.customScheme("to.atpota.tracker")`), backend `NATIVE_REDIRECT_URIS`, with the account's consent page forced (§1.4) | `TrackerOAuthCallbackURL`, backend | A1, A4, 03 §2.5, §3.2, C-135, I-61 |
-| `CFBundleDisplayName` | `$(TRACKER_DISPLAY_NAME)` = `Ethogram` (I-2, D-14) | `INFOPLIST_KEY_CFBundleDisplayName` | 21 §3.2, 23 |
+| `CFBundleDisplayName` | `$(TRACKER_DISPLAY_NAME)` = `Tracker` until D-14 (I-2) | `INFOPLIST_KEY_CFBundleDisplayName` | 21 §3.2, 23 |
 | `UILaunchScreen` | `{ UIColorName: LaunchBackground }` (the `LaunchBackground` color set); no `INFOPLIST_KEY_UILaunchScreen_Generation` | Info.plist file (§1.3 edits 4–5) | 23 §2.3 (27 SDK rejects apps without) |
 | `UIApplicationSceneManifest` | generated | App settings | 23 §2.3 |
 | Orientations | iPhone portrait + landscape L/R; iPad all four | App settings | 23 §4.3 |
@@ -2740,11 +2740,11 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-99 | Own-record helpers (05 asked for `loadFacts`; 03 and 13 call `ownBlockRead`) | `TrackerStore.loadFacts`, `ownRecords` and `ownBlockRead()` (02, §3.18); social reads default `localOutgoing: false` as the web's do, and every caller in 13 passes `ownBlockRead()`'s values; block reads fail closed (03 §2.8.7) | a failed first load never brings back someone you blocked |
 | C-100 | Refused tracker writes (02 §1.18; 12 §1.5; 20 §7.3; 21 §3.5) | `refused`, `wasRefused`, `claimRefused` (`String?`, as the JS takes null); one dropped-write toast per drain; a view claims its tracker from `.onChange(of: store.refused, initial: true)` (`.refusedCard(uri:active:)`), with no store counterpart of `useClaimRefused`; a Health copy the server refuses is reverted and derived again on the next pass | the page says it wasn't saved instead of that it is gone |
 | C-101 | Motion (spec §3.5, P7.4): 10 §5.5, 11 §2.18, 23 §6.3 | 10 owns the mapping of each `transitionFor` kind (push and pop, the tab switch, an iPad crossfade, a flow's full-screen cover, `AnyTransition.stepSlide`, nothing for the same screen); 11 applies it through `PageTransition.swift`; 23's zoom into the check-in is withdrawn (a flow rises); settings sections keep the system push though the web draws none; sheets keep native motion | one mapping, native where the platform has one |
-| C-102 | Back on a public page opened cold (10 §6.2, 11 §2.15, 12, 13 §1.2 differed) | 11's: a tracker or a check-in gets its owner's profile built under it (back title `Profile`); a profile, a challenge or an unknown handle is the stack's root, and signed out on iPhone its back slot is BackLink's `link` form, "What is Ethogram?", to the landing; 10 and 13 now say the same | the web's `usePublicBack`, and the signed-in deep-link rule of 11 §1.2 |
+| C-102 | Back on a public page opened cold (10 §6.2, 11 §2.15, 12, 13 §1.2 differed) | 11's: a tracker or a check-in gets its owner's profile built under it (back title `Profile`); a profile, a challenge or an unknown handle is the stack's root, and signed out on iPhone its back slot is BackLink's `link` form, "What is [App name]?", to the landing; 10 and 13 now say the same | the web's `usePublicBack`, and the signed-in deep-link rule of 11 §1.2 |
 | C-103 | Sign-out clean-up (extends C-47 and C-16; 21 §3.5, §6.4) | `StoreSignOut` also removes the account's Spotlight items before the reset, clears the clock mirror, ends the Live Activity and rewrites the widget snapshot with `did: nil`, through 21's rows of the account-change hub (02 §3.10, C-129) at `leaving`, for every account change (`.forgotten` only ends that DID's Live Activity), the snapshot then written for the next account at `arrived`; an intent-inbox request drained signed out is refused and dropped, never kept for the next account, and one stamped with another DID than the bound one is dropped and logged without its contents (21 C-223) | nothing of one account survives into the next |
 | C-104 | 22's `LogCatalog` vs 05's `AgentInstructions.loggableTrackers` (which drops space trackers since P6.18) | `LogCatalog` keeps space trackers (the on-device model sends nothing anywhere) and does not call `loggableTrackers`; the three shared rules are inlined | the agent export leaves the device, the model does not |
 | C-105 | Toast placement (10 §9 Toast, 11 §2.10; spec §8 2.4.11) | `ToastHost` publishes the staying toasts' height as a bottom inset, keeps toasts in the band beside `MainColumn` on iPad, puts them at the top of the check-in page with a staying toast first, posts a layout change when a toast with VoiceOver focus inside goes, and holds an action toast for at least `actionTTL` | focus and content never sit under a toast |
-| C-106 | Page titles (`hooks/useDocumentTitle.js`, not ported) | each screen's h1 is its navigation title and its scene title, without the web's " · Ethogram" suffix | the native place for the same words |
+| C-106 | Page titles (`hooks/useDocumentTitle.js`, not ported) | each screen's h1 is its navigation title and its scene title, without the web's " · [App name]" suffix | the native place for the same words |
 | C-107 | `remoteReadFailure` needs a status (05 §2.5.8 vs 03's identity errors) | `IdentityResolver` throws `HTTPStatusError(status:, message:)` with the status set and the message keeping "HTTP NNN" (03 §5 vectors); `remoteReadFailure` reads `status` first | missing and failed lead to different words and Try again |
 | C-108 | Build order the update added | 05's `HomeModel.rankLine` calls 06's `Groups.gapWords`; 06's `FriendsFeed` and `Engagement` read 05's `OwnRecordsState`; 06's `ShareText` reads 01's `AppInfo`. Port in dependency order (README Phase 2) | |
 | C-109 | Phase 8 wire enums (P8.1 to P8.6): 01 §4.5 declares the new keys' enums while 07's draft declared `MeasureDimension`, `UnitSystem` and its own `MeasureUnit` again in `Util/Measure/Units.swift`; 08 and 09 read the rest | the ten enums, cases and raw values only, are declared once, by 01, in `Model/Enums.swift`: `MeasureDimension`, `UnitSystem`, `FieldVisibility`, `RouteVisibility`, `FormEntryMode`, `SportID`, `MetricBasis`, `MetricAggregation`, `MetricPeriod`, `MeasureUnit`. 07, 08 and 09 declare no other enum for these keys; 07 adds its members (`words`, `label`, `base`, `scale`, `pickerOrder`, `factor`, …) to the three unit enums in extensions in `Util/Measure/Units.swift` (C-157), and `MeasureUnit`'s case names are 07's (`inch`, `litre`, `flOz`, `celsius`, `fahrenheit`, `kmh`). Names avoid Foundation's `Dimension` and `Unit`, 22's `Period`, 23's `Route` and 04's `Metrics`; §3.16 lists the three unit enums as declared by 01 and extended by 07. Built (K1.2) | one wire enum per key, as for every other lexicon enum; two declarations of one type do not compile |
@@ -2928,17 +2928,18 @@ I-109**, under Lexicon and web-parity fixes. It is the web's question too.
   in to, can still read it." (byte for byte `src/constants/spaces.js`, curly
   apostrophe), one constant every surface reads. Touches 01, 10, 11, 12, 13,
   20 §8, 25.
-- **I-2 (D-14) App name. SETTLED (D-14 decided 2026-12-27): Ethogram.**
-  **The web names the app in one file, `src/constants/app.js`
-  (`APP_NAME = 'Ethogram'`, `APP_SHORT_NAME`, `APP_TAGLINE`,
+- **I-2 (D-14) App name.** Options: a name now, or keep the working title.
+  **Default: the web now names the app in one file, `src/constants/app.js`
+  (`APP_NAME = '[App name]'`, `APP_SHORT_NAME`, `APP_TAGLINE`,
   `APP_DESCRIPTION`), and the port mirrors it in one enum, `AppInfo`
   (01, `Model/AppInfo.swift`): every string that names the app, the share
   text and the link cards read `AppInfo.name`, so they match the web byte for
-  byte. `CFBundleDisplayName` is `$(TRACKER_DISPLAY_NAME)` = "Ethogram",
-  the label under the icon; Siri phrases use `\(.applicationName)`. The name
-  is in four places: `app.js`, the backend's `client_name`
-  (`backend/lib/config.js`, the name an account's host may show at sign-in),
-  `AppInfo.swift` and `TRACKER_DISPLAY_NAME`.**
+  byte. `CFBundleDisplayName` stays `$(TRACKER_DISPLAY_NAME)` = "Tracker",
+  the label under the icon, where a bracketed placeholder would be all a
+  tester sees; Siri phrases use `\(.applicationName)`. Naming the app is then
+  four edits: `app.js`, the backend's `client_name` (`backend/lib/config.js`,
+  the name an account's host may show at sign-in), `AppInfo.swift` and
+  `TRACKER_DISPLAY_NAME`.**
   Touches 01, 06, 10, 11, 13, 21 §16.4, 23.
 - **I-3 (D-22) Signed-out visitors on a shared link. SETTLED for the web
   (D-22 decided 2026-10-20: read-only public pages, built in P6.19); the port

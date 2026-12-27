@@ -109,8 +109,8 @@ check('fixture rows (D16 Check-ins list)', () => {
 check('askedTrackers skips missing, archived and space trackers', () => {
   const { byUri, trackers } = fixture()
   const run = trackers.find((t) => t.value.name === 'Run')
-  const archived = { ...trackers[1], uri: 'at://x/to.atpota.tracker.number/arch', value: { ...trackers[1].value, archivedAt: NOW.toISOString() } }
-  const space = { uri: 'at://did:plc:a/space/to.atpota.tracker.personal/self/did:plc:a/to.atpota.tracker.number/p', space: 'at://did:plc:a/space/to.atpota.tracker.personal/self', value: { name: 'Pulse' } }
+  const archived = { ...trackers[1], uri: 'at://x/app.ethogram.number/arch', value: { ...trackers[1].value, archivedAt: NOW.toISOString() } }
+  const space = { uri: 'at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 'at://did:plc:a/space/app.ethogram.personal/self', value: { name: 'Pulse' } }
   const m = new Map(byUri)
   m.set(archived.uri, archived)
   m.set(space.uri, space)
@@ -297,7 +297,7 @@ check('the same time twice is an error', () => {
   eq(S.validateDraft({ ...base, times: ['07:00', '20:30'] }).times, undefined)
 })
 check('64 trackers at most, deleted ones counted', () => {
-  const uris = Array.from({ length: 66 }, (_, i) => `at://did:plc:a/to.atpota.tracker.number/t${i}`)
+  const uris = Array.from({ length: 66 }, (_, i) => `at://did:plc:a/app.ethogram.number/t${i}`)
   const d = { ...S.draftFrom(null, {}, {}), name: 'Big', trackers: uris }
   eq(S.validateDraft(d, { asked: 64, missing: 0 }).trackers, 'A check-in can ask up to 64 trackers. Take 2 out.')
   eq(S.validateDraft(d, { asked: 63, missing: 3 }).trackers, 'A check-in can ask up to 64 trackers, counting 3 deleted ones it still lists. Take 2 out.')
@@ -397,8 +397,8 @@ check('promptChanges, draftKey and isDirty', () => {
 check('trackerChoices', () => {
   const { trackers } = fixture()
   const run = trackers.find((t) => t.value.name === 'Run')
-  const archived = { uri: 'at://x/to.atpota.tracker.number/old', value: { name: 'Old', archivedAt: NOW.toISOString() } }
-  const space = { uri: 'at://did:plc:a/space/to.atpota.tracker.personal/self/did:plc:a/to.atpota.tracker.number/p', space: 'at://did:plc:a/space/to.atpota.tracker.personal/self', value: { name: 'Aardvark', color: 'plum' } }
+  const archived = { uri: 'at://x/app.ethogram.number/old', value: { name: 'Old', archivedAt: NOW.toISOString() } }
+  const space = { uri: 'at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 'at://did:plc:a/space/app.ethogram.personal/self', value: { name: 'Aardvark', color: 'plum' } }
   const rows = S.trackerChoices([...trackers, archived, space], [run.uri])
   eq(rows[rows.length - 1].name, 'Aardvark', 'space trackers last')
   eq(rows[rows.length - 1].blocked, 'space')
@@ -438,7 +438,7 @@ check('auto-tracked trackers: never added, never counted as asked', () => {
   eq(S.trackerCounts([run.uri, 'at://gone/x/y'], m), { asked: 0, missing: 1 })
 })
 check('toggleIn refuses space trackers and appends', () => {
-  const space = { uri: 'at://did:plc:a/space/to.atpota.tracker.personal/self/did:plc:a/to.atpota.tracker.number/p', space: 's', value: {} }
+  const space = { uri: 'at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p', space: 's', value: {} }
   const m = new Map([[space.uri, space]])
   eq(S.toggleIn(['a', 'b'], 'c', true, m), ['a', 'b', 'c'])
   eq(S.toggleIn(['a', 'b', 'c'], 'b', false, m), ['a', 'c'])

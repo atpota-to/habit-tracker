@@ -7,11 +7,11 @@
 -- reads (USING true); `visibility` is a discoverability flag applied at the
 -- surface, not an RLS wall.
 --
---   * trackerapp_follow_records — to.atpota.tracker.follow records. The record
+--   * trackerapp_follow_records — app.ethogram.follow records. The record
 --     author (`did`) is the follower; `subject_did` is the followed account.
 --     Powers the "Following" feed (entries whose author is followed) and the
 --     follower/following counts on profiles.
---   * trackerapp_like_records   — to.atpota.tracker.like records. `subject` is
+--   * trackerapp_like_records   — app.ethogram.like records. `subject` is
 --     the durable at-uri of the liked record (a feed entry / tracker /
 --     challenge); `subject_did` denormalizes its author for notification
 --     routing. Powers like counts + "did I like this" on feed items.

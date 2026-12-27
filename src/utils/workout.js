@@ -1,6 +1,6 @@
 // Workouts (pure, D-28, P8.5): runs, rides, swims, walks, hikes and rows.
 //
-// A workout is a FORM, not a kind of its own: a to.atpota.tracker.dataset with
+// A workout is a FORM, not a kind of its own: an app.ethogram.dataset with
 // `entryMode: 'workout'` and a `sport` (as Cricket is a mode of games). Its
 // entries are form rows (`fields[]`, no `value`), so everything a form does a
 // workout does: TID rkeys, many a day, XP per active day, challenges as

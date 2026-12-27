@@ -9,7 +9,7 @@
 -- the client would derive locally — the client uses its local derivation only as
 -- an offline / pre-deploy fallback and reconciles to this once online.
 --
--- Also adds `trackerapp_progress_records` — the singleton to.atpota.tracker.
+-- Also adds `trackerapp_progress_records` — the singleton app.ethogram.
 -- progress record per user (rkey 'self'), holding the NON-derivable bits: the
 -- equipped-badge flair id and a claimedLevel bookkeeping value. The consumer
 -- upserts it on `did` (one row per user). We surface `equipped_badge` on the

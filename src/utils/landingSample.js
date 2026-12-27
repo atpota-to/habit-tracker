@@ -18,7 +18,7 @@
 
 import { dayKey } from './dates.js'
 
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 
 /* ---- date maths (local time) --------------------------------------------- */
 

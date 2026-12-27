@@ -1,10 +1,10 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.dataset",
+  "id": "app.ethogram.dataset",
   "defs": {
     "main": {
       "type": "record",
-      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is a to.atpota.tracker.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns, and keeps a route with each workout only when its owner turns `routes` on.",
+      "description": "A structured tracker: each entry is a typed, multi-field row rather than a single value — a workout (exercise · sets · reps · weight), a meal (item · calories), a mood log (feeling · energy · note). The record defines the schema: an ordered array of `fields` (each with its own type — number/text/choice/rating/duration/toggle — plus unit/scale/vocabulary/required), and optional computed `rollups` (e.g. volume = reps * weight) that charts and goals can target. Shares List's plumbing: each row is an app.ethogram.entry record with trackerKind 'dataset', a TID rkey (many rows per day), and the per-field values in the entry's `fields` array. `inputMethod` is always 'form' (a multi-field composer). An optional embedded `goal` (#goal) binds to a numeric field or rollup key, or to the count of rows; omit for an open dataset. With `entryMode` 'workout' (decision D-28) the form is a run, ride, swim, walk, hike or row (`sport`) on the known workout columns, and keeps a route with each workout only when its owner turns `routes` on.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -222,7 +222,7 @@
         "visibility": {
           "type": "string",
           "knownValues": ["public", "unlisted", "private"],
-          "description": "who sees this column's values (decision D-26). Absent = public: the values ride the public entry like the rest of the row. unlisted = still in the public entry, but this app keeps them out of its broadcast surfaces (the feeds, public profiles, Bluesky posts and share cards); NOT hidden from anyone reading the record. private = the values are never in the public entry: they live in a to.atpota.tracker.entryPart with the entry's rkey in the owner's personal space (to.atpota.tracker.personal, skey self), which is access control, not encryption. The column's name, unit, goal and metrics stay in this public record either way. Never more visible than the tracker (on an unlisted tracker a public column reads as unlisted), and meaningless on a tracker kept in a space, whose columns are all private already."
+          "description": "who sees this column's values (decision D-26). Absent = public: the values ride the public entry like the rest of the row. unlisted = still in the public entry, but this app keeps them out of its broadcast surfaces (the feeds, public profiles, Bluesky posts and share cards); NOT hidden from anyone reading the record. private = the values are never in the public entry: they live in an app.ethogram.entryPart with the entry's rkey in the owner's personal space (app.ethogram.personal, skey self), which is access control, not encryption. The column's name, unit, goal and metrics stay in this public record either way. Never more visible than the tracker (on an unlisted tracker a public column reads as unlisted), and meaningless on a tracker kept in a space, whose columns are all private already."
         }
       }
     },
@@ -513,7 +513,7 @@
         "visibility": {
           "type": "string",
           "knownValues": ["public", "private"],
-          "description": "public = the route rides the public entry with its first and last 500 m cut off before writing, on the firehose for good once written; private = kept in the row's to.atpota.tracker.entryPart in the owner's personal space (access control, not encryption), and where that space can't be written no route is saved."
+          "description": "public = the route rides the public entry with its first and last 500 m cut off before writing, on the firehose for good once written; private = kept in the row's app.ethogram.entryPart in the owner's personal space (access control, not encryption), and where that space can't be written no route is saved."
         }
       }
     },

@@ -1340,9 +1340,10 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
   web's answers are byte for byte as before. `parseNativeRedirects` and
   `parseNativeHttpsRedirects` are exported for the checks.
 - Client metadata: `client_id = OAUTH_CLIENT_ID || https://${VERCEL_URL}/oauth-client-metadata.json`,
-  `client_name: 'Ethogram'` (the name an account's host may show at sign-in,
-  in the sheet the native app presents too; a copy of
-  `src/constants/app.js#APP_NAME`, D-14, which the backend cannot import),
+  `client_name: 'tracker'` (the name an account's host may show at sign-in,
+  in the sheet the native app presents too; the comment at HEAD says it must
+  follow D-14, the app's name, and the backend cannot import
+  `src/constants/app.js#APP_NAME`, so naming the app is an edit here as well),
   `redirect_uris = [OAUTH_REDIRECT_URI || https://${VERCEL_URL}/oauth/callback]`,
   `grant_types ['authorization_code','refresh_token']`, `response_types ['code']`,
   `application_type 'web'`, `dpop_bound_access_tokens: true`,

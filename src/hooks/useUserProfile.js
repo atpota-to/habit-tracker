@@ -42,7 +42,7 @@ const EMPTY = {
  *   activity, their public trackers, and their followers and following DIDs.
  *   `actor` (what the opener already knew: `{ handle, displayName, avatar }`)
  *   paints the head until the profile read lands.
- * - Their custom profile record (`to.atpota.tracker.profile`, rkey `self`) is
+ * - Their custom profile record (`app.ethogram.profile`, rkey `self`) is
  *   read off their PDS; yours comes from the store. It wins field by field
  *   over Bluesky (`effective`, from `utils/profile.js#effectiveProfile`).
  * - `loadOlder()` pages their activity by `indexedAt`, dropping repeats. A

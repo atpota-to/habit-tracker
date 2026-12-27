@@ -101,7 +101,7 @@ const at = (day, hm) => {
 const iso = (day, hm) => at(day, hm).toISOString()
 
 const DID = 'did:plc:test'
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 
 const tracker = (substrate, rkey, value) => ({
   substrate,
@@ -968,7 +968,7 @@ group('parity · the fixture’s entry rkey', () => {
   ok(typeof fixture?.deterministicEntryRkey === 'function', `scripts/preview/fixture.mjs exports deterministicEntryRkey${fixture?.error ? ` (${fixture.error.message})` : ''}`)
 })
 if (typeof fixture?.deterministicEntryRkey === 'function') {
-  const cases = [[water.uri, TODAY], [run.uri, '2026-10-15'], [`${SPACE}/${DID}/${NS}.number/secret`, '2026-01-01'], ['at://did:plc:x/to.atpota.tracker.number/ü', '2028-02-29']]
+  const cases = [[water.uri, TODAY], [run.uri, '2026-10-15'], [`${SPACE}/${DID}/${NS}.number/secret`, '2026-01-01'], ['at://did:plc:x/app.ethogram.number/ü', '2028-02-29']]
   const want = await Promise.all(cases.map(([uri, date]) => tid.deterministicEntryRkey(uri, date)))
   group('parity · the fixture’s entry rkey (values)', () => {
     cases.forEach(([uri, date], i) => ok(fixture.deterministicEntryRkey(uri, date) === want[i] && want[i].length === 13, `same rkey for ${date}`))

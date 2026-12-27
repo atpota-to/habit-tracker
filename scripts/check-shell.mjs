@@ -120,7 +120,7 @@ const share = await load('api/share.js')
 const updateGate = await load('src/utils/updateGate.js')
 
 const ME = 'did:plc:me'
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 const RUN = `at://${ME}/${NS}.number/run1`
 const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.number/r2`
 const CH = `at://did:plc:jonas/${NS}.challenge/c1`
@@ -596,7 +596,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(!overlays.overlaysBusy(), 'not busy while it holds nothing')
   overlays.setOverlayBusy(a, true)
   ok(overlays.overlaysBusy(), 'busy once it holds workouts read from files, so an app update waits')
-  ok(isFlowPath('/profile/did:plc:me/to.atpota.tracker.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
+  ok(isFlowPath('/profile/did:plc:me/app.ethogram.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
   ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report']), 'every kind drawn needs an account, the import sheet, Accounts and the library sheet too')

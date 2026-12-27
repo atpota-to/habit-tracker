@@ -9,8 +9,8 @@ custom lexicons; you can follow others, join challenges, and hold yourself
 publicly accountable (reading other people's activity waits on the AppView
 consumer, see Status).
 
-> The lexicon namespace is still a placeholder, `to.atpota.tracker.*`, chosen so it can
-> be renamed before launch (no real records exist yet).
+> Records live under `app.ethogram.*`, after the domain. They were
+> `to.atpota.tracker.*` until 2026-12-27; nothing reads the old ones.
 
 ## The tracker types
 
@@ -28,7 +28,7 @@ A tracker's type is its **substrate**, what an entry is; how you log it is its
 | **project** | Steps to a finish line, with an optional finish-by date. |
 
 Every type but project can carry a goal (streak, reach, range or limit, as the
-input allows). Entries are shared `to.atpota.tracker.entry` records; project
+input allows). Entries are shared `app.ethogram.entry` records; project
 steps are embedded in the project record (as `milestones`).
 
 ## Architecture
@@ -37,7 +37,7 @@ steps are embedded in the project record (as `milestones`).
 .                      Vite + React PWA frontend (this repo root)        → Vercel
 backend/               BFF: confidential OAuth client (@atproto/oauth-client-node) → Vercel
 jetstream-consumer/    firehose → Supabase AppView worker (social; deploy later)   → long-running host
-lexicons/              to.atpota.tracker.* record schemas (source of truth)
+lexicons/              app.ethogram.* record schemas (source of truth)
 sql/                   Supabase migrations (BFF session tables + AppView tables)
 docs/SETUP.md          how to deploy + configure everything
 docs/design/spec.md    THE DESIGN CONTRACT (binding): Concept D; plan.md, decisions.md, artboards/

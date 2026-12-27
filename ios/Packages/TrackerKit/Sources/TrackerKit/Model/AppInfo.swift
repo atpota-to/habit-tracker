@@ -1,12 +1,12 @@
 // src/constants/app.js (docs/ios/port/01-model.md §3.16, §4.17): every
-// string that names the app. The name is Ethogram (D-14), the same here and
-// in app.js.
+// string that names the app. The name is undecided (D-14), so the web and
+// the app both say "[App name]"; naming it is an edit here and in app.js.
 
 import Foundation
 
 public enum AppInfo: Sendable {
     /// `APP_NAME`.
-    public static let name = "Ethogram"
+    public static let name = "[App name]"
     /// `APP_SHORT_NAME`.
     public static let shortName = name
     /// `APP_TAGLINE`.
