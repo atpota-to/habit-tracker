@@ -42,17 +42,17 @@ on a server of its own) — plus **Supabase**.
   `docs/SPACES.md` "Turning it on", `docs/GROUPS.md`). pds.atpota.to and
   bsky.social both take the sign-in and show it; no sign-in with the new grants
   has been finished yet, so no space or group has been used on the live site.
-  Leave `ENABLE_SPACES` on (SPACES.md says why). `GROUP_HOST_URL` isn't set, so
-  people can join and run Atmosphere Groups but not start one here.
-- ▢ **The groups' SQL** isn't applied: `sql/029` is for group invites by push,
-  `sql/030` goes in before the consumer indexes `org.atgrp.declaration` (Find a
-  group), and `sql/031` after both, before the daily sweep below is scheduled.
-  Spaces and groups work without them.
+  Leave `ENABLE_SPACES` on (SPACES.md says why). `GROUP_HOST_URL` is
+  `https://canopy.site`, so New group can start an Atmosphere Group there, if
+  that host lets the person (no group has been started from here yet).
+- ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
+  Find a group stays hidden until the consumer indexes `org.atgrp.declaration`
+  (§6).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
   and the web since 2026-12-27 (#183), `sql/028_account_deletion.sql` the same
-  day. ▢ Still to do: the consumer, and the daily sweep below (§1). Nobody has
+  day, and the daily sweep (§1). ▢ Still to do: the consumer. Nobody has
   deleted a real account with it yet: `docs/ios/README.md`, "Yours to do, in
   order", 6.
 
@@ -91,9 +91,9 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
 | `sql/028_account_deletion.sql` | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
-| `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) (**not applied yet**) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
-| `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group) (**not applied yet**); apply before the consumer that indexes them | on + public SELECT |
-| `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group (**not applied yet**); after 028 to 030, and again after any re-run of 028 | (functions and a view) |
+| `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
+| `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
+| `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -171,10 +171,10 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > ever merged, its table has to go into `trackerapp_delete_account` first; so
 > has `trackerapp_account_emails` (empty too) before #170 is.
 >
-> ▢ **Old sessions and sign-in steps** are cleared by
-> `trackerapp_sweep_sessions`, which the consumer calls once a day. Until it is
-> deployed only one sign-in in twenty clears the steps, so the privacy policy
-> says "from time to time". Supabase can do it daily:
+> ✅ **Old sessions and sign-in steps** are cleared by
+> `trackerapp_sweep_sessions`, which the consumer calls once a day, and so does
+> Supabase, at 03:41 UTC since 2026-12-27 (the cron job
+> `trackerapp-sweep-sessions`), set with:
 > `select cron.schedule('trackerapp-sweep-sessions', '41 3 * * *', 'select trackerapp.trackerapp_sweep_sessions()');`
 > It does no harm beside the consumer's.
 >
