@@ -192,14 +192,30 @@ nonisolated final class SettingsTests: XCTestCase {
 
 extension XCUIApplication {
     /// A sheet's own button, where the page under it has one of the same name.
-    @MainActor func button(_ name: String, beside other: XCUIElement) -> XCUIElement? {
+    @MainActor func button(_ name: String, beside other: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement? {
         // The sheet may still be rising between one frame and the next.
         for _ in 0..<5 {
-            let line = other.frame.midY
-            if let found = buttons.matching(identifier: name).allElementsBoundByIndex.first(where: { abs($0.frame.midY - line) < 2 }) { return found }
+            guard let row = try? other.snapshot().frame.midY else { continue }
+            if let found = buttons.matching(identifier: name).now(where: { abs($0.frame.midY - row) < 2 }) { return found }
         }
+        XCTFail("no \(name) beside \(other)", file: file, line: line)
         return nil
     }
+}
+
+extension XCUIElementQuery {
+    /// The first there is now of which this is so.
+    ///
+    /// Not `allElementsBoundByIndex` and then a frame: that asks the screen
+    /// again for "the second", which may be another by then, or none. On an iPad
+    /// it is none even under a still sheet of the system's, whose Cancel is
+    /// counted but never found by its number.
+    @MainActor func now(where isIt: (any XCUIElementSnapshot) -> Bool) -> XCUIElement? {
+        allElementsBoundByAccessibilityElement.first { (try? $0.snapshot()).map(isIt) ?? false }
+    }
+
+    /// The one a finger can press: a page under a sheet may have another.
+    @MainActor var hittable: XCUIElement? { allElementsBoundByAccessibilityElement.first(where: \.isHittable) }
 }
 
 extension XCTestCase {

@@ -265,7 +265,7 @@ private struct ToastRegion: View {
         let safe = proxy.safeAreaInsets, inFlow = router.flow != nil
         return ToastPlacement.Page(
             size: CGSize(width: proxy.size.width + safe.leading + safe.trailing, height: proxy.size.height + safe.top + safe.bottom),
-            safeTop: safe.top, safeBottom: max(safe.bottom, keyboard.height), keyboard: keyboard.height,
+            safeTop: safe.top, controls: .windowControls(in: proxy), safeBottom: max(safe.bottom, keyboard.height), keyboard: keyboard.height,
             layout: LayoutMode(width: widthClass, height: heightClass), isSheetOpen: edges.isSheetOpen,
             checkinBar: inFlow ? edges.checkinBar : nil, bottomInset: edges.inset(inFlow: inFlow),
             footTop: edges.footTop(inFlow: inFlow), columnMaxX: (inFlow ? edges.flowColumn : edges.pageColumn).frame?.maxX,

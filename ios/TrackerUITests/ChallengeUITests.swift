@@ -75,10 +75,7 @@ nonisolated final class ChallengeUITests: XCTestCase {
         mine.tap()
         XCTAssertTrue(ask.waitForNonExistence(timeout: 5))
         // The sheet's own, which is beside Cancel; the page has one under it.
-        let line = app.buttons["Cancel"].firstMatch.frame.midY
-        let answer = app.buttons.matching(NSPredicate(format: "label == 'Join'")).allElementsBoundByIndex.first { abs($0.frame.midY - line) < 8 }
-        XCTAssertNotNil(answer)
-        answer?.tap()
+        app.button("Join", beside: app.buttons["Cancel"].firstMatch)?.tap()
         XCTAssertTrue(says(app, "You joined 100 km in November. Run counts for it.").waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Log Run"].firstMatch.waitForExistence(timeout: 10))
 
