@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
 import { SPACE_TYPES } from '../constants/spaces.js'
-import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { buildSpaceUri, isSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
 import { generateTid } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
@@ -112,8 +112,9 @@ export async function initSpaces(client, didArg) {
   if (cached) {
     set({
       supported: !!cached.supported,
-      personal: cached.personal || null,
-      groups: cached.groups || [],
+      // Not one an earlier build kept in the spaces alpha's form.
+      personal: isSpaceUri(cached.personal) ? cached.personal : null,
+      groups: (cached.groups || []).filter((x) => isSpaceUri(x?.uri)),
       labelsBySpace: namesIn(cached.labelsBySpace),
       status: cached.supported ? 'ready' : 'unsupported',
       reason: null,
@@ -192,7 +193,12 @@ export async function refreshSpaces({ force = false } = {}) {
   }
 
   try {
-    const uris = await spaces.listSpaces(agent)
+    const uris = (
+      await Promise.all([
+        spaces.listSpaces(agent, { type: SPACE_TYPES.personal, authority: did }),
+        spaces.listSpaces(agent, { type: SPACE_TYPES.group }),
+      ])
+    ).flat()
     if (g !== gen) return { answered: false, listed: false }
     let personal = null
     const groups = []
@@ -332,17 +338,22 @@ export function loadSpaceLabel(space) {
 export async function loadMembers(space) {
   if (!agent || !space) return []
   const g = gen
+  const mine = parseSpaceUri(space)?.authority === did
   try {
-    const members = await spaces.listMembers(agent, space)
+    // The authority asks its PDS for the list itself. Anyone else reads the
+    // copy a memberspace publishes into the authority's repo in the space
+    // (`publishMembers`), which is what lets a member see who else is in it.
+    const members = mine ? await spaces.listMembers(agent, space) : await spaces.readPublishedMembers(oauthClient, space)
     if (g !== gen) return []
-    set({ membersBySpace: { ...state.membersBySpace, [space]: members }, membersRead: { ...state.membersRead, [space]: true } })
-    return members
+    // `null` is no copy published: nobody's list, not an empty one.
+    set({ membersBySpace: { ...state.membersBySpace, [space]: members || [] }, membersRead: { ...state.membersRead, [space]: !!members } })
+    return members || []
   } catch (e) {
     if (g !== gen) return []
-    // listMembers needs read access; a member who isn't the authority may well
-    // be refused. An empty list is the honest answer, not an error banner;
-    // `membersRead` says it was never read, for whoever must know (Delete
-    // account names a group whose members it couldn't see).
+    // A space made before members were published, or a read the host refused:
+    // an empty list is the honest answer, not an error banner; `membersRead`
+    // says it was never read, for whoever must know (Delete account names a
+    // group whose members it couldn't see).
     set({ membersBySpace: { ...state.membersBySpace, [space]: [] }, membersRead: { ...state.membersRead, [space]: false } })
     return []
   }

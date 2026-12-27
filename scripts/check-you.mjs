@@ -67,6 +67,7 @@ const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, deriveStats, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
 const { accountExportNote, accountPartsHold, exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
+const NT = await import('../src/utils/notifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
 const U = await import('../src/utils/units.js')
@@ -403,7 +404,7 @@ check('the XP line for areas says area, never folder (D-27); the key stays folde
 })
 
 check('XP never counts an area’s private part (space activity earns none)', () => {
-  const PERSONAL = `at://${PREVIEW_DID}/space/app.ethogram.personal/self`
+  const PERSONAL = `at:space/${PREVIEW_DID}/app.ethogram.personal/self`
   const folder = state.folders[0]
   const part = {
     uri: `${PERSONAL}/${PREVIEW_DID}/app.ethogram.folderPart/${folder.rkey}`,
@@ -416,7 +417,7 @@ check('XP never counts an area’s private part (space activity earns none)', ()
   eq(deriveStats(withPart).folders, state.folders.length)
   eq(deriveLeveling(withPart).xp, leveling.xp, 'the same XP with a part held')
   // A group owner's descriptor folder still counts, as it always did.
-  const descriptor = { uri: `at://${PREVIEW_DID}/space/app.ethogram.group/3crew/${PREVIEW_DID}/app.ethogram.folder/3crew`, rkey: '3crew', space: `at://${PREVIEW_DID}/space/app.ethogram.group/3crew`, value: { name: 'Crew', members: [] } }
+  const descriptor = { uri: `at:space/${PREVIEW_DID}/app.ethogram.group/3crew/${PREVIEW_DID}/app.ethogram.folder/3crew`, rkey: '3crew', space: `at:space/${PREVIEW_DID}/app.ethogram.group/3crew`, value: { name: 'Crew', members: [] } }
   eq(deriveStats({ ...state, folders: [...state.folders, descriptor], now }).folders, state.folders.length + 1, 'every folder record counts, a descriptor too')
   // With the descriptor: its own line, "Groups you named", and the Areas line counts only areas.
   const withDescriptor = { ...state, folders: [...state.folders, descriptor], now }
@@ -507,7 +508,7 @@ check('agent access names how many trackers the instructions cover', () => {
 })
 
 check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
-  const space = 'at://did:plc:x/space/app.ethogram.personal/self'
+  const space = 'at:space/did:plc:x/app.ethogram.personal/self'
   const ts = [
     { substrate: 'number', uri: 'at://did:plc:x/app.ethogram.number/a', value: { name: 'Water' } },
     { substrate: 'number', uri: `${space}/did:plc:x/app.ethogram.number/b`, value: { name: 'Resting pulse' } },
@@ -517,12 +518,12 @@ check('agent access never names a tracker in a space (its recipe writes public e
   eq(AI.spaceTrackersLeftOut(ts).map((t) => t.value.name).join(','), 'Resting pulse,Group notes', 'the two left out for their space, so the sheet can say so')
   eq(AI.spaceTrackersLeftOut([{ ...ts[1], value: { ...ts[1].value, archivedAt: '2026-10-01' } }]).length, 0, 'an archived one would be left out anyway')
   const doc = AI.buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })
-  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('/space/'), 'the file names neither of them nor any space URI')
+  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('at:space/'), 'the file names neither of them nor any space URI')
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {
-  const ts = [{ uri: 'at://did:plc:x/app.ethogram.number/a' }, { uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b' }]
-  eq(Y.engagementTargets(ts, (t) => t.uri.includes('/space/')).length, 1)
+  const ts = [{ uri: 'at://did:plc:x/app.ethogram.number/a' }, { uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b' }]
+  eq(Y.engagementTargets(ts, (t) => t.uri.startsWith('at:space/')).length, 1)
   eq(Y.engagementTargets(null).length, 0)
 })
 
@@ -816,7 +817,7 @@ check('agent access: a day written again keeps its note, and a photo goes up wit
 // Ride, a public form with a private Heart rate (its values in the personal
 // space's part) and an off-your-profile Calories (still in the public entry).
 const PDID = 'did:plc:x'
-const PERSONAL = `at://${PDID}/space/app.ethogram.personal/self`
+const PERSONAL = `at:space/${PDID}/app.ethogram.personal/self`
 const rideOf = (vis = true) => ({
   substrate: 'dataset',
   uri: `at://${PDID}/app.ethogram.dataset/ride`,
@@ -897,7 +898,7 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
     ok(doc.includes('- `choice` columns → `choice` (one of the field\'s `vocabulary`).\n- A column whose `visibility` is `private` keeps its values in my private\n  space, apart from the entry: **never write it into an entry** (entries are\n  public). Leave it out of `fields`. On Ride, `hr` is private.\n  An `unlisted` column is written as usual (its values are still public data).\n'), 'the dataset section names Ride’s hr, and an unlisted column is written as usual')
     ok(doc.includes('- **A private column** (one whose `visibility` is `private`, like\n  `hr` on Ride): its values aren\'t in `value.fields`. The app\n  keeps them in my private space'), 'Reading my data says its values aren’t in the entry')
     const skill = AI.buildSkillFile({ handle: 'x.test', did: PDID, trackers: ts })
-    for (const d of [doc, skill]) ok(!d.includes('/space/') && !d.includes('entryPart') && !d.includes('app.ethogram.personal'), 'no space URI, no part, no part collection: an agent never writes one')
+    for (const d of [doc, skill]) ok(!d.includes('space/did:') && !d.includes('entryPart') && !d.includes('app.ethogram.personal'), 'no space URI, no part, no part collection: an agent never writes one')
     // An account with no private column: today's document, byte for byte.
     const before = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: plain })
     ok(!/private/i.test(before), 'without a private column the document never says private')
@@ -923,7 +924,7 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
     const forms = AI.loggableTrackers(fx2.snapshot.trackers).filter((t) => AI.privateColumns(t).length)
     ok(forms.length > 0, 'the variant has a form with a private column')
     for (const t of forms) ok(row(doc, t.value.name).includes(`\`${AI.privateColumns(t)[0]}\``) && row(doc, t.value.name).includes('private: leave'), `${t.value.name}’s row names its private column`)
-    ok(!doc.includes('/space/'), 'the fixture’s document has no space URI')
+    ok(!doc.includes('space/did:'), 'the fixture’s document has no space URI')
   }
 })
 
@@ -1637,6 +1638,18 @@ check('a notification row: short title, the reply\'s words under it, then when',
   eq(N.actorInitials({}), '?')
 })
 
+check('a group’s notification row: named by the group, an invite quoting its message, leading to the group', () => {
+  const invite = { type: 'group_invite', actor_did: 'did:plc:walk', actor_handle: 'walk.groups.test', group_name: 'Riverside Walkers', record: { message: ' We walk\n at noon. ' } }
+  eq(N.notificationTitle(invite, 'Someone Else'), 'Riverside Walkers invited you to join', 'the group, not a person’s name')
+  eq(N.notificationQuote(invite), 'We walk at noon.')
+  eq(N.notificationTitle({ type: 'group_admitted', group_name: 'Crew' }), 'You’re in Crew')
+  eq(N.notificationTitle({ type: 'group_requests', group_name: 'Crew', record: { count: 1 } }), 'One person is waiting to join Crew')
+  eq(N.notificationTitle({ type: 'group_requests', group_name: 'Crew', record: { count: 3 } }), '3 people are waiting to join Crew')
+  eq(NT.textFor({ type: 'group_requests', group_name: 'Crew', record: { count: 2 } }), '2 people are waiting to join Crew')
+  eq(NT.targetFor(invite), { kind: 'group', ref: 'walk.groups.test' })
+  eq(NT.targetFor({ type: 'group_admitted', actor_did: 'did:plc:crew' }), { kind: 'group', ref: 'did:plc:crew' })
+})
+
 // ---------------------------------------------------------------- export
 check('Download my data holds every record kind the store loads', () => {
   const doc = exportDocument(state, now)
@@ -1652,7 +1665,7 @@ check('Download my data holds every record kind the store loads', () => {
 })
 
 check('a joined form row’s CSV has every column, a private one included (D-26)', () => {
-  ok(ridePartValue && ridePartValue.entry === rideEntry.uri && !JSON.stringify(ridePartValue).includes('/space/'), 'the part names its public entry, and no space record')
+  ok(ridePartValue && ridePartValue.entry === rideEntry.uri && !JSON.stringify(ridePartValue).includes('space/did:'), 'the part names its public entry, and no space record')
   ok(rideJoined.part && rideJoined.value.fields.some((f) => f.key === 'hr'), 'the joined row holds hr')
   try {
     pinUnits('metric', PDID)
@@ -1675,7 +1688,7 @@ check('a tracker’s JSON lists the public entries without hr, and the parts apa
   ok(!JSON.stringify(doc.entries).includes('"hr"'), 'no hr among the entries')
   eq(doc.parts, [{ rkey: RIDE_RKEY, value: ridePartValue }], 'the part, by the same rkey')
   eq(doc.parts[0].value.fields, [{ key: 'hr', value: 148 }])
-  ok(!JSON.stringify(doc).includes('/space/'), 'neither names a space record')
+  ok(!JSON.stringify(doc).includes('space/did:'), 'neither names a space record')
   // Any other tracker's file is as it was: no parts key.
   const plain = trackerJsonDocument(rideOf(false), [rideEntry], at)
   eq(plain, { exportedAt: at.toISOString(), tracker: { uri: rideOf().uri, value: rideOf(false).value }, entries: [{ rkey: RIDE_RKEY, value: rideEntry.value }] })
@@ -1696,7 +1709,7 @@ check('Your data holds the private parts beside the public entries (D-26)', () =
   ok(run && doc.entriesByTracker[run] === state.entriesByTracker[run], 'every other list as the store holds it')
   eq(exportDocument({}, now).entryParts, [], 'none: an empty list')
   // An area's private part (D-27) rides the file the same way, from the store's folderParts.
-  const areaPart = { uri: `at://${PREVIEW_DID}/space/app.ethogram.personal/self/${PREVIEW_DID}/app.ethogram.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at://${PREVIEW_DID}/space/app.ethogram.personal/self`, value: { $type: 'app.ethogram.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
+  const areaPart = { uri: `at:space/${PREVIEW_DID}/app.ethogram.personal/self/${PREVIEW_DID}/app.ethogram.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at:space/${PREVIEW_DID}/app.ethogram.personal/self`, value: { $type: 'app.ethogram.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
   eq(exportDocument({ ...state, folderParts: [areaPart] }, now).folderParts, [areaPart], 'an area’s parts, as the store read them')
   eq(exportDocument({}, now).folderParts, [], 'no area part: an empty list')
   // The harness's areas variant, once it exists: whatever parts its snapshot

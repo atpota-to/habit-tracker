@@ -71,13 +71,21 @@ function liveDeps() {
   const { getSupabaseClient } = require('../../lib/supabase');
   const { frontendSessionStore } = require('../../lib/oauth-storage');
   const oauthClient = require('../../lib/oauth-client');
+  const groupOAuth = require('../../lib/group-oauth');
+  const { forgetAccount: forgetNotifyRegistrations } = require('../../lib/space-notify');
   const { pdsFor } = require('../../lib/push');
   const { cancelUnowned } = require('../../lib/stripe');
   return {
     configured: !!getSupabaseClient(),
     validateSession: (t) => frontendSessionStore.validateWithDetails(t), // the table, never the cache
     lookAtHost: (did) => lookAtHost(did, { pdsFor }),
-    endTokens: (did, options) => oauthClient.endTokens(did, options),
+    // Their own, and the groups' they signed this app in as. sql/031 takes the
+    // rows of both; the groups' hosts are told here.
+    endTokens: (did, options) => Promise.allSettled([
+      oauthClient.endTokens(did, options),
+      groupOAuth.forgetAllGroupSessions(did, options),
+      forgetNotifyRegistrations(did),
+    ]),
     ...liveDatabase(getSupabaseClient),
     cancelUnowned,
     now: () => Date.now(),

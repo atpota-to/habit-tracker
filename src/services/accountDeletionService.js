@@ -21,6 +21,7 @@ import * as outbox from '../state/outbox.js'
 import { closeForDeletion, forgetAccountOnDevice, getTrackerState, resetTrackers, trackersAreOf } from '../state/trackerStore.js'
 import { forgetSpacesCacheOf, getSpaceState, initSpaces, refreshSpaces, resetSpaces, spacesAreOf, spacesKnownOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
 import {
   clearingDids,
@@ -159,6 +160,7 @@ export async function eraseAccountOnDevice(did, { client }) {
   })
   quietly(() => (spacesAreOf(did) ? resetSpaces({ forgetCache: true }) : forgetSpacesCacheOf(did)))
   if (inUse) quietly(resetLibraries)
+  if (inUse) quietly(resetGroups) // its cache is one of the keys below
   sweepKeys(did, inUse)
   ok = keysAreGone(did, inUse) && ok
   if (ok) ok = client.eraseAccount(did)

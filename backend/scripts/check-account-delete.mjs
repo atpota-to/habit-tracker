@@ -102,6 +102,11 @@ function database(seed = {}) {
       is: (c, v) => { where.push((r) => (r[c] ?? null) === v); return q; },
       in: (c, list) => { where.push((r) => list.includes(r[c])); return q; },
       not: (c, how, v) => { if (how !== 'like') throw new Error(how); where.push((r) => !String(r[c]).startsWith(v.replace('%', ''))); return q; },
+      like: (c, v) => {
+        const re = new RegExp(`^${v.replace(/\\([\\%_])|([.*+?^${}()|[\]])|%|_/g, (m, lit, special) => (lit ? `\\${lit}` : special ? `\\${special}` : m === '%' ? '.*' : '.'))}$`);
+        where.push((r) => re.test(String(r[c])));
+        return q;
+      },
       order: (c) => { sort = c; return q; },
       limit: (n) => { max = n; return q; },
       single: () => { one = 'single'; return q; },
@@ -199,7 +204,7 @@ async function call(handler, req, deps) {
 
 /* ── The list ────────────────────────────────────────────────────────────── */
 
-await group('every table of sql/ is in the list, and 028 names it where the list says', () => {
+await group('every table of sql/ is in the list, and 028 (or 031) names it where the list says', () => {
   const files = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f));
   const made = new Set();
   for (const f of files) {
@@ -210,8 +215,10 @@ await group('every table of sql/ is in the list, and 028 names it where the list
   const listed = new Map(ACCOUNT_TABLES.map((t) => [t.table, t]));
   for (const t of made) ok(listed.has(t), `${t} is in scripts/account-tables.mjs (and §3.2)`);
   for (const t of listed.keys()) ok(made.has(t), `${t} is a table of sql/`);
-  const sql028 = readFileSync(join(SQL, '028_account_deletion.sql'), 'utf8').replace(/--.*$/gm, '');
-  const body = (fn) => { const i = sql028.indexOf(`FUNCTION trackerapp.${fn}(`); return i < 0 ? '' : sql028.slice(i, sql028.indexOf('$$;', i)); };
+  // As the last file to make each function has it: 028, or 031 after it.
+  const last = files.sort().filter((f) => f >= '028').map((f) => readFileSync(join(SQL, f), 'utf8').replace(/--.*$/gm, '')).reverse();
+  const body = (fn) => { const at = (t) => t.indexOf(`FUNCTION trackerapp.${fn}(`); const t = last.find((x) => at(x) >= 0); return t ? t.slice(at(t), t.indexOf('$$;', at(t))) : ''; };
+  ok(/starts_with\(sub, 'group:' \|\| p_did/.test(body('trackerapp_forget_private')), 'their sessions as groups go with them');
   for (const t of ACCOUNT_TABLES) if (t.in) ok(new RegExp(`\\b${t.table}\\b`).test(body(t.in)), `${t.in} names ${t.table}`);
   ok(/trackerapp_forget_private\(p_did\)/.test(body('trackerapp_delete_account')) && /trackerapp_forget_index\(p_did\)/.test(body('trackerapp_delete_account')), 'and the deletion calls both');
 });
@@ -563,7 +570,7 @@ await group('the tokens can\'t come back: only a sign-in makes a row', async () 
   // Who calls it so.
   const uses = [...readdirSync(join(BACKEND, 'api'), { recursive: true }).map((f) => join('api', f)), ...readdirSync(join(BACKEND, 'lib')).map((f) => join('lib', f))]
     .filter((f) => f.endsWith('.js') && /whileSigningIn\(\(\)/.test(readFileSync(join(BACKEND, f), 'utf8')));
-  same(uses, ['lib/oauth-client.js'], 'the callback, and nothing else');
+  same(uses, ['lib/group-oauth.js', 'lib/oauth-client.js'], 'the two callbacks, and nothing else');
 });
 
 await group('the real library: a refresh under way when the row goes keeps nothing, and revokes what it got', async () => {
@@ -624,6 +631,48 @@ await group('the OAuth client: the callback, the issuer, and ending the tokens',
   session.getTokenInfo = async () => { throw new Error('x'); };
   wrapper.forgetGrant(did);
   ok(await wrapper.issuerOf(did, session) === null, 'an issuer that can\'t be read is null');
+});
+
+await group('a session as a group: kept by its sign-in alone, and given back on the way out', async () => {
+  const [CREW, CLUB, ODD] = ['did:plc:crew', 'did:plc:club', 'did:web:odd%3A8080'];
+  const db = database({ oauth_sessions: [{ sub: ANN, session_data: {} }, { sub: `group:${BEN}::${CREW}`, session_data: {} }], oauth_state: [], space_notify: [{ did: ANN, token: 'a' }, { did: BEN, token: 'b' }] });
+  const rows = () => db.tables.get('trackerapp_oauth_sessions').map((r) => r.sub).sort();
+  const said = [];
+  class Client {
+    constructor(options) { this.sessions = options.sessionStore; }
+
+    session(did) { return { did, sub: did, getTokenInfo: async () => ({ scope: 'atproto' }), signOut: async () => { said.push(`out ${did}`); if (did === CLUB) await new Promise(() => {}); } }; }
+
+    async callback(params) { const did = params.get('group'); await this.sessions.set(did, { tokenSet: { sub: did } }); return { session: this.session(did), state: '{}' }; }
+
+    async restore(did, refresh) { said.push(`restore ${did} ${refresh}`); if (!(await this.sessions.get(did))) throw new Error('none'); return this.session(did); }
+  }
+  const oauth = createRequire(import.meta.url)('@atproto/oauth-client-node');
+  const groups = load('lib/group-oauth.js', { './supabase': supabase(db), '@atproto/oauth-client-node': { ...oauth, NodeOAuthClient: Client } });
+  const { stateStore, sessionStore } = require('../lib/oauth-storage.js');
+  const signIn = async (did) => {
+    await stateStore.set(`${groups.OWNER_PREFIX}s-${did}`, { personDid: ANN });
+    return groups.finishGroupSignIn(new URLSearchParams({ state: `s-${did}`, group: did }));
+  };
+  for (const did of [CREW, CLUB, ODD]) ok((await signIn(did)).groupDid === did, `signed in as ${did}`);
+  same(rows(), [ANN, ...[CLUB, CREW, ODD].map((g) => `group:${ANN}::${g}`), `group:${BEN}::${CREW}`].sort(), 'each kept under the person and the group');
+  ok((await sessionStore.keysUnder(`group:${ANN}::`)).length === 3 && (await sessionStore.keysUnder('group:%')).length === 0, 'a wildcard in a key is itself');
+  const at = Date.now();
+  ok(await groups.forgetAllGroupSessions(ANN, { timeoutMs: 60 }) === 3 && Date.now() - at < 2000, 'every one of theirs, whatever a host does');
+  same(rows(), [ANN, `group:${BEN}::${CREW}`].sort(), 'gone; Ben\'s and their own sign-in stay');
+  ok(said.includes(`out ${CREW}`) && said.includes(`restore ${CREW} false`), 'the group\'s host is told, with no refresh first');
+  ok(await groups.forgetAllGroupSessions(ANN) === 0, 'none: nothing to do');
+  let kept = null;
+  try { await sessionStore.set(`group:${ANN}::${CREW}`, {}); kept = true; } catch { kept = false; }
+  ok(kept === false && rows().length === 2, 'a refresh under way then can\'t bring one back');
+  // Without sql/029 there is no table to forget anything in.
+  const notify = load('lib/space-notify.js', { './supabase': supabase(db) });
+  await notify.forgetAccount(ANN);
+  same(db.tables.get('trackerapp_space_notify').map((r) => r.did), [BEN], 'and their inbox is asked about no more');
+  const none = { getSupabaseClient: () => ({ from: () => { const q = { select: () => q, delete: () => q, eq: () => q, maybeSingle: () => q, then: (yes) => yes({ data: null, error: { code: 'PGRST205', message: 'no such table' } }) }; return q; } }) };
+  const bare = load('lib/space-notify.js', { './supabase': none });
+  await bare.forgetAccount(ANN);
+  same(await bare.registerInbox({}, ANN, { deps: { config: { enabled: true } } }), { registered: false, reason: 'no_table' }, 'no table: said, not thrown');
 });
 
 /* ── The other answers ───────────────────────────────────────────────────── */
@@ -752,10 +801,10 @@ await group('/spaces/read: a host\'s borrowed names', async () => {
   const fail = (name) => { const e = new Error('x'); e.status = 400; e.error = name; throw e; };
   let name;
   const handler = load('api/spaces/read.js', { './supabase': supabase(db), './oauth-client': { restoreSession: async () => ({}) },
-    './spaces': { readSpaceCollection: async () => fail(name), parseSpaceUri: (spaceUri) => ({ spaceUri }), evictCredentials() {} } });
+    './spaces': { readSpace: async () => fail(name), parseSpaceUri: (spaceUri) => ({ spaceUri }), evictCredentials() {} } });
   for (const [host, as] of [['DATA_DELETED', 'HOST_ERROR'], ['SCOPE_MISSING', 'HOST_ERROR'], ['SpaceNotFound', 'SpaceNotFound']]) {
     name = host;
-    const r = await call(handler, { method: 'POST', headers: { authorization: 'Bearer ann' }, body: { space: 'at://x', collections: [`${NS}.entry`] } });
+    const r = await call(handler, { method: 'POST', headers: { authorization: 'Bearer ann' }, body: { space: 'at:space/x', collections: [`${NS}.entry`] } });
     ok(r.body.code === as, `${host}: ${as} (${JSON.stringify(r.body)})`);
   }
 });

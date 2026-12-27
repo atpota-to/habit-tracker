@@ -65,7 +65,7 @@ const ENTRY = `at://${MIRA}/app.ethogram.entry/3kabc`
 const TRACKER = `at://${MIRA}/app.ethogram.number/3ktrk`
 const COMMENT = `at://${MIRA}/app.ethogram.comment/3kcom`
 const CHALLENGE = `at://${MIRA}/app.ethogram.challenge/3kchl`
-const SPACE_COMMENT = `at://${MIRA}/space/app.ethogram.group/3kgrp/${MIRA}/app.ethogram.comment/3kcom`
+const SPACE_COMMENT = `at:space/${MIRA}/app.ethogram.group/3kgrp/${MIRA}/app.ethogram.comment/3kcom`
 
 const account = { type: 'account', did: MIRA, handle: 'miraokafor.bsky.social', name: 'Mira Okafor' }
 const tracker = { type: 'tracker', did: MIRA, uri: TRACKER, collection: 'app.ethogram.number', handle: 'miraokafor.bsky.social', name: 'Mira Okafor', label: 'Morning run' }

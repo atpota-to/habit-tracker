@@ -40,16 +40,17 @@ const { registeredNsids, wantedBy } = require('../../lib/scope-registry');
  * tracker relies on. Only collections the published client metadata declares
  * are asked for. Any lookup that fails leaves the base scope: a sign-in never
  * waits on the registry. Then what to ask for if the account's server refuses
- * that: the same word by word (it couldn't look up the permission set, or
- * holds our metadata from before it), and the app's own words alone (it
- * doesn't see an outside collection, or a `space:` word, yet).
+ * that: the same word by word (it couldn't look up a permission set), then
+ * without the outside collections, the `space:` words and the groups' (it
+ * doesn't know them, or holds our metadata from before them), with our set
+ * and word by word.
  */
 async function signInScopes(handle) {
-  const own = scopes.baseScopeTokens({ plain: true }).join(' ');
+  const own = [scopes.baseScopeTokens().join(' '), scopes.baseScopeTokens({ plain: true }).join(' ')];
   const base = [
     config.OAUTH_SCOPE,
-    scopes.baseScopeTokens({ extraTokens: config.EXTRA_SCOPE_TOKENS, plain: true }).join(' '),
-    own,
+    scopes.baseScopeTokens({ extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN, plain: true }).join(' '),
+    ...own,
   ];
   try {
     const did = await oauthClient.resolveDid(handle);
@@ -58,10 +59,14 @@ async function signInScopes(handle) {
     if (!wanted.length) return base;
     const declared = scopes.declaredScope({
       registered: await registeredNsids(),
-      extraTokens: config.EXTRA_SCOPE_TOKENS,
+      extraTokens: config.DECLARED_EXTRA_TOKENS,
     });
     const ask = { collections: wanted, declared, extraTokens: config.EXTRA_SCOPE_TOKENS };
-    return [scopes.requestScope(ask).scope, scopes.requestScope({ ...ask, plain: true }).scope, own];
+    return [
+      scopes.requestScope(ask).scope,
+      scopes.requestScope({ ...ask, extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN, plain: true }).scope,
+      ...own,
+    ];
   } catch (error) {
     console.warn('⚠️ [Login] Using the base scope:', error.message);
     return base;

@@ -71,7 +71,7 @@ await group('icons and visibility words', () => {
   eq(G.glyphNameFor({ substrate: 'number', value: { name: 'Evening jog' } }), 'run', 'a word in the name')
   eq(tp.visibilityOf(T('Run')).word, 'Public', 'public')
   eq(tp.visibilityOf(T('Mood')).word, 'Off your profile', 'unlisted reads off your profile')
-  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).kind, 'space', 'a space URI')
+  eq(tp.visibilityOf({ uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).kind, 'space', 'a space URI')
   eq(tp.visibilityOf({ value: {} }).word, 'Off your profile', 'absent visibility is off your profile')
 })
 
@@ -117,7 +117,7 @@ await group('groups by check-in and by folder', () => {
   eq(bg.countTrackers(bg.filterGroups(groups, 'slugs')), 1, 'a description matches (Garden log)')
   const folders = bg.folderGroups(S.trackers, S.folders)
   eq(folders.map((g) => `${g.title}:${g.trackers.length}`).join(','), 'Body:7,Home:3', 'the two folders')
-  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at://x/space/app.ethogram.group/abc/did:x/app.ethogram.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
+  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at:space/did:plc:x/app.ethogram.group/abc/did:plc:x/app.ethogram.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
   ok(!desc.some((g) => g.title === 'Crew'), 'a group space descriptor is never a folder')
 })
 
@@ -326,7 +326,7 @@ await group('the log sheet (D4b)', () => {
     }
     ok(lg.privacyFor(four).text.startsWith('Four columns are kept in your private space.'), `more than three are counted (${lg.privacyFor(four).text})`)
     eq(JSON.stringify(lg.privacyFor(ride('public', {}))), JSON.stringify({ kind: 'public', text: 'Ride is public, so this entry and its note will be too.' }), 'a form with no column visibility: as before')
-    const inSpace = { ...ride(), uri: 'at://did:plc:t/space/app.ethogram.personal/self/did:plc:t/app.ethogram.dataset/ride', space: 'at://did:plc:t/space/app.ethogram.personal/self' }
+    const inSpace = { ...ride(), uri: 'at:space/did:plc:t/app.ethogram.personal/self/did:plc:t/app.ethogram.dataset/ride', space: 'at:space/did:plc:t/app.ethogram.personal/self' }
     eq(lg.privacyFor(inSpace).kind, 'space', 'a tracker in a space: the space sentence')
     ok(!lg.privacyFor(inSpace).text.includes('Heart rate'), '…naming no column')
     const game = { uri: 'at://did:plc:t/app.ethogram.game/g', substrate: 'game', value: { name: 'Darts', visibility: 'public', roundFields: [{ key: 's', label: 'Score', type: 'number', visibility: 'private' }] } }
@@ -436,7 +436,7 @@ await group('one figure everywhere (review fixes)', () => {
   eq(tp.askedIn(T('Run'), [{ id: 'x', name: 'Morning', trackers: [T('Run').uri] }, { id: 'y', name: 'Evening', trackers: [T('Run').uri] }]).words, 'Morning and Evening', 'two by name')
 
   // Words.
-  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
+  eq(tp.visibilityOf({ uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
   ok(/Sep/.test(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date < '2026-10-01')?.day || ''), 'an earlier month carries its month')
   eq(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date === '2026-10-15')?.day, 'Thu 15', 'this month does not')
   eq(lg.sheetHeading(T('Garden log'), E('Garden log'), { now, ctx }).title, 'Add a note to Garden log', 'a note sheet says so')
@@ -493,7 +493,7 @@ await group('states and loose ends (P6.18)', async () => {
   eq(`${h.value} ${h.unit} · ${h.note}`, '1 post · 1 post this week.', 'one post, singular (the head)')
   // A tracker that can never be asked has no "Asked in" row.
   ok(tp.askedIn(posts, C.checkins?.value?.checkins || []).never === true, 'one that logs itself is never asked')
-  ok(tp.askedIn({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
+  ok(tp.askedIn({ uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
   ok(tp.askedIn(T('Reading'), S.checkins.value.checkins).never === false, 'one that could be is')
 
   // A list's entries by how it is logged: notes, a journal's entries, picks.
@@ -541,7 +541,7 @@ await group('states and loose ends (P6.18)', async () => {
   const twice = [...S.folders, { uri: 'at://did:plc:x/app.ethogram.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
   eq(bg.countTrackers(bg.folderGroups(S.trackers, twice)), S.trackers.filter((t) => !t.value.archivedAt).length, 'a tracker in two folders counts once')
   // The folder sheet keeps what it didn't offer, and moves one place at a time.
-  const pickList = bg.folderPickList([...S.trackers, { uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9', space: 's', value: { name: 'Pulse' } }])
+  const pickList = bg.folderPickList([...S.trackers, { uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9', space: 's', value: { name: 'Pulse' } }])
   ok(!pickList.some((t) => t.value.name === 'Pulse') && !pickList.some((t) => t.value.archivedAt), 'a folder offers public, live trackers only')
   eq(bg.folderMembersToSave(['c1', 'a', 'chal', 'b'], ['b', 'a', 'n'], ['a', 'b', 'n']).join(','), 'b,a,n,c1,chal', 'chosen first in order, then what it held unlisted')
   eq(bg.folderMembersToSave([], ['a', 'a', ''], ['a']).join(','), 'a', 'no repeats, no blanks')
@@ -1560,7 +1560,7 @@ await group("routes on a workout's page (P8.6)", () => {
     eq(tp.latestRoute(T('Run'), E('Run'), { now }), null, 'a number tracker: none')
 
     // ---- a private route: the owner's, from the part
-    const part = (rkey, route) => ({ uri: `at://${ME}/space/app.ethogram.personal/self/${ME}/app.ethogram.entryPart/${rkey}`, value: { entry: `at://${ME}/app.ethogram.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
+    const part = (rkey, route) => ({ uri: `at:space/${ME}/app.ethogram.personal/self/${ME}/app.ethogram.entryPart/${rkey}`, value: { entry: `at://${ME}/app.ethogram.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
     const rideRows = [
       { ...row('3m6bbbbbbbb22', '2026-10-16', 24.3, 3600, { auto: true }), part: part('3m6bbbbbbbb22', priv) },
       row('3m6bbbbbbbc22', '2026-10-11', 30, 4300, { auto: true }),

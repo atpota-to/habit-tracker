@@ -131,6 +131,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -155,6 +156,21 @@ const PARTS = {
 }
 const LOCALE_ENV = { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }
 
+// The app still reads a space's address as the spaces alpha wrote it
+// (docs/ios/README.md, "Private spaces changed on the web"), so the web's
+// sample account is read here with its addresses put back in that form. Take
+// this out when the app is moved on, and commit what the exporter then writes.
+const FIXTURE_URL = pathToFileURL(join(ROOT, 'scripts/preview/fixture.mjs')).href
+registerHooks({
+  load(url, context, next) {
+    const out = next(url, context)
+    if (url !== FIXTURE_URL) return out
+    const text = String(out.source)
+    const source = text.replaceAll('at:space/${did}/', 'at://${did}/space/')
+    if (source === text) throw new Error('scripts/preview/fixture.mjs names no space as at:space/${did}/: see FIXTURE_URL')
+    return { ...out, source }
+  },
+})
 const mod = (path) => import(pathToFileURL(join(ROOT, path)).href)
 
 // ---------------------------------------------------------------- JSON text

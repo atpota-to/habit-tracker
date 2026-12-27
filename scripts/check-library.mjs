@@ -425,7 +425,7 @@ await group('Books and Films are picked, never counted by hand', () => {
   ok(kindOf(pickKind(null, 'books')) === 'books' && kindOf(pickKind(null, 'films')) === 'films', 'the two kinds are themselves')
   ok(kindOf(pickKind(hand, 'books')) === 'books', 'and picking Books after makes it Books')
   ok(!('byHand' in (buildFields({ ...hand, name: 'Read' }).connection || {})), 'the record never says how it was made')
-  const spaced = [hand, pickKind(null, 'books')].map((d) => createBlocker({ ...d, name: 'Read', space: 'at://did:plc:reader/space/x/self' }))
+  const spaced = [hand, pickKind(null, 'books')].map((d) => createBlocker({ ...d, name: 'Read', space: 'at:space/did:plc:reader/x/self' }))
   ok(spaced.every((w) => w === 'Books and films can’t go in a private space'), 'neither goes in a private space: once made, both are Books')
   const amount = pickKind(null, 'amount')
   const picks = pickKind({ ...amount, config: { ...amount.config, presets: [{ value: '5' }, { value: '10' }] } }, 'books')

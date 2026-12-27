@@ -1294,13 +1294,13 @@ await check('private-fields: no public record (Alex’s PDS, Mira’s PDS, the f
   const leaks = rows.filter((x) => x.collection === ENTRY && priv.has(x.row.value?.tracker) && (x.row.value.fields || []).some((f) => priv.get(x.row.value.tracker).has(f.key)))
   eq(leaks.map((x) => x.row.uri), [], 'entries')
   const text = JSON.stringify(rows.map((x) => x.row))
-  ok(!text.includes('/space/') && !text.includes(PART), 'no space URI and no part anywhere public')
+  ok(!text.includes('space/did:') && !text.includes(PART), 'no space URI and no part anywhere public')
   // The fake AppView, indexed from those repos: its entry rows and records.
   const pav = A.buildAppView(pfSocial, { warn: () => {} })
   const avEntries = pav.tables.get('trackerapp_entry_records')
   const avLeaks = avEntries.filter((r) => priv.has(r.tracker_uri) && [...(r.fields || []), ...(r.record?.fields || [])].some((f) => priv.get(r.tracker_uri).has(f.key)))
   eq(avLeaks.map((r) => r.uri), [], 'the AppView’s entry rows')
-  ok(!JSON.stringify([...pav.tables]).includes('/space/') && !JSON.stringify([...pav.tables]).includes(PART), 'no space URI and no part in any table')
+  ok(!JSON.stringify([...pav.tables]).includes('space/did:') && !JSON.stringify([...pav.tables]).includes(PART), 'no space URI and no part in any table')
   // The AppView's tracker rows carry every column with its visibility.
   const swimRow = pav.tables.get('trackerapp_tracker_records').find((r) => r.name === 'Swim')
   eq(swimRow.fields.map((f) => [f.key, f.visibility || 'public']), [['distance', 'public'], ['time', 'public'], ['hr', 'private'], ['calories', 'unlisted']], 'Swim’s tracker row')
@@ -1450,7 +1450,7 @@ await check('areas with --spaces: exactly one part, in the personal space at Bod
   eq(JSON.stringify(arSocial.repos), JSON.stringify(social.repos), 'the social repos are the default’s')
   const text = JSON.stringify(Object.values(arSocial.repos))
   ok(!text.includes(FOLDER_PART) && !text.includes(arPulse), 'no part and no Resting pulse in any public repo')
-  ok(!JSON.stringify(arBody.value).includes('/space/'), 'Body names no space URI')
+  ok(!JSON.stringify(arBody.value).includes('space/did:'), 'Body names no space URI')
   const arAv = A.buildAppView(arSocial, { warn: () => {} })
   ok(!JSON.stringify([...arAv.tables]).includes(FOLDER_PART) && !JSON.stringify([...arAv.tables]).includes(arPulse), 'no part and no Resting pulse in any AppView table')
   eq(plainSpaces.repos[plainSpaces.personalUri][PREVIEW_DID][FOLDER_PART], undefined, 'without the variant the personal space has none (its listRecords answers [])')
@@ -1950,10 +1950,10 @@ await check('routes: Cycling’s routes are parts only (fields: [], the route st
   const holds = (text, pl) => text.includes(JSON.stringify(pl).slice(1, -1))
   const rtSocial = S.buildSocialFixture(rtOn, now)
   const pubText = JSON.stringify(rtSocial.repos)
-  ok(polylines.every((pl) => !holds(pubText, pl)) && !pubText.includes(PART_C) && !pubText.includes('/space/'), 'no private route, no part and no space URI in any public repo')
+  ok(polylines.every((pl) => !holds(pubText, pl)) && !pubText.includes(PART_C) && !pubText.includes('space/did:'), 'no private route, no part and no space URI in any public repo')
   const rav = A.buildAppView(rtSocial, { warn: () => {} })
   const avText = JSON.stringify([...rav.tables, rav.views])
-  ok(polylines.every((pl) => !holds(avText, pl)) && !avText.includes('/space/'), 'none in any AppView table or view')
+  ok(polylines.every((pl) => !holds(avText, pl)) && !avText.includes('space/did:'), 'none in any AppView table or view')
   const rnet = makeSocialNet({ directory: rtSocial.directory, repos: rtSocial.repos, did: PREVIEW_DID })
   fakesOverride = { av: rav, net: rnet }
   try {
@@ -1961,7 +1961,7 @@ await check('routes: Cycling’s routes are parts only (fields: [], the route st
     const items = lists.flatMap((l) => (Array.isArray(l) ? l : l?.items || []))
     ok(items.length > 0, `the feeds answer (${items.length} items)`)
     const itemText = JSON.stringify(items)
-    ok(polylines.every((pl) => !holds(itemText, pl)) && !itemText.includes('/space/'), 'no private route and no space URI in a feed item')
+    ok(polylines.every((pl) => !holds(itemText, pl)) && !itemText.includes('space/did:'), 'no private route and no space URI in a feed item')
     ok(rtImports(rtOn, 'Running').every((e) => holds(itemText, e.value.route.polyline)), 'Running’s public routes are in Alex’s feed items (the search finds what is there)')
   } finally {
     fakesOverride = null
@@ -2170,14 +2170,15 @@ await check('pace: the shot names (tracker-books-pace…), the clashes refused; 
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
 // leaderboard row its `score` (sql/025), which the digests leave out. Taken
 // again when the lexicons became app.ethogram.*: only the names, the hashes of
-// an address (rkeys, cids) and the order those sort in had changed. A
+// an address (rkeys, cids) and the order those sort in had changed, and
+// `spaces` again for the at:space/ form (only the addresses and their hashes). A
 // deliberate change to the default fixture updates these.
 await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables (but each entry row’s null route) and views (but each leaderboard row’s score)', async () => {
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '97d9fb28db7fb9ca', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'a4aa91da42ee25e0' },
-    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'f7fef5c5a59bb921', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '8fb0a7b7687dd534' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'a4aa91da42ee25e0' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '8fb0a7b7687dd534' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })

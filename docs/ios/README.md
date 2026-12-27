@@ -101,6 +101,20 @@ run `xcodegen generate` first and expect no change. Delete an app built before
 this from a simulator or a phone: it is another app to iOS now, with its own
 container, and what it wrote to Apple Health is not recognised as this one's.
 
+**Private spaces changed on the web on 2026-12-27, and this app still speaks the
+alpha.** Space addresses are `at:space/{authority}/{type}/{skey}[/…]` now, not
+`at://{authority}/space/…`, so every value worked out from one changes too (a
+space tracker's day key among them). Spaces are made and changed through
+`com.atproto.space.*` with a policy and `com.atproto.memberspace.*`, no longer
+`com.atproto.simplespace.*`, and `/spaces/read` answers differently. Groups that
+are accounts of their own are new (`/groups/*`, `docs/GROUPS.md`), in no spec
+here, and whether this app takes part in them is the owner's to say. Until it is
+ported, the app reads the new addresses as ones it doesn't know, so keep its
+private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
+`src/utils/spaceUri.js`, `src/services/spaceService.js`,
+`src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
+alpha.
+
 Then:
 
 1. If the owner has answered something, build from the answer: 00 §8 says for
