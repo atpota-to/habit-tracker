@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-34), all decided.
+  D-35), all decided.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -75,7 +75,7 @@ on top of these places.
    red. People are never coloured (avatars are neutral).
 4. **Say who can see it, plainly.** Any surface that writes or shows data says
    who sees it in plain words. New trackers start **Public**, except the ones
-   about health, which start on nothing and ask (D-34, §6 "Health trackers
+   about health, which start on nothing and ask (D-35, §6 "Health trackers
    ask"). Never call anything private or encrypted unless it is in a space,
    and then show the not-encrypted sentence (§7).
 5. **No scores on people.** Friends' cards list what someone logged, never
@@ -781,7 +781,7 @@ Just you).
   on Bluesky anyway, and a tracker in a space prints the hard stop instead.
   From another app: what it counts and since when, Change, Bring in past
   history, and Disconnect (what it counted stays).
-- **Health trackers ask** (D-34; no artboard draws it). A new tracker starts
+- **Health trackers ask** (D-35; no artboard draws it). A new tracker starts
   as the account's "New trackers start as", Public until it is changed. One
   about health has no default: it is made only once who can see it is picked.
   `utils/healthData.js` says which those are: anything linked to Apple Health,
@@ -1112,7 +1112,7 @@ Just you).
   - **Copies.** Duplicate keeps each column's visibility; Track this too
     and a challenge's template drop it, so the copy's columns start public
     within the copy's own visibility (§10.28), but for a workout's heart rate,
-    which is asked for, or off your profile in a challenge's clone (D-34).
+    which is asked for, or off your profile in a challenge's clone (D-35).
 - **Workouts** (D-28, P8.5 and P8.7). A
   workout is a form (a dataset with `entryMode: "workout"` and a `sport`), so
   everything a form does it does, in its sport's words, with the known
@@ -1286,7 +1286,7 @@ Just you).
     totals in hours and minutes), its target typed in hours and stored in
     whole seconds; XP per active day.
     Duplicate and Track this too keep the mode and the sport. It is never
-    connected (a form isn't). Heart rate has no default (D-34): its
+    connected (a form isn't). Heart rate has no default (D-35): its
     column's Who can see it starts on nothing, and Next waits for it.
   - **Templates** (P8.7). The six workout templates (`workout-run` to
     `workout-row`) are what the sport step starts from. New area lists two
@@ -2545,7 +2545,7 @@ accessibility, product and privacy, a first-time user) led to:
       "Moving time needs h:mm:ss, mm:ss or minutes.", "Ran 10.2 km in
       52:10").
     - **Heart rate's start** was Public, as every column's is (P8.3). Settled
-      by D-34: it has none, and is picked where the workout is made.
+      by D-35: it has none, and is picked where the workout is made.
     - **Changing the sport** re-words only the default metrics the owner
       hasn't touched (renamed or given a target) and a cadence not yet
       logged; a metric renamed or changed by hand keeps its words
@@ -2729,12 +2729,12 @@ accessibility, product and privacy, a first-time user) led to:
     they are made of the Settings pages', a sheet's and a flow's own parts.
     What is left open is in `docs/design/account-deletion.md`: §18 (what it
     can't do), §19 (the owner's) and §21 (what nobody has seen).
-37. **Health trackers ask** (§6; D-34). No artboard draws an unanswered Who can
+37. **Health trackers ask** (§6; D-35). No artboard draws an unanswered Who can
     see it, first run's and New area's "Choose", or the sheet before a copy.
     D0b draws Weight and Mood starting Off your profile ("Suggested for
     mood"), and D10 draws Off your profile as the default; §6 wins. What it
     leaves open: the words are English only, so a tracker named in another
     language isn't recognised; a form's own columns aren't read (a "Pulse"
     column on a plain form starts public, as any column); and nobody qualified
-    has looked at the Public default against data protection law (D-34).
+    has looked at the Public default against data protection law (D-35).
 

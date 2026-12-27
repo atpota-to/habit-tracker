@@ -200,7 +200,7 @@ export function serializeFields(rows, { system = viewerSystem(), withVisibility 
       if (vocab.length) field.vocabulary = vocab
     }
     if (withVisibility && HIDDEN_VISIBILITIES.has(f.visibility)) field.visibility = f.visibility
-    // Nobody has picked yet (a workout's heart rate, D-34): never public unasked.
+    // Nobody has picked yet (a workout's heart rate, D-35): never public unasked.
     else if (withVisibility && f.undecided) field.visibility = 'unlisted'
     out.push(field)
   }

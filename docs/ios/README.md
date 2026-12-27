@@ -402,7 +402,7 @@ and what is in Apple Health, which must still be there.
   signing back in won’t bring them back." ("coming back as Alice" at a
   switch; on the web's error page "reloading"), or, after what is kept, "This
   device can’t keep one more, and …".
-- New trackers start Public (D-34), the same on the web: "Pick who can see it to
+- New trackers start Public (D-35), the same on the web: "Pick who can see it to
   continue", "Pick who can see average heart rate to continue", "Pick who can
   see Mood to go on." ("Sleep and Mood", then "each one"), "Choose", "Who can see
   Sleep?", "Who can see Running’s heart rate?", "Who can see its heart rate"; in
@@ -2160,7 +2160,7 @@ default until you answer. These matter most:
     (two devices answering one check-in, `swapRecord`), I-41's first point
     (a check-in's record holds 128 entries) and the signs in I-28 (a figure is
     written as its reader writes it, C-274); its digits are still yours.
-  - I-78 is settled (D-34, 2026-12-27): a workout's heart rate has no
+  - I-78 is settled (D-35, 2026-12-27): a workout's heart rate has no
     default, its owner picks.
   - I-79 is settled: an account change over a tracker's settings with
     unsaved changes asks first. I-60 is settled by P10: the book and film
@@ -2777,7 +2777,7 @@ What the research could not confirm without Xcode, and what the build found:
   The Handoff types and the Health keys got a word of their own (`activity`,
   `health`), as `app.ethogram.checkin` and `app.ethogram.entry` are records.
   Checked on Linux (the package's tests, the backend's); not built with Xcode.
-- 2026-12-27: **new trackers start Public, and health ones ask** (web D-34,
+- 2026-12-27: **new trackers start Public, and health ones ask** (web D-35,
   00's C-282; it answers I-78), from a cloud session with no Mac, so **the app
   is not built or tested since**.
   - TrackerKit: `HealthData` and `WhoCanSeeAsk`, the store's default and copies,

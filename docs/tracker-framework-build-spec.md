@@ -1026,7 +1026,7 @@ under Routes, at the end.
   turned on and off, never renamed or retyped, and take no custom columns
   and **no `rollups`** (its figures are P8.2 metrics). P8.3's `visibility`
   applies per column, heart rate included (absent = public); a new workout's
-  heart rate is picked by its owner, never by default (D-34).
+  heart rate is picked by its owner, never by default (D-35).
 - **Metrics and the goal.** A new workout carries `defaultMetrics(sport)`:
   this week's distance (`field` `distance`, sum, week), the sport's pace
   this month (or a ride's speed: `ratio` of `distance` and `moving`, month),

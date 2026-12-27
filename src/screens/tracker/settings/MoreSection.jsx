@@ -97,7 +97,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
   const duplicate = async () => {
     const space = spaceOf(tracker)
     const record = { ...v, name: copyName(v.name) }
-    // A health one asks; any other is never more visible than this one (D-34).
+    // A health one asks; any other is never more visible than this one (D-35).
     const starts = v.visibility === 'public' ? getDefaultVisibility() : 'unlisted'
     const who = space ? { space } : await askWhoCanSee(record, { name: record.name, starts, action: 'Duplicate' })
     if (!who) return

@@ -1465,7 +1465,7 @@ Then drop any goal that `goalsForInput(substrate, inputMethod)` and
 `REACH_AGG_FOR_INPUT` don't allow, for example a range on a toggle. The
 model never sets `visibility`, `engagement`, `label` or a connection. Those
 stay at the account defaults (D-6), or on nothing for a health tracker
-(D-34), and are the person's choice in the flow.
+(D-35), and are the person's choice in the flow.
 `question` fills the draft's `prompt` (max 120 graphemes, sentence case,
 must end with "?", else dropped).
 

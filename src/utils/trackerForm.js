@@ -446,7 +446,7 @@ export function setWorkoutColumn(draft, key, on, { create = false, storedVisibil
     if (unit && row.unit !== unit) row = { ...row, unit }
     const was = !stored && storedVisibility instanceof Map ? storedVisibility.get(key) : undefined
     if (was === 'unlisted' || was === 'private') row = { ...row, visibility: was }
-    // A heart rate column that isn't stored has no answer yet (D-34).
+    // A heart rate column that isn't stored has no answer yet (D-35).
     if (!stored && was === undefined) row = askHeart([row])[0]
     const at = rows.findIndex((r) => workoutRank(r?.key) > workoutRank(key))
     next = at < 0 ? [...rows, row] : [...rows.slice(0, at), row, ...rows.slice(at)]
@@ -828,7 +828,7 @@ export function madeWords(tracker, { deferredImport = false } = {}) {
  * nothing does): `trackerDraft.blockerFor`, plus what the editors here can
  * leave half done (a rating whose top is not above its bottom, a connection
  * with nothing to count). `privacy` (what a column's Who can see it reads):
- * a workout's heart rate column offered there waits for its answer (D-34).
+ * a workout's heart rate column offered there waits for its answer (D-35).
  */
 export function createBlocker(d, { goal = true, privacy = null } = {}) {
   // A workout: its sport, then a column, before anything else.
@@ -1703,7 +1703,7 @@ export function columnVisibilityChoice(row, privacy) {
   const field = privacy.stored === 'private' && ownFieldVisibility(row) !== 'private' ? { ...row, visibility: 'private' } : row
   const options = visibilityChoicesFor(holder, { spacesWork: !!privacy.privateOffered, field })
   if (!options.length) return null
-  // Nobody has picked yet: nothing is chosen, and Save or Next waits (D-34).
+  // Nobody has picked yet: nothing is chosen, and Save or Next waits (D-35).
   const value = row.undecided ? null : fieldVisibility(holder, row)
   const unavailable = options.some((o) => o.id === value && o.unavailable)
   return { value, options, unavailable }
@@ -1713,7 +1713,7 @@ export function columnVisibilityChoice(row, privacy) {
  * What one column's Who can see it reads. New tracker asks about columns a
  * step or two before it asks who can see the tracker, so until that is picked
  * (`privacy.open`) a workout's heart rate is asked as for a Public one: its
- * answer can't lean on a default it was never shown (D-34).
+ * answer can't lean on a default it was never shown (D-35).
  */
 export function columnPrivacy(privacy, key) {
   return privacy?.open && isHeartKey(key) ? { ...privacy, visibility: 'public', inSpace: false } : privacy

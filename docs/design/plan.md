@@ -23,7 +23,7 @@ Bookhive and Popfeed (D-31); what it leaves open is spec §10.34 (TMDB's
 terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
 web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
-**Phase 12** (2026-12-27) is D-34: new trackers start Public, and a health one
+**Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
 asks who can see it. Built in both apps; the iOS app hasn't been built with
 Xcode since, and the preferences lexicon has to be published again (P12.3).
 Besides Phase 8, what is left is not code
@@ -516,7 +516,7 @@ The contract is `docs/design/account-deletion.md`.
 
 ---
 
-## Phase 12 · New trackers start Public (D-34)
+## Phase 12 · New trackers start Public (D-35)
 
 - [x] **P12.1** The web: `utils/healthData.js` (what counts as health, what a
   new tracker starts as, what a copy asks), the store's default and its copies,
@@ -532,7 +532,7 @@ The contract is `docs/design/account-deletion.md`.
   `TrackerUITests` on a Mac; publish the preferences lexicon again
   (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
   read the policy's two sentences (`constants/legal.js`); and have someone
-  qualified look at a Public default against data protection law (D-34).
+  qualified look at a Public default against data protection law (D-35).
 
 ## Session log
 
@@ -541,7 +541,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2026-12-27 | claude/keen-hawking-zpb19n | D-34, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |
+| 2026-12-27 | claude/keen-hawking-zpb19n | D-35, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-33 | A sign-in asks for the published permission set `app.ethogram.authFull` in place of 23 collections (word by word again when a host refuses it, `scopes.askInTurn`), and for Bookhive's and Popfeed's records, so a first book or film needs no second trip. |
 | 2026-12-27 | #183, claude/pensive-hamilton-9jkfgd | P11.4 (part) | The iOS branch merged into `main` (the web and the backend deployed with it), then `sql/028` on the live database after its five questions (`docs/SETUP.md` §1). The policy says what the app and the server delete; the consumer's four lines wait for the consumer. Next: `docs/ios/README.md`, "Yours to do, in order", 4 and 6. |
 | 2026-12-27 | claude/ios-app-build | D-14 | The iOS app's Apple identities moved from `to.atpota.tracker` to `app.ethogram` before anything was registered (the owner): the bundle ids, App Group, URL scheme, product ids (`backend/lib/appstore.js` too), Handoff types and Health keys. Next: the README's Mac step, and `NATIVE_REDIRECT_URIS=app.ethogram://oauth/callback` when the app's sign-in is turned on. |

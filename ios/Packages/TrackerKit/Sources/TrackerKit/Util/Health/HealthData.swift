@@ -1,5 +1,5 @@
 // Which trackers are about someone's health, so nobody's health starts Public
-// without them saying so (D-34; `src/utils/healthData.js`). The store, New
+// without them saying so (D-35; `src/utils/healthData.js`). The store, New
 // tracker, first run, New area, Track this too and Duplicate all ask it.
 // Change one, change both: HealthDataTests.swift and
 // scripts/check-health-data.mjs hold the same cases.

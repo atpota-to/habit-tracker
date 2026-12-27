@@ -664,7 +664,7 @@ import Testing
             #expect(f["name"] == "Running" && f["color"] == "brick" && f["inputMethod"] == "form")
             #expect(f["entryMode"] == "workout" && f["sport"] == "run")
             let sport = try #require(Workout.getSport("run"))
-            // Its heart rate, unanswered, is kept off the profile (D-34).
+            // Its heart rate, unanswered, is kept off the profile (D-35).
             let columns: JSONObject = ["entryMode": "workout", "fields": .array(Workout.workoutColumns(sport).map(JSONValue.object))]
             #expect(f["fields"] == HealthData.withHeartVisibility(columns, nil)["fields"])
             #expect(f["metrics"]?.arrayValue?.map { $0.objectValue?["key"] }

@@ -24,7 +24,7 @@ extension TrackerForm {
     /// measured in `system`'s units, and its default metrics. A blank name, or
     /// another sport's, becomes this one's; a typed one stays, as do the
     /// question, the description and a colour. A goal stays while what it is
-    /// on is still a column. Its heart rate waits to be asked about (D-34).
+    /// on is still a column. Its heart rate waits to be asked about (D-35).
     public static func pickSport(_ d: TrackerDraft, _ sport: String, system: UnitSystem) -> TrackerDraft {
         guard d.isWorkout, let entry = Workout.getSport(sport), !isSport(d, sport),
               // The template's goal is never read, so when and where don't matter.
@@ -111,7 +111,7 @@ extension TrackerForm {
                 if let was = storedVisibility[key] {
                     if was != .public { row.visibility = was.rawValue }
                 } else {
-                    // A heart rate column that isn't stored has no answer yet (D-34).
+                    // A heart rate column that isn't stored has no answer yet (D-35).
                     row = HealthData.askHeart([row])[0]
                 }
             }

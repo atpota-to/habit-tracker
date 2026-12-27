@@ -3977,7 +3977,7 @@ Chrome:
   label swatch, the name, a menu `Public` / `Off your profile` (accessibility
   `{Running}: who can see it`). They start as the account's trackers do
   (`store.defaultVisibility`: Public until it is changed). **A health one
-  (05's `HealthData`, D-34) starts on nothing**: its menu reads `Choose`
+  (05's `HealthData`, D-35) starts on nothing**: its menu reads `Choose`
   (`WhoSelect`, 10's `placeholder`), and every way to finish waits.
   `FirstRunState.stillToPick` is those not picked; a press of `Done`, `First
   check-in` or `Not now` with any counts in `stops`, writes nothing, and says
@@ -4145,7 +4145,7 @@ A definition list of three cards (stacked on phone; three in a row on iPad):
 
 The landing alone draws it now (first run dropped its disclosure, §9.3), so
 the p618 questions settled this way: "New trackers start here" is the
-new-account default (D-6, Public since D-34), true for whoever reads the
+new-account default (D-6, Public since D-35), true for whoever reads the
 landing; and since a
 signed-out page can't know whether the visitor's host serves spaces, the
 space card always shows and says they may not be able to make one yet,

@@ -1004,7 +1004,7 @@ Foot: `Cancel` (secondary) and `Next`.
    area.`, Art, Film and TV and Listening `You have Mood: it joins the
    area.`; with `--variant workouts`, Running `You have Running: it joins
    the area.` and Cycling `You have Cycling: it joins the area.`.
-3. **Who can see it** (h3, D-34), only when a ticked new row has no default: a
+3. **Who can see it** (h3, D-35), only when a ticked new row has no default: a
    health tracker, or a workout's heart rate while the workout would be
    Public (`NewAreaDraft.picks`, 08's `Areas.templatePicks`). A line each, its
    name and a menu on `Choose` (`WhoSelect`), then `VISIBILITY_MEANS`. `Make
@@ -3409,7 +3409,7 @@ only, with **Track this too** (D15) to make your own copy.
     none of their entries.` (`Track this too makes your own copy in this
     group: the same setup, none of their entries.` in a space) and the
     button (busy `Copying`). **Outside a space a health tracker asks first**
-    (D-34; `WhoCanSeeAsk`, `OverlayCenter.askWhoCanSee`,
+    (D-35; `WhoCanSeeAsk`, `OverlayCenter.askWhoCanSee`,
     `Screens/Shared/WhoCanSeeSheet.swift`): a sheet `Who can see {Sleep}?`,
     `Public` and `Off your profile` with neither chosen, `Cancel` and a
     `Track this too` that waits for a choice; then `Who can see its heart
@@ -4859,7 +4859,7 @@ form keeps its draft only while on screen).
 ### 10.10 More (`MoreSection.jsx`)
 
 - `Duplicate` (secondary sm, busy `Copying`) → for a health tracker outside
-  a space, the sheet of §7.12's Track this too first (D-34), its button
+  a space, the sheet of §7.12's Track this too first (D-35), its button
   `Duplicate`, and the answer is what the copy gets; any other copy is never
   more visible than its original. Then
   `store.copyTracker(substrate, {…value, name: copyName(name)}, source: nil,
@@ -5294,7 +5294,7 @@ first step still to do (`reachableStep`).
      so a check-in has nothing to ask.`).
   2. `VisibilityChoice` (legend `Who can see it`): `Public`, `Off your
      profile` (the account default carries a `Default` badge: D-6, absent
-     means Public, D-34; **a health tracker has nothing chosen and no
+     means Public, D-35; **a health tracker has nothing chosen and no
      badge**, read as its name is typed, and Create waits: `Pick who can see
      it to continue`, the focus going there), and, where Spaces work, `A
      private space` /
@@ -5445,7 +5445,7 @@ once it’s made", chart: "none" }`, card `{ kind: "auto", source:
    your diary`, the same `connectionBackfill`): the import is deferred.
 4. `store.createTracker(substrate, buildFields(draft), space:)` with
    `visibility` only when chosen (else the account default is stamped, D-6);
-   a health tracker's is always chosen (`create` is `.blocked` without it, D-34).
+   a health tracker's is always chosen (`create` is `.blocked` without it, D-35).
    A connection, a library's too, then runs `backfillWithFeedback` (toast
    `Bringing in past history…`) or `refreshConnection`. The create state's
    `auto` is 05's `TrackerForm.logsItself(kind:
@@ -6847,7 +6847,7 @@ TrackerKit (`Sources/TrackerKit/Util/Trackers/`, owner 12, tests in
   has no size cap. Whether to refuse a very large file anyway is 09's
   owner question I-70. Closed by the reconcile (2026-12-17).
 - **I-78.** Heart rate's starting visibility in a new workout's
-  columns (`hr`, `hrMax`). **Answered by the owner on 2026-12-27 (D-34):**
+  columns (`hr`, `hrMax`). **Answered by the owner on 2026-12-27 (D-35):**
   it has none. The column's card opens with nothing chosen, and the step
   waits for a pick (§10.5.6, §11.4; 05 §2.3.25). In a challenge's clone,
   where nobody can be asked, it is Off your profile.

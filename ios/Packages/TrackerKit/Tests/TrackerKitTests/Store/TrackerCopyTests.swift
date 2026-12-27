@@ -131,7 +131,7 @@ import Testing
         #expect(world.sent(copy) == copy.value)
     }
 
-    /// Who can see a copy (D-34): what was picked; unasked, yours is never more
+    /// Who can see a copy (D-35): what was picked; unasked, yours is never more
     /// visible than the original, and a health one is never Public.
     @Test func whoCanSeeACopy() async throws {
         await world.signInThenOffline()

@@ -284,7 +284,7 @@ private struct FirstRunFoot: View {
     }
 
     /// Why the last press went nowhere: nothing picked, or a health tracker
-    /// nobody has said who can see (D-34).
+    /// nobody has said who can see (D-35).
     private func note(_ state: FirstRunState) -> String {
         switch state.step {
         case .ideas: state.pickNote

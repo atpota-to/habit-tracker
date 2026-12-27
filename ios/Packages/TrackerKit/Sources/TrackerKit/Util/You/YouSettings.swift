@@ -149,7 +149,7 @@ public enum YouSettings {
 
     /// The two choices for "New trackers start as" (D-6), in the words New
     /// tracker uses; Public is the app's default. A health tracker takes
-    /// neither (D-34).
+    /// neither (D-35).
     public static func visibilityChoices() -> [SettingChoice<TrackerVisibility>] {
         [TrackerVisibility.public, .unlisted].map { v in
             let words = visibilityWords(v)

@@ -212,7 +212,7 @@ public enum FirstRun {
     /// `startVisibility(idea, accountDefault)`: who sees an idea at first: the
     /// account's default (`TrackerStore.defaultVisibility`), and for a health
     /// one (Sleep, Mood, Weight, a typed "Migraines") nobody has said yet, nil
-    /// (D-34).
+    /// (D-35).
     public static func startVisibility(_ idea: FirstRunIdea?, accountDefault: TrackerVisibility) -> TrackerVisibility? {
         if let idea {
             var record = idea.preset.raw

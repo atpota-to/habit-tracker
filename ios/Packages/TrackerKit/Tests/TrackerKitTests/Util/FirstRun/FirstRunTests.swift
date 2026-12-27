@@ -198,7 +198,7 @@ import Testing
         #expect(FirstRun.startVisibility(idea("running"), accountDefault: .unlisted) == .unlisted)
         #expect(FirstRun.startVisibility(idea("running"), accountDefault: .public) == .public)
         #expect(FirstRun.startVisibility(nil, accountDefault: .public) == .public)
-        // A health one starts on nothing, whatever the default (D-34).
+        // A health one starts on nothing, whatever the default (D-35).
         let rhr = FirstRunIdeas.ideaIndex()["preset:athlete-rhr"]
         for start in [TrackerVisibility.public, .unlisted] {
             for idea in [idea("mood"), idea("weight"), idea("sleep"), FirstRunIdeas.customIdea("migraines"), rhr] {

@@ -223,7 +223,7 @@ import TrackerKit
     }
 
     /// Who can see a workout's heart rate, and a health tracker: neither has a
-    /// default, and the press goes to each (D-34).
+    /// default, and the press goes to each (D-35).
     @Test func healthHasNoDefault() async throws {
         let rig = try await Rig(), run = rig.model()
         run.pickKind(.workout)

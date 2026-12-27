@@ -3033,7 +3033,7 @@ it broke (no distance: no pace); in settings Save says what stops counting
 `'Maximum heart rate'`, `'Cadence'`, `'Calories'`, 09
 `workout.WORKOUT_FIELDS`). Swift: these call 09's model (`Workout.fields`,
 `Workout.getSport`, 3.2's Workouts rule); nothing here re-specifies the
-sports. Heart rate (`hr`, `hrMax`) has no default (D-34, which answered
+sports. Heart rate (`hr`, `hrMax`) has no default (D-35, which answered
 I-78): `pickSport` and `setWorkoutColumn` mark its row `undecided`
 (`HealthData.askHeart`), a mark of the draft's that is never written; any
 choice clears it (`withColumnVisibility`), the details step waits for it
@@ -7629,7 +7629,7 @@ Helpers: `pad`, `validDate`, `dayKeyOf(d)` (local), `plural(n, one, many = one +
 |---|---|
 | `checkinsWord(count, known = true)` | `!known` → `''`; `n = max(0, Number(count) \|\| 0)`; `n ? String(n) : 'None'` |
 | `visibilityWord(v)` | `VISIBILITY[public ? 'public' : 'unlisted'].title` |
-| `visibilityChoices()` | `['public', 'unlisted'].map(v => ({ value: v, title, description, badge: v === 'public' ? 'Default' : undefined }))` (D-34). `defaultVisibilityOf` is gone: the row reads the store's `defaultVisibility` |
+| `visibilityChoices()` | `['public', 'unlisted'].map(v => ({ value: v, title, description, badge: v === 'public' ? 'Default' : undefined }))` (D-35). `defaultVisibilityOf` is gone: the row reads the store's `defaultVisibility` |
 | `engagementOf(preferences)` | `defaultEngagement` when it is an `ENGAGEMENT_OPTIONS` value, else `'everyone'`; Swift reads 01's `PreferencesValue.effectiveDefaultEngagement` (built: unknown or absent → `.everyone`), which is this rule |
 | `engagementWord(mode)` | `engagementLabel(mode)` (03: Everyone, Followers, People you follow, Mutuals, No one; unknown → Everyone) |
 | `engagementChoices()` | each option `{ value, title: label, description: lines[value] \|\| help }`, lines: everyone `Anyone can like and reply.`, followers `Only people who follow you.`, following `Only people you follow.`, mutuals `Only people you follow who follow you back.`, nobody `No new likes or replies.` |
@@ -12835,7 +12835,7 @@ London, `presetFields(p, { now, system })`):
 | `onOffWord(showStreakOf(prefs))` | `Off` |
 | `pauseWord(pauseOf(checkins, now), now, L)` | `Off` |
 | `startsAs({ defaultVisibility: 'weird' })`, `startsAs(null, { known: false })` | `unlisted` |
-| `startsAs(null)`, `startsAs({})`, `startsAs({ defaultVisibility: 'public' })` | `public` (D-34) |
+| `startsAs(null)`, `startsAs({})`, `startsAs({ defaultVisibility: 'public' })` | `public` (D-35) |
 | `visibilityWord('public')` | `Public` |
 | `engagementOf({})`, `({ defaultEngagement: 'nope' })` | `everyone` |
 | `engagementWord('nobody')` | `No one` |

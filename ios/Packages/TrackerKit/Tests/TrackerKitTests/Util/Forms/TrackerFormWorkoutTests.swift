@@ -223,7 +223,7 @@ import Testing
 
     @Test func whoCanSeeAWorkoutsColumn() throws {
         let run = Self.pick("run"), hr = try #require(column(run, "hr"))
-        // Heart rate starts with nothing chosen (D-34), the others Public.
+        // Heart rate starts with nothing chosen (D-35), the others Public.
         let choice = try #require(F.columnVisibilityChoice(hr, visibility: .public, privateOffered: true))
         #expect(choice.value == nil)
         let moving = try #require(column(run, "moving"))
@@ -234,7 +234,7 @@ import Testing
             == ["Distance", "Moving time", "Elevation gain"], "heart rate never follows unasked")
     }
 
-    /// check-tracker-form.mjs' heart rate vectors (D-34).
+    /// check-tracker-form.mjs' heart rate vectors (D-35).
     @Test func aHeartRateColumnIsAsked() throws {
         let at = ColumnPrivacy(visibility: .public, privateOffered: true), run = Self.pick("run")
         func picked(_ d: TrackerDraft, _ v: FieldVisibility) -> TrackerDraft {

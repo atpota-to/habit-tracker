@@ -216,7 +216,7 @@ tracker's own visibility covers, and the challenge's and game's copies of
 `#field` never carry it. A workout (D-28, P8.5: a form with `entryMode:
 workout`) is a form here too: each of its columns takes it the same way,
 and starts public like any column, but for heart rate, which has no default
-and is picked where the workout is made (D-34). The words are the
+and is picked where the workout is made (D-35). The words are the
 tracker's (`FIELD_VISIBILITY_WORDS`): Public, Off your profile, A private
 space.
 

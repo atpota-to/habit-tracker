@@ -23,7 +23,7 @@ public extension TrackerStore {
     /// - Parameter fields: its record but for `$type` and its dates. With no
     ///   `visibility` it takes the account's (D-6). A health tracker has no
     ///   default: every flow asks first, so one that got here unasked stays off
-    ///   your profile (D-34).
+    ///   your profile (D-35).
     /// - Returns: nil with no account.
     @discardableResult
     func createTracker(_ substrate: Substrate, fields: JSONObject, space: String? = nil) -> RepoRecord? {
@@ -78,7 +78,7 @@ public extension TrackerStore {
     /// - A local Health link is never copied (C-86): this device may not have
     ///   agreed to it.
     /// - A health one is asked about before it gets here (`WhoCanSeeAsk`,
-    ///   D-34); a workout's heart rate is never copied Public unasked.
+    ///   D-35); a workout's heart rate is never copied Public unasked.
     /// - Your own, copied without an answer, is never more visible than the
     ///   original.
     /// - Someone else's routes setting is theirs (D-28): Track this too starts

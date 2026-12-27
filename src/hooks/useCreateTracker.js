@@ -31,7 +31,7 @@ import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
  *               that logs itself from another app (a check-in skips those)
  *   visibility  'public' | 'unlisted' | 'space': the choice, else the account
  *               default; null for a health tracker nobody has picked for
- *               yet, which stops Create (D-34); setVisibility(v)
+ *               yet, which stops Create (D-35); setVisibility(v)
  *   isHealth    is it a health one, as named now (utils/healthData.js)?
  *   drawnAs     what a form column's choice was drawn against before that
  *   defaultVisibility, defaultEngagement, spaces ([{ value, label }] when
@@ -78,7 +78,7 @@ export function useCreateTracker(initial) {
   const seededFor = useRef(null)
 
   const defaultVisibility = useDefaultVisibility()
-  // A health tracker starts on nothing: who can see it is picked (D-34).
+  // A health tracker starts on nothing: who can see it is picked (D-35).
   const isHealth = isHealthDraft(draft)
   // Books and Films (D-31) are never in a space: the records they keep are
   // their app's, public, and a space tracker could never name them.

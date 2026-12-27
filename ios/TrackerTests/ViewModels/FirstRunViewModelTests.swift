@@ -51,7 +51,7 @@ import UIKit
             for label in labels { model.state.pick(try idea(label), true) }
         }
 
-        /// Says who can see each health one, which has no default (D-34).
+        /// Says who can see each health one, which has no default (D-35).
         func answer() { for idea in model.state.stillToPick { model.state.setVisibility(idea, .unlisted) } }
 
         func names(_ uris: [String]?) -> [String] {

@@ -1644,7 +1644,7 @@ wgroup('workouts: each sport seeds its template, on either system', () => {
       ok(F.stepBlocker('kind', d) === '' && F.stepValue('kind', d) === `A workout · ${sp.label}`, `${sp.id}: Next goes on; the step list says "A workout · ${sp.label}"`)
       const b = buildFields(d, { system })
       ok(b.entryMode === 'workout' && b.sport === sp.id && b.inputMethod === 'form', `${sp.id}: buildFields writes its mode and sport`)
-      // Its heart rate waits to be picked, and unpicked is never written public (D-34).
+      // Its heart rate waits to be picked, and unpicked is never written public (D-35).
       ok(same(b.fields, W.workoutColumns(sp.id).map((f) => (f.key === 'hr' ? { ...f, visibility: 'unlisted' } : f))), `${system} ${sp.id}: its columns are workoutColumns (${JSON.stringify(b.fields)})`)
       ok(same(buildFields(pickHeart(d, 'public'), { system }).fields, W.workoutColumns(sp.id)), `${system} ${sp.id}: and exactly those once heart rate is Public`)
       ok(!('rollups' in b) && b.fields.every((f) => !('unitOverride' in f)), `${system} ${sp.id}: no totals and no pin`)
@@ -1772,7 +1772,7 @@ wgroup('workouts: the columns turn on and off, never retyped (setWorkoutColumn)'
   // Who can see a column (P8.3) rides along.
   const privacy = { visibility: 'public', inSpace: false, privateOffered: true }
   const hrRow = run.config.fields.find((r) => r.key === 'hr')
-  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === null, 'heart rate starts with nothing chosen (D-34)')
+  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === null, 'heart rate starts with nothing chosen (D-35)')
   ok(F.columnVisibilityChoice(run.config.fields.find((r) => r.key === 'moving'), privacy)?.value === 'public', 'the other columns start Public')
   ok(F.stepBlocker('details', run, { privacy }) === 'Pick who can see average heart rate to continue' && F.reachableStep('goal', run, { privacy }) === 'details', 'Details waits for it')
   ok(F.settingsBlocker(run, { privacy }) === 'Pick who can see average heart rate to save', 'and Save, when it is turned on there')

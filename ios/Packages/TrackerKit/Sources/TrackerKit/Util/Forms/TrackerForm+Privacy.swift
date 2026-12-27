@@ -12,7 +12,7 @@ import Foundation
 /// A column's Who can see it, as drawn.
 public struct ColumnChoice: Sendable, Hashable {
     /// What it reads, never more visible than its tracker; nil for a heart rate
-    /// column nobody has picked for yet (D-34).
+    /// column nobody has picked for yet (D-35).
     public var value: FieldVisibility?
     public var options: [VisibilityChoice]
     /// The value can't be used on this device.
@@ -45,7 +45,7 @@ public struct ColumnPrivacy: Sendable, Hashable {
     /// `columnPrivacy(privacy, key)`: what one column's reads. New tracker asks
     /// about columns a step or two before it asks who can see the tracker, so
     /// until that is picked a workout's heart rate is asked as for a Public
-    /// one: its answer can't lean on a default it was never shown (D-34).
+    /// one: its answer can't lean on a default it was never shown (D-35).
     public func forColumn(_ key: String) -> ColumnPrivacy {
         guard isOpen, HealthData.isHeartKey(key) else { return self }
         var out = self

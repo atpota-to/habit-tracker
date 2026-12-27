@@ -208,7 +208,7 @@ import TrackerKit
         #expect(copy.tracker.visibility == .unlisted)
     }
 
-    /// Weight has no default: who can see the copy is asked first (D-34).
+    /// Weight has no default: who can see the copy is asked first (D-35).
     @Test func duplicatingAHealthOneAsks() async throws {
         let model = try settings("Weight"), before = store.trackers.count, overlays = container.router.overlays
         model.duplicate()

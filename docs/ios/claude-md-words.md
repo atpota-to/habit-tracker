@@ -375,9 +375,9 @@ already reads: they earn no XP and reach no feed.
 
 ## New trackers start Public
 
-For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. D-34, in both apps. "Now" is quoted from CLAUDE.md on `claude/keen-hawking-zpb19n`.
+For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. D-35, in both apps. "Now" is quoted from CLAUDE.md on `claude/keen-hawking-zpb19n`.
 
-**1. "The UI: Concept D", `decisions.md`.** `D-1 to D-31` (or `D-32`, with Delete account's words) becomes `D-1 to D-34`.
+**1. "The UI: Concept D", `decisions.md`.** `D-1 to D-31` (or `D-32`, with Delete account's words) becomes `D-1 to D-35`.
 
 **2. "Commands", check scripts.** After `check-library`'s part:
 ```md
@@ -389,7 +389,7 @@ For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. D-
 **3. "Privacy", a paragraph after the one that ends "**A private space** (spec §7).":**
 ```md
 **A new tracker starts Public** (`preferences.defaultVisibility`, absent =
-public; D-34), except one about health, which has no default: linked to Apple
+public; D-35), except one about health, which has no default: linked to Apple
 Health, or named for weight, sleep, mood, heart rate, blood pressure, cycle,
 symptoms, medication or alcohol, or in bpm or mmHg (`utils/healthData.js`,
 copied in TrackerKit's `HealthData.swift`; change both). Whatever makes a
@@ -400,14 +400,14 @@ Off your profile until the preferences have been read. A stored record with no
 matched in English, so some are missed and start Public.
 ```
 
-**4. "Status", Shell.** In the app-wide sheets opened through `app/overlays.js`, after the report sheet: `who can see a health tracker about to be copied (askWhoCanSee, screens/shared/WhoCanSeeSheet.jsx, D-34)`.
+**4. "Status", Shell.** In the app-wide sheets opened through `app/overlays.js`, after the report sheet: `who can see a health tracker about to be copied (askWhoCanSee, screens/shared/WhoCanSeeSheet.jsx, D-35)`.
 
 **5. "Status", Trackers.** After "More holds Duplicate (`copyTracker`": `, asking first for a health tracker; any other copy is never more visible than its original`.
 
-**6. "Status", Private fields.** After "knownValues, absent = public": `; a new workout's heart rate has no default and is picked, D-34`.
+**6. "Status", Private fields.** After "knownValues, absent = public": `; a new workout's heart rate has no default and is picked, D-35`.
 
 **7. "Status", Areas.** After what New area offers: "a new tracker about health, or a workout's heart rate, asks who can see it there (`areas.js#templatePicks`)."
 
-**8. "Status", Workouts.** Now: `(heart rate starts Public, an open question in spec §10.30)`. In its place: `(heart rate has no default: its column asks, D-34)`.
+**8. "Status", Workouts.** Now: `(heart rate starts Public, an open question in spec §10.30)`. In its place: `(heart rate has no default: its column asks, D-35)`.
 
 **9. "Status", First run and signing in.** After "who sees each one", `: SetupStep`: "a health idea starts on Choose, and neither way to finish goes on until each is picked".

@@ -4,7 +4,7 @@
 // who-can-reply choices and resets project steps), starts with your default
 // visibility, and names where it came from (`source`), which is how the
 // screens know you already have it. A health tracker, or a workout with heart
-// rate, asks who can see your copy first (app/overlays.js#askWhoCanSee, D-34).
+// rate, asks who can see your copy first (app/overlays.js#askWhoCanSee, D-35).
 //
 // Until the store has loaded your trackers (hooks/useOwnRecords: a failed
 // first load holds none) no copy in it proves nothing, so the action holds

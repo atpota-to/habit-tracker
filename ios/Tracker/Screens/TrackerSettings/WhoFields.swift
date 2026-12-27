@@ -59,7 +59,7 @@ private struct InsteadOfChoices: View {
 /// Public, off your profile, or in one of your private spaces.
 struct WhoCanSeeIt: View {
     /// `public`, `unlisted` or `space`; nil with nothing chosen: a health
-    /// tracker nobody has picked for yet (D-34).
+    /// tracker nobody has picked for yet (D-35).
     let value: CreateTrackerState.Audience?
     /// Where VoiceOver goes when it is this that is missing: the first card.
     var focus: AccessibilityFocusState<Bool>.Binding?
@@ -107,7 +107,7 @@ struct WhoCanSeeIt: View {
 /// A form column's own, outlined on the column's card; the chosen one says what
 /// it means there. Nothing on a tracker in a space, where all of it is private.
 /// A workout's heart rate starts with nothing chosen, and Next or Save waits
-/// until it is (D-34).
+/// until it is (D-35).
 struct ColumnVisibility: View {
     let form: DraftForm
     let row: FieldDraftRow

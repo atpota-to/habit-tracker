@@ -62,7 +62,7 @@ import Testing
     }
 
     /// The health ones, and a Public workout's heart rate, are picked first
-    /// (D-34).
+    /// (D-35).
     @Test func whoCanSeeThem() throws {
         var s = Self.opened(.template("cycling"))
         #expect(s.picks.map(\.name) == ["Cycling’s heart rate", "Resting heart rate", "Sleep"] && s.pickNote.isEmpty)

@@ -36,7 +36,7 @@ src/
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
                         the report sheet, the import sheet, Accounts, who can
-                        see a copy (D-34) and Leave the app?, each in an
+                        see a copy (D-35) and Leave the app?, each in an
                         error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
@@ -65,7 +65,7 @@ src/
                         during a check-in), the log sheet, the report sheet,
                         the import sheet (openImportSheet, P8.6), Accounts
                         (openAccounts, P9.1), who can see a health tracker's
-                        copy (askWhoCanSee, a promise of the answer, D-34)
+                        copy (askWhoCanSee, a promise of the answer, D-35)
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
@@ -121,7 +121,7 @@ src/
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
                         WhoCanSeeSheet (asked before a health tracker is
-                        copied, D-34)
+                        copied, D-35)
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
                         useLoadRetry, ...); useSignedOut (the one signed-out
@@ -434,7 +434,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     - **a table** puts it in `backend/scripts/account-tables.mjs`, in the
       contract's §3.2, and in the function that deletes an account (the newest
       migration that has it).
-18. **A health tracker is never given a visibility nobody picked** (D-34).
+18. **A health tracker is never given a visibility nobody picked** (D-35).
     Whatever makes a tracker asks `utils/healthData.js` first
     (`isHealthDraft`, `isHealthRecord`, `healthAsks`), and where nobody can be
     asked it is Off your profile. The account's default is read through
@@ -585,7 +585,7 @@ by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
 Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1),
 who can see a health tracker about to be copied (`askWhoCanSee`,
-`screens/shared/WhoCanSeeSheet.jsx`, D-34),
+`screens/shared/WhoCanSeeSheet.jsx`, D-35),
 the question before a trip to another site would lose a change (`leave`,
 `screens/accounts/LeaveSheet.jsx`, asked for through
 `state/uiStore.js#askToLeave`, since a hook never imports the app)

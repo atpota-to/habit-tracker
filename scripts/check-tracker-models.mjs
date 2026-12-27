@@ -2401,7 +2401,7 @@ export function subscribeSpaces() { return () => {} }
       const keysOf = (o) => Object.keys(o || {})
       try {
         store.resetTrackers()
-        ok(store.getDefaultVisibility() === 'unlisted', 'until the account’s own choice is read, nothing new is Public (D-34)')
+        ok(store.getDefaultVisibility() === 'unlisted', 'until the account’s own choice is read, nothing new is Public (D-35)')
         store.initTrackers(agent, ME, 'wk.test')
         ok(await until(() => S().settledAt), 'the store loads against the empty PDS')
         net.onLine = false
@@ -2421,7 +2421,7 @@ export function subscribeSpaces() { return () => {} }
         ok(clone?.substrate === 'dataset' && cv.entryMode === 'workout' && cv.sport === 'run', `the clone is a run workout: ${JSON.stringify({ substrate: clone?.substrate, entryMode: cv.entryMode, sport: cv.sport })}`)
         ok(same(cv.metrics, defaultMetrics('run')), `with its sport's default metrics: ${JSON.stringify(cv.metrics?.map((m) => m.key))}`)
         const heartOff = (fields) => fields.map((f) => (f.key === 'hr' ? { ...f, visibility: 'unlisted' } : f))
-        ok(!('rollups' in cv) && same(cv.fields, heartOff(workoutColumns('run'))), `its columns as the sport's, no totals, heart rate off your profile (D-34): ${JSON.stringify(cv.fields)}`)
+        ok(!('rollups' in cv) && same(cv.fields, heartOff(workoutColumns('run'))), `its columns as the sport's, no totals, heart rate off your profile (D-35): ${JSON.stringify(cv.fields)}`)
         ok(cv.fields.every((f) => !('unitOverride' in f) && f.visibility !== 'private'), 'no pin and no column visibility of the owner’s')
         const hearts = await store.joinChallengeByClone(challenge(tpl, { goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', targetValue: 140 } }), 'Alex')
         ok(hearts?.value?.fields?.every((f) => !('visibility' in f)), 'a challenge about heart rate shares it: joining says so')
@@ -2478,10 +2478,10 @@ export function subscribeSpaces() { return () => {} }
         const open = { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run') }
         const seen = (t) => t.value.fields.find((f) => f.key === 'hr').visibility
         const mira = { uri: 'at://did:plc:mira/app.ethogram.dataset/run', did: 'did:plc:mira' }
-        ok(seen(await store.copyTracker('dataset', open, mira, { visibility: 'public' })) === 'unlisted', 'a copied workout’s heart rate is off your profile unasked (D-34)')
+        ok(seen(await store.copyTracker('dataset', open, mira, { visibility: 'public' })) === 'unlisted', 'a copied workout’s heart rate is off your profile unasked (D-35)')
         ok(seen(await store.copyTracker('dataset', open, mira, { visibility: 'public', heart: 'public' })) === undefined, 'and Public once that was picked')
 
-        // ---- who can see a new tracker (D-6, D-20, D-34)
+        // ---- who can see a new tracker (D-6, D-20, D-35)
         const vis = async (fields, opts) => (await store.createTracker('number', { inputMethod: 'value', ...fields }, opts)).value.visibility
         ok(store.getDefaultVisibility() === 'public', 'an account that never chose starts Public')
         ok((await vis({ name: 'Water' })) === 'public' && (await vis({ name: 'Sleep' })) === 'unlisted' && (await vis({ name: 'Pulse', unit: 'bpm' })) === 'unlisted', 'a health tracker nobody was asked about is never Public')

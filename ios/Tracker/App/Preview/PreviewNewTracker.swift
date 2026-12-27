@@ -14,7 +14,7 @@
 //     -new-tracker "count:Meals;space"        A private space chosen
 //     -new-tracker "health/steps;copy"        From Apple Health, copied in
 //     -new-tracker "count:Naps;who=unlisted"  Who can see it answered, which a
-//                                             health one waits for (D-34)
+//                                             health one waits for (D-35)
 //     -new-tracker "workout/run;heart=public" its heart rate's answered
 //     -new-tracker "amount:Run;leave"         "Leave without making Run?"
 

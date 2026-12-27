@@ -185,7 +185,7 @@ group('ideas · D0a in its order, each a tracker', () => {
   eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Reading', 'Sleep', 'Meditation', 'Workouts', 'Steps', 'Weight', 'Journal', 'Stretching', 'Gardening', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the artboard’s chips')
   ok(I.IDEAS.every((i) => i.id === `idea:${i.key}` && i.preset?.substrate), 'every idea has an id and a preset')
   ok(I.IDEAS.find((i) => i.key === 'bluesky').note === 'counts itself' && I.IDEAS.find((i) => i.key === 'bluesky').asked === false, 'Bluesky posts counts itself, so no check-in asks it')
-  eq(I.IDEAS.filter((i) => F.startVisibility(i, 'public') === null).map((i) => i.key), ['mood', 'sleep', 'weight'], 'mood, sleep and weight are health (D-34)')
+  eq(I.IDEAS.filter((i) => F.startVisibility(i, 'public') === null).map((i) => i.key), ['mood', 'sleep', 'weight'], 'mood, sleep and weight are health (D-35)')
   eq(I.IDEAS.filter((i) => i.slot === 'morning').map((i) => i.key), ['sleep', 'meditation', 'weight'], 'the morning ones')
   ok(I.IDEAS.filter((i) => i.asked !== false).every((i) => i.prompt && i.prompt.length <= 120 && /\?$/.test(i.prompt)), 'every asked idea carries its question')
   const groups = I.ideaGroups()
@@ -243,7 +243,7 @@ group('plan · First check-in and the count', () => {
 
 group('plan · who sees each one', () => {
   ok(F.startVisibility(by.running, 'public') === 'public' && F.startVisibility(by.running, 'unlisted') === 'unlisted', 'an ordinary one starts as the account says (D-6)')
-  for (const def of ['public', 'unlisted']) ok([by.mood, by.weight, by.sleep, I.customIdea('migraines')].every((i) => F.startVisibility(i, def) === null), `a health one starts on nothing, whatever the default (${def}, D-34)`)
+  for (const def of ['public', 'unlisted']) ok([by.mood, by.weight, by.sleep, I.customIdea('migraines')].every((i) => F.startVisibility(i, def) === null), `a health one starts on nothing, whatever the default (${def}, D-35)`)
   const rhr = I.ideaIndex().get('preset:athlete-rhr')
   ok(F.startVisibility(rhr, 'public') === null, 'More ideas’ Resting heart rate too')
   const picks = [by.sleep, by.running, by.mood]

@@ -280,7 +280,7 @@ import Testing
         #expect(Self.begin().visibility(of: Self.idea("running")) == .public, "no default is Public")
     }
 
-    /// Finishing waits for the health ones nobody has answered (D-34).
+    /// Finishing waits for the health ones nobody has answered (D-35).
     @Test func stillToPick() {
         var s = Self.begin(picks: "sleep", "running", "mood")
         #expect(s.whoNote.isEmpty && s.stops == 0)

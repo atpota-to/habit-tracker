@@ -484,7 +484,7 @@ export function existingForPreset(preset, trackers) {
  * it joins the area."). A preset the catalogue doesn't hold is left out.
  * `template` is a template or its id. One to be made that is about health, or
  * a workout with heart rate that would start Public (`starts`, the account's
- * default), carries what has to be picked for it first (`asks`, D-34:
+ * default), carries what has to be picked for it first (`asks`, D-35:
  * templatePicks), and the answers in `visibility` and `heart`.
  */
 export function templateDraft(template, { trackers = [], starts = 'public' } = {}) {
@@ -512,7 +512,7 @@ export function templateDraft(template, { trackers = [], starts = 'public' } = {
 
 /**
  * What has to be said about the ticked rows before the area can be made
- * (D-34): `[{ id, presetId, key, name, value }]`, one per answer, in the
+ * (D-35): `[{ id, presetId, key, name, value }]`, one per answer, in the
  * checklist's order. `key` is the row's field the answer goes in
  * ('visibility' or 'heart'), `name` what it is about ("Sleep", "Running’s
  * heart rate"), `value` 'public', 'unlisted' or null.

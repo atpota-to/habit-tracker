@@ -2,7 +2,7 @@
 // `src/screens/onboarding/SetupStep.jsx`; D0b): the evening and the morning
 // check-in at this device's time, who joins which, the areas they make, and who
 // can see each one. A health tracker's starts with nothing chosen, and First
-// check-in, Not now and Done wait for it (D-34).
+// check-in, Not now and Done wait for it (D-35).
 
 import SwiftUI
 import TrackerKit

@@ -4,7 +4,7 @@
 //
 // A form's columns say who can see them in step 2 (P8.3), drawn against the
 // account default (`drawnAs`) before step 4 picks the tracker's own; a
-// workout's heart rate has none, and step 2 waits for its answer (D-34). A
+// workout's heart rate has none, and step 2 waits for its answer (D-35). A
 // column that read Off your profile there and holds no choice of its own
 // follows the tracker, so when step 4 makes it Public the line under Who can
 // see it names the columns that go public with it (`ColumnsFollowNote`),
@@ -232,7 +232,7 @@ export function ColumnsFollowNote({ c }) {
   )
 }
 
-/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its areas. A health tracker's Who can see it starts on nothing, with no default marked (D-34). */
+/** Step 4 (D10): which check-ins ask for it, who can see it and reply, and its areas. A health tracker's Who can see it starts on nothing, with no default marked (D-35). */
 export function WhoStep({ c, whoProps }) {
   const visibility = (
     <VisibilityChoice

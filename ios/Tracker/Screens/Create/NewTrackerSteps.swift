@@ -317,7 +317,7 @@ private struct WhoStep: View {
 
 /// Who can see it, the account's usual one marked. A health tracker's starts
 /// with nothing chosen and no usual one, and Create stops here until it is
-/// picked (D-34).
+/// picked (D-35).
 private struct AudienceField: View {
     let model: NewTrackerViewModel
     let at: CreateTrackerStanding

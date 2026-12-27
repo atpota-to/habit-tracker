@@ -20,7 +20,7 @@ public struct AreaTemplateRow: Sendable, Hashable, Identifiable {
     /// "You have Water: it joins the area.", with an existing one.
     public let description: String?
     /// What has to be picked for one to be made that is about health, or a
-    /// workout with heart rate that would start Public (D-34), and the answers.
+    /// workout with heart rate that would start Public (D-35), and the answers.
     public let asks: HealthData.Asks
     public var visibility: TrackerVisibility?
     public var heart: TrackerVisibility?
@@ -40,7 +40,7 @@ public struct AreaTemplateRow: Sendable, Hashable, Identifiable {
     }
 }
 
-/// One answer a template's checklist needs before the area can be made (D-34).
+/// One answer a template's checklist needs before the area can be made (D-35).
 public struct TemplatePick: Sendable, Hashable, Identifiable {
     /// The row's field the answer goes in.
     public enum Key: String, Sendable, Hashable { case visibility, heart }
@@ -137,7 +137,7 @@ public extension Areas {
     }
 
     /// `templatePicks(draft)`: what has to be said about the ticked rows before
-    /// the area can be made (D-34), one per answer, in the checklist's order. A
+    /// the area can be made (D-35), one per answer, in the checklist's order. A
     /// workout's heart rate only while the workout is Public.
     static func templatePicks(_ draft: [AreaTemplateRow]) -> [TemplatePick] {
         draft.filter(\.checked).flatMap { row in

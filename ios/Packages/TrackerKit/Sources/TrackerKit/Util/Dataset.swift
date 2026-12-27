@@ -77,7 +77,7 @@ public struct FieldDraftRow: Sendable, Hashable, Identifiable {
     public var unitPick: String?
     /// P8.3: `unlisted` or `private`; nil is public.
     public var visibility: String?
-    /// A workout's heart rate column nobody has picked for yet (D-34,
+    /// A workout's heart rate column nobody has picked for yet (D-35,
     /// `HealthData.askHeart`). The editor's own mark, never written.
     public var undecided: Bool
 
@@ -406,7 +406,7 @@ public struct DatasetSchema: Sendable {
     /// owner's pin when `system` wouldn't give them the unit they picked) in
     /// place of a typed unit and step. `withVisibility` (a form outside a
     /// space, P8.3) writes `unlisted` and `private`, never anything else; a
-    /// heart rate column nobody has picked for is written `unlisted` (D-34).
+    /// heart rate column nobody has picked for is written `unlisted` (D-35).
     public static func serializeFields(_ rows: [FieldDraftRow], system: UnitSystem,
                                        withVisibility: Bool = false) -> [FieldDef] {
         var seen = Set<[UInt8]>()

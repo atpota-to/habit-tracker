@@ -44,7 +44,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
 | D-32 | Deleting an account | P11.1 to P11.4 | decided |
 | D-33 | What a sign-in asks for | the backend's scopes | decided |
-| D-34 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
+| D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -173,7 +173,7 @@ one raised surface instead of the one dark surface.
 trackers like `defaultEngagement`. A space is chosen per tracker, never as a
 default.
 
-**Changed by D-34 (2026-12-27):** absent now means `public`, and a health
+**Changed by D-35 (2026-12-27):** absent now means `public`, and a health
 tracker takes no default at all.
 
 ## D-7 · Cutover: parallel switch or hard swap
@@ -327,7 +327,7 @@ asked again and the summary draws the import's route.
 `preferences.defaultVisibility` (absent means off your profile), the same as a
 new tracker.
 
-**Changed by D-34 (2026-12-27):** absent means Public. Copying a health tracker
+**Changed by D-35 (2026-12-27):** absent means Public. Copying a health tracker
 asks who can see it; any other duplicate is never more visible than its
 original.
 
@@ -950,7 +950,7 @@ host ("Let Ethogram save to Bookhive"). What should signing in ask for?
    books or films. A session from before still gets them through the step-up.
 3. Any other app's records are asked for when they are connected, as before.
 
-## D-34 · New trackers start Public, and health ones ask
+## D-35 · New trackers start Public, and health ones ask
 
 **Question.** Every new tracker started Off your profile (D-6), so most of
 what people track would never reach a friend unless they changed it. Should
