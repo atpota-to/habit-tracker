@@ -591,6 +591,15 @@ check('the policy says what deleting does (account-deletion.md §15.1), and link
   const all = (doc) => doc.flatMap(([, x]) => x).join('\n')
   const privacy = all(LG.PRIVACY)
   const terms = all(LG.TERMS)
+  eq(LG.CONTACT_EMAIL, APP.CONTACT_EMAIL, 'one address')
+  // The lines go out with sql/028 and the backend, never before them, as they
+  // promise what those do (docs/ios/README.md "Yours to do", step 5): until
+  // then neither page may say a word of it. Once one does, all of them must.
+  if (!/delete-account|delete your \{app\} data|under Delete account/i.test(`${privacy}\n${terms}`)) {
+    ok(privacy.includes('you can delete trackers and entries in {app}, which deletes them from your account.'), 'what can be deleted today')
+    ok(privacy.includes('Ask us to delete a report you sent'), 'and the rest by asking')
+    return
+  }
   for (const line of [
     'you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
     'Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
@@ -610,7 +619,6 @@ check('the policy says what deleting does (account-deletion.md §15.1), and link
   ok(terms.includes('sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.'), 'the terms')
   eq((privacy.match(/\/settings\/delete-account/g) || []).length, 2, 'the page is linked twice')
   ok(!/you can ask us to delete one you sent/.test(privacy), 'nothing it does itself is still by asking')
-  eq(LG.CONTACT_EMAIL, APP.CONTACT_EMAIL, 'one address')
 })
 
 check('cleanMeasure: a measure only where it measures (P8.1 rule 3)', () => {
