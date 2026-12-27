@@ -13,6 +13,7 @@
 //     }
 
 import SwiftUI
+import Synchronization
 import TrackerKit
 
 struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
@@ -76,6 +77,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     }
 
     var body: some View {
+        let _ = SheetProbe.note("\(title) \(layout) safe=\(safeBottom) head=\(headHeight) content=\(contentHeight) foot=\(footHeight) bottom=\(bottom) height=\(height) rested=\(String(describing: rested)) scrolls=\(scrolls) pulled=\(canBePulled) low=\(isLow)")
         VStack(spacing: 0) {
             if !headScrolls { head }
             if has(Content.self) || headScrolls { middle }
@@ -86,7 +88,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { safeBottom = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { SheetProbe.note("  safe -> \($0)"); safeBottom = $0 }
         .task(id: [scrolls, isTyping]) {
             // Once it stands still: it scrolls while it comes up at half the
             // screen too, and the system goes by the heights it had then.
@@ -261,4 +263,22 @@ private struct DialogSizing: PresentationSizing {
                 Button("Leave") { isOpen = false }.buttonStyle(.concept(.primary, full: true))
             }
         }
+}
+
+nonisolated enum SheetProbe {
+    static let box = Mutex<(n: Int, held: [String], set: Bool)>((0, [], false))
+    static func note(_ s: @autoclosure () -> String) {
+        let asks = box.withLock { b -> Bool in
+            b.n += 1
+            if b.n < 4000 || b.n % 5000 < 40 { b.held.append("\(Date().timeIntervalSince1970) \(b.n) \(s())") }
+            defer { b.set = true }
+            return !b.set
+        }
+        if asks { DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) { flush() } }
+    }
+    static func flush() {
+        let all = box.withLock { b in defer { b.held = []; b.set = false }; return b.held }
+        let at = URL.temporaryDirectory.appending(path: "preview-sheet.log"), line = Data((all.joined(separator: "\n") + "\n").utf8)
+        if let h = try? FileHandle(forWritingTo: at) { h.seekToEndOfFile(); h.write(line); try? h.close() } else { try? line.write(to: at) }
+    }
 }

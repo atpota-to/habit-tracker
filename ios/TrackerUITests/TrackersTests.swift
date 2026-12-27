@@ -95,7 +95,7 @@ nonisolated final class TrackersTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["1 match"].exists)
         field.typeText("zzz")
         wait(app.staticTexts["No trackers match"], 10)
-        app.buttons.matching(NSPredicate(format: "label == 'Clear search'")).allElementsBoundByIndex.last?.tap()
+        app.buttons.matching(NSPredicate(format: "label == 'Clear search'")).allElementsBoundByAccessibilityElement.last?.tap()
         wait(starting(app, "Water, "), 10)
     }
 
