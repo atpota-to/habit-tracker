@@ -218,7 +218,6 @@ public struct StoreFiles: Sendable, Hashable {
         try Self.leaveOutOfBackups(root)
         clearHalfWritten(in: snapshotsFolder) { $0.pathExtension == "json" }
         clearHalfWritten(in: outboxLog.deletingLastPathComponent()) { $0.pathExtension == outboxLog.pathExtension }
-        clearHalfWritten(in: widgetSnapshot.deletingLastPathComponent()) { $0.pathExtension == widgetSnapshot.pathExtension }
     }
 
     /// A file is replaced by writing another beside it, then renaming that. The

@@ -285,7 +285,7 @@ import TrackerKit
         } catch {
             log(.error, "The store's folders weren't made: \(error)")
         }
-        clearLeftovers(in: temporary)
+        ExportFile.clearSent()
         let network = NetworkMonitor(), clock = SystemStoreClock()
         let container = AppContainer(Parts(
             config: .infoPlist, transport: URLSessionTransport(), tokens: KeychainTokenStore(), web: ASWebAuthenticator(),

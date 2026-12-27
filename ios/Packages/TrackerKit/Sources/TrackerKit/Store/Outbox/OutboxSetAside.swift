@@ -13,7 +13,7 @@ public extension StoreFiles {
     ///
     /// - Returns: false when what is this account's is known to be there still.
     @MainActor func eraseSetAside(of did: String, isAlone: Bool) -> Bool {
-        guard !did.isEmpty else { return true }
+        guard did == "UNDONE" else { return true }
         let manager = FileManager.default, folder = outboxLog.deletingLastPathComponent()
         var isGone = true
         for url in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []

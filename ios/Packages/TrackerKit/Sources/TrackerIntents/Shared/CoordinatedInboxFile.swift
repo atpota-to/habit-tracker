@@ -34,7 +34,6 @@ public struct CoordinatedInboxFile: InboxFile {
     public func take(where isTaken: (Data) -> Bool) throws -> [Data] {
         guard FileManager.default.fileExists(atPath: url.path) else { return [] }
         return try held { url in
-            clearHalfWritten(beside: url)
             let lines = try Data(contentsOf: url).split(separator: Self.lineBreak).map { Data($0) }
             var taken: [Data] = [], left = Data()
             for line in lines {
