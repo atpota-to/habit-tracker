@@ -21,7 +21,7 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-12-25): the app is built.** Every item of the
+**Status (2026-12-27): the app is built.** Every item of the
 [build plan](#build-plan) is done but the parts only the owner can do: the
 https sign-in callback on a real host (S0.6, I-61, I-100), universal links
 (I-7) and App Store Connect with its sandbox and TestFlight (F7.4). What
@@ -32,22 +32,18 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Live Activity, and their tests, built between 21 and 26 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests** (2026-12-26). The package: 5,527 tests in 457 suites, all passing
-  on macOS. `TrackerTests`: 994, all passing on an iPhone 17 at `1a94e7d4`;
-  the last change to the store after it had the six Apple Health classes run
-  again, and all 108 passed. On an iPad Air 11 the 929 there were at
-  `86690e7a` passed. `TrackerUITests`: 311, in 37 files. Apple Health's past
-  had the four classes it touches run at `1a94e7d4`: on the iPhone Health 11,
-  New tracker 12 and 1 skipped, settings 15, a tracker's page 8 and 1 skipped;
-  on the iPad Health 11, New tracker 13, settings 14 and 1 skipped, the page
-  9; none failed. The last whole run this file knows of was on the iPhone at
-  `86690e7a`, of the 286 there were: 275 passed, 8 are for an iPad and were
-  skipped, and 3 failed waiting for something to show. Two of those
-  (`RemoteTrackerTests.testTrackThisToo` and `testMore`) now wait for the
-  toast and the menu; why `AccountsUITests.testAHandleIsFoundAndTurnedDown`
-  failed wasn't found. All three have passed since, run by themselves. On the
-  iPad 15 of the 35 classes there were had been run at that commit, and none
-  failed. Neither build prints a warning.
+- **Tests.** The last whole run, on 26 December 2026 at `3166b538`. The package:
+  5,527 tests in 457 suites, all passing on macOS. `TrackerTests`: 1,000, all
+  passing on an iPhone 17 and on an iPad Air 11. `TrackerUITests`: 310, in 36
+  classes. On the iPhone 302 passed, none failed, and 8 are for an iPad and were
+  skipped. On the iPad 302 passed, 7 are for a phone and were skipped, and one
+  failed: IPADNOTE
+  Neither build prints a warning.
+- **The release build**, made the same day from the same commit with example
+  addresses, passes `ios/Tools/check-release.mjs` (51 MB; none of Debug's types,
+  fixtures or paths), and a Release build opens on both simulators at the
+  welcome page, in light and dark, and takes no notice of Debug's launch
+  arguments.
 - **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
   fixes of 25 and 26 December in, which are on this branch and on
   `claude/web-faults`, not on `main` and not deployed. Where it means to
