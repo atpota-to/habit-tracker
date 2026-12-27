@@ -69,7 +69,7 @@ See `env.example`. Summary:
 | Var | What |
 |---|---|
 | `SUPABASE_URL` | Supabase project URL. |
-| `SUPABASE_SERVICE_KEY` | Service-role key (bypasses RLS; keep secret). |
+| `SUPABASE_SECRET_KEY` | Secret key, `sb_secret_...` (bypasses RLS; keep secret). The older `SUPABASE_SERVICE_KEY` (legacy service_role JWT) is still read when this is unset. |
 | `OAUTH_PRIVATE_KEY_1` | Private ES256 JWK (from `npm run keys`). `_2`/`_3` optional. |
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json`. |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |

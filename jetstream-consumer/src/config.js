@@ -1,6 +1,7 @@
 // config.js
 // Central place for environment + tunables. Every knob has a sane default so the
-// only required env vars are SUPABASE_URL and SUPABASE_KEY (service-role key).
+// only required env vars are SUPABASE_URL and a secret key: SUPABASE_SECRET_KEY
+// (sb_secret_...), or the older SUPABASE_KEY (legacy service_role JWT).
 
 import dotenv from 'dotenv';
 dotenv.config();
@@ -34,7 +35,7 @@ function parseHosts() {
 
 export const config = {
   supabaseUrl: process.env.SUPABASE_URL,
-  supabaseKey: process.env.SUPABASE_KEY,
+  supabaseKey: process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_KEY,
 
   // We consume from MULTIPLE Jetstream instances at once and dedupe (upserts are
   // idempotent by uri). This guards against a single instance silently dropping
@@ -80,7 +81,7 @@ export const config = {
 export function assertConfig() {
   const missing = [];
   if (!config.supabaseUrl) missing.push('SUPABASE_URL');
-  if (!config.supabaseKey) missing.push('SUPABASE_KEY');
+  if (!config.supabaseKey) missing.push('SUPABASE_SECRET_KEY (or SUPABASE_KEY)');
   if (missing.length) {
     throw new Error(`Missing required env vars: ${missing.join(', ')}`);
   }

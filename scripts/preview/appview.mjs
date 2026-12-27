@@ -63,8 +63,8 @@ export const APPVIEW_MODES = ['hold', 'error', 'empty']
 
 /** The same-origin path the harness points VITE_SUPABASE_URL at. */
 export const APPVIEW_PATH = '/__appview'
-/** What the supabase-js client is constructed with (any non-empty string works). */
-export const APPVIEW_ANON_KEY = 'preview-harness-anon-key'
+/** What the supabase-js client is constructed with (any non-empty string works; shaped like a publishable key). */
+export const APPVIEW_PUBLISHABLE_KEY = 'sb_publishable_preview-harness'
 
 const BY_NSID = new Map(COLLECTIONS.map((d) => [d.nsid, d]))
 /** The substrates sql/022's challenge leaderboard sums. */

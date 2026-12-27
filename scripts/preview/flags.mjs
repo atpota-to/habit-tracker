@@ -1044,7 +1044,7 @@ export function serverEnvProblems(env, { origin, bffPath, appviewPath, social })
   const out = []
   if (env.VITE_BACKEND_URL !== `${origin}${bffPath}`) out.push(`VITE_BACKEND_URL is ${JSON.stringify(env.VITE_BACKEND_URL || '')}, want ${origin}${bffPath}`)
   const lit = env.VITE_SUPABASE_URL === `${origin}${appviewPath}`
-  if (social && (!lit || !env.VITE_SUPABASE_ANON_KEY)) out.push(`--social needs VITE_SUPABASE_URL=${origin}${appviewPath} and a VITE_SUPABASE_ANON_KEY (it has ${JSON.stringify(env.VITE_SUPABASE_URL || '')})`)
+  if (social && (!lit || !(env.VITE_SUPABASE_PUBLISHABLE_KEY || env.VITE_SUPABASE_ANON_KEY))) out.push(`--social needs VITE_SUPABASE_URL=${origin}${appviewPath} and a VITE_SUPABASE_PUBLISHABLE_KEY (it has ${JSON.stringify(env.VITE_SUPABASE_URL || '')})`)
   if (!social && lit) out.push(`VITE_SUPABASE_URL points at the fake AppView (${appviewPath}) but --social is off: add --social, or restart the server without it`)
   return out
 }
