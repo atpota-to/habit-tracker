@@ -975,23 +975,28 @@ them on. Do not send stray params.
   throws before the try).
 
 OAuth scope requested (#166; `transition:generic` is gone): the backend
-decides it, and a caller's `scope` param is dropped. `signInScope(handle)`:
+decides it, and a caller's `scope` param is dropped. `signInScopes(handle)`:
 resolve the handle to a DID (`oauthClient.resolveDid`: trimmed, a leading
 `@` dropped; a DID as is, else the handle resolver on the lowercased handle;
 a PDS URL or any failure resolves to nothing), read the outside collections
 that account connected before (`wantedBy`, §2.4.14), and when there are any,
 ask for the base scope plus those of them the published metadata declares
 (`requestScope` over `declaredScope`); with none, or any lookup failing, the
-base scope `config.OAUTH_SCOPE` alone. The base scope is §2.4.14's 26 words
-(`atproto`, 23 `repo:app.ethogram.*`, `blob:image/*`,
-`repo:app.bsky.feed.post?action=create&action=update`), plus (only when
+base scope `config.OAUTH_SCOPE` alone. The base scope is §2.4.14's 9 words
+(`atproto`, `include:app.ethogram.authFull`, `blob:image/*`,
+`repo:app.bsky.feed.post?action=create&action=update`, and Bookhive's and
+Popfeed's five `repo:` words), plus (only when
 `ENABLE_SPACES === 'true'`, appended last)
 `space:app.ethogram.personal?manage=create&manage=update&manage=delete space:app.ethogram.group?authority=*&manage=create&manage=update&manage=delete`.
-When `generateLoginUrl` fails with `undeclaredScope` (set when the
-library's message matches `/not declared in the client metadata/i`: the
-account's server still holds metadata that doesn't name a wanted collection) and the scope was
-not already the base, it is called once more with the base scope: a sign-in
-never fails on an outside collection. The redirect check is
+When `generateLoginUrl` fails with `refused` (the account's server answered
+with an OAuth error: it couldn't look up the permission set, or still holds
+metadata that doesn't name a word), it is called again with the next wording
+(`scopes.askInTurn`): the same with the app's 23 collections one by one, then
+that without outside collections or `space:` words. A sign-in never fails on
+one of ours. The token names the set's collections one by one; when it holds
+the set's word and none of them (a server from before permission sets,
+`scopes.setLeftUnread`), the callback asks once more word by word
+(`askPlainly`, `plain: true` in the state) before it makes a session. The redirect check is
 `isAllowedRedirect` (§2.5). The native app sends nothing new:
 the scope is the backend's choice (§5.17), for either native kind.
 
@@ -1389,13 +1394,9 @@ must be https on `fcm.googleapis.com`, `android.googleapis.com`,
 - (#166) The metadata is `clientMetadataWith(registered)`, built PER REQUEST
   by `api/client-metadata.js` from the scope registry (§2.4.14; fails soft
   to `[]`), served with `Cache-Control: no-store, no-cache, must-revalidate`.
-  Its `scope` is `declaredScope`: the base scope's words, then a
-  `repo:<nsid>` for each integration's collections in `INTEGRATIONS`' order
-  (§2.4.14): `repo:app.bsky.feed.post` (Bluesky, declared whole so a
-  step-up may widen it), then Bookhive's and Popfeed's (P10, D-31)
-  `repo:buzz.bookhive.book`, `repo:social.popfeed.feed.log`,
-  `repo:social.popfeed.feed.review`, `repo:social.popfeed.feed.listItem`,
-  `repo:social.popfeed.feed.list`; then `repo:<nsid>` for each registered
+  Its `scope` is `declaredScope`: the base scope's words (Bookhive's and
+  Popfeed's among them), its plain form's, then `repo:app.bsky.feed.post`
+  (Bluesky, declared whole so a step-up may widen it); then `repo:<nsid>` for each registered
   outside collection (a refused one, e.g. `com.atproto.*`, never; one
   already declared not twice). An authorization
   server accepts only words this published document lists, and the
@@ -1514,17 +1515,20 @@ and fails when `APP_COLLECTIONS` drifts from `lexicons/`.
   timer`, each under `app.ethogram.`, in that order).
   `SPACE_ONLY_COLLECTIONS`: `entryPart`, `folderPart` (never a `repo:` word:
   they are written only into the personal space under the `space:` grants).
-- The base scope (`baseScopeTokens`), word order exact: `atproto`, then
-  `repo:<nsid>` for each of `APP_COLLECTIONS`, `blob:image/*`,
-  `repo:app.bsky.feed.post?action=create&action=update`, then
-  `EXTRA_SCOPE_TOKENS`. 26 words without spaces.
+- The base scope (`baseScopeTokens`), word order exact: `atproto`,
+  `include:app.ethogram.authFull` (`APP_SET_SCOPE`, the published permission
+  set of `APP_COLLECTIONS`), `blob:image/*`,
+  `repo:app.bsky.feed.post?action=create&action=update`, `repo:<nsid>` for
+  each of `SIGN_IN_COLLECTIONS` (Bookhive's and Popfeed's, D-33), then
+  `EXTRA_SCOPE_TOKENS`. 9 words without spaces. `plain: true` names
+  `APP_COLLECTIONS` one by one in the set's place: 31 words.
 - `describeGrant(scope)` → `{ generic, anyCollection, collections,
   missingAppCollections, images }`: `generic` = `transition:generic` present
   (it allows every write and every blob); `anyCollection` = generic or a
   `repo:*`; `collections` = the sorted outside NSIDs the grant lets the
   session create; `missingAppCollections` = the app's own it can't write;
   `images` = `image/*` uploads allowed. Computed: the base →
-  `{ false, false, ['app.bsky.feed.post'], [], true }`; `atproto
+  `{ false, false, ['app.bsky.feed.post', …the five of SIGN_IN_COLLECTIONS], [], true }`; `atproto
   transition:generic` → `{ true, true, [], [], true }`; `atproto
   repo:app.ethogram.entry` (an old narrow grant) → 22 missing, no
   images; `atproto` → all 23 missing.

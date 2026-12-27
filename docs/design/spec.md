@@ -1589,7 +1589,7 @@ Just you).
     from your diary."
   - **Access.** The first write to Bookhive or Popfeed needs the account's
     say-so: the line "Saving to Bookhive needs your account’s say-so once."
-    and the primary button "Let Ethogram save to Bookhive" (the step-up,
+    and the primary button "Let Ethogram save to Bookhive" (only a session from before D-33; the step-up,
     `useWriteAccess`). Offline, the foot is disabled with "You’re offline.
     Saving to Bookhive needs a connection." A save is one network write
     (or a few, in order, the records it made undone if a later one

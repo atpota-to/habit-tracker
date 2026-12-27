@@ -45,10 +45,11 @@ on a server of its own) — plus **Supabase**.
   tracker (§10).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
-- ▢ **Delete account** (`docs/design/account-deletion.md`): run
-  `sql/028_account_deletion.sql`, then deploy the backend, the consumer and
-  the web, in that order (§1). The commands: `docs/ios/README.md`, "Yours to
-  do, in order".
+- ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
+  and the web since 2026-12-27 (#183), `sql/028_account_deletion.sql` the same
+  day. ▢ Still to do: the consumer, and the daily sweep below (§1). Nobody has
+  deleted a real account with it yet: `docs/ios/README.md`, "Yours to do, in
+  order", 6.
 
 The consumer (§6) runs on a server of the owner's, as `tracker-jetstream`. To
 update it: `docs/ios/README.md`, "Yours to do, in order", 4.
@@ -84,7 +85,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/025_units.sql` | adds `dimension`/`unit_override` to `…_tracker_records` and `dimension` to `…_challenge_records`; rebuilds `…_challenge_leaderboard` so a participant whose tracker measures something else, or free text against a measured challenge, isn't scored (units, D-24 and D-25) | (alters existing) |
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
-| `sql/028_account_deletion.sql` (▢ not applied yet) | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
+| `sql/028_account_deletion.sql` | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -153,15 +154,24 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
 > back to it. `028` can be run again at any time.
 >
-> **`028_account_deletion.sql` is ▢ not applied.** First ask the live database
-> the five questions in `docs/ios/README.md`, "Yours to do, in order", 1 (one is
-> about `trackerapp_inactive_accounts` and the purge function above). Then, in
-> this order: `028`; the backend; the consumer (`jetstream-consumer/`, all of
-> `src/`); the web with the policy's lines. Until `028` is there the backend
-> doesn't offer to delete (`capabilities.accountDeletion`), and the consumer
-> says so once in its log and does the rest of its work. A backend from before
-> it takes a session that was ended by a deletion as signed out, so rolling
-> back is safe.
+> **`028_account_deletion.sql` is ✅ applied** (2026-12-27, as
+> `trackerapp_028_account_deletion`), just after the backend that uses it. The
+> questions asked first: every table can be cleared by the server; no
+> supporter from before `027`; `trackerapp_inactive_accounts` is there, empty
+> and never written, and nothing calls `trackerapp_purge_accounts`. Both stay,
+> as the unmerged `claude/gracious-clarke-i18xpk` uses them. If that branch is
+> ever merged, its table has to go into `trackerapp_delete_account` first; so
+> has `trackerapp_account_emails` (empty too) before #170 is.
+>
+> ▢ **Old sessions and sign-in steps** are cleared by
+> `trackerapp_sweep_sessions`, which the consumer calls once a day. Until it is
+> deployed only one sign-in in twenty clears the steps, so the privacy policy
+> says "from time to time". Supabase can do it daily:
+> `select cron.schedule('trackerapp-sweep-sessions', '41 3 * * *', 'select trackerapp.trackerapp_sweep_sessions()');`
+> It does no harm beside the consumer's.
+>
+> A backend from before `028` takes a session that was ended by a deletion as
+> signed out, so rolling back is safe.
 > `019` truncates the tracker and entry tables, so run it before the
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
@@ -499,10 +509,17 @@ generated key pair.
 
 ## 9. Sign-in scopes and connecting other apps — ✅ `sql/025_oauth_scopes.sql` applied
 
-Sign-in asks only for what the app writes: its own `app.ethogram.*`
-records, image uploads and Bluesky posts (`backend/lib/scopes.js`). A tracker
-that needs to write another app's records asks for that one collection later,
-and the person signs in once more to allow it (`POST /oauth/step-up`).
+Sign-in asks only for what the app writes (`backend/lib/scopes.js`, D-33): its
+own `app.ethogram.*` records, image uploads, Bluesky posts, and Bookhive's and
+Popfeed's records for Books and Films. A tracker that needs to write any other
+app's records asks for that one collection later, and the person signs in once
+more to allow it (`POST /oauth/step-up`).
+
+Our own records are one word, `include:app.ethogram.authFull`, a permission set
+published with the other lexicons (`node scripts/publish-lexicons.mjs
+--publish`). **Publish it before the backend that names a changed one**, and a
+day before the app writes a new record type: hosts keep a set for up to a day.
+A host that can't look it up is asked again with the collections one by one.
 
 1. **Apply the migration** (done on `zdzjtziydmwkxbzlkwxv`). Run
    `sql/025_oauth_scopes.sql` in the Supabase SQL editor (idempotent).
