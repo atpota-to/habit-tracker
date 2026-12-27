@@ -40,8 +40,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   skipped. On the iPad 302 passed, 7 are for a phone and were skipped, and one
   failed: the app had come up signed out, after a clock another test left
   running ("An app that comes up signed out", below). Both were the
-  tests' own. They were mended and their classes run again (REPEATS); the whole
-  was not run a second time, as nothing but those two test files changed after.
+  tests' own. Both were mended. `SheetDetentsTests` then passed five times
+  over on each device, and `TrackerIntentsTests` and `TrackerPageTests` once on
+  each; the whole was not run a second time, as nothing but those two test files
+  changed after.
   Neither build prints a warning.
 - **The release build**, made the same day from the same commit with example
   addresses, passes `ios/Tools/check-release.mjs` (51 MB; none of Debug's types,
