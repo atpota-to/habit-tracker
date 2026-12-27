@@ -545,9 +545,12 @@ the app. These were followed to their end, and aren't the app's:
   nothing came.
 - **Letters lost on an iPad.** The system put its on-screen keyboard away in
   the moment XCTest plugged in its own. Seen once in about 120 typings.
-- **An app that comes up signed out on an iPad.** A clock's Live Activity, left
-  by a test before, had the system start the app just before the test did, so
-  the test's arguments never reached it. Seen once in 253.
+- **An app that comes up signed out.** A clock's Live Activity, left running by a
+  test before, is ended by the system when the app is next installed, and the
+  system starts the app to say so: just before the test does, whose arguments
+  then never reach it. Seen twice, both on an iPad and both right after
+  `testStartingTheUsualTimer`, which stops its own clock now. A test that starts
+  one through an intent has to stop it.
 - **StoreKitTest that never forgets the last purchase**, on a very busy Mac:
   `AppStoreSupportTests` asks it again every five seconds.
 
