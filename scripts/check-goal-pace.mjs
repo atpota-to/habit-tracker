@@ -60,11 +60,11 @@ const iso = (day) => dateToIso(day)
 setUnitsViewer({ system: 'metric', did: 'did:plc:me' })
 
 const numberTracker = (goal, over = {}) => ({
-  uri: 'at://did:plc:me/to.atpota.tracker.number/t1',
+  uri: 'at://did:plc:me/app.ethogram.number/t1',
   substrate: 'number',
   value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, createdAt: '2025-06-01T10:00:00Z', goal, ...over },
 })
-const day = (date, value) => ({ uri: `at://did:plc:me/to.atpota.tracker.entry/${date}`, value: { date, value } })
+const day = (date, value) => ({ uri: `at://did:plc:me/app.ethogram.entry/${date}`, value: { date, value } })
 
 // Books: 3 before the plan's start, then 2 a month to August and 1 a month after: 23 by 10 Dec.
 const BOOK_DAYS = [day('2025-09-01', 3)]
@@ -90,7 +90,7 @@ group('which goals build over time', () => {
   ok(!P.buildsOverTime(t({ type: 'reach', aggregation: 'mean', targetValue: 7, scope: 'current', period: 'week' })), 'an average never does')
   ok(!P.buildsOverTime(t({ type: 'streak', cadence: { frequency: 'daily' } })), 'a streak does not')
   ok(!P.buildsOverTime(t({ type: 'limit', targetValue: 2, direction: 'decrease', cadence: { frequency: 'daily' } })), 'a limit does not')
-  const journal = { uri: 'at://did:plc:me/to.atpota.tracker.list/j', substrate: 'list', value: { name: 'Sketches', inputMethod: 'note', goal: { type: 'reach', basis: 'count', targetValue: 30 } } }
+  const journal = { uri: 'at://did:plc:me/app.ethogram.list/j', substrate: 'list', value: { name: 'Sketches', inputMethod: 'note', goal: { type: 'reach', basis: 'count', targetValue: 30 } } }
   ok(P.buildsOverTime(journal), 'a count of notes builds')
   ok(!P.hasPlan(journal), 'no plan without a date or checkpoints')
   ok(P.hasPlan({ ...journal, value: { ...journal.value, goal: { ...journal.value.goal, checkpoints: [{ value: 10 }] } } }), 'checkpoints alone make a plan')
@@ -203,7 +203,7 @@ group('checkpoints: reached, missed, next, later', () => {
   for (let i = 1; i <= 8; i++) notes.push({ value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1 } })
   for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) notes.push({ value: { date: d, value: 1 } })
   const journal = {
-    uri: 'at://did:plc:me/to.atpota.tracker.list/j',
+    uri: 'at://did:plc:me/app.ethogram.list/j',
     substrate: 'list',
     value: {
       name: 'Sketches',
@@ -422,14 +422,14 @@ group('a day that is none has no words and no pace', () => {
 group('the lexicon’s #checkpoint', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   for (const s of ['number', 'time', 'list', 'dataset', 'game']) {
-    const lex = JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${s}.json`, 'utf8'))
+    const lex = JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${s}.json`, 'utf8'))
     const goal = lex.defs.goal.properties
     eq(goal.checkpoints?.maxLength, P.MAX_CHECKPOINTS, `${s}: at most ${P.MAX_CHECKPOINTS}`)
     eq(goal.startDate?.format, 'datetime', `${s}: startDate`)
     eq(lex.defs.checkpoint?.properties?.name?.maxGraphemes, CHECKPOINT_NAME_MAX, `${s}: a name's length`)
     eq(lex.defs.checkpoint?.required, ['value'], `${s}: a figure required`)
   }
-  const ch = JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.challenge.json`, 'utf8'))
+  const ch = JSON.parse(readFileSync(`${root}lexicons/app.ethogram.challenge.json`, 'utf8'))
   ok(!ch.defs.goal?.properties?.checkpoints, 'a challenge’s goal has none')
 })
 
@@ -437,15 +437,15 @@ group('the lexicon’s #checkpoint', () => {
 
 // A journal, a form of pages read and a practice clock, each a goal that
 // builds, for counting from the start (countFrom: 'start').
-const journalOf = (goal) => ({ uri: 'at://did:plc:me/to.atpota.tracker.list/j', substrate: 'list', value: { name: 'Sketches', inputMethod: 'note', createdAt: '2026-10-20T10:00:00Z', goal } })
+const journalOf = (goal) => ({ uri: 'at://did:plc:me/app.ethogram.list/j', substrate: 'list', value: { name: 'Sketches', inputMethod: 'note', createdAt: '2026-10-20T10:00:00Z', goal } })
 const NOTES = ['2026-10-25', '2026-10-28', '2026-11-02', '2026-11-05', '2026-12-01'].map((d) => ({ value: { date: d, value: 1 } }))
 const pagesOf = (goal, over = {}) => ({
-  uri: 'at://did:plc:me/to.atpota.tracker.dataset/d',
+  uri: 'at://did:plc:me/app.ethogram.dataset/d',
   substrate: 'dataset',
   value: { name: 'Reading', createdAt: '2026-01-01T10:00:00Z', fields: [{ key: 'pages', label: 'Pages', type: 'number', unit: 'pages', scale: 0 }, { key: 'title', label: 'Title', type: 'text' }], goal, ...over },
 })
 const PAGE_ROWS = [['2026-02-01', 100], ['2026-05-01', 50], ['2026-07-01', 60], ['2026-09-01', 40]].map(([d, p]) => ({ value: { date: d, fields: [{ key: 'pages', value: p }] } }))
-const clockOf = (goal) => ({ uri: 'at://did:plc:me/to.atpota.tracker.time/c', substrate: 'time', value: { name: 'Practice', inputMethod: 'clock', createdAt: '2026-01-01T10:00:00Z', goal } })
+const clockOf = (goal) => ({ uri: 'at://did:plc:me/app.ethogram.time/c', substrate: 'time', value: { name: 'Practice', inputMethod: 'clock', createdAt: '2026-01-01T10:00:00Z', goal } })
 const SESSIONS = [['2026-03-01', 3600], ['2026-06-30', 1800], ['2026-07-01', 1800], ['2026-07-01', 600], ['2026-12-01', 3600]].map(([d, s]) => ({ value: { date: d, value: s, startedAt: `${d}T10:00:00Z` } }))
 // Entries up to and including a day (a plan read on that day sees no later ones).
 const upTo = (list, d) => list.filter((e) => e.value.date <= d)
@@ -709,13 +709,13 @@ group('day stamps: dayStamp and stampDay', () => {
 group('the lexicons’ #goal countFrom', () => {
   const root = fileURLToPath(new URL('..', import.meta.url))
   for (const s of ['number', 'time', 'list', 'dataset', 'game']) {
-    const lex = JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${s}.json`, 'utf8'))
+    const lex = JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${s}.json`, 'utf8'))
     const cf = lex.defs.goal?.properties?.countFrom
     eq(cf?.type, 'string', `${s}: a string`)
     eq(cf?.knownValues, ['all', 'start'], `${s}: all or start`)
     ok(!(lex.defs.goal?.required || []).includes('countFrom'), `${s}: optional`)
   }
-  const ch = JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.challenge.json`, 'utf8'))
+  const ch = JSON.parse(readFileSync(`${root}lexicons/app.ethogram.challenge.json`, 'utf8'))
   ok(!ch.defs.goal?.properties?.countFrom, 'a challenge’s goal has none')
 })
 

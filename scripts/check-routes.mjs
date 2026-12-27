@@ -60,7 +60,7 @@ function group(name, fn) {
 const root = fileURLToPath(new URL('..', import.meta.url))
 // route.js and routeParse.js as one namespace (no name is in both: asserted below).
 const R = { ...RG, ...RP }
-const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/to.atpota.tracker.${n}.json`, 'utf8'))
+const lex = (n) => JSON.parse(readFileSync(`${root}lexicons/app.ethogram.${n}.json`, 'utf8'))
 
 // ---- building tracks -------------------------------------------------------------------
 
@@ -1235,14 +1235,14 @@ group('previewWorkouts: the figures, keys and route, never the points', () => {
 // ---- the workout parts (workout.js) ------------------------------------------------------
 
 const RUN = {
-  uri: 'at://did:plc:me/to.atpota.tracker.dataset/3run',
-  value: { $type: 'to.atpota.tracker.dataset', name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run'), routes: { visibility: 'public' } },
+  uri: 'at://did:plc:me/app.ethogram.dataset/3run',
+  value: { $type: 'app.ethogram.dataset', name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: W.workoutColumns('run'), routes: { visibility: 'public' } },
 }
 const RIDE = {
-  uri: 'at://did:plc:me/to.atpota.tracker.dataset/3ride',
-  value: { $type: 'to.atpota.tracker.dataset', name: 'Cycling', inputMethod: 'form', entryMode: 'workout', sport: 'ride', fields: W.workoutColumns('ride', W.WORKOUT_KEYS), routes: { visibility: 'private' } },
+  uri: 'at://did:plc:me/app.ethogram.dataset/3ride',
+  value: { $type: 'app.ethogram.dataset', name: 'Cycling', inputMethod: 'form', entryMode: 'workout', sport: 'ride', fields: W.workoutColumns('ride', W.WORKOUT_KEYS), routes: { visibility: 'private' } },
 }
-const FORM = { uri: 'at://did:plc:me/to.atpota.tracker.dataset/3lift', value: { $type: 'to.atpota.tracker.dataset', name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], routes: { visibility: 'public' } } }
+const FORM = { uri: 'at://did:plc:me/app.ethogram.dataset/3lift', value: { $type: 'app.ethogram.dataset', name: 'Lifts', inputMethod: 'form', fields: [{ key: 'reps', label: 'Reps', type: 'number' }], routes: { visibility: 'public' } } }
 
 group('routesOf: the stored setting, on a workout only', () => {
   eq(W.routesOf(RUN), 'public', 'a store record')

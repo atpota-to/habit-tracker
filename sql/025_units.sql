@@ -70,7 +70,7 @@ UPDATE trackerapp.trackerapp_tracker_records
    SET dimension     = record->>'dimension',
        unit_override = record->>'unitOverride'
  WHERE dimension IS NULL
-   AND collection = 'to.atpota.tracker.number'
+   AND collection = 'app.ethogram.number'
    AND record->>'dimension' IN ('distance', 'elevation', 'length', 'mass', 'volume', 'temperature', 'speed')
    AND COALESCE(record->>'inputMethod', 'value') = 'value'
    AND NOT (record ? 'connection');

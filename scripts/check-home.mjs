@@ -599,7 +599,7 @@ check('row readings: yes/no streak, clock today, rating not yet', () => {
   // Where the ledger's footnote says it, the row doesn't.
   eq(H.trackerSubtitle(t('Mood'), st.entriesByTracker[t('Mood').uri], st.now, ctx, { offProfile: false }), 'Not rated yet')
   // A tracker in a space says so; an auto-tracked one says why it has no button.
-  const spaced = { ...t('Weight'), uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w' }
+  const spaced = { ...t('Weight'), uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w' }
   eq(H.trackerSubtitle(spaced, st.entriesByTracker[t('Weight').uri], st.now, ctx), '71.4 kg today · private space')
   const auto = { ...t('Weight'), value: { ...t('Weight').value, visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
   assert.match(H.trackerSubtitle(auto, st.entriesByTracker[t('Weight').uri], st.now, ctx), / · automatic$/)
@@ -629,7 +629,7 @@ check('ledger caption says when space trackers are left out', () => {
   const st = stateOf('no-checkins', '2026-10-18T20:20', '2026-10-18T20:20')
   eq(H.weekLedger(st).caption, 'Every tracker, Monday to Sunday')
   const w = st.trackers.find((x) => x.value.name === 'Weight')
-  const spaced = { ...w, uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/w' }
+  const spaced = { ...w, uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w' }
   eq(H.weekLedger({ ...st, trackers: [...st.trackers, spaced] }).caption, 'Your trackers outside spaces, Monday to Sunday')
 })
 
@@ -747,7 +747,7 @@ check('friends today: someone else’s measured run in your units, their pin as 
     actorDid: MIRA,
     actorName: 'Mira',
     createdAt: '2026-10-18T18:00',
-    trackerUri: `at://${MIRA}/to.atpota.tracker.number/run`,
+    trackerUri: `at://${MIRA}/app.ethogram.number/run`,
     name: 'Run',
     substrate: 'number',
     inputMethod: 'value',
@@ -900,11 +900,11 @@ check('due soon: the sidebar’s chip and Home’s hero say the same inside the 
 const WDID = PREVIEW_DID
 const NOW_W = new Date('2026-10-18T20:20')
 const workout = (sport, name, { keys = null, vis = {}, goal = null, visibility = 'public', rkey = sport } = {}) => ({
-  uri: `at://${WDID}/to.atpota.tracker.dataset/${rkey}`,
+  uri: `at://${WDID}/app.ethogram.dataset/${rkey}`,
   rkey,
   substrate: 'dataset',
   value: {
-    $type: 'to.atpota.tracker.dataset',
+    $type: 'app.ethogram.dataset',
     name,
     inputMethod: 'form',
     entryMode: 'workout',
@@ -923,7 +923,7 @@ const wrow = (t, date, km, secs, { at = '07:40', hr = null } = {}) => {
   if (km != null) fields.push({ key: 'distance', value: Math.round(km * 1e6) })
   if (secs != null) fields.push({ key: 'moving', value: secs })
   if (hr != null) fields.push({ key: 'hr', value: hr })
-  return { uri: `at://${WDID}/to.atpota.tracker.entry/${rkey}`, rkey, value: { $type: 'to.atpota.tracker.entry', tracker: t.uri, trackerKind: 'dataset', date, createdAt: `${date}T${at}:00`, fields } }
+  return { uri: `at://${WDID}/app.ethogram.entry/${rkey}`, rkey, value: { $type: 'app.ethogram.entry', tracker: t.uri, trackerKind: 'dataset', date, createdAt: `${date}T${at}:00`, fields } }
 }
 const RUN_W = workout('run', 'Running')
 // This week (Monday 12 to Sunday 18): Tuesday, Thursday and Saturday, 27.5 km; last week one 5 km.
@@ -1060,11 +1060,11 @@ check('a friend’s workout today: its public distance in your units', () => {
   const MIRA = 'did:plc:mira'
   const swimCols = W.workoutColumns('swim')
   const item = (fields, schema = swimCols) => ({
-    id: 'at://did:plc:mira/to.atpota.tracker.entry/3kswim1',
-    uri: 'at://did:plc:mira/to.atpota.tracker.entry/3kswim1',
+    id: 'at://did:plc:mira/app.ethogram.entry/3kswim1',
+    uri: 'at://did:plc:mira/app.ethogram.entry/3kswim1',
     actorDid: MIRA,
     actorName: 'Mira',
-    trackerUri: 'at://did:plc:mira/to.atpota.tracker.dataset/swim',
+    trackerUri: 'at://did:plc:mira/app.ethogram.dataset/swim',
     substrate: 'dataset',
     inputMethod: 'form',
     entryMode: 'workout',
@@ -1097,7 +1097,7 @@ const { paceLine: challengePace } = await import('../src/utils/challengeView.js'
 const { dayIso, phaseOf } = await import('../src/utils/groups.js')
 const NOW_P = new Date(2026, 11, 17, 12)
 const LATER_P = new Date(2027, 0, 5, 12)
-const pday = (date, value) => ({ uri: `at://${PREVIEW_DID}/to.atpota.tracker.entry/${date}`, value: { date, value } })
+const pday = (date, value) => ({ uri: `at://${PREVIEW_DID}/app.ethogram.entry/${date}`, value: { date, value } })
 // Books: 3 before the plan, then 2 a month to August and 1 a month after: 23 by 10 Dec.
 const BOOKS_P = [pday('2025-09-01', 3)]
 for (let m = 1; m <= 12; m++) BOOKS_P.push(pday(`2026-${String(m).padStart(2, '0')}-10`, m <= 8 ? 2 : 1))
@@ -1112,7 +1112,7 @@ const booksGoalP = (over = {}) => ({
   ...over,
 })
 const booksP = (goal, over = {}) => ({
-  uri: `at://${PREVIEW_DID}/to.atpota.tracker.number/books`,
+  uri: `at://${PREVIEW_DID}/app.ethogram.number/books`,
   substrate: 'number',
   value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
 })
@@ -1121,7 +1121,7 @@ const NOTES_P = []
 for (let i = 1; i <= 8; i++) NOTES_P.push({ value: { date: `2026-11-${String(i * 3).padStart(2, '0')}`, value: 1 } })
 for (const d of ['2026-12-02', '2026-12-04', '2026-12-08', '2026-12-16']) NOTES_P.push({ value: { date: d, value: 1 } })
 const sketchesP = {
-  uri: `at://${PREVIEW_DID}/to.atpota.tracker.list/sketches`,
+  uri: `at://${PREVIEW_DID}/app.ethogram.list/sketches`,
   substrate: 'list',
   value: {
     name: 'Sketches',
@@ -1150,7 +1150,7 @@ check('pace on Home’s rows: after the reading, as Trackers’ row says it (tra
 
 check('pace on Home’s rows waits for a private column’s parts', () => {
   const form = {
-    uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/pushups`,
+    uri: `at://${PREVIEW_DID}/app.ethogram.dataset/pushups`,
     substrate: 'dataset',
     value: {
       name: 'Push-ups',
@@ -1162,7 +1162,7 @@ check('pace on Home’s rows waits for a private column’s parts', () => {
     },
   }
   const rows = []
-  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://${PREVIEW_DID}/to.atpota.tracker.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
+  for (let m = 1; m <= 12; m++) rows.push({ uri: `at://${PREVIEW_DID}/app.ethogram.entry/r${m}`, rkey: `r${m}`, value: { date: `2026-${String(m).padStart(2, '0')}-05`, trackerKind: 'dataset', fields: [{ key: 'reps', value: 200 }] } })
   eq(H.trackerSubtitle(form, rows, NOW_P, {}), '0 sessions this week', 'the parts not said read: no pace, never a figure short')
   eq(H.trackerSubtitle(form, rows, NOW_P, { partsState: { read: false, reachable: false } }), '0 sessions this week', 'unavailable here: no pace')
   eq(H.trackerSubtitle(form, rows, NOW_P, { partsState: { read: true, reachable: true } }), '0 sessions this week · 476 reps behind the pace', 'read whole: the pace')
@@ -1237,7 +1237,7 @@ check('a thousand reads as a thousand where "." groups', () => {
   }
   try {
     eq([R.fmtShort(1000), R.fmtShort(20, 1), R.fmtShort(1000, 1)], ['1.000', '20', '1000'])
-    const steps = (goal, scale = 0) => ({ uri: 'at://me/to.atpota.tracker.number/s', substrate: 'number', value: { name: 'Steps', inputMethod: 'value', unit: 'steps', scale, goal } })
+    const steps = (goal, scale = 0) => ({ uri: 'at://me/app.ethogram.number/s', substrate: 'number', value: { name: 'Steps', inputMethod: 'value', unit: 'steps', scale, goal } })
     const weekly = { type: 'reach', aggregation: 'sum', targetValue: 1000, period: 'week', cadence: { frequency: 'weekly' } }
     eq(goalClause(steps(weekly)), 'goal 1.000 steps a week')
     const e = (date, value) => ({ value: { date, value } })
@@ -1245,7 +1245,7 @@ check('a thousand reads as a thousand where "." groups', () => {
     const monday = new Date('2026-10-19T08:00')
     eq(H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value), ['500 of 1.000 steps · last week 1.250'])
     eq(K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }), '1.250 of 1.000 steps')
-    const row = (goal, scale = 0) => ({ uri: 'at://them/to.atpota.tracker.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
+    const row = (goal, scale = 0) => ({ uri: 'at://them/app.ethogram.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
     eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })), '1.000 km a day')
     eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)), '10.000 km a day')
     eq(goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })), '2.000 entries a day')

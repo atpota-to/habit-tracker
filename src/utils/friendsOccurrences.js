@@ -3,8 +3,8 @@
 //
 // PURE. The AppView doesn't index check-in occurrences (D-2: the consumer
 // ignores them), so the card's check-in comes from the author's own PDS:
-// their check-ins singleton (`to.atpota.tracker.checkins`, the names) and
-// their occurrence records (`to.atpota.tracker.checkin`, rkey
+// their check-ins singleton (`app.ethogram.checkins`, the names) and
+// their occurrence records (`app.ethogram.checkin`, rkey
 // `<checkinId>-<YYYY-MM-DD>-<n>`), both public records (D-1, D-2). This file
 // plans those reads and reads their answers; hooks/useFriendsOccurrences does
 // the fetching and utils/friendsFeed.js#occurrenceIndex the matching.

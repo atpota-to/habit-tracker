@@ -8,7 +8,7 @@
  * `reporterHandle` is ignored, so a moderator never reads a handle the client
  * made up; resolve the DID if a handle is wanted).
  *
- * Why this is a backend endpoint and NOT a PDS record: every to.atpota.tracker.*
+ * Why this is a backend endpoint and NOT a PDS record: every app.ethogram.*
  * record is world-readable and on the firehose, so a report written to a repo
  * would expose who reported whom (and why) to everyone, including the reported
  * user. Reports are the one sensitive artifact in this app, so they live only in
@@ -53,7 +53,7 @@ const RATE_MAX = 20;
 const RATE_WINDOW_MS = 60 * 60 * 1000;
 const DUPE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-// A DID (did:plc:…, did:web:…), an NSID (to.atpota.tracker.entry) and an
+// A DID (did:plc:…, did:web:…), an NSID (app.ethogram.entry) and an
 // at-uri (at://<did>/<nsid>/<rkey>, or the permissioned form
 // at://<authority>/space/<type>/<skey>/<did>/<nsid>/<rkey>): no spaces, no
 // control characters, bounded.

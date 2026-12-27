@@ -3,7 +3,7 @@
 // with a count (first run's words for the same fields: ProfileStep), and
 // Import from Bluesky when there is a Bluesky profile to copy (a line and Try
 // again when it couldn't be read). The record is your app profile
-// (`to.atpota.tracker.profile`), which wins field by field over Bluesky's
+// (`app.ethogram.profile`), which wins field by field over Bluesky's
 // wherever the app shows you.
 //
 // A field left empty, or a picture removed, falls back to your Bluesky one

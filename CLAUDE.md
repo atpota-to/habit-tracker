@@ -4,11 +4,18 @@ Guidance for Claude Code when working in this repository.
 
 ## Project overview
 
-A social habit / goal / general-data tracker on the **AT Protocol**. It has no
-final name yet (decision D-14): the UI says `[App name]`, which is `APP_NAME` in
-`src/constants/app.js`, the one constant the manifest, `index.html`, the share
-card, the share page and every screen read, so naming the app is an edit there.
-Users track data saved to their own PDS as custom `to.atpota.tracker.*` lexicon
+**Ethogram** ([ethogram.app](https://ethogram.app)), a social habit / goal /
+general-data tracker on the **AT Protocol**. The name (decision D-14) is
+`APP_NAME` in `src/constants/app.js`, the one constant the manifest,
+`index.html`, the share card, the share page and every screen read; the
+backend's `client_name` (`backend/lib/config.js`) and iOS's `AppInfo.swift`
+keep copies. "tracker" was the working title, and the code's own identifiers
+(`trackerapp`, package names, storage keys) still use it. The lexicons were
+`to.atpota.tracker.*` until 2026-12-27; the iOS app's bundle id, App Group,
+URL scheme and product ids still are (`backend/lib/appstore.js`), and `ios/`
+and `docs/ios/` on main still carry the old names until the iOS build's own
+branch, which renames them, lands.
+Users track data saved to their own PDS as custom `app.ethogram.*` lexicon
 records; an AppView (Supabase + a firehose consumer, authored but not yet
 deployed) powers the social features (follows, the feed, challenges, levels).
 
@@ -30,9 +37,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-31; all are decided
-  except D-14 (the app name), which is deferred.
-  Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-31, all
+  decided. Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -43,7 +49,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 
 ## Repository layout
 
-- `lexicons/`: the `to.atpota.tracker.*` record schemas (the data model; source of
+- `lexicons/`: the `app.ethogram.*` record schemas (the data model; source of
   truth), plus the two `"type": "space"` declarations (`…personal`, `…group`) for
   atproto Spaces, and `…entryPart`, the private part of a public form row, and
   `…folderPart`, an area's private part, both kept only in the personal space
@@ -360,12 +366,12 @@ resolved decisions R1–R16, final API, file ownership) before touching any
 tracker/entry/goal code.
 
 - **Substrate**: what an entry fundamentally *is*; the tracker "type", each with its
-  own collection. Six (`SUBSTRATE_ORDER`): **`number`** (`to.atpota.tracker.number`,
-  absorbs the old habit/target/average), **`time`** (`to.atpota.tracker.time`,
+  own collection. Six (`SUBSTRATE_ORDER`): **`number`** (`app.ethogram.number`,
+  absorbs the old habit/target/average), **`time`** (`app.ethogram.time`,
   start/stop-clock sessions bucketed by category), **`list`**
-  (`to.atpota.tracker.list`, absorbs logbook + adds a Choice/vocabulary mode),
-  **`dataset`** (`to.atpota.tracker.dataset`, typed multi-field rows via
-  `#field`/`#rollup`), **`game`** (`to.atpota.tracker.game`, scorecard matches of
+  (`app.ethogram.list`, absorbs logbook + adds a Choice/vocabulary mode),
+  **`dataset`** (`app.ethogram.dataset`, typed multi-field rows via
+  `#field`/`#rollup`), **`game`** (`app.ethogram.game`, scorecard matches of
   rounds, solo or against an opponent, `sql/023`), and **`project`** (milestones,
   optionally linked to other trackers).
 - **Input method**: a UX affordance *over* a substrate, never a separate type:
@@ -419,7 +425,7 @@ cover number, time, list and dataset, not game or project.
   scope per record lexicon, and `SPACE_ONLY_COLLECTIONS`;
   `check-oauth-scopes.mjs` fails when they drift from `lexicons/`), `backend/lib/push.js`, `src/utils/notifications.js`,
   `src/utils/landingSample.js`, the preview fixtures and the check scripts, so
-  renaming `to.atpota.tracker.*` touches those too. Two more parity contracts
+  renaming `app.ethogram.*` touches those too. Two more parity contracts
   copy `src/utils/units.js` (Units, below): the dimension set in
   `jetstream-consumer/src/collections.js` and the factor table in
   `mcp/src/units.js`; change one, change all three.
@@ -687,10 +693,10 @@ account and Sign in, the foot on a phone, a banner with the brand on desktop).
 `/` is the landing, `/create-account` Create an account, and every other address
 shows the sign-in there.
 
-**Check-ins** (D-1, D-2, D-11, D-15). `to.atpota.tracker.checkins` is a singleton
+**Check-ins** (D-1, D-2, D-11, D-15). `app.ethogram.checkins` is a singleton
 (rkey `self`): each check-in's id, name, ordered trackers and the *shape* of its
 schedule (`anytime`, `times`, `random`, `count`: `utils/checkin.js#SCHEDULE_KINDS`),
-plus `pausedUntil`/`pauses`. `to.atpota.tracker.checkin` is one record per
+plus `pausedUntil`/`pauses`. `app.ethogram.checkin` is one record per
 occurrence (rkey `<id>-<YYYY-MM-DD>-<n>`: `answered`, `skipped`, `entries`,
 `startedAt`/`finishedAt`); streaks and "done" read these. The answers are ordinary
 `…entry` records and a "No run today" skip is never an entry. Clock times, random
@@ -791,12 +797,12 @@ default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
 
-**Time** (`to.atpota.tracker.time`, `sql/022`): Toggl-style sessions on a
+**Time** (`app.ethogram.time`, `sql/022`): Toggl-style sessions on a
 start/stop clock, bucketed into per-tracker categories; one input method (`clock`;
 the old number-substrate `timer` input is gone). Sessions reuse `…entry` (TID rkey,
 `trackerKind:'time'`, `value` in whole seconds, the category in `choice`,
 `startedAt`/`endedAt`; a session crossing midnight belongs to `startedAt`'s local
-day). The running clock is a PDS singleton, `to.atpota.tracker.timer` (rkey `self`,
+day). The running clock is a PDS singleton, `app.ethogram.timer` (rkey `self`,
 consumer-ignored), so it syncs across devices: `state.runningTimer` (loaded in
 `load()`, in the snapshot); `startClock` writes the singleton through the outbox,
 `stopClock` (single-flight) turns it into the session and deletes it,
@@ -820,7 +826,7 @@ resolve, `ReconcileCard`; `TimeParts`: this week by category, today's sessions;
 `TimeFoot`: the category, Start or Stop, Add past through the log sheet);
 categories are edited in `settings/CategoryEditor.jsx`, shared with New tracker.
 
-**List** (`to.atpota.tracker.list`, absorbs the old logbook): a timestamped journal
+**List** (`app.ethogram.list`, absorbs the old logbook): a timestamped journal
 about one subject, input methods note, composer and choice (a fixed `vocabulary`).
 Entries reuse `…entry` with a TID rkey, `trackerKind:'list'`, `value: 1` always (so
 count/streak/leaderboard math stays uniform), the text in `note` + an optional
@@ -838,7 +844,7 @@ Undo for an entry with photos), and the composer in the log sheet
 (`screens/log/JournalBody.jsx`, `hooks/useImageDrafts.js`). No photos in a space
 (`utils/journal.js#SPACE_PHOTOS`).
 
-**Dataset** (`to.atpota.tracker.dataset`): a typed multi-field tracker, each entry
+**Dataset** (`app.ethogram.dataset`): a typed multi-field tracker, each entry
 a row of defined columns (lifts: exercise/sets/reps/weight; a run or a ride is a
 workout, a form mode: Workouts, below). The record holds
 an ordered `fields[]` (`#field`: `key`/`label`/`type` ∈ number|text|choice|rating|
@@ -852,7 +858,7 @@ UI: the form in the log sheet (`screens/log/LogBodies.jsx`) and the check-in's
 workout card (`screens/checkin/WorkoutForm.jsx`); the columns and totals in
 `settings/FieldsEditor.jsx`, the goal's binding in `settings/GoalFields.jsx`.
 
-**Games** (`to.atpota.tracker.game`, `sql/023`): a scorecard: `roundFields` (the
+**Games** (`app.ethogram.game`, `sql/023`): a scorecard: `roundFields` (the
 per-round columns), `scoring` (which column totals a match and who wins), `format`
 (`solo`|`versus`), `resultMode` (`derived`|`manual`|`none`) and `entryMode`
 (`generic`|`cricket`, darts Cricket). Matches are entries (see Conventions). Store:
@@ -1007,7 +1013,7 @@ your profile keeps the value in the public entry but off the broadcast
 surfaces (the Friends feeds and their cards, Activity, public profiles and
 their tiles, Bluesky posts, OG cards). A private value never enters a public
 record: a row with private values is two records, the public `…entry` and its
-part, a **`to.atpota.tracker.entryPart`** in the owner's personal space (skey
+part, an **`app.ethogram.entryPart`** in the owner's personal space (skey
 `self`) with the SAME rkey, `{ entry, tracker, fields, createdAt }` (and,
 P8.6, a workout's private `route`: Routes, below); the part
 names the entry, never the reverse (the leak rule). `utils/fieldPrivacy.js`
@@ -1078,14 +1084,14 @@ and the MCP server. `docs/SPACES.md` "Private fields" has the rest. Preview:
 for a device where spaces don't work).
 
 **Areas** (P8.4, D-27; it supersedes D-13's "no folder screen"). The UI says
-Area and Areas wherever it said folder; the record (`to.atpota.tracker.folder`,
+Area and Areas wherever it said folder; the record (`app.ethogram.folder`,
 its `members` the trackers and challenges in order), the collection, the code
 names, `?group=folder` and the `/folder/*` redirect keep "folder". An area is a
 public folder in your repo (`utils/areas.js#isAreaFolder`); a group's
 descriptor folder never is, and is never listed, opened or offered. A public
 folder never names a space tracker (the leak rule), so an area holding trackers
 from the personal space keeps its WHOLE ordered member list in a
-**`to.atpota.tracker.folderPart`** there (skey `self`) with the folder's rkey,
+**`app.ethogram.folderPart`** there (skey `self`) with the folder's rkey,
 `{ folder, members, createdAt, updatedAt? }`: the part names the folder, never
 the reverse. `utils/areas.js` holds every rule (pure, frozen with
 `fieldPrivacy.js`, `trackerMetrics.js`, `units.js` and `figures.js`;
@@ -1145,7 +1151,7 @@ first run makes one area per template two of its picks come from
 Resting pulse through its part; `area:Body`).
 
 **Workouts** (P8.5 and P8.7, D-28). A
-workout is a FORM, not a kind of its own: a `to.atpota.tracker.dataset` with
+workout is a FORM, not a kind of its own: an `app.ethogram.dataset` with
 `entryMode: 'workout'` (knownValues `generic`, `workout`; absent = generic)
 and a `sport` (knownValues `run`, `ride`, `swim`, `walk`, `hike`, `row`), as
 Cricket is a mode of games; the challenge's `#template` carries both. No new
@@ -1362,9 +1368,9 @@ sheet). `docs/books-and-films.md` is the study behind it. Preview:
 `--variant library` (`detail:Books`, `detail:Films`; the searches faked,
 `--writes` shows a save); `check-library`.
 
-**Boards (custom dashboards).** A `to.atpota.tracker.dashboard` record holds a
+**Boards (custom dashboards).** An `app.ethogram.dashboard` record holds a
 title and an **ordered array of widget AT-URIs** (the folder pattern); each
-`to.atpota.tracker.dashboard.widget` backlinks to its `dashboard` and the
+`app.ethogram.dashboard.widget` backlinks to its `dashboard` and the
 `tracker` it charts, with a `type` (heatmap/line/area/bar/stat) and an embedded
 `config` (rangeDays, period, aggregation, stat, showGoal, color). Both are
 personal report records the consumer ignores, kept in the offline-first store
@@ -1442,7 +1448,7 @@ PDS, and each part says it is coming online while the AppView is dark. The
 on feed cards, replies, the leaderboard, You and the profile head
 (`screens/you/SupporterBadge.jsx`).
 
-**Custom profile (own your identity).** A singleton **`to.atpota.tracker.profile`**
+**Custom profile (own your identity).** A singleton **`app.ethogram.profile`**
 record (rkey `self`, consumer-ignored) mirroring `app.bsky.actor.profile`
 (`displayName`, `description`, `avatar` + `banner` blobs ≤1MB, downscaled via
 `utils/images.js#uploadBlobImage`), so users without a Bluesky profile still get a
@@ -1520,7 +1526,7 @@ pages", data-map §5.7): the owner's PDS and the public AppView, nothing that
 writes (each screen drops its controls on `hooks/useSignedOut.js`, and
 `trackerStore`'s `noAccount()` refuses every mutation behind them), likes and
 replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in to
-its owner's profile; a profile or a challenge opened cold, "What is [App name]?" to
+its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
 the landing on a phone), and the bar's Sign in returning to the page.
 
 **Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
@@ -1540,7 +1546,7 @@ parity contract like `TRACKER_COLLECTIONS`) through `services/levelingService.js
 (`loadLevel`/`loadLevels`/`loadLeaderboard`), and falls back to the local
 derivation offline or before the consumer deploys. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
-`useLeveling`. The singleton **`to.atpota.tracker.progress`** (rkey `self`) holds
+`useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
 only `equippedBadge` and `claimedLevel` (`saveProgress`/`equipBadge`/
 `markLevelClaimed`); the consumer indexes it into `trackerapp_progress_records`,
 which the view joins. Rank titles go by level (Sprout to Legendary). The premium
@@ -1586,7 +1592,7 @@ scope's `repo:app.bsky.feed.post?action=create&action=update` (`backend/lib/scop
 captures it before the OAuth redirect (`referralService.captureRefFromUrl`), and
 after sign-in `resolvePendingReferrer` sets `state.pendingReferrer` but writes
 nothing. Attribution is a choice: only on accept does `trackerStore.acceptReferral`
-write the singleton **`to.atpota.tracker.referral`** (rkey `self`, `referrer` DID;
+write the singleton **`app.ethogram.referral`** (rkey `self`, `referrer` DID;
 once only); `declineReferral` drops it. The consumer indexes
 `trackerapp_referral_records` (and notifies the referrer), and the
 `trackerapp_referrals` view counts per referrer. Rewards show only what exists
@@ -1659,7 +1665,7 @@ local follow store; following/mutuals need the AppView's owner→viewer edge thr
 and `utils/friendsFeed.js#cardGate` and `hooks/useThread.js` hide or refuse like
 and reply with the reason. Set per tracker in Sharing and New tracker's who step
 (`settings/WhoFields.jsx#EngagementChoice`), the default in the Who can like and
-reply row ("For new trackers"). **(3) Blocks**: `to.atpota.tracker.block` (mirrors
+reply row ("For new trackers"). **(3) Blocks**: `app.ethogram.block` (mirrors
 `follow`: subject DID, deterministic rkey, `blockUser`/`unblockUser`/`isBlocked`;
 blocking drops a follow; no notify; Block with Undo in
 `screens/moderation/block.js`). The consumer indexes `trackerapp_block_records`;
@@ -1764,5 +1770,5 @@ production backend, and `ENABLE_SPACES` is on there, checked 2026-12-18;
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
-in `plan.md` (area order, a rolling challenge window); the name (D-14). Put
+in `plan.md` (area order, a rolling challenge window). Put
 planning docs in `docs/`, not the repo root.

@@ -2,7 +2,7 @@
 -- 012_challenge_allowlist.sql — Challenge allowlist + visibility (trackerapp schema)
 --
 -- Adds the allowlist/visibility columns the consumer now promotes for
--- to.atpota.tracker.challenge, and rebuilds the leaderboard materialized view so
+-- app.ethogram.challenge, and rebuilds the leaderboard materialized view so
 -- it only scores participants who are on the challenge's allowlist (when one is
 -- set). The allowlist is a jsonb array of DIDs; `c.allowlist ? p.did` tests array
 -- membership. An absent/empty allowlist = open to anyone (original behaviour).

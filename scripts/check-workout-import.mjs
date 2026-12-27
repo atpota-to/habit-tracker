@@ -137,7 +137,7 @@ const PLAN_GPX = `<?xml version="1.0"?><gpx version="1.1"><rte><rtept lat="51.5"
 // ---- the trackers ---------------------------------------------------------------------------
 
 const ME = 'did:plc:me'
-const NS = 'to.atpota.tracker'
+const NS = 'app.ethogram'
 const RUNNING = `at://${ME}/${NS}.dataset/running`
 const CYCLING = `at://${ME}/${NS}.dataset/cycling`
 const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.dataset/sr`

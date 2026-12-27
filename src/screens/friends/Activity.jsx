@@ -1,6 +1,6 @@
 // One logged entry with its likes and replies (plan P5.1; spec §6), at the
 // kept /activity/:did/:rkey and at an entry's record permalink
-// (/profile/:did/to.atpota.tracker.entry/:rkey, app/RecordRoute.jsx). A
+// (/profile/:did/app.ethogram.entry/:rkey, app/RecordRoute.jsx). A
 // permalink whose handle didn't resolve says so (UnresolvedLink).
 //
 // hooks/useActivityItem finds it: the feed row the app opened it from (in
@@ -36,11 +36,11 @@
 // no privacy sentence and no More on the card or any reply (FriendCard,
 // FeedThread). Back on a cold visit is the owner's profile, labelled
 // Profile (app/nav.js#usePublicBack), never Friends, which isn't public; the
-// tab is named after the h1 ("Mira Okafor’s check-in · [App name]"). A
+// tab is named after the h1 ("Mira Okafor’s check-in · Ethogram"). A
 // permalink whose handle no account has has no owner to go back to (as
 // screens/tracker/Tracker.jsx#PublicTracker): the way on is the landing,
 // the back slot's link on a phone opened cold, else the card's ("What is
-// [App name]?").
+// Ethogram?").
 import { useId, useMemo } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, SkeletonText } from '../../ui'

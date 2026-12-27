@@ -1,6 +1,6 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.project",
+  "id": "app.ethogram.project",
   "defs": {
     "main": {
       "type": "record",

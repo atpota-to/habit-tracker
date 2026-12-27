@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 011_folder_tables.sql — Folder (group) AppView ingest table (trackerapp schema)
 --
--- to.atpota.tracker.folder — a user-defined group of their own trackers/challenges.
+-- app.ethogram.folder — a user-defined group of their own trackers/challenges.
 -- Written by the jetstream consumer with the service-role key. Following the 010
 -- model, ALL visibilities are ingested and reads are PERMISSIVE (USING true):
 -- `visibility` is a discoverability flag the app applies at surfaces (feed/public

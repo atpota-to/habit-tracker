@@ -108,7 +108,7 @@ export const SOCIAL_PDS = 'https://pds.preview.test'
 // DIDs and handles) and the two group members from the space fixture. `xp`
 // is their level in the AppView (their history reaches back further than the
 // fixture's fortnight); `bio` is their Bluesky bio; `custom` their own
-// to.atpota.tracker.profile record when they wrote one.
+// app.ethogram.profile record when they wrote one.
 const NAMED = {
   mira: {
     xp: 9620, // Level 14 Dedicated (D15)

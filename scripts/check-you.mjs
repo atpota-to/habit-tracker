@@ -399,20 +399,20 @@ check('the XP line for areas says area, never folder (D-27); the key stays folde
 })
 
 check('XP never counts an area’s private part (space activity earns none)', () => {
-  const PERSONAL = `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self`
+  const PERSONAL = `at://${PREVIEW_DID}/space/app.ethogram.personal/self`
   const folder = state.folders[0]
   const part = {
-    uri: `${PERSONAL}/${PREVIEW_DID}/to.atpota.tracker.folderPart/${folder.rkey}`,
+    uri: `${PERSONAL}/${PREVIEW_DID}/app.ethogram.folderPart/${folder.rkey}`,
     rkey: folder.rkey,
     space: PERSONAL,
-    value: { $type: 'to.atpota.tracker.folderPart', folder: folder.uri, members: [...(folder.value?.members || []), `${PERSONAL}/${PREVIEW_DID}/to.atpota.tracker.number/3pulse`], createdAt: '2026-10-01T09:00:00.000Z' },
+    value: { $type: 'app.ethogram.folderPart', folder: folder.uri, members: [...(folder.value?.members || []), `${PERSONAL}/${PREVIEW_DID}/app.ethogram.number/3pulse`], createdAt: '2026-10-01T09:00:00.000Z' },
   }
   const withPart = { ...state, folderParts: [part], now }
   eq(deriveStats(withPart).folders, deriveStats({ ...state, now }).folders, 'the folders count is the folders alone')
   eq(deriveStats(withPart).folders, state.folders.length)
   eq(deriveLeveling(withPart).xp, leveling.xp, 'the same XP with a part held')
   // A group owner's descriptor folder still counts, as it always did.
-  const descriptor = { uri: `at://${PREVIEW_DID}/space/to.atpota.tracker.group/3crew/${PREVIEW_DID}/to.atpota.tracker.folder/3crew`, rkey: '3crew', space: `at://${PREVIEW_DID}/space/to.atpota.tracker.group/3crew`, value: { name: 'Crew', members: [] } }
+  const descriptor = { uri: `at://${PREVIEW_DID}/space/app.ethogram.group/3crew/${PREVIEW_DID}/app.ethogram.folder/3crew`, rkey: '3crew', space: `at://${PREVIEW_DID}/space/app.ethogram.group/3crew`, value: { name: 'Crew', members: [] } }
   eq(deriveStats({ ...state, folders: [...state.folders, descriptor], now }).folders, state.folders.length + 1, 'every folder record counts, a descriptor too')
   // With the descriptor: its own line, "Groups you named", and the Areas line counts only areas.
   const withDescriptor = { ...state, folders: [...state.folders, descriptor], now }
@@ -503,11 +503,11 @@ check('agent access names how many trackers the instructions cover', () => {
 })
 
 check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
-  const space = 'at://did:plc:x/space/to.atpota.tracker.personal/self'
+  const space = 'at://did:plc:x/space/app.ethogram.personal/self'
   const ts = [
-    { substrate: 'number', uri: 'at://did:plc:x/to.atpota.tracker.number/a', value: { name: 'Water' } },
-    { substrate: 'number', uri: `${space}/did:plc:x/to.atpota.tracker.number/b`, value: { name: 'Resting pulse' } },
-    { substrate: 'list', uri: 'at://did:plc:x/to.atpota.tracker.list/c', space, value: { name: 'Group notes' } },
+    { substrate: 'number', uri: 'at://did:plc:x/app.ethogram.number/a', value: { name: 'Water' } },
+    { substrate: 'number', uri: `${space}/did:plc:x/app.ethogram.number/b`, value: { name: 'Resting pulse' } },
+    { substrate: 'list', uri: 'at://did:plc:x/app.ethogram.list/c', space, value: { name: 'Group notes' } },
   ]
   eq(AI.loggableTrackers(ts).map((t) => t.value.name).join(','), 'Water', 'only the public repo’s tracker')
   eq(AI.spaceTrackersLeftOut(ts).map((t) => t.value.name).join(','), 'Resting pulse,Group notes', 'the two left out for their space, so the sheet can say so')
@@ -517,7 +517,7 @@ check('agent access never names a tracker in a space (its recipe writes public e
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {
-  const ts = [{ uri: 'at://did:plc:x/to.atpota.tracker.number/a' }, { uri: 'at://did:plc:x/space/to.atpota.tracker.personal/self/did:plc:x/to.atpota.tracker.number/b' }]
+  const ts = [{ uri: 'at://did:plc:x/app.ethogram.number/a' }, { uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b' }]
   eq(Y.engagementTargets(ts, (t) => t.uri.includes('/space/')).length, 1)
   eq(Y.engagementTargets(null).length, 0)
 })
@@ -535,7 +535,7 @@ check('a failed version check never says "latest"', () => {
 // resets it after, as check-units does: unpinned, Node's own locale decides.
 const pinUnits = (system, did = PREVIEW_DID) => U.setUnitsViewer({ system, did })
 const unpinUnits = () => U.setUnitsViewer({ system: null, did: null })
-const NUM = `at://${PREVIEW_DID}/to.atpota.tracker.number`
+const NUM = `at://${PREVIEW_DID}/app.ethogram.number`
 const measuredRun = (extra = {}) => ({ substrate: 'number', uri: `${NUM}/run`, value: { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, ...extra } })
 
 check('the Units row: Metric or Imperial, the device’s region until the account chooses (D-24)', () => {
@@ -687,7 +687,7 @@ check('a measured tracker’s CSV is in the exporter’s units, the unit in each
 
     const lift = {
       substrate: 'dataset',
-      uri: `at://${PREVIEW_DID}/to.atpota.tracker.dataset/lift`,
+      uri: `at://${PREVIEW_DID}/app.ethogram.dataset/lift`,
       value: {
         name: 'Lift',
         inputMethod: 'form',
@@ -714,7 +714,7 @@ check('a measured tracker’s CSV is in the exporter’s units, the unit in each
 
 check('agent access says what a measured tracker or column stores, from utils/units.js', () => {
   const did = 'did:plc:x'
-  const T = (substrate, rkey, value) => ({ substrate, uri: `at://${did}/to.atpota.tracker.${substrate}/${rkey}`, value })
+  const T = (substrate, rkey, value) => ({ substrate, uri: `at://${did}/app.ethogram.${substrate}/${rkey}`, value })
   const ts = [
     T('number', 'run', { name: 'Run', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }),
     T('number', 'swim', { name: 'Swim', inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, unitOverride: 'yd' }),
@@ -736,7 +736,7 @@ check('agent access says what a measured tracker or column stores, from utils/un
     const swim = row(doc, 'Swim')
     ok(swim.includes('e.g. 2.5 yd → 2286') && swim.includes('`unitOverride` (yd) is only how I read it, never what is stored'), `a pin is how I read it, never what is stored: ${swim}`)
     ok(row(doc, 'Temperature').includes('°C = (°F − 32) ÷ 1.8'), 'temperature is affine')
-    eq(row(doc, 'Water'), '| Water | number | value | `at://did:plc:x/to.atpota.tracker.number/water` | scaled integer = round(value × 10) (scale 1, unit glasses; e.g. 2.5 glasses → 25) |', 'a free-text amount keeps today’s sentence')
+    eq(row(doc, 'Water'), '| Water | number | value | `at://did:plc:x/app.ethogram.number/water` | scaled integer = round(value × 10) (scale 1, unit glasses; e.g. 2.5 glasses → 25) |', 'a free-text amount keeps today’s sentence')
     eq(row(doc, 'Cups').split(' | ').at(-1), "the day's count — a non-negative integer (e.g. 1, 2, 3…); `0` clears it (scale 0) |", 'a counter keeps today’s sentence')
     const lift = row(doc, 'Lift')
     ok(lift.includes('`weight` measures weight: grams (`g`) at scale 1, e.g. 2.5 lb → 11340') && !lift.includes('`reps` measures'), `the measured column is named: ${lift}`)
@@ -766,12 +766,12 @@ check('agent access: a day written again keeps its note, and a photo goes up wit
 // Ride, a public form with a private Heart rate (its values in the personal
 // space's part) and an off-your-profile Calories (still in the public entry).
 const PDID = 'did:plc:x'
-const PERSONAL = `at://${PDID}/space/to.atpota.tracker.personal/self`
+const PERSONAL = `at://${PDID}/space/app.ethogram.personal/self`
 const rideOf = (vis = true) => ({
   substrate: 'dataset',
-  uri: `at://${PDID}/to.atpota.tracker.dataset/ride`,
+  uri: `at://${PDID}/app.ethogram.dataset/ride`,
   value: {
-    $type: 'to.atpota.tracker.dataset',
+    $type: 'app.ethogram.dataset',
     name: 'Ride',
     inputMethod: 'form',
     visibility: 'public',
@@ -786,10 +786,10 @@ const rideOf = (vis = true) => ({
 // One ride as the store holds it: the public entry, its part, and the two joined.
 const RIDE_RKEY = '3m4ridexample'
 const rideEntry = {
-  uri: `at://${PDID}/to.atpota.tracker.entry/${RIDE_RKEY}`,
+  uri: `at://${PDID}/app.ethogram.entry/${RIDE_RKEY}`,
   rkey: RIDE_RKEY,
   value: {
-    $type: 'to.atpota.tracker.entry',
+    $type: 'app.ethogram.entry',
     tracker: rideOf().uri,
     trackerKind: 'dataset',
     date: '2026-10-17',
@@ -826,7 +826,7 @@ check('Your data waits for the private parts, or says what it leaves out (D-26)'
 })
 
 check('agent access leaves a private column out, and says so (D-26)', () => {
-  const T = (substrate, rkey, value) => ({ substrate, uri: `at://${PDID}/to.atpota.tracker.${substrate}/${rkey}`, value })
+  const T = (substrate, rkey, value) => ({ substrate, uri: `at://${PDID}/app.ethogram.${substrate}/${rkey}`, value })
   const lift = T('dataset', 'lift', { name: 'Lift', inputMethod: 'form', fields: [{ key: 'exercise', type: 'text' }, { key: 'reps', type: 'number' }] })
   const water = T('number', 'water', { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 1 })
   const row = (doc, name) => doc.split('\n').find((l) => l.startsWith(`| ${name} |`)) || ''
@@ -847,7 +847,7 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
     ok(doc.includes('- `choice` columns → `choice` (one of the field\'s `vocabulary`).\n- A column whose `visibility` is `private` keeps its values in my private\n  space, apart from the entry: **never write it into an entry** (entries are\n  public). Leave it out of `fields`. On Ride, `hr` is private.\n  An `unlisted` column is written as usual (its values are still public data).\n'), 'the dataset section names Ride’s hr, and an unlisted column is written as usual')
     ok(doc.includes('- **A private column** (one whose `visibility` is `private`, like\n  `hr` on Ride): its values aren\'t in `value.fields`. The app\n  keeps them in my private space'), 'Reading my data says its values aren’t in the entry')
     const skill = AI.buildSkillFile({ handle: 'x.test', did: PDID, trackers: ts })
-    for (const d of [doc, skill]) ok(!d.includes('/space/') && !d.includes('entryPart') && !d.includes('to.atpota.tracker.personal'), 'no space URI, no part, no part collection: an agent never writes one')
+    for (const d of [doc, skill]) ok(!d.includes('/space/') && !d.includes('entryPart') && !d.includes('app.ethogram.personal'), 'no space URI, no part, no part collection: an agent never writes one')
     // An account with no private column: today's document, byte for byte.
     const before = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: plain })
     ok(!/private/i.test(before), 'without a private column the document never says private')
@@ -881,7 +881,7 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
 // columns the known workout fields.
 const workoutOf = (rkey, sport, extra = {}) => ({
   substrate: 'dataset',
-  uri: `at://${PDID}/to.atpota.tracker.dataset/${rkey}`,
+  uri: `at://${PDID}/app.ethogram.dataset/${rkey}`,
   value: { name: W.getSport(sport)?.name || 'Workout', inputMethod: 'form', entryMode: 'workout', ...(sport ? { sport } : {}), fields: W.workoutColumns(sport || 'run'), metrics: W.defaultMetrics(sport), visibility: 'public', ...extra },
 })
 // The same tracker as a plain form: no mode, no sport.
@@ -891,8 +891,8 @@ const asForm = (t) => {
 }
 
 check('agent access names a workout’s sport and its moving seconds, only for a workout (D-28)', () => {
-  const lift = { substrate: 'dataset', uri: `at://${PDID}/to.atpota.tracker.dataset/lift`, value: { name: 'Lift', inputMethod: 'form', fields: [{ key: 'exercise', type: 'text' }, { key: 'reps', type: 'number' }] } }
-  const water = { substrate: 'number', uri: `at://${PDID}/to.atpota.tracker.number/water`, value: { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 1 } }
+  const lift = { substrate: 'dataset', uri: `at://${PDID}/app.ethogram.dataset/lift`, value: { name: 'Lift', inputMethod: 'form', fields: [{ key: 'exercise', type: 'text' }, { key: 'reps', type: 'number' }] } }
+  const water = { substrate: 'number', uri: `at://${PDID}/app.ethogram.number/water`, value: { name: 'Water', inputMethod: 'value', unit: 'glasses', scale: 1 } }
   const row = (doc, name) => doc.split('\n').find((l) => l.startsWith(`| ${name} |`)) || ''
   const clause = (sport) => `; a ${sport} workout (\`entryMode\` workout, \`sport\` ${sport}): \`moving\` is moving time in whole seconds (scale 0)`
   const running = workoutOf('run', 'run')
@@ -998,15 +998,15 @@ const routedRide = workoutOf('cycling', 'ride', { name: 'Cycling', routes: { vis
 const RUN_RKEY = R.importRkey('gpx:run', '2026-10-17T07:30:00.000Z')
 const RIDE_IMPORT_RKEY = R.importRkey('fit:ride', '2026-10-16T07:30:00.000Z')
 const runEntry = {
-  uri: `at://${PDID}/to.atpota.tracker.entry/${RUN_RKEY}`,
+  uri: `at://${PDID}/app.ethogram.entry/${RUN_RKEY}`,
   rkey: RUN_RKEY,
-  value: { $type: 'to.atpota.tracker.entry', tracker: routedRun.uri, trackerKind: 'dataset', date: '2026-10-17', startedAt: '2026-10-17T07:30:00.000Z', endedAt: '2026-10-17T08:22:10.000Z', fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }], route: PUBLIC_ROUTE, visibility: 'public', auto: true, createdAt: '2026-10-17T07:30:00.000Z' },
+  value: { $type: 'app.ethogram.entry', tracker: routedRun.uri, trackerKind: 'dataset', date: '2026-10-17', startedAt: '2026-10-17T07:30:00.000Z', endedAt: '2026-10-17T08:22:10.000Z', fields: [{ key: 'distance', value: 10200000 }, { key: 'moving', value: 3130 }], route: PUBLIC_ROUTE, visibility: 'public', auto: true, createdAt: '2026-10-17T07:30:00.000Z' },
 }
-const runManual = { uri: `at://${PDID}/to.atpota.tracker.entry/3m4runmanual2`, rkey: '3m4runmanual2', value: { $type: 'to.atpota.tracker.entry', tracker: routedRun.uri, trackerKind: 'dataset', date: '2026-10-15', fields: [{ key: 'distance', value: 5000000 }], visibility: 'public', createdAt: '2026-10-15T07:30:00.000Z' } }
+const runManual = { uri: `at://${PDID}/app.ethogram.entry/3m4runmanual2`, rkey: '3m4runmanual2', value: { $type: 'app.ethogram.entry', tracker: routedRun.uri, trackerKind: 'dataset', date: '2026-10-15', fields: [{ key: 'distance', value: 5000000 }], visibility: 'public', createdAt: '2026-10-15T07:30:00.000Z' } }
 const rideImport = {
-  uri: `at://${PDID}/to.atpota.tracker.entry/${RIDE_IMPORT_RKEY}`,
+  uri: `at://${PDID}/app.ethogram.entry/${RIDE_IMPORT_RKEY}`,
   rkey: RIDE_IMPORT_RKEY,
-  value: { $type: 'to.atpota.tracker.entry', tracker: routedRide.uri, trackerKind: 'dataset', date: '2026-10-16', startedAt: '2026-10-16T07:30:00.000Z', fields: [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3720 }], visibility: 'public', auto: true, backfill: true, createdAt: '2026-10-16T07:30:00.000Z' },
+  value: { $type: 'app.ethogram.entry', tracker: routedRide.uri, trackerKind: 'dataset', date: '2026-10-16', startedAt: '2026-10-16T07:30:00.000Z', fields: [{ key: 'distance', value: 24300000 }, { key: 'moving', value: 3720 }], visibility: 'public', auto: true, backfill: true, createdAt: '2026-10-16T07:30:00.000Z' },
 }
 const rideRoutePart = { uri: FP.partRecordUri(PERSONAL, PDID, RIDE_IMPORT_RKEY), rkey: RIDE_IMPORT_RKEY, space: PERSONAL, value: FP.partFor(rideImport, [], { did: PDID, trackerUri: routedRide.uri, now: new Date(rideImport.value.createdAt), route: PRIVATE_ROUTE }) }
 const rideRouteJoined = FP.joinPart(rideImport, rideRoutePart, routedRide)
@@ -1139,8 +1139,8 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
     }
     const puts = []
     const records = {
-      'to.atpota.tracker.dataset': [{ uri: rideOf().uri, cid: 'c', value: rideOf().value }],
-      'to.atpota.tracker.entry': [{ uri: rideEntry.uri, cid: 'c', value: rideEntry.value }],
+      'app.ethogram.dataset': [{ uri: rideOf().uri, cid: 'c', value: rideOf().value }],
+      'app.ethogram.entry': [{ uri: rideEntry.uri, cid: 'c', value: rideEntry.value }],
     }
     const agent = {
       com: {
@@ -1177,16 +1177,16 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       const r = await repo.getEntries({ tracker: 'Ride' })
       eq(r.privateFields, ['hr'])
       eq(r.entries[0].fields.map((f) => f.key), ['distance', 'moving', 'calories'])
-      const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
+      const plainRepo = new TrackerRepo({ com: { atproto: { repo: { ...agent.com.atproto.repo, listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.dataset' ? [{ uri: rideOf().uri, value: rideOf(false).value }] : records[collection] || [] } }) } } } }, PDID)
       ok(!('privateFields' in (await plainRepo.getEntries({ tracker: 'Ride' }))), 'no private column: no privateFields key')
     })
     await run('get_entries returns a public route as stored, only where the entry has one, never a part’s (D-28)', async () => {
       const partUri = FP.partRecordUri(PERSONAL, PDID, RIDE_IMPORT_RKEY)
       const routed = {
-        'to.atpota.tracker.dataset': [{ uri: routedRun.uri, cid: 'c', value: routedRun.value }, { uri: routedRide.uri, cid: 'c', value: routedRide.value }],
-        'to.atpota.tracker.entry': [runManual, runEntry, rideImport].map((e) => ({ uri: e.uri, cid: 'c', value: e.value })),
+        'app.ethogram.dataset': [{ uri: routedRun.uri, cid: 'c', value: routedRun.value }, { uri: routedRide.uri, cid: 'c', value: routedRide.value }],
+        'app.ethogram.entry': [runManual, runEntry, rideImport].map((e) => ({ uri: e.uri, cid: 'c', value: e.value })),
         // A part is never in the public repo; were one listed there, it is never read.
-        'to.atpota.tracker.entryPart': [{ uri: partUri, cid: 'c', value: rideRoutePart.value }],
+        'app.ethogram.entryPart': [{ uri: partUri, cid: 'c', value: rideRoutePart.value }],
       }
       const asked = []
       const rr = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => (asked.push(collection), { data: { records: routed[collection] || [] } }) } } } }, PDID, { timezone: 'Europe/London' })
@@ -1197,9 +1197,9 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       const ride = await rr.getEntries({ tracker: 'Cycling' })
       ok(!('route' in ride.entries[0]), 'a private route (in the part) is never returned')
       ok(!JSON.stringify([run, ride]).includes(PRIVATE_ROUTE.polyline), 'nothing of the private route anywhere')
-      ok(!asked.includes('to.atpota.tracker.entryPart'), 'the part collection is never read')
+      ok(!asked.includes('app.ethogram.entryPart'), 'the part collection is never read')
       // A malformed route (no polyline string) returns nothing.
-      const bad = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.entry' ? [{ uri: runEntry.uri, value: { ...runEntry.value, route: { polyline: 7 } } }] : routed[collection] || [] } }) } } } }, PDID, { timezone: 'Europe/London' })
+      const bad = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.entry' ? [{ uri: runEntry.uri, value: { ...runEntry.value, route: { polyline: 7 } } }] : routed[collection] || [] } }) } } } }, PDID, { timezone: 'Europe/London' })
       ok(!('route' in (await bad.getEntries({ tracker: 'Running' })).entries[0]), 'a route without a polyline string: none')
       // The tool's words say what it returns.
       const server = readFileSync(new URL('../mcp/src/server.js', import.meta.url), 'utf8')
@@ -1207,11 +1207,11 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       ok(server.includes('A workout row with a public route carries it as route: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in the user’s private space is never returned.'), 'get_entries’ description')
       ok(/\| `get_entries` \|[^\n]*public route carries it as `route`[^\n]*never returned\./.test(readme), 'the README’s get_entries row')
     })
-    const cups = { uri: `at://${PDID}/to.atpota.tracker.number/cups`, value: { name: 'Cups', inputMethod: 'counter', visibility: 'public' } }
+    const cups = { uri: `at://${PDID}/app.ethogram.number/cups`, value: { name: 'Cups', inputMethod: 'counter', visibility: 'public' } }
     // The day log writes, held already (`held`) or read as `getRecord` answers.
     const logging = (getRecord, entries = []) => {
       const wrote = []
-      const own = { listRecords: async ({ collection }) => ({ data: { records: collection === 'to.atpota.tracker.number' ? [cups] : collection === 'to.atpota.tracker.entry' ? entries : [] } }), getRecord, putRecord: async (a) => (wrote.push(a), { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }) }
+      const own = { listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.number' ? [cups] : collection === 'app.ethogram.entry' ? entries : [] } }), getRecord, putRecord: async (a) => (wrote.push(a), { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }) }
       return { wrote, repo: new TrackerRepo({ com: { atproto: { repo: own } } }, PDID, { timezone: 'Europe/London' }) }
     }
     const says = (status, error, message) => async () => {
@@ -1280,11 +1280,11 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       eq([msg, busy.host.puts, busy.host.entry.value], ['What "Cups" has for 2026-10-18 kept changing, so nothing was logged. Try again.', 3, 2], 'one that goes on changing')
     })
     await run('a kind of tracker that didn’t load is never one you have none of', async () => {
-      const times = { uri: `at://${PDID}/to.atpota.tracker.time/focus`, value: { name: 'Focus', inputMethod: 'clock' } }
+      const times = { uri: `at://${PDID}/app.ethogram.time/focus`, value: { name: 'Focus', inputMethod: 'clock' } }
       const { repo: one, wrote } = logging(says(400, 'RecordNotFound', 'Could not locate record: at://x'))
       const own = one.agent.com.atproto.repo
       const list = own.listRecords
-      own.listRecords = async (a) => (a.collection === 'to.atpota.tracker.time' ? says(502, 'UpstreamFailure', 'Upstream Failure')() : list(a))
+      own.listRecords = async (a) => (a.collection === 'app.ethogram.time' ? says(502, 'UpstreamFailure', 'Upstream Failure')() : list(a))
       for (const ask of [() => one.listTrackers(), () => one.logSession({ tracker: 'Focus', minutes: 25 }), () => one.log({ tracker: 'Cups', value: 1 })]) {
         let msg = ''
         await ask().catch((e) => (msg = e.message))
@@ -1294,7 +1294,7 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       // Its address says which kind it is: the others needn't have loaded.
       await one.log({ tracker: cups.uri, value: 1 })
       eq(wrote.length, 1, 'logged by its AT-URI')
-      own.listRecords = async (a) => (a.collection === 'to.atpota.tracker.time' ? { data: { records: [times] } } : list(a))
+      own.listRecords = async (a) => (a.collection === 'app.ethogram.time' ? { data: { records: [times] } } : list(a))
       eq((await one.listTrackers()).map((t) => t.name), ['Cups', 'Focus'])
     })
     await run('log: a 404 that names no record is settled by the list', async () => {
@@ -1302,7 +1302,7 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       const first = logging(bare)
       await first.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
       ok(!('note' in first.wrote[0].record), 'not in the list: the day is new')
-      const uri = `at://${PDID}/to.atpota.tracker.entry/${first.wrote[0].rkey}`
+      const uri = `at://${PDID}/app.ethogram.entry/${first.wrote[0].rkey}`
       const listed = logging(bare, [{ uri, value: { tracker: cups.uri, value: 2, note: 'Kept' } }])
       await listed.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
       eq(listed.wrote[0].record.note, 'Kept', 'in the list: its note is kept')
@@ -1312,7 +1312,7 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       for (const cursors of [['a', 'b'], [{ at: 1 }, { at: 1 }]]) {
         let n = 0
         const round = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => {
-          if (collection !== 'to.atpota.tracker.entry') return { data: { records: collection === 'to.atpota.tracker.number' ? [cups] : [] } }
+          if (collection !== 'app.ethogram.entry') return { data: { records: collection === 'app.ethogram.number' ? [cups] : [] } }
           if (++n > 50) throw new Error('still asking')
           return { data: { records: [], cursor: structuredClone(cursors[n % 2]) } }
         } } } } }, PDID)
@@ -1414,7 +1414,7 @@ export const useToasts = () => T`,
       const repo = { listRecords: empty, describeRepo: empty, getRecord: none, putRecord, deleteRecord: ok200, createRecord: putRecord }
       const agent = { com: { atproto: { repo, space: { putRecord, deleteRecord: ok200 } } } }
       // A write still queued is newer than the last one the PDS took.
-      const put = (collection, rkey) => ops.get(`${PREVIEW_DID}::to.atpota.tracker.${collection}::${rkey}`)?.record || written.get(`to.atpota.tracker.${collection}::${rkey}`)
+      const put = (collection, rkey) => ops.get(`${PREVIEW_DID}::app.ethogram.${collection}::${rkey}`)?.record || written.get(`app.ethogram.${collection}::${rkey}`)
       try {
         store.initTrackers(agent, PREVIEW_DID, 'alex.test')
         await settle()
@@ -1479,7 +1479,7 @@ export const useToasts = () => T`,
 
         await step('joining by a clone copies the dimension, never a pin', async () => {
           const ch = (template, substrate = 'number') => ({
-            uri: `at://did:plc:mira/to.atpota.tracker.challenge/${substrate}${Object.keys(template).length}`,
+            uri: `at://did:plc:mira/app.ethogram.challenge/${substrate}${Object.keys(template).length}`,
             rkey: 'c',
             value: { name: '100 km in November', substrate, goal: { type: 'reach', targetValue: 100000000, aggregation: 'sum' }, template },
           })
@@ -1518,14 +1518,14 @@ export const useToasts = () => T`,
           eq(put('number', too.rkey).metrics, metrics, 'Track this too keeps them')
           // Mira's Run is pinned to miles: the copy reads in the copier's own
           // units (the pin goes), and its targets stay in metres.
-          const miras = { $type: 'to.atpota.tracker.number', ...runFields, name: 'Run', unitOverride: 'mi', engagement: 'followers', share: { enabled: true, every: 1 }, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z' }
-          const theirs = await store.copyTracker('number', foreignCopy(miras), { uri: 'at://did:plc:mira/to.atpota.tracker.number/run', did: 'did:plc:mira', handle: 'mira.test' }, { visibility: 'public' })
+          const miras = { $type: 'app.ethogram.number', ...runFields, name: 'Run', unitOverride: 'mi', engagement: 'followers', share: { enabled: true, every: 1 }, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z' }
+          const theirs = await store.copyTracker('number', foreignCopy(miras), { uri: 'at://did:plc:mira/app.ethogram.number/run', did: 'did:plc:mira', handle: 'mira.test' }, { visibility: 'public' })
           const c = put('number', theirs.rkey)
           eq([c.unitOverride, c.dimension, c.unit, c.scale, c.metrics], [undefined, 'distance', 'm', 3, metrics], 'the pin goes, the base-unit targets stay')
 
           // A challenge's template never carries them, even one that (wrongly) does.
           const challenge = {
-            uri: 'at://did:plc:mira/to.atpota.tracker.challenge/metrics',
+            uri: 'at://did:plc:mira/app.ethogram.challenge/metrics',
             rkey: 'metrics',
             value: { name: 'Run together', substrate: 'number', goal: { type: 'reach', targetValue: 100000000, aggregation: 'sum' }, template: { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, metrics } },
           }
@@ -1617,7 +1617,7 @@ check('a joined form row’s CSV has every column, a private one included (D-26)
 
 check('a tracker’s JSON lists the public entries without hr, and the parts apart (D-26)', () => {
   const at = new Date('2026-10-18T19:20:00.000Z')
-  const plainRow = { uri: `at://${PDID}/to.atpota.tracker.entry/3m4ridexampl2`, rkey: '3m4ridexampl2', value: { ...rideEntry.value, date: '2026-10-16' } }
+  const plainRow = { uri: `at://${PDID}/app.ethogram.entry/3m4ridexampl2`, rkey: '3m4ridexampl2', value: { ...rideEntry.value, date: '2026-10-16' } }
   const doc = trackerJsonDocument(rideOf(), [rideJoined, plainRow], at)
   eq(Object.keys(doc), ['exportedAt', 'tracker', 'entries', 'parts'])
   eq(doc.entries[0], { rkey: RIDE_RKEY, value: rideEntry.value }, 'the entry exactly as it lives in the PDS')
@@ -1646,7 +1646,7 @@ check('Your data holds the private parts beside the public entries (D-26)', () =
   ok(run && doc.entriesByTracker[run] === state.entriesByTracker[run], 'every other list as the store holds it')
   eq(exportDocument({}, now).entryParts, [], 'none: an empty list')
   // An area's private part (D-27) rides the file the same way, from the store's folderParts.
-  const areaPart = { uri: `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self/${PREVIEW_DID}/to.atpota.tracker.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at://${PREVIEW_DID}/space/to.atpota.tracker.personal/self`, value: { $type: 'to.atpota.tracker.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
+  const areaPart = { uri: `at://${PREVIEW_DID}/space/app.ethogram.personal/self/${PREVIEW_DID}/app.ethogram.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at://${PREVIEW_DID}/space/app.ethogram.personal/self`, value: { $type: 'app.ethogram.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
   eq(exportDocument({ ...state, folderParts: [areaPart] }, now).folderParts, [areaPart], 'an area’s parts, as the store read them')
   eq(exportDocument({}, now).folderParts, [], 'no area part: an empty list')
   // The harness's areas variant, once it exists: whatever parts its snapshot
@@ -1677,9 +1677,9 @@ check('Your data holds the private parts beside the public entries (D-26)', () =
 check('one tracker\'s CSV: a game is one row per match, its scores at the scoring field\'s scale', () => {
   const game = {
     substrate: 'game',
-    uri: 'at://did:plc:x/to.atpota.tracker.game/g',
+    uri: 'at://did:plc:x/app.ethogram.game/g',
     value: {
-      $type: 'to.atpota.tracker.game',
+      $type: 'app.ethogram.game',
       name: 'Game night',
       format: 'versus',
       scoring: { key: 'points', aggregation: 'sum', direction: 'high' },

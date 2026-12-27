@@ -12,7 +12,7 @@ import s from './Sidebar.module.css'
  *
  * Props
  *   brand        a node for the top (the app's mark and name); or appName
- *                for the default mark ("[App name]" until there is one)
+ *                for the default mark
  *   items, current, currentSub, onNavigate, linkAs   as TabBar: the four
  *                places, the current id (aria-current="page", or "true"
  *                with currentSub on one of its sub-pages), a router link
@@ -34,7 +34,7 @@ import s from './Sidebar.module.css'
 export default function Sidebar({
   as: Tag = 'div',
   brand,
-  appName = '[App name]',
+  appName = 'Ethogram',
   items = DESTINATIONS,
   current,
   currentSub = false,

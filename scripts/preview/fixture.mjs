@@ -9,7 +9,7 @@
 //   list    → many per day, TID rkey, value = 1, text in `note`
 //   dataset → many per day, TID rkey, NO `value`, row data in `fields[]`
 //   project → no entries at all; milestones are embedded in the record
-// and the check-in records from lexicons/to.atpota.tracker.checkin{s,}.json:
+// and the check-in records from lexicons/app.ethogram.checkin{s,}.json:
 //   checkins → the setup singleton (rkey `self`): ids, names, ordered trackers,
 //              schedule SHAPES; never a clock time (decision D-1)
 //   checkin  → one per occurrence, rkey `<id>-<YYYY-MM-DD>-<n>` (D-2)
@@ -42,7 +42,7 @@ import { defaultMetrics, workoutColumns } from '../../src/utils/workout.js'
 import { importRkey, importTimes, pathDistance, storedRoute } from '../../src/utils/route.js'
 import { parseGpx, sourceIdOf, summarise } from '../../src/utils/routeParse.js'
 
-export const NS = 'to.atpota.tracker'
+export const NS = 'app.ethogram'
 export const C = {
   number: `${NS}.number`,
   time: `${NS}.time`,
@@ -167,7 +167,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 P8.2
 //   private-fields  IMPLIES metrics. Ride gains a private Heart rate column
 //                 (bpm; its values never in a public entry: each row's
-//                 private part, a to.atpota.tracker.entryPart with the
+//                 private part, an app.ethogram.entryPart with the
 //                 entry's rkey, sits in the personal space, buildSpaceFixture)
 //                 and an off-your-profile Calories column (kcal, in the
 //                 entries), "Average heart rate" (the week's mean of Heart
@@ -185,7 +185,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //   areas         Body, an area (P8.4, D-27), also holds Resting pulse, the
 //                 personal space's tracker, after Weight. The public folder
 //                 can't name it (the leak rule), so Body's whole order is its
-//                 private part, a to.atpota.tracker.folderPart with Body's
+//                 private part, an app.ethogram.folderPart with Body's
 //                 rkey in the personal space (areaParts). No public record
 //                 changes. With `spacesMode: 'on'` (shoot.mjs --spaces)
 //                 buildSpaceFixture serves the part and the snapshot holds
@@ -219,7 +219,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 entry carries its route trimmed (storedRoute 'public':
 //                 the first and last 500 m cut off); a Cycling import's
 //                 entry carries none: its route is its private part, a
-//                 to.atpota.tracker.entryPart holding only the route
+//                 app.ethogram.entryPart holding only the route
 //                 (`fields: []`) in the personal space (buildSpaceFixture,
 //                 after Ride's), in the snapshot only with `spacesMode:
 //                 'on'` (--spaces); --spaces off or without the flag, no
@@ -1080,7 +1080,7 @@ export function cyclingRouteParts(did, now, variant) {
 // The areas variant (P8.4, D-27): Body's private part. Resting pulse, the
 // personal space's tracker (buildSpaceFixture), joins Body after Weight; the
 // public folder never names a space tracker (the leak rule), so the area's
-// whole order is a to.atpota.tracker.folderPart in the personal space with
+// whole order is an app.ethogram.folderPart in the personal space with
 // Body's rkey, naming Body (never the reverse). Its URIs come from here
 // alone, for buildSpaceFixture (the part served) and buildFixture (the
 // owner's snapshot), so the two never drift.
@@ -1739,7 +1739,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
       })
     })
 
-    // The running clock (42 m): the to.atpota.tracker.timer singleton.
+    // The running clock (42 m): the app.ethogram.timer singleton.
     const startedAt = new Date(nowMs - 42 * 60 * 1000)
     push(C.timer, 'self', {
       $type: C.timer,
@@ -2785,8 +2785,8 @@ export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
 // has to show.
 //
 // Two spaces, both anchored on the preview account:
-//   personal  at://<did>/space/to.atpota.tracker.personal/self   (one track in it)
-//   group     at://<did>/space/to.atpota.tracker.group/<tid>     (three members,
+//   personal  at://<did>/space/app.ethogram.personal/self   (one track in it)
+//   group     at://<did>/space/app.ethogram.group/<tid>     (three members,
 //             named by a `folder` DESCRIPTOR record, as spaceService writes it)
 //
 // A record inside a space lives in the writer's own repo for that space, so
@@ -2813,7 +2813,7 @@ export const SPACE_MEMBERS = [
 // again, every run of Alex's being this month); Imani's carries none. With
 // `private-fields` (P8.3, which brings metrics) the personal space also
 // holds the private parts of Ride's public rows: one
-// to.atpota.tracker.entryPart per row, with the entry's rkey, naming the
+// app.ethogram.entryPart per row, with the entry's rkey, naming the
 // entry and Ride (rideParts, the same rows buildFixture writes). Without any
 // of them the output is what it always was. With `routes` (P8.6) it also
 // holds Cycling's private routes: one entryPart per routed ride, holding only

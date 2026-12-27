@@ -159,7 +159,7 @@ const did = (key) => social.byKey.get(key).did
 const MIRA = did('mira')
 const BLOCKED_DIDS = BLOCKED.map((b) => b.did)
 const BLOCKER = S.crowdPerson(1299).did // blocked Alex
-const ENTRY = 'to.atpota.tracker.entry'
+const ENTRY = 'app.ethogram.entry'
 const trackerOf = (person, name) => Object.values(social.repos[did(person)]).flat().find((r) => r.value?.name === name && !r.value?.source)
 const miraLead = () => social.repos[MIRA][ENTRY].find((e) => e.value.date === '2026-10-18' && e.value.value === 84)
 
@@ -228,8 +228,8 @@ await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 1
   eq(row.likes, 0, 'likes counted in the view')
   // The trade-off (README): offline, before the AppView answers, You reads 4162.
   eq(deriveLeveling(social.snapshot).xp, 4162, 'local derivation with the like')
-  eq(social.own.map((o) => o.collection).sort(), ['app.bsky.graph.follow', 'app.bsky.graph.follow', 'to.atpota.tracker.like'], 'own records')
-  eq((base.records['to.atpota.tracker.like'] || []).length, 0, 'base.records untouched')
+  eq(social.own.map((o) => o.collection).sort(), ['app.bsky.graph.follow', 'app.bsky.graph.follow', 'app.ethogram.like'], 'own records')
+  eq((base.records['app.ethogram.like'] || []).length, 0, 'base.records untouched')
   eq(base.snapshot.likes, [], 'base snapshot untouched')
 })
 
@@ -275,13 +275,13 @@ await check('Mira (D15): 212 followers, 180 following, Level 14 Dedicated, no su
   const sup = await from('trackerapp_supporters').select('did').eq('status', 'active').in('did', [MIRA, did('jonas'), did('priya'), PREVIEW_DID])
   eq(sup.data.map((r) => r.did), [did('priya')], 'active supporters (Jonas cancelled)')
   eq([...(await feed.loadSupporterSet([MIRA, did('priya')]))], [did('priya')], "the app's supporter read")
-  const profile = social.repos[MIRA]['to.atpota.tracker.profile'][0].value
+  const profile = social.repos[MIRA]['app.ethogram.profile'][0].value
   eq(profile.description, 'Runner, slow gardener, reads on the bus.')
 })
 
 await check("Mira this week, the fixture's side of D15: Run 32.1 km, Reading 5h 05m, the chard note last, five nights of Sleep averaging 7h 20m", () => {
   const mon = '2026-10-12'
-  const entries = social.repos[MIRA]['to.atpota.tracker.entry'].map((e) => e.value)
+  const entries = social.repos[MIRA]['app.ethogram.entry'].map((e) => e.value)
   const tracker = (name) => Object.values(social.repos[MIRA]).flat().find((r) => r.value?.name === name).uri
   const week = (name) => entries.filter((e) => e.tracker === tracker(name) && e.date >= mon)
   eq(week('Run').reduce((a, e) => a + e.value, 0), 321, 'run')
@@ -408,7 +408,7 @@ await check("Mira's lead (D11, DD5): 3 likes, Alex's among them (the filled hear
   eq(e.comments.map((c) => [c.handle, c.text]), [['samlee.bsky.social', 'Dry at last. Same loop tomorrow?']], 'replies')
   // Alex's like is in the live repo and the cold paint too.
   eq(social.snapshot.likes.map((l) => l.value.subject), [lead.uri], 'snapshot likes')
-  ok(social.repos[PREVIEW_DID]['to.atpota.tracker.like'].some((l) => l.value.subject === lead.uri), "Alex's repo")
+  ok(social.repos[PREVIEW_DID]['app.ethogram.like'].some((l) => l.value.subject === lead.uri), "Alex's repo")
 })
 
 await check('Starting soon (D12, D14): 100 km in November, 214 joined (Jonas too); 8 glasses, 30 days, 1.2k', async () => {
@@ -626,11 +626,11 @@ await check('the other hosts: profiles, handles, typeahead, DID documents, PDS r
   eq(doc.service[0].serviceEndpoint, S.SOCIAL_PDS)
   eq(get('https://plc.directory/did%3Aplc%3Anobody').status, 404)
   const pds = `${S.SOCIAL_PDS}/xrpc`
-  eq(get(`${pds}/com.atproto.repo.getRecord?repo=${MIRA}&collection=to.atpota.tracker.profile&rkey=self`).body.value.displayName, 'Mira Okafor')
-  eq(get(`${pds}/com.atproto.repo.getRecord?repo=${MIRA}&collection=to.atpota.tracker.preferences&rkey=self`).status, 400)
+  eq(get(`${pds}/com.atproto.repo.getRecord?repo=${MIRA}&collection=app.ethogram.profile&rkey=self`).body.value.displayName, 'Mira Okafor')
+  eq(get(`${pds}/com.atproto.repo.getRecord?repo=${MIRA}&collection=app.ethogram.preferences&rkey=self`).status, 400)
   const jonas = did('jonas')
-  const p1 = get(`${pds}/com.atproto.repo.listRecords?repo=${jonas}&collection=to.atpota.tracker.checkin&limit=10`).body
-  const p2 = get(`${pds}/com.atproto.repo.listRecords?repo=${jonas}&collection=to.atpota.tracker.checkin&limit=10&cursor=${p1.cursor}`).body
+  const p1 = get(`${pds}/com.atproto.repo.listRecords?repo=${jonas}&collection=app.ethogram.checkin&limit=10`).body
+  const p2 = get(`${pds}/com.atproto.repo.listRecords?repo=${jonas}&collection=app.ethogram.checkin&limit=10&cursor=${p1.cursor}`).body
   ok(p1.records.length === 10 && p1.cursor && p2.records.length === 10, 'two pages')
   ok(p1.records[0].uri > p1.records[9].uri && p1.records[9].uri > p2.records[0].uri, 'newest first, no overlap')
   ok(net.handle(new URL('https://cdn.bsky.app/img.jpg'), 'image') === null, 'images fall through to the GIF stub')
@@ -647,9 +647,9 @@ await check('the other hosts: profiles, handles, typeahead, DID documents, PDS r
 // ---------------------------------------------------- shortcuts and flags
 
 await check("targets: activity:Mira is her newest card's lead (Run), detail:Mira/Run, challenge:100 km in November", () => {
-  const lead = social.repos[MIRA]['to.atpota.tracker.entry'].find((e) => e.value.date === '2026-10-18' && e.value.value === 84)
+  const lead = social.repos[MIRA]['app.ethogram.entry'].find((e) => e.value.date === '2026-10-18' && e.value.value === 84)
   eq(S.socialPath('activity', 'Mira', social), `/activity/${MIRA}/${lead.uri.split('/').pop()}`)
-  ok(/^\/profile\/did:plc:preview7friend7mira\/to\.atpota\.tracker\.number\/\w+$/.test(S.socialPath('detail', 'Mira/Run', social)), 'detail')
+  ok(/^\/profile\/did:plc:preview7friend7mira\/app\.ethogram\.number\/\w+$/.test(S.socialPath('detail', 'Mira/Run', social)), 'detail')
   ok(S.socialPath('challenge', '100 km in November', social).startsWith(`/challenge/${did('ana')}/`), 'challenge')
   eq(S.socialPath('challenge', 'Autumn kilometres', social), null, "Alex's own resolve the usual way")
   eq(S.socialPath('detail', 'Run', social), null, 'a tracker name is not a person')
@@ -660,7 +660,7 @@ await check("targets: activity:Mira is her newest card's lead (Run), detail:Mira
 
 await check('targets, signed out too: challenge-link, activity-link, history:/log:/settings: on someone else’s tracker', () => {
   const nov = social.challenges.find((c) => c.value.name === '100 km in November')
-  eq(S.socialPath('challenge-link', '100 km in November', social), `/profile/${did('ana')}/to.atpota.tracker.challenge/${nov.rkey}`, 'challenge-link')
+  eq(S.socialPath('challenge-link', '100 km in November', social), `/profile/${did('ana')}/app.ethogram.challenge/${nov.rkey}`, 'challenge-link')
   eq(S.socialPath('activity-link', 'Mira', social), `/profile/${MIRA}/${ENTRY}/${miraLead().uri.split('/').pop()}`, 'activity-link')
   const run = S.socialPath('detail', 'Mira/Run', social)
   eq([S.socialPath('history', 'Mira/Run', social), S.socialPath('log', 'Mira/Run', social), S.socialPath('settings', 'Mira/Run/goal', social)], [`${run}/history`, `${run}/log`, `${run}/edit/goal`])
@@ -675,7 +675,7 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
   const lead = S.socialPath('activity', 'Mira', social)
   const autumn = base.snapshot.challenges.find((c) => c.value.name === 'Autumn kilometres')
   eq(
-    [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/to.atpota.tracker.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
+    [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/app.ethogram.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
     ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
   )
   eq(['/privacy', '/terms/', '/Contact?x=1'].map(F.signedOutScreen), ['privacy', 'terms', 'contact'], 'the legal pages are three screens')
@@ -751,17 +751,17 @@ await check('--pds (the people\u2019s PDS failing): error answers 502 (read as f
   const live = { list: (c) => base.records[c] || [], collections: () => Object.keys(base.records) }
   const run = trackerOf('mira', 'Run').uri.split('/').pop()
   const net = (pds) => makeSocialNet({ directory: social.directory, repos: social.repos, liveRepo: live, did: PREVIEW_DID, pds })
-  const get = (n, repo, q = `com.atproto.repo.getRecord?repo=${repo}&collection=to.atpota.tracker.number&rkey=${run}`) => n.handle(new URL(`${S.SOCIAL_PDS}/xrpc/${q}`), 'fetch')
+  const get = (n, repo, q = `com.atproto.repo.getRecord?repo=${repo}&collection=app.ethogram.number&rkey=${run}`) => n.handle(new URL(`${S.SOCIAL_PDS}/xrpc/${q}`), 'fetch')
   const everyone = net({ mode: 'error', did: null })
-  eq([get(everyone, MIRA).status, get(everyone, did('ben')).status, get(everyone, 'nobody.bsky.social').status, get(everyone, PREVIEW_DID, `com.atproto.repo.listRecords?repo=${PREVIEW_DID}&collection=to.atpota.tracker.number`).status], [502, 502, 502, 502], 'everyone, Alex and an unknown repo too')
+  eq([get(everyone, MIRA).status, get(everyone, did('ben')).status, get(everyone, 'nobody.bsky.social').status, get(everyone, PREVIEW_DID, `com.atproto.repo.listRecords?repo=${PREVIEW_DID}&collection=app.ethogram.number`).status], [502, 502, 502, 502], 'everyone, Alex and an unknown repo too')
   eq(JSON.parse(get(everyone, MIRA).body).error, 'InternalServerError')
   const one = net({ mode: 'error', did: MIRA })
-  eq([get(one, MIRA).status, get(one, 'miraokafor.bsky.social').status, get(one, did('ben'), `com.atproto.repo.listRecords?repo=${did('ben')}&collection=to.atpota.tracker.number`).status], [502, 502, 200], 'Mira by DID or handle; Ben answers')
+  eq([get(one, MIRA).status, get(one, 'miraokafor.bsky.social').status, get(one, did('ben'), `com.atproto.repo.listRecords?repo=${did('ben')}&collection=app.ethogram.number`).status], [502, 502, 200], 'Mira by DID or handle; Ben answers')
   eq([one.handle(new URL(`https://plc.directory/${MIRA}`), 'fetch').status, one.handle(new URL(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=${MIRA}`), 'fetch').status], [200, 200], 'her DID document and Bluesky profile still answer')
   // The app reads a 502 as a server that didn't answer, not a record that is gone.
   ok(remoteReadFailure({ status: 502 }) === 'failed' && remoteReadFailure({ status: 400 }) === 'missing', 'utils/trackerPage.js#remoteReadFailure: 502 is failed')
   const hold = net({ mode: 'hold', did: MIRA })
-  const url = (repo) => new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${repo}&collection=to.atpota.tracker.number&rkey=${run}`)
+  const url = (repo) => new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${repo}&collection=app.ethogram.number&rkey=${run}`)
   eq([hold.held(url(MIRA), 'fetch'), hold.held(url(did('ben')), 'fetch'), hold.held(url(MIRA), 'image'), hold.held(new URL(`https://plc.directory/${MIRA}`), 'fetch'), everyone.held(url(MIRA), 'fetch')], [true, false, false, false, false], 'held: her reads only, never an image, PLC or error mode')
   eq(get(hold, MIRA).status, 200, 'answered as usual once let go')
   eq(net(null).held(url(MIRA), 'fetch'), false, 'off: nothing held')
@@ -772,8 +772,8 @@ await check('--pds :<method> (P8.2): one read fails or waits (a tracker page’s
   const net = (pds) => makeSocialNet({ directory: social.directory, repos: social.repos, liveRepo: live, did: PREVIEW_DID, pds })
   const LIST = 'com.atproto.repo.listRecords'
   const run = trackerOf('mira', 'Run').uri.split('/').pop()
-  const rec = (repo) => new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${repo}&collection=to.atpota.tracker.number&rkey=${run}`)
-  const list = (repo, extra = '') => new URL(`${S.SOCIAL_PDS}/xrpc/${LIST}?repo=${repo}&collection=to.atpota.tracker.entry&limit=100${extra}`)
+  const rec = (repo) => new URL(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${repo}&collection=app.ethogram.number&rkey=${run}`)
+  const list = (repo, extra = '') => new URL(`${S.SOCIAL_PDS}/xrpc/${LIST}?repo=${repo}&collection=app.ethogram.entry&limit=100${extra}`)
   const err = net({ mode: 'error', did: null, method: LIST })
   eq([err.handle(list(MIRA), 'fetch').status, err.handle(list(PREVIEW_DID), 'fetch').status, err.handle(rec(MIRA), 'fetch').status], [502, 502, 200], 'error:listRecords: every listRecords, never getRecord')
   const hold = net({ mode: 'hold', did: PREVIEW_DID, method: LIST })
@@ -794,8 +794,8 @@ await check('--pds :<method> (P8.2): one read fails or waits (a tracker page’s
     throw new Error('no last page')
   }
   const plain = net(null)
-  eq(pages(plain, PREVIEW_DID).length, base.records['to.atpota.tracker.entry'].length, "Alex's every entry, signed out")
-  eq(pages(plain, MIRA).length, social.repos[MIRA]['to.atpota.tracker.entry'].length, "Mira's every entry")
+  eq(pages(plain, PREVIEW_DID).length, base.records['app.ethogram.entry'].length, "Alex's every entry, signed out")
+  eq(pages(plain, MIRA).length, social.repos[MIRA]['app.ethogram.entry'].length, "Mira's every entry")
   // shoot.mjs names a method in --pds, and a member's space record.
   const names = (...args) => {
     const r = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--list', ...args], { encoding: 'utf8' })
@@ -823,7 +823,7 @@ await check('--variant metrics (P8.2): Mira’s Run carries two, its target conv
   const crew = (variant) => {
     const sf = buildSpaceFixture(PREVIEW_DID, now, { variant })
     const group = Object.values(sf.repos).find((byRepo) => Object.keys(byRepo).length > 1)
-    return Object.fromEntries(Object.entries(group).map(([d, cols]) => [d.split(':').pop(), (cols['to.atpota.tracker.number'] || [])[0]?.value.metrics?.map((m) => m.key) || null]))
+    return Object.fromEntries(Object.entries(group).map(([d, cols]) => [d.split(':').pop(), (cols['app.ethogram.number'] || [])[0]?.value.metrics?.map((m) => m.key) || null]))
   }
   eq(crew('metrics'), { preview7harness7fixturez: ['longest-run'], preview7member7rowan: ['this-month'], preview7member7imani: null })
   eq(crew('measured'), { preview7harness7fixturez: null, preview7member7rowan: null, preview7member7imani: null })
@@ -832,7 +832,7 @@ await check('--variant metrics (P8.2): Mira’s Run carries two, its target conv
 await check('names (R9): addresses under one rkey in different collections get different files; two addresses one file is refused', () => {
   const R = trackerOf('mira', 'Run').uri.split('/').pop()
   const list = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--list', ...args], { encoding: 'utf8' })
-  const r = list('--logged-out', ...['number', 'challenge', 'entry'].map((c) => `/profile/nobody.bsky.social/to.atpota.tracker.${c}/${R}`))
+  const r = list('--logged-out', ...['number', 'challenge', 'entry'].map((c) => `/profile/nobody.bsky.social/app.ethogram.${c}/${R}`))
   eq(r.status, 0, r.stderr)
   const names = r.stdout.trim().split('\n').map((l) => l.split('\t')[0])
   eq(names, ['public-nobody-bsky-social-tracker-run', `public-nobody-bsky-social-challenge-${R}`, `public-nobody-bsky-social-entry-${R}`])
@@ -847,9 +847,9 @@ await check('signed out, the network as shoot.mjs builds it: DID documents and t
   const get = (u) => JSON.parse(net.handle(new URL(u), 'fetch').body)
   eq(get(`https://plc.directory/${MIRA}`).service[0].serviceEndpoint, S.SOCIAL_PDS, "Mira's PDS")
   const run = trackerOf('mira', 'Run')
-  eq(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${MIRA}&collection=to.atpota.tracker.number&rkey=${run.uri.split('/').pop()}`).value.name, 'Run', 'her Run')
+  eq(get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.getRecord?repo=${MIRA}&collection=app.ethogram.number&rkey=${run.uri.split('/').pop()}`).value.name, 'Run', 'her Run')
   eq(get(`https://public.api.bsky.app/xrpc/app.bsky.actor.getProfiles?actors=${MIRA}`).profiles[0].followersCount, 0, 'no graph to count')
-  const likes = get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.listRecords?repo=${PREVIEW_DID}&collection=to.atpota.tracker.like`).records
+  const likes = get(`${S.SOCIAL_PDS}/xrpc/com.atproto.repo.listRecords?repo=${PREVIEW_DID}&collection=app.ethogram.like`).records
   eq(likes.length, 0, "Alex's live repo, without --social's like")
 })
 
@@ -864,17 +864,17 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   const st = { blobs: 0 }
   const blob = () => JSON.parse(F.bffExtra('/oauth/upload-blob', { http: 'POST', postData: JSON.stringify({ blob: 'AAAA', encoding: 'image/jpeg' }), state: st }).body).data.blob
   ok(blob().ref.$link !== blob().ref.$link, 'two uploads, two CIDs')
-  ok(/^com\.atproto\.repo\.putRecord to\.atpota\.tracker\.like\/abc /.test(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'to.atpota.tracker.like', rkey: 'abc', record: {} }) })), 'write line')
+  ok(/^com\.atproto\.repo\.putRecord app\.ethogram\.like\/abc /.test(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'app.ethogram.like', rkey: 'abc', record: {} }) })), 'write line')
   eq(F.describeWrite('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '' }), null, 'reads are not writes')
   // Your own PDS holds your repo and no one else's.
   const me = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
-  const asked = (repo, method = 'listRecords') => F.foreignRepo(`com.atproto.repo.${method}`, { repo, collection: 'to.atpota.tracker.number' }, me)
+  const asked = (repo, method = 'listRecords') => F.foreignRepo(`com.atproto.repo.${method}`, { repo, collection: 'app.ethogram.number' }, me)
   eq([asked(PREVIEW_DID), asked('AlexRivera.bsky.social'), asked(undefined), asked(MIRA, 'putRecord')], [null, null, null, null], 'yours, by DID or handle')
   eq(['getRecord', 'listRecords', 'describeRepo'].map((m) => asked(MIRA, m)?.code), ['InvalidRequest', 'InvalidRequest', 'InvalidRequest'], 'someone else’s is not in it')
   // A long copy still shows who sees it and where it came from, whole.
-  const copy = { $type: 'to.atpota.tracker.number', name: 'Run', notes: 'x'.repeat(2000), visibility: 'unlisted', source: { uri: 'at://did:plc:mira/to.atpota.tracker.number/3abc', did: 'did:plc:mira' } }
-  const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'to.atpota.tracker.number', rkey: 'r1', record: copy }) })
-  ok(line.includes('[visibility=unlisted source={"uri":"at://did:plc:mira/to.atpota.tracker.number/3abc","did":"did:plc:mira"}]'), 'privacy fields first, whole')
+  const copy = { $type: 'app.ethogram.number', name: 'Run', notes: 'x'.repeat(2000), visibility: 'unlisted', source: { uri: 'at://did:plc:mira/app.ethogram.number/3abc', did: 'did:plc:mira' } }
+  const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'app.ethogram.number', rkey: 'r1', record: copy }) })
+  ok(line.includes('[visibility=unlisted source={"uri":"at://did:plc:mira/app.ethogram.number/3abc","did":"did:plc:mira"}]'), 'privacy fields first, whole')
   ok(line.length < 900, 'the rest clipped')
 })
 
@@ -882,9 +882,9 @@ await check('--fail-writes: 5xx keeps an op queued, 4xx drops it; a collection n
   const put = (collection, failWrites) => F.bffExtra('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection, rkey: 'x', record: {} }), failWrites, state: { blobs: 0 } })
   const five = F.parseFailWrites('5xx')
   const fourPost = F.parseFailWrites('4xx:app.bsky.feed.post')
-  eq([put('to.atpota.tracker.like', five).status, JSON.parse(put('to.atpota.tracker.like', five).body).success], [503, false], '5xx')
+  eq([put('app.ethogram.like', five).status, JSON.parse(put('app.ethogram.like', five).body).success], [503, false], '5xx')
   eq(put('app.bsky.feed.post', fourPost).status, 400, '4xx on the post')
-  eq(put('to.atpota.tracker.like', fourPost), null, 'another collection passes')
+  eq(put('app.ethogram.like', fourPost), null, 'another collection passes')
   eq(F.bffExtra('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '', failWrites: five, state: { blobs: 0 } }), null, 'reads pass')
   let threw = false
   try {
@@ -912,8 +912,8 @@ function cardHead(sf, key, at = now) {
   const entries = (sf.repos[who][ENTRY] || []).filter((e) => e.value.visibility === 'public' && Date.parse(e.value.createdAt) <= at.getTime())
   const lead = entries.sort((a, b) => a.value.createdAt.localeCompare(b.value.createdAt)).at(-1)
   if (!lead) return null
-  const config = list('to.atpota.tracker.checkins', '&limit=1').find((r) => r.uri.endsWith('/self')) || null
-  const records = checkinIds(config).flatMap((id) => pageFor(id, list('to.atpota.tracker.checkin', `&limit=40&cursor=${occurrenceCursor(id, lead.value.date)}`)))
+  const config = list('app.ethogram.checkins', '&limit=1').find((r) => r.uri.endsWith('/self')) || null
+  const records = checkinIds(config).flatMap((id) => pageFor(id, list('app.ethogram.checkin', `&limit=40&cursor=${occurrenceCursor(id, lead.value.date)}`)))
   const substrate = Object.entries(sf.repos[who]).find(([, rows]) => rows.some((r) => r.uri === lead.value.tracker))?.[0].split('.').pop()
   const occ = occurrenceIndex(records, config)({ uri: lead.uri, trackerUri: lead.value.tracker, substrate, createdAt: lead.value.createdAt, date: lead.value.date, startedAt: lead.value.startedAt, endedAt: lead.value.endedAt })
   if (!occ) return null
@@ -927,12 +927,12 @@ await gap("D11, DD5: the Friends cards read 'Evening check-in · 20:12' (Mira), 
 }))
 
 await check("friends' evening check-ins: what each one asked, skipped and listed; Mira's Mood stays out; in progress at 20:10; none of today's at noon", () => {
-  const occ = (sf, key, date) => (sf.repos[did(key)]['to.atpota.tracker.checkin'] || []).find((r) => r.uri.endsWith(`/evening-${date}-1`))?.value || null
+  const occ = (sf, key, date) => (sf.repos[did(key)]['app.ethogram.checkin'] || []).find((r) => r.uri.endsWith(`/evening-${date}-1`))?.value || null
   const mira = occ(social, 'mira', '2026-10-18')
   eq([mira.startedAt.slice(11, 16), mira.finishedAt.slice(11, 16), mira.answered.length, mira.skipped.length, mira.entries.length], [new Date('2026-10-18T20:05').toISOString().slice(11, 16), new Date('2026-10-18T20:12').toISOString().slice(11, 16), 4, 1, 1], 'Mira tonight: four answered, Garden log skipped, the session listed')
-  const asked = social.repos[MIRA]['to.atpota.tracker.checkins'][0].value.checkins[0].trackers
+  const asked = social.repos[MIRA]['app.ethogram.checkins'][0].value.checkins[0].trackers
   ok(!asked.includes(trackerOf('mira', 'Mood').uri), 'Mood (unlisted) is not in her check-in')
-  ok(!JSON.stringify(social.repos[MIRA]['to.atpota.tracker.checkin']).includes(trackerOf('mira', 'Mood').uri), 'nor in any occurrence')
+  ok(!JSON.stringify(social.repos[MIRA]['app.ethogram.checkin']).includes(trackerOf('mira', 'Mood').uri), 'nor in any occurrence')
   const sam = occ(social, 'sam', '2026-10-18')
   eq([sam.answered.length, sam.entries.length, !!sam.skipped], [2, 1, false], 'Sam tonight: Reading and Water')
   const at = (t) => new Date(`2026-10-18T${t}`)
@@ -1019,7 +1019,7 @@ await check("measured (P8.1): Run in metres (6.1 km is 6100000, 20 km 20000000, 
   eq(runs.find((e) => e.value.date === '2026-10-17').value.value, 6100000, "Saturday's 6.1 km")
   eq(runs.map((e) => e.value.value), plain.map((e) => e.value.value * 100000), 'every run, the default × 100000')
   eq(runs.find((e) => e.value.date === '2026-10-15').value.note, 'Hill repeats. Legs gone.', 'the note as written')
-  const rec = measuredBase.records['to.atpota.tracker.number'].find((r) => r.uri === run.uri)
+  const rec = measuredBase.records['app.ethogram.number'].find((r) => r.uri === run.uri)
   ok(rec.value === run.value, 'the fake PDS and the cold paint share the record')
 
   const weight = trackerNamed(measuredBase, 'Weight')
@@ -1046,7 +1046,7 @@ await check("measured: Autumn kilometres' template measures distance (no pin), i
   const otherEntries = (f) => f.records[ENTRY].filter((e) => !turnedUris.has(e.value.tracker))
   eq(JSON.stringify(otherEntries(measuredBase)), JSON.stringify(otherEntries(base)), 'their entries')
   for (const nsid of Object.keys(base.records)) {
-    if (['to.atpota.tracker.number', 'to.atpota.tracker.dataset', 'to.atpota.tracker.challenge', ENTRY].includes(nsid)) continue
+    if (['app.ethogram.number', 'app.ethogram.dataset', 'app.ethogram.challenge', ENTRY].includes(nsid)) continue
     eq(JSON.stringify(measuredBase.records[nsid]), JSON.stringify(base.records[nsid]), nsid)
   }
   eq(deriveLeveling(measuredBase.snapshot).xp, 4160, 'XP')
@@ -1077,14 +1077,14 @@ await check('measured with the social fixture: everyone’s km in metres, the Au
   const plainRanked = await publicBoard(autumn)
   eq(ranked.map((r) => [r.rank, r.did, r.current]), plainRanked.map((r) => [r.rank, r.did, Math.round(r.current * 1000)]), 'ranked in metres')
   // The people's runs, Rowan's Cycling, Night walks, the crowd's copies: all measured; nothing else is.
-  const numbers = Object.entries(sm.repos).filter(([d]) => d !== PREVIEW_DID).flatMap(([, cols]) => cols['to.atpota.tracker.number'] || [])
-  const km = Object.entries(social.repos).filter(([d]) => d !== PREVIEW_DID).flatMap(([, cols]) => cols['to.atpota.tracker.number'] || []).filter((r) => r.value.unit === 'km')
+  const numbers = Object.entries(sm.repos).filter(([d]) => d !== PREVIEW_DID).flatMap(([, cols]) => cols['app.ethogram.number'] || [])
+  const km = Object.entries(social.repos).filter(([d]) => d !== PREVIEW_DID).flatMap(([, cols]) => cols['app.ethogram.number'] || []).filter((r) => r.value.unit === 'km')
   ok(km.length > 200, `the default's km trackers (${km.length})`)
   eq(numbers.filter((r) => r.value.dimension).length, km.length, 'every km tracker measured')
   ok(numbers.filter((r) => r.value.dimension).every((r) => r.value.dimension === 'distance' && r.value.unit === 'm' && r.value.scale === 3 && !('unitOverride' in r.value)), 'in metres, no pin')
   eq(numbers.filter((r) => r.value.unit === 'km').length, 0, 'no km left')
   const miraRun = trackerOf('mira', 'Run')
-  const miraRunM = sm.repos[MIRA]['to.atpota.tracker.number'].find((r) => r.uri === miraRun.uri)
+  const miraRunM = sm.repos[MIRA]['app.ethogram.number'].find((r) => r.uri === miraRun.uri)
   eq(miraRunM.value.goal.targetValue, miraRun.value.goal.targetValue * 100000, "Mira's weekly 25 km")
   const lead = sm.repos[MIRA][ENTRY].find((e) => e.value.tracker === miraRun.uri && e.value.date === '2026-10-18')
   eq([lead.value.value, lead.value.note], [8400000, 'Canal loop, finally dry.'], "her lead's 8.4 km, the note as written")
@@ -1127,18 +1127,18 @@ await check("measured spaces: every member's Crew km and the league in metres (4
   eq(JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, {})), JSON.stringify(plain), 'no variant, no change')
   const sm = buildSpaceFixture(PREVIEW_DID, now, { variant: 'measured' })
   const group = (sf) => Object.values(sf.repos[sf.groupUri])
-  const crews = group(sm).flatMap((cols) => cols['to.atpota.tracker.number'] || [])
+  const crews = group(sm).flatMap((cols) => cols['app.ethogram.number'] || [])
   eq(crews.map((r) => [r.value.name, r.value.dimension, r.value.unit, r.value.scale, r.value.goal.targetValue]), Array(3).fill(['Crew km', 'distance', 'm', 3, 400000000]), 'the three Crew km')
   eq(group(sm).flatMap((cols) => cols[ENTRY] || []).map((r) => r.value.value), group(plain).flatMap((cols) => cols[ENTRY] || []).map((r) => r.value.value * 100000), 'every entry')
   ok(group(sm).flatMap((cols) => cols[ENTRY] || []).some((r) => r.value.value === 12100000), '121 is 12100000')
-  const league = group(sm).flatMap((cols) => cols['to.atpota.tracker.challenge'] || [])[0].value
+  const league = group(sm).flatMap((cols) => cols['app.ethogram.challenge'] || [])[0].value
   eq([league.template, league.goal.targetValue, league.name], [{ inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3, color: 'moss' }, 400000000, 'Crew 400 km'], 'the league')
   eq(JSON.stringify(sm.repos[sm.personalUri]), JSON.stringify(plain.repos[plain.personalUri]), 'Resting pulse (bpm) stays free text')
 })
 
 await check('--units: the account’s choice on preferences (and the cold paint), nothing by default; parseUnits; the file name ends -units-<s>', () => {
   const imperial = buildFixture(PREVIEW_DID, now, { units: 'imperial' })
-  eq([imperial.snapshot.preferences.value.units, imperial.records['to.atpota.tracker.preferences'][0].value.units], ['imperial', 'imperial'], 'imperial')
+  eq([imperial.snapshot.preferences.value.units, imperial.records['app.ethogram.preferences'][0].value.units], ['imperial', 'imperial'], 'imperial')
   eq(buildFixture(PREVIEW_DID, now, { units: 'metric' }).snapshot.preferences.value.units, 'metric', 'metric')
   ok(!('units' in base.snapshot.preferences.value) && !('units' in buildFixture(PREVIEW_DID, now, { units: 'yards' }).snapshot.preferences.value), 'the default (and a word it does not know) writes no key')
   const { units, ...rest } = imperial.snapshot.preferences.value // eslint-disable-line no-unused-vars
@@ -1166,8 +1166,8 @@ await check('--units: the account’s choice on preferences (and the cold paint)
 // ------------------------------------------ private fields (P8.3): private-fields
 
 const PF = 'metrics,private-fields'
-const PART = 'to.atpota.tracker.entryPart'
-const DATASET = 'to.atpota.tracker.dataset'
+const PART = 'app.ethogram.entryPart'
+const DATASET = 'app.ethogram.dataset'
 // Every public record a run serves: each repo the PDS and the AppView read
 // (Alex's own, the base fixture's, among them), as { did, collection, row }.
 const publicRows = (sf) => Object.entries(sf.repos).flatMap(([d, cols]) => Object.entries(cols).flatMap(([collection, rows]) => rows.map((row) => ({ did: d, collection, row }))))
@@ -1375,8 +1375,8 @@ await check('private-fields: a part’s write line names its space and collectio
 
 // ------------------------------------------------------- areas (P8.4): areas
 
-const FOLDER_PART = 'to.atpota.tracker.folderPart'
-const NUMBER = 'to.atpota.tracker.number'
+const FOLDER_PART = 'app.ethogram.folderPart'
+const NUMBER = 'app.ethogram.number'
 const plainSpaces = buildSpaceFixture(PREVIEW_DID, now)
 const arSpaces = buildSpaceFixture(PREVIEW_DID, now, { variant: 'areas' })
 const arOn = buildFixture(PREVIEW_DID, now, { variant: 'areas', spacesMode: 'on' })
@@ -1491,15 +1491,15 @@ await check('areas: a part’s write is a space write (--writes public:false); a
   const all = shootList('--all')
   eq(all.status, 0, all.stderr)
   const rows = new Map(all.stdout.trim().split('\n').map((l) => l.split('\t')).map(([n, path, key]) => [n, [path, key]]))
-  const bodyPath = `/profile/${PREVIEW_DID}/to.atpota.tracker.folder/${arBody.rkey}`
-  const descriptorRkey = arSpaces.repos[arSpaces.groupUri][PREVIEW_DID]['to.atpota.tracker.folder'][0].rkey
+  const bodyPath = `/profile/${PREVIEW_DID}/app.ethogram.folder/${arBody.rkey}`
+  const descriptorRkey = arSpaces.repos[arSpaces.groupUri][PREVIEW_DID]['app.ethogram.folder'][0].rkey
   eq(
     ['folder-body', 'folder-body-areas-with-spaces', 'mira-folder', 'space-folder-group-descriptor', 'sign-in-folder-body', 'folder-new'].map((n) => rows.get(n)),
     [
       [bodyPath, 'area'],
       [bodyPath, 'area'],
-      [`/profile/${MIRA}/to.atpota.tracker.folder/${arBody.rkey}`, 'profile'],
-      [`/space/${PREVIEW_DID}/to.atpota.tracker.group/${arSpaces.groupUri.split('/').pop()}/${PREVIEW_DID}/to.atpota.tracker.folder/${descriptorRkey}`, 'not-found'],
+      [`/profile/${MIRA}/app.ethogram.folder/${arBody.rkey}`, 'profile'],
+      [`/space/${PREVIEW_DID}/app.ethogram.group/${arSpaces.groupUri.split('/').pop()}/${PREVIEW_DID}/app.ethogram.folder/${descriptorRkey}`, 'not-found'],
       [bodyPath, 'sign-in'],
       ['/folder/new', 'trackers'],
     ],
@@ -1510,7 +1510,7 @@ await check('areas: a part’s write is a space write (--writes public:false); a
   const help = flat(shootList('--help').stdout)
   ok(readme.includes('| `areas` |') && readme.includes('area:Body (folder:Body too): the area page') && readme.includes('node scripts/preview/shoot.mjs area:Body --spaces --variant areas --size both --theme both --out <dir>'), 'the README has the variant, the shortcut and the example')
   ok(/\| record permalinks \|[^\n]*\| [^\n]*`area`[^\n]*\|$/m.test(readme) && !readme.includes('`trackers` (at `/trackers?group=folder`)'), 'the README’s --all row expects area')
-  ok(readme.includes('`to.atpota.tracker.folderPart`') && readme.includes('Body\'s area part'), 'the README’s personal space names the part')
+  ok(readme.includes('`app.ethogram.folderPart`') && readme.includes('Body\'s area part'), 'the README’s personal space names the part')
   ok(help.includes('area:<Name> (folder:<Name> too) an area’s page') && help.includes('areas (with --spaces Body’s private part lists Resting pulse; with --spaces off it is only in the snapshot)'), '--help has the shortcut and the variant')
 })
 
@@ -1708,9 +1708,9 @@ const R = await import('../src/utils/route.js')
 const RP = await import('../src/utils/routeParse.js')
 const FX = await import('./preview/fixture.mjs')
 const SB = await import('./preview/fixtures/build.mjs')
-const PART_C = 'to.atpota.tracker.entryPart'
-const DATASET_C = 'to.atpota.tracker.dataset'
-const CHECKIN_C = 'to.atpota.tracker.checkin'
+const PART_C = 'app.ethogram.entryPart'
+const DATASET_C = 'app.ethogram.dataset'
+const CHECKIN_C = 'app.ethogram.checkin'
 const rtOn = buildFixture(PREVIEW_DID, now, { variant: 'routes', spacesMode: 'on' })
 const rtOff = buildFixture(PREVIEW_DID, now, { variant: 'routes', spaces: false, spacesMode: 'off' })
 const rtPlain = buildFixture(PREVIEW_DID, now, { variant: 'routes' })
@@ -2167,14 +2167,16 @@ await check('pace: the shot names (tracker-books-pace…), the clashes refused; 
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
-// leaderboard row its `score` (sql/025), which the digests leave out. A
+// leaderboard row its `score` (sql/025), which the digests leave out. Taken
+// again when the lexicons became app.ethogram.*: only the names, the hashes of
+// an address (rkeys, cids) and the order those sort in had changed. A
 // deliberate change to the default fixture updates these.
 await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables (but each entry row’s null route) and views (but each leaderboard row’s score)', async () => {
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: '1a818d946f905934', snapshot: '4ad4fbce4c3d35eb', storage: 'fd75489b21ebe083', spaces: '9f111f9137fb5910', social: '72a26d0d8c812636', socialSnap: '0ed09beb43443800', tables: 'c7a2b470c8a23954', views: '81206dda7c1ad687' },
-    metrics: { records: 'e3616fe27785a392', snapshot: 'aa78201e4bef319b', storage: 'fd75489b21ebe083', spaces: '7db42d1680de1590', social: '2c340569a1fd9271', socialSnap: '55820de900da3f02', tables: 'b83588e56e3d9ecf', views: 'ddad306f054e163f' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '97d9fb28db7fb9ca', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'a4aa91da42ee25e0' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'f7fef5c5a59bb921', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '8fb0a7b7687dd534' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })
@@ -2203,7 +2205,7 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const read = (collection, repo = PREVIEW_DID) => new URLSearchParams({ repo, collection, limit: '100' })
   const seen = new Set()
   const act = (params, mode, xrpc = 'com.atproto.repo.listRecords', route = '/oauth/proxy') => F.firstLoadAction(route, { xrpc, params, did: PREVIEW_DID, mode, seen })
-  eq([act(read(ENTRY), 'fail'), act(read(ENTRY), 'fail'), act(read('to.atpota.tracker.number'), 'fail')], ['fail', null, 'fail'], 'once per collection')
+  eq([act(read(ENTRY), 'fail'), act(read(ENTRY), 'fail'), act(read('app.ethogram.number'), 'fail')], ['fail', null, 'fail'], 'once per collection')
   eq(act(read(ENTRY, MIRA), 'fail'), null, "someone else's repo")
   eq(act(read(ENTRY), 'fail', 'com.atproto.repo.getRecord'), null, 'only listRecords')
   eq([act(read(ENTRY), 'hold'), act(read(ENTRY), 'hold')], ['hold', 'hold'], 'hold holds every read')
@@ -2677,15 +2679,15 @@ await check('nothing after now: at 12:00 nobody else has a record, a row or a no
   eq(v.tables.get('trackerapp_notifications').filter((n) => later(n.indexed_at) || later(n.created_at)).length, 0, 'notifications')
   // Every like, reply and join points at something that exists.
   const uris = new Set(Object.values(sf.repos).flatMap((cols) => Object.values(cols).flat().map((r) => r.uri)))
-  for (const r of others.flatMap(([, cols]) => [...(cols['to.atpota.tracker.like'] || []), ...(cols['to.atpota.tracker.comment'] || [])])) ok(uris.has(r.value.subject), `${r.uri} -> ${r.value.subject}`)
-  for (const r of others.flatMap(([, cols]) => cols['to.atpota.tracker.challengeParticipant'] || [])) ok(uris.has(r.value.tracker), `${r.uri} -> ${r.value.tracker}`)
+  for (const r of others.flatMap(([, cols]) => [...(cols['app.ethogram.like'] || []), ...(cols['app.ethogram.comment'] || [])])) ok(uris.has(r.value.subject), `${r.uri} -> ${r.value.subject}`)
+  for (const r of others.flatMap(([, cols]) => cols['app.ethogram.challengeParticipant'] || [])) ok(uris.has(r.value.tracker), `${r.uri} -> ${r.value.tracker}`)
   // Mira's evening and Tomas's 09:15 follow haven't happened; Jonas's morning has.
   const mira = (sf.repos[MIRA][ENTRY] || []).filter((e) => e.value.date === '2026-10-18')
   eq(mira.length, 0, "Mira's evening")
   ok(sf.repos[did('jonas')][ENTRY].some((e) => e.value.date === '2026-10-18'), "Jonas's morning")
-  ok((sf.repos[did('tomas')]['to.atpota.tracker.follow'] || []).some((f) => f.value.subject === PREVIEW_DID), "Tomas's follow (09:15) is there by noon")
+  ok((sf.repos[did('tomas')]['app.ethogram.follow'] || []).some((f) => f.value.subject === PREVIEW_DID), "Tomas's follow (09:15) is there by noon")
   const early = S.buildSocialFixture(buildFixture(PREVIEW_DID, new Date('2026-10-18T09:00')), new Date('2026-10-18T09:00'))
-  ok(!(early.repos[did('tomas')]['to.atpota.tracker.follow'] || []).some((f) => f.value.subject === PREVIEW_DID), '… and not at 09:00')
+  ok(!(early.repos[did('tomas')]['app.ethogram.follow'] || []).some((f) => f.value.subject === PREVIEW_DID), '… and not at 09:00')
 })
 
 await check('deterministic: the same moment gives the same fixture and the same tables', () => {

@@ -2,7 +2,7 @@
 //
 // Attribution is record-based (there's no central account DB; the AppView is a
 // read-only aggregation over the firehose). A new user who arrives through
-// someone's invite link writes a to.atpota.tracker.referral record pointing at
+// someone's invite link writes an app.ethogram.referral record pointing at
 // their referrer; the consumer indexes it and the `trackerapp_referrals` view
 // counts referrals per referrer. This module reads that view (anon key) and maps
 // a referral count to rewards. It degrades to null/zero when Supabase isn't

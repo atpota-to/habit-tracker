@@ -10,14 +10,15 @@
 // No imports and plain values only: Node, the Vite config and Vercel's edge
 // bundle all import this file by a relative path.
 //
-// The name is the placeholder until decision D-14 picks one (spec §10.7,
-// docs/design/decisions.md). Naming the app is an edit to this file:
-// screens/auth/Brand.jsx, screens/auth/authWords.js and utils/shareText.js
-// (composed posts, link cards) re-export this APP_NAME. The one copy left is
-// ui/shell/Sidebar.jsx's appName default, since ui/ imports nothing outside
-// itself; the shell passes it this name.
+// The name is decision D-14 (docs/design/decisions.md): Ethogram, at
+// ethogram.app. screens/auth/Brand.jsx, screens/auth/authWords.js and
+// utils/shareText.js (composed posts, link cards) re-export this APP_NAME.
+// Three copies can't import it and are kept in step by hand: the backend's
+// client_name (backend/lib/config.js, its own project), the iOS app's
+// AppInfo.swift, and ui/shell/Sidebar.jsx's appName default (ui/ imports
+// nothing outside itself; the shell passes it this name).
 
-export const APP_NAME = '[App name]'
+export const APP_NAME = 'Ethogram'
 
 // The home-screen label under the icon (manifest short_name). Launchers cut
 // it after about 12 characters; the same as the name while that fits.

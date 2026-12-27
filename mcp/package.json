@@ -2,7 +2,7 @@
   "name": "tracker-mcp",
   "version": "0.1.0",
   "private": true,
-  "description": "MCP server for logging and reading to.atpota.tracker.* data in a user's AT Protocol repo",
+  "description": "MCP server for logging and reading app.ethogram.* data in a user's AT Protocol repo",
   "type": "module",
   "bin": { "tracker-mcp": "src/stdio.js" },
   "scripts": {

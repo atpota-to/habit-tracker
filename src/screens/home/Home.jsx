@@ -17,7 +17,7 @@
 // a failed first load. The running clock is the shell's.
 //
 // All of it is derived by utils/homeModel.js through hooks/useHomeModel.js.
-// The h1 is the greeting, so the tab names the place: "Home · [App name]".
+// The h1 is the greeting, so the tab names the place: "Home · Ethogram".
 import { useId, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import {

@@ -52,7 +52,7 @@ const NOW = new Date()
 const agoFrom = (at, n, h = 20, m = 0) => new Date(at.getFullYear(), at.getMonth(), at.getDate() - n, h, m)
 const ago = (n, h = 20, m = 0) => agoFrom(NOW, n, h, m)
 const DID = 'did:plc:checkjournal'
-const uri = (coll, rkey) => `at://${DID}/to.atpota.tracker.${coll}/${rkey}`
+const uri = (coll, rkey) => `at://${DID}/app.ethogram.${coll}/${rkey}`
 
 /* ------------------------------------------------------------------ journal */
 
@@ -212,7 +212,7 @@ const strength = T('dataset', 'Strength', {
   goal: { type: 'streak', basis: 'count', cadence: { frequency: 'weekly', timesPerPeriod: 3 } },
 })
 const kitchen = T('project', 'Kitchen', { milestones: [] })
-const pulse = { ...T('number', 'Resting pulse', { inputMethod: 'value', unit: 'bpm', scale: 0 }), space: 'at://did:plc:x/space/to.atpota.tracker.personal/self' }
+const pulse = { ...T('number', 'Resting pulse', { inputMethod: 'value', unit: 'bpm', scale: 0 }), space: 'at://did:plc:x/space/app.ethogram.personal/self' }
 const archived = T('number', 'Old', { inputMethod: 'value', archivedAt: '2026-01-01T00:00:00Z' })
 
 const numEntries = (vals, scale = 0, at = NOW) => vals.map((v, i) => (v == null ? null : { rkey: `n${i}`, value: { date: key(agoFrom(at, vals.length - 1 - i)), value: Math.round(v * 10 ** scale), createdAt: agoFrom(at, vals.length - 1 - i).toISOString() } })).filter(Boolean)

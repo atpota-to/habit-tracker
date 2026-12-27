@@ -38,8 +38,8 @@ const {
 
 // The collections read at send time. The namespace lives here too (CLAUDE.md
 // "Lexicon namespace"): a rename touches this pair.
-const CHECKINS_COLLECTION = 'to.atpota.tracker.checkins';
-const CHECKIN_COLLECTION = 'to.atpota.tracker.checkin';
+const CHECKINS_COLLECTION = 'app.ethogram.checkins';
+const CHECKIN_COLLECTION = 'app.ethogram.checkin';
 
 const RUN_LIMIT = 200; // due rows one run takes on
 const CONCURRENCY = 6;

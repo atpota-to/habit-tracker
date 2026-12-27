@@ -1,10 +1,10 @@
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.number",
+  "id": "app.ethogram.number",
   "defs": {
     "main": {
       "type": "record",
-      "description": "A tracker whose substrate is a scaled number per local day (ATProto has no float type; realValue*10^scale). Absorbs the retired habit/target/average kinds. `inputMethod` is a UX affordance over the same substrate: toggle (1/0 yes/no), counter (non-negative tally, scale 0), value (scaled decimal + unit), rating (bounded int, see #rating), or timer (duration stored as a scaled integer). An optional embedded `goal` (#goal) layers an objective on top; omit it for an open tracker. Each day's datapoint is a to.atpota.tracker.entry record with trackerKind 'number' and a deterministic per-day rkey (one entry per (tracker, date); re-logging a day upserts).",
+      "description": "A tracker whose substrate is a scaled number per local day (ATProto has no float type; realValue*10^scale). Absorbs the retired habit/target/average kinds. `inputMethod` is a UX affordance over the same substrate: toggle (1/0 yes/no), counter (non-negative tally, scale 0), value (scaled decimal + unit), rating (bounded int, see #rating), or timer (duration stored as a scaled integer). An optional embedded `goal` (#goal) layers an objective on top; omit it for an open tracker. Each day's datapoint is an app.ethogram.entry record with trackerKind 'number' and a deterministic per-day rkey (one entry per (tracker, date); re-logging a day upserts).",
       "key": "tid",
       "record": {
         "type": "object",

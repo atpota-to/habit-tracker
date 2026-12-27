@@ -120,10 +120,10 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `refused` | at-uri[] | trackers whose put the server refused for good this session (the six tracker collections only); a new array on each change. Cleared on sign-out; a later put to the same key that lands takes it off, and so does deleting the tracker |
 | `trackers` | `Tracker[]` | all six substrates, public and space, newest `updatedAt` (or `createdAt`) first, **archived included** (`value.archivedAt`) |
 | `entriesByTracker` | `{ [trackerUri]: Entry[] }` | ascending by `value.date`, then `createdAt` (`trackerService.byEntryTime`); no key for a tracker without entries. A form row with a private part is the two joined (§1.5, §4.7): it carries `part`, and `value.fields` holds private values, so a write or a broadcast surface reads `publicValueOf(row)` |
-| `entryParts` | `Record[]` | the private parts of your public form rows (`to.atpota.tracker.entryPart`, P8.3), read from your personal space, rows `{ uri, cid, rkey, space, value }`; persisted in the snapshot on this device only. A failed part read keeps what the store held |
+| `entryParts` | `Record[]` | the private parts of your public form rows (`app.ethogram.entryPart`, P8.3), read from your personal space, rows `{ uri, cid, rkey, space, value }`; persisted in the snapshot on this device only. A failed part read keeps what the store held |
 | `partsAt` | ms \| null | when this session last read the personal space's parts whole; never from the snapshot, and cleared when a public entry write is refused for good (the parts held may no longer be the host's) until the next whole read. While null, an edit of a row that doesn't carry its part can't move a private value (`resplitRow`'s `writable`) and its private inputs say they haven't loaded (§4.7) |
 | `folders` | `Record[]` | the public folder records: an area each (the UI's word, D-27), `value.members` = ordered URIs (trackers and challenges in the public repo; the area's trackers kept in the personal space are in its part, `folderParts`). Also holds the **descriptor folder** of every group space you created (`space` set, `members: []`, written by `spaceService.writeSpaceDescriptor`: it is the group's name), which is never an area: read areas through `utils/areas.js#isAreaFolder` / `areaFolders` (`utils/trackers.js#isSpaceDescriptor`; `trackerFolders` drops them and empty folders) |
-| `folderParts` | `Record[]` | the private parts of your areas (`to.atpota.tracker.folderPart`, P8.4, §2.6), read from your personal space, rows `{ uri, cid, rkey, space, value }` (the folder's rkey; `value.members` the area's whole order); persisted in the snapshot on this device only, and kept where spaces turn out not to work here (so an area can say its private trackers aren't available). Never joined into `folders`: `areaMembersOf` joins an area's two records when a screen asks. A failed part read keeps what the store held |
+| `folderParts` | `Record[]` | the private parts of your areas (`app.ethogram.folderPart`, P8.4, §2.6), read from your personal space, rows `{ uri, cid, rkey, space, value }` (the folder's rkey; `value.members` the area's whole order); persisted in the snapshot on this device only, and kept where spaces turn out not to work here (so an area can say its private trackers aren't available). Never joined into `folders`: `areaMembersOf` joins an area's two records when a screen asks. A failed part read keeps what the store held |
 | `folderPartsAt` | ms \| null | when this session last read the personal space's area parts whole (or learnt there can be none: spaces work and you have no personal space); never from the snapshot, and cleared when a folder write is refused for good until the next whole read. While null, an area with no part held can't write one (`areaGateFor` `'loading'`) |
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
@@ -176,7 +176,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useForegroundResync()` (trackerStore) | | mounted once in `app/AppRoot.jsx`: `refresh()` when the page becomes visible or comes back from the back-forward cache, at most every 30 s counting every other resync (`startForegroundResync` is the plain form) |
 | `useSync()` (`state/syncStore.js`) | `{ online, pending, syncing, waited }` | `online` follows the browser's `online` and `offline` events from load, signed in or out (syncStore's own listeners, §5.7); the rest is written by trackerStore. Feeds the sync status slot (spec §10.5). `waited`: changes have waited 3 s without a break (the store's own timer) |
 | `useSignedOut()` (`hooks/useSignedOut.js`) | bool | the session has resolved and nobody is signed in (`isReady && !isAuthenticated`): the one flag a public page drops what writes on (§5.7); false while the session resolves. Never infer it from the store being `idle` or `useOwnRecords()` saying `wait`: signed out both hold for good |
-| `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · [App name]" ("Settings · [App name]", "History, Run · [App name]"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · [App name]"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · [App name]" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
+| `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · Ethogram" ("Settings · Ethogram", "History, Run · Ethogram"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · Ethogram"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · Ethogram" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
 | `useUserLevel(did)` | `{ level, loading, failed, retrying, retry }`, `level` = `{ xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); a failed read is never cached and is read again on `retry()`, the next mount and coming back online; level and title via `utils/leveling.js#levelingFromXp(xp)` |
 | `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
@@ -332,7 +332,7 @@ Goal status is derived, never stored:
 (real numbers). `met` is `null` with no goal; never treat null as done.
 `now` is honoured throughout (§4.4).
 
-### 1.5 Entry shape (`to.atpota.tracker.entry`)
+### 1.5 Entry shape (`app.ethogram.entry`)
 
 Loaded: `{ uri, cid, rkey, space?, value }`. Optimistic: `{ rkey, value }`.
 Common value: `tracker` (URI), `trackerKind` (the substrate string), `date`
@@ -351,7 +351,7 @@ A "No X today" is never an entry (D-2); it lives on the check-in occurrence (§2
 
 **A form row with private values** (D-26, P8.3) is two records with one
 rkey: the entry above, holding the public and off-your-profile values, and
-its part, a `to.atpota.tracker.entryPart` in your personal space holding the
+its part, an `app.ethogram.entryPart` in your personal space holding the
 private ones (§1.6). The entry never names its part. In the store the owner's
 row is the two joined (`fieldPrivacy.js#joinEntryParts`): `{ ...entry, value:
 { ...entry.value, fields: <merged> }, part: { uri, cid, rkey, space, value,
@@ -389,7 +389,7 @@ Public in effect and trimmed).
 | referral | `referrer: did, via` |
 | profile | `displayName?, description?, avatar?: blob, banner?: blob` |
 | timer | `tracker, startedAt, category?, note?` (in memory it is `runningTimer`) |
-| entryPart | `entry` (the public entry's at:// URI), `tracker` (the public dataset's), `fields: #fieldValue[]` (at most 32, the private values; `[]` when the part holds only a route), `route?` (a workout's private route, `to.atpota.tracker.entry#route`, whole: P8.6), `createdAt`, `updatedAt?`; only in your personal space, with the entry's rkey (P8.3; in memory `entryParts`, §1.2) |
+| entryPart | `entry` (the public entry's at:// URI), `tracker` (the public dataset's), `fields: #fieldValue[]` (at most 32, the private values; `[]` when the part holds only a route), `route?` (a workout's private route, `app.ethogram.entry#route`, whole: P8.6), `createdAt`, `updatedAt?`; only in your personal space, with the entry's rkey (P8.3; in memory `entryParts`, §1.2) |
 | folderPart | `folder` (the public folder's at:// URI), `members: uri[]` (at most 1000: the area's whole order, its public members and the trackers kept in your personal space), `createdAt`, `updatedAt?`; only in your personal space, with the folder's rkey; the folder never names it (P8.4; in memory `folderParts`, §1.2, §2.6) |
 
 ---
@@ -552,13 +552,13 @@ entries; guardrails (`entry.min/max`) have no editor.
 
 ### 2.6 Areas (D-27: a folder with a page of its own)
 
-The UI says Area and Areas; the record (`to.atpota.tracker.folder`), the
+The UI says Area and Areas; the record (`app.ethogram.folder`), the
 collection, the store's calls and `?group=folder` keep `folder`. An area is
 a public folder in your repo (`utils/areas.js#isAreaFolder`); a group's
 descriptor folder never is (§1.2), and no screen, list or picker shows one.
 A public folder can't name a space tracker (the leak rule), so an area that
 holds trackers from your personal space keeps its whole order in a private
-part there (`to.atpota.tracker.folderPart`, the folder's rkey,
+part there (`app.ethogram.folderPart`, the folder's rkey,
 `{ folder, members, createdAt, updatedAt? }`; `docs/SPACES.md` "Areas").
 The folder never names its part. An area with no private member writes
 exactly what a folder always did.
@@ -591,7 +591,7 @@ trackers were read whole this session (rule 9); every challenge stays (one
 you joined is read on its own). A reorder made where the part couldn't be
 read changes only the folder, so where the part is read its order wins.
 
-**Load.** `spaceService.loadSpaceBundle` reads `to.atpota.tracker.folderPart`
+**Load.** `spaceService.loadSpaceBundle` reads `app.ethogram.folderPart`
 from a space whose type declares it (the personal space) beside `entryPart`;
 `mergeSpaceData` gathers the rows into `folderParts` and `folderPartsRead`
 stamps `folderPartsAt`. A failed part read keeps the parts held (never read
@@ -673,8 +673,8 @@ From D-1, D-2, D-11, D-17 and D-19; the lexicons are in §9.
 
 | Piece | Where | Calls |
 |---|---|---|
-| Setup singleton `to.atpota.tracker.checkins`, rkey `self` | PDS, public | `state.checkins`; `saveCheckins(fields)` (merge-write), `createCheckin({ id?, name, trackers?, schedule?, paused? })` → check-in \| null (at most 32: "You can have up to 32 check-ins."), `updateCheckin(id, fields)`, `deleteCheckin(id)` (past occurrences stay; this device forgets its times), `reorderCheckins(ids)`, `reorderCheckinTrackers(id, uris)`, `moveCheckinTracker(id, uri, toIndex)`, `toggleCheckinTracker(id, uri)`, `setCheckinPaused(id, bool)`, `pauseCheckins(until)` → `{ ok }`, `resumeCheckins()`; a pause is recorded in `pauses` so its days stay out of streaks. Reads: §1.2 (`getCheckins`, `checkinById`, `checkinsPaused`, `useCheckinConfig`, `useCheckinsKnown`). Over a record not known on this device each write reads it first or refuses (§2.16). OFF |
-| Occurrences `to.atpota.tracker.checkin`, rkey `<id>-<YYYY-MM-DD>-<n>` | PDS, public | `state.checkinRecords`; `startOccurrence(id, date, n)` → Record (idempotent: one already there comes back untouched), `answerOccurrence(occ, uri, { entryRkey?, entryUri? })` (pass the entry a time, list, dataset or game answer wrote, D-19; a number answer needs none), `skipOccurrence(occ, uri, …)`, `unanswerOccurrence(occ, uri, { reopen? })`, `finishOccurrence(occ)` (keeps the first `finishedAt`); `occ` is the rkey or the Record, each → `{ ok }`; aliases `answerInOccurrence`, `skipInOccurrence`, `unanswer`. Reads: `occurrenceByRkey`, `occurrencesFor(id, date?)`, `useCheckinOccurrences()`. Every edit to one occurrence coalesces on its key, and the drain merges a put with the PDS copy another device may have written (`utils/checkinFlowMerge.js`), then names the version it merged from (`swapRecord`: the copy's cid, or null when it showed none), so a write landing in between is read and merged in turn, up to five times, before the put waits for a later pass. OFF |
+| Setup singleton `app.ethogram.checkins`, rkey `self` | PDS, public | `state.checkins`; `saveCheckins(fields)` (merge-write), `createCheckin({ id?, name, trackers?, schedule?, paused? })` → check-in \| null (at most 32: "You can have up to 32 check-ins."), `updateCheckin(id, fields)`, `deleteCheckin(id)` (past occurrences stay; this device forgets its times), `reorderCheckins(ids)`, `reorderCheckinTrackers(id, uris)`, `moveCheckinTracker(id, uri, toIndex)`, `toggleCheckinTracker(id, uri)`, `setCheckinPaused(id, bool)`, `pauseCheckins(until)` → `{ ok }`, `resumeCheckins()`; a pause is recorded in `pauses` so its days stay out of streaks. Reads: §1.2 (`getCheckins`, `checkinById`, `checkinsPaused`, `useCheckinConfig`, `useCheckinsKnown`). Over a record not known on this device each write reads it first or refuses (§2.16). OFF |
+| Occurrences `app.ethogram.checkin`, rkey `<id>-<YYYY-MM-DD>-<n>` | PDS, public | `state.checkinRecords`; `startOccurrence(id, date, n)` → Record (idempotent: one already there comes back untouched), `answerOccurrence(occ, uri, { entryRkey?, entryUri? })` (pass the entry a time, list, dataset or game answer wrote, D-19; a number answer needs none), `skipOccurrence(occ, uri, …)`, `unanswerOccurrence(occ, uri, { reopen? })`, `finishOccurrence(occ)` (keeps the first `finishedAt`); `occ` is the rkey or the Record, each → `{ ok }`; aliases `answerInOccurrence`, `skipInOccurrence`, `unanswer`. Reads: `occurrenceByRkey`, `occurrencesFor(id, date?)`, `useCheckinOccurrences()`. Every edit to one occurrence coalesces on its key, and the drain merges a put with the PDS copy another device may have written (`utils/checkinFlowMerge.js`), then names the version it merged from (`swapRecord`: the copy's cid, or null when it showed none), so a write landing in between is read and merged in turn, up to five times, before the put waits for a later pass. OFF |
 | This device (localStorage, by DID) | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`; `tracker-keyboard-shortcuts` device-wide (D-17) | `state/checkinDevice.js`: `useCheckinDevice()`, `getCheckinDevice()`, `deviceSettingsFor(id)` → `{ times, window, remind }`, `setCheckinDevice(id, { times?, window?, remind? })`, `laterFor(id, date)`, `setLater(id, date, uri, on)`, `clearLater(id, date)`, `letGoSet()`, `setLetGo(key, on)` (last night's catch-up let go, D1b), `keyboardShortcutsEnabled()`, `setKeyboardShortcuts(on)`. Sign-out forgets the account's keys and drops the push subscription (`settleDeviceSignOut`) |
 | Pure logic | `utils/checkin.js` | occurrences for a day, seeded random times, due, waiting and done (`occurrenceStates`), the queue (`queueFor`), Later, catch-up until noon (`catchUpFor`), `streak`, `occurrenceRkey(id, date, n)` and `parseOccurrenceRkey(rkey)` (§9.3); the flow and its summary `utils/checkinFlow.js` (through `hooks/useCheckinFlow.js`); setup `utils/checkinSetup.js` (through `hooks/useCheckinSetup.js`); Let go `utils/homeLetGo.js`; `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`, `check-checkin-setup.mjs` |
 
@@ -690,7 +690,7 @@ one a past occurrence names (its old occurrence rkeys would collide).
 
 ### 2.8 Time and the running clock
 
-The clock is the PDS singleton `to.atpota.tracker.timer/self`, so it follows
+The clock is the PDS singleton `app.ethogram.timer/self`, so it follows
 the account across devices. The one exception is a clock on a space tracker,
 which lives only on this device (the leak note below); don't build any other
 device-local clock.
@@ -1174,7 +1174,7 @@ children follow the parent URI they name). Every space surface shows
 `constants/spaces.js#SPACE_COPY.notEncrypted` verbatim (its wording is D-8's).
 Gate every cross-reference with `utils/spaceUri.js#sameRepo(a, b)`.
 The personal space also holds the private parts of public form rows
-(`to.atpota.tracker.entryPart`, P8.3): they follow no parent, so the store
+(`app.ethogram.entryPart`, P8.3): they follow no parent, so the store
 names their destination (`privatePartSpace()`, §2.10), and nothing but
 `ensurePersonalSpace` (a tracker's settings' Save and New tracker, when a
 column first goes private; NET) ever makes the space for them.
@@ -1642,7 +1642,7 @@ hooks call them.
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (it is `utils/trackerDraft.js#NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
 | `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `SEARCH_PRESETS` (New tracker's typed ideas: every preset but the workout templates and `cycling-maintenance`), `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
-| `constants/app.js` | `APP_NAME` (`'[App name]'` until D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION` | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%` and `%APP_DESCRIPTION%`), `api/og.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
+| `constants/app.js` | `APP_NAME` (`'Ethogram'`, D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION` | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%` and `%APP_DESCRIPTION%`), `api/og.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
 | `constants/spaces.js` | `SPACE_TYPES`, `PERSONAL_SKEY`, `SPACE_COLLECTIONS`, `spaceAcceptsCollection`, `POLICY`, `APP_ACCESS`, `policyLabel`, `DESTINATION`, `SPACE_COPY` | must match the two space lexicons byte for byte |
 | `constants/gamePresets.js` | `GAME_TEMPLATES`, `toDraftRoundFields` | emits the legacy field-builder draft row (`dataset.js#newField` keeps that shape); New tracker and `settings/GameEditor.jsx` start from it |
 | `constants/schemes.js`, `features.js`, `emojis.js` | | schemes are visually inert and nothing shows them: D-23 took the scheme rung off the invites ladder (`utils/referrals.js#OMITTED_REWARDS`), and `leveling.js#schemesUnlockedBetween` and `nextSchemeUnlock` have no caller; the ids stay for the `preferences.scheme` enum. (`uiStyles.js` was deleted at the swap: its one importer, the legacy `utils/theme.js`, is gone, and the `preferences.uiStyle` ids live on in the lexicon enum only; `PreferencesSync` drops the field, D-12.) |
@@ -2345,7 +2345,7 @@ viewer DID. What makes it work:
   shared link (a profile, a challenge, a link whose handle no account has).
   Pushed, it pops ("Back", `plain`, with no parent); cold with a parent, the
   parent replaces the page; cold without one, on a phone `{ label: 'What is
-  [App name]?', link: true, href: '/', state: { from } }` (`ui/BackLink`'s
+  Ethogram?', link: true, href: '/', state: { from } }` (`ui/BackLink`'s
   text link), on desktop null. A hook: screens call it every render and use
   it while `useSignedOut()`.
 - **`isPushed(location)` and `FIRST_OF_VISIT`** (`app/nav.js`). `isPushed` is
@@ -2362,7 +2362,7 @@ viewer DID. What makes it work:
   (`screens/profile/Profile.jsx#TabLink`). No such replace lands on a flow.
 - **The tab's name.** `PublicLayout`'s `useHeadingTitle()` follows the h1
   until the page names itself: each public page signed out calls
-  `hooks/useDocumentTitle` with "<h1> · [App name]" (spec §6), which wins;
+  `hooks/useDocumentTitle` with "<h1> · Ethogram" (spec §6), which wins;
   `APP_NAME` comes from `constants/app.js` (re-exported by
   `screens/auth/authWords.js`, which `nav.js` can import in plain Node, and
   by `screens/auth/Brand.jsx`). Signed in the same pages pass null, and the
@@ -2544,7 +2544,7 @@ viewer makes too, with no viewer DID.
 
 ### 6.5a An area (P8.4, D-27)
 
-Your own folder's permalink, `/profile/:actor/to.atpota.tracker.folder/:rkey`
+Your own folder's permalink, `/profile/:actor/app.ethogram.folder/:rkey`
 (`app/RecordRoute.jsx`, `screens/area/Area.jsx`, `AreaSheets.jsx`); every
 call is §2.6's.
 
@@ -2584,7 +2584,7 @@ call is §2.6's.
 | Archived: "Unarchive to log" | `toggleArchive` | OFF |
 | Someone else's tracker (read-only) and Track this too | `hooks/useRemoteRecord` (`getRecordFromPds`, never for space records) → `{ record, status, busy, retry }`, status `idle`, `loading`, `ready`, `missing` (an answer of no), `offline` or `failed` (no answer; `retry` reads again, `busy` meanwhile); `useBlockedBy` holds the page until `known` and fails it closed when `failed` (§3.2); `copyTracker` over `utils/trackerPage.js#foreignCopy` (`screens/tracker/RemoteTracker.jsx`; a space tracker's copy stays in its space, and the copy keeps the metrics). Its metrics head the panel, read only in the viewer's units: `MetricTiles` over `metricTiles`, its entries from `hooks/useRemoteEntries` (§5.7: the owner's `…entry` records off their PDS through `didResolver#listRecordsFromPds`, every page, filtered by tracker, or `POST /spaces/read` in a space), read only when the record carries metrics and never across a block (not until `useBlockedBy` is `known`, nor once a block is); loading, failed, partial and offline each said (`hold`), never read as none. Track this too holds until `useOwnRecords()` is `known` (busy while `wait`; held with its reason, `screens/friends/trackToo.js#TRACK_TOO_WAITS`, when `failed` or `offline`); with a copy (`value.source.uri`) it is "Tracking it", which opens your copy | PDS, AV |
 | Someone else's form with private or off-your-profile columns (P8.3), and the public page: off-your-profile columns show (it is the tracker's page); a private column's values never, an old row's included; no tile for a metric reading a private input, and no entries read at all when every metric does. Track this too drops the columns' visibility | `RemoteTracker.jsx`: `viewerRows`, `metricShownToOthers` (`metricTiles`'s `hide`); `trackerPage.js#foreignCopy` (`stripForTemplate`) | PDS |
-| Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is [App name]?" in its card unless the back slot is that link. The tab: "<name> · [App name]" ("Tracker · [App name]" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`). Its metrics as signed in, through `hooks/useRemoteEntries` (§5.7), never with the owner's pin | PDS |
+| Signed out (a public page): every tracker, the owner's own included, is someone else's tracker's page, and `/history` the same page. The eyebrow names the owner ("Mira Okafor’s tracker", the handle when there is no name, "Tracker" until the profile answers); no Track this too or its note, no More, no back-row actions, no block dialogs. Back is the owner's profile; a link whose handle no account has offers "What is Ethogram?" in its card unless the back slot is that link. The tab: "<name> · Ethogram" ("Tracker · Ethogram" until it shows) | `screens/tracker/Tracker.jsx#PublicTracker` sends it to `RemoteTracker` before anything asks the store (`AppTracker` is the signed-in page): `useRemoteRecord`, `getProfiles` and `personWords`; `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the link's actor while it resolves), or null when no account has the handle (`Unresolved`); `useDocumentTitle`; a space is never read (`useSpaceRecord` says `'signedout'`). Its metrics as signed in, through `hooks/useRemoteEntries` (§5.7), never with the owner's pin | PDS |
 | Your tracker missing from the store: gone, didn't load, offline, or refused | `missingState(store, online)`; `wasRefused(uri)` (§1.2); `screens/shared/MissingRecord.jsx`, whose `useRefusedCard(uri, active)` claims the refusal (`useClaimRefused`) and dismisses the made toast that New tracker, Duplicate or Track this too passed as navigation state (`madeState(toastId)`) | OFF |
 | Keep awake on a live match | `useWakeLock` (`game/GameParts.jsx`); focus mode dropped | |
 
@@ -2696,7 +2696,7 @@ before.
 | Your own items while the AppView is dark | `hooks/useFriendsFeed.js#useOwnItems` over `feedItem.js#myFeedItems` (public, non-space entries; `includeUnlisted` keeps the rest), merged with `friendsFeed.js#mergeOwnItems` | OFF |
 | Your own logged entry: Public or Off your profile, delete with Undo | `setEntryVisibility`, delete per §2.3 | OFF |
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
-| Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is [App name]?"). The tab: "<h1> · [App name]" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
+| Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
 | "You follow them on Bluesky" card (DD5) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
@@ -2717,7 +2717,7 @@ before.
 | Report, block, unblock; blocked state hides everything. Someone who blocked you: "This profile isn't available", and their week, streak and level aren't read; a block read that failed holds every part on its failed state, with Try again | `openReport`, `blockUser`, `unblockUser`, `blocks`; `useBlockedBy(viewerDid, owner)` (§3.2) | OFF, BFF, AV |
 | Open on Bluesky (the More menu) | `https://bsky.app/profile/<handle>` | |
 | Load all of it in one place | `hooks/useUserProfile.js` (adds `failed: { counts, feed, trackers, people }`, `retry()`, `olderFailed`), `hooks/useProfiles.js` | |
-| Signed out (a public page): the same reads, with no viewer, so no block applies. No Follow in the head or on the people lists, no Track this too and no tile menus (the loading tiles take a bare tile's height), More holds only Open on Bluesky ("More for Mira Okafor: open on Bluesky"), and Share moves up beside it. The Check-ins cards read only: the likes a figure, Replies still opens the check-in on a phone and the read-only thread inline on desktop. A tab press replaces the address. Back pops when pushed; opened cold it is the landing's link on a phone and none on desktop. Your own DID or handle is just a profile. The tab: "Mira Okafor · [App name]", "Followers · Mira Okafor · [App name]", "Can’t find this account · [App name]" | `useBlockedBy(null, owner)` (known at once); `FollowButton` draws nothing; `PublicTile` has no action, `.tileSkeletonsBare`; `FriendCard` with `mod={null}`; `TabLink` with `replace` (carrying `FIRST_OF_VISIT` when not pushed); `usePublicBack(null)`; no `isMe` without a session; `useDocumentTitle` | PDS, AV |
+| Signed out (a public page): the same reads, with no viewer, so no block applies. No Follow in the head or on the people lists, no Track this too and no tile menus (the loading tiles take a bare tile's height), More holds only Open on Bluesky ("More for Mira Okafor: open on Bluesky"), and Share moves up beside it. The Check-ins cards read only: the likes a figure, Replies still opens the check-in on a phone and the read-only thread inline on desktop. A tab press replaces the address. Back pops when pushed; opened cold it is the landing's link on a phone and none on desktop. Your own DID or handle is just a profile. The tab: "Mira Okafor · Ethogram", "Followers · Mira Okafor · Ethogram", "Can’t find this account · Ethogram" | `useBlockedBy(null, owner)` (known at once); `FollowButton` draws nothing; `PublicTile` has no action, `.tileSkeletonsBare`; `FriendCard` with `mod={null}`; `TabLink` with `replace` (carrying `FIRST_OF_VISIT` when not pushed); `usePublicBack(null)`; no `isMe` without a session; `useDocumentTitle` | PDS, AV |
 
 ### 6.11 Groups and challenges (P5.3, P5.4, P6.10)
 
@@ -2736,7 +2736,7 @@ before.
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
 | Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
 | Bound tracker not public: say past entries keep their old visibility | §2.3 note | |
-| Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is [App name]?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · [App name]" ("Challenge · [App name]" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
+| Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is Ethogram?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · Ethogram" ("Challenge · Ethogram" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 
 ### 6.12 You and settings (P5.5 and Phase 6)
 
@@ -3079,9 +3079,9 @@ Writes: `createTracker(substrate, { ...fields, prompt })`,
 (`trackerStore.PROMPT_MAX`). `copyTracker` copies it. The consumer stores it
 in the `record` jsonb with no SQL.
 
-### 9.2 `to.atpota.tracker.checkins` (singleton, D-1 and D-11)
+### 9.2 `app.ethogram.checkins` (singleton, D-1 and D-11)
 
-File: `lexicons/to.atpota.tracker.checkins.json`. The draft below; the shipped
+File: `lexicons/app.ethogram.checkins.json`. The draft below; the shipped
 file adds `pauses: #pause[]` (at most 64, oldest first, a `#pause` being `{
 start, end? }`) on the record and on each `#checkin`, so the days inside a
 pause stay out of streaks after it ends, and its defs are `main`, `checkin`,
@@ -3090,7 +3090,7 @@ pause stay out of streaks after it ends, and its defs are `main`, `checkin`,
 ```json
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.checkins",
+  "id": "app.ethogram.checkins",
   "defs": {
     "main": {
       "type": "record",
@@ -3124,7 +3124,7 @@ pause stay out of streaks after it ends, and its defs are `main`, `checkin`,
         "id": {
           "type": "string",
           "maxLength": 32,
-          "description": "Stable id, unique within this record, never reused. It is the prefix of every to.atpota.tracker.checkin occurrence rkey (<id>-<YYYY-MM-DD>-<n>), so it must be record-key safe: lowercase a-z, 0-9 and '-', starting with a letter or digit (e.g. 'morning', 'evening', or a TID for user-created ones). Renaming a check-in changes `name`, never `id`."
+          "description": "Stable id, unique within this record, never reused. It is the prefix of every app.ethogram.checkin occurrence rkey (<id>-<YYYY-MM-DD>-<n>), so it must be record-key safe: lowercase a-z, 0-9 and '-', starting with a letter or digit (e.g. 'morning', 'evening', or a TID for user-created ones). Renaming a check-in changes `name`, never `id`."
         },
         "name": {
           "type": "string",
@@ -3198,9 +3198,9 @@ older lexicons use `enum`); `days` uses ISO weekdays
 `{ id: 'morning', name: 'Morning', trackers: [...], schedule: { kind: 'times', count: 1 } }`
 and the same for `evening`, with `07:00` and `20:30` in device storage.
 
-### 9.3 `to.atpota.tracker.checkin` (one per occurrence, D-2)
+### 9.3 `app.ethogram.checkin` (one per occurrence, D-2)
 
-File: `lexicons/to.atpota.tracker.checkin.json`. The draft below; the shipped
+File: `lexicons/app.ethogram.checkin.json`. The draft below; the shipped
 file adds `entries: at-uri[]` (at most 128): the entries this occurrence wrote
 for time, list, dataset and game answers, so the summary can edit or delete
 exactly that one (D-19; a number answer is found by its day rkey).
@@ -3208,11 +3208,11 @@ exactly that one (D-19; a number answer is found by its day rkey).
 ```json
 {
   "lexicon": 1,
-  "id": "to.atpota.tracker.checkin",
+  "id": "app.ethogram.checkin",
   "defs": {
     "main": {
       "type": "record",
-      "description": "One occurrence of a check-in (decision D-2): which trackers were answered and which got a real no ('No run today'). Streaks and 'done' read from these records; entries, aggregations, XP and feeds are untouched, because the answers themselves are ordinary to.atpota.tracker.entry records and a skip is never an entry. The rkey is deterministic, '<checkinId>-<YYYY-MM-DD>-<n>', so two devices starting the same occurrence write the same record and the later write wins (nothing logged is lost: answers are entries). 'Later' is device-local and never stored. Public like every PDS record: it shows when the user checked in and what they said no to. Personal record: the AppView/consumer ignores this collection.",
+      "description": "One occurrence of a check-in (decision D-2): which trackers were answered and which got a real no ('No run today'). Streaks and 'done' read from these records; entries, aggregations, XP and feeds are untouched, because the answers themselves are ordinary app.ethogram.entry records and a skip is never an entry. The rkey is deterministic, '<checkinId>-<YYYY-MM-DD>-<n>', so two devices starting the same occurrence write the same record and the later write wins (nothing logged is lost: answers are entries). 'Later' is device-local and never stored. Public like every PDS record: it shows when the user checked in and what they said no to. Personal record: the AppView/consumer ignores this collection.",
       "key": "any",
       "record": {
         "type": "object",
@@ -3221,7 +3221,7 @@ exactly that one (D-19; a number answer is found by its day rkey).
           "checkin": {
             "type": "string",
             "maxLength": 32,
-            "description": "The #checkin.id (in the to.atpota.tracker.checkins singleton) this is an occurrence of. Not a URI. An occurrence whose check-in no longer exists is kept as history."
+            "description": "The #checkin.id (in the app.ethogram.checkins singleton) this is an occurrence of. Not a URI. An occurrence whose check-in no longer exists is kept as history."
           },
           "date": {
             "type": "string",
@@ -3279,7 +3279,7 @@ characters. Neither new record uses the field names `tracker`, `challenge` or
 ### 9.4 `preferences.defaultVisibility` (D-6) and the `theme` description (D-5)
 
 Shipped in P1.4. The draft, after `defaultEngagement` in
-`to.atpota.tracker.preferences` (the shipped description also says copies
+`app.ethogram.preferences` (the shipped description also says copies
 follow it, D-20):
 
 ```json
@@ -3498,10 +3498,10 @@ Variants (the first seven; `scripts/preview/README.md` "Variants" lists the rest
 | `legacy-extra` | plus Cribbage and a running clock on Reading | P6.4, P6.6 |
 | `measured` | Run and Weight measure (distance in metres at scale 3, mass in grams at scale 1), Strength's weight column and its volume total measure mass, and the km challenges' templates measure distance, with every figure converted to base units (no `unitOverride` anywhere); names, notes and pick labels stay as written. Applied after every other variant's builder, so it combines with them, and with `--social` and `--spaces` | P8.1, with `--units`: on metric it matches the default but for the unit's own places (km at two: "14.10 of 20 km"; "80.0 kg"), thousands grouping and a tile's figure size; on imperial it reads miles and pounds |
 | `metrics` | metrics on Run ("This month"; "Longest day", at least 10 km), Strength ("This week’s volume", "Heaviest") and Reading ("Fiction this week"), plus Ride, a dataset (a distance column in metres, a moving time in minutes, five weeks of rows) with four: "This week’s distance" (at least 60 km), "Longest ride", "Speed" (all time, at least 25 km/h) and "Pace" (this month, at most 2:30 /km). With `--social` Mira's Run carries two, with `--spaces` Crew km. Combines with `measured` (the targets convert with their tracker) and `legacy-extra` (the running clock) | P8.2: a tracker's tiles (`detail:Ride`), the list's lines, the inspector, someone else's and the public page, settings' Metrics (`settings:Run/metrics`) |
-| `areas` | with `--spaces`, Body (an area) also holds Resting pulse, the personal space's tracker, after Weight: the public folder can't name it, so Body's whole order is its private part, a `to.atpota.tracker.folderPart` with Body's rkey in the personal space, served and in the snapshot; with `--spaces off` only the snapshot holds it (no space served: "1 private tracker isn’t available here."); with neither the variant changes nothing. No public record changes. `area:Body` opens the page; combines with the rest (`areas,private-fields`) | P8.4: the area page with a private member and its lock line, Trackers grouped by area with Resting pulse under Body, Resting pulse's settings with Body ticked |
-| `private-fields` | brings `metrics`, and needs `--spaces` (or `--spaces off`). Ride gains a private Heart rate column (bpm; its values only in each row's part, a `to.atpota.tracker.entryPart` with the entry's rkey in the personal space) and an off-your-profile Calories column, with "Average heart rate" and "Calories this week"; Ride joins the evening check-in last. Strength gains an off-your-profile RPE column. "Easy rides", a public challenge Ride joined, reads Heart rate, so Ride has stopped counting there (`challenge:Easy rides`). The snapshot holds the parts and the joined rows, none under `--spaces off`. With `--social` Mira has a form, Swim (`detail:Mira/Swim`): a private Heart rate (no part served: it would be in her space) and an off-her-profile Calories | P8.3: settings' Who can see it (`settings:Ride/input`), the locked input (`--spaces off`), the metric's reading line, the tracker's page, a friend's view and the Friends feed with no private or off-your-profile value on a broadcast surface, the summary's share and the stopped challenge |
+| `areas` | with `--spaces`, Body (an area) also holds Resting pulse, the personal space's tracker, after Weight: the public folder can't name it, so Body's whole order is its private part, an `app.ethogram.folderPart` with Body's rkey in the personal space, served and in the snapshot; with `--spaces off` only the snapshot holds it (no space served: "1 private tracker isn’t available here."); with neither the variant changes nothing. No public record changes. `area:Body` opens the page; combines with the rest (`areas,private-fields`) | P8.4: the area page with a private member and its lock line, Trackers grouped by area with Resting pulse under Body, Resting pulse's settings with Body ticked |
+| `private-fields` | brings `metrics`, and needs `--spaces` (or `--spaces off`). Ride gains a private Heart rate column (bpm; its values only in each row's part, an `app.ethogram.entryPart` with the entry's rkey in the personal space) and an off-your-profile Calories column, with "Average heart rate" and "Calories this week"; Ride joins the evening check-in last. Strength gains an off-your-profile RPE column. "Easy rides", a public challenge Ride joined, reads Heart rate, so Ride has stopped counting there (`challenge:Easy rides`). The snapshot holds the parts and the joined rows, none under `--spaces off`. With `--social` Mira has a form, Swim (`detail:Mira/Swim`): a private Heart rate (no part served: it would be in her space) and an off-her-profile Calories | P8.3: settings' Who can see it (`settings:Ride/input`), the locked input (`--spaces off`), the metric's reading line, the tracker's page, a friend's view and the Friends feed with no private or off-your-profile value on a broadcast surface, the summary's share and the stopped challenge |
 | `workouts` | three public workouts (D-28), each a dataset with `entryMode: 'workout'`, a `sport` and the sport's default columns and metrics from `utils/workout.js`, in base units with no pin and no prompt: Running (`run`; twelve runs over the last month, two on one day, none today), Cycling (`ride`, with cadence) and Pool swims (`swim`). Running joins the evening check-in last (`evening:6` leaves its card to do, `evening:done` answers it). `detail:Running`, `detail:Cycling`, `"detail:Pool swims"`; New area's Running template finds Running | P8.5, P8.7: a workout's page, its log sheet and card, its settings, Trackers and Home, metric and imperial (`--units imperial`) |
-| `routes` | brings `workouts` (D-28). Running's routes are Public and Cycling's in A private space; Pool swims keeps none. Their newest rows before today become imports (Running's five, Cycling's three), each from a synthetic GPX track read back by the app's own readers (`routeParse.js#parseGpx`, `sourceIdOf`; `route.js#importRkey`, `importTimes`, `storedRoute`), with the same figures ("27.5 km", "4 runs"). A Running import's entry carries its route trimmed 500 m at both ends; a Cycling import's route is only in its private part (a `to.atpota.tracker.entryPart` in the personal space) with `--spaces`, and nowhere with `--spaces off` or neither. Yesterday's evening check-in answers Running with a routed run. With `--social` Mira has a public Running with three imported runs (`detail:Mira/Running`). `scripts/preview/fixtures/` holds the sample files for `--upload`. Combines with `private-fields` and `measured` | P8.6: a workout's route on its page, History and the summary (`done:evening`), the private routes (`--spaces --variant routes detail:Cycling`), Import from a file (`--upload`, `--writes`), a friend's public route |
+| `routes` | brings `workouts` (D-28). Running's routes are Public and Cycling's in A private space; Pool swims keeps none. Their newest rows before today become imports (Running's five, Cycling's three), each from a synthetic GPX track read back by the app's own readers (`routeParse.js#parseGpx`, `sourceIdOf`; `route.js#importRkey`, `importTimes`, `storedRoute`), with the same figures ("27.5 km", "4 runs"). A Running import's entry carries its route trimmed 500 m at both ends; a Cycling import's route is only in its private part (an `app.ethogram.entryPart` in the personal space) with `--spaces`, and nowhere with `--spaces off` or neither. Yesterday's evening check-in answers Running with a routed run. With `--social` Mira has a public Running with three imported runs (`detail:Mira/Running`). `scripts/preview/fixtures/` holds the sample files for `--upload`. Combines with `private-fields` and `measured` | P8.6: a workout's route on its page, History and the summary (`done:evening`), the private routes (`--spaces --variant routes detail:Cycling`), Import from a file (`--upload`, `--writes`), a friend's public route |
 
 The fixture keeps `preferences.autoShareEnabled: false` and
 `progress.claimedLevel: 99` (keeps the level-up toast off shots), and carries

@@ -469,7 +469,7 @@ check('the gate: everyone, your own, followers, following, nobody, a space', () 
   eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, edge: true, follows: () => true }).allowed, true)
   const me = { did: PREVIEW_DID, handle: 'a', displayName: 'Alex' }
   eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
-  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
 })
 
@@ -492,7 +492,7 @@ check('the gate with no viewer (signed out, a public page: P6.19): refused, with
     eq(F.cardGate(mk(mode), { viewerDid: null, follows: () => true, edge: true }), none, `mode ${mode}, with every edge`)
   }
   eq(F.cardGate(mk(null)), none, 'no options at all')
-  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/to.atpota.tracker.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: null }), none, 'a lead in a space: no sentence either')
 })
 
@@ -689,9 +689,9 @@ check('occurrence reads: the cursor starts the day after the newest card, one id
   eq(O.isOccurrenceOf('evening-2026-10-18-1', 'morning'), false)
   eq(O.checkinIds({ value: { checkins: [{ id: 'morning' }, { id: 'Bad id' }, { id: 'morning' }, { id: 'evening' }] } }), ['morning', 'evening'])
   const page = [
-    { uri: 'at://x/to.atpota.tracker.checkin/morning-2026-10-18-1' },
-    { uri: 'at://x/to.atpota.tracker.checkin/morning-2026-10-17-1' },
-    { uri: 'at://x/to.atpota.tracker.checkin/evening-2026-10-18-1' },
+    { uri: 'at://x/app.ethogram.checkin/morning-2026-10-18-1' },
+    { uri: 'at://x/app.ethogram.checkin/morning-2026-10-17-1' },
+    { uri: 'at://x/app.ethogram.checkin/evening-2026-10-18-1' },
   ]
   eq(O.pageFor('morning', page).length, 2)
 })
@@ -709,11 +709,11 @@ check('who needs reading: everyone but you, up to their newest day', () => {
 })
 
 check('someone else\'s card names their check-in (D11 "Morning check-in · 07:40")', () => {
-  const config = { uri: `at://${jonas.did}/to.atpota.tracker.checkins/self`, value: { checkins: [{ id: 'morning', name: 'Morning', trackers: [] }] } }
-  const run = `at://${jonas.did}/to.atpota.tracker.number/run`
-  const stretch = `at://${jonas.did}/to.atpota.tracker.number/stretch`
+  const config = { uri: `at://${jonas.did}/app.ethogram.checkins/self`, value: { checkins: [{ id: 'morning', name: 'Morning', trackers: [] }] } }
+  const run = `at://${jonas.did}/app.ethogram.number/run`
+  const stretch = `at://${jonas.did}/app.ethogram.number/stretch`
   const occ = {
-    uri: `at://${jonas.did}/to.atpota.tracker.checkin/morning-2026-10-18-1`,
+    uri: `at://${jonas.did}/app.ethogram.checkin/morning-2026-10-18-1`,
     value: { checkin: 'morning', date: '2026-10-18', n: 1, answered: [run, stretch], startedAt: new Date('2026-10-18T07:29:00').toISOString(), finishedAt: new Date('2026-10-18T07:40:00').toISOString() },
   }
   const idx = F.occurrenceIndex([occ], config)
@@ -971,7 +971,7 @@ check('units: a measured public tile and its goal read in the viewer\'s system',
 })
 
 check('units: a measured challenge reads through its template, never a pin', () => {
-  const challenge = (template, goal = { type: 'reach', aggregation: 'sum', targetValue: 100000000 }) => ({ challenge: { uri: 'at://did:plc:x/to.atpota.tracker.challenge/c', value: { substrate: 'number', template, goal } } })
+  const challenge = (template, goal = { type: 'reach', aggregation: 'sum', targetValue: 100000000 }) => ({ challenge: { uri: 'at://did:plc:x/app.ethogram.challenge/c', value: { substrate: 'number', template, goal } } })
   const tpl = { inputMethod: 'value', unit: 'm', scale: 3, dimension: 'distance' }
   const status = { type: 'reach', current: 14100, target: 100000, unit: 'm' }
   asViewer('metric', ME, () => {

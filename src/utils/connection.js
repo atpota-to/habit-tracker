@@ -4,7 +4,7 @@
 //
 // These are PURE, network-free helpers. connectionService.js does the reads;
 // here we only map raw record values onto synthetic entries shaped exactly like
-// real to.atpota.tracker.entry records ({ value: { date, value } }) so every
+// real app.ethogram.entry records ({ value: { date, value } }) so every
 // existing metric / heatmap / progress path (utils/metrics.js) renders them
 // unchanged. Values are scaled to the tracker's `scale`, matching manual entries.
 

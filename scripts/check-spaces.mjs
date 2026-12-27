@@ -47,7 +47,7 @@
  *     request got no answer, refused when sent again: a row, a flip, an
  *     import, an area) and when a pass starts while an edit is being
  *     written (the drain's snapshot waits for the outbox lock);
- *   - the private part of an area (D-27, P8.4: to.atpota.tracker.folderPart):
+ *   - the private part of an area (D-27, P8.4: app.ethogram.folderPart):
  *     the bundle reads `folderParts` from the personal space only (never
  *     through `folders`), and the store holds them (snapshot, a failed read,
  *     spaces off), joins them (areaMembersOf, areasContaining), splits every
@@ -210,7 +210,7 @@ group('the Settings row', () => {
 })
 
 group('your space and your groups', () => {
-  const sp = 'at://did:x/space/to.atpota.tracker.personal/self'
+  const sp = 'at://did:x/space/app.ethogram.personal/self'
   const spaceOf = (t) => t.space || null
   const ts = [{ uri: 'a', space: sp }, { uri: 'b', space: null }, { uri: 'c', space: sp, value: { archivedAt: 'x' } }, { uri: 'd', space: 'other' }]
   check('trackers in a space, archived ones too', () => eq(V.trackersInSpace(ts, sp, spaceOf).map((t) => t.uri), ['a', 'c']))
@@ -332,11 +332,11 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   const sf = buildSpaceFixture(PREVIEW_DID, new Date(ARTBOARD_NOW))
   const repos = sf.repos[sf.groupUri]
   const all = (c) => Object.entries(repos).flatMap(([did, cols]) => (cols[c] || []).map((r) => ({ ...r, did, uri: `${sf.groupUri}/${did}/${c}/${r.rkey}` })))
-  const challenge = all('to.atpota.tracker.challenge')[0]
+  const challenge = all('app.ethogram.challenge')[0]
   const v = challenge.value
-  const trackers = all('to.atpota.tracker.number')
-  const entries = all('to.atpota.tracker.entry')
-  const rows = all('to.atpota.tracker.challengeParticipant').map((p) => {
+  const trackers = all('app.ethogram.number')
+  const entries = all('app.ethogram.entry')
+  const rows = all('app.ethogram.challengeParticipant').map((p) => {
     const t = trackers.find((x) => x.uri === p.value.tracker)
     const es = entries.filter((e) => e.value.tracker === t.uri)
     const status = challengeProgressFor(v, { ...t, substrate: 'number' }, es, { substrateOf, deriveGoalStatus })
@@ -348,7 +348,7 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   )
   const board = boardRows(ranked, v, { hrefFor: (did) => `/profile/${did}` })
   const linked = boardRows(
-    ranked.map((r) => ({ ...r, trackerUri: r.you ? null : `${sf.groupUri}/${r.did}/to.atpota.tracker.number/t1` })),
+    ranked.map((r) => ({ ...r, trackerUri: r.you ? null : `${sf.groupUri}/${r.did}/app.ethogram.number/t1` })),
     v,
     { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice(5)}` : `/profile/${did}`) },
   )
@@ -363,7 +363,7 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   })
   check('a member’s row opens their tracker in the group (hrefFor gets the row)', () => {
     ok(linked[0].href.startsWith('/space/'), linked[0].href)
-    ok(linked[0].href.endsWith('/did:plc:preview7member7rowan/to.atpota.tracker.number/t1'), linked[0].href)
+    ok(linked[0].href.endsWith('/did:plc:preview7member7rowan/app.ethogram.number/t1'), linked[0].href)
     eq(linked[1].href, undefined, 'yours is never linked')
   })
   check('bars are a fraction of the leader', () => {
@@ -394,18 +394,18 @@ group('a group board (the fixture’s Crew 400 km)', () => {
 function measuredSpaceFixture() {
   const sf = buildSpaceFixture(PREVIEW_DID, new Date(ARTBOARD_NOW), { variant: 'measured' })
   const repos = sf.repos[sf.groupUri]
-  const chal = Object.values(repos).flatMap((cols) => cols['to.atpota.tracker.challenge'] || [])[0]
+  const chal = Object.values(repos).flatMap((cols) => cols['app.ethogram.challenge'] || [])[0]
   if (chal?.value?.template?.dimension) return sf
   const KM = { unit: 'm', scale: 3, dimension: 'distance' }
   const toBase = (n) => n * 100000
   for (const cols of Object.values(repos)) {
-    for (const c of cols['to.atpota.tracker.challenge'] || []) {
+    for (const c of cols['app.ethogram.challenge'] || []) {
       c.value = { ...c.value, template: { ...c.value.template, ...KM }, goal: c.value.goal?.targetValue ? { ...c.value.goal, targetValue: toBase(c.value.goal.targetValue) } : c.value.goal }
     }
-    for (const t of cols['to.atpota.tracker.number'] || []) {
+    for (const t of cols['app.ethogram.number'] || []) {
       if (t.value.unit === 'km') t.value = { ...t.value, ...KM, goal: t.value.goal?.targetValue ? { ...t.value.goal, targetValue: toBase(t.value.goal.targetValue) } : t.value.goal }
     }
-    for (const e of cols['to.atpota.tracker.entry'] || []) e.value = { ...e.value, value: toBase(e.value.value) }
+    for (const e of cols['app.ethogram.entry'] || []) e.value = { ...e.value, value: toBase(e.value.value) }
   }
   return sf
 }
@@ -414,11 +414,11 @@ group('a measured group board, in each reader’s units (D-25)', () => {
   const sf = measuredSpaceFixture()
   const repos = sf.repos[sf.groupUri]
   const all = (c) => Object.entries(repos).flatMap(([did, cols]) => (cols[c] || []).map((r) => ({ ...r, did, uri: `${sf.groupUri}/${did}/${c}/${r.rkey}` })))
-  const v = all('to.atpota.tracker.challenge')[0].value
-  const trackers = all('to.atpota.tracker.number')
-  const entries = all('to.atpota.tracker.entry')
+  const v = all('app.ethogram.challenge')[0].value
+  const trackers = all('app.ethogram.number')
+  const entries = all('app.ethogram.entry')
   const ranked = rankRows(
-    all('to.atpota.tracker.challengeParticipant').map((p) => {
+    all('app.ethogram.challengeParticipant').map((p) => {
       const t = trackers.find((x) => x.uri === p.value.tracker)
       const status = challengeProgressFor(v, { ...t, substrate: 'number' }, entries.filter((e) => e.value.tracker === t.uri), { substrateOf, deriveGoalStatus })
       return { id: p.did, did: p.did, name: p.value.displayName || null, current: status?.current ?? null, you: p.did === PREVIEW_DID }
@@ -659,7 +659,7 @@ const G = {}
 const { loadSpaceFieldShared } = await import('../src/hooks/useSpaceField.js')
 let reads = 0
 const counting = { readSpace: async () => (reads++, { records: [], members: [], partial: false }) }
-const sp1 = 'at://did:plc:me/space/to.atpota.tracker.group/x1'
+const sp1 = 'at://did:plc:me/space/app.ethogram.group/x1'
 const shared = [loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'time')]
 await Promise.all(shared)
 const readsTogether = reads
@@ -730,13 +730,13 @@ group('one read for boards that mount together', () => {
 })
 
 group('a member’s tracker in a group', () => {
-  const crew = { uri: 'at://did:plc:rowan/space/to.atpota.tracker.group/x1/did:plc:rowan/to.atpota.tracker.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
+  const crew = { uri: 'at://did:plc:rowan/space/app.ethogram.group/x1/did:plc:rowan/app.ethogram.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
   check('a cloned challenge goal (a sum, no cadence) reads as a total, not a day', () => eq(goalRowWords(crew), '400 km in all'))
   check('a sum per week still reads a week; one with a cadence keeps it', () => {
     eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' } } }), '20 km a week')
     eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 80, cadence: { frequency: 'daily' } } } }), '8 km a day')
   })
-  const NS = 'to.atpota.tracker'
+  const NS = 'app.ethogram'
   const path = (did) => `/space/did:plc:rowan/${NS}.group/x1/${did}/${NS}.number/t1`
   check('someone else’s marks Friends, yours Trackers', () => {
     eq(tabForPath(path('did:plc:rowan'), { did: ME }), 'friends')
@@ -886,7 +886,7 @@ group('Just you counts the forms whose private columns it keeps', () => {
     eq(V.namesWords([]), '')
   })
   check('the forms whose private columns it keeps (formsWithPrivateColumns)', () => {
-    const sp = 'at://did:x/space/to.atpota.tracker.personal/self'
+    const sp = 'at://did:x/space/app.ethogram.personal/self'
     const form = (uri, name, fields, space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', visibility: 'public', fields } })
     const ts = [
       form('z', 'Zen', [{ key: 'calm', label: 'Calm', type: 'number', visibility: 'private' }]),
@@ -908,7 +908,7 @@ group('Just you counts the forms whose private columns it keeps', () => {
   })
   check('a workout’s private routes: listed, even with no private column (D-28, P8.6)', () => {
     const { workoutColumns } = WKs
-    const sp = 'at://did:x/space/to.atpota.tracker.personal/self'
+    const sp = 'at://did:x/space/app.ethogram.personal/self'
     const workout = (uri, name, routes, fields = workoutColumns('ride'), space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', entryMode: 'workout', sport: 'ride', visibility: 'public', fields, ...(routes ? { routes: { visibility: routes } } : {}) } })
     const hrPrivate = workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f))
     const hr = hrPrivate.find((f) => f.key === 'hr').label

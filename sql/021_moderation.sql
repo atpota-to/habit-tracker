@@ -3,7 +3,7 @@
 --
 -- Three additions for the first pass of moderation/safety:
 --
---   1. trackerapp_block_records — to.atpota.tracker.block records (the account
+--   1. trackerapp_block_records — app.ethogram.block records (the account
 --      block graph). A PUBLIC record like follow/like: the author (`did`) blocks
 --      `subject_did`. Read PERMISSIVELY (USING true) like the rest of the AppView
 --      — a block is a discoverability wall the SURFACE layer enforces, not RLS.

@@ -53,12 +53,12 @@
 // More, foot, Invite or note field, and none of the sheets is mounted. A
 // challenge is the root of a shared link: Back is nav.js#usePublicBack(null),
 // handed to SolidHero as it comes (pushed, it pops; opened cold on a phone it
-// is "What is [App name]?", drawn as the sign-in page's text link in the
+// is "What is Ethogram?", drawn as the sign-in page's text link in the
 // band's on-solid colour; on desktop the bar's brand is the way to the
 // landing), and a challenge that can't be shown offers the landing, not
 // Groups and challenges. One in a group's space is never read signed out
 // (hooks/useChallengeRecord says `members`). The tab says its name ("100 km
-// in November · [App name]").
+// in November · Ethogram").
 //
 // Phone: D13, the foot in place of the tab bar (signed out, the public bar's
 // foot). Desktop (not drawn): the head as a rounded card, the actions under
