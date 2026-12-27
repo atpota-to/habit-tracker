@@ -145,6 +145,12 @@ import UIKit
             try inbox.append(try InboxRequest(id: did, at: "2026-10-18T19:00:00.000Z", day: "2026-10-18", kind: .stopClock, did: did).encoded())
         }
 
+        // A queue that couldn't be read once, with changes of both.
+        let aside = app.world.files.setAsideOutbox(at: 1_792_351_200)
+        try Data([app.alex, Self.mira].map { did in
+            #"{"put":{"key":"\#(did)::e1","id":"\#(did)","did":"\#(did)","type":"put","collection":"to.atpota.tracker.entry","rkey":"e1","record":{"note":"zebra"},"ts":1}}"#
+        }.joined(separator: "\n").utf8).write(to: aside)
+
         let page = app.page()
         await page.start()
         page.ask()
@@ -156,6 +162,7 @@ import UIKit
 
         #expect(app.named(app.alex) == [] && app.naming(app.alex, but: Self.mira) == [])
         #expect(Set(hers).subtracting(app.named(Self.mira)) == [], "all of Mira's is still here")
+        #expect(app.kept()[aside.lastPathComponent]?.contains(Self.mira) == true)
         let asked = try inbox.take { _ in true }.map { try JSONDecoder().decode(InboxRequest.self, from: $0).did }
         #expect(asked == [stranger])
         #expect(app.world.tokens.token(for: app.alex) == nil && app.world.tokens.token(for: Self.mira) != nil)
@@ -252,15 +259,18 @@ import UIKit
     /// The only account here: the landing is behind Done, and a file nobody can
     /// read is nobody else's.
     @Test func theOnlyAccount() async throws {
-        let app = try await launch("-fixture default -health samples") { try Self.leave(Data("{".utf8), "health-device.unreadable.json", in: $0) }
-        let c = app.container, page = app.page()
-        #expect(app.kept()["health-device.unreadable.json"] == "{")
+        let app = try await launch("-fixture default -health samples") {
+            try Self.leave(Data("{".utf8), "health-device.unreadable.json", in: $0)
+            try Data("{".utf8).write(to: $0.files.setAsideOutbox(at: 1_792_351_200))
+        }
+        let c = app.container, page = app.page(), aside = app.world.files.setAsideOutbox(at: 1_792_351_200).lastPathComponent
+        #expect(app.kept()["health-device.unreadable.json"] == "{" && app.kept()[aside] == "{")
         await page.start()
         page.ask()
         await page.confirm()
         try await wait { c.auth.marks.note != nil }
         #expect(!c.auth.isAuthenticated && c.store.did == nil && app.named(app.alex) == [])
-        #expect(app.naming(app.alex, but: Self.mira) == [] && app.kept()["health-device.unreadable.json"] == nil)
+        #expect(app.naming(app.alex, but: Self.mira) == [] && app.kept()["health-device.unreadable.json"] == nil && app.kept()[aside] == nil)
     }
 
     /// Keep it, the sheet put away, and a device with no connection: nothing

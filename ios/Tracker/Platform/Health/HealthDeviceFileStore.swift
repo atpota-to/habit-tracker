@@ -58,6 +58,18 @@ nonisolated struct HealthDeviceFileStore: HealthDeviceFile {
     private var aside: URL {
         url.deletingPathExtension().appendingPathExtension("unreadable").appendingPathExtension(url.pathExtension)
     }
+
+    /// A write makes the new file beside the old and then takes its place. The
+    /// app stopped between the two leaves it for good, figures and all, named
+    /// as nothing here reads or forgets, and in the backup: only a whole write
+    /// is left out of it. For each launch, before anything here is written.
+    static func clearHalfWritten(in folder: URL) {
+        let manager = FileManager.default
+        for url in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where url.lastPathComponent.hasPrefix("health-") && !["json", "plist"].contains(url.pathExtension) {
+            try? manager.removeItem(at: url)
+        }
+    }
 }
 
 /// A property list by key, read the first time it is asked for and written
