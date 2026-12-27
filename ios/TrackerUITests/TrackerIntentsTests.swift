@@ -63,6 +63,13 @@ nonisolated final class TrackerIntentsTests: XCTestCase {
         XCTAssertFalse(app.buttons["Stop Reading"].exists)
         try await definitions.intents["StartTimerIntent"].makeIntent().run()
         XCTAssertTrue(app.buttons["Stop Reading"].waitForExistence(timeout: 20))
+        // Left running, its Live Activity outlives the test. The system ends it
+        // when the app is next installed, and starts the app to say so: just
+        // before the next test does, whose arguments then never reach it.
+        // The sample day stands still, so it ran for no time: it stops, nothing
+        // is logged, and the intent has no session to give back.
+        _ = try? await definitions.intents["StopTimerIntent"].makeIntent().run()
+        XCTAssertTrue(app.buttons["Stop Reading"].waitForNonExistence(timeout: 20))
     }
 
     /// Settings ends with the way to them in the Shortcuts app, clear of the
