@@ -68,8 +68,9 @@ await group('space-only collections (P8.3, P8.4): the personal space holds them,
 
 await group('base scope: own lexicons, images, Bluesky posts, books and films; nothing blanket', () => {
   ok(same(S.baseScopeTokens().filter((t) => t.includes('app.ethogram')), ['include:app.ethogram.authFull']), 'our own as one set')
-  ok(S.APP_COLLECTIONS.every((n) => S.allowsRepo(S.baseScopeTokens().join(' '), n)), 'read as every app collection, if a server hands the word back')
-  ok(!S.allowsRepo('include:app.ethogram.other', 'app.ethogram.entry') && !S.allowsRepo(S.APP_SET_SCOPE, 'app.ethogram.entryPart'), 'and nothing else')
+  ok(S.setLeftUnread(S.baseScopeTokens().join(' ')) && !S.allowsRepo(S.baseScopeTokens().join(' '), 'app.ethogram.entry'), 'a token with the word alone grants no write, and is seen as unread')
+  ok(!S.setLeftUnread(S.baseScopeTokens({ plain: true }).join(' ')) && !S.setLeftUnread('atproto repo:app.ethogram.entry') && !S.setLeftUnread(null), 'the collections spelled out, an older narrow grant, or none: not')
+  ok(!S.setLeftUnread(`${S.APP_SET_SCOPE} ${S.baseScopeTokens({ plain: true }).join(' ')}`), 'nor the word beside them')
   ok(same(S.baseScopeTokens({ plain: true }).filter((t) => !S.baseScopeTokens().includes(t)), S.APP_COLLECTIONS.map((n) => `repo:${n}`)), 'plain: the collections in its place, the rest the same')
   const base = S.baseScopeTokens({ plain: true })
   ok(!base.some((t) => t.startsWith('include:')), 'and no set')
@@ -141,7 +142,7 @@ await group('reading a grant', () => {
   ok(S.allowsRepo('atproto repo:*', 'a.b.c') && S.allowsRepo('atproto repo?collection=a.b.c&action=delete', 'a.b.c', ['delete']), 'wildcard and query forms')
   ok(!S.allowsRepo('atproto repo:a.b.c?action=create', 'a.b.c', ['update']), 'an action not granted')
   ok(S.allowsBlob('blob:image/*', 'image/png') && !S.allowsBlob('blob:image/*', 'video/mp4') && S.allowsBlob('blob?accept=video/mp4&accept=image/png', 'video/mp4'), 'blob accept')
-  const g = S.describeGrant(`${S.baseScopeTokens().join(' ')} repo:fm.teal.alpha.feed.play`)
+  const g = S.describeGrant(`${S.baseScopeTokens({ plain: true }).join(' ')} repo:fm.teal.alpha.feed.play`)
   ok(!g.generic && !g.anyCollection, 'not blanket')
   ok(same(g.collections, ['app.bsky.feed.post', ...S.SIGN_IN_COLLECTIONS, 'fm.teal.alpha.feed.play'].sort()), 'outside collections it can create in')
   // What a server puts in the token: the set spelled out, in its own form.
@@ -158,7 +159,7 @@ await group('which writes a call makes', () => {
   ok(same(S.repoWritesOf('com.atproto.repo.deleteRecord', { collection: 'a.b.c' }), [{ collection: 'a.b.c', actions: ['delete'] }]), 'deleteRecord')
   ok(S.repoWritesOf('com.atproto.repo.applyWrites', { writes: [{ $type: 'com.atproto.repo.applyWrites#create', collection: 'x.y.z' }] })[0].actions[0] === 'create', 'applyWrites')
   ok(S.repoWritesOf('com.atproto.repo.listRecords', { collection: 'a.b.c' }).length === 0, 'a read writes nothing')
-  const base = S.baseScopeTokens().join(' ')
+  const base = S.baseScopeTokens({ plain: true }).join(' ')
   ok(S.firstMissingWrite(base, S.repoWritesOf('com.atproto.repo.putRecord', { collection: 'app.ethogram.entry' })) === null, 'our own put is covered')
   ok(S.firstMissingWrite(base, S.repoWritesOf('com.atproto.repo.putRecord', { collection: 'fm.teal.alpha.feed.play' }))?.collection === 'fm.teal.alpha.feed.play', 'an outside put is not')
 })
@@ -166,7 +167,7 @@ await group('which writes a call makes', () => {
 await group('frontend: grantAllowsWrite', async () => {
   // oauth-client-backend.js reads import.meta.env only when constructed.
   const { grantAllowsWrite } = await import('../oauth-client-backend.js')
-  const grants = S.describeGrant(S.baseScopeTokens().join(' '))
+  const grants = S.describeGrant(S.baseScopeTokens({ plain: true }).join(' '))
   ok(grantAllowsWrite(null, 'a.b.c') === null, 'unknown grant: null')
   ok(grantAllowsWrite(grants, 'app.ethogram.entry') === true, 'our own')
   ok(grantAllowsWrite(grants, 'app.bsky.feed.post') === true, 'Bluesky posts')

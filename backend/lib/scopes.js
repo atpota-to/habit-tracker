@@ -250,6 +250,16 @@ async function askInTurn(scopes, ask) {
   }
 }
 
+/**
+ * A grant that still holds the set's own word and not what is in it. A server
+ * that knows permission sets spells the set out in the token; one from before
+ * them (2025) can hand the word back unread, and would then refuse every write.
+ * The callback asks it again in the plain form.
+ */
+function setLeftUnread(scope) {
+  return String(scope || '').split(' ').includes(APP_SET_SCOPE) && describeGrant(scope).missingAppCollections.length > 0;
+}
+
 // ---- reading a granted scope ----
 
 // One scope token as { resource, positional, params }, or null when it isn't
@@ -279,9 +289,6 @@ const REPO_ACTIONS = ['create', 'update', 'delete'];
 function repoPermissions(scope) {
   const out = [];
   for (const token of String(scope || '').split(' ')) {
-    // A server spells the set out in the token; one that hands the word back
-    // as it was asked means the same.
-    if (token === APP_SET_SCOPE) out.push({ collections: [...APP_COLLECTIONS], actions: REPO_ACTIONS });
     const t = parseToken(token);
     if (!t || t.resource !== 'repo') continue;
     if (t.positional != null && t.params.collection) continue; // invalid: both forms
@@ -409,6 +416,7 @@ module.exports = {
   declaredScope,
   requestScope,
   askInTurn,
+  setLeftUnread,
   parseToken,
   allowsRepo,
   allowsBlob,

@@ -993,7 +993,10 @@ with an OAuth error: it couldn't look up the permission set, or still holds
 metadata that doesn't name a word), it is called again with the next wording
 (`scopes.askInTurn`): the same with the app's 23 collections one by one, then
 that without outside collections or `space:` words. A sign-in never fails on
-one of ours. The token names the set's collections one by one. The redirect check is
+one of ours. The token names the set's collections one by one; when it holds
+the set's word and none of them (a server from before permission sets,
+`scopes.setLeftUnread`), the callback asks once more word by word
+(`askPlainly`, `plain: true` in the state) before it makes a session. The redirect check is
 `isAllowedRedirect` (§2.5). The native app sends nothing new:
 the scope is the backend's choice (§5.17), for either native kind.
 
