@@ -286,7 +286,7 @@ check("a streak you don't count yet wears what its own setup makes, the glyph it
   // A group's streak: the row on the group's page and on Groups both pass the
   // tracker you count it with, so both wear it (GroupPage.jsx, Groups.jsx).
   const mine = { uri: 'at://did:plc:x/app.ethogram.number/2', substrate: 'number', value: { name: 'Morning stretch', icon: '🤸', inputMethod: 'toggle' } }
-  const group = { uri: 'at://did:plc:x/space/app.ethogram.group/3k/did:plc:x/app.ethogram.challenge/1', value: { ...v, name: 'Crew streak' } }
+  const group = { uri: 'at:space/did:plc:x/app.ethogram.group/3k/did:plc:x/app.ethogram.challenge/1', value: { ...v, name: 'Crew streak' } }
   eq(challengeIcon(group, mine), 'stretch')
   eq(challengeIcon(group), 'yesNo', 'before you count it: its setup’s glyph, never a different tracker’s')
 })

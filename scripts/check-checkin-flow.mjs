@@ -823,7 +823,7 @@ group('a row’s locked inputs: utils/rowLocks.js (P8.3, D-26)', () => {
   eq(withoutLocked(whole, off).find((fv) => fv.key === 'kcal'), { key: 'kcal', value: 540 }, 'Calories (off your profile) still logs')
 
   // An edit shows what the row holds; a new row shows nothing of a locked column.
-  const part = { rkey: rideE[0].rkey, space: 'at://did:plc:preview7harness7fixturez/space/app.ethogram.personal/self', value: { fields: [{ key: 'hr', value: 148 }] } }
+  const part = { rkey: rideE[0].rkey, space: 'at:space/did:plc:preview7harness7fixturez/app.ethogram.personal/self', value: { fields: [{ key: 'hr', value: 148 }] } }
   const joined = joinPart({ ...rideE[0], value: { ...rideE[0].value, fields: [...rideE[0].value.fields, { key: 'kcal', value: 512 }] } }, part, priv)
   const held = rowToDraft(defs, joined, { tracker: priv })
   eq([held.hr, held.kcal], ['148', '512'], 'the joined row seeds Heart rate: the owner sees their private value')

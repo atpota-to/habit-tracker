@@ -15,6 +15,7 @@
 import { APP_NAME, CONTACT_EMAIL } from '../constants/app.js'
 import { formatNum } from './format.js'
 import { isNameless } from './unclearAnswer.js'
+import { isSpaceUri } from './spaceUri.js'
 
 /* ==========================================================================
    What is deleted, and in which order (§3.1)
@@ -94,6 +95,7 @@ export const DEVICE_KEYS = [
   { key: 'tracker-home-letgo-', store: 'local', per: 'account' },
   { key: 'tracker-spaces-support-', store: 'local', per: 'account' },
   { key: 'tracker-spaces-', store: 'local', per: 'account' },
+  { key: 'tracker-groups-', store: 'local', per: 'account' },
   { key: 'tracker-push-sent-', store: 'local', per: 'account' },
   { key: 'tracker-challenge-notes-', store: 'local', per: 'account' },
   { key: 'tracker-challenges-read-', store: 'local', per: 'account' },
@@ -123,6 +125,8 @@ export const DEVICE_KEYS = [
   { key: 'ui-theme', store: 'local', per: 'device' },
   { key: 'tracker-update-', store: 'session', per: 'device' },
   { key: 'screen-error-reload', store: 'session', per: 'device' },
+  // Names the group whose sign-in was asked for, not the account.
+  { key: 'tracker-group-setup:', store: 'session', per: 'device' },
 ]
 
 /** The keys of one account that go before its token does. */
@@ -197,7 +201,7 @@ export function parseFlag(raw) {
     handle: str(f.handle),
     deleted: count(f.deleted),
     total: Number.isFinite(f.total) && f.total >= 0 ? Math.floor(f.total) : null,
-    spaces: (Array.isArray(f.spaces) ? f.spaces : []).filter((x) => typeof x === 'string' && x.startsWith('at://')),
+    spaces: (Array.isArray(f.spaces) ? f.spaces : []).filter(isSpaceUri),
     billing: cleanBilling(f.billing),
     plan: f.plan && typeof f.plan === 'object' ? { host: str(f.plan.host), spacesOff: f.plan.spacesOff === true, left: cleanLeft(f.plan.left) } : null,
     device: f.device == null ? null : cleanNote(f.device),

@@ -9,6 +9,7 @@ const oauthClient = require('../../lib/oauth-client');
 const { frontendSessionStore } = require('../../lib/oauth-storage');
 const config = require('../../lib/config');
 const scopes = require('../../lib/scopes');
+const { notifyConfig: spaceNotifyConfig } = require('../../lib/space-notify');
 
 const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
 
@@ -29,6 +30,14 @@ async function publicProfile(did) {
     banner: p.banner,
   };
 }
+
+// Does the granted scope hold one of these words? A server writes a permission
+// set out in the grant, and one that hands back the set's own name holds it
+// too. Unknown (the grant couldn't be read) reads as yes, so a blip never
+// hides groups from someone who has them; a call then fails on scope and says
+// so.
+const holds = (granted, ...words) =>
+  !granted || granted.split(' ').some((s) => words.some((w) => s === w || s.startsWith(`${w}?`)));
 
 module.exports = async (req, res) => {
   // Handle CORS preflight
@@ -161,10 +170,22 @@ module.exports = async (req, res) => {
       // What this deployment can do, so the frontend doesn't offer a surface the
       // backend can't serve. `spaces` false means no `space:` grant was ever
       // requested at login, so every space call would fail on scope alone.
+      // `groups` is the same for Atmosphere Groups, and `groupHost` names where
+      // New group starts one (null: joining only). `groupGrant` says whether
+      // THIS sign-in holds the group scopes: one made before groups were on
+      // doesn't, and needs signing out and in again. `groupNotify`: a group's
+      // invite can reach this person's browsers as a push (lib/space-notify.js).
       // `accountDeletion`: POST /account/delete is here, and the SQL it runs
       // (sql/028) too. The app deletes nothing without it: it would delete every
       // record, and then our part would fail for good.
-      capabilities: { spaces: config.spacesEnabled === true, accountDeletion: validation.canDelete === true },
+      capabilities: {
+        spaces: config.spacesEnabled === true,
+        groups: config.groupsEnabled === true,
+        groupHost: config.groupHostUrl ? new URL(config.groupHostUrl).host : null,
+        groupGrant: config.groupsEnabled === true && holds(grants?.scope, 'space:org.atgrp.meta', 'include:org.atgrp.authParticipate'),
+        groupNotify: spaceNotifyConfig().enabled === true,
+        accountDeletion: validation.canDelete === true,
+      },
       // { scope, generic, anyCollection, collections, missingAppCollections,
       // images } or null when the grant couldn't be read (treat as unknown).
       grants,

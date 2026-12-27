@@ -24,6 +24,7 @@ import { buildFields, draftFromPreset } from './trackerDraft.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
+import { isAtUri } from './spaceUri.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -281,7 +282,7 @@ export function areaWrites(areas, uris, { folders = [], partSpace = null } = {})
     const members = []
     for (const id of a.ideaIds || []) {
       const u = uriOf(id)
-      if (typeof u !== 'string' || !u.startsWith('at://') || members.includes(u)) continue
+      if (!isAtUri(u) || members.includes(u)) continue
       if (canJoinArea({ uri: u }, { partSpace })) members.push(u)
     }
     if (members.length < 2) continue

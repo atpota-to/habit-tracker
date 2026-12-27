@@ -76,10 +76,10 @@ function setting(app, { records = null, spaces = true, storage = true, locks = t
   a.fill('app.bsky.feed.post', 2).fill('buzz.bookhive.book', 1).put('app.bsky.actor.profile', 'self')
   b.fill(`${NS}entry`, 2).fill(`${NS}number`, 1).put(`${NS}preferences`, 'self', { onboardedAt: '2026-01-01T00:00:00Z' })
   const S = {
-    personal: `at://${A}/space/${NS}personal/self`,
-    made: `at://${A}/space/${NS}group/3made`,
-    theirs: `at://${B}/space/${NS}group/3theirs`,
-    other: `at://${B}/space/${NS}personal/self`,
+    personal: `at:space/${A}/${NS}personal/self`,
+    made: `at:space/${A}/${NS}group/3made`,
+    theirs: `at:space/${B}/${NS}group/3theirs`,
+    other: `at:space/${B}/${NS}personal/self`,
   }
   if (spaces) {
     a.space(S.personal, { records: [[A, `${NS}number`, 'p1'], [A, `${NS}entryPart`, 'e1']] })
@@ -815,8 +815,8 @@ async function model() {
   await check('a flag as it is stored: an unreadable one is one, and strange fields are dropped', () => {
     same(M.parseFlag(null), null, 'none')
     for (const raw of ['', '{', '7', '[]', 'null']) ok(M.parseFlag(raw)?.unreadable, `${raw} is a flag`)
-    const f = M.newFlag({ handle: 'a.test', total: 12, spaces: ['at://x', 'at://x', 7], billing: [{ provider: 'stripe', renews: 1, until: 5 }, { provider: 'cash' }] })
-    same(f, { v: 1, handle: 'a.test', deleted: 0, total: 12, spaces: ['at://x'], billing: [{ provider: 'stripe', renews: null, until: null }], plan: null, device: null }, 'a new one')
+    const f = M.newFlag({ handle: 'a.test', total: 12, spaces: ['at:space/x', 'at:space/x', 'at://x', 7], billing: [{ provider: 'stripe', renews: 1, until: 5 }, { provider: 'cash' }] })
+    same(f, { v: 1, handle: 'a.test', deleted: 0, total: 12, spaces: ['at:space/x'], billing: [{ provider: 'stripe', renews: null, until: null }], plan: null, device: null }, 'a new one')
     same(M.newFlag({}).billing, null, 'support that couldn’t be read')
     same(M.parseFlag(JSON.stringify(f)), f, 'read back')
   })
@@ -1507,7 +1507,7 @@ async function scenes(app) {
     same(out.note.spacesOff, true, 'the note')
     ok(M.doneWords(out.note).notes.some((x) => x.text === 'Private spaces are switched off here at the moment, so none was looked for.'), 'the line')
   })
-  const cached = { capable: true, personal: `at://${A}/space/${NS}personal/self`, groups: [] }
+  const cached = { capable: true, personal: `at:space/${A}/${NS}personal/self`, groups: [] }
   await spaces(
     'a no while one is known is no no: said, and left only by choice',
     Object.assign((s) => (s.a.hostSpaces = false), { known: cached }),

@@ -343,7 +343,7 @@ class Account {
     return n
   }
   space(uri, { members = [], records = [] } = {}) {
-    const authority = uri.slice('at://'.length).split('/')[0]
+    const authority = uri.split('/')[1] // at:space/<authority>/<type>/<skey>
     const s = { uri, authority, members, repos: new Map() }
     for (const [did, collection, rkey] of records) {
       if (!s.repos.has(did)) s.repos.set(did, new Map())
@@ -427,10 +427,10 @@ class Account {
       this.afterWrite?.(this)
       return yes({}, true)
     }
-    if (name.startsWith('com.atproto.space.') || name.startsWith('com.atproto.simplespace.')) {
+    if (name.startsWith('com.atproto.space.') || name.startsWith('com.atproto.memberspace.')) {
       if (!this.hostSpaces) return refusal(501, 'MethodNotImplemented')
       const mine = [...world.accounts.values()].flatMap((a) => [...a.spaces.values()]).filter((s) => s.authority === this.did || s.members.includes(this.did))
-      if (name.endsWith('listSpaces')) return page(mine.map((s) => ({ uri: s.uri })), 'spaces')
+      if (name.endsWith('listSpaces')) return page(mine.filter((s) => (!p.spaceType || s.uri.split('/')[2] === p.spaceType) && (!p.spaceDid || s.authority === p.spaceDid)).map((s) => ({ space: s.uri })), 'spaces')
       const s = mine.find((x) => x.uri === p.space)
       if (!s) return refusal(400, 'SpaceNotFound')
       if (name.endsWith('listMembers')) return page([s.authority, ...s.members].map((did) => ({ did, read: true, write: true })), 'members')

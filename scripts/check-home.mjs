@@ -599,7 +599,7 @@ check('row readings: yes/no streak, clock today, rating not yet', () => {
   // Where the ledger's footnote says it, the row doesn't.
   eq(H.trackerSubtitle(t('Mood'), st.entriesByTracker[t('Mood').uri], st.now, ctx, { offProfile: false }), 'Not rated yet')
   // A tracker in a space says so; an auto-tracked one says why it has no button.
-  const spaced = { ...t('Weight'), uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w' }
+  const spaced = { ...t('Weight'), uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w' }
   eq(H.trackerSubtitle(spaced, st.entriesByTracker[t('Weight').uri], st.now, ctx), '71.4 kg today · private space')
   const auto = { ...t('Weight'), value: { ...t('Weight').value, visibility: 'public', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
   assert.match(H.trackerSubtitle(auto, st.entriesByTracker[t('Weight').uri], st.now, ctx), / · automatic$/)
@@ -629,7 +629,7 @@ check('ledger caption says when space trackers are left out', () => {
   const st = stateOf('no-checkins', '2026-10-18T20:20', '2026-10-18T20:20')
   eq(H.weekLedger(st).caption, 'Every tracker, Monday to Sunday')
   const w = st.trackers.find((x) => x.value.name === 'Weight')
-  const spaced = { ...w, uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w' }
+  const spaced = { ...w, uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w' }
   eq(H.weekLedger({ ...st, trackers: [...st.trackers, spaced] }).caption, 'Your trackers outside spaces, Monday to Sunday')
 })
 

@@ -157,6 +157,21 @@ class SupabaseSessionStore {
       console.error('❌ [SessionStore] Error force deleting session:', error);
     }
   }
+
+  /**
+   * The keys that begin with `prefix`: one person's sessions as groups
+   * (lib/group-oauth.js). Throws when the table can't be read.
+   */
+  async keysUnder(prefix) {
+    const supabase = getSupabaseClient();
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('trackerapp_oauth_sessions')
+      .select('sub')
+      .like('sub', `${prefix.replace(/[\\%_]/g, '\\$&')}%`);
+    if (error) throw error;
+    return (data || []).map((r) => r.sub).filter((sub) => sub.startsWith(prefix));
+  }
 }
 
 /**
