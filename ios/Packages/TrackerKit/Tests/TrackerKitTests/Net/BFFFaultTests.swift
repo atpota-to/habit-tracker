@@ -14,7 +14,7 @@ import FoundationNetworking
 
 private let a = "did:plc:a"
 private let b = "did:plc:b"
-private let home = "to.atpota.tracker://oauth/callback"
+private let home = "app.ethogram://oauth/callback"
 
 struct BFFFaultTests {
     /// 2xx bodies that aren't the backend's: another server's page, an answer
@@ -123,7 +123,7 @@ struct BFFFaultTests {
     // MARK: Where a trip starts
 
     /// An address no sheet can open is a failed start, never "nothing to add".
-    @Test(arguments: ["javascript:alert(1)", "file:///etc/hosts", "to.atpota.tracker://oauth/callback?session=x&did=y", "/oauth/authorize", "https://"])
+    @Test(arguments: ["javascript:alert(1)", "file:///etc/hosts", "app.ethogram://oauth/callback?session=x&did=y", "/oauth/authorize", "https://"])
     func anAddressNoSheetOpens(_ address: String) async {
         let rig = await BFFRig.signedIn(a, token: "tok-a")
         rig.net.enqueue(.json(["success": true, "authUrl": .string(address)]), .json(["success": true, "authUrl": .string(address)]))

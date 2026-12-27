@@ -7,7 +7,7 @@ import CoreSpotlight
 import TrackerKit
 
 public enum TrackerSpotlight {
-    static let indexName = "to.atpota.tracker.trackers"
+    static let indexName = "app.ethogram.trackers"
 
     /// Puts them in, or up to date; an archived one is left out.
     public static func index(_ trackers: [TrackerSnapshot]) async throws {

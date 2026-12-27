@@ -9,7 +9,7 @@ configFiles:                      # every TRACKER_* value and the team (00 §1.4
   Release: Config/Release.xcconfig
 
 options:
-  bundleIdPrefix: to.atpota
+  bundleIdPrefix: app.ethogram
   deploymentTarget:
     iOS: "27.0"
   xcodeVersion: "27.0"            # LastUpgradeCheck / LastUpgradeVersion = 2700
@@ -79,8 +79,8 @@ targets:
         UIApplicationSceneManifest:     # one window: `AppContainer.shared` holds one router and one set of overlays
           UIApplicationSupportsMultipleScenes: false
         UIBackgroundModes: [fetch]      # BGAppRefreshTask; no BGProcessingTask exists
-        NSUserActivityTypes: [to.atpota.tracker.viewTracker, to.atpota.tracker.checkin]   # C-48
-        BGTaskSchedulerPermittedIdentifiers: [to.atpota.tracker.refresh, to.atpota.tracker.health-refresh]
+        NSUserActivityTypes: [app.ethogram.activity.viewTracker, app.ethogram.activity.checkin]   # C-48
+        BGTaskSchedulerPermittedIdentifiers: [app.ethogram.refresh, app.ethogram.health-refresh]
         ITSAppUsesNonExemptEncryption: false
         UTImportedTypeDeclarations:     # 23 §6.18: GPX as Apple DTS gave it, plus the MIME type
           - UTTypeIdentifier: com.topografix.gpx
@@ -107,10 +107,10 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
-        com.apple.security.application-groups: [group.to.atpota.tracker]
+        com.apple.security.application-groups: [group.app.ethogram]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: $(TRACKER_DISPLAY_NAME)   # I-2
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
@@ -187,10 +187,10 @@ targets:
     entitlements:
       path: Config/TrackerWidgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.to.atpota.tracker]
+        com.apple.security.application-groups: [group.app.ethogram]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.widgets
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Tracker Widgets
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # 00 §4.4: XcodeGen sets none for an extension
@@ -207,7 +207,7 @@ targets:
       - target: Tracker
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.tests
         GENERATE_INFOPLIST_FILE: YES
 
   TrackerUITests:                       # accessibility audits: 10 §11
@@ -220,7 +220,7 @@ targets:
       - target: Tracker
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.uitests
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSPrincipalClass: UprightDevice    # TrackerUITests/UprightDevice.swift
         TEST_TARGET_NAME: Tracker

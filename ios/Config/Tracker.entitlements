@@ -10,7 +10,7 @@
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.to.atpota.tracker</string>
+		<string>group.app.ethogram</string>
 	</array>
 </dict>
 </plist>

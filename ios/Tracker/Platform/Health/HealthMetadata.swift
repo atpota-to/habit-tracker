@@ -8,8 +8,8 @@ import HealthKit
 import TrackerKit
 
 nonisolated struct HealthMetadata: Sendable, Hashable {
-    static let trackerKey = "to.atpota.tracker.tracker"
-    static let entryKey = "to.atpota.tracker.entry"
+    static let trackerKey = "app.ethogram.health.tracker"
+    static let entryKey = "app.ethogram.health.entry"
 
     /// `HealthSyncID`'s.
     var syncID: String

@@ -67,8 +67,8 @@ const quiet = async (fn) => {
 
 const NOW = Date.parse('2026-10-20T12:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
-const MONTHLY = 'to.atpota.tracker.supporter.monthly';
-const YEARLY = 'to.atpota.tracker.supporter.yearly';
+const MONTHLY = 'app.ethogram.supporter.monthly';
+const YEARLY = 'app.ethogram.supporter.yearly';
 const ALICE = 'did:plc:alice0000000000000000000';
 const BOB = 'did:plc:bob00000000000000000000000';
 const TOKEN_A = '8f6c2a4e-6b1d-4c7e-9a43-2f0d3b1e5c77';
@@ -76,7 +76,7 @@ const TOKEN_B = '1b2c3d4e-0000-4000-8000-00000000000b';
 
 const tx = (over = {}) => ({
   originalTransactionId: '2000000123456789', transactionId: '2000000123456790', productId: MONTHLY,
-  bundleId: 'to.atpota.tracker', environment: 'Production', inAppOwnershipType: 'PURCHASED',
+  bundleId: 'app.ethogram', environment: 'Production', inAppOwnershipType: 'PURCHASED',
   purchaseDate: NOW - 5 * DAY, expiresDate: NOW + 25 * DAY, signedDate: NOW - 5 * DAY,
   appAccountToken: TOKEN_A, ...over,
 });
@@ -288,9 +288,9 @@ await group('verification order, the embedded root and the config', async () => 
   let e7; try { await v7('transaction', 'a.b.c'); } catch (e) { e7 = e; }
   ok(e7 && e7.statuses.join() === 'Production:INVALID_ENVIRONMENT,Sandbox:INVALID_ENVIRONMENT' && !e7.retryable, 'an Xcode transaction verifies in neither (never an Xcode verifier)');
   ok(A.rootFingerprintOk(), 'the embedded root is Apple Root CA - G3');
-  ok(A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: '6700000000' })), 'configured with bundle id and Apple ID');
-  ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker' })), 'not configured without the Apple ID');
-  ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: 'abc' })), 'not configured with an Apple ID that is not a number');
+  ok(A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'app.ethogram', APPSTORE_APP_APPLE_ID: '6700000000' })), 'configured with bundle id and Apple ID');
+  ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'app.ethogram' })), 'not configured without the Apple ID');
+  ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'app.ethogram', APPSTORE_APP_APPLE_ID: 'abc' })), 'not configured with an Apple ID that is not a number');
   const cfg = A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'b', APPSTORE_APP_APPLE_ID: '1', APPSTORE_ISSUER_ID: 'i', APPSTORE_KEY_ID: 'k', APPSTORE_PRIVATE_KEY: 'line1\\nline2' });
   ok(cfg.onlineChecks === true && cfg.sandboxBadges === false && cfg.api && cfg.api.privateKey === 'line1\nline2', 'defaults: OCSP on, Sandbox badges off; the key\'s \\n become newlines');
   ok(A.appStoreConfig({ APPSTORE_ONLINE_CHECKS: 'false', APPSTORE_SANDBOX_BADGES: 'true' }).onlineChecks === false, 'APPSTORE_ONLINE_CHECKS=false turns OCSP off');
@@ -811,7 +811,7 @@ if (!lib) {
   console.log('the real verifiers: skipped (@apple/app-store-server-library is not installed; run npm install)');
 } else {
   await group('the real verifiers refuse what Apple did not sign', async () => {
-    const cfg = A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: '6700000000', APPSTORE_ONLINE_CHECKS: 'false' });
+    const cfg = A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'app.ethogram', APPSTORE_APP_APPLE_ID: '6700000000', APPSTORE_ONLINE_CHECKS: 'false' });
     const verifiers = A.liveVerifiers(cfg);
     ok(verifiers.Production instanceof lib.SignedDataVerifier && verifiers.Sandbox instanceof lib.SignedDataVerifier, 'liveVerifiers builds a Production and a Sandbox SignedDataVerifier');
     let threw = null;
@@ -837,7 +837,7 @@ if (!lib) {
     ok(e2 && !e2.retryable && e2.status === lib.VerificationStatus.VERIFICATION_FAILURE, "Apple's own root as the chain, signed by someone else → refused (VERIFICATION_FAILURE)");
     const r = res();
     const w = world();
-    await quiet(() => handleNotification(post({ signedPayload: forge({ notificationType: 'SUBSCRIBED', notificationUUID: 'f1', data: { bundleId: 'to.atpota.tracker', environment: 'Production', appAppleId: 6700000000 } }, [root, root, root]) }), r, { ...w.deps, verify }));
+    await quiet(() => handleNotification(post({ signedPayload: forge({ notificationType: 'SUBSCRIBED', notificationUUID: 'f1', data: { bundleId: 'app.ethogram', environment: 'Production', appAppleId: 6700000000 } }, [root, root, root]) }), r, { ...w.deps, verify }));
     ok(r.statusCode === 400 && w.rows.size === 0 && w.notes.size === 0, 'a forged notification through the handler → 400, nothing written or logged');
   });
 }

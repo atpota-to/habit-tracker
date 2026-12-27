@@ -12,7 +12,7 @@ import TrackerKit
 @testable import Tracker
 
 @MainActor struct KeychainTokenStoreTests {
-    private let service = "to.atpota.tracker.tests-\(UUID().uuidString)"
+    private let service = "app.ethogram.tests-\(UUID().uuidString)"
     private static let alex = "did:plc:alex", mira = "did:plc:mira"
 
     private func store(log: LogSink = .silent) -> KeychainTokenStore { KeychainTokenStore(service: service, log: log) }
@@ -97,7 +97,7 @@ import TrackerKit
         let items = try #require(found as? [[CFString: Any]])
         #expect(Set(items.compactMap { $0[kSecAttrAccount] as? String }) == [Self.alex, "active"])
         for item in items {
-            #expect(item[kSecAttrAccessGroup] as? String == "group.to.atpota.tracker")
+            #expect(item[kSecAttrAccessGroup] as? String == "group.app.ethogram")
             #expect(item[kSecAttrAccessible] as? String == kSecAttrAccessibleAfterFirstUnlock as String)
             #expect(item[kSecAttrSynchronizable] as? Bool != true)
         }

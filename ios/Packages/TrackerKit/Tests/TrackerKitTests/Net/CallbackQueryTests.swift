@@ -53,7 +53,7 @@ struct CallbackQueryTests {
     }
 
     @Test func readsAnAddress() throws {
-        let trip = CallbackQuery.read(url: try #require(URL(string: "to.atpota.tracker://oauth/callback?session=abc&did=did%3Aplc%3Ax")))
+        let trip = CallbackQuery.read(url: try #require(URL(string: "app.ethogram://oauth/callback?session=abc&did=did%3Aplc%3Ax")))
         #expect(trip == CallbackTrip(found: true, session: "abc", did: "did:plc:x"))
         #expect(CallbackQuery.read(url: try #require(URL(string: "https://app.example/x"))) == CallbackTrip())
     }

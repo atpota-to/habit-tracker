@@ -533,7 +533,7 @@ stores reset, the next account if one is signed in here, and
 
 | Where | What | At a sign-out | Here |
 |---|---|---|---|
-| Keychain `to.atpota.tracker.bff-session`, account = DID | the token | removed | removed; `active` moves on |
+| Keychain `app.ethogram.bff-session`, account = DID | the token | removed | removed; `active` moves on |
 | `snapshots/<did>.json` | the snapshot | removed | removed |
 | `outbox/outbox.jsonl` | unsent changes | **stay** | `removeQueued(where: { $0.did == did })`, then `forgetSent(of: did)`, which says whether the log was written anew: one that wasn't still names the account, and nothing is said to be gone |
 | `inbox/intents.jsonl` | what Siri and the widgets asked | drained (sent) | this account's lines dropped, never drained |

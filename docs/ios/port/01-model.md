@@ -2106,7 +2106,7 @@ public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {
     public init(persisted: JSONObject, defaultCollection: String, did: String?) throws
 }
 public extension CodingUserInfoKey {
-    static let trackerDid: CodingUserInfoKey   // rawValue "to.atpota.tracker.did"; a String DID
+    static let trackerDid: CodingUserInfoKey   // rawValue "app.ethogram.did"; a String DID
 }
 public extension RepoRecord {
     var substrate: Substrate? { get }                 // Substrate(collection:); nil for a non-tracker

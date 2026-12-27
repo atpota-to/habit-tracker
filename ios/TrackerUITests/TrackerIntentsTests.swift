@@ -6,7 +6,7 @@ import AppIntentsTesting
 import XCTest
 
 nonisolated final class TrackerIntentsTests: XCTestCase {
-    private let definitions = IntentDefinitions(bundleIdentifier: "to.atpota.tracker")
+    private let definitions = IntentDefinitions(bundleIdentifier: "app.ethogram")
 
     @MainActor private func open(_ arguments: String...) -> XCUIApplication {
         continueAfterFailure = false

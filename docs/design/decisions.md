@@ -259,11 +259,15 @@ app's `AppInfo.swift`. The code's own identifiers keep the working title
 "tracker" (the `trackerapp` schema, package names, storage keys).
 
 **The lexicons (2026-12-27, decided by the owner)** moved from
-`app.ethogram.*` to `app.ethogram.*`, before launch and with no migration:
+`to.atpota.tracker.*` to `app.ethogram.*`, before launch and with no migration:
 records under the old names are read by nothing. The iOS app's Apple identity
-(its bundle id, App Group, URL scheme and App Store product ids) is not a
-lexicon and still says `to.atpota.tracker`; it can't change once the app is on
-the App Store, so whether it follows is the owner's to settle before then.
+followed the same day, also the owner's decision, before anything was
+registered with Apple: the bundle id is `app.ethogram`, the App Group
+`group.app.ethogram`, the URL scheme `app.ethogram`, the App Store products
+`app.ethogram.supporter.monthly` and `.yearly`. They can't change once a build
+is uploaded. They are not lexicons, though they begin the same way: a Handoff
+type is `app.ethogram.activity.…` and a Health key `app.ethogram.health.…`, so
+none is ever the name of a record.
 
 ## D-15 · Is the check-in required?
 

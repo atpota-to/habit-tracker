@@ -4,8 +4,8 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>to.atpota.tracker.refresh</string>
-		<string>to.atpota.tracker.health-refresh</string>
+		<string>app.ethogram.refresh</string>
+		<string>app.ethogram.health-refresh</string>
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
@@ -27,8 +27,8 @@
 	<false/>
 	<key>NSUserActivityTypes</key>
 	<array>
-		<string>to.atpota.tracker.viewTracker</string>
-		<string>to.atpota.tracker.checkin</string>
+		<string>app.ethogram.activity.viewTracker</string>
+		<string>app.ethogram.activity.checkin</string>
 	</array>
 	<key>TrackerBackendURL</key>
 	<string>$(TRACKER_BACKEND_URL)</string>

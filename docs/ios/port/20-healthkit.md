@@ -162,7 +162,7 @@ entitlement. Extensions authorize through the host app (`handleAuthorizationForE
 
 <!-- Optional daily reconcile when observer deliveries are throttled (see §5.5). -->
 <key>BGTaskSchedulerPermittedIdentifiers</key>
-<array><string>to.atpota.tracker.health-refresh</string></array>
+<array><string>app.ethogram.health-refresh</string></array>
 <key>UIBackgroundModes</key>
 <array><string>fetch</string></array>
 ```
@@ -864,7 +864,7 @@ import BackgroundTasks
 /// nonisolated: the .backgroundTask action is a @Sendable closure, so a MainActor-isolated
 /// static (what a member of the App struct would be) couldn't be read there synchronously.
 nonisolated enum HealthRefresh {
-    static let id = "to.atpota.tracker.health-refresh"
+    static let id = "app.ethogram.health-refresh"
 
     static func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: id)
@@ -886,11 +886,11 @@ Every sample we save carries these keys:
 
 | Key | Value | Why |
 |---|---|---|
-| `HKMetadataKeySyncIdentifier` | `to.atpota.tracker:` + the **entry AT-URI** (events: time sessions, dataset rows, moods), or + `<tracker AT-URI>\|<YYYY-MM-DD>` (the one-per-day number contribution) | Saving an object whose sync id matches an existing one replaces it **if the new version is greater**. Workouts and correlations that contain it are updated too. This is the upsert. |
+| `HKMetadataKeySyncIdentifier` | `app.ethogram:` + the **entry AT-URI** (events: time sessions, dataset rows, moods), or + `<tracker AT-URI>\|<YYYY-MM-DD>` (the one-per-day number contribution) | Saving an object whose sync id matches an existing one replaces it **if the new version is greater**. Workouts and correlations that contain it are updated too. This is the upsert. |
 | `HKMetadataKeySyncVersion` | `Int` milliseconds since 1970 of the **moment this device saves the changed sample** (`Date.now`), stored as an `NSNumber` | Required whenever a sync id is set, and HealthKit replaces only on a **greater** version. It can't come from the record: `…entry` has only `createdAt` (no `updatedAt`), and `trackerStore` *keeps* the original `createdAt` on every edit, so a version derived from it never grows and an edit would never replace the old sample. Wall-clock versions mean the latest save wins. Clock skew between two devices can let the older edit win **[accepted risk]**. Adding an optional `updatedAt` to the entry lexicon would make versions deterministic again (a proposal, §10). |
 | `HKMetadataKeyWasUserEntered` | `true` | The person typed or tapped it. This keeps Apple's device data separate from manual data. |
 | `HKMetadataKeyTimeZone` | `TimeZone.autoupdatingCurrent.identifier` | Exact local-day attribution later. Apple recommends it for sleep. |
-| `to.atpota.tracker.tracker` (custom) | the tracker AT-URI | The echo filter for event imports (§7) and bulk delete on unlink. |
+| `app.ethogram.health.tracker` (custom) | the tracker AT-URI | The echo filter for event imports (§7) and bulk delete on unlink. |
 | `app.ethogram.entry` (custom) | the entry AT-URI, when there is one | A direct back-reference. |
 
 `HKMetadataKeyExternalUUID` is optional. It's a string the source assigns, independent of the store's
@@ -902,7 +902,7 @@ believed reserved, though the current pages don't say so **[unverified]**.
 import HealthKit
 
 nonisolated enum HealthSyncID {
-    static let prefix = "to.atpota.tracker:"
+    static let prefix = "app.ethogram:"
     static func entry(_ entryURI: String) -> String { prefix + entryURI }
     static func day(trackerURI: String, day: String) -> String { prefix + trackerURI + "|" + day }
     /// Pass the save time (`.now`), not the record's createdAt: edits keep createdAt (§6.1).
@@ -910,8 +910,8 @@ nonisolated enum HealthSyncID {
 }
 
 nonisolated enum HealthMetadata {
-    static let trackerKey = "to.atpota.tracker.tracker"
-    static let entryKey = "to.atpota.tracker.entry"
+    static let trackerKey = "app.ethogram.health.tracker"
+    static let entryKey = "app.ethogram.health.entry"
 
     static func make(syncID: String, editedAt: Date, trackerURI: String, entryURI: String? = nil) -> [String: Any] {
         var metadata: [String: Any] = [
@@ -1165,7 +1165,7 @@ permission off: show the reason on the link row, LOCKED style, and stop writing)
 3. **`auto` entries are never mirrored to Health**, from this device or any other. A second iPhone or
    iPad sees `auto` on the PDS and leaves it alone.
 4. **Event substrates skip their own samples on import.** In `both` mode a time tracker writes a mindful
-   session tagged `to.atpota.tracker.tracker = <its URI>`. When the observer fires, samples with that tag
+   session tagged `app.ethogram.health.tracker = <its URI>`. When the observer fires, samples with that tag
    are skipped, because the manual entry already exists. Everything else becomes an `auto` entry. Filter in
    memory after an `HKSampleQueryDescriptor`/anchored query:
    `sample.metadata?[HealthMetadata.trackerKey] as? String != trackerURI`. A workout tracker

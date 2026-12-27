@@ -55,8 +55,8 @@ elsewhere · 12 owner questions · verification log.
 
 - **What is sold.** One subscription group, `Supporter`, with two
   auto-renewable subscriptions that mirror the web's Stripe plans:
-  `to.atpota.tracker.supporter.monthly` (1 month) and
-  `to.atpota.tracker.supporter.yearly` (1 year), both at group level 1.
+  `app.ethogram.supporter.monthly` (1 month) and
+  `app.ethogram.supporter.yearly` (1 year), both at group level 1.
   Family Sharing off (turning it on can't be undone), Billing Grace
   Period on (16 days), no free trial, offers, commitment plans or bundles
   in v1.
@@ -316,7 +316,7 @@ added to a draft submission with app versions).
 | Subscription group (reference name) | `Supporter` | same |
 | Group display name (en) | `Supporter` | same |
 | Reference name (≤ 64) | `Supporter Monthly` | `Supporter Yearly` |
-| Product id (≤ 100) | `to.atpota.tracker.supporter.monthly` | `to.atpota.tracker.supporter.yearly` |
+| Product id (≤ 100) | `app.ethogram.supporter.monthly` | `app.ethogram.supporter.yearly` |
 | Type, duration | auto-renewable, 1 month | auto-renewable, 1 year |
 | Group level | 1 | 1 (same level: switching is a crossgrade, the change applies at the next renewal, and nobody can hold both) |
 | Display name (en, ≤ 30) | `Supporter, monthly` | `Supporter, yearly` |
@@ -389,7 +389,7 @@ configuration step (F7.4), not an owner question.
   - *Against:* a reviewer may read a badge as a one-off cosmetic, not
     ongoing value.
   - **Plan B (I-47), prepared but not submitted:** a **non-renewing
-    subscription** `to.atpota.tracker.supporter.oneyear`, display name
+    subscription** `app.ethogram.supporter.oneyear`, display name
     `Supporter for a year`, which lights the badge for 365 days from purchase
     (stacking on any time left). Non-renewing subscriptions are outside
     3.1.2(a), still go through IAP (3.1.1), and the backend already has the
@@ -688,7 +688,7 @@ own Supabase project.
 # ── App Store supporters (optional; the iOS app's Support sheet) ────────────
 # Run sql/027_supporters_apple.sql first. Leave unset to keep the App Store
 # endpoints off (503 not_configured); the iOS sheet then can't be bought from.
-APPSTORE_BUNDLE_ID=to.atpota.tracker
+APPSTORE_BUNDLE_ID=app.ethogram
 # The app's Apple ID: App Store Connect → the app → App Information → Apple ID.
 APPSTORE_APP_APPLE_ID=
 # OCSP revocation checks on the signing certificates (default on).
@@ -1257,7 +1257,7 @@ differs). `appstore.js` differs from the block below in:
  * supporter entitlement (docs/ios/port/24-supporters-storekit.md §5).
  *
  * Config (env):
- *   APPSTORE_BUNDLE_ID        to.atpota.tracker (required)
+ *   APPSTORE_BUNDLE_ID        app.ethogram (required)
  *   APPSTORE_APP_APPLE_ID     the app's numeric Apple ID from App Store Connect
  *                             (required: the Production verifier checks it)
  *   APPSTORE_ONLINE_CHECKS    'false' turns off OCSP revocation checks (default on)
@@ -1276,8 +1276,8 @@ const { createHash } = require('node:crypto');
 const { APPLE_ROOT_CA_G3_BASE64, APPLE_ROOT_CA_G3_SHA256 } = require('./apple-roots');
 
 const PRODUCT_TIERS = {
-  'to.atpota.tracker.supporter.monthly': 'monthly',
-  'to.atpota.tracker.supporter.yearly': 'yearly',
+  'app.ethogram.supporter.monthly': 'monthly',
+  'app.ethogram.supporter.yearly': 'yearly',
 };
 // data.status in a V2 notification (Apple's `status`): 1 active, 2 expired,
 // 3 billing retry, 4 billing grace period, 5 revoked.
@@ -2140,8 +2140,8 @@ const group = async (name, fn) => {
 
 const NOW = Date.parse('2026-10-20T12:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
-const MONTHLY = 'to.atpota.tracker.supporter.monthly';
-const YEARLY = 'to.atpota.tracker.supporter.yearly';
+const MONTHLY = 'app.ethogram.supporter.monthly';
+const YEARLY = 'app.ethogram.supporter.yearly';
 const ALICE = 'did:plc:alice0000000000000000000';
 const BOB = 'did:plc:bob00000000000000000000000';
 const TOKEN_A = '8f6c2a4e-6b1d-4c7e-9a43-2f0d3b1e5c77';
@@ -2149,7 +2149,7 @@ const TOKEN_B = '1b2c3d4e-0000-4000-8000-00000000000b';
 
 const tx = (over = {}) => ({
   originalTransactionId: '2000000123456789', transactionId: '2000000123456790', productId: MONTHLY,
-  bundleId: 'to.atpota.tracker', environment: 'Production', inAppOwnershipType: 'PURCHASED',
+  bundleId: 'app.ethogram', environment: 'Production', inAppOwnershipType: 'PURCHASED',
   purchaseDate: NOW - 5 * DAY, expiresDate: NOW + 25 * DAY, signedDate: NOW - 5 * DAY,
   appAccountToken: TOKEN_A, ...over,
 });
@@ -2253,8 +2253,8 @@ await group('verification order and the embedded root', async () => {
   let e6; try { await v6('transaction', 'a.b.c'); } catch (e) { e6 = e; }
   ok(e6 && e6.status === A.V.INVALID_APP_IDENTIFIER, 'a transaction for another app does not try Sandbox');
   ok(A.rootFingerprintOk(), 'the embedded root is Apple Root CA - G3');
-  ok(A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker', APPSTORE_APP_APPLE_ID: '6700000000' })), 'configured with bundle id and Apple ID');
-  ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'to.atpota.tracker' })), 'not configured without the Apple ID');
+  ok(A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'app.ethogram', APPSTORE_APP_APPLE_ID: '6700000000' })), 'configured with bundle id and Apple ID');
+  ok(!A.isAppStoreConfigured(A.appStoreConfig({ APPSTORE_BUNDLE_ID: 'app.ethogram' })), 'not configured without the Apple ID');
 });
 
 // ── An in-memory database and fake Apple for the handlers ─────────────────
@@ -2480,8 +2480,8 @@ public enum SupportPlan: String, Sendable, Codable, CaseIterable, Hashable {
 /// Product-id config. Compile-time constants: product ids are scoped to the
 /// bundle id, so they never differ between builds.
 public enum SupportPlans {
-    public static let monthlyID = "to.atpota.tracker.supporter.monthly"
-    public static let yearlyID = "to.atpota.tracker.supporter.yearly"
+    public static let monthlyID = "app.ethogram.supporter.monthly"
+    public static let yearlyID = "app.ethogram.supporter.yearly"
     /// Display order in the sheet: monthly first (the web's primary button).
     public static let productIDs: [String] = [monthlyID, yearlyID]
     /// The subscription group's reference name in App Store Connect.
@@ -3292,8 +3292,8 @@ private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = 
     }
 
     @Test func plans() {
-        #expect(SupportPlans.plan(forProductID: "to.atpota.tracker.supporter.yearly") == .yearly)
-        #expect(SupportPlans.plan(forProductID: "to.atpota.tracker.supporter") == nil)
+        #expect(SupportPlans.plan(forProductID: "app.ethogram.supporter.yearly") == .yearly)
+        #expect(SupportPlans.plan(forProductID: "app.ethogram.supporter") == nil)
         #expect(SupportPlans.productIDs.map { SupportPlans.plan(forProductID: $0) } == [.monthly, .yearly])
     }
 
@@ -3776,7 +3776,7 @@ in both themes and sizes (the iOS counterpart of a `--variant` in
 
 1. **Business:** the Paid Apps agreement active (Agreements, Tax, and
    Banking). In-App Purchase does not work without it.
-2. **App record** for `to.atpota.tracker`; note its **Apple ID** (App
+2. **App record** for `app.ethogram`; note its **Apple ID** (App
    Information) for `APPSTORE_APP_APPLE_ID`.
 3. **App Information:** Privacy Policy URL (required for every app); License
    Agreement: Apple's standard EULA unless I-48 says otherwise; put the Terms
@@ -3855,7 +3855,7 @@ and the `storekit.external-*` entitlements this app doesn't use).
 `Tracker.entitlements` is unchanged, and 00 §2's rule stands: never use
 Xcode's Signing & Capabilities editor. If a provisioning error names a
 `storekit` or `in-app-purchase` entitlement, don't add a key: check the App
-ID is explicit (`to.atpota.tracker`). No App Group, widget or intent change:
+ID is explicit (`app.ethogram`). No App Group, widget or intent change:
 nothing outside the app reads support state, whichever account is active
 (P9.1 changes nothing here: support keeps nothing in the App Group).
 

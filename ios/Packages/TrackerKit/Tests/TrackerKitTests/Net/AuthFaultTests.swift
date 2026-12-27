@@ -14,7 +14,7 @@ import FoundationNetworking
 private let a = "did:plc:a"
 private let b = "did:plc:b"
 private let c = "did:plc:c"
-private let home = "to.atpota.tracker://oauth/callback"
+private let home = "app.ethogram://oauth/callback"
 
 @MainActor struct AuthFaultTests {
     private typealias Stage = AuthSessionTests.Stage
@@ -300,8 +300,8 @@ private let home = "to.atpota.tracker://oauth/callback"
     /// The system hands over any address of the app's scheme. Only the one the
     /// trip was sent to is an answer, whatever another one says it carries.
     @Test(arguments: [
-        "to.atpota.tracker://elsewhere/callback", "to.atpota.tracker://oauth/callback/", "to.atpota.tracker://oauth/callback/x",
-        "to.atpota.tracker:oauth/callback", "to.atpota.tracker://me@oauth/callback", "https://oauth/callback",
+        "app.ethogram://elsewhere/callback", "app.ethogram://oauth/callback/", "app.ethogram://oauth/callback/x",
+        "app.ethogram:oauth/callback", "app.ethogram://me@oauth/callback", "https://oauth/callback",
     ])
     func anotherAddress(_ address: String) async {
         let stage = await launched()

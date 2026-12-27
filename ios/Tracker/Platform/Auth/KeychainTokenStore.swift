@@ -23,7 +23,7 @@ nonisolated final class KeychainTokenStore: SessionTokenStore {
     /// - Parameter accessGroup: Whose items these are; nil keeps them the app's
     ///   own, as in a build signed without the App Group.
     init(
-        service: String = "to.atpota.tracker.bff-session",
+        service: String = "app.ethogram.bff-session",
         accessGroup: String? = SharedContainer.url() == nil ? nil : SharedContainer.groupID,
         log: LogSink = .system("session")
     ) {

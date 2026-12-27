@@ -75,9 +75,9 @@ See `env.example`. Summary:
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |
 | `FRONTEND_URL` | The frontend origin to redirect back to (the allowed web redirect target). |
 | `NATIVE_HTTPS_REDIRECTS` | Optional: the native app's claimed https callback(s), comma-separated, e.g. `https://<frontend-domain>/oauth/native` (an associated domain of the app). The one to use. Leave unset until the iOS app ships. |
-| `NATIVE_REDIRECT_URIS` | Optional fallback: a private-use scheme callback, e.g. `to.atpota.tracker://oauth/callback`. Any app on a device can claim a scheme: don't set it in production where the https kind works (below). |
+| `NATIVE_REDIRECT_URIS` | Optional fallback: a private-use scheme callback, e.g. `app.ethogram://oauth/callback`. Any app on a device can claim a scheme: don't set it in production where the https kind works (below). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). With Stripe on, the webhook secret is required: without it the webhook applies nothing. |
-| `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | Optional: App Store supporters (both needed; unset, `/api/appstore/*` answers `503 not_configured`). The bundle id is `to.atpota.tracker`; the Apple ID is the app's, from App Store Connect. |
+| `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | Optional: App Store supporters (both needed; unset, `/api/appstore/*` answers `503 not_configured`). The bundle id is `app.ethogram`; the Apple ID is the app's, from App Store Connect. |
 | `APPSTORE_ONLINE_CHECKS` | Optional: `false` turns off OCSP checks on Apple's signing certificates (default on). |
 | `APPSTORE_SANDBOX_BADGES` | Optional: `true` lets Sandbox purchases (TestFlight, sandbox testers) light the public badge. Keep it off in production, and set it only on a backend with its own Supabase project, never one sharing production's database: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge (and production's session tokens work there too). |
 | `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_PRIVATE_KEY` | Optional: the In-App Purchase key (the `.p8` on one line, `\n` for newlines; a secret). Lets the backend stamp an account on a purchase made outside the app, and read Apple's notification history. |
@@ -105,7 +105,7 @@ not change. The app's callback is one of two kinds, each listed exactly:
   be https, canonical, on a public domain, with a path and no port, query
   or fragment. Don't list that path for universal links (`applinks`).
 - **A private-use scheme** (`NATIVE_REDIRECT_URIS`, the fallback, off unless
-  set), e.g. `to.atpota.tracker://oauth/callback`. Any app on a device can
+  set), e.g. `app.ethogram://oauth/callback`. Any app on a device can
   register a scheme, and the session goes to whichever app claims it, so a
   sign-in an attacker started (a link to `/oauth/login` naming the victim's
   handle) could end in the attacker's app. So a scheme sign-in asks the

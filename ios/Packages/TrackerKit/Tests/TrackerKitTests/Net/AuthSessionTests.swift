@@ -10,7 +10,7 @@ import Testing
 private let a = "did:plc:a"
 private let b = "did:plc:b"
 private let me = "did:plc:me"
-private let home = "to.atpota.tracker://oauth/callback"
+private let home = "app.ethogram://oauth/callback"
 
 @MainActor struct AuthSessionTests {
     /// An `AuthSession` with its parts in hand.
@@ -150,7 +150,7 @@ private let home = "to.atpota.tracker://oauth/callback"
         #expect(stage.auth.isReady && !stage.auth.isAuthenticated)
         stage.web.then(.address("\(home)?session=tok-new&did=did%3Aplc%3Ame"))
         await stage.auth.login("me.test", redirectPath: "/profile/did:plc:mira")
-        #expect(stage.web.opened == ["https://pds.test/authorize"] && stage.web.callbacks == [.customScheme("to.atpota.tracker")])
+        #expect(stage.web.opened == ["https://pds.test/authorize"] && stage.web.callbacks == [.customScheme("app.ethogram")])
         #expect(stage.auth.isAuthenticated && stage.auth.session == BFFSessionInfo(did: me, handle: "me.test"))
         #expect(stage.auth.authError == nil && stage.auth.hadSession && stage.auth.accounts.map(\.id) == [me])
         #expect(rig.tokens.token(for: me) == "tok-new")

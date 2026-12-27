@@ -344,11 +344,11 @@ moves into the package, delete the app-target one: there must be exactly one.
 
 | Where | Key | Value / note |
 |---|---|---|
-| App + widget ext (+ intents ext if added) | `com.apple.security.application-groups` | `["group.to.atpota.tracker"]` (placeholder id; format `group.<name>`) |
-| App + extensions that must call the BFF | Keychain access group | none of its own: `kSecAttrAccessGroup = "group.to.atpota.tracker"`, the App Group, with only the application-groups entitlement (00 C-17). It holds a token per account and the active pointer (03 §2.2a, P9.1); v1's extensions send no network writes (§3.4) |
+| App + widget ext (+ intents ext if added) | `com.apple.security.application-groups` | `["group.app.ethogram"]` (placeholder id; format `group.<name>`) |
+| App + extensions that must call the BFF | Keychain access group | none of its own: `kSecAttrAccessGroup = "group.app.ethogram"`, the App Group, with only the application-groups entitlement (00 C-17). It holds a token per account and the active pointer (03 §2.2a, P9.1); v1's extensions send no network writes (§3.4) |
 | App Info.plist | `NSSupportsLiveActivities` | `YES` (needed to start the timer Live Activity) |
 | App Info.plist | `NSSupportsLiveActivitiesFrequentUpdates` | not needed; the timer counts locally |
-| App Info.plist | `NSUserActivityTypes` | `["to.atpota.tracker.viewTracker", "to.atpota.tracker.checkin"]` for the onscreen `userActivity` types |
+| App Info.plist | `NSUserActivityTypes` | `["app.ethogram.activity.viewTracker", "app.ethogram.activity.checkin"]` for the onscreen `userActivity` types |
 | App Info.plist (optional) | `CFBundleIcons › CFBundlePrimaryIcon › NSAppIconActionTintColorName`, `NSAppIconComplementingColorNames` | Colours of the App Shortcuts platter (asset-catalog colour names) |
 | App Info.plist | `CFBundleDisplayName` | The spoken `\(.applicationName)`: `$(TRACKER_DISPLAY_NAME)`, "Ethogram" (D-14, 00 I-2), the same as the in-app name, `AppInfo.name` |
 | Siri capability (`com.apple.developer.siri`) | **not needed** for App Intents / App Shortcuts. The entitlement page says the App Store requires it "for iOS or watchOS apps containing Intents app extensions that handle any Siri requests other than shortcut requests", i.e. SiriKit `INIntent` handlers. No page says in so many words that App Intents never need it [unverified for that negative] |
@@ -366,7 +366,7 @@ Activity:
 import Foundation
 
 public enum SharedContainer {
-    public static let groupID = "group.to.atpota.tracker"
+    public static let groupID = "group.app.ethogram"
     public static var url: URL {
         guard let url = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: groupID) else {
@@ -400,8 +400,8 @@ public enum SharedClockMirror {
         } else {
             SharedContainer.defaults.removeObject(forKey: key)
         }
-        ControlCenter.shared.reloadControls(ofKind: "to.atpota.tracker.control.timer")   // [18]
-        WidgetCenter.shared.reloadTimelines(ofKind: "to.atpota.tracker.widget.today")
+        ControlCenter.shared.reloadControls(ofKind: "app.ethogram.control.timer")   // [18]
+        WidgetCenter.shared.reloadTimelines(ofKind: "app.ethogram.widget.today")
     }
 }
 ```
@@ -1311,7 +1311,7 @@ import TrackerKit
 
 public enum TrackerSpotlight {
     // Apple: "use a named CSSearchableIndex … not the default index".
-    static let indexName = "to.atpota.tracker.trackers"
+    static let indexName = "app.ethogram.trackers"
 
     public static func index(_ trackers: [TrackerSnapshot]) async throws {
         let entities = trackers.filter { !$0.isArchived }.map(TrackerEntity.init(snapshot:))
@@ -2325,7 +2325,7 @@ the "View Annotations API":
 ```swift
 // Tracker solo (one primary entity on screen): NSUserActivity with the entity id.
 TrackerSoloScreen(tracker: tracker)
-    .userActivity("to.atpota.tracker.viewTracker", element: tracker) { tracker, activity in
+    .userActivity("app.ethogram.activity.viewTracker", element: tracker) { tracker, activity in
         activity.title = tracker.name
         activity.appEntityIdentifier = EntityIdentifier(for: TrackerEntity.self, identifier: tracker.id)
     }
@@ -2391,7 +2391,7 @@ import TrackerIntents
 
 struct TodayHabitsWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "to.atpota.tracker.widget.today", provider: TodayProvider()) { entry in
+        StaticConfiguration(kind: "app.ethogram.widget.today", provider: TodayProvider()) { entry in
             VStack(alignment: .leading) {
                 ForEach(entry.habits.prefix(4), id: \.id) { habit in
                     Button(intent: MarkHabitDoneIntent(habit: HabitEntity(snapshot: habit.snapshot), value: !habit.done)) {
@@ -2476,7 +2476,7 @@ nonisolated struct TimerControlProvider: AppIntentControlValueProvider {
 }
 
 struct TimerControl: ControlWidget {
-    static let kind = "to.atpota.tracker.control.timer"
+    static let kind = "app.ethogram.control.timer"
     var body: some ControlWidgetConfiguration {
         AppIntentControlConfiguration(kind: Self.kind, provider: TimerControlProvider()) { state in
             ControlWidgetToggle(
@@ -2911,7 +2911,7 @@ final class TrackerIntentsTests: XCTestCase {
     override func setUp() async throws {
         app.launchArguments = ["-fixture", "artboard"]     // same sample account as scripts/preview/fixture.mjs
         app.launch()
-        definitions = IntentDefinitions(bundleIdentifier: "to.atpota.tracker")
+        definitions = IntentDefinitions(bundleIdentifier: "app.ethogram")
     }
 
     func testLogWater() async throws {

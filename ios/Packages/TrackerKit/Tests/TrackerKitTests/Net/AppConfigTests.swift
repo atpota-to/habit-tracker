@@ -24,7 +24,7 @@ struct AppConfigTests {
     }
 
     @Test func theCallback() throws {
-        #expect(try config(callback: "to.atpota.tracker://oauth/callback").nativeCallback == .customScheme("to.atpota.tracker"))
+        #expect(try config(callback: "app.ethogram://oauth/callback").nativeCallback == .customScheme("app.ethogram"))
         #expect(try config(callback: "https://app.example/oauth/native").nativeCallback
             == .https(host: "app.example", path: "/oauth/native"))
         #expect(try config(callback: "/oauth/callback").nativeCallback == nil)
@@ -36,15 +36,15 @@ struct AppConfigTests {
         func takes(_ callback: String, _ address: String) throws -> Bool {
             try config(callback: callback).isOAuthCallback(#require(URL(string: address)))
         }
-        let scheme = "to.atpota.tracker://oauth/callback", web = "https://app.example/oauth/native"
+        let scheme = "app.ethogram://oauth/callback", web = "https://app.example/oauth/native"
         for own in [scheme, web] {
             for more in ["", "?session=x&did=did%3Aplc%3Aa", "?error=Denied", "?", "#x", "?session=x#x"] {
                 #expect(try takes(own, own + more), "\(own)\(more)")
             }
             for other in ["/", "/x", "%20", ".x", "/?session=x"] { #expect(try !takes(own, own + other), "\(own)\(other)") }
         }
-        for other in ["to.atpota.tracker://elsewhere/callback", "to.atpota.tracker://oauth", "to.atpota.tracker:/oauth/callback",
-                      "to.atpota.tracker://oauth/./callback", web] {
+        for other in ["app.ethogram://elsewhere/callback", "app.ethogram://oauth", "app.ethogram:/oauth/callback",
+                      "app.ethogram://oauth/./callback", web] {
             #expect(try !takes(scheme, "\(other)?session=x"), "\(other)")
         }
         for other in ["http://app.example/oauth/native", "https://app.example:444/oauth/native", "https://evil.example/oauth/native",
@@ -61,7 +61,7 @@ struct AppConfigTests {
             #expect(c.bookhiveURL.absoluteString == "https://bookhive.buzz")
             #expect(c.wikidataSparqlURL.absoluteString == "https://query.wikidata.org/sparql")
             #expect(c.termsURL.absoluteString == "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")
-            #expect(c.oauthCallbackURL.absoluteString == "to.atpota.tracker://oauth/callback")
+            #expect(c.oauthCallbackURL.absoluteString == "app.ethogram://oauth/callback")
             #expect(!c.appViewConfigured)
         }
     }

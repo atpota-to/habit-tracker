@@ -9,8 +9,8 @@ import TrackerKit
 import UIKit
 
 nonisolated enum BackgroundTasks {
-    static let refreshID = "to.atpota.tracker.refresh"
-    static let healthRefreshID = "to.atpota.tracker.health-refresh"
+    static let refreshID = "app.ethogram.refresh"
+    static let healthRefreshID = "app.ethogram.health-refresh"
 
     /// Asks for a turn, no sooner than in a quarter of an hour. The system
     /// picks when, and one request stands at a time.
@@ -31,7 +31,7 @@ nonisolated enum BackgroundTasks {
         }
     }
 
-    /// `to.atpota.tracker.refresh`: sends what is queued, reads the
+    /// `app.ethogram.refresh`: sends what is queued, reads the
     /// notifications, counts them on the icon, plans the reminders and has the
     /// widgets say today's, then asks for the next turn.
     @MainActor static func refresh(_ container: AppContainer) async {
@@ -48,7 +48,7 @@ nonisolated enum BackgroundTasks {
         container.store.persistNow()
     }
 
-    /// `to.atpota.tracker.health-refresh`: the linked trackers' days, while
+    /// `app.ethogram.health-refresh`: the linked trackers' days, while
     /// there are any. The turn itself sends what is queued.
     @MainActor static func healthRefresh(_ container: AppContainer) async {
         if !container.store.healthDevice.state.linkedMetrics().isEmpty { await scheduleHealthRefresh() }
@@ -90,7 +90,7 @@ nonisolated enum BackgroundTasks {
     /// screen under it. The rest waits for the app: nothing here begins, or
     /// goes on with, a deletion.
     @MainActor static func finishing(_ request: @Sendable () async -> Void) async {
-        await withBackgroundTime("to.atpota.tracker.delete-account", request)
+        await withBackgroundTime("app.ethogram.delete-account", request)
     }
 
     /// Runs `work` in time of its own, so a turn ending in the middle of a

@@ -60,7 +60,7 @@
               "locale" : "en_GB"
             }
           ],
-          "productID" : "to.atpota.tracker.supporter.monthly",
+          "productID" : "app.ethogram.supporter.monthly",
           "recurringSubscriptionPeriod" : "P1M",
           "referenceName" : "Supporter Monthly",
           "subscriptionGroupID" : "21800001",
@@ -88,7 +88,7 @@
               "locale" : "en_GB"
             }
           ],
-          "productID" : "to.atpota.tracker.supporter.yearly",
+          "productID" : "app.ethogram.supporter.yearly",
           "recurringSubscriptionPeriod" : "P1Y",
           "referenceName" : "Supporter Yearly",
           "subscriptionGroupID" : "21800001",

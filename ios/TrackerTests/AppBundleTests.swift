@@ -15,7 +15,7 @@ import UIKit
     }
 
     @Test func identifiers() {
-        #expect(Bundle.main.bundleIdentifier == "to.atpota.tracker")
+        #expect(Bundle.main.bundleIdentifier == "app.ethogram")
         #expect(info("CFBundleShortVersionString", as: String.self)?.contains("$") == false)
         #expect(info("CFBundleVersion", as: String.self)?.contains("$") == false)
         #expect(info("CFBundleDisplayName", as: String.self)?.isEmpty == false)
@@ -47,7 +47,7 @@ import UIKit
         #expect(info("UIBackgroundModes") == ["fetch"])
         #expect(info("NSUserActivityTypes") == OnscreenActivity.allCases.map(\.rawValue))
         #expect(info("BGTaskSchedulerPermittedIdentifiers")
-            == ["to.atpota.tracker.refresh", "to.atpota.tracker.health-refresh"])
+            == ["app.ethogram.refresh", "app.ethogram.health-refresh"])
         #expect(info("UILaunchScreen") == ["UIColorName": "LaunchBackground"])
         #expect(info("ITSAppUsesNonExemptEncryption") == false)
         #expect(info("NSSupportsLiveActivities") == true)

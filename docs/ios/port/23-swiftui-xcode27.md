@@ -176,7 +176,7 @@ GA 27.1 image today is **[?]**.
 ## 3. Repository layout for the iOS project
 
 This matches the paths the sibling docs already use (`ios/Packages/TrackerKit`,
-`ios/Tracker/...`, `TrackerWidgets.appex`, the App Group `group.to.atpota.tracker`):
+`ios/Tracker/...`, `TrackerWidgets.appex`, the App Group `group.app.ethogram`):
 
 ```
 ios/
@@ -261,7 +261,7 @@ USER=dev "$SCRATCH/xcodegen/.build/release/xcodegen" generate --spec ios/project
 name: Tracker
 
 options:
-  bundleIdPrefix: to.atpota
+  bundleIdPrefix: app.ethogram
   deploymentTarget:
     iOS: "27.0"
   xcodeVersion: "27.0"            # LastUpgradeCheck / LastUpgradeVersion = 2700
@@ -316,8 +316,8 @@ targets:
           - RethinkSans-Bold.ttf
           - RethinkSans-ExtraBold.ttf
         UIBackgroundModes: [fetch]      # BGAppRefreshTask (20-healthkit §5.5); add `processing` only with a BGProcessingTask
-        NSUserActivityTypes: [to.atpota.tracker.viewTracker, app.ethogram.checkIn]   # doc 21 §3.2
-        BGTaskSchedulerPermittedIdentifiers: [to.atpota.tracker.health-refresh]
+        NSUserActivityTypes: [app.ethogram.activity.viewTracker, app.ethogram.checkIn]   # doc 21 §3.2
+        BGTaskSchedulerPermittedIdentifiers: [app.ethogram.health-refresh]
         ITSAppUsesNonExemptEncryption: false
     entitlements:
       path: Config/Tracker.entitlements
@@ -325,10 +325,10 @@ targets:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
-        com.apple.security.application-groups: [group.to.atpota.tracker]
+        com.apple.security.application-groups: [group.app.ethogram]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Tracker
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -362,10 +362,10 @@ targets:
     entitlements:
       path: Config/TrackerWidgets.entitlements
       properties:
-        com.apple.security.application-groups: [group.to.atpota.tracker]
+        com.apple.security.application-groups: [group.app.ethogram]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.widgets
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Tracker Widgets
         ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
@@ -381,7 +381,7 @@ targets:
       - target: Tracker
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: to.atpota.tracker.tests
+        PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.tests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
@@ -784,7 +784,7 @@ Rules for editing it by hand:
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker;
+				PRODUCT_BUNDLE_IDENTIFIER = app.ethogram;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -814,7 +814,7 @@ Rules for editing it by hand:
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker;
+				PRODUCT_BUNDLE_IDENTIFIER = app.ethogram;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -837,7 +837,7 @@ Rules for editing it by hand:
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = app.ethogram.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -861,7 +861,7 @@ Rules for editing it by hand:
 					"@executable_path/../../Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = to.atpota.tracker.widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = app.ethogram.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1143,7 +1143,7 @@ re-encoding it is lossless, and re-printing it gives identical output, so it is 
           "@executable_path/Frameworks",
         ],
         "MARKETING_VERSION": "1.0",
-        "PRODUCT_BUNDLE_IDENTIFIER": "to.atpota.tracker",
+        "PRODUCT_BUNDLE_IDENTIFIER": "app.ethogram",
         "TARGETED_DEVICE_FAMILY": "1,2",
       },
     }, {
@@ -1174,7 +1174,7 @@ re-encoding it is lossless, and re-printing it gives identical output, so it is 
           "@executable_path/../../Frameworks",
         ],
         "MARKETING_VERSION": "1.0",
-        "PRODUCT_BUNDLE_IDENTIFIER": "to.atpota.tracker.widgets",
+        "PRODUCT_BUNDLE_IDENTIFIER": "app.ethogram.widgets",
         "SKIP_INSTALL": "YES",
         "TARGETED_DEVICE_FAMILY": "1,2",
       },
@@ -1265,7 +1265,7 @@ those are generated anyway, so for a hand-written file only `NSExtension` needs 
 	<true/>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.to.atpota.tracker</string>
+		<string>group.app.ethogram</string>
 	</array>
 </dict>
 </plist>
@@ -1288,7 +1288,7 @@ Info.plist keys this app needs, and where each lives:
 | `UIAppFonts` | **file** | array of file names *with extension*, bundle-relative **[V doc]**; all seven `.ttf` files of 10-design-system §4.1 |
 | `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | **file** | `20-healthkit.md` §5.5: `fetch` only (a `BGAppRefreshTask`) |
 | `NSSupportsLiveActivities` | `INFOPLIST_KEY_NSSupportsLiveActivities = YES` **[V doc]** | doc 21 §3.2 (the timer Live Activity); set in §4.3 |
-| `NSUserActivityTypes` | **file** | doc 21 §3.2: `to.atpota.tracker.viewTracker`, `app.ethogram.checkIn`; set in §4.3 |
+| `NSUserActivityTypes` | **file** | doc 21 §3.2: `app.ethogram.activity.viewTracker`, `app.ethogram.checkIn`; set in §4.3 |
 | `ITSAppUsesNonExemptEncryption` | `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO` **[V doc]**, or the file (§4.3 uses the file) | |
 | `NSExtension` (widget) | **file** | |
 | `UTImportedTypeDeclarations` | **file** | P8.6: `com.topografix.gpx` for the workout import (§6.18; 00 §1.3 edit 11); FIT is not declared |
@@ -2117,11 +2117,11 @@ The flow is specified in `03-services.md` §2.5 (as built, S0.5): `GET
 presents it, and the BFF 307s to that address with `?session=&did=`. The address is one of
 two kinds, each listed exactly on the backend: a claimed https address in
 `NATIVE_HTTPS_REDIRECTS` (e.g. `https://<frontend>/oauth/native`), the one to use, or the
-scheme `to.atpota.tracker://oauth/callback` in `NATIVE_REDIRECT_URIS`, the fallback, for
+scheme `app.ethogram://oauth/callback` in `NATIVE_REDIRECT_URIS`, the fallback, for
 which the backend forces the account's consent page (`prompt=consent`) and refuses an
 account whose server can't show one (400 `NATIVE_CONSENT_UNSUPPORTED`). 03 §3.2's
 `AppConfig.nativeCallback` reads `TrackerOAuthCallbackURL` as `.https(host:path:)` or
-`.customScheme("to.atpota.tracker")` (C-135). Until the owner picks the https address
+`.customScheme("app.ethogram")` (C-135). Until the owner picks the https address
 (03's I-61), every build uses the scheme default (00 §1.4).
 
 The store side is fixed by `03-services.md` §3.4: `@MainActor @Observable final class
@@ -2160,7 +2160,7 @@ struct SwiftUIWebAuthenticator: WebAuthenticator {
     @MainActor func authenticate(url: URL, callback: NativeCallback) async throws -> URL {
         let cb: ASWebAuthenticationSession.Callback = switch callback {   // [iOS 17.4]
         case .https(let host, let path): .https(host: host, path: path)   // the host an associated domain (below)
-        case .customScheme(let scheme): .customScheme(scheme)             // the fallback, "to.atpota.tracker"
+        case .customScheme(let scheme): .customScheme(scheme)             // the fallback, "app.ethogram"
         }
         do {
             return try await session.authenticate(

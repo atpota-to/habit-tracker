@@ -3,12 +3,12 @@
 
 #if canImport(AppIntents)
 public enum WidgetKinds {
-    public static let today = "to.atpota.tracker.widget.today"
-    public static let nextCheckin = "to.atpota.tracker.widget.nextCheckin"
-    public static let challenge = "to.atpota.tracker.widget.challenge"
+    public static let today = "app.ethogram.widget.today"
+    public static let nextCheckin = "app.ethogram.widget.nextCheckin"
+    public static let challenge = "app.ethogram.widget.challenge"
 
-    public static let timerControl = "to.atpota.tracker.control.timer"
-    public static let markDoneControl = "to.atpota.tracker.control.markDone"
-    public static let startCheckinControl = "to.atpota.tracker.control.startCheckin"
+    public static let timerControl = "app.ethogram.control.timer"
+    public static let markDoneControl = "app.ethogram.control.markDone"
+    public static let startCheckinControl = "app.ethogram.control.startCheckin"
 }
 #endif

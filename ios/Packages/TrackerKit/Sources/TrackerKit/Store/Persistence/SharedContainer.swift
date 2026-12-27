@@ -6,7 +6,7 @@
 import Foundation
 
 public enum SharedContainer {
-    public static let groupID = "group.to.atpota.tracker"
+    public static let groupID = "group.app.ethogram"
 
     /// Nil where the group isn't in the app's entitlements, and on Linux.
     public static func url() -> URL? {

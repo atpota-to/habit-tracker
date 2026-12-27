@@ -32,7 +32,7 @@ struct BFFClientTests {
     @Test func loginAddress() async throws {
         let url = try await BFFRig().client.loginURL(handle: "alice.bsky.social")
         #expect(url.absoluteString
-            == "https://bff.test/oauth/login?handle=alice.bsky.social&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback")
+            == "https://bff.test/oauth/login?handle=alice.bsky.social&redirect_uri=app.ethogram%3A%2F%2Foauth%2Fcallback")
         let https = BFFRig(callback: URL(string: "https://app.example/oauth/native")!)
         #expect(try await https.client.loginURL(handle: "alice.bsky.social").absoluteString
             == "https://bff.test/oauth/login?handle=alice.bsky.social&redirect_uri=https%3A%2F%2Fapp.example%2Foauth%2Fnative")
@@ -64,7 +64,7 @@ struct BFFClientTests {
         #expect(await rig.client.authError == "VITE_BACKEND_URL is not set.")
         #expect(rig.net.requests.isEmpty)
         // Nor does a trip leave anything.
-        _ = await rig.client.completeSignIn(callbackURL: URL(string: "to.atpota.tracker://oauth/callback?session=abc&did=did:plc:y")!)
+        _ = await rig.client.completeSignIn(callbackURL: URL(string: "app.ethogram://oauth/callback?session=abc&did=did:plc:y")!)
         #expect(rig.tokens.tokenDids() == [x] && rig.net.requests.isEmpty)
     }
 
@@ -74,7 +74,7 @@ struct BFFClientTests {
             "user": ["did": "did:plc:x", "handle": "x.test", "displayName": "X", "avatar": "a", "followersCount": 3],
         ]))
         let result = await rig.client.completeSignIn(
-            callbackURL: URL(string: "to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x")!)
+            callbackURL: URL(string: "app.ethogram://oauth/callback?session=abc&did=did:plc:x")!)
         let session = BFFSessionInfo(did: x, sub: x, handle: "x.test", displayName: "X", avatar: "a")
         #expect(result == InitializeResult(authenticated: true, session: session, offline: false))
         #expect(rig.tokens.token(for: x) == "abc" && rig.tokens.activeDid() == x)
@@ -92,7 +92,7 @@ struct BFFClientTests {
 
     @Test func row3ARefusedTrip() async {
         let rig = BFFRig()
-        let result = await rig.client.completeSignIn(callbackURL: URL(string: "to.atpota.tracker://oauth/callback?error=access_denied")!)
+        let result = await rig.client.completeSignIn(callbackURL: URL(string: "app.ethogram://oauth/callback?error=access_denied")!)
         #expect(result == InitializeResult(authenticated: false))
         #expect(await rig.client.authError == "access_denied")
         #expect(rig.net.requests.isEmpty)
@@ -100,7 +100,7 @@ struct BFFClientTests {
 
     @Test func row4AStaleError() async {
         let rig = BFFRig(.json(BFFRig.session(x)), tokens: [x: "tok"], active: x)
-        let result = await rig.client.completeSignIn(callbackURL: URL(string: "to.atpota.tracker://oauth/callback?error=access_denied")!)
+        let result = await rig.client.completeSignIn(callbackURL: URL(string: "app.ethogram://oauth/callback?error=access_denied")!)
         #expect(result.authenticated)
         #expect(await rig.client.authError == nil)
         #expect(rig.net.requests.map(\.bearer) == ["tok"])
@@ -437,7 +437,7 @@ struct BFFClientTests {
         let url = try await rig.client.resolveAuthURL(handle: "x.test")
         #expect(url.absoluteString == "https://pds.test/oauth/authorize?request_uri=urn%3Ax")
         #expect(rig.net.requests[0].headers == ["Accept": "application/json"])
-        #expect(rig.net.urls[0] == "https://bff.test/oauth/login?handle=x.test&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback")
+        #expect(rig.net.urls[0] == "https://bff.test/oauth/login?handle=x.test&redirect_uri=app.ethogram%3A%2F%2Foauth%2Fcallback")
         func refusal() async -> XRPCError? { await rig.refusal { _ = try await rig.client.resolveAuthURL(handle: "x.test") } }
         #expect(await refusal()?.message == "Invalid redirect_uri. Must be an allowed frontend URL.")
         #expect(await refusal() == XRPCError(
@@ -579,7 +579,7 @@ struct BFFClientTests {
         let request = try #require(rig.net.requests.last)
         #expect(rig.net.requests.count == 2 && request.method == .POST && request.url.absoluteString == "https://bff.test/oauth/step-up")
         #expect(request.headers == ["Authorization": "Bearer tok", "Content-Type": "application/json"])
-        #expect(request.bodyText == #"{"collections":["fm.teal.alpha.feed.play"],"redirect_uri":"to.atpota.tracker://oauth/callback"}"#)
+        #expect(request.bodyText == #"{"collections":["fm.teal.alpha.feed.play"],"redirect_uri":"app.ethogram://oauth/callback"}"#)
         #expect(try await rig.client.requestAccess(collections: [fm])
             == .authURL(URL(string: "https://pds.test/oauth/authorize?request_uri=urn%3Ax")!))
         #expect(try await rig.client.requestAccess(collections: [fm]) == .already)

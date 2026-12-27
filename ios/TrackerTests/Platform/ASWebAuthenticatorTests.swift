@@ -15,7 +15,7 @@ import UIKit
 /// A web server on this device, with one page that sends the sheet back to the
 /// app and another that stays.
 private final class FakeHost: Sendable {
-    nonisolated static let answer = "to.atpota.tracker://oauth/callback?session=not-a-token&did=did%3Aplc%3Atest"
+    nonisolated static let answer = "app.ethogram://oauth/callback?session=not-a-token&did=did%3Aplc%3Atest"
     private let listener: NWListener
 
     init() throws {
@@ -45,7 +45,7 @@ private final class FakeHost: Sendable {
 }
 
 @MainActor @Suite(.serialized) struct ASWebAuthenticatorTests {
-    private static let scheme = NativeCallback.customScheme("to.atpota.tracker")
+    private static let scheme = NativeCallback.customScheme("app.ethogram")
 
     /// The host's redirect closes the sheet, and the address is the answer whole.
     @Test(.timeLimit(.minutes(1))) func theHostSendsItBack() async throws {

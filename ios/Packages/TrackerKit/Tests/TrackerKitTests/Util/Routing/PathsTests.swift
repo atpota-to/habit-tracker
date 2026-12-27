@@ -288,7 +288,7 @@ import Testing
         #expect(LegalPage.allCases.map(\.title) == ["Privacy policy", "Terms of use", "Contact"])
         #expect(LegalPage.allCases.map(\.path) == ["/privacy", "/terms", "/contact"])
 
-        let callback = try #require(URL(string: "to.atpota.tracker://oauth/callback"))
+        let callback = try #require(URL(string: "app.ethogram://oauth/callback"))
         var config = AppConfig(backendURL: nil, supabaseURL: nil, supabaseAnonKey: nil, webAppURL: nil, oauthCallbackURL: callback)
         #expect(LegalPage.privacy.url(config) == nil)
         #expect(LegalPage.terms.url(config)?.absoluteString == "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")

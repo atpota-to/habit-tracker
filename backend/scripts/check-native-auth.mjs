@@ -74,7 +74,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // C-15: the app's callback. 03 writes it `tracker://oauth/callback`. The
 // custom scheme is the fallback (any app can claim it); the claimed https
 // address is the one to use, here on the frontend's own domain and on another.
-const NATIVE = 'to.atpota.tracker://oauth/callback';
+const NATIVE = 'app.ethogram://oauth/callback';
 const WEB = 'https://app.example';
 const NATIVE_HTTPS = `${WEB}/oauth/native`;
 const NATIVE_HTTPS_OTHER = 'https://login.example/oauth/native';
@@ -290,17 +290,17 @@ await group('isAllowedNativeRedirect: the one listed URI, character for characte
     `${NATIVE}?x=1`,
     `${NATIVE}?signin=n1`, // no nonce can ride it
     `${NATIVE}#f`,
-    'to.atpota.tracker://evil/callback',
-    'to.atpota.tracker://oauth/other',
+    'app.ethogram://evil/callback',
+    'app.ethogram://oauth/other',
     'other.app://oauth/callback',
     'tracker://oauth/callback', // 03's old scheme (C-15)
     `${WEB}/`,
     // forms a URL parser would read as the same address
-    'TO.ATPOTA.TRACKER://oauth/callback',
-    'to.atpota.tracker://OAUTH/callback',
-    'to.atpota.tracker://oauth/./callback',
-    'to.atpota.tracker://oauth/x/../callback',
-    'to.atpota.tracker://oauth/call%62ack',
+    'APP.ETHOGRAM://oauth/callback',
+    'app.ethogram://OAUTH/callback',
+    'app.ethogram://oauth/./callback',
+    'app.ethogram://oauth/x/../callback',
+    'app.ethogram://oauth/call%62ack',
     `${NATIVE}/`,
     `${NATIVE}?`,
     `${NATIVE}#`,
@@ -308,9 +308,9 @@ await group('isAllowedNativeRedirect: the one listed URI, character for characte
     `${NATIVE} `,
     `${NATIVE}\n`,
     `${NATIVE}\t`,
-    'to.atpota.tracker://user@oauth/callback',
-    'to.atpota.tracker://oauth:443/callback',
-    'to.atpota.tracker://oauth/callback/../callback',
+    'app.ethogram://user@oauth/callback',
+    'app.ethogram://oauth:443/callback',
+    'app.ethogram://oauth/callback/../callback',
   ]) {
     ok(config.isAllowedNativeRedirect(bad) === false, `refuses ${JSON.stringify(bad)}`);
   }
@@ -326,19 +326,19 @@ await group('NATIVE_REDIRECT_URIS entries: only a canonical reverse-DNS private-
   const parse = (text) => parseNativeRedirects(text).uris;
   ok(same(parse(undefined), []) && same(parse(''), []) && same(parse(' , ,'), []), 'unset or blank: none');
   ok(same(parse(` ${NATIVE} , ${NATIVE}`), [NATIVE]), 'trimmed, a repeat kept once');
-  ok(same(parse(`${NATIVE},to.atpota.tracker.dev://oauth/callback`), [NATIVE, 'to.atpota.tracker.dev://oauth/callback']), 'two entries');
-  ok(same(parse('to.atpota.tracker:/callback'), ['to.atpota.tracker:/callback']), 'RFC 8252\'s single-slash form is a URI too');
+  ok(same(parse(`${NATIVE},app.ethogram.dev://oauth/callback`), [NATIVE, 'app.ethogram.dev://oauth/callback']), 'two entries');
+  ok(same(parse('app.ethogram:/callback'), ['app.ethogram:/callback']), 'RFC 8252\'s single-slash form is a URI too');
   for (const bad of [
     'https://app.example/cb', 'http://localhost:5173', 'tracker://oauth/callback', 'myapp://cb',
     'javascript://oauth/callback', 'data:text/html,x', 'file:///x', 'blob:https://app.example/x',
-    `${NATIVE}?x=1`, `${NATIVE}?`, `${NATIVE}#f`, `${NATIVE}#`, 'to.atpota.tracker://u:p@oauth/callback',
-    'to.atpota.tracker://u@oauth/callback', 'To.Atpota.Tracker://oauth/callback', 'to.atpota.tracker://oauth/./callback',
-    '*', 'not a url', `to.atpota.tracker://oauth/${'x'.repeat(520)}`,
+    `${NATIVE}?x=1`, `${NATIVE}?`, `${NATIVE}#f`, `${NATIVE}#`, 'app.ethogram://u:p@oauth/callback',
+    'app.ethogram://u@oauth/callback', 'App.Ethogram://oauth/callback', 'app.ethogram://oauth/./callback',
+    '*', 'not a url', `app.ethogram://oauth/${'x'.repeat(520)}`,
   ]) {
     ok(same(parse(bad), []), `ignores ${JSON.stringify(bad.length > 60 ? `${bad.slice(0, 60)}…` : bad)}`);
   }
-  const refused = parseNativeRedirects('To.Atpota.Tracker://oauth/callback').refused;
-  ok(refused.length === 1 && /canonical form \(write it as to\.atpota\.tracker:\/\/oauth\/callback\)/.test(refused[0].problem), 'a non-canonical entry says how to write it');
+  const refused = parseNativeRedirects('App.Ethogram://oauth/callback').refused;
+  ok(refused.length === 1 && /canonical form \(write it as app\.ethogram:\/\/oauth\/callback\)/.test(refused[0].problem), 'a non-canonical entry says how to write it');
 });
 
 await group('NATIVE_HTTPS_REDIRECTS entries: only a canonical https address on a public domain, with a path', () => {
@@ -373,7 +373,7 @@ await group('nativeRedirectKind: each list\'s own addresses, exactly', async () 
   ok(config.isAllowedRedirect(`${NATIVE_HTTPS_OTHER}?x=1`) === false, 'and nothing else on that host is');
   const swapped = await load({ NATIVE_REDIRECT_URIS: NATIVE_HTTPS_OTHER, NATIVE_HTTPS_REDIRECTS: NATIVE });
   ok(same(swapped.config.allowedNativeRedirects, []), 'each kind listed in the other\'s env: neither is used');
-  ok(logs.some((l) => l.includes('NATIVE_HTTPS_REDIRECTS: ignoring "to.atpota.tracker://oauth/callback"')) && logs.some((l) => l.includes(`NATIVE_REDIRECT_URIS: ignoring "${NATIVE_HTTPS_OTHER}"`)), 'and both are warned about, by their env');
+  ok(logs.some((l) => l.includes('NATIVE_HTTPS_REDIRECTS: ignoring "app.ethogram://oauth/callback"')) && logs.some((l) => l.includes(`NATIVE_REDIRECT_URIS: ignoring "${NATIVE_HTTPS_OTHER}"`)), 'and both are warned about, by their env');
   const httpsOnly = await load({ NATIVE_HTTPS_REDIRECTS: NATIVE_HTTPS_OTHER });
   ok(same(httpsOnly.config.allowedNativeRedirects, [NATIVE_HTTPS_OTHER]) && httpsOnly.config.isAllowedNativeRedirect(NATIVE) === false, 'the https kind alone: no custom scheme at all');
   const before = logs.length;
@@ -396,7 +396,7 @@ await group('the client metadata is unchanged: the account\'s server only ever r
   const m = native.config.clientMetadataWith([]);
   ok(same(m.redirect_uris, ['https://backend.example/oauth/callback']), 'redirect_uris is the https callback alone');
   ok(m.application_type === 'web', 'still a web (confidential) client');
-  ok(!JSON.stringify(m).includes('to.atpota.tracker://') && !JSON.stringify(m).includes('/oauth/native'), 'no native address anywhere in it');
+  ok(!JSON.stringify(m).includes('app.ethogram://') && !JSON.stringify(m).includes('/oauth/native'), 'no native address anywhere in it');
 });
 
 /* ==========================================================================
@@ -524,7 +524,7 @@ await group('login, a custom scheme: refused unless the account\'s server can sh
 await group('login: anything but an exact allowed address is a 400, before the account\'s server is asked', async () => {
   const h = native;
   const before = h.authorizeCalls.length;
-  for (const bad of ['evil://x', `${NATIVE}?signin=n1`, `${NATIVE}#f`, 'tracker://oauth/callback', 'TO.ATPOTA.TRACKER://oauth/callback', 'data:text/html,x', `blob:${WEB}/x`, 'https://evil.test/']) {
+  for (const bad of ['evil://x', `${NATIVE}?signin=n1`, `${NATIVE}#f`, 'tracker://oauth/callback', 'APP.ETHOGRAM://oauth/callback', 'data:text/html,x', `blob:${WEB}/x`, 'https://evil.test/']) {
     const res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(bad)}`, JSON_ACCEPT);
     ok(res.statusCode === 400 && same(res.body, { success: false, error: INVALID_REDIRECT }), `redirect_uri=${bad} → 400`);
   }
@@ -622,7 +622,7 @@ await group('callback denial: a native sign-in\'s error goes back to the app, at
   res = await get(h.callback, callbackPath('expired-or-spent', 'error=access_denied&error_description=Denied'), UA);
   ok(res.headers.location === `${WEB}/?error=Denied`, 'a denial whose state is gone → the root: nothing says it was native');
 
-  res = await get(h.callback, '/api/oauth/callback?error=access_denied&error_description=Denied&state=%7B%22redirect_uri%22%3A%22to.atpota.tracker%3A%2F%2Foauth%2Fcallback%22%7D', UA);
+  res = await get(h.callback, '/api/oauth/callback?error=access_denied&error_description=Denied&state=%7B%22redirect_uri%22%3A%22app.ethogram%3A%2F%2Foauth%2Fcallback%22%7D', UA);
   ok(res.headers.location === `${WEB}/?error=Denied`, 'a state param written as our JSON is not our state: the root');
   ok(h.recalls === recalls, 'no denial waited');
 });

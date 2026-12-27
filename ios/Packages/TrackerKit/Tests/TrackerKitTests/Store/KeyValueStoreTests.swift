@@ -47,7 +47,7 @@ import Testing
     }
 
     @Test func userDefaults() {
-        let suite = "to.atpota.tracker.tests.\(UUID().uuidString)"
+        let suite = "app.ethogram.tests.\(UUID().uuidString)"
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
         Self.exercise(UserDefaultsKeyValueStore(suiteName: suite))
         // A second store over the suite reads what the first wrote.

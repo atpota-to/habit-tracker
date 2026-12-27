@@ -7,7 +7,7 @@ import TrackerKit
 
 extension LogSink {
     nonisolated static func system(_ category: String) -> LogSink {
-        let logger = Logger(subsystem: "to.atpota.tracker", category: category)
+        let logger = Logger(subsystem: "app.ethogram", category: category)
         return LogSink { level, message in
             switch level {
             case .debug: logger.debug("\(message)")

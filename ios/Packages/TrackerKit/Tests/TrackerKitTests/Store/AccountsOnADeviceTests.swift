@@ -195,7 +195,7 @@ import Testing
         world.create(.number, "one")
         await world.store.flush()
         world.backend.end(Self.a)
-        world.web.then(.address("to.atpota.tracker://oauth/callback?error=Denied"))
+        world.web.then(.address("app.ethogram://oauth/callback?error=Denied"))
         await world.auth.login("a.test")
         await world.follow()
         #expect(!world.auth.isAuthenticated && world.store.did == nil && world.store.trackers.isEmpty)

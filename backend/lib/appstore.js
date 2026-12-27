@@ -4,7 +4,7 @@
  * docs/ios/port/24-supporters-storekit.md §4–§5).
  *
  * Config (env):
- *   APPSTORE_BUNDLE_ID        to.atpota.tracker (required)
+ *   APPSTORE_BUNDLE_ID        app.ethogram (required)
  *   APPSTORE_APP_APPLE_ID     the app's numeric Apple ID from App Store Connect
  *                             (required: the Production verifier checks it)
  *   APPSTORE_ONLINE_CHECKS    'false' turns off OCSP revocation checks (default on)
@@ -26,8 +26,8 @@ const { createHash } = require('node:crypto');
 const { APPLE_ROOT_CA_G3_BASE64, APPLE_ROOT_CA_G3_SHA256 } = require('./apple-roots');
 
 const PRODUCT_TIERS = {
-  'to.atpota.tracker.supporter.monthly': 'monthly',
-  'to.atpota.tracker.supporter.yearly': 'yearly',
+  'app.ethogram.supporter.monthly': 'monthly',
+  'app.ethogram.supporter.yearly': 'yearly',
 };
 // data.status in a V2 notification (Apple's `status`): 1 active, 2 expired,
 // 3 billing retry, 4 billing grace period, 5 revoked.

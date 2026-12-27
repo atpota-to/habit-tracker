@@ -84,15 +84,22 @@ its tests were built and run is `bfabef83`, from before the rename. On a Mac:
    (`app.` sorts before a space's `at://`, where `to.` came after), the app's
    name. Work each out from the web's JS (`src/utils/tid.js` and the rest),
    never from what Swift printed; one the rename doesn't explain is a bug.
-3. Write what was run in the session log, and take this block out.
+3. Sign in once through the app's own scheme on a simulator: the address the
+   backend sends the session to is `app.ethogram://oauth/callback` now.
+4. Write what was run in the session log, and take this block out.
 
-What stays `to.atpota.tracker` on purpose (Apple identities, not lexicons): the
-bundle ids, the App Group, the URL scheme, the App Store product ids, the
-background task, widget and control ids, the Keychain service, the log
-subsystem, the Handoff types (`.viewTracker` and `.checkin`), and the Apple
-Health sync prefix and metadata keys (`.tracker` and `.entry`). Never run a
-blind find and replace over them. Whether they follow the name is the owner's
-to say (step 9 of [Yours to do](#yours-to-do-in-order)).
+Apple's identities followed the name the same day (D-14): nothing says
+`to.atpota.tracker` any more but the history. The bundle ids, the App Group,
+the URL scheme, the App Store product ids, the background task, widget and
+control ids, the Keychain service, the log subsystem and the Health sync prefix
+are `app.ethogram…`; the Handoff types are `app.ethogram.activity.viewTracker`
+and `.checkin`, and the Health metadata keys `app.ethogram.health.tracker` and
+`.entry`, so that neither is ever a record's name. **They begin as the lexicons
+do, so never find and replace `app.ethogram` blindly.** `project.pbxproj`, the
+two Info.plists and the entitlements were changed by hand with `project.yml`:
+run `xcodegen generate` first and expect no change. Delete an app built before
+this from a simulator or a phone: it is another app to iOS now, with its own
+container, and what it wrote to Apple Health is not recognised as this one's.
 
 Then:
 
@@ -271,13 +278,11 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
 
 **The app itself: 9 to 17.**
 
-9. **Say whether Apple's identities follow the name** (D-14, I-2). The app is
-   named: Ethogram, in all four places that say it (`src/constants/app.js`,
-   `backend/lib/config.js`, `AppInfo.swift`, `ios/Config/Base.xcconfig`), and
-   the web and the backend have said it live since 27 December. The bundle
-   ids, the App Group, the URL scheme and the product ids are still
-   `to.atpota.tracker`, and can't change once the app is on the App Store, so
-   answer before 12 registers them with your team.
+9. **The name** (D-14, I-2): done. Ethogram, in all four places that say it
+   (`src/constants/app.js`, `backend/lib/config.js`, `AppInfo.swift`,
+   `ios/Config/Base.xcconfig`), and Apple's identities with it: `app.ethogram`,
+   which 12 registers with your team. They can't change once a build is
+   uploaded.
 10. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
     `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
     anon key, the web app's address and host, and
@@ -289,8 +294,8 @@ and the look at the preview in 3. Right after it: 4. Until 4 is done, three of t
     backend: a setting reaches only a new deployment. Until then nobody can sign
     in from the app; step 14 takes its place later.
 12. **The team.** `DEVELOPMENT_TEAM` in `Local.xcconfig`. The project signs
-    automatically; the bundle ids `to.atpota.tracker` and
-    `to.atpota.tracker.widgets`, the App Group and HealthKit with background
+    automatically; the bundle ids `app.ethogram` and
+    `app.ethogram.widgets`, the App Group and HealthKit with background
     delivery then have to be your team's.
 13. **App Store Connect** (F7.4, 24 §9.1): the record, the Paid Apps
     agreement, the `Supporter` group and both products, Billing Grace Period,
@@ -543,7 +548,7 @@ xcodebuild -project ios/Tracker.xcodeproj -scheme Tracker -destination "$sim" -d
 xcrun simctl boot 'iPhone 17'; open -a Simulator    # once; with several booted, its udid in place of booted
 xcrun simctl install booted <folder>/Build/Products/Debug-iphonesimulator/Tracker.app
 xcrun simctl ui booted appearance dark                                 # or light; content_size for the text's
-xcrun simctl launch --terminate-running-process booted to.atpota.tracker \
+xcrun simctl launch --terminate-running-process booted app.ethogram \
   -fixture workouts -route detail:Running -now 2026-10-18T20:20
 xcrun simctl io booted screenshot <folder>/running.png
 ```
@@ -721,7 +726,7 @@ ios/
   app. `ASWebAuthenticationSession` then opens that `authUrl`. The BFF
   callback ends at `<the callback>?session=…&did=…` (03 §2.5, §3.4). The
   callback is a claimed https address in a release build (I-61, once the
-  owner sets it) and `to.atpota.tracker://oauth/callback` otherwise: the
+  owner sets it) and `app.ethogram://oauth/callback` otherwise: the
   Debug default and the fallback, with the account's consent page forced
   (C-135). Each account's session token is kept in the Keychain under the
   App Group access group, so intents and widgets can call the API. The app
@@ -742,8 +747,8 @@ ios/
   App Store supporters (below; every file is in 00 §4.7). Apple Health needs
   no server change, and Books and Films none of their own (the backend's
   scopes for Bookhive's and Popfeed's collections came with #176).
-- Bundle id `to.atpota.tracker`, widgets `to.atpota.tracker.widgets`, App
-  Group `group.to.atpota.tracker`. The display name reads
+- Bundle id `app.ethogram`, widgets `app.ethogram.widgets`, App
+  Group `group.app.ethogram`. The display name reads
   `$(TRACKER_DISPLAY_NAME)`, Ethogram (I-2, D-14).
 
 ### The two backend changes
@@ -757,7 +762,7 @@ so `isAllowedFrontend` never matches one; `backend/lib/config.js`'s
 strings (03 §2.5). There are two kinds. `NATIVE_HTTPS_REDIRECTS`, a claimed
 https address on a domain the app holds as an associated domain, is the one
 to use. `NATIVE_REDIRECT_URIS`, the private-use scheme
-`to.atpota.tracker://oauth/callback`, is the fallback, off unless set: any
+`app.ethogram://oauth/callback`, is the fallback, off unless set: any
 app can claim a scheme, so a scheme sign-in forces the account's consent
 page (`prompt=consent`) and is refused with 400
 `NATIVE_CONSENT_UNSUPPORTED` when the account's server can't show one.
@@ -847,7 +852,7 @@ Release build, copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig`
 - `DEVELOPMENT_TEAM`, your team id, which device builds need (00 §1.3
   edit 2).
 - `TRACKER_OAUTH_CALLBACK_URL`, the sign-in's callback (00 §1.4). It
-  defaults to the scheme `to.atpota.tracker:/$()/oauth/callback`. A release
+  defaults to the scheme `app.ethogram:/$()/oauth/callback`. A release
   build sets the https address once I-61 is answered, character for
   character the backend's `NATIVE_HTTPS_REDIRECTS` entry (C-135).
 - Optional: `TRACKER_BOOKHIVE_URL` and `TRACKER_WIKIDATA_SPARQL_URL`, the
@@ -1705,7 +1710,7 @@ runs over the ported functions), then by a critic pass.
   - The app glue (02 §3.9, 02 §4 step 14): connectivity, foreground resync,
     boot and sign-out; and `Tracker/App/AccountChangeHub.swift`, the one
     hub for every account change (C-129), set by `AppContainer.live()`.
-  - The `to.atpota.tracker.refresh` background task
+  - The `app.ethogram.refresh` background task
     (`Platform/Background/BackgroundTasks.swift`, C-44).
   - Since `7ad3c23`: the `hardwareKeyboard` environment set at the scene
     root from `GCKeyboard.coalesced` (whatever the Keyboard shortcuts
@@ -2104,8 +2109,8 @@ default until you answer. These matter most:
   link).
 - **I-17 Which Apple Intelligence features ship.** Built on the default:
   shaping an idea and suggesting a question, each asked for with a press.
-- **I-2 The app name** (D-14) is settled: Ethogram. What is left of it is
-  whether Apple's identities follow (step 9 above).
+- **I-2 The app name** (D-14) is settled: Ethogram, and Apple's identities are
+  `app.ethogram`.
 - **I-3 Signed-out public pages** (D-22) are built (A5.16) and wait for
   universal links (I-7) to be reached.
 - **I-50 to I-53**, raised by the 2026-11-22 update: the launch screen's
@@ -2749,3 +2754,9 @@ What the research could not confirm without Xcode, and what the build found:
     there only (Indian digit grouping, "TrackerKit on Linux", above).
   - The lexicons' space declarations have a `title`, as the protocol's spec
     says, where they had `name`; `LexiconFixtureTests` reads it.
+- 2026-12-27: **Apple's identities are `app.ethogram`** (the owner's answer to
+  D-14's last question), 312 places in 65 files: the app, the package, the
+  specs, the backend's product ids and its examples of the sign-in address.
+  The Handoff types and the Health keys got a word of their own (`activity`,
+  `health`), as `app.ethogram.checkin` and `app.ethogram.entry` are records.
+  Checked on Linux (the package's tests, the backend's); not built with Xcode.

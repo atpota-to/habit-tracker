@@ -13,8 +13,8 @@ public enum SupportPlan: String, Sendable, Codable, CaseIterable, Hashable {
 }
 
 public enum SupportPlans {
-    public static let monthlyID = "to.atpota.tracker.supporter.monthly"
-    public static let yearlyID = "to.atpota.tracker.supporter.yearly"
+    public static let monthlyID = "app.ethogram.supporter.monthly"
+    public static let yearlyID = "app.ethogram.supporter.yearly"
     /// In the order the sheet shows them: monthly first, the web's primary button.
     public static let productIDs: [String] = [monthlyID, yearlyID]
     /// The subscription group's reference name in App Store Connect.

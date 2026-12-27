@@ -32,7 +32,7 @@ import Foundation
 public extension CodingUserInfoKey {
     /// The signed-in account's DID, for rebuilding the URI of a snapshot
     /// record that has none (a JS optimistic entry). A `String`.
-    static let trackerDid = CodingUserInfoKey(rawValue: "to.atpota.tracker.did")!
+    static let trackerDid = CodingUserInfoKey(rawValue: "app.ethogram.did")!
 }
 
 public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {

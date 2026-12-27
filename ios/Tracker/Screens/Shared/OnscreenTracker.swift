@@ -10,8 +10,8 @@ import TrackerKit
 
 /// What is on screen, by the types `Tracker-Info.plist` names.
 nonisolated enum OnscreenActivity: String, CaseIterable {
-    case tracker = "to.atpota.tracker.viewTracker"
-    case checkin = "to.atpota.tracker.checkin"
+    case tracker = "app.ethogram.activity.viewTracker"
+    case checkin = "app.ethogram.activity.checkin"
 
     static let idKey = "id"
 

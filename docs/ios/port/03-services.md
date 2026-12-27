@@ -1553,7 +1553,7 @@ Caps (env-tunable: `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY`,
 
 **Why a change was needed.** Before S0.5, `login.js` and `callback.js`
 accepted a redirect only when `isAllowedFrontend`, i.e. same origin as
-FRONTEND_URL. A native callback such as `to.atpota.tracker://oauth/callback`
+FRONTEND_URL. A native callback such as `app.ethogram://oauth/callback`
 has origin `"null"` and was refused (400 at login). The origin comparison
 could not simply be extended to custom schemes: every custom-scheme URL
 shares the origin `"null"`, so an origin allowlist entry for one scheme
@@ -1582,7 +1582,7 @@ other kind's list is ignored too.
   no port, user, password, query or fragment (not even a bare `?` or `#`),
   and at most 512 characters.
 - **`NATIVE_REDIRECT_URIS`, the fallback**, off unless set:
-  `to.atpota.tracker://oauth/callback` (00 C-15's address). Any app on a
+  `app.ethogram://oauth/callback` (00 C-15's address). Any app on a
   device can register a scheme, and the session goes to whichever app claims
   it, so a sign-in someone else started (a link to `/oauth/login` naming the
   victim's handle) could end in their app. The login forces the account's
@@ -1595,7 +1595,7 @@ other kind's list is ignored too.
 
 **The match is exact.** `nativeRedirectKind(url)` answers `'https'`, `'scheme'`
 or null by the string, character for character: no parsing, no normalising
-(a parser reads `TO.ATPOTA.TRACKER://oauth/callback`, `…/oauth/./callback`,
+(a parser reads `APP.ETHOGRAM://oauth/callback`, `…/oauth/./callback`,
 `…/oauth/x/../callback`, a trailing `/`, `?` or space as the same address;
 each is refused). `isAllowedNativeRedirect` is either kind, and
 `isAllowedRedirect(url)` is `isAllowedFrontend(url) ||
@@ -1624,7 +1624,7 @@ page shows on every scheme sign-in. bsky.social lists `consent`.
 **Callback (§2.4.2).** Every redirect is a 307.
 1. Success: the target is the state's `redirect_uri` when `isAllowedRedirect`,
    else FRONTEND_URL. `searchParams.set` adds the session, so a native
-   sign-in lands at `to.atpota.tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice`
+   sign-in lands at `app.ethogram://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice`
    (or `https://<host>/oauth/native?session=…&did=…`), and the web keeps its
    `signin` nonce. The answer is remembered for replay (same state key and
    user agent within 5 minutes → the same Location).
@@ -1693,7 +1693,7 @@ exchange, so the token rides no redirect log. With
    in-app without opening a web sheet (bad handle, backend down, the
    account's server can't show a consent page: C-137).
 2. Present `ASWebAuthenticationSession(url: authUrl, callback: .https(host:path:))`,
-   or `callback: .customScheme("to.atpota.tracker")` for the fallback
+   or `callback: .customScheme("app.ethogram")` for the fallback
    (`AppConfig.nativeCallback`, §3.2), with
    `prefersEphemeralWebBrowserSession = false` (reuse the PDS's login
    cookies, like the web). User cancel → `authError = 'access_denied'`
@@ -1714,7 +1714,7 @@ returned session only with the one-time `?signin=` nonce its browser wrote
 before it left (§2.2 step 2), because a shared link carrying
 `?session=&did=` used to sign its visitor into someone else's account. The
 native redirect cannot carry one: a native address matches exactly, so any
-query on it is refused (`to.atpota.tracker://oauth/callback?signin=n1` →
+query on it is refused (`app.ethogram://oauth/callback?signin=n1` →
 false, §5.15) and `login.js` answers 400. (On FRONTEND_URL's host the
 same `?signin=n1` variant is a web redirect instead, above.) The port needs
 none for the same protection, because it is structural:
@@ -2676,7 +2676,7 @@ public struct AppConfig: Sendable, Equatable {
   public var supabaseURL: URL?         // VITE_SUPABASE_URL
   public var supabaseAnonKey: String?  // VITE_SUPABASE_ANON_KEY
   public var webAppURL: URL?           // VITE_APP_URL: invite links, share URLs, OG image URLs
-  public var oauthCallbackURL: URL     // default URL(string: "to.atpota.tracker://oauth/callback")!; must be listed EXACTLY
+  public var oauthCallbackURL: URL     // default URL(string: "app.ethogram://oauth/callback")!; must be listed EXACTLY
                                        // in the backend's NATIVE_HTTPS_REDIRECTS (an https address) or NATIVE_REDIRECT_URIS
   public var termsURL: URL             // 24 §6.6: default Apple's standard EULA (AppConfig.standardEULA)
   public var privacyPolicyURL: URL?    // 24 §6.6
@@ -2696,7 +2696,7 @@ public struct AppConfig: Sendable, Equatable {
 }
 public enum NativeCallback: Sendable, Hashable {
   case https(host: String, path: String)   // NATIVE_HTTPS_REDIRECTS, the one to use
-  case customScheme(String)                // NATIVE_REDIRECT_URIS, the fallback ("to.atpota.tracker")
+  case customScheme(String)                // NATIVE_REDIRECT_URIS, the fallback ("app.ethogram")
 }
 ```
 
@@ -3214,7 +3214,7 @@ App target:
   // ASWebAuthenticationSessionError.canceledLogin → WebAuthError.cancelled
 }
 final class KeychainTokenStore: SessionTokenStore {
-  // kSecClassGenericPassword, service "to.atpota.tracker.bff-session", account = did; the active DID under account "active"
+  // kSecClassGenericPassword, service "app.ethogram.bff-session", account = did; the active DID under account "active"
   // tokenDids: SecItemCopyMatching with kSecMatchLimitAll and kSecReturnAttributes, every account but "active"
   // kSecAttrAccessibleAfterFirstUnlock (App Intents and background refresh can read it while locked)
   // access group shared with any extension that makes authed calls (widgets / intents extension)
@@ -3828,7 +3828,7 @@ suite). `query(items:)` keeps `""` as `f=`; `queryDroppingEmpty` (og.js's
 | proxy GET for `listRecords(repo: "did:plc:alex", collection: "app.ethogram.entry", limit: 100, cursor: nil)` | URL `<backend>/oauth/proxy?repo=did%3Aplc%3Aalex&collection=app.ethogram.entry&limit=100`, headers `Authorization: Bearer <t>`, `X-XRPC-Method: com.atproto.repo.listRecords`, no body |
 | typeahead `("mira ok", 8)` | `…/xrpc/app.bsky.actor.searchActorsTypeahead?q=mira+ok&limit=8` |
 | getProfiles `["did:plc:a", "did:web:ex.com"]` query | `actors=did%3Aplc%3Aa&actors=did%3Aweb%3Aex.com` |
-| `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `to.atpota.tracker://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=to.atpota.tracker%3A%2F%2Foauth%2Fcallback` |
+| `BFFClient.loginURL(handle: "alice.bsky.social")` (callback `app.ethogram://oauth/callback`) | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=app.ethogram%3A%2F%2Foauth%2Fcallback` |
 | the same with callback `https://app.example/oauth/native` | `<backend>/oauth/login?handle=alice.bsky.social&redirect_uri=https%3A%2F%2Fapp.example%2Foauth%2Fnative` |
 | uploadBlob body for bytes `[0,1,2,250,251,252,253,254,255]`, no encoding | `{"blob":"AAEC+vv8/f7/","encoding":"application/octet-stream"}` |
 
@@ -3837,7 +3837,7 @@ suite). `query(items:)` keeps `""` as `f=`; `queryDroppingEmpty` (og.js's
 Each row: stored state → scripted `/oauth/session` → expected result and state.
 
 1. No `backendURL` → `initialize()` = `{ authenticated: false, session: nil }`, `authError == "VITE_BACKEND_URL is not set."`, no request.
-2. `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did:plc:x)`, session 200
+2. `completeSignIn(app.ethogram://oauth/callback?session=abc&did=did:plc:x)`, session 200
    `{ success, authenticated: true, oauthSessionMissing: false, capabilities: { spaces: true }, user: { did: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a", followersCount: 3 } }`
    → `{ authenticated: true, offline: false }`; `tokens.token(for: "did:plc:x") == "abc"`, `activeDid == "did:plc:x"`;
    `session == { did: "did:plc:x", sub: "did:plc:x", handle: "x.test", displayName: "X", avatar: "a" }`;
@@ -3875,7 +3875,7 @@ Each row starts signed in on a 200 session answer carrying `grants`.
 25. 403 `{ success: false, error: "Missing required scope \"blob:video/*\"", code: "SCOPE_MISSING" }` → `XRPCError(403, "SCOPE_MISSING", "Missing required scope \"blob:video/*\"", collection: nil, actions: [], base: false)`; nothing else changes.
 26. `uploadBlob([1,2,3], encoding: nil)` sends `{"blob":"AQID","encoding":"application/octet-stream"}`; answered 403 `{ success: false, error: "This sign-in can't upload application/octet-stream files.", code: "SCOPE_MISSING", blob: "application/octet-stream" }` → `XRPCError(403, "SCOPE_MISSING", "This sign-in can't upload application/octet-stream files.", collection: nil, actions: [], base: false)`. (The app never sends a nil encoding, §3.4.)
 27. Offline launch (`isKnownOffline`) after row 22 cached the profile → `offline == true`, `grants.collections == ["app.bsky.feed.post"]` from the cache. `signOut()` → `grants == nil`.
-28. `requestAccess(collections: ["fm.teal.alpha.feed.play"])` sends ONE `POST <backend>/oauth/step-up`, headers `Authorization: Bearer <token>`, `Content-Type: application/json`, body `{"collections":["fm.teal.alpha.feed.play"],"redirect_uri":"to.atpota.tracker://oauth/callback"}` (the web sends its page with a 32-hex `signin`; iOS sends the bare callback, §2.2). 200 `{ success: true, already: true, collections: [] }` → `.already`. 200 `{ success: true, authUrl: "https://pds.test/oauth/authorize?request_uri=urn%3Ax", collections: [fm] }` → `.authURL(that)`. 200 `{ success: true }` → `.already`.
+28. `requestAccess(collections: ["fm.teal.alpha.feed.play"])` sends ONE `POST <backend>/oauth/step-up`, headers `Authorization: Bearer <token>`, `Content-Type: application/json`, body `{"collections":["fm.teal.alpha.feed.play"],"redirect_uri":"app.ethogram://oauth/callback"}` (the web sends its page with a 32-hex `signin`; iOS sends the bare callback, §2.2). 200 `{ success: true, already: true, collections: [] }` → `.already`. 200 `{ success: true, authUrl: "https://pds.test/oauth/authorize?request_uri=urn%3Ax", collections: [fm] }` → `.authURL(that)`. 200 `{ success: true }` → `.already`.
 29. `requestAccess` failures (signInReason before: nil):
     | Answer | Thrown `XRPCError` | `signInReason` after |
     |---|---|---|
@@ -3886,7 +3886,7 @@ Each row starts signed in on a 200 session answer carrying `grants`.
     | 503, body not JSON | `(503, nil, "Couldn’t ask for access (503)")` | unchanged |
     | no token | `.notAuthenticated`, no request | unchanged |
 30. `grantAllowsWrite` (the web's `describeGrant` of each scope, §2.4.14): `atproto transition:generic` → `fm.teal.alpha.feed.play` true; `atproto repo:*` → `x.y.z` true; `atproto repo:app.ethogram.entry` → `app.ethogram.entry` true, `app.ethogram.number` false; `BASE` → `app.ethogram.entryPart` true, `app.ethogramx.y` false; `{ collections: [] }` (the rest defaulted) → `app.ethogram.anything` true; nil grants → nil. P10's (`check-library.mjs` L341, "Bookhive granted, Popfeed not", in the group "access: the write grants each library asks for", L339; computed again with Node 22 at `7ad3c23`): `{ known: true, collections: ["buzz.bookhive.book"] }` (the rest defaulted; `known` is a key neither the web's `grantAllowsWrite` nor `BFFGrants` reads) → `buzz.bookhive.book` true, `social.popfeed.feed.log` false.
-31. `AuthSession.requestAccess` over a fake `WebAuthenticator` (design rows, no JS counterpart; C-132): step-up `.already` → `.already`, no sheet; `.authURL` + the sheet returning `to.atpota.tracker://oauth/callback?session=tok-new&did=did%3Aplc%3Ame` → `completeSignIn` stores `tok-new`, re-reads the session (its `grants`), `.granted`; the sheet returning `…/oauth/callback?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.` → `completeSignIn` re-checks the stored token (`authError` nil once it checks out, as the web's step 9), `.refused("You signed in as a different account. Nothing changed; try again with the account you use here.")`; the sheet cancelled → `.cancelled`, no session request; step-up 409 → `.failed` with `retryAfter == 600`.
+31. `AuthSession.requestAccess` over a fake `WebAuthenticator` (design rows, no JS counterpart; C-132): step-up `.already` → `.already`, no sheet; `.authURL` + the sheet returning `app.ethogram://oauth/callback?session=tok-new&did=did%3Aplc%3Ame` → `completeSignIn` stores `tok-new`, re-reads the session (its `grants`), `.granted`; the sheet returning `…/oauth/callback?error=You+signed+in+as+a+different+account.+Nothing+changed%3B+try+again+with+the+account+you+use+here.` → `completeSignIn` re-checks the stored token (`authError` nil once it checks out, as the web's step 9), `.refused("You signed in as a different account. Nothing changed; try again with the account you use here.")`; the sheet cancelled → `.cancelled`, no session request; step-up 409 → `.failed` with `retryAfter == 600`.
 
 Rows 32 to 34 (P9.1) are the web client's answers at `2ac5180`, computed the
 same way (esbuild bundle of `oauth-client-backend.js`, fake storage and
@@ -4155,19 +4155,19 @@ reference.
 ### 5.15 Backend checks for the native redirect (built in S0.5: `backend/scripts/check-native-auth.mjs`, 262 checks)
 
 Run by `cd backend && npm run check` (262 of 262 pass). With
-`FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=to.atpota.tracker://oauth/callback`
+`FRONTEND_URL=https://app.example`, `NATIVE_REDIRECT_URIS=app.ethogram://oauth/callback`
 and `NATIVE_HTTPS_REDIRECTS=https://app.example/oauth/native,https://login.example/oauth/native`;
 every redirect is a 307. The rows this section first proposed, as built:
-- `isAllowedNativeRedirect("to.atpota.tracker://oauth/callback")` true; false for the same with `?x=1`, `?signin=n1` (no nonce can ride it), `#f`, a bare `?` or `#`, a trailing `/`, space, tab or newline; for `to.atpota.tracker://evil/callback`, `…//oauth/other`, `other.app://oauth/callback`, `tracker://oauth/callback` (the old address), `https://app.example/`; and for the forms a parser reads as the same address (`TO.ATPOTA.TRACKER://oauth/callback`, `…//OAUTH/callback`, `…/oauth/./callback`, `…/oauth/x/../callback`, `…/oauth/call%62ack`). A non-string (an array, an object, nil, `""`, 0) → false.
-- `isAllowedFrontend` refuses every opaque origin (`to.atpota.tracker://…`, `tracker://…`, `data:`, `file:`, `javascript:`, `about:blank`, `blob:null/…`) and `blob:https://app.example/1234`; with `FRONTEND_URL=tracker://x` it still admits nothing; `isAllowedRedirect("https://app.example/s?x")` and `("https://app.example/profile/x?tab=1&signin=0123")` true. Both lists unset: `isAllowedRedirect` equals `isAllowedFrontend` on every sample.
+- `isAllowedNativeRedirect("app.ethogram://oauth/callback")` true; false for the same with `?x=1`, `?signin=n1` (no nonce can ride it), `#f`, a bare `?` or `#`, a trailing `/`, space, tab or newline; for `app.ethogram://evil/callback`, `…//oauth/other`, `other.app://oauth/callback`, `tracker://oauth/callback` (the old address), `https://app.example/`; and for the forms a parser reads as the same address (`APP.ETHOGRAM://oauth/callback`, `…//OAUTH/callback`, `…/oauth/./callback`, `…/oauth/x/../callback`, `…/oauth/call%62ack`). A non-string (an array, an object, nil, `""`, 0) → false.
+- `isAllowedFrontend` refuses every opaque origin (`app.ethogram://…`, `tracker://…`, `data:`, `file:`, `javascript:`, `about:blank`, `blob:null/…`) and `blob:https://app.example/1234`; with `FRONTEND_URL=tracker://x` it still admits nothing; `isAllowedRedirect("https://app.example/s?x")` and `("https://app.example/profile/x?tab=1&signin=0123")` true. Both lists unset: `isAllowedRedirect` equals `isAllowedFrontend` on every sample.
 - login: the scheme address → 200 `{ success, authUrl, handle, message }`, state `{ redirect_uri, timestamp }`, `prompt: 'consent'`, and nothing else passed on (`prompt=none`, `display`, `login_hint` dropped); without `Accept: application/json` a 307 to the authorize URL. `evil://x`, `…?signin=n1`, `#f`, `tracker://oauth/callback`, the upper-case scheme, `data:`, `blob:`, another host, or `redirect_uri` given twice → 400, before the account's server is asked.
-- callback success with the scheme address in state → `Location: to.atpota.tracker://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice`; with a web state `https://app.example/profile/x?signin=n1` → `…?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
-- callback denial with the scheme address in state → `to.atpota.tracker://oauth/callback?error=Denied` at once (no replay wait, the state row spent, no session made); no `error_description` → `…?error=access_denied`; a web sign-in's denial → `https://app.example/?error=Denied`; a spent or unknown state, or a `state` param written as our JSON, → the root.
+- callback success with the scheme address in state → `Location: app.ethogram://oauth/callback?session=<64 hex>&did=did%3Aplc%3Aalice`; with a web state `https://app.example/profile/x?signin=n1` → `…?signin=n1&session=<64 hex>&did=did%3Aplc%3Aalice` (the nonce kept).
+- callback denial with the scheme address in state → `app.ethogram://oauth/callback?error=Denied` at once (no replay wait, the state row spent, no session made); no `error_description` → `…?error=access_denied`; a web sign-in's denial → `https://app.example/?error=Denied`; a spent or unknown state, or a `state` param written as our JSON, → the root.
 - an unknown state → `https://app.example/?error=This+sign-in+link+has+expired+or+was+already+used.+Please+sign+in+again.`; a replay (same user agent within 5 minutes) → the same native Location, no second session; another user agent → the expired-link error at the root.
 - Pinned first, with both lists unset (the web's answers, unchanged): `?error=access_denied&error_description=User%20denied%20it` → `https://app.example/?error=User+denied+it` (the state row left alone); a failed exchange → `https://app.example/?error=Authentication+failed%3A+boom%2C+a%2C+b`; a state naming the native address → the web root with the session (refused as a redirect).
 
 Added by S0.5, beyond the first proposal:
-- Each list's entry rules (§2.5): `to.atpota.tracker:/callback` is a URI too; `https://app.example/oauth/native/` is its own address; ignored, each with a warning naming its env var: `myapp://cb`, `javascript://…`, any query, fragment, user or port, `https://APP.example/oauth/native` (the warning says how to write it), `localhost`, `.local`, an IP, `[::1]`, a dotless host, the site's root, more than 512 characters, and an entry put in the other list. A scheme list set → a start-up warning that any app can claim a scheme.
+- Each list's entry rules (§2.5): `app.ethogram:/callback` is a URI too; `https://app.example/oauth/native/` is its own address; ignored, each with a warning naming its env var: `myapp://cb`, `javascript://…`, any query, fragment, user or port, `https://APP.example/oauth/native` (the warning says how to write it), `localhost`, `.local`, an IP, `[::1]`, a dotless host, the site's root, more than 512 characters, and an entry put in the other list. A scheme list set → a start-up warning that any app can claim a scheme.
 - `nativeRedirectKind`: each list's own entries only; an https entry on another host is a redirect but never a frontend, and nothing else on that host is.
 - login, the https kind: 200 with no param passed on and no prompt, its server's metadata never read, even for a server that lists no `consent`; any other address on FRONTEND_URL's origin is the web's, params and all.
 - login, the scheme kind: `prompt_values_supported` without `consent`, empty or absent → `400 { success: false, code: 'NATIVE_CONSENT_UNSUPPORTED', error: … }` with no sign-in started and no state stored (also without `Accept: application/json`, never a redirect); a web sign-in never asks; a server that can't be resolved → 500.
@@ -4207,7 +4207,7 @@ by running `oauth-client-backend.js` at `71efad6` in node 22; the Swift
   (the pending `ref` still captured afterwards); a URL with none of the four
   (`…/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fspace%2Fapp.ethogram.group%2F3kg`)
   is returned unchanged.
-- `completeSignIn(to.atpota.tracker://oauth/callback?session=abc&did=did%3Aplc%3Ax)` reads
+- `completeSignIn(app.ethogram://oauth/callback?session=abc&did=did%3Aplc%3Ax)` reads
   `session "abc"`, `did "did:plc:x"` (§5.2 row 2). Design check (the §2.5
   rule, not a JS vector): a universal link carrying
   `?session=abc&did=did:plc:x` handed to the router → stripped, no token
@@ -4315,7 +4315,7 @@ registry tables) and `@atproto/api` (scratch `be/harness.cjs`, `stepup.cjs`,
 | session store transient | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', code:'VALIDATION_TRANSIENT_ERROR' }` |
 | token unknown | 401 | `{ success:false, error:'Invalid or expired session', code:'FRONTEND_SESSION_INVALID' }` |
 | GET | 405 | `{ success:false, error:'Method not allowed' }` |
-| `redirect_uri: "to.atpota.tracker://oauth/callback"` (before S0.5; now 200 `{ success, authUrl, collections }` when it is listed, state `expect_did` the caller's DID, no prompt) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
+| `redirect_uri: "app.ethogram://oauth/callback"` (before S0.5; now 200 `{ success, authUrl, collections }` when it is listed, state `expect_did` the caller's DID, no prompt) | 400 | `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.', code:'BAD_REDIRECT' }` |
 | `redirect_uri: "https://evil.example/"` | 400 | the same |
 | `ok` as `redirect_url` (the alias), `collections: []` | 400 | `{ success:false, error:'Name at least one collection.', code:'NO_COLLECTIONS' }` |
 | 11 collections | 400 | `{ success:false, error:'Ask for at most 10 collections at a time.', code:'TOO_MANY' }` |
@@ -4379,14 +4379,14 @@ the account that came back is `did:plc:other` → 307
 `https://app.example/trackers/x/edit?signin=abc&session=tok-new&did=did%3Aplc%3Ame`,
 after `forgetGrant("did:plc:me")` and `rememberWanted` of `[fm]`. A native
 redirect in the state (before S0.5) → `https://app.example/?session=tok-new&did=did%3Aplc%3Ame`
-(the web fallback); since S0.5 a listed one → `to.atpota.tracker://oauth/callback?session=<token>&did=did%3Aplc%3Ame`
+(the web fallback); since S0.5 a listed one → `app.ethogram://oauth/callback?session=<token>&did=did%3Aplc%3Ame`
 (§2.5).
 
 `GET /oauth/login`: no wanted collections → the scope is `BASE` (a caller's
 `scope=atproto transition:generic` is ignored); `fm` and an undeclared
 `org.example.undeclared` wanted → the scope ends `…, repo:fm.teal.alpha.feed.play`
 (the undeclared one dropped); the AS answering `undeclaredScope` → a second
-`generateLoginUrl` with `BASE`, 200; `redirect_uri=to.atpota.tracker://oauth/callback`
+`generateLoginUrl` with `BASE`, 200; `redirect_uri=app.ethogram://oauth/callback`
 before S0.5 → 400 `{ success:false, error:'Invalid redirect_uri. Must be an allowed frontend URL.' }` (no code);
 since S0.5, listed → 200 with `prompt: 'consent'` (§2.5), unlisted → that 400.
 
@@ -4435,7 +4435,7 @@ no Supabase (so nothing wanted or registered; scratch `be/stepup176.cjs`),
 
 ## 6. Open questions (for the owner)
 
-1. **Native callback** (I-61): S0.5 answered the kind: a claimed https address (`NATIVE_HTTPS_REDIRECTS`) is the one to use, `to.atpota.tracker://oauth/callback` (C-15) the fallback with its forced consent page. Still the owner's: the https host and path (a path on the web app's own host, e.g. `https://<frontend>/oauth/native`, safe only under §2.5's two conditions, or another host), its `apple-app-site-association` file and the Team ID, and a check on a Mac that an `.https` callback needs the `webcredentials:` associated domain; and whether to add the one-time code exchange (§2.5, I-10, not built) instead of `?session=` in the redirect. The web's `?signin=` nonce (P6.19) does not change this: the port's equivalent is structural (no URL type, every other received URL stripped, §2.5), and the exchange is still the only answer to the token in a redirect log.
+1. **Native callback** (I-61): S0.5 answered the kind: a claimed https address (`NATIVE_HTTPS_REDIRECTS`) is the one to use, `app.ethogram://oauth/callback` (C-15) the fallback with its forced consent page. Still the owner's: the https host and path (a path on the web app's own host, e.g. `https://<frontend>/oauth/native`, safe only under §2.5's two conditions, or another host), its `apple-app-site-association` file and the Team ID, and a check on a Mac that an `.https` callback needs the `webcredentials:` associated domain; and whether to add the one-time code exchange (§2.5, I-10, not built) instead of `?session=` in the redirect. The web's `?signin=` nonce (P6.19) does not change this: the port's equivalent is structural (no URL type, every other received URL stripped, §2.5), and the exchange is still the only answer to the token in a redirect log.
 2. **Sign-out scope**: `/oauth/logout` deletes every frontend session of the DID, so signing out on the iPhone signs the web app out too (and vice versa). Keep, or add a "this device only" logout?
 3. **30-day fixed session**: the BFF token never renews; users re-sign-in monthly on every device. Add sliding expiry or a renew endpoint?
 4. **Reminders**: confirm local notifications replace web push on iOS (no APNs in the backend; D-1 then holds without exception) and the native copy (spec 11 §7.4).
@@ -4939,7 +4939,7 @@ scratch over the web's `oauth-client-backend.js`, `accounts.js` and
 | §2.9 | the planner on 04's model and `occurrenceRkey(checkinId:date:n:)`; an account change removes every `checkin.*` request and plans the new account's | C-11, C-197 |
 | §2.11 | rewritten: 24 owns supporters; what stays here | C-93 |
 | §3.1 | `AppConfig` and `HTTPTransport` (its built part); `BFFClient`'s `proxyCallData` and accounts; `Services/IdentityService.swift`, `Util/Auth/AccountList.swift`, `Util/Checkin/LocalReminderPlanner.swift`; "Built elsewhere, used here"; `Platform/Notifications/ReminderCenter.swift`; `JSEncoding`, `JSONBody`, `MockTransport` (to Tests/Support), `TrackerCollections`, `ReminderMath`, `SupportLinks` gone | 00 §4, §5; C-11, C-93; C-196; TrackerKit |
-| §3.2 | `AppConfig`: no `patreonURL`; `termsURL` (Apple's EULA by default), `privacyPolicyURL`; `nativeCallback: NativeCallback?` replaces `callbackScheme`; the default callback `to.atpota.tracker://oauth/callback`, listed exactly; the Info.plist keys | 00 §4, C-93, S0.5; C-135 |
+| §3.2 | `AppConfig`: no `patreonURL`; `termsURL` (Apple's EULA by default), `privacyPolicyURL`; `nativeCallback: NativeCallback?` replaces `callbackScheme`; the default callback `app.ethogram://oauth/callback`, listed exactly; the Info.plist keys | 00 §4, C-93, S0.5; C-135 |
 | §3.3 | the built `URIComponent` and `FormURLEncoding`; `QueryValue` is `Hashable` with `.text` | K1.1 |
 | §3.4 | `SessionTokenStore`: `dropToken(for:)`, `setActive(_:)`, `tokenDids()`; `BFFClient`: the accounts, `signOut() -> String?`, `proxyCallData`; `AccountSwitch`; `AccountList`, `AccountEntry`, `DeviceAccount`; `resolveAuthURL`'s code; `WebAuthenticator.authenticate(url:callback:)`; `AuthSession`: `accounts`, `login(_:redirectPath:)`, `unsyncedChanges`, `switchAccount`, `signOutAccount`, `forgetAccount`, `checkAccounts`, `logout` swapping to `next`; `SignOutCoordinator`: `resetAfterSignOut(carryOn:)`, `flushPending`, `switchStores(to:)`, `deviceClock(of:)`, `forgetAccountOnDevice`; `SignOutResult.next`; the Keychain's `tokenDids`; `proxyCall` and `uploadBlob` `as did`, `agent(as:)`, and the `ACCOUNT_CHANGED` answer; the screens' `canLeave()` ask before a switch or sign-out | P9.1, S0.5, C-33; C-127, C-128, C-196, C-197, 13; I-79 (b); C-135 to 8 |
 | §3.5 | `RepoAgent.queryOrdered`; `XRPCAgent.did` | C-33, C-128 |
@@ -4947,7 +4947,7 @@ scratch over the web's `oauth-client-backend.js`, `accounts.js` and
 | §3.8 | the built `TrackerCollection` and record builders named, not redeclared; `updateTracker(patch:)`, `logNumber(value: Int, visibility: TrackerVisibility)`, `appendEntry(did:_:)`; `mutateProject`'s `(inout TrackerValue) -> Void`; `TrackerSort`, `stripLinkedDone`, `projectPercent` gone (01's); `SampleFields` on `OrderedJSON?` and `[SamplePath]`; `EngagementCounts`; the report types 06's; `previewConnection(connection: ConnectionConfig)`, `ConnectionPreview`, `ComposedPost` and `sendComposedPost(did:post:)` as 00 §3.7; `Mention`, `PostResult`, `SampleFields` `Hashable`; `SupporterService` per 24 §6.6; `LiveStoreServices`' writes as their own DID | 00 §3.7, §5, C-6, C-29; K1.2; 24 §6.6; C-128 |
 | §3.9 | `PlannedReminder` and `LocalReminderPlanner` on 04's model (`fireAt: Int`, `JSCalendar`); `ReminderCenter`'s path; `removeAll` on an account change | C-11, 00 §5, C-197 |
 | §4 | steps 1 to 5, 9, 10, 12: `JSText.trim`, the built query types, `AccountList`, S0.5 built and the owner's part left (I-61), `IdentityService`, the App Store calls, the planner; a P9.1 note for intents and Health | as above |
-| §5.1 | `FormURLEncodingTests` (built) and the built names; the login vector's `to.atpota.tracker` callback; an https row | K1.1, S0.5; node |
+| §5.1 | `FormURLEncodingTests` (built) and the built names; the login vector's `app.ethogram` callback; an https row | K1.1, S0.5; node |
 | §5.2 | rows 2 and 7 (the `tracker-accounts` entry; listed signed out, no profile cache left; unlisted, nothing left); row 20 (`signOut` answers the next DID or nil); row 21 (`NATIVE_CONSENT_UNSUPPORTED`); new rows 32 to 36 (`switchTo`, `checkAccounts`, `forgetAccount` and `signOutAccount`; the `AuthSession` design rows, `logout` then `switchStores(to:)`; writes as their own account) | node over `oauth-client-backend.js`; C-127, C-128 |
 | §5.2a (new) | `AccountListTests` | node over `accounts.js` |
 | §5.5 | C-29 and the built suites; the `dayKey` row | K1.2; `swift test` |
@@ -4955,7 +4955,7 @@ scratch over the web's `oauth-client-backend.js`, `accounts.js` and
 | §5.13a (new) | `IdentityServiceTests` (the lookup's order, timeouts and errors; 25 at most) | node over `identityService.js` |
 | §5.14 | `ReminderPlannerTests`; how the old rows map onto C-11's model | 00 §5, C-11 |
 | §5.15 | rewritten as built: 262 checks, 307s, the entries of both kinds, the first rows as built, what S0.5 added | S0.5; `npm run check` |
-| §5.16 | `completeSignIn(to.atpota.tracker://…)` | 00 §5 |
+| §5.16 | `completeSignIn(app.ethogram://…)` | 00 §5 |
 | §5.17 | the vectors marked "before S0.5"; 302 → 307; the native step-up, callback and login rows | S0.5 |
 | §6 | Q1 rewritten (I-61); Q5 decided (C-93); Q9 updated | S0.5, C-93 |
 
@@ -5055,11 +5055,11 @@ row gains `WriteAccessTests`.
 
 - **S0.5 (native sign-in redirect)** must also cover `backend/api/oauth/step-up.js`:
   accept the native callback through the same `isAllowedRedirect` (today it
-  answers 400 `BAD_REDIRECT` for `to.atpota.tracker://oauth/callback`), with
+  answers 400 `BAD_REDIRECT` for `app.ethogram://oauth/callback`), with
   no nonce, so `AuthSession.requestAccess` can work. Its Node checks
   (`check-native-auth.mjs`, §5.15) should add a step-up row (native
   `redirect_uri` → not 400; the callback's state carrying `expect_did` and the
-  native redirect → `Location: to.atpota.tracker://oauth/callback?…`).
+  native redirect → `Location: app.ethogram://oauth/callback?…`).
 - **S0.5 against #166, for the reconcile pass over §2.5 and §5.15.** What
   #166 changed under what those sections assumed:
   - `login.js`: the scope is now `signInScope(handle)` (`resolveDid`,
@@ -5087,7 +5087,7 @@ row gains `WriteAccessTests`.
   - `lib/oauth-client.js#generateLoginUrl` now tags its wrapped error with
     `undeclaredScope` and `cause`; §2.5's `handleCallback` change sits beside it.
   - §5.15's callback examples use `tracker://oauth/callback`; 00 §5 renamed
-    the default to `to.atpota.tracker://oauth/callback`.
+    the default to `app.ethogram://oauth/callback`.
 - **S0.7 (App Store supporters)**: its migration must take the next free
   number, `sql/027_supporters_apple.sql`: `025` is taken twice
   (`025_oauth_scopes.sql`, `025_units.sql`) and `026` by `026_routes.sql`.

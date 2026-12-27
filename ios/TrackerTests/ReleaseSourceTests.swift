@@ -24,7 +24,7 @@ import Testing
         func file(_ name: String) throws -> NSDictionary {
             try NSDictionary(contentsOf: SourceFiles.root.appending(path: "Config/\(name).entitlements"), error: ())
         }
-        let group: [String: Any] = ["com.apple.security.application-groups": ["group.to.atpota.tracker"]]
+        let group: [String: Any] = ["com.apple.security.application-groups": ["group.app.ethogram"]]
         let health: [String: Any] = [
             "com.apple.developer.healthkit": true, "com.apple.developer.healthkit.access": [String](),
             "com.apple.developer.healthkit.background-delivery": true,

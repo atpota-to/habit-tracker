@@ -31,7 +31,7 @@ public struct AppConfig: Sendable, Hashable {
     public static let defaultBookhive = URL(string: "https://bookhive.buzz")!
     public static let defaultWikidataSparql = URL(string: "https://query.wikidata.org/sparql")!
     /// The custom-scheme return address, for development and as the fallback.
-    public static let defaultOAuthCallback = URL(string: "to.atpota.tracker://oauth/callback")!
+    public static let defaultOAuthCallback = URL(string: "app.ethogram://oauth/callback")!
 
     public init(backendURL: URL?, supabaseURL: URL?, supabaseAnonKey: String?, webAppURL: URL?,
                 oauthCallbackURL: URL, termsURL: URL = AppConfig.standardEULA, privacyPolicyURL: URL? = nil,
@@ -115,6 +115,6 @@ public struct AppConfig: Sendable, Hashable {
 public enum NativeCallback: Sendable, Hashable {
     /// One of the backend's `NATIVE_HTTPS_REDIRECTS`: the one to use.
     case https(host: String, path: String)
-    /// One of its `NATIVE_REDIRECT_URIS`: the fallback (`to.atpota.tracker`).
+    /// One of its `NATIVE_REDIRECT_URIS`: the fallback (`app.ethogram`).
     case customScheme(String)
 }

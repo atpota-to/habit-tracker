@@ -37,10 +37,10 @@ private func through(_ sources: String...) -> SupportServerReading {
     // MARK: The plans
 
     @Test func plans() {
-        #expect(SupportPlans.plan(forProductID: "to.atpota.tracker.supporter.yearly") == .yearly)
-        #expect(SupportPlans.plan(forProductID: "to.atpota.tracker.supporter") == nil)
+        #expect(SupportPlans.plan(forProductID: "app.ethogram.supporter.yearly") == .yearly)
+        #expect(SupportPlans.plan(forProductID: "app.ethogram.supporter") == nil)
         // Plan B's product is configured, not sold (§3.4).
-        #expect(SupportPlans.plan(forProductID: "to.atpota.tracker.supporter.oneyear") == nil)
+        #expect(SupportPlans.plan(forProductID: "app.ethogram.supporter.oneyear") == nil)
         #expect(SupportPlans.productIDs.map { SupportPlans.plan(forProductID: $0) } == [.monthly, .yearly])
         #expect(SupportPlan.allCases.map(SupportPlans.productID(for:)) == SupportPlans.productIDs)
         #expect(SupportPlan.allCases.map(\.rawValue) == ["monthly", "yearly"])

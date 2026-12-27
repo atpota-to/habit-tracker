@@ -109,17 +109,17 @@ import Testing
     @Test func syncIds() {
         let tracker = "at://did:plc:me/app.ethogram.number/3l1k"
         #expect(HealthSyncID.entry("at://did:plc:me/app.ethogram.entry/e1")
-            == "to.atpota.tracker:at://did:plc:me/app.ethogram.entry/e1")
+            == "app.ethogram:at://did:plc:me/app.ethogram.entry/e1")
         #expect(HealthSyncID.day(trackerURI: tracker, day: "2026-10-20")
-            == "to.atpota.tracker:at://did:plc:me/app.ethogram.number/3l1k|2026-10-20")
+            == "app.ethogram:at://did:plc:me/app.ethogram.number/3l1k|2026-10-20")
     }
 
     /// All Apple Health keeps of a sample that was deleted.
     @Test func theDayInASyncId() {
         let day = HealthSyncID.day(trackerURI: "at://did:plc:me/app.ethogram.number/3l1k", day: "2026-10-20")
         #expect(HealthSyncID.day(in: day) == "2026-10-20" && HealthSyncID.day(in: day + "|3") == "2026-10-20")
-        for other in ["", "to.atpota.tracker:", "to.atpota.tracker:at://did:plc:me/app.ethogram.entry/e1", "com.other:x|2026-10-20",
-                      "to.atpota.tracker:x|", "to.atpota.tracker:x|today", "to.atpota.tracker:x|2026-1-02"] {
+        for other in ["", "app.ethogram:", "app.ethogram:at://did:plc:me/app.ethogram.entry/e1", "com.other:x|2026-10-20",
+                      "app.ethogram:x|", "app.ethogram:x|today", "app.ethogram:x|2026-1-02"] {
             #expect(HealthSyncID.day(in: other) == nil, "\(other)")
         }
         let uri = "at://did:plc:me/app.ethogram.entry/e1"

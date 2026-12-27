@@ -28,9 +28,8 @@ Guidelines are quoted from the version of October 16, 2026.
    move `POLICY_DATE` on, and deploy it before the build goes in. The app
    opens the live page.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
-   Home Screen, so no "placeholder text" is left of it (2.1(a)). Still to
-   say, before the record in App Store Connect is made: whether the bundle id
-   and Apple's other identities follow it. They can't change afterwards.
+   Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
+   is `app.ethogram`; it can't change once a build is uploaded.
 4. **Answer the defaults** ([below](#put-in-on-a-default)): the four types of
    I-12, Search History, Contacts and Precise Location.
 5. **Set the release's own values** in `ios/Config/Local.xcconfig` or on the
@@ -152,7 +151,7 @@ purpose string.
 | `com.apple.developer.healthkit` | app | reading and saving |
 | `com.apple.developer.healthkit.access` (empty) | app | no clinical records |
 | `com.apple.developer.healthkit.background-delivery` | app | a linked tracker fills in without being opened |
-| `com.apple.security.application-groups` (`group.to.atpota.tracker`) | app, widget | the snapshot, the settings and the session the widgets and Shortcuts read |
+| `com.apple.security.application-groups` (`group.app.ethogram`) | app, widget | the snapshot, the settings and the session the widgets and Shortcuts read |
 
 Nothing else is asked for, and nothing in the code needs more. In-App
 Purchase has no entitlement, reminders are local (no push), and no
@@ -262,7 +261,7 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   device and saving stay. Then take the copying sentences out of the notes
   and the policy. The label stays as it is, for what people type.
 - **A subscription for a badge, 3.1.2(a).** Plan B is a non-renewing year,
-  `to.atpota.tracker.supporter.oneyear` (24 §3.4, I-47): made in App Store
+  `app.ethogram.supporter.oneyear` (24 §3.4, I-47): made in App Store
   Connect, not submitted, and not in the code.
 - **Other people's content, 1.2.** Report, Block and Contact are in the app.
   Apple also asks for "a method for filtering objectionable material from

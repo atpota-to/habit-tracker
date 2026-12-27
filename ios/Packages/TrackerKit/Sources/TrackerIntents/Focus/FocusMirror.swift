@@ -18,7 +18,7 @@ public struct FocusMirror: Sendable, Hashable, Codable {
     }
 
     static let key = "focus-filter"
-    static let signal = DarwinSignal(name: "to.atpota.tracker.focus-filter")
+    static let signal = DarwinSignal(name: "app.ethogram.focus-filter")
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: SharedContainer.groupID) }
 

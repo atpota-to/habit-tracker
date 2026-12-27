@@ -348,7 +348,7 @@ import Testing
 
     /// Signs in at the account's host and comes back.
     func signIn(_ did: String) async {
-        web.then(.address("to.atpota.tracker://oauth/callback?session=\(backend.issue(did))&did=\(did)"))
+        web.then(.address("app.ethogram://oauth/callback?session=\(backend.issue(did))&did=\(did)"))
         await auth.login(Backend.handle(did))
         await follow()
     }

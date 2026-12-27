@@ -6,7 +6,7 @@
 import Foundation
 
 public enum HealthSyncID {
-    public static let prefix = "to.atpota.tracker:"
+    public static let prefix = "app.ethogram:"
 
     /// A sample of one entry: a time session, a form row, a mood.
     public static func entry(_ entryURI: String) -> String {

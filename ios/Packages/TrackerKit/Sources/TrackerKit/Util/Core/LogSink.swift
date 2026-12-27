@@ -2,7 +2,7 @@
 // TrackerKit never imports `os`: a type that logs (04's `missingLinkCtx`, the
 // outbox drain, the Health device store, the intent inbox) takes a `LogSink`
 // passed in explicitly, never a global. The app passes one backed by
-// `Logger(subsystem: "to.atpota.tracker", category: …)`; tests pass `.silent`
+// `Logger(subsystem: "app.ethogram", category: …)`; tests pass `.silent`
 // or one that records.
 
 import Foundation

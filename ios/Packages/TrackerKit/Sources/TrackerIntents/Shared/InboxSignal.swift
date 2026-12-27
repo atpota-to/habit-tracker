@@ -7,7 +7,7 @@ import Foundation
 
 /// A request was put in the intent inbox.
 public enum InboxSignal {
-    static let signal = DarwinSignal(name: "to.atpota.tracker.intent-inbox")
+    static let signal = DarwinSignal(name: "app.ethogram.intent-inbox")
 
     public static func post() { signal.post() }
 

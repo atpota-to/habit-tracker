@@ -3459,7 +3459,7 @@ the copy:
 - Identifier `checkin.{id}.{date}.{n}`, thread `checkin-{id}`, `userInfo`
   the web payload with `url` (`/check-in/{id}`); when an occurrence
   finishes, remove its pending and delivered requests. Re-plan on launch,
-  foreground, `to.atpota.tracker.refresh`, a check-in save, a pause, a
+  foreground, `app.ethogram.refresh`, a check-in save, a pause, a
   finish, a time-zone change (`NSSystemTimeZoneDidChange`) and a
   permission change.
 - Content (I-5): title `Reminders.notificationTitle(name)` (`Time for your
@@ -4275,7 +4275,7 @@ alignment fix, shipped).
 Auth on iOS: 03's `AuthSession` (00 §5 renames this file's `AuthModel`)
 drives the BFF OAuth with `ASWebAuthenticationSession` on the native
 callback 03 §2.5 names (S0.5: an https callback on the app's associated
-domain, the one to use, else the `to.atpota.tracker://oauth/callback`
+domain, the one to use, else the `app.ethogram://oauth/callback`
 scheme; no URL type is registered, C-15), storing a BFF session token per
 DID in the Keychain (03 §2.2a); `isReady`,
 `isAuthenticated`, `session`, `authError`, `offline`, `needsSignIn`,

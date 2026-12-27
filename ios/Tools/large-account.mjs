@@ -9,7 +9,7 @@
  * entries and 1,500 answered check-ins unless other numbers are given. The app
  * reads it in place of its own:
  *
- *   xcrun simctl launch <udid> to.atpota.tracker -fixture default -fixtures <folder> -route /trackers
+ *   xcrun simctl launch <udid> app.ethogram -fixture default -fixtures <folder> -route /trackers
  *
  * The trackers are the app's own presets, over and over, so every kind, goal,
  * unit and metric is there; the entries are shared out as a person's are: a
