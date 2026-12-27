@@ -94,7 +94,7 @@ nonisolated final class DeleteAccountUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Stop deleting?"].waitForExistence(timeout: 10))
         try auditSheet(app, "Stop deleting?")
         // The page under it has both of the sheet's buttons too, and neither can be pressed now.
-        let stop = app.buttons.matching(identifier: "Stop").allElementsBoundByIndex.first { $0.isHittable }
+        let stop = app.buttons.matching(identifier: "Stop").hittable
         XCTAssertNotNil(stop)
         stop?.tap()
         XCTAssertTrue(page("deleting", in: app).waitForNonExistence(timeout: 30))

@@ -258,8 +258,7 @@ nonisolated final class HealthUITests: XCTestCase {
         waitFor(app.buttons["Keep using it"].firstMatch)
         XCTAssertTrue(app.staticTexts["Anything linked only on another device stays linked there."].firstMatch.exists)
         // The page's own is under it.
-        let answers = app.buttons.matching(NSPredicate(format: "label == 'Stop everything'")).allElementsBoundByIndex
-        answers.first { $0.frame.minX > app.buttons["Keep using it"].firstMatch.frame.maxX }?.tap()
+        app.button("Stop everything", beside: app.buttons["Keep using it"].firstMatch)?.tap()
         waitFor(app.staticTexts["None of your trackers use Apple Health now."].firstMatch)
         waitFor(app.buttons["New tracker from Apple Health"].firstMatch)
     }

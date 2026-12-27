@@ -44,6 +44,19 @@ struct ToastPlacementTests {
         #expect(both.edge == .top && both.inset == 70 && !both.staysFirst)
     }
 
+    /// An iPad's small window has its own buttons in the corner, over everything.
+    @Test func underAWindowsButtons() {
+        let small = with(phone) { ($0.size, $0.safeTop, $0.safeBottom) = (CGSize(width: 375, height: 750), 10, 10) }
+        let buttons = with(small) { ($0.isSheetOpen, $0.controls) = (true, CGSize(width: 78, height: 34)) }
+        #expect(ToastPlacement(buttons).edge == .top && ToastPlacement(buttons).inset == 52)
+        // Beside them where there is room, and nothing of theirs at the foot.
+        #expect(ToastPlacement(with(buttons) { $0.size.width = 700 }).inset == 18)
+        #expect(ToastPlacement(with(buttons) { $0.isSheetOpen = false }) == ToastPlacement(small))
+        let large = with(buttons) { ($0.layout, $0.isLargeText, $0.size.width) = (.desktop, true, 460) }
+        #expect(ToastPlacement(large).inset == 56)
+        #expect(ToastPlacement(with(large) { $0.size.width = 700 }).inset == 22)
+    }
+
     @Test func anIPadsCorner() {
         let bare = ToastPlacement(pad)
         #expect(bare.edge == .bottom && bare.inset == 24 && bare.side == 24 && bare.width == 420 && bare.alignment == .trailing)
