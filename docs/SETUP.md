@@ -35,8 +35,9 @@ deferred to the social phase) — plus **Supabase**.
   (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
   Patreon are each optional, and none was set up when 027 went in, so
   Support the app stays hidden until one is (§3).
-- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`true` in
-  production, checked 2026-12-18), and the personal declaration with `entryPart` and `folderPart` published before
+- ▢ **Private spaces** (optional): `ENABLE_SPACES` on the backend (`false` in
+  production since 2026-12-27: hosts refused every sign-in, `docs/SPACES.md`
+  "Turning it on"), and the personal declaration with `entryPart` and `folderPart` published before
   private fields or private routes are used, or an area holds a private
   tracker (§10).
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),

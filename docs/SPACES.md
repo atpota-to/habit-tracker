@@ -156,6 +156,15 @@ someone else's DID; `manage=*` is what lets the app create and administer spaces
 through `com.atproto.simplespace`. Existing sessions keep the scope they were
 granted, so flipping the flag requires signing out and back in.
 
+Hosts now look the two space declarations up when a sign-in asks for them, and
+refuse it whole when they can't ("invalid_scope: Unable to retrieve space
+declarations"; pds.atpota.to and bsky.social both did on 2026-12-27, for the
+old names too). So before the flag goes on, both must be published where a host
+finds them: a `_lexicon.ethogram.app` TXT record (`did=<the publishing
+account's DID>`) and, in that account's repo, a `com.atproto.lexicon.schema`
+record for each of `app.ethogram.personal` and `app.ethogram.group`, with the
+NSID as its key. Then start a sign-in against a real host before telling anyone.
+
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage`. Today this means the
 alpha sandbox PDS; sign-up needs an invite code and the data is wiped after the
