@@ -128,11 +128,8 @@ module.exports = async (req, res) => {
       registered: await registeredNsids(),
       extraTokens: config.EXTRA_SCOPE_TOKENS,
     });
-    const { scope, undeclared } = scopes.requestScope({
-      collections: [...keep, ...missing],
-      declared,
-      extraTokens: config.EXTRA_SCOPE_TOKENS,
-    });
+    const ask = { collections: [...keep, ...missing], declared, extraTokens: config.EXTRA_SCOPE_TOKENS };
+    const { scope, undeclared } = scopes.requestScope(ask);
     // Registered but not readable back yet (a list cached on this instance).
     const notYet = undeclared.filter((n) => missing.includes(n));
     if (notYet.length) return pending(res, registered, notYet);
@@ -146,7 +143,8 @@ module.exports = async (req, res) => {
 
     let authUrl;
     try {
-      authUrl = await oauthClient.generateLoginUrl(did, { scope, state: JSON.stringify(state) });
+      authUrl = await scopes.askInTurn([scope, scopes.requestScope({ ...ask, plain: true }).scope], (words) =>
+        oauthClient.generateLoginUrl(did, { scope: words, state: JSON.stringify(state) }));
     } catch (error) {
       if (error.undeclaredScope) return pending(res, registered, missing);
       throw error;

@@ -43,6 +43,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
 | D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
 | D-32 | Deleting an account | P11.1 to P11.4 | decided |
+| D-33 | What a sign-in asks for | the backend's scopes | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -925,3 +926,18 @@ is still his to change.
 
 The whole contract is `docs/design/account-deletion.md`: built as P11.1 to
 P11.3, not deployed (P11.4). What it leaves for the owner is its §19.
+
+## D-33 · What a sign-in asks for
+**Question.** The consent page listed 24 record types by their technical
+names, and a first book or film still needed a second trip to the account's
+host ("Let Ethogram save to Bookhive"). What should signing in ask for?
+
+**Decision (2026-12-27, the owner's ask).**
+
+1. **Ethogram's own records as one line.** The published permission set
+   `app.ethogram.authFull` ("Full Ethogram access"), in place of the 23. If
+   the host can't look it up, the sign-in asks again with the list.
+2. **Bookhive's and Popfeed's records too**, so Books and Films save at once.
+   The cost: everyone's consent page names them, whether or not they track
+   books or films. A session from before still gets them through the step-up.
+3. Any other app's records are asked for when they are connected, as before.
