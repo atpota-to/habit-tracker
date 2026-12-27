@@ -23,6 +23,7 @@ import UIKit
     /// - Parameter folder: where this device's files are kept: Application
     ///   Support, never the App Group's, which a widget reads (25 §9.2).
     init(kit: any HealthKitStore, folder: URL, word: DeviceWord, clock: any StoreClock, log: LogSink) {
+        HealthDeviceFileStore.clearHalfWritten(in: folder)
         func file(_ name: String) -> HealthDeviceFileStore { HealthDeviceFileStore(name, in: folder) }
         let box = StoreBox()
         let sync = HealthSync(kit: kit, saved: file("health-hashes.plist"), now: { clock.now() }, calendar: { clock.cal }) { uri in
