@@ -330,6 +330,10 @@ and what is in Apple Health, which must still be there.
 
 ### Words for CLAUDE.md
 
+Two sets are here: the app's own, and Delete account's. The rest, for the bugs
+mended in both apps and for Apple Health's past, are in
+[claude-md-words.md](claude-md-words.md).
+
 In "Repository layout", in place of the `docs/ios/` bullet:
 
 ```md
@@ -489,6 +493,24 @@ as the first screens change, and what must outlast them goes in the root's
 test, type with `app.tapKeys("…")` (`TrackerUITests/OnScreenKeys.swift`). The
 same wait with no typing before it, or on an iPhone, has another cause: look
 for it.
+
+If a UI test fails once, run it again by itself before looking for a fault in
+the app. These were followed to their end, and aren't the app's:
+
+- **A tap that does nothing.** While a sheet rises (about 0.6 s) UIKit hands
+  the window no touch, in any app. Tap once it stands still: `settled()` in
+  `TrackerUITests`.
+- **The system's save sheet without the file's name**, about 1 opening in 40
+  here and 4 of 42 in an app with none of this code. Save still works. The test
+  asks again when the name is missing, and never passes over a tap after which
+  nothing came.
+- **Letters lost on an iPad.** The system put its on-screen keyboard away in
+  the moment XCTest plugged in its own. Seen once in about 120 typings.
+- **An app that comes up signed out on an iPad.** A clock's Live Activity, left
+  by a test before, had the system start the app just before the test did, so
+  the test's arguments never reached it. Seen once in 253.
+- **StoreKitTest that never forgets the last purchase**, on a very busy Mac:
+  `AppStoreSupportTests` asks it again every five seconds.
 
 A Debug build with no `Local.xcconfig` runs: it says sign-in isn't set up.
 Most launch arguments are the web harness's flags under the same names
@@ -2597,3 +2619,19 @@ What the research could not confirm without Xcode, and what the build found:
   - Not seen working: years of real data on a phone, and a real host's limit
     (26 §6.5).
   - The next free numbers are 280 and 135.
+- 2026-12-26: **the last checks**: Apple Health's past read once more, only for
+  ways it could harm what someone wrote, then everything run on both devices.
+  - Eight such ways were found by reading and by seeded random walks, and mended
+    with a test each (`HealthPastKeptTests`): among them a past copy put over a
+    day logged by hand elsewhere, a figure deleted in Apple Health still sent, a
+    copy someone deleted made again, and a note on a copied session lost. 26 §3
+    and 25 say what holds now.
+  - Download (Your data, Agent access, Delete account) asks with the system's
+    picker itself (13 §12.9): SwiftUI's `fileExporter` left the whole account in
+    the app's temporary folder after every Cancel. The file is the picker's, so
+    closing the sheet while it is made no longer leaves a Save that does nothing,
+    and the toast says the name the file was kept under.
+  - Three tests that failed about one time in ten did so by themselves: the
+    preview's device learned it was offline a moment late, StoreKitTest didn't
+    forget a purchase, and a tap fell while a sheet was rising. "If a UI test
+    fails once", above, has the ones still about.

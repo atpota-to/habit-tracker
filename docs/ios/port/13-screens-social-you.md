@@ -3964,11 +3964,15 @@ iOS: `ExportData.exportAllFile(_:now:)` (TrackerKit) handed to
 `.savesFile($file, onSaved:onFailure:)` (`Tracker/App/FileSaver.swift`), which
 asks with the system's own picker, `UIDocumentPickerViewController(forExporting:)`
 (never `asCopy: true`: its Keep Both then writes over the older file); on
-success toast `Saved tracker-data.json to this device.` and
-close; a throw toasts `Couldn’t make the file. Try again.`; a Cancel says
-nothing. The picker takes a file, so one is written to `tmp/exports/` while it
-is up and removed however it ends; one left by a run cut short goes at the next
-launch or when the account changes (`ExportFile.clearSent`). Not
+success toast `Saved {name} to this device.` and close, the name the file was
+kept under (`tracker-data.json`, or what a rename or Keep Both made of it; the
+web's toast names the file it offered); a throw toasts `Couldn’t make the file.
+Try again.`; a Cancel says nothing. The picker takes a file, so one is written
+to `tmp/exports/` while it is up and removed however it ends. The picker holds
+it, not the sheet that asked: that one can be gone before the picker comes, two
+seconds later, and a picker without its file has a Save that does nothing and
+says nothing. One left by a run cut short goes at the next launch or when the
+account changes (`ExportFile.clearSent`). Not
 `.fileExporter`: it writes a copy of its own to the temporary folder and leaves
 it there after a Cancel, and once its picker has gone without saying so
 `isPresented` stays true and no press brings another. The picker sometimes comes
@@ -4056,7 +4060,8 @@ repo, with this app not in between (the `mcp/` server is the other route).
     copy them. Download the file instead.` (error).
   - Download: `AgentInstructions.skillFile(ctx)` (`SKILL.md`,
     `text/markdown`) handed to `.savesFile` as Your data's is (§12.9); on
-    success toast `Saved SKILL.md to this device.` and close; a throw toasts
+    success toast `Saved {name} to this device.` (`SKILL.md`, or the name it was
+    kept under) and close; a throw toasts
     `Couldn’t make the file. Try again.` (error). The file is made on this
     device; nothing is sent.
 - Once a Try again lands, focus goes to `Download SKILL.md`.
