@@ -3941,7 +3941,9 @@ checks.
 
 The script's checks:
 
-1. **Every file:** 27 files; each `lexicon == 1`; id prefix
+1. **Every file:** 28 files (a permission set among them, `authFull`, D-33:
+   a `title`, a `detail`, and `permissions` that name only `app.ethogram.*`);
+   each `lexicon == 1`; id prefix
    `app.ethogram.`; filename `== id + ".json"`; `defs.main.type` is
    `record` or `space`. A record has `key` and `required ∋ createdAt`; a space
    has `key`, a non-blank `name`, and a non-empty `collections` of NSIDs (at

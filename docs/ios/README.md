@@ -2795,4 +2795,6 @@ What the research could not confirm without Xcode, and what the build found:
   - `first-run-writes.json` and `new-tracker-writes.json` hold what the web
     writes now. Every run this changes was pressed through again: three of first
     run's and two of New tracker's.
+  - From `main`'s D-33: `LexiconFixtureTests` knows the 28th lexicon,
+    `authFull`, a permission set; it failed there without this.
   - The next free numbers are C-283 and I-135.
