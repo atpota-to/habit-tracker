@@ -1013,7 +1013,9 @@ export function buildSocialFixture(base, now, opts = {}) {
   // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben
   // ("Tracks guitar practice"), people Alex follows on Bluesky but not here.
   // app.bsky.graph.follow records in Alex's repo (socialNet.mjs answers
-  // app.bsky.graph.getFollows from them); the consumer ignores app.bsky.*.
+  // app.bsky.graph.getFollows from them); the consumer reads them only for an
+  // account that counts them here (D-35: the `bluesky` variant, which adds a
+  // follow of someone who isn't here, and blocks of Tomas and of another).
   // The connected variant already follows everyone on Bluesky: no doubles.
   const BSKY_FOLLOW = 'app.bsky.graph.follow'
   const bskyFollowed = new Set((base.records[BSKY_FOLLOW] || []).map((r) => r.value?.subject))
@@ -1026,6 +1028,17 @@ export function buildSocialFixture(base, now, opts = {}) {
     const when = at(now, off, 21, 5)
     ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 900 + i), { $type: BSKY_FOLLOW, subject, createdAt: iso(when) })
   })
+  if (String(base.variant || '').split(',').some((s) => s.trim() === 'bluesky')) {
+    const BSKY_BLOCK = 'app.bsky.graph.block'
+    ;[
+      [BSKY_FOLLOW, 'did:plc:preview8elsewhere8one', 130],
+      [BSKY_BLOCK, byKey.get('tomas').did, 80],
+      [BSKY_BLOCK, 'did:plc:preview8elsewhere8two', 75],
+    ].forEach(([nsid, subject, off], i) => {
+      const when = at(now, off, 21, 30)
+      ownPut(nsid, tidAt(when.getTime(), 910 + i), { $type: nsid, subject, createdAt: iso(when) })
+    })
+  }
 
   // ============================================ measured (P8.1, D-24, D-25)
   // A base fixture built with the `measured` variant has Run, Weight and

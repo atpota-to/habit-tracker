@@ -189,6 +189,14 @@ hides each account's content from the other **on this app's surfaces only**.
 - Consumer: indexes `app.ethogram.block` into `trackerapp_block_records`
   (`subject` to `subject_did`). **No notify()**: a block never notifies the
   blockee.
+- **Bluesky blocks** count too for an account that says so (D-35,
+  `sql/032`): the ones in its own repo, read live, never copied, and hidden in
+  both directions like the rest. `trackerapp_block_edges` is both sources, one
+  row a pair, and is what the reads ask. Unblocking such a person here keeps
+  an exception in the public preferences record and leaves Bluesky's block
+  alone; the toast says so. Blocks through a moderation list and mutes don't
+  count, and neither does someone's Bluesky block while they haven't turned
+  this on.
 - Enforcement lives at the **read surfaces**, in **both directions** (the
   consumer can't cross-reference blocks at ingest, and RLS is permissive by
   design). `feedService.loadBlockExclusion(viewer, extra, { localOutgoing })`
@@ -249,6 +257,7 @@ hides each account's content from the other **on this app's surfaces only**.
 
 Apply `sql/021_moderation.sql` (all tables/columns) **before** redeploying the
 consumer: `db.js` treats a missing table/column as a real error, so a block
-upsert or the `engagement` promotion would fail otherwise. Redeploy the backend
+upsert or the `engagement` promotion would fail otherwise. `sql/032` goes in
+before the consumer that indexes Bluesky's blocks (`docs/SETUP.md` §6). Redeploy the backend
 for the `comment` subject type, the `not_configured` answers, the repeat and
 rate answers, and the session-only reporter.

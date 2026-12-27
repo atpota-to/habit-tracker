@@ -124,6 +124,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | Table | Rows of the account | Rule |
 |---|---|---|
 | `…_tracker_records`, `…_entry_records`, `…_challenge_records`, `…_challenge_participant_records`, `…_folder_records`, `…_comment_records`, `…_follow_records`, `…_like_records`, `…_block_records`, `…_progress_records`, `…_referral_records`, `…_group_declarations` (sql/030: a group's own account) | `did` | deleted (index) |
+| `…_graph_settings`, `…_bsky_follow_records`, `…_bsky_block_records` (sql/032: the Bluesky follows and blocks it counts here) | `did` | deleted (index); the records themselves are Bluesky's and stay |
 | `…_notifications` | `recipient_did`, `actor_did` | deleted, both ways (for an account that is only away, §11.2, those it caused) |
 | `…_challenge_leaderboard` (materialized view) | | worked out again when they were on it |
 | `…_oauth_sessions` | `sub`; also `group:<person>::<group>`, the app signed in as a group (`docs/GROUPS.md`), of either | deleted, after the tokens are revoked at the host, and at the groups' |

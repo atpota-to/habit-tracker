@@ -23,6 +23,9 @@ Bookhive and Popfeed (D-31); what it leaves open is spec §10.34 (TMDB's
 terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
 web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
+**Phase 12** (2026-12-27) is Bluesky's follows and blocks counted here (D-35):
+built, and offered to nobody until `sql/032` and the consumer are deployed
+(P12.3).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -517,6 +520,21 @@ The contract is `docs/design/account-deletion.md`.
   for App Review. Each works with those before it and does no harm without the
   ones after. What nobody has seen yet is the contract's §21.
 
+## Phase 12 · Bluesky follows and blocks (D-35)
+
+- [x] **P12.1** The server: `sql/032_bluesky_graph.sql` (who counts what, the
+  index of their Bluesky records, the views over both sources,
+  `trackerapp_accounts_here`, the settling and its notifications), and the
+  consumer's preferences entry and `graph.js` (a reading of each list, then a
+  subscription for those accounts alone).
+- [x] **P12.2** The web: `utils/bskyGraph.js` and the store's `graph`, first
+  run's profile step, Settings' row and sheet, every reader of who you follow
+  and block, the feeds' long lists in several reads. `check-bsky-graph`.
+  Spec §10.37.
+- [ ] **P12.3** Deploy it: `sql/032`, then the consumer (`docs/SETUP.md` §6).
+  The web can go before or after: it offers nothing until both are there.
+- [ ] **P12.4** iOS: read the setting (`docs/ios/README.md`).
+
 ---
 
 ## Session log
@@ -526,6 +544,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-27 | claude/happy-hypatia-j40z0q | P12.1, P12.2 (D-35) | Your Bluesky follows and blocks count here, read live, once you say so in first run or Settings. **Built** as D-35 says; no new collection and no new scope. **Checked**: `check-bsky-graph` (new), the consumer's bench, `sql/032` in PGlite over `001` to `031`, the harness's `bluesky` variant in both themes and sizes with `--axe`, and the subscription by account against two live Jetstream hosts (nothing before the hello; one quiet account brought nothing; an empty list is everyone, so the consumer never sends one). **Not checked**: the consumer against the real database, and a real account's lists end to end. Next: P12.3, then P12.4. |
 | 2026-12-27 | claude/beautiful-sagan-gknrg3 | A sheet over the iOS keyboard | Owner's report (iOS 26 Safari, Add a book): with a sheet's field focused the page showed, undimmed, between the sheet and the keys. Cause, read in WebKit's source: the keyboard never resizes the layout viewport, the sheet's fixed layer ends where the keyboard's cover begins, and with the content inset fill on (iOS 26) `RenderLayerCompositor::viewportConstrainedSublayers` gives every fixed layer a clipping layer at that edge while the page is drawn on under the glass (keyboard, its bar, Safari's pill). So nothing fixed can cover it, a bleed on the sheet included. Fix: a fill beside the layer in the sheet's portal, `position: absolute` (page content), kept where the layer ends (`ui/useKeyboardFill.js`, rules in `utils/keyboardFill.js`, `ui/Sheet.module.css`): the scrim's dimness across the page, the sheet's surface under the sheet, on from the moment a keyboard field takes focus, a screen tall, past the page's end (a screen at most) only once the keyboard is measured up; iOS only (`@supports (-webkit-touch-callout: none)`), a Dialog has none. Checks: `check-shell` (the fill's rules), `check-tokens`, the build, and `check-controls` 322, which now simulates that keyboard on the gallery's sheet (the layer pushed up 340px and clipped, a faked `visualViewport`, the iOS-only rules copied out of their `@supports`: on at focus with the page no longer, where the layer ends and down to the screen's bottom, following a scroll, a screen past the page's end at the most, gone with the keyboard and on close; never on off iOS or under a dialog; with the fill switched off, 8 of them fail); shot before and after in both themes and at a tablet's width, and the harness's Add a book unchanged in both themes. **Not run on iOS**: what WebKit paints, and the timing of `visualViewport`'s events as the keyboard rises, need an iPhone (Safari and the home-screen app, a long page and a short one, both themes). Open: on iOS the scroll lock doesn't hold with the keyboard up, and at a page's end the fill gives the page behind up to a screen more to drag; `hooks/useKeyboardInset.js` is still unused. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-33 | A sign-in asks for the published permission set `app.ethogram.authFull` in place of 23 collections (word by word again when a host refuses it, `scopes.askInTurn`), and for Bookhive's and Popfeed's records, so a first book or film needs no second trip. |
 | 2026-12-27 | #183, claude/pensive-hamilton-9jkfgd | P11.4 (part) | The iOS branch merged into `main` (the web and the backend deployed with it), then `sql/028` on the live database after its five questions (`docs/SETUP.md` §1). The policy says what the app and the server delete; the consumer's four lines wait for the consumer. Next: `docs/ios/README.md`, "Yours to do, in order", 4 and 6. |

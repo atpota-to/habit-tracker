@@ -3,7 +3,7 @@ import { useAuth } from './useAuth.js'
 import { useTrackers } from '../state/trackerStore.js'
 import { useSync } from '../state/syncStore.js'
 import { loadGlobalFeed, loadFollowingFeed } from '../services/feedService.js'
-import { ownRecordsNow } from './useOwnRecords.js'
+import { ownBlockRead } from './useOwnRecords.js'
 
 /** Items per AppView page. */
 export const FEED_PAGE = 40
@@ -38,16 +38,16 @@ export const FEED_PAGE = 40
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const { session } = useAuth()
   const did = session?.did || null
-  const { follows, blocks } = useTrackers()
-  const followees = (follows || []).map((f) => f.value?.subject).filter(Boolean)
-  const blocked = (blocks || []).map((b) => b.value?.subject).filter(Boolean)
+  // Everyone you follow or block who uses this app (D-35).
+  const { graph } = useTrackers()
+  const followees = graph.follows
   const active = scope === 'global' || scope === 'following'
   const followKey = scope === 'following' ? followees.join(',') : ''
-  const blockKey = blocked.join(',')
+  const blockKey = graph.blocks.join(',')
 
   // The latest lists, read when a page is fetched (the keys above decide when).
-  const latest = useRef({ followees, blocked })
-  latest.current = { followees, blocked }
+  const latest = useRef({ followees })
+  latest.current = { followees }
 
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(active)
@@ -62,9 +62,9 @@ export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
 
   const fetchPage = useCallback(
     async (before, onError) => {
-      const { followees: fl, blocked: bl } = latest.current
+      const { followees: fl } = latest.current
       // Your blocks are the whole outgoing half only once the store has loaded them.
-      const localOutgoing = ownRecordsNow() === 'known'
+      const { blockedDids: bl, localOutgoing } = ownBlockRead()
       if (scope === 'global') {
         return { page: await loadGlobalFeed({ viewerDid: did, blockedDids: bl, localOutgoing, limit: pageSize, before, onError }) }
       }

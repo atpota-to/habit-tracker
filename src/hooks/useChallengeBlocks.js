@@ -24,10 +24,12 @@
 // AppView's row of that block for the session (it stays until the consumer
 // indexes the delete), so Unblock counts at once whichever half said it.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { blockedDids, unblockUser, useTrackers } from '../state/trackerStore.js'
+import { blockedDids, blueskyHas, unblockUser, useTrackers } from '../state/trackerStore.js'
+import { pushToast } from '../state/toastStore.js'
+import { stillOnBluesky } from '../utils/bskyGraph.js'
 import { useSync } from '../state/syncStore.js'
 import { loadBlockEdges } from '../services/feedService.js'
-import { useOwnRecords } from './useOwnRecords.js'
+import { useOwnGraph } from './useOwnRecords.js'
 
 const remote = new Map() // viewer DID → { outgoing, incoming } (Sets of DIDs, from the AppView)
 const inflight = new Map()
@@ -88,28 +90,33 @@ function useRemoteEdges(viewerDid) {
 }
 
 export function useChallengeBlocks(viewerDid) {
-  const { blocks } = useTrackers()
-  const own = useOwnRecords()
+  const { graph } = useTrackers()
+  const own = useOwnGraph('block', { fresh: true })
   const { edges } = useRemoteEdges(viewerDid)
-  const key = (blocks || []).map((b) => b.value?.subject).filter(Boolean).join(' ')
   const ownKnown = own === 'known'
   return useMemo(() => {
     const set = new Set(blockedDids())
     for (const d of edges?.incoming || []) set.add(d)
     if (!ownKnown) for (const d of edges?.outgoing || []) set.add(d)
     return set
-  }, [key, edges, ownKnown]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [graph, edges, ownKnown]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** Has `owner` blocked you, or you them? Only the AppView can say the first; dark, it is known and no. */
 export function useBlockedBy(viewerDid, owner) {
   const key = viewerDid && owner && viewerDid !== owner ? viewerDid : null
-  const { blocks } = useTrackers()
-  const ownKnown = useOwnRecords() === 'known'
+  const { graph } = useTrackers()
+  const ownKnown = useOwnGraph('block', { fresh: true }) === 'known'
   const { edges, failed, busy, retry } = useRemoteEdges(key)
   if (!key) return { known: true, blocked: false, iBlocked: false, failed: false, busy: false, retry }
-  const iBlocked = (blocks || []).some((b) => b.value?.subject === owner) || (!ownKnown && !!edges?.outgoing.has(owner))
+  const iBlocked = graph.allBlocks.has(owner) || (!ownKnown && !!edges?.outgoing.has(owner))
   return { known: !!edges, blocked: !!edges && edges.incoming.has(owner), iBlocked, failed, busy, retry }
+}
+
+/** Unblock, and what Bluesky still has said where the screen itself has no toast (D-35). */
+export function unblockAccountHere(viewerDid, did, who) {
+  if (blueskyHas('block', did)) pushToast(stillOnBluesky('block', who), 'info')
+  unblockAccount(viewerDid, did)?.catch?.(() => pushToast('Couldn’t unblock. Try again.', 'error'))
 }
 
 export function unblockAccount(viewerDid, did) {

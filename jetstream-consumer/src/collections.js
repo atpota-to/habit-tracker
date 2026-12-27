@@ -68,6 +68,25 @@ const unitCols = (record) => {
 const challengeDimension = (t) =>
   DIMENSIONS.has(t?.dimension) && (!t.inputMethod || t.inputMethod === 'value') ? t.dimension : null;
 
+/** The record that says whether Bluesky's follows and blocks count here (graph.js). */
+export const PREFERENCES = 'app.ethogram.preferences';
+
+/**
+ * What it says (D-35). Mirrors src/utils/bskyGraph.js#graphSettings, a parity
+ * contract like DIMENSIONS: only `true` is on, each list DIDs alone, once, and
+ * at most 2,000 of them (the lexicon's most).
+ */
+const didList = (v) => [...new Set((Array.isArray(v) ? v : []).filter((d) => typeof d === 'string' && /^did:[a-z]+:./.test(d)))].slice(0, 2000);
+export const graphCols = (record) => {
+  const g = record?.bskyGraph;
+  return {
+    follows: g?.follows === true,
+    blocks: g?.blocks === true,
+    unfollowed: didList(g?.unfollowed),
+    unblocked: didList(g?.unblocked),
+  };
+};
+
 // We ingest records of ALL visibilities (public AND unlisted) so the AppView has
 // the full picture. `visibility` is a DISCOVERABILITY flag, not an access wall:
 // the app applies visibility='public' only on the global feed / public-profile
@@ -571,6 +590,22 @@ export const COLLECTIONS = [
         },
       ];
     },
+  },
+
+  // ---------------------------------------------------------------------------
+  // Preferences -> graph_settings  (SINGLETON: one row per user, rkey 'self';
+  // sql/032, D-35). Of the record only `bskyGraph` is kept: whether the
+  // account's Bluesky follows and blocks count here, and the ones it undid
+  // here. graph.js reads and follows those lists for the accounts that say so.
+  // Every account gets a row, whatever it says: it is how one is known to be
+  // here. No notification of its own.
+  // ---------------------------------------------------------------------------
+  {
+    nsid: PREFERENCES,
+    table: 'trackerapp_graph_settings',
+    conflictKey: 'did',
+    fields: {},
+    derive: ({ record }) => graphCols(record),
   },
 
   // ---------------------------------------------------------------------------

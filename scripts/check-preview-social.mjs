@@ -2165,6 +2165,25 @@ await check('pace: the shot names (tracker-books-pace…), the clashes refused; 
   ok(help.includes('pace (Books and Sketchbook, goals with a date and checkpoints, asked last in the evening check-in: detail:Books, settings:Books/goal; Films, counting from its start'), '--help has the variant')
 })
 
+// D-35: with the account counting its Bluesky follows and blocks, both edge
+// views carry them, and the rpc says who is here.
+await check('bluesky: the edge views over both sources, who is here, an AppView that has indexed nobody', async () => {
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'bluesky' })
+  const sf = S.buildSocialFixture(f, now)
+  const { tables, views } = A.buildAppView(sf, { warn: () => {} })
+  const mine = (rows) => rows.filter((r) => r.did === PREVIEW_DID).map((r) => r.subject_did).sort()
+  const [own, bsky, all] = ['trackerapp_follow_records', 'trackerapp_bsky_follow_records', null].map((t) => mine(t ? tables.get(t) : views.trackerapp_follow_edges))
+  const blocks = mine(views.trackerapp_block_edges)
+  ok(bsky.length > 0 && bsky.some((d) => !own.includes(d)), 'Bluesky has you following someone you don’t follow here')
+  const asked = [...new Set([...bsky, ...blocks])]
+  const here = A.accountsHere(tables, asked)
+  eq(all, [...new Set([...own, ...bsky.filter((d) => here.includes(d))])].filter((d) => !blocks.includes(d)).sort(), 'follows: your own, and Bluesky’s who are here, less whom you block')
+  ok(blocks.length > mine(tables.get('trackerapp_block_records')).length, 'blocks: both')
+  ok(here.length > 0 && here.length < asked.length, 'some are here, some aren’t')
+  ok(!here.some((d) => d.includes('elsewhere')), 'nobody made up as elsewhere is')
+  eq(A.accountsHere(new Map(), asked), null, 'no settings row yet: it can’t say')
+})
+
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
@@ -2191,12 +2210,24 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // these: the tables are digested without it, and it is checked null.
     const entryRows = av2.tables.get('trackerapp_entry_records')
     ok(entryRows.length > 0 && entryRows.every((r) => 'route' in r && r.route === null), `${v}: every entry row's route is null`)
-    const tables = [...av2.tables].map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
+    // sql/032 (D-35) added three tables, for accounts that count their Bluesky
+    // follows and blocks here, and a view of each over both sources: nobody
+    // does by default, so each view is this app's own records, and all five
+    // are left out of the digests.
+    const GRAPH_TABLES = ['trackerapp_graph_settings', 'trackerapp_bsky_follow_records', 'trackerapp_bsky_block_records']
+    ok(av2.tables.get(GRAPH_TABLES[0]).every((r) => !r.follows && !r.blocks), `${v}: nobody counts Bluesky's`)
+    for (const t of GRAPH_TABLES.slice(1)) eq(av2.tables.get(t) || [], [], `${v}: ${t}`)
+    for (const [edges, own] of [['trackerapp_follow_edges', 'trackerapp_follow_records'], ['trackerapp_block_edges', 'trackerapp_block_records']]) {
+      const pairs = (rows) => rows.map((r) => `${r.did} ${r.subject_did}`).sort()
+      eq(pairs(av2.views[edges]), pairs(av2.tables.get(own)), `${v}: ${edges}`)
+    }
+    const tables = [...av2.tables].filter(([t]) => !GRAPH_TABLES.includes(t)).map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
     // sql/025 gave each leaderboard row `score`, the measure it ranks by: the
     // views are digested without it, and it is checked to be that measure.
     const board = av2.views.trackerapp_challenge_leaderboard
     ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
-    const views = { ...av2.views, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
+    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, ...olderViews } = av2.views
+    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }

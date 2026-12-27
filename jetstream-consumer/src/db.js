@@ -325,6 +325,29 @@ export async function run(name, args = {}) {
   return null;
 }
 
+// --- Bluesky follows and blocks (sql/032_bluesky_graph.sql) -------------------
+
+const GRAPH = 'trackerapp_graph_settings';
+const GRAPH_COLUMNS = 'did, follows, blocks, follows_read_at, blocks_read_at';
+
+/** What an account says of them, or null. */
+export const readGraph = async (did) => (await asked(supabase.from(GRAPH).select(GRAPH_COLUMNS).eq('did', did).limit(1)))[0] ?? null;
+
+/** Every account that counts either, or did until just now. */
+export async function readGraphs() {
+  const all = [];
+  for (;;) {
+    const after = all.at(-1)?.did ?? '';
+    const page = await asked(
+      supabase.from(GRAPH).select(GRAPH_COLUMNS).gt('did', after)
+        .or('follows.is.true,blocks.is.true,follows_read_at.not.is.null,blocks_read_at.not.is.null')
+        .order('did').limit(1000),
+    );
+    if (!page.length) return all;
+    all.push(...page);
+  }
+}
+
 /** Whether the index has a record. */
 export const isIndexed = async (table, uri) => (await asked(supabase.from(table).select('uri').eq('uri', uri).limit(1))).length > 0;
 

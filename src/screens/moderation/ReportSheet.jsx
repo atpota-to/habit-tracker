@@ -87,7 +87,7 @@ export default function ReportSheet({ open, target, onClose }) {
 function ReportForm({ open, target, onClose }) {
   const { oauthClient, session, login } = useAuth()
   const { online } = useSync()
-  const { blocks } = useTrackers()
+  const { graph } = useTrackers()
   const offline = online === false
   const draftKey = reportDraftKey(target)
   const [kept] = useState(() => readDraft(draftKey, session?.did))
@@ -106,7 +106,7 @@ function ReportForm({ open, target, onClose }) {
   const askId = useId()
 
   const unavailable = !reportingEnabled || failure === 'unavailable'
-  const blocked = (blocks || []).some((b) => b.value?.subject === target.did)
+  const blocked = graph.allBlocks.has(target.did)
   const person = { did: target.did, handle: target.handle, name: target.name }
 
   // The overlay this sheet draws (OverlayHost hands it the payload, not the

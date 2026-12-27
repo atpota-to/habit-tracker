@@ -42,9 +42,19 @@ const NS = 'app.ethogram'
 const PARTS_OF_A_RECORD = [`${NS}.entryPart`, `${NS}.folderPart`]
 const DAY = 864e5
 
+/**
+ * What the web's harness has that this app doesn't yet: Bluesky's follows and
+ * blocks (D-35, sql/032; docs/ios/README.md). Written nowhere until the app
+ * reads them, so its own fakes still answer all that the fixtures say.
+ */
+const NOT_HERE_YET = {
+  variants: ['bluesky'],
+  tables: ['trackerapp_graph_settings', 'trackerapp_bsky_follow_records', 'trackerapp_bsky_block_records', 'trackerapp_follow_edges', 'trackerapp_block_edges'],
+}
+
 /** Every variant fixture.mjs has, one file each, and the pairs the web's screens are shot with. */
 export function previewVariants(F) {
-  const each = F.FIXTURE_VARIANTS.filter((v) => v !== 'artboard').flatMap((v) => (v === 'evening:<0-6>' ? [0, 1, 2, 3, 4, 5, 6].map((k) => `evening:${k}`) : [v]))
+  const each = F.FIXTURE_VARIANTS.filter((v) => v !== 'artboard' && !NOT_HERE_YET.variants.includes(v)).flatMap((v) => (v === 'evening:<0-6>' ? [0, 1, 2, 3, 4, 5, 6].map((k) => `evening:${k}`) : [v]))
   const pairs = ['measured,metrics', 'legacy-extra,metrics', 'evening:6,workouts', 'evening:done,workouts', 'evening:6,private-fields', 'evening:done,private-fields', 'evening:done,routes']
   return [...each, ...pairs]
 }
@@ -421,6 +431,7 @@ export async function previewPart({ root, mod, generator, dir }) {
   for (const [table, set] of sql) if (table.startsWith('trackerapp_')) columns[table] = new Set(set)
   for (const [table, rows] of av.tables) for (const r of rows) for (const k of Object.keys(r)) (columns[table] ||= new Set()).add(k)
   for (const [view, list] of Object.entries(AV.VIEW_COLUMNS)) columns[view] = new Set(list)
+  for (const name of NOT_HERE_YET.tables) delete columns[name]
   out[`${dir}/fixture-catalogues.json`] = {
     generator,
     source: 'scripts/preview/shoot.mjs FAKE_BOOKS, FAKE_FILMS and stubExternal\'s image; scripts/preview/appview.mjs#sqlColumns and VIEW_COLUMNS',
@@ -489,7 +500,7 @@ function checkOf(F, SF, AV, variant, local, mode) {
   if (variant === 'artboard' || othersOf(F, social) !== defaultOthers(F, SF, local)) {
     const av = AV.buildAppView(social)
     const compared = variant === 'artboard' ? withoutCid : withoutOrder
-    for (const [name, rows] of [...av.tables, ...Object.entries(av.views)]) if (rows.length) tables[name] = digest(rows.map((r) => canonical(compared(r))))
+    for (const [name, rows] of [...av.tables, ...Object.entries(av.views)]) if (rows.length && !NOT_HERE_YET.tables.includes(name)) tables[name] = digest(rows.map((r) => canonical(compared(r))))
   }
   return {
     fixture: variant,

@@ -140,6 +140,19 @@ Then:
 5. Build, test and look at it as [below](#how-to-build-test-and-shoot-it),
    and keep to [How each item is built](#how-each-item-is-built).
 
+**Bluesky follows and blocks (D-35) are the web's alone so far**
+(2026-12-27). An account can count who it follows and blocks on Bluesky
+(`preferences.bskyGraph`; the rules are `src/utils/bskyGraph.js`). This app
+doesn't read that yet: someone who turned it on sees here only the follows and
+blocks made in Ethogram, so **a person they block on Bluesky isn't hidden from
+them in this app**, nor the other way round. A settings write here keeps the
+field (it is merged into the record). To build: the model, the two lists off
+the account's host, the reads through `trackerapp_follow_edges` and
+`trackerapp_block_edges` in place of the two tables, first run's profile step
+and the Settings row (13), the privacy lines. The preview fixtures leave it out
+until then (`ios/Tools/preview-fixtures.mjs`, `NOT_HERE_YET`). Best done before
+the app ships.
+
 **Known and left**, none of them a wrong figure:
 
 - The first opening of most pages takes 0.3 to 0.6 s of the main thread in a
