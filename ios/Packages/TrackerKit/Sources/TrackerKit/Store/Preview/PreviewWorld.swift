@@ -144,10 +144,13 @@ public struct PreviewWorld: Sendable {
 
         // The device.
         let shareKey = "tracker-share-\(owner.did)"
-        let fresh: any KeyValueStore = kept?.kv ?? (MemoryKeyValueStore() as any KeyValueStore)
+        let isReal = ProcessInfo.processInfo.arguments.contains("-real-places")
+        let fresh: any KeyValueStore = isReal ? UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID) : kept?.kv ?? (MemoryKeyValueStore() as any KeyValueStore)
         let kv: any KeyValueStore = arguments.deletes == .device ? PreviewStubbornStore(kv: fresh, key: shareKey) : fresh
         self.kv = kv
-        files = StoreFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true))
+        files = isReal ? StoreFiles(container: SharedContainer.url()!)
+            : StoreFiles(root: FileManager.default.temporaryDirectory.appendingPathComponent("preview-\(UUID().uuidString)", isDirectory: true))
+        if isReal { try files.prepare() }
         let others = arguments.accounts ? try Self.accounts(owner, records.directory, now: now, signedIn: !arguments.signedOut) : (list: [], tokens: [:])
         AccountList.writeAccounts(kv, others.list)
         guard !arguments.signedOut else {
