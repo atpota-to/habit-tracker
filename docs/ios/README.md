@@ -147,8 +147,8 @@ it, run `SettingsTests`, `FirstRunViewModelTests`, `ModerationTests` and
 `FriendsTests`, then look at `-fixture first-run,bluesky -social` (the profile
 step), `-fixture bluesky -social -route /settings -sheet setting:bskyGraph`, and
 `-fixture bluesky -social -route /settings/blocked`, in both themes and at the
-largest text. It is offered to nobody until `sql/032` and the consumer that
-knows it are deployed.
+largest text. It is offered to nobody until the consumer that knows it
+runs (`sql/032` is applied since 28 December).
 
 **Known and left**, none of them a wrong figure:
 
@@ -211,8 +211,8 @@ it. Until 4 is done, five of the policy's lines wait (5).
    ✅ Done on 2026-12-27.
    What runs now goes on as before with it: it adds, and the one function it
    replaces (`trackerapp_apply_entitlement`, which the Stripe webhook and the
-   App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028` and
-   then `031` after it, always.
+   App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028`,
+   then `031`, then `032` after it, always.
 3. **The backend** (the Vercel project whose Root Directory is `backend/`).
    ✅ Released on 2026-12-27 (#183). Its 120 seconds were read in
    `backend/vercel.json`, not looked at in Vercel: do that before 6.
@@ -2788,5 +2788,6 @@ What the research could not confirm without Xcode, and what the build found:
   - The preview has the web's `bluesky` variant, and `first-run,bluesky`.
   - `LocalOverlayTests` uses the suite's `cpuSeconds`: its own copy of it no
     longer compiled on Linux (`MemberImportVisibility`).
-  - Nobody is offered it until `sql/032` and the consumer are deployed.
+  - Nobody is offered it until the consumer is updated; `sql/032` was applied
+    the same day.
   - The next free numbers are C-285 and I-135.

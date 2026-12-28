@@ -48,9 +48,10 @@ on a server of its own) — plus **Supabase**.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   Find a group stays hidden until the consumer indexes `org.atgrp.declaration`
   (§6).
-- ▢ **Bluesky follows and blocks** (D-36): apply `sql/032_bluesky_graph.sql`,
-  then update the consumer (§6). Until both are there the app doesn't offer it,
-  so the web can be deployed at any time.
+- ▢ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` is applied
+  (2026-12-28, as `trackerapp_032_bluesky_graph`) and the preferences lexicon is
+  published with the setting. ▢ Left: update the consumer (§6). Until it runs the
+  app doesn't offer this.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
@@ -101,7 +102,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/028_account_deletion.sql` | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
 | `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
 | `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
-| `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
+| `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 (then 032 after it) | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -169,7 +170,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > what is now a view (skip it when `trackerapp_supporters_016` exists).
 > `027` itself can be run again, and then **`028` must be run after it, always**:
 > `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
-> back to it. `028` can be run again at any time, and then `031` after it.
+> back to it. `028` can be run again at any time, and then `031` and `032` after it,
+> in that order (`032` makes one view and one function of `031`'s again).
 >
 > **`028_account_deletion.sql` is ✅ applied** (2026-12-27, as
 > `trackerapp_028_account_deletion`), just after the backend that uses it. The

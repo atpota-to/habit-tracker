@@ -25,10 +25,10 @@ web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
 **Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
 asks who can see it. Built in both apps, the iOS app built and tested on a Mac the
-same day; the preferences lexicon has to be published again (P12.3).
+same day; the preferences lexicon is published again (P12.3 has what is left).
 **Phase 13** (2026-12-27) is Bluesky's follows and blocks counted here (D-36):
-built in both apps, and offered to nobody until `sql/032` and the consumer are
-deployed (P13.3); its iOS screens haven't been built with Xcode yet.
+built in both apps, `sql/032` applied, and offered to nobody until the consumer
+is updated (P13.3); its iOS screens haven't been built with Xcode yet.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -534,8 +534,9 @@ The contract is `docs/design/account-deletion.md`.
   run's profile step, Settings' row and sheet, every reader of who you follow
   and block, the feeds' long lists in several reads. `check-bsky-graph`.
   Spec §10.38.
-- [ ] **P13.3** Deploy it: `sql/032`, then the consumer (`docs/SETUP.md` §6).
-  The web can go before or after: it offers nothing until both are there.
+- [ ] **P13.3** Deploy it: `sql/032` (✅ 2026-12-28, with the preferences lexicon),
+  then the consumer (`docs/SETUP.md` §6), then a try on a real account. The web
+  is out: it offers nothing until the consumer runs.
 - [x] **P13.4** iOS: the same, over the same setting
   (`docs/ios/port/27-bluesky-graph.md`). The package is tested on Linux; the
   app's screens were only parsed, and wait for Xcode (`docs/ios/README.md`).
@@ -553,8 +554,8 @@ The contract is `docs/design/account-deletion.md`.
 - [x] **P12.2** iOS: the same (`Util/Health/HealthData.swift`,
   `WhoCanSeeAsk.swift`, `Screens/Shared/WhoCanSeeSheet.swift`; 00's C-282).
   Built and tested on a Mac on 2026-12-27 (`docs/ios/README.md`, the session log).
-- [ ] **P12.3** Left for the owner: publish the preferences lexicon again
-  (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
+- [ ] **P12.3** Left for the owner (the preferences lexicon was published again on
+  2026-12-28, `bskyGraph` with it):
   read the policy's two sentences (`constants/legal.js`); and have someone
   qualified look at a Public default against data protection law (D-35).
 
@@ -565,6 +566,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-28 | claude/happy-hypatia-j40z0q | P13.3 and P12.3 (part) | `sql/032` applied to the live database: before it, `trackerapp_forget_index` and `trackerapp_account_dids` were `031`'s to the letter; after it, the three functions are the file's, visitors can read the tables and views, no policy lets them write, and they are refused the settling. The preferences lexicon published and read back. The app's own reads were run against two real repos and the live database: the lists come back, and `trackerapp_accounts_here` says NULL, so nothing is offered. **Left**: the consumer, which a day of the database's logs shows is not the updated one (nothing makes its daily look), then a real account. |
 | 2026-12-28 | claude/happy-hypatia-j40z0q | P13.4 (D-36) | iOS counts your Bluesky follows and blocks too, over the same setting: first run's profile step, the Settings row and sheet, Blocked accounts, the toasts, and the AppView reads through sql/032's views. A spec of its own, `docs/ios/port/27-bluesky-graph.md`. **Checked** on Linux: TrackerKit's tests, and the preview's worlds against the web's. **Not checked**: the app target, only parsed, over a `main` whose app was built and tested on a Mac the day before (#192). In the web, Try again in the settings sheet asks again when the AppView couldn't say (`useBskyGraph.js`): it did nothing. Next: P13.3. |
 | 2026-12-27 | claude/happy-hypatia-j40z0q | P13.1, P13.2 (D-36) | Your Bluesky follows and blocks count here, read live, once you say so in first run or Settings. **Built** as D-36 says; no new collection and no new scope. **Checked**: `check-bsky-graph` (new), the consumer's bench, `sql/032` in PGlite over `001` to `031`, the harness's `bluesky` variant in both themes and sizes with `--axe`, and the subscription by account against two live Jetstream hosts (nothing before the hello; one quiet account brought nothing; an empty list is everyone, so the consumer never sends one). **Not checked**: the consumer against the real database, and a real account's lists end to end. Next: P13.3, then P13.4. |
 | 2026-12-27 | claude/keen-hawking-zpb19n | D-35, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |

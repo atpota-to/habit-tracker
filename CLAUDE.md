@@ -132,7 +132,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
   `028` Delete account's functions and the daily session sweep, `030` the
   groups Find a group lists, `031` 028's functions again, knowing 029 and
-  030: after any re-run of `028`, run `031` again)
+  030: after any re-run of `028`, run `031` and then `032` again)
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
@@ -685,7 +685,7 @@ checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36), offered
-once `sql/032` and the updated consumer are deployed.
+once the updated consumer runs (`sql/032` is applied).
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server, due an update) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -1578,7 +1578,7 @@ whatever is added gets a place in the lists a deletion goes by, or the checks
 fail: a collection in `DELETION_STEPS`, a storage key in `DEVICE_KEYS`, a space
 type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
 `backend/scripts/account-tables.mjs`, the contract's §3.2 and the newest
-migration with the function that deletes it (`sql/031` now). Another of the
+migration with the function that deletes it (`sql/032` now). Another of the
 person's devices learns of it from the server (`DATA_DELETED`) and clears
 itself. The backend, web and SQL are live since 2026-12-27; the consumer's part
 (an account the network says is gone) waits on its update, and no real account
@@ -1897,8 +1897,8 @@ reaches the AppView. An invite can also come as a push
 (`backend/lib/space-notify.js`, `sql/029`; no real PDS has called it yet). Find a
 group reads the declarations the consumer indexes (`sql/030`) and stays hidden
 until there are some. `sql/031` teaches account deletion and the daily session
-sweep about groups: after any re-run of `028`, run it again, or the sweep takes
-every group session. Moderation (reports to a group, a queue, labels) is left to
+sweep about groups: after any re-run of `028`, run it and then `032` again, or
+the sweep takes every group session. Moderation (reports to a group, a queue, labels) is left to
 the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, and `check-groups` in the backend's `npm run check`. Preview:
 `--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
@@ -1938,7 +1938,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/031` is applied and `032` is not, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/032` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
