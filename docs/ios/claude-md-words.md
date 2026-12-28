@@ -4,6 +4,13 @@ For the owner. CLAUDE.md is yours to change, so none of this is in it. The words
 for the app itself and for Delete account are in [README.md](README.md), "Words
 for CLAUDE.md"; here are the rest.
 
+**2026-12-28.** At the owner's word, CLAUDE.md now describes the app as built:
+its `ios/` and `docs/ios/` bullets (item 1 of the first list below, and item 1
+of "Apple Health's past"), Supporters (item 29) and a paragraph in Status,
+"The iOS app". Nothing else here was applied or checked again that day, and
+some of it may have reached CLAUDE.md through `main` since it was written:
+read each item against the file before using it.
+
 - [The bugs mended in both apps](#the-bugs-mended-in-both-apps)
 - [Apple Health's past](#apple-healths-past)
 - [New trackers start Public](#new-trackers-start-public)

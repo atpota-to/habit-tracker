@@ -115,47 +115,72 @@ private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
 `src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
 alpha.
 
-**Emoji and any colour changed on the web on 2026-12-28 (D-36), and this app
-is not ported** (plan P13.4). On the web a tracker's mark is its emoji, an
-emoji is asked for when a tracker is made, and `color` may hold a hex. No
-spec here says so yet: 04 (`labels.js`), 05 (`trackerGlyph.js`,
-`trackerForm.js`, `firstRun.js`), 10 and 11 (the tiles, the swatches, the
-check-in card, a tracker's head) and 14 (Books and Films) describe the web
-before it. What this app does with the new records until then, read from its
-code, not tried on a device:
+**Emoji and any colour are ported and have never been built (2026-12-28, web
+D-36, plan P13.4).** A tracker's mark is its emoji here too, New tracker asks
+for one, and `color` may hold a hex. It was written in a cloud session with no
+Mac: TrackerKit's part was built and tested on Linux; **the app and its tests
+were only parsed** (`swiftc -frontend -parse`), so nothing in the app targets
+has been type-checked, built, run or looked at. On a Mac, before anything
+else here:
 
-- A hex `color` draws as the nearest of the six named colours, or grey for
-  one that is near grey, very dark or very pale (`TrackerLabels.labelOf`, the
-  web's rule before D-36). So a tracker can be one colour on the web and
-  another here.
-- It draws line glyphs, and a tracker's `icon` only picks one, as before.
-- Saving a tracker's settings here writes only what was changed
-  (`TrackerForm.settingsPatch` compares two built drafts), so it should leave
-  a hex colour and an emoji alone. Changing the colour here does replace a
-  hex with a named colour.
-- New tracker here never asks for an emoji, so a tracker made here has none
-  and wears a stand-in on the web.
+1. Build the app. Expect compile errors: about fifty app files and a dozen
+   test files changed with no compiler behind them. `TrackerLabel` is a
+   struct now (a named id or a hex, C-283), so anything that switched over
+   its cases is where to look first.
+2. Run `TrackerMarkTests`, `NewTrackerViewModelTests`, `HealthNewTrackerTests`,
+   `FirstRunViewModelTests`, `ChoosingTests`, `ColourTokenTests`,
+   `WidgetGlanceTests` and `TrackerSettingsViewModelTests`, then
+   `NewTrackerTests`, `HealthUITests`, `PhoneSideUITests` and
+   `GalleryAuditTests`, then the rest. The two web-writes fixtures were
+   pressed through the web again (each tracker gained its `icon`), so a
+   record that differs there is the port's fault, not the fixture's.
+3. Look at it: `-fixture colours` (seven trackers in colours of their own, a
+   near-white and a near-black among them, one with no emoji), in light and
+   dark, on Home, Trackers, the board, a tracker's page, a check-in and the
+   widgets; then New tracker's Details (`-new-tracker "count:Glasses;emoji="`)
+   and both sheets. What to watch, none of it seen yet:
+   - Pick an emoji: the search and the groups are a pinned section header in
+     the sheet's scroll view; the grid is a `LazyVGrid` of 44 pt cells. Does
+     the header stay put, and does the grid keep its height while a search
+     narrows it?
+   - Pick a colour: the system's `ColorPicker` (C-285, I-135). Its setter may
+     fire while a finger is still moving, and a colour picked in Display P3
+     is read back as sRGB; `TrackerMarkTests` asserts that and has never run.
+   - A custom colour's palette is worked out once and kept (96 colours, a
+     `Mutex`); a board of many colours scrolling is where it would show.
+   - Any colour's circle after the six swatches: can a keyboard reach it,
+     and does VoiceOver say "Any colour, #C2267A chosen"?
+   - An emoji at the largest text sizes, in a row, a tile and a widget.
+4. Rerun the three exporters and expect no change, then write what was run
+   in the session log and take this block out.
 
-What to port, each from the web's file:
+What is here:
 
-1. `src/utils/customColor.js` (a hex's fifteen roles in both themes; it
-   imports nothing, and `scripts/design/check-tokens.mjs` holds it to the
-   contrast rules over a sweep of 7,102 colours) and `utils/labels.js`
-   (`labelOf` returns the hex, upper case; `isCustomLabel`). `TrackerLabel` is
-   an enum of seven today: a colour id becomes a label or a hex.
-2. `src/utils/trackerGlyph.js`: `emojiOf`, `emojiFor`, `GLYPH_EMOJI`,
-   `SPORT_EMOJI`, and `glyphNameFor`'s change (a substrate other than
-   `number` wins over a caller's `kind`). `check-glyphs.mjs` has the cases.
-3. `src/utils/trackerForm.js`: `createBlocker`'s `EMOJI_BLOCKER` ("Pick an
-   emoji to continue"; `settingsBlocker` never asks), and the emoji seeded by
-   `pickSport` and `pickLibrary`. `src/utils/firstRun.js#seedItemsFor` and
-   `emojiSearch.js#emojiForWords`: first run writes an emoji for every idea.
-4. The screens: spec §6 "One emoji and colour per tracker" and "Emoji and
-   colour", §8's sheet rules, §10.38. The web's two sheets are
-   `src/screens/shared/EmojiSheet.jsx` and `ColourSheet.jsx`; SwiftUI has a
-   `ColorPicker` of its own, which may serve in place of the colour field.
-5. Rerun the exporters after: `fixture-colours.json` (the harness's
-   `colours` variant) is already exported and in the preview worlds.
+- **TrackerKit** (built and tested on Linux): `CustomColor`
+  (`customColor.js`: a hex's fifteen roles in both themes, held to the web's
+  values by `custom-colours.json`), `TrackerLabel` as a named id or a hex and
+  `TrackerLabels.colorIdOf`, `TrackerGlyph`'s emoji tables and `emoji(for:)`
+  (`tracker-marks.json`), `TrackerForm.emojiBlocker` and the emoji a workout,
+  Books and Films start with, `EmojiSearch.emojiForWords` and first run's
+  emoji for every idea, `Groups.challengeEmoji`, a hex `label:` in a written
+  spec, and the two pickers' words and rules (`TrackerPickers.swift`, from
+  the web's new `src/utils/pickers.js`).
+- **The app** (parsed only): `EmojiView` and `LeadMark`, so every row, tile,
+  card, head and widget draws the emoji; `LabelPalette` for a hex; Pick an
+  emoji (`EmojiSheet.swift`) and Pick a colour (`ColourSheet.swift`) from a
+  tracker's Details; New tracker's Next reading "Pick an emoji" and opening
+  the sheet; the gallery's samples.
+- **Where it means to differ** (00's C-283 to C-287): the colour sheet is the
+  system's picker inside ours, not the web's field (I-135 asks the owner);
+  the emoji sheet has no double tap and no arrow-key walk of the grid, and
+  its search isn't focused when it opens; a Health type that is no workout
+  brings no emoji, so the person is asked (C-284).
+- **Left as it was**: the Live Activity draws a stopwatch and takes only the
+  tracker's colour (a hex too, through `LabelPalette`); Shortcuts' pickers
+  keep their SF Symbols, since an entity's picture there is a symbol or
+  image data, and drawing an emoji into one was not tried. The Today widget
+  does draw the emoji. A custom colour in the share card's route mark is the
+  web's server, nothing here.
 
 Then:
 
@@ -173,9 +198,9 @@ Then:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 281 rulings (§7, C-1 to C-281). §4 says where
+   concurrency rules (§6) and 287 rulings (§7, C-1 to C-287). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 282, and a new question 135.
+   free number, 288, and a new question 136.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -479,7 +504,17 @@ mended in both apps, for Apple Health's past and for new trackers starting
 Public, are in
 [claude-md-words.md](claude-md-words.md).
 
-In "Repository layout", in place of the `docs/ios/` bullet:
+**The app's own set is in CLAUDE.md since 2026-12-28**, at the owner's word
+and in fuller words than the block below: its `ios/` and `docs/ios/` bullets,
+the iOS line under Commands, Supporters' "the app and its backend are built",
+and a paragraph of its own in Status, "The iOS app" (what is built, what is
+only the owner's, what was last run on a Mac and what has only been parsed
+since). When that changes, change CLAUDE.md with it. The block is kept as
+what was proposed. Delete account's set was written before `main`'s
+CLAUDE.md had its own paragraph on Delete account (D-32): read each item
+against that before using it.
+
+What was proposed for "Repository layout", in place of the `docs/ios/` bullet:
 
 ```md
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6). `project.yml` is the
@@ -2854,3 +2889,33 @@ What the research could not confirm without Xcode, and what the build found:
   - From `main`'s D-33: `LexiconFixtureTests` knows the 28th lexicon,
     `authFull`, a permission set; it failed there without this.
   - The next free numbers are C-283 and I-135.
+- 2026-12-28: **a tracker's emoji and any colour** (web D-36, plan P13.4; 00's
+  C-283 to C-287 and I-135), from a cloud session with no Mac, so **the app is
+  not built or tested since**: "Next session: start here" has what to do
+  first.
+  - TrackerKit: `CustomColor` and `TrackerLabel` as a named id or a hex, the
+    emoji tables and `TrackerGlyph.emoji(for:)`, the form's emoji blocker and
+    seeded emoji, first run's, `Groups.challengeEmoji`, a hex in a written
+    spec, `TrackerPickers.swift`. Two parity fixtures are new,
+    `custom-colours.json` and `tracker-marks.json`. On Linux, 5,572 tests in
+    462 suites: all pass but `TypedNumberTests`'
+    `groupedAsItsLanguageGroups` (four issues), which fails there without
+    this change too.
+  - The app: `EmojiView`, `LeadMark`, `LabelPalette`'s custom palettes, the
+    two sheets, New tracker's "Pick an emoji", and every screen and widget
+    that draws a tracker. Only parsed (`swiftc -frontend -parse`).
+  - The app's tests: `TrackerMarkTests` is new; `NewTrackerViewModelTests`,
+    `HealthNewTrackerTests`, `NewTrackerTests`, `HealthUITests` and
+    `PhoneSideUITests` pick an emoji where the app now asks; `-new-tracker`
+    takes `emoji=`. Only parsed.
+  - `new-tracker-writes.json` (9 runs) and `first-run-writes.json` (4) were
+    pressed through the web again with its harness. Every tracker gained its
+    `icon`; nothing else differed but first run's preferences, where the
+    fixture had kept a `defaultVisibility` the web stopped writing at D-35,
+    and a space address, which the fixture keeps in the alpha's form.
+  - The web: the two sheets' words and rules moved into
+    `src/utils/pickers.js`, so that one file is what `TrackerPickers.swift`
+    is held to (`check-glyphs` asserts it). No behaviour changed.
+  - `LocalOverlayTests` imports `SwiftOverlayShims` on Linux only, which the
+    package's tests needed to build there.
+  - The next free numbers are C-288 and I-136.

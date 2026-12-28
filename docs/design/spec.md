@@ -2835,10 +2835,12 @@ accessibility, product and privacy, a first-time user) led to:
       sheet says so; the record keeps the colour as picked.
     - **Other apps and the iOS app.** A hex in `color` is within the lexicon,
       but a reader that knows only the six names draws it as it can. The iOS
-      app draws the nearest of the six (grey for a near-grey, very dark or
-      very pale one) and keeps its line glyphs until D-36 is ported
-      (`docs/ios/README.md`, "Emoji and any colour"), so a tracker can be one
-      colour on the web and another there.
+      app's port is written and not yet built (plan P13.4;
+      `docs/ios/README.md`, "Next session: start here"): a build from before
+      it draws the nearest of the six (grey for a near-grey, very dark or
+      very pale one) and line glyphs, so a tracker can be one colour on the
+      web and another there. Its colour sheet is the system's picker, not
+      this one's field (iOS spec 00, C-285).
     - **Trackers made before** keep no emoji in their record until their
       owner picks one, and are never asked.
     - **Someone else's colour is theirs.** A profile, a feed card and a

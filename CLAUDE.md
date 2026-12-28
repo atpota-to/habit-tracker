@@ -22,8 +22,8 @@ Status, "Dark until the consumer is updated") powers the social features
 (follows, the feed, challenges, levels).
 
 Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
-backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
-Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
+backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`),
+Supabase, and a native **iOS app** (`ios/`, SwiftUI; Status, "The iOS app"). Patterns are adapted from the sibling apps `anisota` (frontend) and
 `anisota-cocoon` (BFF backend).
 
 ## The UI: Concept D (read first)
@@ -156,35 +156,40 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `OG.md` share cards; `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
-- `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
-  the web at `d56a583` (`7ad3c23` and #179, the GPX scanner, which only
-  09 reads); the code lives in `ios/`. `README.md` (start here:
-  the status, Mac setup, TrackerKit on Linux, the build plan, owner
-  decisions), `port/00-conventions.md` (binding over the other specs) and
-  `port/01` to `25` (the data layer, with Phase 8's units and metrics,
-  private fields and areas, and workouts and routes in `07` to `09`; design
-  system, screens, Books and films in `14`, HealthKit, App Intents and
-  Siri, Foundation Models, Xcode, StoreKit supporters, the Health opt-in).
-  It reuses the BFF, lexicons and AppView except two server changes, both
-  built (the native sign-in redirect, App Store supporters). A web change
-  that alters behaviour or copy a spec quotes should be carried into that
-  spec.
-- `ios/`: the native app's code, begun (the build plan's Phases 1 and 2;
-  no app target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM
-  core: the model, ids and scale, the JS-semantics helpers, the design
-  tokens, and Phase 2's first utils so far: dates and durations, units
-  and figures, workouts and routes, the GPX and FIT readers, the streak
-  and rate metrics, rollups, analytics and game analytics, the goal
-  engine, pace toward a goal, goal words and the goal form; its
-  `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
-  6.4.1, built and tested on Linux), `Tools/` (the Node exporters
-  `export-trackerkit-data.mjs`, `export-tokens.mjs` and
-  `export-collation.mjs`, whose outputs are committed; `models-fixture.mjs`,
-  a verbatim copy of `check-tracker-models.mjs`' fixture, 00's C-57;
-  `routes-fixture.mjs` and `workout-import-fixture.mjs`, verbatim copies
-  of the route benches' builders, and `route-walks.mjs`, for the
-  exporter's routes part, C-149; `README.md`) and
-  `Tracker/Resources/Preview/` (the exporter's preview snapshot).
+- `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
+  "The iOS app"). `project.yml` is the source of `Tracker.xcodeproj` (`cd ios
+  && xcodegen generate`, then commit what it writes). `Packages/TrackerKit`
+  is the core: `Model/`, `Util/` (the web's pure utils, ported), `Net/`,
+  `Services/`, `Store/`, `DesignTokens/`, with the `TrackerIntents` (App
+  Intents) and `TrackerIntelligence` (Foundation Models) targets beside it.
+  `Tracker/` is the app (`App/`, `DesignSystem/`, `Platform/`, `Screens/`,
+  `Resources/`), `TrackerWidgets/` the widgets, three controls and the Live
+  Activity, `TrackerGlance/` the widgets' views (in the app's Debug build
+  too, so its tests can draw them), `TrackerTests/` and `TrackerUITests/`
+  its tests, `Config/` the xcconfigs, Info.plists, entitlements and the
+  StoreKit file, and `Tools/` the Node scripts that make its fixtures,
+  tokens and icons from this repo's JS (`README.md` there; their outputs
+  are committed) with `check-release.mjs`.
+  Only TrackerKit builds on Linux, so a session with no Mac tests the core
+  and can only parse the app (`swiftc -frontend -parse`): say so plainly in
+  the report and the session log.
+- `docs/ios/`: `README.md` (start here: the status, what to do first on a
+  Mac, the owner's list, how to build, test and shoot it, the build plan,
+  the session log), `port/00-conventions.md` (binding over the other specs:
+  the rulings C-1 on, the owner's questions I-1 on) and `port/01` to `26`
+  (the data layer `01` to `09`, the design system `10`, the screens `11` to
+  `13`, Books and films `14`, HealthKit `20`, App Intents and Siri `21`,
+  Foundation Models `22`, Xcode `23`, StoreKit supporters `24`, the Health
+  opt-in `25`, how far back Apple Health fills a tracker in `26`),
+  `app-review.md` (review notes, the privacy label, the release build),
+  `web-faults.md` (the web's faults found on the way: what is open, what
+  was mended) and `claude-md-words.md` (words the iOS sessions proposed
+  for this file; not all applied). The app reuses the BFF, lexicons and
+  AppView except two server changes, both built (the native sign-in
+  redirect, App Store supporters). The specs follow the web at `d56a583`
+  with each later change carried in by name (00's Web baseline). A web
+  change that alters behaviour or copy a spec quotes is carried into that
+  spec, then the Swift, then the exporters are run again.
 
 ## Commands
 
@@ -209,7 +214,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection`,
   `check-glyphs` (a tracker's emoji and colour: its own emoji, the stand-in's
-  order, a hex colour, a caller's kind never changing a tracker's mark);
+  order, a hex colour, a caller's kind never changing a tracker's mark, the
+  pickers' words and rules in `utils/pickers.js`);
   people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
@@ -341,10 +347,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   or a local `playwright-core`).
 - Backend: `cd backend && npm install`; `npm run keys` (OAuth keys), `npm run vapid`
   (VAPID keys); deploy as a separate Vercel project (Root Directory = `backend/`).
-- iOS core (Swift 6.4.1; installing it on Linux: `docs/ios/README.md`,
-  "TrackerKit on Linux"): `swift test --package-path ios/Packages/TrackerKit`.
-  After a change to a JS module an exporter reads (`ios/Tools/README.md`),
-  run it with Node 22 and commit what it writes: `node
+- iOS (`docs/ios/README.md`, "How to build, test and shoot it"). The core,
+  on Linux too (Swift 6.4.1; installing it: "TrackerKit on Linux"): `swift
+  test --package-path ios/Packages/TrackerKit` (`--filter 'GoalPaceTests/'`
+  for one suite; four `TypedNumberTests` checks fail on Linux only). The
+  app, on a Mac with Xcode 27: `xcodebuild -project ios/Tracker.xcodeproj
+  -scheme Tracker -destination 'platform=iOS Simulator,name=iPhone 17'
+  test` (`-only-testing:TrackerTests`, `-only-testing:TrackerUITests/<class>`);
+  a Debug build opens the sample account with the harness's flags under the
+  same names, `-fixture <variant> -route <path> -now <iso>`. After a change
+  to a JS module an exporter reads (`ios/Tools/README.md`), run it with
+  Node 22 and commit what it writes: `node
   ios/Tools/export-trackerkit-data.mjs`, `export-tokens.mjs`,
   `export-collation.mjs`.
 
@@ -696,7 +709,8 @@ checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is emoji and any colour (P13.1 to P13.3, D-36), on the web; its
-iOS port (P13.4) is not started.
+iOS port (P13.4) is written and not yet built with Xcode. The iOS app is
+built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server, due an update) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -814,10 +828,14 @@ upper case, in the `color` field, which the lexicons already allow, so there
 is no lexicon, SQL or consumer change. A legacy hex draws as itself, no
 longer as its nearest label. The share card draws a route in a custom
 colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
-it (`ui/Sheet`), since both pickers open from inside a page's form. Not
-ported to iOS, which draws a hex as the nearest of the six named colours and
-keeps its line glyphs until it is (`docs/ios/README.md`, "Emoji and any
-colour"). Preview: `--variant colours`.
+it (`ui/Sheet`), since both pickers open from inside a page's form. The
+sheets' words and rules are `utils/pickers.js` (pure), which the iOS app's
+`TrackerPickers.swift` is held to. The iOS port (P13.4) is written, its
+core tested on Linux and its app only parsed, never built
+(`docs/ios/README.md`, "Next session: start here"); a build from before it
+draws a hex as the nearest of the six named colours, and line glyphs. There
+the colour sheet is the system's picker (iOS spec 00, C-285, I-135).
+Preview: `--variant colours`.
 
 **Logging outside a check-in** is the log sheet (`screens/log/LogSheet.jsx`,
 `LogBodies.jsx`, `JournalBody.jsx`; `openLogSheet(trackerUri, { date })`), opened
@@ -1724,8 +1742,10 @@ the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and 
 those prices count; checkout takes the session token and stamps the session's
 DID into Stripe metadata, never a DID from the form; the webhook applies nothing
 without `STRIPE_WEBHOOK_SECRET`); an **App Store** subscription from the
-iOS app (the app is planned, `docs/ios/port/24-supporters-storekit.md`; its
-backend is built: `backend/api/appstore/{account-token,verify,notifications}.js`
+iOS app (the app and its backend are built,
+`docs/ios/port/24-supporters-storekit.md`, and nothing is set up in App
+Store Connect yet; the backend is
+`backend/api/appstore/{account-token,verify,notifications}.js`
 over `lib/appstore.js`, `lib/appstore-db.js` and Apple's root certificate
 embedded in `lib/apple-roots.js`, through `@apple/app-store-server-library`; a
 purchase belongs to the account whose app account token, a random UUID the
@@ -1926,6 +1946,46 @@ between. A form's private column (P8.3) is named so the agent leaves it out
 instructions never name the personal space or a part. A workout (P8.5) is named
 with its sport, and its `moving` column as whole seconds. The `mcp/` server is the
 other route.
+
+**The iOS app** (`ios/`, `docs/ios/`; read `docs/ios/README.md` first, and
+`port/00-conventions.md`, which is binding, before changing any Swift). A
+native port of the whole web app to iPhone and iPad (SwiftUI, iOS 27), over
+the same BFF, lexicons and AppView, written from the specs in
+`docs/ios/port/`. Every item of its build plan is done but what only the
+owner can do: the https sign-in callback on a real host, universal links,
+and App Store Connect with its sandbox and TestFlight. Five things are its
+own: Apple Health, synced both ways with trackers behind an opt-in (figures
+stay on the device unless a tracker's are copied into the account, and
+sensitive types never leave it; `port/20`, `25`, `26`); App Intents
+(Shortcuts, Siri, Spotlight, three Control Center controls, widgets and a
+Live Activity for the running clock; `21`); Apple Intelligence through the
+on-device Foundation Models framework, always as suggestions to confirm
+(shaping a typed idea into a tracker, suggesting a check-in question;
+`22`); check-in reminders as local notifications, so the times never leave
+the device; and supporting the app through StoreKit (`24`).
+`docs/design/companion-app.md`, the companion app planned at D-28, is a
+separate design; whether this app takes its place is the owner's to say.
+
+A util in TrackerKit is a port of the web's JS, held to it by fixtures the
+exporters write from that JS (`ios/Tools/`), so an expected value is worked
+out from the web's code, never from what Swift printed. Where the app means
+to differ from the web is a ruling in `00` §7 (C-1 on); a question only the
+owner can answer is in §8 (I-1 on), with what the app does until then.
+
+What has been checked: it was built between 21 and 26 December 2026 on a
+Mac with Xcode 27.2, and its last whole test run was on 27 December (the
+package, `TrackerTests` and `TrackerUITests` on an iPhone and an iPad
+simulator). It has been seen only in simulators, never on a device; nobody
+has signed in to a real account with it, and nothing has been bought. Since
+that run three changes were carried in from sessions with no Mac, so the
+app has not been built with them: the Ethogram rename (Apple's identities
+too), new trackers start Public (D-35), and emoji and any colour (D-36,
+P13.4). Each is tested in TrackerKit on Linux and only parsed in the app;
+`docs/ios/README.md`, "Next session: start here", says what to build and
+run first. It is behind the web in two places: private spaces (it still
+speaks the alpha's addresses and methods, so its private spaces stay off)
+and Atmosphere Groups (in no iOS spec; whether it takes part is the
+owner's to say).
 
 **Dark until the consumer is updated.** The owner has run the consumer on a
 server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the
