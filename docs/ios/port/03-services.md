@@ -1986,7 +1986,7 @@ both cases.
 
 #### 2.8.2 `spaceService`
 
-- `probeSupport`: no agent or `capabilities.spaces !== true` →
+- `probeSupport` (in the app `spaces` is true only in the alpha's form, C-283): no agent or `capabilities.spaces !== true` →
   `{ supported: false, reason: 'backend' }` (no request). Unless `force`, a
   cached answer: memory, else stored `{ v: true }` (forever) or
   `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.
@@ -5448,7 +5448,7 @@ above as a thing a test stood in for, has left `backend/package.json`.
 
 ## Update log (2026-12-28: your Bluesky follows and blocks)
 
-`27-bluesky-graph.md` §2 is the spec (00 C-283). Here: `BskyGraphService`
+`27-bluesky-graph.md` §2 is the spec (00 C-284). Here: `BskyGraphService`
 (new), `AppViewClient.rpc`, `PostgRESTQuery.range(from:limit:)`, and §2.8.7:
 wherever it says `trackerapp_follow_records` or `trackerapp_block_records` the
 views `trackerapp_follow_edges` and `trackerapp_block_edges` are asked first,

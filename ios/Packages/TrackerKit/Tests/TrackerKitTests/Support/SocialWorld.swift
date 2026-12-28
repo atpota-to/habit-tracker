@@ -203,7 +203,7 @@ import FoundationNetworking
         let settings = HostSettings(kv: world.device.kv), identity = IdentityResolver(hosts: settings, transport: transport)
         let appView = PublicAppView(hosts: settings, transport: transport)
         let bsky = BskyService(appView: appView), levels = LevelingService(db: db), cache = UserLevelCache()
-        let session = JSONValue.object((BFFRig.session(StoreVectors.me).objectValue ?? [:]).merging(["capabilities": ["spaces": true]]) { $1 })
+        let session = JSONValue.object((BFFRig.session(StoreVectors.me).objectValue ?? [:]).merging(["capabilities": ["spaces": true, "spacesForm": "alpha"]]) { $1 })
         let rig = BFFRig(tokens: [StoreVectors.me: "abc", "did:plc:two": "def"], active: StoreVectors.me) { request in
             // The session is up before anything is asked, so it isn't counted.
             request.url.lastPathComponent == "session" ? try MockTransport.Answer.json(session).get() : try await net.send(request)

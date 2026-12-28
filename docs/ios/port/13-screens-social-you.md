@@ -713,7 +713,8 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
   Try again, or offline `Your challenges load when you’re back online.`).
 - With nothing (`own == .known`): one card-variant `ListRow` (as a link)
   titled `Start a challenge`, subtitle `Run it with friends, in public or
-  in a private group` → New challenge cover.
+  in a private group` (`Run it with friends` where spaces don't work, C-283) → New
+  challenge cover.
 - Otherwise a horizontal `ScrollView` full bleed (content inset 16, spacing
   10, `.scrollTargetBehavior(.viewAligned)`, `.scrollIndicators(.hidden)`,
   `.scrollEdges(.horizontal)`: each side fades 24 pt while more cards are
@@ -1608,7 +1609,7 @@ Body, first that applies:
 | loading, no items, and this page's first read not back yet | | `LoadingRegion` `Loading your notifications`, three skeleton rows | | |
 | no items, offline | offline | `You’re offline` (live) | `Notifications need a connection. They show here when you’re back.` | |
 | no items, failed | alert | `Couldn’t load your notifications` (live) | `The social feed didn’t answer just now.` | `Try again` (secondary sm, busy `Loading again`) → refresh |
-| no items | bell | `Nothing yet` (live) | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here. The social side may still be coming online.` | `Check again` (busy `Loading again`) → refresh |
+| no items | bell | `Nothing yet` (live) | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here.` | `Check again` (busy `Loading again`) → refresh |
 | items | | the days (below) | | |
 
 Only the page's first read shows the loading shape: a Try again or Check
@@ -4433,10 +4434,11 @@ swap between Off and Ready under it).
 - **Checking**: `LoadingRegion` `Checking whether private spaces work on
   this account` (two skeleton rows).
 - **Off** (`EmptyState`, lock icon): title and words from the gate:
-  - `backend`: `Not switched on for this app yet` / `This app’s server
-    hasn’t turned private spaces on, so everything you track stays on the
-    public network for now. Once it does, sign out and back in to use
-    them.` No `Check again` (only a new sign-in can change it).
+  - `backend`: `Not switched on for this app yet` / `This app can’t use
+    private spaces yet, so everything you track here stays on the public
+    network for now.` (C-283; the web says its server hasn't turned them on,
+    and to sign out and back in once it does). No `Check again` (nothing a
+    check can change).
   - `pds`: `Your account’s server doesn’t offer them yet` / `A private space
     is kept by the server that hosts your account, and most don’t offer one
     yet. Everything still works on the public network, and this turns on by
@@ -5728,7 +5730,7 @@ Suites: `FileSaverTests` and, in the simulator,
 
 ## Update log (2026-12-28: your Bluesky follows and blocks)
 
-`27-bluesky-graph.md` §4.2 to §4.4 is the spec (00 C-283). Here: §2.11 (no "You
+`27-bluesky-graph.md` §4.2 to §4.4 is the spec (00 C-284). Here: §2.11 (no "You
 follow them on Bluesky" while they count here), §5.3 (Unblock's toast), §5.7 and
 §5.8 (Following, pressed or swiped, says when Bluesky still has the follow),
 §11.2 (the row after Blocked accounts, on the Settings page alone), §12 (its

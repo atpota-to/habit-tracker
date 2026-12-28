@@ -18,15 +18,14 @@ Guidelines are quoted from the version of October 16, 2026.
 
 ## Yours to do
 
-1. **Put the server's part of Delete account live before the build goes in**
-   (5.1.1(v)): `sql/028`, the backend and the consumer, steps 1 to 6 of the
-   [README](README.md)'s "Yours to do, in order". The app has the page, and
-   without the server its button says "Our server isn’t answering, so nothing
-   is deleted yet." How it works, and what is unproven:
+1. **Finish Delete account's server part before the build goes to App Review**
+   (5.1.1(v)). The backend and `sql/028` are live since 27 December 2026; the
+   consumer and the trial are left, steps 4 to 6 of the [README](README.md)'s
+   "Yours to do, in order". How it works, and what is unproven:
    `docs/design/account-deletion.md`.
-2. **Put the policy's lines on the web page** ([below](#lines-the-privacy-policy-needs)),
-   move `POLICY_DATE` on, and deploy it before the build goes in. The app
-   opens the live page.
+2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs)) and
+   deploy them before a build goes to App Review or to testers outside your
+   team. The app opens the live page.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -54,8 +53,10 @@ Guidelines are quoted from the version of October 16, 2026.
 ## Notes for App Review
 
 For App Review Information › Notes, at most 4,000 characters with both parts:
-they come to 3,922, which leaves 78, enough for one short line with the second
-account's handle and password. App Store Connect's sign-in fields hold only the first.
+they come to 3,805, which leaves 195, enough for a line with the second
+account's handle and password. They leave private spaces out, which this app
+can't use yet (C-283); with the port, say again that a copy or a route can go
+there. App Store Connect's sign-in fields hold only the first account.
 Every path was read from the app's own code.
 
 ### The app and Apple Health
@@ -65,11 +66,11 @@ This app is a tracker for habits and health, built on the AT Protocol (the open 
 
 APPLE HEALTH is optional. A tracker can fill in from Apple Health (for example steps or sleep) and can save what the person logs (for example water) to Apple Health. The person chooses how far back it is filled in, and which past workouts come in.
 
-By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account, which makes them public records, unless the tracker or that column is kept in the person's private space. Before the first copy, the app shows a confirmation that says exactly that, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
+By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account, which makes them public records. Before the first copy, the app shows a confirmation that says exactly that, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
 
-A workout tracker (for example Running) can fill in one row for each workout: its distance, moving time, elevation, cadence and calories. Heart rate during a workout is shown on the device and never copied. A workout's route is read only if the person turns routes on for that tracker, and only a simplified line is kept, never the full track: public, with the first and last 500 m cut off, or in the person's private space, as they chose. The copy confirmation names each of these, and a later setting that would copy more waits until the person agrees again.
+A workout tracker (for example Running) can fill in one row for each workout: its distance, moving time, elevation, cadence and calories. Heart rate during a workout is shown on the device and never copied. A workout's route is read only if the person turns routes on for that tracker, and only a simplified line is kept, never the full track: public, with the first and last 500 m cut off. The copy confirmation names each of these, and a later setting that would copy more waits until the person agrees again.
 
-The app never saves a figure it worked out to Apple Health, never uses Apple Health data for advertising, marketing or analytics, and keeps nothing from Apple Health in iCloud.
+The app never saves back to Apple Health a figure it read there, never uses Apple Health data for advertising, marketing or analytics, and keeps nothing from Apple Health in iCloud.
 
 To see it, signed in with the demo account: open Trackers, tap New, choose From Apple Health, tap Next, choose Steps, and go on to the last step. "Where its figures go" is there, set to "Only on this iPhone". Create Steps opens a screen that says what is asked for, then Apple Health's own request, then, if it has earlier days, asks how far back. You, then All settings, then Apple Health lists every linked tracker, and stops each one or all of them. Apple Health's own permission is changed in Settings, Privacy & Security, Health. A Simulator has no background delivery, so there the figures come in when the app is opened.
 ```
@@ -168,54 +169,49 @@ name records, and encrypts nothing itself.
 
 ## Lines the privacy policy needs
 
-For `src/constants/legal.js`, in its own format, with `POLICY_DATE` moved on.
-The page was read at December 17, 2026: it says nothing of Apple Health, and
-speaks of the browser where the iOS app keeps things its own way. The App
-Store supporter lines (24 §9.5) and the Books and films lines are already
-there. This file changes no web page.
+They are in `src/constants/legal.js`, written on 27 December 2026 from the lines
+that stood here: an item of the short version, the Apple Health section, a
+sentence on reminders, four paragraphs under "On your device" and an item of
+"Services we rely on". Read against the code on the way in, most of them said
+less or more than the app does, and were put right there:
 
-```js
-// PRIVACY, 'The short version': one more item
-'On iPhone and iPad, Apple Health is optional. What the app reads from it stays on your device unless you choose to copy a tracker’s figures into your account.',
+- that a tracker uses Apple Health is in its record for the everyday types
+  (`HealthPolicy.linkLivesInRecord`), not on the device alone, and a sensitive
+  type's tracker still has a public name;
+- the permission can be changed in the Health app too, not only in Settings;
+- a figure logged in a tracker that fills in and saves may live in Apple Health
+  alone, and where other apps hold part of a day the app saves the rest of it
+  (`HealthDerivation.contribution`), so "never saves a figure it worked out"
+  was wrong, here, in the notes above and in the app's own Settings;
+- each figure saved there carries the tracker's address, and with it the
+  account's DID (`HealthMetadata`), which another app allowed to read that type
+  can see;
+- only what is read from Apple Health is kept to the device: the same heart rate
+  typed in, or brought in from a file, is an entry;
+- copies of days and sessions follow Apple Health by themselves
+  (`TrackerStore.copyHealth`), so "we never remove records on our own" needed its
+  exception, for a tracker connected to another app's records too; a copied
+  workout stays (I-85);
+- stopping is done on each device, copied workouts can be deleted only on the
+  device that copied them, and what is copied doesn't stay on the device;
+- a sign-out leaves copies waiting to sync, a few small notes, and, while another
+  account there uses Apple Health, the list of what was saved to it;
+- Siri is told what is logged by hand, with a number's amount and a timer's
+  category (`IntentDonations`), a private space's trackers included, is given
+  what it is asked for (`IntentServiceAdapter`), and the open page can go on
+  on another device (`OnscreenActivity`);
+- a backup holds more than settings (a note just posted, a report not sent, the
+  running timer) and, with the Keychain in it, the session tokens
+  (`kSecAttrAccessibleAfterFirstUnlock`);
+- suggestions by Apple Intelligence are worked out on the device (22): new.
 
-// PRIVACY: a new section after 'Health and fitness figures'
-['h', 'Apple Health'],
-['p', 'On iPhone and iPad, a tracker can fill in from Apple Health, and can save what you log in it to Apple Health. Apple Health asks you first, type by type, and only your device’s settings can change what it allows.'],
-['ul', [
-  '**What it reads:** only the types you link to a tracker, such as steps, sleep, weight, water or your workouts, and only to fill that tracker in.',
-  '**On your device by default:** what the app reads from Apple Health is shown on that device and isn’t sent to us or to your account.',
-  '**Copying, only if you choose:** for each tracker, you can choose to copy its figures from Apple Health into your account. Copied figures are entries like any other: public records kept off your profile and the feeds, or kept in a private space where the tracker, a column or its routes are. Our index of public records includes the public ones, challenges you join can count them, and anyone who opens the tracker can see figures worked out from them, such as this week’s distance.',
-  '**Always on your device:** reproductive health, state of mind, heart and blood pressure readings, alcohol, and your heart rate during workouts are never copied into your account or sent to us.',
-  '**Workout routes:** the app reads a workout’s route only if you turn routes on for that tracker, and copies it only as you chose there: a simplified line that is public for good once saved, or kept in your private space. The full track is never uploaded or kept.',
-  '**Saving to Apple Health:** if you turn it on for a tracker, what you log there is saved to Apple Health too. The app never saves a figure it worked out.',
-  '**What we never do:** use Apple Health data for ads, marketing or data mining, sell it, or keep it in iCloud.',
-  '**Stopping:** stop a tracker in its settings, or stop everything in the app’s Settings under Apple Health. You choose whether copied entries are kept or deleted, and apps that already read them may keep a copy. To take away Apple Health’s permission, use Settings › Privacy & Security › Health on your device.',
-]],
+A change to any of these in the app is a change to that page. The app opens the
+live page, so they must be deployed before a build goes to App Review or to
+testers outside your team; move `POLICY_DATE` to that day. The App Store
+supporter lines (24 §9.5) and the Books and films lines were there already.
 
-// PRIVACY, 'What our server keeps', the end of the Reminders item
-'… On iPhone and iPad, the app makes its reminders on the device itself, and sends us nothing about them.',
-
-// PRIVACY, 'On your device': three more paragraphs
-['p', '**On iPhone and iPad,** the app keeps all this in its own storage on the device, and a session token for each account in the device’s Keychain. Signing out removes that account’s token and the device’s copy of its data, except changes that haven’t synced yet. The account stays listed until you forget it in Accounts.'],
-['p', 'The app also keeps what it reads from Apple Health, and which trackers use it, on that device alone, never in iCloud or a device backup. Signing out of an account there removes what it keeps for that account.'],
-['p', 'Your trackers’ names and descriptions are given to the device’s own search, Siri and Shortcuts, so you can find them there.'],
-['p', 'A backup you make of the device, to iCloud or a computer, holds a few of the app’s settings, such as your check-in times, the names of your private spaces and which accounts are signed in here. It doesn’t hold your entries, or anything read from Apple Health.'],
-
-// PRIVACY, 'Services we rely on': one more item
-'**Apple Health** on your iPhone or iPad, only if you link a tracker to it. It stays on your device, and Apple’s privacy policy covers it.',
-```
-
-25 §10.5 has the reasons for the Apple Health lines; "the public ones" is
-added to its Copying item, since a private space is never indexed. The
-Reminders, Keychain and search lines are I-74's and this review's. The backup
-line is there because `UserDefaults` can't be left out of a backup: without it,
-"stay on your device" is not the whole of it.
-
-How an account is deleted is written there already
-(`docs/design/account-deletion.md` §15.1): three of its lines rest on the
-consumer, so the page goes out after it. One line more, only if it ships:
-suggestions by Apple Intelligence (22; "worked out on your device, and what
-they read isn’t sent to us or to Apple’s servers").
+How an account is deleted is there too, but for the five lines that wait for the
+consumer (README, "Yours to do, in order", 5).
 
 ## Put in on a default
 

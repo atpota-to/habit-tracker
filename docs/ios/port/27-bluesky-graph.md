@@ -9,7 +9,7 @@ web, so what is turned on in one shows in the other.
 
 This file has all of it, and is binding over 01, 02, 03, 06, 11 and 13 where they
 differ (their update logs point here). The web's files are the source: a change
-there comes here first. Its ruling is 00 C-283. Code names are those of `ios/`;
+there comes here first. Its ruling is 00 C-284. Code names are those of `ios/`;
 words in `code` are exact.
 
 ## 1. The rules (`Util/Social/BskyGraph.swift`; `src/utils/bskyGraph.js`)

@@ -137,6 +137,8 @@ sections 6 to 11 were computed the same way, from the same fixtures
    Films writes `social.popfeed.feed.log`, `…review`, `…listItem` and
    `…list`. The sheet asks for every collection of its library in one trip
    (03's `requestAccess`); a write refused with `SCOPE_MISSING` asks again.
+   Since #184 (web D-33) every sign-in asks for these five, so only a session
+   from before it meets the step-up.
 9. **Stars are 1 to 10 in the record**, drawn as five stars in halves:
    `starWords(9)` is '4½ stars', `starWords(1)` '½ star'.
 10. **Bare dates are the day they name, anywhere.** Popfeed stores
@@ -3545,7 +3547,8 @@ with 3 `3 found.`, with 1 `1 found.`, searching `''`.
 - `needsAccess = model.state.needsAccess(allowed: model.allowed)`: a grant
   refused for any of the library's collections (03's `hasWriteAccess`
   over Bookhive's one or Popfeed's four), or a write refused with
-  `SCOPE_MISSING` in this presentation.
+  `SCOPE_MISSING` in this presentation. Since #184 that is a session from
+  before web D-33.
 - The access line, in the form above `said`: `model.state.accessLine`,
   the access error, else `Saving to Bookhive needs your account’s say-so
   once.` / `Saving to Popfeed needs your account’s say-so once.`

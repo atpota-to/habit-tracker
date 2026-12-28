@@ -27,11 +27,19 @@ public enum SignInReason: String, Sendable, Codable {
 
 /// What the backend deployment can serve.
 public struct BFFCapabilities: Codable, Sendable, Hashable {
-    /// Whether sign-in asked for the `space:` grants: false hides everything about spaces.
+    /// Whether this app can use private spaces here: sign-in asked for the
+    /// `space:` grants, and spaces are in `spacesForm`. False hides
+    /// everything about them.
     public var spaces: Bool = false
     /// Whether it has `POST /account/delete`: a server that doesn't can't
     /// finish a deletion, so none begins.
     public var accountDeletion: Bool = false
+
+    /// The one form of private spaces this app reads and writes: the alpha's.
+    /// The network has left it, and the backend with it, which says only that
+    /// spaces are on. So they are off in every build that isn't a preview,
+    /// whose backend names the form, until the app is ported (C-283); then this goes.
+    static let spacesForm = "alpha"
 
     public init(spaces: Bool = false, accountDeletion: Bool = false) {
         self.spaces = spaces
@@ -39,7 +47,7 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
     }
 
     init(json: JSONValue?) {
-        spaces = json?.objectValue?["spaces"] == .bool(true)
+        spaces = json?.objectValue?["spaces"] == .bool(true) && json?.objectValue?["spacesForm"] == .string(Self.spacesForm)
         accountDeletion = json?.objectValue?["accountDeletion"] == .bool(true)
     }
 
@@ -47,7 +55,10 @@ public struct BFFCapabilities: Codable, Sendable, Hashable {
         self.init(json: try JSONValue(from: decoder))
     }
 
-    var json: OrderedJSON { .object([.init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion))]) }
+    var json: OrderedJSON {
+        .object([.init("spaces", .bool(spaces)), .init("spacesForm", spaces ? .string(Self.spacesForm) : .null),
+                 .init("accountDeletion", .bool(accountDeletion))])
+    }
 }
 
 /// What the session may write, beyond the app's own collections. nil wherever

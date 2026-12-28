@@ -7900,7 +7900,7 @@ New files: `TrackerStore+HealthPast`, `+HealthPastAsked`, `+HealthPicks` and
 
 ## Update log (2026-12-28: your Bluesky follows and blocks)
 
-`27-bluesky-graph.md` is the spec (00 C-283). Here: `graph`, `graphSettings`,
+`27-bluesky-graph.md` is the spec (00 C-284). Here: `graph`, `graphSettings`,
 `bsky` and what reads them (its §3); `isFollowing`, `isBlocked`, `blockedDids`
 and `ownBlockRead()` answer from both sources; `follows` and `blocks` stay this app's
 records; the four mutations go through the exceptions; the device's

@@ -7,13 +7,12 @@ read and tried again by someone else. First what is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
-**The web's fixes are not deployed.** They are on two branches: the one
-the iOS app is on, and `claude/web-faults`, which has them without Delete
-account, 79 commits over `main` at `a39f2b7d`. Both are on GitHub, and neither is
-merged; `claude/web-faults` can go out by itself, with no SQL. The
-backend changed with them, and has one package fewer: run `npm ci` in
-`backend/`, and deploy it with the web app. So did the MCP server: start it
-again where you run it.
+**The web's fixes are live**: #183 took them to `main` on 27 December 2026, and
+the web app and the backend deployed from it. One waits for the consumer: the
+index's handles (§2, "With Delete account"; README, "Yours to do, in order", 4).
+The backend has one package
+fewer: run `npm ci` in `backend/`. The MCP server changed too: start it again
+where you run it.
 
 A change that alters what a spec in `docs/ios/port/` quotes should be carried
 into that spec. **Run**: seen in Node, a browser or the simulator, with the
@@ -96,8 +95,7 @@ Small, in the words:
 - **T. An American comma in every region**: "about 5,000 records an hour" while
   an account is being deleted (both apps); on iOS alone, Siri's "3,000
   characters" and Books' and Films' "Only your latest 4,000 show here." Read.
-  *Left:* three sentences few people meet, and the first one's web half isn't on
-  `claude/web-faults`.
+  *Left:* three sentences few people meet.
 - **U. A second press can be taken for an answer** if the page or the app stands
   still for about half a second just as words like "Sign out again to discard
   it." come up, since the press is timed when it is heard. "Sign out?" can also
@@ -170,7 +168,7 @@ And some with no letter, met on the same day:
   its focus ring cut off. Web.
 - iOS alone: at a switch of accounts, reads went out as the next one (C-128); a
   digit typed quickly in Arabic was lost (C-272).
-- On the app's branch only, since it needs Delete account: "Go on without them"
+- With Delete account: "Go on without them"
   forgotten by Try again (iOS), and the index stored a handle nobody had
   confirmed (`docs/design/account-deletion.md` §11.4).
 

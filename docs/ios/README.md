@@ -32,28 +32,31 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   Live Activity, and their tests, built between 21 and 26 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
   and 18 December.
-- **Tests.** The last whole run, on 27 December 2026 at `a7bb4e98`. The package:
-  5,528 tests in 457 suites, all passing on macOS. `TrackerTests`: 1,005. On an iPad Air 11
-  all passed; on an iPhone 17 one failed, a new test that compared half a point
-  exactly on a screen of three pixels to a point. `TrackerUITests`: 310, in 36
+- **Tests.** The last whole run, on 27 December 2026, over `6321b7e3` with the
+  first release build's changes. The package: 5,549 tests in 459 suites, all
+  passing on macOS. `TrackerTests`: 1,009. On an iPhone 17 1,006 passed and on
+  an iPad Air 11 1,000, none failed; the rest were skipped: 3 need the real
+  language model, and 6 more are for a phone. `TrackerUITests`: 310, in 36
   classes. On the iPhone 302 passed, none failed, and 8 are for an iPad and were
-  skipped. On the iPad 302 passed, 7 are for a phone and were skipped, and one
-  failed: the app had come up signed out, after a clock another test left
-  running ("An app that comes up signed out", below). Both were the
-  tests' own. Both were mended. `SheetDetentsTests` then passed five times
-  over on each device, and `TrackerIntentsTests` and `TrackerPageTests` once on
-  each; the whole was not run a second time, as nothing but those two test files
-  changed after.
-  Neither build prints a warning.
-- **The release build**, made the same day from the same commit with example
-  addresses, passes `ios/Tools/check-release.mjs` (51 MB; none of Debug's types,
-  fixtures or paths). The same, built for a simulator, opens on both at the
-  welcome page, in light and dark, and takes no notice of Debug's launch
-  arguments.
+  skipped. On the iPad 303 passed, none failed, and 7 are for a phone.
+  Three sentences changed after that run (C-283: Friends' Start a challenge,
+  and Delete account's question and progress). The package, `TrackerTests` and
+  the UI tests that meet them (`FriendsUITests`, `GroupsUITests`,
+  `DeleteAccountUITests`) then passed again on both; the other UI tests were
+  not run a second time.
+  Neither build prints a warning. Your Bluesky follows and blocks (D-36, 28
+  December) came after all of it, and the app hasn't been built with them.
+- **The release build**, made the same day from the same code with the real
+  addresses but not signed, passes `ios/Tools/check-release.mjs` (52 MB; none of
+  Debug's types, fixtures or paths). Nothing has been signed or uploaded.
 - **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
-  fixes of 25 and 26 December in, which are on this branch and on
-  `claude/web-faults`, not on `main` and not deployed. Where it means to
-  differ, 00 §7 or §8 says so.
+  fixes of 25 and 26 December in, which went out with #183 on 27 December.
+  #184 changed what a sign-in asks for (web D-33), which the backend decides, and
+  the policy's words, which the app opens as a page. The app's code needs nothing;
+  01, 03, 14 and `LexiconFixtureTests` follow it. Of what the web did after that,
+  up to `6321b7e3` (the merge of #191), new trackers starting Public is in
+  (web D-35, C-282); the private spaces' new form and Atmosphere Groups (web D-34)
+  are not (below). Where it means to differ, 00 §7 or §8 says so.
 - **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
   iPad Air 11 (upright, and in windows of every width), iOS 27.2, against the
   web's harness and the artboards; the largest iPhone only as a window of its
@@ -61,9 +64,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   device**: see [what a device must show](#what-a-device-must-show). Nobody
   has signed in to a real account with it, and nothing has been bought.
 - **Delete account** was built on 25 and 26 December in both apps and on the
-  server ([account-deletion.md](../design/account-deletion.md)). It isn't
-  deployed, and has met no real host, payment or device; putting it live is
-  the first eight steps of the owner's list.
+  server ([account-deletion.md](../design/account-deletion.md)). It is on in the
+  web app since 27 December; the consumer's part isn't deployed. It has met no
+  real host, payment or device: steps 4 to 8 of the owner's list.
 - The web's own faults found on the way were mended in both apps on 25 and 26
   December, in three rounds; [web-faults.md](web-faults.md) says what is still
   open, and why, and what was mended. What App Review needs is in
@@ -71,33 +74,24 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 
 ## Next session: start here
 
-**The Ethogram rename: build and test the app itself first (2026-12-27).**
-`main` at `8888166c` is merged here, and the code, the package's tests and
-these specs all say `app.ethogram.*` and Ethogram. TrackerKit's tests pass on
-Linux but for four checks that only fail there ([below](#trackerkit-on-linux)).
-**Nothing with Xcode has been run since**: the last commit on which the app and
-its tests were built and run is `bfabef83`, from before the rename. On a Mac:
+**The first TestFlight build waits on the owner**: 11, 12, the record alone of
+13, then 15 [below](#yours-to-do-in-order). That is the backend's setting for
+sign-in, the app's ids with their Apple team, the record in App Store Connect
+and the upload. When the setting is live, sign in once on a simulator through the app's own scheme,
+`app.ethogram://oauth/callback`: no build has done it yet.
 
-1. `swift test --package-path ios/Packages/TrackerKit`: all should pass.
-2. Build the app and run `TrackerTests` and `TrackerUITests` on an iPhone and an
-   iPad (see "Tests"). Expect a few old values: hashed keys, the queue's order
-   (`app.` sorts before a space's `at://`, where `to.` came after), the app's
-   name. Work each out from the web's JS (`src/utils/tid.js` and the rest),
-   never from what Swift printed; one the rename doesn't explain is a bug.
-3. Sign in once through the app's own scheme on a simulator: the address the
-   backend sends the session to is `app.ethogram://oauth/callback` now.
-4. Write what was run in the session log, and take this block out.
+**Build and test the app before anything is archived from `main`**: D-36's
+screens went in without Xcode (below, "Bluesky follows and blocks").
 
-Apple's identities followed the name the same day (D-14): nothing says
+The app took its name, Ethogram, on 27 December 2026, and Apple's identities
+followed the same day (D-14): nothing says
 `to.atpota.tracker` any more but the history. The bundle ids, the App Group,
 the URL scheme, the App Store product ids, the background task, widget and
 control ids, the Keychain service, the log subsystem and the Health sync prefix
 are `app.ethogram…`; the Handoff types are `app.ethogram.activity.viewTracker`
 and `.checkin`, and the Health metadata keys `app.ethogram.health.tracker` and
 `.entry`, so that neither is ever a record's name. **They begin as the lexicons
-do, so never find and replace `app.ethogram` blindly.** `project.pbxproj`, the
-two Info.plists and the entitlements were changed by hand with `project.yml`:
-run `xcodegen generate` first and expect no change. Delete an app built before
+do, so never find and replace `app.ethogram` blindly.** Delete an app built before
 this from a simulator or a phone: it is another app to iOS now, with its own
 container, and what it wrote to Apple Health is not recognised as this one's.
 
@@ -108,9 +102,14 @@ space tracker's day key among them). Spaces are made and changed through
 `com.atproto.space.*` with a policy and `com.atproto.memberspace.*`, no longer
 `com.atproto.simplespace.*`, and `/spaces/read` answers differently. Groups that
 are accounts of their own are new (`/groups/*`, `docs/GROUPS.md`), in no spec
-here, and whether this app takes part in them is the owner's to say. Until it is
-ported, the app reads the new addresses as ones it doesn't know, so keep its
-private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
+here, and whether this app takes part in them is the owner's to say. They are on
+in production since that day, and **the app keeps its own off by itself** until it is
+ported (C-283): `BFFCapabilities` counts them on only where the backend names the
+alpha's form, which only the previews' does. So who can see it offers no private
+space, a tracker or a column someone keeps in one on the web isn't there, and
+Delete account says, before and after, that what is in private spaces and groups on
+the web stays until it is deleted there. Take
+`BFFCapabilities.spacesForm` out with the port. Start from `docs/SPACES.md`, "From the alpha", then
 `src/utils/spaceUri.js`, `src/services/spaceService.js`,
 `src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
 alpha.
@@ -124,16 +123,16 @@ Then:
    backend scripts` (with the commit the specs name, 00's Web baseline). Carry each
    change into its spec first, then the Swift, then rerun the exporters
    (`ios/Tools/README.md`): a fixture that changes says which suites to read.
-   S0.9 and S0.10 are how it was done before. Until `claude/web-faults` is on
-   `main`, that diff leaves the web's fixes of December out, and the iOS app
-   already has its half of them. Once it is, they show as changes to the web
-   that need nothing here: read the diff from the branch's last commit.
+   S0.9 and S0.10 are how it was done before. The web's fixes of
+   December show in that diff and need nothing here, as the iOS app has its
+   half of them: read it from `6321b7e3`, the merge of #191. All before that is
+   here but private spaces' new form and Atmosphere Groups, above.
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 283 rulings (§7, C-1 to C-283). §4 says where
+   concurrency rules (§6) and 284 rulings (§7, C-1 to C-284). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 284, and a new question 135.
+   free number, 285, and a new question 135.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -178,16 +177,11 @@ Everything only the owner can do. The build takes no key, address, team or
 name from the repository, so none of it needs a change to the code but where
 it says so.
 
-**The web's mended bugs can go out before any of this, by themselves:** merge
-`claude/web-faults` to `main`, and the web app and the backend deploy together.
-No SQL, no setting and no new consumer
-([Web faults for the owner](#web-faults-for-the-owner)). It is a choice, not a
-step: 3's merge brings the same mends.
-
 **Delete account: 1 to 3 are done, 4 to 8 are left.** It is built in both apps
 and on the server ([account-deletion.md](../design/account-deletion.md)), and
 since 2026-12-27 it is on in the web app. It comes first because App Review
-looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
+looks for it (5.1.1(v)); a TestFlight build for your own team doesn't wait for
+it. Until 4 is done, five of the policy's lines wait (5).
 
 1. **Ask the live database five things.** ✅ Done on 2026-12-27; the answers are
    in [SETUP.md](../SETUP.md) §1. Supabase → the project → SQL Editor →
@@ -211,28 +205,22 @@ looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
     where provider = 'stripe' and external_id like 'legacy:%';
    ```
 
-   If the first lists the table: once you have read its purge function and
-   nothing calls it, drop both. To keep them, the table has to go into
-   `trackerapp_delete_account` first (the contract's §10). If the fourth lists
-   a table, stop and say so in the next session.
+   The table is there, empty, and stays with its purge function: an unmerged
+   branch uses both (SETUP.md §1). Don't drop them.
 2. **Run `sql/028_account_deletion.sql`**, the whole file, in the same editor.
    ✅ Done on 2026-12-27.
    What runs now goes on as before with it: it adds, and the one function it
    replaces (`trackerapp_apply_entitlement`, which the Stripe webhook and the
-   App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028` again after
-   it, always.
+   App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028` and
+   then `031` after it, always.
 3. **The backend** (the Vercel project whose Root Directory is `backend/`).
    ✅ Released on 2026-12-27 (#183). Its 120 seconds were read in
    `backend/vercel.json`, not looked at in Vercel: do that before 6.
-   Before the merge, open this branch's preview deployment there and look at
-   how long `api/account/delete` may run: it must be 120 seconds, not 30. At
-   30, don't release it: the last part of the server's work, which begins
-   after 32 seconds, would never run. No new settings; `CRON_SECRET` and the
-   call of `/push/send` every five minutes must go on, since they cancel what
-   Stripe refused the first time. To release it: commit 5's edits on
-   `claude/ios-app-build`, push it, open a pull request to `main`, look at the
-   preview Vercel makes of the backend, then merge. Both projects deploy from
-   that merge.
+   Open the deployment there and look at how long `api/account/delete` may run:
+   it must be 120 seconds, not 30. At 30, the last part of the server's work,
+   which begins after 32 seconds, would never run. No new settings;
+   `CRON_SECRET` and the call of `/push/send` every five minutes must go on,
+   since they cancel what Stripe refused the first time.
 4. **The consumer**, all of `src/`, from the repo root once the merge is in it:
    `git switch main && git pull` first, and
    `ls jetstream-consumer/src/accounts.js` must find the file, or the old
@@ -252,18 +240,18 @@ looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
    days, and old sign-in steps gone within a day (today's line says less).
    Those five are in `git show aa319bc9:src/constants/legal.js`; put
    them in on the day 4 is done, all of them (`check-you` takes all or none),
-   and move `POLICY_DATE`. The iOS app's own lines (I-48, I-74: what it keeps and where, and what
-   Apple Health's figures do) can go in with them; they are in
-   [app-review.md](app-review.md#lines-the-privacy-policy-needs) and must be
-   live before a build goes in, since the app opens the live page.
+   and move `POLICY_DATE`. The iOS app's own lines (I-48, I-74: what it
+   keeps and where, and what Apple Health's figures do) are in the same file since
+   27 December, and live once that day's merge is deployed. That has to come before a
+   build goes to App Review or to testers outside your team, since the app opens
+   the live page ([app-review.md](app-review.md#lines-the-privacy-policy-needs)).
 6. **Try it whole, with accounts made for it.** None of this has met a real
    host, Stripe or Apple.
    - A throwaway account with some records, a photo, a private space, a group
      with a second account in it, a reminder, and signed in on a second
-     device (the space and the group need both accounts on a host that serves
-     private spaces, today the alpha's sandbox, by invitation:
-     [SPACES.md](../SPACES.md), "Turning it on"; without one, do the rest and
-     count those two as not tried): Settings → Delete account → Delete my data. The page must end at
+     device (the space and the group are made on the web, by accounts whose
+     host serves private spaces, and deleted there: this app doesn't look for
+     them until it is ported, and its done page must say so): Settings → Delete account → Delete my data. The page must end at
      "Your data is deleted", the second device must be cleared, and the group
      must be gone from the second account.
    - Another one deactivated at its host, then a third deleted there: follow
@@ -293,7 +281,9 @@ looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
      account paused at its host), 7 (gone without a notice), 30 (a silent
      host);
    - `ENABLE_SPACES`, once on, stays on: off, nobody's private spaces can be
-     found to be deleted;
+     found to be deleted. It has been on in production since 27 December
+     (SETUP.md). Deleting in this app leaves private spaces where they are, and
+     says so (C-283): the web finds and deletes them;
    - records from before launch in your own accounts (`habit`, `target`,
      `average`, `logbook`) can't be deleted by the app; its done page names
      them;
@@ -307,29 +297,37 @@ looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
    - a very large account needs the app open, or opened again, until it is
      done.
 
-**The app itself: 9 to 17.**
+**The app itself: 9 to 17.** For a first TestFlight build for your own team: 11,
+12, the record alone of 13, then 15. The rest of 13, and 14, can wait.
 
 9. **The name** (D-14, I-2): done. Ethogram, in all four places that say it
    (`src/constants/app.js`, `backend/lib/config.js`, `AppInfo.swift`,
    `ios/Config/Base.xcconfig`), and Apple's identities with it: `app.ethogram`,
    which 12 registers with your team. They can't change once a build is
    uploaded.
-10. **Keys and addresses.** Copy `ios/Config/Local.xcconfig.example` to
+10. **Keys and addresses**: done on your Mac on 27 December, the team of 12
+    included. On another, copy `ios/Config/Local.xcconfig.example` to
     `Local.xcconfig` (git ignores it) and set the backend, Supabase and its
     anon key, the web app's address and host, and
     `TRACKER_PRIVACY_POLICY_URL` ([Mac setup](#mac-setup)). A Release build
-    stops without the web address or the policy's. `TRACKER_TERMS_URL` is
+    stops without the web address or the policy's, and `check-release.mjs` says
+    so if the backend's is missing. `TRACKER_TERMS_URL` is
     Apple's standard licence until you set another (I-48, I-74).
-11. **On the deployed backend**, for sign-in: set `NATIVE_REDIRECT_URIS` to the
-    app's own scheme (`backend/env.example` has the value), then redeploy the
-    backend: a setting reaches only a new deployment. Until then nobody can sign
+11. **On the deployed backend**, for sign-in: set
+    `NATIVE_REDIRECT_URIS` to `app.ethogram://oauth/callback`, character for
+    character, then redeploy the backend: a setting reaches only a new
+    deployment. Until then nobody can sign
     in from the app; step 14 takes its place later.
-12. **The team.** `DEVELOPMENT_TEAM` in `Local.xcconfig`. The project signs
-    automatically; the bundle ids `app.ethogram` and
-    `app.ethogram.widgets`, the App Group and HealthKit with background
-    delivery then have to be your team's.
-13. **App Store Connect** (F7.4, 24 §9.1): the record, the Paid Apps
-    agreement, the `Supporter` group and both products, Billing Grace Period,
+12. **The team.** `DEVELOPMENT_TEAM` is in `Local.xcconfig` (10), and the
+    project signs automatically. In Xcode › Settings › Accounts, sign in with
+    the Apple Account of that team, then archive once (Product › Archive). Xcode
+    registers what the app needs with the team: `app.ethogram` with HealthKit
+    and its background delivery, `app.ethogram.widgets`, and the App Group
+    `group.app.ethogram` for both. App Store Connect offers a bundle id for
+    13's record only once it is registered.
+13. **App Store Connect** (F7.4, 24 §9.1): the record, for `app.ethogram`. A
+    build for your own team needs no more. For supporters and App Review: the
+    Paid Apps agreement, the `Supporter` group and both products, Billing Grace Period,
     the server notification addresses (Version 2), the In-App Purchase key,
     then the backend's `APPSTORE_*` settings (24 §5.2) and a redeploy of it,
     sandbox testers and 24 §10.4's run-through. The privacy answers, the age rating (I-113) and the
@@ -355,13 +353,16 @@ looks for it (5.1.1(v)). Until 4 is done, five of the policy's lines wait (5).
     [app-review.md](app-review.md#the-release-build) is for the check alone: it
     signs nothing and names example addresses. Read your own archive with
     `node ios/Tools/check-release.mjs <the .xcarchive>`, then upload it from the
-    Organizer. Apple wants a higher build number for each upload
+    Organizer. Never sign or upload one it calls `NOT SIGNED`: it would go
+    without Apple Health and the App Group. When App Store Connect has taken the
+    build in: TestFlight › Internal Testing, make a group, add yourself, and
+    install it from the TestFlight app. Apple wants a higher build number for each upload
     (`CURRENT_PROJECT_VERSION` in `ios/project.yml`, 1 today, then
     `xcodegen generate`). Then [what a device must show](#what-a-device-must-show).
     App Review needs two demo accounts: one to use, and one to delete.
 16. **Words to read.** The app needed a few the web has none for. They are
     listed [below](#words-to-read).
-17. **`CLAUDE.md`** still says `docs/ios/` holds specs only. Nobody but you
+17. **`CLAUDE.md`** still says the app is only begun, with no Xcode project. Nobody but you
     should change that file; the words to put there are
     [below](#words-for-claudemd).
 
@@ -448,7 +449,7 @@ mended in both apps, for Apple Health's past and for new trackers starting
 Public, are in
 [claude-md-words.md](claude-md-words.md).
 
-In "Repository layout", in place of the `docs/ios/` bullet:
+In "Repository layout", in place of the `docs/ios/` and `ios/` bullets:
 
 ```md
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6). `project.yml` is the
@@ -469,32 +470,20 @@ In "Repository layout", in place of the `docs/ios/` bullet:
   Swift, and the exporters run again.
 ```
 
-For Delete account (web D-32), where each goes in bold:
-
-**1. "The UI: Concept D", `decisions.md`.** `D-1 to D-31` becomes `D-1 to D-32`.
-
-**2. "Repository layout", `backend/`.** After "(supporters through Stripe and the App Store)":
-```md
-, `api/account/delete.js` (Delete account: `lib/account-delete.js`,
-  `lib/host-answer.js`)
-```
-and `check-account-delete.mjs`, `check-account-sql.mjs` and `check-hosts.mjs` in the list of its scripts.
+For Delete account (web D-32), where each goes in bold. CLAUDE.md has had the other
+items, and what a sign-in asks for (web D-33), in words of its own since #190 and
+#191; these four keep their numbers.
 
 **3. "Repository layout", `jetstream-consumer/`.**
 Now: `(registry-driven,
-  `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.`
+  `src/collections.js`). Not Vercel: a server of the owner's, as `tracker-jetstream`.`
 In its place:
 ```md
 (registry-driven,
   `src/collections.js`; each account's events in order, `order.js` and
   `router.js`; accounts that leave their host, `accounts.js`, `hosts.js`,
   `ingest.js`; its memory, `pressure.js`). `npm run check` in it. Not Vercel: a
-  long-running host; deploy all of `src/`, never one file.
-```
-
-**4. "Repository layout", `sql/`.** `001` to `027` becomes `001` to `028`, and after "`trackerapp_supporters` becomes a view":
-```md
-, `028` account deletion: run it again after any rerun of `027`
+  server of the owner's, as `tracker-jetstream`; deploy all of `src/`, never one file.
 ```
 
 **5. "Repository layout", `docs/design/`.** After `companion-app.md`:
@@ -503,35 +492,6 @@ In its place:
   binding: D-32),
 ```
 
-**6. "Commands", check scripts.** After `check-moderation`:
-```md
-`check-account-deletion` (Delete account: `lists`, `model`, `runs`, `device`,
-  `presses`; every step failed and the page closed after every effect),
-```
-and "(the reminder schedule, …)" of `cd backend && npm run check` gains "deleting an account, `check-account-delete`; `sql/028` over all the SQL in PGlite, `check-account-sql`, which runs nothing and says so without `npm i --no-save --no-package-lock @electric-sql/pglite` in `backend/`".
-
-**7. "Commands", the harness's `--variant`.** After `library`:
-```md
-`deleting:<state>` and `deleted:<left>` (Delete account's own pages, at any
-  address: `deleting:refused`, `deleted:nothing`; `scripts/preview/README.md`
-  has the states),
-```
-
-**8. "Conventions", a new item.**
-```md
-- **Whatever keeps something of an account must be able to lose it** (D-32,
-  architecture rule 17): a new collection gets its place in
-  `utils/accountDeletion.js#DELETION_STEPS`, a storage key one in
-  `DEVICE_KEYS`, a space type a rule in `SPACE_RULES`, a table one in
-  `backend/scripts/account-tables.mjs` and in 028's functions; the checks fail
-  until it has. Whatever writes, queues or sends asks
-  `state/deletionStore.js#mayWrite(did)` first, and again after an `await`.
-```
-
-**9. "Status", first paragraph.** After Phase 10's sentence: `Phase 11 is Delete account (P11.1 to P11.3, D-32), built and not deployed (P11.4).`
-
-**10. "Status", Settings and preferences.** "Agent access, Replay first run and the version" becomes "Agent access, Delete account, Replay first run and the version".
-
 **11. "Status", First run and signing in.** "forget a signed-out one (`forgetAccount`)" becomes:
 ```md
 forget a signed-out
@@ -539,30 +499,7 @@ one (`forgetAccount`: everything it left on this device goes, its unsent
 changes too, after a second press that says how many)
 ```
 
-**12. "Status", a paragraph after it.**
-```md
-**Delete account** (D-32; `docs/design/account-deletion.md`, binding).
-`/settings/delete-account` (`screens/settings/DeleteAccount.jsx`) deletes
-everything this app keeps of the account in use: every `app.ethogram.*`
-record in the repo, the spaces it made, what it added to others' groups, what
-our server and index hold, its Stripe support, and this device's copies. The
-account itself is the host's: Delete my whole account only opens the host's
-page. Confirm writes the flag `tracker-deleting-<did>`; from then
-the account is the run's alone (`services/accountDeletionService.js`, resumed
-after a close only when the person says Go on deleting), and the gate draws
-`DeletingAccount.jsx` (`deleting`, then `deleted`) at any address but the legal
-pages'. The order is records, spaces, server (`POST /account/delete`), device.
-Every other device hears of it as `DATA_DELETED` from `/oauth/session`, for a
-year. It begins only once the session says `capabilities.accountDeletion`
-(`sql/028` applied). The consumer drops the index's copy of an account its host
-says is gone or paused at once, of one whose host is silent after 30 days, and
-the rest after 7 days for a gone one (at once when the network's notice says
-deleted) and 90 for a paused one.
-```
-
 **13. "Status", Supporters.** `{ active, tier, source, sources }` becomes `{ active, tier, source, sources, billing }`, and after it: "a purchase whose account deleted its data is claimed only by Restore (`claim: true`)."
-
-**14. "Status", Deferred.** After "`sql/027` is applied": "; `028` is not: `docs/ios/README.md`, "Yours to do, in order", steps 1 to 8".
 
 ## How to build, test and shoot it
 
@@ -1777,7 +1714,8 @@ runs over the ported functions), then by a critic pass.
   since P7.5, so it also needs K2.7's `LandingModel` and A4.2's `Tile`; its
   legal links (and Settings' About rows) need 24 §9.2's `TrackerTermsURL`
   and `TrackerPrivacyPolicyURL` and a published `/privacy` page with the
-  iOS facts (I-48, I-74) before the first TestFlight build that shows them.
+  iOS facts (I-48, I-74) before a build goes to App Review or to testers
+  outside the owner's team.
   **Built** from 21 to 22 December 2026. Among its suites: `SignInFlowTests`
   (10), `AuthScreensTests` (6), `KeychainTokenStoreTests` (5), `LaunchTests`
   (1). Its https callback is S0.6's last check. Nobody has signed in to a
@@ -2105,9 +2043,9 @@ clean-up is its row of the account-change hub (C-129).
   the entitlements read against the code, and [app-review.md](app-review.md)
   with the notes, the label's answers, the policy's lines and how the
   release archive is made and read. `PrivacyManifestTests` (5),
-  `AppBundleTests` (7), `ReleaseSourceTests` (3). The policy's lines are not
-  on the web page yet (I-48), and I-12's confirmations are the owner's
-  still.
+  `AppBundleTests` (7), `ReleaseSourceTests` (3). The policy's lines are
+  in `src/constants/legal.js` since 27 December 2026, live once that day's
+  merge is deployed (I-48); I-12's confirmations are the owner's still.
 - [ ] **F7.4** In-App Purchase in App Store Connect and the sandbox
   run-through (24 §9.1, §10.4): the Paid Apps agreement, the `Supporter`
   group and both products (plan B's created, not submitted, I-47), Billing
@@ -2128,7 +2066,7 @@ default until you answer. These matter most:
 
 - **I-110 (decided 2026-12-25) Deleting an account**: one Delete account page
   in both apps ([account-deletion.md](../design/account-deletion.md)). Built;
-  what is yours is [steps 1 to 8](#yours-to-do-in-order).
+  what is yours is [steps 4 to 8](#yours-to-do-in-order).
 - **I-12 (decided 2026-10-20) Apple Health: a clear opt-in flow (25).**
   Figures from Apple Health stay on the device unless you copy a tracker's
   figures into your account, confirmed for that tracker on that device;
@@ -2247,22 +2185,12 @@ is left. Three wait for you: A (a field in the lexicon), D (a host at another
 port) and P (which digits a region with its own should see, I-28). Then what
 was mended, web and iOS.
 
-**The web's half isn't deployed, and it can go out by itself**, before Delete
-account or without it. It is 79 commits on the branch `claude/web-faults`
-(pushed on 26 December), over `main` at `a39f2b7d`, with the check scripts, the
-lexicon lint, the build and the backend's checks passing there. Merge it to
-`main` and both Vercel projects deploy, which it needs: it changes the web app
-and the backend together. It needs no SQL, no new setting and no new consumer,
-and the policy's words stay as they are. Before you run the backend's checks on
-your Mac, `npm ci` in `backend/`: a package has gone. Start the MCP server again
-where you run it.
-
-`claude/ios-app-build` has the same mends, so if Delete account goes out first
-there is nothing left to merge here. If this goes first, that branch then
-conflicts with `main` in 13 files: keep its own side in all of them (tried on
-26 December: what comes out is that branch, file for file). The iOS app doesn't
-wait for any of it. A group with a member whose host answers on another port than 443 will read as
-partly unread once the backend is deployed (web-faults.md §1, D).
+**They are live**: #183 took them to `main` on 27 December, and both Vercel
+projects deployed from it. One waits for the consumer, the index's handles
+(step 4). Before you run the backend's checks on your Mac,
+`npm ci` in `backend/`: a package has gone. Start the MCP server again where
+you run it. A group with a member whose host answers on another port than 443
+reads as partly unread now (web-faults.md §1, D).
 
 ## Known risks
 
@@ -2824,14 +2752,35 @@ What the research could not confirm without Xcode, and what the build found:
   - From `main`'s D-33: `LexiconFixtureTests` knows the 28th lexicon,
     `authFull`, a permission set; it failed there without this.
   - The next free numbers are C-283 and I-135.
-- 2026-12-28: **your Bluesky follows and blocks** (web D-36, 00's C-283,
+- 2026-12-27: **ready for a first TestFlight build**, on a Mac, over `6321b7e3`
+  (the merge of #191): the first Xcode build since the rename, Apple's
+  identities and D-35.
+  - The name was finished: the product is called Ethogram, so the Home Screen,
+    the widgets' gallery and the Focus filter say it, while the module, the
+    executable and `Tracker.app` keep their names. `AppBundleTests` checks
+    the name; `check-release.mjs` reads the addresses and a signature's
+    entitlements, and says when an archive isn't signed.
+  - The privacy policy has what the app does with Apple Health.
+  - One test failed on both devices: `first-run-writes.json` still wanted
+    `defaultVisibility: unlisted` in three of first run's saves, which the web
+    stopped writing with D-35. The web's own code settled it; the app was right.
+  - The web's private spaces moved to the form the network launched, and went on
+    in production, the same day. The app would have asked for them in the alpha's,
+    so it keeps its own off (C-283), says so where it offered them, and Delete
+    account says what it can't reach.
+  - The whole of the tests passed on both devices. A review of the change then
+    found three sentences that still spoke as if private spaces worked here; what
+    they touch was run again. The unsigned release archive passes its check. The
+    numbers are under "Status".
+  - The next free numbers are C-284 and I-135.
+- 2026-12-28: **your Bluesky follows and blocks** (web D-36, 00's C-284,
   `port/27-bluesky-graph.md`, new), from a cloud session with no Mac, so **the
-  app is still not built since the rename**.
+  app is not built or tested since**.
   - TrackerKit: `BskyGraph`, `BskyGraphService`, `TrackerStore+BskyGraph`,
     `BskyGraphModel`; whom you follow and block is read from the store's `graph`
     everywhere but in XP, the account's file and Delete account; `FeedService`
     reads sql/032's two views, or the two tables where there are none.
-    On Linux, 5,578 tests: all pass but `TypedNumberTests`'
+    On Linux, 5,579 tests: all pass but `TypedNumberTests`'
     `groupedAsItsLanguageGroups`, which only passes on Apple's.
   - The app: first run's profile step, the Settings row and `BskyGraphSheet`,
     Blocked accounts, and the toasts that say Bluesky still has one. Only parsed
@@ -2840,4 +2789,4 @@ What the research could not confirm without Xcode, and what the build found:
   - `LocalOverlayTests` uses the suite's `cpuSeconds`: its own copy of it no
     longer compiled on Linux (`MemberImportVisibility`).
   - Nobody is offered it until `sql/032` and the consumer are deployed.
-  - The next free numbers are C-284 and I-135.
+  - The next free numbers are C-285 and I-135.
