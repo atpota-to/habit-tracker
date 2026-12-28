@@ -83,7 +83,7 @@
   width: 40px;
   height: 40px;
   border-radius: var(--r-full);
-  /* White under the tracker's emoji (D-35): on the solid, or on a wash of
+  /* White under the tracker's emoji (D-36): on the solid, or on a wash of
      it, an emoji of the card's own hue would be lost. */
   background: var(--white);
   color: var(--l-on-white);

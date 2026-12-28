@@ -988,7 +988,7 @@ const labels = await import('../src/utils/labels.js')
 group('labels · a tracker’s colour', () => {
   ok(labels.labelOf({ value: { color: 'brick' } }) === 'brick', 'a label id passes through')
   ok(labels.labelOf({ value: { color: ' Slate ' } }) === 'slate', 'case and spaces are forgiven')
-  // A hex is a colour of the owner's own (D-35), read as it is, in one spelling.
+  // A hex is a colour of the owner's own (D-36), read as it is, in one spelling.
   ok(labels.labelOf({ value: { color: '#3E6CA0' } }) === '#3E6CA0', 'a hex is itself')
   ok(labels.labelOf({ value: { color: ' #3e6ca0 ' } }) === '#3E6CA0' && labels.labelOf('#abc') === '#AABBCC', 'upper case, six digits')
   ok(labels.labelOf({ value: { color: '#88888' } }) === null && labels.labelOf('3E6CA0') === null && labels.labelOf('teal') === null, 'anything else is no colour')

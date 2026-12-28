@@ -45,7 +45,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-32 | Deleting an account | P11.1 to P11.4 | decided |
 | D-33 | What a sign-in asks for | the backend's scopes | decided |
 | D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
-| D-35 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
+| D-36 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -53,7 +53,7 @@ to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
 D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
 four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
 owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) was
-decided on 2026-12-01, on a branch merged on 2026-12-27. D-35 (emoji and any
+decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (emoji and any
 colour) was asked for by the owner on 2026-12-27, from a mock-up.
 
 ---
@@ -992,7 +992,7 @@ and people waiting, and invites by push through the spaces beta's notify
 registration (ready, untested against a real PDS). Moderation stays out, as
 decided above.
 
-## D-35 · A tracker's mark is an emoji, and its colour can be any colour
+## D-36 · A tracker's mark is an emoji, and its colour can be any colour
 
 Until now a tracker had one of seven colours, and its emoji (`icon`, offered
 only as suggestions from its name) was never drawn: it and the name picked

@@ -31,7 +31,7 @@ import { SPORT_IDS } from '../src/utils/workout.js'
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
 import { setUnitsViewer } from '../src/utils/units.js'
 
-// The emoji each glyph stands in as (D-35): what a tracker with none of its own wears.
+// The emoji each glyph stands in as (D-36): what a tracker with none of its own wears.
 const EM = G.GLYPH_EMOJI
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -194,7 +194,7 @@ check('the same tracker, the same glyph, whichever screen asks', () => {
 })
 
 // Home's model lists carry the emoji they worked out (D1 "So far today",
-// D1b "A new week"; D-35): it must be the one TrackerGlyph would draw.
+// D1b "A new week"; D-36): it must be the one TrackerGlyph would draw.
 function homeState(variant, built, at) {
   const f = buildFixture(PREVIEW_DID, new Date(built), { variant })
   const s = f.snapshot
@@ -246,7 +246,7 @@ const challengeIcon = (c, tracker = null) => {
   return challengeEmoji(c?.value, counted ? G.emojiFor(counted) : null)
 }
 
-check("a challenge's row: the trophy for a race, the counted tracker's emoji for a streak (D12, D-35)", () => {
+check("a challenge's row: the trophy for a race, the counted tracker's emoji for a streak (D12, D-36)", () => {
   const s = base.snapshot
   const challengeNamed = (name) => s.challenges.find((c) => c.value?.name === name)
   const counted = (c) => s.trackers.find((t) => t.uri === s.participations.find((p) => p.value?.challenge === c.uri)?.value?.tracker)
@@ -662,7 +662,7 @@ check('spaces, several emoji, keycaps, flags and plain text', () => {
   eq(G.emojiParts('🙂🏃'), ['🙂'])
 })
 
-/* ---- the emoji (D-35) ---- */
+/* ---- the emoji (D-36) ---- */
 
 check('every glyph stands in as an emoji, and no two kinds as the same one', () => {
   for (const g of G.TRACKER_GLYPHS) assert.ok(G.emojiOf(G.GLYPH_EMOJI[g]) === G.GLYPH_EMOJI[g], `${g}: ${G.GLYPH_EMOJI[g]}`)
@@ -717,7 +717,7 @@ check('emojiFor: its own emoji, else the one its kind stands in as', () => {
 check('colorIdOf: the label or the hex, else grey', () => {
   eq(G.colorIdOf({ value: { color: 'brick' } }), 'brick')
   eq(G.colorIdOf({ value: { color: ' Slate ' } }), 'slate', 'case and spaces are forgiven')
-  eq(G.colorIdOf({ value: { color: '#3E6CA0' } }), '#3E6CA0', 'a hex is a colour of its owner’s own (D-35)')
+  eq(G.colorIdOf({ value: { color: '#3E6CA0' } }), '#3E6CA0', 'a hex is a colour of its owner’s own (D-36)')
   eq(G.colorIdOf({ value: { color: ' #3e6ca0 ' } }), '#3E6CA0', 'in one spelling')
   eq(G.colorIdOf({ value: { color: '#3E6CA' } }), 'grey', 'half a hex is no colour')
   eq(G.colorIdOf({ value: { color: 'grey' } }), 'grey')

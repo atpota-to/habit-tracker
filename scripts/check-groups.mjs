@@ -190,9 +190,9 @@ check('colour: its own, else your tracker, else a stable pick', () => {
   const a = G.challengeColor({ uri: 'at://a/b/c', value: {} })
   eq(G.challengeColor({ uri: 'at://a/b/c', value: {} }), a, 'stable')
   ok(['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft'].includes(a), 'a label id')
-  // A challenge's colour may be one of its maker's own (D-35), read as it is.
+  // A challenge's colour may be one of its maker's own (D-36), read as it is.
   eq(G.challengeColor({ uri: 'x', value: { color: '#c2267a' } }, run), '#C2267A')
-  // Its emoji: the trophy for a race, the counted tracker's for a streak (D-35).
+  // Its emoji: the trophy for a race, the counted tracker's for a streak (D-36).
   eq(G.challengeEmoji(autumn.value, '🏃'), '🏆')
   eq(G.challengeEmoji(reading.value, '📚'), '📚')
   eq(G.challengeEmoji(reading.value, null), '🏆')

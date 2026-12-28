@@ -38,7 +38,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-35, all
+- `docs/design/decisions.md`: product decisions D-1 to D-36, all
   decided. Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -81,7 +81,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
-    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-35).
+    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-36).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -274,7 +274,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
-  a near-white and a near-black among them, and one with no emoji; D-35),
+  a near-white and a near-black among them, and one with no emoji; D-36),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
@@ -419,7 +419,7 @@ cover number, time, list and dataset, not game or project.
   Build screens from the `src/ui/` primitives. Never hardcode a hex: tokens
   live in `src/ui/tokens.css` (light and dark). A tracker's colour is its
   `color` field: a label id (brick/slate/mustard/moss/plum/kraft, else grey)
-  or a hex of the owner's own (D-35; the one hex the app handles, as data),
+  or a hex of the owner's own (D-36; the one hex the app handles, as data),
   read through `utils/trackerGlyph.js#colorIdOf` (over
   `utils/labels.js#labelOf`) and set as `data-label={labelAttr(color)}` so the
   `--l-*` roles pick it up. A hex's roles are worked out by
@@ -671,8 +671,8 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
-their records in Bookhive and Popfeed. Phase 12 is emoji and any colour
-(P12.1 to P12.3, D-35), on the web; its iOS port (P12.4) is not started.
+their records in Bookhive and Popfeed. Phase 13 is emoji and any colour
+(P13.1 to P13.3, D-36), on the web; its iOS port (P13.4) is not started.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -768,7 +768,7 @@ made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
 
-**Emoji and any colour** (P12.1 to P12.3, D-35; no artboard, spec §3.3 "A
+**Emoji and any colour** (P13.1 to P13.3, D-36; no artboard, spec §3.3 "A
 colour of your own", §6 "Emoji and colour", §10.37). A tracker's mark is its
 emoji (`icon`), drawn on every screen that draws a tracker
 (`utils/trackerGlyph.js#emojiFor`, `screens/shared/TrackerGlyph.jsx`,

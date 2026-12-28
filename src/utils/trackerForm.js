@@ -237,7 +237,7 @@ function blankField() {
  * per-kind settings and drops a goal or a connection tuned for the old one,
  * keeping the name, colour and question.
  */
-/** What stops a tracker with no emoji being created (D-35), in the button's words. */
+/** What stops a tracker with no emoji being created (D-36), in the button's words. */
 export const EMOJI_BLOCKER = 'Pick an emoji to continue'
 
 // The emoji a kind that names itself starts with (a workout's sport, Books,
@@ -840,7 +840,7 @@ export function madeWords(tracker, { deferredImport = false } = {}) {
  * leave half done (a rating whose top is not above its bottom, a connection
  * with nothing to count).
  *
- * `emoji: false` leaves out the emoji a new tracker has to have (D-35): a
+ * `emoji: false` leaves out the emoji a new tracker has to have (D-36): a
  * tracker's settings, where one made before it, or by another app, saves
  * as it is.
  */
@@ -859,7 +859,7 @@ export function createBlocker(d, { goal = true, emoji = true } = {}) {
   if (libraryOf(d) && d.space) return 'Books and films can’t go in a private space'
   const base = blockerFor(d)
   if (base) return base
-  // Every new tracker has an emoji of its own (D-35); asked after its name,
+  // Every new tracker has an emoji of its own (D-36); asked after its name,
   // whose words the picker suggests from.
   if (emoji && !emojiOf(d?.icon)) return EMOJI_BLOCKER
   if (d?.substrate === 'number' && d.inputMethod === 'rating') {

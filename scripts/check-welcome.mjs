@@ -249,7 +249,7 @@ group('plan · who sees each one', () => {
 
 group('plan · seed items through the New tracker producer', () => {
   const now = new Date(2026, 9, 18, 20, 20)
-  // Every tracker first run makes has an emoji (D-35): the idea's own, a
+  // Every tracker first run makes has an emoji (D-36): the idea's own, a
   // typed idea's from its words, else its kind's.
   {
     const everything = [...I.ideaIndex().values()]

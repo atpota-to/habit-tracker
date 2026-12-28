@@ -1,5 +1,5 @@
 // Swatches: the tracker colour picker, a radiogroup of seven 44px circles
-// (spec 5; D8, DD4), or six and a last circle that opens any colour (D-35).
+// (spec 5; D8, DD4), or six and a last circle that opens any colour (D-36).
 //
 //   <Swatches labelledBy={colourLabelId} value={color} onChange={setColor} />
 //   <Swatches labelledBy={id} value={color} onChange={setColor} options={SIX}

@@ -216,7 +216,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    A tracker's colour comes from its colour id via
    `utils/trackerGlyph.js#colorIdOf` (`utils/labels.js#labelOf`, else
    `'grey'`, so a tracker with no label never takes an ancestor's colour):
-   a label id, or a hex of the owner's own (D-35), the one hex a screen
+   a label id, or a hex of the owner's own (D-36), the one hex a screen
    ever handles, and only as data. Pass it to a primitive as `color`, which
    puts it on `data-label` (`ui/labels.js#labelAttr`); `tokens.css` maps
    `[data-label=…]` to the `--l-*` roles for a label, and

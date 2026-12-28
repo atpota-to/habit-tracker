@@ -451,7 +451,7 @@ export function colorTrackerFor(challenge, tracker, trackers, spaceOf) {
   return compatibleTrackers(challenge, trackers, spaceOf)[0] || null
 }
 
-/** The emoji a challenge row leads with: the trophy for a race, the tracker's own for a streak (D12, D-35). */
+/** The emoji a challenge row leads with: the trophy for a race, the tracker's own for a streak (D12, D-36). */
 export function challengeEmoji(v, trackerEmoji = null) {
   return v?.goal?.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI
 }

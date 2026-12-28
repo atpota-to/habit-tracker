@@ -143,7 +143,7 @@ export default function NewTracker() {
   const noSport = kindOf(c.draft) === 'workout' && !String(c.draft.config?.sport || '').trim()
   const sportProps = { 'aria-describedby': tried && blocker && noSport ? whyId : undefined }
   const name = (c.draft.name || '').trim()
-  // A named tracker with no emoji yet (D-35): the button says what is next,
+  // A named tracker with no emoji yet (D-36): the button says what is next,
   // and a press opens the picker rather than only saying why not.
   const needsEmoji = blocker === EMOJI_BLOCKER
   const primaryWords = needsEmoji ? 'Pick an emoji' : last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]

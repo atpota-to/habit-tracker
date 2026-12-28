@@ -21,7 +21,7 @@
 //    deleted (P2.11); every var(--x) those use is defined too.
 // 5. src/app/theme.js PAGE_COLORS (the pre-paint theme-color) match --page,
 //    and index.html carries its PREPAINT_SCRIPT and two theme-color metas.
-// 6. Any colour (D-35). A tracker's colour may be a hex, whose roles
+// 6. Any colour (D-36). A tracker's colour may be a hex, whose roles
 //    src/utils/customColor.js works out. Every pair asserted for a label is
 //    asserted again for a sweep of the whole colour space (a 16-step grid,
 //    the labels' own solids and a few thousand seeded picks), in both
@@ -306,7 +306,7 @@ for (const theme of THEMES)
     }
 for (const theme of THEMES) tokenValue('--l-ring-shadow', theme, 'mustard')
 
-// ---------------------------------------------------------------- any colour (D-35)
+// ---------------------------------------------------------------- any colour (D-36)
 
 const custom = await import(pathToFileURL(join(ROOT, 'src/utils/customColor.js')).href)
 

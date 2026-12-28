@@ -1,4 +1,4 @@
-// ColorField: pick any colour (spec 5, D-35): a field of one hue's shades
+// ColorField: pick any colour (spec 5, D-36): a field of one hue's shades
 // (paler to the left, darker to the foot) and the hue slider under it.
 //
 //   const [hsv, setHsv] = useState({ h: 328, s: 0.8, v: 0.76 })

@@ -182,7 +182,7 @@ group('what stops a save', () => {
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
   const ready = { ...teal, connection: { ...teal.connection, field: 'artistName' } }
-  ok(createBlocker(ready) === 'Pick an emoji to continue', `then its emoji (D-35): ${createBlocker(ready)}`)
+  ok(createBlocker(ready) === 'Pick an emoji to continue', `then its emoji (D-36): ${createBlocker(ready)}`)
   ok(createBlocker({ ...ready, icon: '🎧' }) === '', 'and then it can be made')
 })
 

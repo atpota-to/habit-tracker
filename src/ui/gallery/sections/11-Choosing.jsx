@@ -1,7 +1,7 @@
 // Choosing: Segmented (nav, filter, radio), ChoiceCard, Checkbox, Swatches,
 // ChipToggle and StarRating, with the artboards' own options (D0a, D4, D7 to
 // D11, D14; Books and Films' stars, D-31), and any colour: the swatches'
-// last circle and the ColorField it opens onto (D-35).
+// last circle and the ColorField it opens onto (D-36).
 import { useId, useState } from 'react'
 import Segmented from '../../Segmented.jsx'
 import Stepper from '../../Stepper.jsx'
@@ -532,7 +532,7 @@ export function Section() {
         <Colour surface="canvas" />
       </Demo>
 
-      <Demo title="Any colour" snug wide note="Six labels and a last circle, ringed with the spectrum, that opens the colour sheet (D-35). A button beside the radiogroup, never a radio.">
+      <Demo title="Any colour" snug wide note="Six labels and a last circle, ringed with the spectrum, that opens the colour sheet (D-36). A button beside the radiogroup, never a radio.">
         <AnyColour />
       </Demo>
 

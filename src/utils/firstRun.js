@@ -150,7 +150,7 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
     const v = visOf(idea.id)
     if (v === 'public' || v === 'unlisted') draft.visibility = v
     const fields = buildFields(draft, { now })
-    // Every tracker starts with an emoji (D-35). Nobody picks one here, so an
+    // Every tracker starts with an emoji (D-36). Nobody picks one here, so an
     // idea without its own takes the one its words point at ("Guitar" is the
     // guitar), else its kind's.
     if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })

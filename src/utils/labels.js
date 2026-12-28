@@ -1,4 +1,4 @@
-// Tracker colours: the six labels and any colour (spec §3.3, D-35).
+// Tracker colours: the six labels and any colour (spec §3.3, D-36).
 //
 // A tracker's `color` field (a ≤32-char string on every tracker lexicon)
 // holds one of six label ids, or a hex colour of the owner's own choosing.

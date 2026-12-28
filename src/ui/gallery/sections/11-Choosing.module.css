@@ -71,7 +71,7 @@
   background: var(--sunken);
 }
 
-/* A colour of one's own, as a tracker's tile and a solid pill (D-35). */
+/* A colour of one's own, as a tracker's tile and a solid pill (D-36). */
 .ownTile {
   display: grid;
   place-items: center;

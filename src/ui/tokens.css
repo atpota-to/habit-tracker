@@ -11,7 +11,7 @@
  * - A tracker's colour: put data-label="brick|slate|mustard|moss|plum|kraft|grey"
  *   on an element and read the --l-* roles inside it. An absent or unknown
  *   label is grey. Never read the raw --<label>-* palette from a component.
- *   A colour of the owner's own (D-35) is a hex on data-label; its roles are
+ *   A colour of the owner's own (D-36) is a hex on data-label; its roles are
  *   not in this file: src/utils/customColor.js derives them to the same
  *   contrast pairs and src/utils/labelStyles.js writes its rule on first use.
  * - "@group" comments name the sections the gallery (src/ui/gallery) shows.
@@ -115,7 +115,7 @@
   /* @group Type */
   --font-display: 'Gabarito', ui-sans-serif, system-ui, sans-serif;
   --font-text: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif;
-  /* A tracker's emoji (D-35): the device's own colour emoji, never a text face's outline. */
+  /* A tracker's emoji (D-36): the device's own colour emoji, never a text face's outline. */
   --font-emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji', sans-serif;
 
   --fw-regular: 400;
@@ -228,7 +228,7 @@
   --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);  /* a sheet, a page or a step settling: fast, then a long soft stop */
   --motion-slide: 1;        /* multiply a slide distance by this; 0 under reduced motion */
 
-  /* @group Any colour (D-35) */
+  /* @group Any colour (D-36) */
   /* The ring round the swatch that opens the colour sheet, the hue slider's
      track, and the colour field's fall to black. Paint, not roles: nothing
      reads against them (the field's thumb and the slider's carry their own
@@ -539,7 +539,7 @@
   --l-ring: var(--kraft-ring);
 }
 
-/* The colour field's own hue at full strength (D-35). ui/ColorField.jsx sets
+/* The colour field's own hue at full strength (D-36). ui/ColorField.jsx sets
    --hue, a number of degrees, on the element; a token on :root could not
    read it there. */
 [data-hue] {

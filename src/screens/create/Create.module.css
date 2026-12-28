@@ -432,7 +432,7 @@ div.body {
   height: 30px;
   flex: none;
   border-radius: var(--r-full);
-  /* White under the emoji, as the check-in card it previews (D-35). */
+  /* White under the emoji, as the check-in card it previews (D-36). */
   background: var(--white);
   display: inline-flex;
   align-items: center;

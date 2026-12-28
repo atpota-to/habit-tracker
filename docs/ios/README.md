@@ -115,8 +115,8 @@ private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
 `src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
 alpha.
 
-**Emoji and any colour changed on the web on 2026-12-28 (D-35), and this app
-is not ported** (plan P12.4). On the web a tracker's mark is its emoji, an
+**Emoji and any colour changed on the web on 2026-12-28 (D-36), and this app
+is not ported** (plan P13.4). On the web a tracker's mark is its emoji, an
 emoji is asked for when a tracker is made, and `color` may hold a hex. No
 spec here says so yet: 04 (`labels.js`), 05 (`trackerGlyph.js`,
 `trackerForm.js`, `firstRun.js`), 10 and 11 (the tiles, the swatches, the
@@ -126,7 +126,7 @@ code, not tried on a device:
 
 - A hex `color` draws as the nearest of the six named colours, or grey for
   one that is near grey, very dark or very pale (`TrackerLabels.labelOf`, the
-  web's rule before D-35). So a tracker can be one colour on the web and
+  web's rule before D-36). So a tracker can be one colour on the web and
   another here.
 - It draws line glyphs, and a tracker's `icon` only picks one, as before.
 - Saving a tracker's settings here writes only what was changed

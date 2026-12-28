@@ -1,4 +1,4 @@
-// Any colour for a tracker (D-35): one picked colour → the fifteen label
+// Any colour for a tracker (D-36): one picked colour → the fifteen label
 // roles, in light and in dark.
 //
 // A tracker's `color` holds a label id (brick, slate, mustard, moss, plum,

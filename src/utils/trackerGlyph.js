@@ -1,7 +1,7 @@
 // A tracker's emoji and colour (pure): the one answer every screen draws
 // (spec §5: a tracker wears the same emoji and colour on Home, the check-in
 // card, the summary, the board, its page, the log sheet, check-in setup,
-// groups and challenges). Plan cohesion before P6.18; emoji first since D-35.
+// groups and challenges). Plan cohesion before P6.18; emoji first since D-36.
 //
 //   emojiFor(t, { kind })       the emoji a tracker wears: its own, else the one its kind stands in as
 //   emojiOf(icon)               the emoji an `icon` field holds, or '' (a legacy icon name, nothing)
@@ -11,7 +11,7 @@
 //   challengeAsTracker(v)       the tracker a challenge's clone would be (a streak's glyph before you count it)
 //   emojiParts(icon)            the code points that name an emoji, modifiers dropped
 //
-// A tracker is drawn with its emoji (D-35; the artboards before it drew a
+// A tracker is drawn with its emoji (D-36; the artboards before it drew a
 // line glyph, which the emoji and the name only picked). New tracker asks
 // for one, but a record need not hold one (an older tracker, one another
 // app or an agent wrote), so emojiFor falls back to the emoji its line
@@ -80,7 +80,7 @@ export const FALLBACK_GLYPH = 'amount'
 
 /**
  * The emoji each glyph stands in as, for a tracker with none of its own
- * (D-35). Every TRACKER_GLYPHS name has one (scripts/check-glyphs.mjs).
+ * (D-36). Every TRACKER_GLYPHS name has one (scripts/check-glyphs.mjs).
  */
 export const GLYPH_EMOJI = Object.freeze({
   run: '🏃',
@@ -315,7 +315,7 @@ export function emojiOf(icon) {
 }
 
 /**
- * The emoji a tracker wears (D-35): its own (`icon`), else the one its line
+ * The emoji a tracker wears (D-36): its own (`icon`), else the one its line
  * glyph stands in as: a word in its name ("Evening jog" is 🏃), a workout's
  * sport, Books or Films, how it is logged, what it is (glyphNameFor's
  * order). Never empty.
@@ -395,7 +395,7 @@ export function challengeAsTracker(v) {
 /**
  * The colour a tracker paints with, for `data-label` and the `color` prop
  * of the ui primitives: a label id or a hex of the owner's own
- * (utils/labels.js#labelOf, D-35), else 'grey'. Takes a tracker record or
+ * (utils/labels.js#labelOf, D-36), else 'grey'. Takes a tracker record or
  * the raw `color` field.
  */
 export function colorIdOf(tracker) {

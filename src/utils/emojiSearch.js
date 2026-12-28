@@ -164,7 +164,7 @@ export function suggestEmojis(text, limit = 12) {
 /**
  * The one emoji a name's own words point at ("Guitar practice" is the
  * guitar), or '' when no word names one. First run gives a typed idea this
- * (D-35), since nobody is there to pick.
+ * (D-36), since nobody is there to pick.
  */
 export function emojiForWords(text) {
   return wordEmojis(text, 1)[0] || ''

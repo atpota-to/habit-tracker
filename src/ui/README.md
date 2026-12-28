@@ -47,7 +47,7 @@ overview. Where they disagree, the code is right; fix this file.
 
 A tracker's colour is its `color` field: one of seven label ids (`brick`,
 `slate`, `mustard`, `moss`, `plum`, `kraft`, or `grey` for absent or
-unknown), or a hex of the owner's own, `#RRGGBB` (D-35). A screen resolves it
+unknown), or a hex of the owner's own, `#RRGGBB` (D-36). A screen resolves it
 with `utils/trackerGlyph.js#colorIdOf` (`utils/labels.js#labelOf`, with
 `'grey'` for none) and passes the id down; `labelOf` alone returns `null` for
 grey, which a component reads as "inherit an ancestor's label". Components
@@ -358,20 +358,20 @@ A native 22px checkbox in ink. Artboards: D0b, D10.
 #### Swatches (`Swatches.jsx`)
 The tracker colour picker: seven 44px circles. Artboards: D8, DD4.
 - Props: `{ value, onChange(id), label = 'Colour', labelledBy, options = LABEL_IDS, names = {}, surface = 'page', spread = true, more, className }`; re-exports `LABEL_IDS`, `LABEL_NAMES` from `labels.js`
-  - `more = { color, selected, label = 'Any colour', onOpen }` adds a last circle ringed with the spectrum (`--spectrum`) that opens a colour picker (D-35, not drawn). It shows a plus, or, when `selected` (the colour is none of `options`), `color` as its centre with the selected ring.
+  - `more = { color, selected, label = 'Any colour', onOpen }` adds a last circle ringed with the spectrum (`--spectrum`) that opens a colour picker (D-36, not drawn). It shows a plus, or, when `selected` (the colour is none of `options`), `color` as its centre with the selected ring.
   - `surface` (`'page'` · `'canvas'` · `'surface'` · `'sunken'`) sets the gap colour; `spread` spaces them across a phone row and packs them left from 1000px.
 - States: selected (`--l-ring-shadow`, a 3px gap in the surface colour, a 2px ink ring); a focused selected swatch moves its focus ring out to 7px.
 - Accessibility: a `radiogroup` with roving tabindex; each circle is named ("Brick") with a tooltip. `more` is a button beside the group, not a radio (arrowing onto it would open a sheet), named by its `label` ("Any colour", or the screen's "Any colour, #C2267A chosen").
 
 #### ColorField (`ColorField.jsx`)
-Any colour: a field of one hue's shades over a hue slider. Not drawn (D-35).
+Any colour: a field of one hue's shades over a hue slider. Not drawn (D-36).
 - Props: `{ hue = 0, saturation = 0, brightness = 0, color, onChange({ h, s, v }), shadeLabel = 'Shade', hueLabel = 'Hue', className }`; hue 0 to 360, saturation and brightness 0 to 1 (HSV), `color` the hex they make, painted inside the thumb (`utils/customColor.js#hexToHsv`, `hsvToHex` convert). Controlled. Pair it with a hex field, the way in that needs neither control.
 - The field is paler to the left and darker to the foot (`--shade-fall` over white to the hue); a press or a drag anywhere on it moves the thumb. The hue is a native range on `--spectrum-track`.
 - The only inline styles are computed: the thumb's place, and the hue and the colour as custom properties.
 - Accessibility: the thumb is a `slider` named by `shadeLabel`, saying "Saturation 80%, brightness 76%": the arrows move a step, Shift ten, Home and End the palest and the fullest, Page Up and Page Down the lightest and the darkest. The hue is named by `hueLabel` and says its degrees.
 
 #### Emoji (`Emoji.jsx`)
-An emoji drawn as a picture at a size, in the platform's emoji face (`--font-emoji`). D-35.
+An emoji drawn as a picture at a size, in the platform's emoji face (`--font-emoji`). D-36.
 - Props: `{ children, size = 20, spoken = false, className }`; `size` is the font size in px (a custom property, the one inline style); the box is square, 1.2 times the size, since an emoji's width differs by device.
 - Accessibility: `aria-hidden` (the row, heading or button around it carries the words) unless `spoken`, for a picker's cell whose button has no other words.
 
@@ -449,7 +449,7 @@ A display chip, not a control. Artboards: D1, D2, D8, D10, D11, D15.
 A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
 - Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', density = 'default', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'tint', className })`
   - `size`: `'auto'` (64 with a subtitle, else 50) · `'sm'` 50 · `'md'` 56 · `'lg'` 64; `variant = 'card'` is the outlined card link (D1, D16); a `<strong>` in `value` is ink 800 ("3rd of 6").
-  - `density = 'tracker'` draws the row to `TrackerRow`'s measure (58px, 7px 6px, the name at its weight with or without a subtitle), for a row among TrackerRows (an area's challenges); lead it with `RowIcon size={36}`, TrackerRow's tile. `RowIcon`'s sizes are 32, 36 and 40. `RowIcon`'s `icon` is a node (an `<Emoji>`, a line icon); `tone = 'tint'` is the label's tint, the tile a tracker's emoji sits on (D-35; D1 and D12 drew a line glyph on its solid), `'neutral'` D12's groups.
+  - `density = 'tracker'` draws the row to `TrackerRow`'s measure (58px, 7px 6px, the name at its weight with or without a subtitle), for a row among TrackerRows (an area's challenges); lead it with `RowIcon size={36}`, TrackerRow's tile. `RowIcon`'s sizes are 32, 36 and 40. `RowIcon`'s `icon` is a node (an `<Emoji>`, a line icon); `tone = 'tint'` is the label's tint, the tile a tracker's emoji sits on (D-36; D1 and D12 drew a line glyph on its solid), `'neutral'` D12's groups.
 - States: static, link (`href`), button (`onClick`), hover, `current` (`--fill-on`). A title or subtitle too long for its line wraps inside the text column (`overflow-wrap: anywhere`), never running under the value; a handle can break before each dot with `<wbr>` (the challenge's Invited rail), the wrap then the fallback for one part too long.
 - Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Real spaces sit between the title, subtitle and value (the flex boxes draw none), so the row's words read apart. Rules separate rows, none after the last, and give way either side of a lit row (the current one, or the one under the pointer or the focus), so its rounded fill or ring never meets a straight line.
 
