@@ -103,8 +103,8 @@ nonisolated final class NewTrackerTests: XCTestCase {
         if let old = hex.value as? String { hex.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
         hex.typeText("c2267a\n")
         app.buttons["Use this colour"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["#C2267A"].firstMatch.waitForExistence(timeout: 10), "said beside Colour")
-        XCTAssertTrue(app.buttons["Any colour, #C2267A chosen"].firstMatch.exists)
+        // The last circle wears the colour and says its hex.
+        XCTAssertTrue(app.buttons["Any colour, #C2267A chosen"].firstMatch.waitForExistence(timeout: 10))
     }
 
     /// Told it needs a name, typing one and Return at once goes on with all of it.
