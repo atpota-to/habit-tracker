@@ -4012,33 +4012,78 @@ export const LABELS = [
 export const LABEL_IDS = LABELS.map((l) => l.id)   // ['brick','slate','mustard','moss','plum','kraft']
 ```
 
-`labelOf(trackerOrRaw)`: raw = the string, or `tracker.value.color`;
+`labelOf(trackerOrRaw)` (web D-36: a colour is one of the six or a hex of
+the owner's own): raw = the string, or `tracker.value.color`;
 null/undefined → null; `v = String(raw).trim()`; empty → null; `id =
-v.toLowerCase()`; a label id → it; `grey`/`gray`/`none` → null; else
-`hexToHsl(v)` (`#` optional; 3 or 6 hex digits; else null → null); a
-saturation `< 0.12`, lightness `< 0.08` or `> 0.94` → null; else the label with
-the smallest circular hue distance `min(|h - hue|, 360 - |h - hue|)` (first
-wins on a tie, in LABELS order).
+v.toLowerCase()`; a label id → it; anything not beginning with `#` → null
+(`grey`, `gray`, `none`, a bare `3E6CA0`); else `normalizeHex(v)`
+(`customColor.js`: three or six hex digits in either case, three doubled,
+upper case, `#RRGGBB`; an alpha form or anything else → null). A hex is no
+longer brought to its nearest label: `hexToHsl` and the hue distance are
+gone, and so are the saturation and lightness cut-offs, so `#888888`,
+`#FFF` and `#000` are colours of their own. On the web `labelOf` also asks
+for the hex's style rule (`labelStyles.js#ensureLabelStyle`); here the
+palette is made where it is drawn (10 §3.3).
 
-`hexToHsl`: `r,g,b /255`; `max, min, d = max - min, l = (max + min) / 2`;
-`d === 0` → `{ h: 0, s: 0, l }`; `h = max === r ? ((g - b) / d) % 6 : max ===
-g ? (b - r) / d + 2 : (r - g) / d + 4`; `h *= 60`; `h < 0 → += 360`;
-`s = d / (1 - |2l - 1| || 1)` (the `|| 1` guards l = 0 or 1). JS `%` keeps
-the sign of the dividend: Swift uses `truncatingRemainder(dividingBy:)`.
+`isCustomLabel(id)`: a string beginning with `#`. `labelName(id)`: a hex as
+it is, a label's name, else `'None'`. The UI never turns a label into a
+colour (`data-label` → tokens); in SwiftUI the design system maps the id to
+its colour roles (`10-design-system.md`), a hex's worked out by
+`CustomColor` (§2.13.1).
 
-`labelName(id)`: the label's name, else `'None'`. The UI never turns a label
-into a colour (`data-label` → tokens); in SwiftUI the design system maps the
-id to its colour roles (`10-design-system.md`).
-
-Swift (C-23, built at K1.4, 3.3): the views get a total type,
-`TrackerLabel` (the six and `grey`); `labelOf` still mirrors the JS
-(`TrackerLabel?`, nil for no label, never `.grey`) and `colorIdOf` (05's
+Swift (C-23 as amended by C-283, built at K1.4 and rebuilt for D-36): the
+views get a total type, `TrackerLabel`: a `RawRepresentable` struct whose
+raw value is one of the seven named ids (the six and `grey`, the static
+members and `allCases`, in the Swatches' order) or a hex, `#RRGGBB` in
+upper case (`TrackerLabel.custom(_:)`, `isCustom`, `hex`). It was an enum
+of seven cases; a hex needs a value of its own, and a struct keeps every
+`.brick` and `allCases` in the code as it was. `labelOf` still mirrors the
+JS (`TrackerLabel?`, nil for no label, never `.grey`) and `colorIdOf` (05's
 `trackerGlyph.colorIdOf`, homed here) is `labelOf ?? .grey`. Both take the
 raw string or a `TrackerRef` (`value.color`: absent or JSON `null` is no
 label; any other value goes through `jsString`, as JS `String(raw)`). An
 id is compared by code unit (`JSText.utf8Equal`), as JS `===` is, never
-by Swift's canonical equivalence. `labelName(.grey)` is "None";
-`TrackerLabel.displayName` says "Grey" (the Swatches picker's name).
+by Swift's canonical equivalence. `labelName(.grey)` is "None" and a hex's
+is the hex; `TrackerLabel.displayName` says "Grey" (the Swatches picker's
+name) and a hex as it is. `TrackerLabel(rawValue:)` takes a named id
+exactly or a hex beginning with `#`, so a snapshot or an intent's stored
+label decodes to the same value `labelOf` gives.
+
+#### 2.13.1 `customColor.js` (web D-36)
+
+A hex's fifteen roles in both themes, to the contrast rules the six labels
+keep (spec §3.3 "A colour of your own"). It imports nothing (`api/og.js`
+bundles it) and copies the neutrals it measures against (`TOKEN_MIRROR`,
+which `scripts/design/check-tokens.mjs` holds to `tokens.css`). The rules
+are 10 §3.3.1's; what a util reads of it:
+
+- `normalizeHex(v)`: above. `isCustomColor(v)`: a string that begins with
+  `#` and normalises.
+- `customRoles(hex)` → `{ hex, solid, nudged, onDark, light: {…15 roles},
+  dark: {…15 roles} }`, or null. `solid` is the colour the solid is drawn
+  in: the picked one, or one a little darker or lighter where neither ink
+  nor white would read on it (`nudged`; about a quarter of all colours).
+  The record keeps the pick. The role names are `ROLE_NAMES`, the labels'
+  own fifteen.
+- `TINT_SHOWS` (`light: 1.12`, `dark: 1.25`): how far a tint stands from
+  the page. `contrast(a, b)`: WCAG contrast of two hexes.
+- `hexToHsv`, `hsvToHex`: the web's colour field. Not ported: the app picks
+  in the system's colour picker (C-285).
+
+Swift: `DesignTokens/CustomColor.swift` (`CustomColor.normalizeHex`,
+`isCustomColor`, `roles(_:) -> CustomColorRoles?`, `contrast`,
+`tintShows(_:)`) follows the module step for step, on `Double`, rounding
+where the JS rounds (`mix` as `Math.round`, an alpha as `toFixed(2)`). Its
+neutrals are `NeutralTokens`' (the exporter's copy of `tokens.css`), not a
+second copy. `LabelTokens.colors(_:)` gives a named label its generated
+roles and a hex `CustomColor.roles`', so everything that reads a label's
+roles (`Contrast.composite`, the app's `LabelPalette`) takes either.
+Parity: `Fixtures/custom-colours.json`, which `ios/Tools/export-tokens.mjs`
+writes from `customRoles` over the colours `check-tokens` sweeps (every
+colour through one digest, one in twenty line by line, and what
+`normalizeHex`, `isCustomColor` and `labelOf` read), and `CustomColorTests`,
+which also holds each swept colour to the contrast pairs the seven labels
+keep.
 
 ### 2.14 `leveling.js`, `levelText.js`, `constants/schemes.js`
 
@@ -6016,21 +6061,26 @@ public enum NumMath {
     public static func initials(_ name: String?) -> String           // UTF-16 code units (JSText.utf16Prefix), a cut surrogate dropped (2.12.4)
 }
 
-// Util/Labels.swift (built at K1.4, C-23)
-public enum TrackerLabel: String, CaseIterable, Codable, Sendable {   // Swatches order
-    case brick, slate, mustard, moss, plum, kraft, grey
-    public var displayName: String { get }                            // "Brick" … "Grey"
+// Util/Labels.swift (built at K1.4, C-23; a struct since D-36, C-283)
+public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseIterable {
+    public let rawValue: String                                       // a named id, or "#RRGGBB" in upper case
+    public static let brick, slate, mustard, moss, plum, kraft, grey: TrackerLabel
+    public static let allCases: [TrackerLabel]                        // the seven named, Swatches order; never a hex
+    public init?(rawValue: String)                                    // a named id exactly, or a hex beginning with "#"
+    public static func custom(_ hex: String?) -> TrackerLabel?        // normalizeHex; nil for what is no hex
+    public var isCustom: Bool { get }                                 // isCustomLabel
+    public var hex: String? { get }                                   // the hex of a custom one
+    public var displayName: String { get }                            // "Brick" … "Grey"; a hex as it is
 }
 public enum TrackerLabels {
     public struct Entry: Sendable, Hashable { public let id: TrackerLabel; public let name: String; public let hue: Double }
     public static let labels: [Entry]                                 // LABELS: the six, picker order (no grey)
     public static let ids: [TrackerLabel]                             // LABEL_IDS
-    public static func labelOf(_ raw: String?) -> TrackerLabel?       // nil = no label; never .grey
+    public static func labelOf(_ raw: String?) -> TrackerLabel?       // nil = no label; never .grey; a hex is itself (D-36)
     public static func labelOf(_ tracker: TrackerRef?) -> TrackerLabel?   // value["color"]: absent or null → nil, else jsString
-    public static func labelName(_ id: TrackerLabel?) -> String       // "None" for nil and .grey
+    public static func labelName(_ id: TrackerLabel?) -> String       // "None" for nil and .grey; a hex as it is
     public static func colorIdOf(_ raw: String?) -> TrackerLabel      // trackerGlyph.colorIdOf: labelOf ?? .grey
     public static func colorIdOf(_ tracker: TrackerRef?) -> TrackerLabel
-    // internal: hsl(ofHex:)
 }
 ```
 
@@ -8502,9 +8552,9 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `hmsToSeconds(hours: 'Infinity', minutes: '0')`, `(hours: '1e20')` (K2.1; JS `Infinity` and 3.6e23; `-Infinity` hours with `Infinity` minutes NaN) | 0, 0 |
 | `elapsedSeconds(iso day 0 13:50, NOW2)` | 2520 |
 | `armedClockTracker(trackers, running reading, nil)`; no running; + a second time tracker; that one as lastUri | reading; reading; nil; the second |
-| `labelOf` `brick`, `' Slate '`, `'#3E6CA0'`, `'#888888'`, `{}`, `'grey'`, nil, `'moss'` | brick, slate, slate, nil, nil, nil, nil, moss |
-| `labelOf` `#c0392b`, `#e67e22`, `#f1c40f`, `#27ae60`, `#8e44ad`, `#fff`, `#000`, `#a0522d`, `#abc`, `#7fff00`, `#ff00ff`, `#00ffff`, `#0000ff`, `Brick`, `' MOSS '`, `gray`, `#12345` | brick, kraft, mustard, slate, plum, nil, nil, brick, slate, moss, plum, slate, slate, brick, moss, nil, nil |
-| `LABEL_IDS` | `[brick, slate, mustard, moss, plum, kraft]`; `labelName('plum')` Plum, `(nil)` None |
+| `labelOf` `brick`, `' Slate '`, `'#3E6CA0'`, `'#888888'`, `{}`, `'grey'`, nil, `'moss'` (web D-36, Node 2026-12-28) | brick, slate, `#3E6CA0`, `#888888`, nil, nil, nil, moss |
+| `labelOf` `#c0392b`, `#e67e22`, `#f1c40f`, `#27ae60`, `#8e44ad`, `#fff`, `#000`, `#a0522d`, `#abc`, `#7fff00`, `#ff00ff`, `#00ffff`, `#0000ff`, `Brick`, `' MOSS '`, `gray`, `#12345`, `3E6CA0`, `#3e6ca0ff`, `' #3e6ca0 '` (web D-36, Node 2026-12-28) | `#C0392B`, `#E67E22`, `#F1C40F`, `#27AE60`, `#8E44AD`, `#FFFFFF`, `#000000`, `#A0522D`, `#AABBCC`, `#7FFF00`, `#FF00FF`, `#00FFFF`, `#0000FF`, brick, moss, nil, nil, nil, nil, `#3E6CA0` |
+| `LABEL_IDS` | `[brick, slate, mustard, moss, plum, kraft]`; `labelName('plum')` Plum, `(nil)` None, `('grey')` None, `('#C2267A')` `#C2267A`; `isCustomLabel('#C2267A')` true, `('brick')` and `(nil)` false |
 | `clockText` 3130, 330, 3725, 3600, 59, 60, 36000, 59.6, 3599.5, `'90'` (scratch `vec1.mjs`; `check-workouts.mjs`) | `52:10`, `5:30`, `1:02:05`, `1:00:00`, `0:59`, `1:00`, `10:00:00`, `1:00`, `1:00:00`, `1:30` |
 | `clockText` 0, -5, -1, NaN, nil | `''` each |
 | `parseClock` `'52:10'`, `'5:30'`, `'1:02:05'`, `' 52:10 '`, `'60:00'`, `'00:30'`, `'1:2'`, `'10:5'`, `'1:02:5'`, `'2:3:4'` | 3130, 330, 3725, 3130, 3600, 30, 62, 605, 3725, 7384 |

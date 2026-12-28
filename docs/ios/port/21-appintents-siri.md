@@ -488,7 +488,11 @@ public struct TrackerSnapshot: Sendable, Hashable, Identifiable {
     public var categories: [String]    // time
     public var vocabulary: [String]    // list choice mode
     public var summary: String?        // description
-    public var labelID: String?        // brick | slate | mustard | moss | plum | kraft
+    public var labelID: String?        // brick | slate | mustard | moss | plum | kraft, or since web D-36 a hex of the
+                                       // owner's own, "#C2267A" (00 §5: `TrackerLabel`, a struct since C-283)
+    public var emoji: String?          // web D-36: the emoji it wears (05 2.7.5 `emojiFor`, never empty when written);
+                                       // nil in a snapshot written before D-36. `mark` is what a widget draws:
+                                       // `emoji`, else its glyph's stand-in (`TrackerGlyph.emoji(glyph)`), 00 C-286
     public var inSpace: Bool           // written to a permissioned repo (personal or group space)
     public var inGroupSpace: Bool
     public var isConnected: Bool       // auto-tracked: manual logs refused

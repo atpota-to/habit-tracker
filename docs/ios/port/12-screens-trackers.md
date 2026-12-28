@@ -3642,6 +3642,19 @@ again) sits over the sections, at most 640 pt wide, computed only once
 
 In order:
 
+0. **Emoji**, beside the Name, on its left (web D-36; `EmojiButton`): a
+   label `Emoji` over a square button a field high (`Size.fieldH`, 52;
+   radius `field`). With an emoji: the emoji at 26 on the colour's tint
+   (`l.tint`, the tracker's colour as picked so far). With none: a 20pt
+   plus on `surface` inside a field's line. Named `Emoji 🎸, change it` or
+   `Pick an emoji` (`DetailsMark.buttonName`). It opens Pick an emoji
+   (§10.4.1) with the name for its suggestions; a pick sets the draft's
+   `icon`. What it shows is `draftEmoji(draft, mode)`
+   (`DetailsMark.emoji(_:isSettings:)`): the draft's own emoji, else in
+   settings the stand-in every screen draws for the tracker (05 2.7.5,
+   never written until one is picked), else in New tracker nothing: a new
+   tracker has to have its own. In New tracker a press of the primary that
+   is stopped for want of one opens the sheet (§11).
 1. `ConceptField(label: "Name", maxLength: 100, placeholder:)`; the
    placeholder by kind (`namePlaceholder`): `Floss` (yes or no), `Water`
    (count), `Run` (amount), `Mood` (rating), `Reading` (timer), `Garden log`
@@ -3676,12 +3689,20 @@ In order:
    again once it is disconnected.
 3. `ConceptTextArea(label: "Description", note: "optional", rows: 2,
    maxLength: 1000)`.
-4. `Colour`: `Swatches` (seven labels, grey when none; surface `page` on a
-   phone, `canvas` on iPad).
-5. `Emoji` (note `optional`, settings and one page only): a `PickGroup` of
-   four columns: `None`, then up to seven emoji suggested from the name
-   (`EmojiSearch.suggest(name, 7)`), the current one first if not
-   suggested; hidden when nothing is suggested.
+4. `Colour` (web D-36): `Swatches` of the six labels and **Any colour**
+   (10 §9.4's `more`; surface `page` on a phone, `canvas` on iPad). The
+   colour is `colorIdOf(draft.color)`; one of the six is the chosen
+   swatch. Any other (grey, or a hex of the owner's own) is worn by the
+   Any colour circle, named `Any colour, Grey chosen` or `Any colour,
+   #C2267A chosen`, and a hex is also said beside the label as its note
+   (`Colour  #C2267A`; `ColourPickerWords.fieldNote`, `more`). Pressing
+   the circle opens Pick a colour (§10.4.2) on the colour, with the
+   sample's emoji `draftEmoji(draft, mode) || emojiFor(draftAsTracker(draft))`
+   (`DetailsMark.sampleEmoji`) and the name. Before D-36 this was seven
+   swatches, and a hex was drawn as its nearest label.
+5. (Gone with D-36: `Emoji`, note `optional`, a `PickGroup` of suggestions
+   in settings and on the one page. The emoji is item 0, on every step
+   that has Details.)
 6. **Areas** (`FolderChoice`, D-27; the records are folders): the areas it
    can be in are 05 `trackerForm.folderChoices(folders, tracker:,
    partSpace:)` (08 `areas.areaFolders`: same repo, never a group's
@@ -3705,6 +3726,84 @@ In order:
    `CreateTrackerState`). The words were `Folders`, `New folder`, `A
    folder` and `Folders are public records, so a tracker in a space isn't
    filed in one.` before `ddecb23`.
+
+#### 10.4.1 Pick an emoji (`screens/shared/EmojiSheet.jsx`, `utils/pickers.js`; web D-36, no artboard)
+
+A sheet: every emoji there is, in nine groups, searched by name and
+keyword. Title `Pick an emoji`.
+
+- **The search and the groups stay put** over the grid (the web's
+  `toolbar` slot of the sheet): a search field `Search every emoji`
+  (focused when the sheet opens on the web; not on iOS, where that would
+  raise the keyboard over the grid), then nine tabs, one per group of
+  `constants/emojis.js#EMOJI_CATEGORIES` (`EmojiCatalog.categories`: each
+  an emoji as its mark, named by the group's label; the open one on `fill`
+  over a 2pt `ink` line), a tablist named `Group`. The tabs are hidden
+  while a search is typed. The sheet opens on the group its emoji is in
+  (`emojiGroupOf`), the first with none.
+- **The grid** (named `Emoji`), cells 44 square at 26, the chosen one on
+  `fill` inside a 2pt `ink` ring, each cell's name the emoji's own
+  (`spoken`). With nothing typed: `Suggested for {name}` (`Suggested`
+  with no name), up to 8 from the name's words
+  (`suggestEmojis(name, EMOJI_SUGGESTIONS)`, the general ones when no
+  word names one), then the open group under its label. Typing searches
+  every emoji (`searchEmojis(query)`, at most `SEARCH_LIMIT` 300 drawn):
+  the answers alone, under a line when there is something to say
+  (`searchNote`): `No emoji for “{q}”. Try another word.`, or `The first
+  300 of {n}. Add a word to narrow it.`, announced when it comes.
+- **Choosing.** A press chooses a cell; the primary takes it: `Use 🎸`,
+  or `Pick an emoji` (disabled) while none is chosen (`useEmojiWords`).
+  `Cancel` beside it. Return in the search chooses its first answer, and
+  Return again uses it (a first answer already chosen is used at once).
+  On the web a double click uses a cell at once and the arrow keys walk
+  the grid; neither is on iOS (C-287).
+- Swift: `Screens/Shared/EmojiSheet.swift` (`EmojiSheet(value:name:onPick:)`
+  in a `SheetScaffold`, the search and tabs a pinned section header over a
+  lazy grid) over TrackerKit's `EmojiPick` (the query and its answers, the
+  open group, the chosen emoji, `suggested(for:)`, `inGroup`, `note`,
+  `useWords`, `canUse`, `submitSearch()`) and `EmojiPickerWords`
+  (`Util/Trackers/TrackerPickers.swift`; `TrackerPickersTests` against the
+  web's answers in `tracker-marks.json`).
+
+#### 10.4.2 Pick a colour (`screens/shared/ColourSheet.jsx`, `ui/ColorField`, `utils/pickers.js`; web D-36, no artboard)
+
+A sheet: any colour, or one of the seven the app always had. Title `Pick a
+colour`.
+
+- **The sample** at the top is the tracker as its screens draw it in the
+  colour being picked: a check-in card's head on the solid (the emoji on
+  a 40pt white circle, the name in `l.onSolid`), then a row on `page`
+  (the emoji on a 36pt tint tile, the name, a `Log` pill in `l.ink` on
+  `l.tint`). The name is `Your tracker` when there is none
+  (`ColourPick.sampleName`). Decorative.
+- **The colour.** On the web a colour field (saturation by brightness,
+  `ui/ColorField`) and a hue slider, kept as HSV. **On iOS the system's
+  `ColorPicker`** (`supportsOpacity: false`), one row labelled `Any
+  colour` that opens the system's own picker (grid, spectrum, sliders,
+  the eyedropper) (C-285; owner question I-135). What comes back is
+  brought to sRGB and rounded to a hex.
+- **Hex**: a field holding the colour as `#RRGGBB`, upper case, at most 7
+  characters. Typing a hex (three or six digits, with or without `#`)
+  moves the colour; anything else leaves it, and once the field has been
+  left says `Use six letters or digits: 0 to 9 and A to F.` (`HEX_ERROR`).
+  Under it, only for a colour drawn a shade off the pick (05/10 §3.3.1's
+  `nudged`): `Drawn a little darker, so the words on it stay readable.`
+  or `… lighter, …` (`adjustedNote`). The record keeps the pick.
+- **Or one of these**: `Swatches` of the seven, grey last
+  (`PRESET_COLOURS`), on the sheet's surface. Pressing one chooses that
+  label (the hex field shows its solid in the theme on screen); moving
+  the colour or typing a hex leaves the labels for a colour of the
+  owner's own, except a move to the very colour a label already stands
+  at, which keeps the label.
+- `Cancel`, `Use this colour`: a label id, or the hex. Nothing is written
+  until the form it was opened from is saved.
+- Swift: `Screens/Shared/ColourSheet.swift`
+  (`ColourSheet(value:emoji:name:theme:onPick:)`) over TrackerKit's
+  `ColourPick` (`preset`, `hex`, `text`, `touched`; `move(to:)`,
+  `type(_:)`, `leaveHex()`, `choose(_:theme:)`, `label`, `result`,
+  `error`, `note`) and `ColourPickerWords`. `ColourPick` keeps a hex and
+  no HSV: the web's field needs HSV to hold a hue at black or white, and
+  the system picker holds its own state.
 
 ### 10.5 How you log it (`InputSection`, `InputFields.jsx`, the editors)
 
@@ -5085,7 +5184,12 @@ first step still to do (`reachableStep`).
   press the reason (13/18 at 600 `dim`, centred, announced), then `Back`
   (secondary; not on the first step or the one page) and the primary (full,
   56 pt, busy `Creating`): `Next` (kind), `Next: goal` (details), `Next:
-  when and who` (goal), `Create {name}` or `Create it` (who, one page); the
+  when and who` (goal), `Create {name}` or `Create it` (who, one page);
+  **`Pick an emoji`** on any step while the one thing stopping it is the
+  emoji (web D-36: `blocker === EMOJI_BLOCKER`;
+  `CreateTrackerState.primary(_:cal:)`), and pressing it then opens Pick an
+  emoji (§10.4.1) from the Details' emoji button (the name is asked first,
+  as before, and focused); the
   primary's words stay on one line and truncate (its accessibility label
   keeps every word).
 - **iPad (DD4)**: three columns in a 1280 pt measure: the **step list**

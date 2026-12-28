@@ -4682,11 +4682,16 @@ lives at this address` / `The link may be old, or the page may have moved.`
 
 ## 13. Shared: `TrackerGlyph` (`screens/shared/TrackerGlyph.jsx`)
 
-`TrackerGlyph(tracker:, kind:, name:, size: 20)`: the DesignSystem icon named
-by TrackerKit `glyphNameFor(tracker, kind:)` (its emoji, a word in its name,
-how it is logged, its substrate; fallback `amount`). Always decorative
+`TrackerGlyphView(tracker:, kind:, emoji:, size: 20)`
+(`Screens/Shared/TrackerGlyphView.swift`): **the tracker's emoji** (web
+D-36), `TrackerGlyph.emoji(for:kind:)` (05 2.7.5: its own, else a word in
+its name, its sport, how it is logged, its substrate; never empty), drawn
+through 10 §7.1's `LeadMarkView` at 1.1 times `size`. Always decorative
 (`.accessibilityHidden(true)`); the row beside it carries the name. Used in
-every row, card and sheet in this slice.
+every row, card and sheet in this slice: wherever this spec says a
+tracker's glyph or `TrackerGlyph(name:)`, it is this emoji (00 C-283), on
+the tracker's tint in a row or a tile and on white on a solid. Until D-36
+it was the DesignSystem line icon named by `glyphNameFor`.
 
 ---
 

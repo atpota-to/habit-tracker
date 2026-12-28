@@ -1,4 +1,4 @@
-// A tracker's mark: its emoji (docs/ios/port/11-screens-home-checkin.md §1.1;
+// A tracker's mark: its emoji (docs/ios/port/11-screens-home-checkin.md §13;
 // `src/screens/shared/TrackerGlyph.jsx`; D-36), the one every screen leads a
 // tracker with, so Guitar wears 🎸 on Home, a check-in's card, the board and
 // its own page. `TrackerGlyph.emoji(for:kind:)` picks it: the tracker's own,
