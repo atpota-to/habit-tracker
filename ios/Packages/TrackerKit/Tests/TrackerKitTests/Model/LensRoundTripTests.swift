@@ -563,7 +563,7 @@ extension LensRoundTripTests {
         #expect(empty.effectiveHaptics)
         #expect(empty.effectiveAutoShareEnabled)
         #expect(!empty.effectiveShowStreak)
-        #expect(empty.effectiveDefaultVisibility == .unlisted)
+        #expect(empty.effectiveDefaultVisibility == .public)
         #expect(empty.effectiveDefaultEngagement == .everyone)
         #expect(empty.effectiveHand == .right)
         #expect(empty.effectiveTheme == .system)

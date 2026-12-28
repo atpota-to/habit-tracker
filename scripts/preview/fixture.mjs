@@ -2649,8 +2649,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
   if (has('first-run')) {
     // Only the preferences (without onboardedAt) and the progress singleton:
-    // what a brand new account has once the app has stamped its defaults.
+    // what a brand new account has once the app has stamped its defaults. It
+    // has chosen nothing, so New trackers start as is the app's own, Public.
     delete preferencesValue.onboardedAt
+    delete preferencesValue.defaultVisibility
     for (const nsid of Object.keys(records)) if (nsid !== C.preferences && nsid !== C.progress) records[nsid] = []
     for (const list of [trackers, folders, challenges, participations, follows, blocks, occurrences, dashboards, widgets]) list.length = 0
     for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]

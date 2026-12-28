@@ -65,7 +65,7 @@ import TrackerKit
         let store = parts.store, notifications = parts.notifications, referrer = store.pendingReferrer
         return SettingsRows.Inputs(
             full: page.full, ready: store.status == .ready, preferences: store.preferences?.preferences,
-            checkins: store.checkins?.checkins, checkinsKnown: store.checkinsKnown, spaces: parts.spaces.gateInput,
+            startsAs: store.defaultVisibility, checkins: store.checkins?.checkins, checkinsKnown: store.checkinsKnown, spaces: parts.spaces.gateInput,
             health: SettingsRows.Health(available: store.healthIsAvailable, linked: store.healthTrackers.count),
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),

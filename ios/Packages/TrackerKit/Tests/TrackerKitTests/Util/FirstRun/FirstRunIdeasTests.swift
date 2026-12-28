@@ -11,26 +11,26 @@ import Testing
     // MARK: The fifteen
 
     @Test(arguments: [
-        ("idea:running", "Running", .evening, true, nil, nil),
-        ("idea:water", "Water", .evening, true, nil, nil),
-        ("idea:mood", "Mood", .evening, true, "mood", nil),
-        ("idea:reading", "Reading", .evening, true, nil, nil),
-        ("idea:sleep", "Sleep", .morning, true, nil, nil),
-        ("idea:meditation", "Meditation", .morning, true, nil, nil),
-        ("idea:workouts", "Workouts", .evening, true, nil, nil),
-        ("idea:steps", "Steps", .evening, true, nil, nil),
-        ("idea:weight", "Weight", .morning, true, "weight", nil),
-        ("idea:journal", "Journal", .evening, true, nil, nil),
-        ("idea:stretching", "Stretching", .evening, true, nil, nil),
-        ("idea:gardening", "Gardening", .evening, true, nil, nil),
-        ("idea:guitar", "Guitar practice", .evening, true, nil, nil),
-        ("idea:coffee", "Coffee", .evening, true, nil, nil),
-        ("idea:bluesky", "Bluesky posts", .evening, false, nil, "counts itself"),
-    ] as [(String, String, IdeaSlot, Bool, String?, String?)])
-    func eachIdea(_ id: String, _ label: String, _ slot: IdeaSlot, _ asked: Bool, _ sensitive: String?, _ note: String?) throws {
+        ("idea:running", "Running", .evening, true, nil),
+        ("idea:water", "Water", .evening, true, nil),
+        ("idea:mood", "Mood", .evening, true, nil),
+        ("idea:reading", "Reading", .evening, true, nil),
+        ("idea:sleep", "Sleep", .morning, true, nil),
+        ("idea:meditation", "Meditation", .morning, true, nil),
+        ("idea:workouts", "Workouts", .evening, true, nil),
+        ("idea:steps", "Steps", .evening, true, nil),
+        ("idea:weight", "Weight", .morning, true, nil),
+        ("idea:journal", "Journal", .evening, true, nil),
+        ("idea:stretching", "Stretching", .evening, true, nil),
+        ("idea:gardening", "Gardening", .evening, true, nil),
+        ("idea:guitar", "Guitar practice", .evening, true, nil),
+        ("idea:coffee", "Coffee", .evening, true, nil),
+        ("idea:bluesky", "Bluesky posts", .evening, false, "counts itself"),
+    ] as [(String, String, IdeaSlot, Bool, String?)])
+    func eachIdea(_ id: String, _ label: String, _ slot: IdeaSlot, _ asked: Bool, _ note: String?) throws {
         let idea = try #require(FirstRunIdeas.ideas.first { $0.id == id })
         #expect(idea.label == label && idea.slot == slot && idea.asked == asked)
-        #expect(idea.sensitive == sensitive && idea.note == note)
+        #expect(idea.note == note)
         #expect(!idea.isCustom)
         #expect(idea.preset.name == label)
         #expect(idea.preset.icon == nil)

@@ -48,9 +48,10 @@ private struct OverlaySheet: View {
 
     @ViewBuilder private var sized: some View {
         switch overlay.payload {
-        case .log, .accounts:
+        case .log, .accounts, .who:
             // The log sheet is as tall as what its tracker asks, its note and
-            // all (D4b); the accounts' height goes with its step.
+            // all (D4b); the accounts' height goes with its step, and a
+            // question's with what it asks.
             sheet
         case .compose, .report, .importFile, .library:
             // Over the scaffold's own, which are as tall as what is in it: this
@@ -81,6 +82,8 @@ private struct OverlaySheet: View {
             AccountsSheet(intent: intent, id: overlay.id)
         case .library(let trackerUri, let uri, let film):
             LibrarySheet(trackerURI: trackerUri, uri: uri, film: film, close: close)
+        case .who(let ask, let answer):
+            WhoCanSeeSheet(ask: ask, answer: answer, close: close)
         }
     }
 }

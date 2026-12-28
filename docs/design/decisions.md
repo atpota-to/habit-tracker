@@ -45,6 +45,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-32 | Deleting an account | P11.1 to P11.4 | decided |
 | D-33 | What a sign-in asks for | the backend's scopes | decided |
 | D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
+| D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
 | D-36 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -175,6 +176,9 @@ one raised surface instead of the one dark surface.
 (optional, `public` | `unlisted`; absent means `unlisted`), stamped onto new
 trackers like `defaultEngagement`. A space is chosen per tracker, never as a
 default.
+
+**Changed by D-35 (2026-12-27):** absent now means `public`, and a health
+tracker takes no default at all.
 
 ## D-7 · Cutover: parallel switch or hard swap
 
@@ -326,6 +330,10 @@ asked again and the summary draws the import's route.
 **Decision:** yes. "Track this too" and Duplicate create the copy with
 `preferences.defaultVisibility` (absent means off your profile), the same as a
 new tracker.
+
+**Changed by D-35 (2026-12-27):** absent means Public. Copying a health tracker
+asks who can see it; any other duplicate is never more visible than its
+original.
 
 ## D-21 · What "No" on a yes/no card writes
 
@@ -991,6 +999,59 @@ consumer indexes them. Notifications: in-app rows for an invite, being let in
 and people waiting, and invites by push through the spaces beta's notify
 registration (ready, untested against a real PDS). Moderation stays out, as
 decided above.
+
+## D-35 · New trackers start Public, and health ones ask
+
+**Question.** Every new tracker started Off your profile (D-6), so most of
+what people track would never reach a friend unless they changed it. Should
+trackers start Public, and what about the ones that say something about
+someone's health?
+
+**Decision (2026-12-27, the owner's).** New trackers start Public. A health
+tracker has no default: it can't be made until who can see it is picked. Both
+apps do the same.
+
+1. **What counts as health.** Anything linked to Apple Health; and, logged by
+   hand, weight, sleep, mood, heart rate, blood pressure, cycle, symptoms,
+   medication and alcohol. Water, steps and workouts logged by hand are
+   ordinary trackers.
+2. **A name is matched by words.** `utils/healthData.js` reads a tracker's name
+   (and a unit of bpm or mmHg) against an English list. It will miss some: a
+   name in another language, or a word that isn't in the list ("Fibro"). Those
+   start Public like any other tracker. It asks about a few that aren't health
+   ("Cycle to work"), since asking costs a press and a miss can publish
+   something. A form's own columns aren't read.
+3. **Nothing is chosen for you.** New tracker and first run show Public and Off
+   your profile with neither picked, and Create, Done and First check-in wait.
+   "New trackers start as" still sets the start of every other tracker, and
+   never a health one's. New area asks for each health tracker it would make.
+4. **Copies ask too.** Track this too and Duplicate were one press. For a health
+   tracker they ask who can see the copy first, and the answer is what it gets.
+   Any other duplicate of a tracker that is off your profile stays off it.
+5. **A workout's heart rate** was Public with its workout (spec §10.30 left it
+   open). That column now has no default either, wherever a workout is made. A
+   challenge's clone has nobody to ask, so its heart rate starts Off your
+   profile, unless heart rate is what the challenge counts.
+6. **What exists stays as it is.** No tracker already made changes, on either
+   app, and neither does an account that chose what its trackers start as. An
+   account that never chose now starts them Public.
+7. **On iOS**, where a figure from Apple Health is kept is a separate question
+   with its own default, Only on this iPhone, and copied figures are still
+   written Off your profile, even into a Public tracker (I-44).
+8. **Not known, so not Public.** Until the account's preferences have been read,
+   a new tracker starts Off your profile: it can be made Public later, and a
+   record on the firehose can't be taken back.
+
+**The words stay honest.** Off your profile is still a public record, and the
+question says so wherever it is asked (`trackerForm.js#VISIBILITY_MEANS`). Only
+a private space keeps a tracker off the firehose, and an unanswered question
+never offers more than that.
+
+**For someone qualified to check.** Article 25(2) of the GDPR asks that, by
+default, personal data isn't made accessible to an indefinite number of people
+without the person's intervention. A Public start for ordinary trackers may sit
+badly with that, and data about health has rules of its own (Article 9). This
+decision was not reviewed by a lawyer, and nothing here is legal advice.
 
 ## D-36 · A tracker's mark is an emoji, and its colour can be any colour
 

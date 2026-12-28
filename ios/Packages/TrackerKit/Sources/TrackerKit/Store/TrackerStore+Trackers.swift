@@ -21,7 +21,9 @@ public extension TrackerStore {
     /// URI that names it.
     ///
     /// - Parameter fields: its record but for `$type` and its dates. With no
-    ///   `visibility` it takes the account's (D-6).
+    ///   `visibility` it takes the account's (D-6). A health tracker has no
+    ///   default: every flow asks first, so one that got here unasked stays off
+    ///   your profile (D-35).
     /// - Returns: nil with no account.
     @discardableResult
     func createTracker(_ substrate: Substrate, fields: JSONObject, space: String? = nil) -> RepoRecord? {
@@ -40,7 +42,9 @@ public extension TrackerStore {
         value["createdAt"] = .string(now)
         value["updatedAt"] = .string(now)
         value = Workout.cleanRoutes(substrate: substrate.rawValue, value, inSpace: space != nil)
-        if value["visibility"] == nil { value["visibility"] = .string(defaultVisibility) }
+        if value["visibility"] == nil {
+            value["visibility"] = .string((HealthData.isHealth(value) ? .unlisted : defaultVisibility).rawValue)
+        }
         cleanPrompt(&value)
         // Nothing that broadcasts can see into a space, so "public" there would
         // claim a reach it doesn't have.
@@ -73,6 +77,10 @@ public extension TrackerStore {
     ///   original's entries came with it, so the same plan runs from today.
     /// - A local Health link is never copied (C-86): this device may not have
     ///   agreed to it.
+    /// - A health one is asked about before it gets here (`WhoCanSeeAsk`,
+    ///   D-35); a workout's heart rate is never copied Public unasked.
+    /// - Your own, copied without an answer, is never more visible than the
+    ///   original.
     /// - Someone else's routes setting is theirs (D-28): Track this too starts
     ///   with routes off. Duplicate keeps your own.
     ///
@@ -80,16 +88,20 @@ public extension TrackerStore {
     ///   - record: the original's own record.
     ///   - source: which it is.
     ///   - visibility: over the account's.
+    ///   - heart: who can see a workout's heart rate.
     ///   - space: the original's own space, for a duplicate: a copy of
     ///     something private never goes quietly to the public repo.
     @discardableResult
-    func copyTracker(_ substrate: Substrate, record: JSONObject, source: TrackerSource?, visibility: String? = nil,
-                     space: String? = nil) -> RepoRecord? {
+    func copyTracker(_ substrate: Substrate, record: JSONObject, source: TrackerSource?, visibility: TrackerVisibility? = nil,
+                     heart: TrackerVisibility? = nil, space: String? = nil) -> RepoRecord? {
         guard !noAccount else { return nil }
         var fields = record
         for key in ["$type", "createdAt", "updatedAt", "archivedAt", "visibility", "health"] { fields[key] = nil }
-        if let visibility, !visibility.isEmpty {
-            fields["visibility"] = .string((visibility == "public" ? TrackerVisibility.public : .unlisted).rawValue)
+        let isForeign = source?.did.map { !$0.isEmpty && $0 != did } ?? false
+        if let visibility {
+            fields["visibility"] = .string(visibility.rawValue)
+        } else if !isForeign, record["visibility"] != .string(TrackerVisibility.public.rawValue) {
+            fields["visibility"] = .string(TrackerVisibility.unlisted.rawValue)
         }
         if let steps = fields["milestones"]?.arrayValue { fields["milestones"] = .array(steps.map(Self.unfinished)) }
         if var connection = fields["connection"]?.objectValue {
@@ -115,8 +127,8 @@ public extension TrackerStore {
             if let handle = source.handle, !handle.isEmpty { from["handle"] = .string(handle) }
             fields["source"] = .object(from)
         }
-        if let owner = source?.did, !owner.isEmpty, owner != did { fields["routes"] = nil }
-        return createTracker(substrate, fields: fields, space: space)
+        if isForeign { fields["routes"] = nil }
+        return createTracker(substrate, fields: HealthData.withHeartVisibility(fields, heart), space: space)
     }
 
     /// A step as a copy starts with it: a linked one without a stored `done`,

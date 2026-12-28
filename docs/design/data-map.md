@@ -523,8 +523,8 @@ publishes its history.
 
 | Call | Does |
 |---|---|
-| `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: unlisted, D-6); a space forces unlisted. Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
-| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility?, now? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides), resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share`, `engagement` and unit pin (`unitOverride`, on the record and on each column: the copy reads in its new owner's system, D-25) and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy, its `dimension` and pin kept. A workout's `routes` (P8.6): `foreignCopy` drops them, and `copyTracker` drops them too whenever `source` names another account's DID, so a copier starts with routes off; Duplicate keeps them |
+| `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: public, D-6, D-35; unlisted while the preferences haven't been read); a space forces unlisted. A health tracker's is always passed, picked by its owner (`utils/healthData.js`). Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
+| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility?, heart?, now? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides; Duplicate's is never more than its original's), keeps a workout's heart rate off your profile unless `heart` is `'public'` (D-35; a duplicate's own columns keep what they say), drops the iOS app's `health` link, resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share`, `engagement` and unit pin (`unitOverride`, on the record and on each column: the copy reads in its new owner's system, D-25) and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy, its `dimension` and pin kept. A workout's `routes` (P8.6): `foreignCopy` drops them, and `copyTracker` drops them too whenever `source` names another account's DID, so a copier starts with routes off; Duplicate keeps them |
 | `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, `dimension` and `unitOverride` (§1.4), presets, rating labels, counter step, categories, vocabulary, fields, rollups. Every create and update passes through `utils/measureRecord.js#cleanMeasure`, so connecting a tracker or making an amount a count, a yes or no or a rating drops its `dimension` and `unitOverride` (the settings' connection editor also moves its goal back out of base units) |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
@@ -660,10 +660,12 @@ Film and TV, musiclover Listening, taster Tasting, gamer Games; P8.7's
 Running and Cycling will come with `persona: null`), and
 `getAreaTemplate(id)`. New area (`screens/trackers/NewArea.jsx`, opened by
 `FolderTools.jsx#NewFolderButton`) builds its checklist with
-`areas.js#templateDraft(template, { trackers })` (one you already have,
+`areas.js#templateDraft(template, { trackers, starts })` (one you already have,
 `existingForPreset`: live, the same substrate and name, case and spacing
 aside, not in a space) and makes it with `seedArea`, or `createArea` for
-Start empty, then `app/nav.js#openArea(folder)`.
+Start empty, then `app/nav.js#openArea(folder)`. A new one about health, or a
+workout's heart rate, has no default there: `areas.js#templatePicks(draft)`
+lists what is still to pick, and nothing is made until each is (D-35).
 
 **Trackers grouped by area**: `utils/boardGroups.js#folderGroups(trackers,
 folders, { withEmpty, parts, privateRead, partsLoading })` over
@@ -1066,7 +1068,7 @@ rather than offer a control that is refused.
 | `savePreferences(fields)` async | merge-write the singleton (theme, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled) |
 | `setHaptics(bool)` | |
 | `setUnits('metric' \| 'imperial')` | the Units row (D-24): `savePreferences({ units })`. Nothing writes `units` until someone chooses; absent, the device's region decides (`utils/units.js#systemFromPreference`). The store keeps the units viewer (`utils/units.js#setUnitsViewer`: the system and the session's DID) current inside `set()`, before listeners run, so every subscribed screen re-renders in the new system; add no other viewer mechanism |
-| `setDefaultVisibility(v)`, `getDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20) |
+| `setDefaultVisibility(v)`, `getDefaultVisibility()`, `useDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20), over `utils/healthData.js#startsAs`: Public when never set, Off your profile until the preferences have been read. Never a health tracker's (D-35) |
 | `setShowStreak(bool)`, `getShowStreak()` | "Show my streak on my profile" on the public preferences record, so other people's clients can honour it (D-10, D-16) |
 | `saveProfile(fields)` async → `{ ok }` | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET); refused (toast) when the record isn't known on this device and can't be read now |
 | `getBskyProfileRecord()` | NET read of `app.bsky.actor.profile/self`: the record's `value` (not a `Record`), or null when there is none; throws when it wasn't read |
@@ -1400,7 +1402,9 @@ Paging is client-side over the 50.
 an error state. Save one with `screens/friends/trackToo.js#trackThisToo(item)`
 (OFF): it holds until `useOwnRecords()` is `known` (`TRACK_TOO_WAITS`), then
 `copyTracker(item.kind, foreignCopy(item.record), { uri, did, handle }, {
-visibility: getDefaultVisibility() })` (§2.4). Saved state is read from the
+visibility: getDefaultVisibility() })` (§2.4), after asking who can see a
+health one (`app/overlays.js#askWhoCanSee`, D-35: null, and nothing is
+copied, when it is closed). Saved state is read from the
 store (a copy's `value.source.uri`), never the component, or a re-mount lets
 someone save twice. Also exported and
 uncalled: `loadTrackerSavers(uri, limit = 12)` → `[{ did, handle, created_at }]`
@@ -2758,7 +2762,7 @@ before.
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
 | Auto-tracking: source, counts, field, filters, suggest fields, preview, import past, backfill now, disconnect | §2.13; `hooks/useConnectionEditor.js`, `hooks/useConnectionForm.js` | NET |
 | Spec text and copy spec | dropped with paste-a-spec (`utils/spec.js` is unreferenced, §7.4) | |
-| Duplicate (stays in the same repo; keeps its metrics and its columns' visibility) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
+| Duplicate (stays in the same repo; keeps its metrics and its columns' visibility) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })`; a health one asks first outside a space (`askWhoCanSee`, D-35) | OFF |
 | Archive, unarchive | `toggleArchive` | OFF |
 | Export CSV or JSON (disabled with no entries; a measured CSV in the exporter's units, the unit in its column head; the JSON as stored). With private fields (P8.3) the CSV has every column (the joined rows) and the JSON lists each entry's public record, with the private parts in `parts` by rkey | `exportTrackerCsv`, `exportTrackerJson` (over `exportData.js#trackerJsonDocument`), `downloadFile` (`settings/MoreSection.jsx`) | |
 | Delete, saying how many entries go with it (and their private parts, P8.3) | `deleteTracker` | OFF |
@@ -2776,7 +2780,7 @@ before.
 | Project steps, linked steps, due date | `trackerDraft.js#serializeMilestones`, `projectSteps.js#linkCandidates`; linked targets need a goal and the same repo | |
 | Emoji (asked for: `trackerForm.js#createBlocker`'s `EMOJI_BLOCKER`, the step's button opening the sheet), colour, description, the check-in question | the same two sheets as settings (`settings/DetailsFields.jsx`) | |
 | Where it's saved (public or a space; fixed at create) | `useSpaces`, `ensurePersonalSpace` (NET) | |
-| Who can see it, who can reply, its areas (as in settings: none headed for a group's space, one headed for your private space only where an area's part can be written), which check-ins ask for it | default from `getDefaultVisibility()`; `trackerForm.js#VISIBILITY`, `folderChoices` with the destination's kind (`hooks/useCreateTracker.js`: `spaceKind`, `partWritable`) | |
+| Who can see it, who can reply, its areas (as in settings: none headed for a group's space, one headed for your private space only where an area's part can be written), which check-ins ask for it | default from `getDefaultVisibility()`, none for a health tracker or a workout's heart rate (`healthData.js#isHealthDraft`, `askHeart`; `trackerForm.js#createBlocker`'s "Pick who can see it to continue", D-35); `trackerForm.js#VISIBILITY`, `folderChoices` with the destination's kind (`hooks/useCreateTracker.js`: `spaceKind`, `partWritable`) | |
 | A form column's Who can see it (P8.3), as in §6.7, read against the tracker's Who can see it as chosen (nothing while it is A private space); Create makes your private space first when a column is private | `hooks/useCreateTracker.js` (`form.privacy`: `{ visibility, inSpace, privateOffered }`; `trackerForm.js#privateColumns(draft)`, `useTrackerSettings.js#readyPrivateSpace`); `buildFields` writes it through `serializeFields(rows, { withVisibility })` | NET for the space |
 | Goal step | `utils/goalForm.js`, `hooks/useGoalForm.js` | |
 | Auto-track a collection, with optional import | §2.13 | NET |
@@ -3383,18 +3387,20 @@ Parse from the end (anchored): an id may contain `-`. Longest rkey: 46
 characters. Neither new record uses the field names `tracker`, `challenge` or
 `subject`, so `inferSpace` never routes them into a space.
 
-### 9.4 `preferences.defaultVisibility` (D-6) and the `theme` description (D-5)
+### 9.4 `preferences.defaultVisibility` (D-6, D-35) and the `theme` description (D-5)
 
 Shipped in P1.4. The draft, after `defaultEngagement` in
 `app.ethogram.preferences` (the shipped description also says copies
-follow it, D-20):
+follow it, D-20). D-35 changed its `default` to `public` and says so in the
+description, with health trackers left out of it; the JSON here is as it is
+now:
 
 ```json
 "defaultVisibility": {
   "type": "string",
   "enum": ["public", "unlisted"],
-  "default": "unlisted",
-  "description": "Account-wide default visibility stamped onto NEW trackers when the create flow doesn't set one (decision D-6), like defaultEngagement. Absent = unlisted ('Off your profile'). A space is chosen per tracker, never as a default; a tracker created in a space is always unlisted. Personal UI setting; the consumer ignores this record."
+  "default": "public",
+  "description": "Account-wide default visibility stamped onto NEW trackers when the create flow doesn't set one (decision D-6), like defaultEngagement; copies ('Track this too', Duplicate) follow it too (D-20). Absent = public (D-35; it was unlisted before 2026-12-27). A tracker about the owner's health (named for sleep, mood, weight, heart rate and the like, or linked to Apple Health) never takes a default: an app asks who can see it, and writes unlisted if it couldn't ask. A space is chosen per tracker, never as a default; a tracker created in a space is always unlisted. Personal UI setting; the consumer ignores this record."
 }
 ```
 
@@ -3690,6 +3696,9 @@ Films, the shelf and diary, stars, the drafts and problems, every record
 written keeping the fields it doesn't own, a film's plan in order, the
 catalogue as read, Popfeed's bare dates, the count read from values, the
 row, tile and one tap),
+`check-health-data.mjs` (D-35: `utils/healthData.js`, which names, units and
+records are about health, a workout's heart rate, what a new tracker starts
+as, what a copy asks),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and

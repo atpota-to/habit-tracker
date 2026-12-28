@@ -1,0 +1,7 @@
+/* Who can see a health tracker about to be copied (WhoCanSeeSheet.jsx). */
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+}

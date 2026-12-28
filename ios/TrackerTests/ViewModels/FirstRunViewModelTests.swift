@@ -51,6 +51,9 @@ import UIKit
             for label in labels { model.state.pick(try idea(label), true) }
         }
 
+        /// Says who can see each health one, which has no default (D-35).
+        func answer() { for idea in model.state.stillToPick { model.state.setVisibility(idea, .unlisted) } }
+
         func names(_ uris: [String]?) -> [String] {
             (uris ?? []).map { uri in store.trackers.first { $0.uri == uri }?.tracker.name ?? uri }
         }
@@ -69,9 +72,14 @@ import UIKit
         let rig = try await Rig("-fixture first-run -now 2026-10-14T19:10"), model = rig.model
         try rig.pick("Running", "Water", "Mood", "Journal")
         model.state.setTime(.evening, .init(on: true, time: "21:15"))
-        model.state.setVisibility(try rig.idea("Water"), .public)
         let first = try #require(model.first)
         #expect(first.id == .evening && first.count == 4)
+        // Mood is a health one: neither way to finish goes on without it.
+        model.finish(opening: first)
+        model.finish()
+        #expect(model.state.busy == nil && model.ending == nil && model.state.stops == 2)
+        #expect(model.state.stillToPick.map(\.label) == ["Mood"] && !model.state.whoNote.isEmpty)
+        rig.answer()
         model.finish(opening: first)
         #expect(model.state.busy == .checkin)
         await model.ending?.value
@@ -138,7 +146,7 @@ import UIKit
             model.choose(start)
         }
         if web.says["mornings"] == true { model.state.setTime(.morning, .init(on: true, time: model.state.times[.morning].time)) }
-        for label in web.labels("public") { model.state.setVisibility(try rig.idea(label), .public) }
+        for label in web.labels("unlisted") { model.state.setVisibility(try rig.idea(label), .unlisted) }
         model.finish(opening: web.says["opens"] == true ? model.first : nil)
         await model.ending?.value
 
@@ -174,6 +182,7 @@ import UIKit
     @Test func theMorningsOwn() async throws {
         let rig = try await Rig("-fixture first-run -now 2026-10-14T08:10"), model = rig.model
         try rig.pick("Weight", "Reading", "Sleep")
+        rig.answer()
         model.state.setTime(.morning, .init(on: true, time: "06:45"))
         let planned = model.state.plan.checkins
         let first = try #require(model.first)
@@ -222,6 +231,7 @@ import UIKit
     @Test func aRetryMakesOnlyWhatIsLeft() async throws {
         let rig = try await Rig("-fixture first-run"), model = rig.model
         try rig.pick("Water", "Mood")
+        rig.answer()
         let made = try #require(rig.store.createTracker(.number, fields: ["name": "Something else", "inputMethod": "toggle"]))
         // As a Finish leaves it that made one of the two and stopped.
         let began = model.state.begin(.home)
@@ -250,6 +260,7 @@ import UIKit
         let rig = try await Rig("-fixture first-run -offline"), model = rig.model
         try await rig.wait { !rig.app.sync.online }
         try rig.pick("Water", "Mood")
+        rig.answer()
         model.finish(opening: model.first)
         await model.ending?.value
         #expect(rig.store.trackers.count == 2 && rig.store.checkins?.checkins.checkins?.first?.trackers?.count == 2)
@@ -425,6 +436,7 @@ import UIKit
     @Test func anAccountThatLeaves() async throws {
         let rig = try await Rig("-fixture first-run"), model = rig.model
         try rig.pick("Water", "Mood")
+        rig.answer()
         model.finish(opening: model.first)
         await rig.app.signOut.sessionEnded()
         await model.ending?.value

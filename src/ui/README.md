@@ -383,7 +383,8 @@ Multi-select idea chips. Artboard: D0a.
 
 #### Select (`Select.jsx`)
 One choice from a short list, showing its value and a chevron. Artboards: D0b (each row's visibility), D4 "Grouped by check-in", D5 "This week", DD3 "Group by Check-in", "Show This week".
-- Props: `forwardRef({ value, onChange(value), options: [{ value, label, disabled? }], label, lead, look = 'sunken', size = 'md', disabled, ...select })`
+- Props: `forwardRef({ value, onChange(value), options: [{ value, label, disabled? }], label, lead, placeholder, look = 'sunken', size = 'md', disabled, ...select })`
+  - `placeholder` ("Choose"): what the face reads while `value` is none of the options. It can't be chosen, and it goes once something is.
   - `look`: `'sunken'` (D0b: a 40px `--sunken` face, 12px radius, 14/700) · `'outline'` (DD3: `--surface` with a hairline and a `--dim` `lead` word) · `'bare'` (D4, D5: words and a chevron, 14/800) · `'field'` (among text fields, D8's anatomy: full width, 52px, `--r-field`, the 3:1 `--line-field` outline, 16/600, the 2px ink ring while focused; label it with a `FieldLabel htmlFor` its `id`); `size`: `'md'` 14px · `'sm'` 13px.
 - Accessibility: a native `<select>` laid invisibly over the drawn face, so the platform supplies the picker (a sheet on a phone), the keys and the semantics; named by `label` or `aria-labelledby` (one is required: it logs an error without both; keep the visible `lead` inside it). The target is 44px; the focus ring is drawn on the face.
 

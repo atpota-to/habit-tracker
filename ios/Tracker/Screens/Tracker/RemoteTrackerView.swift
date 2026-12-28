@@ -174,12 +174,17 @@ private struct TrackItToo: View {
         case .offer(let note, let waits, let isLoading):
             Text(verbatim: note).type(.secondary, weight: .semibold).foregroundStyle(Palette.dim).padding(.horizontal, 6)
             Button(RemoteTrackerWords.trackThisToo) {
-                guard let made = model.trackThisToo(tracker) else { return }
-                Haptics.fire(.success)
-                router.openTracker(made.uri, madeToast: made.toast)
+                // A health one has no default: who can see your copy is asked.
+                if let ask = model.asking(tracker) { router.overlays.askWhoCanSee(ask) { copy($0) } } else { copy() }
             }
             .buttonStyle(.concept(.primary, busy: isLoading, busyLabel: RemoteTrackerWords.loadingYours, waits: waits != nil))
         }
+    }
+
+    private func copy(_ answer: WhoCanSeeAsk.Answer? = nil) {
+        guard let made = model.trackThisToo(tracker, answer) else { return }
+        Haptics.fire(.success)
+        router.openTracker(made.uri, madeToast: made.toast)
     }
 }
 

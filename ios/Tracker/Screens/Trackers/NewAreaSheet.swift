@@ -1,6 +1,7 @@
 // New area (docs/ios/port/12-screens-trackers.md §3.2; `NewArea.jsx`): start
 // empty or from a template, then its name and, from a template, its trackers.
-// Making one opens its page, which is the confirmation.
+// Making one opens its page, which is the confirmation. A health tracker in it
+// has no default, so who can see it is asked here (D-35).
 
 import SwiftUI
 import TrackerKit
@@ -62,6 +63,34 @@ struct NewAreaSheet: View {
                 }
             }
         }
+        if !model.draft.picks.isEmpty { who }
+    }
+
+    /// Who can see each ticked health tracker, with nothing chosen.
+    private var who: some View {
+        let note = model.draft.pickNote
+        return VStack(alignment: .leading, spacing: Space.s2) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: NewAreaDraft.whoTitle).type(.buttonSm, line: 24).heading(3)
+                Text(verbatim: TrackerVisibilityWords.means).type(.caption).foregroundStyle(Palette.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.draft.picks) { pick in
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s3) { row(pick, note) }
+                    VStack(alignment: .leading, spacing: Space.s2) { row(pick, note) }
+                }
+                .frame(minHeight: 44)
+            }
+            if !note.isEmpty { FormNote(note).saysOnAppear(note) }
+        }
+        .disabled(model.draft.isMaking)
+    }
+
+    @ViewBuilder private func row(_ pick: TemplatePick, _ note: String) -> some View {
+        Text(verbatim: pick.name).type(.row).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+        WhoSelect(name: pick.name, visibility: Binding { pick.value } set: { if let to = $0 { model.draft.pick(pick, to) } }, missing: note)
+            .accessibilityFocused($heard, equals: .pick(pick.id))
     }
 
     // MARK: The buttons

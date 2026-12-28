@@ -104,29 +104,30 @@ import Testing
 
     @Test func stepByStep() {
         var s = C.fresh("health")
-        #expect(s.hasDraft && !s.isReady && s.asksToLeave && s.blocker(cal: F.cal).isEmpty)
-        #expect(s.press(cal: F.cal) == .moved(.details))
-        #expect(s.blocker(cal: F.cal) == "Pick what it reads to continue" && s.press(cal: F.cal) == .stopped(.preset))
+        #expect(s.hasDraft && !s.isReady && s.asksToLeave && s.blocker(C.at(), cal: F.cal).isEmpty)
+        #expect(s.press(C.at(), cal: F.cal) == .moved(.details))
+        #expect(s.blocker(C.at(), cal: F.cal) == "Pick what it reads to continue" && s.press(C.at(), cal: F.cal) == .stopped(.preset))
         s.draft = Self.pick("stateOfMind", from: s.draft)
-        #expect(s.isReady && s.press(cal: F.cal) == .stopped(.name))
+        #expect(s.isReady && s.press(C.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = "How I am"
-        #expect(s.press(cal: F.cal) == .moved(.goal) && s.press(cal: F.cal) == .moved(.who))
+        #expect(s.press(C.at(), cal: F.cal) == .moved(.goal) && s.press(C.at(), cal: F.cal) == .moved(.who))
         let rows = s.rows(C.at(), viewer: F.metric, now: F.nowM, cal: F.cal, locale: F.locale)
         #expect(rows.first?.value == "From Apple Health")
 
         var page = C.fresh("health", step: .all)
-        #expect(page.blocker(cal: F.cal) == "Pick what it reads to continue" && page.press(cal: F.cal) == .stopped(.preset))
+        #expect(page.blocker(C.at(), cal: F.cal) == "Pick what it reads to continue" && page.press(C.at(), cal: F.cal) == .stopped(.preset))
         page.draft = .empty
-        #expect(page.press(cal: F.cal) == .stopped(.kind))
+        #expect(page.press(C.at(), cal: F.cal) == .stopped(.kind))
     }
 
     @Test func whoSeesIt() {
         var s = C.fresh("health")
         s.draft = Self.pick("steps", from: s.draft)
-        #expect(s.audience(C.at()) == .public && s.checkinsBlocked(C.at()) == HealthWords.checkinBlocked)
-        // Nothing sensitive starts public, whatever the account's default.
+        // Nothing from Apple Health has a default, whatever the account's
+        // (D-35): even steps, an ordinary tracker logged by hand.
+        #expect(s.isHealth && s.audience(C.at()) == nil && s.checkinsBlocked(C.at()) == HealthWords.checkinBlocked)
         s.draft = Self.pick("restingHeartRate", from: s.draft)
-        #expect(s.audience(C.at()) == .unlisted)
+        #expect(s.audience(C.at()) == nil && s.audience(C.at(visibility: .unlisted)) == nil)
         s.choose(.public)
         #expect(s.audience(C.at()) == .public && s.healthRepo(C.at()) == .publicRepo)
         s.choose(.space)
@@ -144,6 +145,8 @@ import Testing
         s.checkins.set("evening", true)
         s.draft = Self.pick("restingHeartRate", from: s.draft)
         s.draft.name = "Pulse"
+        #expect(C.create(&s) == .blocked(HealthData.pickWho, isError: false))
+        s.choose(.unlisted)
         var plan = try #require(C.plan(&s))
         #expect(plan.health == HealthChoice(preset: "restingHeartRate", read: true, save: false, destination: .device, copyPast: false))
         #expect(plan.checkins.isEmpty && plan.written(personal: nil).visibility == .unlisted && !plan.isAutomatic)
@@ -151,8 +154,11 @@ import Testing
         s = C.fresh("health", step: .all)
         s.checkins.set("evening", true)
         s.draft = Self.pick("workout-run", from: s.draft)
+        #expect(C.create(&s) == .blocked("Pick who can see average heart rate to continue", isError: false))
+        s.choose(.public)
+        s.draft.config.fields = s.draft.config.fields?.map { $0.key == "hr" ? TrackerForm.withColumnVisibility($0, .unlisted) : $0 }
         plan = try #require(C.plan(&s))
-        #expect(plan.checkins == ["evening"] && plan.written(personal: nil).visibility == nil)
+        #expect(plan.checkins == ["evening"] && plan.written(personal: nil).visibility == .public)
         let linked = HealthOutcome.linked(save: .notApplicable, limitedFrom: nil)
         #expect(plan.made("Running", settled: plan.health, outcome: linked, .iPhone)
             == "Running is ready. It fills in from Apple Health on this iPhone.")

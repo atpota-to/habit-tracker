@@ -273,10 +273,28 @@ import Testing
 
     @Test func whoCanSeeEach() {
         var s = Self.begin(Reading(defaultVisibility: .public), picks: "running", "mood", "weight")
-        #expect(s.ideas.map(s.visibility(of:)) == [.public, .unlisted, .unlisted])
+        #expect(s.ideas.map(s.visibility(of:)) == [.public, nil, nil])
         s.setVisibility(Self.idea("mood"), .public)
-        #expect(s.visibility(of: Self.idea("mood")) == .public)
-        #expect(Self.begin().visibility(of: Self.idea("running")) == .unlisted, "no default is off your profile")
+        #expect(s.visibility(of: Self.idea("mood")) == .public && s.stillToPick.map(\.label) == ["Weight"])
+        #expect(Self.begin(Reading(defaultVisibility: .unlisted)).visibility(of: Self.idea("running")) == .unlisted)
+        #expect(Self.begin().visibility(of: Self.idea("running")) == .public, "no default is Public")
+    }
+
+    /// Finishing waits for the health ones nobody has answered (D-35).
+    @Test func stillToPick() {
+        var s = Self.begin(picks: "sleep", "running", "mood")
+        #expect(s.whoNote.isEmpty && s.stops == 0)
+        #expect(!s.begin(.home) && s.busy == nil && s.stops == 1 && s.whoNote == "Pick who can see Sleep and Mood to go on.")
+        s.setVisibility(Self.idea("mood"), .unlisted)
+        #expect(!s.begin(.checkin) && s.stops == 2 && s.whoNote == "Pick who can see Sleep to go on.")
+        // Skipping makes nothing, so it asks nothing.
+        var skipped = s
+        #expect(skipped.begin(.skip) && skipped.busy == .skip)
+        s.setVisibility(Self.idea("sleep"), .public)
+        #expect(s.whoNote.isEmpty && s.begin(.home) && s.busy == .home)
+        // Never for one a replay already tracks.
+        var again = Self.begin(Reading(trackers: [Self.tracker("Sleep", "s")]), Self.replay, picks: "sleep", "running")
+        #expect(again.stillToPick.isEmpty && again.begin(.home))
     }
 
     // MARK: Ending it
@@ -309,6 +327,7 @@ import Testing
         let water = Self.tracker("Water", "w")
         var s = Self.begin(Reading(trackers: [water]), Self.replay, picks: "water", "mood", "running")
         #expect(s.toMake.map(\.label) == ["Mood", "Running"] && s.uris == ["idea:water": water.uri])
+        s.setVisibility(Self.idea("mood"), .unlisted)
         #expect(s.begin(.checkin) && !s.begin(.checkin))
         s.made(Self.idea("mood"), uri: "at://m")
         s.madeArea("body", uri: "at://a")

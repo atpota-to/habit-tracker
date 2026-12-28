@@ -86,7 +86,7 @@ import Testing
         await world.signInThenOffline()
         let source: JSONObject = ["uri": "at://did:plc:mira/app.ethogram.number/books", "did": "did:plc:mira", "handle": "mira.test"]
         let copy = try #require(store.copyTracker(.number, record: ["name": "Books", "createdAt": "2025-12-20T10:00:00.000Z", "goal": V.json(Self.plan)],
-                                                  source: TrackerSource(raw: source), visibility: "public"))
+                                                  source: TrackerSource(raw: source), visibility: .public))
         #expect(copy.value["goal"] == .object(V.object(Self.plan).merging(V.object(Self.planMoved)) { _, moved in moved }))
         #expect(copy.value["source"] == .object(source) && copy.value["visibility"] == "public" && world.sent(copy) == copy.value)
     }
@@ -102,7 +102,7 @@ import Testing
         let record: JSONObject = ["name": "Mine", "inputMethod": "value", "scale": 0, "createdAt": "2026-01-02T10:00:00.000Z",
                                   "connection": .object(connection)]
         let source: JSONObject = ["uri": "at://did:plc:mira/app.ethogram.number/books", "did": "did:plc:mira", "handle": "mira.test"]
-        let copy = try #require(tracked ? store.copyTracker(.number, record: record, source: TrackerSource(raw: source), visibility: "public")
+        let copy = try #require(tracked ? store.copyTracker(.number, record: record, source: TrackerSource(raw: source), visibility: .public)
             : store.copyTracker(.number, record: record, source: nil))
         connection["connectedAt"] = .string(Self.today)
         connection["backfilledAt"] = nil
@@ -124,13 +124,49 @@ import Testing
             "milestones": [["id": "a", "title": "A", "done": true, "doneAt": "x", "weight": 2], ["id": "b", "title": "B", "trackerUri": run, "done": true, "doneAt": "x"]],
         ], source: TrackerSource(raw: ["did": "did:plc:mira"])))
         #expect(copy.value == [
-            "$type": .string(TrackerCollection.project.nsid), "name": "Trip", "description": "Kept", "visibility": "unlisted",
+            "$type": .string(TrackerCollection.project.nsid), "name": "Trip", "description": "Kept", "visibility": "public",
             "createdAt": .string(Self.today), "updatedAt": .string(Self.today),
             "milestones": [["id": "a", "title": "A", "done": false, "weight": 2], ["id": "b", "title": "B", "trackerUri": run]],
         ])
         #expect(world.sent(copy) == copy.value)
-        // An odd visibility is not public.
-        #expect(store.copyTracker(.number, record: ["visibility": "public"], source: nil, visibility: "friends")?.value["visibility"] == "unlisted")
+    }
+
+    /// Who can see a copy (D-35): what was picked; unasked, yours is never more
+    /// visible than the original, and a health one is never Public.
+    @Test func whoCanSeeACopy() async throws {
+        await world.signInThenOffline()
+        let mira = TrackerSource(raw: ["uri": "at://did:plc:mira/app.ethogram.number/x", "did": "did:plc:mira"])
+        func seen(_ record: JSONObject, _ source: TrackerSource? = nil, _ visibility: TrackerVisibility? = nil) -> JSONValue? {
+            store.copyTracker(.number, record: record, source: source, visibility: visibility)?.value["visibility"]
+        }
+        #expect(seen(["name": "Pages", "visibility": "public"]) == "public" && seen(["name": "Pages", "visibility": "unlisted"]) == "unlisted")
+        #expect(seen(["name": "Pages"]) == "unlisted" && seen(["name": "Pages"], mira) == "public")
+        #expect(seen(["name": "Sleep", "visibility": "public"]) == "unlisted" && seen(["name": "Sleep"], mira) == "unlisted")
+        #expect(seen(["name": "Sleep"], mira, .public) == "public")
+        #expect(store.createTracker(.number, fields: ["name": "Pulse", "unit": "bpm"])?.value["visibility"] == "unlisted")
+        #expect(store.createTracker(.number, fields: ["name": "Sleep", "visibility": "public"])?.value["visibility"] == "public")
+    }
+
+    @Test func aWorkoutsHeartRate() async throws {
+        await world.signInThenOffline()
+        let run: JSONObject = ["name": "Running", "inputMethod": "form", "entryMode": "workout", "sport": "run",
+                               "fields": .array(Workout.workoutColumns(Workout.sportEntry("run")).map(JSONValue.object))]
+        let mira = TrackerSource(raw: ["uri": "at://did:plc:mira/app.ethogram.dataset/run", "did": "did:plc:mira"])
+        func heart(_ value: JSONObject?) -> JSONValue? {
+            value?["fields"]?.arrayValue?.compactMap(\.objectValue).first { $0["key"] == "hr" }?["visibility"]
+        }
+        #expect(heart(store.copyTracker(.dataset, record: run, source: mira, visibility: .public)?.value) == "unlisted")
+        let open = store.copyTracker(.dataset, record: run, source: mira, visibility: .public, heart: .public)
+        #expect(open != nil && heart(open?.value) == nil)
+        // Joining a challenge shares what it counts.
+        func challenge(_ goal: JSONObject) -> RepoRecord {
+            RepoRecord(uri: "at://did:plc:mira/app.ethogram.challenge/c", rkey: "c", collection: TrackerCollection.challenge.nsid,
+                       value: ["name": "Runs", "substrate": "dataset", "goal": .object(goal), "template": .object(run)])
+        }
+        let distance = store.joinChallengeByClone(challenge(["type": "reach", "basis": "field", "key": "distance", "targetValue": 100_000]))
+        #expect(distance?.value["visibility"] == "public" && heart(distance?.value) == "unlisted")
+        let hearts = store.joinChallengeByClone(challenge(["type": "reach", "basis": "field", "key": "hr", "aggregation": "mean", "targetValue": 140]))
+        #expect(hearts != nil && heart(hearts?.value) == nil)
     }
 
     /// A copy of something private stays with it; one made public doesn't say
@@ -139,10 +175,10 @@ import Testing
         await world.signInThenOffline()
         world.openSpaces()
         let pulse = TrackerSource(raw: ["uri": .string(V.uri(in: V.personal, "number", "pulse")), "did": .string(V.me)])
-        let beside = try #require(store.copyTracker(.number, record: ["name": "Pulse"], source: pulse, visibility: "public", space: V.personal))
+        let beside = try #require(store.copyTracker(.number, record: ["name": "Pulse"], source: pulse, visibility: .public, space: V.personal))
         #expect(beside.space == V.personal && beside.value["source"] == .object(pulse.raw) && beside.value["visibility"] == "unlisted")
         #expect(world.queued.allSatisfy { $0.space == V.personal })
-        let open = try #require(store.copyTracker(.number, record: ["name": "Pulse"], source: pulse, visibility: "public"))
+        let open = try #require(store.copyTracker(.number, record: ["name": "Pulse"], source: pulse, visibility: .public))
         #expect(open.space == nil && open.value["source"] == nil && open.value["visibility"] == "public")
     }
 }

@@ -39,8 +39,8 @@ public enum TrackThisToo {
 
     /// "Run is in your trackers, off your profile.": `record` the one copied,
     /// `name` what the row called it, `visibility` what the copy started with.
-    public static func made(_ record: TrackerValue, name: String = "", visibility: String) -> String {
+    public static func made(_ record: TrackerValue, name: String = "", visibility: TrackerVisibility) -> String {
         let named = Analytics.truthyString(record.raw["name"]) ?? (name.isEmpty ? "It" : name)
-        return "\(named) is in your trackers, \(visibility == "public" ? "public on your profile" : "off your profile")."
+        return "\(named) is in your trackers, \(visibility == .public ? "public on your profile" : "off your profile")."
     }
 }

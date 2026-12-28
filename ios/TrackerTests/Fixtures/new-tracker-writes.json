@@ -166,7 +166,8 @@
         "label": "Average heart rate",
         "type": "number",
         "unit": "bpm",
-        "scale": 0
+        "scale": 0,
+        "visibility": "unlisted"
        }
       ],
       "goal": {
@@ -219,7 +220,8 @@
       "engagement": "following"
      }
     }
-   ]
+   ],
+   "heart": "unlisted"
   },
   {
    "title": "Time spent",
@@ -293,7 +295,8 @@
       "engagement": "following"
      }
     }
-   ]
+   ],
+   "audience": "unlisted"
   },
   {
    "title": "Books",
