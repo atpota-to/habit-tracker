@@ -226,13 +226,16 @@ On the web:
 In Swift:
 
 ```swift
-// TrackerKit Util/Labels.swift (04 §3.3, C-23; built in K1.4)
-public enum TrackerLabel: String, CaseIterable, Codable, Sendable {
-    case brick, slate, mustard, moss, plum, kraft, grey   // Swatches order
-    public var displayName: String { switch self { case .brick: "Brick" … case .grey: "Grey" } }
+// TrackerKit Util/Labels.swift (04 §2.13, C-23 as C-285 amends it; built in K1.4, a struct since D-37)
+public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseIterable {
+    public static let brick, slate, mustard, moss, plum, kraft, grey: TrackerLabel
+    public static let allCases: [TrackerLabel]                     // the seven named, Swatches order
+    public static func custom(_ hex: String?) -> TrackerLabel?     // a colour of the owner's own, "#RRGGBB" (§3.3.1)
+    public var isCustom: Bool { get }
+    public var displayName: String { get }                         // "Brick" … "Grey"; a hex as it is
 }
 public enum TrackerLabels {
-    public static func labelOf(_ raw: String?) -> TrackerLabel?    // utils/labels.js: nil for no label (legacy hex by hue)
+    public static func labelOf(_ raw: String?) -> TrackerLabel?    // utils/labels.js: nil for no label; a hex is itself
     public static func colorIdOf(_ raw: String?) -> TrackerLabel   // labelOf ?? .grey: what a view paints
     // and labelOf(_: TrackerRef?), colorIdOf(_: TrackerRef?) over the record's value.color (K1.2)
 }
@@ -493,13 +496,13 @@ What each role is for (keep as doc comments on `LabelPalette`):
 
 | Role | Use |
 |---|---|
-| `solid` | Check-in card, swatch, bar, progress fill, RowIcon, TrackerRow icon tile, MonthGrid done day, ledger dot |
+| `solid` | Check-in card, swatch, bar, progress fill, MonthGrid done day, ledger dot (a RowIcon and TrackerRow's tile were on it until D-37: they are on the tint now, under the tracker's emoji) |
 | `onSolid` | Text and icons on the solid (white, or ink on mustard); the focus tint on a solid |
 | `onSolidDim` | Secondary text on the solid (a card's hint, MiniBars day letters on a card) |
 | `onSolidLine` | An outline button or field outline on the solid (3:1): "Change it first", NoteInput on a card |
-| `onWhite` | Label-coloured text on a white pick or button on the solid ("Log 5.9 km", a chosen pick, a logged rating) |
+| `onWhite` | Label-coloured text on a white pick or button on the solid ("Log 5.9 km", a chosen pick, a logged rating); a line icon on the white circle a card's or a hero's emoji sits on (D-37) |
 | `glass` | The unselected answer or pick on a card (white glass on plum and mustard as drawn; a dark wash elsewhere, so white text keeps 4.5:1) |
-| `tint` | Tile, chip, ledger cell, your standings row, a page-side pick, TrackerRow action |
+| `tint` | Tile, chip, ledger cell, your standings row, a page-side pick, TrackerRow action, a RowIcon and TrackerRow's tile under the tracker's emoji (D-37) |
 | `ink` | Text on the tint |
 | `inkDeep` | The strongest label text on the tint (a tile's unit and note, TileQuote) |
 | `mark` | Bars, lines, rings and filled day boxes drawn on the tint or a page (3:1) |
@@ -528,7 +531,59 @@ NoteInput Log, ClockFace Start, RepeatForm "Log the same again"). On a card
 Label names (Swatches and VoiceOver): Brick, Slate, Mustard, Moss, Plum,
 Kraft, Grey (`TrackerLabel.displayName`). `utils/labels.js#labelName`
 (`TrackerLabels.labelName`) returns "None" for grey in legacy
-contexts; the Swatches picker says "Grey".
+contexts; the Swatches picker says "Grey". A colour of the owner's own is
+named by its hex (`#C2267A`) in both.
+
+### 3.3.1 A colour of an owner's own (web D-37)
+
+A tracker's `color` may be a hex (`#RRGGBB`, upper case; 04 §2.13). Its
+fifteen roles are not in `tokens.css`: the web's `utils/customColor.js`
+works them out, in light and in dark, and `utils/labelStyles.js` writes
+them as a rule for `[data-label="#RRGGBB"]` the first time the colour is
+read. The rules, in the web's order:
+
+1. The solid is the colour as picked, with ink words on it where ink reads
+   (4.5:1) on the solid and on the two washes primitives lay over a solid,
+   else white words where white reads. About a quarter of all colours take
+   neither: there the solid is drawn a little darker (2% toward ink at a
+   time, until white reads) or a little lighter (toward white, until ink
+   reads), whichever moves it less. The record keeps the pick; only the
+   drawing changes (`nudged`).
+2. The tint is the solid let down into the page (84% page in light, 80% in
+   dark), and further until the page's own text reads on it. One that
+   would then be the page itself is held a shade off it (`TINT_SHOWS`:
+   1.12 in light, 1.25 in dark).
+3. Words and marks on the tint are the solid pulled toward ink (light) or
+   white (dark) until they read: 4.6:1 for words, 3:1 for marks, the marks
+   on the page, the canvas and a panel too.
+4. The dot and the bright shade (the check-in's dark page) are the solid
+   lifted toward white until they show there, in both themes at once.
+5. A solid that doesn't show against the page gets an inner ring: a darker
+   shade in light (as mustard has), a stronger white in dark.
+
+`scripts/design/check-tokens.mjs` holds every pair it asserts for a label
+over a sweep of 7,102 hex colours through `customRoles`.
+
+Swift: TrackerKit's `DesignTokens/CustomColor.swift` is the port (04
+§2.13.1; `CustomColorTests` reads it against the web's answers for every
+swept colour). `LabelTokens.colors(_ label: TrackerLabel)` answers a named
+label's generated roles or a hex's `CustomColor.roles`, and
+`Contrast.composite(_:label:theme:)` mixes either, so the app has one
+path: `label.palette` and `label.mix(_:)` (`Color+Tokens.swift`). The
+seven named palettes are made once; a hex's is made on first use and kept
+in a small store behind a `Mutex` (96 colours, emptied when full: the
+colour sheet makes one for every colour dragged over). Views never see the
+difference: `.trackerLabel(TrackerLabels.colorIdOf(tracker))` as before.
+
+**The spectrum.** `--spectrum` (the ring round the swatch that opens the
+colour sheet) is a conic gradient of eight stops, the same in both themes:
+`#E5484D`, `#F2B53A`, `#46A758`, `#12A594`, `#3E63DD`, `#8E4EC6`, `#D6409F`,
+`#E5484D`. Paint, not a role: nothing reads against it.
+`ios/Tools/export-tokens.mjs` writes the stops as `NeutralTokens.spectrum`
+and the app reads them as `Palette.spectrum` (an `AngularGradient` from
+the top, `angle: .degrees(-90)`, as `from 0deg` is). `--spectrum-track`,
+`--shade-fall` and `--hue-solid` are the web's colour field's and have no
+part here (C-287).
 
 ### 3.4 Derived colours (`color-mix` and composites)
 
@@ -1750,6 +1805,12 @@ overlay above the bar if the owner asks for it.
 (round caps and joins, per-glyph default stroke width). Every icon is
 decorative: the control carries the name.
 
+**Since D-37 a tracker's mark is its emoji, not a line glyph (§7.1).** The
+line glyphs below are for what is not a tracker (a lock, a group, Apple
+Health, the kinds New tracker offers, a button's plus), and
+`TrackerGlyph.name(for:kind:)` still names one for the places that draw a
+kind rather than a tracker.
+
 Recommendation (owner to confirm, §12): **tracker glyphs stay custom, UI glyphs
 become SF Symbols.** The tracker glyphs are the brand and are chosen by
 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (TrackerKit
@@ -1844,6 +1905,49 @@ person). In the native TabView use `house`, `square.grid.2x2`, `person.2`,
 `person` (the system fills the selected tab's symbol). Order and labels are
 fixed: **Home, Trackers, Friends, You** (D-12 dropped tab reordering and
 handedness).
+
+### 7.1 A tracker's emoji (web D-37)
+
+A tracker's mark is its emoji, the same one on every screen that draws a
+tracker (web spec §5, §6 "One emoji and colour per tracker"). 05's
+`TrackerGlyph.emoji(for:kind:)` picks it (`utils/trackerGlyph.js#emojiFor`):
+the tracker's own `icon` when it is an emoji, else a stand-in (a word in
+its name, its sport, how it is logged, its substrate), for which nothing
+is written.
+
+The web's primitive is `ui/Emoji` (`<Emoji size={20}>🎸</Emoji>`): the
+device's colour emoji font (`--font-emoji`), in a square box 1.2 times the
+font size with the picture centred, `aria-hidden` unless `spoken` (a
+picker's cell, whose button has no other words).
+`screens/shared/TrackerGlyph.jsx` draws a tracker's at
+`Math.round(size * 1.1)`, where `size` is the size a line icon had there.
+
+Swift:
+
+- `EmojiView(_ emoji:, size:, relativeTo:, scales:, spoken:)`: `Text` at
+  `.system(size:)`, one line, in a square frame 1.2 times the font size
+  (`EmojiView.box(_:)`), hidden from VoiceOver unless `spoken`. It lives in
+  `DesignSystem/Icons/ConceptIcon.swift`, the one icon file the widget
+  extension compiles (C-288).
+- `LeadMark` (`.icon(ConceptIcon)` or `.emoji(String)`;
+  `LeadMark(emoji:icon:)` prefers a non-empty emoji) and
+  `LeadMarkView(_:size:relativeTo:scales:fits:)`, in
+  `DesignSystem/Icons/LeadMark.swift`: what a row, a tile, a card or a
+  hero leads with. An emoji is drawn at `(size * 1.1).rounded()`
+  (`LeadMarkView.emojiSize(_:)`); with `fits` its box is the icon's own
+  `size` (a choice tile, whose layout is measured from the icon).
+- The primitives that took `icon: ConceptIcon` keep it and gain `emoji:`
+  (`RowIcon`, `TrackerRow`, `CheckinCard`, `SolidHero`, `ChoiceCard`, the
+  tiles and the glance views): §9 says what each draws under it.
+- `Screens/Shared/TrackerGlyphView.swift` is the web's `TrackerGlyph`: it
+  takes a tracker (or a draft as a `GlyphSubject`, or an emoji a model
+  already worked out) and draws `LeadMarkView(.emoji(…))`.
+
+What an emoji sits on (the web's CSS; a solid tile hid an emoji of its own
+hue): the tracker's **tint** in a row, a tile and a choice row's swatch
+(`l.tint`, a line icon there in `l.ink`); **white** on a solid, the
+check-in card's 40pt circle and a tracker's head (`Palette.white`, a line
+icon there in `l.onWhite`).
 
 ---
 
@@ -2321,7 +2425,8 @@ DD5.
 A radio or checkbox inside a light card; the one selection style for cards.
 D7 (kinds), D9 (goals), D10, D14 (Count it with), DD4.
 - Swift: `ChoiceCard(type: .radio | .checkbox, layout: .row | .tile | .wide,
-  title:, description: String?, badge: String?, icon: ConceptIcon?, color:
+  title:, description: String?, badge: String?, icon: ConceptIcon?, emoji:
+  String? (a tracker's, drawn in place of `icon`; D-37), color:
   TrackerLabel?, outline: Bool, align: .start | .center, isOn: Bool,
   disabled: Bool, action: () -> Void) { optional settings content }`;
   `ChoiceGroup(legend:, hideLegend:, hint:, layout: .stack | .grid) { cards }`
@@ -2374,17 +2479,30 @@ A 22pt checkbox in ink. D0b, D10.
 - Accessibility: native `Toggle`; trailing control is a separate element.
 
 #### Swatches (`Swatches.jsx`)
-The tracker colour picker: seven 44pt circles. D8, DD4.
-- Swift: `Swatches(selection: TrackerLabel, onChange:, label: String = "Colour",
+The tracker colour picker: seven 44pt circles, or six and a last circle
+that opens any colour (web D-37). D8, DD4.
+- Swift: `Swatches(selection: TrackerLabel?, onChange:, label: String = "Colour",
   options: [TrackerLabel] = TrackerLabel.allCases, names: [TrackerLabel:
   String] = [:], surface: .page | .canvas | .surface | .sunken, spread: Bool =
-  true)`. `DesignSystem/Choosing/Swatches.swift`.
+  true, more: SwatchMore? = nil)`. `DesignSystem/Choosing/Swatches.swift`.
+  `selection` is nil while the colour is none of `options`.
 - Geometry: 44pt circles of `l.solid` with `solidRing` (mustard's outline in
   light). Selected: a 3pt gap in the surface colour (`surface` param picks
   `page`, `canvas`, `surface` or `sunken`) then a 2pt `ink` ring (an outer
   ring at radius +5). Phone with `spread`: spaced across the row
   (`HStack` with flexible spacers, wrapping only when narrower than 7×44);
   iPad: packed left, 10 apart.
+- **Any colour** (`more`; `SwatchMore(chosen: TrackerLabel?, label:,
+  onOpen:)`): a last 44pt circle filled with the spectrum (§3.3.1). With
+  nothing of its own chosen, a 32pt disc of the surface colour under a
+  16pt plus in `ink`; wearing a colour (`chosen`: the value is none of
+  `options`), a 28pt disc of that colour's solid with `solidRing` inside a
+  2pt gap of the surface colour, and the selected ring (3pt gap, 2pt
+  `ink`) round the whole circle. It is a button beside the group, never
+  one of the choices: the arrow keys move through the swatches only, since
+  arrowing onto it would open it. Named by `label` ("Any colour", "Any
+  colour, #C2267A chosen", "Any colour, Grey chosen":
+  `ColourPickerWords.more(_:)`), with `.isSelected` while it wears a colour.
 - Accessibility: each swatch a button named "Brick" … "Grey" with
   `.isSelected`, in a container labelled "Colour" (or the FieldLabel above);
   `.help(name)` for the pointer tooltip. Haptic `.selection`.
@@ -2754,8 +2872,11 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   ActionTarget? = nil, size: .auto | .sm | .md | .lg, current: Bool = false,
   variant: .plain | .card, density: .standard | .tracker = .standard)`;
   `ListRowValue` is plain text or a
-  rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon:, color:,
-  size: 32 | 36 | 40, tone: .solid | .neutral)`; `ConceptList(label:) { rows }`
+  rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon: or
+  emoji: or mark: LeadMark, color:, size: 32 | 36 | 40, tone: .tint |
+  .neutral)` (the tone was `.solid` until D-37: a tracker's or a
+  challenge's tile is its tint, `l.tint`, under its emoji, a line icon
+  there in `l.ink`, and takes no `solidRing`); `ConceptList(label:) { rows }`
   draws rules between rows. `DesignSystem/Lists/ListRow.swift`, `RowIcon.swift`.
   (`.standard` is the web's `density: 'default'`; `default` is a Swift
   keyword.) The three enums are `ListRowSize`, `ListRowVariant` and
@@ -2926,7 +3047,9 @@ The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
 The top of a tracker's or a challenge's page in its colour. D6 ("Run · This
 week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 - Swift: `SolidHero(color:, back: BackTarget?, eyebrow: String?, eyebrowIcon:
-  ConceptIcon?, icon: ConceptIcon?, title:, headingLevel: 1, description:,
+  ConceptIcon?, icon: ConceptIcon?, emoji: String? (a tracker's, on a white
+  circle beside the title, `Palette.white` with a line icon in `l.onWhite`;
+  D-37, the circle was a 16% wash of `l.onSolid`), title:, headingLevel: 1, description:,
   figureLabel:, value:, unit:, aside: SolidHeroAside?, progress: (value:
   Double, max: Double, mark: Double?)?, note:) { backActions }`;
   `SolidPanel { body }`.
@@ -3688,7 +3811,8 @@ week".
 #### TrackerRow (`TrackerRow.jsx`)
 A tracker with its one-tap action on the right, and its metrics under it.
 D4 (the metric lines have no artboard, P8.2).
-- Swift: `TrackerRow(color:, icon: ConceptIcon, name:, subtitle: String?,
+- Swift: `TrackerRow(color:, emoji: String (or icon: ConceptIcon, or mark:
+  LeadMark), name:, subtitle: String?,
   target: ActionTarget?, action: TrackerRowAction?, details:
   TrackerRowDetails? = nil)` with
   `TrackerRowAction(label: String?, text: String?, icon: ConceptIcon?, kind:
@@ -3699,8 +3823,9 @@ D4 (the metric lines have no artboard, P8.2).
   String?)` (TrackerKit, §13; web `ddecb23`, `details`).
   `DesignSystem/Data/TrackerRow.swift`.
 - Geometry: min 58, padding 7/6, gap 12, a hairline under each row but the
-  last. Icon tile 36, radius 11, `l.solid` with `l.onSolid` 20pt glyph and
-  `solidRing`. Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
+  last. Icon tile 36, radius 11, `l.tint` under the tracker's emoji (a 20pt
+  mark, so the emoji at 22; a line icon in `l.ink`), no ring (D-37; it was
+  `l.solid` with an `l.onSolid` glyph and `solidRing`). Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
   lines before a tail ellipsis (`.lineLimit(2)`, a long word breaking
   anywhere; was one line before `71efad6`, spec §8's reflow rule), the row
   growing past 58 when they wrap: "5 of 8 glasses", "5-day streak", "Not
@@ -3970,7 +4095,8 @@ The next check-in on Home, the one dark thing on the page. D1, D1b, DD1.
 #### CheckinCard (`CheckinCard.jsx`)
 One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
 §10.3 for yes/no, count, note and clock.
-- Swift: `CheckinCard(color:, icon: ConceptIcon, name:, offProfile: Bool,
+- Swift: `CheckinCard(color:, icon: ConceptIcon? = nil, emoji: String? = nil
+  (the tracker's, in place of `icon`), name:, offProfile: Bool,
   offProfileLabel: "Off your profile", meta: String?, question:, position:
   String? = nil, hint: String?, headingLevel: 1, context: some View, onBack: (() -> Void)?,
   backLabel: "Back", backDisabled: Bool, onNote: (() -> Void)?, noteLabel: "Add
@@ -3984,7 +4110,9 @@ One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
   `SurfaceTone.solid`. With `peekColor`, the next card peeks 16pt below (a
   `l.solid` of the next label inset 16 at the sides, 18 from the top, radius
   36, `solidRing`), drawn behind.
-- Head (min 40, gap 10): the icon in a 40pt `onSolidWash` circle (22pt glyph);
+- Head (min 40, gap 10): the tracker's emoji on a 40pt **white** circle (a
+  22pt mark, 24 on iPad; a line icon there in `l.onWhite`; D-37: it was an
+  `onSolidWash` circle, on which an emoji of the card's own hue was lost);
   the name 16/22 at 700; at the right the **"Off your profile"** pill (28 high,
   padding 0 10, radius 14, `onSolidWash2`, a 14pt eye-slash and 13 at 700) or
   `meta` 14/20 at 600 right-aligned, max 60% ("This week: 14.1 of 20 km", "2 of
@@ -4439,6 +4567,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 |---|---|---|
 | Swatches | Colour | the group's default name |
 | Swatches | Brick, Slate, Mustard, Moss, Plum, Kraft, Grey | each swatch's name and tooltip |
+| Swatches | Any colour | the last circle's tooltip (`DesignStrings.anyColour`); its name is the caller's: "Any colour", "Any colour, #C2267A chosen" |
 | PickGroup, AmountInput, CountInput | Quick picks | the picks group's name |
 | AmountInput | Log 5.9 km | default Log label (`Log <value>[ <unit>]`) |
 | AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step>[ <unit>] less/more`), e.g. "1 km less", "1 less" with no unit; the step at its own places even when `decimals` keeps more ("0.1 km less" with `decimals: 2`, `ddecb23`) |
@@ -4702,12 +4831,19 @@ the names below are the built ones)
 
 **Labels and glyphs** (04's and 05's, listed here because the design
 system draws them; C-23, C-24)
-- `TrackerLabel` (seven cases, Swatches order, `displayName`) and
-  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4):
-  `labelOf(_ raw: String?) -> TrackerLabel?` (ids, "grey"/"gray"/"none" and
-  anything unread are nil, legacy hex by nearest hue with the saturation and
-  lightness cut-offs), `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,
+- `TrackerLabel` (the seven named, Swatches order, or a hex of the owner's
+  own; `displayName`, `custom(_:)`, `isCustom`) and
+  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4, D-37):
+  `labelOf(_ raw: String?) -> TrackerLabel?` (ids, a hex beginning with `#`
+  as itself; "grey"/"gray"/"none" and anything unread are nil),
+  `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,
   what a view paints) and `labelName(_:)`.
+- `CustomColor` (`DesignTokens/CustomColor.swift`, §3.3.1): a hex's fifteen
+  roles in both themes; `LabelTokens.colors(_:)` answers either kind.
+- `TrackerGlyph.emoji(for:kind:)` (05; §7.1) and `TrackerPickers.swift`
+  (`EmojiPick`, `EmojiPickerWords`, `ColourPick`, `ColourPickerWords`,
+  `DetailsMark`: what the two sheets and the Details fields hold and say,
+  12 §10.4.1 and §10.4.2).
 - 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (port of
   `utils/trackerGlyph.js#glyphNameFor`: emoji code points, name words in
   fixed order (`film` after `book` since `7ad3c23`), a workout's sport, a

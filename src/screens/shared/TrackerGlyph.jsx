@@ -1,23 +1,25 @@
-// A tracker's glyph, drawn from the shared Icons set: the one every screen
-// leads a tracker with (spec §5), so Run wears the same run glyph on Home,
-// the check-in card, the summary, the board, its page, the log sheet,
-// check-in setup and the groups. utils/trackerGlyph.js#glyphNameFor picks it
-// (its emoji, a word in its name, how it is logged, what it is).
+// A tracker's mark: its emoji (D-37), the one every screen leads a tracker
+// with (spec §5), so Guitar wears 🎸 on Home, the check-in card, the
+// summary, the board, its page, the log sheet, check-in setup and the
+// groups. utils/trackerGlyph.js#emojiFor picks it: the tracker's own, else
+// the one its kind stands in as (a word in its name, a workout's sport, how
+// it is logged, what it is).
 //
 //   <RowIcon color={colorIdOf(t)} icon={<TrackerGlyph tracker={t} />} />
 //   <TrackerGlyph tracker={t} kind="rating" size={22} />   a check-in card passes its kind
 //   <TrackerGlyph tracker={draftAsTracker(draft)} />        a draft, as it would save (New tracker's preview, an idea)
-//   <TrackerGlyph name="book" />                            a name already worked out (a model's `glyph`)
+//   <TrackerGlyph emoji="📚" />                             an emoji already worked out (a model's `emoji`)
 //
-// Decorative (Icons are aria-hidden): the row or heading beside it carries
-// the tracker's name. Lives in screens/ rather than ui/ because it reads a
-// tracker record; ui/ primitives take only presentational props.
-import { Icons } from '../../ui'
-import { FALLBACK_GLYPH, glyphNameFor } from '../../utils/trackerGlyph.js'
+// Decorative (the Emoji primitive is aria-hidden): the row or heading
+// beside it carries the tracker's name. Lives in screens/ rather than ui/
+// because it reads a tracker record; ui/ primitives take only
+// presentational props. `size` is the size a line icon had there; the emoji
+// is drawn a touch larger, as a picture needs.
+import { Emoji } from '../../ui'
+import { emojiFor } from '../../utils/trackerGlyph.js'
 
-export function TrackerGlyph({ tracker = null, kind, name, size = 20 }) {
-  const Glyph = Icons[name || glyphNameFor(tracker, { kind })] || Icons[FALLBACK_GLYPH]
-  return <Glyph size={size} />
+export function TrackerGlyph({ tracker = null, kind, emoji, size = 20 }) {
+  return <Emoji size={Math.round(size * 1.1)}>{emoji || emojiFor(tracker, { kind })}</Emoji>
 }
 
 export default TrackerGlyph

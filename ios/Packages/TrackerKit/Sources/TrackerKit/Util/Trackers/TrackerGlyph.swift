@@ -1,16 +1,21 @@
-// The line glyph a tracker wears (docs/ios/port/05-utils-trackers.md §2.7,
-// §3.3; `src/utils/trackerGlyph.js`; vectors §5.7, check-glyphs.mjs): the one
-// answer every screen draws. The tracker's emoji is never drawn itself: it
-// and the name only pick the glyph. The first of these that answers:
+// A tracker's mark (docs/ios/port/05-utils-trackers.md §2.7, §3.3;
+// `src/utils/trackerGlyph.js`; vectors §5.7, check-glyphs.mjs): the one
+// answer every screen draws. Since web D-37 that is its emoji:
+// `emoji(for:)`, the `icon` field's own emoji (`emoji(of:)`), else the one
+// its line glyph stands in as (`emoji(_:)`, a workout's by its sport). The
+// line glyph (`name(for:)`) is still worked out, since the stand-in is read
+// off it, and the glyphs themselves are drawn for what is not a tracker.
+// The first of these that answers names the glyph:
 //
 //   1. its emoji, read part by part with skin tones, variation selectors,
 //      keycaps and tags dropped, so 🏋️ and 🏋🏽 are a lift and 🧑‍🌾 a garden;
 //   2. a word in its name, the rules tried in a fixed order;
 //   2b. a workout's sport (the run glyph for every one);
 //   2c. Books or Films, by their connection, never the plug;
-//   3. the plug when another app fills it in, else how it is logged, else
-//      the check-in card's kind the caller passes;
-//   4. what it is; 5. the amount.
+//   3. the plug when another app fills it in, else how it is logged;
+//   4. what it is, for anything but a number, whose input the caller's
+//      check-in card kind may say when the record doesn't;
+//   5. the amount.
 //
 // The rules' regular expressions are read here by hand, over UTF-16 code
 // units: every one is whole ASCII words, some with a tail, folded as `i`
@@ -70,15 +75,96 @@ public enum TrackerGlyph {
             return Library.info(library).glyph
         }
         if t.substrate == Substrate.number.rawValue, Connections.hasConnection(value: t.value.raw) { return .plug }
-        return t.value.raw["inputMethod"]?.stringValue.flatMap { inputGlyphs[$0] }
-            ?? kind.flatMap { inputGlyphs[$0] }
-            ?? t.substrate.flatMap { substrateGlyphs[$0] }
-            ?? fallback
+        if let input = t.value.raw["inputMethod"]?.stringValue.flatMap({ inputGlyphs[$0] }) { return input }
+        // A time, list, form, game or project is what it is: a caller's kind
+        // only speaks for a number whose input the record doesn't say (D-37).
+        let own = t.substrate.flatMap { substrateGlyphs[$0] }
+        if t.substrate != Substrate.number.rawValue, let own { return own }
+        return kind.flatMap { inputGlyphs[$0] } ?? own ?? fallback
     }
 
-    /// The same for a stored tracker.
     public static func name(for t: TrackerRef?, kind: String? = nil) -> GlyphName {
         name(for: t.map { GlyphSubject($0) }, kind: kind)
+    }
+
+    // MARK: The emoji a tracker wears (D-37)
+
+    /// `GLYPH_EMOJI`: the emoji each glyph stands in as, for a tracker with
+    /// none of its own.
+    public static func emoji(_ glyph: GlyphName) -> String {
+        switch glyph {
+        case .run: "\u{1F3C3}"                // 🏃
+        case .water: "\u{1F4A7}"              // 💧
+        case .mood: "\u{1F642}"               // 🙂
+        case .stretch: "\u{1F938}"            // 🤸
+        case .strength: "\u{1F3CB}\u{FE0F}"   // 🏋️
+        case .garden: "\u{1F331}"             // 🌱
+        case .book: "\u{1F4DA}"               // 📚
+        case .meditate: "\u{1F9D8}"           // 🧘
+        case .weight: "\u{2696}\u{FE0F}"      // ⚖️
+        case .sleep: "\u{1F634}"              // 😴
+        case .trophy: "\u{1F3C6}"             // 🏆
+        case .yesNo: "\u{2705}"               // ✅
+        case .count: "\u{1F522}"              // 🔢
+        case .amount: "\u{1F4CF}"             // 📏
+        case .rating: "\u{2B50}"              // ⭐
+        case .time: "\u{23F1}\u{FE0F}"        // ⏱️
+        case .notes: "\u{1F4DD}"              // 📝
+        case .form: "\u{1F4CB}"               // 📋
+        case .project: "\u{1F6E0}\u{FE0F}"    // 🛠️
+        case .film: "\u{1F3AC}"               // 🎬
+        case .plug: "\u{1F50C}"               // 🔌
+        }
+    }
+
+    /// `SPORT_EMOJI`: a workout's stand-in by sport (the `workout-<sport>`
+    /// templates' own emoji), in `Workout.sportIds`' order.
+    public static let sportEmoji: KeyValuePairs<String, String> = [
+        "run": "\u{1F3C3}", "ride": "\u{1F6B4}", "swim": "\u{1F3CA}", "walk": "\u{1F6B6}", "hike": "\u{1F97E}", "row": "\u{1F6A3}",
+    ]
+
+    /// `SPORT_EMOJI[sport]`, nil for a sport this app doesn't know.
+    public static func sportEmoji(_ sport: String?) -> String? {
+        sportEmoji.first { $0.key == sport }?.value
+    }
+
+    /// `TROPHY_EMOJI`: a race's emoji (a challenge that isn't a streak).
+    public static let trophyEmoji = emoji(.trophy)
+
+    /// `emojiOf(icon)`: the emoji an `icon` field holds: its first emoji,
+    /// whole (skin tone, variation selector and ZWJ sequence kept, so it is
+    /// drawn as it was picked), or "" when the field is empty or holds
+    /// something else (a legacy icon name such as "PenLine"). The first
+    /// grapheme cluster, when it is at most 32 UTF-16 units.
+    public static func emoji(of icon: String?) -> String {
+        let text = JSText.trim(icon ?? "")
+        guard EmojiCatalog.startsEmoji(text), let first = text.first else { return "" }
+        let whole = String(first)
+        return JSText.utf16Count(whole) <= 32 ? whole : ""
+    }
+
+    /// `emojiOf` of a record's field: `String(icon ?? '')` first, as the JS
+    /// reads any value.
+    public static func emoji(of icon: JSONValue?) -> String {
+        guard let icon, icon != .null else { return "" }
+        return emoji(of: jsString(icon))
+    }
+
+    /// `emojiFor(tracker, { kind })`: the emoji a tracker wears: its own
+    /// (`icon`), else the one its line glyph stands in as: a word in its
+    /// name ("Evening jog" is 🏃), a workout's sport, Books or Films, how
+    /// it is logged, what it is (`name(for:)`'s order). Never empty.
+    public static func emoji(for t: GlyphSubject?, kind: String? = nil) -> String {
+        guard let t else { return emoji(name(for: t, kind: kind)) }
+        let mine = emoji(of: t.value.raw["icon"])
+        if !mine.isEmpty { return mine }
+        if let named = glyph(forName: t.value.name) { return emoji(named) }
+        if sportGlyph(t) != nil { return sportEmoji(t.value.raw["sport"]?.stringValue) ?? emoji(.run) }
+        return emoji(name(for: t, kind: kind))
+    }
+
+    public static func emoji(for t: TrackerRef?, kind: String? = nil) -> String {
+        emoji(for: t.map { GlyphSubject($0) }, kind: kind)
     }
 
     // MARK: 1. The emoji

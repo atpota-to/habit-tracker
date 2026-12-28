@@ -40,7 +40,7 @@ struct ChoiceCard<Settings: View>: View {
     private let title: String
     private let description: String?
     private let badge: String?
-    private let icon: ConceptIcon?
+    private let lead: LeadMark?
     private let color: TrackerLabel?
     private let picture: AnyView?
     private let outline: Bool
@@ -55,38 +55,43 @@ struct ChoiceCard<Settings: View>: View {
     /// - Parameters:
     ///   - badge: A word beside the title: "Default".
     ///   - icon: Beside a row's title, over a tile's, before a wide one's.
-    ///   - color: Draws a row's icon on this label's solid: "Your Run tracker".
+    ///   - emoji: A tracker's emoji (D-37), drawn in place of `icon` when
+    ///     there is one.
+    ///   - color: Draws a row's icon on this label's tint: "Your Run tracker".
     ///   - picture: In place of a row's icon, drawn as it is: a badge.
     ///   - outline: No fill, a line round it.
     ///   - settings: What the chosen one sets, under its words.
     init(
         type: ChoiceType = .radio, layout: ChoiceLayout = .row, title: String, description: String? = nil,
-        badge: String? = nil, icon: ConceptIcon? = nil, color: TrackerLabel? = nil, picture: AnyView? = nil, outline: Bool = false,
+        badge: String? = nil, icon: ConceptIcon? = nil, emoji: String? = nil, color: TrackerLabel? = nil,
+        picture: AnyView? = nil, outline: Bool = false,
         align: ChoiceAlignment = .start, isOn: Bool, disabled: Bool = false, action: @escaping () -> Void,
         @ViewBuilder settings: () -> Settings = { EmptyView() }
     ) {
         self.init(
             source: .given(type, isOn: isOn, action: action), layout: layout, title: title, description: description,
-            badge: badge, icon: icon, color: color, picture: picture, outline: outline, align: align, isOff: disabled,
-            settings: settings())
+            badge: badge, lead: LeadMark(emoji: emoji, icon: icon), color: color, picture: picture, outline: outline,
+            align: align, isOff: disabled, settings: settings())
     }
 
     /// One of a `ChoiceGroup(legend:selection:)`, which says whether it is
     /// chosen by this value.
     init(
         value: some Hashable, layout: ChoiceLayout = .row, title: String, description: String? = nil,
-        badge: String? = nil, icon: ConceptIcon? = nil, color: TrackerLabel? = nil, picture: AnyView? = nil, outline: Bool = false,
+        badge: String? = nil, icon: ConceptIcon? = nil, emoji: String? = nil, color: TrackerLabel? = nil,
+        picture: AnyView? = nil, outline: Bool = false,
         align: ChoiceAlignment = .start, disabled: Bool = false,
         @ViewBuilder settings: () -> Settings = { EmptyView() }
     ) {
         self.init(
             source: .group(AnyHashable(value)), layout: layout, title: title, description: description, badge: badge,
-            icon: icon, color: color, picture: picture, outline: outline, align: align, isOff: disabled, settings: settings())
+            lead: LeadMark(emoji: emoji, icon: icon), color: color, picture: picture, outline: outline, align: align,
+            isOff: disabled, settings: settings())
     }
 
     private init(
         source: Source, layout: ChoiceLayout, title: String, description: String?, badge: String?,
-        icon: ConceptIcon?, color: TrackerLabel?, picture: AnyView?, outline: Bool, align: ChoiceAlignment, isOff: Bool,
+        lead: LeadMark?, color: TrackerLabel?, picture: AnyView?, outline: Bool, align: ChoiceAlignment, isOff: Bool,
         settings: Settings
     ) {
         self.source = source
@@ -94,7 +99,7 @@ struct ChoiceCard<Settings: View>: View {
         self.title = title
         self.description = description
         self.badge = badge
-        self.icon = icon
+        self.lead = lead
         self.color = color
         self.picture = picture
         self.outline = outline
@@ -126,7 +131,7 @@ struct ChoiceCard<Settings: View>: View {
     /// settings.
     @ViewBuilder private func head(isWhole: Bool) -> some View {
         let face = ChoiceFace(
-            type: type, layout: layout, title: title, description: description, badge: badge, icon: icon,
+            type: type, layout: layout, title: title, description: description, badge: badge, lead: lead,
             color: color, picture: picture, align: align, isOn: isOn, surface: ChoiceSurface(isOn: isOn, outline: outline, isDrawn: isWhole))
         switch type {
         case .radio:
@@ -220,7 +225,7 @@ private struct ChoiceFace: View {
     let title: String
     let description: String?
     let badge: String?
-    let icon: ConceptIcon?
+    let lead: LeadMark?
     let color: TrackerLabel?
     let picture: AnyView?
     let align: ChoiceAlignment
@@ -257,12 +262,12 @@ private struct ChoiceFace: View {
                 maxWidth: .infinity, minHeight: Size.choiceRowH, alignment: align == .center ? .leading : .topLeading)
         case .tile:
             VStack(alignment: .leading, spacing: 0) {
-                if let icon { ConceptIconView(icon, size: 22) }
+                if let lead { LeadMarkView(lead, size: 22, fits: true) }
                 // At the foot of the least height, and still there in a tile
                 // stretched to a taller neighbour's.
                 words(gap: 0)
                     .frame(
-                        minHeight: Size.choiceTileH - 2 * Space.s3 - (icon == nil ? 0 : 22), alignment: .bottomLeading)
+                        minHeight: Size.choiceTileH - 2 * Space.s3 - (lead == nil ? 0 : 22), alignment: .bottomLeading)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, Space.s3)
@@ -277,7 +282,7 @@ private struct ChoiceFace: View {
                 .overlay(alignment: .topTrailing) { check.padding(10) }
         case .wide:
             HStack(spacing: Space.s3) {
-                if let icon { ConceptIconView(icon, size: 22) }
+                if let lead { LeadMarkView(lead, size: 22, fits: true) }
                 words(gap: 2)
             }
             .padding(EdgeInsets(top: Space.s2, leading: Space.s4, bottom: Space.s2, trailing: Size.target))
@@ -323,17 +328,15 @@ private struct ChoiceFace: View {
     @ViewBuilder private var titleIcon: some View {
         if let picture {
             picture
-        } else if let icon {
+        } else if let lead {
             if let color {
-                let shape: RoundedRectangle = .rounded(Radius.choiceSwatch)
-                ConceptIconView(icon, size: 13, scales: false)
+                // The tracker's tint under its emoji (D-37).
+                LeadMarkView(lead, size: 13, scales: false)
                     .frame(width: 22, height: 22)
-                    .foregroundStyle(color.palette.onSolid)
-                    .background(color.palette.solid, in: shape)
-                    .solidRing(in: shape)
-                    .trackerLabel(color)
+                    .foregroundStyle(color.palette.ink)
+                    .background(color.palette.tint, in: .rounded(Radius.choiceSwatch))
             } else {
-                ConceptIconView(icon, relativeTo: .callout)
+                LeadMarkView(lead, relativeTo: .callout)
             }
         }
     }
@@ -391,7 +394,7 @@ struct CheckDisc: View {
             }
             ChoiceCard(
                 title: "Your Run tracker", description: "It’s public and uses km, so it qualifies.", badge: "Default",
-                icon: .run, color: .mustard, isOn: false, action: {})
+                emoji: "🏃", color: .mustard, isOn: false, action: {})
             ChoiceCard(title: "Not yet", description: "Nothing to count it with.", isOn: false, disabled: true) {}
             ChoiceCard(
                 type: .checkbox, title: "Remind me at 20:30", description: "Needs notifications on this device.",

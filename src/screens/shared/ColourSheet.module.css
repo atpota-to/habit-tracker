@@ -1,0 +1,104 @@
+/* Pick a colour (D-37): the sample, the field, the hex, the seven. */
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+  /* Room under the swatches for their focus ring (10px out), which the
+     sheet's scrolling body would otherwise cut off. */
+  padding-bottom: var(--s-3);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+/* The tracker as its screens draw it: a check-in card's solid, then a row. */
+.sample {
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-field);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+  background: var(--l-solid);
+  color: var(--l-on-solid);
+  box-shadow: var(--l-ring-shadow);
+}
+
+.cardTile {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-full);
+  background: var(--white);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cardName {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: var(--lh-section);
+  font-weight: var(--fw-bold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-width: 0;
+  padding: var(--s-3) var(--s-4);
+  background: var(--page);
+}
+
+.rowTile {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--l-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rowName {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-semibold);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowLog {
+  flex: none;
+  padding: 6px var(--s-3);
+  border-radius: var(--r-full);
+  background: var(--l-tint);
+  color: var(--l-ink);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-bold);
+}

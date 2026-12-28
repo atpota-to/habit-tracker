@@ -296,8 +296,9 @@ public enum FirstRun {
     // MARK: The trackers
 
     /// `seedItemsFor(ideas, visibility, { now, skip })`: a tracker for every
-    /// idea, for `seedOnboarding`, each once and in the order picked. `skip`
-    /// holds the ideas already tracked. An idea with no visibility chosen has
+    /// idea, for `seedOnboarding`, each once and in the order picked, each
+    /// with an emoji (the idea's own, else the one its name points at).
+    /// `skip` holds the ideas already tracked. An idea with no visibility chosen has
     /// none, so `createTracker` gives it the account's default.
     public static func seedItems(_ ideas: [FirstRunIdea?], visibility: [String: TrackerVisibility] = [:], skip: Set<String> = [],
                                  now: Date, system: UnitSystem, cal: JSCalendar) -> [SeedItem] {
@@ -308,8 +309,16 @@ public enum FirstRun {
             draft.name = idea.label
             if let prompt = idea.prompt, !prompt.isEmpty { draft.prompt = prompt }
             if let chosen = visibility[idea.id] { draft.visibility = chosen }
-            return SeedItem(id: idea.id, substrate: idea.preset.substrate,
-                            fields: Drafts.buildFields(draft, now: now, system: system, cal: cal))
+            var fields = Drafts.buildFields(draft, now: now, system: system, cal: cal)
+            // Every tracker starts with an emoji (D-37). Nobody picks one
+            // here, so an idea without its own takes the one its words point
+            // at ("Guitar" is the guitar), else its kind's.
+            if !jsTruthy(fields["icon"]) {
+                let named = EmojiSearch.emojiForWords(idea.label)
+                let subject = GlyphSubject(substrate: draft.substrate?.rawValue, value: TrackerValue(raw: fields))
+                fields["icon"] = .string(named.isEmpty ? TrackerGlyph.emoji(for: subject) : named)
+            }
+            return SeedItem(id: idea.id, substrate: idea.preset.substrate, fields: fields)
         }
     }
 

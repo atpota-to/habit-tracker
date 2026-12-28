@@ -56,7 +56,7 @@ struct HealthPresetPicker: View {
 
     private func tile(_ card: TrackerForm.HealthCard) -> some View {
         ChoiceCard(
-            value: card.id, layout: .tile, title: card.title, description: card.description, icon: ConceptIcon(card.glyph),
+            value: card.id, layout: .tile, title: card.title, description: card.description, emoji: card.emoji,
             disabled: card.isTaken)
     }
 }

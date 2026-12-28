@@ -646,11 +646,12 @@ public enum Groups {
         return Challenge.compatibleTrackers(c, trackers: trackers, spaceOf: spaceOf).first
     }
 
-    /// The glyph a challenge's row leads with: a trophy for a race, the
-    /// tracker's own for a streak (D12).
-    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: String? = nil) -> String {
-        guard Subject(v).type == "streak", let trackerGlyph, !trackerGlyph.isEmpty else { return "trophy" }
-        return trackerGlyph
+    /// `challengeEmoji(v, trackerEmoji)`: the emoji a challenge's row leads
+    /// with: the trophy for a race, the tracker's own for a streak (D12,
+    /// D-37).
+    public static func challengeEmoji(_ v: ChallengeValue?, trackerEmoji: String? = nil) -> String {
+        guard Subject(v).type == "streak", let trackerEmoji, !trackerEmoji.isEmpty else { return TrackerGlyph.trophyEmoji }
+        return trackerEmoji
     }
 
     // MARK: Ranks, not names (spec 2.5)

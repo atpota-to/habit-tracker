@@ -4,7 +4,7 @@
 // ways on.
 //
 //     CheckinCard(
-//         color: .plum, icon: .mood, name: "Mood", question: "How was today, overall?",
+//         color: .plum, emoji: "🙂", name: "Mood", question: "How was today, overall?",
 //         position: "Question 3 of 6", hint: "Tap an answer to log it and move on.", onBack: { … }, onLater: { … }
 //     ) { _ in
 //         RatingInput(value: answer, label: question) { log($0) }
@@ -28,7 +28,7 @@ nonisolated enum CardEnter: Sendable {
 
 struct CheckinCard<Context: View, Input: View>: View {
     private let color: TrackerLabel?
-    private let icon: ConceptIcon?
+    private let mark: LeadMark?
     private let name: String
     private let offProfile: Bool
     private let offProfileLabel: String
@@ -68,7 +68,7 @@ struct CheckinCard<Context: View, Input: View>: View {
     ///   - input: The answer. It is handed the question's focus, for an input
     ///     that sends VoiceOver back to it.
     init(
-        color: TrackerLabel?, icon: ConceptIcon?, name: String, offProfile: Bool = false,
+        color: TrackerLabel?, icon: ConceptIcon? = nil, emoji: String? = nil, name: String, offProfile: Bool = false,
         offProfileLabel: String = DesignStrings.offYourProfile, meta: String? = nil, question: String,
         position: String? = nil, hint: String? = nil, headingLevel: Int = 1, onBack: (() -> Void)? = nil,
         backLabel: String = DesignStrings.back, backDisabled: Bool = false, onNote: (() -> Void)? = nil,
@@ -80,7 +80,9 @@ struct CheckinCard<Context: View, Input: View>: View {
         @ViewBuilder input: @escaping (AccessibilityFocusState<Bool>.Binding) -> Input
     ) {
         self.color = color
-        self.icon = icon
+        // The tracker's emoji, on a white circle (D-37), in place of `icon`
+        // when there is one.
+        mark = LeadMark(emoji: emoji, icon: icon)
         self.name = name
         self.offProfile = offProfile
         self.offProfileLabel = offProfileLabel
@@ -110,7 +112,7 @@ struct CheckinCard<Context: View, Input: View>: View {
         CardFace(isPad: isPad, room: room) {
             VStack(alignment: .leading, spacing: 0) {
                 CheckinCardHead(
-                    icon: icon, name: name, pill: offProfile ? offProfileLabel : nil, meta: offProfile ? nil : meta, isPad: isPad)
+                    mark: mark, name: name, pill: offProfile ? offProfileLabel : nil, meta: offProfile ? nil : meta, isPad: isPad)
                 questionWords
             }
             .cardPart(.words)
@@ -216,12 +218,13 @@ private struct CardPeek: View {
 }
 
 private struct CheckinCardHead: View {
-    let icon: ConceptIcon?
+    let mark: LeadMark?
     let name: String
     let pill: String?
     let meta: String?
     let isPad: Bool
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.trackerLabel) private var label
 
     var body: some View {
         if textSize.isAccessibilitySize {
@@ -241,10 +244,13 @@ private struct CheckinCardHead: View {
     }
 
     @ViewBuilder private var who: some View {
-        if let icon {
-            ConceptIconView(icon, size: isPad ? 24 : 22, scales: false)
+        if let mark {
+            // White under the tracker's emoji (D-37): on the solid, or on a
+            // wash of it, an emoji of the card's own hue would be lost.
+            LeadMarkView(mark, size: isPad ? 24 : 22, scales: false)
                 .frame(width: isPad ? 44 : 40, height: isPad ? 44 : 40)
-                .background(Palette.onSolidWash, in: .circle)
+                .foregroundStyle(label.palette.onWhite)
+                .background(Palette.white, in: .circle)
         }
         Text(verbatim: name).type(isPad ? .cardName : .row, weight: .bold)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -392,7 +398,7 @@ private struct CardEntrance: ViewModifier {
 #Preview("CheckinCard") {
     @Previewable @State var mood: Int?
     CheckinCard(
-        color: .plum, icon: .mood, name: "Mood", offProfile: true, question: "How was today, overall?",
+        color: .plum, emoji: "🙂", name: "Mood", offProfile: true, question: "How was today, overall?",
         position: "Question 3 of 6", hint: "Tap an answer to log it and move on.", onBack: {}, onNote: {}, onLater: {},
         peekColor: .brick, enter: .forward
     ) { _ in
@@ -405,7 +411,7 @@ private struct CardEntrance: ViewModifier {
 
 #Preview("CheckinCard, iPad, dark") {
     CheckinCard(
-        color: .brick, icon: .run, name: "Run", meta: "This week: 14.1 of 20 km", question: "How far did you run?",
+        color: .brick, emoji: "🏃", name: "Run", meta: "This week: 14.1 of 20 km", question: "How far did you run?",
         onBack: {}, backDisabled: true, no: ("No run today", {}), onLater: {}, keys: true, layout: .desktop
     ) { _ in
         AmountInput(value: .constant(5.9), step: 0.1, unit: "km", label: "Distance in km") { _ in }
@@ -419,7 +425,7 @@ private struct CardEntrance: ViewModifier {
 #Preview("CheckinCard, large text") {
     ScrollView {
         CheckinCard(
-            color: .mustard, icon: .garden, name: "Garden log", offProfile: true, question: "Anything from the garden?",
+            color: .mustard, emoji: "🌱", name: "Garden log", offProfile: true, question: "Anything from the garden?",
             hint: "A line is plenty.", onBack: {}, onNote: {}, no: ("No, not today", {}), onLater: {}
         ) { _ in YesNoInput(value: nil, label: "Anything from the garden?", onYes: {}, onNo: {}) }
     }

@@ -82,7 +82,7 @@ private struct ChallengeRowDrawing: View {
             target: .perform { router.openChallenge(challenge.uri, value: challenge.challenge) },
             density: compact ? .tracker : .standard
         ) {
-            RowIcon(icon: ConceptIcon(row.glyph), color: row.color, size: compact ? .s36 : .s40)
+            RowIcon(emoji: row.emoji, color: row.color, size: compact ? .s36 : .s40)
         } subtitle: {
             ChallengeLine(line: row.line)
         } value: {

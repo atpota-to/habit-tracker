@@ -12,14 +12,15 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-134; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-135; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
 to I-108 the 2026-12-16 and 2026-12-17 updates' (web `ddecb23` and `2ac5180`),
 I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
-raised (2026-12-25; I-110, deleting an account, is settled), and I-130 to
-I-134 those of 26. The build proceeds on each open one's RECOMMENDED default
+raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
+I-134 those of 26, and I-135 that of emoji and any colour (web D-37,
+2026-12-28). The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -46,6 +47,19 @@ those fixes in. New files of the web's are cited: `src/utils/recordNotFound.js`,
 scripts `check-sync.mjs`, `check-services.mjs` and, in the backend,
 `check-hosts.mjs`. `git diff d56a583 origin/main` shows them all; the iOS app
 has its half.
+
+**Emoji and any colour (web D-37, P14.1 to P14.3; 2026-12-28).** A tracker's
+mark is its emoji and its colour any hex. The specs follow the web as built
+on the branch `claude/friendly-hypatia-bmkxxo` (commits `018aae2`, `e847ba2`,
+`9d88e81` and, for `src/utils/pickers.js`, `b7a68ae`; not on main when this
+was written). What it changed that a spec quotes: `utils/labels.js` and the
+new `utils/customColor.js` and `utils/labelStyles.js` (04 §2.13, §2.13.1;
+10 §3.3.1), `utils/trackerGlyph.js`, `trackerForm.js`, `firstRun.js`,
+`firstRunIdeas.js`, `emojiSearch.js` and `spec.js` (05 2.7.5),
+`groups.js#challengeEmoji` (06), `ui/Emoji`, `ui/Swatches`' `more`,
+`ui/ColorField`, `screens/shared/TrackerGlyph.jsx`, `EmojiSheet.jsx` and
+`ColourSheet.jsx`, and the new `utils/pickers.js` (10 §7.1, §9.4; 12 §10.4,
+§10.4.1, §10.4.2, §11). Its rulings are C-285 to C-289.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -1602,7 +1616,9 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Util/RecordKeys.swift` | `deterministicEntryRkey`, `deterministicRkey`, follow/like/block/participant rkeys, `occurrenceRkey(checkinId:date:n:)`, `isValidCheckinId` | 01 | 04 `CheckinModel.occurrenceRkey/isValidCheckinId`; 03 `ReminderMath.occurrenceRkey` |
 | `Util/AtURI.swift` | `buildAtUri`, `collectionOfPublicUri` | 01 | 03 `TrackerCollections.swift` |
 | `Util/SpaceURI.swift` | `SpaceURI`, `ParsedSpaceURI` (URI functions only) | 01 | |
-| `Util/Labels.swift` | `TrackerLabel`, `TrackerLabels` | 04 | 10 `TrackerKit/Labels/TrackerLabel.swift` |
+| `Util/Labels.swift` | `TrackerLabel` (a struct since C-285: a named id or a hex), `TrackerLabels` | 04 | 10 `TrackerKit/Labels/TrackerLabel.swift` |
+| `DesignTokens/CustomColor.swift` | `CustomColor` (`normalizeHex`, `isCustomColor`, `roles(_:)`, `contrast`, `tintShows`), `CustomColorRoles`: web `customColor.js`, a hex's label roles (D-37) | 04 §2.13.1, 10 §3.3.1 | |
+| `Util/Trackers/TrackerPickers.swift` | `EmojiPickerWords`, `EmojiPick`, `ColourPickerWords`, `ColourPick`, `DetailsMark`: the two pickers' words and state, web `utils/pickers.js` and the sheets' own rules (D-37, C-289) | 12 §10.4 | |
 | `Util/Dates.swift` | `Dates`, `WeekWindow`, `WeekColumn`, `DayBlock` | 04 | |
 | `Util/Duration.swift` | `DurationText` | 04 | 05 "Duration" |
 | `Util/NumMath.swift` | `NumMath` | 04 | |
@@ -2322,7 +2338,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | 12 | "a detached `Task`" (reading workout files, C-199's first wording) | "a `@concurrent` function" (C-199, §6.1; 23 §6.18) |
 | 12 | `Tracker/Screens/Trackers/FolderSheet.swift`, `FolderMenu.swift` | `NewAreaSheet.swift`, `NewAreaViewModel.swift` (P8.4) |
 | 12 | `Util/Trackers/FolderSheetDraft.swift`, suite `FolderSheetDraftTests` | `NewAreaDraft.swift` and `AreaEdit.swift`; `NewAreaDraftTests` and `AreaEditTests` |
-| 12 | JS: `spaceUri.buildSpaceUri`, `colorIdOf` | `SpaceURI.build(authority:type:skey:)` (01), `TrackerLabels.colorIdOf(_:)` (a `TrackerLabel`, `.grey` when none; C-23) |
+| 12 | JS: `spaceUri.buildSpaceUri`, `colorIdOf` | `SpaceURI.build(authority:type:skey:)` (01), `TrackerLabels.colorIdOf(_:)` (a `TrackerLabel`, `.grey` when none; C-23, C-285: a named id or a hex) |
 | 21 | `TrackerIntentService.logNumber(trackerID:value:day:) -> Double` | `logNumber(trackerID:value:unit:day:) -> LoggedNumber` |
 | 21, 02 | `InboxRequest.Kind.logNumber(trackerID:value:)` | `.logNumber(trackerID:stored:)` (C-219) |
 | 21 | the words "Folder" (`FolderEntity`'s type display name; the Focus filter's and Today widget's `folder` parameter title) and the filter's description "Shows one folder on Home…" | "Area", "Area", "Shows one area on Home and quiets social notifications." (Swift names keep `folder`, as the web's code does) |
@@ -2743,7 +2759,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-20 | `SessionConflict` twice (02 `Session`, 04 `Stop`) | 04's type (§3.16), `Codable` added; `timerConflicts` is recomputed, never stored | 04 owns the function |
 | C-21 | `RunningClock` twice (01, 02) | 02's, in `Store/Core/StoreTypes.swift`; 21's `RunningClockSnapshot` stays a separate widget/intent type built from it (adds name, label, `Date`) | the store owns the running clock |
 | C-22 | `Substrate` twice (01 `LexEnum`, 02 `Codable`) | 01's, now `Codable` through `LexEnum` | — |
-| C-23 | Labels: 10 `TrackerLabel` (7 cases, `labelOf → TrackerLabel` grey fallback) vs 04 `LabelID` (6 cases, `labelOf → LabelID?`) vs 05 `colorId(of:) → LabelID` "incl. grey" | `enum TrackerLabel { brick, slate, mustard, moss, plum, kraft, grey }`; `TrackerLabels.labels` = the six with names and hues (picker order); `labelOf(_:) -> TrackerLabel?` = JS `labelOf` (nil = no label; never `.grey`); `colorIdOf(_:) -> TrackerLabel` = `labelOf ?? .grey`; `labelName(nil)` = "None"; `TrackerLabel.displayName` = capitalized raw ("Grey") | mirrors `utils/labels.js` exactly while giving views a total type |
+| C-23 | Labels: 10 `TrackerLabel` (7 cases, `labelOf → TrackerLabel` grey fallback) vs 04 `LabelID` (6 cases, `labelOf → LabelID?`) vs 05 `colorId(of:) → LabelID` "incl. grey" | `enum TrackerLabel { brick, slate, mustard, moss, plum, kraft, grey }`; `TrackerLabels.labels` = the six with names and hues (picker order); `labelOf(_:) -> TrackerLabel?` = JS `labelOf` (nil = no label; never `.grey`); `colorIdOf(_:) -> TrackerLabel` = `labelOf ?? .grey`; `labelName(nil)` = "None"; `TrackerLabel.displayName` = capitalized raw ("Grey") | mirrors `utils/labels.js` exactly while giving views a total type. **Amended by C-285** (web D-37): `TrackerLabel` is a struct, a named id or a hex; everything else here stands |
 | C-24 | Glyphs: 10 `glyphNameFor`/`ConceptIconName` vs 05 `TrackerGlyph.name(for:kind:)`/`GlyphName`; 11's view named `TrackerGlyph` | 05's API; app view `TrackerGlyphView`; a test asserts every `GlyphName` has a `ConceptIcon` (21 cases, `film` included: a Films tracker's glyph, 10 §7 and §13; this file's §3.16) | 05 owns `trackerGlyph.js`; a same-named app type would shadow the TrackerKit enum |
 | C-25 | Name collisions between app views/view models and TrackerKit types (`FeedCard`, `TileQuote`, `LevelCard`, `TrackerGlyph`, `GoalFormModel`, `PreviewModel`, `SettingsRowsModel`, `Charts` vs Apple's `Charts` module, `GoalScope`, `TrackerIdea`, `ChartDraft`, `QueueItem`, `NoteInput`, `CatchUpCard`), and between TrackerKit and Apple frameworks (`Visibility` vs SwiftUI, `SHA256` vs CryptoKit) | TrackerKit models that collide take the renames of §5 (`CatchUpCardModel`, `ChallengeNoteInput`, `TrackerVisibility`; the app's queue row is `CheckinQueue.Row`); every app-target `@Observable` screen class ends in `ViewModel`; app code never imports CryptoKit (§6.3); §1.2's Mac check keeps the TrackerKit/app type-name intersection empty | an app type shadows a TrackerKit type silently inside the app module; two imported modules with one name make it ambiguous (a compile error at every use) |
 | C-26 | Router shapes (11 vs 13 vs 23) | §3.14 | 23 defers to 11; 13's restorability rule keeps routes small |
@@ -3005,6 +3021,11 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-282 | What a new tracker starts as (D-35, the owner on 2026-12-27): Off your profile, sensitive ideas and presets marked one by one (01, 11 §9.3, 25 §3.2) | Public, from the account's `defaultVisibility`; and nothing at all for a health tracker: linked to Apple Health, named for one of `HealthData.words` or `phrases`, or in bpm or mmHg. Whatever makes one asks (New tracker, first run, New area, Track this too, Duplicate, a workout's heart rate column), and where nobody can be asked it is Off your profile. `HealthData` copies the web's `healthData.js` word for word (`HealthDataTests`, `check-health-data`): change both. `FirstRunIdeas`' `sensitive` is gone. A copy never carries `health`, the web's too. Owners 05, 08, 11, 12 | a health tracker nobody chose to publish must not be public, and a guess either way is a choice made for someone |
 | C-283 | Private spaces are on where the backend's `capabilities.spaces` is true (03 §2.8.2) | Only where it also says `spacesForm: "alpha"`, the one form this app reads and writes (`BFFCapabilities.spacesForm`). The web and the network left the alpha on 2026-12-27 (#185) and production has spaces on since, naming no form: so they are off in every build but a preview, whose `PreviewTransport` names it. `listSpaces`, which `probeSupport` asks, is in both forms, so the host's own answer can't tell them apart. The gate's words are the app's own, not the web's: `This app can’t use private spaces yet, so everything you track here stays on the public network for now.` (06 §2.27, 13 §16.3). Friends' Start a challenge offers no private group (13 §2.4). Delete account says on its page, in its question and when it is done that what is in private spaces and groups on the web stays until it is deleted there, and never that it is deleting them. Goes when the app is ported. Owners 03, 06, 13 | on, every way to make, read or delete one would fail, and Delete account would have found none and said all of it was gone |
 | C-284 | Who you follow and block (02, 03, 06, 11, 13: this app's own records) | Those and, once the account says so, Bluesky's own records in its repo, read live and never written (web D-36, `27-bluesky-graph.md`). Screens read the store's `graph`, `isFollowing`, `isBlocked` and `ownGraph(_:fresh:)`; the store's `follows` and `blocks` are the records, which only XP, the account's file and Delete account count. `FeedService` reads sql/032's `trackerapp_follow_edges` and `trackerapp_block_edges`, or the two tables where the AppView has no views. `SettingsRows.Inputs.ownRecords` is `ownBlocks`. Owner 27 | the owner chose live over a copy, and a block on Bluesky that hid nobody here would be worse than not offering it |
+| C-285 | Web D-37 makes a tracker's colour any hex and its mark its emoji; C-23 fixed `TrackerLabel` as an enum of seven cases, and 10 to 13 draw a line glyph (`TrackerGlyph(name:)`, `icon:`) wherever a tracker is drawn | `TrackerLabel` is a **struct** (`RawRepresentable`, `Hashable`, `Codable`, `Sendable`, `CaseIterable`): its raw value a named id or `#RRGGBB` upper case; the seven are static members and `allCases`; `TrackerLabel(rawValue:)` answers nil for anything else, as `labelOf` does; `custom(_:)`, `isCustom`, `hex`; `displayName` is the hex for one. `LabelTokens.colors(_:)` answers the named table or `CustomColor.roles` (10 §3.3.1), so `.trackerLabel(_:)` and every `l.*` role work for either. Wherever a spec says a tracker's glyph, `TrackerGlyph(name:)` or `icon:` for a tracker, the port draws **its emoji** (`TrackerGlyph.emoji(for:kind:)`, 05 2.7.5) through 10 §7.1's `LeadMark`; the line glyphs stay for what is not a tracker. The primitives keep `icon:` and gain `emoji:` | one colour type through the app, a `switch` over a label no longer exhaustive by design (a hex has no case); the web is the reference, and a hex drawn as its nearest label, as the port did, showed a colour nobody picked |
+| C-286 | D-37 asks for an emoji when a tracker is made; the web has no Apple Health types (25), so it says nothing of what a Health tracker starts with | A Health **workout** type brings its sport's emoji, as the workout template does (`pickHealth` through `pickSport` and `seededIcon`). Every other Health type brings none, and the person is asked, as for any new tracker (`Pick an emoji`). One the person picked stays. First run's Health picks take their idea's emoji, as every first-run idea does | the web's own rule carried over: a kind that names itself starts with its emoji, anything else is the owner's to pick; no table of an emoji per Health type to keep |
+| C-287 | The web's Pick a colour is its own field (`ui/ColorField`, a hue slider, HSV state; `customColor.js#hexToHsv`, `hsvToHex`; tokens `--spectrum-track`, `--shade-fall`, `--hue-solid`) | On iOS the colour is picked in the system's `ColorPicker(supportsOpacity: false)` inside the sheet, with the web's sample, Hex field, note and seven swatches around it (12 §10.4.2). `hexToHsv`, `hsvToHex` and those three tokens are **not ported**; `ColourPick` holds a hex. The spectrum itself is ported (`NeutralTokens.spectrum`, `Palette.spectrum`) for the Any colour circle. Owner question I-135 | the platform's picker is what an iPhone owner knows (grid, spectrum, sliders, eyedropper, saved colours), is accessible as shipped, and needs no drag surface of ours; the result is the same hex in the same field of the record |
+| C-288 | The widget extension compiles six design files only (23 §4.3), and D-37's emoji has to be drawn there too; snapshots written before D-37 have no emoji | `EmojiView` lives in `DesignSystem/Icons/ConceptIcon.swift`, the one icon file the extension compiles; `LeadMark` and `LeadMarkView` (app only) are in `Icons/LeadMark.swift`. `TrackerSnapshot` gains `emoji: String?` (nil in an old snapshot) and `mark`, the emoji a widget draws: its own, else its glyph's stand-in (`TrackerGlyph.emoji(glyph)`) | no new file in the extension's list, and an old snapshot still draws |
+| C-289 | The web's emoji sheet uses a double click to take an emoji at once and the arrow keys to walk its grid; its sheets keep their words inline | The words and rules of both pickers are `src/utils/pickers.js` on the web (new, pure, `check-glyphs`) and `Util/Trackers/TrackerPickers.swift` here, the exporter writing the web's answers into `tracker-marks.json`. On iOS a tap chooses and the primary uses; there is **no double tap** and **no arrow-key grid walk** (a hardware keyboard reaches each cell by Tab and full keyboard access, and Return in the search still takes its first answer). The search is not focused when the sheet opens | parity by fixture needs the words in one pure module on each side; a double tap would delay every single tap in a grid, and a SwiftUI lazy grid has no roving focus of its own to port the walk onto |
 
 ---
 
@@ -3058,6 +3079,9 @@ too.
 
 **Raised by 26 (2026-12-26): I-130 to I-134**, under "Apple Health's past" at
 the end. I-105, which 26 answers, is decided.
+
+**Raised by emoji and any colour (2026-12-28): I-135**, under "Emoji and any
+colour" at the end.
 
 **Copy, identity, accounts**
 
@@ -4000,6 +4024,16 @@ the end. I-105, which 26 answers, is decided.
   left so; (b) goals and streaks read only the days since the link. **Default:
   (a).** Touches 04, 26.
 
+**Emoji and any colour** (web D-37, 2026-12-28)
+
+- **I-135 The colour picker.** Pick a colour on iOS opens the system's colour
+  picker from a row in our sheet (C-287), where the web draws its own field
+  and hue slider. Options: (a) the system's picker, as built; (b) a field of
+  our own like the web's, so the two apps look alike and the colour moves
+  under the finger inside the sheet (a new primitive with its own drag,
+  VoiceOver and keyboard work, and `hexToHsv`/`hsvToHex` ported). **Default:
+  (a).** Touches 10, 12.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4370,3 +4404,17 @@ model. §4: `Util/Social/BskyGraph`,
 `Store/Social/BskyGraphModel` with their suites, and the app's
 `Settings/BskyGraphSheet` and `Shared/BskyGraphChoices`. §7: C-284 new. The next
 free numbers are 285 for a ruling and 135 for an owner question.
+
+**Emoji and any colour (2026-12-28; web D-37, plan P14.4).** A tracker's mark
+is its emoji and its colour any hex, in the app as on the web. Here:
+
+- The front matter: the web's D-37 files, and where they are (not on main).
+- §4.1: `Util/Labels.swift`'s row; `DesignTokens/CustomColor.swift` and
+  `Util/Trackers/TrackerPickers.swift` new.
+- §7: C-23 amended; C-285 to C-289 new. §8: I-135 new.
+- 04 §2.13 and §2.13.1, 05 2.7.5 (and 2.3.3, 2.7.3), 06, 10 §3.3.1, §7.1 and
+  §9.4, 11 §13, 12 §10.4, §10.4.1, §10.4.2 and §11, 13 §6.9, 14, 21 and 25
+  carry it.
+- The next free numbers are 290 for a ruling and 136 for an owner question.
+  (Written as C-283 to C-287 before main's C-283 and C-284 were merged in;
+  renumbered on 2026-12-28. I-135 kept its number.)

@@ -60,7 +60,7 @@ import { weekWindow, dayName, isDayOnly, isDayStamp } from './dates.js'
 import { gapWords, whenWords } from './groups.js'
 import { ledgerRows, weekSummary } from './kept.js'
 import { trackerReading } from './readings.js'
-import { colorIdOf, glyphNameFor } from './trackerGlyph.js'
+import { colorIdOf, emojiFor } from './trackerGlyph.js'
 import { reminderEligibility } from './reminders.js'
 import { figureUnit, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker } from './figureHelpers.js'
@@ -670,7 +670,7 @@ function inCheckinOrder(trackers, config) {
 /**
  * "So far today" (D1): what was logged today, in check-in order then the rest,
  * leaving out what a check-in will still ask (`pending`), projects and
- * archived trackers: [{ uri, name, color, glyph, value }] where value is
+ * archived trackers: [{ uri, name, color, emoji, value }] where value is
  * "Done · 07:12", "71.4 kg · 07:05", "1h 06m".
  */
 export function soFarToday({ trackers = [], entriesByTracker = {}, config = null, pending = new Set(), now, partsState }) {
@@ -684,7 +684,7 @@ export function soFarToday({ trackers = [], entriesByTracker = {}, config = null
     if (!w) continue
     const last = onDay(entries, key).map(stampOf).filter((s) => Number.isFinite(Date.parse(s))).sort().pop()
     const clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null
-    out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value: clock ? `${w.text} · ${clock}` : w.text })
+    out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), emoji: emojiFor(t), value: clock ? `${w.text} · ${clock}` : w.text })
   }
   return out
 }
@@ -803,7 +803,7 @@ function weekKeys(anchor, now) {
 
 /**
  * On a Monday, the trackers whose goal counts by the week, with this week so
- * far and last week: [{ uri, name, color, glyph, value }], value "0 of 20 km ·
+ * far and last week: [{ uri, name, color, emoji, value }], value "0 of 20 km ·
  * last week 20.0" or "0 of 3 · last week 3" (a workout's "0 of 40 km · last
  * week 27.5"; `partsState` says whether its private distance is read). []
  * on other days.
@@ -831,7 +831,7 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
       const lw = workoutWeek(t, entries, { now, weekOffset: -1, ctx })
       if (w.streak) value = `${w.streak.done} of ${w.streak.of} · last week ${lw.streak.done}`
       else if (w.goal && lw.distance) value = `${zeroOf(`${w.goal.current} of ${w.goal.target}`)} · last week ${lw.distance.value}`
-      if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value })
+      if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), emoji: emojiFor(t), value })
       continue
     }
     if (g.type === 'streak' || (g.type === 'reach' && g.basis === 'count')) {
@@ -862,7 +862,7 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
             : zeroOf(`${figure(sum(thisWeek), scale)} of ${short(target)}${unit ? ` ${unit}` : ''}`) + ` · last week ${figure(sum(lastWeek), scale)}`
       }
     }
-    if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), glyph: glyphNameFor(t), value })
+    if (value) out.push({ uri: t.uri, name: t.value?.name || 'Untitled', color: colorIdOf(t), emoji: emojiFor(t), value })
   }
   return out
 }

@@ -31,9 +31,10 @@
 //               area's challenges); lead it with a 36px RowIcon
 //   as          'li' (default) | 'div'
 //
-// RowIcon({ icon, color, size: 32 | 36 | 40, tone: 'solid' | 'neutral' }):
-// the rounded square a row leads with, in the tracker's solid (D1, D12) or
-// neutral (D12's groups); 36 is TrackerRow's tile.
+// RowIcon({ icon, color, size: 32 | 36 | 40, tone: 'tint' | 'neutral' }):
+// the rounded square a row leads with, in the tracker's tint under its
+// emoji (D-37; D1 and D12 drew a line glyph on its solid) or neutral
+// (D12's groups); 36 is TrackerRow's tile.
 //
 // List({ label, labelledBy, plain, className, children }): the <ul>.
 import { forwardRef } from 'react'
@@ -53,10 +54,10 @@ export function List({ label, labelledBy, plain = false, className, children }) 
   )
 }
 
-export function RowIcon({ icon, color, size = 40, tone = 'solid', className }) {
+export function RowIcon({ icon, color, size = 40, tone = 'tint', className }) {
   return (
     <span
-      className={cx(s.rowIcon, ICON_SIZES[size] || s.icon40, tone === 'neutral' ? s.neutral : s.solid, className)}
+      className={cx(s.rowIcon, ICON_SIZES[size] || s.icon40, tone === 'neutral' ? s.neutral : s.tint, className)}
       data-label={labelAttr(color, 'RowIcon')}
       aria-hidden="true"
     >

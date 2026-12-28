@@ -65,3 +65,93 @@
 .swatch[aria-checked='true']:focus-visible {
   outline-offset: 7px;
 }
+
+/* ---- with a last circle that opens any colour (D-37) ----
+   Six circles and the seventh keep D8's spacing: the row's leftover width
+   in six equal gaps on a phone, 10px apart from 1000px. */
+.withMore {
+  --swatch-n: 7;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.radios {
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.spreadMore {
+  gap: 0;
+}
+
+.spreadMore .radios {
+  flex: 1;
+  justify-content: space-between;
+  gap: 2px;
+  /* one of the row's equal gaps, before the last circle */
+  padding-right: max(2px, calc((100% - var(--swatch-n) * var(--swatch)) / (var(--swatch-n) - 1)));
+}
+
+@media (min-width: 1000px) {
+  .spreadMore {
+    gap: 10px;
+  }
+
+  .spreadMore .radios {
+    flex: none;
+    justify-content: flex-start;
+    gap: 10px;
+    padding-right: 0;
+  }
+}
+
+.more {
+  flex: none;
+  width: var(--swatch);
+  height: var(--swatch);
+  border-radius: var(--r-full);
+  background: var(--spectrum);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.moreDisc {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-full);
+  background: var(--swatch-gap);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Wearing a colour: a 2px gap in the surface, then the spectrum. */
+.moreDisc[data-label] {
+  width: 28px;
+  height: 28px;
+  background: var(--l-solid);
+  box-shadow:
+    var(--l-ring-shadow),
+    0 0 0 2px var(--swatch-gap);
+}
+
+.more[data-selected] {
+  box-shadow:
+    0 0 0 3px var(--swatch-gap),
+    0 0 0 5px var(--ink);
+}
+
+.more:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.more[data-selected]:focus-visible {
+  outline-offset: 7px;
+}

@@ -138,6 +138,17 @@
   margin-right: -6px;
 }
 
+/* What stays put above the scrolling middle: a picker's search and tabs. */
+.toolbar {
+  flex: none;
+  min-width: 0;
+  margin-top: var(--s-4);
+}
+
+.toolbar + .body {
+  padding-top: var(--s-3);
+}
+
 /* The scrolling middle. Its padding leaves room for focus rings, and its
    scroll padding keeps a ring clear of the edge when focus scrolls a field
    into view. The foot's is a ring's own width, for the control that ends a

@@ -57,6 +57,9 @@ import TrackerKit
             model.make(.next)
             model.draft = TrackerForm.pickHealth(model.draft, preset, viewer: store.unitsViewer)
             if let name { model.draft.name = name }
+            // A workout's type brings its sport's emoji; every other type
+            // asks for one, as any new tracker does (D-37, 00 C-286).
+            if TrackerGlyph.emoji(of: model.draft.icon).isEmpty { model.draft.icon = "📏" }
             // Nothing from Apple Health has a default for who can see it, nor
             // has a workout's heart rate (D-35).
             model.draft.config.fields = model.draft.config.fields?.map {
@@ -174,6 +177,10 @@ import TrackerKit
         model.press()
         #expect(model.stop.missing == .name && model.state.step == .details && model.askedForPreset == 0)
         model.draft.name = "How I feel"
+        // Named, it asks for its emoji: a Health type brings none (D-37, 00 C-286).
+        model.press()
+        #expect(model.stop.missing == .emoji && model.primaryWords == "Pick an emoji")
+        model.draft.icon = "🙂"
         model.make(.open(.who))
         // Nothing is chosen for it, and Create waits (D-35).
         #expect(model.state.audience(model.standing) == nil)
@@ -193,6 +200,7 @@ import TrackerKit
     @Test func aWorkout() async throws {
         let rig = try await Rig(), model = rig.ready("workout-run")
         #expect(TrackerForm.pickedKind(model.draft) == .health && model.draft.config.sport == "run")
+        #expect(model.draft.icon == "🏃")
         model.checkins.set("evening", true)
         try await rig.create(model)
         try await rig.wait { rig.made.count == 1 }

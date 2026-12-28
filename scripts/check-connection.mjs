@@ -181,7 +181,9 @@ group('what stops a save', () => {
   ok(createBlocker({ ...auto, connection: { collection: 'app.ethogram.entry', metric: 'count' } }) === 'Pick records from another app to continue', 'never our own records')
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
-  ok(createBlocker({ ...teal, connection: { ...teal.connection, field: 'artistName' } }) === '', 'and then it can be made')
+  const ready = { ...teal, connection: { ...teal.connection, field: 'artistName' } }
+  ok(createBlocker(ready) === 'Pick an emoji to continue', `then its emoji (D-37): ${createBlocker(ready)}`)
+  ok(createBlocker({ ...ready, icon: '🎧' }) === '', 'and then it can be made')
 })
 
 // Units (P8.1, rule 3): a connected tracker never measures (its figures are

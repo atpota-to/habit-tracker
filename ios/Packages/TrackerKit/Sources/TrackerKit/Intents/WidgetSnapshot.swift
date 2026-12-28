@@ -247,7 +247,7 @@ extension TrackerSnapshot {
                   categories: t.substrate == .time ? words(t.value["categories"]) : [],
                   vocabulary: t.substrate == .list ? words(t.value["vocabulary"]) : [],
                   summary: description.isEmpty ? nil : description, labelID: TrackerLabels.colorIdOf(t),
-                  glyph: TrackerGlyph.name(for: t), inSpace: FieldPrivacy.inSpace(t), inGroupSpace: HealthRepo(tracker: t) == .groupSpace,
+                  glyph: TrackerGlyph.name(for: t), emoji: TrackerGlyph.emoji(for: t), inSpace: FieldPrivacy.inSpace(t), inGroupSpace: HealthRepo(tracker: t) == .groupSpace,
                   isConnected: fillsIn && !HealthGate.takesInput(t, device: device), fillsIn: fillsIn,
                   isArchived: tracker.isArchived, isMood: isMood,
                   figuresInApp: !HealthGate.onGlanceSurfaces(link: link?.link, source: link?.source))

@@ -15,7 +15,7 @@ Scope of this file, every one read in full:
   `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs`; and the in-scope
   groups of `check-tracker-models.mjs` (permalinks), `check-shell.mjs`
   (isFlowPath), `check-preview-social.mjs` (featured card words, Sleep tile),
-  `check-glyphs.mjs` (challengeGlyph).
+  `check-glyphs.mjs` (challengeEmoji).
 - Read for exact semantics of what these call (ported by other specs, quoted
   here only where a rule leaks into this scope): `services/postService.js`
   (how mentions become facets), `services/referralService.js` (`REFERRAL_TIERS`,
@@ -486,7 +486,7 @@ Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
 `ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`
 (was `rowSubtitle(v, now)`, which returned only `words`).
 Colour: `challengeColor(challenge, tracker)`, `colorTrackerFor(challenge, tracker, trackers, spaceOf)`,
-`challengeGlyph(v, trackerGlyph)`.
+`challengeEmoji(v, trackerEmoji)` (`challengeGlyph` until D-37).
 Ranks: `rankOrder(v)`, `rankRows(rows, v)`, `gapWords(ranked, v, fmt, unit)`.
 Standing: `daysLogged(entries, v, now, { misses })`, `standingFor({ v, status, board, entries, now })`,
 `boardMeasure(v)`, `boardSelfValue(v, { status, entries, now })`,
@@ -1893,7 +1893,8 @@ fact 19).
   `labelOf(v.color) || labelOf(tpl.color) || (tracker ? labelOf(tracker) || 'grey' : hashLabel(challenge?.uri || v.name))`.
 - `colorTrackerFor(challenge, tracker, trackers, spaceOf)`: tracker; else no
   substrate → null; else `compatibleTrackers(challenge, trackers, spaceOf)[0] || null`.
-- `challengeGlyph(v, trackerGlyph = null)` = `goal.type === 'streak' && trackerGlyph ? trackerGlyph : 'trophy'`.
+- `challengeEmoji(v, trackerEmoji = null)` = `goal.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI`
+  (🏆, 05 2.7.5). It was `challengeGlyph(v, trackerGlyph)`, answering a glyph name and `'trophy'`, until D-37.
 
 **Ranks.**
 - `rankOrder(v)`: no goal type or project → `desc`; limit → `hasTarget ? asc : desc`;
@@ -4294,7 +4295,7 @@ public enum Groups {
     public static func challengeColor(_ c: ChallengeRef?, tracker: TrackerRef? = nil) -> String          // label id or "grey"
     public static func colorTrackerFor(_ c: ChallengeRef?, tracker: TrackerRef?, trackers: [TrackerRef],
                                        spaceOf: ((String?, String?) -> String?)? = nil) -> TrackerRef?
-    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: String? = nil) -> String
+    public static func challengeEmoji(_ v: ChallengeValue?, trackerEmoji: String? = nil) -> String   // challengeGlyph until D-37
     // ranks
     public static func rankOrder(_ v: ChallengeValue?) -> RankOrder
     public static func rankRows(_ rows: [RankedRow], _ v: ChallengeValue?) -> [RankedRow]
@@ -5648,8 +5649,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - Colour: `challengeColor(autumn, Run)` → `brick`; `(reading, Reading tracker)` → `mustard`; `({uri x, color slate}, Run)` → `slate`;
   `({uri x, template {color moss}})` → `moss`; `({uri at://a/b/c})` twice → the same label, one of the six. Computed hash labels:
   `at://a/b/c` → moss; `at://did:plc:mira/app.ethogram.challenge/c1` → moss; `x` → brick; no uri with name `Named` → kraft;
-  `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeGlyph(autumn, "run")` → `trophy`; `(reading, "book")` → `book`;
-  `({streak}, nil)` → `trophy`.
+  `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeEmoji(autumn, "🏃")` → 🏆; `(reading, "📚")` → 📚;
+  `({streak}, nil)` → 🏆 (Node 2026-12-28; `challengeGlyph` answered `trophy`, `book`, `trophy` before D-37).
 - D13 board `[jb 58.3, mo 52.0, you 47.6 (you), ar 31.0, sl 22.4, tk 9.8]` shuffled `[sl, you, jb, tk, mo, ar]` →
   `rankRows` ids `[jb, mo, you, ar, sl, tk]`, ranks `1…6`; `gapWords` → `4.4 km to 2nd`; `standingFor(board)` → `{3rd, of 6, rank}`.
 - Ties `[a 10, b 8, c 8 (you), d nil]` → ranks `[1, 2, 2, 4]`, `d` last; gap → `2.0 km to 1st`. `[y 12 (you), z 5.7]` →

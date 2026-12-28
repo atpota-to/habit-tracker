@@ -85,9 +85,10 @@ struct GlanceNothing: View {
     }
 }
 
-/// A tracker's box: a check to tick, or the glyph of one that is opened.
+/// A tracker's box: a check to tick, or the emoji of one that is opened
+/// (D-37; `.glyph` is a line icon, for what is not a tracker).
 struct GlanceBox: View {
-    enum Mark: Equatable { case check(Bool), glyph(ConceptIcon) }
+    enum Mark: Equatable { case check(Bool), glyph(ConceptIcon), emoji(String) }
 
     let mark: Mark
     @Environment(\.trackerLabel) private var label
@@ -111,6 +112,10 @@ struct GlanceBox: View {
             case .glyph(let icon):
                 shape.fill(mode.isSystemColoured ? AnyShapeStyle(.quaternary) : AnyShapeStyle(label.palette.tint))
                     .overlay { ConceptIconView(icon, size: side * 0.72, scales: false).foregroundStyle(mode.isSystemColoured ? AnyShapeStyle(.primary) : AnyShapeStyle(label.palette.ink)) }
+            case .emoji(let emoji):
+                // The emoji's box is the glyph's: 1.2 times its font size.
+                shape.fill(mode.isSystemColoured ? AnyShapeStyle(.quaternary) : AnyShapeStyle(label.palette.tint))
+                    .overlay { EmojiView(emoji, size: side * 0.6, scales: false) }
             }
         }
         .frame(width: side, height: side)

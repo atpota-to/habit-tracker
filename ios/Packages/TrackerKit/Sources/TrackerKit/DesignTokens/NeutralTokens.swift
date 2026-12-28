@@ -221,6 +221,21 @@ public enum NeutralTokens {
     /// The colour of `--shadow-card`'s first shadow.
     public static let cardShadow = ThemedColor(RGBA(0x000000, a: 0.35))
 
+    // MARK: The spectrum (web D-37)
+
+    /// `--spectrum`'s stops, in order: a conic gradient from the top, clockwise,
+    /// the ring of Any colour. The same in both themes; paint, not a role.
+    public static let spectrum: [RGBA] = [
+        RGBA(0xE5484D),
+        RGBA(0xF2B53A),
+        RGBA(0x46A758),
+        RGBA(0x12A594),
+        RGBA(0x3E63DD),
+        RGBA(0x8E4EC6),
+        RGBA(0xD6409F),
+        RGBA(0xE5484D),
+    ]
+
     /// Every colour token above by its CSS name (`"--fill-2"`), aliases included.
     public static let byCSSName: [String: ThemedColor] = [
         "--page": page,

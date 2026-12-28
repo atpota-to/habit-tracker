@@ -54,7 +54,7 @@ private struct ArrangeRow: View {
         arrangement {
             HStack(spacing: Space.s3) {
                 RowIcon(
-                    icon: chart.tracker.map { ConceptIcon(TrackerGlyph.name(for: $0)) } ?? .alert,
+                    mark: chart.tracker.map { LeadMark.emoji(TrackerGlyph.emoji(for: $0)) } ?? .icon(.alert),
                     color: chart.tracker.map { TrackerLabels.colorIdOf($0) } ?? .grey)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: heading).type(.row, weight: .heavy).foregroundStyle(Palette.ink)

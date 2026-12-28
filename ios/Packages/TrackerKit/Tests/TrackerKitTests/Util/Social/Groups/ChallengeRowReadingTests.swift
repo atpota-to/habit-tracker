@@ -37,11 +37,12 @@ import Testing
 
     @Test func itsMark() throws {
         let run = try FriendsBench.preview.tracker("Run"), reading = try FriendsBench.preview.tracker("Reading")
-        // A race wears a trophy, in the counted tracker's colour.
-        #expect(row(tracker: run).glyph == .trophy && row(tracker: run).color == TrackerLabels.colorIdOf(run))
-        // A streak wears the tracker's glyph, and its own setup's before there is one.
-        #expect(row(B.reading, tracker: reading).glyph == TrackerGlyph.name(for: reading))
-        #expect(row(B.reading, joined: false).glyph == TrackerGlyph.name(for: TrackerGlyph.challengeAsTracker(B.reading.challenge)))
+        // A race wears the trophy, in the counted tracker's colour.
+        #expect(row(tracker: run).emoji == TrackerGlyph.trophyEmoji && row(tracker: run).color == TrackerLabels.colorIdOf(run))
+        // A streak wears the tracker's emoji, and its own setup's before there is one.
+        #expect(row(B.reading, tracker: reading).emoji == TrackerGlyph.emoji(for: reading))
+        #expect(row(B.reading, joined: false).emoji == TrackerGlyph.emoji(for: TrackerGlyph.challengeAsTracker(B.reading.challenge)))
+        #expect(!row(B.reading, joined: false).emoji.isEmpty)
         // With none of yours to lend one, its own address picks its colour.
         #expect(row(B.reading, joined: false).color.rawValue == Groups.challengeColor(B.reading) && row(B.reading, joined: false).color != .grey)
         #expect(row(joined: false, trackers: [run]).color == row(tracker: run).color)

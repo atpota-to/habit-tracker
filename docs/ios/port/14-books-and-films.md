@@ -314,7 +314,7 @@ Module-private: `PAUSE_MS` (`350`), `IDLE` (`{ status: 'idle', results:
 | `utils/boardTiles.js` | `rowReading` and `tileModel` → `libraryRowWords`, `libraryTile` | 05 §2.13 |
 | `utils/homeModel.js` | `rowReading`, `trackerSubtitle` → `libraryRowWords` | 05 §2.10 |
 | `utils/oneTap.js` | the `library` action: 'Add' or 'Log', aria 'Add a book to {name}', 'Log a film in {name}' | 05 §2.17 |
-| `utils/trackerGlyph.js` | Films' glyph `film` (Books uses `book`) | 05 §1.7, §2.7 |
+| `utils/trackerGlyph.js` | Films' glyph `film` (Books uses `book`); since web D-37 the mark drawn is the emoji, and Books and Films start with theirs (📚, 🎬: `pickLibrary`'s `seededIcon(d, GLYPH_EMOJI[lib.glyph])`), which one the person picked replaces | 05 §1.7, §2.7, 2.7.5 |
 | `utils/connection.js` | the two known sources; `recordLocalDate` reads a bare day as that local day | 05 §2.21 |
 | `state/trackerStore.js` | `syncLibraryCount`, `networkAccount`, `syncConnectedTracker`'s given `records` and `capped` | 02 §1.6, §2.11, §3.4 |
 | `hooks/useWriteAccess.js` | a list of collections, `allowedFor` | 03 §2.2, §3.4 |

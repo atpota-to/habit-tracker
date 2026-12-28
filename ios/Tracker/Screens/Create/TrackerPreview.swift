@@ -87,7 +87,7 @@ struct TrackerPreview: View {
             }
             caption("In your list", isFirst: !isAsked)
             TrackerRow(
-                color: color, icon: ConceptIcon(TrackerGlyph.name(for: glyph)), name: model.name, subtitle: model.row.subtitle, target: nil,
+                color: color, emoji: TrackerGlyph.emoji(for: glyph), name: model.name, subtitle: model.row.subtitle, target: nil,
                 action: action(model.row.action), details: details
             )
             // The row's own 6 and this: 12 from the edge, as the web's.

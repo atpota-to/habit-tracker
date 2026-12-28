@@ -30,6 +30,7 @@ if (process.env.CHECK_WELCOME_CHILD !== '1') {
 const L = await import('../src/utils/landingSample.js')
 const M = await import('../src/utils/landingModel.js')
 const I = await import('../src/utils/firstRunIdeas.js')
+const G = await import('../src/utils/trackerGlyph.js')
 const F = await import('../src/utils/firstRun.js')
 const H = await import('../src/utils/healthData.js')
 const A = await import('../src/screens/auth/authWords.js')
@@ -256,6 +257,19 @@ group('plan · who sees each one', () => {
 
 group('plan · seed items through the New tracker producer', () => {
   const now = new Date(2026, 9, 18, 20, 20)
+  // Every tracker first run makes has an emoji (D-37): the idea's own, a
+  // typed idea's from its words, else its kind's.
+  {
+    const everything = [...I.ideaIndex().values()]
+    const made = F.seedItemsFor(everything, {}, { now })
+    eq(made.length, everything.length, 'every idea seeds a tracker')
+    eq(made.filter((x) => !G.emojiOf(x.fields.icon)).map((x) => x.fields.name), [], 'every idea has an emoji')
+    eq(made.filter((x) => G.emojiOf(x.fields.icon) !== x.fields.icon).map((x) => x.fields.name), [], 'and it is one emoji, whole')
+    const iconOf = (id) => made.find((x) => x.id === id)?.fields.icon
+    eq([iconOf('idea:running'), iconOf('idea:water'), iconOf('idea:guitar'), iconOf('idea:bluesky')], ['🏃', '💧', '🎸', '🦋'], 'an idea keeps its own emoji')
+    const typed = F.seedItemsFor([I.customIdea('guitar'), I.customIdea('zzqx'), I.customIdea('the of and')], {}, { now })
+    eq(typed.map((x) => x.fields.icon), ['🎸', G.GLYPH_EMOJI.yesNo, G.GLYPH_EMOJI.yesNo], 'a typed idea takes the emoji its words point at, else its kind’s')
+  }
   const items = F.seedItemsFor([...four, by.bluesky, by.weight, by.running], { 'idea:running': 'public', 'idea:mood': 'unlisted' }, { now, skip: new Set(['idea:reading']) })
   eq(items.map((x) => x.id), ['idea:running', 'idea:water', 'idea:mood', 'idea:bluesky', 'idea:weight'], 'in pick order, each once, skipping what exists')
   const get = (id) => items.find((x) => x.id === id).fields

@@ -256,8 +256,12 @@ public enum TrackerForm {
     public static func pickKind(_ d0: TrackerDraft, _ id: KindID, viewer: UnitsViewer) -> TrackerDraft {
         let was = pickedKind(d0)
         if was == id { return d0 }
-        if id == .health { return startHealth(d0) }
-        var d = was == .health ? kept(d0) : d0
+        // A sport's or a library's own emoji goes with it; one the person
+        // picked stays (D-37).
+        var from = d0
+        if kindOf(d0) == .workout || isLibrary(d0) { from.icon = seededIcon(d0, "") }
+        if id == .health { return startHealth(from) }
+        var d = was == .health ? kept(from) : from
         // A workout's metrics are its sport's: another kind drops them.
         if was == .workout { d.metrics = nil }
         switch id {
@@ -312,6 +316,7 @@ public enum TrackerForm {
         let typed = JSText.trim(d.name)
         let isOurs = typed.isEmpty || LibraryID.allCases.contains { JSText.utf8Equal(Library.info($0).name, typed) }
         out.name = isOurs ? info.name : d.name
+        out.icon = seededIcon(d, TrackerGlyph.emoji(info.glyph))
         out.config.unit = info.many
         out.config.scale = 0
         out.config.presets = nil
@@ -408,12 +413,29 @@ public enum TrackerForm {
         (d.config.fields ?? []).contains { !JSText.trim($0.label).isEmpty }
     }
 
-    /// `createBlocker(d, { goal })`: what stops the tracker being made, in the
-    /// button's words, "" when nothing does: `Drafts.blocker`, and what the
-    /// editors can leave half done. `privacy` (what a column's Who can see it
-    /// reads): a workout's heart rate column offered there waits for its answer
-    /// (D-35).
-    public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, privacy: ColumnPrivacy? = nil, cal: JSCalendar) -> String {
+    /// `EMOJI_BLOCKER`: what stops a tracker with no emoji being made (D-37).
+    public static let emojiBlocker = "Pick an emoji to continue"
+
+    /// `TEMPLATE_EMOJI`: the emoji a template brings (a sport's, Books' and
+    /// Films'), which another template may replace.
+    private static let templateEmoji: [String] = TrackerGlyph.sportEmoji.map(\.value) + [TrackerGlyph.emoji(.book), TrackerGlyph.emoji(.film)]
+
+    /// `seededIcon(draft, emoji)`: a draft's emoji once a template offers
+    /// `emoji` ("" for none): the template's, unless the person picked their
+    /// own.
+    static func seededIcon(_ d: TrackerDraft, _ emoji: String) -> String {
+        TrackerGlyph.emoji(of: d.icon).isEmpty || templateEmoji.contains { JSText.utf8Equal($0, d.icon) } ? emoji : d.icon
+    }
+
+    /// `createBlocker(d, { goal, emoji })`: what stops the tracker being made,
+    /// in the button's words, "" when nothing does: `Drafts.blocker`, and what
+    /// the editors can leave half done. `emoji: false` leaves out the emoji a
+    /// new tracker has to have (D-37): a tracker's settings, where one made
+    /// before it, or by another app, saves as it is. `privacy` (what a
+    /// column's Who can see it reads): a workout's heart rate column offered
+    /// there waits for its answer (D-35).
+    public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, emoji: Bool = true, privacy: ColumnPrivacy? = nil,
+                                     cal: JSCalendar) -> String {
         let health = healthBlocker(d)
         if !health.isEmpty { return health }
         let workout = workoutBlocker(d)
@@ -429,6 +451,9 @@ public enum TrackerForm {
         }
         let base = Drafts.blocker(for: d)
         if !base.isEmpty { return base }
+        // Every new tracker has an emoji of its own (D-37); asked after its
+        // name, whose words the picker suggests from.
+        if emoji, TrackerGlyph.emoji(of: d.icon).isEmpty { return emojiBlocker }
         if d.substrate == .number, d.inputMethod == .rating, let range = d.config.rating, Drafts.cleanRating(range) == nil {
             return "Make the top of the range higher than the bottom"
         }
@@ -476,7 +501,7 @@ public enum TrackerForm {
         if rows.contains(where: { !$0.key.isEmpty && storedKeys.contains($0.key) && JSText.trim($0.label).isEmpty }) {
             return "Name every column that holds data"
         }
-        let why = createBlocker(d, privacy: privacy, cal: cal), ending = " to continue"
+        let why = createBlocker(d, emoji: false, privacy: privacy, cal: cal), ending = " to continue"
         return why.hasSuffix(ending) ? why.dropLast(ending.count) + " to save" : why
     }
 

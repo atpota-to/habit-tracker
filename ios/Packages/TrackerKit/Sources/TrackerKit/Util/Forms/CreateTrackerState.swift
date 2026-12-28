@@ -97,12 +97,28 @@ public struct CreateTrackerState: Sendable, Hashable {
         return why.isEmpty && audience(at) == nil ? HealthData.pickWho : why
     }
 
+    /// A named tracker with no emoji yet (D-37): the button reads "Pick an
+    /// emoji", and a press opens the picker rather than only saying why not.
+    public func needsEmoji(_ at: CreateTrackerStanding, cal: JSCalendar) -> Bool {
+        blocker(at, cal: cal) == TrackerForm.emojiBlocker
+    }
+
+    public static let pickEmojiWords = "Pick an emoji"
+
+    /// The primary button's words where it stands: "Pick an emoji" while that
+    /// is what stops it, else `primary`.
+    public func primary(_ at: CreateTrackerStanding, cal: JSCalendar) -> String {
+        needsEmoji(at, cal: cal) ? Self.pickEmojiWords : primary
+    }
+
     /// A workout with no sport yet.
     public var needsSport: Bool { TrackerForm.kindOf(draft) == .workout && JSText.trim(draft.config.sport ?? "").isEmpty }
 
     /// Where focus goes when Next or Create is stopped.
     public enum Missing: Sendable, Hashable {
         case kind, sport, name
+        /// Its emoji (D-37): the picker opens.
+        case emoji
         /// From another app: where it counts from, or the field with an error.
         case source, connection
         /// From Apple Health: what it reads.
@@ -152,6 +168,7 @@ public struct CreateTrackerState: Sendable, Hashable {
             return JSText.trim(Analytics.truthyString(draft.connection?.raw["collection"]) ?? "").isEmpty ? .source : .connection
         }
         if JSText.trim(draft.name).isEmpty { return .name }
+        if why == TrackerForm.emojiBlocker { return .emoji }
         guard let heart = TrackerForm.heartToPick(draft, privacy(at)), why == HealthData.pickHeartWords(heart.label) else { return nil }
         return .heart(heart.key)
     }

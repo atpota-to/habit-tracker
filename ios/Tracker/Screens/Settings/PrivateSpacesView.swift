@@ -148,7 +148,7 @@ private struct TrackerRows<Row>: View {
         ConceptList(label: label) {
             ForEach(rows.prefix(shownRows).map(read), id: \.uri) { row in
                 ListRow(title: row.name, subtitle: row.subtitle, target: .perform { router.openTracker(row.uri) }) {
-                    RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: row.tracker)), color: TrackerLabels.colorIdOf(row.tracker))
+                    RowIcon(emoji: TrackerGlyph.emoji(for: row.tracker), color: TrackerLabels.colorIdOf(row.tracker))
                 }
                 .opens(.tracker(uri: row.uri, suffix: nil))
             }

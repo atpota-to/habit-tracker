@@ -57,7 +57,7 @@ private struct RaceRow: View {
                     target: .perform { router.openChallenge(challenge.uri, value: challenge.challenge) }, variant: .card
                 ) {
                     RowIcon(
-                        icon: ConceptIcon(HomeChallengeCardView.glyph(challenge, tracker)), color: TrackerLabels.colorIdOf(tracker))
+                        emoji: HomeChallengeCardView.emoji(challenge, tracker), color: TrackerLabels.colorIdOf(tracker))
                 }
                 .padding(.top, 10)
             }

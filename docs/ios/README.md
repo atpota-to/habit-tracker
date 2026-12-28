@@ -45,7 +45,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   `DeleteAccountUITests`) then passed again on both; the other UI tests were
   not run a second time.
   Neither build prints a warning. Your Bluesky follows and blocks (D-36, 28
-  December) came after all of it, and the app hasn't been built with them.
+  December) came after all of it, and so did emoji and any colour (D-37, the
+  same day, about fifty app files): the app hasn't been built with either.
 - **The release build**, made the same day from the same code with the real
   addresses but not signed, passes `ios/Tools/check-release.mjs` (52 MB; none of
   Debug's types, fixtures or paths). Nothing has been signed or uploaded.
@@ -80,8 +81,11 @@ sign-in, the app's ids with their Apple team, the record in App Store Connect
 and the upload. When the setting is live, sign in once on a simulator through the app's own scheme,
 `app.ethogram://oauth/callback`: no build has done it yet.
 
-**Build and test the app before anything is archived from `main`**: D-36's
-screens went in without Xcode (below, "Bluesky follows and blocks").
+**Build and test the app before anything is archived from `main`**: two
+changes went in without Xcode, both below. Emoji and any colour (D-37) is
+much the larger and is where a first build will most likely stop; Bluesky
+follows and blocks (D-36) is a few screens. They were written apart and
+merged on 2026-12-28 with only the package's tests behind the merge.
 
 The app took its name, Ethogram, on 27 December 2026, and Apple's identities
 followed the same day (D-14): nothing says
@@ -114,6 +118,73 @@ the web stays until it is deleted there. Take
 `src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
 alpha.
 
+**Emoji and any colour are ported and have never been built (2026-12-28, web
+D-37, plan P14.4).** A tracker's mark is its emoji here too, New tracker asks
+for one, and `color` may hold a hex. It was written in a cloud session with no
+Mac: TrackerKit's part was built and tested on Linux; **the app and its tests
+were only parsed** (`swiftc -frontend -parse`), so nothing in the app targets
+has been type-checked, built, run or looked at. On a Mac, before anything
+else here:
+
+1. Build the app. Expect compile errors: about fifty app files and a dozen
+   test files changed with no compiler behind them. `TrackerLabel` is a
+   struct now (a named id or a hex, C-285), so anything that switched over
+   its cases is where to look first.
+2. Run `TrackerMarkTests`, `NewTrackerViewModelTests`, `HealthNewTrackerTests`,
+   `FirstRunViewModelTests`, `ChoosingTests`, `ColourTokenTests`,
+   `WidgetGlanceTests` and `TrackerSettingsViewModelTests`, then
+   `NewTrackerTests`, `HealthUITests`, `PhoneSideUITests` and
+   `GalleryAuditTests`, then the rest. The two web-writes fixtures were
+   pressed through the web again (each tracker gained its `icon`), so a
+   record that differs there is the port's fault, not the fixture's.
+3. Look at it: `-fixture colours` (seven trackers in colours of their own, a
+   near-white and a near-black among them, one with no emoji), in light and
+   dark, on Home, Trackers, the board, a tracker's page, a check-in and the
+   widgets; then New tracker's Details (`-new-tracker "count:Glasses;emoji="`)
+   and both sheets. What to watch, none of it seen yet:
+   - Pick an emoji: the search and the groups are a pinned section header in
+     the sheet's scroll view; the grid is a `LazyVGrid` of 44 pt cells. Does
+     the header stay put, and does the grid keep its height while a search
+     narrows it?
+   - Pick a colour: the system's `ColorPicker` (C-287, I-135). Its setter may
+     fire while a finger is still moving, and a colour picked in Display P3
+     is read back as sRGB; `TrackerMarkTests` asserts that and has never run.
+   - A custom colour's palette is worked out once and kept (96 colours, a
+     `Mutex`); a board of many colours scrolling is where it would show.
+   - Any colour's circle after the six swatches: can a keyboard reach it,
+     and does VoiceOver say "Any colour, #C2267A chosen"?
+   - An emoji at the largest text sizes, in a row, a tile and a widget.
+4. Rerun the three exporters and expect no change, then write what was run
+   in the session log and take this block out.
+
+What is here:
+
+- **TrackerKit** (built and tested on Linux): `CustomColor`
+  (`customColor.js`: a hex's fifteen roles in both themes, held to the web's
+  values by `custom-colours.json`), `TrackerLabel` as a named id or a hex and
+  `TrackerLabels.colorIdOf`, `TrackerGlyph`'s emoji tables and `emoji(for:)`
+  (`tracker-marks.json`), `TrackerForm.emojiBlocker` and the emoji a workout,
+  Books and Films start with, `EmojiSearch.emojiForWords` and first run's
+  emoji for every idea, `Groups.challengeEmoji`, a hex `label:` in a written
+  spec, and the two pickers' words and rules (`TrackerPickers.swift`, from
+  the web's new `src/utils/pickers.js`).
+- **The app** (parsed only): `EmojiView` and `LeadMark`, so every row, tile,
+  card, head and widget draws the emoji; `LabelPalette` for a hex; Pick an
+  emoji (`EmojiSheet.swift`) and Pick a colour (`ColourSheet.swift`) from a
+  tracker's Details; New tracker's Next reading "Pick an emoji" and opening
+  the sheet; the gallery's samples.
+- **Where it means to differ** (00's C-285 to C-289): the colour sheet is the
+  system's picker inside ours, not the web's field (I-135 asks the owner);
+  the emoji sheet has no double tap and no arrow-key walk of the grid, and
+  its search isn't focused when it opens; a Health type that is no workout
+  brings no emoji, so the person is asked (C-286).
+- **Left as it was**: the Live Activity draws a stopwatch and takes only the
+  tracker's colour (a hex too, through `LabelPalette`); Shortcuts' pickers
+  keep their SF Symbols, since an entity's picture there is a symbol or
+  image data, and drawing an emoji into one was not tried. The Today widget
+  does draw the emoji. A custom colour in the share card's route mark is the
+  web's server, nothing here.
+
 Then:
 
 1. If the owner has answered something, build from the answer: 00 §8 says for
@@ -130,9 +201,9 @@ Then:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 284 rulings (§7, C-1 to C-284). §4 says where
+   concurrency rules (§6) and 289 rulings (§7, C-1 to C-289). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 285, and a new question 135.
+   free number, 290, and a new question 136.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -449,7 +520,18 @@ mended in both apps, for Apple Health's past and for new trackers starting
 Public, are in
 [claude-md-words.md](claude-md-words.md).
 
-In "Repository layout", in place of the `docs/ios/` and `ios/` bullets:
+**The app's own set is in CLAUDE.md since 2026-12-28**, at the owner's word
+and in fuller words than the block below: its `ios/` and `docs/ios/` bullets,
+the iOS line under Commands, Supporters' "the app and its backend are built",
+and a paragraph of its own in Status, "The iOS app" (what is built, what is
+only the owner's, what was last run on a Mac and what has only been parsed
+since). When that changes, change CLAUDE.md with it. The block is kept as
+what was proposed. Delete account's set was written before `main`'s
+CLAUDE.md had its own paragraph on Delete account (D-32): read each item
+against that before using it.
+
+What was proposed for "Repository layout", in place of the `docs/ios/` and
+`ios/` bullets:
 
 ```md
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6). `project.yml` is the
@@ -2790,3 +2872,44 @@ What the research could not confirm without Xcode, and what the build found:
     longer compiled on Linux (`MemberImportVisibility`).
   - Nobody is offered it until `sql/032` and the consumer are deployed.
   - The next free numbers are C-285 and I-135.
+- 2026-12-28: **a tracker's emoji and any colour** (web D-37, plan P14.4; 00's
+  C-285 to C-289 and I-135), from a cloud session with no Mac, so **the app is
+  not built or tested since**: "Next session: start here" has what to do
+  first.
+  - TrackerKit: `CustomColor` and `TrackerLabel` as a named id or a hex, the
+    emoji tables and `TrackerGlyph.emoji(for:)`, the form's emoji blocker and
+    seeded emoji, first run's, `Groups.challengeEmoji`, a hex in a written
+    spec, `TrackerPickers.swift`. Two parity fixtures are new,
+    `custom-colours.json` and `tracker-marks.json`. On Linux, 5,572 tests in
+    462 suites: all pass but `TypedNumberTests`'
+    `groupedAsItsLanguageGroups` (four issues), which fails there without
+    this change too.
+  - The app: `EmojiView`, `LeadMark`, `LabelPalette`'s custom palettes, the
+    two sheets, New tracker's "Pick an emoji", and every screen and widget
+    that draws a tracker. Only parsed (`swiftc -frontend -parse`).
+  - The app's tests: `TrackerMarkTests` is new; `NewTrackerViewModelTests`,
+    `HealthNewTrackerTests`, `NewTrackerTests`, `HealthUITests` and
+    `PhoneSideUITests` pick an emoji where the app now asks; `-new-tracker`
+    takes `emoji=`. Only parsed.
+  - `new-tracker-writes.json` (9 runs) and `first-run-writes.json` (4) were
+    pressed through the web again with its harness. Every tracker gained its
+    `icon`; nothing else differed but first run's preferences, where the
+    fixture had kept a `defaultVisibility` the web stopped writing at D-35,
+    and a space address, which the fixture keeps in the alpha's form.
+  - The web: the two sheets' words and rules moved into
+    `src/utils/pickers.js`, so that one file is what `TrackerPickers.swift`
+    is held to (`check-glyphs` asserts it). No behaviour changed.
+  - Merged with `main` the same day (`f94fd34`: #192, the first release
+    build, and #193, your Bluesky follows and blocks). Those had taken web
+    D-36, plan Phase 13, spec §10.38 and 00's C-283 and C-284, so this was
+    renumbered first: web D-37, Phase 14, spec §10.39, C-285 to C-289. I-135
+    kept its number. Commits before the renumbering name the old ones.
+  - After the merge, on Linux: 5,615 tests in 467 suites, all passing but the
+    same four `TypedNumberTests` issues; the exporters write only the two
+    preview fixtures both sides had changed (91 preview worlds now); every
+    Swift file of the app and its tests parses (six only with regex literals
+    on, as on `main`). **The two changes have never been compiled together
+    in the app, or apart.** `LocalOverlayTests` is `main`'s: the Linux-only
+    import this session had added went with the merge, since `main`'s
+    `cpuSeconds` mends the same thing.
+  - The next free numbers are C-290 and I-136.

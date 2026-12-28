@@ -73,7 +73,7 @@ struct GalleryHeaders: View {
             frame {
                 VStack(spacing: 0) {
                     SolidHero(
-                        color: .brick, back: BackTarget(label: "Trackers", target: .perform {}), icon: .run, title: "Run",
+                        color: .brick, back: BackTarget(label: "Trackers", target: .perform {}), emoji: "🏃", title: "Run",
                         headingLevel: 3, figureLabel: DesignStrings.thisWeek, value: "14.1", unit: "of 20 km",
                         progress: (value: 14.1, max: 20, mark: 0.86), note: "5.9 km to go this week."
                     ) { Button("Edit") {}.buttonStyle(.concept(.text, size: .sm)) }

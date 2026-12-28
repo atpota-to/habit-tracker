@@ -213,7 +213,6 @@ function Settings({ tracker, entries, section }) {
           {show('details') && (
             <DetailsSection
               form={form}
-              withEmoji
               bare={!!section}
               folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, spaceKind: st.spaceKind, partWritable: st.partWritable }}
             />

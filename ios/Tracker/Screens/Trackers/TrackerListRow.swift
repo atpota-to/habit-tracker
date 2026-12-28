@@ -19,7 +19,7 @@ struct TrackerListRow: View {
         ClockReader(of: tracker.uri) { clock in
             let words = kept.words(for: model.facts(tracker, now: now, clock: clock)) { model.words($0, now: now) }
             TrackerRow(
-                color: TrackerLabels.colorIdOf(tracker), icon: ConceptIcon(TrackerGlyph.name(for: tracker)), name: name, subtitle: words.reading,
+                color: TrackerLabels.colorIdOf(tracker), emoji: TrackerGlyph.emoji(for: tracker), name: name, subtitle: words.reading,
                 target: .navigate(route), action: words.tap.map(button), details: words.details
             )
             .hairline(.bottom, isLast ? .clear : Palette.rule)

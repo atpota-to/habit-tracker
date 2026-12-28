@@ -236,10 +236,10 @@ import Testing
         let listed = [
             "water": "gen-water gardener-water idea:water", "sleep": "gen-sleep idea:sleep", "mood": "gen-mood idea:mood",
             "meditate": "gen-meditate idea:meditation",
-            "run": "gen-steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row",
+            "run": "gen-steps idea:steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row",
             "yesNo": "farmer-chores writer-daily engineer-ship parent-dinner musician-practice cook-home",
             "amount": "farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr"
-                + " musician-minutes musician-songs cook-recipes cook-grocery reader-pages idea:steps",
+                + " musician-minutes musician-songs cook-recipes cook-grocery reader-pages",
             "garden": "farmer-planting gardener-log gardener-seedlings gardener-harvest idea:gardening",
             "project": "gardener-beds artist-series engineer-log engineer-side parent-party student-paper musician-ep cook-preserve",
             "notes": "writer-log writer-words artist-sketch artist-sketchbook idea:journal cycling-maintenance",
@@ -386,6 +386,8 @@ import Testing
             let made = Self.challenge("November", "dataset", ["inputMethod": "form", "entryMode": "workout", "sport": .string(sport), "fields": distance])
             #expect(made == Self.subject("dataset", ["name": "November", "inputMethod": "form", "entryMode": "workout", "sport": .string(sport)]))
             #expect(TrackerGlyph.name(for: made) == .run)
+            // check-glyphs: a streak on a workout wears its sport (D-37).
+            #expect(TrackerGlyph.emoji(for: made) == TrackerGlyph.sportEmoji(sport))
         }
         #expect(Self.challenge("November", "dataset", ["inputMethod": "form", "sport": "run"]) == Self.subject("dataset", ["name": "November", "inputMethod": "form"]))
         #expect(Self.challenge("Paddles", "dataset", ["inputMethod": "form", "entryMode": "workout", "sport": "kayak"])

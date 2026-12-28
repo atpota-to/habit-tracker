@@ -1,5 +1,6 @@
-// The rounded square a row leads with: a tracker's glyph on its colour, or a
-// lock on the quiet fill (docs/ios/port/10-design-system.md §9.6; the web's
+// The rounded square a row leads with: a tracker's emoji on its colour's
+// tint (D-37; a solid tile hid an emoji of its own hue), or a lock on the
+// quiet fill (docs/ios/port/10-design-system.md §9.6; the web's
 // `ListRow.jsx#RowIcon`).
 
 import SwiftUI
@@ -29,44 +30,51 @@ nonisolated enum RowIconSize: Sendable, CaseIterable {
 }
 
 nonisolated enum RowIconTone: Sendable, CaseIterable {
-    /// The tracker's colour.
-    case solid
+    /// The tracker's colour: its tint, under its emoji or a line icon in its ink.
+    case tint
     /// For what isn't a tracker: a group.
     case neutral
 }
 
 struct RowIcon: View {
-    private let icon: ConceptIcon
+    private let mark: LeadMark
     private let color: TrackerLabel?
     private let size: RowIconSize
     private let tone: RowIconTone
 
-    init(icon: ConceptIcon, color: TrackerLabel? = nil, size: RowIconSize = .s40, tone: RowIconTone = .solid) {
-        self.icon = icon
+    init(icon: ConceptIcon, color: TrackerLabel? = nil, size: RowIconSize = .s40, tone: RowIconTone = .tint) {
+        self.init(mark: .icon(icon), color: color, size: size, tone: tone)
+    }
+
+    /// A tracker's or a challenge's: `TrackerGlyph.emoji(for:)`.
+    init(emoji: String, color: TrackerLabel? = nil, size: RowIconSize = .s40, tone: RowIconTone = .tint) {
+        self.init(mark: .emoji(emoji), color: color, size: size, tone: tone)
+    }
+
+    init(mark: LeadMark, color: TrackerLabel? = nil, size: RowIconSize = .s40, tone: RowIconTone = .tint) {
+        self.mark = mark
         self.color = color
         self.size = size
         self.tone = tone
     }
 
     var body: some View {
-        Drawing(icon: icon, size: size, tone: tone).trackerLabel(color).accessibilityHidden(true)
+        Drawing(mark: mark, size: size, tone: tone).trackerLabel(color).accessibilityHidden(true)
     }
 
     private struct Drawing: View {
-        let icon: ConceptIcon
+        let mark: LeadMark
         let size: RowIconSize
         let tone: RowIconTone
         @Environment(\.trackerLabel) private var label
 
         var body: some View {
             let shape: RoundedRectangle = .rounded(size.radius)
-            let glyph = ConceptIconView(icon, size: size == .s32 || tone == .neutral ? 18 : Size.icon, scales: false)
+            let glyph = LeadMarkView(mark, size: size == .s32 || tone == .neutral ? 18 : Size.icon, scales: false)
                 .frame(width: size.side, height: size.side)
             switch tone {
-            case .solid:
-                glyph.foregroundStyle(label.palette.onSolid)
-                    .background(label.palette.solid, in: shape)
-                    .solidRing(in: shape)
+            case .tint:
+                glyph.foregroundStyle(label.palette.ink).background(label.palette.tint, in: shape)
             case .neutral:
                 glyph.foregroundStyle(Palette.ink).background(Palette.avatar, in: shape)
             }
@@ -76,9 +84,10 @@ struct RowIcon: View {
 
 #Preview("RowIcon") {
     HStack {
-        RowIcon(icon: .trophy, color: .brick)
-        RowIcon(icon: .book, color: .mustard, size: .s36)
-        RowIcon(icon: .meditate, color: .moss, size: .s32)
+        RowIcon(emoji: "🏆", color: .brick)
+        RowIcon(emoji: "📖", color: .mustard, size: .s36)
+        RowIcon(emoji: "🧘", color: .moss, size: .s32)
+        RowIcon(emoji: "🎸", color: TrackerLabel.custom("#C2267A"))
         RowIcon(icon: .lock, tone: .neutral)
     }
     .padding()
@@ -87,8 +96,9 @@ struct RowIcon: View {
 
 #Preview("RowIcon, dark") {
     HStack {
-        RowIcon(icon: .trophy, color: .brick)
-        RowIcon(icon: .book, color: .mustard, size: .s36)
+        RowIcon(emoji: "🏆", color: .brick)
+        RowIcon(emoji: "📖", color: .mustard, size: .s36)
+        RowIcon(emoji: "🎸", color: TrackerLabel.custom("#C2267A"))
         RowIcon(icon: .lock, tone: .neutral)
     }
     .padding()

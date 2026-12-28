@@ -214,7 +214,7 @@ private struct GroupChallenge: View {
                 a11yValue: [line.words, place.map { "\($0.strong) \($0.rest)" } ?? ""].filter { !$0.isEmpty }.joined(separator: ", "),
                 chevron: place == nil, target: .perform { router.openChallenge(challenge.uri, value: v) }
             ) {
-                RowIcon(icon: ConceptIcon(ChallengeRowReading.glyph(v, tracker: tracker)), color: color)
+                RowIcon(emoji: ChallengeRowReading.emoji(v, tracker: tracker), color: color)
             } subtitle: {
                 ChallengeLine(line: line)
             } value: {

@@ -42,9 +42,9 @@
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  background: var(--l-solid);
-  color: var(--l-on-solid);
-  box-shadow: var(--l-ring-shadow);
+  /* The tracker's tint under its emoji (D-37). */
+  background: var(--l-tint);
+  color: var(--l-ink);
   display: flex;
   align-items: center;
   justify-content: center;

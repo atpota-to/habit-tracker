@@ -42,7 +42,7 @@ struct GroupsRailCard: View {
             title: entry.name, subtitle: entry.space == nil ? nil : "Group challenge", value: value, chevron: false,
             target: .perform { router.openChallenge(entry.uri, value: entry.challenge.challenge) }, size: .md
         ) {
-            RowIcon(icon: ConceptIcon(strip.glyph), color: strip.color, size: .s32)
+            RowIcon(emoji: strip.emoji, color: strip.color, size: .s32)
         } trailing: {
             if strip.value == .loading { SkeletonBlock(width: .points(56), height: 14).padding(.trailing, 6) }
         }

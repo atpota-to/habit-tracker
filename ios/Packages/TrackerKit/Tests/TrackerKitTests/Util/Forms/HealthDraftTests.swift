@@ -110,6 +110,9 @@ import Testing
         s.draft = Self.pick("stateOfMind", from: s.draft)
         #expect(s.isReady && s.press(C.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = "How I am"
+        // A type that is no workout brings no emoji: it is asked for (D-37).
+        #expect(s.draft.icon == "" && s.press(C.at(), cal: F.cal) == .stopped(.emoji))
+        s.draft.icon = "🌤️"
         #expect(s.press(C.at(), cal: F.cal) == .moved(.goal) && s.press(C.at(), cal: F.cal) == .moved(.who))
         let rows = s.rows(C.at(), viewer: F.metric, now: F.nowM, cal: F.cal, locale: F.locale)
         #expect(rows.first?.value == "From Apple Health")
@@ -145,6 +148,8 @@ import Testing
         s.checkins.set("evening", true)
         s.draft = Self.pick("restingHeartRate", from: s.draft)
         s.draft.name = "Pulse"
+        #expect(C.create(&s) == .blocked(TrackerForm.emojiBlocker, isError: false))
+        s.draft.icon = "🫀"
         #expect(C.create(&s) == .blocked(HealthData.pickWho, isError: false))
         s.choose(.unlisted)
         var plan = try #require(C.plan(&s))
@@ -175,10 +180,13 @@ import Testing
         #expect(groups.flatMap { $0.map(\.id) } == HealthPresets.all.map(\.id))
         #expect(groups.flatMap { $0 }.filter(\.isTaken).map(\.id) == ["workout-run"])
         #expect(groups[3].first { $0.isTaken }?.description == "Long runs already fills in from these.")
-        #expect(groups[0].first == TrackerForm.HealthCard(id: "steps", title: "Steps", description: "Each day’s steps", glyph: groups[0][0].glyph, isTaken: false))
-        // Each wears what its tracker will.
-        let glyphs = Dictionary(uniqueKeysWithValues: groups.flatMap { $0 }.map { ($0.id, $0.glyph) })
-        #expect(glyphs["workout-run"] == .run && glyphs["water"] == .water && glyphs["sleep"] == .sleep && glyphs["weight"] == .weight)
+        #expect(groups[0].first == TrackerForm.HealthCard(id: "steps", title: "Steps", description: "Each day’s steps", emoji: groups[0][0].emoji, isTaken: false))
+        // Each wears what its tracker will (D-37): a workout its sport's emoji,
+        // the others the one their name stands in as (GLYPH_EMOJI).
+        let emoji = Dictionary(uniqueKeysWithValues: groups.flatMap { $0 }.map { ($0.id, $0.emoji) })
+        #expect(emoji["workout-run"] == "\u{1F3C3}" && emoji["water"] == "\u{1F4A7}" && emoji["sleep"] == "\u{1F634}")
+        #expect(emoji["weight"] == "\u{2696}\u{FE0F}")
+        #expect(emoji.values.allSatisfy { !$0.isEmpty })
     }
 
     @Test func whatTheFieldsSay() {
