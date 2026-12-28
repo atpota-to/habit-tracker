@@ -5727,3 +5727,13 @@ to discard it." counts after the same 0.6 s (03 §3.4), and `fmtDate`,
 file it wrote for it; `.fileExporter` left the account's in the temporary folder.
 Suites: `FileSaverTests` and, in the simulator,
 `SettingsTests.testDownloadAsksWhereToKeepTheFile`.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §4.2 to §4.4 is the spec (00 C-284). Here: §2.11 (no "You
+follow them on Bluesky" while they count here), §5.3 (Unblock's toast), §5.7 and
+§5.8 (Following, pressed or swiped, says when Bluesky still has the follow),
+§11.2 (the row after Blocked accounts, on the Settings page alone), §12 (its
+sheet), §17 (the list, the line under it, Unblock's words), and Unblock on a
+check-in's page. Someone else's tracker (12 §9) says it too. Written without
+Xcode.

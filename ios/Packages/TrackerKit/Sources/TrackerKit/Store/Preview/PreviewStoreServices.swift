@@ -15,17 +15,22 @@ public final class PreviewStoreServices: StoreServices {
     private let clock: any StoreClock
     /// Who a handle belongs to.
     private let handles: [String: String]
+    /// What the AppView says of who uses this app; nil when it can't.
+    private let here: @Sendable ([String]) -> [String]?
 
-    /// - Parameter clock: which local day a record falls on, for a connection's
-    ///   preview.
-    public convenience init(clock: any StoreClock, handles: [String: String] = [:]) {
-        self.init(host: PreviewHost(ids: PreviewIDSource(now: clock.now())), clock: clock, handles: handles)
+    /// - Parameters:
+    ///   - clock: which local day a record falls on, for a connection's preview.
+    ///   - here: `accountsHere`'s answer; there is no AppView without one.
+    public convenience init(clock: any StoreClock, handles: [String: String] = [:],
+                            here: @escaping @Sendable ([String]) -> [String]? = { _ in nil }) {
+        self.init(host: PreviewHost(ids: PreviewIDSource(now: clock.now())), clock: clock, handles: handles, here: here)
     }
 
-    init(host: PreviewHost, clock: any StoreClock, handles: [String: String]) {
+    init(host: PreviewHost, clock: any StoreClock, handles: [String: String], here: @escaping @Sendable ([String]) -> [String]?) {
         self.host = host
         self.clock = clock
         self.handles = handles
+        self.here = here
     }
 
     /// Puts every record a snapshot holds on the host, as the account `did`
@@ -157,6 +162,13 @@ public final class PreviewStoreServices: StoreServices {
         try reach()
         return handles[handle]
     }
+
+    public func readBskyList(did: String, kind: BskyGraph.Kind) async throws -> [String] {
+        try reach()
+        return BskyGraph.subjects(of: records(did: did, collection: kind.nsid).map(\.value)).filter { $0 != did }
+    }
+
+    public func accountsHere(_ dids: [String]) async -> [String]? { host.isOffline ? nil : here(dids) }
 
     // MARK: Writes
 

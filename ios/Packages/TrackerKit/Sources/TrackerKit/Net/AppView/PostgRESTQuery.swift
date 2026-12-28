@@ -77,6 +77,9 @@ public struct PostgRESTQuery: Sendable, Hashable {
 
     public func limit(_ n: Int) -> Self { setting("limit") { _ in String(n) } }
 
+    /// `.range(from, from + limit - 1)`: `limit` rows past the first `from`.
+    public func range(from: Int, limit: Int) -> Self { setting("offset") { _ in String(from) }.limit(limit) }
+
     /// The answer is one row or none; more than one is an error (`PGRST116`).
     public func maybeSingle() -> Self {
         var q = self

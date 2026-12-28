@@ -73,7 +73,7 @@ export function useReferralInvite(referrer) {
   useSyncExternalStore(subscribe, read, read)
   const did = referrer?.did || null
   const { online } = useSync()
-  const { follows, blocks } = useTrackers()
+  const { graph } = useTrackers()
   const [follow, setFollow] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -103,8 +103,8 @@ export function useReferralInvite(referrer) {
   const handle = did ? inviterHandle(referrer, profile) : null
   const done = did ? answers.get(did) || null : null
   // A follow would write nothing when you already follow them, or block them.
-  const following = !!did && (follows || []).some((f) => f.value?.subject === did)
-  const blocked = !!did && (blocks || []).some((b) => b.value?.subject === did)
+  const following = !!did && graph.allFollows.has(did)
+  const blocked = !!did && graph.allBlocks.has(did)
   const canFollow = !!name && !following && !blocked
 
   const said = (d) => (d ? { answer: d.answer, words: answerWords(d.answer, name, { offline: d.offline, followed: d.followed }) } : null)

@@ -1,7 +1,8 @@
 // First run's second step (docs/ios/port/11-screens-home-checkin.md §9.2;
 // `src/screens/onboarding/ProfileStep.jsx`): how friends see you, from Bluesky
-// or typed here, and the invite you came by. An account with a profile of its
-// own is only asked about the invite.
+// or typed here; whether whom you follow and block there counts here (D-36);
+// and the invite you came by. An account with a profile of its own isn't asked
+// for one.
 
 import PhotosUI
 import SwiftUI
@@ -18,6 +19,9 @@ struct ProfileStepView: View {
             if state.bluesky != nil { bluesky }
             if state.isEditing { ProfileEditor(model: model) }
         }
+        // One "Checking" line at a time.
+        if model.graph.isChecking, !(state.asksProfile && state.isLooking) { FirstRunNote(BskyGraph.checking) }
+        if !model.graph.offers.isEmpty { graph(model.graph) }
         if let invite = model.invite { ReferralPromptCard(invite: invite) }
         if let line = model.privacyLine {
             PrivacyNote(kind: .public) { Text(verbatim: line) }
@@ -34,6 +38,17 @@ struct ProfileStepView: View {
             }
         }
         .onAppear { AccessibilityNotification.Announcement(words).post() }
+    }
+
+    private func graph(_ graph: BskyGraphModel) -> some View {
+        VStack(alignment: .leading, spacing: Space.s2) {
+            Text(verbatim: BskyGraph.title).type(.buttonSm, line: 24)
+                .padding(.horizontal, 6)
+                .heading(2)
+            BskyGraphChoices(choices: graph.offers, hint: graph.hint, isOn: graph.isOn, set: graph.pick)
+        }
+        .padding(.top, 2)
+        .onAppear { graph.shown() }
     }
 
     @ViewBuilder private var bluesky: some View {

@@ -95,6 +95,29 @@ public struct AppViewClient: Sendable {
         }
     }
 
+    /// `supabase.rpc(name, args)`: a question put by POST, for what doesn't fit
+    /// an address. Asked once, as supabase-js asks it: only a read by address
+    /// is tried again. `data` is whatever the function gives back, nil for null.
+    @concurrent public func rpc(_ name: String, _ arguments: JSONObject) async -> PostgRESTResponse {
+        guard let url = URL(string: base + "rpc/" + URIComponent.encode(name)), let body = try? TrackerJSON.encode(.object(arguments)) else {
+            return Self.failed(URLError(.badURL))
+        }
+        var headers = headers
+        headers["Content-Profile"] = headers.removeValue(forKey: "Accept-Profile")
+        headers["Content-Type"] = "application/json"
+        do {
+            let response = try await transport.send(HTTPRequest(method: .POST, url: url, headers: headers, body: body))
+            guard response.ok else { return Self.refused(response) }
+            guard !response.body.isEmpty else { return PostgRESTResponse(status: response.status) }
+            guard let json = try? response.json() else {
+                return PostgRESTResponse(error: PostgRESTError(code: "", message: response.text), status: response.status)
+            }
+            return PostgRESTResponse(data: json.isNull ? nil : json.foreign, status: response.status)
+        } catch {
+            return Self.failed(Task.isCancelled ? CancellationError() : error)
+        }
+    }
+
     // MARK: Reading an answer
 
     /// postgrest-js's `processResponse`.

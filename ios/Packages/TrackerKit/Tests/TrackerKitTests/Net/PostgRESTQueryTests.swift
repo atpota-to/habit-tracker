@@ -31,6 +31,11 @@ struct PostgRESTQueryTests {
         #expect(q.queryString == "select=did%2Csubject_did&or=%28did.eq.did%3Aplc%3Aviewer%2Csubject_did.eq.did%3Aplc%3Aviewer%29")
     }
 
+    /// As supabase-js sends `.range(2000, 2999)`.
+    @Test func aPageOfALongList() {
+        #expect(PostgRESTQuery("t").select("did").order("did").range(from: 2000, limit: 1000).queryString == "select=did&order=did.asc&offset=2000&limit=1000")
+    }
+
     @Test func aRelationshipIsACountAlone() {
         let q = PostgRESTQuery("trackerapp_follow_records").select("*", count: .exact, head: true)
             .eq("did", "did:plc:viewer").eq("subject_did", "did:plc:o")

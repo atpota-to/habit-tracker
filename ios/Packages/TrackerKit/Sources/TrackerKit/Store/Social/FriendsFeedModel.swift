@@ -83,7 +83,7 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     private var merged: Merged {
         let now = JSEpoch.ms(cx.clock.now()), cal = cx.clock.cal
         // The page held from the scope before isn't this one's: `feed.items` is empty until its own lands.
-        let key = MergeKey(app: feed.items, hasMore: feed.hasMore, blocked: Set(cx.store.blockedDids), own: scope == .all ? own.items : nil,
+        let key = MergeKey(app: feed.items, hasMore: feed.hasMore, blocked: cx.store.graph.allBlocks, own: scope == .all ? own.items : nil,
                            ownDays: ownDays, minute: Int(now) / 60_000)
         return mergedOnce.value(for: key) {
             let app = key.app.filter { !key.blocked.contains($0.actorDid ?? "") }.map(FriendsFeed.decorateAppItem)
@@ -136,12 +136,11 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     /// left out.
     public var cards: [GatedCard] {
         let store = cx.store, now = cx.clock.now(), cal = cx.clock.cal, locale = cx.clock.locale
-        let viewer = store.did, own = store.ownRecords, units = store.unitsViewer
-        let following = Set(store.follows.compactMap { $0.value["subject"]?.stringValue })
+        let viewer = store.did, own = store.ownGraph(.follow), units = store.unitsViewer
         return clustered.compactMap { card in
             guard FriendsFeed.cardWords(card, now: now, cal: cal, locale: locale, viewer: units).shown else { return nil }
             let edge = viewer.flatMap { viewer in card.actorDid.flatMap { cx.caches.edges.ownerFollowsViewer(viewer: viewer, owner: $0) } }
-            return GatedCard(card: card, gate: FriendsFeed.cardGate(card, viewerDid: viewer, follows: { $0.map(following.contains) ?? false },
+            return GatedCard(card: card, gate: FriendsFeed.cardGate(card, viewerDid: viewer, follows: { $0.map(store.isFollowing) ?? false },
                                                                     edge: edge, own: own))
         }
     }
@@ -166,7 +165,7 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     /// reads offline.
     public var moreNeedsNet: Bool { feed.hasMore }
     /// How many accounts Following read; while it is dark, how many you follow.
-    public var followingCount: Int { isConfigured ? feed.followingCount : cx.store.follows.count }
+    public var followingCount: Int { isConfigured ? feed.followingCount : cx.store.graph.follows.count }
     /// All shows nobody else's: the AppView is dark, or came back with nothing.
     public var isOwnOnly: Bool { scope == .all && isSettled && !hasFailed && feed.items.isEmpty }
 
@@ -230,7 +229,7 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
 
     public init(_ cx: SocialContext) {
         self.cx = cx
-        feed = FeedModel(cx, readsOnReconnect: true) { cx.appView.configured && !cx.store.follows.isEmpty ? .following : nil }
+        feed = FeedModel(cx, readsOnReconnect: true) { cx.appView.configured && !cx.store.graph.follows.isEmpty ? .following : nil }
     }
 
     public func start() { feed.start() }
@@ -240,14 +239,14 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     /// block goes at once, whether or not the read that leaves them out comes
     /// back.
     public var items: [FeedItem] {
-        let blocked = Set(cx.store.blockedDids)
+        let blocked = cx.store.graph.allBlocks
         return blocked.isEmpty ? feed.items : feed.items.filter { !blocked.contains($0.actorDid ?? "") }
     }
     public var isConfigured: Bool { cx.appView.configured }
     /// An empty day means no one checked in only once it is.
     public var isLive: Bool { cx.appView.live }
     public var isOnline: Bool { cx.sync.online }
-    public var followingCount: Int { cx.store.follows.count }
+    public var followingCount: Int { cx.store.graph.follows.count }
     public var isLoading: Bool { feed.isLoading }
     public var hasFailed: Bool { feed.hasFailed }
     public func retry() async { await feed.refresh() }

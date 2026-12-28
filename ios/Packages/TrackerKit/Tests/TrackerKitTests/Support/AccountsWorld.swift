@@ -294,7 +294,7 @@ import Testing
         let checkins = CheckinDeviceStore(kv: kv, clock: clock, timers: timers), compose = ComposeRequests()
         store = TrackerStore(services: LiveStoreServices(
                                  client: client, spaces: anyones,
-                                 identity: IdentityResolver(hosts: HostSettings(kv: kv), transport: net), transport: net, ids: ids, clock: clock),
+                                 identity: IdentityResolver(hosts: HostSettings(kv: kv), transport: net), db: nil, transport: net, ids: ids, clock: clock),
                              outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts, spaces: spaces, device: checkins,
                              shares: ShareLedger(kv: kv), compose: compose, links: AppLinks(origin: StoreWorld.webApp), clock: clock, ids: ids,
                              connectivity: network, timers: timers, haptic: { _ in })

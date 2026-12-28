@@ -7295,3 +7295,9 @@ name them), a figure is in the reader's signs and a post's in American English
 (00 C-274: §2.8's `joinedCount`, §2.18 to §2.20, whose tiles are built with
 `viewer.forOthers`, §5.17), and a handle of "unknown" from the index is none
 (00 C-240), so a name falls to the profile's handle or the DID.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §1 is the spec (00 C-284). Here: `BskyGraph` (new; the
+web's `utils/bskyGraph.js`, its rules and its words) and
+`ProfilePage.unblockedToast(_:onBluesky:)`. Suite: `BskyGraphTests`.

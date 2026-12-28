@@ -7,7 +7,7 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let standings = "trackerapp_challenge_leaderboard", blocks = "trackerapp_block_records"
+private let standings = "trackerapp_challenge_leaderboard", blocks = "trackerapp_block_edges"
 private let group = StoreVectors.group
 
 @MainActor struct ChallengeBoardModelTests {

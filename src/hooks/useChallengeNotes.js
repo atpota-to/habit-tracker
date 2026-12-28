@@ -179,12 +179,12 @@ export function useChallengeNotes(challenge) {
   )
 
   // Someone you block from a note's More menu goes at once, before any read again.
-  const { blocks } = useTrackers()
+  const { graph } = useTrackers()
   const notes = useMemo(() => {
-    const blocked = new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean))
+    const blocked = graph.allBlocks
     const fromRead = read.uri === uri ? read.notes.filter((n) => n.did === myDid || !blocked.has(n.did)) : []
     return mergeNotes(fromRead, kept, myDid)
-  }, [read, uri, kept, myDid, blocks])
+  }, [read, uri, kept, myDid, graph])
   const mineRead = read.uri === uri
   return {
     notes,

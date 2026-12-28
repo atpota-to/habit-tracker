@@ -95,7 +95,7 @@ import { isWorkout, sportOf } from '../../utils/workout.js'
 import { metricShownToOthers, viewerRows } from '../../utils/fieldPrivacy.js'
 import { INPUT_WORDS } from '../../utils/goalText.js'
 import { personWords } from '../../utils/moderation.js'
-import { unblockAccount, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
+import { unblockAccountHere, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
 import { reportItem } from '../moderation/items.jsx'
 import { useModeration } from '../profile/Moderation.jsx'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
@@ -193,7 +193,7 @@ export default function RemoteTracker({ uri }) {
                 icon={<Icons.block size={22} />}
                 title={`You blocked ${personWords(person)}`}
                 action={
-                  <Button variant="secondary" size="sm" onClick={() => unblockAccount(session?.did, p.did)}>
+                  <Button variant="secondary" size="sm" onClick={() => unblockAccountHere(session?.did, p.did, personWords(person))}>
                     Unblock
                   </Button>
                 }

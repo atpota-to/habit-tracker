@@ -7,7 +7,7 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_records", supporters = "trackerapp_supporters"
+private let blocks = "trackerapp_block_edges", follows = "trackerapp_follow_edges", supporters = "trackerapp_supporters"
 
 @MainActor struct SocialCachesTests {
     // MARK: Blocks and follows
@@ -20,7 +20,7 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         let both = await (first, second)
         #expect(both.0 == BlockEdges(outgoing: [jonas], incoming: [mira]) && both.1 == both.0)
         #expect(await cache.read(me) == both.0)
-        #expect(social.net.asked(blocks).count == 1 && cache.edges(of: me) == both.0)
+        #expect(social.net.asked(blocks).count == 2 && cache.edges(of: me) == both.0, "yours, and who blocked you")
         #expect(cache.edges(of: mira) == nil)
 
         // Unblock takes your own half away and leaves theirs.
@@ -419,7 +419,7 @@ private let blocks = "trackerapp_block_records", follows = "trackerapp_follow_re
         let generation = caches.generation, old = caches.blockEdges
         let gate = social.net.hold(blocks)
         async let late = old.read(jonas)
-        await social.until { gate.waiting == 1 }
+        await social.until { gate.waiting == 2 }
 
         social.cx.accountLeft()
         #expect(caches.generation == generation + 1)

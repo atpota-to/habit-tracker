@@ -61,6 +61,7 @@ private struct SettingRowSections: View {
     @AccessibilityFocusState private var focused: SettingsRows.RowID?
     @Environment(TrackerStore.self) private var store
     @Environment(SupportModel.self) private var support
+    @Environment(SyncStatus.self) private var sync
     @Environment(\.hardwareKeyboard) private var keyboard
     @Environment(\.layoutMode) private var shell
 
@@ -85,6 +86,7 @@ private struct SettingRowSections: View {
         }
         .onChange(of: store.pendingReferrer, initial: true) { _, referrer in model.follow(referrer) }
         .onAppear { support.readStatusTwice() }
+        .task(id: sync.online) { await model.askGraph(page) }
         #if DEBUG
         .task {
             guard let row = PreviewSheet.setting else { return }
@@ -215,6 +217,7 @@ private struct SettingSheet: View {
                     Task { await store.savePreferences(["theme": .set(.string(choice.rawValue))]) }
                 })
         case .units: UnitsSheet()
+        case .bskyGraph: BskyGraphSheet(store: store)
         case .keys:
             ChoiceSheet(
                 title: "Keyboard shortcuts", description: "On this device only. They never fire while you type.",

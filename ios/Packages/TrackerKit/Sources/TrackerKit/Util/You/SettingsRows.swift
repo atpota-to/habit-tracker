@@ -40,7 +40,7 @@ public enum SettingsRows {
         case checkins, pause
         case visibility, engagement, streak, spaces, appleHealth, autoShare
         case theme, units, keys, haptics
-        case accounts, notifications, blocked, data, agent, deleteAccount
+        case accounts, notifications, blocked, bskyGraph, data, agent, deleteAccount
         case support, referral, invite
         case replay, privacy, terms, contact, acknowledgements
 
@@ -49,7 +49,7 @@ public enum SettingsRows {
             case .checkins, .pause: .checkins
             case .visibility, .engagement, .streak, .spaces, .appleHealth, .autoShare: .sharing
             case .theme, .units, .keys, .haptics: .device
-            case .accounts, .notifications, .blocked, .data, .agent, .deleteAccount: .account
+            case .accounts, .notifications, .blocked, .bskyGraph, .data, .agent, .deleteAccount: .account
             case .support, .referral, .invite: .support
             case .replay, .privacy, .terms, .contact, .acknowledgements: .about
             }
@@ -72,6 +72,7 @@ public enum SettingsRows {
             case .accounts: "Accounts"
             case .notifications: "Notifications"
             case .blocked: "Blocked accounts"
+            case .bskyGraph: BskyGraph.row
             case .data: "Your data"
             case .agent: "Agent access"
             case .deleteAccount: AccountDeletionWords.title
@@ -94,7 +95,7 @@ public enum SettingsRows {
             case .privacy: .legal(.privacy)
             case .terms: .legal(.terms)
             case .contact: .legal(.contact)
-            case .pause, .visibility, .engagement, .streak, .autoShare, .theme, .units, .keys, .haptics, .accounts,
+            case .pause, .visibility, .engagement, .streak, .autoShare, .theme, .units, .keys, .haptics, .accounts, .bskyGraph,
                  .data, .agent, .support, .referral: .sheet
             }
         }
@@ -174,8 +175,14 @@ public enum SettingsRows {
         /// The accounts signed in on this device.
         public var signedInAccounts: Int
         public var unread: Int
+        /// Those you block here, and how far that list can be read
+        /// (`TrackerStore.ownGraph(.block)`).
         public var blocked: Int
-        public var ownRecords: OwnRecordsState
+        public var ownBlocks: OwnRecordsState
+        /// Whether your Bluesky follows and blocks count here, and whether the
+        /// AppView has said it can count them.
+        public var graph: BskyGraph.Settings
+        public var graphOffered: Bool
         public var support: SupportInputs
         /// The page's head wears the Supporter badge already (You).
         public var supporterInHead: Bool
@@ -189,7 +196,7 @@ public enum SettingsRows {
                     checkins: CheckinsValue? = nil, checkinsKnown: Bool = false, spaces: SpaceGateInput, health: Health = Health(),
                     theme: ThemePreference = .system, keyboardShortcuts: Bool = true, hasKeyboard: Bool = false,
                     canVibrate: Bool = false, signedInAccounts: Int = 1, unread: Int = 0, blocked: Int = 0,
-                    ownRecords: OwnRecordsState, support: SupportInputs, supporterInHead: Bool = false,
+                    ownBlocks: OwnRecordsState, graph: BskyGraph.Settings = BskyGraph.Settings(nil), graphOffered: Bool = false, support: SupportInputs, supporterInHead: Bool = false,
                     referrerDid: String? = nil, referrerName: String = "", legal: Set<LegalPage> = []) {
             self.full = full
             self.ready = ready
@@ -206,7 +213,9 @@ public enum SettingsRows {
             self.signedInAccounts = signedInAccounts
             self.unread = unread
             self.blocked = blocked
-            self.ownRecords = ownRecords
+            self.ownBlocks = ownBlocks
+            self.graph = graph
+            self.graphOffered = graphOffered
             self.support = support
             self.supporterInHead = supporterInHead
             self.referrerDid = referrerDid
@@ -254,7 +263,9 @@ public enum SettingsRows {
         rows.append(Row(.accounts, AccountList.accountsRowValue(i.signedInAccounts)))
         rows.append(Row(.notifications, YouSettings.notificationsWord(i.unread)))
         // "None" only once the blocks are known to be all of them.
-        rows.append(Row(.blocked, i.ownRecords == .known || i.blocked > 0 ? YouSettings.blockedWord(i.blocked) : ""))
+        rows.append(Row(.blocked, i.ownBlocks == .known || i.blocked > 0 ? YouSettings.blockedWord(i.blocked) : ""))
+        // Offered once the AppView can count them; one that is on can always be turned off.
+        if i.full, i.graphOffered || i.graph.isOn { rows.append(Row(.bskyGraph, mine(BskyGraph.word(i.graph)))) }
         rows.append(Row(.data, mine("Download")))
         // Deleting is one press further from Settings than signing out is.
         if i.full { rows += [Row(.agent), Row(.deleteAccount)] }

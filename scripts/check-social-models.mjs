@@ -119,6 +119,7 @@ import { getRecordFromPds, listRecordsFromPds } from '../src/utils/didResolver.j
 import { getProfiles } from '../src/services/bskyService.js'
 import { readAcrossMembers } from '../src/services/spaceService.js'
 import * as U from '../src/utils/units.js'
+import { graphOf } from '../src/utils/bskyGraph.js'
 import { figureUnit } from '../src/utils/figures.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 
@@ -1323,8 +1324,9 @@ export const useTrackers = () => S().state
 export const likeSubject = (...a) => { called('likeSubject', a) }
 export const unlikeSubject = (...a) => { called('unlikeSubject', a) }
 export const postComment = async (...a) => { called('postComment', a); return null }
-export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
+export const isFollowing = (did) => S().state.graph.allFollows.has(did)
 export const blockedDids = () => []
+export const blueskyHas = () => false
 export const getTrackerState = () => S().state
 export const unblockUser = async () => {}
 export const markTrackerShared = () => {}
@@ -1390,13 +1392,14 @@ export { React, renderToString }
 
   if (H) {
     const challenge = { uri: CH, value: { name: 'Autumn kilometres', substrate: 'number' } }
+    const people = { follows: [{ value: { subject: MIRA } }], blocks: [{ value: { subject: 'did:plc:blocked' } }] }
     globalThis.__store = {
       state: {
         status: 'ready',
+        graph: graphOf(people),
+        ...people,
         trackers,
         entriesByTracker,
-        follows: [{ value: { subject: MIRA } }],
-        blocks: [{ value: { subject: 'did:plc:blocked' } }],
         likes: [{ value: { subject: `at://${MIRA}/${NS}.entry/3kabc` } }],
         challenges: [challenge],
         profile: { value: { displayName: 'Alex R', description: 'Runs slowly.' } },

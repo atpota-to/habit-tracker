@@ -22,9 +22,9 @@ import { useSync } from '../state/syncStore.js'
 import { friendsToday } from '../utils/homeModel.js'
 
 export function useHomeFriends(now, did) {
-  const { follows, blocks } = useTrackers()
+  const { graph } = useTrackers()
   const { online } = useSync()
-  const following = (follows || []).length
+  const following = graph.follows.length
   const { configured, live } = useFriendsAppView()
   const feed = useFeed(configured && following ? 'following' : 'none')
   const read = (feed.items || []).length > 0
@@ -38,10 +38,7 @@ export function useHomeFriends(now, did) {
     if (wasOnline.current === false && online !== false && configured && following) refresh()
     wasOnline.current = online
   }, [online, configured, following, refresh])
-  const items = useMemo(() => {
-    const blocked = new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean))
-    return (feed.items || []).filter((i) => !blocked.has(i.actorDid))
-  }, [feed.items, blocks])
+  const items = useMemo(() => (feed.items || []).filter((i) => !graph.allBlocks.has(i.actorDid)), [feed.items, graph])
   return {
     people: friendsToday(items, now, did),
     configured,

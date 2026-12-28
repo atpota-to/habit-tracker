@@ -93,7 +93,7 @@ private struct PersonRow: View {
             }
         )
         .opens(.profile(actor: person.did, tab: nil))
-        .followSwipe(person.you ? nil : person.did)
+        .followSwipe(person.you ? nil : person.did, name: words.named.isEmpty ? nil : words.named)
     }
 
     private var target: ActionTarget {

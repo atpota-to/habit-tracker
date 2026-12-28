@@ -39,7 +39,7 @@ import Testing
         }
         db = AppViewClient(config: world.config, transport: world.transport)
         let services: any StoreServices = through == .preview ? world.services
-            : LiveStoreServices(client: client, spaces: spaceService, identity: identity, transport: world.transport, ids: world.ids, clock: world.clock)
+            : LiveStoreServices(client: client, spaces: spaceService, identity: identity, db: db, transport: world.transport, ids: world.ids, clock: world.clock)
         store = TrackerStore(services: services, outbox: try Outbox(log: OutboxLog(url: world.files.outboxLog)),
                              snapshots: SnapshotCache(files: world.files), kv: world.kv, sync: sync, toasts: toasts, spaces: spaces,
                              device: CheckinDeviceStore(kv: world.kv, clock: world.clock), shares: ShareLedger(kv: world.kv),

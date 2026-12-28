@@ -11,8 +11,14 @@
 // `blockedDids` and `localOutgoing` are the store's `ownBlockRead()` in every
 // one of them (00 C-99): your own blocks, and whether the store has loaded them
 // and so speaks for them.
+//
+// Who follows and who blocks whom comes from this app's own records and from
+// the Bluesky ones of everyone who counts theirs here (D-36), one row a pair:
+// sql/032's views of the two. Such a list can be long, so what goes into an
+// address names at most `mostNamed` accounts.
 
 import Foundation
+import Synchronization
 
 /// Who follows whom, between a viewer and an owner; nil when there was nothing
 /// to ask (no AppView, someone unnamed, or your own tracker).
@@ -73,12 +79,11 @@ public struct FeedService: Sendable {
 
     private static let entries = "trackerapp_entry_records"
     private static let trackers = "trackerapp_tracker_records"
-    private static let follows = "trackerapp_follow_records"
     private static let likes = "trackerapp_like_records"
     private static let comments = "trackerapp_comment_records"
-    private static let blocks = "trackerapp_block_records"
 
     private let db: AppViewClient?
+    private let edges = EdgeViews()
     private let bsky: BskyService
     private let levels: LevelingService
     private let levelCache: UserLevelCache
@@ -88,6 +93,52 @@ public struct FeedService: Sendable {
         self.bsky = bsky
         self.levels = levels
         self.levelCache = levelCache
+    }
+
+    // MARK: Who follows and blocks whom
+
+    /// Which of the two views this AppView was found not to have, for as long
+    /// as the app runs: one without sql/032 is asked for its tables instead.
+    private final class EdgeViews: Sendable {
+        private let missing = Mutex<Set<BskyGraph.Kind>>([])
+
+        func isMissing(_ kind: BskyGraph.Kind) -> Bool { missing.withLock { $0.contains(kind) } }
+        func note(missing kind: BskyGraph.Kind) { missing.withLock { _ = $0.insert(kind) } }
+    }
+
+    /// PostgREST's most rows in one answer, and the most answers read of a list
+    /// longer than one.
+    private static let rowsAPage = 1000
+    private static let mostPages = 10
+
+    /// `onEdges`: `ask` of the pairs of `kind`: the view of both sources, or
+    /// this app's own records where the AppView has no view.
+    private func onEdges(_ kind: BskyGraph.Kind, _ db: AppViewClient, _ ask: @Sendable (PostgRESTQuery) -> PostgRESTQuery) async -> PostgRESTResponse {
+        if !edges.isMissing(kind) {
+            let answer = await db.execute(ask(PostgRESTQuery("trackerapp_\(kind.rawValue)_edges")))
+            // A view that isn't there says so in a code or, asked for a count
+            // alone (HEAD, so with no body to say it in), with no count and no error.
+            let isMissing = answer.error.map { ["PGRST205", "42P01"].contains($0.code) } ?? (answer.data == nil && answer.count == nil)
+            if !isMissing { return answer }
+            edges.note(missing: kind)
+        }
+        return await db.execute(ask(PostgRESTQuery("trackerapp_\(kind.rawValue)_records")))
+    }
+
+    private typealias EdgeList = (dids: [String], error: (any Error)?)
+
+    /// `allEdges`: every one of them, a page after another.
+    private func allEdges(_ kind: BskyGraph.Kind, _ db: AppViewClient, _ column: String, _ ask: @Sendable (PostgRESTQuery) -> PostgRESTQuery) async
+        -> EdgeList {
+        var found: [String] = []
+        for page in 0 ..< Self.mostPages {
+            let answer = await onEdges(kind, db) { ask($0.select(column)).order(column).range(from: page * Self.rowsAPage, limit: Self.rowsAPage) }
+            if let error = answer.error { return (found, error) }
+            let rows = answer.rows
+            found += rows.compactMap { SocialRows.text($0, column) }
+            if rows.count < Self.rowsAPage { break }
+        }
+        return (found, nil)
     }
 
     // MARK: Blocks
@@ -115,33 +166,43 @@ public struct FeedService: Sendable {
     }
 
     /// `loadBlockEdges` with its failure beside its answer, for the reads that
-    /// are built on it.
-    func blockEdgesRead(viewerDid: String?) async -> (edges: BlockEdges, error: (any Error)?) {
+    /// are built on it. The two sides are read apart, so a long list of yours
+    /// never crowds out who blocked you.
+    ///
+    /// - Parameter outgoing: false leaves yours unread.
+    func blockEdgesRead(viewerDid: String?, outgoing: Bool = true) async -> (edges: BlockEdges, error: (any Error)?) {
         guard let db, let viewer = Self.named(viewerDid) else { return (BlockEdges(), nil) }
-        let value = PostgRESTQuery.quoted(viewer)
-        let answer = await db.execute(PostgRESTQuery(Self.blocks).select("did,subject_did")
-            .or("did.eq.\(value),subject_did.eq.\(value)"))
-        if let error = answer.error { return (BlockEdges(), error) }
-        var edges = BlockEdges()
-        for row in answer.rows {
-            let author = SocialRows.text(row, "did"), subject = SocialRows.text(row, "subject_did")
-            if author == viewer, let subject {
-                edges.outgoing.insert(subject)
-            } else if subject == viewer, let author {
-                edges.incoming.insert(author)
-            }
-        }
-        return (edges, nil)
+        async let theirs = allEdges(.block, db, "did") { $0.eq("subject_did", viewer) }
+        async let mine: EdgeList = outgoing ? allEdges(.block, db, "subject_did") { $0.eq("did", viewer) } : ([], nil)
+        let (blockers, blocked) = await (theirs, mine)
+        if let error = blockers.error ?? blocked.error { return (BlockEdges(), error) }
+        return (BlockEdges(outgoing: Set(blocked.dids), incoming: Set(blockers.dids.filter { $0 != viewer })), nil)
     }
 
     /// `loadBlockExclusion` with its failure beside its answer.
     func blockExclusionRead(viewerDid: String?, extra: [String], localOutgoing: Bool) async
         -> (exclude: Set<String>, error: (any Error)?) {
-        var exclude = Set(extra.filter { !$0.isEmpty })
-        let (edges, error) = await blockEdgesRead(viewerDid: viewerDid)
-        if !localOutgoing { exclude.formUnion(edges.outgoing) }
-        exclude.formUnion(edges.incoming)
-        return (exclude, error)
+        let (hidden, error) = await hiddenRead(viewerDid: viewerDid, extra: extra, localOutgoing: localOutgoing)
+        return (hidden.all, error)
+    }
+
+    /// Whom a read leaves out.
+    private struct Hidden: Sendable {
+        /// Who blocked the viewer, then the viewer's own as they came (those
+        /// who use this app first): a read can name only the first of a long
+        /// list.
+        var ordered: [String] = []
+        var all: Set<String> = []
+
+        init(_ lists: [String]...) {
+            ordered = SocialRows.unique(lists.flatMap(\.self))
+            all = Set(ordered)
+        }
+    }
+
+    private func hiddenRead(viewerDid: String?, extra: [String], localOutgoing: Bool) async -> (Hidden, (any Error)?) {
+        let (edges, error) = await blockEdgesRead(viewerDid: viewerDid, outgoing: !localOutgoing)
+        return (Hidden(edges.incoming.sorted(), extra, edges.outgoing.sorted()), error)
     }
 
     // MARK: Who follows whom
@@ -154,25 +215,26 @@ public struct FeedService: Sendable {
         guard let db, let viewer = Self.named(viewerDid), let owner = Self.named(ownerDid), viewer != owner else {
             return Relationship()
         }
-        async let following = db.execute(Self.followCount.eq("did", viewer).eq("subject_did", owner))
-        async let followed = db.execute(Self.followCount.eq("did", owner).eq("subject_did", viewer))
+        async let following = onEdges(.follow, db) { Self.count($0).eq("did", viewer).eq("subject_did", owner) }
+        async let followed = onEdges(.follow, db) { Self.count($0).eq("did", owner).eq("subject_did", viewer) }
         let (a, b) = await (following, followed)
         if let error = a.error ?? b.error { onError?(error) }
         return Relationship(viewerFollowsOwner: (a.count ?? 0) > 0, ownerFollowsViewer: (b.count ?? 0) > 0)
     }
 
-    /// Whom `did` follows.
+    /// Whom `did` follows, the latest first.
     public func loadFollowingDids(_ did: String?, onError: ReadErrorHandler? = nil) async -> [String] {
         guard let db, let did = Self.named(did) else { return [] }
-        let answer = await db.execute(PostgRESTQuery(Self.follows).select("subject_did").eq("did", did))
+        let answer = await onEdges(.follow, db) { $0.select("subject_did").eq("did", did).order("indexed_at", ascending: false) }
         return Self.heard(answer, onError).map { rows in SocialRows.unique(rows.map { SocialRows.text($0, "subject_did") }) } ?? []
     }
 
     /// Who follows `did`, the latest first.
     public func loadFollowerDids(_ did: String?, limit: Int = 200, onError: ReadErrorHandler? = nil) async -> [String] {
         guard let db, let did = Self.named(did) else { return [] }
-        let answer = await db.execute(PostgRESTQuery(Self.follows).select("did").eq("subject_did", did)
-            .order("indexed_at", ascending: false).limit(limit))
+        let answer = await onEdges(.follow, db) {
+            $0.select("did").eq("subject_did", did).order("indexed_at", ascending: false).limit(limit)
+        }
         return Self.heard(answer, onError).map { rows in SocialRows.unique(rows.map { SocialRows.text($0, "did") }) } ?? []
     }
 
@@ -180,8 +242,8 @@ public struct FeedService: Sendable {
     /// counted is 0, and `onError` hears the first failure.
     public func loadFollowCounts(_ did: String?, onError: ReadErrorHandler? = nil) async -> (followers: Int, following: Int) {
         guard let db, let did = Self.named(did) else { return (0, 0) }
-        async let followers = db.execute(Self.followCount.eq("subject_did", did))
-        async let following = db.execute(Self.followCount.eq("did", did))
+        async let followers = onEdges(.follow, db) { Self.count($0).eq("subject_did", did) }
+        async let following = onEdges(.follow, db) { Self.count($0).eq("did", did) }
         let (a, b) = await (followers, following)
         if let error = a.error ?? b.error { onError?(error) }
         return (a.count ?? 0, b.count ?? 0)
@@ -189,23 +251,52 @@ public struct FeedService: Sendable {
 
     // MARK: The feeds
 
+    /// `IN_URL`: the most accounts one read names, since they go in its address.
+    private static let mostNamed = 150
+    private static let mostRounds = 8
+
+    /// `feedRows`: one page of public activity, newest first. A row by someone
+    /// in `exclude` is dropped and more are read in its place, so a page is
+    /// short only when there is no more, which is how a feed knows its end.
+    ///
+    /// - Parameter query: says whose.
+    private func feedRows(_ query: PostgRESTQuery, _ db: AppViewClient, exclude: Set<String> = [], limit: Int, before: String?) async
+        -> (rows: [JSONObject], error: (any Error)?) {
+        let query = query.order("indexed_at", ascending: false).limit(limit)
+        var rows: [JSONObject] = [], cursor = before
+        for _ in 0 ..< Self.mostRounds {
+            let answer = await db.execute(Self.page(query, before: cursor))
+            if let error = answer.error { return ([], error) }
+            let got = answer.rows
+            rows += got.filter { !Self.hidden(SocialRows.text($0, "did"), by: exclude) }
+            guard got.count >= limit, rows.count < limit, let last = SocialRows.text(got.last, "indexed_at") else { break }
+            cursor = last
+        }
+        return (Array(rows.prefix(limit)), nil)
+    }
+
     /// Everyone's public activity, newest first. `before` is the last item's
     /// `indexedAt`, for the page after it.
     public func loadGlobalFeed(viewerDid: String?, blockedDids: [String] = [], localOutgoing: Bool = false, limit: Int = 40,
                                before: String? = nil, onError: ReadErrorHandler? = nil) async -> [FeedItem] {
         guard let db else { return [] }
-        let (exclude, failure) = await blockExclusionRead(viewerDid: viewerDid, extra: blockedDids, localOutgoing: localOutgoing)
+        let (hidden, failure) = await hiddenRead(viewerDid: viewerDid, extra: blockedDids, localOutgoing: localOutgoing)
         if let failure {
             onError?(failure)
             return []
         }
-        var query = Self.publicEntries.order("indexed_at", ascending: false).limit(limit)
-        if !exclude.isEmpty {
-            let list = exclude.sorted().map(PostgRESTQuery.quoted).joined(separator: ",")
+        var query = Self.publicEntries
+        if !hidden.ordered.isEmpty {
+            // A list too long for an address names its first; `feedRows` drops the rest.
+            let list = hidden.ordered.prefix(Self.mostNamed).map(PostgRESTQuery.quoted).joined(separator: ",")
             query = query.not("did", "in", "(\(list))")
         }
-        guard let rows = Self.heard(await db.execute(Self.page(query, before: before)), onError) else { return [] }
-        return await enrichEntries(rows, viewerDid: viewerDid, exclude: exclude)
+        let (rows, error) = await feedRows(query, db, exclude: hidden.all, limit: limit, before: before)
+        if let error {
+            onError?(error)
+            return []
+        }
+        return await enrichEntries(rows, viewerDid: viewerDid, exclude: hidden.all)
     }
 
     /// Public activity from the accounts `did` follows, newest first.
@@ -231,9 +322,20 @@ public struct FeedService: Sendable {
         }
         let targets = all.filter { !exclude.contains($0) }
         guard !targets.isEmpty else { return ([], 0) }
-        let query = Self.publicEntries.in("did", targets).order("indexed_at", ascending: false).limit(limit)
-        guard let rows = Self.heard(await db.execute(Self.page(query, before: before)), onError) else { return ([], targets.count) }
-        return (await enrichEntries(rows, viewerDid: did, exclude: exclude), targets.count)
+        // More people than fit an address are read in several, a page of each,
+        // and the newest of all of them are the page.
+        let pages = await SocialRows.chunks(targets, of: Self.mostNamed).inParallel { some in
+            await feedRows(Self.publicEntries.in("did", some), db, limit: limit, before: before)
+        }
+        if let error = pages.lazy.compactMap(\.error).first {
+            onError?(error)
+            return ([], targets.count)
+        }
+        var rows = pages.flatMap(\.rows)
+        if pages.count > 1 {
+            rows = rows.stableSorted { Analytics.precedes(SocialRows.text($1, "indexed_at") ?? "", SocialRows.text($0, "indexed_at") ?? "") }
+        }
+        return (await enrichEntries(Array(rows.prefix(limit)), viewerDid: did, exclude: exclude), targets.count)
     }
 
     /// One account's public activity, newest first; nothing across a block.
@@ -247,8 +349,11 @@ public struct FeedService: Sendable {
         }
         if exclude.contains(did) { return [] }
         let query = PostgRESTQuery(Self.entries).select().eq("did", did).eq("visibility", "public").or(Self.notImported)
-            .order("indexed_at", ascending: false).limit(limit)
-        guard let rows = Self.heard(await db.execute(Self.page(query, before: before)), onError) else { return [] }
+        let (rows, error) = await feedRows(query, db, limit: limit, before: before)
+        if let error {
+            onError?(error)
+            return []
+        }
         return await enrichEntries(rows, viewerDid: viewerDid, exclude: exclude)
     }
 
@@ -381,8 +486,8 @@ public struct FeedService: Sendable {
     /// Everyone's public entries, less imported history.
     private static let publicEntries = PostgRESTQuery(entries).select().eq("visibility", "public").or(notImported)
 
-    /// A query that only counts follows.
-    private static let followCount = PostgRESTQuery(follows).select("*", count: .exact, head: true)
+    /// A query that only counts.
+    private static func count(_ query: PostgRESTQuery) -> PostgRESTQuery { query.select("*", count: .exact, head: true) }
 
     private static func page(_ query: PostgRESTQuery, before: String?) -> PostgRESTQuery {
         named(before).map { query.lt("indexed_at", $0) } ?? query

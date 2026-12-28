@@ -25,7 +25,7 @@ import { featuredChallenge, featuredFromDiscovery, firstName } from '../utils/fr
 
 export function useFeaturedChallenge(entries = [], now = new Date(), { active = true } = {}) {
   const own = featuredChallenge(entries)
-  const { follows } = useTrackers()
+  const { graph } = useTrackers()
   const { session } = useAuth()
   const viewerDid = session?.did || null
   // `active` false (your own list isn't known yet) reads nothing: `exclude` would leave yours in.
@@ -37,7 +37,7 @@ export function useFeaturedChallenge(entries = [], now = new Date(), { active = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [own, discovery.items, dayKey],
   )
-  const followKey = [...new Set((follows || []).map((f) => f?.value?.subject).filter((d) => typeof d === 'string' && d.startsWith('did:')))].sort().join(' ')
+  const followKey = [...graph.follows].sort().join(' ')
   const [including, setIncluding] = useState({ uri: null, name: '' })
 
   const uri = found?.uri || null

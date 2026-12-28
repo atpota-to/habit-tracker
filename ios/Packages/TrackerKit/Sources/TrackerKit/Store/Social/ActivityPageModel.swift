@@ -93,11 +93,11 @@ import Observation
             card.items = FriendsFeed.withCounts(base.items, counts: counts.counts)
             card.lead = card.items.first { $0.uri == base.lead.uri } ?? base.lead
             return GatedCard(card: card, gate: FriendsFeed.cardGate(card, viewerDid: viewer, follows: { $0.map(store.isFollowing) ?? false },
-                                                                    own: store.ownRecords))
+                                                                    own: store.ownGraph(.follow)))
         }
         return ActivityPage.state(
             card: card, isMine: isMine, youBlocked: store.isBlocked(owner), blocks: isMine ? BlockSet.BlockedBy() : blocks.blockedBy(owner),
-            own: store.ownRecords, signedIn: viewer?.isEmpty == false,
+            own: store.ownGraph(.block, fresh: true), signedIn: viewer?.isEmpty == false,
             person: PersonRef(did: owner, handle: item?.actorHandle, name: item?.actorName), isLoading: read.isLoading,
             hasFailed: read.hasFailed, online: cx.sync.online)
     }
@@ -120,7 +120,10 @@ import Observation
     }
 
     /// Unblock, on the page of someone you blocked.
-    public func unblock() { blocks.unblock(owner) }
+    public func unblock() {
+        guard case .blockedByYou(let who) = state else { return }
+        blocks.unblock(owner, who: who)
+    }
 }
 
 public extension ThreadModel {
