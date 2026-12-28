@@ -4944,6 +4944,11 @@ check-in's cards and queue; `boardTiles`; the summary), and a draft's is
   workout type its sport's emoji through `pickSport` and
   `seededIcon`; every other Health type brings none, so the person is
   asked, as for any new tracker.
+- **Shape it (iOS only, 22).** A shaped idea brings no emoji either: its
+  draft opens on Details, whose button and Next ask for one, with the
+  suggestions for its name. In first run a shaped idea is checked with
+  `createBlocker(draft, emoji: false, …)` (`IdeaSpec`), since
+  `seedItemsFor` gives every idea its emoji.
 
 **First run** (`firstRun.js#seedItemsFor`, 2.20 amended): every tracker it
 makes has an emoji. After `fields = buildFields(draft, { now })`: `if
@@ -4957,8 +4962,14 @@ until `seedItemsFor`. `emojiSearch.js#emojiForWords(text)` is the first of
 `wordEmojis(text, 1)`, `''` when no word names one (`suggestEmojis` is
 `wordEmojis(text, limit)`, else `SUGGESTED_EMOJIS.slice(0, limit)`, as
 before). Swift: `EmojiSearch.emojiForWords(_:)`,
-`FirstRun.seedItemsFor`; `first-run-writes.json` holds the web's writes
-with their emoji.
+`FirstRun.seedItemsFor`. The app's two web-writes fixtures
+(`ios/TrackerTests/Fixtures/first-run-writes.json`, 4 runs, and
+`new-tracker-writes.json`, 9 runs) were pressed through the web again on
+2026-12-28: every tracker gained its `icon` and nothing else changed,
+except that first run's sample account no longer holds a
+`defaultVisibility` (D-35), which the fixture had kept. A New tracker run
+that picks an emoji names it in its `emoji` key; a space address in that
+fixture stays in the alpha's form, which this app still writes.
 
 **A written spec** (`spec.js#parseSpec`): a `label:` line that begins with
 `#` and reads as a hex (`labelOf`) sets `config.color` to it. Swift:

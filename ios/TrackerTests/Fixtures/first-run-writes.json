@@ -1,5 +1,5 @@
 {
- "source": "scripts/preview/shoot.mjs --writes, the web's first run pressed through to its end; made:<name> stands for a new tracker's address",
+ "source": "scripts/preview/shoot.mjs --writes, the web's first run pressed through to its end; made:<name> stands for a new tracker's address. Pressed again on 2026-12-28 for the emoji (D-36): each tracker gained only its icon",
  "zone": "America/New_York",
  "runs": [
   {
@@ -42,7 +42,8 @@
       ],
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "🏃"
      }
     },
     {
@@ -65,7 +66,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "💧"
      }
     },
     {
@@ -91,7 +93,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "🙂"
      }
     },
     {
@@ -105,7 +108,8 @@
       "inputMethod": "composer",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "📓"
      }
     },
     {
@@ -148,7 +152,6 @@
        "trackers"
       ],
       "defaultEngagement": "following",
-      "defaultVisibility": "unlisted",
       "showStreak": false,
       "haptics": false,
       "autoShareEnabled": false,
@@ -190,7 +193,8 @@
       "scale": 1,
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "⚖️"
      }
     },
     {
@@ -208,7 +212,8 @@
       ],
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "📖"
      }
     },
     {
@@ -231,7 +236,8 @@
       },
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "😴"
      }
     },
     {
@@ -251,7 +257,8 @@
       "scale": 0,
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "🦋"
      }
     },
     {
@@ -264,7 +271,8 @@
       "scale": 0,
       "createdAt": "2026-10-14T12:10:00.000Z",
       "updatedAt": "2026-10-14T12:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "✅"
      }
     },
     {
@@ -317,7 +325,6 @@
        "trackers"
       ],
       "defaultEngagement": "following",
-      "defaultVisibility": "unlisted",
       "showStreak": false,
       "haptics": false,
       "autoShareEnabled": false,
@@ -365,7 +372,8 @@
       "inputMethod": "note",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "🌱"
      }
     },
     {
@@ -381,7 +389,8 @@
       "unit": "cups",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "☕"
      }
     },
     {
@@ -404,7 +413,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "👟"
      }
     },
     {
@@ -418,7 +428,8 @@
       "inputMethod": "composer",
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "📓"
      }
     },
     {
@@ -568,7 +579,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "🏋️"
      }
     },
     {
@@ -588,7 +600,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "💪"
      }
     },
     {
@@ -613,7 +626,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "🏃"
      }
     },
     {
@@ -636,7 +650,8 @@
       },
       "createdAt": "2026-10-14T23:10:00.000Z",
       "updatedAt": "2026-10-14T23:10:00.000Z",
-      "engagement": "following"
+      "engagement": "following",
+      "icon": "💧"
      }
     },
     {
@@ -694,7 +709,6 @@
        "trackers"
       ],
       "defaultEngagement": "following",
-      "defaultVisibility": "unlisted",
       "showStreak": false,
       "haptics": false,
       "autoShareEnabled": false,

@@ -89,6 +89,11 @@ import TrackerKit
         }
         #expect(model.state.step == .details)
         if let name = web.text("name") { model.draft.name = name }
+        // The emoji picked on the web (D-36); a workout's and Books' come with them.
+        if let emoji = web.text("emoji") {
+            #expect(!model.canMoveOn && model.primaryWords == CreateTrackerState.pickEmojiWords)
+            model.draft.icon = emoji
+        }
         if let color = web.text("color") { model.draft.color = color }
         // Who can see a workout's heart rate, which Next waits for.
         if let heart = web.text("heart").flatMap(FieldVisibility.init(rawValue:)) {
@@ -145,6 +150,7 @@ import TrackerKit
         model.pickKind(.amount)
         model.make(.next)
         model.draft.name = "Run far"
+        model.draft.icon = "🏃"
         model.make(.open(.who))
         #expect(model.state.isLast && model.state.primary == "Create Run far")
         await model.create()
@@ -168,6 +174,7 @@ import TrackerKit
         model.pickKind(.count)
         model.make(.next)
         model.draft.name = "Glasses"
+        model.draft.icon = "🥛"
         model.make(.open(.who))
         model.newArea = "Kitchen"
         await model.create()
@@ -190,6 +197,7 @@ import TrackerKit
         #expect(TrackerForm.kindOf(model.draft) == .auto)
         model.draft = ConnectionForm.withSource(model.draft, "app.bsky.feed.post")
         model.draft.name = "My posts"
+        model.draft.icon = "🦋"
         model.draft.connectionBackfill = true
         model.make(.open(.who))
         #expect(model.state.isLast)
@@ -222,6 +230,40 @@ import TrackerKit
         #expect(model.stop.missing == .name && model.state.step == .details)
     }
 
+    /// A named tracker with no emoji (D-36): the button asks for one, a press
+    /// opens the picker from the Details' button, and one picked lets it on.
+    /// A workout brings its sport's.
+    @Test func itAsksForAnEmoji() async throws {
+        let rig = try await Rig(), model = rig.model()
+        model.pickKind(.count)
+        model.make(.next)
+        #expect(model.primaryWords == "Next: goal")
+        model.draft.name = "Glasses"
+        #expect(!model.canMoveOn && model.primaryWords == "Pick an emoji")
+        #expect(model.form(model.standing).askedEmoji == 0)
+        model.press()
+        #expect(model.stop.missing == .emoji && model.state.step == .details)
+        #expect(model.form(model.standing).askedEmoji == model.stop.count)
+        // The other steps can't be opened past it.
+        model.make(.open(.who))
+        #expect(model.state.step == .details)
+        model.draft.icon = "🥛"
+        #expect(model.canMoveOn && model.primaryWords == "Next: goal")
+        model.make(.open(.who))
+        await model.create()
+        #expect(try rig.made("Glasses").value["icon"] == "🥛")
+
+        let run = rig.model()
+        run.pickKind(.workout)
+        run.pickSport("ride")
+        #expect(run.draft.icon == "🚴")
+        run.pickSport("swim")
+        #expect(run.draft.icon == "🏊")
+        run.draft.icon = "🌊"
+        run.pickSport("row")
+        #expect(run.draft.icon == "🌊")
+    }
+
     /// Who can see a workout's heart rate, and a health tracker: neither has a
     /// default, and the press goes to each (D-35).
     @Test func healthHasNoDefault() async throws {
@@ -241,6 +283,7 @@ import TrackerKit
         sleep.pickKind(.count)
         sleep.make(.next)
         sleep.draft.name = "Hours slept"
+        sleep.draft.icon = "😴"
         sleep.make(.open(.who))
         #expect(sleep.state.audience(sleep.standing) == nil)
         sleep.press()
@@ -281,6 +324,7 @@ import TrackerKit
         model.pickKind(.count)
         model.make(.next)
         model.draft.name = "Private one"
+        model.draft.icon = "🔒"
         model.make(.open(.who))
         await model.create()
         #expect(try rig.made("Private one").space == rig.app.spaces.personal)
@@ -316,6 +360,7 @@ import TrackerKit
         model.make(.next)
         model.draft.name = "Glasses"
         #expect(model.state.leaving.title == "Leave without making Glasses?")
+        model.draft.icon = "🥛"
         model.make(.open(.who))
         await model.create()
         #expect(!model.state.asksToLeave)

@@ -17,6 +17,12 @@
 //                                             health one waits for (D-35)
 //     -new-tracker "workout/run;heart=public" its heart rate's answered
 //     -new-tracker "amount:Run;leave"         "Leave without making Run?"
+//     -new-tracker "count:Glasses;emoji=🥛"   its emoji picked
+//     -new-tracker "count:Glasses;emoji="     named, and no emoji yet: Next
+//                                             reads "Pick an emoji" (D-36)
+//
+// A named one with no `emoji` part takes the emoji its name or its kind stands
+// in as, so the later steps can be opened as they could before D-36.
 
 #if DEBUG
 import Foundation
@@ -56,8 +62,13 @@ import TrackerKit
                     row.undecided ? TrackerForm.withColumnVisibility(row, FieldVisibility(rawValue: value) ?? .unlisted) : row
                 }
             case "copy": model.draft.health?.destination = .tracker
+            case "emoji": model.draft.icon = value
             default: break
             }
+        }
+        let isAsked = parts.dropFirst().contains { $0 == "emoji" || $0.hasPrefix("emoji=") }
+        if !isAsked, !JSText.trim(model.draft.name).isEmpty, TrackerGlyph.emoji(of: model.draft.icon).isEmpty {
+            model.draft.icon = DetailsMark.sampleEmoji(model.draft, isSettings: false)
         }
         model.make(.open(step))
         if parts.contains("press") { model.press() }
