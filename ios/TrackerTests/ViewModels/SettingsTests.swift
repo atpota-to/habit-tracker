@@ -82,6 +82,25 @@ import TrackerKit
         }
     }
 
+    /// The row is there once the AppView can count Bluesky's lists, on the
+    /// Settings page alone, and its sheet's switch applies at once (D-36).
+    @Test func yourBlueskyFollowsAndBlocks() async throws {
+        let dark = try await launch()
+        await model(dark).askGraph(settings)
+        #expect(!model(dark).rows(settings, now: dark.clock.now()).contains { $0.id == .bskyGraph })
+
+        let c = try await launch("-fixture bluesky -social"), model = model(c)
+        func value(_ page: SettingsRowsViewModel.Page) -> String? { model.rows(page, now: c.clock.now()).first { $0.id == .bskyGraph }?.value }
+        await model.askGraph(settings)
+        #expect(value(settings) == "On" && value(you) == nil)
+        let sheet = BskyGraphModel(c.store)
+        sheet.start()
+        try await wait { if case .choices(let choices) = sheet.sheet.content { choices.count == 2 && !choices[0].note.isEmpty } else { false } }
+        #expect(await sheet.set(.block, false))
+        #expect(value(settings) == "Follows" && !c.store.graphSettings.blocks)
+        sheet.stop()
+    }
+
     /// Until the App Store says it sells the plans here, which no sample account
     /// asks it, only a supporter has the row (24 §8.1).
     @Test func supportIsForSupporters() async throws {

@@ -22,6 +22,8 @@
 //                                 backend says an address is kept (the
 //                                 account's host shares it at sign-in);
 //                                 both start off (hooks/useEmailChoices)
+//   Bluesky follows and blocks · On   (Settings only, D-36: whether they count
+//                                 here, BskyGraphSheet; once the AppView can)
 //   Your data · Download          (P6.17: the account as one JSON file)
 //   Agent access                  (Settings only: the instructions for an AI
 //                                 agent and SKILL.md, AgentSheet)
@@ -53,7 +55,8 @@ import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '.
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useOwnGraph } from '../../hooks/useOwnRecords.js'
+import { useGraphOffered } from '../../hooks/useBskyGraph.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
@@ -122,7 +125,9 @@ import {
   visibilityChoices,
   visibilityWord,
 } from '../../utils/youSettings.js'
+import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
 import AgentSheet from './AgentSheet.jsx'
+import BskyGraphSheet from './BskyGraphSheet.jsx'
 import ChoiceSheet from './ChoiceSheet.jsx'
 import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
@@ -146,7 +151,7 @@ function canVibrate() {
 
 /** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick?, dialog? }]. */
 function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
-  const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
+  const { preferences, trackers, graph, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
   const startsAs = useDefaultVisibility()
@@ -155,9 +160,11 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
   const { items, lastSeen } = useNotifications()
   const support = useSupportInfo()
   const now = useMinute()
-  const own = useOwnRecords()
+  const own = useOwnGraph('block')
   const { accounts } = useAuth()
   const p = preferences?.value
+  const bsky = graphSettings(p)
+  const graphOffered = useGraphOffered(full) || bsky.follows || bsky.blocks
   // A first load with no snapshot: the account's own values aren't in yet.
   const ready = status === 'ready'
   const checkinsKnown = known || !!config
@@ -208,7 +215,8 @@ function useRows({ full, open, theme, referrerName, supporterInHead, email }) {
     email?.email ? { id: 'emailNews', group: 'account', title: 'Email newsletter', value: onOffWord(email.news), ...opens('emailNews') } : null,
     email?.email ? { id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord(email.notifications), ...opens('emailNotify') } : null,
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
-    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
+    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
+    full && graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,
     full ? { id: 'deleteAccount', group: 'account', title: DELETE_WORDS.row, href: DELETE_ACCOUNT_PATH } : null,
@@ -504,6 +512,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         value={email.notifications ? 'on' : 'off'}
         onChange={(v) => email.set('notifications', v === 'on')}
       />
+
+      {full && <BskyGraphSheet open={sheet === 'bskyGraph'} onClose={close} />}
 
       {full && <AgentSheet open={sheet === 'agent'} onClose={close} />}
 

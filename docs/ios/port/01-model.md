@@ -209,6 +209,7 @@ knownValues [`all`, `start`]. `node scripts/validate-lexicons.js` at
 | `#fieldValue` / `#round` / `#image` | entry (`#fieldValue` also by ref from `entryPart.fields`) | `FieldValue` / `GameRound` / `EntryImage` |
 | `#route` | entry (also by ref from `entryPart.route`) | `RouteValue` |
 | `#config` | dashboard.widget | `WidgetConfig` |
+| `#bskyGraph` | preferences | `BskyGraphChoice` (D-36; `27-bluesky-graph.md`) |
 | `#quickLog` / `#trackerItem` / `#folderItem` | preferences | `QuickLogLayout` / `QuickLogTrackerItem` / `QuickLogFolderItem` (+ enum `QuickLogItem`) |
 | `#checkin` / `#pause` / `#schedule` | checkins | `CheckinDef` / `PauseStretch` / `CheckinSchedule` |
 | blob (inline type) | entry `#image.image`, profile `avatar`/`banner` | `BlobRef` |
@@ -1757,7 +1758,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/PartRecords.swift` (new, `ddecb23`) | `EntryPartValue`, `FolderPartValue` (the two space-only records). |
 | `Model/Records/SocialRecords.swift` | `FolderValue`, `ChallengeValue`, `ChallengeTemplate`, `ChallengeParticipantValue`, `CommentValue`, `FollowValue`, `LikeValue`, `BlockValue`. |
 | `Model/Records/ReportRecords.swift` | `DashboardValue`, `DashboardWidgetValue`, `WidgetConfig`. |
-| `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
+| `Model/Records/Singletons.swift` | `PreferencesValue`, `BskyGraphChoice`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
 | `Model/Spaces.swift` | `SpaceType` (with `collections`, the JS `SPACE_COLLECTIONS`), `personalSkey` (`"self"`), `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy` (`TrackerDestination` is in `Enums.swift`). |
@@ -4887,3 +4888,10 @@ entry 14.
 §3.5, §4.11, §5; the dated notes above still name it): nothing but its own
 checks called it. A handle of "unknown", the index's placeholder, is read as
 none (`JSONValue.noHandle`; 00 C-240).
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`app.ethogram.preferences` has `bskyGraph` (`#bskyGraph`: `follows`, `blocks`,
+`unfollowed`, `unblocked`; web D-36), read by `PreferencesValue.bskyGraph`. What
+counts, and what an exception is, is `BskyGraph.Settings`'
+(`27-bluesky-graph.md` §1), which reads the record itself: only `true` is on.

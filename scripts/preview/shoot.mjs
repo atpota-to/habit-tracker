@@ -272,7 +272,9 @@ Flags
                        counting up to 100 km: its pace on the challenge and Home), library
                        (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
                        repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
-                       detail:Films; --writes shows a save; not with pace),
+                       detail:Films; --writes shows a save; not with pace), bluesky (the
+                       account counts its Bluesky follows and blocks here, D-36, with
+                       --social; with first-run, the profile step offers them),
                        deleting:<state> (Delete account under way, whatever the address: question,
                        records, spaces, server, device, elsewhere, offline, limit, silent,
                        refused, deactivated, barred, scope, signin, busy, spaces-unread,
@@ -2195,7 +2197,7 @@ async function main() {
           if (visitor() && isWriteMethod(req.method())) once(`signed out, a ${req.method()} reached the AppView (${new URL(req.url()).pathname.slice(APPVIEW_PATH.length)}); a public page writes nothing`)
           if (held) await held.promise
           // handle() never throws: anything it can't answer is a 500, reported.
-          const res = appview.handle({ method: req.method(), url: new URL(req.url()), headers: req.headers() })
+          const res = appview.handle({ method: req.method(), url: new URL(req.url()), headers: req.headers(), postData: req.postData() })
           await route.fulfill(res)
         } catch {
           // The page moved on.

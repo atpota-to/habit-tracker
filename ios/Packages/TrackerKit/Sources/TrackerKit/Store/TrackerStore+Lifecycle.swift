@@ -25,6 +25,7 @@ public extension TrackerStore {
         outbox.isBack(next)
 
         let queued = outbox.ops(for: next)
+        bsky = heldGraph(of: next)
         if let snapshot = snapshots.snapshot(did: next) {
             paint(snapshot, queued: queued, did: next)
         } else {
@@ -92,14 +93,15 @@ public extension TrackerStore {
     ///
     /// - Parameter forgetSnapshot: signing out. Also deletes this device's
     ///   snapshot (it can hold space records, which are not public), its
-    ///   check-in times and Later, which show a routine, and what the outbox's
-    ///   log still holds of the writes it sent. Without it (another account
-    ///   takes its place) the snapshot is written first.
+    ///   check-in times and Later, which show a routine, its Bluesky lists, and
+    ///   what the outbox's log still holds of the writes it sent. Without it
+    ///   (another account takes its place) the snapshot is written first.
     func reset(forgetSnapshot: Bool = false) {
         if forgetSnapshot, let did {
             snapshots.remove(did: did)
             device.forgetAccount(did)
             outbox.forgetSent(of: did)
+            forgetGraph(of: did)
         } else {
             snapshots.persistNow()
         }
@@ -112,6 +114,9 @@ public extension TrackerStore {
 
         status = .idle
         slices = RecordSlices()
+        bsky = nil
+        bskyAt = nil
+        bskyFailed = false
         partsAt = nil
         folderPartsAt = nil
         runningTimer = nil
@@ -144,6 +149,9 @@ public extension TrackerStore {
         unclearOps = []
         clockSent = nil
         occurrencesSeen = [:]
+        graphRead = nil
+        graphFound = nil
+        findingGraph = nil
         partsDecidedAway = []
         partsDropped = []
         partsSwept = []
@@ -256,14 +264,15 @@ public extension TrackerStore {
     }
 
     /// `forgetAccountOnDevice(did)`: another account was signed out of here, or
-    /// taken off the list. Its snapshot goes, with its check-in times and Later
-    /// and what the outbox's log holds of the writes it sent.
-    /// The writes it never sent stay in the outbox, for when it signs in here
-    /// again. Nothing for the bound account, whose way out is `reset`.
+    /// taken off the list. Its snapshot goes, with its check-in times and
+    /// Later, its Bluesky lists, and what the outbox's log holds of the writes
+    /// it sent. The writes it never sent stay in the outbox, for when it signs
+    /// in here again. Nothing for the bound account, whose way out is `reset`.
     func forgetAccountOnDevice(_ other: String) {
         guard !other.isEmpty, other != did else { return }
         snapshots.remove(did: other)
         device.forgetAccount(other)
         outbox.forgetSent(of: other)
+        forgetGraph(of: other)
     }
 }

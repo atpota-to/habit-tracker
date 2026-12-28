@@ -57,16 +57,16 @@ import Observation
     /// How many accounts Following read; 0 for nobody followed yet.
     var followingCount: Int { isSettled ? count : 0 }
 
-    /// Your follows and blocks are part of what is asked, so a fresh one counts
-    /// at once.
+    /// Whom you follow and block here is part of what is asked, so a fresh one
+    /// counts at once.
     private struct Ask: Equatable {
         var subject: Subject, followees: [String], blocked: [String]
     }
 
     private var ask: Ask? {
         subject.map { it in
-            Ask(subject: it, followees: it.scope == .following ? cx.store.follows.compactMap { Analytics.truthyString($0.value["subject"]) } : [],
-                blocked: cx.store.blockedDids)
+            Ask(subject: it, followees: it.scope == .following ? cx.store.graph.follows : [],
+                blocked: cx.store.graph.blocks)
         }
     }
 
@@ -99,18 +99,17 @@ import Observation
     }
 
     private func page(_ ask: Ask, before: String?) -> @MainActor () async -> Page {
-        // Your blocks are the whole outgoing half only once the store has read them.
-        let localOutgoing = cx.store.ownRecords == .known
+        let own = cx.store.ownBlockRead()
         return { [feed = cx.services.feed] in
             let failure = HeardError()
             switch ask.subject.scope {
             case .global:
-                let items = await feed.loadGlobalFeed(viewerDid: ask.subject.did, blockedDids: ask.blocked, localOutgoing: localOutgoing,
+                let items = await feed.loadGlobalFeed(viewerDid: ask.subject.did, blockedDids: own.blockedDids, localOutgoing: own.localOutgoing,
                                                       limit: Self.page, before: before, onError: failure.note)
                 return Page(items: items, followingCount: nil, failed: failure.failed)
             case .following:
-                let read = await feed.loadFollowingFeed(did: ask.subject.did, followees: ask.followees, blockedDids: ask.blocked,
-                                                        localOutgoing: localOutgoing, limit: Self.page, before: before, onError: failure.note)
+                let read = await feed.loadFollowingFeed(did: ask.subject.did, followees: ask.followees, blockedDids: own.blockedDids,
+                                                        localOutgoing: own.localOutgoing, limit: Self.page, before: before, onError: failure.note)
                 return Page(items: read.items, followingCount: read.followingCount, failed: failure.failed)
             }
         }

@@ -79,9 +79,16 @@ final class FakeStoreServices: StoreServices {
 
     let host: PreviewStoreServices
     private let script = Mutex(Script())
+    private let here = Here()
+
+    private final class Here: Sendable {
+        let dids = Mutex<Set<String>?>(nil)
+
+        func answer(_ asked: [String]) -> [String]? { dids.withLock { $0?.intersection(asked).sorted() } }
+    }
 
     init(clock: any StoreClock, handles: [String: String] = [:]) {
-        host = PreviewStoreServices(clock: clock, handles: handles)
+        host = PreviewStoreServices(clock: clock, handles: handles) { [here] in here.answer($0) }
     }
 
     // MARK: What a test says
@@ -105,6 +112,11 @@ final class FakeStoreServices: StoreServices {
     /// Where the host says the account's limit stands after a put it took.
     func sayLimit(_ limit: @escaping @Sendable (Call) -> RateLimit?) {
         script.withLock { $0.limit = limit }
+    }
+
+    /// Who the AppView says uses this app; nil: it can't say.
+    func sayHere(_ dids: Set<String>?) {
+        here.dids.withLock { $0 = dids }
     }
 
     /// The next call that matches waits until its gate opens.
@@ -263,6 +275,19 @@ final class FakeStoreServices: StoreServices {
         try await ask(Call(kind: .put, did: did, collection: PostService.collection, record: ["text": words]))
         return try await host.sendComposedPost(did: did, post: post)
     }
+
+    func readBskyList(did: String, kind: BskyGraph.Kind) async throws -> [String] {
+        try await read(did, kind.nsid)
+        return try await host.readBskyList(did: did, kind: kind)
+    }
+
+    /// Asked as a read of whom it asks about.
+    func accountsHere(_ dids: [String]) async -> [String]? {
+        guard (try? await read(dids.joined(separator: " "), Self.accountsHere)) != nil else { return nil }
+        return await host.accountsHere(dids)
+    }
+
+    static let accountsHere = "trackerapp_accounts_here"
 
     func resolveHandleToDid(_ handle: String) async throws -> String? {
         try await read(handle, "")

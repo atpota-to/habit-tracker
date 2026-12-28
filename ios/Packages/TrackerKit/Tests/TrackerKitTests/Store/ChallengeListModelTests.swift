@@ -8,7 +8,7 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
 private let cal = StoreVectors.london
-private let table = "trackerapp_challenge_records", blocks = "trackerapp_block_records", getRecord = "com.atproto.repo.getRecord"
+private let table = "trackerapp_challenge_records", blocks = "trackerapp_block_edges", getRecord = "com.atproto.repo.getRecord"
 
 private func uri(_ did: String, _ rkey: String) -> String { "at://\(did)/\(TrackerCollection.challenge.nsid)/\(rkey)" }
 

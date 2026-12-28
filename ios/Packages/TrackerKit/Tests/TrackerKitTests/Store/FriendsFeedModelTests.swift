@@ -6,8 +6,8 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", blocks = "trackerapp_block_records"
-private let follows = "trackerapp_follow_records", likes = "trackerapp_like_records", getRecord = "com.atproto.repo.getRecord"
+private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", blocks = "trackerapp_block_edges"
+private let follows = "trackerapp_follow_edges", likes = "trackerapp_like_records", getRecord = "com.atproto.repo.getRecord"
 
 @MainActor struct FriendsFeedModelTests {
     private static func uri(_ did: String, _ rkey: String) -> String { "at://\(did)/\(TrackerCollection.entry.nsid)/\(rkey)" }

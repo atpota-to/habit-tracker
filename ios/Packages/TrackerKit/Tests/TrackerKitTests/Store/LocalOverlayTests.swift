@@ -183,18 +183,11 @@ import Testing
             [V.delete("d\(i)", "entry", "e\(i)", ts: i), V.delete("dp\(i)", "entryPart", "e\(i)", space: V.personal, ts: i),
              V.op("n\(i)", "entry", "n\(i)", entry(i), ts: i), V.op("np\(i)", "entryPart", "n\(i)", space: V.personal, ts: i)]
         }
-        let start = threadSeconds()
-        let out = LocalOverlay.overlay(base, with: LocalWrites(queued: list), did: V.me)
-        #expect(threadSeconds() - start < 15)
+        var out = RecordSlices()
+        let spent = cpuSeconds { out = LocalOverlay.overlay(base, with: LocalWrites(queued: list), did: V.me) }
+        #expect(spent < 15)
         #expect(out.entriesByTracker[form]?.count == 4000 && out.entryParts.count == 4000)
         #expect(out.entryParts.first?.rkey == "n999" && out.entryParts.last?.rkey == "e3999")
-    }
-
-    /// The processor time this thread has used.
-    private func threadSeconds() -> Double {
-        var time = timespec()
-        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
-        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
     }
 
     /// C-43: an offline launch draws the queue over what the snapshot had.

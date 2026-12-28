@@ -97,6 +97,23 @@ export const config = {
   // Where the weekly look is, beside the cursor.
   looksFile: process.env.LOOKS_FILE || 'tracker-looks.json',
 
+  // Bluesky follows and blocks of the accounts that count them here (graph.js).
+  graph: {
+    lookMs: 600_000, // the settings, read again
+    settleMs: 5000, // after something changed, together with what else did
+    readyMs: 2000, // the network's hosts begin to send an account's before its list is read
+    againMs: 7 * 24 * 3_600_000, // a whole list, for what neither host sent
+    downMs: 12 * 3_600_000, // not listening for longer than this: every list is read again
+    overlapMs: 600_000, // a connection begins this long before the last sign of a host
+    readMs: 600_000, // one account's lists
+    retryMs: [10, 30, 120, 720].map((minutes) => minutes * 60_000), // a host that doesn't answer
+    readsAtOnce: 2,
+    maxRecords: 10_000, // of one list, the newest: what the app reads too
+    maxDids: 10_000, // Jetstream's most in one subscription
+  },
+  // Where it was, beside the cursor.
+  graphCursorFile: process.env.GRAPH_CURSOR_FILE || 'tracker-graph-cursor.json',
+
   // Reconnect backoff for the websocket.
   reconnectBaseMs: int('RECONNECT_BASE_MS', 1000),
   reconnectMaxMs: int('RECONNECT_MAX_MS', 30000),

@@ -1060,14 +1060,18 @@ await check('a group named later shows its name, and one whose name couldn’t b
 // The hooks run in a small React over a store and an AppView made here, on a
 // device that is online (node's navigator doesn't say).
 if (typeof navigator !== 'undefined') Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+// Whom a store follows and blocks (`graph`) is built as the store builds it.
+const { graphOf } = await load('src/utils/bskyGraph.js')
+const people = (store) => ({ ...store, graph: graphOf(store) })
 const HOOKED = {
   react: `${MINI_REACT}\nexport const createContext = () => ({})\nexport const useContext = () => null\n`,
   'state/trackerStore.js': `
     const w = globalThis.__world
     export const useTrackers = () => w.store
     export const getTrackerState = () => w.store
-    export const blockedDids = () => (w.store.blocks || []).map((b) => b.value.subject)
-    export const unblockUser = async (did) => { w.store = { ...w.store, blocks: w.store.blocks.filter((b) => b.value.subject !== did) } }`,
+    export const blockedDids = () => w.store.graph.blocks
+    export const blueskyHas = () => false
+    export const unblockUser = async (did) => { w.store = w.people({ ...w.store, blocks: w.store.blocks.filter((b) => b.value.subject !== did) }) }`,
   'hooks/useAuth.js': `export const useAuth = () => ({ session: { did: '${ME}' } })`,
   'useAuth.js': `export const useAuth = () => ({ session: { did: '${ME}' } })`,
   'supabase.js': 'export const supabase = globalThis.__world.supabase',
@@ -1100,7 +1104,7 @@ await check('a follow that couldn’t be looked up is not known, and is asked ag
 })
 
 await check('Home’s friends leave out someone you blocked, though the feed didn’t load again', async () => {
-  const world = (globalThis.__world = { store: { follows: [block(MIRA), block(SAM)], blocks: [] }, supabase: {}, sync: { online: true } })
+  const world = (globalThis.__world = { store: people({ follows: [block(MIRA), block(SAM)], blocks: [] }), supabase: {}, sync: { online: true } })
   const now = new Date(2026, 9, 19, 9, 41)
   const item = (did) => ({ actorDid: did, actorName: did.slice(-4), name: 'Run', substrate: 'number', createdAt: new Date(2026, 9, 19, 8, 0).toISOString(), date: '2026-10-19' })
   const items = [item(MIRA), item(SAM)]
@@ -1109,13 +1113,13 @@ await check('Home’s friends leave out someone you blocked, though the feed did
   const h = M.React.renderHook(() => M.Home.useHomeFriends(now, ME))
   h.render()
   eq(h.result.people.map((p) => p.did).sort(), [MIRA, SAM])
-  world.store = { ...world.store, blocks: [block(MIRA)] }
+  world.store = people({ ...world.store, blocks: [block(MIRA)] })
   h.render()
   eq(h.result.people.map((p) => p.did), [SAM])
 })
 
 await check('someone you blocked is named as blocked before your own records load, and an unblock takes at once', async () => {
-  const world = (globalThis.__world = { store: { status: 'error', blocks: [] }, supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
+  const world = (globalThis.__world = { people, store: people({ status: 'error', blocks: [] }), supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
   const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', React: 'react' }, HOOKED)
   const seen = (did) => {
     const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
@@ -1130,7 +1134,7 @@ await check('someone you blocked is named as blocked before your own records loa
   const sam = seen(SAM).result
   eq([sam.iBlocked, sam.blocked], [false, true], 'they blocked you')
   // The store's own block counts whatever the AppView has.
-  world.store = { status: 'ready', loadedAt: 1, blocks: [block(SAM)] }
+  world.store = people({ status: 'ready', loadedAt: 1, blocks: [block(SAM)] })
   eq(seen(SAM).result.iBlocked, true)
   // Every screen's Unblock goes this way, or the AppView's row would stand.
   const screens = fs.readdirSync(path.join(ROOT, 'src/screens'), { recursive: true }).filter((f) => /^(?!.* \d\.).*\.jsx$/.test(f))

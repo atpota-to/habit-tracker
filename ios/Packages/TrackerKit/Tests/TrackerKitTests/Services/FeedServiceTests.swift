@@ -11,7 +11,8 @@ import FoundationNetworking
 #endif
 
 /// An AppView, and Bluesky beside it, that answer by table or method. Whatever
-/// isn't given has no rows and no profiles.
+/// isn't given has no rows and no profiles. The blocks answer each side of them
+/// with its own rows.
 private struct Social {
     let net: MockTransport
     let feed: FeedService
@@ -23,7 +24,11 @@ private struct Social {
         net = MockTransport { request in
             let name = request.url.lastPathComponent
             let none: MockTransport.Answer = name.hasPrefix("trackerapp_") ? .json([]) : .json(["profiles": []])
-            return try (answers[name] ?? none).get()
+            let answer = try (answers[name] ?? none).get()
+            guard name == blocks, answer.ok, let rows = try answer.json().foreign.arrayValue else { return answer }
+            let params = (URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
+            let some = try PreviewPostgREST.run(rows.compactMap(\.objectValue), params).rows
+            return try MockTransport.Answer.json(.array(some.map(JSONValue.object))).get()
         }
         let db = dark ? nil : try AppViewClientTests.client(net)
         feed = FeedService(db: db, bsky: BskyService(appView: PublicAppView(hosts: HostSettings(kv: MemoryKeyValueStore()), transport: net)),
@@ -35,19 +40,23 @@ private struct Social {
     var asked: [String] { net.requests.map(\.url.lastPathComponent) }
 
     /// The query of the first request to `table`.
-    func query(_ table: String) -> String? {
-        net.urls.first { $0.contains("/\(table)?") }.map { String($0.split(separator: "?", maxSplits: 1)[1]) }
+    func query(_ table: String) -> String? { queries(table).first }
+
+    func queries(_ table: String) -> [String] {
+        net.urls.filter { $0.contains("/\(table)?") }.map { String($0.split(separator: "?", maxSplits: 1)[1]) }
     }
 }
 
-private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", follows = "trackerapp_follow_records"
-private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_records"
+private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", follows = "trackerapp_follow_edges"
+private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_edges"
 private let discovery = "trackerapp_tracker_discovery", notifications = "trackerapp_notifications"
 
 private let viewer = "did:plc:viewer", a = "did:plc:a", b = "did:plc:b", e = "did:plc:e"
 /// The viewer blocked A; B blocked the viewer.
 private let blockRows = MockTransport.Answer.json([["did": .string(viewer), "subject_did": .string(a)], ["did": .string(b), "subject_did": .string(viewer)]])
-private let blockQuery = "select=did%2Csubject_did&or=%28did.eq.did%3Aplc%3Aviewer%2Csubject_did.eq.did%3Aplc%3Aviewer%29"
+/// Who blocked the viewer, and whom they blocked.
+private let blockedByQuery = "select=did&subject_did=eq.did%3Aplc%3Aviewer&order=did.asc&offset=0&limit=1000"
+private let blockingQuery = "select=subject_did&did=eq.did%3Aplc%3Aviewer&order=subject_did.asc&offset=0&limit=1000"
 private let publicRows = "visibility=eq.public&or=%28backfill.is.null%2Cbackfill.eq.false%29"
 
 /// A plain entry row.
@@ -63,11 +72,11 @@ struct FeedServiceTests {
     @Test func blockEdges() async throws {
         let social = try Social([blocks: blockRows])
         #expect(await social.feed.loadBlockEdges(viewerDid: viewer, onError: social.heard.handler) == BlockEdges(outgoing: [a], incoming: [b]))
-        #expect(social.net.requests.count == 1 && social.net.requests[0].method == .GET)
-        #expect(social.query(blocks) == blockQuery)
+        #expect(social.net.requests.allSatisfy { $0.method == .GET })
+        #expect(social.queries(blocks).sorted() == [blockedByQuery, blockingQuery])
         #expect(social.heard.count == 0)
         for nobody in [nil, ""] { #expect(await social.feed.loadBlockEdges(viewerDid: nobody) == BlockEdges()) }
-        #expect(social.net.requests.count == 1)
+        #expect(social.net.requests.count == 2)
 
         let failing = try Social([blocks: .status(500)])
         #expect(await failing.feed.loadBlockEdges(viewerDid: viewer, onError: failing.heard.handler) == BlockEdges())
@@ -88,19 +97,19 @@ struct FeedServiceTests {
     @Test func aDidWithACommaInIt() async throws {
         let social = try Social()
         _ = await social.feed.loadBlockEdges(viewerDid: "did:web:x,y")
-        #expect(social.query(blocks) == "select=did%2Csubject_did&or=%28did.eq.%22did%3Aweb%3Ax%2Cy%22%2Csubject_did.eq.%22did%3Aweb%3Ax%2Cy%22%29")
+        #expect(social.queries(blocks).allSatisfy { $0.contains("did=eq.did%3Aweb%3Ax%2Cy&") })
         _ = await social.feed.loadGlobalFeed(viewerDid: nil, blockedDids: ["did:web:x,y", b])
-        #expect(social.query(entries)?.hasSuffix("&did=not.in.%28did%3Aplc%3Ab%2C%22did%3Aweb%3Ax%2Cy%22%29") == true)
+        #expect(social.query(entries)?.contains("&did=not.in.%28%22did%3Aweb%3Ax%2Cy%22%2Cdid%3Aplc%3Ab%29&") == true)
     }
 
     @Test func whomToLeaveOut() async throws {
         let social = try Social([blocks: blockRows])
         #expect(await social.feed.loadBlockExclusion(viewerDid: viewer, extra: [e, ""], onError: social.heard.handler) == [e, a, b])
-        // The store speaks for your own: the same question, without the AppView's word on them.
+        // The store speaks for your own, so only who blocked you is asked.
         #expect(await social.feed.loadBlockExclusion(viewerDid: viewer, extra: [e], localOutgoing: true) == [e, b])
-        #expect(social.net.urls.count == 2 && Set(social.net.urls).count == 1)
+        #expect(social.queries(blocks).count == 3 && social.queries(blocks).last == blockedByQuery)
         #expect(await social.feed.loadBlockExclusion(viewerDid: nil, extra: [e]) == [e])
-        #expect(social.net.requests.count == 2 && social.heard.count == 0)
+        #expect(social.net.requests.count == 3 && social.heard.count == 0)
 
         let dark = try Social(dark: true)
         #expect(await dark.feed.loadBlockExclusion(viewerDid: viewer, extra: [e], onError: dark.heard.handler) == [e])
@@ -115,7 +124,7 @@ struct FeedServiceTests {
     @Test(arguments: [(MockTransport.Answer.status(500), 1), (.offline, 4)])
     func blocksFailClosed(_ answer: MockTransport.Answer, _ sends: Int) async throws {
         func failing() throws -> Social { try Social([blocks: answer, entries: .json([entry("e1")])]) }
-        let blockReads = Array(repeating: blocks, count: sends)
+        let blockReads = Array(repeating: blocks, count: 2 * sends)
 
         let global = try failing()
         #expect(await global.feed.loadGlobalFeed(viewerDid: viewer, onError: global.heard.handler) == [])
@@ -181,7 +190,7 @@ struct FeedServiceTests {
         #expect(await social.feed.loadFollowingDids(a, onError: social.heard.handler) == [b, e])
         #expect(await social.feed.loadFollowerDids(a, onError: social.heard.handler) == [a, e])
         #expect(social.net.urls.map { $0.split(separator: "?")[1] } == [
-            "select=subject_did&did=eq.did%3Aplc%3Aa", "select=did&subject_did=eq.did%3Aplc%3Aa&order=indexed_at.desc&limit=200",
+            "select=subject_did&did=eq.did%3Aplc%3Aa&order=indexed_at.desc", "select=did&subject_did=eq.did%3Aplc%3Aa&order=indexed_at.desc&limit=200",
         ])
         #expect(social.heard.count == 0)
     }
@@ -232,8 +241,8 @@ struct FeedServiceTests {
     @Test func theGlobalFeedsQuery() async throws {
         let social = try Social([blocks: blockRows])
         #expect(await social.feed.loadGlobalFeed(viewerDid: viewer, before: "2026-10-18T19:20:00.123456+00:00", onError: social.heard.handler) == [])
-        #expect(social.asked == [blocks, entries])
-        #expect(social.query(entries) == "select=*&\(publicRows)&order=indexed_at.desc&limit=40&did=not.in.%28did%3Aplc%3Aa%2Cdid%3Aplc%3Ab%29"
+        #expect(social.asked == [blocks, blocks, entries])
+        #expect(social.query(entries) == "select=*&\(publicRows)&did=not.in.%28did%3Aplc%3Ab%2Cdid%3Aplc%3Aa%29&order=indexed_at.desc&limit=40"
             + "&indexed_at=lt.2026-10-18T19%3A20%3A00.123456%2B00%3A00")
         #expect(social.heard.count == 0)
 
@@ -268,11 +277,11 @@ struct FeedServiceTests {
         let blocked = try Social([blocks: blockRows])
         let read = await blocked.feed.loadFollowingFeed(did: viewer, followees: [a, b], onError: blocked.heard.handler)
         #expect(read.items == [] && read.followingCount == 0 && blocked.heard.count == 0)
-        #expect(blocked.asked == [blocks])
+        #expect(blocked.asked == [blocks, blocks])
         // A list of nothing but blanks is still a list.
         let blank = try Social()
         #expect(await blank.feed.loadFollowingFeed(did: viewer, followees: [""]).followingCount == 0)
-        #expect(blank.asked == [blocks])
+        #expect(blank.asked == [blocks, blocks])
     }
 
     @Test func oneAccountsFeed() async throws {
@@ -284,7 +293,7 @@ struct FeedServiceTests {
             for did in [a, b] {
                 let hidden = try Social([blocks: blockedBy])
                 #expect(await hidden.feed.loadUserFeed(did: did, viewerDid: viewer, blockedDids: extra, onError: hidden.heard.handler) == [])
-                #expect(hidden.asked == [blocks] && hidden.heard.count == 0)
+                #expect(hidden.asked == [blocks, blocks] && hidden.heard.count == 0)
             }
         }
         let nobody = try Social()
@@ -341,7 +350,8 @@ struct FeedServiceTests {
             indexedAt: "2026-10-18T19:00:00+00:00", value: 5, fields: nil, images: [EntryImage(raw: ["alt": "a"])], likeCount: 1,
             likedByMe: true, commentCount: 1)])
         #expect(Set(social.asked) == [blocks, entries, trackers, likes, comments, "app.bsky.actor.getProfiles", "trackerapp_levels", "trackerapp_supporters"])
-        #expect(social.asked.count == 8)
+        // The blocks twice: yours, and who blocked you.
+        #expect(social.asked.count == 9)
         #expect(social.query(trackers) == "select=uri%2Cname%2Cicon%2Ckind%2Cinput_method%2Cunit%2Cscale%2Ccolor%2Cfields%2Cengagement%2Crecord&uri=in.%28T%29")
         #expect(social.query(likes) == "select=subject%2Cdid&subject=in.%28at%3A%2F%2Fdid%3Aplc%3Am%2Fapp.ethogram.entry%2F1%29")
         #expect(social.query(comments) == "select=subject%2Cdid&visibility=eq.public&subject=in.%28at%3A%2F%2Fdid%3Aplc%3Am%2Fapp.ethogram.entry%2F1%29")
@@ -532,7 +542,7 @@ struct NotificationServiceTests {
         let read = await social.notes.loadNotificationsResult(did: viewer, localOutgoing: false)
         #expect(read.ok && read.items == [Self.rows[2], Self.rows[3]])
         #expect(social.query(notifications) == "select=*&recipient_did=eq.did%3Aplc%3Aviewer&order=indexed_at.desc&limit=50")
-        #expect(social.query(blocks) == blockQuery && social.net.requests.count == 2)
+        #expect(social.queries(blocks).sorted() == [blockedByQuery, blockingQuery] && social.net.requests.count == 3)
         // The store has your blocks, and A is not among them any more.
         #expect(await social.notes.loadNotifications(did: viewer, limit: 9, blockedDids: [e], localOutgoing: true) == [Self.rows[0], Self.rows[3]])
         #expect(social.net.urls.contains { $0.hasSuffix("&limit=9") })

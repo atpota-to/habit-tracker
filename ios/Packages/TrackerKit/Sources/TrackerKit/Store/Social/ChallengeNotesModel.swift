@@ -40,7 +40,7 @@ import Observation
 
     /// Oldest first, yours among them from the moment you post.
     public var notes: [ChallengeNote] {
-        let did = cx.store.did, blocked = Set(cx.store.blockedDids)
+        let did = cx.store.did, blocked = cx.store.graph.allBlocks
         // Someone you block from here goes at once, before any read again.
         let read = isRead ? held.notes.filter { $0.did == did || !blocked.contains($0.did ?? "") } : []
         let kept = cx.caches.challengeNotesKept.notes(did: did, uri: uri)

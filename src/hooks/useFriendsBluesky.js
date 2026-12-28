@@ -21,6 +21,7 @@ import { useTrackers } from '../state/trackerStore.js'
 import { supabase } from '../services/supabase.js'
 import { loadBskyFollows, loadPublicTrackerNames } from '../services/friendsService.js'
 import { blueskySuggestions } from '../utils/friendsBluesky.js'
+import { graphSettings } from '../utils/bskyGraph.js'
 
 /** Bluesky follows looked at, at most (getFollows pages of 100). */
 const MAX_FOLLOWS = 200
@@ -51,12 +52,14 @@ function read(viewer, skip) {
 export function useFriendsBluesky({ enabled = true } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
-  const { follows } = useTrackers()
+  const { graph, preferences } = useTrackers()
   const blocked = useChallengeBlocks(enabled ? viewer : null)
-  const followingKey = (follows || []).map((f) => f.value?.subject).filter(Boolean).sort().join(' ')
+  const followingKey = [...graph.follows].sort().join(' ')
   // "Whom you don't follow here yet" holds only once the store has read your follows.
   const own = useOwnRecords()
-  const on = !!(enabled && viewer && supabase && own === 'known')
+  // With your Bluesky follows counted here (D-36) there is nobody left to offer.
+  const counted = graphSettings(preferences?.value).follows
+  const on = !!(enabled && viewer && supabase && own === 'known' && !counted)
   const [state, setState] = useState(() => (on && cache.has(viewer) ? { ...cache.get(viewer), ready: true } : { follows: [], byDid: new Map(), ready: !on }))
 
   useEffect(() => {

@@ -218,28 +218,33 @@ public extension TrackerStore {
         OwnRecords.ownRecordsState(loadFacts, online: sync.online)
     }
 
+    /// `useOwnGraph`: the same answers for whom you follow, or whom you block,
+    /// which may count Bluesky's lists too (D-36), so those must have been read
+    /// as well.
+    ///
+    /// - Parameter fresh: read this session, not kept from another day.
+    func ownGraph(_ kind: BskyGraph.Kind, fresh: Bool = false) -> OwnRecordsState {
+        BskyGraph.state(kind, own: ownRecords, settings: graphSettings, held: bsky, isRead: bskyAt != nil, failed: bskyFailed,
+                        online: sync.online, fresh: fresh)
+    }
+
     /// What a read of the AppView that leaves out blocked accounts takes:
     /// who you blocked, and whether that is the whole of them. Until it is, the
     /// AppView's own rows of who you blocked count too, so a load that failed
     /// never brings back someone you blocked.
     func ownBlockRead() -> (blockedDids: [String], localOutgoing: Bool) {
-        (blockedDids, ownRecords == .known)
+        (blockedDids, ownGraph(.block, fresh: true) == .known)
     }
 
-    /// Everyone you blocked. Who blocked you is the AppView's to say.
-    var blockedDids: [String] {
-        blocks.compactMap { $0.value["subject"]?.stringValue }.filter { !$0.isEmpty }
-    }
+    /// Everyone you block, those who use this app first. Who blocked you is the
+    /// AppView's to say.
+    var blockedDids: [String] { graph.blockList }
 
-    func isFollowing(_ did: String) -> Bool {
-        follows.contains { $0.value["subject"]?.stringValue == did }
-    }
+    func isFollowing(_ did: String) -> Bool { graph.allFollows.contains(did) }
 
     func isLiked(_ uri: String) -> Bool {
         likes.contains { $0.value["subject"]?.stringValue == uri }
     }
 
-    func isBlocked(_ did: String) -> Bool {
-        blocks.contains { $0.value["subject"]?.stringValue == did }
-    }
+    func isBlocked(_ did: String) -> Bool { graph.allBlocks.contains(did) }
 }

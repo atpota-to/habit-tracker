@@ -5573,3 +5573,9 @@ a match with their score alone (§4.5, §8.2, §8.4), a check-in's post composed
 for others (`viewer.forOthers`, American English: §5, 00 C-274), the landing's
 figures in the reader's signs (§10), and Edit in Accounts, where a press just
 after a row went answers nothing (§11.3, 00 C-275).
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §4.1 is the spec (00 C-284). Here, §9.2: the profile step
+offers them between the profile and the invite, and §9.4: Finish writes the
+choice after the profile and before the trackers. Written without Xcode.

@@ -30,6 +30,7 @@ function database() {
   const forget = (did, received = true) => {
     for (const [name, rows] of db.tables) {
       if (name.endsWith('_records')) db.tables.set(name, rows.filter((r) => r.did !== did));
+      if (name === 'trackerapp_graph_settings') db.tables.set(name, rows.filter((r) => r.did !== did));
       if (name === 'trackerapp_notifications') db.tables.set(name, rows.filter((r) => !(received && r.recipient_did === did) && r.actor_did !== did));
     }
     return { rows: 0, board: db.board };
@@ -59,6 +60,17 @@ function database() {
     trackerapp_next_dids: ({ p_after }) => [...new Set([...db.held, ...[...db.tables].filter(([n]) => n.endsWith('_records')).flatMap(([, rows]) => rows.map((r) => r.did))])].sort().filter((d) => d > p_after).slice(0, 2),
     trackerapp_sweep_sessions: () => { db.sweeps += 1; return null; },
     trackerapp_refresh_leaderboard: () => { db.boards += 1; return null; },
+    // sql/032's; the real one is in check-account-sql.mjs too.
+    trackerapp_settle_graph({ p_did, p_follows_since, p_blocks_since }) {
+      const row = db.rows('trackerapp_graph_settings').find((r) => r.did === p_did);
+      if (!row) return null;
+      for (const [kind, since] of [['follow', p_follows_since], ['block', p_blocks_since]]) {
+        const table = `trackerapp_bsky_${kind}_records`;
+        db.tables.set(table, db.rows(table).filter((r) => r.did !== p_did || (row[`${kind}s`] && !(since && r.seen_at < since))));
+        row[`${kind}s_read_at`] = row[`${kind}s`] ? since ?? row[`${kind}s_read_at`] ?? null : null;
+      }
+      return 0;
+    },
   };
   const json = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   db.fetch = async (url, init) => {
@@ -80,8 +92,9 @@ function database() {
       if (method === 'POST') {
         const key = url.searchParams.get('on_conflict');
         for (const row of JSON.parse(init.body)) {
-          const rows = db.rows(name).filter((r) => r[key] !== row[key]);
-          rows.push(row);
+          const old = db.rows(name).find((r) => r[key] === row[key]);
+          const rows = db.rows(name).filter((r) => r !== old);
+          rows.push({ ...old, ...row }); // the columns it wasn't given stay
           db.tables.set(name, rows);
         }
         db.calls.push(`write ${name} ${JSON.parse(init.body).length}`);
@@ -103,7 +116,8 @@ function database() {
       if (name === 'trackerapp_account_dids') return json(how.slice(4, -1).split(',').filter(holds).slice(0, 1).map((did) => ({ did })));
       if (how?.startsWith('eq.')) return json(db.rows(name).filter((r) => r[column] === how.slice(3)));
       // Two rows are a page here, as PostgREST gives 1,000 whatever is asked for.
-      return json(db.rows(name).filter((r) => !how || r.did > how.slice(3)).sort((a, b) => (a.did < b.did ? -1 : 1)).slice(0, 2));
+      const counted = url.searchParams.has('or') ? (r) => r.follows || r.blocks || r.follows_read_at || r.blocks_read_at : () => true;
+      return json(db.rows(name).filter((r) => (!how || r.did > how.slice(3)) && counted(r)).sort((a, b) => (a.did < b.did ? -1 : 1)).slice(0, 2));
     } finally {
       db.open -= 1;
     }
@@ -182,6 +196,8 @@ async function main() {
   const { resolveHandle, isTracked } = await import(`${src}/resolver.js`);
   const { recordCursor, saveCursor } = await import(`${src}/cursor.js`);
   const { createPressure } = await import(`${src}/pressure.js`);
+  const { createGraph } = await import(`${src}/graph.js`);
+  const { connectAccounts } = await import(`${src}/jetstream.js`);
   const { ALL_TABLES, WANTED_COLLECTIONS } = await import(`${src}/collections.js`);
   Object.assign(config, { writeRetryMs: [1, 1], writeAwayMs: 3 });
   const said = [];
@@ -1506,18 +1522,227 @@ async function main() {
     for (const file of ['README.md', 'tracker-jetstream.service']) ok(read(file).includes('.env.example') && !read(file).includes('.env.template'), `${file} says to copy it`);
   });
 
+  await group('Bluesky follows and blocks', async () => {
+    const F = 'app.bsky.graph.follow';
+    const B = 'app.bsky.graph.block';
+    const kept = (kind) => db.rows(`trackerapp_bsky_${kind}_records`).map((r) => `${r.did.slice(8, 11)}>${r.subject_did.slice(8)}`).sort();
+    const settings = (did) => db.rows('trackerapp_graph_settings').find((r) => r.did === did);
+    const records = (...who) => who.map((name, i) => [String(i), { subject: `did:plc:${name}` }]);
+    const reads = () => net.asked.filter((a) => a.startsWith('listRecords')).length;
+    /** A graph beside a world's router, over sockets that only say what they were given. */
+    const graphed = (w = world()) => {
+      w.hosts = [];
+      w.connect = (options) => {
+        const host = { ...options, told: [options.wanted()], open: true, update: () => host.told.push(options.wanted()), close: () => { host.open = false; } };
+        w.hosts.push(host);
+        return host;
+      };
+      w.graphPlace ??= join(scratch, `graph${worlds}.json`);
+      const after = (ms, task) => {
+        const timer = { at: w.now + ms, task };
+        w.timers.push(timer);
+        return () => { w.timers = w.timers.filter((t) => t !== timer); };
+      };
+      w.graph = createGraph({ now: () => w.now, after, connect: w.connect, file: w.graphPlace });
+      w.route = createRouter({ accounts: w.accounts, graph: w.graph });
+      w.says = (did, bskyGraph, rev = `p${(w.events += 1)}`) => w.commit(did, bskyGraph === null ? 'delete' : 'update', 'preferences', 'self', rev, { theme: 'dark', bskyGraph });
+      w.bsky = (did, operation, collection, rkey, rev, subject) => w.graph.onEvent({ did, time_us: w.now * 1000, kind: 'commit', commit: { rev, operation, collection, rkey, ...(subject ? { record: { subject: `did:plc:${subject}` } } : {}) } });
+      return w;
+    };
+
+    let w = graphed();
+    net.repos.set(w.ann, { [F]: records('mira', 'jo', 'mira'), [B]: records('rude') });
+    w.graph.start();
+    await w.pass(1000);
+    same([w.hosts.length, w.graph.size()], [0, 0], 'nobody counts them: nothing is listened to');
+    w.says(w.ann, undefined);
+    w.says(w.ben, { follows: 'yes', blocks: 1, unfollowed: 'did:plc:x' });
+    await w.pass(10_000);
+    const cols = ({ follows, blocks, unfollowed, unblocked }) => [follows, blocks, unfollowed, unblocked];
+    same([w.ann, w.ben].map((d) => cols(settings(d))), [[false, false, [], []], [false, false, [], []]], 'everyone who has settings is here, and what isn’t true is off');
+    ok(!('record' in settings(w.ann)), 'the rest of the settings isn’t kept');
+    same([w.hosts.length, reads(), db.calls.filter((c) => c.startsWith('settle')).length], [0, 0, 0], 'and still nothing is listened to, read or settled');
+
+    w.says(w.ann, { follows: true, blocks: true, unfollowed: ['did:plc:jo', 'did:plc:jo', 'nobody', 7], unblocked: [] });
+    await w.pass(1000);
+    same(w.hosts.map((h) => [h.told[0].collections, h.told[0].dids]), [[[F, B], [w.ann]]], 'one who does is listened to, and nobody else');
+    same(settings(w.ann).unfollowed, ['did:plc:jo'], 'DIDs alone, each once');
+    same(reads(), 0, 'before the list is read');
+    // Between the two: one follow more, and one taken back, that the list still has.
+    w.bsky(w.ann, 'create', F, '7', 'r7', 'new');
+    w.bsky(w.ann, 'delete', F, '1', 'r8');
+    await w.pass(10_000);
+    same([kept('follow'), kept('block')], [['ann>mira', 'ann>mira', 'ann>new'], ['ann>rude']], 'then the list, but for what the network said meanwhile');
+    ok(Date.parse(settings(w.ann).follows_read_at) > 0 && Date.parse(settings(w.ann).blocks_read_at) > 0, 'and when is kept');
+    same(reads(), 2, 'one page each');
+
+    w.bsky(w.ann, 'create', F, '8', 'r9', 'kim');
+    w.bsky(w.ann, 'create', F, '8', 'r9', 'kim');
+    w.bsky(w.ben, 'create', F, '8', 'r9', 'kim');
+    w.bsky(w.ann, 'create', B, '8', 'r9', 'loud');
+    w.bsky(w.ann, 'create', B, '9', 'r9');
+    w.graph.onEvent({ did: w.ann, time_us: 1, kind: 'identity', identity: {} });
+    w.bsky(w.ann, 'delete', F, '0', 'rA');
+    db.calls.length = 0;
+    await w.pass(6000);
+    same([kept('follow'), kept('block')], [['ann>kim', 'ann>mira', 'ann>new'], ['ann>loud', 'ann>rude']], 'what comes is written and deleted, of those that count it alone');
+    same(db.calls.filter((c) => c.startsWith('settle')), [`settle_graph ${w.ann}`], 'and settled once');
+
+    w.says(w.ann, { follows: false, blocks: true });
+    await w.pass(10_000);
+    same([kept('follow'), kept('block'), settings(w.ann).follows_read_at], [[], ['ann>loud', 'ann>rude'], null], 'one of the two turned off goes, the other stays');
+    w.bsky(w.ann, 'create', F, '9', 'rB', 'late');
+    await w.pass(6000);
+    same(kept('follow'), [], 'and isn’t written any more');
+    w.says(w.ann, { follows: true, blocks: true });
+    await w.pass(10_000);
+    same(kept('follow'), ['ann>jo', 'ann>mira', 'ann>mira'], 'on again: read again');
+    w.says(w.ben, { follows: true });
+    await w.pass(10_000);
+    same([w.hosts.length, w.hosts[0].told.at(-1).dids], [1, [w.ann, w.ben]], 'another account goes to the same hosts');
+    w.says(w.ben, null);
+    w.says(w.ann, null);
+    await w.pass(10_000);
+    same([w.hosts[0].open, w.graph.size(), db.rows('trackerapp_graph_settings').length], [false, 0, 0], 'with the settings deleted there is nobody left, and nobody is never asked for: that would be everybody');
+    ok(w.hosts.every((h) => h.told.every(({ dids }) => dids.length && dids.every((d) => d.startsWith('did:')))), 'nor was it');
+
+    // A host that doesn't answer, one that never ends, and one that says too much.
+    w = graphed();
+    let answers = false;
+    net.repos.set(w.ann, { [F]: () => (answers ? { status: 200, json: { records: [{ uri: 'at://did:plc:other/x/1', value: { subject: 'did:plc:mira' } }, { uri: 5, value: { subject: 'mira' } }, null] } } : { status: 502 }) });
+    db.rows('trackerapp_graph_settings').push({ did: w.ann, follows: true, blocks: false }); // the backfill wrote it: no event
+    w.graph.start();
+    await w.pass(9 * MIN);
+    same(reads(), 1, 'a host that fails isn’t asked again at once');
+    await w.pass(25 * MIN);
+    same(reads(), 2, 'but a while later');
+    same([settings(w.ann).follows_read_at ?? null, kept('follow')], [null, []], 'and nothing is taken for read');
+    answers = true;
+    await w.pass(3 * 60 * MIN);
+    same([kept('follow'), db.rows('trackerapp_bsky_follow_records')[0].uri], [['ann>mira'], `at://${w.ann}/${F}/1`], 'then it is, under the address asked for');
+    const before = reads();
+    await w.pass(6 * DAY);
+    same(reads(), before, 'not again within the week');
+    await w.pass(1.1 * DAY);
+    same(reads(), before + 1, 'and after it');
+    net.repos.set(w.ann, { [F]: records() });
+    await w.pass(8 * DAY);
+    same(kept('follow'), [], 'one that is gone from the list goes');
+    let page = 0;
+    net.repos.set(w.ben, { [F]: () => ({ status: 200, json: { cursor: `p${(page += 1)}`, records: Array.from({ length: 100 }, (_, i) => ({ uri: `at://x/y/${page}-${i}`, value: { subject: `did:plc:p${page}i${i}` } })) } }) });
+    const most = config.graph.maxRecords;
+    config.graph.maxRecords = 250;
+    w.says(w.ben, { follows: true });
+    await w.pass(10_000);
+    same([kept('follow').length, page], [250, 3], 'of a list without an end, the newest');
+    config.graph.maxRecords = most;
+    const long = config.graph.readMs;
+    config.graph.readMs = 0;
+    w.says(w.ann, { follows: false });
+    await w.pass(10_000);
+    w.says(w.ann, { follows: true });
+    await w.pass(10_000);
+    same(settings(w.ann).follows_read_at, null, 'one that takes too long isn’t taken for read');
+    config.graph.readMs = long;
+
+    // Stopped, and started again.
+    w = graphed();
+    net.repos.set(w.ann, { [F]: records('mira') });
+    w.graph.start();
+    w.says(w.ann, { follows: true });
+    await w.pass(20_000);
+    const begins = (host) => (w.now - host.wanted().cursor / 1000) / MIN;
+    ok(begins(w.hosts[0]) > 9 && begins(w.hosts[0]) < 11, 'it begins a little before now');
+    await w.pass(3 * 60 * MIN);
+    w.hosts[0].alive();
+    await w.pass(MIN);
+    ok(begins(w.hosts[0]) < 12, 'and, on a quiet account, a little before the last sign of the host');
+    const save = async () => { w.graph.save(() => writer.flush()); await quiet(); w.graph.close(); };
+    await save();
+    const again = async (away) => {
+      w.timers = [];
+      w.now += away;
+      net.asked.length = 0;
+      graphed(w).graph.start();
+      await w.pass(20_000);
+      return reads();
+    };
+    same(await again(60 * MIN), 0, 'an hour away: nothing is read');
+    ok(begins(w.hosts[0]) > 70, 'the hosts send what was missed');
+    w.hosts[0].alive();
+    await save();
+    same(await again(13 * 60 * MIN), 1, 'half a day away: the lists are');
+    ok(begins(w.hosts[0]) < 11, 'and it begins at now');
+    w.hosts[0].alive();
+    await w.pass(20 * MIN);
+    same(reads(), 1, 'once');
+    await w.pass(13 * 60 * MIN);
+    w.hosts[0].alive();
+    await w.pass(11 * MIN);
+    same(reads(), 2, 'nor does it need a restart');
+    w.graph.close();
+    rmSync(w.graphPlace, { force: true });
+    same(await again(MIN), 1, 'with its file gone they are read too');
+    w.graph.close();
+
+    // Before sql/032.
+    w = graphed();
+    db.fail = ({ name }) => name === 'trackerapp_graph_settings' && { status: 404, error: { code: 'PGRST205', message: 'no table' } };
+    said.length = 0;
+    w.graph.start();
+    await w.pass(30 * MIN);
+    same(said.filter((line) => line.includes('sql/032')).length, 1, 'without sql/032 it says so once');
+    same([w.hosts.length, said.length], [0, 1], 'and does nothing');
+    db.fail = null;
+
+    // On the wire: the list of accounts goes in a message, before which the host sends nothing.
+    const wire = [];
+    const { WebSocketServer } = await import('ws');
+    const server = new WebSocketServer({ port: 0 });
+    await new Promise((r) => server.on('listening', r));
+    const { default: Real } = await import('ws');
+    server.on('connection', (socket, request) => {
+      wire.push(request.url);
+      socket.on('message', (data) => {
+        wire.push(JSON.parse(data));
+        socket.send(JSON.stringify({ kind: 'commit', did: 'did:plc:x' }));
+      });
+    });
+    const hosts = config.jetstreamHosts;
+    config.jetstreamHosts = ['wire.invalid'];
+    const dids = ['did:plc:x'];
+    let came;
+    const event = new Promise((r) => (came = r));
+    let signs = 0;
+    const stream = connectAccounts({ onEvent: came, alive: () => (signs += 1), wanted: () => ({ collections: [F, B], dids, cursor: 12 }), Socket: class extends Real { constructor(url) { super(url.replace('wss://wire.invalid', `ws://127.0.0.1:${server.address().port}`)); } } });
+    await event;
+    dids.push('did:plc:y');
+    stream.update();
+    for (let i = 0; i < 200 && wire.length < 3; i++) await new Promise((r) => setTimeout(r, 5));
+    const hello = (...who) => ({ type: 'options_update', payload: { wantedCollections: [F, B], wantedDids: who } });
+    same(wire, ['/subscribe?requireHello=true&cursor=12', hello('did:plc:x'), hello('did:plc:x', 'did:plc:y')], 'what a host is told, and told again');
+    ok(signs > 0, 'a message is a sign of the host');
+    dids.length = 0;
+    let refused = null;
+    try { stream.update(); } catch (err) { refused = err.message; }
+    ok(refused, 'nobody is never said');
+    stream.close();
+    server.close();
+    config.jetstreamHosts = hosts;
+  });
+
   await group('sql/028, and what came after it, has what is asked of it', async () => {
-    const sql = readFileSync(join(here, '..', '..', '..', 'sql', '028_account_deletion.sql'), 'utf8');
-    same(everAsked.size, 6, 'every function was called');
+    const files = readdirSync(join(here, '..', '..', '..', 'sql')).filter((f) => f >= '028').sort();
+    const sql = files.map((f) => readFileSync(join(here, '..', '..', '..', 'sql', f), 'utf8')).join('\n');
+    same(new Set([...everAsked].map((call) => call.split('(')[0])).size, 7, 'every function was called');
     for (const call of everAsked) {
       const [, name, args] = /^(\w+)\((.*)\)$/.exec(call);
       const takes = new RegExp(`FUNCTION trackerapp\\.${name}\\(([^)]*)\\)`).exec(sql)?.[1];
       ok(takes !== undefined && args.split(',').every((a) => takes.includes(a)), `${call} is there, with those arguments`);
     }
-    // Each as the last file to define it leaves it (sql/031 has both again).
-    const later = readdirSync(join(here, '..', '..', '..', 'sql')).filter((f) => f >= '028').sort();
+    // Each as the last file to define it leaves it (sql/032 has both again).
     const last = (what) => {
-      const text = later.map((f) => readFileSync(join(here, '..', '..', '..', 'sql', f), 'utf8')).filter((t) => t.includes(`CREATE OR REPLACE ${what}`)).pop();
+      const text = files.map((f) => readFileSync(join(here, '..', '..', '..', 'sql', f), 'utf8')).filter((t) => t.includes(`CREATE OR REPLACE ${what}`)).pop();
       const from = text.indexOf(`CREATE OR REPLACE ${what}`);
       const to = text.indexOf('CREATE OR REPLACE', from + 1);
       return text.slice(from, to < 0 ? undefined : to);

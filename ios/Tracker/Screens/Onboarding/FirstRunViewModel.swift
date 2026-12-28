@@ -24,6 +24,8 @@ import UIKit
     /// The invite's question, for the whole of this first run: an answer
     /// clears the store's, and is said where the question was.
     private(set) var invite: ReferralInviteModel?
+    /// Whether your Bluesky follows and blocks count here (D-36).
+    let graph: BskyGraphModel
     /// The sheet that asks Apple Health for the picks it fills in.
     var healthSheet: HealthLinkModel?
     /// Apple Health is being asked whether it would show its own.
@@ -51,6 +53,7 @@ import UIKit
         self.onboarding = onboarding
         self.router = router
         did = cx.store.did
+        graph = BskyGraphModel(cx.store)
         shaping = intelligence.map { IdeaShaping($0, device: DeviceTraits.word) }
         state = FirstRunState(Self.reading(cx, device), path: router.gatePath, store: cx.store.onboardingFacts)
         takeInvite()
@@ -78,13 +81,18 @@ import UIKit
         // Seeding the first tracker would otherwise take it away.
         onboarding.show()
         invite?.start()
-        defer { invite?.stop() }
+        defer {
+            invite?.stop()
+            graph.stop()
+        }
         for await now in Observations({ [cx, checkinDevice] in
             Now(reading: Self.reading(cx, checkinDevice), ask: Ask(ready: cx.store.status == .ready, online: cx.sync.online))
         }) {
             state.update(now.reading)
             takeInvite()
             invite?.start()
+            // Read while the ideas are picked, so its step has the answer.
+            if now.ask.ready { graph.start() }
             if now.ask != asked {
                 asked = now.ask
                 look()
@@ -288,6 +296,8 @@ import UIKit
                                                      bluesky: state.bluesky)
             try check()
         }
+        await graph.commit()
+        try check()
         try makeTrackers(now: now)
         makeAreas()
         let checkins = try await makeCheckins()

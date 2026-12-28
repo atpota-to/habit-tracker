@@ -394,6 +394,7 @@ enum LensTables {
                 "defaultEngagement": LensProp(\PreferencesValue.defaultEngagement),
                 "defaultVisibility": LensProp(\PreferencesValue.defaultVisibility),
                 "showStreak": LensProp(\PreferencesValue.showStreak), "haptics": LensProp(\PreferencesValue.haptics),
+                "bskyGraph": LensProp(\PreferencesValue.bskyGraph),
                 "autoShareEnabled": LensProp(\PreferencesValue.autoShareEnabled),
                 "createdAt": LensProp(\PreferencesValue.createdAt), "updatedAt": LensProp(\PreferencesValue.updatedAt),
             ]),
@@ -561,6 +562,10 @@ enum LensTables {
                 "aggregation": LensProp(\WidgetConfig.aggregation), "stat": LensProp(\WidgetConfig.stat),
                 "showGoal": LensProp(\WidgetConfig.showGoal), "color": LensProp(\WidgetConfig.color),
                 "basis": LensProp(\WidgetConfig.basis), "fieldKey": LensProp(\WidgetConfig.fieldKey),
+            ]),
+            "bskyGraph": .of(BskyGraphChoice.self, [
+                "follows": LensProp(\BskyGraphChoice.follows), "blocks": LensProp(\BskyGraphChoice.blocks),
+                "unfollowed": LensProp(\BskyGraphChoice.unfollowed), "unblocked": LensProp(\BskyGraphChoice.unblocked),
             ]),
             "quickLog": .of(QuickLogLayout.self, [
                 "items": LensProp(\QuickLogLayout.items), "removed": LensProp(\QuickLogLayout.removed),

@@ -52,13 +52,19 @@ public extension TrackerStore {
     /// go first.
     func followUser(_ subject: String) {
         guard let did, !subject.isEmpty, subject != did, !isFollowing(subject), !isBlocked(subject) else { return }
+        // Followed on Bluesky and unfollowed here before: taking that back is all it needs.
+        if saveException(.follow, subject, undo: false), isFollowing(subject) { return }
         follows = [put(.follow, followRkey(myDid: did, subjectDid: subject), about: subject)] + follows.without(about: subject)
         persist()
         enqueuePut(.follow, follows[0].rkey, follows[0].value)
     }
 
+    /// Someone you follow on Bluesky, too, stops being followed here alone:
+    /// `blueskyHas` says so before it goes, for the words.
     func unfollowUser(_ subject: String) {
         guard let did else { return }
+        let excepted = saveException(.follow, subject, undo: true)
+        guard !excepted || follows.names(subject) else { return }
         let rkey = follows.rkey(about: subject) ?? followRkey(myDid: did, subjectDid: subject)
         follows = follows.without(about: subject)
         persist()
@@ -96,14 +102,22 @@ public extension TrackerStore {
     /// follow is; the app then hides each of you from the other.
     func blockUser(_ subject: String) {
         guard let did, !subject.isEmpty, subject != did, !isBlocked(subject) else { return }
+        // Asked before the block: once it counts, nobody blocked reads as followed.
+        let wasFollowing = isFollowing(subject)
+        if saveException(.block, subject, undo: false), isBlocked(subject) {
+            if wasFollowing { unfollowUser(subject) }
+            return
+        }
         blocks = [put(.block, blockRkey(myDid: did, subjectDid: subject), about: subject)] + blocks.without(about: subject)
         persist()
         enqueuePut(.block, blocks[0].rkey, blocks[0].value)
-        if isFollowing(subject) { unfollowUser(subject) }
+        if wasFollowing { unfollowUser(subject) }
     }
 
     func unblockUser(_ subject: String) {
         guard let did else { return }
+        let excepted = saveException(.block, subject, undo: true)
+        guard !excepted || blocks.names(subject) else { return }
         let rkey = blocks.rkey(about: subject) ?? blockRkey(myDid: did, subjectDid: subject)
         blocks = blocks.without(about: subject)
         persist()
@@ -129,6 +143,8 @@ private extension [RepoRecord] {
     func without(about subject: String) -> [RepoRecord] {
         filter { $0.value["subject"] != .string(subject) }
     }
+
+    func names(_ subject: String) -> Bool { contains { $0.value["subject"] == .string(subject) } }
 
     /// The record's own key, which another client may have chosen.
     func rkey(about subject: String) -> String? {

@@ -17,7 +17,7 @@ import Testing
         SettingsRows.Inputs(
             full: full, ready: true, preferences: PreferencesValue(raw: ["defaultEngagement": "following", "units": "metric"]),
             checkins: CheckinsValue(raw: ["checkins": [["id": "m", "name": "Morning"], ["id": "e", "name": "Evening"], ["id": "r", "name": "Random"]]]),
-            checkinsKnown: true, spaces: SpaceGateInput(status: "ready", supported: true, groupCount: 2), blocked: 2, ownRecords: .known,
+            checkinsKnown: true, spaces: SpaceGateInput(status: "ready", supported: true, groupCount: 2), blocked: 2, ownBlocks: .known,
             support: SupportInputs(offers: .unavailable), legal: Set(LegalPage.allCases))
     }
 
@@ -72,7 +72,7 @@ import Testing
         i.checkins = nil
         i.checkinsKnown = false
         i.blocked = 0
-        i.ownRecords = .wait
+        i.ownBlocks = .wait
         i.hasKeyboard = true
         i.canVibrate = true
         i.health = SettingsRows.Health(available: true)
@@ -102,10 +102,28 @@ import Testing
         var i = Self.inputs()
         i.blocked = 0
         #expect(Self.value(.blocked, i) == "None")
-        i.ownRecords = .failed
+        i.ownBlocks = .failed
         #expect(Self.value(.blocked, i) == "")
         i.blocked = 1
         #expect(Self.value(.blocked, i) == "1")
+    }
+
+    /// Settings alone, once the AppView can count them; one that is on can
+    /// always be reached. Before the first load its value is blank.
+    @Test func blueskyFollowsAndBlocks() {
+        var i = Self.inputs()
+        #expect(Self.value(.bskyGraph, i) == nil)
+        i.graphOffered = true
+        #expect(Self.value(.bskyGraph, i) == "Off")
+        #expect(Self.rows(i).map(\.id).drop { $0 != .blocked }.prefix(2) == [.blocked, .bskyGraph])
+        i.ready = false
+        #expect(Self.value(.bskyGraph, i) == "")
+        i.ready = true
+        i.graph = BskyGraph.Settings(blocks: true)
+        i.graphOffered = false
+        #expect(Self.value(.bskyGraph, i) == "Blocks")
+        i.full = false
+        #expect(Self.value(.bskyGraph, i) == nil)
     }
 
     @Test func whatTheDeviceHas() {

@@ -22,7 +22,12 @@ function buildUrl(host) {
   return `wss://${host}/subscribe?${params.join('&')}`;
 }
 
-function createConnection(host, onEvent) {
+/**
+ * One host, for as long as it isn't closed. `url()` is asked for at each
+ * connection; `hello()`, if any, is what to send as one opens; `alive()` is told
+ * of every message and every answer to a ping.
+ */
+function createConnection(host, onEvent, { url = () => buildUrl(host), hello, alive, Socket = WebSocket } = {}) {
   let ws = null;
   let heartbeat = null;
   let backoff = config.reconnectBaseMs;
@@ -30,12 +35,13 @@ function createConnection(host, onEvent) {
   let paused = false;
 
   function connect() {
-    logger.info('Connecting to Jetstream', { host, collections: WANTED_COLLECTIONS.length });
-    ws = new WebSocket(buildUrl(host));
+    logger.info('Connecting to Jetstream', { host });
+    ws = new Socket(url());
 
     ws.on('open', () => {
       backoff = config.reconnectBaseMs;
       logger.info('Connected to Jetstream', { host });
+      if (hello) ws.send(hello());
       if (paused) ws.pause();
       heartbeat = setInterval(() => {
         if (ws?.readyState === WebSocket.OPEN) ws.ping();
@@ -43,7 +49,9 @@ function createConnection(host, onEvent) {
       if (heartbeat.unref) heartbeat.unref();
     });
 
+    if (alive) ws.on('pong', alive);
     ws.on('message', (data) => {
+      alive?.();
       let event;
       try {
         event = JSON.parse(data.toString());
@@ -83,6 +91,10 @@ function createConnection(host, onEvent) {
       paused = false;
       ws.resume();
     },
+    /** Nothing to an unopened one: `hello` says it all as it opens. */
+    send(text) {
+      if (ws?.readyState === WebSocket.OPEN) ws.send(text);
+    },
     close() {
       closedByUs = true;
       if (heartbeat) clearInterval(heartbeat);
@@ -92,6 +104,30 @@ function createConnection(host, onEvent) {
         /* ignore */
       }
     },
+  };
+}
+
+/**
+ * Another subscription at the same hosts, for some accounts only. Their list is
+ * too long for an address, so it goes in a message, and `requireHello` keeps the
+ * host from sending everybody's until it has it. `wanted()` gives `{ collections,
+ * dids, cursor }` as they are now; never call this with no `dids`, which to
+ * Jetstream means everyone. `update()` after the accounts changed.
+ * https://github.com/bluesky-social/jetstream-legacy#subscriber-sourced-messages
+ */
+export function connectAccounts({ onEvent, alive, wanted, Socket }) {
+  const hello = () => {
+    const { collections, dids } = wanted();
+    if (!dids.length) throw new Error('no accounts to listen to');
+    return JSON.stringify({ type: 'options_update', payload: { wantedCollections: collections, wantedDids: dids } });
+  };
+  const url = (host) => () => {
+    return `wss://${host}/subscribe?requireHello=true&cursor=${wanted().cursor}`;
+  };
+  const conns = config.jetstreamHosts.map((host) => createConnection(host, onEvent, { url: url(host), hello, alive, Socket }));
+  return {
+    update: () => conns.forEach((c) => c.send(hello())),
+    close: () => conns.forEach((c) => c.close()),
   };
 }
 

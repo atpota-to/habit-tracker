@@ -65,10 +65,10 @@ const EMPTY = {
  */
 export function useUserProfile(did, { actor = null, active = true } = {}) {
   const { session } = useAuth()
-  const { follows, blocks, profile: myProfile } = useTrackers()
+  const { graph, profile: myProfile } = useTrackers()
   const viewerDid = session?.did || null
   const isMe = !!did && did === viewerDid
-  const blocked = !!did && !isMe && (blocks || []).some((b) => b.value?.subject === did)
+  const blocked = !!did && !isMe && graph.allBlocks.has(did)
 
   const [data, setData] = useState(EMPTY)
   const [loading, setLoading] = useState(false)
@@ -181,7 +181,7 @@ export function useUserProfile(did, { actor = null, active = true } = {}) {
   const handle = profile?.handle || actor?.handle || (isMe ? session?.handle : '') || ''
   const avatarUrl = useAvatarUrl(did, effective.avatarBlob, effective.bskyAvatarUrl)
   const dark = !supabase
-  const followingCount = isMe ? (follows || []).length : Math.max(data.counts.following, data.followingDids.length)
+  const followingCount = isMe ? graph.follows.length : Math.max(data.counts.following, data.followingDids.length)
   const followerCount = Math.max(data.counts.followers, data.followerDids.length)
 
   return {

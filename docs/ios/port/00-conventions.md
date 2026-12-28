@@ -3,8 +3,9 @@
 **Precedence.** Where any port spec (`01-model.md` …
 `13-screens-social-you.md`, `14-books-and-films.md`, `20-healthkit.md` …
 `23-swiftui-xcode27.md`, `24-supporters-storekit.md`, `25-health-opt-in.md`,
-`26-health-history.md`) disagrees with this file, **this file wins**; 26 wins
-over 20 and 25. Where this file is silent, the **owning spec** wins (§4 names
+`26-health-history.md`, `27-bluesky-graph.md`) disagrees with this file,
+**this file wins**; 26 wins over 20 and 25, and 27 over 01, 02,
+03, 06, 11 and 13. Where this file is silent, the **owning spec** wins (§4 names
 the owner of every file and type). The coordinator's architecture decisions
 A1–A6 (restated in §0) bind this file too. The specs are not rewritten to
 match: builders apply this file's paths (§4), names (§5) and rulings (§7)
@@ -3003,6 +3004,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-281 | A sheet's height went by the inset at its own foot. In an iPad's small window a keyboard moves the sheet by how tall it is, so each went by the other, and once the system's save sheet put its keyboard away the app laid the sheet out for ever (10) | A sheet's room at its foot goes by the window's inset, never its own (`SheetScaffold`). A toast over a sheet starts under a small window's own buttons (`ToastPlacement.Page.controls`). Owner 10. (`SheetDetentsTests`, `ToastPlacementTests`) | nothing that decides how tall a view is may follow where it then stands |
 | C-282 | What a new tracker starts as (D-35, the owner on 2026-12-27): Off your profile, sensitive ideas and presets marked one by one (01, 11 §9.3, 25 §3.2) | Public, from the account's `defaultVisibility`; and nothing at all for a health tracker: linked to Apple Health, named for one of `HealthData.words` or `phrases`, or in bpm or mmHg. Whatever makes one asks (New tracker, first run, New area, Track this too, Duplicate, a workout's heart rate column), and where nobody can be asked it is Off your profile. `HealthData` copies the web's `healthData.js` word for word (`HealthDataTests`, `check-health-data`): change both. `FirstRunIdeas`' `sensitive` is gone. A copy never carries `health`, the web's too. Owners 05, 08, 11, 12 | a health tracker nobody chose to publish must not be public, and a guess either way is a choice made for someone |
 | C-283 | Private spaces are on where the backend's `capabilities.spaces` is true (03 §2.8.2) | Only where it also says `spacesForm: "alpha"`, the one form this app reads and writes (`BFFCapabilities.spacesForm`). The web and the network left the alpha on 2026-12-27 (#185) and production has spaces on since, naming no form: so they are off in every build but a preview, whose `PreviewTransport` names it. `listSpaces`, which `probeSupport` asks, is in both forms, so the host's own answer can't tell them apart. The gate's words are the app's own, not the web's: `This app can’t use private spaces yet, so everything you track here stays on the public network for now.` (06 §2.27, 13 §16.3). Friends' Start a challenge offers no private group (13 §2.4). Delete account says on its page, in its question and when it is done that what is in private spaces and groups on the web stays until it is deleted there, and never that it is deleting them. Goes when the app is ported. Owners 03, 06, 13 | on, every way to make, read or delete one would fail, and Delete account would have found none and said all of it was gone |
+| C-284 | Who you follow and block (02, 03, 06, 11, 13: this app's own records) | Those and, once the account says so, Bluesky's own records in its repo, read live and never written (web D-36, `27-bluesky-graph.md`). Screens read the store's `graph`, `isFollowing`, `isBlocked` and `ownGraph(_:fresh:)`; the store's `follows` and `blocks` are the records, which only XP, the account's file and Delete account count. `FeedService` reads sql/032's `trackerapp_follow_edges` and `trackerapp_block_edges`, or the two tables where the AppView has no views. `SettingsRows.Inputs.ownRecords` is `ownBlocks`. Owner 27 | the owner chose live over a copy, and a block on Bluesky that hid nobody here would be worse than not offering it |
 
 ---
 
@@ -4359,3 +4361,12 @@ question.
 **The first release build (2026-12-27).** §7: C-283 new: private spaces are off
 here until the app is ported to the form the web and the network now use. The
 next free numbers are 284 for a ruling and 135 for an owner question.
+
+**Your Bluesky follows and blocks (2026-12-28).** `27-bluesky-graph.md` is new:
+the web's D-36, built the same day. The front matter names it. §3.7:
+`readBskyList(did:kind:)` and `accountsHere(_:)`, and `BskyGraphChoice` in the
+model. §4: `Util/Social/BskyGraph`,
+`Services/BskyGraphService`, `Store/TrackerStore+BskyGraph` and
+`Store/Social/BskyGraphModel` with their suites, and the app's
+`Settings/BskyGraphSheet` and `Shared/BskyGraphChoices`. §7: C-284 new. The next
+free numbers are 285 for a ruling and 135 for an owner question.

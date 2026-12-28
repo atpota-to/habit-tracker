@@ -77,6 +77,7 @@ to `trackerapp.<name>`). Current entries:
 | `app.ethogram.like` | `trackerapp_like_records` | `notify()` → like row for `subjectDid`. |
 | `app.ethogram.progress` | `trackerapp_progress_records` | Singleton, keyed on `did`. |
 | `app.ethogram.referral` | `trackerapp_referral_records` | Singleton, keyed on `did`. `notify()` → referral row. |
+| `app.ethogram.preferences` | `trackerapp_graph_settings` | Singleton, keyed on `did`. Only `bskyGraph` is kept: whether the account's Bluesky follows and blocks count here, and its exceptions (`sql/032`). |
 
 The challenge leaderboard (`sql/025`) compares a challenge's `dimension` with
 each participant tracker's, so standings leave out a tracker that measures
@@ -104,6 +105,7 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
                       ├─▶ an account's own queue (order.js, router.js)
                       ├─▶ handle resolver (resolver.js)
                       ├─▶ accounts that leave (accounts.js) ──▶ their host (hosts.js, ingest.js)
+                      ├─▶ Bluesky follows and blocks (graph.js) ◀── a Jetstream ws of its own
                       └─▶ cursor (cursor.js)             [throttled to disk]
 ```
 
@@ -140,6 +142,30 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
   (5 s rewind): saved every 5 s at the oldest event that isn't in the database
   yet, so a restart or a crash loses none that waited for a handle or a host. The
   file is replaced whole, never written in place.
+
+## Bluesky follows and blocks
+
+An account can count who it follows and blocks on Bluesky here (D-36,
+`sql/032_bluesky_graph.sql`). [`src/graph.js`](src/graph.js) keeps those lists for
+the accounts that say so, and for nobody else:
+
+- **On**: both lists are read whole at the account's host (`listRecords`, the
+  newest 10,000 of each), after listening for it has begun, so nothing falls
+  between the two.
+- **Then** a Jetstream subscription of its own brings those accounts' follows
+  and blocks as they come. It names each account (10,000 at most), so the rest of
+  Bluesky never comes here. It sends nothing until it is told who
+  (`requireHello`), and with nobody to name it is closed: an empty list would
+  mean everyone.
+- **Settled**: a few seconds after a change, `trackerapp_settle_graph` drops
+  what a whole reading didn't see and puts the notifications right (someone
+  here is told once that they are followed; a block never tells).
+- **Off**, or gone: its rows go.
+
+Every 10 minutes the settings are read again, and a list a week old is read
+again. The place is kept in `tracker-graph-cursor.json` beside the cursor
+(`GRAPH_CURSOR_FILE`); losing it costs a reading of each list and nothing else.
+Without `sql/032` this does nothing, and the app doesn't offer it.
 
 ## Accounts that leave
 

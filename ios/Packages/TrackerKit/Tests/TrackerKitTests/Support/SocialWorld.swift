@@ -4,7 +4,7 @@
 // suite.
 //
 //     let social = try await SocialWorld()
-//     social.net.rows("trackerapp_block_records", [["did": "did:plc:b", "subject_did": "did:plc:me"]])
+//     social.net.rows("trackerapp_block_edges", [["did": "did:plc:b", "subject_did": "did:plc:me"]])
 //     await social.world.signIn()
 //     let gate = social.net.hold("trackerapp_entry_records")
 //     model.start()                 // asks, and waits

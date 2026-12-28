@@ -133,7 +133,9 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `folderPartsAt` | ms \| null | when this session last read the personal space's area parts whole (or learnt there can be none: spaces work and you have no personal space); never from the snapshot, and cleared when a folder write is refused for good until the next whole read. While null, an area with no part held can't write one (`areaGateFor` `'loading'`) |
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
-| `follows`, `blocks` | `Record[]` | `value.subject` = DID |
+| `follows`, `blocks` | `Record[]` | this app's own records, `value.subject` = DID. Only XP, the export and Delete account read them (`check-bsky-graph` holds that): a screen reads `graph` |
+| `graph` | `{ follows, blocks, allFollows, allBlocks, key }` | who you follow and block here, this app's records and the Bluesky ones you count (D-36, `utils/bskyGraph.js#graphOf`), a block over a follow. `follows` and `blocks`: DIDs of those who are here, for a count, a list, a feed; `allFollows` and `allBlocks`: Sets of everyone, for a question about one person (`isFollowing`, `isBlocked`). Worked out in `set()`; a new object only when the answer changes, so it can be an effect's dependency |
+| `bsky`, `bskyAt`, `bskyFailed` | `{ follows, blocks, here }` \| null, ms \| null, boolean | your Bluesky lists as last read, kept on this device under a key of their own (`tracker-bsky-graph-<did>`, not the snapshot); when this session read them whole; whether the last read failed (what was held stays) |
 | `likes` | `Record[]` | `value.subject` = AT-URI |
 | `dashboards`, `widgets` | `Record[]` | widgets are flat; resolve with `widgetsForDashboard(uri)` |
 | `preferences`, `progress`, `referral`, `profile`, `checkins` | `Singleton \| null` | rkey `self`; `null` means absent or not read yet on this device: a failed read keeps what the store held (§2.16) |
@@ -185,7 +187,7 @@ saved: the dropped-write toast then counts it out (§2.1).
 | `useHeadingTitle()`, `useDocumentTitle(title)` (`hooks/useDocumentTitle.js`) | | the browser tab's name (WCAG 2.4.2). `useHeadingTitle`, run by the three layouts (`AppShell`, `FocusLayout`, `PublicLayout`), keeps it "<the screen's h1> · Ethogram" ("Settings · Ethogram", "History, Run · Ethogram"), following the h1 in `<main id="main">` as a reader hears it (its aria-label, else its words without aria-hidden parts, `headingWords(el)`); no h1 yet, the app's name alone. `useDocumentTitle` names the tab while mounted and wins over the h1 ("Mira Okafor · Ethogram"); when it goes the newest claim left wins, else the h1 again, and with no layout following the h1 the title it found comes back. A falsy title claims nothing, so a public page passes null signed in and its tab follows its h1. The public pages signed out, sign-in and Create an account (`AuthFrame`), the landing, first run ("Welcome"), Home ("Home"), the check-in and its summary use it; `titleFor(words)` → "<words> · Ethogram" (the app's name alone for none) builds Home's, the check-in's and its summary's. check-shell asserts `headingWords` and `titleFor` |
 | `useLeveling()` (`hooks/useLeveling.js`) | `{ stats, xp, sources, level, progress, title, earnedIds, earnedBadges, source: 'appview'\|'local', status, referrals, referralPerks, equippedBadge, claimedLevel, hasProgressRecord }` | local `deriveLeveling`, with the AppView XP swapped in when it loads (AV, falls back to local) |
 | `useUserLevel(did)` | `{ level, loading, failed, retrying, retry }`, `level` = `{ xp, equippedBadge } \| null` | someone else's level (AV, module cache primed by feedService); a failed read is never cached and is read again on `retry()`, the next mount and coming back online; level and title via `utils/leveling.js#levelingFromXp(xp)` |
-| `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
+| `useOwnRecords()` (`hooks/useOwnRecords.js`) | `'known' \| 'wait' \| 'offline' \| 'failed'` | whether the store's lists of your own challenges, participations, follows, likes and blocks are the whole of them (`utils/ownRecords.js#ownRecordsState`: a whole load this session, or a snapshot painted offline with no load yet). Offer Join, Follow, Track this too or "none" on an absence only when `known`. One answer for every list: after a partial load it can't say which read failed. For follows and blocks use `useOwnGraph('follow' \| 'block', { fresh? })`, which waits for the Bluesky list too while it counts (`utils/bskyGraph.js#graphState`; `fresh` when a follow made there since would be missed). `ownRecordsNow()` outside React; `ownBlockRead()` → `{ blockedDids, localOutgoing }` for the AppView reads (§3.2) |
 | `useLoadRetry(key, shown, { retry, target })` (`hooks/useLoadRetry.js`) | `{ ref, busy, attempt, retry }` | Try again on a screen's own "didn't load" card: holds the load-error toast back while `shown` or busy (§5.3), busy while it reads and while the store's `retrying`, focus to `target()` (default `<main>`) when the card goes and back to Try again when it fails again; key the card's `Empty live` by `attempt` |
 | `useLoadErrorCard(active)` (`state/loadErrorStore.js`) | | a screen drawing its own failed-first-load card says so while `active`, and the app's toast (`LoadErrorPrompt`, §5.3) stands aside; `useLoadErrorCardShown()` is the toast's side |
 | `useRetryFocus()` (`hooks/useRetryFocus.js`) | `wrap(fn)` | wrap a Try again whose button goes away when the read brings content back: focus then moves to `<main>` rather than the top of the document |
@@ -1034,6 +1036,9 @@ out, and the template carries no `roundFields`, `scoring`, `format` or
 | `likeSubject({ subjectUri, subjectDid?, subjectCollection? })` → `{ ok }`, `unlikeSubject(subjectUri)` | for feed items, `subjectCollection = feedService.FEED_SUBJECT_COLLECTION`; a space subject is refused (`{ ok: false, reason: 'space' }`, toast) |
 | `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, space?, value }` \| null | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a group-space subject the comment is written into that space (the group type declares `comment`, visibility unlisted) and the returned `uri` is space-form; on a personal-space subject it is refused (null, toast) |
 | `blockUser(did)`, `unblockUser(did)` | block also unfollows; never notifies |
+| `setBskyGraph({ follows, blocks }, read?)` async → saved? | count your Bluesky follows, blocks, both or neither here (D-36; `preferences.bskyGraph`). `read` is what the asking screen just read, so it answers at once. Then follow, unfollow, block and unblock write an exception (`unfollowed`, `unblocked`) for someone a counted Bluesky list has, and no record; never a Bluesky record |
+| `blueskyHas('follow' \| 'block', did)` | does a counted Bluesky list have them: ask before undoing, for the toast `bskyGraph.js#stillOnBluesky(kind, who)` |
+| `syncBskyGraph({ force? })` | read the counted lists again: after each load, and coming back after 30 minutes; in the background |
 | `setDefaultEngagement(mode)`, `getDefaultEngagement()` | account default "Who can like and reply": what new trackers are stamped with (`createTracker`), never read by a viewer; `applyEngagementToAll` stamps it onto existing ones |
 
 Engagement gate (`utils/engagement.js`): `canEngage({ ownerDid, viewerDid,
@@ -1062,7 +1067,7 @@ rather than offer a control that is refused.
 
 | Call | Does |
 |---|---|
-| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled) |
+| `savePreferences(fields)` async | merge-write the singleton (theme, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled, bskyGraph) |
 | `setHaptics(bool)` | |
 | `setUnits('metric' \| 'imperial')` | the Units row (D-24): `savePreferences({ units })`. Nothing writes `units` until someone chooses; absent, the device's region decides (`utils/units.js#systemFromPreference`). The store keeps the units viewer (`utils/units.js#setUnitsViewer`: the system and the session's DID) current inside `set()`, before listeners run, so every subscribed screen re-renders in the new system; add no other viewer mechanism |
 | `setDefaultVisibility(v)`, `getDefaultVisibility()`, `useDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20), over `utils/healthData.js#startsAs`: Public when never set, Off your profile until the preferences have been read. Never a health tracker's (D-35) |
@@ -1365,7 +1370,7 @@ that failed fails the read it guards, since it can't say whom to leave out.
 | Call | Returns | Dark |
 |---|---|---|
 | `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public, non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
-| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `follows.map(f => f.value.subject)`) | `{ items: [], followingCount: followees.length }` |
+| `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
 | `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
 | `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
 | `loadRelationship(viewerDid, ownerDid)` | `{ viewerFollowsOwner, ownerFollowsViewer }` (bool \| null) | both null (deny) |
@@ -1380,9 +1385,12 @@ that failed fails the read it guards, since it can't say whom to leave out.
 Paging: page size N; `hasMore = page.length === N`; next
 `before = items.at(-1).indexedAt`; dedupe appended items by `id`. Always pass
 `...ownBlockRead()` (the store's blocks, and whether they are the whole of
-them). The Following feed
-puts every followee DID in a GET URL; very large follow sets can exceed URL
-limits.
+them). A long list goes in several reads: the Following feed asks 150
+followees at a time and takes the newest of all, and a page that leaves out
+more blocked accounts than one URL names drops the rest and reads on until it
+is full. Follows and blocks are read from `trackerapp_follow_edges` and
+`trackerapp_block_edges` (`sql/032`: both sources, one row a pair), or, on an
+AppView without them, from this app's own tables.
 
 ### 3.3 `services/levelingService.js` (AV)
 
@@ -1678,6 +1686,18 @@ byDid: Map<did, [{ name, createdAt }]>, answered }` (which of them have public
 trackers here, from the app's AppView). `answered` false keeps the card
 hidden rather than claim nobody you follow is here. Through
 `hooks/useFriendsBluesky.js` over `utils/friendsBluesky.js#blueskySuggestions`.
+Off while your Bluesky follows count here (D-36): they are in Following.
+
+### 3.18a `services/bskyGraphService.js` (PDS and AV; D-36)
+
+`readBskyList(did, 'follow' | 'block')` → DIDs, newest first, off your own PDS
+(at most 10,000; **throws** when any page didn't come back) and
+`accountsHere(dids)` → those of them who are here, or null when the AppView
+can't say, which is also "don't offer this" (`rpc/trackerapp_accounts_here`,
+`sql/032`: null until the consumer has written a settings row). Screens go
+through `hooks/useBskyGraph.js`: `useBskyGraph(active)` → `{ status:
+'checking' | 'found' | 'none' | 'failed' | 'unavailable', read, retry }`, and
+`useGraphOffered(active)`.
 
 ### 3.19 Books and films: `services/catalogService.js` and `services/libraryService.js` (NET; D-31)
 
@@ -2804,7 +2824,7 @@ before.
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
-| "You follow them on Bluesky" card (DD5) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
+| "You follow them on Bluesky" card (DD5); none while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
 | A failed read says so, with Try again | `screens/friends/ReadFailed.jsx` (the feed, an older page, people search, a thread, notes, notifications, a challenge's board, a group's standings, challenges and members), `useRetryFocus` | AV |
 
@@ -2863,7 +2883,8 @@ before.
 | Theme: System, Light, Dark | `hooks/useSettingsTheme.js`: `setTheme`, `savePreferences({ theme })` | OFF |
 | Units: Metric (km, kg, °C) or Imperial (mi, lb, °F); the device's region selected until chosen, nothing written until then (D-24, spec §10.15) | `settings/SettingsRows.jsx#UnitsSheet` (ChoiceSheet's look; until chosen, a press on the shown default, by click or Space, writes it): `utils/youSettings.js#unitsOf(preferences)`, `unitsWord(system)`, `unitsChoices()`; `setUnits(system)` (`preferences.units`, §2.16) | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
-| Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `blocks`, `getProfiles`, `unblockUser`, `useOwnRecords` | OFF |
+| Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `graph.blocks`, `getProfiles`, `unblockAccount`, `useOwnGraph('block')`; `bskyGraph.js#blockedElsewhere` counts those you block on Bluesky who aren't here | OFF |
+| Bluesky follows and blocks (Settings only, once the AppView can count them; D-36) | `settings/BskyGraphSheet.jsx`, `shared/BskyGraphChoice.jsx`, `hooks/useBskyGraph.js` (§3.18a), `setBskyGraph` (§2.15), `bskyGraph.js#graphWord` | PDS, AV, OFF |
 | Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, and the forms whose private columns it keeps, each opening its tracker (Ride, "Heart rate"; P8.3), or a workout's private routes (Cycling, "Routes"; P8.6), counted in the head "2 trackers and 3 columns", "Routes of 1 workout", your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` (`personalWords({ exists, count, columns, routes })`, `formsWithPrivateColumns`, `namesWords`, from `format.js`) | NET |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15) | §3.11; `hooks/useSupportInfo.js`, `useSupportReturn` | BFF |
@@ -2885,6 +2906,7 @@ never lose an answer):
 |---|---|---|
 | 1. Ideas (D0a): what to keep track of, from the ideas or typed | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`); a typed one `customIdea`, `findIdea` | |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
+| The same step: your Bluesky follows and blocks, when there are any and the AppView can count them (D-36); Finish writes the choice with `setBskyGraph`, Skip writes nothing | `hooks/useBskyGraph.js` (§3.18a), `shared/BskyGraphChoice.jsx` | PDS, AV |
 | 3. Setup (D0b): when to check in, and who sees each one; when the picks make areas, one line under the times ("They go in two areas: Training and Reading.") | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`, `areaLine`); `FirstRun.jsx`'s `firstRun.js#planCheckins`, `startTimes`, `startVisibility`, `areas.js#firstRunAreas`, `firstRunAreasLine` | |
 | Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the areas, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; each area once (`firstRun.js#areaWrites`: `createArea(…, { quiet: true })`, or a replay's area of the same name extended by `setAreaMembers`, §2.17); `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on | OFF |
 | Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure); the three visibility words with the not-encrypted sentence are the landing's alone (`screens/landing/DataLevels.jsx`) | copy | |
@@ -3663,7 +3685,8 @@ The check scripts now: `scripts/check-checkin.mjs`, `check-checkin-flow.mjs`,
 outbox against a fake host, IndexedDB and clock), `check-moderation.mjs`,
 `check-sharing.mjs`, `check-referrals.mjs`, `check-reminders.mjs`,
 `check-welcome.mjs`, `check-you.mjs`, `check-glyphs.mjs`,
-`check-social-models.mjs`, `check-preview-social.mjs`, `check-shell.mjs`,
+`check-social-models.mjs`, `check-bsky-graph.mjs` (Bluesky's follows and
+blocks, D-36), `check-preview-social.mjs`, `check-shell.mjs`,
 `check-units.mjs` (P8.1: `utils/units.js` and the `utils/figures.js`
 adapter, free text untouched, and the parity copies in `mcp/src/units.js`,
 the consumer and `sql/025`), `check-metrics.mjs` (P8.2:

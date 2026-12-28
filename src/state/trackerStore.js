@@ -58,6 +58,8 @@ import { isRecordMissing, isRecordNotFound } from '../utils/recordNotFound.js'
 import { isNameless } from '../utils/unclearAnswer.js'
 import { mayWriteHere, needsQueueCheck, queueChecked } from './deletionStore.js'
 import { emptiedWords, isOurs } from '../utils/accountDeletion.js'
+import { accountsHere, readBskyList } from '../services/bskyGraphService.js'
+import { EMPTY_GRAPH, blockList, graphOf, graphRecord, graphSettings, heldGraph, onBluesky, withException } from '../utils/bskyGraph.js'
 
 let agent = null
 let did = null
@@ -100,7 +102,15 @@ let sessionGen = 0
 // #areaMembers joins an area's two records when a screen asks
 // (areaMembersOf). `folderPartsAt` is when this session read them whole
 // (ms), or null: never from the snapshot.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+//
+// `follows` and `blocks` are this app's own records. Who you follow and block
+// here is `graph` (D-36, utils/bskyGraph.js#graphOf), worked out in set() from
+// them, the preferences' `bskyGraph` and `bsky`: your Bluesky lists as last
+// read, kept on this device under a key of their own. `bskyAt` is when this
+// session read them whole (ms), or null; `bskyFailed`, that the last read
+// didn't come back. Screens read `graph`, isFollowing, isBlocked and
+// blockedDids; only XP, the export and Delete account count the records.
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -132,8 +142,20 @@ const listeners = new Set()
 
 function set(patch) {
   state = { ...state, ...patch }
+  syncGraph()
   syncUnitsViewer()
   listeners.forEach((l) => l())
+}
+// Who you follow and block (D-36), worked out again only when something it is
+// made of has changed, and a new object only when its answer has: a load
+// brings new arrays every time, and a feed reads again on a new `graph`.
+let graphFrom = []
+function syncGraph() {
+  const from = [state.follows, state.blocks, state.preferences?.value?.bskyGraph, state.bsky]
+  if (from.every((v, i) => v === graphFrom[i]) && graphFrom.length) return
+  graphFrom = from
+  const next = graphOf({ follows: state.follows, blocks: state.blocks, settings: graphSettings(state.preferences?.value), held: state.bsky })
+  if (next.key !== state.graph.key) state = { ...state, graph: next }
 }
 // Who reads the figures, and in which system (D-24, D-25): kept current
 // BEFORE listeners run, so every screen re-rendering on a change of the
@@ -217,6 +239,24 @@ function persist() {
     )
   } catch {}
 }
+// Your Bluesky lists, as this device last read them (D-36). Not in the
+// snapshot, which is written whole on every change: they are long, and change
+// only when they are read.
+const bskyKey = (d) => `tracker-bsky-graph-${d}`
+function readHeldGraph(d) {
+  try {
+    return heldGraph(JSON.parse(localStorage.getItem(bskyKey(d))))
+  } catch {
+    return null
+  }
+}
+function persistGraph() {
+  if (!did || !mayWriteHere(did)) return
+  try {
+    if (state.bsky) localStorage.setItem(bskyKey(did), JSON.stringify(state.bsky))
+    else localStorage.removeItem(bskyKey(did))
+  } catch {}
+}
 // What nothing but this device knows: which trackers are still to be counted
 // again (_recount), and a clock on a space tracker (isLocalClock). Two tabs
 // each save the whole snapshot as they see it, so these are kept apart, and a
@@ -264,6 +304,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
   initCheckinDevice(did)
 
   const cached = readCache(did)
+  const bsky = readHeldGraph(did)
   const here = readHere(did)
   _here = here || NOTHING_HERE
   for (const uri of _here.recount) _recount.add(uri)
@@ -299,12 +340,15 @@ export function initTrackers(agentArg, didArg, handleArg) {
       timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
       checkins: cached.checkins || null,
       checkinRecords: cached.checkinRecords || [],
+      bsky,
+      bskyAt: null,
+      bskyFailed: false,
       loadedAt: null,
       settledAt: null,
       error: null,
     })
   } else {
-    set({ ...INITIAL_STATE, status: 'loading', runningTimer: clock })
+    set({ ...INITIAL_STATE, status: 'loading', runningTimer: clock, bsky })
   }
 
   attachConnectivityListeners()
@@ -333,6 +377,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
     try {
       localStorage.removeItem(cacheKey(did))
       localStorage.removeItem(hereKey(did))
+      localStorage.removeItem(bskyKey(did))
     } catch {}
     forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })
     forgetChallengesOnDevice(did)
@@ -351,6 +396,7 @@ export function resetTrackers({ forgetSnapshot = false, keepDeviceSubscription =
   _syncing.clear()
   _recount.clear()
   _here = NOTHING_HERE
+  _graphRead = null
   _sharing = false
   journal.clear()
   activeLoads.clear()
@@ -414,6 +460,7 @@ export function forgetAccountOnDevice(didArg, { keepDeviceSubscription = true } 
   try {
     localStorage.removeItem(cacheKey(didArg))
     localStorage.removeItem(hereKey(didArg))
+    localStorage.removeItem(bskyKey(didArg))
   } catch {}
   forgetCheckinDeviceAccount(didArg, { keepSubscription: keepDeviceSubscription })
   forgetChallengesOnDevice(didArg)
@@ -807,6 +854,7 @@ export async function load() {
     // was connected that we don't already have (fills gaps from time away). Writes
     // go through the offline-first outbox; failures just wait for the next resync.
     syncAllConnections(slices.trackers).catch(() => {})
+    syncBskyGraph().catch(() => {})
   } catch (e) {
     if (gen !== sessionGen) return
     if (state.status !== 'ready') set({ status: 'error', error: e.message, settledAt: Date.now() })
@@ -5549,6 +5597,77 @@ export async function postComment({ subjectUri, subjectDid, subjectCollection, t
   }
 }
 
+// ---- your Bluesky follows and blocks, live (D-36) ----
+// Read off your own PDS once a session and again when the app comes back after
+// a while, in the background: a load never waits for it. A read that fails
+// keeps what this device held (never read as "none", architecture rule 9).
+const GRAPH_AGAIN_MS = 30 * 60 * 1000
+let _graphRead = null // the read under way
+export function syncBskyGraph({ force = false } = {}) {
+  if (!did || !mayWriteHere(did)) return Promise.resolve()
+  const want = graphSettings(state.preferences?.value)
+  if (!want.follows && !want.blocks) {
+    if (state.bsky || state.bskyFailed) holdBskyGraph(null)
+    return Promise.resolve()
+  }
+  const missing = () => {
+    const s = graphSettings(state.preferences?.value)
+    return (s.follows && !state.bsky?.follows) || (s.blocks && !state.bsky?.blocks)
+  }
+  if (!isOnline()) return Promise.resolve()
+  if (_graphRead) return _graphRead
+  if (!force && !missing() && state.bskyAt && Date.now() - state.bskyAt < GRAPH_AGAIN_MS) return Promise.resolve()
+  const gen = sessionGen
+  const mine = did
+  const read = (async () => {
+    try {
+      const [follows, blocks] = await Promise.all([want.follows ? readBskyList(mine, 'follow') : null, want.blocks ? readBskyList(mine, 'block') : null])
+      const here = await accountsHere([...(follows || []), ...(blocks || [])])
+      if (gen !== sessionGen) return
+      // An AppView that can't say keeps who was here when it last could.
+      holdBskyGraph({ follows, blocks, here: here || state.bsky?.here || null })
+    } catch {
+      if (gen === sessionGen) set({ bskyFailed: true })
+    }
+  })().finally(() => {
+    if (_graphRead === read) _graphRead = null
+    // The other list was turned on meanwhile.
+    if (gen === sessionGen && !state.bskyFailed && missing()) syncBskyGraph().catch(() => {})
+  })
+  _graphRead = read
+  return read
+}
+// Keep what a read gave: only the lists that count.
+function holdBskyGraph(read, settings = graphSettings(state.preferences?.value)) {
+  const held = read && (settings.follows || settings.blocks) ? heldGraph({ ...read, follows: settings.follows ? read.follows : null, blocks: settings.blocks ? read.blocks : null }) : null
+  set({ bsky: held, bskyAt: held ? Date.now() : null, bskyFailed: false })
+  persistGraph()
+}
+/**
+ * Count your Bluesky follows, your Bluesky blocks, both or neither here.
+ * `read` is what the asking screen just read (hooks/useBskyGraph), so turning
+ * it on answers at once. Who you had unfollowed or unblocked here stays so.
+ * Resolves whether it was saved.
+ */
+export async function setBskyGraph({ follows = false, blocks = false } = {}, read = null) {
+  if (noAccount()) return false
+  if (!singletonKnown('preferences') && !(await singletonReady('preferences'))) return false
+  const next = { ...graphSettings(state.preferences?.value), follows: !!follows, blocks: !!blocks }
+  if (read) holdBskyGraph(read, next)
+  await savePreferences({ bskyGraph: graphRecord(next) })
+  syncBskyGraph().catch(() => {})
+  return true
+}
+/** Does a counted Bluesky list have you following (`kind` 'follow') or blocking ('block') them? Undoing it here leaves it there. */
+export const blueskyHas = (kind, subjectDid) => onBluesky(kind, subjectDid, graphSettings(state.preferences?.value), state.bsky)
+// Someone Bluesky has you following (or blocking) is undone here by an
+// exception in the preferences, and taken back the same way. Resolves true
+// when there was one to write.
+function saveException(kind, subjectDid, undo) {
+  const next = withException(kind, subjectDid, undo, graphSettings(state.preferences?.value), state.bsky)
+  return next ? savePreferences({ bskyGraph: graphRecord(next) }).then(() => true) : null
+}
+
 // ---- social graph: follows (accounts I follow) ----
 // A follow record is written to my own repo; the AppView aggregates the graph to
 // power the following feed and follower/following counts. Deterministic rkey per
@@ -5557,6 +5676,9 @@ export async function followUser(subjectDid) {
   if (noAccount()) return
   // Blocking means no follow (blockUser drops one): unblock first.
   if (!subjectDid || subjectDid === did || isFollowing(subjectDid) || isBlocked(subjectDid)) return
+  // Followed on Bluesky and unfollowed here before: taking that back is all it needs.
+  const saved = saveException('follow', subjectDid, false)
+  if (saved && isFollowing(subjectDid)) return void (await saved)
   const collection = svc.TRACKER_COLLECTIONS.follow
   const rkey = await deterministicRkey(`${did}|${subjectDid}`)
   const record = { $type: collection, subject: subjectDid, createdAt: nowIso() }
@@ -5568,12 +5690,16 @@ export async function followUser(subjectDid) {
 
 export async function unfollowUser(subjectDid) {
   if (noAccount()) return
+  const excepted = saveException('follow', subjectDid, true)
   const collection = svc.TRACKER_COLLECTIONS.follow
   const mine = state.follows.find((f) => f.value?.subject === subjectDid)
-  const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
-  set({ follows: state.follows.filter((f) => f.value?.subject !== subjectDid) })
-  persist()
-  await enqueueDelete(collection, rkey)
+  if (mine || !excepted) {
+    const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
+    set({ follows: state.follows.filter((f) => f.value?.subject !== subjectDid) })
+    persist()
+    await enqueueDelete(collection, rkey)
+  }
+  await excepted
 }
 
 // ---- engagement: likes on activity (feed entries / trackers / challenges) ----
@@ -5625,6 +5751,14 @@ export async function unlikeSubject(subjectUri) {
 export async function blockUser(subjectDid) {
   if (noAccount()) return
   if (!subjectDid || subjectDid === did || isBlocked(subjectDid)) return
+  // Asked before the block: once it counts, nobody blocked reads as followed.
+  const wasFollowing = isFollowing(subjectDid)
+  const saved = saveException('block', subjectDid, false)
+  if (saved && isBlocked(subjectDid)) {
+    await saved
+    if (wasFollowing) unfollowUser(subjectDid).catch(() => {})
+    return
+  }
   const collection = svc.TRACKER_COLLECTIONS.block
   const rkey = await deterministicRkey(`${did}|${subjectDid}`)
   const record = { $type: collection, subject: subjectDid, createdAt: nowIso() }
@@ -5633,17 +5767,21 @@ export async function blockUser(subjectDid) {
   persist()
   await enqueuePut(collection, rkey, record)
   // Drop any follow of a blocked account (best-effort; ignore if not following).
-  if (isFollowing(subjectDid)) unfollowUser(subjectDid).catch(() => {})
+  if (wasFollowing) unfollowUser(subjectDid).catch(() => {})
 }
 
 export async function unblockUser(subjectDid) {
   if (noAccount()) return
+  const excepted = saveException('block', subjectDid, true)
   const collection = svc.TRACKER_COLLECTIONS.block
   const mine = state.blocks.find((b) => b.value?.subject === subjectDid)
-  const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
-  set({ blocks: state.blocks.filter((b) => b.value?.subject !== subjectDid) })
-  persist()
-  await enqueueDelete(collection, rkey)
+  if (mine || !excepted) {
+    const rkey = mine?.rkey || (await deterministicRkey(`${did}|${subjectDid}`))
+    set({ blocks: state.blocks.filter((b) => b.value?.subject !== subjectDid) })
+    persist()
+    await enqueueDelete(collection, rkey)
+  }
+  await excepted
 }
 
 // ---- moderation: engagement gate defaults ----
@@ -6649,20 +6787,20 @@ export async function setQuickLogMode(uri, mode) {
 
 // ---- hooks / selectors ----
 export function isFollowing(subjectDid) {
-  return state.follows.some((f) => f.value?.subject === subjectDid)
+  return state.graph.allFollows.has(subjectDid)
 }
 export function isLiked(subjectUri) {
   return state.likes.some((l) => l.value?.subject === subjectUri)
 }
 export function isBlocked(subjectDid) {
-  return state.blocks.some((b) => b.value?.subject === subjectDid)
+  return state.graph.allBlocks.has(subjectDid)
 }
-// The set of DIDs the viewer has blocked (their OUTGOING blocks) — passed to the
-// feed/notification services so a just-tapped Block hides content immediately,
-// before the record is indexed. The reverse direction (who blocked me) is only
+// The DIDs the viewer has blocked (their OUTGOING blocks), those who use this
+// app first — passed to the feed/notification services so a just-tapped Block
+// hides content immediately, before the record is indexed. The reverse direction (who blocked me) is only
 // knowable from the AppView and is added there.
 export function blockedDids() {
-  return state.blocks.map((b) => b.value?.subject).filter(Boolean)
+  return blockList(state.graph)
 }
 // The account-wide engagement default (falls back to 'everyone').
 export function getDefaultEngagement() {

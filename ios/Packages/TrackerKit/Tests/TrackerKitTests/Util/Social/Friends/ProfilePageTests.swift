@@ -39,6 +39,7 @@ import Testing
         #expect(you.words == P.Words("You blocked Mira Okafor", "You won’t see each other’s check-ins, likes or replies here.") && you.unblock)
         let them = P.blocked(P.Blocks(stored: false, own: .known, by: BlockSet.BlockedBy(blocked: true)), Self.mira)
         #expect(them.words == P.Words("This profile isn’t available", "You and this account can’t see each other’s trackers, check-ins or replies here.") && !them.unblock)
+        #expect(P.unblockedToast(Self.mira, onBluesky: true) == "Unblocked Mira Okafor here. You still block them on Bluesky.")
         #expect(P.unblockedToast(Self.mira) == "Unblocked Mira Okafor." && P.unblockedToast(PersonRef(did: "did:plc:x")) == "Unblocked this account.")
     }
 

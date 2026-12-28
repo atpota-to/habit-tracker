@@ -103,11 +103,11 @@ import Observation
                                          locale: cx.clock.locale)
     }
 
-    /// The store's follow records, which count offline and at once.
+    /// The store's, which count offline and at once.
     public var following: CountWords {
         let both = blocks.both
-        let count = cx.store.follows.count { Analytics.truthyString($0.value["subject"]).map { !both.contains($0) } ?? false }
-        return FriendsProfile.countWords(Double(count), known: cx.store.ownRecords == .known || count > 0, noun: "following",
+        let count = cx.store.graph.follows.count { !both.contains($0) }
+        return FriendsProfile.countWords(Double(count), known: cx.store.ownGraph(.follow) == .known || count > 0, noun: "following",
                                          locale: cx.clock.locale)
     }
 }

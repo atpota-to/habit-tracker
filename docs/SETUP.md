@@ -63,6 +63,9 @@ on a server of its own) — plus **Supabase**.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   Find a group stays hidden until the consumer indexes `org.atgrp.declaration`
   (§6).
+- ▢ **Bluesky follows and blocks** (D-36): apply `sql/032_bluesky_graph.sql`,
+  then update the consumer (§6). Until both are there the app doesn't offer it,
+  so the web can be deployed at any time.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   so the consumer can deploy on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
@@ -116,6 +119,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
 | `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
+| `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -384,7 +388,9 @@ the `trackerapp_` tables). To set it up anew:
    `dimension` and `unit_override`). Deployed before `026`, every entry it
    indexes fails, workout or not (the column `route`, a public route's
    polyline). `021` has the same rule for blocks and `engagement`
-   (`docs/MODERATION.md`).
+   (`docs/MODERATION.md`). `032` goes in before the consumer that reads
+   Bluesky's follows and blocks: without it that part does nothing, and the
+   app doesn't offer it.
 2. On a long-running host (VPS/Fly/Railway — **not** Vercel serverless; it holds a
    WebSocket), copy `jetstream-consumer/.env.example` to `.env`, set
    `SUPABASE_URL` + `SUPABASE_KEY` (service role) in it and run it with
@@ -396,6 +402,14 @@ the `trackerapp_` tables). To set it up anew:
    through the same row mapper): every account the database holds anything of,
    or the handles or DIDs named after it. Then leave the consumer running on
    the firehose.
+
+**Bluesky follows and blocks** (`sql/032`, D-36). For the accounts whose
+preferences say so, the consumer reads their two lists at their host and then
+listens for those accounts alone. It learns who they are from the preferences
+records it sees, so once, after deploying it, run `node src/backfill.js`: it
+reads the preferences of everyone already here, and "here so far" counts them
+from the start. `select count(*), count(*) filter (where follows) from
+trackerapp.trackerapp_graph_settings;` says how many it knows.
 
 **Accounts that leave.** With `sql/028` the consumer acts on the network's
 `account` notices: an account whose host says it was deleted goes from the

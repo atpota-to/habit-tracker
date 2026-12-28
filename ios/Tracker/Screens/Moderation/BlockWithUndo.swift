@@ -25,11 +25,13 @@ import TrackerKit
         }, takesFocus: !staying)
     }
 
-    /// Unblocks them, from their profile or the list of blocked accounts, and
-    /// says so with Undo, which blocks them again.
-    static func unblock(_ person: PersonRef, toasts: ToastCenter, unblock: () -> Void, reblock: @escaping @MainActor @Sendable () -> Void) {
+    /// Unblocks them from their profile, and says so with Undo, which blocks
+    /// them again.
+    static func unblock(_ person: PersonRef, store: TrackerStore, toasts: ToastCenter, unblock: () -> Void, reblock: @escaping @MainActor @Sendable () -> Void) {
+        // Asked before it goes.
+        let toast = ProfilePage.unblockedToast(person, onBluesky: person.did.map { store.blueskyHas(.block, $0) } ?? false)
         unblock()
-        toasts.push(ProfilePage.unblockedToast(person), ttl: ProfilePage.undoTTL, action: ToastAction(label: "Undo", perform: reblock))
+        toasts.push(toast, ttl: ProfilePage.undoTTL, action: ToastAction(label: "Undo", perform: reblock))
     }
 
     /// The words beside a Block: what it does, said honestly.

@@ -149,6 +149,12 @@ public protocol StoreServices: Sendable {
     func sendComposedPost(did: String, post: ComposedPost) async throws -> PostResult
     // didResolver.js
     func resolveHandleToDid(_ handle: String) async throws -> String?
+    // bskyGraphService.js
+    /// Whom the account follows, or blocks, on Bluesky, the latest first;
+    /// throws unless the whole list came back.
+    func readBskyList(did: String, kind: BskyGraph.Kind) async throws -> [String]
+    /// Those of `dids` who use this app; nil when the AppView can't say.
+    func accountsHere(_ dids: [String]) async -> [String]?
 }
 
 public extension StoreServices {
