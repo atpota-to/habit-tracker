@@ -38,7 +38,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-31, all
+- `docs/design/decisions.md`: product decisions D-1 to D-35, all
   decided. Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -80,7 +80,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`).
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
+    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-35).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -199,7 +200,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   checkpoints, their blockers, the goal words, the challenge's pace, the
   lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection`,
-  `check-glyphs`; people `check-friends`,
+  `check-glyphs` (a tracker's emoji and colour: its own emoji, the stand-in's
+  order, a hex colour, a caller's kind never changing a tracker's mark);
+  people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
@@ -215,7 +218,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing, first run and its areas); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -243,7 +246,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   fields it keeps, a film's log, review and list items, the counts, the
   head's, row's and tile's words, the one tap, New tracker's two kinds);
   the harness's fakes `check-preview-social`.
-  Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
+  Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
+  pairs over a sweep of 7,102 custom colours, a tint that shows against the
+  page, `customColor.js`'s copy of the neutrals, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`
@@ -268,7 +273,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
-  `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
+  `measured`, `metrics`, `colours` (seven trackers in colours of their own,
+  a near-white and a near-black among them, and one with no emoji; D-35),
+  `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
   (Running, Cycling and Pool swims, three workouts; the evening check-in
@@ -411,12 +418,21 @@ cover number, time, list and dataset, not game or project.
   before writing any JSX or CSS, and the artboard for the screen you are on.
   Build screens from the `src/ui/` primitives. Never hardcode a hex: tokens
   live in `src/ui/tokens.css` (light and dark). A tracker's colour is its
-  `color` field (label ids brick/slate/mustard/moss/plum/kraft, else grey), read
-  through `utils/trackerGlyph.js#colorIdOf` (over `utils/labels.js#labelOf`) and set
-  as `data-label` so the `--l-*` roles pick it up; its glyph is
-  `utils/trackerGlyph.js#glyphNameFor`, drawn by `screens/shared/TrackerGlyph.jsx`,
-  the same on every screen. Status is never a colour. Verify a screen with the
-  preview harness in both themes, not by eye.
+  `color` field: a label id (brick/slate/mustard/moss/plum/kraft, else grey)
+  or a hex of the owner's own (D-35; the one hex the app handles, as data),
+  read through `utils/trackerGlyph.js#colorIdOf` (over
+  `utils/labels.js#labelOf`) and set as `data-label={labelAttr(color)}` so the
+  `--l-*` roles pick it up. A hex's roles are worked out by
+  `utils/customColor.js` (to the labels' contrast rules; about a quarter of
+  colours are drawn a shade darker or lighter than picked, the record keeping
+  the pick) and written once per colour by `utils/labelStyles.js`: never set
+  a `--l-*` role inline. `customColor.js` imports nothing (`api/og.js`
+  bundles it) and copies the neutrals it measures against (`TOKEN_MIRROR`,
+  which `check-tokens` holds to `tokens.css`). A tracker's mark is its emoji
+  (`icon`), `utils/trackerGlyph.js#emojiFor`, drawn by
+  `screens/shared/TrackerGlyph.jsx`, the same on every screen; the line
+  glyphs are for what is not a tracker. Status is never a colour. Verify a
+  screen with the preview harness in both themes, not by eye.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS`
   (`src/services/trackerService.js`: the six substrates, `entry`, `folder`, the
   social collections, the boards, and the singletons; `checkins` and `checkin`
@@ -655,7 +671,8 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
-their records in Bookhive and Popfeed.
+their records in Bookhive and Popfeed. Phase 12 is emoji and any colour
+(P12.1 to P12.3, D-35), on the web; its iOS port (P12.4) is not started.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (authored, not deployed) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -749,10 +766,34 @@ one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-UR
 are **Areas** in the UI and have a page of their own (see Areas): New area is
 made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
-choose its areas. A
-tracker's optional emoji (`icon`, offered as suggestions from its
-name, `utils/emojiSearch.js`) is never drawn: it and the name only pick the line
-glyph (`utils/trackerGlyph.js`).
+choose its areas.
+
+**Emoji and any colour** (P12.1 to P12.3, D-35; no artboard, spec §3.3 "A
+colour of your own", §6 "Emoji and colour", §10.37). A tracker's mark is its
+emoji (`icon`), drawn on every screen that draws a tracker
+(`utils/trackerGlyph.js#emojiFor`, `screens/shared/TrackerGlyph.jsx`,
+`ui/Emoji`): on the colour's tint in a row or a tile, on a white tile on a
+solid. One without an emoji wears a stand-in (a word in its name, its sport,
+how it is logged, its substrate: `GLYPH_EMOJI`, `SPORT_EMOJI`) and nothing is
+written for it. An emoji is asked for when a tracker is made
+(`trackerForm.js#createBlocker`, `EMOJI_BLOCKER`: the Details step's button
+reads "Pick an emoji" and opens the sheet); a workout, Books and Films start
+with theirs; first run writes one for every idea
+(`firstRun.js#seedItemsFor`, a typed idea's from `emojiSearch.js#emojiForWords`);
+saving settings never asks (`settingsBlocker`). The emoji sheet
+(`screens/shared/EmojiSheet.jsx`) searches every emoji
+(`utils/emojiSearch.js#searchEmojis` over `constants/emojis.js`), in nine
+groups, with suggestions from the tracker's name. The colour is six swatches
+and Any colour (`ui/Swatches`' `more`), which opens the colour sheet
+(`screens/shared/ColourSheet.jsx`: `ui/ColorField`, Hex, the seven): a hex,
+upper case, in the `color` field, which the lexicons already allow, so there
+is no lexicon, SQL or consumer change. A legacy hex draws as itself, no
+longer as its nearest label. The share card draws a route in a custom
+colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
+it (`ui/Sheet`), since both pickers open from inside a page's form. Not
+ported to iOS, which draws a hex as the nearest of the six named colours and
+keeps its line glyphs until it is (`docs/ios/README.md`, "Emoji and any
+colour"). Preview: `--variant colours`.
 
 **Logging outside a check-in** is the log sheet (`screens/log/LogSheet.jsx`,
 `LogBodies.jsx`, `JournalBody.jsx`; `openLogSheet(trackerUri, { date })`), opened

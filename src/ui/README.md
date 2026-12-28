@@ -45,14 +45,20 @@ overview. Where they disagree, the code is right; fix this file.
 
 ### Label colours
 
-A tracker's colour is its `color` field, one of seven label ids: `brick`,
-`slate`, `mustard`, `moss`, `plum`, `kraft`, or `grey` (absent or unknown). A
-screen resolves it with `utils/trackerGlyph.js#colorIdOf`
-(`utils/labels.js#labelOf`, with `'grey'` for none) and passes the id down;
-`labelOf` alone returns `null` for grey, which a component reads as "inherit
-an ancestor's label". Components put it on an element as
-`data-label="<id>"`. `tokens.css` maps that attribute to a set of roles that
-every descendant reads:
+A tracker's colour is its `color` field: one of seven label ids (`brick`,
+`slate`, `mustard`, `moss`, `plum`, `kraft`, or `grey` for absent or
+unknown), or a hex of the owner's own, `#RRGGBB` (D-35). A screen resolves it
+with `utils/trackerGlyph.js#colorIdOf` (`utils/labels.js#labelOf`, with
+`'grey'` for none) and passes the id down; `labelOf` alone returns `null` for
+grey, which a component reads as "inherit an ancestor's label". Components
+put it on an element as `data-label={labelAttr(color)}` (`ui/labels.js`; the
+id itself, a hex included). `tokens.css` maps a label's attribute to a set of
+roles that every descendant reads; for a hex `labelAttr` has the same roles
+written into one `<style data-custom-labels>` the first time the colour is
+seen (`utils/labelStyles.js`, the values from `utils/customColor.js`: spec
+§3.3 "A colour of your own"), light and dark, so a component never tells the
+two apart. A colour still being picked is `data-label="preview"`
+(`setPreviewLabelStyle`), which the colour sheet alone uses.
 
 | Role | Use |
 |---|---|
@@ -231,7 +237,7 @@ Then read the PNGs and compare them with `docs/design/artboards/png/`.
 |---|---|
 | `00-Tokens` | Every token in the current theme, the text-on-surface contrast table, each label's roles drawn on a card, a tile and the check-in, and the type scale |
 | `10-Actions` | Button (incl. the two-line primary), IconButton, Pick, PickGroup, Kbd |
-| `11-Choosing` | Segmented (three kinds), ChoiceCard, ChoiceGroup (managed), Checkbox, Swatches, ChipToggle, Select (three looks), ChipRadioGroup and DayPicker, Stepper |
+| `11-Choosing` | Segmented (three kinds), ChoiceCard, ChoiceGroup (managed), Checkbox, Swatches (and with Any colour), ColorField, ChipToggle, Select (three looks), ChipRadioGroup and DayPicker, Stepper |
 | `12-Fields` | Field, TextArea, SearchField and their states |
 | `13-Lists` | Avatar, Chip (editable, with the focus hand-off), ListRow (and a long handle in a 300px rail), Section, PageHeader (a cold shared link's `back.link` among the sub-page headers), SolidHero and SolidPanel (and the same link on the band), BackLink, Empty, Skeleton |
 | `14-Overlays` | Toast, Sheet (D4b built from DayPicker, AmountInput and PrivacyNote), Dialog, ResponsiveSheet, Menu (live and inline) |
@@ -351,10 +357,23 @@ A native 22px checkbox in ink. Artboards: D0b, D10.
 
 #### Swatches (`Swatches.jsx`)
 The tracker colour picker: seven 44px circles. Artboards: D8, DD4.
-- Props: `{ value, onChange(id), label = 'Colour', labelledBy, options = LABEL_IDS, names = {}, surface = 'page', spread = true, className }`; re-exports `LABEL_IDS`, `LABEL_NAMES` from `labels.js`
+- Props: `{ value, onChange(id), label = 'Colour', labelledBy, options = LABEL_IDS, names = {}, surface = 'page', spread = true, more, className }`; re-exports `LABEL_IDS`, `LABEL_NAMES` from `labels.js`
+  - `more = { color, selected, label = 'Any colour', onOpen }` adds a last circle ringed with the spectrum (`--spectrum`) that opens a colour picker (D-35, not drawn). It shows a plus, or, when `selected` (the colour is none of `options`), `color` as its centre with the selected ring.
   - `surface` (`'page'` · `'canvas'` · `'surface'` · `'sunken'`) sets the gap colour; `spread` spaces them across a phone row and packs them left from 1000px.
 - States: selected (`--l-ring-shadow`, a 3px gap in the surface colour, a 2px ink ring); a focused selected swatch moves its focus ring out to 7px.
-- Accessibility: a `radiogroup` with roving tabindex; each circle is named ("Brick") with a tooltip.
+- Accessibility: a `radiogroup` with roving tabindex; each circle is named ("Brick") with a tooltip. `more` is a button beside the group, not a radio (arrowing onto it would open a sheet), named by its `label` ("Any colour", or the screen's "Any colour, #C2267A chosen").
+
+#### ColorField (`ColorField.jsx`)
+Any colour: a field of one hue's shades over a hue slider. Not drawn (D-35).
+- Props: `{ hue = 0, saturation = 0, brightness = 0, color, onChange({ h, s, v }), shadeLabel = 'Shade', hueLabel = 'Hue', className }`; hue 0 to 360, saturation and brightness 0 to 1 (HSV), `color` the hex they make, painted inside the thumb (`utils/customColor.js#hexToHsv`, `hsvToHex` convert). Controlled. Pair it with a hex field, the way in that needs neither control.
+- The field is paler to the left and darker to the foot (`--shade-fall` over white to the hue); a press or a drag anywhere on it moves the thumb. The hue is a native range on `--spectrum-track`.
+- The only inline styles are computed: the thumb's place, and the hue and the colour as custom properties.
+- Accessibility: the thumb is a `slider` named by `shadeLabel`, saying "Saturation 80%, brightness 76%": the arrows move a step, Shift ten, Home and End the palest and the fullest, Page Up and Page Down the lightest and the darkest. The hue is named by `hueLabel` and says its degrees.
+
+#### Emoji (`Emoji.jsx`)
+An emoji drawn as a picture at a size, in the platform's emoji face (`--font-emoji`). D-35.
+- Props: `{ children, size = 20, spoken = false, className }`; `size` is the font size in px (a custom property, the one inline style); the box is square, 1.2 times the size, since an emoji's width differs by device.
+- Accessibility: `aria-hidden` (the row, heading or button around it carries the words) unless `spoken`, for a picker's cell whose button has no other words.
 
 #### ChipToggle, ChipToggleGroup (`ChipToggle.jsx`)
 Multi-select idea chips. Artboard: D0a.
@@ -428,9 +447,9 @@ A display chip, not a control. Artboards: D1, D2, D8, D10, D11, D15.
 
 #### ListRow, List, RowIcon (`ListRow.jsx`)
 A row in a list, 50 to 64px. Artboards: D1, D12, D16, DD3.
-- Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', density = 'default', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'solid', className })`
+- Props: `ListRow: forwardRef({ title, subtitle, value, leading, trailing, chevron, href, linkAs, onClick, size = 'auto', current = false, variant = 'plain', density = 'default', as = 'li', className, titleId, ...rest })`; `List({ label, labelledBy, plain = false, className, children })`; `RowIcon({ icon, color, size = 40, tone = 'tint', className })`
   - `size`: `'auto'` (64 with a subtitle, else 50) · `'sm'` 50 · `'md'` 56 · `'lg'` 64; `variant = 'card'` is the outlined card link (D1, D16); a `<strong>` in `value` is ink 800 ("3rd of 6").
-  - `density = 'tracker'` draws the row to `TrackerRow`'s measure (58px, 7px 6px, the name at its weight with or without a subtitle), for a row among TrackerRows (an area's challenges); lead it with `RowIcon size={36}`, TrackerRow's tile. `RowIcon`'s sizes are 32, 36 and 40.
+  - `density = 'tracker'` draws the row to `TrackerRow`'s measure (58px, 7px 6px, the name at its weight with or without a subtitle), for a row among TrackerRows (an area's challenges); lead it with `RowIcon size={36}`, TrackerRow's tile. `RowIcon`'s sizes are 32, 36 and 40. `RowIcon`'s `icon` is a node (an `<Emoji>`, a line icon); `tone = 'tint'` is the label's tint, the tile a tracker's emoji sits on (D-35; D1 and D12 drew a line glyph on its solid), `'neutral'` D12's groups.
 - States: static, link (`href`), button (`onClick`), hover, `current` (`--fill-on`). A title or subtitle too long for its line wraps inside the text column (`overflow-wrap: anywhere`), never running under the value; a handle can break before each dot with `<wbr>` (the challenge's Invited rail), the wrap then the fallback for one part too long.
 - Accessibility: `List` is a `<ul role="list">`. `trailing` sits outside the link or button (a Follow button). `current` sets `aria-current` (a string value is used as given). Real spaces sit between the title, subtitle and value (the flex boxes draw none), so the row's words read apart. Rules separate rows, none after the last, and give way either side of a lit row (the current one, or the one under the pointer or the focus), so its rounded fill or ring never meets a straight line.
 
@@ -489,7 +508,8 @@ One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/t
 
 #### Sheet, ResponsiveSheet, Modal, tabbables (`Sheet.jsx`)
 The phone bottom sheet and the modal engine. Artboards: D4b, D14; spec 4.1, 10.4.
-- Props: `Modal({ kind = 'sheet', open, onClose, title, description, leading, showClose = true, closeLabel = 'Close', closeDisabled = false, footer, initialFocus, labelledBy, inline = false, className, children })`; `Sheet(props)` is `kind: 'sheet'`; `ResponsiveSheet(props)` is `kind: 'responsive'` (a sheet under 1000px, a dialog from 1000px, by CSS); `tabbables(root)` lists focusable elements.
+- Props: `Modal({ kind = 'sheet', open, onClose, title, description, leading, showClose = true, closeLabel = 'Close', closeDisabled = false, toolbar, footer, initialFocus, labelledBy, inline = false, className, children })`; `Sheet(props)` is `kind: 'sheet'`; `ResponsiveSheet(props)` is `kind: 'responsive'` (a sheet under 1000px, a dialog from 1000px, by CSS); `tabbables(root)` lists focusable elements.
+- `toolbar` sits between the title and the body and never scrolls (the emoji sheet's search and groups). A form submitted inside a sheet stays in it: the sheet stops the event, which React would otherwise carry through the portal to a form on the page it was opened from.
 - An answer that can't be undone (Delete, Discard, Sign out) is a button marked `data-final=""`: a pointer's press on it counts once the sheet has been up for 0.6 s (`utils/readFirst.js`), so the double click that opened the sheet never answers it. A key's press, and Cancel, answer at once. Leave it off what has an Undo.
 - States: closed, rising (`--dur-rise`, solid, on `--ease-settle`; a fade under reduced motion), open, exiting (`--dur-sink`). The body scrolls, fading at its top or foot while more is hidden there (scroll edges, under Shell). One that opens as another exits takes that one's scrim over (`data-handoff` on the two portal hosts), so the page behind keeps one dimness. 32px top radius, grabber, safe-area foot; a plain Sheet is capped at 560px on desktop. `inline` renders a static, non-modal picture for docs and the gallery.
 - Under the keyboard (iPhone): iOS never resizes the layout viewport for the keyboard, so a sheet with a focused field ends where the keyboard's cover begins, and from iOS 26 that cover is glass and WebKit clips every fixed layer at that edge while it draws the page on beneath. The page would show under the sheet, undimmed, and nothing fixed can cover it. A bottom sheet (`sheet`, and `responsive` under 1000px) therefore has a fill beside its layer in the portal: `position: absolute`, so page content, kept where the layer ends by `useKeyboardFill.js` (rules in `utils/keyboardFill.js`, asserted by `check-shell`). It carries the scrim's dimness across the page and the sheet's surface under the sheet. It is on from the moment a field that opens the keyboard takes focus in the sheet until the keyboard is down, a screen tall, and past the page's own end (a screen at the most) only once the keyboard is measured up. iOS only (`@supports (-webkit-touch-callout: none)`); a Dialog has none.

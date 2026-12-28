@@ -135,8 +135,8 @@ Focus rings and text on dark are `#FFFFFF`.
 
 A tracker's `color` field keeps the label ids it holds today (`brick`, `slate`,
 `mustard`, `moss`, `plum`, `kraft`, absent means `grey`), so no data migrates.
-`utils/labels.js#labelOf` stays (it also maps legacy hexes); only the values
-change. Each label has five roles:
+`utils/labels.js#labelOf` stays; only the values change. A hex is a colour of
+the owner's own (below). Each label has five roles:
 
 | Label | Solid (card, swatch, bar) | On solid | Tint (tile, chip) | Ink (text on tint) | Dot on dark |
 |---|---|---|---|---|---|
@@ -155,6 +155,29 @@ Also from the artboards: soft bars for "no entry" days in a label's chart
 Use: a check-in card is the label's solid with on-solid text; a board tile,
 logged chip and ledger cell is the tint with ink text; the queue chip on the
 dark hero is a dot in the on-dark colour.
+
+**A colour of your own (D-35).** `color` may also hold a hex, `#RRGGBB` (the
+lexicons already allow one). It has no row in the table: its roles are worked
+out by `utils/customColor.js#customRoles`, to the contrast rules the seven are
+held to, and written once per colour as a rule (`utils/labelStyles.js`), so
+`data-label` carries the hex and every `--l-*` role reads as it does for a
+label, in both themes.
+
+- The solid is the colour as picked wherever ink or white words read on it
+  (4.5:1). About one colour in four, the mid-bright ones, takes neither: it
+  is drawn a little darker until white reads, or a little lighter until ink
+  does, whichever moves it less. The record keeps the colour as picked, and
+  the colour sheet says when this happens.
+- The tint is the solid let down into the page, and never closer to the page
+  than the faintest label's tint (a near-white colour in light and a
+  near-black one in dark would otherwise vanish).
+- Words and marks on the tint are the solid pulled toward ink (light) or
+  white (dark) until they read.
+- A solid that doesn't show against the page wears a ring, as mustard does.
+
+`scripts/design/check-tokens.mjs` runs every pair it asserts for a label over
+a sweep of the whole colour space (7,102 colours), in both themes. A legacy
+hex is no longer read as its nearest label: it draws as itself.
 
 ### 3.3a Dark theme (required)
 
@@ -392,7 +415,16 @@ artboard.
   the one selection style for cards. D7, D9, D10, D14.
 - `Checkbox`: native, `accent-color: var(--ink)`, 22px. D0b, D10.
 - `Swatches`: 44px circles; selected gets a 3px paper gap and a 2px ink ring;
-  mustard carries its outline. D8, DD4.
+  mustard carries its outline. D8, DD4. With `more` (D-35, not drawn) the
+  last circle is ringed with the spectrum and opens the colour sheet: a
+  button beside the radiogroup, never a radio (arrowing onto it would open
+  it). It shows a plus, or the chosen colour once it is none of the six.
+- `ColorField` (D-35, not drawn): any colour. A field of one hue's shades,
+  paler to the left and darker to the foot, over a hue slider. The field
+  answers a press and a drag; its thumb is a slider for the keyboard (§8);
+  the hue is a native range.
+- `Emoji` (D-35): an emoji at a size, in the platform's own emoji face
+  (`--font-emoji`), `aria-hidden` unless it is the only name a control has.
 - `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a.
 
 **Fields**
@@ -403,7 +435,9 @@ artboard.
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
 - `TrackerRow`: a tracker with its one-tap action (64×44) on the right, and
-  up to three metric lines under it (P8.2). D4.
+  up to three metric lines under it (P8.2). D4. Its tile is the label's tint
+  with the tracker's emoji on it (D-35; the artboards drew a solid tile with
+  a white line glyph).
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
@@ -431,7 +465,7 @@ artboard.
   `count`, "One is waiting" when a random moment has passed, and the next time
   when nothing is due. With several check-ins, the one due soonest gets the
   hero and the rest are rows under it.
-- `CheckinCard`: header (tracker icon, name, an "Off your profile" pill when
+- `CheckinCard`: header (the tracker's emoji on a white tile, D-35; name, an "Off your profile" pill when
   the tracker is off the profile), the question (`h1`), a hint, the input, and
   a foot of Back · Add a note · Later (plus the real no where it applies). The
   next card peeks behind on phone. D2, D2b, D2c, DD2. Inputs by kind:
@@ -463,7 +497,10 @@ artboard.
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
-  is `inert`. D4b, D14.
+  is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
+  body and never scrolls (the emoji sheet's search and groups). A form
+  submitted inside a sheet never submits a form on the page it was opened
+  from.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
   20:12" (a card of automatic figures alone says its day, "Songs · Today":
   they are stamped with the day and no time, and nowhere else is one printed
@@ -615,12 +652,42 @@ Just you).
   nothing to chart offers only Cancel. An empty project page has no foot
   (the Steps add field is the way on), and a tracker with nothing ever
   logged prints no words beside its month.
-- **One glyph and colour per tracker.** The artboards draw line glyphs, never
-  the emoji. The glyph comes from a tracker's emoji, else a word in its name,
-  else a workout's sport (the run glyph for every sport, §10.30), else how it
-  is logged, else its substrate
-  (`utils/trackerGlyph.js#glyphNameFor`), and its colour is its label, else
-  grey (`#colorIdOf`); every screen draws the same pair.
+- **One emoji and colour per tracker** (D-35; the artboards draw line
+  glyphs, never the emoji, and this replaces them). A tracker's mark is its
+  own emoji (`icon`), drawn as picked. One made before emoji were asked for
+  wears a stand-in until its owner picks: the emoji for a word in its name,
+  else its sport's, else the one for how it is logged, else its substrate's
+  (`utils/trackerGlyph.js#emojiFor`; nothing is written for it). Its colour
+  is its label or its own hex, else grey (`#colorIdOf`). Every screen draws
+  the same pair (`screens/shared/TrackerGlyph.jsx`): on the colour's tint in
+  a list, on a white tile on a solid (the check-in card, a tracker's head).
+  The line glyphs stay for what is not a tracker: the kinds in New tracker,
+  navigation, actions.
+- **Emoji and colour** (D-35; no artboard). In New tracker's Details and a
+  tracker's settings, Emoji is a 52px button beside Name, and Colour is six
+  swatches and the Any colour circle.
+  - **Pick an emoji** (a sheet on a phone, a dialog on desktop): a search
+    over every emoji ("Search every emoji"), nine groups (Smileys, People,
+    Nature, Food, Travel, Activity, Objects, Symbols, Flags), "Suggested
+    for Guitar" from the tracker's name above the open group, and the foot
+    Cancel and "Use 🎸". A press chooses, the foot (or Enter, or a double
+    click) uses it. A search with no answer says "No emoji for “zzzz”. Try
+    another word."; one with more than 300 says "The first 300 of 412. Add a
+    word to narrow it."
+  - **An emoji is asked for when a tracker is made**, after its name: the
+    step's button reads "Pick an emoji" and opens the sheet. A workout, Books
+    and Films start with theirs (a run's runner, a ride's cyclist, books,
+    the clapperboard), which a pick replaces. Saving a tracker's settings
+    never asks: one without an emoji keeps its stand-in.
+  - **Pick a colour**: the tracker as two of its screens draw it (a solid
+    card, a list row), the colour field and its hue, Hex, "Or one of these"
+    (the seven), and the foot Cancel and "Use this colour". Under Hex, when
+    the colour is drawn a shade off what was picked: "Drawn a little darker,
+    so the words on it stay readable." (or lighter). A hex that isn't one:
+    "Use six letters or digits: 0 to 9 and A to F." A colour of your own
+    prints its hex beside the Colour label.
+  - First run writes an emoji into every tracker it makes: the idea's own, a
+    typed idea's from its words, else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
   "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
@@ -1988,6 +2055,17 @@ Just you).
   describes the kinds it focuses), and the check-in's undo strip. A join and
   an unblock say so in their toast ("You joined Autumn kilometres. Run
   counts for it.", "Unblocked Mira Okafor.", with Undo).
+- **The emoji and colour sheets** (D-35). Pick an emoji: the search takes
+  focus on desktop (on touch nothing does, so the keyboard doesn't cover the
+  grid); the groups are a radiogroup, and every emoji is a radio in one
+  radiogroup, so Tab reaches the chosen one and the arrows walk the grid by
+  its rows and columns. Each is named by the emoji itself. Enter in the
+  search takes its first answer, Enter again uses it. Pick a colour: the
+  field's thumb is a slider (arrows a step, Shift ten, Home and End the
+  palest and the fullest, Page Up and Page Down the lightest and the
+  darkest; it says "Saturation 80%, brightness 76%"), the hue a native
+  range, and Hex the way in that needs neither. Any colour is a button, not
+  a radio, named "Any colour" or "Any colour, #C2267A chosen".
 - **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
   N adds a note; L saves it for later; Esc leaves (answers are kept); Space
   starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
@@ -2530,10 +2608,9 @@ accessibility, product and privacy, a first-time user) led to:
     - **Row is a sport and a form's word.** A rowing workout's noun is
       "row" ("3 rows", "Rows this week"), the word a form uses for an
       entry. Open for the owner.
-    - **One glyph for every sport.** A workout wears the run glyph whatever
-      its sport (`trackerGlyph.js#SPORT_GLYPH`), so a ride, a swim or a row
-      never reads as a form; whether each sport needs a line glyph of its
-      own (§6 "One glyph and colour per tracker") is open.
+    - **One glyph for every sport** was open here; it is closed by D-35: a
+      workout starts with its sport's emoji (`trackerGlyph.js#SPORT_EMOJI`:
+      a runner, a cyclist, a swimmer, a walker, a boot, a rower).
     - **Small things the build left as they are.** On desktop at 1280x800
       the tenth kind adds a row to What kind, so From another app sits
       under the Next bar until you scroll. The check-in's Same again row
@@ -2700,4 +2777,33 @@ accessibility, product and privacy, a first-time user) led to:
     they are made of the Settings pages', a sheet's and a flow's own parts.
     What is left open is in `docs/design/account-deletion.md`: §18 (what it
     can't do), §19 (the owner's) and §21 (what nobody has seen).
+37. **Emoji and any colour** (D-35; §3.3, §6 "Emoji and colour"). No artboard
+    draws the emoji tiles, the two sheets, the colour field or the Any colour
+    circle; they are built from the sheet's, the swatches' and the fields'
+    own parts. What it leaves open:
+    - **An emoji looks different on each platform.** It is drawn in the
+      device's own emoji face (Apple's, Google's, Microsoft's), so the same
+      tracker is not pixel for pixel the same everywhere, and an emoji newer
+      than a device's font draws as an empty box there. The list is Unicode's
+      as `src/constants/emojis.js` was built (`npm run build:emojis`).
+    - **No skin tones.** The sheet offers each emoji once, in its default
+      form. A record holding a toned one draws it as it is.
+    - **A colour may be drawn a shade off.** About a quarter of all colours
+      are darkened or lightened a little so words read on them (§3.3). The
+      sheet says so; the record keeps the colour as picked.
+    - **Other apps and the iOS app.** A hex in `color` is within the lexicon,
+      but a reader that knows only the six names draws it as it can. The iOS
+      app draws the nearest of the six (grey for a near-grey, very dark or
+      very pale one) and keeps its line glyphs until D-35 is ported
+      (`docs/ios/README.md`, "Emoji and any colour"), so a tracker can be one
+      colour on the web and another there.
+    - **Trackers made before** keep no emoji in their record until their
+      owner picks one, and are never asked.
+    - **Someone else's colour is theirs.** A profile, a feed card and a
+      challenge draw another person's tracker in the colour they picked.
+    - **The share card** draws a route in a custom colour's derived mark and
+      no emoji (`docs/OG.md`).
+    - **axe's "needs review"** on the emoji sheet's nine group buttons
+      (`label-content-name-mismatch`): each shows an emoji and is named by
+      its group ("Smileys"), as an icon button is.
 

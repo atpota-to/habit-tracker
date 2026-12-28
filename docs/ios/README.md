@@ -115,6 +115,48 @@ private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
 `src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
 alpha.
 
+**Emoji and any colour changed on the web on 2026-12-28 (D-35), and this app
+is not ported** (plan P12.4). On the web a tracker's mark is its emoji, an
+emoji is asked for when a tracker is made, and `color` may hold a hex. No
+spec here says so yet: 04 (`labels.js`), 05 (`trackerGlyph.js`,
+`trackerForm.js`, `firstRun.js`), 10 and 11 (the tiles, the swatches, the
+check-in card, a tracker's head) and 14 (Books and Films) describe the web
+before it. What this app does with the new records until then, read from its
+code, not tried on a device:
+
+- A hex `color` draws as the nearest of the six named colours, or grey for
+  one that is near grey, very dark or very pale (`TrackerLabels.labelOf`, the
+  web's rule before D-35). So a tracker can be one colour on the web and
+  another here.
+- It draws line glyphs, and a tracker's `icon` only picks one, as before.
+- Saving a tracker's settings here writes only what was changed
+  (`TrackerForm.settingsPatch` compares two built drafts), so it should leave
+  a hex colour and an emoji alone. Changing the colour here does replace a
+  hex with a named colour.
+- New tracker here never asks for an emoji, so a tracker made here has none
+  and wears a stand-in on the web.
+
+What to port, each from the web's file:
+
+1. `src/utils/customColor.js` (a hex's fifteen roles in both themes; it
+   imports nothing, and `scripts/design/check-tokens.mjs` holds it to the
+   contrast rules over a sweep of 7,102 colours) and `utils/labels.js`
+   (`labelOf` returns the hex, upper case; `isCustomLabel`). `TrackerLabel` is
+   an enum of seven today: a colour id becomes a label or a hex.
+2. `src/utils/trackerGlyph.js`: `emojiOf`, `emojiFor`, `GLYPH_EMOJI`,
+   `SPORT_EMOJI`, and `glyphNameFor`'s change (a substrate other than
+   `number` wins over a caller's `kind`). `check-glyphs.mjs` has the cases.
+3. `src/utils/trackerForm.js`: `createBlocker`'s `EMOJI_BLOCKER` ("Pick an
+   emoji to continue"; `settingsBlocker` never asks), and the emoji seeded by
+   `pickSport` and `pickLibrary`. `src/utils/firstRun.js#seedItemsFor` and
+   `emojiSearch.js#emojiForWords`: first run writes an emoji for every idea.
+4. The screens: spec §6 "One emoji and colour per tracker" and "Emoji and
+   colour", §8's sheet rules, §10.37. The web's two sheets are
+   `src/screens/shared/EmojiSheet.jsx` and `ColourSheet.jsx`; SwiftUI has a
+   `ColorPicker` of its own, which may serve in place of the colour field.
+5. Rerun the exporters after: `fixture-colours.json` (the harness's
+   `colours` variant) is already exported and in the preview worlds.
+
 Then:
 
 1. If the owner has answered something, build from the answer: 00 §8 says for
