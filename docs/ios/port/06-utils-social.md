@@ -3443,7 +3443,7 @@ out(null, null)
 
 - `spaceGate(sp = {}, { online = true })`: `supported` → `ready`; status idle
   or checking → `checking`; reason `backend` →
-  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }`;
+  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }` (the app's own words here: C-283);
   reason `pds` → `{ off, pds, 'Your account’s server doesn’t offer them yet', 'A private space is kept by the server that hosts your account, and most don’t offer one yet. Everything still works on the public network, and this turns on by itself once yours does.' }`;
   else `{ off, null, 'Couldn’t check just now', online ? 'The check didn’t get an answer. Check again in a moment.' : 'You’re offline. Checking needs a connection.', after?: 'If it keeps happening, sign out and back in.' }`
   with `after` only when online and refused (`errorStatus` 401/403 or `/scope/i` in `error`).

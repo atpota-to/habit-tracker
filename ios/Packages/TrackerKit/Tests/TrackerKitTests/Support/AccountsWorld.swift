@@ -148,7 +148,7 @@ import Testing
             case "/oauth/session":
                 var session = BFFRig.session(did, handle: Self.handle(did)).objectValue ?? [:]
                 let can = state.withLock { ($0.spaces.contains(did), $0.deletes) }
-                session["capabilities"] = ["spaces": .bool(can.0), "accountDeletion": .bool(can.1)]
+                session["capabilities"] = ["spaces": .bool(can.0), "spacesForm": "alpha", "accountDeletion": .bool(can.1)]
                 session["issuer"] = "https://pds.test"
                 return try MockTransport.Answer.json(.object(session)).get()
             case "/account/delete":

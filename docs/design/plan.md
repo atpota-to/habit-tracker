@@ -24,8 +24,8 @@ terms and posters first). **Phase 11** (2026-12-26) is Delete account on the
 web, iOS and the server (D-32): on in the web app since 2026-12-27, tried on
 no real account yet. What is left of its deployment, P11.4, is the owner's.
 **Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
-asks who can see it. Built in both apps; the iOS app hasn't been built with
-Xcode since, and the preferences lexicon has to be published again (P12.3).
+asks who can see it. Built in both apps, the iOS app built and tested on a Mac the
+same day; the preferences lexicon has to be published again (P12.3).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -532,10 +532,8 @@ The contract is `docs/design/account-deletion.md`.
   Spec §6 "Health trackers ask", §10.37.
 - [x] **P12.2** iOS: the same (`Util/Health/HealthData.swift`,
   `WhoCanSeeAsk.swift`, `Screens/Shared/WhoCanSeeSheet.swift`; 00's C-282).
-  TrackerKit is built and tested on Linux. The app and its tests are written
-  and parsed, not built.
-- [ ] **P12.3** Left for the owner: build the iOS app and run `TrackerTests` and
-  `TrackerUITests` on a Mac; publish the preferences lexicon again
+  Built and tested on a Mac on 2026-12-27 (`docs/ios/README.md`, the session log).
+- [ ] **P12.3** Left for the owner: publish the preferences lexicon again
   (`scripts/publish-lexicons.mjs`: only its `default` and description changed);
   read the policy's two sentences (`constants/legal.js`); and have someone
   qualified look at a Public default against data protection law (D-35).

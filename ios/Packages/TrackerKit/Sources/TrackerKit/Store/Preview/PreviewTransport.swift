@@ -113,7 +113,9 @@ struct PreviewTransport: HTTPTransport {
             guard !host.isErased(account.did) else {
                 return .previewJSON(["success": false, "error": "This account's data was deleted", "code": "DATA_DELETED", "authenticated": false], status: 401)
             }
-            return .previewJSON(["authenticated": true, "capabilities": ["spaces": .bool(servesSpaces), "accountDeletion": true],
+            return .previewJSON(["authenticated": true,
+                                 "capabilities": ["spaces": .bool(servesSpaces), "spacesForm": .string(BFFCapabilities.spacesForm),
+                                                  "accountDeletion": true],
                                  "issuer": "https://bsky.social",
                                  "user": ["did": .string(account.did), "handle": .string(account.handle),
                                           "displayName": .string(account.displayName), "avatar": .null]])

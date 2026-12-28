@@ -437,6 +437,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     - **a table** puts it in `backend/scripts/account-tables.mjs`, in the
       contract's §3.2, and in the function that deletes an account (the newest
       migration that has it).
+
+    `check-account-deletion` and the backend's `npm run check` fail until it
+    is done.
 18. **A health tracker is never given a visibility nobody picked** (D-35).
     Whatever makes a tracker asks `utils/healthData.js` first
     (`isHealthDraft`, `isHealthRecord`, `healthAsks`), and where nobody can be
@@ -444,9 +447,6 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `healthData.js#startsAs` (`trackerStore#getDefaultVisibility`), never from
     the preferences record itself. A stored record with no `visibility` still
     reads as Off your profile: the default is only for what is being made.
-
-    `check-account-deletion` and the backend's `npm run check` fail until it
-    is done.
 
 ## Theme
 

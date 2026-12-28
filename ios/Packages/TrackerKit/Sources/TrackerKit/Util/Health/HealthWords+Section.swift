@@ -281,7 +281,7 @@ extension HealthWords {
                                + (c.spaces ? ", or are kept in a private space where the tracker, a column or its routes say so." : "."),
                            namesSpace: c.spaces),
             HealthSentence("Reproductive health, state of mind, heart and blood pressure readings (heart rate during workouts too) and alcohol never leave \(here)."),
-            HealthSentence("It saves to Apple Health only what you log, never a figure it worked out."),
+            HealthSentence("It saves to Apple Health only what you log, never a figure it read there."),
             HealthSentence("It never uses Apple Health data for ads or marketing, never sells it, and shares it only as you choose here."),
             HealthSentence("It keeps nothing from Apple Health in iCloud."),
             HealthSentence("It reads a workout’s route only when you turn routes on for that tracker, and keeps only a simplified line, never the full track. A public route is public for good once saved."),

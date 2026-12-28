@@ -503,6 +503,7 @@ struct AccountDeletionRunnerTests {
         let off = DeletionRig(host, session: DeletionSession(spaces: false))
         guard case .serverDone(let note) = await off.runner.run() else { return #expect(Bool(false)) }
         #expect(note.spacesOff && note.left.isNothing)
+        #expect(!off.stages.all.contains(.spaces), "nothing says it is deleting them")
         let known = DeletionRig(Self.host(entries: 0, spaces: false), known: [Self.personal], session: DeletionSession(spaces: false))
         #expect(await known.runner.run() == .halted(.spaces))
     }

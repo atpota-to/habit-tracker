@@ -3,9 +3,10 @@
 The binding contract for Delete account: the web app, the iOS app, the
 backend, the SQL and the Jetstream consumer. Designed on 25 December 2026,
 built and checked by 26 December, and read that day against the code (commit
-`f7ea540e`), a sentence at a time. None of it is deployed, and nothing of it
-has met a real host, Stripe, Apple, Supabase or a phone: §21 names what is
-unproven. Whoever changes the code changes this file with it.
+`f7ea540e`), a sentence at a time. The SQL, the backend and the web are live since
+27 December 2026; the consumer and the iOS build are not (§17). No real account
+has been deleted with it yet: §21 names what is unproven. Whoever changes the
+code changes this file with it.
 
 Where this file and another disagree about deleting an account, this one
 wins. Words in quotes are the exact words on screen; `[App name]` is
@@ -763,7 +764,7 @@ project: `backend/scripts/check-account-sql.mjs`, which says so and passes
 where PGlite isn't installed.
 
 Run `027` again after it and the old `trackerapp_apply_entitlement` is back:
-run `028` after it, always.
+run `028` and then `031` after it, always.
 
 **Before applying**, ask the live project what `trackerapp_025_review_fixes`
 left there (it came from a branch that was never merged; `docs/SETUP.md` §1):
@@ -1388,6 +1389,8 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 **This stays** (a List)
 
 - "Posts you shared to Bluesky"
+- iOS, while it can't use private spaces (its C-283): "What you keep in private
+  spaces or added to groups on the web, until you delete it there"
 - "Books in Bookhive and films in Popfeed" (with a tracker of either)
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
 - "Copies others already made"
@@ -1432,7 +1435,9 @@ nothing to type.
 With no whole load: "Everything [App name] keeps in this account." With
 nothing in it: "This account has nothing in it yet. What our server and this
 device keep goes too." Their groups are said again here, by name, as on the
-page.
+page. On iOS, while its private spaces are off, never the second, and last: "What
+you keep in private spaces or added to groups on the web stays until you delete it
+there."
 
 **Keep it** (`secondary`) · **Delete it all** (`primary`; busy: "Checking")
 
@@ -1449,7 +1454,7 @@ closes it; Back leaves the page all the same, and then nothing begins.
 |---|---|---|
 | Question | h1 "Go on deleting?" "You started deleting this account’s [App name] data. 640 records are gone." (not at 0) "Everything [App name] keeps in this account now goes too, also what you saved since." | **Go on deleting** (`primary`) · Stop · Accounts |
 | Records | "640 of 1,316 deleted", or "640 deleted" | Stop · Accounts |
-| Spaces | "Deleting your private spaces." | Stop · Accounts |
+| Spaces | "Deleting your private spaces." (iOS: not where they are off) | Stop · Accounts |
 | Server | "Deleting what our server keeps. This takes about half a minute." | |
 | Device | "Clearing this device." | |
 | under Records and Spaces | web: "Keep this page open." iOS: "Keep [App name] open." | |
@@ -1532,7 +1537,9 @@ Then, in either case, each only when it is so:
 - `billing`: the App Store's and Patreon's lines of §13.1, from the answer,
   else the flag's; on iOS from StoreKit first
 - `spacesOff`: "Private spaces are switched off here at the moment, so none
-  was looked for."
+  was looked for." iOS (its C-283): "This app can’t use private spaces or
+  groups yet, so nothing in them was deleted. If you use them on the web, sign
+  in there and choose Delete account again."
 - "If bsky.social still lists [App name] as a connected app, you can remove it
   there."
 - another account here: "You’ll carry on as @x." (`carryOnWords`)
@@ -1624,8 +1631,8 @@ The same contract. What is the platform's own:
 ### 15.1 The policy (`src/constants/legal.js`)
 
 The privacy policy and the terms say all of this in their own words, and
-`check-you` holds their periods to these. **`POLICY_DATE` hasn't moved: it goes
-to the day of the release, never before §17's step 4.** A policy mustn't promise
+`check-you` holds their periods to these. **The consumer's own lines aren't there
+yet: they wait for §17's step 3, and `POLICY_DATE` moves again that day.** A policy mustn't promise
 what isn't there. What each promise rests on, at the longest:
 
 | It says | What keeps it |
@@ -1678,7 +1685,9 @@ second demo account to delete, and what is left of the risk (§19.4).
 
 ## 17. Order of deployment
 
-Nothing here has been done yet. The commands are in `docs/ios/README.md`,
+Steps 1, 2 and 4 were done on 27 December 2026, but for step 2's try with a
+throwaway account and step 4's policy lines that are the consumer's work alone;
+3 and 5 are still to do. The commands are in `docs/ios/README.md`,
 "Yours to do, in order".
 
 1. **`sql/028`**, after §10's questions to the live database. Nothing calls it
@@ -1761,9 +1770,9 @@ Each with what the build does until told otherwise.
    directly to the page. If the second one leads to Delete account in all
    three, it goes in `pdsHosts.js` for that host; until then the first is
    used, which is two presses away.
-5. **028, the backend and the consumer** are yours to deploy, with the
-   questions to the live database first (§10's three, and two more:
-   `docs/ios/README.md`, "Yours to do, in order", step 1).
+5. **The consumer** is yours to deploy (`docs/ios/README.md`, "Yours to do, in
+   order", step 4). 028 and the backend are live, the questions to the live
+   database asked first (docs/SETUP.md §1).
 6. **Stripe in test mode**: a plan cancelled by a deletion, a Checkout page
    paid after one, and a renewal of someone the network says is gone. Rows from
    016 named `legacy:…` hold no subscription, so a deletion can't cancel one

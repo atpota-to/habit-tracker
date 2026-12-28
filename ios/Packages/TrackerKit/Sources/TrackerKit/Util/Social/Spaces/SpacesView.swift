@@ -210,9 +210,9 @@ public enum SpacesView {
         if sp.supported { return SpaceGate(state: .ready) }
         if sp.isChecking { return SpaceGate(state: .checking) }
         if sp.reason == "backend" {
+            // Not the web's words: there the server's switch is all it can be (C-283).
             return SpaceGate(state: .off, reason: "backend", title: "Not switched on for this app yet",
-                             line: "This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.",
-                             after: "Once it does, sign out and back in to use them.")
+                             line: "This app can’t use private spaces yet, so everything you track here stays on the public network for now.")
         }
         if sp.reason == "pds" {
             return SpaceGate(state: .off, reason: "pds", title: "Your account’s server doesn’t offer them yet",
