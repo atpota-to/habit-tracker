@@ -873,7 +873,7 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 5,578 tests in 464 suites on Linux (2026-12-28), 4 issues, all in one test (above)
+swift test --package-path ios/Packages/TrackerKit          # 5,579 tests in 464 suites on Linux (2026-12-28), 4 issues, all in one test (above)
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
