@@ -47,8 +47,9 @@ extension TrackerForm {
         public let title: String
         /// What it is, or why it can't be picked.
         public let description: String
-        /// The one its tracker will have.
-        public let glyph: GlyphName
+        /// The emoji the card wears: a workout's sport's, which its tracker
+        /// starts with, else the one a tracker of its name stands in as.
+        public let emoji: String
         public let isTaken: Bool
     }
 
@@ -61,14 +62,14 @@ extension TrackerForm {
             let taken = preset.sport.flatMap(SportID.init(rawValue:)).flatMap(reader)
             return HealthCard(id: preset.id, title: HealthWords.title(preset),
                               description: taken.map(HealthWords.sportTaken) ?? HealthWords.description(preset),
-                              glyph: healthGlyphs[preset.id] ?? .amount, isTaken: taken != nil)
+                              emoji: healthEmoji[preset.id] ?? TrackerGlyph.emoji(.amount), isTaken: taken != nil)
         }
     }
 
-    private static let healthGlyphs = Dictionary(uniqueKeysWithValues: HealthPresets.all.map { preset in
+    private static let healthEmoji = Dictionary(uniqueKeysWithValues: HealthPresets.all.map { preset in
         var draft = pickHealth(startHealth(.empty), preset.id, viewer: UnitsViewer(system: .metric, did: nil))
         draft.name = HealthWords.title(preset)
-        return (preset.id, TrackerGlyph.name(for: TrackerGlyph.draftAsTracker(draft)))
+        return (preset.id, TrackerGlyph.emoji(for: TrackerGlyph.draftAsTracker(draft)))
     })
 
     /// From Apple Health was pressed: nothing is known but what was typed.
@@ -94,7 +95,10 @@ extension TrackerForm {
         let typed = JSText.trim(d.name), isOurs = typed.isEmpty || JSText.utf8Equal(typed, health.seededName)
         out.name = isOurs ? name : d.name
         out.color = d.color.isEmpty || d.color == health.seededColor ? color : d.color
-        (out.description, out.prompt, out.icon) = (d.description, d.prompt, d.icon)
+        // A workout's type brings its sport's emoji, as the workout template
+        // does (D-36); every other type asks for one, as any new tracker
+        // does. One the person picked stays.
+        (out.description, out.prompt, out.icon) = (d.description, d.prompt, seededIcon(d, out.icon))
         (out.visibility, out.engagement, out.space) = (d.visibility, d.engagement, d.space)
         health.preset = id
         if !preset.canSave { health.save = false }

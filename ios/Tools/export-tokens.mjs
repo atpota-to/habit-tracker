@@ -596,7 +596,8 @@ async function customFixture(T, summary) {
   const { createHash } = await import('node:crypto')
   return (
     JSON.stringify({
-      from: 'src/utils/customColor.js and the sweep of scripts/design/check-tokens.mjs, by ios/Tools/export-tokens.mjs',
+      generator: 'ios/Tools/export-tokens.mjs',
+      source: 'src/utils/customColor.js#customRoles over the sweep of scripts/design/check-tokens.mjs; src/utils/labels.js#labelOf',
       roles: custom.ROLE_NAMES,
       tintShows: custom.TINT_SHOWS,
       colours,

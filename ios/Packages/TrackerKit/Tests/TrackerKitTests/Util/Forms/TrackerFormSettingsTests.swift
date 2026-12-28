@@ -191,11 +191,16 @@ import Testing
         var blank = d
         blank.config.fields?[1].label = ""
         #expect(save(blank, keys) == "Name every column that holds data")
+        // A new one is asked for its emoji first (D-36); the web's draft here has 🏋️.
+        #expect(F.createBlocker(blank, cal: X.cal) == F.emojiBlocker)
+        blank.icon = "\u{1F3CB}\u{FE0F}"
         #expect(F.createBlocker(blank, cal: X.cal) == "Fix how Volume is worked out, or remove it")
         #expect(save(d.with(#"{"name":" "}"#)) == "Name it to save")
         #expect(save(d.with(#"{"config":{"fields":[{"id":"x","key":"a","label":"","type":"number"}]}}"#)) == "Name your column to save")
         let gone = d.with(#"{"goal":{"type":"reach","basis":"field","key":"weight","aggregation":"sum","targetValue":10}}"#)
-        #expect(F.createBlocker(gone, cal: X.cal) == "Choose what the goal measures")
+        #expect(F.createBlocker(gone.with(#"{"icon":"🏋️"}"#), cal: X.cal) == "Choose what the goal measures")
+        // Settings never ask for one.
+        #expect(save(gone, keys) != F.emojiBlocker && save(d, keys) == "")
     }
 
     @Test func whatASaveRemoves() {

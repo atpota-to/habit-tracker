@@ -41,6 +41,9 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     public var summary: String?
     public var labelID: TrackerLabel
     public var glyph: GlyphName
+    /// The emoji it wears (D-36); nil in a snapshot written before there was
+    /// one, where `mark` falls back to its glyph's stand-in.
+    public var emoji: String?
     /// Kept in a private space, the account's own or a group's.
     public var inSpace: Bool
     public var inGroupSpace: Bool
@@ -58,7 +61,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     public init(id: String, name: String, substrate: Substrate, inputMethod: String? = nil, unit: String? = nil,
                 dimension: String? = nil, scale: Int = 0, entryMode: String? = nil, sport: String? = nil,
                 ratingRange: ClosedRange<Int>? = nil, categories: [String] = [], vocabulary: [String] = [],
-                summary: String? = nil, labelID: TrackerLabel = .grey, glyph: GlyphName = .amount, inSpace: Bool = false,
+                summary: String? = nil, labelID: TrackerLabel = .grey, glyph: GlyphName = .amount, emoji: String? = nil, inSpace: Bool = false,
                 inGroupSpace: Bool = false, isConnected: Bool = false, fillsIn: Bool = false, isArchived: Bool = false, isMood: Bool = false,
                 figuresInApp: Bool = false) {
         self.id = id
@@ -76,6 +79,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
         self.summary = summary
         self.labelID = labelID
         self.glyph = glyph
+        self.emoji = emoji
         self.inSpace = inSpace
         self.inGroupSpace = inGroupSpace
         self.isConnected = isConnected
@@ -84,6 +88,9 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
         self.isMood = isMood
         self.figuresInApp = figuresInApp
     }
+
+    /// The emoji a widget draws for it.
+    public var mark: String { emoji.flatMap { $0.isEmpty ? nil : $0 } ?? TrackerGlyph.emoji(glyph) }
 
     /// A yes or no logged by hand: one tap does it, wherever it is drawn.
     public var isHabit: Bool { substrate == .number && inputMethod == InputMethod.toggle.rawValue && !isConnected && !isArchived }

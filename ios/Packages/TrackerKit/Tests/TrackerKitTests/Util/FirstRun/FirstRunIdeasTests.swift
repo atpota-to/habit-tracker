@@ -33,7 +33,10 @@ import Testing
         #expect(idea.note == note)
         #expect(!idea.isCustom)
         #expect(idea.preset.name == label)
-        #expect(idea.preset.icon == nil)
+        // Each has an emoji of its own, one whole emoji (D-36; which one,
+        // `TrackerMarksTests.everyIdeaStartsWithAnEmoji`).
+        let icon = try #require(idea.preset.icon)
+        #expect(!icon.isEmpty && TrackerGlyph.emoji(of: icon) == icon)
         if asked {
             let prompt = try #require(idea.prompt)
             #expect(prompt.count <= 120 && prompt.hasSuffix("?"))
@@ -51,18 +54,19 @@ import Testing
 
     @Test func theirPresets() throws {
         func raw(_ id: String) throws -> JSONObject { try #require(FirstRunIdeas.ideas.first { $0.id == id }).preset.raw }
-        // From the catalogue, under its own name and colour and with no emoji.
+        // From the catalogue, under its own name and colour, with the preset's emoji (D-36).
         #expect(try raw("idea:water") == [
-            "id": "gen-water", "substrate": "number", "inputMethod": "counter", "name": "Water", "unit": "glasses", "color": "slate",
-            "goal": ["type": "streak", "frequency": "daily", "timesPerPeriod": 8], "blurb": "Tap a glass each time; aim for 8 a day",
+            "id": "gen-water", "substrate": "number", "inputMethod": "counter", "name": "Water", "icon": "💧", "unit": "glasses",
+            "color": "slate", "goal": ["type": "streak", "frequency": "daily", "timesPerPeriod": 8],
+            "blurb": "Tap a glass each time; aim for 8 a day",
         ])
         #expect(try raw("idea:coffee") == [
-            "id": "coffee-cups", "substrate": "number", "inputMethod": "counter", "name": "Coffee", "unit": "cups", "color": "kraft",
-            "blurb": "Tap a cup each time",
+            "id": "coffee-cups", "substrate": "number", "inputMethod": "counter", "name": "Coffee", "icon": "☕", "unit": "cups",
+            "color": "kraft", "blurb": "Tap a cup each time",
         ])
         // The app's own, with no id.
         #expect(try raw("idea:weight") == [
-            "substrate": "number", "inputMethod": "value", "name": "Weight", "dimension": "mass", "unit": "kg",
+            "substrate": "number", "inputMethod": "value", "name": "Weight", "icon": "\u{2696}\u{FE0F}", "dimension": "mass", "unit": "kg",
         ])
         #expect(try #require(FirstRunIdeas.ideas.first { $0.id == "idea:weight" }).preset.id == "")
         #expect(try raw("idea:bluesky")["connection"] == ["collection": "app.bsky.feed.post", "metric": "count"])
@@ -95,7 +99,9 @@ import Testing
         }
         let ideas = groups.flatMap(\.ideas)
         #expect(Set(ideas.map(\.id)).count == ideas.count)
-        #expect(ideas.allSatisfy { $0.id == "preset:\($0.preset.id)" && $0.preset.icon == nil && $0.slot == .evening })
+        // Each keeps its preset's emoji (the web's 62, none without one).
+        #expect(ideas.count == 62)
+        #expect(ideas.allSatisfy { $0.id == "preset:\($0.preset.id)" && !TrackerGlyph.emoji(of: $0.preset.icon).isEmpty && $0.slot == .evening })
         #expect(ideas.filter { $0.note == "counts itself" }.map(\.preset.id) == ["music-scrobbles", "music-artists"])
         #expect(ideas.filter { $0.preset.substrate == .project }.allSatisfy { !$0.asked })
     }

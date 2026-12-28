@@ -59,7 +59,10 @@ import Testing
         #expect(text(shape) == lines)
         let parsed = Spec.parse(lines, cal: cal), d = try draft(shape), form = IdeaSpec.form(shape.kind)
         #expect(parsed.errors.isEmpty && d.substrate == form.substrate && d.inputMethod == form.input && d.name == shape.name)
-        #expect(TrackerForm.createBlocker(d, cal: cal).isEmpty, "it can be made as it is")
+        // It can be made as it is, but for the emoji every new tracker is
+        // asked for (D-36): New tracker's form asks, first run gives one.
+        #expect(TrackerForm.createBlocker(d, emoji: false, cal: cal).isEmpty, "it can be made as it is")
+        #expect(d.icon == "" && TrackerForm.createBlocker(d, cal: cal) == TrackerForm.emojiBlocker)
     }
 
     /// What New tracker opens on, written out again, is the same tracker.

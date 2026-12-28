@@ -178,8 +178,12 @@ import Testing
         #expect(G.challengeColor(bare("at://did:plc:mira/app.ethogram.challenge/c1")) == "moss")
         #expect(G.challengeColor(bare("", ["name": "Named"])) == "kraft")
         #expect(G.hashLabel("Autumn kilometres") == .moss && G.hashLabel("🏃") == .brick && G.hashLabel(nil) == .brick)
-        #expect(G.challengeGlyph(autumn, trackerGlyph: "run") == "trophy" && G.challengeGlyph(reading, trackerGlyph: "book") == "book")
-        #expect(G.challengeGlyph(reading) == "trophy" && G.challengeGlyph(nil, trackerGlyph: "run") == "trophy")
+        // check-groups: its emoji, the trophy (🏆) for a race, the counted tracker's for a streak (D-36).
+        let trophy = "\u{1F3C6}", runner = "\u{1F3C3}", books = "\u{1F4DA}"
+        #expect(G.challengeEmoji(autumn, trackerEmoji: runner) == trophy && G.challengeEmoji(reading, trackerEmoji: books) == books)
+        #expect(G.challengeEmoji(reading) == trophy && G.challengeEmoji(nil, trackerEmoji: runner) == trophy)
+        // A hex is a colour of the challenge's own (check-groups, D-36).
+        #expect(G.challengeColor(bare("x", ["color": "#c2267a"]), tracker: run) == "#C2267A")
 
         let trackers = FriendsBench.preview.trackers
         #expect(G.colorTrackerFor(B.autumn, tracker: book, trackers: trackers)?.uri == book.uri)

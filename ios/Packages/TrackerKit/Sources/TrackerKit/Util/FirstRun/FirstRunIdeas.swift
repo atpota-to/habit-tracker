@@ -84,7 +84,8 @@ public enum FirstRunIdeas {
     /// own, and its labels stay as written (D-24, D-25).
     public static let ideas: [FirstRunIdea] = [
         idea("running", "Running", "How far did you run?", preset: [
-            "substrate": "number", "inputMethod": "value", "name": "Running", "dimension": "distance", "unit": "km", "color": "brick",
+            "substrate": "number", "inputMethod": "value", "name": "Running", "icon": "\u{1F3C3}", "dimension": "distance", "unit": "km",
+            "color": "brick",
             "presets": [
                 ["id": "easy", "label": "5 km", "value": 5, "op": "set"],
                 ["id": "long", "label": "10 km", "value": 10, "op": "set"],
@@ -92,16 +93,16 @@ public enum FirstRunIdeas {
         ]),
         idea("water", "Water", "How many glasses of water today?", from: "gen-water", color: "slate"),
         idea("mood", "Mood", "How was today, overall?", preset: [
-            "substrate": "number", "inputMethod": "rating", "name": "Mood", "color": "plum",
+            "substrate": "number", "inputMethod": "rating", "name": "Mood", "icon": "\u{1F642}", "color": "plum",
             "rating": ["min": 1, "max": 5, "labels": ["Awful", "Low", "Okay", "Good", "Great"]],
         ]),
         idea("reading", "Reading", "How long did you read today?", preset: [
-            "substrate": "time", "name": "Reading", "color": "mustard", "categories": ["Fiction", "Non-fiction"],
+            "substrate": "time", "name": "Reading", "icon": "\u{1F4D6}", "color": "mustard", "categories": ["Fiction", "Non-fiction"],
         ]),
         idea("sleep", "Sleep", "How long did you sleep?", slot: .morning, from: "gen-sleep", color: "slate"),
         idea("meditation", "Meditation", "Did you meditate today?", slot: .morning, from: "gen-meditate", color: "moss"),
         idea("workouts", "Workouts", "Did you train today?", preset: [
-            "substrate": "dataset", "name": "Workouts", "color": "kraft",
+            "substrate": "dataset", "name": "Workouts", "icon": "\u{1F3CB}\u{FE0F}", "color": "kraft",
             "fields": [
                 ["key": "exercise", "label": "Exercise", "type": "text", "required": true],
                 ["key": "sets", "label": "Sets", "type": "number", "scale": 0],
@@ -112,24 +113,24 @@ public enum FirstRunIdeas {
         ]),
         idea("steps", "Steps", "How many steps today?", from: "gen-steps", color: "brick"),
         idea("weight", "Weight", "What did you weigh this morning?", slot: .morning, preset: [
-            "substrate": "number", "inputMethod": "value", "name": "Weight", "dimension": "mass", "unit": "kg",
+            "substrate": "number", "inputMethod": "value", "name": "Weight", "icon": "\u{2696}\u{FE0F}", "dimension": "mass", "unit": "kg",
         ]),
         idea("journal", "Journal", "Anything to write down today?", preset: [
-            "substrate": "list", "inputMethod": "composer", "name": "Journal", "color": "kraft",
+            "substrate": "list", "inputMethod": "composer", "name": "Journal", "icon": "\u{1F4D3}", "color": "kraft",
         ]),
         idea("stretching", "Stretching", "Did you stretch today?", preset: [
-            "substrate": "number", "inputMethod": "toggle", "name": "Stretching", "color": "moss",
+            "substrate": "number", "inputMethod": "toggle", "name": "Stretching", "icon": "\u{1F938}", "color": "moss",
             "goal": ["type": "streak", "frequency": "daily"],
         ]),
         idea("gardening", "Gardening", "Anything from the garden today?", preset: [
-            "substrate": "list", "inputMethod": "note", "name": "Gardening", "color": "moss",
+            "substrate": "list", "inputMethod": "note", "name": "Gardening", "icon": "\u{1F331}", "color": "moss",
         ]),
         idea("guitar", "Guitar practice", "How long did you play today?", preset: [
-            "substrate": "time", "name": "Guitar practice", "color": "plum", "categories": [],
+            "substrate": "time", "name": "Guitar practice", "icon": "\u{1F3B8}", "color": "plum", "categories": [],
         ]),
         idea("coffee", "Coffee", "How many cups of coffee today?", from: "coffee-cups", color: "kraft"),
         idea("bluesky", "Bluesky posts", nil, note: "counts itself", preset: [
-            "substrate": "number", "inputMethod": "value", "name": "Bluesky posts", "unit": "posts", "color": "slate",
+            "substrate": "number", "inputMethod": "value", "name": "Bluesky posts", "icon": "\u{1F98B}", "unit": "posts", "color": "slate",
             "connection": ["collection": "app.bsky.feed.post", "metric": "count"],
         ]),
     ].compactMap { $0 }
@@ -146,14 +147,13 @@ public enum FirstRunIdeas {
         }
     }
 
-    /// One made from the catalogue's preset, under its own name and colour
-    /// and without its emoji.
+    /// One made from the catalogue's preset, under its own name and colour,
+    /// with the preset's emoji (D-36).
     private static func idea(_ key: String, _ label: String, _ prompt: String?, slot: IdeaSlot = .evening,
                              from id: String, color: String) -> FirstRunIdea? {
         guard var raw = OnboardingPresets.preset(id)?.raw else { return nil }
         raw["name"] = .string(label)
         raw["color"] = .string(color)
-        raw["icon"] = nil
         return idea(key, label, prompt, slot: slot, preset: raw)
     }
 
@@ -181,12 +181,8 @@ public enum FirstRunIdeas {
     }
 
     private static func presetIdea(_ p: OnboardingPreset) -> FirstRunIdea? {
-        var raw = p.raw
-        raw["icon"] = nil
-        return OnboardingPreset(raw: raw).map {
-            FirstRunIdea(id: "preset:\(p.id)", label: p.name, note: jsTruthy(raw["connection"]) ? "counts itself" : nil,
-                         preset: $0, slot: .evening, asked: asked($0))
-        }
+        FirstRunIdea(id: "preset:\(p.id)", label: p.name, note: jsTruthy(p.raw["connection"]) ? "counts itself" : nil,
+                     preset: p, slot: .evening, asked: asked(p))
     }
 
     // MARK: Something else?

@@ -662,6 +662,8 @@ import Testing
             let run = TrackerForm.pickSport(TrackerForm.pickKind(.empty, .workout, viewer: viewer), "run", system: system)
             let f = Self.built(run, system)
             #expect(f["name"] == "Running" && f["color"] == "brick" && f["inputMethod"] == "form")
+            // Its sport's emoji comes with it (D-36): 🏃.
+            #expect(f["icon"] == "\u{1F3C3}")
             #expect(f["entryMode"] == "workout" && f["sport"] == "run")
             let sport = try #require(Workout.getSport("run"))
             // Its heart rate, unanswered, is kept off the profile (D-35).
@@ -669,7 +671,8 @@ import Testing
             #expect(f["fields"] == HealthData.withHeartVisibility(columns, nil)["fields"])
             #expect(f["metrics"]?.arrayValue?.map { $0.objectValue?["key"] }
                 == ["this-weeks-distance", "pace-this-month", "longest-run", "runs-this-week"])
-            #expect(f.count == 7)
+            // name, icon, color, inputMethod, entryMode, sport, fields, metrics.
+            #expect(f.count == 8)
         }
     }
 
@@ -710,7 +713,7 @@ import Testing
     @Test func aLibraryTracker() {
         let now = Self.cal.make(2026, 11, 17, 12, 0)
         let books = TrackerForm.pickKind(.empty, .books, viewer: Self.metric)
-        #expect(Self.built(books, now: now) == Self.object(#"{"name":"Books","inputMethod":"value","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"},"unit":"books","scale":0}"#))
+        #expect(Self.built(books, now: now) == Self.object(#"{"name":"Books","icon":"📚","inputMethod":"value","connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt","filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"},"unit":"books","scale":0}"#))
     }
 
     @Test func namePlaceholders() {

@@ -222,6 +222,21 @@ function fixtureSlice(f, opts) {
 // Europe/London: the resources, the models fixture, the preset fields, the
 // London preview fixtures, the space fixture, the landing weeks, the app's
 // preview snapshot.
+/** The code points a one-character regex matches, as [first, last] ranges. */
+function codePointRanges(re) {
+  const ranges = []
+  let start = -1
+  for (let cp = 0; cp <= 0x110000; cp++) {
+    const is = cp <= 0x10ffff && !(cp >= 0xd800 && cp <= 0xdfff) && re.test(String.fromCodePoint(cp))
+    if (is && start < 0) start = cp
+    if (!is && start >= 0) {
+      ranges.push([start, cp - 1])
+      start = -1
+    }
+  }
+  return ranges
+}
+
 async function londonPart() {
   const out = {}
 
@@ -232,6 +247,12 @@ async function londonPart() {
     source: 'src/constants/emojis.js',
     categories: E.EMOJI_CATEGORIES,
     suggested: E.SUGGESTED_EMOJIS,
+    // What trackerGlyph.js#emojiOf's regex takes as an emoji's first code
+    // point (D-36): Swift has no public Extended_Pictographic, so the running
+    // Node's table goes along, as [first, last] ranges.
+    unicode: process.versions.unicode,
+    pictographic: codePointRanges(/^\p{Extended_Pictographic}$/u),
+    regionalIndicators: codePointRanges(/^\p{Regional_Indicator}$/u),
   }
 
   // ---- Resources/onboarding-presets.json
@@ -295,6 +316,9 @@ async function londonPart() {
     order: Object.keys(presetFields),
     presets: presetFields,
   }
+
+  // ---- Fixtures/tracker-marks.json (D-36: the emoji a tracker wears)
+  out[`${FIXTURES}/tracker-marks.json`] = await trackerMarks({ G, M, P, presetFields, presetNow })
 
   // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
   const F = await mod('scripts/preview/fixture.mjs')
@@ -389,6 +413,181 @@ async function londonPart() {
 }
 
 // UTC, the global Date pinned to 2026-10-18T20:20:00Z: check-trackers' fixture.
+/**
+ * What trackerGlyph.js, emojiSearch.js, trackerForm.js, firstRun.js and
+ * groups.js say of a tracker's emoji (D-36), for TrackerGlyphTests and the
+ * form and first-run suites: an oracle, each row the JS's own answer.
+ */
+async function trackerMarks({ G, M, P, presetFields, presetNow }) {
+  const ES = await mod('src/utils/emojiSearch.js')
+  const L = await mod('src/utils/library.js')
+  const TF = await mod('src/utils/trackerForm.js')
+  const FR = await mod('src/utils/firstRun.js')
+  const FI = await mod('src/utils/firstRunIdeas.js')
+  const GR = await mod('src/utils/groups.js')
+  const K = await mod('src/constants/kinds.js')
+
+  const row = (substrate, value, kind) => {
+    const t = { substrate, value }
+    return { substrate: substrate ?? null, value, kind: kind ?? null, glyph: G.glyphNameFor(t, { kind }), emoji: G.emojiFor(t, { kind }) }
+  }
+
+  // Every substrate by every input method by every card kind, under a name
+  // no rule reads: the order after the name (the plug aside).
+  const substrates = [null, 'number', 'time', 'list', 'dataset', 'game', 'project']
+  const inputs = [null, 'toggle', 'counter', 'value', 'timer', 'rating', 'clock', 'note', 'composer', 'choice', 'form', 'scorecard', 'other']
+  const kinds = [null, 'yesno', 'count', 'amount', 'rating', 'note', 'choice', 'workout', 'time', 'game', 'project', 'other']
+  const gridName = 'Thing'
+  if (G.glyphForName(gridName)) throw new Error(`"${gridName}" picks a glyph: the grid needs a name no rule reads`)
+  const grid = { substrates, inputs, kinds, name: gridName, glyphs: [], emojis: [] }
+  for (const substrate of substrates)
+    for (const input of inputs)
+      for (const kind of kinds) {
+        const r = row(substrate ?? undefined, input ? { name: gridName, inputMethod: input } : { name: gridName }, kind ?? undefined)
+        grid.glyphs.push(r.glyph)
+        grid.emojis.push(r.emoji)
+      }
+
+  // What an `icon` field may hold.
+  const icons = [
+    '🎸', ' 🎸 ', '🎸🎹', '🎸 guitar', 'guitar 🎸', 'x🎸', 'PenLine', 'run', '', '   ', '🏃🏽‍♀️', '🏃‍♀️', '👨‍👩‍👧‍👦', '🏋️', '🏋', '⚖️', '⚖', '⏱️',
+    '🇯🇵', '🇯', '🇯🇵🇫🇷', '1️⃣', '1⃣', '#️⃣', '*️⃣', '1', '#', '*', '12', '❤️', '❤', '☮️', '©', '©️', '™', '🫠', '🧑🏿‍🚀', '🏴‍☠️', '🏴󠁧󠁢󠁳󠁣󠁴󠁿',
+    '\uFE0F🏃', '\u200D🏃', '🏃\u200D', '🏃\uFE0F\uFE0F', 'é', '😀😀😀😀', '🎸'.repeat(40), '🏃' + '\u0301'.repeat(40), '♀', '♀️', '🔢', '🅰️', 'Ⓜ️', '〰️', '0️⃣9',
+  ]
+
+  const subjects = []
+  // Every preset as the tracker it makes.
+  for (const [id, p] of Object.entries(presetFields)) subjects.push({ from: `preset:${id}`, ...row(p.substrate, p.metric) })
+  // check-tracker-models' sixteen.
+  for (const t of M.trackers) subjects.push({ from: `models:${t.value?.name}`, ...row(K.substrateOf(t), t.value) })
+  // Its own emoji, whatever else it says.
+  for (const icon of icons) subjects.push({ from: 'icon', ...row('number', { name: 'Evening jog', inputMethod: 'toggle', icon }) })
+  for (const icon of ['🎸', 'PenLine', ''])
+    for (const substrate of ['time', 'dataset', undefined]) subjects.push({ from: 'icon', ...row(substrate, { name: gridName, icon }) })
+  // A word in its name.
+  const names = [
+    'Evening jog', 'Run', 'Water', 'Mood', 'Morning stretch', 'Lift weights', 'Garden', 'Read', 'Reading list', 'Meditate', 'Weight',
+    'Sleep', 'Chess club', 'Movie night', 'Films', 'Books', 'Guitar practice', 'Cycling', 'Swim', 'Steps', 'Coffee', '', '  ',
+  ]
+  for (const name of names)
+    for (const [substrate, inputMethod] of [['number', 'value'], ['list', 'note'], ['time', undefined]])
+      subjects.push({ from: 'name', ...row(substrate, inputMethod ? { name, inputMethod } : { name }) })
+  // A workout, by its sport.
+  for (const sport of ['run', 'ride', 'swim', 'walk', 'hike', 'row', 'ski', undefined])
+    for (const substrate of ['dataset', undefined, 'number'])
+      for (const name of [gridName, 'Evening jog', 'Water'])
+        for (const icon of [undefined, '🎸']) {
+          const value = { name, entryMode: 'workout', inputMethod: 'form' }
+          if (sport) value.sport = sport
+          if (icon) value.icon = icon
+          subjects.push({ from: 'workout', ...row(substrate, value) })
+          subjects.push({ from: 'workout', ...row(substrate, value, 'workout') })
+        }
+  // Books and Films, and anything else that logs itself.
+  for (const id of L.LIBRARY_IDS)
+    for (const name of [L.libraryById(id).name, gridName, 'Evening jog'])
+      for (const icon of [undefined, '🎸']) {
+        const value = { name, inputMethod: 'value', connection: L.libraryConnection(id) }
+        if (icon) value.icon = icon
+        subjects.push({ from: `library:${id}`, ...row('number', value) })
+      }
+  for (const substrate of ['number', 'list', 'time'])
+    for (const inputMethod of ['value', 'counter', undefined]) {
+      const value = { name: gridName, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }
+      if (inputMethod) value.inputMethod = inputMethod
+      subjects.push({ from: 'connected', ...row(substrate, value) })
+      subjects.push({ from: 'connected', ...row(substrate, value, 'amount') })
+    }
+  subjects.push({ from: 'nothing', ...row(undefined, {}) })
+
+  // What a name's own words name.
+  const texts = [
+    'Guitar practice', 'Guitar', 'Water', 'Morning run', 'Read a book', 'Coffee', 'Thing', '', 'the of and', 'Work', 'Workout', 'Sleep well',
+    'Walk the dog', 'Piano and violin', 'Call mum', 'Bluesky posts', 'Yoga', 'Vitamins', 'Floss', 'No sugar', 'Screen time', 'Chess',
+  ]
+
+  // New tracker: what stops it, and the emoji a template brings.
+  const blank = TF.pickKind(null, 'yesno')
+  const draft = (over) => ({ ...blank, name: 'Guitar', ...over })
+  const blocker = [
+    { name: 'no name, no emoji', draft: draft({ name: '' }) },
+    { name: 'a name, no emoji', draft: draft({}) },
+    { name: 'a name and an emoji', draft: draft({ icon: '🎸' }) },
+    { name: 'a legacy icon name', draft: draft({ icon: 'PenLine' }) },
+    { name: 'spaces around the emoji', draft: draft({ icon: ' 🎸 ' }) },
+    { name: 'words before the emoji', draft: draft({ icon: 'x🎸' }) },
+  ].map(({ name, draft: d }) => ({
+    name,
+    icon: d.icon ?? '',
+    draftName: d.name,
+    create: TF.createBlocker(d),
+    createWithoutEmoji: TF.createBlocker(d, { emoji: false }),
+    settings: TF.settingsBlocker(d),
+  }))
+
+  // The picks, in order, each from the draft the last one left: [step, the draft's icon after it].
+  const walk = (steps, start = null) => {
+    let d = start
+    return steps.map(([what, arg]) => {
+      if (what === 'kind') d = TF.pickKind(d, arg)
+      else if (what === 'sport') d = TF.pickSport(d, arg, { system: 'metric' })
+      else if (what === 'icon') d = { ...d, icon: arg }
+      else if (what === 'name') d = { ...d, name: arg }
+      else throw new Error(`unknown step ${what}`)
+      return { step: [what, arg], icon: d.icon ?? '', name: d.name ?? '', kind: TF.kindOf(d) ?? null }
+    })
+  }
+  const seeds = [
+    [['kind', 'workout'], ['sport', 'run'], ['sport', 'ride'], ['kind', 'yesno']],
+    [['kind', 'workout'], ['sport', 'swim'], ['icon', '🎸'], ['sport', 'hike'], ['kind', 'books'], ['kind', 'amount']],
+    [['kind', 'books'], ['kind', 'films'], ['kind', 'workout'], ['sport', 'row'], ['kind', 'auto']],
+    [['kind', 'films'], ['icon', '🍿'], ['kind', 'books'], ['kind', 'workout'], ['sport', 'walk']],
+    [['icon', '🎸'], ['kind', 'workout'], ['sport', 'run'], ['kind', 'books'], ['kind', 'yesno']],
+    [['kind', 'workout'], ['sport', 'run'], ['icon', '🚴'], ['sport', 'swim'], ['icon', 'PenLine'], ['sport', 'walk']],
+    [['kind', 'books'], ['icon', '📚'], ['kind', 'films'], ['icon', ' 🎬 '], ['kind', 'books']],
+    [['kind', 'amount'], ['icon', '🏃'], ['kind', 'workout'], ['sport', 'ride'], ['kind', 'time']],
+  ].map((steps) => walk(steps, blank))
+
+  // First run: the emoji every idea's tracker starts with.
+  const index = FI.ideaIndex()
+  const ideaRows = [...index.values()].map((idea) => {
+    const [item] = FR.seedItemsFor([idea], {}, { now: presetNow })
+    return { id: idea.id, label: idea.label, presetIcon: idea.preset?.icon ?? null, icon: item?.fields?.icon ?? null }
+  })
+  const typed = ['guitar practice', 'Call mum', 'thing', 'floss', 'Walk the dog', 'no sugar', '  yoga  ', 'café', 'x', '🎸 band', 'Read']
+  const typedRows = typed.map((text) => {
+    const idea = FI.customIdea(text)
+    const [item] = idea ? FR.seedItemsFor([idea], {}, { now: presetNow }) : []
+    return { text, id: idea?.id ?? null, label: idea?.label ?? null, icon: item?.fields?.icon ?? null }
+  })
+
+  // A challenge's row.
+  const challenge = []
+  for (const type of ['streak', 'reach', 'range', 'limit', undefined])
+    for (const trackerEmoji of ['🎸', '', null]) challenge.push({ type: type ?? null, trackerEmoji, emoji: GR.challengeEmoji(type ? { goal: { type } } : {}, trackerEmoji) })
+  challenge.push({ type: null, trackerEmoji: '🎸', emoji: GR.challengeEmoji(null, '🎸'), noChallenge: true })
+
+  return {
+    generator: GENERATOR,
+    source:
+      'src/utils/trackerGlyph.js (GLYPH_EMOJI, SPORT_EMOJI, TROPHY_EMOJI, emojiOf, emojiFor, glyphNameFor), emojiSearch.js (emojiForWords, suggestEmojis), ' +
+      'trackerForm.js (EMOJI_BLOCKER, createBlocker, settingsBlocker, pickKind, pickSport), firstRun.js#seedItemsFor over firstRunIdeas.js, groups.js#challengeEmoji',
+    glyphEmoji: G.GLYPH_EMOJI,
+    sportEmoji: G.SPORT_EMOJI,
+    trophyEmoji: G.TROPHY_EMOJI,
+    emojiOf: icons.map((icon) => [icon, G.emojiOf(icon)]),
+    grid,
+    subjects,
+    words: texts.map((text) => ({ text, emoji: ES.emojiForWords(text), suggested: ES.suggestEmojis(text, 12) })),
+    emojiBlocker: TF.EMOJI_BLOCKER,
+    blocker,
+    seeds,
+    ideas: ideaRows,
+    typed: typedRows,
+    challenge,
+  }
+}
+
 async function utcPart() {
   const NOW_ISO = '2026-10-18T20:20:00'
   {
@@ -998,6 +1197,8 @@ const FIXTURE_NOTES = {
   'preview-space-london-2026-10-18T2020.json': 'scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW) Europe/London, default and measured (06 §5.0, check-spaces).',
   'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, the hash of their hashes]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
   'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
+  'tracker-marks.json': 'D-36: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor) and a challenge row\'s (challengeEmoji).',
+  'custom-colours.json': 'D-36: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',
   'workout-files.json': '09 §5.2 to §5.4: for each file in WorkoutFiles/samples/ and encoded/, its size, SHA-256 and sniffFormat, the parse head (parseFit or parseGpx: each workout\'s point count, first and last three points, totals and laps) and routeFiles.js#readWorkoutFiles\' answer for routes off, public and private (the tracker\'s sport: run for the GPX samples, ride for rides.fit, none for encoded/), with coarseRoute of each public route.',
@@ -1006,6 +1207,9 @@ const FIXTURE_NOTES = {
   'WorkoutFiles/encoded/': '09 §5.2\'s FIT files: its spec in six layouts, its cuts, chains and session orders (routeParse.js#encodeFitForTest), the hand-built raw-*.fit, and check-routes\' bench-* files (its fitSpec, gpxText and pausedRun through ios/Tools/routes-fixture.mjs).',
   'WorkoutFiles/import/': 'check-workout-import\'s run.gpx, rides.fit, broken.gpx and plan.gpx, through ios/Tools/workout-import-fixture.mjs.',
 }
+
+// A fixture another tool writes: listed in the README, never swept as stale.
+const OTHER_TOOLS = { 'custom-colours.json': 'ios/Tools/export-tokens.mjs' }
 
 // A file under WorkoutFiles/ is listed by its folder (one line a folder).
 const WORKOUT_DIR = 'WorkoutFiles/'
@@ -1024,6 +1228,7 @@ function fixturesReadme(names) {
     '',
     'from the repo root (Node 22), and commit what it writes. This README is',
     'written by the same tool.',
+    ...Object.entries(OTHER_TOOLS).flatMap(([name, tool]) => ['', `\`${name}\` is written by \`${tool}\` (run it the same way).`]),
     '',
     'Each `preview-*` file holds, per variant, what the Swift tests read of a',
     '`buildFixture()` result: `opts`, `did`, `handle`, `displayName`, `now`,',
@@ -1079,6 +1284,7 @@ function parent() {
   const fixtureNames = Object.keys(files)
     .filter((p) => p.startsWith(`${FIXTURES}/`))
     .map((p) => p.slice(FIXTURES.length + 1))
+    .concat(Object.keys(OTHER_TOOLS))
     .sort()
   for (const n of fixtureNames) if (!FIXTURE_NOTES[fixtureEntry(n)]) throw new Error(`Fixtures/${fixtureEntry(n)} has no line in FIXTURE_NOTES`)
   files[`${FIXTURES}/README.md`] = Buffer.from(fixturesReadme(fixtureNames), 'utf8')
@@ -1104,7 +1310,7 @@ function parent() {
   const dir = join(ROOT, FIXTURES)
   for (const from of [FIXTURES, APP_PREVIEW]) {
     for (const name of readdirSync(join(ROOT, from))) {
-      if (!name.endsWith('.json') || files[`${from}/${name}`]) continue
+      if (!name.endsWith('.json') || files[`${from}/${name}`] || (from === FIXTURES && OTHER_TOOLS[name])) continue
       rmSync(join(ROOT, from, name))
       console.log(`  removed    ${from}/${name}`)
     }

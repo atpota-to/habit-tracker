@@ -86,10 +86,14 @@ import Testing
     @Test func switchingASportKeepsWhatWasTyped() {
         let run = Self.pick("run")
         func swim(_ text: String) -> TrackerDraft { F.pickSport(run.with(text), "swim", system: .metric) }
-        let typed = #"{"name":"Lunch loops","color":"moss","prompt":"How far today?","icon":"🏃","description":"At lunch"}"#
+        let typed = #"{"name":"Lunch loops","color":"moss","prompt":"How far today?","icon":"🌤️","description":"At lunch"}"#
         let ride = F.pickSport(run.with(typed), "ride", system: .metric)
         #expect(ride.name == "Lunch loops" && ride.color == "moss" && ride.prompt == "How far today?")
-        #expect(ride.icon == "🏃" && ride.description == "At lunch")
+        #expect(ride.icon == "🌤️" && ride.description == "At lunch")
+        // The sport's own emoji follows the sport (D-36); one the person picked stays (above).
+        #expect(run.icon == "🏃" && F.pickSport(run, "ride", system: .metric).icon == "🚴" && swim("{}").icon == "🏊")
+        // Leaving A workout drops the sport's emoji, never a picked one.
+        #expect(X.pick(.count, from: run).icon == "" && X.pick(.count, from: run.with(typed)).icon == "🌤️")
         #expect(keys(ride) == ["distance", "moving", "elevation", "hr", "cadence"] && column(ride, "cadence")?.unit == "rpm")
         #expect(swim("{}").name == "Swimming" && swim(#"{"name":"  "}"#).name == "Swimming" && swim(#"{"color":""}"#).color == "slate")
         // A goal stays only while the new sport has what it reads.

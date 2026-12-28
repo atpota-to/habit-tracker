@@ -4,6 +4,12 @@
 import Foundation
 import Testing
 @testable import TrackerKit
+// On Linux `timespec` belongs to this module, and member import visibility
+// asks for it by name: without it this file builds or not by which others
+// are compiled beside it.
+#if os(Linux) && canImport(SwiftOverlayShims)
+import SwiftOverlayShims
+#endif
 
 @Suite struct LocalOverlayTests {
     typealias V = StoreVectors
