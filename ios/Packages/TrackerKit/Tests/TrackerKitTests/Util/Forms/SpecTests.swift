@@ -348,6 +348,19 @@ import Testing
         #expect(moss.ok)
         #expect(moss.value.color == "moss")
         #expect(moss.value.config.raw == ["color": "moss"])
+        // A colour of the writer's own (D-36), as labelOf reads one: the
+        // web's parseSpec, label by label.
+        let hexes: [(String, String, [String])] = [
+            ("#3e6ca0", "#3E6CA0", []), ("#ABC", "#AABBCC", []), (" #c2267a ", "#C2267A", []), ("Slate", "slate", []),
+            ("#3E6CA", "", ["Label: \"#3E6CA\" is not one of the colours."]),
+            ("3e6ca0", "", ["Label: \"3e6ca0\" is not one of the colours."]),
+            ("#GGGGGG", "", ["Label: \"#GGGGGG\" is not one of the colours."]),
+        ]
+        for (said, color, errors) in hexes {
+            let p = parse("name: X\nsubstrate: number\ninput: value\nlabel: \(said)")
+            #expect(p.value.color == color && p.errors == errors, "\(said)")
+        }
+        #expect(spec(.number, ["name": "X", "inputMethod": "value", "color": "#3e6ca0"]).contains("label: #3E6CA0"))
 
         let totals = parse("input: note\nrollup: Total = a + b\nrollup: = a\nrollup: bad\npreset: = 5\npreset: Big = +2.5")
         #expect(totals.errors == ["Rollup \"bad\": write it as a name, =, then a sum of columns."])
