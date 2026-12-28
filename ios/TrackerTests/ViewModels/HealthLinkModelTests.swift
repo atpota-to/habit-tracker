@@ -365,7 +365,7 @@ import TrackerKit
         sheet.choosePast()
         let consent = try #require(try rig.standing("Weight").entry?.receipt?.copy)
         #expect(consent.from == "2026-12-17" && consent.copyPast && consent.pastFrom == "2019-02-03")
-        #expect(sheet.outcome.rows == [HealthWords.copyingRow(try #require(sheet.preset), past: try #require(sheet.flow.past), rig.tools.words)])
+        #expect(sheet.outcome.rows == [HealthWords.copyingRow(try #require(sheet.preset), past: sheet.flow.past, rig.tools.words)])
     }
 
     // MARK: The past workouts

@@ -935,7 +935,8 @@ is still his to change.
    copy when its host says it is gone, and after 90 days when it is only paused.
 
 The whole contract is `docs/design/account-deletion.md`: built as P11.1 to
-P11.3, not deployed (P11.4). What it leaves for the owner is its §19.
+P11.3, on in the web app since 2026-12-27; the consumer's part and the iOS
+build are left (P11.4). What it leaves for the owner is its §19.
 
 ## D-33 · What a sign-in asks for
 **Question.** The consent page listed 24 record types by their technical

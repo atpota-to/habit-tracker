@@ -1127,7 +1127,7 @@ the screen itself stays to what changes what you do):
 1. `It reads only the types you link to a tracker, and only to fill that tracker in.`
 2. `What it reads stays on this iPhone unless you copy a tracker’s figures in. Copied figures are public data, or are kept in a private space where the tracker, a column or its routes say so.` + `SpaceCopy.notEncrypted` (where spaces are supported; without spaces the sentence ends at `public data.`)
 3. `Reproductive health, state of mind, heart and blood pressure readings (heart rate during workouts too) and alcohol never leave this iPhone.`
-4. `It saves to Apple Health only what you log, never a figure it worked out.`
+4. `It saves to Apple Health only what you log, never a figure it read there.`
 5. `It never uses Apple Health data for ads or marketing, never sells it, and shares it only as you choose here.`
 6. `It keeps nothing from Apple Health in iCloud.`
 7. `It reads a workout’s route only when you turn routes on for that tracker, and keeps only a simplified line, never the full track. A public route is public for good once saved.`
@@ -2080,7 +2080,7 @@ cadence is copied too; and "daily figures" leaves workouts out.
 > first and last 500 m cut off, or in the person's private space, as they
 > chose. The copy confirmation names each of these, and a later setting
 > that would copy more waits until the person agrees again.
-> The app never saves a figure it worked out into Apple Health, never uses
+> The app never saves back to Apple Health a figure it read there, never uses
 > Apple Health data for advertising, marketing or analytics, and keeps
 > nothing from Apple Health in iCloud.
 >
@@ -2138,11 +2138,10 @@ and written without reading its timestamps.
 
 ### 10.5 The privacy policy's Apple Health section (5.1.1(i), Apple's "Provide a privacy policy")
 
-**The lines proposed for `src/constants/legal.js` are in `docs/ios/app-review.md`,**
-with what they correct here: a figure copied into a private space is never
-indexed, so only "the public ones" are in this app's index; and three more
-paragraphs, for the reminders made on the device, for the Keychain and what a
-sign-out removes, and for the names given to Spotlight and Siri.
+**The section is in `src/constants/legal.js` since 27 December 2026.** The page's
+words win over the draft below: several of its sentences were wrong about the
+app as built, and `docs/ios/app-review.md` ("Lines the privacy policy needs")
+says which and why.
 
 It must say, in the policy linked from App Store Connect and from Settings
 (13): which Apple Health types the app can read and save; that figures stay
@@ -2159,13 +2158,13 @@ ONC's Personal Health Record model notice as a plain-language template.
 Since Phase 8 it must also say how workouts and routes from Apple Health
 are handled (§2.2, §2.6).
 
-**What the web's page says today** (#168: `src/constants/legal.js`'s
+**What the web's page said before that section** (#168: `src/constants/legal.js`'s
 `PRIVACY`, drawn at `/privacy` by `src/screens/legal/LegalPage.jsx`, public
 signed out; quoted at `ddecb23`, and every quoted sentence is the same at
 `2ac5180` and at `7ad3c23`, main, checked 2026-12-17; the short version,
 *Keeping data out of public view* and *Index* items below re-quoted from the
-2026-12-27 rewrite). It names neither Apple
-Health nor HealthKit. What it already says
+2026-12-27 rewrite). It named neither Apple
+Health nor HealthKit. What it already said
 that an Apple Health section builds on:
 
 - The short version: `**A private space** keeps a tracker off the public
@@ -2206,10 +2205,7 @@ that an Apple Health section builds on:
   Store`, for support in the iOS app, 24, and Bookhive and Wikidata, for
   Books' and Films' searches, 14).
 
-**What F7.3 must add** (a web change, for the owner: it goes into
-`legal.js` in its own block format, with `POLICY_DATE` moved on, before an
-iOS build with Apple Health goes to review). A draft in that format, every
-sentence matching this file's rules:
+**The first draft**, kept for its reasons. The page's words win:
 
 ```js
 // PRIVACY, the short version: one more item
@@ -2236,7 +2232,7 @@ sentence matching this file's rules:
 '**Apple Health** on your iPhone or iPad, only if you link a tracker to it. It stays on your device, and Apple’s privacy policy covers it.',
 ```
 
-Every fact there is this file's: §2.2 and §2.6 (where figures, columns
+Where its facts came from: §2.2 and §2.6 (where figures, columns
 and routes go, heart rate), §2.3 (the sensitive types), §6's facts, §9.1
 (storage outside backups; sign-out clears it, C-47). The owner reviews it
 as the page's own comment asks. The `Settings ›` path is

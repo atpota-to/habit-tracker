@@ -1986,7 +1986,7 @@ both cases.
 
 #### 2.8.2 `spaceService`
 
-- `probeSupport`: no agent or `capabilities.spaces !== true` →
+- `probeSupport` (in the app `spaces` is true only in the alpha's form, C-283): no agent or `capabilities.spaces !== true` →
   `{ supported: false, reason: 'backend' }` (no request). Unless `force`, a
   cached answer: memory, else stored `{ v: true }` (forever) or
   `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.

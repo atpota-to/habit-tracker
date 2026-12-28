@@ -177,6 +177,11 @@ public enum GroupPage {
     public static let noGroups = "No private groups yet. Start something together and keep it to a group."
     public static let noneYet = (title: "No challenges yet", text: "Start one with friends, or open one someone shares with you.")
 
+    /// Under Friends' Start a challenge, with none to show. The web says the first always.
+    public static func startNote(spaces: Bool) -> String {
+        spaces ? "Run it with friends, in public or in a private group" : "Run it with friends"
+    }
+
     /// Over the rail's Start something together.
     public static func startLine(spaces: Bool) -> String {
         spaces ? "A challenge with anyone on Bluesky, or a private group with people you invite." : "A challenge with anyone on Bluesky."

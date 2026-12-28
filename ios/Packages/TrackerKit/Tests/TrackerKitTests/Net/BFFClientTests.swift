@@ -70,7 +70,7 @@ struct BFFClientTests {
 
     @Test func row2AFreshSignIn() async throws {
         let rig = BFFRig(.json([
-            "success": true, "authenticated": true, "oauthSessionMissing": false, "capabilities": ["spaces": true],
+            "success": true, "authenticated": true, "oauthSessionMissing": false, "capabilities": ["spaces": true, "spacesForm": "alpha"],
             "user": ["did": "did:plc:x", "handle": "x.test", "displayName": "X", "avatar": "a", "followersCount": 3],
         ]))
         let result = await rig.client.completeSignIn(
@@ -118,14 +118,14 @@ struct BFFClientTests {
 
         // This account's cached profile.
         let kv = MemoryKeyValueStore()
-        kv.setString(#"{"session":{"did":"did:plc:x","sub":"did:plc:x","handle":"x.test"},"capabilities":{"spaces":true}}"#, forKey: profileKey)
+        kv.setString(#"{"session":{"did":"did:plc:x","sub":"did:plc:x","handle":"x.test"},"capabilities":{"spaces":true,"spacesForm":"alpha"}}"#, forKey: profileKey)
         let cached = BFFRig(tokens: [x: "tok"], active: x, offline: true, kv: kv)
         #expect(await cached.client.initialize().session == BFFSessionInfo(did: x, handle: "x.test"))
         #expect(await cached.client.capabilities.spaces)
         #expect(await cached.client.grants == nil)
 
         // A profile that names someone else says nothing about who this is.
-        kv.setString(#"{"session":{"did":"did:plc:y","handle":"y.test"},"capabilities":{"spaces":true}}"#, forKey: profileKey)
+        kv.setString(#"{"session":{"did":"did:plc:y","handle":"y.test"},"capabilities":{"spaces":true,"spacesForm":"alpha"}}"#, forKey: profileKey)
         let other = BFFRig(tokens: [x: "tok"], active: x, offline: true, kv: kv)
         #expect(await other.client.initialize().session == BFFSessionInfo(did: x))
     }
@@ -189,6 +189,23 @@ struct BFFClientTests {
         #expect(await rig.client.initialize().session == BFFSessionInfo(did: x))
         #expect(await rig.client.grants == nil)
         #expect(await rig.client.capabilities.spaces == false)
+    }
+
+    /// The backend says spaces are on without naming the form this app speaks
+    /// (C-283): off, now and at the next launch with no connection.
+    @Test func spacesInAnotherFormAreOff() async throws {
+        for said in [["spaces": true], ["spaces": true, "spacesForm": "beta"], ["spaces": false, "spacesForm": "alpha"]] as [JSONValue] {
+            var session = BFFRig.session(x).objectValue ?? [:]
+            session["capabilities"] = said
+            let rig = BFFRig(.json(.object(session)), tokens: [x: "tok"], active: x)
+            #expect(await rig.client.initialize().offline == false)
+            #expect(await rig.client.capabilities == BFFCapabilities(), "\(said)")
+            let later = BFFRig(tokens: [x: "tok"], active: x, offline: true, kv: rig.kv)
+            #expect(await later.client.initialize().offline == true)
+            #expect(await later.client.capabilities.spaces == false, "\(said)")
+        }
+        let on = BFFCapabilities(spaces: true, accountDeletion: true)
+        #expect(try BFFCapabilities(json: TrackerJSON.decode(Data(on.json.stringify().utf8))) == on)
     }
 
     // MARK: Asking again, row 10

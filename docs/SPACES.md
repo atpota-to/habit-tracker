@@ -253,7 +253,8 @@ bsky.social) before telling anyone: a host that refuses the words says so at
 once, with `invalid_scope`.
 
 **The iOS app still speaks the alpha** (`docs/ios/README.md`, "Private spaces
-changed on the web"): keep its private spaces off until it is moved on.
+changed on the web"), so it keeps its own private spaces off, whatever this
+backend says, until it is moved on.
 
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage` for that account. Only an answer that

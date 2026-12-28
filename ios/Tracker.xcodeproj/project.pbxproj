@@ -644,6 +644,7 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
 				EXCLUDED_SOURCE_FILE_NAMES = "fixture-*.json *GlanceView.swift";
+				EXECUTABLE_NAME = Tracker;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Tracker-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME)";
@@ -658,8 +659,11 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.ethogram;
+				PRODUCT_MODULE_NAME = Tracker;
+				PRODUCT_NAME = "$(TRACKER_DISPLAY_NAME)";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				WRAPPER_NAME = Tracker.app;
 			};
 			name = Release;
 		};
@@ -724,7 +728,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/TrackerWidgets.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TrackerWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Tracker Widgets";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME) Widgets";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -763,6 +767,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Tracker.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				ENABLE_PREVIEWS = YES;
+				EXECUTABLE_NAME = Tracker;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Tracker-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME)";
@@ -777,8 +782,11 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = app.ethogram;
+				PRODUCT_MODULE_NAME = Tracker;
+				PRODUCT_NAME = "$(TRACKER_DISPLAY_NAME)";
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				WRAPPER_NAME = Tracker.app;
 			};
 			name = Debug;
 		};
@@ -858,7 +866,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/TrackerWidgets.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/TrackerWidgets-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Tracker Widgets";
+				INFOPLIST_KEY_CFBundleDisplayName = "$(TRACKER_DISPLAY_NAME) Widgets";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

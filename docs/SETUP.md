@@ -165,7 +165,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > what is now a view (skip it when `trackerapp_supporters_016` exists).
 > `027` itself can be run again, and then **`028` must be run after it, always**:
 > `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
-> back to it. `028` can be run again at any time.
+> back to it. `028` can be run again at any time, and then `031` after it.
 >
 > **`028_account_deletion.sql` is ✅ applied** (2026-12-27, as
 > `trackerapp_028_account_deletion`), just after the backend that uses it. The

@@ -535,8 +535,13 @@ public actor AccountDeletionRunner {
         }
     }
 
+    /// Not where they are off: none is looked for, so none is being deleted (C-283).
+    private func saySpaces() async {
+        if await parts.session()?.spaces != false { await say(.spaces) }
+    }
+
     private func everySpace() async throws -> Bool {
-        await say(.spaces)
+        await saySpaces()
         let known = await known()
         // A space made while this went on is met by asking again.
         for _ in 0 ..< 3 {
@@ -558,7 +563,7 @@ public actor AccountDeletionRunner {
 
     /// Leave the rest, and Go on without them: once, going on whatever it hears.
     private func spacesOnce() async throws -> (left: DeletionNote.Spaces?, off: Bool) {
-        await say(.spaces)
+        await saySpaces()
         once = true
         defer { once = false }
         let known = await known()

@@ -46,7 +46,7 @@ private struct NotificationsList: View {
                 TryAgainButton(size: .sm, onRetry: page.retry, busy: page.isLoading)
             }
         case .nothing:
-            EmptyState(title: "Nothing yet", message: "\(Self.when). The social side may still be coming online.", icon: .bell, live: true) {
+            EmptyState(title: "Nothing yet", message: "\(Self.when).", icon: .bell, live: true) {
                 Button("Check again", action: page.retry)
                     .buttonStyle(.concept(.secondary, size: .sm, busy: page.isLoading, busyLabel: "Loading again"))
             }
