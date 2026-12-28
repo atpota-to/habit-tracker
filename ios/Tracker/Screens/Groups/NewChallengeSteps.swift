@@ -56,7 +56,7 @@ private struct WhatStep: View {
                 ForEach(model.sources, id: \.uri) { tracker in
                     ChoiceCard(
                         value: tracker.uri, title: tracker.nameWord(or: "Untitled"),
-                        description: model.words(for: tracker), icon: ConceptIcon(TrackerGlyph.name(for: tracker)),
+                        description: model.words(for: tracker), emoji: TrackerGlyph.emoji(for: tracker),
                         color: TrackerLabels.colorIdOf(tracker))
                 }
             }

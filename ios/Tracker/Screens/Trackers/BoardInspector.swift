@@ -14,7 +14,7 @@ struct BoardInspector: View {
     var body: some View {
         let name = tracker.nameWord(or: "Tracker")
         InspectorPanel(
-            title: name, icon: { RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: tracker)), color: TrackerLabels.colorIdOf(tracker)) },
+            title: name, icon: { RowIcon(emoji: TrackerGlyph.emoji(for: tracker), color: TrackerLabels.colorIdOf(tracker)) },
             titleFocusable: true,
             actions: {
                 Button("Edit") { router.openTrackerSettings(tracker.uri) }.buttonStyle(.concept(.secondary, size: .sm))

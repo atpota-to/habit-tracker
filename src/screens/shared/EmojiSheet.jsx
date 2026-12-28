@@ -8,7 +8,8 @@
 // typed, the grid is "Suggested for <name>" (the words of the tracker's name,
 // utils/emojiSearch.js#suggestEmojis) and then the open group; typing
 // searches every emoji by its name and keywords, whole words first
-// (searchEmojis), and says so when there are none or more than fit.
+// (searchEmojis), and says so when there are none or more than fit. The
+// words and the small rules are utils/pickers.js's, where they are checked.
 //
 // A press chooses; "Use 🎸" (or Enter, or a double click) takes it and
 // closes. Enter in the search chooses its first answer first. The cells are
@@ -25,29 +26,16 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, Emoji, ResponsiveSheet, SearchField, useRovingRadio } from '../../ui'
 import { EMOJI_CATEGORIES } from '../../constants/emojis.js'
 import { SEARCH_LIMIT, searchEmojis, suggestEmojis } from '../../utils/emojiSearch.js'
+import { EMOJI_SUGGESTIONS, emojiGroupOf, searchNote, suggestedHeading, useEmojiWords } from '../../utils/pickers.js'
 import { isTouchDevice } from '../../utils/device.js'
 import s from './EmojiSheet.module.css'
-
-const SUGGESTIONS = 8
-
-/** The words under the search: none found, or more than the grid holds. */
-export function searchNote(query, { emojis, total }) {
-  const q = String(query || '').trim()
-  if (!q) return ''
-  if (!total) return `No emoji for “${q}”. Try another word.`
-  if (total > emojis.length) return `The first ${emojis.length} of ${total}. Add a word to narrow it.`
-  return ''
-}
-
-/** The group an emoji is in, or the first. */
-const groupOf = (emoji) => (emoji && EMOJI_CATEGORIES.find((c) => c.emojis.some(([e]) => e === emoji))?.id) || EMOJI_CATEGORIES[0].id
 
 export default function EmojiSheet({ open, onClose, value = '', name = '', onPick }) {
   const formId = useId()
   const searchRef = useRef(null)
   const cells = useRef([])
   const [query, setQuery] = useState('')
-  const [group, setGroup] = useState(() => groupOf(value))
+  const [group, setGroup] = useState(() => emojiGroupOf(value))
   const [picked, setPicked] = useState(value)
 
   // Each opening starts from what the tracker holds now.
@@ -55,14 +43,14 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
     if (!open) return
     setQuery('')
     setPicked(value)
-    setGroup(groupOf(value))
+    setGroup(emojiGroupOf(value))
     // `value` is read as the sheet opens, not followed while it is up.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const searching = query.trim().length > 0
   const found = useMemo(() => searchEmojis(query, SEARCH_LIMIT), [query])
-  const suggested = useMemo(() => (searching ? [] : suggestEmojis(name, SUGGESTIONS)), [searching, name])
+  const suggested = useMemo(() => (searching ? [] : suggestEmojis(name, EMOJI_SUGGESTIONS)), [searching, name])
   const inGroup = useMemo(() => (EMOJI_CATEGORIES.find((c) => c.id === group) || EMOJI_CATEGORIES[0]).emojis.map(([e]) => e), [group])
   const groupLabel = (EMOJI_CATEGORIES.find((c) => c.id === group) || EMOJI_CATEGORIES[0]).label
   const note = searchNote(query, found)
@@ -180,7 +168,7 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
             Cancel
           </Button>
           <Button type="submit" form={formId} full disabled={!picked}>
-            {picked ? `Use ${picked}` : 'Pick an emoji'}
+            {useEmojiWords(picked)}
           </Button>
         </>
       }
@@ -199,7 +187,7 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
         <div role="radiogroup" aria-label="Emoji" className={s.sections}>
           {!searching && suggested.length > 0 && (
             <section className={s.section}>
-              <h3 className={s.heading}>{name.trim() ? `Suggested for ${name.trim()}` : 'Suggested'}</h3>
+              <h3 className={s.heading}>{suggestedHeading(name)}</h3>
               <div className={s.grid}>{suggested.map((e, i) => cell(e, i))}</div>
             </section>
           )}

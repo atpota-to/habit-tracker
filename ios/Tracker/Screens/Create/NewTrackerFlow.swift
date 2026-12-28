@@ -298,7 +298,7 @@ private struct NewTrackerFoot: View {
                     .disabled(state.isCreating)
                     .fixedSize(horizontal: !isLarge, vertical: false)
             }
-            Button { go(.next) } label: { Text(verbatim: state.primary).lineLimit(isLarge ? nil : 1) }
+            Button { go(.next) } label: { Text(verbatim: model.primaryWords).lineLimit(isLarge ? nil : 1) }
                 .buttonStyle(.concept(
                     .primary, full: true, kbd: layout == .phone ? nil : "Enter", busy: state.isCreating, busyLabel: CreateTrackerState.creating))
                 .keyboardShortcut(.defaultAction)

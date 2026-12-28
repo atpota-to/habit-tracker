@@ -31,7 +31,7 @@ struct HomeChallengeCardView: View {
             live: model.friends.isLive, pendingAt: pendingAt, now: now, cal: clock.cal, locale: clock.locale, viewer: store.unitsViewer)
         ConceptCard {
             VStack(alignment: .leading, spacing: Space.s3) {
-                head(card, glyph: Self.glyph(challenge, tracker))
+                head(card, emoji: Self.emoji(challenge, tracker))
                 figures(card)
                 if card.failed {
                     HomeReadError(words: "The standings didn’t load just now.") {
@@ -61,10 +61,10 @@ struct HomeChallengeCardView: View {
         }
     }
 
-    private func head(_ card: HomeChallengeCard, glyph: GlyphName) -> some View {
+    private func head(_ card: HomeChallengeCard, emoji: String) -> some View {
         Button { router.openChallenge(card.id, value: picked.challenge.challenge) } label: {
             HStack(spacing: Space.s3) {
-                RowIcon(icon: ConceptIcon(glyph), color: card.color)
+                RowIcon(emoji: emoji, color: card.color)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: card.name).type(.row, weight: .heavy).foregroundStyle(Palette.ink)
                     Text(verbatim: card.meta).type(.caption, weight: .medium).foregroundStyle(Palette.dim)
@@ -106,12 +106,10 @@ struct HomeChallengeCardView: View {
         }
     }
 
-    /// The counted tracker's own; before you count it with one, the one its
-    /// setup would make.
-    static func glyph(_ challenge: ChallengeRef, _ tracker: TrackerRef?) -> GlyphName {
-        let own = tracker.map { TrackerGlyph.name(for: $0) }
-            ?? TrackerGlyph.challengeAsTracker(challenge.challenge).map { TrackerGlyph.name(for: $0) }
-        return GlyphName(rawValue: Groups.challengeGlyph(challenge.challenge, trackerGlyph: own?.rawValue)) ?? .trophy
+    /// The trophy for a race; for a streak the counted tracker's own emoji,
+    /// and before you count it with one, the one its setup would make (D-36).
+    static func emoji(_ challenge: ChallengeRef, _ tracker: TrackerRef?) -> String {
+        ChallengeRowReading.emoji(challenge.challenge, tracker: tracker)
     }
 }
 

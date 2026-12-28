@@ -74,7 +74,7 @@ private struct Ideas: View {
                         if let idea = model.idea(preset) {
                             ListRow(title: preset.name, subtitle: idea.words, target: .perform { go(.idea(idea.draft)) }) {
                                 RowIcon(
-                                    icon: ConceptIcon(TrackerGlyph.name(for: TrackerGlyph.draftAsTracker(idea.draft))),
+                                    emoji: TrackerGlyph.emoji(for: TrackerGlyph.draftAsTracker(idea.draft)),
                                     color: TrackerLabels.colorIdOf(preset.color), size: .s40)
                             }
                         }

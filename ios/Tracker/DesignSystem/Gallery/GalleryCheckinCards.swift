@@ -35,7 +35,7 @@ struct GalleryCheckinCards: View {
     private var moodCard: some View {
         GalleryCheckinPage("Rating, with the week for context", current: 3, color: .plum) {
             CheckinCard(
-                color: .plum, icon: .mood, name: "Mood", offProfile: true, question: "How was today, overall?",
+                color: .plum, emoji: "🙂", name: "Mood", offProfile: true, question: "How was today, overall?",
                 position: "Question 3 of 6", hint: "Tap an answer to log it and move on.", headingLevel: 3, onBack: {}, onNote: {},
                 onLater: {}, peekColor: .brick, layout: .phone
             ) {
@@ -53,7 +53,7 @@ struct GalleryCheckinCards: View {
             "Amount, after the undo strip", current: 4, color: .brick, undo: "Mood: Good", foot: "Drag the number, or tap it to type"
         ) {
             CheckinCard(
-                color: .brick, icon: .run, name: "Run", meta: "This week: 14.1 of 20 km", question: "How far did you run?",
+                color: .brick, emoji: "🏃", name: "Run", meta: "This week: 14.1 of 20 km", question: "How far did you run?",
                 headingLevel: 3, onBack: {}, no: ("No run today", {}), onLater: {}, peekColor: .kraft, layout: .phone
             ) { _ in
                 AmountInput(
@@ -67,7 +67,7 @@ struct GalleryCheckinCards: View {
             "A workout: the same as last time", current: 5, color: .kraft, undo: "Run: 5.9 km", foot: "Each lift is saved as its own row"
         ) {
             CheckinCard(
-                color: .kraft, icon: .strength, name: "Strength", meta: "2 of 3 this week", question: "Did you train today?",
+                color: .kraft, emoji: "🏋️", name: "Strength", meta: "2 of 3 this week", question: "Did you train today?",
                 headingLevel: 3, onBack: {}, no: ("No training today", {}), onLater: {}, peekColor: .mustard, layout: .phone
             ) { _ in
                 RepeatForm(
@@ -81,7 +81,7 @@ struct GalleryCheckinCards: View {
     private var stretchCard: some View {
         GalleryCheckinPage("Yes or no", current: 2, color: .moss, undo: "Water: 8 of 8") {
             CheckinCard(
-                color: .moss, icon: .stretch, name: "Stretch", meta: "5-day streak", question: "Did you stretch today?",
+                color: .moss, emoji: "🤸", name: "Stretch", meta: "5-day streak", question: "Did you stretch today?",
                 hint: "Tap to log it.", headingLevel: 3, onBack: {}, onNote: {}, onLater: {}, peekColor: .plum, layout: .phone
             ) { _ in
                 YesNoInput(value: stretched, label: "Did you stretch today?", layout: .phone) { stretched = .yes } onNo: { stretched = .no }
@@ -92,7 +92,7 @@ struct GalleryCheckinCards: View {
     private var waterCard: some View {
         GalleryCheckinPage("A count, on the first card: Back is off", current: 1, color: .slate) {
             CheckinCard(
-                color: .slate, icon: .water, name: "Water", meta: "Goal 8 a day", question: "How many glasses today?",
+                color: .slate, emoji: "💧", name: "Water", meta: "Goal 8 a day", question: "How many glasses today?",
                 headingLevel: 3, onBack: {}, backDisabled: true, onNote: {}, onLater: {}, peekColor: .moss, layout: .phone
             ) { _ in
                 CountInput(
@@ -109,7 +109,7 @@ struct GalleryCheckinCards: View {
     private var gardenCard: some View {
         GalleryCheckinPage("A note", current: 6, color: .mustard, undo: "Strength: same as Thursday") {
             CheckinCard(
-                color: .mustard, icon: .garden, name: "Garden log", meta: "Last note Thursday",
+                color: .mustard, emoji: "🌱", name: "Garden log", meta: "Last note Thursday",
                 question: "Anything in the garden today?", headingLevel: 3, onBack: {}, no: ("Nothing today", {}), onLater: {},
                 layout: .phone
             ) { _ in
@@ -124,7 +124,7 @@ struct GalleryCheckinCards: View {
     private var readingCard: some View {
         GalleryCheckinPage("Since 21:02", current: 6, color: .mustard) {
             CheckinCard(
-                color: .mustard, icon: .book, name: "Reading", meta: "1h 06m today", question: "Reading now?",
+                color: .mustard, emoji: "📚", name: "Reading", meta: "1h 06m today", question: "Reading now?",
                 hint: "Start the clock and keep using the app.", headingLevel: 3, onBack: {}, onLater: {}, layout: .phone
             ) { _ in
                 TimelineView(.periodic(from: startedAt ?? .now, by: 1)) { tick in
@@ -245,7 +245,7 @@ struct GalleryDeskCheckin: View {
 
     private var card: some View {
         CheckinCard(
-            color: .plum, icon: .mood, name: "Mood", offProfile: true, question: "How was today, overall?",
+            color: .plum, emoji: "🙂", name: "Mood", offProfile: true, question: "How was today, overall?",
             position: "Question 3 of 6", hint: "Pick one to log it and move on.", headingLevel: 3, onBack: {}, onNote: {}, onLater: {},
             keys: true, layout: .desktop
         ) { _ in

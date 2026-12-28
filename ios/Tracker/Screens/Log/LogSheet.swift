@@ -116,7 +116,7 @@ struct LogGlyph: View {
     let model: LogSheetViewModel
 
     var body: some View {
-        RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: model.state.tracker, kind: nil)), color: model.color)
+        RowIcon(emoji: TrackerGlyph.emoji(for: model.state.tracker, kind: nil), color: model.color)
     }
 }
 

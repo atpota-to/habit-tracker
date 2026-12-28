@@ -318,7 +318,7 @@ private struct CountedWith: View {
     var body: some View {
         ConceptCard(title: isStopped ? "Joined with" : "Counted with", pad: .list) {
             ListRow(title: name, subtitle: who, target: .perform { router.openTracker(tracker.uri) }) {
-                RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: tracker)), color: TrackerLabels.colorIdOf(tracker))
+                RowIcon(emoji: TrackerGlyph.emoji(for: tracker), color: TrackerLabels.colorIdOf(tracker))
             }
             .opens(.tracker(uri: tracker.uri, suffix: nil))
         }

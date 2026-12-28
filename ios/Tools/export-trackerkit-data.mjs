@@ -432,6 +432,28 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
     return { substrate: substrate ?? null, value, kind: kind ?? null, glyph: G.glyphNameFor(t, { kind }), emoji: G.emojiFor(t, { kind }) }
   }
 
+  // The two pickers' words and small rules (src/utils/pickers.js).
+  const PK = await mod('src/utils/pickers.js')
+  const noteOf = (query, limit) => {
+    const found = limit === undefined ? ES.searchEmojis(query) : ES.searchEmojis(query, limit)
+    return { query, limit: limit ?? null, total: found.total, shown: found.emojis.length, first: found.emojis.slice(0, 3), note: PK.searchNote(query, found) }
+  }
+  const pickerNames = ['Guitar', '  Morning run ', '', '   ', 'Water', 'Read 20 pages', 'Zzzq', 'Sleep · how long I slept']
+  const pickers = {
+    suggestions: PK.EMOJI_SUGGESTIONS,
+    notes: [
+      ...['', '   ', 'guitar', ' qqzz ', 'face', 'a', 'run', '🎸', 'heart red', "don't", 'ZZZ', 'e'].map((q) => noteOf(q)),
+      ...[20, 5, 1].map((limit) => noteOf('face', limit)),
+    ],
+    groups: ['', 'PenLine', '🎸', '🏃', '🥦', '⏰', '🐕', '🇯🇵', '❤️', '😀', '✈️', '🏃🏽‍♀️', '🔣', '🎬', '📚'].map((e) => [e, PK.emojiGroupOf(e)]),
+    headings: pickerNames.map((n) => [n, PK.suggestedHeading(n)]),
+    suggested: pickerNames.map((n) => [n, ES.suggestEmojis(n, PK.EMOJI_SUGGESTIONS)]),
+    use: ['🎸', '', '🏃🏽‍♀️'].map((e) => [e, PK.useEmojiWords(e)]),
+    presets: PK.PRESET_COLOURS,
+    hexError: PK.HEX_ERROR,
+    adjusted: ['#C2267A', '#FFFFFF', '#000000', '#FF0000', '#808080', '#909090', '#D98A00', '#d98a00', 'd98a00', '#4B8F3A', '#0096F0', 'brick', '', '#12'].map((c) => [c, PK.adjustedNote(c)]),
+  }
+
   // Every substrate by every input method by every card kind, under a name
   // no rule reads: the order after the name (the plug aside).
   const substrates = [null, 'number', 'time', 'list', 'dataset', 'game', 'project']
@@ -580,6 +602,7 @@ async function trackerMarks({ G, M, P, presetFields, presetNow }) {
     subjects,
     words: texts.map((text) => ({ text, emoji: ES.emojiForWords(text), suggested: ES.suggestEmojis(text, 12) })),
     emojiBlocker: TF.EMOJI_BLOCKER,
+    pickers,
     blocker,
     seeds,
     ideas: ideaRows,
@@ -1197,7 +1220,7 @@ const FIXTURE_NOTES = {
   'preview-space-london-2026-10-18T2020.json': 'scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW) Europe/London, default and measured (06 §5.0, check-spaces).',
   'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, the hash of their hashes]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
   'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
-  'tracker-marks.json': 'D-36: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor) and a challenge row\'s (challengeEmoji).',
+  'tracker-marks.json': 'D-36: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
   'custom-colours.json': 'D-36: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',

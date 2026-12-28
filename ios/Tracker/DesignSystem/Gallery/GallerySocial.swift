@@ -29,7 +29,7 @@ struct GallerySocial: View {
             ConceptCard {
                 VStack(alignment: .leading, spacing: Space.s3) {
                     HStack(spacing: Space.s3) {
-                        RowIcon(icon: .trophy, color: .brick)
+                        RowIcon(emoji: "🏆", color: .brick)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(verbatim: "Autumn kilometres").type(.section).heading(3)
                             Text(verbatim: "Public challenge · 13 days left").type(.caption).foregroundStyle(Palette.dim)

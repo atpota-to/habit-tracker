@@ -41,7 +41,7 @@ struct LinkStepSheet: View {
                         ForEach(candidates) { candidate in
                             ChoiceCard(
                                 value: candidate.uri, title: candidate.name, description: candidate.goal,
-                                icon: ConceptIcon(TrackerGlyph.name(for: candidate.tracker)),
+                                emoji: TrackerGlyph.emoji(for: candidate.tracker),
                                 color: TrackerLabels.colorIdOf(candidate.tracker))
                         }
                         if canUnlink {

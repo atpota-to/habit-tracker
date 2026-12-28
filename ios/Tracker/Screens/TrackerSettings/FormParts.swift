@@ -25,6 +25,9 @@ struct DraftForm {
     /// The column New tracker's last press stopped at for want of who can see
     /// it, and which press that was.
     var askedColumn: AskedColumn?
+    /// New tracker's presses stopped for want of an emoji: each opens the
+    /// picker (web D-36).
+    var askedEmoji = 0
     /// What Apple Health fixes while it fills the tracker in.
     var healthLocks = HealthFormLocks()
     /// The line over a timer's categories: where its last seven days went.
@@ -38,7 +41,8 @@ struct DraftForm {
     init(
         draft: Binding<TrackerDraft>, standing: TrackerSettingsStanding? = nil, visibility: TrackerVisibility? = nil,
         isInSpace: Bool = false, privateOffered: Bool = false, isOpen: Bool = false, askedColumn: AskedColumn? = nil,
-        healthLocks: HealthFormLocks = .init(), categoryNote: String? = nil, tries: Int = 0, onPreview: ((PreviewFacts?) -> Void)? = nil
+        askedEmoji: Int = 0, healthLocks: HealthFormLocks = .init(), categoryNote: String? = nil, tries: Int = 0,
+        onPreview: ((PreviewFacts?) -> Void)? = nil
     ) {
         _draft = draft
         self.standing = standing
@@ -47,6 +51,7 @@ struct DraftForm {
         self.privateOffered = privateOffered
         self.isOpen = isOpen
         self.askedColumn = askedColumn
+        self.askedEmoji = askedEmoji
         self.healthLocks = healthLocks
         self.categoryNote = categoryNote
         self.tries = tries

@@ -3,7 +3,7 @@
 // sits in.
 //
 //     VStack(spacing: 0) {
-//         SolidHero(color: .brick, back: BackTarget(label: "Trackers", target: …), icon: .run, title: "Run",
+//         SolidHero(color: .brick, back: BackTarget(label: "Trackers", target: …), emoji: "🏃", title: "Run",
 //                   figureLabel: "This week", value: "14.1", unit: "of 20 km",
 //                   progress: (value: 14.1, max: 20, mark: nil), note: "5.9 km to go this week.") { … }
 //         SolidPanel { … }
@@ -43,7 +43,7 @@ struct SolidHero<Actions: View>: View {
     private let back: BackTarget?
     private let eyebrow: String?
     private let eyebrowIcon: ConceptIcon?
-    private let icon: ConceptIcon?
+    private let mark: LeadMark?
     private let title: String
     private let headingLevel: Int
     private let size: SolidHeroSize
@@ -59,6 +59,8 @@ struct SolidHero<Actions: View>: View {
 
     /// - Parameters:
     ///   - color: The tracker's; `nil` takes the one around it.
+    ///   - emoji: The tracker's emoji, on a white circle beside the title
+    ///     (D-36); drawn in place of `icon` when there is one.
     ///   - eyebrow: A line over the title, where it isn't a tracker of yours:
     ///     "Public challenge · 6 people".
     ///   - unit: After the figure, on its line: "of 20 km".
@@ -70,7 +72,7 @@ struct SolidHero<Actions: View>: View {
     ///   - backActions: At the end of the way back's line: Edit, share, more.
     init(
         color: TrackerLabel? = nil, back: BackTarget? = nil, eyebrow: String? = nil, eyebrowIcon: ConceptIcon? = nil,
-        icon: ConceptIcon? = nil, title: String, headingLevel: Int = 1, size: SolidHeroSize = .tracker,
+        icon: ConceptIcon? = nil, emoji: String? = nil, title: String, headingLevel: Int = 1, size: SolidHeroSize = .tracker,
         description: String? = nil, figureLabel: String? = nil, value: String? = nil, unit: String? = nil,
         aside: SolidHeroAside? = nil, loading: String? = nil,
         progress: (value: Double, max: Double, mark: Double?)? = nil, note: String? = nil,
@@ -80,7 +82,7 @@ struct SolidHero<Actions: View>: View {
         self.back = back
         self.eyebrow = eyebrow
         self.eyebrowIcon = eyebrowIcon
-        self.icon = icon
+        mark = LeadMark(emoji: emoji, icon: icon)
         self.title = title
         self.headingLevel = headingLevel
         self.size = size
@@ -101,7 +103,7 @@ struct SolidHero<Actions: View>: View {
             if let eyebrow {
                 SolidHeroEyebrow(text: eyebrow, icon: eyebrowIcon).padding(.top, Space.s3)
             }
-            SolidHeroTitle(title: title, icon: icon, headingLevel: headingLevel, size: size)
+            SolidHeroTitle(title: title, mark: mark, headingLevel: headingLevel, size: size)
                 .padding(.top, eyebrow == nil ? 10 : Space.s1)
             if let description {
                 Text(verbatim: description).type(.body, weight: .semibold).padding(.top, Space.s1)
@@ -179,7 +181,7 @@ private struct SolidHeroEyebrow: View {
 
 private struct SolidHeroTitle: View {
     let title: String
-    let icon: ConceptIcon?
+    let mark: LeadMark?
     let headingLevel: Int
     let size: SolidHeroSize
     @Environment(\.trackerLabel) private var label
@@ -188,10 +190,13 @@ private struct SolidHeroTitle: View {
 
     var body: some View {
         HStack(spacing: Space.s3) {
-            if let icon {
-                ConceptIconView(icon, size: 24, scales: false)
+            if let mark {
+                // White under the tracker's emoji (D-36), as on a check-in
+                // card: on the solid, an emoji of its own hue would be lost.
+                LeadMarkView(mark, size: 24, scales: false)
                     .frame(width: Size.target, height: Size.target)
-                    .background(label.palette.onSolid.opacity(0.16), in: .circle)
+                    .foregroundStyle(label.palette.onWhite)
+                    .background(Palette.white, in: .circle)
             }
             words
                 .fixedSize(horizontal: false, vertical: true)
@@ -314,7 +319,7 @@ struct SolidPanel<Content: View>: View {
 #Preview("SolidHero") {
     VStack(spacing: 0) {
         SolidHero(
-            color: .brick, back: BackTarget(label: "Trackers", target: .perform {}), icon: .run, title: "Run",
+            color: .brick, back: BackTarget(label: "Trackers", target: .perform {}), emoji: "🏃", title: "Run",
             figureLabel: DesignStrings.thisWeek, value: "14.1", unit: "of 20 km",
             progress: (value: 14.1, max: 20, mark: 0.8), note: "5.9 km to go this week."
         ) {
@@ -344,7 +349,7 @@ struct SolidPanel<Content: View>: View {
 #Preview("SolidHero, large text") {
     ScrollView {
         SolidHero(
-            color: .mustard, back: BackTarget(label: "Trackers", target: .perform {}), icon: .book, title: "Reading",
+            color: .mustard, back: BackTarget(label: "Trackers", target: .perform {}), emoji: "📖", title: "Reading",
             figureLabel: DesignStrings.thisWeek, value: "14.1", unit: "of 20 hours",
             progress: (value: 14.1, max: 20, mark: nil), note: "5.9 hours to go this week.")
     }

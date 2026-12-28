@@ -72,7 +72,7 @@ struct LogTrackerPicker: View {
                     target: .perform { model.state.pick(tracker.uri) }
                 ) {
                     RowIcon(
-                        icon: ConceptIcon(TrackerGlyph.name(for: tracker, kind: nil)), color: TrackerLabels.colorIdOf(tracker))
+                        emoji: TrackerGlyph.emoji(for: tracker, kind: nil), color: TrackerLabels.colorIdOf(tracker))
                 }
                 .accessibilityFocused($isAtFirst, equals: tracker.uri == trackers.first?.uri)
             }

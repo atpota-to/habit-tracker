@@ -333,6 +333,19 @@ function neutralSwift(T, css) {
     return { swift, css, light: pick('light'), dark: pick('dark') }
   })
 
+  // The spectrum that rings Any colour (D-36): a conic gradient's stops, in
+  // order. A gradient is no colour, so it is read here by itself.
+  const spectrum = (() => {
+    const raw = T.tokenValue('--spectrum', 'light')
+    if (raw !== T.tokenValue('--spectrum', 'dark')) fail('--spectrum differs between the themes')
+    const stops = [...raw.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => T.parseColor(m[0]))
+    const inner = raw.replace(/^conic-gradient\(from 0deg,/, '').replace(/\)$/, '')
+    if (inner === raw || stops.length < 3 || inner.split(',').length !== stops.length) {
+      fail('--spectrum is not a conic gradient from 0deg of hex stops alone')
+    }
+    return stops
+  })()
+
   const lines = [
     GENERATED(`${TOKENS_CSS} (light \`:root\`, dark \`:root[data-theme="dark"]\`)`),
     '// docs/ios/port/10-design-system.md §3.2 (the neutral, line, text, check-in',
@@ -360,6 +373,12 @@ function neutralSwift(T, css) {
     lines.push(`    /// The colour of \`${s.css}\`'s first shadow.`)
     lines.push(`    public static let ${s.swift} = ${themedLiteral(s.light, s.dark)}`, '')
   }
+  lines.push('    // MARK: The spectrum (web D-36)', '')
+  lines.push("    /// `--spectrum`'s stops, in order: a conic gradient from the top, clockwise,")
+  lines.push('    /// the ring of Any colour. The same in both themes; paint, not a role.')
+  lines.push('    public static let spectrum: [RGBA] = [')
+  for (const c of spectrum) lines.push(`        ${rgbaLiteral(c)},`)
+  lines.push('    ]', '')
   lines.push('    /// Every colour token above by its CSS name (`"--fill-2"`), aliases included.')
   lines.push('    public static let byCSSName: [String: ThemedColor] = [')
   for (const t of tokens) lines.push(`        ${swiftString(t.name)}: ${camel(t.name)},`)

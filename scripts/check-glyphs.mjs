@@ -30,6 +30,9 @@ import { PRESETS } from '../src/constants/onboardingPresets.js'
 import { SPORT_IDS } from '../src/utils/workout.js'
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
 import { setUnitsViewer } from '../src/utils/units.js'
+import * as P from '../src/utils/pickers.js'
+import { searchEmojis } from '../src/utils/emojiSearch.js'
+import { EMOJI_CATEGORIES } from '../src/constants/emojis.js'
 
 // The emoji each glyph stands in as (D-36): what a tracker with none of its own wears.
 const EM = G.GLYPH_EMOJI
@@ -739,6 +742,53 @@ check('every fixture tracker paints with a label id, a colour of its own or grey
   }
   eq(G.colorIdOf(byName.get('Weight')[0]), 'grey', 'Weight has no colour (D5, DD3)')
   eq(G.colorIdOf(byName.get('Run')[0]), 'brick')
+})
+
+/* ---- the two pickers' words ---- */
+
+check('Pick an emoji: the note under the search, the group it opens on, its words', () => {
+  eq(P.searchNote('', searchEmojis('')), '', 'nothing typed, nothing said')
+  eq(P.searchNote('   ', searchEmojis('   ')), '')
+  eq(P.searchNote('guitar', searchEmojis('guitar')), '', 'a search that fits says nothing')
+  eq(P.searchNote(' qqzz ', searchEmojis(' qqzz ')), 'No emoji for “qqzz”. Try another word.', 'the word as typed, less its spaces')
+  eq(P.searchNote('a', { emojis: Array(300).fill('x'), total: 412 }), 'The first 300 of 412. Add a word to narrow it.')
+  const wide = searchEmojis('face', 20)
+  assert.ok(wide.total > wide.emojis.length, 'more faces than twenty')
+  eq(P.searchNote('face', wide), `The first 20 of ${wide.total}. Add a word to narrow it.`)
+
+  eq(P.emojiGroupOf(''), EMOJI_CATEGORIES[0].id, 'none held: the first group')
+  eq(P.emojiGroupOf(null), EMOJI_CATEGORIES[0].id)
+  eq(P.emojiGroupOf('PenLine'), EMOJI_CATEGORIES[0].id, 'a word an old client stored')
+  eq(P.emojiGroupOf('🎸'), 'objects')
+  eq(P.emojiGroupOf('⏰'), 'travel')
+  eq(P.emojiGroupOf('🇯🇵'), 'flags')
+  eq(P.emojiGroupOf('🏃'), 'people')
+  eq(P.emojiGroupOf('🥦'), 'food')
+  for (const c of EMOJI_CATEGORIES) eq(P.emojiGroupOf(c.emojis[0][0]), EMOJI_CATEGORIES.find((x) => x.emojis.some(([e]) => e === c.emojis[0][0])).id)
+
+  eq(P.EMOJI_SUGGESTIONS, 8)
+  eq(P.suggestedHeading('Guitar'), 'Suggested for Guitar')
+  eq(P.suggestedHeading('  Morning run '), 'Suggested for Morning run')
+  eq(P.suggestedHeading(''), 'Suggested')
+  eq(P.suggestedHeading('   '), 'Suggested')
+  eq(P.suggestedHeading(undefined), 'Suggested')
+  eq(P.useEmojiWords('🎸'), 'Use 🎸')
+  eq(P.useEmojiWords(''), 'Pick an emoji')
+})
+
+check('Pick a colour: the seven with grey last, the line for a colour drawn a shade off, the hex error', () => {
+  eq(P.PRESET_COLOURS, ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft', 'grey'])
+  eq(P.adjustedNote('#C2267A'), '', 'drawn as picked')
+  eq(P.adjustedNote('#FFFFFF'), '', 'white and black are drawn as picked')
+  eq(P.adjustedNote('#000000'), '')
+  eq(P.adjustedNote('#FF0000'), 'Drawn a little darker, so the words on it stay readable.')
+  eq(P.adjustedNote('#808080'), 'Drawn a little darker, so the words on it stay readable.')
+  eq(P.adjustedNote('#909090'), 'Drawn a little lighter, so the words on it stay readable.')
+  eq(P.adjustedNote('#D98A00'), 'Drawn a little lighter, so the words on it stay readable.')
+  eq(P.adjustedNote('#d98a00'), 'Drawn a little lighter, so the words on it stay readable.', 'in any spelling')
+  eq(P.adjustedNote('brick'), '', 'a label is no hex')
+  eq(P.adjustedNote(''), '')
+  eq(P.HEX_ERROR, 'Use six letters or digits: 0 to 9 and A to F.')
 })
 
 /* ---- one source of truth ---- */

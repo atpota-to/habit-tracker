@@ -98,7 +98,7 @@ private struct CheckinOrderRow: View {
                 Text(verbatim: "\(index + 1)").type(.secondary, weight: .heavy).foregroundStyle(Palette.dim)
                     .frame(minWidth: position, alignment: .trailing)
                     .accessibilityHidden(true)
-                RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: row.tracker)), color: row.color, size: .s32)
+                RowIcon(emoji: TrackerGlyph.emoji(for: row.tracker), color: row.color, size: .s32)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(verbatim: row.name).type(.row, weight: .heavy)
                     if !row.asked { Text(verbatim: row.why).type(.caption, weight: .medium).foregroundStyle(Palette.dim) }

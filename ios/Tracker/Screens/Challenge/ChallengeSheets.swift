@@ -32,7 +32,7 @@ struct JoinChallengeSheet: View {
                         ChoiceCard(
                             value: option.value, title: option.title,
                             description: health?.disabledReason ?? option.description + (health?.descriptionSuffix ?? ""),
-                            icon: ConceptIcon(TrackerGlyph.name(for: option.tracker)), color: TrackerLabels.colorIdOf(option.tracker),
+                            emoji: TrackerGlyph.emoji(for: option.tracker), color: TrackerLabels.colorIdOf(option.tracker),
                             disabled: health?.disabledReason != nil
                         ) {
                             if let box = health?.checkbox {

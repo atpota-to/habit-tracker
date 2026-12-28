@@ -58,7 +58,7 @@ struct TrackerRowAction {
 
 struct TrackerRow: View {
     private let color: TrackerLabel?
-    private let icon: ConceptIcon
+    private let mark: LeadMark
     private let name: String
     private let subtitle: String?
     private let target: ActionTarget?
@@ -76,8 +76,25 @@ struct TrackerRow: View {
         color: TrackerLabel?, icon: ConceptIcon, name: String, subtitle: String? = nil, target: ActionTarget? = nil,
         action: TrackerRowAction? = nil, details: TrackerRowDetails? = nil
     ) {
+        self.init(
+            color: color, mark: .icon(icon), name: name, subtitle: subtitle, target: target, action: action, details: details)
+    }
+
+    /// A tracker's row: its emoji on its tint (D-36), `TrackerGlyph.emoji(for:)`.
+    init(
+        color: TrackerLabel?, emoji: String, name: String, subtitle: String? = nil, target: ActionTarget? = nil,
+        action: TrackerRowAction? = nil, details: TrackerRowDetails? = nil
+    ) {
+        self.init(
+            color: color, mark: .emoji(emoji), name: name, subtitle: subtitle, target: target, action: action, details: details)
+    }
+
+    init(
+        color: TrackerLabel?, mark: LeadMark, name: String, subtitle: String? = nil, target: ActionTarget? = nil,
+        action: TrackerRowAction? = nil, details: TrackerRowDetails? = nil
+    ) {
         self.color = color
-        self.icon = icon
+        self.mark = mark
         self.name = name
         self.subtitle = subtitle
         self.target = target
@@ -126,7 +143,7 @@ struct TrackerRow: View {
 
     private var words: some View {
         HStack(spacing: Space.s3) {
-            RowIcon(icon: icon, size: .s36)
+            RowIcon(mark: mark, size: .s36)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: name).type(.row, weight: .bold).foregroundStyle(Palette.ink)
                 if let subtitle, !subtitle.isEmpty {
@@ -283,16 +300,16 @@ private struct TrackerRowActionStyle: ButtonStyle {
     @Previewable @State var done = false
     VStack(spacing: 0) {
         TrackerRow(
-            color: .slate, icon: .water, name: "Water", subtitle: "5 of 8 glasses", target: .perform {},
+            color: .slate, emoji: "💧", name: "Water", subtitle: "5 of 8 glasses", target: .perform {},
             action: .init(label: "Add a glass of water", icon: .plus, target: .perform {}))
         TrackerRow(
-            color: .moss, icon: .stretch, name: "Stretch", subtitle: "5-day streak",
+            color: .moss, emoji: "🤸", name: "Stretch", subtitle: "5-day streak",
             action: .init(label: "Stretch done today", icon: .check, kind: .toggle, pressed: done, target: .perform { done.toggle() }))
         TrackerRow(
-            color: .mustard, icon: .book, name: "Reading", subtitle: "Running · 0:42",
+            color: .mustard, emoji: "📖", name: "Reading", subtitle: "Running · 0:42",
             action: .init(text: "Stop", icon: .stop, kind: .solid, wide: true, target: .perform {}))
         TrackerRow(
-            color: .brick, icon: .run, name: "Run", subtitle: "14.1 of 20 km this week", target: .perform {},
+            color: .brick, emoji: "🏃", name: "Run", subtitle: "14.1 of 20 km this week", target: .perform {},
             action: .init(label: "Log a run", text: "Log", target: .perform {}),
             details: .init(
                 lines: [
@@ -306,7 +323,7 @@ private struct TrackerRowActionStyle: ButtonStyle {
 
 #Preview("TrackerRow, dark, large text") {
     TrackerRow(
-        color: .brick, icon: .run, name: "Run", subtitle: "14.1 of 20 km this week", target: .perform {},
+        color: .brick, emoji: "🏃", name: "Run", subtitle: "14.1 of 20 km this week", target: .perform {},
         action: .init(label: "Log a run", text: "Log", target: .perform {}),
         details: .init(lines: [.init(id: "longest", label: "Longest day", text: "12.1 km", target: "at least 10 km")]))
     .padding(Space.gutter)

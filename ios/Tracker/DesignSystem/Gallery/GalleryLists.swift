@@ -49,11 +49,11 @@ struct GalleryLists: View {
                         ListRow(
                             title: "Autumn kilometres", subtitle: "Most km in October · 13 days left",
                             value: ListRowValue(strong: "3rd", " of 6"), chevron: false, target: .perform {}
-                        ) { RowIcon(icon: .trophy, color: .brick) }
+                        ) { RowIcon(emoji: "🏆", color: .brick) }
                         ListRow(
                             title: "Read every day", subtitle: "20 minutes a day in October",
                             value: ListRowValue(strong: "17", " of 18 days"), chevron: false, target: .perform {}
-                        ) { RowIcon(icon: .book, color: .mustard) }
+                        ) { RowIcon(emoji: "📚", color: .mustard) }
                     }
                 }
                 SectionBlock(title: "Private groups", headingLevel: 3) {
@@ -75,9 +75,9 @@ struct GalleryLists: View {
             VStack(spacing: Space.s4) {
                 SectionBlock(title: "So far today", headingLevel: 3) {
                     ConceptList {
-                        ListRow(title: "Meditate", value: "Done · 07:12") { RowIcon(icon: .meditate, color: .moss, size: .s32) }
-                        ListRow(title: "Weight", value: "71.4 kg · 07:05") { RowIcon(icon: .weight, color: .grey, size: .s32) }
-                        ListRow(title: "Reading", value: "1h 06m") { RowIcon(icon: .book, color: .mustard, size: .s32) }
+                        ListRow(title: "Meditate", value: "Done · 07:12") { RowIcon(emoji: "🧘", color: .moss, size: .s32) }
+                        ListRow(title: "Weight", value: "71.4 kg · 07:05") { RowIcon(emoji: "⚖️", color: .grey, size: .s32) }
+                        ListRow(title: "Reading", value: "1h 06m") { RowIcon(emoji: "📚", color: .mustard, size: .s32) }
                     }
                 }
                 ListRow(title: "3 people checked in today", target: .perform {}, variant: .card) {
@@ -134,7 +134,7 @@ struct GalleryLists: View {
                 ListRow(
                     title: "The Dispossessed", a11yValue: "Ursula K. Le Guin, Page 214 of 387, 12 Oct", target: .perform {}
                 ) {
-                    RowIcon(icon: .book, color: .mustard)
+                    RowIcon(emoji: "📚", color: .mustard)
                 } subtitle: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "Ursula K. Le Guin")
@@ -145,7 +145,7 @@ struct GalleryLists: View {
                     Text(verbatim: "12 Oct")
                 }
                 ListRow(title: "Piranesi", a11yValue: "Susanna Clarke, not started", target: .perform {}) {
-                    RowIcon(icon: .book, color: .mustard)
+                    RowIcon(emoji: "📚", color: .mustard)
                 } subtitle: {
                     Text(verbatim: "Susanna Clarke, not started")
                 }
@@ -160,9 +160,9 @@ struct GalleryLists: View {
                 ListRow(
                     title: "Autumn kilometres", subtitle: "Most km in October", value: ListRowValue(strong: "3rd", " of 6"),
                     target: .perform {}, density: .tracker
-                ) { RowIcon(icon: .trophy, color: .brick, size: .s36) }
+                ) { RowIcon(emoji: "🏆", color: .brick, size: .s36) }
                 ListRow(title: "Read every day", value: ListRowValue(strong: "17", " of 18 days"), target: .perform {}, density: .tracker) {
-                    RowIcon(icon: .trophy, color: .mustard, size: .s36)
+                    RowIcon(emoji: "🏆", color: .mustard, size: .s36)
                 }
             }
         }

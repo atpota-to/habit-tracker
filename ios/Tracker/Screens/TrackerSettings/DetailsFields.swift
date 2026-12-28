@@ -1,7 +1,7 @@
-// A tracker's details: its name, the question a check-in asks, a description,
-// its colour and its emoji, and a workout's sport in its settings (D-28; New
-// tracker asks it in step 1) (docs/ios/port/12-screens-trackers.md §10.4; the
-// web's `DetailsFields.jsx`).
+// A tracker's details: its emoji and its name, the question a check-in asks,
+// a description, its colour (six swatches and Any colour, web D-36), and a
+// workout's sport in its settings (D-28; New tracker asks it in step 1)
+// (docs/ios/port/12-screens-trackers.md §10.4; the web's `DetailsFields.jsx`).
 
 import SwiftUI
 import TrackerKit
@@ -16,14 +16,77 @@ struct NameField: View {
 
     var body: some View {
         FormTight {
-            ConceptField(
-                label: "Name", text: form.binding(\.name), prompt: SettingsWords.nameExample(form.draft),
-                maxLength: Self.maxLength, focus: focus)
+            HStack(alignment: .top, spacing: Space.s3) {
+                EmojiButton(form: form)
+                ConceptField(
+                    label: "Name", text: form.binding(\.name), prompt: SettingsWords.nameExample(form.draft),
+                    maxLength: Self.maxLength, focus: focus)
+            }
             // What it reads from Apple Health may stay here; its name doesn't.
             if TrackerForm.healthPreset(form.draft)?.isSensitive == true, !form.isInSpace {
                 FormNote(HealthWords.sensitiveNameNote(store.healthDeviceWord))
             }
         }
+    }
+}
+
+/// The tracker's emoji, beside its name (web D-36): a button the size of a
+/// field that opens Pick an emoji. New tracker's Next opens it too while there
+/// is none (`DraftForm.askedEmoji`).
+struct EmojiButton: View {
+    let form: DraftForm
+    @State private var isPicking = false
+
+    var body: some View {
+        let shown = DetailsMark.emoji(form.draft, isSettings: form.isSettings)
+        VStack(alignment: .leading, spacing: 6) {
+            FieldLabel(DetailsMark.label).accessibilityHidden(true)
+            Button { isPicking = true } label: {
+                Group {
+                    if shown.isEmpty {
+                        ConceptIconView(.plus, size: 20, scales: false)
+                    } else {
+                        EmojiView(shown, size: 26, scales: false)
+                    }
+                }
+                .frame(width: Size.fieldH, height: Size.fieldH)
+            }
+            .buttonStyle(EmojiButtonStyle(hasEmoji: !shown.isEmpty))
+            .trackerLabel(TrackerLabels.colorIdOf(form.draft.color))
+            .accessibilityLabel(Text(verbatim: DetailsMark.buttonName(shown)))
+        }
+        .fixedSize()
+        .onChange(of: form.askedEmoji) { _, asked in if asked > 0 { isPicking = true } }
+        .sheet(isPresented: $isPicking) {
+            EmojiSheet(value: shown, name: form.draft.name) { emoji in form.edit { $0.with(\.icon, emoji) } }
+        }
+    }
+}
+
+/// A field's box with an emoji on the tracker's tint, or a plus on the
+/// surface inside a field's line.
+private struct EmojiButtonStyle: ButtonStyle {
+    let hasEmoji: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        EmojiButtonFace(hasEmoji: hasEmoji, isPressed: configuration.isPressed) { configuration.label }
+    }
+}
+
+private struct EmojiButtonFace<Mark: View>: View {
+    let hasEmoji: Bool
+    let isPressed: Bool
+    @ViewBuilder let mark: Mark
+    @Environment(\.trackerLabel) private var label
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.field)
+        mark
+            .foregroundStyle(Palette.ink)
+            .background(hasEmoji ? label.palette.tint : Palette.surface, in: shape)
+            .innerRing(hasEmoji ? .clear : Palette.lineField, in: shape)
+            .contentShape(shape)
+            .pressState(isPressed, in: shape)
     }
 }
 
@@ -78,35 +141,31 @@ struct DescriptionField: View {
     }
 }
 
+/// Six swatches and Any colour, which opens Pick a colour: grey and every
+/// other colour are in its sheet. A colour of the owner's own is said by its
+/// hex, beside the label.
 struct ColourField: View {
     let form: DraftForm
+    @State private var isPicking = false
     @Environment(\.layoutMode) private var layout
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        FormGroup(label: "Colour") {
+        let color = TrackerLabels.colorIdOf(form.draft.color)
+        let isOther = !ColourPickerWords.six.contains(color)
+        FormGroup(label: "Colour", note: ColourPickerWords.fieldNote(color)) {
             Swatches(
-                selection: TrackerLabel(rawValue: form.draft.color) ?? .grey,
+                selection: isOther ? nil : color,
                 onChange: { color in form.edit { $0.with(\.color, color.rawValue) } },
-                surface: layout == .desktop ? .canvas : .page)
+                options: ColourPickerWords.six,
+                surface: layout == .desktop ? .canvas : .page,
+                more: SwatchMore(chosen: isOther ? color : nil, label: ColourPickerWords.more(color), onOpen: { isPicking = true }))
         }
-    }
-}
-
-/// An emoji for the tracker, from words in its name; none by default.
-struct EmojiField: View {
-    let form: DraftForm
-
-    var body: some View {
-        let icon = form.draft.icon, found = EmojiSearch.suggest(form.draft.name, limit: 7)
-        let list = icon.isEmpty || found.contains(icon) ? found : [icon] + found.prefix(6)
-        if !list.isEmpty {
-            FormGroup(label: "Emoji", note: "optional") {
-                PickGroup(
-                    label: FieldLabel.name("Emoji", note: "optional"),
-                    options: [PickOption(value: "", title: "None")] + list.map { PickOption(value: $0, title: $0) },
-                    selection: icon, onChange: { icon in form.edit { $0.with(\.icon, icon) } }, columns: 4)
-            }
-            .trackerLabel(TrackerLabel(rawValue: form.draft.color) ?? .grey)
+        .sheet(isPresented: $isPicking) {
+            ColourSheet(
+                value: form.draft.color, emoji: DetailsMark.sampleEmoji(form.draft, isSettings: form.isSettings),
+                name: form.draft.name, theme: colorScheme == .dark ? .dark : .light
+            ) { color in form.edit { $0.with(\.color, color) } }
         }
     }
 }

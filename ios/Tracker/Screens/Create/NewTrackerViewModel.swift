@@ -82,8 +82,9 @@ import TrackerKit
         let privacy = state.privacy(at)
         return DraftForm(
             draft: Binding { self.draft } set: { self.draft = $0 }, visibility: privacy.visibility, isInSpace: privacy.inSpace,
-            privateOffered: privacy.privateOffered, isOpen: privacy.isOpen, askedColumn: askedColumn, healthLocks: TrackerForm.healthLocks(draft),
-            tries: state.tried ? stop.count : 0, onPreview: { [weak self] in self?.facts = $0 })
+            privateOffered: privacy.privateOffered, isOpen: privacy.isOpen, askedColumn: askedColumn, askedEmoji: askedForEmoji,
+            healthLocks: TrackerForm.healthLocks(draft), tries: state.tried ? stop.count : 0,
+            onPreview: { [weak self] in self?.facts = $0 })
     }
 
     var draft: TrackerDraft {
@@ -122,6 +123,12 @@ import TrackerKit
 
     /// The presses stopped for want of what it reads.
     var askedForPreset: Int { stop.missing == .preset ? stop.count : 0 }
+
+    /// The presses stopped for want of an emoji: each opens the picker.
+    private var askedForEmoji: Int { stop.missing == .emoji ? stop.count : 0 }
+
+    /// Next's words where it stands: "Pick an emoji" while that is what stops it.
+    var primaryWords: String { state.primary(standing, cal: cal) }
 
     /// The connection's own row and tile, once its preview is read, or those of
     /// one Apple Health will fill in.

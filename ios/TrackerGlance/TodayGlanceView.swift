@@ -107,7 +107,7 @@ private struct TodayGlanceRow: View {
     private var name: some View { Text(verbatim: row.tracker.name).privacySensitive() }
 
     private var words: some View {
-        GlanceRowBody(mark: .glyph(ConceptIcon(row.tracker.glyph)), isDone: false) { name }
+        GlanceRowBody(mark: .emoji(row.tracker.mark), isDone: false) { name }
             .accessibilityElement(children: .combine)
     }
 }

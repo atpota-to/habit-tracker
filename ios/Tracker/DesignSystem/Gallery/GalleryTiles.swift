@@ -235,7 +235,7 @@ private struct GalleryDeskBoard: View {
 
     private var inspector: some View {
         InspectorPanel(title: "Run", headingLevel: 3) {
-            RowIcon(icon: .run, size: .s32)
+            RowIcon(emoji: "🏃", size: .s32)
         } actions: {
             Button("Edit") {}.buttonStyle(.concept(.secondary, size: .sm))
         } onClose: {
@@ -357,11 +357,11 @@ private struct GalleryPhoneList: View {
             ) {
                 ConceptList {
                     TrackerRow(
-                        color: .moss, icon: .meditate, name: "Meditate", subtitle: "13-day streak",
+                        color: .moss, emoji: "🧘", name: "Meditate", subtitle: "13-day streak",
                         action: .init(
                             label: "Meditate done today", icon: .check, kind: .toggle, pressed: true, target: .perform {}))
                     TrackerRow(
-                        color: .grey, icon: .weight, name: "Weight", subtitle: "71.4 kg · 07:05",
+                        color: .grey, emoji: "⚖️", name: "Weight", subtitle: "71.4 kg · 07:05",
                         action: .init(label: "Log Weight", text: "Log", target: .perform {}))
                 }
             }
@@ -376,37 +376,37 @@ private struct GalleryPhoneList: View {
 
     @ViewBuilder private var evening: some View {
         TrackerRow(
-            color: .slate, icon: .water, name: "Water", subtitle: "\(water) of 8 glasses",
+            color: .slate, emoji: "💧", name: "Water", subtitle: "\(water) of 8 glasses",
             action: .init(label: "Add a glass of water", icon: .plus, target: .perform { water += 1 }))
         TrackerRow(
-            color: .moss, icon: .stretch, name: "Stretch", subtitle: stretch ? "6-day streak" : "5-day streak",
+            color: .moss, emoji: "🤸", name: "Stretch", subtitle: stretch ? "6-day streak" : "5-day streak",
             action: .init(
                 label: "Stretch done today", icon: .check, kind: .toggle, pressed: stretch,
                 target: .perform { stretch.toggle() }))
         TrackerRow(
-            color: .plum, icon: .mood, name: "Mood", subtitle: "Not rated yet · off your profile",
+            color: .plum, emoji: "🙂", name: "Mood", subtitle: "Not rated yet · off your profile",
             action: .init(label: "Rate Mood", text: "Rate", target: .perform {}))
         TrackerRow(
-            color: .brick, icon: .run, name: "Run", subtitle: "14.1 of 20 km this week", target: .perform {},
+            color: .brick, emoji: "🏃", name: "Run", subtitle: "14.1 of 20 km this week", target: .perform {},
             action: .init(label: "Log a run", text: "Log", target: .perform {}))
         TrackerRow(
-            color: .kraft, icon: .strength, name: "Strength", subtitle: "2 of 3 sessions this week",
+            color: .kraft, emoji: "🏋️", name: "Strength", subtitle: "2 of 3 sessions this week",
             action: .init(label: "Log Strength", text: "Log", target: .perform {}))
         TrackerRow(
-            color: .mustard, icon: .garden, name: "Garden log", subtitle: "Last note Thursday",
+            color: .mustard, emoji: "🌱", name: "Garden log", subtitle: "Last note Thursday",
             action: .init(label: "Add a note to Garden log", text: "Note", target: .perform {}))
     }
 
     @ViewBuilder private var rest: some View {
         TrackerRow(
-            color: .mustard, icon: .book, name: "Reading", subtitle: clock ? "Running · 0:42" : "1h 06m today",
+            color: .mustard, emoji: "📚", name: "Reading", subtitle: clock ? "Running · 0:42" : "1h 06m today",
             action: .init(
                 label: clock ? "Stop the Reading clock" : "Start the Reading clock", text: clock ? "Stop" : "Start",
                 icon: clock ? .stop : .play, kind: clock ? .solid : .tint, wide: true, target: .perform { clock.toggle() }))
         TrackerRow(
-            color: .moss, icon: .stretch, name: "Stretch, done", subtitle: "Done · 07:12",
+            color: .moss, emoji: "🤸", name: "Stretch, done", subtitle: "Done · 07:12",
             action: .init(label: "Stretch done today", icon: .check, kind: .toggle, pressed: true, target: .perform {}))
-        TrackerRow(color: .grey, icon: .weight, name: "Weight", subtitle: "71.4 kg · 07:05")
+        TrackerRow(color: .grey, emoji: "⚖️", name: "Weight", subtitle: "71.4 kg · 07:05")
     }
 }
 
@@ -417,14 +417,14 @@ private struct GalleryMetricRows: View {
     var body: some View {
         ConceptList {
             TrackerRow(
-                color: .brick, icon: .run, name: "Run", subtitle: "14.1 of 20 km this week", target: .perform { opened += 1 },
+                color: .brick, emoji: "🏃", name: "Run", subtitle: "14.1 of 20 km this week", target: .perform { opened += 1 },
                 action: .init(label: "Log Run", text: "Log", target: .perform { logged += 1 }),
                 details: .init(lines: [
                     .init(id: "month", label: "This month", text: "47.6 km"),
                     .init(id: "longest", label: "Longest day", text: "12.1 km", target: "at least 10 km"),
                 ]))
             TrackerRow(
-                color: .slate, icon: .form, name: "Ride", subtitle: "2 sessions this week", target: .perform {},
+                color: .slate, emoji: "📋", name: "Ride", subtitle: "2 sessions this week", target: .perform {},
                 action: .init(label: "Log Ride", text: "Log", target: .perform {}),
                 details: .init(
                     lines: [
@@ -433,7 +433,7 @@ private struct GalleryMetricRows: View {
                         .init(id: "speed", label: "Speed", text: "24.6 km/h", target: "at least 25 km/h"),
                     ], more: "and 2 more"))
             TrackerRow(
-                color: .grey, icon: .weight, name: "Weight", subtitle: "71.4 kg today",
+                color: .grey, emoji: "⚖️", name: "Weight", subtitle: "71.4 kg today",
                 action: .init(label: "Log Weight", text: "Log", target: .perform {}))
         }
         GalleryNote("Run opened \(opened) times, logged \(logged)")

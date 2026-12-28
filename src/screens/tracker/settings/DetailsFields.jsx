@@ -14,7 +14,8 @@ import { namePlaceholderFor } from '../../../utils/connectionForm.js'
 import { isCustomLabel } from '../../../utils/labels.js'
 import { colorIdOf, draftAsTracker, emojiFor, emojiOf } from '../../../utils/trackerGlyph.js'
 import EmojiSheet from '../../shared/EmojiSheet.jsx'
-import ColourSheet, { PRESET_COLOURS } from '../../shared/ColourSheet.jsx'
+import ColourSheet from '../../shared/ColourSheet.jsx'
+import { PRESET_COLOURS } from '../../../utils/pickers.js'
 import s from './Form.module.css'
 
 export const NAME_MAX = 100

@@ -161,7 +161,7 @@ struct GalleryCountItWith: View {
             ChoiceCard(
                 value: "mine", title: "Your Run tracker",
                 description: "Runs you log from 1 November count, so you log once. It’s public and uses km, so it qualifies.",
-                icon: .run, color: .brick)
+                emoji: "🏃", color: .brick)
             ChoiceCard(
                 value: "copy", title: "A new tracker for this",
                 description: "Starts empty, set up exactly like everyone else’s. Your check-in would ask for it as well as Run.")
@@ -240,6 +240,7 @@ private struct GalleryCheckboxes: View {
 private struct GalleryColours: View {
     @State private var colour = TrackerLabel.brick
     @State private var onCanvas = TrackerLabel.slate
+    @State private var own = TrackerLabel.moss
 
     var body: some View {
         GalleryGroup("Colour", on: .page) {
@@ -250,6 +251,13 @@ private struct GalleryColours: View {
         }
         GalleryGroup("Colour on the canvas", note: "The gap in the ring takes the canvas’s colour.", on: .canvas) {
             Swatches(selection: onCanvas, onChange: { onCanvas = $0 }, surface: .canvas)
+        }
+        GalleryGroup("Six and any colour", note: "The last circle opens every colour, and wears one that is none of the six.", on: .page) {
+            Swatches(
+                selection: ColourPickerWords.six.contains(own) ? own : nil, onChange: { own = $0 }, options: ColourPickerWords.six,
+                more: SwatchMore(
+                    chosen: ColourPickerWords.six.contains(own) ? nil : own, label: ColourPickerWords.more(own),
+                    onOpen: { own = TrackerLabel.custom("#C2267A") ?? .grey }))
         }
     }
 }

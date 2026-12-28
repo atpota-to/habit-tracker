@@ -10,7 +10,8 @@
 // row's tile. A colour is whatever the field, the hue or the hex make; the
 // app draws about one in four a little lighter or darker than picked, so
 // the words on it read (utils/customColor.js), and the one line under the
-// hex says so only then. The record keeps the colour as picked.
+// hex says so only then. The record keeps the colour as picked. The seven,
+// that line and the hex's error are utils/pickers.js's, where they are checked.
 //
 // Props
 //   open, onClose
@@ -20,27 +21,14 @@
 //   onPick    (color) => void, a label id or a hex
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button, ColorField, Emoji, Field, FieldLabel, ResponsiveSheet, Swatches } from '../../ui'
-import { LABEL_IDS } from '../../utils/labels.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
-import { customRoles, hexToHsv, hsvToHex, normalizeHex } from '../../utils/customColor.js'
+import { hexToHsv, hsvToHex, normalizeHex } from '../../utils/customColor.js'
+import { HEX_ERROR, PRESET_COLOURS, adjustedNote } from '../../utils/pickers.js'
 import { PREVIEW_LABEL, setPreviewLabelStyle } from '../../utils/labelStyles.js'
 import s from './ColourSheet.module.css'
 
-/** The seven the app always had, grey last. */
-export const PRESET_COLOURS = [...LABEL_IDS.filter((id) => id !== 'grey'), 'grey']
-
 /** Where the field starts when there is no colour to start from. */
 const START = { h: 328, s: 0.8, v: 0.76 }
-
-/** What a colour drawn lighter or darker than picked says ('' when it is drawn as picked). */
-export function adjustedNote(color) {
-  const roles = customRoles(color)
-  if (!roles?.nudged) return ''
-  return `Drawn a little ${roles.onDark ? 'darker' : 'lighter'}, so the words on it stay readable.`
-}
-
-/** What a hex field holding something that isn't one says. */
-export const HEX_ERROR = 'Use six letters or digits: 0 to 9 and A to F.'
 
 export default function ColourSheet({ open, onClose, value = '', emoji = '', name = '', onPick }) {
   const formId = useId()

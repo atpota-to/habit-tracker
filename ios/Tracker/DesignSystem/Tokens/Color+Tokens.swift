@@ -8,6 +8,7 @@
 // these: the check-in's dark ink is a colour, not dark mode (§3.1).
 
 import SwiftUI
+import Synchronization
 import TrackerKit
 import UIKit
 
@@ -38,6 +39,12 @@ extension Color {
 /// The colours that don't belong to a tracker (§3.2). A tracker's own are
 /// `label.palette`.
 nonisolated enum Palette {
+    // MARK: The spectrum
+
+    /// The ring of Any colour (web D-36): a conic gradient's stops, from the
+    /// top and clockwise. Paint, not a role, and the same in light and dark.
+    static let spectrum: [Color] = NeutralTokens.spectrum.map { Color(ThemedColor($0)) }
+
     // MARK: Surfaces
 
     /// The page on iPhone.
@@ -265,30 +272,51 @@ nonisolated struct LabelPalette: Sendable {
         }
     }
 
-    fileprivate static let all = Dictionary(
-        uniqueKeysWithValues: TrackerLabel.allCases.map { ($0, LabelPalette(LabelTokens.colors($0))) })
+    /// One label's palette and its mixes of §3.4, made once.
+    fileprivate struct Made: Sendable {
+        let palette: LabelPalette
+        let mixes: [LabelComposite: Color]
 
-    /// The opaque mixes of §3.4, each a label's own: what a wash, a glass or a
-    /// pressed tint comes to on its ground, as the contrast check measures it.
-    fileprivate static let mixes = Dictionary(
-        uniqueKeysWithValues: TrackerLabel.allCases.map { label in
-            (label, Dictionary(uniqueKeysWithValues: LabelComposite.allCases.map { kind in
+        init(_ label: TrackerLabel) {
+            palette = LabelPalette(LabelTokens.colors(label))
+            mixes = Dictionary(uniqueKeysWithValues: LabelComposite.allCases.map { kind in
                 (kind, Color(ThemedColor(
                     light: Contrast.composite(kind, label: label, theme: .light),
                     dark: Contrast.composite(kind, label: label, theme: .dark))))
-            }))
-        })
+            })
+        }
+    }
+
+    /// The seven named labels'.
+    fileprivate static let named = Dictionary(uniqueKeysWithValues: TrackerLabel.allCases.map { ($0, Made($0)) })
+
+    /// A colour of an owner's own (D-36): its roles are worked out by
+    /// TrackerKit's `CustomColor`, once per hex. The colour sheet makes one
+    /// for every colour dragged over, so the store is emptied when it is full.
+    fileprivate static let custom = Mutex<[TrackerLabel: Made]>([:])
+    private static let customLimit = 96
+
+    fileprivate static func made(_ label: TrackerLabel) -> Made {
+        if let made = named[label] { return made }
+        return custom.withLock { store in
+            if let made = store[label] { return made }
+            let made = Made(label)
+            if store.count >= customLimit { store.removeAll(keepingCapacity: true) }
+            store[label] = made
+            return made
+        }
+    }
 }
 
 extension TrackerLabel {
-    /// This label's colours.
-    nonisolated var palette: LabelPalette { LabelPalette.all[self]! }
+    /// This label's colours: one of the seven's, or a hex's own.
+    nonisolated var palette: LabelPalette { LabelPalette.made(self).palette }
 
     /// One of the mixes of §3.4 as a solid colour: `.tint85Mark` is a tinted
     /// action while it is pressed, `.missLine` the outline of a missed day.
     /// The washes and glasses are also colours of their own (`palette.glass`,
     /// `Palette.onSolidWash`); use a mix where the ground isn't behind it.
-    nonisolated func mix(_ kind: LabelComposite) -> Color { LabelPalette.mixes[self]![kind]! }
+    nonisolated func mix(_ kind: LabelComposite) -> Color { LabelPalette.made(self).mixes[kind] ?? palette.tint }
 }
 
 extension Color {

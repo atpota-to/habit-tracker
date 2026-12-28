@@ -3,6 +3,10 @@
 // into the asset catalogue by `ios/Tools/export-icons.mjs`; everything else is
 // an SF Symbol, which brings Bold Text and the platform's look with it. An icon
 // is always decorative: the control it sits in says the name.
+//
+// A tracker's own mark is its emoji (D-36), drawn by `EmojiView` below; the
+// glyph drawings are kept for what is not a tracker (New tracker's kinds, a
+// cover with no picture).
 
 import SwiftUI
 import TrackerKit
@@ -142,6 +146,47 @@ struct ConceptIconView: View {
         }
         .frame(width: box, height: box)
         .accessibilityHidden(true)
+    }
+}
+
+/// An emoji drawn as a picture (`src/ui/Emoji.jsx`): the system's colour
+/// emoji at a font size, centred in a square 1.2 times that size, since an
+/// emoji's own width differs from one to the next.
+struct EmojiView: View {
+    private let emoji: String
+    private let size: CGFloat
+    private let scales: Bool
+    private let spoken: Bool
+    @ScaledMetric private var scaledSize: CGFloat
+
+    /// The box's side for a font size.
+    nonisolated static func box(_ size: CGFloat) -> CGFloat { size * 1.2 }
+
+    /// - Parameters:
+    ///   - size: The font size, in points at the default text size.
+    ///   - style: The text style it grows with: that of the words beside it.
+    ///   - scales: `false` in a tile or a circle that never grows.
+    ///   - spoken: Leave it to VoiceOver, by its own name: a picker's cell,
+    ///     whose button has no other words.
+    init(
+        _ emoji: String, size: CGFloat = Size.icon, relativeTo style: Font.TextStyle = .body, scales: Bool = true,
+        spoken: Bool = false
+    ) {
+        self.emoji = emoji
+        self.size = size
+        self.scales = scales
+        self.spoken = spoken
+        _scaledSize = ScaledMetric(wrappedValue: size, relativeTo: style)
+    }
+
+    var body: some View {
+        let font = scales ? scaledSize : size
+        Text(verbatim: emoji)
+            .font(.system(size: font))
+            .lineLimit(1)
+            .fixedSize()
+            .frame(width: Self.box(font), height: Self.box(font))
+            .accessibilityHidden(!spoken)
     }
 }
 
