@@ -227,7 +227,8 @@ public enum LabelTokens {
         ring: ThemedColor(light: .clear, dark: RGBA(0xFFFFFF, a: 0.18))
     )
 
-    /// The roles of a label.
+    /// The roles of a label: written out above for the seven named ones, worked
+    /// out by `CustomColor` for a colour of the owner's own (web D-36).
     public static func colors(_ label: TrackerLabel) -> LabelColors {
         switch label {
         case .brick: brick
@@ -237,6 +238,7 @@ public enum LabelTokens {
         case .plum: plum
         case .kraft: kraft
         case .grey: grey
+        default: CustomColor.roles(label.rawValue)?.colors ?? grey
         }
     }
 

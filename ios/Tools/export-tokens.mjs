@@ -61,6 +61,7 @@ const OUT = {
   neutral: `${PKG}/Sources/TrackerKit/DesignTokens/NeutralTokens.swift`,
   label: `${PKG}/Sources/TrackerKit/DesignTokens/LabelTokens.swift`,
   oracle: `${PKG}/Tests/TrackerKitTests/Design/TokenOracle.swift`,
+  custom: `${PKG}/Tests/TrackerKitTests/Fixtures/custom-colours.json`,
 }
 const RUN_MARKER = '// ---------------------------------------------------------------- run'
 
@@ -424,10 +425,12 @@ function labelSwift(T, css) {
     )
     lines.push('    )', '')
   }
-  lines.push('    /// The roles of a label.')
+  lines.push('    /// The roles of a label: written out above for the seven named ones, worked')
+  lines.push('    /// out by `CustomColor` for a colour of the owner\'s own (web D-36).')
   lines.push('    public static func colors(_ label: TrackerLabel) -> LabelColors {')
   lines.push('        switch label {')
   for (const label of T.LABELS) lines.push(`        case .${label}: ${label}`)
+  lines.push('        default: CustomColor.roles(label.rawValue)?.colors ?? grey')
   lines.push('        }', '    }', '')
   lines.push('    /// One role of a label.')
   lines.push('    public static func color(_ role: LabelRole, _ label: TrackerLabel) -> ThemedColor {')
@@ -544,11 +547,73 @@ const pageColors = Object.fromEntries(
   }),
 )
 
+// ---------------------------------------------------- a colour of your own
+
+/**
+ * What src/utils/customColor.js#customRoles answers for the colours
+ * check-tokens.mjs sweeps (web D-36), for CustomColorTests: every colour in
+ * the sweep, one in twenty of them with all its roles written out, and one
+ * digest over all of them. A colour is one line:
+ *
+ *   <hex>|<solid>|<nudged 0 or 1>|<white words 0 or 1>|<light's 15 roles>|<dark's 15 roles>
+ *
+ * with each role as check-tokens' `hex()` writes a colour (`#RRGGBB`, then
+ * `@` and the alpha when it is under 1; `transparent` is `#000000@0`), in
+ * ROLE_NAMES' order. The sweep is check-tokens' own, copied (it is in the
+ * script's run section, which this tool does not evaluate); its size is held
+ * to the count the script prints.
+ */
+async function customFixture(T, summary) {
+  const custom = await import(pathToFileURL(join(ROOT, 'src/utils/customColor.js')).href)
+  const h2 = (n) => n.toString(16).padStart(2, '0')
+  const sweep = new Set()
+  for (let r = 0; r < 256; r += 17) for (let g = 0; g < 256; g += 17) for (let b = 0; b < 256; b += 17) sweep.add(`#${h2(r)}${h2(g)}${h2(b)}`.toUpperCase())
+  for (const label of T.LABELS) sweep.add(T.hex(T.colorOf('--l-solid', 'light', label)))
+  let seed = 20261227
+  const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) & 255
+  for (let i = 0; i < 3000; i++) sweep.add(`#${h2(next())}${h2(next())}${h2(next())}`.toUpperCase())
+  const said = /over (\d+) custom colours \((\d+) drawn/.exec(summary)
+  if (!said || Number(said[1]) !== sweep.size) fail(`${CHECK} sweeps ${said?.[1]} custom colours, this tool's copy of its sweep ${sweep.size}: update customFixture`)
+
+  const written = (css) => {
+    const c = T.parseColor(String(css))
+    if (!c) fail(`customRoles wrote a role that is not a colour: ${css}`)
+    return T.hex(c)
+  }
+  const colours = [...sweep]
+  let nudged = 0
+  const lines = colours.map((colour) => {
+    const r = custom.customRoles(colour)
+    if (!r) fail(`customRoles answered nothing for ${colour}`)
+    if (r.nudged) nudged++
+    const roles = (theme) => custom.ROLE_NAMES.map((n) => written(r[theme][n])).join(',')
+    return [r.hex, r.solid, r.nudged ? 1 : 0, r.onDark ? 1 : 0, roles('light'), roles('dark')].join('|')
+  })
+  if (nudged !== Number(said[2])) fail(`${CHECK} counts ${said[2]} nudged colours, customRoles ${nudged}`)
+  // What normalizeHex and labelOf read, for LabelsTests: [input, the hex or null].
+  const read = ['#C2267A', '#c2267a', ' #c2267a ', '#abc', 'C2267A', 'abc', '#C2267A80', '#12345', '#GGGGGG', '', '#', 'brick', 'Brick', 'grey', 'none', '#fff', '#000000']
+  const { labelOf } = await import(pathToFileURL(join(ROOT, 'src/utils/labels.js')).href)
+  const { createHash } = await import('node:crypto')
+  return (
+    JSON.stringify({
+      from: 'src/utils/customColor.js and the sweep of scripts/design/check-tokens.mjs, by ios/Tools/export-tokens.mjs',
+      roles: custom.ROLE_NAMES,
+      tintShows: custom.TINT_SHOWS,
+      colours,
+      nudged,
+      digest: createHash('sha256').update(lines.join('\n')).digest('hex'),
+      sample: lines.filter((_, i) => i % 20 === 0),
+      read: read.map((v) => ({ value: v, hex: custom.normalizeHex(v), isCustom: custom.isCustomColor(v), label: labelOf(v) })),
+    }) + '\n'
+  )
+}
+
 const neutral = neutralSwift(T, css)
 const files = {
   [OUT.neutral]: neutral.text,
   [OUT.label]: labelSwift(T, css),
   [OUT.oracle]: oracleSwift(T, checks, decorative, sunken, composites, pageColors, summary),
+  [OUT.custom]: await customFixture(T, summary),
 }
 
 let wrote = 0
