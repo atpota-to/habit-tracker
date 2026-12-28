@@ -83,6 +83,7 @@ const W = await import('../src/utils/workout.js')
 const AD = await import('../src/utils/accountDeletion.js')
 const AD_NAV = await import('../src/app/nav.js')
 const LG = await import('../src/constants/legal.js')
+const { startsAs } = await import('../src/utils/healthData.js')
 const APP = await import('../src/constants/app.js')
 
 let failed = 0
@@ -115,7 +116,7 @@ const leveling = deriveLeveling({ ...state, now })
 
 // ---------------------------------------------------------------- D16 rows
 check('D16 rows read the fixture as the artboard prints them', () => {
-  eq(Y.visibilityWord(Y.defaultVisibilityOf(prefs)), 'Off your profile')
+  eq(Y.visibilityWord(startsAs(prefs)), 'Off your profile')
   eq(Y.engagementWord(Y.engagementOf(prefs)), 'People you follow')
   eq(Y.blockedWord(state.blocks.length), '2')
   eq(Y.checkinsWord(state.checkins.value.checkins.length), '3')
@@ -124,9 +125,6 @@ check('D16 rows read the fixture as the artboard prints them', () => {
 })
 
 check('row values: the defaults and edge cases', () => {
-  eq(Y.defaultVisibilityOf(null), 'unlisted', 'absent means off your profile (D-6)')
-  eq(Y.defaultVisibilityOf({ defaultVisibility: 'public' }), 'public')
-  eq(Y.defaultVisibilityOf({ defaultVisibility: 'weird' }), 'unlisted')
   eq(Y.visibilityWord('public'), 'Public')
   eq(Y.engagementOf({}), 'everyone')
   eq(Y.engagementOf({ defaultEngagement: 'nope' }), 'everyone')
@@ -143,7 +141,7 @@ check('row values: the defaults and edge cases', () => {
 
 check('the choices use the three visibility words and plain engagement lines', () => {
   eq(Y.visibilityChoices().map((c) => c.title), ['Public', 'Off your profile'])
-  eq(Y.visibilityChoices().map((c) => c.badge), [undefined, 'Default'], 'D10 marks the app default')
+  eq(Y.visibilityChoices().map((c) => c.badge), ['Default', undefined], 'Public is the app default (D-35)')
   ok(Y.visibilityChoices()[1].description.includes('Still public data'), 'Off your profile says the record can still be looked up')
   eq(Y.engagementChoices().map((c) => c.value), ['everyone', 'followers', 'following', 'mutuals', 'nobody'])
   eq(Y.themeChoices().map((c) => c.title), ['System', 'Light', 'Dark'])

@@ -52,7 +52,7 @@ import TrackerKit
         // One From Apple Health is any other where there is none.
         let kind = kind == .health && !tools.store.healthIsAvailable ? nil : kind
         state = CreateTrackerState(kind: kind?.rawValue, inPersonal: startIn == .personal, viewer: tools.store.unitsViewer)
-        state.open(step, cal: tools.clock.cal)
+        state.open(step, standing, cal: tools.clock.cal)
     }
 
     // MARK: What it reads
@@ -60,8 +60,8 @@ import TrackerKit
     var standing: CreateTrackerStanding {
         let spaces = tools.spaces
         return CreateTrackerStanding(
-            defaultVisibility: store.preferences?.preferences.defaultVisibility == .public ? .public : .unlisted,
-            defaultEngagement: store.defaultEngagement, online: tools.sync.online, spacesSupported: spaces.supported,
+            defaultVisibility: store.defaultVisibility, defaultEngagement: store.defaultEngagement,
+            online: tools.sync.online, spacesSupported: spaces.supported,
             personalSpace: spaces.personal,
             groups: spaces.groups.map { SelectOption($0.uri, (spaces.labelsBySpace[$0.uri] ?? nil) ?? "") },
             myDid: store.did, partSpace: store.privatePartSpace)
@@ -79,9 +79,11 @@ import TrackerKit
 
     /// The form's fields read and write this.
     func form(_ at: CreateTrackerStanding) -> DraftForm {
-        DraftForm(
-            draft: Binding { self.draft } set: { self.draft = $0 }, visibility: state.visibility(at), isInSpace: state.inSpace(at),
-            privateOffered: at.spacesSupported, healthLocks: TrackerForm.healthLocks(draft), tries: state.tried ? stop.count : 0, onPreview: { [weak self] in self?.facts = $0 })
+        let privacy = state.privacy(at)
+        return DraftForm(
+            draft: Binding { self.draft } set: { self.draft = $0 }, visibility: privacy.visibility, isInSpace: privacy.inSpace,
+            privateOffered: privacy.privateOffered, isOpen: privacy.isOpen, askedColumn: askedColumn, healthLocks: TrackerForm.healthLocks(draft),
+            tries: state.tried ? stop.count : 0, onPreview: { [weak self] in self?.facts = $0 })
     }
 
     var draft: TrackerDraft {
@@ -110,7 +112,13 @@ import TrackerKit
 
     /// Why the last press was stopped; `""` before one was, and once nothing
     /// stops the next.
-    var reason: String { state.tried ? state.blocker(cal: cal) : "" }
+    var reason: String { state.tried ? state.blocker(standing, cal: cal) : "" }
+
+    /// The workout's column the last press stopped at.
+    private var askedColumn: DraftForm.AskedColumn? {
+        guard case .heart(let key)? = stop.missing else { return nil }
+        return .init(key: key, press: stop.count)
+    }
 
     /// The presses stopped for want of what it reads.
     var askedForPreset: Int { stop.missing == .preset ? stop.count : 0 }
@@ -162,7 +170,7 @@ import TrackerKit
     enum Move { case next, back, open(NewTrackerStep), idea(TrackerDraft), shaped(TrackerDraft) }
 
     /// Whether Next moves on; if not, `press` says why, or makes it.
-    var canMoveOn: Bool { !state.isLast && state.blocker(cal: cal).isEmpty }
+    var canMoveOn: Bool { !state.isLast && state.blocker(standing, cal: cal).isEmpty }
 
     /// Whether a move is to a step before this one.
     func goesBack(_ move: Move) -> Bool {
@@ -177,10 +185,10 @@ import TrackerKit
     func make(_ move: Move) {
         shaper?.stop()
         switch move {
-        case .next: _ = state.press(cal: cal)
+        case .next: _ = state.press(standing, cal: cal)
         case .back: state.back()
         case .open(let step):
-            state.open(step, cal: cal)
+            state.open(step, standing, cal: cal)
             if state.isOnePage { state.seedGoal() }
         case .idea(let draft):
             start(draft, shaped: false)
@@ -197,7 +205,7 @@ import TrackerKit
 
     /// Next while something stops it, or Create.
     func press() {
-        switch state.press(cal: cal) {
+        switch state.press(standing, cal: cal) {
         case .stopped(let missing): stop = Stop(count: stop.count + 1, missing: missing)
         case .moved: break
         case .create: Task { await create() }

@@ -141,10 +141,11 @@ public extension TrackerStore {
         return jsTruthy(mode) ? jsString(mode) : "everyone"
     }
 
-    /// Who sees a new tracker (D-6): off your profile, unless you said public.
-    var defaultVisibility: String {
-        let given = preferences?.value["defaultVisibility"]
-        return (given == .string("public") ? TrackerVisibility.public : .unlisted).rawValue
+    /// Who sees a new tracker, or a copy, when nobody picked (D-6, D-20):
+    /// Public until you say otherwise, and Off your profile while what you said
+    /// hasn't been read. Never a health tracker's, which is always asked (D-35).
+    var defaultVisibility: TrackerVisibility {
+        HealthData.startsAs(preferences?.value, known: isKnown(.preferences))
     }
 
     /// Whether your profile shows your streak (D-10): off, unless you said.

@@ -1,4 +1,4 @@
-// The two switches that count your Bluesky follows and blocks here (D-35):
+// The two switches that count your Bluesky follows and blocks here (D-36):
 // first run's profile step and Settings' sheet draw the same pair, each with
 // how many there are and how many of them use this app (utils/bskyGraph.js
 // #graphChoices), and under them what a change does from then on. A list with

@@ -9,7 +9,7 @@
 // its way; after one that failed, or offline with nothing loaded, it stays in
 // reach, aria-disabled, and a press says why (architecture rule 8).
 //
-// Unfollowing someone your Bluesky follows still name (D-35) says that it
+// Unfollowing someone your Bluesky follows still name (D-36) says that it
 // changed only here.
 //
 // Signed out (a public page, P6.19) there is no account to follow from, so

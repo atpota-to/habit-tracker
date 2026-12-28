@@ -196,7 +196,7 @@ import TrackerKit
         // The shell.
         let router = AppRouter(overlays: OverlayCenter())
         self.router = router
-        trackThisToo = TrackThisTooAction(store: store, toasts: toasts) { [weak router] in router?.openTracker($0) }
+        trackThisToo = TrackThisTooAction(store: store, toasts: toasts, overlays: router.overlays) { [weak router] in router?.openTracker($0) }
         reminders = ReminderCenter(system: parts.notifications) { [weak router] in router?.open(address: $0) }
         reminderSync = ReminderSync(center: reminders, store: store, device: device, clock: parts.clock)
         badge = AppBadge(system: parts.notifications, notifications: notifications)

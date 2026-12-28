@@ -44,7 +44,7 @@ const DAY = 864e5
 
 /**
  * What the web's harness has that this app doesn't yet: Bluesky's follows and
- * blocks (D-35, sql/032; docs/ios/README.md). Written nowhere until the app
+ * blocks (D-36, sql/032; docs/ios/README.md). Written nowhere until the app
  * reads them, so its own fakes still answer all that the fixtures say.
  */
 const NOT_HERE_YET = {

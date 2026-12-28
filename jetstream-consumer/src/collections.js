@@ -72,7 +72,7 @@ const challengeDimension = (t) =>
 export const PREFERENCES = 'app.ethogram.preferences';
 
 /**
- * What it says (D-35). Mirrors src/utils/bskyGraph.js#graphSettings, a parity
+ * What it says (D-36). Mirrors src/utils/bskyGraph.js#graphSettings, a parity
  * contract like DIMENSIONS: only `true` is on, each list DIDs alone, once, and
  * at most 2,000 of them (the lexicon's most).
  */
@@ -594,7 +594,7 @@ export const COLLECTIONS = [
 
   // ---------------------------------------------------------------------------
   // Preferences -> graph_settings  (SINGLETON: one row per user, rkey 'self';
-  // sql/032, D-35). Of the record only `bskyGraph` is kept: whether the
+  // sql/032, D-36). Of the record only `bskyGraph` is kept: whether the
   // account's Bluesky follows and blocks count here, and the ones it undid
   // here. graph.js reads and follows those lists for the accounts that say so.
   // Every account gets a row, whatever it says: it is how one is known to be

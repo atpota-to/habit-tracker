@@ -131,11 +131,10 @@ private struct GalleryWhoCanSeeIt: View {
             ChoiceGroup(legend: "Who can see it", selection: $who) {
                 ChoiceCard(
                     value: "public", title: "Public",
-                    description: "On your profile and in the feed. Like a Bluesky post, anyone can read it.")
+                    description: "On your profile and in the feed. Like a Bluesky post, anyone can read it.", badge: "Default")
                 ChoiceCard(
                     value: "unlisted", title: "Off your profile",
-                    description: "Kept out of the feed and off your profile. Still public data, like an unlisted link.",
-                    badge: "Default")
+                    description: "Kept out of the feed and off your profile. Still public data, like an unlisted link.")
                 ChoiceCard(
                     value: "space", title: "A private space",
                     description: "Only you, or a group you pick. It can’t be moved out later. A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.")

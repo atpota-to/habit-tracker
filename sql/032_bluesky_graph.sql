@@ -1,6 +1,6 @@
 -- ============================================================================
 -- 032_bluesky_graph.sql: Bluesky follows and blocks, counted here
--- (trackerapp schema). docs/design/decisions.md D-35.
+-- (trackerapp schema). docs/design/decisions.md D-36.
 --
 -- An account can say, in its public preferences record (`bskyGraph`), that who
 -- it follows and blocks on Bluesky counts here too, but for the ones it undid

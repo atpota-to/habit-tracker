@@ -65,9 +65,9 @@ nonisolated final class ChoosingTests: XCTestCase {
         XCTAssertFalse(app.buttons["List"].firstMatch.isSelected)
 
         let who = open("choosing", "Who can see it")
-        let open = who.buttons["Public"].firstMatch
+        let open = who.buttons["Public, Default"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 30))
-        XCTAssertTrue(who.buttons["Off your profile, Default"].firstMatch.isSelected)
+        XCTAssertTrue(who.buttons["Off your profile"].firstMatch.isSelected)
         XCTAssertEqual(
             open.valueText, "On your profile and in the feed. Like a Bluesky post, anyone can read it.",
             "a card says what choosing it does")

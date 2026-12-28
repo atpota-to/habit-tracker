@@ -2165,7 +2165,7 @@ await check('pace: the shot names (tracker-books-pace…), the clashes refused; 
   ok(help.includes('pace (Books and Sketchbook, goals with a date and checkpoints, asked last in the evening check-in: detail:Books, settings:Books/goal; Films, counting from its start'), '--help has the variant')
 })
 
-// D-35: with the account counting its Bluesky follows and blocks, both edge
+// D-36: with the account counting its Bluesky follows and blocks, both edge
 // views carry them, and the rpc says who is here.
 await check('bluesky: the edge views over both sources, who is here, an AppView that has indexed nobody', async () => {
   const f = buildFixture(PREVIEW_DID, now, { variant: 'bluesky' })
@@ -2210,7 +2210,7 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // these: the tables are digested without it, and it is checked null.
     const entryRows = av2.tables.get('trackerapp_entry_records')
     ok(entryRows.length > 0 && entryRows.every((r) => 'route' in r && r.route === null), `${v}: every entry row's route is null`)
-    // sql/032 (D-35) added three tables, for accounts that count their Bluesky
+    // sql/032 (D-36) added three tables, for accounts that count their Bluesky
     // follows and blocks here, and a view of each over both sources: nobody
     // does by default, so each view is this app's own records, and all five
     // are left out of the digests.
@@ -2257,8 +2257,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 6, `every LOADERS screen and the six other lazies (${urls.length} of ${loaders} + 6)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), the landing')
+  ok(loaders > 20 && urls.length === loaders + 7, `every LOADERS screen and the seven other lazies (${urls.length} of ${loaders} + 7)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 

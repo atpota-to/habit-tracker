@@ -61,6 +61,7 @@ import { presetFields } from './trackerDraft.js'
 import { substrateOf } from '../constants/kinds.js'
 import { getPreset } from '../constants/onboardingPresets.js'
 import { AREA_TEMPLATES, getAreaTemplate } from '../constants/areaTemplates.js'
+import { healthAsks, withHeartVisibility } from './healthData.js'
 
 /** The words for a folder in the UI (D-27): the record stays `folder`. */
 export const AREA_WORDS = Object.freeze({
@@ -481,9 +482,12 @@ export function existingForPreset(preset, trackers) {
  * already have (existingForPreset) joins the area instead of a second one
  * being made: `existing` is it, and `description` says so ("You have Water:
  * it joins the area."). A preset the catalogue doesn't hold is left out.
- * `template` is a template or its id.
+ * `template` is a template or its id. One to be made that is about health, or
+ * a workout with heart rate that would start Public (`starts`, the account's
+ * default), carries what has to be picked for it first (`asks`, D-35:
+ * templatePicks), and the answers in `visibility` and `heart`.
  */
-export function templateDraft(template, { trackers = [] } = {}) {
+export function templateDraft(template, { trackers = [], starts = 'public' } = {}) {
   const t = templateOf(template)
   const out = []
   for (const presetId of t?.presetIds || NO_URIS) {
@@ -498,7 +502,28 @@ export function templateDraft(template, { trackers = [] } = {}) {
       existing,
       checked: true,
       description: existing ? `You have ${have}: it joins the area.` : null,
+      asks: existing ? { tracker: false, heart: false } : healthAsks(preset, starts),
+      visibility: null,
+      heart: null,
     })
+  }
+  return out
+}
+
+/**
+ * What has to be said about the ticked rows before the area can be made
+ * (D-35): `[{ id, presetId, key, name, value }]`, one per answer, in the
+ * checklist's order. `key` is the row's field the answer goes in
+ * ('visibility' or 'heart'), `name` what it is about ("Sleep", "Running’s
+ * heart rate"), `value` 'public', 'unlisted' or null.
+ */
+export function templatePicks(draft) {
+  const out = []
+  for (const row of draft || []) {
+    if (!row?.checked || !row.asks) continue
+    const add = (key, name) => out.push({ id: `${row.presetId}:${key}`, presetId: row.presetId, key, name, value: row[key] || null })
+    if (row.asks.tracker) add('visibility', row.name)
+    if (row.asks.heart && (!row.asks.tracker || row.visibility === 'public')) add('heart', `${row.name}’s heart rate`)
   }
   return out
 }
@@ -507,8 +532,9 @@ export function templateDraft(template, { trackers = [] } = {}) {
  * The trackers to make for a checklist: `[{ id, substrate, fields }]`
  * (seedOnboarding's items, `id` the preset id), the checked rows without an
  * existing tracker, in order. Fields come from the producer first run and
- * New tracker use (trackerDraft#presetFields); visibility is left to
- * createTracker (the account's default).
+ * New tracker use (trackerDraft#presetFields); visibility is the row's
+ * answer, else left to createTracker (the account's default). A workout's
+ * heart rate columns are Off your profile unless Public was picked.
  */
 export function templateSeedItems(draft, { now = new Date(), system } = {}) {
   const out = []
@@ -516,7 +542,9 @@ export function templateSeedItems(draft, { now = new Date(), system } = {}) {
     if (!row?.checked || row.existing || out.some((x) => x.id === row.presetId)) continue
     const preset = getPreset(row.presetId)
     const fields = preset ? presetFields(preset, system ? { now, system } : { now }) : null
-    if (fields) out.push({ id: row.presetId, substrate: preset.substrate, fields })
+    if (!fields) continue
+    if (row.visibility) fields.visibility = row.visibility
+    out.push({ id: row.presetId, substrate: preset.substrate, fields: withHeartVisibility(fields, row.heart) })
   }
   return out
 }

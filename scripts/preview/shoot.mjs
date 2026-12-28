@@ -273,7 +273,7 @@ Flags
                        (Books and Films, D-31: a Bookhive shelf and a Popfeed diary in the
                        repo, Bookhive's search and Wikidata answered by fakes: detail:Books,
                        detail:Films; --writes shows a save; not with pace), bluesky (the
-                       account counts its Bluesky follows and blocks here, D-35, with
+                       account counts its Bluesky follows and blocks here, D-36, with
                        --social; with first-run, the profile step offers them),
                        deleting:<state> (Delete account under way, whatever the address: question,
                        records, spaces, server, device, elsewhere, offline, limit, silent,

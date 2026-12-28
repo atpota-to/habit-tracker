@@ -240,10 +240,11 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         page.start()
         await social.until { shown(page) != nil }
         let tracker = try #require(shown(page)), made = try #require(page.trackThisToo(tracker))
+        #expect(page.asking(tracker) == nil)
         #expect(made.uri.hasPrefix("at://\(me)/app.ethogram.number/"))
         #expect(social.cx.toasts.toasts.map(\.message) == ["Run is in your trackers now."] && social.cx.toasts.isShowing(made.toast))
         let copy = try #require(social.store.trackers.first { $0.uri == made.uri })
-        #expect(copy.value["source"] == ["uri": .string(run), "did": .string(mira)] && copy.value["visibility"] == .string(social.store.defaultVisibility))
+        #expect(copy.value["source"] == ["uri": .string(run), "did": .string(mira)] && copy.value["visibility"] == .string(social.store.defaultVisibility.rawValue))
         #expect(copy.value["metrics"] == Self.value["metrics"] && social.store.entries(for: copy.uri).isEmpty)
         // A way to it now, and never a second.
         #expect(page.copying(tracker) == .have(copy) && page.trackThisToo(tracker) == nil && social.store.trackers.count == 1)

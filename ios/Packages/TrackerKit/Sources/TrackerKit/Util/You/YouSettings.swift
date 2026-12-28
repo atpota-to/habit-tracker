@@ -143,23 +143,23 @@ public enum YouSettings {
         return count > 0 ? String(count) : "None"
     }
 
-    /// New trackers start as: anything but Public is Off your profile (D-6).
-    public static func defaultVisibilityOf(_ preferences: PreferencesValue?) -> TrackerVisibility {
-        preferences?.effectiveDefaultVisibility ?? .unlisted
-    }
-
     public static func visibilityWord(_ visibility: TrackerVisibility) -> String {
         visibilityWords(visibility).title
     }
 
-    /// The two choices for "New trackers start as", in the words New tracker
-    /// uses.
+    /// The two choices for "New trackers start as" (D-6), in the words New
+    /// tracker uses; Public is the app's default. A health tracker takes
+    /// neither (D-35).
     public static func visibilityChoices() -> [SettingChoice<TrackerVisibility>] {
         [TrackerVisibility.public, .unlisted].map { v in
             let words = visibilityWords(v)
-            return SettingChoice(v, words.title, words.description, badge: v == .unlisted ? "Default" : nil)
+            return SettingChoice(v, words.title, words.description, badge: v == .public ? "Default" : nil)
         }
     }
+
+    /// Under them.
+    public static let visibilitySheetWords = "Each tracker can change it later, in its own settings. "
+        + "Copies start this way too, unless your original is off your profile. Health trackers always ask."
 
     private static func visibilityWords(_ visibility: TrackerVisibility) -> TrackerVisibilityWords {
         visibility == .public ? .public : .unlisted

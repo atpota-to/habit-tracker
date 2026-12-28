@@ -158,6 +158,8 @@ public enum SettingsRows {
         /// The account's own records have loaded once (`store.status`).
         public var ready: Bool
         public var preferences: PreferencesValue?
+        /// What an ordinary tracker starts as (`TrackerStore.defaultVisibility`).
+        public var startsAs: TrackerVisibility
         public var checkins: CheckinsValue?
         /// The check-in setup was read, even if there is none.
         public var checkinsKnown: Bool
@@ -183,8 +185,8 @@ public enum SettingsRows {
         /// The legal pages that have an address.
         public var legal: Set<LegalPage>
 
-        public init(full: Bool, ready: Bool, preferences: PreferencesValue? = nil, checkins: CheckinsValue? = nil,
-                    checkinsKnown: Bool = false, spaces: SpaceGateInput, health: Health = Health(),
+        public init(full: Bool, ready: Bool, preferences: PreferencesValue? = nil, startsAs: TrackerVisibility = .public,
+                    checkins: CheckinsValue? = nil, checkinsKnown: Bool = false, spaces: SpaceGateInput, health: Health = Health(),
                     theme: ThemePreference = .system, keyboardShortcuts: Bool = true, hasKeyboard: Bool = false,
                     canVibrate: Bool = false, signedInAccounts: Int = 1, unread: Int = 0, blocked: Int = 0,
                     ownRecords: OwnRecordsState, support: SupportInputs, supporterInHead: Bool = false,
@@ -192,6 +194,7 @@ public enum SettingsRows {
             self.full = full
             self.ready = ready
             self.preferences = preferences
+            self.startsAs = startsAs
             self.checkins = checkins
             self.checkinsKnown = checkinsKnown
             self.spaces = spaces
@@ -225,7 +228,7 @@ public enum SettingsRows {
         if count > 0 || pause.paused {
             rows.append(Row(.pause, YouSettings.pauseWord(pause, now: now, cal: cal, locale: locale)))
         }
-        rows.append(Row(.visibility, mine(YouSettings.visibilityWord(YouSettings.defaultVisibilityOf(i.preferences)))))
+        rows.append(Row(.visibility, mine(YouSettings.visibilityWord(i.startsAs))))
         // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
         rows.append(Row(.engagement, mine(YouSettings.engagementWord(YouSettings.engagementOf(i.preferences))),
                         subtitle: YouSettings.engagementScope))

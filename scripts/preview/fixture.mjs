@@ -252,7 +252,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 the library's connection, history brought in; not with
 //                 pace, whose Books and Films share the names: P10
 //   bluesky       the account counts its Bluesky follows and blocks here
-//                 (preferences.bskyGraph, D-35), and with --social has some:
+//                 (preferences.bskyGraph, D-36), and with --social has some:
 //                 the follows of Priya and Ben that --social always gives it,
 //                 one of someone who isn't here, and blocks of Tomas and of
 //                 someone who isn't here (socialFixture.mjs). With first-run
@@ -2642,8 +2642,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
   if (has('first-run')) {
     // Only the preferences (without onboardedAt) and the progress singleton:
-    // what a brand new account has once the app has stamped its defaults.
+    // what a brand new account has once the app has stamped its defaults. It
+    // has chosen nothing, so New trackers start as is the app's own, Public.
     delete preferencesValue.onboardedAt
+    delete preferencesValue.defaultVisibility
     for (const nsid of Object.keys(records)) if (nsid !== C.preferences && nsid !== C.progress) records[nsid] = []
     for (const list of [trackers, folders, challenges, participations, follows, blocks, occurrences, dashboards, widgets]) list.length = 0
     for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]

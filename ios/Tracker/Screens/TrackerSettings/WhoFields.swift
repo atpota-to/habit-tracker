@@ -58,8 +58,11 @@ private struct InsteadOfChoices: View {
 
 /// Public, off your profile, or in one of your private spaces.
 struct WhoCanSeeIt: View {
-    /// `public`, `unlisted` or `space`.
-    let value: CreateTrackerState.Audience
+    /// `public`, `unlisted` or `space`; nil with nothing chosen: a health
+    /// tracker nobody has picked for yet (D-35).
+    let value: CreateTrackerState.Audience?
+    /// Where VoiceOver goes when it is this that is missing: the first card.
+    var focus: AccessibilityFocusState<Bool>.Binding?
     /// The account's default, which carries the badge; `nil` in a tracker's
     /// settings, where it says nothing.
     var usual: TrackerVisibility?
@@ -72,8 +75,9 @@ struct WhoCanSeeIt: View {
     var onSpace: (String) -> Void = { _ in }
 
     var body: some View {
-        ChoiceGroup(legend: WhoWords.visibility, hideLegend: hideLegend, selection: Binding { value } set: { onChange($0) }) {
-            card(.public, words: TrackerVisibilityWords.public, usual: .public)
+        let selection = Binding<CreateTrackerState.Audience?> { value } set: { if let next = $0 { onChange(next) } }
+        ChoiceGroup(legend: WhoWords.visibility, hideLegend: hideLegend, selection: selection) {
+            first
             card(.unlisted, words: TrackerVisibilityWords.unlisted, usual: .unlisted)
             if !spaces.isEmpty {
                 ChoiceCard(
@@ -90,6 +94,11 @@ struct WhoCanSeeIt: View {
         }
     }
 
+    @ViewBuilder private var first: some View {
+        let card = card(.public, words: TrackerVisibilityWords.public, usual: .public)
+        if let focus { card.accessibilityFocused(focus) } else { card }
+    }
+
     private func card(_ audience: CreateTrackerState.Audience, words: TrackerVisibilityWords, usual own: TrackerVisibility) -> some View {
         ChoiceCard(value: audience, title: words.title, description: words.description, badge: usual == own ? "Default" : nil)
     }
@@ -97,29 +106,47 @@ struct WhoCanSeeIt: View {
 
 /// A form column's own, outlined on the column's card; the chosen one says what
 /// it means there. Nothing on a tracker in a space, where all of it is private.
+/// A workout's heart rate starts with nothing chosen, and Next or Save waits
+/// until it is (D-35).
 struct ColumnVisibility: View {
     let form: DraftForm
     let row: FieldDraftRow
     /// It holds rows, so a change says where theirs stay.
     let isLocked: Bool
     let onChange: (FieldDraftRow) -> Void
+    @AccessibilityFocusState private var isAsked: Bool
+    @Environment(\.formScroll) private var scroll
+
+    private struct Place: Hashable { let column: String }
 
     var body: some View {
         if let choice = form.columnChoice(row) {
-            let stored = form.storedVisibility(row), was = stored ?? .public
-            let moved = isLocked && choice.value != form.storedReading(row)
-                ? TrackerForm.columnMovedNote(from: was, to: choice.value, rows: form.locks?.count ?? 0, name: row.label) : nil
+            let stored = form.storedVisibility(row), was = stored ?? .public, first = choice.options.first?.id
+            let moved = choice.value.flatMap { value in
+                isLocked && value != form.storedReading(row)
+                    ? TrackerForm.columnMovedNote(from: was, to: value, rows: form.locks?.count ?? 0, name: row.label) : nil
+            }
             let note = WhoWords.columnNote(unavailable: choice.unavailable, moved: moved)
-            ChoiceGroup(legend: WhoWords.visibility, hint: note.isEmpty ? nil : note, selection: Binding { choice.value } set: { pick in
+            let selection = Binding<FieldVisibility?> { choice.value } set: { pick in
+                guard let pick else { return }
+                let at = form.privacy(of: row)
                 onChange(TrackerForm.pickColumnVisibility(
-                    row, pick, visibility: form.visibility, inSpace: form.isInSpace, privateOffered: form.privateOffered, stored: stored))
-            }) {
+                    row, pick, visibility: at.visibility, inSpace: at.inSpace, privateOffered: at.privateOffered, stored: stored))
+            }
+            ChoiceGroup(legend: WhoWords.visibility, hint: note.isEmpty ? nil : note, selection: selection) {
                 ForEach(choice.options, id: \.id) { option in
                     let words = TrackerForm.columnChoiceWords(option.id, chosen: option.id == choice.value)
-                    ChoiceCard(
+                    let card = ChoiceCard(
                         value: option.id, title: TrackerForm.columnVisibility[option.id]?.title ?? "",
                         description: words.isEmpty ? nil : words, outline: true, align: words.isEmpty ? .center : .start)
+                    if option.id == first { card.accessibilityFocused($isAsked) } else { card }
                 }
+            }
+            .id(Place(column: row.key))
+            .onChange(of: form.askedColumn) { _, asked in
+                guard let asked, asked.key == row.key else { return }
+                scroll?.reveal(Place(column: row.key))
+                isAsked = true
             }
         }
     }
@@ -133,8 +160,9 @@ extension DraftForm {
 
     /// Who can see the column as it is drafted; `nil` where that isn't asked.
     func columnChoice(_ row: FieldDraftRow) -> ColumnChoice? {
-        TrackerForm.columnVisibilityChoice(
-            row, visibility: visibility, inSpace: isInSpace, privateOffered: privateOffered, stored: storedVisibility(row))
+        let at = privacy(of: row)
+        return TrackerForm.columnVisibilityChoice(
+            row, visibility: at.visibility, inSpace: at.inSpace, privateOffered: at.privateOffered, stored: storedVisibility(row))
     }
 
     /// What the stored column reads now, on this tracker.

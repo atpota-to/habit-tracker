@@ -189,7 +189,7 @@ hides each account's content from the other **on this app's surfaces only**.
 - Consumer: indexes `app.ethogram.block` into `trackerapp_block_records`
   (`subject` to `subject_did`). **No notify()**: a block never notifies the
   blockee.
-- **Bluesky blocks** count too for an account that says so (D-35,
+- **Bluesky blocks** count too for an account that says so (D-36,
   `sql/032`): the ones in its own repo, read live, never copied, and hidden in
   both directions like the rest. `trackerapp_block_edges` is both sources, one
   row a pair, and is what the reads ask. Unblocking such a person here keeps

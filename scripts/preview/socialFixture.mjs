@@ -1014,7 +1014,7 @@ export function buildSocialFixture(base, now, opts = {}) {
   // ("Tracks guitar practice"), people Alex follows on Bluesky but not here.
   // app.bsky.graph.follow records in Alex's repo (socialNet.mjs answers
   // app.bsky.graph.getFollows from them); the consumer reads them only for an
-  // account that counts them here (D-35: the `bluesky` variant, which adds a
+  // account that counts them here (D-36: the `bluesky` variant, which adds a
   // follow of someone who isn't here, and blocks of Tomas and of another).
   // The connected variant already follows everyone on Bluesky: no doubles.
   const BSKY_FOLLOW = 'app.bsky.graph.follow'

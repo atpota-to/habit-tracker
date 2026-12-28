@@ -769,12 +769,14 @@ default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
 `quickLog` `#quickLog`; `navOrder` array(8) of
 enum[`trackers`,`feed`,`insights`,`challenges`,`profile`] (right-hand frame);
 `onboardedAt` datetime; `defaultEngagement` enum default `everyone`;
-`defaultVisibility` enum[`public`,`unlisted`] default `unlisted`;
+`defaultVisibility` enum[`public`,`unlisted`] default `public` (D-35; `unlisted` before);
 `showStreak` boolean default false; `haptics` boolean default true;
 `createdAt` (R), `updatedAt`. Off-lexicon: `autoShareEnabled` boolean.
 Exact JS reads (they are not plain "absent → default"): `haptics !== false`;
 `autoShareEnabled !== false` (absent = on); `showStreak === true`;
-`defaultVisibility === 'public' ? 'public' : 'unlisted'`;
+`healthData.startsAs(preferences, { known })` for `defaultVisibility` (D-35):
+`public` or `unlisted` as stored; absent is `public`, but `unlisted` while no
+preferences record has been read (`known` false); any other value `unlisted`;
 `defaultEngagement || 'everyone'`.
 
 **`#quickLog`**: `items` array of union [`#trackerItem`,`#folderItem`];
@@ -1446,7 +1448,8 @@ the entry's.
   `workout.cleanRoutes`: deletes only, each returning the same object when
   nothing changes);
   if `visibility` is undefined use `getDefaultVisibility()` =
-  `preferences.defaultVisibility === 'public' ? 'public' : 'unlisted'` (D-6);
+  `healthData.startsAs(preferences, { known })` (D-6, D-35: Public when never
+  set, `unlisted` until the preferences are read);
   then `cleanPrompt(record)` (trim + 120 code points, removed when empty);
   forced `unlisted` in a space; `source` deleted when `!canReference(space, source.uri)`;
   `milestones` (if an array) through `keepReachableLinks(ms, space)`; if
@@ -2600,7 +2603,7 @@ public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     var effectiveScheme: PaletteScheme { scheme ?? .sky }
     var effectiveUIStyle: UIStyle { uiStyle ?? .default }
     var effectiveDefaultEngagement: Engagement { defaultEngagement ?? .everyone }      // unknown → everyone
-    var effectiveDefaultVisibility: TrackerVisibility { defaultVisibility == .public ? .public : .unlisted }  // JS `=== 'public'`
+    var effectiveDefaultVisibility: TrackerVisibility { HealthData.startsAs(raw) }    // absent → public (D-35), unknown → unlisted
     var effectiveShowStreak: Bool { raw["showStreak"] == .bool(true) }                // JS `=== true`
     var effectiveHaptics: Bool { raw["haptics"] != .bool(false) }
     var effectiveAutoShareEnabled: Bool { raw["autoShareEnabled"] != .bool(false) }   // JS `!== false`
@@ -3938,7 +3941,9 @@ checks.
 
 The script's checks:
 
-1. **Every file:** 27 files; each `lexicon == 1`; id prefix
+1. **Every file:** 28 files (a permission set among them, `authFull`, D-33:
+   a `title`, a `detail`, and `permissions` that name only `app.ethogram.*`);
+   each `lexicon == 1`; id prefix
    `app.ethogram.`; filename `== id + ".json"`; `defs.main.type` is
    `record` or `space`. A record has `key` and `required ∋ createdAt`; a space
    has `key`, a non-blank `name`, and a non-empty `collections` of NSIDs (at
@@ -4191,7 +4196,7 @@ changed.
    visibility and `createdAt` and `stepCounter` keeps `createdAt`.
 5. **2.7** preferences: adds the exact JS reads (`haptics !== false`,
    `autoShareEnabled !== false`, `showStreak === true`,
-   `defaultVisibility === 'public' ? ... : 'unlisted'`, `defaultEngagement || 'everyone'`);
+   `defaultVisibility === 'public' ? ... : 'unlisted'`, now `startsAs` (D-35), `defaultEngagement || 'everyone'`);
    4.7 `PreferencesValue` comment gains the `autoShareEnabled` default.
 6. **2.11 item 3** `joinChallengeByClone` fallback: adds that a template-less
    list challenge clones with `inputMethod: 'value'`, outside the list enum.

@@ -10,7 +10,7 @@
 // failed first load never brings back someone you blocked.
 //
 // useOwnGraph(kind): the same four answers for who you follow ('follow') or
-// block ('block'), which may count Bluesky's lists too (D-35), so those must
+// block ('block'), which may count Bluesky's lists too (D-36), so those must
 // have been read as well. `fresh`: this session, not another day's copy.
 import { blockedDids, getTrackerState, useTrackers } from '../state/trackerStore.js'
 import { getSync, useSync } from '../state/syncStore.js'

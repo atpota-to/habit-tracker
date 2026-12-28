@@ -1,6 +1,6 @@
 // graph.js
 // Bluesky follows and blocks, for the accounts whose preferences say they count
-// here (sql/032, docs/design/decisions.md D-35). Those accounts' lists are read
+// here (sql/032, docs/design/decisions.md D-36). Those accounts' lists are read
 // whole at their host once, then kept up by a subscription of their own: only
 // their DIDs and only the two kinds, so the rest of Bluesky never comes here.
 //

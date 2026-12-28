@@ -424,7 +424,7 @@
     "at://did:plc:preview7harness7fixturez/app.ethogram.checkin/evening-2026-10-17-1"
   ],
   "put": [
-    {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"app.ethogram.preferences","rows":[["self",{"$type":"app.ethogram.preferences","hand":"right","theme":"light","scheme":"sky","uiStyle":"default","navOrder":["insights","challenges","feed","profile","trackers"],"defaultEngagement":"following","defaultVisibility":"unlisted","showStreak":false,"haptics":false,"autoShareEnabled":false,"createdAt":"2026-07-15T08:00:00.000Z"}]]}]}
+    {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"app.ethogram.preferences","rows":[["self",{"$type":"app.ethogram.preferences","hand":"right","theme":"light","scheme":"sky","uiStyle":"default","navOrder":["insights","challenges","feed","profile","trackers"],"defaultEngagement":"following","showStreak":false,"haptics":false,"autoShareEnabled":false,"createdAt":"2026-07-15T08:00:00.000Z"}]]}]}
   ],
   "people": {
     "drop": [

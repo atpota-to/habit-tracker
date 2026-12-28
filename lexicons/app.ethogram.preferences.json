@@ -67,8 +67,8 @@
           "defaultVisibility": {
             "type": "string",
             "enum": ["public", "unlisted"],
-            "default": "unlisted",
-            "description": "Account-wide default visibility stamped onto NEW trackers when the create flow doesn't set one (decision D-6), like defaultEngagement; copies ('Track this too', Duplicate) follow it too (D-20). Absent = unlisted ('Off your profile'). A space is chosen per tracker, never as a default; a tracker created in a space is always unlisted. Personal UI setting; the consumer doesn't keep it."
+            "default": "public",
+            "description": "Account-wide default visibility stamped onto NEW trackers when the create flow doesn't set one (decision D-6), like defaultEngagement; copies ('Track this too', Duplicate) follow it too (D-20). Absent = public (D-35; it was unlisted before 2026-12-27). A tracker about the owner's health (named for sleep, mood, weight, heart rate and the like, or linked to Apple Health) never takes a default: an app asks who can see it, and writes unlisted if it couldn't ask. A space is chosen per tracker, never as a default; a tracker created in a space is always unlisted. Personal UI setting; the consumer doesn't keep it."
           },
           "showStreak": {
             "type": "boolean",
@@ -78,7 +78,7 @@
           "bskyGraph": {
             "type": "ref",
             "ref": "#bskyGraph",
-            "description": "Whether the account's Bluesky follows and blocks count here as its own (decision D-35). Absent = never asked, and neither counts."
+            "description": "Whether the account's Bluesky follows and blocks count here as its own (decision D-36). Absent = never asked, and neither counts."
           },
           "haptics": {
             "type": "boolean",
@@ -92,7 +92,7 @@
     },
     "bskyGraph": {
       "type": "object",
-      "description": "Bluesky follows and blocks, read live rather than copied (decision D-35). While `follows` is true, everyone the account's own app.bsky.graph.follow records name counts as followed here, beside its app.ethogram.follow records; `blocks` does the same with app.bsky.graph.block. This app never writes either Bluesky collection, so undoing one here is kept as an exception in this record. Like everything in it, the exceptions are public.",
+      "description": "Bluesky follows and blocks, read live rather than copied (decision D-36). While `follows` is true, everyone the account's own app.bsky.graph.follow records name counts as followed here, beside its app.ethogram.follow records; `blocks` does the same with app.bsky.graph.block. This app never writes either Bluesky collection, so undoing one here is kept as an exception in this record. Like everything in it, the exceptions are public.",
       "properties": {
         "follows": { "type": "boolean", "default": false, "description": "Bluesky follows count as follows here." },
         "blocks": { "type": "boolean", "default": false, "description": "Bluesky blocks count as blocks here." },

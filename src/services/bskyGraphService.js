@@ -1,4 +1,4 @@
-// Reads behind counting your Bluesky follows and blocks here (D-35,
+// Reads behind counting your Bluesky follows and blocks here (D-36,
 // utils/bskyGraph.js):
 //
 //   readBskyList(did, 'follow' | 'block')  → DIDs, newest first; throws when

@@ -38,7 +38,7 @@ export const FEED_PAGE = 40
 export function useFeed(scope = 'global', { pageSize = FEED_PAGE } = {}) {
   const { session } = useAuth()
   const did = session?.did || null
-  // Everyone you follow or block who uses this app (D-35).
+  // Everyone you follow or block who uses this app (D-36).
   const { graph } = useTrackers()
   const followees = graph.follows
   const active = scope === 'global' || scope === 'following'

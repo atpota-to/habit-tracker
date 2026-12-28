@@ -701,7 +701,7 @@ columns below list what follows it.
 | `isFollowing(did)` / `isLiked(uri)` / `isBlocked(did)` | membership by `value.subject` |
 | `blockedDids()` | `blocks.map(b => b.value?.subject).filter(Boolean)` |
 | `getDefaultEngagement()` | `preferences.value.defaultEngagement \|\| 'everyone'` |
-| `getDefaultVisibility()` | `preferences.value.defaultVisibility === 'public' ? 'public' : 'unlisted'` |
+| `getDefaultVisibility()` | `healthData.startsAs(preferences?.value, { known })` (D-35): Public when never set; `unlisted` until a whole load has said whether there is a preferences record |
 | `getShowStreak()` | `preferences.value.showStreak === true` |
 | `getCheckins()` | `checkinList()` |
 | `checkinById(id)` | check-in or null |
@@ -2493,7 +2493,7 @@ record = cleanRoutes(substrate,                                     // 09 workou
              ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }),   // 08, 07
              createdAt: t0, updatedAt: t0 },
            { inSpace: !!space })
-if record.visibility === undefined: record.visibility = getDefaultVisibility()      // 'public' only if preferences say so
+if record.visibility === undefined: record.visibility = getDefaultVisibility()      // Public unless the account says otherwise (D-35); a health tracker's is always passed
 cleanPrompt(record)
 if space: record.visibility = 'unlisted'
 if record.source?.uri && !canReference(space, record.source.uri): delete record.source
@@ -2635,7 +2635,7 @@ if workout:                                                                 // n
   delete record.rollups
   record.metrics = defaultMetrics(record.sport ?? null)                     // 09: Workout.defaultMetrics(Workout.sportEntry(record.sport)) (C-183)
                      .filter(m => !isBrokenMetric({ substrate: 'dataset', value: record }, m))   // 07: none over a column it has off
-if record.fields !== undefined: record.fields = stripForTemplate(record.fields)    // 08: columns start public (D-26)
+if record.fields !== undefined: record.fields = stripForTemplate(record.fields)    // 08: columns start public (D-26); then a workout's heart rate is unlisted unless the challenge counts it (D-35, HealthData.withHeartVisibility)
 if substrate == 'number' && record.inputMethod == 'value' && isDimension(tpl.dimension):   // P8.1
   record.unit = DIMENSIONS[tpl.dimension].base; record.scale = DIMENSIONS[tpl.dimension].scale
 else: delete record.dimension
@@ -4607,7 +4607,7 @@ public final class TrackerStore {
   public func isBlocked(_ did: String) -> Bool
   public var blockedDids: [String] { get }
   public var defaultEngagement: String { get }
-  public var defaultVisibility: String { get }
+  public var defaultVisibility: TrackerVisibility { get }          // HealthData.startsAs (D-35)
   public var showStreak: Bool { get }
   public var checkinList: [JSONObject] { get }                     // getCheckins
   public func checkin(byId id: String) -> JSONObject?

@@ -217,6 +217,7 @@ nonisolated final class HealthUITests: XCTestCase {
         press(next, in: app)
         waitFor(app.staticTexts["Want a goal?"].firstMatch)
         press(starting("Next", app.buttons), in: app)
+        press(starting("Off your profile", app.buttons), in: app)
         press(app.buttons["Create Water"].firstMatch, in: app)
         press(app.buttons["Continue"].firstMatch, in: app)
         waitFor(app.staticTexts["How far back?"].firstMatch)
@@ -287,6 +288,10 @@ nonisolated final class HealthUITests: XCTestCase {
         press(starting("Next", app.buttons), in: app)
         waitFor(app.staticTexts["When, and who sees it"].firstMatch)
         press(starting("Copied into the tracker", app.buttons), in: app)
+        // Nothing is chosen for who can see it, and Create says so.
+        press(app.buttons["Create Steps"].firstMatch, in: app)
+        waitFor(app.staticTexts["Pick who can see it to continue"].firstMatch)
+        press(starting("Off your profile", app.buttons), in: app)
         press(app.buttons["Create Steps"].firstMatch, in: app)
         waitFor(app.buttons["Copy them"].firstMatch)
         press(starting("Keep on this", app.buttons), in: app)

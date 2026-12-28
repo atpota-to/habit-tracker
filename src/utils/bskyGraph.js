@@ -1,4 +1,4 @@
-// Your Bluesky follows and blocks, counted here live (decision D-35). PURE.
+// Your Bluesky follows and blocks, counted here live (decision D-36). PURE.
 //
 // Two sources say who you follow and block here: this app's own records
 // (`app.ethogram.follow`, `…block`), and, once you say so, the ones Bluesky

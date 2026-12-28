@@ -159,7 +159,7 @@ export function privateHistoryNote(tracker, hold) {
 
 /**
  * The three visibility words (spec §7): `{ kind: 'public' | 'off-profile' |
- * 'space', word }`. New trackers start off your profile, so anything not
+ * 'space', word }`. Anything not
  * marked public reads that way. "A private space" is always shown with
  * SPACE_COPY.notEncrypted beside it.
  */

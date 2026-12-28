@@ -1,5 +1,5 @@
 // useBskyGraph(active): who you follow and block on Bluesky as it stands now,
-// for the two places that ask about counting them here (D-35): first run's
+// for the two places that ask about counting them here (D-36): first run's
 // profile step and Settings' sheet.
 //
 //   const { status, read, retry } = useBskyGraph(active)

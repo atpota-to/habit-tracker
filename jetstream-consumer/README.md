@@ -145,7 +145,7 @@ Jetstream ws ──▶ router (index.js) ──▶ batch writer (db.js) ──�
 
 ## Bluesky follows and blocks
 
-An account can count who it follows and blocks on Bluesky here (D-35,
+An account can count who it follows and blocks on Bluesky here (D-36,
 `sql/032_bluesky_graph.sql`). [`src/graph.js`](src/graph.js) keeps those lists for
 the accounts that say so, and for nobody else:
 

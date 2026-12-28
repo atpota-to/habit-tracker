@@ -193,9 +193,9 @@ private struct SettingSheet: View {
         case .visibility:
             ChoiceSheet(
                 title: "New trackers start as",
-                description: "Each tracker can change it later, in its own settings. Copies you make start this way too.",
+                description: YouSettings.visibilitySheetWords,
                 options: YouSettings.visibilityChoices(),
-                selection: saved(YouSettings.defaultVisibilityOf(preferences)) { await store.setDefaultVisibility($0.rawValue) })
+                selection: saved(store.defaultVisibility) { await store.setDefaultVisibility($0.rawValue) })
         case .engagement: EngagementSheet()
         case .streak:
             ChoiceSheet(

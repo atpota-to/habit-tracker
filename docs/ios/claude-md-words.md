@@ -6,6 +6,7 @@ for CLAUDE.md"; here are the rest.
 
 - [The bugs mended in both apps](#the-bugs-mended-in-both-apps)
 - [Apple Health's past](#apple-healths-past)
+- [New trackers start Public](#new-trackers-start-public)
 
 ## The bugs mended in both apps
 
@@ -287,7 +288,7 @@ A handle of `unknown`, the index's word for one it can't confirm, is none
 Now: `` `nav.js` (paths and the `open*` movers)``
 In its place: `` `nav.js` (paths, the `open*` movers and the ways out: `useBack`, `useGoBack`, `useLeaveRecord`)``.
 
-**28. The consumer has been running since 30 June 2026**, on a server of yours (`docs/ios/README.md`, "Yours to do, in order", 4); CLAUDE.md says in four places that it isn't deployed. None of this depends on a merge. We haven't looked at the server itself.
+**28. The consumer has been running since 30 June 2026**, on a server of yours (`docs/ios/README.md`, "Yours to do, in order", 4); CLAUDE.md says in four places that it isn't deployed. None of this depends on a merge. We haven't looked at the server itself. **Done on 2026-12-27, but for the reminders' scheduler, in other words than these**: CLAUDE.md now says it runs and is due an update, since the public index held nothing under `app.ethogram.*`. Once it is updated and indexing, these are the words:
 - "Project overview", `an AppView (Supabase + a firehose consumer, authored but not yet deployed)`: becomes `an AppView (Supabase + a firehose consumer, running on a server of its own)`.
 - "Status", the line beginning "Underneath:", `the Jetstream consumer (authored, not deployed)`: becomes `the Jetstream consumer (deployed by hand, not from `main`)`.
 - "Status", **Dark until the consumer deploys.**: the paragraph's rule stays true whenever the index can't be reached, so only its first words change, to `**Dark while the index can't be reached.**`, and `are authored but dark until the consumer is deployed and indexing` to `go dark when it doesn't answer`.
@@ -371,3 +372,42 @@ already reads: they earn no XP and reach no feed.
 - **`docs/SPACES.md`, `src/constants/legal.js` and `POLICY_DATE`.** They name no period, and nothing of a new kind is kept off the device or sent anywhere. (`legal.js` says nothing of Apple Health yet; the section it needs is in `docs/ios/port/25` §10.5.)
 - **The web's outbox.** That copies of the past wait outside a flush is the iOS app's own (`docs/ios/port/02-store.md` §2.4); `trackerStore.js` has no such writes.
 - **The AppView.** Thousands of copies of one tracker are thousands of entries to it, as a long past import from another app is. I-130 asks the owner whether to allow so many.
+
+## New trackers start Public
+
+For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. D-35, in both apps. "Now" is quoted from CLAUDE.md on `claude/keen-hawking-zpb19n`.
+
+**1. "The UI: Concept D", `decisions.md`.** `D-1 to D-31` (or `D-32`, with Delete account's words) becomes `D-1 to D-35`.
+
+**2. "Commands", check scripts.** After `check-library`'s part:
+```md
+  who can see a new tracker `check-health-data` (`utils/healthData.js`: which
+  names, units and records are about health, a workout's heart rate, what a new
+  tracker starts as, what a copy asks);
+```
+
+**3. "Privacy", a paragraph after the one that ends "**A private space** (spec §7).":**
+```md
+**A new tracker starts Public** (`preferences.defaultVisibility`, absent =
+public; D-35), except one about health, which has no default: linked to Apple
+Health, or named for weight, sleep, mood, heart rate, blood pressure, cycle,
+symptoms, medication or alcohol, or in bpm or mmHg (`utils/healthData.js`,
+copied in TrackerKit's `HealthData.swift`; change both). Whatever makes a
+tracker asks who can see a health one first, and where nobody can be asked it
+is Off your profile. The default is read through `healthData.js#startsAs`,
+Off your profile until the preferences have been read. A stored record with no
+`visibility` still reads as `unlisted`: never change those reads. The names are
+matched in English, so some are missed and start Public.
+```
+
+**4. "Status", Shell.** In the app-wide sheets opened through `app/overlays.js`, after the report sheet: `who can see a health tracker about to be copied (askWhoCanSee, screens/shared/WhoCanSeeSheet.jsx, D-35)`.
+
+**5. "Status", Trackers.** After "More holds Duplicate (`copyTracker`": `, asking first for a health tracker; any other copy is never more visible than its original`.
+
+**6. "Status", Private fields.** After "knownValues, absent = public": `; a new workout's heart rate has no default and is picked, D-35`.
+
+**7. "Status", Areas.** After what New area offers: "a new tracker about health, or a workout's heart rate, asks who can see it there (`areas.js#templatePicks`)."
+
+**8. "Status", Workouts.** Now: `(heart rate starts Public, an open question in spec §10.30)`. In its place: `(heart rate has no default: its column asks, D-35)`.
+
+**9. "Status", First run and signing in.** After "who sees each one", `: SetupStep`: "a health idea starts on Choose, and neither way to finish goes on until each is picked".

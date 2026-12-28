@@ -1629,6 +1629,9 @@ wgroup('workouts: A workout asks its sport first, in step 1 (D-28, P8.5)', () =>
   ok(F.pickSport(w, 'ski') === w && F.pickSport(w, '') === w, 'a sport the app does not know is refused')
 })
 
+// A workout draft whose heart rate has been answered.
+const pickHeart = (d, v) => F.setColumns(d, d.config.fields.map((r) => (r.key === 'hr' ? F.withColumnVisibility(r, v) : r)))
+
 wgroup('workouts: each sport seeds its template, on either system', () => {
   for (const system of ['metric', 'imperial']) {
     for (const sp of W.SPORTS) {
@@ -1641,7 +1644,9 @@ wgroup('workouts: each sport seeds its template, on either system', () => {
       ok(F.stepBlocker('kind', d) === '' && F.stepValue('kind', d) === `A workout · ${sp.label}`, `${sp.id}: Next goes on; the step list says "A workout · ${sp.label}"`)
       const b = buildFields(d, { system })
       ok(b.entryMode === 'workout' && b.sport === sp.id && b.inputMethod === 'form', `${sp.id}: buildFields writes its mode and sport`)
-      ok(same(b.fields, W.workoutColumns(sp.id)), `${system} ${sp.id}: its columns are workoutColumns (${JSON.stringify(b.fields)})`)
+      // Its heart rate waits to be picked, and unpicked is never written public (D-35).
+      ok(same(b.fields, W.workoutColumns(sp.id).map((f) => (f.key === 'hr' ? { ...f, visibility: 'unlisted' } : f))), `${system} ${sp.id}: its columns are workoutColumns (${JSON.stringify(b.fields)})`)
+      ok(same(buildFields(pickHeart(d, 'public'), { system }).fields, W.workoutColumns(sp.id)), `${system} ${sp.id}: and exactly those once heart rate is Public`)
       ok(!('rollups' in b) && b.fields.every((f) => !('unitOverride' in f)), `${system} ${sp.id}: no totals and no pin`)
       ok(same(b.metrics, W.defaultMetrics(sp.id)), `${system} ${sp.id}: its sport's default metrics`)
       const keys = Object.keys(b)
@@ -1767,10 +1772,24 @@ wgroup('workouts: the columns turn on and off, never retyped (setWorkoutColumn)'
   // Who can see a column (P8.3) rides along.
   const privacy = { visibility: 'public', inSpace: false, privateOffered: true }
   const hrRow = run.config.fields.find((r) => r.key === 'hr')
-  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === 'public', 'heart rate starts Public, like every column')
+  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === null, 'heart rate starts with nothing chosen (D-35)')
+  ok(F.columnVisibilityChoice(run.config.fields.find((r) => r.key === 'moving'), privacy)?.value === 'public', 'the other columns start Public')
+  ok(F.stepBlocker('details', run, { privacy }) === 'Pick who can see average heart rate to continue' && F.reachableStep('goal', run, { privacy }) === 'details', 'Details waits for it')
+  ok(F.settingsBlocker(run, { privacy }) === 'Pick who can see average heart rate to save', 'and Save, when it is turned on there')
+  ok(F.stepBlocker('details', run, { privacy: { ...privacy, visibility: 'unlisted', privateOffered: false } }) === '', 'not where there is nothing to choose between')
+  const open = { visibility: 'unlisted', inSpace: false, privateOffered: false, open: true }
+  ok(F.heartToPick(run, open)?.key === 'hr' && F.heartToPick(run, { ...open, open: false }) === null, 'asked while who can see the tracker is still open, whatever the default')
+  for (const v of ['public', 'unlisted', 'private']) {
+    const said = pickHeart(run, v)
+    const row = said.config.fields.find((r) => r.key === 'hr')
+    ok(!('undecided' in row) && F.columnVisibilityChoice(row, privacy).value === v && F.stepBlocker('details', said, { privacy }) === '', `picked ${v}: it goes on`)
+  }
+  const again = F.setWorkoutColumn(F.setWorkoutColumn(pickHeart(run, 'public'), 'hr', false, { create: true }), 'hr', true, { create: true })
+  ok(F.heartToPick(again, privacy)?.key === 'hr', 'turned off and on again it asks again')
+  ok(F.heartToPick(F.setWorkoutColumn(pickHeart(run, 'public'), 'hrMax', true, { create: true }), privacy)?.key === 'hrMax', 'Max heart rate asks for itself')
   const priv = F.setColumns(run, run.config.fields.map((r) => (r.key === 'hr' ? F.withColumnVisibility(r, 'private') : r)))
   ok(same(F.privateColumns(priv).map((f) => f.key), ['hr']), 'a workout\'s private column is kept in the personal space')
-  ok(same(F.columnsFollowingTracker(run.config.fields, { visibility: 'unlisted', inSpace: false, privateOffered: true }), ['Distance', 'Moving time', 'Elevation gain', 'Average heart rate']), 'a workout\'s columns follow its tracker as a form\'s do')
+  ok(same(F.columnsFollowingTracker(run.config.fields, { visibility: 'unlisted', inSpace: false, privateOffered: true }), ['Distance', 'Moving time', 'Elevation gain']), 'a workout\'s columns follow its tracker as a form\'s do, heart rate never unasked')
 })
 
 wgroup('workouts: settings read a workout back, keep its mode, and switch its sport (setSport)', () => {

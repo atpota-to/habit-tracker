@@ -3,9 +3,10 @@
 The binding contract for Delete account: the web app, the iOS app, the
 backend, the SQL and the Jetstream consumer. Designed on 25 December 2026,
 built and checked by 26 December, and read that day against the code (commit
-`f7ea540e`), a sentence at a time. None of it is deployed, and nothing of it
-has met a real host, Stripe, Apple, Supabase or a phone: §21 names what is
-unproven. Whoever changes the code changes this file with it.
+`f7ea540e`), a sentence at a time. The SQL, the backend and the web are live since
+27 December 2026; the consumer and the iOS build are not (§17). No real account
+has been deleted with it yet: §21 names what is unproven. Whoever changes the
+code changes this file with it.
 
 Where this file and another disagree about deleting an account, this one
 wins. Words in quotes are the exact words on screen; `[App name]` is
@@ -1675,7 +1676,9 @@ second demo account to delete, and what is left of the risk (§19.4).
 
 ## 17. Order of deployment
 
-Nothing here has been done yet. The commands are in `docs/ios/README.md`,
+Steps 1, 2 and 4 were done on 27 December 2026, but for step 2's try with a
+throwaway account and step 4's policy lines that are the consumer's work alone;
+3 and 5 are still to do. The commands are in `docs/ios/README.md`,
 "Yours to do, in order".
 
 1. **`sql/028`**, after §10's questions to the live database. Nothing calls it

@@ -1,4 +1,4 @@
-// Settings → Bluesky follows and blocks (D-35): whether who you follow and
+// Settings → Bluesky follows and blocks (D-36): whether who you follow and
 // block on Bluesky counts here. Each switch applies at once, like every other
 // setting's sheet, and hands the store the lists just read, so the counts
 // behind it answer straight away. While the lists can't be read (offline, a

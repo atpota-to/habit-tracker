@@ -22,7 +22,7 @@ const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
 const SUPPORTER_TABLE = 'trackerapp_supporters'
 // Who follows, and who blocks, whom: this app's own records, and the Bluesky
-// ones of everyone who counts theirs here (D-35), one row a pair. Views of
+// ones of everyone who counts theirs here (D-36), one row a pair. Views of
 // sql/032; on an AppView without it, the tables of this app's records alone.
 const EDGES = {
   follow: { view: 'trackerapp_follow_edges', table: 'trackerapp_follow_records' },

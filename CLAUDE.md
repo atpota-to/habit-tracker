@@ -17,8 +17,9 @@ scheme `app.ethogram` and its products `app.ethogram.supporter.*`
 (`backend/lib/appstore.js`). They begin as the lexicons do but are not
 lexicons, so never find and replace `app.ethogram` blindly.
 Users track data saved to their own PDS as custom `app.ethogram.*` lexicon
-records; an AppView (Supabase + a firehose consumer, authored but not yet
-deployed) powers the social features (follows, the feed, challenges, levels).
+records; an AppView (Supabase + a firehose consumer, which is due an update:
+Status, "Dark until the consumer is updated") powers the social features
+(follows, the feed, challenges, levels).
 
 Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
 backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
@@ -38,8 +39,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-35, all
-  decided (D-35's numbered details are defaults). Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-36, all
+  decided (D-36's numbered details are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -103,11 +104,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
   `api/spaces/read.js` (another member's space records), `api/push/*` (check-in
   reminders), `api/moderation/report.js` (private reports), `api/stripe/*`
-  and `api/appstore/*` (supporters through Stripe and the App Store); `lib/`;
-  `scripts/` (the OAuth and VAPID key generators, `check-push.mjs`,
-  `check-native-auth.mjs`, `check-appstore.mjs`).
+  and `api/appstore/*` (supporters through Stripe and the App Store),
+  `api/account/delete.js` (Delete account), `api/groups/*` (Atmosphere
+  Groups); `lib/`; `scripts/` (the OAuth and VAPID key generators, the
+  `check-*.mjs` scripts, and `account-tables.mjs`, every table and what a
+  deleted account's rows become).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
-  `src/collections.js`). Not Vercel: a long-running host, deployed in the social phase.
+  `src/collections.js`). Not Vercel: a server of the owner's, as `tracker-jetstream`.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -126,10 +129,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `sql/`: Supabase migrations `001` to `032`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
-  routes, `027` App Store supporters: `trackerapp_supporters` becomes a view)
+  routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
+  `028` Delete account's functions and the daily session sweep, `030` the
+  groups Find a group lists, `031` 028's functions again, knowing 029 and
+  030: after any re-run of `028`, run `031` again)
   and the private tables only the backend touches (`021`'s reports, `024`'s
-  push reminders, `027`'s supporter entitlements and App Store tables). `028`
-  is account deletion, `029` to `031` groups, `032` Bluesky follows and blocks. All objects live in a dedicated **`trackerapp` Postgres schema**
+  push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
+  entitlements and App Store tables, `028`'s accounts that are away, `029`'s
+  group invites by push). `032` is Bluesky follows and blocks. All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
@@ -210,12 +217,16 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   landed too), no part written blind after a refusal, the area sweep, each
   probe that once lost a value by name),
   `check-moderation`, `check-bsky-graph` (your Bluesky follows and blocks
-  counted here, D-35: the model, the store and the feeds over fakes, parity
+  counted here, D-36: the model, the store and the feeds over fakes, parity
   with the consumer's `graphCols`, and that only XP, the export and Delete
   account read the store's own `follows` and `blocks`),
   `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
+  `check-account-deletion` (Delete account: every collection, storage key and
+  space type in the lists a deletion goes by, its words, and whole runs
+  against a fake host stopped at every step), `check-health-data` (which
+  trackers are about health, D-35),
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
@@ -251,8 +262,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`
-  (the reminder schedule, the native app's sign-in redirect and App Store
-  supporters: `check-push`, `check-native-auth`, `check-appstore`).
+  (`check-hosts`, the public hosts it may ask; `check-push`, the reminder
+  schedule; `check-native-auth`, the native app's sign-in redirect;
+  `check-appstore`, App Store supporters; `check-account-delete` and
+  `check-account-sql`, Delete account; `check-spaces` and `check-groups`).
+  The sign-in's scopes: `node scripts/check-oauth-scopes.mjs`.
 - `node scripts/preview/shoot.mjs / /friends --size both --theme both`: screenshot
   routes with fixture data. `--all` shoots every route and checks each lands on
   its screen key (with a `--variant` that adds records, every row with it;
@@ -439,14 +453,22 @@ cover number, time, list and dataset, not game or project.
   `jetstream-consumer/src/collections.js` and the factor table in
   `mcp/src/units.js`; change one, change all three.
 - **OAuth scopes are granular** (`backend/lib/scopes.js`, atproto permissions).
-  Sign-in asks for `atproto`, `repo:<nsid>` for each of the app's record
-  lexicons, `blob:image/*` and `repo:app.bsky.feed.post?action=create&action=update`
-  (sharing); with `ENABLE_SPACES` two `space:` grants are added. Never a
+  Sign-in (D-33) asks for `atproto`, the app's own records as one published
+  permission set (`include:app.ethogram.authFull`, one line on the consent
+  page), `blob:image/*`, `repo:app.bsky.feed.post?action=create&action=update`
+  (sharing), and Bookhive's and Popfeed's records (`SIGN_IN_COLLECTIONS`); with
+  `ENABLE_SPACES` two `space:` grants are added, with `ENABLE_GROUPS` the
+  groups' (Status, "Atmosphere Groups"). A host that can't look the set up
+  refuses the whole request, so the client metadata also declares every
+  `repo:<nsid>` and `api/oauth/login.js` asks again with them spelled out. Hosts
+  keep a set for up to a day: a new record lexicon goes into `APP_COLLECTIONS`
+  and `lexicons/app.ethogram.authFull.json`, published
+  (`scripts/publish-lexicons.mjs`), a day before the app writes it. Never a
   `repo:` grant for `…entryPart` or `…folderPart` (`SPACE_ONLY_COLLECTIONS`):
   they are written only into the personal space, under the `space:` grants. No
   `transition:generic`. Reading any repo needs no scope, so "From another app"
-  trackers work on the base grant. Writing another app's records is asked for when
-  needed: `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
+  trackers work on the base grant. Writing any other app's records is asked for
+  when needed (as are Bookhive's and Popfeed's for a session from before D-33): `useWriteAccess(nsid)` / `oauthClient.requestAccess([nsid])` call
   `POST /oauth/step-up`, which registers the NSID (`sql/025_oauth_scopes.sql`,
   `lib/scope-registry.js`) so the client metadata (`api/client-metadata.js`, now
   built per request) declares it, then sends the account back through OAuth with
@@ -661,11 +683,11 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 (D-30) and P9.3, its follow-up: pace toward a goal, a date to reach it by,
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
-their records in Bookhive and Popfeed. Phase 12 is your Bluesky follows and
-blocks here (P12.1, P12.2, D-35), offered once `sql/032` and the consumer are
-deployed.
+their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
+Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36), offered
+once `sql/032` and the updated consumer are deployed.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
-(authored, not deployed) and the optimistic offline-first data layer. Each
+(on the owner's server, due an update) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
 `docs/design/data-map.md` lists every screen's store, service and util calls.
 
@@ -697,7 +719,7 @@ the record permalink `/profile/:actor/:nsid/:rkey[/history|/log|/edit[/:section]
 and its `/space/…` form (`app/RecordRoute.jsx`: a tracker, a challenge or an entry,
 and your own folder's permalink as its area's page, `screens/area/`; someone
 else's opens their profile);
-`/settings` with `/blocked`, `/spaces` and `/invites`; `/notifications`,
+`/settings` with `/blocked`, `/spaces`, `/invites` and `/delete-account`; `/notifications`,
 `/achievements`, `/leaderboard`; the flows `/check-in/:id[/done]`, `/trackers/new/*`,
 `/friends/groups/new`, `/friends/groups/new-group`; `/sign-in` and
 `/create-account`, which go to `/` once signed in. The legacy paths redirect
@@ -1183,8 +1205,8 @@ seconds), `elevation` (elevation, metres at 3), `hr` and `hrMax` (bpm),
 and no totals (its figures are metrics). Its entries are form rows (no
 `value`; an import, P8.6, carries `startedAt`/`endedAt`, a manual log
 neither), so challenges are on-device self-progress, XP is per
-active day and P8.3's column visibility applies (heart rate starts Public,
-an open question in spec §10.30). `utils/workout.js` holds the model (pure;
+active day and P8.3's column visibility applies (heart rate has no default:
+it is picked where the workout is made, D-35). `utils/workout.js` holds the model (pure;
 it imports only `scale.js`, `format.js`, `duration.js`, `figures.js` and
 `units.js`; frozen with `units.js`, `figures.js`, `trackerMetrics.js`,
 `fieldPrivacy.js` and `areas.js`; `check-workouts`): `SPORTS` (each a
@@ -1355,7 +1377,8 @@ made undone when a later one fails), never an invented id (a book's `hiveId` com
 own search), one record per book and one list item per film per list. The
 store's `syncLibraryCount` then syncs the count from the records just read
 (`syncConnectedTracker` given them). Stars are half stars, 1 to 10 in the
-record (`ui/StarRating`, `starText`). Write access is the step-up
+record (`ui/StarRating`, `starText`). Sign-in asks for write access to both
+(D-33); a session from before that gets it by the step-up
 (`useWriteAccess([nsid…])`; both apps in `backend/lib/scopes.js#INTEGRATIONS`).
 Never in a space (`trackerForm.js#createBlocker`): the records are public in
 their app whatever Who can see it says, and the sheet says where it is
@@ -1418,7 +1441,7 @@ tracker's). Discover lists other people's public trackers, each a Track this too
 away (`trackToo.js` → `copyTracker`). One entry and its thread is
 `/activity/:did/:rkey` (`Activity.jsx`, `hooks/useActivityItem.js`).
 
-**Bluesky follows and blocks** (P12, D-35). An account can count who it follows
+**Bluesky follows and blocks** (P13, D-36). An account can count who it follows
 and blocks on Bluesky here, read live from the `app.bsky.graph.follow` and
 `…block` records in its own repo: nothing is copied and this app never writes
 one. The setting is `preferences.bskyGraph` (`{ follows, blocks, unfollowed?,
@@ -1437,7 +1460,7 @@ ask the views `trackerapp_follow_edges` and `trackerapp_block_edges`
 `trackerapp_accounts_here` answers (`services/bskyGraphService.js`). UI: first
 run's profile step and Settings' Bluesky follows and blocks
 (`screens/shared/BskyGraphChoice.jsx`, `settings/BskyGraphSheet.jsx`,
-`hooks/useBskyGraph.js`), spec §10.37. Mutes and moderation lists aren't
+`hooks/useBskyGraph.js`), spec §10.38. Mutes and moderation lists aren't
 read; iOS doesn't know the setting. Preview: `--social --variant bluesky`.
 
 **Challenges and groups.** `…challenge` + `…challengeParticipant` are
@@ -1455,7 +1478,7 @@ advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 number/list in `sql/020`, time added in `sql/022`); dataset, game, project and
 range/limit ordering are on-device self-progress, and the public board stays dark
-until the consumer deploys. A private group's board is assembled from its members'
+until the consumer is updated. A private group's board is assembled from its members'
 repos and works today (see Spaces). Notes on a challenge are `…comment` with
 `subjectCollection = …challenge`. UI: Groups and challenges at `/friends/groups`
 (`screens/groups/Groups.jsx`; a group's page at `?group=<space uri>`,
@@ -1520,9 +1543,46 @@ spaces, Theme, Units, Keyboard shortcuts, Notifications, Blocked accounts, Your 
 Support the app, You were invited, Invite friends, Sign out; a row with nothing
 behind it is left out, and You shows Private spaces only where spaces work);
 Settings adds Post to Bluesky as you log, Vibrate on a tap (where the device can),
-Agent access, Replay first run and the version. Your data downloads the whole account as JSON (`utils/exportData.js`;
+Agent access, Replay first run, the version and Delete account. Your data downloads the whole account as JSON (`utils/exportData.js`;
 entries as their public records, the private parts in `entryParts`, the
-areas' in `folderParts`).
+areas' in `folderParts`). A new tracker starts as `defaultVisibility` says,
+Public until it is changed, except one about health (`utils/healthData.js`),
+which can't be made until who can see it is picked (D-35, architecture rule 18).
+
+**Delete account** (D-32; `docs/design/account-deletion.md` is the binding
+contract, every word on screen included: read it first, and change it with the
+code). `/settings/delete-account`, the last row of Your account in Settings,
+never on You, has two parts. *Delete my Ethogram data* deletes every
+`app.ethogram.*` record in the repo and the private spaces, then what the
+server keeps, then this device's copies. *Delete my whole account* only opens
+the host's own page: no permission lets an app do that. Records in other apps
+(Bluesky posts, Bookhive's books, Popfeed's films) stay.
+
+The app does it, with the person watching, and never begins or goes on by
+itself: closed half way, it asks at the next launch. The order is fixed, since
+the server's tokens are the only way to write to the account:
+`services/accountDeletionService.js` sends the records
+(`utils/accountDeletion.js#DELETION_STEPS`' order, 200 at a time), then the
+spaces (a group they made goes for everyone in it, and is named first), then
+`POST /account/delete` (`backend/api/account/delete.js`: tokens revoked, Stripe
+cancelled, `trackerapp_delete_account`), then `eraseAccountOnDevice`. It says
+"Your data is deleted" only when nothing is left, and names what is. Meanwhile
+the gate holds the app (`app/gate.js`' `deleting` and `deleted`,
+`DeletingAccount.jsx`), on a flag kept on the device (`state/deletionStore.js`).
+
+Two rules reach everything else (architecture rule 17). Whatever writes,
+queues, sends or reads something of an account asks
+`deletionStore.js#mayWrite(did)` first, and again after an `await`. And
+whatever is added gets a place in the lists a deletion goes by, or the checks
+fail: a collection in `DELETION_STEPS`, a storage key in `DEVICE_KEYS`, a space
+type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
+`backend/scripts/account-tables.mjs`, the contract's §3.2 and the newest
+migration with the function that deletes it (`sql/031` now). Another of the
+person's devices learns of it from the server (`DATA_DELETED`) and clears
+itself. The backend, web and SQL are live since 2026-12-27; the consumer's part
+(an account the network says is gone) waits on its update, and no real account
+has been deleted yet. Preview: `--variant deleting:<state>` and
+`deleted:<left>`.
 
 **First run and signing in.** `preferences.onboardedAt` gates first run
 (`trackerStore.completeOnboarding`, set on finish and on skip, so a second device
@@ -1583,7 +1643,7 @@ SQL and JS totals identical. `deriveLeveling(state)` is the entry point;
 `022` and `023`; its weights mirror `XP`, a documented
 parity contract like `TRACKER_COLLECTIONS`) through `services/levelingService.js`
 (`loadLevel`/`loadLevels`/`loadLeaderboard`), and falls back to the local
-derivation offline or before the consumer deploys. Referral XP is the one
+derivation offline or while the index is empty. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
 only `equippedBadge` and `claimedLevel` (`saveProgress`/`equipBadge`/
@@ -1715,19 +1775,27 @@ profile shows only that it is blocked, and a failed block read fails closed.
 Managed at `/settings/blocked`. Deploy `sql/021` BEFORE the consumer (a missing
 column or table is a real upsert error).
 
-**atproto Spaces (private data)**: initial support for the permissioned-data
-extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data),
-alpha). Read `docs/SPACES.md` before touching anything space-related. The default
-is unchanged: trackers go to the public repo and onto the firehose. Two space type
+**atproto Spaces (private data)**: support for the permissioned-data
+extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
+in the form the live network launched in December 2026; the alpha's forms are
+gone from the web and the backend ("From the alpha" in `docs/SPACES.md`), and
+the iOS app still speaks them. Read `docs/SPACES.md` before touching anything
+space-related. The default is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
 **`…personal`** (skey `self`, one private space per account, which also holds
 the private parts of public form rows and of areas: Private fields, Areas) and
 **`…group`** (skey
-TID, a shared space per group); `constants/spaces.js` mirrors them and holds
-`SPACE_COPY`. `src/utils/spaceUri.js` owns the
-`at://{authority}/space/{type}/{skey}[/{did}/{coll}/{rkey}]` form: parse with it,
-never by hand. `services/spaceService.js` wraps `com.atproto.space.*` +
-`com.atproto.simplespace.*` through the existing BFF agent; `state/spaceStore.js`
+TID, a space several people share: a private group on its creator's account, or
+an Atmosphere Group's tracker space, below); `constants/spaces.js` mirrors them
+and holds `SPACE_COPY` and the policies: `personalspace` for the personal space,
+`memberspace` (a member list, published into the space) for a private group. A
+change to either declaration is published with `scripts/publish-lexicons.mjs`:
+a host looks both up at sign-in, and refuses the sign-in when it can't.
+`src/utils/spaceUri.js` owns the
+`at:space/{authority}/{type}/{skey}[/{did}/{coll}/{rkey}]` form (no `at://` form
+of a space URI exists; `isAtUri` is true for either kind): parse with it, never
+by hand. `services/spaceService.js` wraps `com.atproto.space.*` +
+`com.atproto.memberspace.*` through the existing BFF agent; `state/spaceStore.js`
 holds capability + membership and is one-directional so `trackerStore` can import
 it. **Writes ride the existing outbox:** a record's destination is *inferred from
 the parent it already names* (`trackerStore.inferSpace`: a tracker in a space has a
@@ -1736,15 +1804,21 @@ has a `space` field the drain switches on, and `space` is part of the coalescing
 key. A record only follows its parent into a space whose type **declares** that
 collection. A tracker's destination is **fixed at create** (moving one would
 rewrite its URI and every URI referencing it). Reading your own repo in a space is
-an OAuth-only call; reading *another member's* needs a DPoP-bound space
-credential, so that runs in the backend (`backend/lib/spaces.js` →
-`POST /spaces/read`). There is **no firehose for permissioned data**, so the
+an OAuth-only call; reading *another member's* needs a space credential
+(`authorizeSpaceSync` at the authority's host) bound to a key the caller holds,
+each request signed with it (RFC 9421), so that runs in the backend
+(`backend/lib/spaces.js` → `POST /spaces/read`: every writer `listWriters`
+names, less what the authority took down; `partial` when a writer's host didn't
+answer, which a caller must say rather than show a short list as whole). There is **no firehose for permissioned data**, so the
 consumer/AppView can never index any of it, which is also why the **private group
 challenge board works today** while the public one waits on the consumer. The
-backend doesn't upgrade to the alpha SDK: space NSIDs pass through raw via the
+backend's pinned SDK predates spaces: space NSIDs pass through raw via the
 OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
-(`ENABLE_SPACES`, default off: an AS that doesn't know the scope syntax can reject
-the whole authorize request), and PDS support is probed and cached. **The leak
+(`ENABLE_SPACES`, off by default, on in production since 2026-12-27; once on,
+leave it on, or a deleted account's spaces can't be found). A host that refuses
+those words is asked again without them (`api/oauth/login.js`), so the account
+signs in with spaces off; a session from before the flag needs signing out and
+in again. PDS support is probed and cached. **The leak
 rule:** a public record storing a private record's at:// URI publishes that space
 and its contents, so `utils/spaceUri.js#sameRepo` (the store's `canReference`) gates
 every cross-reference (folders, whose personal-space members go in the area's
@@ -1756,18 +1830,78 @@ likes or replies, no Agent access, and a clock that stays on this device. UI: "A
 private space" is the third choice under Who can see it
 (`settings/WhoFields.jsx#VisibilityChoice`, with Which space and
 `SPACE_COPY.notEncrypted` in its description) in New tracker and settings; Start
-something together asks Who it is for (a public challenge or a private group);
+something together asks Who it is for (a public challenge, a private group, or
+an Atmosphere Group's tracker space);
 `/settings/spaces` (`screens/settings/Spaces.jsx`: whether spaces work here and why
 not, Just you, Groups); New group at `/friends/groups/new-group`
-(`screens/groups/NewGroup.jsx`, made over the network, not queued); a group's page
-at `/friends/groups?group=<space uri>` (its challenges' standings through
+(`screens/groups/NewGroup.jsx`, made over the network, not queued; it asks which
+kind where Atmosphere Groups can be started); a private group's page
+at `/friends/groups?group=<space uri>` (`GroupPage.jsx`: its challenges' standings through
 `hooks/useGroups.js#useGroupBoard`, members, delete); a member's tracker in a space
 through `RemoteTracker`; a space tracker's Sharing section prints the hard stop in
 place of the controls. `scripts/preview/shoot.mjs --spaces` serves both gates and a
 two-space fixture. Deferred (`docs/SPACES.md`): charts of private trackers (needs
 boards in the space; `createWidget` refuses), photos on private entries (needs
-space blobs), XP from space activity (would break the SQL⇄JS parity contract),
-incremental `listRepoOps` sync, moving a tracker between repos.
+them shown through the backend, as a group's picture is), XP from space activity (would break the SQL⇄JS parity contract),
+incremental `listRepoOps` sync, moving a tracker between repos, leaving a
+private group (its list is its owner's).
+
+**Atmosphere Groups** (D-34, `docs/GROUPS.md`; read it before touching any of
+this). A second kind of group beside the private one: an **account of its own**
+(a DID) on a group host, by the open `org.atgrp.*` spec
+([atmospheregroups.org](https://www.atmospheregroups.org/), in beta), with
+members, roles, rules and a join policy (open, ask, or invite only) that every
+app supporting the spec shows. The app's own records in one (trackers, entries,
+challenges) live in a space of the same type as a private group's,
+`app.ethogram.group`, under the group's DID with an `org.atgrp.policy`, so
+everything under Spaces holds there too. No lexicon of ours: the names are in
+`constants/groups.js` (`ATGRP`, `GROUP_COPY`).
+
+Everything done in a group is one of two sessions, never mixed. **As the
+person**, with their ordinary sign-in: read a group's profile and roster
+(`/spaces/read`), make their inbox, write their confirmation, and call the
+group's host through their own PDS (`atproto-proxy: <host DID>#atgrp`). **As the
+group**, a session of its own per person and group: the host is the group's
+OAuth server, the person approves there, and the host narrows it to their roles
+and decides every write. `backend/lib/group-oauth.js` keeps those apart from
+sign-in, in the same table under `group:<person DID>::<group DID>`, and gives
+back at once a session someone other than the person who started it approved.
+`backend/api/groups/[action].js` (`/groups/*`) allows only the methods it lists,
+and, as the group, writes only in the group's spaces, an invite in someone's
+inbox, and the group's own `org.atgrp.declaration`. `utils/atgroups.js#abilitiesOf`
+only guesses what to offer; a refusal is said in the host's words
+(`groupErrorWords`).
+
+Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
+the host New group starts groups on (`https://canopy.site` in production; unset,
+groups can be joined and run but not started). `/oauth/session`'s
+`capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
+from before groups were on: sign out and in again) and `groupNotify`. Sign-in
+adds the published set `include:org.atgrp.authParticipate`, a grant to list your
+groups and the host's own `org.atgrp.internal.*` methods; a host that can't read
+the set is asked for its parts instead (`backend/lib/config.js`). Starting a
+group, a waiting request, invites sent and deleting a group are group-host's own
+methods, not the spec's, so another host may not have them.
+
+State is `state/groupStore.js` over `services/groupService.js`, all over the
+network, never the outbox; a failed read keeps what was there and says so. UI:
+`/friends/groups` lists your groups, invites and Find a group
+(`AtGroupsSection.jsx`); a group's page at `?group=<handle or DID>`
+(`AtGroupPage.jsx`, `hooks/useAtGroups.js`) has Join, Ask to join, Confirm and
+Leave, its challenges, members and rules, and Run the group
+(`GroupAdminSheets.jsx`); New group's form is `NewAtGroupForm.jsx`. An invite,
+being let in and people waiting are rows in Notifications
+(`atgroups.js#groupNotifications`), read by the app, since nothing in a space
+reaches the AppView. An invite can also come as a push
+(`backend/lib/space-notify.js`, `sql/029`; no real PDS has called it yet). Find a
+group reads the declarations the consumer indexes (`sql/030`) and stays hidden
+until there are some. `sql/031` teaches account deletion and the daily session
+sweep about groups: after any re-run of `028`, run it again, or the sweep takes
+every group session. Moderation (reports to a group, a queue, labels) is left to
+the host's tools; a group's `!takedown` labels are honoured on read. Checks:
+`check-atgroups`, and `check-groups` in the backend's `npm run check`. Preview:
+`--groups` (a fake host; brings `--spaces`), `--group-session` (signed in as the
+group), `group:longrun`, `group:walkers`.
 
 **Agent access.** Settings → Agent access (`screens/settings/AgentSheet.jsx`,
 `utils/agentInstructions.js`) copies the instructions an AI agent needs, or
@@ -1780,11 +1914,16 @@ instructions never name the personal space or a part. A workout (P8.5) is named
 with its sport, and its `moving` column as whole seconds. The `mcp/` server is the
 other route.
 
-**Dark until the consumer deploys.** The AppView-dependent surfaces (public
+**Dark until the consumer is updated.** The owner has run the consumer on a
+server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the
+public index held none, with five number trackers already made on the network.
+Most likely it still runs code from before that day's rename (nobody has looked
+at the server from here). Updating it is the owner's: `docs/ios/README.md`,
+"Yours to do, in order", 4. The AppView-dependent surfaces (public
 challenge standings, cross-user notifications, others' replies, the Following and
 All feeds and their counts, follower counts, levels from the view and the
 leaderboard, Discover, referral counts) are authored but dark until the consumer
-is deployed and indexing; each says it is coming online (an empty answer from an
+is indexing; each says it is coming online (an empty answer from an
 AppView not yet seen answering proves nothing, so counts hedge rather than print
 0), and the app keeps working. Writes (log, follow, like, reply, block) and
 personal reads work now against the PDS. What SQL is applied where:
@@ -1805,7 +1944,7 @@ never run again: its webhook would drop Stripe's events unretried,
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
 production backend, and `ENABLE_SPACES` and `ENABLE_GROUPS` are on there since
 2026-12-27: leave `ENABLE_SPACES` on, `docs/SPACES.md`, `docs/GROUPS.md`;
-`docs/SETUP.md`'s status), and the consumer (now covering
+`docs/SETUP.md`'s status), and the consumer's update (its code now covers
 `…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
 `trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space

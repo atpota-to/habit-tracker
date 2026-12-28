@@ -8,7 +8,7 @@
 // takes that for "no profile". Nothing is written until Finish
 // (FirstRun → hooks/useProfileDraft#commitOnboardingProfile).
 //
-// Your Bluesky follows and blocks (D-35) ask under it, once hooks/useBskyGraph
+// Your Bluesky follows and blocks (D-36) ask under it, once hooks/useBskyGraph
 // has found some and the AppView can count them: a switch each, on at first
 // as "Use Bluesky" is, and written only by Finish. While it reads, one line
 // says so; with nobody there, or no answer, the step says nothing of it

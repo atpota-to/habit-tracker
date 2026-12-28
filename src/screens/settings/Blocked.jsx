@@ -3,7 +3,7 @@
 // (offline-first, with Undo in the toast). Names come from Bluesky when it
 // answers; otherwise the row, its button and its toast name the handle or
 // the short DID, so no two read alike. Undo puts the row back and focus on
-// its Unblock. With your Bluesky blocks counted here (D-35) the list has the
+// its Unblock. With your Bluesky blocks counted here (D-36) the list has the
 // ones who use this app, a line says how many more there are, and an Unblock
 // says it changed only here. Blocks are public records, as on Bluesky, and the page says
 // so once. Opened from You or from Settings, its way back names which

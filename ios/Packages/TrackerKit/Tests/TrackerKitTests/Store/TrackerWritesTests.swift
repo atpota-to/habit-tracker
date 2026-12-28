@@ -100,7 +100,7 @@ import Testing
         #expect(try written(made)["metrics"] == metrics)
         #expect(try written(store.copyTracker(.number, record: made.value, source: nil))["metrics"] == metrics)
         let source = TrackerSource(raw: ["uri": .string(Self.theirs("number", "run")), "did": .string(Self.mira), "handle": "mira.test"])
-        #expect(try written(store.copyTracker(.number, record: made.value, source: source, visibility: "public"))["metrics"] == metrics)
+        #expect(try written(store.copyTracker(.number, record: made.value, source: source, visibility: .public))["metrics"] == metrics)
         #expect(try written(clone(.number, ["inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3, "metrics": metrics]))["metrics"] == nil)
         store.updateTracker(made, ["name": .set("Metric run")])
         #expect(try written(made)["metrics"] == metrics)
@@ -171,7 +171,10 @@ import Testing
         let made = try #require(clone(.dataset, template, goal: Self.miles, ["name": "Autumn miles"]))
         let value = try written(made)
         #expect(made.substrate == .dataset && value["entryMode"] == "workout" && value["sport"] == "run")
-        #expect(value["metrics"] == Self.metrics("run") && value["fields"] == Self.fields("run") && value["rollups"] == nil)
+        #expect(value["metrics"] == Self.metrics("run") && value["rollups"] == nil)
+        // A challenge over the distance shares no heart rate (D-35).
+        #expect(value["fields"] == HealthData.withHeartVisibility(["entryMode": "workout", "fields": Self.fields("run")], .unlisted)["fields"])
+        #expect(value["fields"] != Self.fields("run"))
         #expect(Set(value.keys) == ["$type", "name", "visibility", "icon", "inputMethod", "entryMode", "sport", "fields", "metrics", "goal", "source",
                                     "createdAt", "updatedAt"])
         #expect(value["icon"] == "🏃" && value["visibility"] == "public" && value["goal"] == .object(Self.miles))
@@ -245,12 +248,12 @@ import Testing
         #expect(fields["metrics"] == Self.metrics(sport))
         var expected = fields
         expected["$type"] = .string(TrackerCollection.dataset.nsid)
-        expected["visibility"] = "unlisted"
+        expected["visibility"] = "public"
         expected["createdAt"] = "2026-10-18T19:20:00.000Z"
         expected["updatedAt"] = expected["createdAt"]
         #expect(try written(store.createTracker(.dataset, fields: fields)) == expected)
-        expected["visibility"] = "public"
-        #expect(try written(store.createTracker(.dataset, fields: fields.merging(["visibility": "public"]) { _, new in new })) == expected)
+        expected["visibility"] = "unlisted"
+        #expect(try written(store.createTracker(.dataset, fields: fields.merging(["visibility": "unlisted"]) { _, new in new })) == expected)
     }
 
     @Test func aWorkoutsCopyAndChange() async throws {
@@ -260,7 +263,9 @@ import Testing
         #expect(kept["fields"] == Self.running["fields"], "the pin and the private column stay")
         let copy = try written(store.copyTracker(.dataset, record: kept.merging(["name": "Running copy"]) { _, new in new }, source: nil))
         for key in ["entryMode", "sport", "metrics", "fields"] { #expect(copy[key] == kept[key]) }
-        #expect(copy["name"] == "Running copy" && copy["visibility"] == "unlisted")
+        #expect(copy["name"] == "Running copy" && copy["visibility"] == "public")
+        let hidden = kept.merging(["visibility": "unlisted"]) { _, new in new }
+        #expect(try written(store.copyTracker(.dataset, record: hidden, source: nil))["visibility"] == "unlisted", "never more visible than its original")
 
         store.updateTracker(running, ["entryMode": .set("generic"), "name": .set("Runs")])
         #expect(try written(running)["entryMode"] == "workout" && written(running)["name"] == "Runs")
@@ -319,7 +324,7 @@ import Testing
         let mine = TrackerSource(raw: ["uri": .string(V.uri("dataset", "run")), "did": .string(V.me)])
         #expect(try written(store.copyTracker(.dataset, record: open, source: mine))["routes"] == Self.on)
         let theirs = TrackerSource(raw: ["uri": .string(Self.theirs("dataset", "run")), "did": .string(Self.mira)])
-        let too = try written(store.copyTracker(.dataset, record: open, source: theirs, visibility: "public"))
+        let too = try written(store.copyTracker(.dataset, record: open, source: theirs, visibility: .public))
         #expect(too["routes"] == nil && too["entryMode"] == "workout" && too["visibility"] == "public")
         #expect(try written(store.copyTracker(.dataset, record: hidden, source: nil, space: V.personal))["routes"] == nil)
         // A challenge's template names none, and one that did wouldn't pass it on.

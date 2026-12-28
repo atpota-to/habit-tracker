@@ -8,7 +8,7 @@
 // the same set (hooks/useChallengeBlocks: your blocks from the store, and
 // who blocked you once the AppView says).
 // Following is who you follow here: your own follow records and, once you say
-// so, the people you follow on Bluesky who use this app (D-35). It reads
+// so, the people you follow on Bluesky who use this app (D-36). It reads
 // offline and at once (OFF); a 0 only once those lists are the whole of them
 // (hooks/useOwnRecords), so a failed or partial first load says no 0.
 // Blocking someone drops your follow of them, but a follow of someone who

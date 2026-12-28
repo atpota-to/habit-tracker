@@ -134,7 +134,7 @@ re-renders every subscriber. For heavy screens add a selector hook in
 | `challenges` | `Record[]` | challenges **you created** (own repo and spaces). Joined ones live in the creator's repo (§2.14) |
 | `participations` | `Record[]` | your `challengeParticipant` records |
 | `follows`, `blocks` | `Record[]` | this app's own records, `value.subject` = DID. Only XP, the export and Delete account read them (`check-bsky-graph` holds that): a screen reads `graph` |
-| `graph` | `{ follows, blocks, allFollows, allBlocks, key }` | who you follow and block here, this app's records and the Bluesky ones you count (D-35, `utils/bskyGraph.js#graphOf`), a block over a follow. `follows` and `blocks`: DIDs of those who are here, for a count, a list, a feed; `allFollows` and `allBlocks`: Sets of everyone, for a question about one person (`isFollowing`, `isBlocked`). Worked out in `set()`; a new object only when the answer changes, so it can be an effect's dependency |
+| `graph` | `{ follows, blocks, allFollows, allBlocks, key }` | who you follow and block here, this app's records and the Bluesky ones you count (D-36, `utils/bskyGraph.js#graphOf`), a block over a follow. `follows` and `blocks`: DIDs of those who are here, for a count, a list, a feed; `allFollows` and `allBlocks`: Sets of everyone, for a question about one person (`isFollowing`, `isBlocked`). Worked out in `set()`; a new object only when the answer changes, so it can be an effect's dependency |
 | `bsky`, `bskyAt`, `bskyFailed` | `{ follows, blocks, here }` \| null, ms \| null, boolean | your Bluesky lists as last read, kept on this device under a key of their own (`tracker-bsky-graph-<did>`, not the snapshot); when this session read them whole; whether the last read failed (what was held stays) |
 | `likes` | `Record[]` | `value.subject` = AT-URI |
 | `dashboards`, `widgets` | `Record[]` | widgets are flat; resolve with `widgetsForDashboard(uri)` |
@@ -522,8 +522,8 @@ publishes its history.
 
 | Call | Does |
 |---|---|
-| `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: unlisted, D-6); a space forces unlisted. Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
-| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility?, now? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides), resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share`, `engagement` and unit pin (`unitOverride`, on the record and on each column: the copy reads in its new owner's system, D-25) and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy, its `dimension` and pin kept. A workout's `routes` (P8.6): `foreignCopy` drops them, and `copyTracker` drops them too whenever `source` names another account's DID, so a copier starts with routes off; Duplicate keeps them |
+| `createTracker(substrate, fields, { space? })` async → tracker | TID rkey; record `{ $type, ...fields, createdAt, updatedAt }`. Visibility left undefined takes `preferences.defaultVisibility` (`getDefaultVisibility()`, absent: public, D-6, D-35; unlisted while the preferences haven't been read); a space forces unlisted. A health tracker's is always passed, picked by its owner (`utils/healthData.js`). Stamps `engagement` from `preferences.defaultEngagement` unless set or `'everyone'`. Clamps `prompt`; drops a `source` the destination can't reference and unlinks a step whose tracker it can't reference (the step stays, plain and not done: the leak rule, `keepReachableLinks`). `fields` must already be lexicon-shaped: build them with `utils/trackerDraft.js#buildFields(draft)` (`draftFromPreset(preset)` for a preset) |
+| `copyTracker(substrate, record, source { uri, did?, handle? }, { space?, visibility?, heart?, now? })` async | Track this too, Duplicate, Discover save: strips timestamps, archive and the source's visibility, so the copy takes the account default (D-20; `visibility` overrides; Duplicate's is never more than its original's), keeps a workout's heart rate off your profile unless `heart` is `'public'` (D-35; a duplicate's own columns keep what they say), drops the iOS app's `health` link, resets manual milestones (and strips `done` off linked ones), re-stamps `connection.connectedAt` and drops `backfilledAt`, adds `source`; keeps `share`, `engagement` and `goal` as they were. Track this too passes someone else's record through `utils/trackerPage.js#foreignCopy` first, which drops their `share`, `engagement` and unit pin (`unitOverride`, on the record and on each column: the copy reads in its new owner's system, D-25) and unlinks their linked steps (`screens/friends/trackToo.js#trackThisToo`, `screens/tracker/RemoteTracker.jsx`); Duplicate passes the tracker's own value with a renamed copy, its `dimension` and pin kept. A workout's `routes` (P8.6): `foreignCopy` drops them, and `copyTracker` drops them too whenever `source` names another account's DID, so a copier starts with routes off; Duplicate keeps them |
 | `updateTracker(t, fields)` async | merge; a key set to `undefined` is removed. Name, description, icon, color (`undefined` for grey), prompt, unit, `dimension` and `unitOverride` (§1.4), presets, rating labels, counter step, categories, vocabulary, fields, rollups. Every create and update passes through `utils/measureRecord.js#cleanMeasure`, so connecting a tracker or making an amount a count, a yes or no or a rating drops its `dimension` and `unitOverride` (the settings' connection editor also moves its goal back out of base units) |
 | `toggleArchive(t)` | reads the passed object's `archivedAt` |
 | `setVisibility(t, 'public' \| 'unlisted')` | |
@@ -659,10 +659,12 @@ Film and TV, musiclover Listening, taster Tasting, gamer Games; P8.7's
 Running and Cycling will come with `persona: null`), and
 `getAreaTemplate(id)`. New area (`screens/trackers/NewArea.jsx`, opened by
 `FolderTools.jsx#NewFolderButton`) builds its checklist with
-`areas.js#templateDraft(template, { trackers })` (one you already have,
+`areas.js#templateDraft(template, { trackers, starts })` (one you already have,
 `existingForPreset`: live, the same substrate and name, case and spacing
 aside, not in a space) and makes it with `seedArea`, or `createArea` for
-Start empty, then `app/nav.js#openArea(folder)`.
+Start empty, then `app/nav.js#openArea(folder)`. A new one about health, or a
+workout's heart rate, has no default there: `areas.js#templatePicks(draft)`
+lists what is still to pick, and nothing is made until each is (D-35).
 
 **Trackers grouped by area**: `utils/boardGroups.js#folderGroups(trackers,
 folders, { withEmpty, parts, privateRead, partsLoading })` over
@@ -1034,7 +1036,7 @@ out, and the template carries no `roundFields`, `scoring`, `format` or
 | `likeSubject({ subjectUri, subjectDid?, subjectCollection? })` → `{ ok }`, `unlikeSubject(subjectUri)` | for feed items, `subjectCollection = feedService.FEED_SUBJECT_COLLECTION`; a space subject is refused (`{ ok: false, reason: 'space' }`, toast) |
 | `postComment({ subjectUri, subjectDid?, subjectCollection?, text, visibility = 'public' })` async → `{ uri, rkey, space?, value }` \| null | **not kept in state**: hold your own replies in a module cache until the AppView indexes them. On a group-space subject the comment is written into that space (the group type declares `comment`, visibility unlisted) and the returned `uri` is space-form; on a personal-space subject it is refused (null, toast) |
 | `blockUser(did)`, `unblockUser(did)` | block also unfollows; never notifies |
-| `setBskyGraph({ follows, blocks }, read?)` async → saved? | count your Bluesky follows, blocks, both or neither here (D-35; `preferences.bskyGraph`). `read` is what the asking screen just read, so it answers at once. Then follow, unfollow, block and unblock write an exception (`unfollowed`, `unblocked`) for someone a counted Bluesky list has, and no record; never a Bluesky record |
+| `setBskyGraph({ follows, blocks }, read?)` async → saved? | count your Bluesky follows, blocks, both or neither here (D-36; `preferences.bskyGraph`). `read` is what the asking screen just read, so it answers at once. Then follow, unfollow, block and unblock write an exception (`unfollowed`, `unblocked`) for someone a counted Bluesky list has, and no record; never a Bluesky record |
 | `blueskyHas('follow' \| 'block', did)` | does a counted Bluesky list have them: ask before undoing, for the toast `bskyGraph.js#stillOnBluesky(kind, who)` |
 | `syncBskyGraph({ force? })` | read the counted lists again: after each load, and coming back after 30 minutes; in the background |
 | `setDefaultEngagement(mode)`, `getDefaultEngagement()` | account default "Who can like and reply": what new trackers are stamped with (`createTracker`), never read by a viewer; `applyEngagementToAll` stamps it onto existing ones |
@@ -1068,7 +1070,7 @@ rather than offer a control that is refused.
 | `savePreferences(fields)` async | merge-write the singleton (theme, haptics, units, defaultEngagement, defaultVisibility, showStreak, onboardedAt, autoShareEnabled, bskyGraph) |
 | `setHaptics(bool)` | |
 | `setUnits('metric' \| 'imperial')` | the Units row (D-24): `savePreferences({ units })`. Nothing writes `units` until someone chooses; absent, the device's region decides (`utils/units.js#systemFromPreference`). The store keeps the units viewer (`utils/units.js#setUnitsViewer`: the system and the session's DID) current inside `set()`, before listeners run, so every subscribed screen re-renders in the new system; add no other viewer mechanism |
-| `setDefaultVisibility(v)`, `getDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20) |
+| `setDefaultVisibility(v)`, `getDefaultVisibility()`, `useDefaultVisibility()` | the visibility new trackers and copies get (D-6, D-20), over `utils/healthData.js#startsAs`: Public when never set, Off your profile until the preferences have been read. Never a health tracker's (D-35) |
 | `setShowStreak(bool)`, `getShowStreak()` | "Show my streak on my profile" on the public preferences record, so other people's clients can honour it (D-10, D-16) |
 | `saveProfile(fields)` async → `{ ok }` | merge; a `null` field deletes the key; upload blobs first with `utils/images.js#uploadBlobImage(oauthClient, file)` (NET); refused (toast) when the record isn't known on this device and can't be read now |
 | `getBskyProfileRecord()` | NET read of `app.bsky.actor.profile/self`: the record's `value` (not a `Record`), or null when there is none; throws when it wasn't read |
@@ -1405,7 +1407,9 @@ Paging is client-side over the 50.
 an error state. Save one with `screens/friends/trackToo.js#trackThisToo(item)`
 (OFF): it holds until `useOwnRecords()` is `known` (`TRACK_TOO_WAITS`), then
 `copyTracker(item.kind, foreignCopy(item.record), { uri, did, handle }, {
-visibility: getDefaultVisibility() })` (§2.4). Saved state is read from the
+visibility: getDefaultVisibility() })` (§2.4), after asking who can see a
+health one (`app/overlays.js#askWhoCanSee`, D-35: null, and nothing is
+copied, when it is closed). Saved state is read from the
 store (a copy's `value.source.uri`), never the component, or a re-mount lets
 someone save twice. Also exported and
 uncalled: `loadTrackerSavers(uri, limit = 12)` → `[{ did, handle, created_at }]`
@@ -1682,9 +1686,9 @@ byDid: Map<did, [{ name, createdAt }]>, answered }` (which of them have public
 trackers here, from the app's AppView). `answered` false keeps the card
 hidden rather than claim nobody you follow is here. Through
 `hooks/useFriendsBluesky.js` over `utils/friendsBluesky.js#blueskySuggestions`.
-Off while your Bluesky follows count here (D-35): they are in Following.
+Off while your Bluesky follows count here (D-36): they are in Following.
 
-### 3.18a `services/bskyGraphService.js` (PDS and AV; D-35)
+### 3.18a `services/bskyGraphService.js` (PDS and AV; D-36)
 
 `readBskyList(did, 'follow' | 'block')` → DIDs, newest first, off your own PDS
 (at most 10,000; **throws** when any page didn't come back) and
@@ -2773,7 +2777,7 @@ before.
 | Auto-share to Bluesky: on, trigger, every N (1 to 365), include the figure, message (max 200), preview; space and connected show why not | §2.19 | OFF write, NET post |
 | Auto-tracking: source, counts, field, filters, suggest fields, preview, import past, backfill now, disconnect | §2.13; `hooks/useConnectionEditor.js`, `hooks/useConnectionForm.js` | NET |
 | Spec text and copy spec | dropped with paste-a-spec (`utils/spec.js` is unreferenced, §7.4) | |
-| Duplicate (stays in the same repo; keeps its metrics and its columns' visibility) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })` | OFF |
+| Duplicate (stays in the same repo; keeps its metrics and its columns' visibility) | `copyTracker(substrate, value, undefined, { space: spaceOf(t) })`; a health one asks first outside a space (`askWhoCanSee`, D-35) | OFF |
 | Archive, unarchive | `toggleArchive` | OFF |
 | Export CSV or JSON (disabled with no entries; a measured CSV in the exporter's units, the unit in its column head; the JSON as stored). With private fields (P8.3) the CSV has every column (the joined rows) and the JSON lists each entry's public record, with the private parts in `parts` by rkey | `exportTrackerCsv`, `exportTrackerJson` (over `exportData.js#trackerJsonDocument`), `downloadFile` (`settings/MoreSection.jsx`) | |
 | Delete, saying how many entries go with it (and their private parts, P8.3) | `deleteTracker` | OFF |
@@ -2791,7 +2795,7 @@ before.
 | Project steps, linked steps, due date | `trackerDraft.js#serializeMilestones`, `projectSteps.js#linkCandidates`; linked targets need a goal and the same repo | |
 | Label, emoji (suggested from the name), description, the check-in question | `utils/emojiSearch.js#suggestEmojis` | |
 | Where it's saved (public or a space; fixed at create) | `useSpaces`, `ensurePersonalSpace` (NET) | |
-| Who can see it, who can reply, its areas (as in settings: none headed for a group's space, one headed for your private space only where an area's part can be written), which check-ins ask for it | default from `getDefaultVisibility()`; `trackerForm.js#VISIBILITY`, `folderChoices` with the destination's kind (`hooks/useCreateTracker.js`: `spaceKind`, `partWritable`) | |
+| Who can see it, who can reply, its areas (as in settings: none headed for a group's space, one headed for your private space only where an area's part can be written), which check-ins ask for it | default from `getDefaultVisibility()`, none for a health tracker or a workout's heart rate (`healthData.js#isHealthDraft`, `askHeart`; `trackerForm.js#createBlocker`'s "Pick who can see it to continue", D-35); `trackerForm.js#VISIBILITY`, `folderChoices` with the destination's kind (`hooks/useCreateTracker.js`: `spaceKind`, `partWritable`) | |
 | A form column's Who can see it (P8.3), as in §6.7, read against the tracker's Who can see it as chosen (nothing while it is A private space); Create makes your private space first when a column is private | `hooks/useCreateTracker.js` (`form.privacy`: `{ visibility, inSpace, privateOffered }`; `trackerForm.js#privateColumns(draft)`, `useTrackerSettings.js#readyPrivateSpace`); `buildFields` writes it through `serializeFields(rows, { withVisibility })` | NET for the space |
 | Goal step | `utils/goalForm.js`, `hooks/useGoalForm.js` | |
 | Auto-track a collection, with optional import | §2.13 | NET |
@@ -2820,7 +2824,7 @@ before.
 | Activity permalink `/activity/:did/:rkey` (cold: entry, its tracker, profile from the PDS; a form's row its public columns only, P8.3: `feedItemFromRecords` through `broadcastItemFields`) | `feedItem.js#feedItemFromRecords`, `hooks/useActivityItem.js` → `{ uri, item, loading, failed, busy, retry }`: a cold read tied to its entry, loading until it answers, `failed` (no answer: Try again, read again once back online) told apart from gone (`utils/trackerPage.js#remoteReadFailure`); `getRecordFromPds` ×2, `getProfiles` | PDS |
 | Signed out, the activity page (a public page): the card and its replies read only, no Like, reply field, privacy sentence or More on the card or a reply; the replies are a figure there too, since the thread is always open; "No replies yet." only once the AppView has proven live. Back is the owner's profile (none when no account has the handle, and its card then offers "What is Ethogram?"). The tab: "<h1> · Ethogram" | `FriendCard` with `mod={null}` and `replies: { count, readOnly: true }`, `FeedThread` (its signed-out branch, `useFriendsAppView().live`); `usePublicBack({ href: profilePath(owner), label: 'Profile' })` (the permalink's actor until it resolves); `UnresolvedLink`'s `action`; `useDocumentTitle` | PDS, AV |
 | Dark state copy ("Not switched on yet") | `useFriendsAppView()` (§3.1): an empty answer is a fact only once the AppView is proven live | |
-| "You follow them on Bluesky" card (DD5); none while your Bluesky follows count here (D-35) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
+| "You follow them on Bluesky" card (DD5); none while your Bluesky follows count here (D-36) | `hooks/useFriendsBluesky.js` (§3.18), `friends/BlueskyCard.jsx` | PDS, AV |
 | Groups and challenges strip, and the featured challenge ("214 people in, including Jonas") | `hooks/useFriendsGroups.js` (`useHomeChallenges`, `useFeaturedChallenge`, `utils/friendsGroups.js#challengeEntries`, `featuredFromDiscovery`); `friends/GroupsStrip.jsx` on `useChallengeBoard` | OFF, AV |
 | A failed read says so, with Try again | `screens/friends/ReadFailed.jsx` (the feed, an older page, people search, a thread, notes, notifications, a challenge's board, a group's standings, challenges and members), `useRetryFocus` | AV |
 
@@ -2880,7 +2884,7 @@ before.
 | Units: Metric (km, kg, °C) or Imperial (mi, lb, °F); the device's region selected until chosen, nothing written until then (D-24, spec §10.15) | `settings/SettingsRows.jsx#UnitsSheet` (ChoiceSheet's look; until chosen, a press on the shown default, by click or Space, writes it): `utils/youSettings.js#unitsOf(preferences)`, `unitsWord(system)`, `unitsChoices()`; `setUnits(system)` (`preferences.units`, §2.16) | OFF |
 | Haptics (where supported) | `setHaptics`, `isHapticsSupported` | OFF |
 | Blocked accounts (a row's shape while a snapshot's load is on its way and it holds no blocks; "Your blocks didn't load" after a failed load) | `graph.blocks`, `getProfiles`, `unblockAccount`, `useOwnGraph('block')`; `bskyGraph.js#blockedElsewhere` counts those you block on Bluesky who aren't here | OFF |
-| Bluesky follows and blocks (Settings only, once the AppView can count them; D-35) | `settings/BskyGraphSheet.jsx`, `shared/BskyGraphChoice.jsx`, `hooks/useBskyGraph.js` (§3.18a), `setBskyGraph` (§2.15), `bskyGraph.js#graphWord` | PDS, AV, OFF |
+| Bluesky follows and blocks (Settings only, once the AppView can count them; D-36) | `settings/BskyGraphSheet.jsx`, `shared/BskyGraphChoice.jsx`, `hooks/useBskyGraph.js` (§3.18a), `setBskyGraph` (§2.15), `bskyGraph.js#graphWord` | PDS, AV, OFF |
 | Private spaces and groups (`/settings/spaces`: which gate failed, check again, your personal space and its trackers, and the forms whose private columns it keeps, each opening its tracker (Ride, "Heart rate"; P8.3), or a workout's private routes (Cycling, "Routes"; P8.6), counted in the head "2 trackers and 3 columns", "Routes of 1 workout", your groups) | §2.20; `settings/Spaces.jsx`, `hooks/useSpaceSettings.js`, `utils/spacesView.js` (`personalWords({ exists, count, columns, routes })`, `formsWithPrivateColumns`, `namesWords`, from `format.js`) | NET |
 | Auto-share switch for every tracker | `setAutoShareEnabled` | OFF |
 | Supporters: monthly or yearly checkout, manage, Patreon, status, return toast (P6.15) | §3.11; `hooks/useSupportInfo.js`, `useSupportReturn` | BFF |
@@ -2902,7 +2906,7 @@ never lose an answer):
 |---|---|---|
 | 1. Ideas (D0a): what to keep track of, from the ideas or typed | `onboarding/IdeasStep.jsx` over `utils/firstRunIdeas.js` (`IDEAS`, `ideaGroups`); a typed one `customIdea`, `findIdea` | |
 | 2. You: how friends see you (use Bluesky, import and edit, or start fresh), and a pending invite (accept, with an optional follow, or decline); left out on a replay that already has a profile and no invite | `onboarding/ProfileStep.jsx` with `hooks/useReferralInvite.js` (`pendingReferrer`, `acceptReferral`, `declineReferral`, `getProfiles`); `FirstRun.jsx` reads `firstRunProfile.js#probeBskyProfile` (NET) and holds the draft (`useProfileDraft`) | OFF, NET |
-| The same step: your Bluesky follows and blocks, when there are any and the AppView can count them (D-35); Finish writes the choice with `setBskyGraph`, Skip writes nothing | `hooks/useBskyGraph.js` (§3.18a), `shared/BskyGraphChoice.jsx` | PDS, AV |
+| The same step: your Bluesky follows and blocks, when there are any and the AppView can count them (D-36); Finish writes the choice with `setBskyGraph`, Skip writes nothing | `hooks/useBskyGraph.js` (§3.18a), `shared/BskyGraphChoice.jsx` | PDS, AV |
 | 3. Setup (D0b): when to check in, and who sees each one; when the picks make areas, one line under the times ("They go in two areas: Training and Reading.") | `onboarding/SetupStep.jsx` (`firstRun.js#CHECKIN_TIMES`, `checkinSetup.js#PRIVACY_LINE`, `reminders.js#deviceReminds`, `areaLine`); `FirstRun.jsx`'s `firstRun.js#planCheckins`, `startTimes`, `startVisibility`, `areas.js#firstRunAreas`, `firstRunAreasLine` | |
 | Finish ("First check-in", "Not now", or "Done" with no check-in): the profile, the trackers, the areas, the Morning and Evening `times` check-ins with this device's times, then done | `commitOnboardingProfile` with `profileWrite`; `seedOnboarding([item], [])` for each of `seedItemsFor(…)`, one at a time, skipping ideas already tracked or seeded by an earlier try; each area once (`firstRun.js#areaWrites`: `createArea(…, { quiet: true })`, or a replay's area of the same name extended by `setAreaMembers`, §2.17); `createCheckin` (or `updateCheckin` on a replay), `setCheckinDevice` (`checkinWrites`, `deviceTimesWrite`); `completeOnboarding()`; it opens the check-in, Home, or the shared link first run opened on | OFF |
 | Who sees what: D0b's "Who can see each one", no more (no "How your data works" disclosure); the three visibility words with the not-encrypted sentence are the landing's alone (`screens/landing/DataLevels.jsx`) | copy | |
@@ -3400,18 +3404,20 @@ Parse from the end (anchored): an id may contain `-`. Longest rkey: 46
 characters. Neither new record uses the field names `tracker`, `challenge` or
 `subject`, so `inferSpace` never routes them into a space.
 
-### 9.4 `preferences.defaultVisibility` (D-6) and the `theme` description (D-5)
+### 9.4 `preferences.defaultVisibility` (D-6, D-35) and the `theme` description (D-5)
 
 Shipped in P1.4. The draft, after `defaultEngagement` in
 `app.ethogram.preferences` (the shipped description also says copies
-follow it, D-20):
+follow it, D-20). D-35 changed its `default` to `public` and says so in the
+description, with health trackers left out of it; the JSON here is as it is
+now:
 
 ```json
 "defaultVisibility": {
   "type": "string",
   "enum": ["public", "unlisted"],
-  "default": "unlisted",
-  "description": "Account-wide default visibility stamped onto NEW trackers when the create flow doesn't set one (decision D-6), like defaultEngagement. Absent = unlisted ('Off your profile'). A space is chosen per tracker, never as a default; a tracker created in a space is always unlisted. Personal UI setting; the consumer ignores this record."
+  "default": "public",
+  "description": "Account-wide default visibility stamped onto NEW trackers when the create flow doesn't set one (decision D-6), like defaultEngagement; copies ('Track this too', Duplicate) follow it too (D-20). Absent = public (D-35; it was unlisted before 2026-12-27). A tracker about the owner's health (named for sleep, mood, weight, heart rate and the like, or linked to Apple Health) never takes a default: an app asks who can see it, and writes unlisted if it couldn't ask. A space is chosen per tracker, never as a default; a tracker created in a space is always unlisted. Personal UI setting; the consumer ignores this record."
 }
 ```
 
@@ -3680,7 +3686,7 @@ outbox against a fake host, IndexedDB and clock), `check-moderation.mjs`,
 `check-sharing.mjs`, `check-referrals.mjs`, `check-reminders.mjs`,
 `check-welcome.mjs`, `check-you.mjs`, `check-glyphs.mjs`,
 `check-social-models.mjs`, `check-bsky-graph.mjs` (Bluesky's follows and
-blocks, D-35), `check-preview-social.mjs`, `check-shell.mjs`,
+blocks, D-36), `check-preview-social.mjs`, `check-shell.mjs`,
 `check-units.mjs` (P8.1: `utils/units.js` and the `utils/figures.js`
 adapter, free text untouched, and the parity copies in `mcp/src/units.js`,
 the consumer and `sql/025`), `check-metrics.mjs` (P8.2:
@@ -3708,6 +3714,9 @@ Films, the shelf and diary, stars, the drafts and problems, every record
 written keeping the fields it doesn't own, a film's plan in order, the
 catalogue as read, Popfeed's bare dates, the count read from values, the
 row, tile and one tap),
+`check-health-data.mjs` (D-35: `utils/healthData.js`, which names, units and
+records are about health, a workout's heart rate, what a new tracker starts
+as, what a copy asks),
 and
 `scripts/design/check-tokens.mjs` (contrast of every token pair in both
 themes, no hex outside `tokens.css`, the pre-paint script in step) and

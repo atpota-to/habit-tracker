@@ -113,7 +113,7 @@ export function useBlockedBy(viewerDid, owner) {
   return { known: !!edges, blocked: !!edges && edges.incoming.has(owner), iBlocked, failed, busy, retry }
 }
 
-/** Unblock, and what Bluesky still has said where the screen itself has no toast (D-35). */
+/** Unblock, and what Bluesky still has said where the screen itself has no toast (D-36). */
 export function unblockAccountHere(viewerDid, did, who) {
   if (blueskyHas('block', did)) pushToast(stillOnBluesky('block', who), 'info')
   unblockAccount(viewerDid, did)?.catch?.(() => pushToast('Couldn’t unblock. Try again.', 'error'))

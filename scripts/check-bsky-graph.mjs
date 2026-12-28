@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-bsky-graph: your Bluesky follows and blocks, counted here live (D-35).
+ * check-bsky-graph: your Bluesky follows and blocks, counted here live (D-36).
  *
  *   - utils/bskyGraph.js: who you follow and block over both sources, the
  *     exceptions, a block over a follow wherever each came from, who is known

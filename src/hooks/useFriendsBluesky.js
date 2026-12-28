@@ -57,7 +57,7 @@ export function useFriendsBluesky({ enabled = true } = {}) {
   const followingKey = [...graph.follows].sort().join(' ')
   // "Whom you don't follow here yet" holds only once the store has read your follows.
   const own = useOwnRecords()
-  // With your Bluesky follows counted here (D-35) there is nobody left to offer.
+  // With your Bluesky follows counted here (D-36) there is nobody left to offer.
   const counted = graphSettings(preferences?.value).follows
   const on = !!(enabled && viewer && supabase && own === 'known' && !counted)
   const [state, setState] = useState(() => (on && cache.has(viewer) ? { ...cache.get(viewer), ready: true } : { follows: [], byDid: new Map(), ready: !on }))
