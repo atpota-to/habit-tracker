@@ -31,7 +31,7 @@ struct PreviewWorldTests {
     }
 
     @Test func thereAreChecks() {
-        #expect(Self.checks.count == 88)
+        #expect(Self.checks.count == 89)
     }
 
     /// `-clock`: the same account, read the morning after.

@@ -230,13 +230,13 @@
 
   /* @group Any colour (D-35) */
   /* The ring round the swatch that opens the colour sheet, the hue slider's
-     track, and the two ends of the colour field's shade. Paint, not roles:
-     nothing reads against them (the field's thumb and the slider's carry
-     their own white and ink rings). */
+     track, and the colour field's fall to black. Paint, not roles: nothing
+     reads against them (the field's thumb and the slider's carry their own
+     white and ink rings). Gradients, so the iOS token export, which reads
+     colours, leaves them out. */
   --spectrum: conic-gradient(from 0deg, #E5484D, #F2B53A, #46A758, #12A594, #3E63DD, #8E4EC6, #D6409F, #E5484D);
   --spectrum-track: linear-gradient(to right, #FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000);
-  --shade-light: #FFFFFF;
-  --shade-dark: #000000;
+  --shade-fall: linear-gradient(to top, #000000, transparent);
 
   /* @group Label palette (raw, light) */
   /* Read through data-label and --l-*, never directly. Roles:

@@ -70,3 +70,28 @@
   border-radius: var(--r-choice);
   background: var(--sunken);
 }
+
+/* A colour of one's own, as a tracker's tile and a solid pill (D-35). */
+.ownTile {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-nav);
+  background: var(--l-tint);
+  color: var(--l-ink);
+}
+
+.ownPill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 var(--s-4);
+  border-radius: var(--r-full);
+  background: var(--l-solid);
+  box-shadow: var(--l-ring-shadow);
+  color: var(--l-on-solid);
+  font-size: var(--fs-secondary);
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+}

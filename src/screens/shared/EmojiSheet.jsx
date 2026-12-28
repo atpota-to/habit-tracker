@@ -141,11 +141,14 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onClear={() => setQuery('')}
-            // Enter on a search takes its first answer; Enter again uses it.
+            // Enter on a search takes its first answer; Enter again uses it
+            // (the field sits above the form, so it submits nothing itself).
             onKeyDown={(e) => {
-              if (e.key !== 'Enter' || !searching || !found.emojis.length || found.emojis.includes(picked)) return
+              if (e.key !== 'Enter') return
               e.preventDefault()
-              setPicked(found.emojis[0])
+              if (!searching) return
+              if (found.emojis.includes(picked)) use()
+              else if (found.emojis.length) setPicked(found.emojis[0])
             }}
             autoComplete="off"
             enterKeyHint="search"

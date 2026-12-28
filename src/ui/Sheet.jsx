@@ -336,6 +336,10 @@ export function Modal({
         tabIndex={inline ? undefined : -1}
         className={cx(s.panel, className)}
         onClickCapture={holdFinal}
+        // A form submitted in a sheet is the sheet's own: React carries the
+        // event up through the portal, so a sheet opened from inside a
+        // page's form would otherwise submit that form too.
+        onSubmit={inline ? undefined : (e) => e.stopPropagation()}
         onAnimationEnd={(e) => {
           if (closing && e.target === e.currentTarget) {
             setMounted(false)

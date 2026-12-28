@@ -4,6 +4,9 @@
   flex-direction: column;
   gap: var(--s-4);
   min-width: 0;
+  /* Room under the swatches for their focus ring (10px out), which the
+     sheet's scrolling body would otherwise cut off. */
+  padding-bottom: var(--s-3);
 }
 
 .group {

@@ -207,14 +207,6 @@ public enum NeutralTokens {
     /// `--solid-ring`: the inner ring every solid gets on a surface in dark
     public static let solidRing = ThemedColor(light: .clear, dark: RGBA(0xFFFFFF, a: 0.18))
 
-    // MARK: Any colour (D-35)
-
-    /// `--shade-light`
-    public static let shadeLight = ThemedColor(RGBA(0xFFFFFF))
-
-    /// `--shade-dark`
-    public static let shadeDark = ThemedColor(RGBA(0x000000))
-
     // MARK: Shadow colours (10 §3.5)
 
     /// The colour of `--shadow-raised`'s first shadow.
@@ -292,7 +284,5 @@ public enum NeutralTokens {
         "--focus": focus,
         "--scrim": scrim,
         "--solid-ring": solidRing,
-        "--shade-light": shadeLight,
-        "--shade-dark": shadeDark,
     ]
 }

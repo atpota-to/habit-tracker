@@ -1,12 +1,17 @@
 // Choosing: Segmented (nav, filter, radio), ChoiceCard, Checkbox, Swatches,
 // ChipToggle and StarRating, with the artboards' own options (D0a, D4, D7 to
-// D11, D14; Books and Films' stars, D-31).
+// D11, D14; Books and Films' stars, D-31), and any colour: the swatches'
+// last circle and the ColorField it opens onto (D-35).
 import { useId, useState } from 'react'
 import Segmented from '../../Segmented.jsx'
 import Stepper from '../../Stepper.jsx'
 import ChoiceCard, { ChoiceGroup } from '../../ChoiceCard.jsx'
 import Checkbox, { CheckboxList } from '../../Checkbox.jsx'
 import Swatches from '../../Swatches.jsx'
+import ColorField from '../../ColorField.jsx'
+import Emoji from '../../Emoji.jsx'
+import { LABEL_IDS, labelAttr } from '../../labels.js'
+import { hexToHsv, hsvToHex, isCustomColor } from '../../../utils/customColor.js'
 import { ChipToggleGroup } from '../../ChipToggle.jsx'
 import Select from '../../Select.jsx'
 import ChipRadioGroup from '../../ChipRadio.jsx'
@@ -295,6 +300,52 @@ function Colour({ surface }) {
   )
 }
 
+// A colour of one's own, built here: no hex is written outside tokens.css.
+const OWN = { h: 322, s: 0.8, v: 0.76 }
+const SIX = LABEL_IDS.filter((id) => id !== 'grey')
+
+// Six labels and the circle that opens any colour (New tracker, a tracker's
+// settings). Here the circle takes a colour without a sheet.
+function AnyColour() {
+  const id = useId()
+  const [color, setColor] = useState(hsvToHex(OWN))
+  const own = isCustomColor(color)
+  return (
+    <Stack gap="sm">
+      <FieldLabel id={id} note={own ? color : undefined}>
+        Colour
+      </FieldLabel>
+      <Swatches
+        labelledBy={id}
+        value={own ? null : color}
+        onChange={setColor}
+        options={SIX}
+        more={{ color, selected: own, label: own ? `Any colour, ${color} chosen` : 'Any colour', onOpen: () => setColor(hsvToHex(OWN)) }}
+      />
+    </Stack>
+  )
+}
+
+// The field and its hue, with what it paints: a tile in the colour's tint
+// and a pill in its solid.
+function PickAnyColour() {
+  const [hsv, setHsv] = useState(OWN)
+  const color = hsvToHex(hsv)
+  return (
+    <Stack>
+      <Row>
+        <span className={s.ownTile} data-label={labelAttr(color)}>
+          <Emoji size={22}>🎸</Emoji>
+        </span>
+        <span className={s.ownPill} data-label={labelAttr(color)}>
+          {color}
+        </span>
+      </Row>
+      <ColorField hue={hsv.h} saturation={hsv.s} brightness={hsv.v} color={color} onChange={(next) => setHsv({ ...hexToHsv(hsvToHex(next)), h: next.h })} />
+    </Stack>
+  )
+}
+
 const IDEAS = [
   ['running', 'Running'],
   ['water', 'Water'],
@@ -479,6 +530,14 @@ export function Section() {
 
       <Demo title="Colour on the desktop canvas" surface="canvas" snug wide note="The gap takes the canvas colour (DD4).">
         <Colour surface="canvas" />
+      </Demo>
+
+      <Demo title="Any colour" snug wide note="Six labels and a last circle, ringed with the spectrum, that opens the colour sheet (D-35). A button beside the radiogroup, never a radio.">
+        <AnyColour />
+      </Demo>
+
+      <Demo title="Colour field" note="ColorField: a press or a drag on the field, arrows on its thumb, a native range for the hue. The tile and the pill wear the roles derived for the colour, in either theme.">
+        <PickAnyColour />
       </Demo>
 
       <Demo title="Ideas" note="ChipToggle: several can be picked (D0a).">
