@@ -148,7 +148,7 @@ import Testing
             case "/oauth/session":
                 var session = BFFRig.session(did, handle: Self.handle(did)).objectValue ?? [:]
                 let can = state.withLock { ($0.spaces.contains(did), $0.deletes) }
-                session["capabilities"] = ["spaces": .bool(can.0), "accountDeletion": .bool(can.1)]
+                session["capabilities"] = ["spaces": .bool(can.0), "spacesForm": "alpha", "accountDeletion": .bool(can.1)]
                 session["issuer"] = "https://pds.test"
                 return try MockTransport.Answer.json(.object(session)).get()
             case "/account/delete":
@@ -294,7 +294,7 @@ import Testing
         let checkins = CheckinDeviceStore(kv: kv, clock: clock, timers: timers), compose = ComposeRequests()
         store = TrackerStore(services: LiveStoreServices(
                                  client: client, spaces: anyones,
-                                 identity: IdentityResolver(hosts: HostSettings(kv: kv), transport: net), transport: net, ids: ids, clock: clock),
+                                 identity: IdentityResolver(hosts: HostSettings(kv: kv), transport: net), db: nil, transport: net, ids: ids, clock: clock),
                              outbox: outbox, snapshots: snapshots, kv: kv, sync: sync, toasts: toasts, spaces: spaces, device: checkins,
                              shares: ShareLedger(kv: kv), compose: compose, links: AppLinks(origin: StoreWorld.webApp), clock: clock, ids: ids,
                              connectivity: network, timers: timers, haptic: { _ in })

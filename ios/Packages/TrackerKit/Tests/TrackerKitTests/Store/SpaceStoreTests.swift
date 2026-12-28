@@ -105,7 +105,7 @@ import Testing
         /// `spaces`: the backend asked for the grants at sign-in.
         init(spaces: Bool = true) async {
             var session = BFFRig.session(SpaceStoreTests.me).objectValue ?? [:]
-            session["capabilities"] = ["spaces": .bool(spaces)]
+            session["capabilities"] = ["spaces": .bool(spaces), "spacesForm": "alpha"]
             bff = BFFRig(.json(.object(session)), tokens: [SpaceStoreTests.me: "tok"], active: SpaceStoreTests.me)
             _ = await bff.client.initialize()
             launch()

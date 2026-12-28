@@ -3444,7 +3444,7 @@ out(null, null)
 
 - `spaceGate(sp = {}, { online = true })`: `supported` → `ready`; status idle
   or checking → `checking`; reason `backend` →
-  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }`;
+  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }` (the app's own words here: C-283);
   reason `pds` → `{ off, pds, 'Your account’s server doesn’t offer them yet', 'A private space is kept by the server that hosts your account, and most don’t offer one yet. Everything still works on the public network, and this turns on by itself once yours does.' }`;
   else `{ off, null, 'Couldn’t check just now', online ? 'The check didn’t get an answer. Check again in a moment.' : 'You’re offline. Checking needs a connection.', after?: 'If it keeps happening, sign out and back in.' }`
   with `after` only when online and refused (`errorStatus` 401/403 or `/scope/i` in `error`).
@@ -7296,3 +7296,9 @@ name them), a figure is in the reader's signs and a post's in American English
 (00 C-274: §2.8's `joinedCount`, §2.18 to §2.20, whose tiles are built with
 `viewer.forOthers`, §5.17), and a handle of "unknown" from the index is none
 (00 C-240), so a name falls to the profile's handle or the DID.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §1 is the spec (00 C-284). Here: `BskyGraph` (new; the
+web's `utils/bskyGraph.js`, its rules and its words) and
+`ProfilePage.unblockedToast(_:onBluesky:)`. Suite: `BskyGraphTests`.

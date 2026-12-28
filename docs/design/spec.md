@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-35), all decided.
+  D-36), all decided.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -1698,8 +1698,8 @@ Just you).
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
-  log, Vibrate on a tap (on a touch device that can), Agent access, Replay
-  first run and the version.
+  log, Vibrate on a tap (on a touch device that can), Bluesky follows and
+  blocks (§10.38), Agent access, Replay first run and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -2378,7 +2378,8 @@ accessibility, product and privacy, a first-time user) led to:
 14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
     has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
     Import and edit or Start fresh when there is a Bluesky profile; a
-    picture, Name and About you; an invite still to answer), and D0b's when
+    picture, Name and About you; your Bluesky follows and blocks, §10.38;
+    an invite still to answer), and D0b's when
     and who,
     so the count reads "1 of 3". A replay with a profile and no invite skips
     the middle step. It opens when a whole online load finds no trackers, no
@@ -2819,6 +2820,24 @@ accessibility, product and privacy, a first-time user) led to:
     language isn't recognised; a form's own columns aren't read (a "Pulse"
     column on a plain form starts public, as any column); and nobody qualified
     has looked at the Public default against data protection law (D-35).
+38. **Bluesky follows and blocks** (P13, D-36). Not drawn. First run's profile
+    step ends with "Your Bluesky follows and blocks": two choices in one
+    card, "Follow who you follow there" and "Block who you block there",
+    each with its count ("3 accounts, 2 here so far"), both on at first; one
+    with nobody behind it is left out. The hint under them says what a
+    change does from then on, and, while follows are on, that people here
+    are told. While the lists are read one line says so; when they can't be,
+    or nobody is on them, or the server can't count them yet, the step says
+    nothing. Settings (not You) has the same two in a sheet, Bluesky follows
+    and blocks, after Blocked accounts ("On", "Follows", "Blocks" or "Off"),
+    each applying at once, with the line that the settings are public and
+    list who you unfollow or unblock only here. Undoing one Bluesky still has
+    says so in its toast ("Unfollowed Priya Nair here. You still follow them
+    on Bluesky."). Blocked accounts lists those who are here and counts the
+    rest in one line. Friends' "You follow them on Bluesky" card is gone
+    while follows are on: they are in Following. Left open: whether both
+    should start on.
+
 39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
     draws the emoji tiles, the two sheets, the colour field or the Any colour
     circle; they are built from the sheet's, the swatches' and the fields'

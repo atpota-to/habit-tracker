@@ -47,6 +47,7 @@
     "routes",
     "pace",
     "library",
+    "bluesky",
     "colours",
     "measured,metrics",
     "legacy-extra,metrics",
@@ -54,7 +55,8 @@
     "evening:done,workouts",
     "evening:6,private-fields",
     "evening:done,private-fields",
-    "evening:done,routes"
+    "evening:done,routes",
+    "bluesky,first-run"
   ],
   "spaces": {
     "list": [

@@ -120,7 +120,12 @@ public enum ProfilePage {
 
     // MARK: Unblock with Undo
 
-    public static func unblockedToast(_ person: PersonRef) -> String { "Unblocked \(Moderation.personWords(person))." }
+    /// - Parameter onBluesky: Bluesky's own list still has the block, so it
+    ///   changed only here (`TrackerStore.blueskyHas`, asked before it goes).
+    public static func unblockedToast(_ person: PersonRef, onBluesky: Bool = false) -> String {
+        let who = Moderation.personWords(person)
+        return onBluesky ? BskyGraph.still(.block, who) : "Unblocked \(who)."
+    }
     public static let unblockFailed = "Couldn’t unblock. Try again."
     public static let reblockFailed = "Couldn’t block again. Try again."
     public static let undoTTL: Duration = .seconds(6)
@@ -143,13 +148,15 @@ public enum ProfilePage {
 
         /// `who`: their name or handle, nil for "this account".
         public func label(_ who: String?) -> String {
-            let who = who.flatMap { $0.isEmpty ? nil : $0 } ?? "this account"
+            let who = Self.words(who)
             return switch self {
             case .waits, .follow: "Follow \(who)"
             case .blocked: "You blocked \(who)"
             case .following: "Following \(who). Unfollow"
             }
         }
+
+        static func words(_ who: String?) -> String { who.flatMap { $0.isEmpty ? nil : $0 } ?? "this account" }
     }
 
     /// nil signed out: there is no account to follow from.

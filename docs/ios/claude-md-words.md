@@ -1,6 +1,6 @@
 # What CLAUDE.md should say once this is merged
 
-For the owner. CLAUDE.md is yours to change, so none of this is in it. The words
+For the owner. CLAUDE.md is yours to change; each part says what is in it already. The words
 for the app itself and for Delete account are in [README.md](README.md), "Words
 for CLAUDE.md"; here are the rest.
 
@@ -17,9 +17,9 @@ read each item against the file before using it.
 
 ## The bugs mended in both apps
 
-For the owner, or whoever edits CLAUDE.md with the owner's word. Nothing here is in CLAUDE.md yet. "Now" is quoted from CLAUDE.md as it is on `origin/main` (a39f2b7d), on `claude/web-faults` and on the build branch, where it is the same file (a local `main` may be older). The words hold once `claude/web-faults` is on `main`. The words for Delete account are in `README.md`, "Words for CLAUDE.md".
+For the owner, or whoever edits CLAUDE.md with the owner's word. "Now" is quoted from CLAUDE.md at `a39f2b7d`, before #190 and #191 changed it on 27 December 2026: items 10, 12 and 13 have to be quoted again, and 28 is done, as it says. The rest isn't in it yet. The build branch, which has the same mends as `claude/web-faults`, is on `main` since #183 (27 December 2026): where an item says "the build branch", read `main`. The words for Delete account are in `README.md`, "Words for CLAUDE.md".
 
-By place, in the file's own order as far as the numbers allow: each item says where. Checked against CLAUDE.md and the code on 26 December. `claude/web-faults` is not enough for item 1, item 20 (the index) and the last sentences of 16 and 21 (Delete account): those need the build branch on `main`. Until it is there, `main` has no app target or Xcode project, as CLAUDE.md says.
+By place, in the file's own order as far as the numbers allow: each item says where. Checked against CLAUDE.md and the code on 26 December.
 
 ### Sentences that no longer hold, and what is new
 
@@ -177,7 +177,7 @@ In its place:
   `scripts/` (the OAuth and VAPID key generators, `check-hosts.mjs`,
   `check-push.mjs`, `check-native-auth.mjs`, `check-appstore.mjs`).
 ```
-(with item 2 of README's words for Delete account, which adds account deletion's own; it names `check-hosts.mjs` too, once is enough.)
+(CLAUDE.md now names the scripts as `check-*.mjs`, with `account-tables.mjs` after them.)
 
 **13. "Commands", the backend's checks.**
 Now: `(the reminder schedule, the native app's sign-in redirect and App Store
@@ -242,7 +242,7 @@ would, `useGoBack(fallback)`; a tracker's or an area's, which may have pages of
 its own, goes back past all of them, `useLeaveRecord(uri, fallback)`.
 ```
 
-**20. "Repository layout", `jetstream-consumer/`** (on the build branch only: these commits, "Index: …", are not on `claude/web-faults`). After what item 3 of README's words for Delete account puts there:
+**20. "Repository layout", `jetstream-consumer/`** (the commits "Index: …"). After what item 3 of README's words for Delete account puts there:
 ```md
 A handle is stored only once it leads back to its account
   (`src/resolver.js`, `src/hosts.js#askHandle`), else `unknown`; one an event
@@ -301,7 +301,7 @@ In its place: `` `nav.js` (paths, the `open*` movers and the ways out: `useBack`
 - "Status", **Dark until the consumer deploys.**: the paragraph's rule stays true whenever the index can't be reached, so only its first words change, to `**Dark while the index can't be reached.**`, and `are authored but dark until the consumer is deployed and indexing` to `go dark when it doesn't answer`.
 - "Status", **Deferred.**: `and the consumer (now covering …)` goes, and so does `a scheduler for reminders (…)`: a Supabase cron job, `trackerapp-push-send`, has called `/push/send` every five minutes since 14 December 2026.
 
-**29. "Status", Supporters**, `(the app is planned, `docs/ios/port/24-supporters-storekit.md`; its backend is built: …`: once the build branch is on `main`, `(the app and its backend are built, `docs/ios/port/24-supporters-storekit.md`; nothing is set up in App Store Connect: …`.
+**29. "Status", Supporters**, `(the app is planned, `docs/ios/port/24-supporters-storekit.md`; its backend is built: …`: `(the app and its backend are built, `docs/ios/port/24-supporters-storekit.md`; nothing is set up in App Store Connect: …`.
 
 ### Rules worth a sentence (nothing there is wrong without them)
 
@@ -351,7 +351,7 @@ The paragraphs on double stops, the outbox's parts, areas, private fields, route
 
 ## Apple Health's past
 
-For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. "Now" is quoted from CLAUDE.md on the build branch at `aeb3dbfd`. The words hold once the build branch is on `main`. The feature is in the iPhone and iPad app alone, so this is short: no lexicon, web, backend, SQL or consumer sentence changes.
+For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. "Now" is quoted from CLAUDE.md on the build branch at `aeb3dbfd`. The words hold now: it is on `main` since #183. The feature is in the iPhone and iPad app alone, so this is short: no lexicon, web, backend, SQL or consumer sentence changes.
 
 **1. "Repository layout", the `docs/ios/` bullet.** The whole bullet, and the `ios/` one after it, are older than the app; the words for both are in `docs/ios/README.md`, "Words for CLAUDE.md", which says `port/01` to `26` now. Until those go in, only this in the bullet that is there:
 Now: `` `port/01` to `25` (the data layer, with Phase 8's units and metrics, … StoreKit supporters, the Health opt-in).``
@@ -376,13 +376,13 @@ already reads: they earn no XP and reach no feed.
 ### What doesn't change
 
 - **The lexicons.** A copy of the past is written as the app's earlier copies were (`auto`, `backfill`, `visibility: 'unlisted'`, the same rkeys), so nothing in "Tracker data model", "Conventions" or "Leveling" moves.
-- **`docs/SPACES.md`, `src/constants/legal.js` and `POLICY_DATE`.** They name no period, and nothing of a new kind is kept off the device or sent anywhere. (`legal.js` says nothing of Apple Health yet; the section it needs is in `docs/ios/port/25` §10.5.)
+- **`docs/SPACES.md`, `src/constants/legal.js` and `POLICY_DATE`.** They name no period, and nothing of a new kind is kept off the device or sent anywhere. (`legal.js` has its Apple Health section since 27 December 2026.)
 - **The web's outbox.** That copies of the past wait outside a flush is the iOS app's own (`docs/ios/port/02-store.md` §2.4); `trackerStore.js` has no such writes.
 - **The AppView.** Thousands of copies of one tracker are thousands of entries to it, as a long past import from another app is. I-130 asks the owner whether to allow so many.
 
 ## New trackers start Public
 
-For whoever edits CLAUDE.md with the owner's word; nothing here is in it yet. D-35, in both apps. "Now" is quoted from CLAUDE.md on `claude/keen-hawking-zpb19n`.
+For whoever edits CLAUDE.md with the owner's word. Items 1, 2 and 8 are in it since #190, and 3 in short; the rest isn't. D-35, in both apps. "Now" is quoted from CLAUDE.md on `claude/keen-hawking-zpb19n`.
 
 **1. "The UI: Concept D", `decisions.md`.** `D-1 to D-31` (or `D-32`, with Delete account's words) becomes `D-1 to D-35`.
 

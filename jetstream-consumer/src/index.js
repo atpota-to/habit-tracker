@@ -1,6 +1,7 @@
 // index.js
 // Entrypoint: wires the firehose -> router -> batch writer, plus the accounts
-// that leave their host, cursor persistence, stats, and graceful shutdown.
+// that leave their host, the Bluesky follows and blocks of those that count them
+// here, cursor persistence, stats, and graceful shutdown.
 
 import { config, assertConfig } from './config.js';
 import { logger } from './logger.js';
@@ -9,6 +10,7 @@ import { recordCursor, saveCursor } from './cursor.js';
 import { flush, startWriter, stopWriter, getStats, resetStats } from './db.js';
 import { connectJetstream } from './jetstream.js';
 import { createAccounts } from './accounts.js';
+import { createGraph } from './graph.js';
 import { createRouter } from './router.js';
 import { settled } from './order.js';
 import { createPressure } from './pressure.js';
@@ -20,7 +22,8 @@ let received = 0;
 const counts = { matched: 0 };
 
 const accounts = createAccounts();
-const route = createRouter({ accounts, counts });
+const graph = createGraph();
+const route = createRouter({ accounts, counts, graph });
 function onEvent(event, data) {
   received++;
   const work = route(event);
@@ -46,6 +49,7 @@ function logStats() {
     errors: s.errors,
     skipped: s.skipped,
     away: accounts.away.size,
+    bluesky: graph.size(),
     mem_mb: mem,
   });
   received = 0;
@@ -68,9 +72,13 @@ startWriter();
 const late = new Promise((resolve) => setTimeout(resolve, 5000));
 await Promise.race([late, accounts.load().catch((err) => logger.warn('Accounts that are away not read yet', { err }))]);
 accounts.start();
+graph.start();
 const stream = connectJetstream({ onEvent });
 const hold = createPressure({ stream, flush });
-const cursorTimer = setInterval(() => saveCursor(flush), config.cursorSaveIntervalMs);
+const cursorTimer = setInterval(() => {
+  saveCursor(flush);
+  graph.save(flush);
+}, config.cursorSaveIntervalMs);
 
 if (config.statsIntervalMs > 0) {
   statsTimer = setInterval(logStats, config.statsIntervalMs);
@@ -87,10 +95,11 @@ async function shutdown(signal) {
   clearInterval(cursorTimer);
   stream.close();
   accounts.close();
+  graph.close();
   const left = await settled(5000); // records waiting for a handle
   if (left) logger.warn('Left unfinished', { accounts: left });
   // The rows that are left. A database that is away keeps the cursor where it is.
-  const saved = await Promise.race([saveCursor(stopWriter).then(() => true), new Promise((r) => setTimeout(r, 20_000))]);
+  const saved = await Promise.race([saveCursor(stopWriter).then(() => graph.save(flush)).then(() => true), new Promise((r) => setTimeout(r, 20_000))]);
   logger.info('Shutdown complete', { saved: Boolean(saved) });
   process.exit(0);
 }

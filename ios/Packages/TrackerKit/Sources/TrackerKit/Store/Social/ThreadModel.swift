@@ -43,7 +43,7 @@ import Observation
     public var gate: ThreadGate {
         let store = cx.store, owner = item?.actorDid
         return ThreadGate(uri: uri, item: item, viewerDid: store.did, blockedOwner: owner.map(store.isBlocked) ?? false,
-                          follows: owner.map(store.isFollowing) ?? false, own: store.ownRecords, edge: edge)
+                          follows: owner.map(store.isFollowing) ?? false, own: store.ownGraph(.follow), edge: edge)
     }
 
     // MARK: What it holds
@@ -73,7 +73,7 @@ import Observation
 
     /// The AppView's, then yours it hasn't indexed yet.
     public var replies: [ThreadComment] {
-        let did = cx.store.did, blocked = Set(cx.store.blockedDids)
+        let did = cx.store.did, blocked = cx.store.graph.allBlocks
         let read = isRead ? held.counts.comments : []
         let indexed = Set(read.map(\.uri).filter { !$0.isEmpty })
         return read.filter { $0.did.isEmpty || $0.did == did || !blocked.contains($0.did) }

@@ -235,6 +235,10 @@ private extension TrackerStore {
             guard generation == self.generation else { return }
             await syncAllConnections(landed.trackers)
         }
+        Task {
+            guard generation == self.generation else { return }
+            await syncBskyGraph()
+        }
         healthLoadLanded(whole: !partial)
     }
 

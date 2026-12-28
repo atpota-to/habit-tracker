@@ -17,7 +17,8 @@
  * every row of every table is compared with what §3.2's list
  * (account-tables.mjs) says it must be. Then what must change nothing, the
  * accounts that are away, the sweep, who may call what, the leaderboard, and
- * how long it takes.
+ * how long it takes. sql/032's views and function (Bluesky follows and blocks)
+ * have a group of their own.
  */
 import { createRequire } from 'node:module';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -59,7 +60,7 @@ const group = async (name, fn) => {
 
 const FILES = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f)).sort();
 const OLDER = FILES.filter((f) => f < '028');
-const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031 makes some of 028's functions again
+const LATER = FILES.filter((f) => f > '028_account_deletion.sql'); // 031 and 032 make some of 028's functions again
 
 /**
  * `postgres` on Supabase is no superuser and passes row security; exposing a
@@ -148,6 +149,9 @@ async function seed(db, did, other, tag) {
   await insert(db, 'trackerapp_block_records', rec('block', 'b1', { subject_did: CAT }));
   await insert(db, 'trackerapp_progress_records', rec('progress', 'self', { claimed_level: 3 }));
   await insert(db, 'trackerapp_referral_records', rec('referral', 'self', { referrer_did: other }));
+  await insert(db, 'trackerapp_graph_settings', { did, handle: `${tag}.example`, collection: `${NS}.preferences`, uri: uri('preferences', 'self'), follows: true, blocks: true });
+  await insert(db, 'trackerapp_bsky_follow_records', { did, uri: `at://${did}/app.bsky.graph.follow/1`, subject_did: other });
+  await insert(db, 'trackerapp_bsky_block_records', { did, uri: `at://${did}/app.bsky.graph.block/1`, subject_did: CAT });
   await insert(db, 'trackerapp_group_declarations', { did, handle: `${tag}.example`, collection: 'org.atgrp.declaration', uri: `at://${did}/org.atgrp.declaration/self` });
   // To them from someone else, and from them to the other.
   await insert(db, 'trackerapp_notifications', { key: `cat>${tag}`, recipient_did: did, type: 'follow', actor_did: CAT, reason_uri: `at://${CAT}/${NS}.follow/x` });
@@ -260,7 +264,7 @@ await group('one account deleted: every row of every table as §3.2 says, the ot
   const r = await call(db, 'trackerapp_delete_account', ANN, 'ann-phone');
   compare(expected(before, ANN), await settle(db, await everything(db)), 'deleted');
   ok(r.board === true, 'says they were on a board');
-  ok(r.rows === 14, `counts the index's rows (${r.rows})`);
+  ok(r.rows === 17, `counts the index's rows (${r.rows})`);
   const live = r.support.map((s) => `${s.provider} ${s.id} ${s.renews} ${s.until && s.until.slice(0, 10)}`).sort();
   ok(JSON.stringify(live) === JSON.stringify([
     'apple apple_live_ann true 2036-03-03', `patreon legacy:${ANN} null null`, 'patreon pat_ann null null', 'stripe sub_live_ann null null',
@@ -401,8 +405,9 @@ await group('every table that says whose a row is, is in "every account we hold 
   await seed(db, ANN, BEN, 'ann');
   await db.query(`DELETE FROM trackerapp.trackerapp_supporter_entitlements WHERE did = $1`, [BEN]); // his 016 row
   const rows = await everything(db);
-  // Left out on purpose: moments of a sign-in, what others were told, 016's record and the away list itself.
-  const notHeld = new Set(['trackerapp_oauth_state', 'trackerapp_oauth_locks', 'trackerapp_oauth_collections', 'trackerapp_notifications', 'trackerapp_supporters_016', 'trackerapp_away_accounts']);
+  // Left out on purpose: moments of a sign-in, what others were told, 016's record, the away list itself, and
+  // 032's two that have a row only where trackerapp_graph_settings has one.
+  const notHeld = new Set(['trackerapp_oauth_state', 'trackerapp_oauth_locks', 'trackerapp_oauth_collections', 'trackerapp_notifications', 'trackerapp_supporters_016', 'trackerapp_away_accounts', 'trackerapp_bsky_follow_records', 'trackerapp_bsky_block_records']);
   const def = (await q(db, `SELECT pg_get_viewdef('trackerapp.trackerapp_account_dids'::regclass) AS d`))[0].d;
   for (const t of ACCOUNT_TABLES) {
     if (t.rule === 'keep' || notHeld.has(t.table)) continue;
@@ -563,6 +568,102 @@ await group('who may call what', async () => {
   await db.close();
 });
 
+await group('sql/032: Bluesky follows and blocks counted here', async () => {
+  const db = await project();
+  await run028(db);
+  const [MIA, JO, KIM, NEW, FAR, RUDE] = ['mia', 'jo', 'kim', 'new', 'far', 'rude'].map((n) => `did:plc:${n}`);
+  const T = 'trackerapp.trackerapp_';
+  const here = (p = 'anon') => async (dids) => { await db.exec(`SET ROLE ${p}`); try { return await call(db, 'trackerapp_accounts_here', dids); } finally { await db.exec('RESET ROLE'); } };
+  ok(await here()([JO]) === null, 'with no settings indexed nobody can say who is here: NULL');
+  const settings = (did, more = {}) => insert(db, 'trackerapp_graph_settings', { did, handle: `${did.slice(8)}.example`, collection: `${NS}.preferences`, uri: `at://${did}/${NS}.preferences/self`, ...more });
+  const own = (kind, did, to) => insert(db, `trackerapp_${kind}_records`, { did, handle: 'x', collection: `${NS}.${kind}`, type: kind, cid: 'c', uri: `at://${did}/${NS}.${kind}/${to.slice(8)}`, subject_did: to, created_at: '2026-01-01T00:00:00Z', record: {} });
+  const bsky = (kind, did, to, rkey = to.slice(8), seen = '2026-12-01T00:00:00Z') => insert(db, `trackerapp_bsky_${kind}_records`, { uri: `at://${did}/app.bsky.graph.${kind}/${rkey}`, did, subject_did: to, seen_at: seen });
+  const edges = async (kind) => { await db.exec('SET ROLE anon'); try { return (await q(db, `SELECT did, subject_did FROM ${T}${kind}_edges`)).map((r) => `${r.did.slice(8)}>${r.subject_did.slice(8)}`).sort().join(' '); } finally { await db.exec('RESET ROLE'); } };
+  const told = async () => (await q(db, `SELECT actor_did, recipient_did, reason_uri FROM ${T}notifications WHERE type = 'follow'`)).map((r) => `${r.actor_did.slice(8)}>${r.recipient_did.slice(8)}`).sort().join(' ');
+  const say = (did, set) => db.exec(`UPDATE ${T}graph_settings SET ${set} WHERE did = '${did}'`);
+  await settings(MIA, { follows: true, blocks: true });
+  for (const did of [JO, NEW, RUDE]) await settings(did);
+  await insert(db, 'trackerapp_tracker_records', { did: KIM, handle: 'kim.example', collection: `${NS}.number`, type: 'number', kind: 'number', cid: 'c', uri: `at://${KIM}/${NS}.number/a`, name: 'Run', visibility: 'public', created_at: '2026-01-01T00:00:00Z', record: {} });
+  ok(JSON.stringify(await here()([KIM, FAR, JO, JO])) === JSON.stringify([JO, KIM].sort()), 'someone with settings or a tracker is here, someone with neither isn\'t');
+  ok(JSON.stringify(await here()([])) === '[]' && JSON.stringify(await here()(null)) === '[]', 'of nobody: nobody, not NULL');
+
+  for (const to of [JO, KIM, FAR, RUDE, MIA]) await bsky('follow', MIA, to);
+  await bsky('follow', MIA, JO, 'again');
+  await bsky('block', MIA, RUDE);
+  await bsky('block', MIA, RUDE, 'again');
+  await bsky('block', MIA, FAR);
+  await bsky('follow', JO, MIA); // left from before Jo turned it off
+  await bsky('block', JO, KIM);
+  ok(await edges('block') === 'mia>far mia>rude', `blocks: once each, of someone not here too, none of one who has it off (${await edges('block')})`);
+  ok(await edges('follow') === 'mia>jo mia>kim', `follows: once each, of those who are here, never oneself or one they block (${await edges('follow')})`);
+  await own('follow', MIA, JO);
+  await own('block', MIA, RUDE);
+  await own('follow', KIM, FAR);
+  ok(await edges('block') === 'mia>far mia>rude' && await edges('follow') === 'kim>far mia>jo mia>kim', 'one made here as well counts once, and one made here alone as before');
+
+  ok(await call(db, 'trackerapp_settle_graph', MIA, null, null) === 1 && await told() === 'mia>kim', `each who is followed is told, unless a follow made here told them (${await told()})`);
+  ok(await call(db, 'trackerapp_settle_graph', MIA, null, null) === 0 && await told() === 'mia>kim', 'once');
+  await settings(FAR);
+  await say(MIA, `unblocked = ARRAY['${FAR}'], unfollowed = ARRAY['${KIM}']`);
+  ok(await edges('block') === 'mia>rude' && await edges('follow') === 'kim>far mia>far mia>jo', 'undone here: neither counts');
+  await call(db, 'trackerapp_settle_graph', MIA, null, null);
+  ok(await told() === 'mia>far', `and the notice goes with it (${await told()})`);
+  await own('block', MIA, KIM);
+  await own('follow', MIA, KIM);
+  ok(!(await edges('follow')).includes('mia>kim'), 'a block hides a follow made here too');
+
+  const at = '2026-12-10T00:00:00Z';
+  await db.exec(`UPDATE ${T}bsky_follow_records SET seen_at = '${at}' WHERE did = '${MIA}' AND subject_did = '${FAR}'`);
+  await call(db, 'trackerapp_settle_graph', MIA, at, null);
+  const left = async (kind) => (await q(db, `SELECT DISTINCT subject_did FROM ${T}bsky_${kind}_records WHERE did = '${MIA}'`)).map((r) => r.subject_did.slice(8)).sort().join(' ');
+  ok(await left('follow') === 'far' && await left('block') === 'far rude', 'after a whole reading what it didn\'t see goes, of that list alone');
+  const row = async () => (await q(db, `SELECT follows_read_at AS f, blocks_read_at AS b FROM ${T}graph_settings WHERE did = '${MIA}'`))[0];
+  ok(new Date((await row()).f).toISOString() === '2026-12-10T00:00:00.000Z' && (await row()).b === null, 'and when is kept');
+  await call(db, 'trackerapp_settle_graph', MIA, null, at);
+  ok((await row()).f !== null && (await row()).b !== null && await left('block') === '', 'of each');
+  await say(MIA, 'follows = FALSE');
+  ok(await edges('follow') === 'kim>far mia>jo', 'off: none counts at once');
+  await call(db, 'trackerapp_settle_graph', MIA, null, null);
+  ok(await left('follow') === '' && (await row()).f === null && (await row()).b !== null && await told() === '', 'and the copy goes with its notices');
+
+  await say(JO, 'follows = TRUE');
+  await call(db, 'trackerapp_settle_graph', JO, null, null);
+  ok(await told() === 'jo>mia', '(Jo now)');
+  await db.exec(`DELETE FROM ${T}graph_settings WHERE did = '${JO}'`);
+  ok((await q(db, `SELECT 1 FROM ${T}bsky_follow_records WHERE did = '${JO}'`)).length === 0, 'settings deleted: the copy goes with them');
+  ok(await call(db, 'trackerapp_settle_graph', JO, null, null) === null && await told() === '', 'and so do the notices');
+
+  for (const role of ['anon', 'authenticated']) {
+    await db.exec(`SET ROLE ${role}`);
+    ok(/permission denied/.test(await failsWith(db.query(`SELECT trackerapp.trackerapp_settle_graph('${MIA}')`)) || ''), `${role} may not settle`);
+    for (const t of ['graph_settings', 'bsky_follow_records', 'bsky_block_records']) {
+      const gone = await db.query(`DELETE FROM ${T}${t}`).then((r) => r.affectedRows, () => 0);
+      ok(!gone, `${role} deletes nothing of ${t}`);
+      ok(await failsWith(db.query(`INSERT INTO ${T}${t} ${t === 'graph_settings' ? `(did, collection, uri) VALUES ('${FAR}x', 'c', 'u')` : `(uri, did, subject_did) VALUES ('u', '${MIA}', '${JO}')`}`)), `${role} writes nothing to ${t}`);
+    }
+    await db.exec('RESET ROLE');
+  }
+  await db.exec('SET ROLE service_role');
+  ok(await call(db, 'trackerapp_settle_graph', MIA, null, null) !== null, 'the consumer\'s key may');
+  await db.exec('RESET ROLE');
+
+  // Many people, each following many: what the app asks for stays quick.
+  await db.exec(`INSERT INTO ${T}graph_settings (did, collection, uri, follows, blocks) SELECT 'did:plc:u' || i, 'c', 'at://u' || i, TRUE, TRUE FROM generate_series(1, 200) i;
+    INSERT INTO ${T}bsky_follow_records (uri, did, subject_did) SELECT 'at://u' || i || '/f/' || n, 'did:plc:u' || i, 'did:plc:u' || (n * 7 % 2000) FROM generate_series(1, 200) i, generate_series(1, 300) n;
+    INSERT INTO ${T}bsky_block_records (uri, did, subject_did) SELECT 'at://u' || i || '/b/' || n, 'did:plc:u' || i, 'did:plc:z' || n FROM generate_series(1, 200) i, generate_series(1, 100) n; ANALYZE;`);
+  const time = async (sql) => { const t = performance.now(); await q(db, sql); return Math.round(performance.now() - t); };
+  const took = [
+    await time(`SELECT did, subject_did FROM ${T}follow_edges WHERE did = 'did:plc:u5' LIMIT 1000`),
+    await time(`SELECT did, subject_did FROM ${T}follow_edges WHERE subject_did = 'did:plc:u5' LIMIT 1000`),
+    await time(`SELECT did FROM ${T}block_edges WHERE subject_did = 'did:plc:z5' LIMIT 1000`),
+    await time(`SELECT count(*) FROM ${T}follow_edges WHERE subject_did = 'did:plc:u7'`),
+    await time(`SELECT trackerapp.trackerapp_settle_graph('did:plc:u5')`),
+  ];
+  ok(took.every((ms) => ms < 500), `with 60,000 follows and 20,000 blocks no question takes long (${took} ms)`);
+  console.log(`    their follows, their followers, who blocks them, the count, settling: ${took.join(', ')} ms (WASM)`);
+  await db.close();
+});
+
 await group(`with ${ENTRIES.toLocaleString('en')} entries of theirs`, async () => {
   const db = await seeded();
   await db.exec(`
@@ -583,7 +684,7 @@ await group(`with ${ENTRIES.toLocaleString('en')} entries of theirs`, async () =
   const [page] = await time(() => q(db, `SELECT * FROM trackerapp.trackerapp_next_dids('', 500)`));
   const [refresh] = await time(() => call(db, 'trackerapp_refresh_leaderboard'));
   const [took, r] = await time(() => call(db, 'trackerapp_delete_account', ANN, 'ann-phone'));
-  ok(r.rows === ENTRIES + 14, `all of them (${r.rows})`);
+  ok(r.rows === ENTRIES + 17, `all of them (${r.rows})`);
   ok((await q(db, `SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_entry_records WHERE did = $1`, [BEN]))[0].n === ENTRIES + 2, 'the other account\'s stay');
   ok(took < 8000, `inside the API roles' own 8 s, in WASM (${took} ms)`);
   console.log(`    deleted in ${took} ms; the board in ${refresh} ms; "is it ours?" in ${look} ms, of fifty in ${looks} ms; a page of accounts in ${page} ms (WASM, one core)`);

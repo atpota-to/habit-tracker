@@ -3,8 +3,9 @@
 **Precedence.** Where any port spec (`01-model.md` …
 `13-screens-social-you.md`, `14-books-and-films.md`, `20-healthkit.md` …
 `23-swiftui-xcode27.md`, `24-supporters-storekit.md`, `25-health-opt-in.md`,
-`26-health-history.md`) disagrees with this file, **this file wins**; 26 wins
-over 20 and 25. Where this file is silent, the **owning spec** wins (§4 names
+`26-health-history.md`, `27-bluesky-graph.md`) disagrees with this file,
+**this file wins**; 26 wins over 20 and 25, and 27 over 01, 02,
+03, 06, 11 and 13. Where this file is silent, the **owning spec** wins (§4 names
 the owner of every file and type). The coordinator's architecture decisions
 A1–A6 (restated in §0) bind this file too. The specs are not rewritten to
 match: builders apply this file's paths (§4), names (§5) and rulings (§7)
@@ -35,19 +36,17 @@ export in its split group's list) and one row of `data-map.md` §4.10
 web is as at `7ad3c23`.
 `14-books-and-films.md` is #176's spec (owner 14).
 
-**Since then, and not on main:** the web's own faults
-([web-faults.md](../web-faults.md)) were mended on 25 and 26 December 2026, in
-three rounds, 79 commits kept by themselves on the branch `claude/web-faults`
-(over `main` at `a39f2b7d`, pushed, not merged, not deployed). The
+**Since then:** the web's own faults ([web-faults.md](../web-faults.md)) were
+mended on 25 and 26 December 2026, in three rounds, and went to `main` with
+#183 (`679fe686`) on 27 December, with the web's Delete account (C-258). The
 specs follow them: what a spec says the web does is what the web does with
 those fixes in. New files of the web's are cited: `src/utils/recordNotFound.js`,
 `foreign.js`, `groupMaking.js`, `unclearAnswer.js` and `readFirst.js`,
 `src/screens/accounts/LeaveSheet.jsx`, `rowMoved.js` and `useForget.js`,
 `backend/lib/hosts.js`, `unclear-answer.js` and `xrpc-status.js`, and the check
 scripts `check-sync.mjs`, `check-services.mjs` and, in the backend,
-`check-hosts.mjs`. Until the branch is on main, `git diff d56a583 origin/main`
-doesn't show them, nor the web's Delete account (C-258), which is only on the
-branch the iOS app is on.
+`check-hosts.mjs`. `git diff d56a583 origin/main` shows them all; the iOS app
+has its half.
 
 **Emoji and any colour (web D-37, P14.1 to P14.3; 2026-12-28).** A tracker's
 mark is its emoji and its colour any hex. The specs follow the web as built
@@ -328,7 +327,10 @@ let package = Package(
    ```
 5. **App build settings** (`targets.Tracker.settings.base`):
    `INFOPLIST_KEY_CFBundleDisplayName: $(TRACKER_DISPLAY_NAME)` (was the
-   literal `Tracker`; I-2); **delete** `INFOPLIST_KEY_UILaunchScreen_Generation`
+   literal `Tracker`; I-2), and the widget's `$(TRACKER_DISPLAY_NAME) Widgets`;
+   `PRODUCT_NAME: $(TRACKER_DISPLAY_NAME)`, which is what `CFBundleName` says,
+   with `PRODUCT_MODULE_NAME` and `EXECUTABLE_NAME` `Tracker` and
+   `WRAPPER_NAME` `Tracker.app`, so nothing else is renamed; **delete** `INFOPLIST_KEY_UILaunchScreen_Generation`
    (the file key of edit 4 replaces it, so no generated-vs-file merge of one
    key arises; 23 marks that order [?]); and the Health strings become 25
    §10.6's exact copy (it replaces 20 §2's: the app can copy into the
@@ -3017,6 +3019,8 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-280 | Files of a person's were left where nothing looked: the whole account in clear in the temporary folder after every Cancel of a save, half-written files of a write cut short, and a queue set aside that outlived its account's deletion (13 §12.9, 02, account-deletion §8.2) | Every ordinary launch empties the temporary folder (`AppContainer.live`), so nothing may count on a file there outliving the process, and clears half-written files: `snapshots/`, `outbox/` and `widgets/` (`StoreFiles.prepare`), `health-*` that is neither json nor plist (`HealthEngine`), and the inbox's at the next taking (`CoordinatedInboxFile`). A deletion takes the account's changes out of a set-aside queue. The system's picker is asked by the app, not `fileExporter`. Owner 02. (`PrivacyExitsTests`, `StoreEnvironmentTests`, `HealthEngineTests`, `InboxIntentServiceTests`, `DeleteAccountTests`, `FileSaverTests`) | the system clears a temporary folder only when it needs the room |
 | C-281 | A sheet's height went by the inset at its own foot. In an iPad's small window a keyboard moves the sheet by how tall it is, so each went by the other, and once the system's save sheet put its keyboard away the app laid the sheet out for ever (10) | A sheet's room at its foot goes by the window's inset, never its own (`SheetScaffold`). A toast over a sheet starts under a small window's own buttons (`ToastPlacement.Page.controls`). Owner 10. (`SheetDetentsTests`, `ToastPlacementTests`) | nothing that decides how tall a view is may follow where it then stands |
 | C-282 | What a new tracker starts as (D-35, the owner on 2026-12-27): Off your profile, sensitive ideas and presets marked one by one (01, 11 §9.3, 25 §3.2) | Public, from the account's `defaultVisibility`; and nothing at all for a health tracker: linked to Apple Health, named for one of `HealthData.words` or `phrases`, or in bpm or mmHg. Whatever makes one asks (New tracker, first run, New area, Track this too, Duplicate, a workout's heart rate column), and where nobody can be asked it is Off your profile. `HealthData` copies the web's `healthData.js` word for word (`HealthDataTests`, `check-health-data`): change both. `FirstRunIdeas`' `sensitive` is gone. A copy never carries `health`, the web's too. Owners 05, 08, 11, 12 | a health tracker nobody chose to publish must not be public, and a guess either way is a choice made for someone |
+| C-283 | Private spaces are on where the backend's `capabilities.spaces` is true (03 §2.8.2) | Only where it also says `spacesForm: "alpha"`, the one form this app reads and writes (`BFFCapabilities.spacesForm`). The web and the network left the alpha on 2026-12-27 (#185) and production has spaces on since, naming no form: so they are off in every build but a preview, whose `PreviewTransport` names it. `listSpaces`, which `probeSupport` asks, is in both forms, so the host's own answer can't tell them apart. The gate's words are the app's own, not the web's: `This app can’t use private spaces yet, so everything you track here stays on the public network for now.` (06 §2.27, 13 §16.3). Friends' Start a challenge offers no private group (13 §2.4). Delete account says on its page, in its question and when it is done that what is in private spaces and groups on the web stays until it is deleted there, and never that it is deleting them. Goes when the app is ported. Owners 03, 06, 13 | on, every way to make, read or delete one would fail, and Delete account would have found none and said all of it was gone |
+| C-284 | Who you follow and block (02, 03, 06, 11, 13: this app's own records) | Those and, once the account says so, Bluesky's own records in its repo, read live and never written (web D-36, `27-bluesky-graph.md`). Screens read the store's `graph`, `isFollowing`, `isBlocked` and `ownGraph(_:fresh:)`; the store's `follows` and `blocks` are the records, which only XP, the account's file and Delete account count. `FeedService` reads sql/032's `trackerapp_follow_edges` and `trackerapp_block_edges`, or the two tables where the AppView has no views. `SettingsRows.Inputs.ownRecords` is `ownBlocks`. Owner 27 | the owner chose live over a copy, and a block on Bluesky that hid nobody here would be worse than not offering it |
 | C-285 | Web D-37 makes a tracker's colour any hex and its mark its emoji; C-23 fixed `TrackerLabel` as an enum of seven cases, and 10 to 13 draw a line glyph (`TrackerGlyph(name:)`, `icon:`) wherever a tracker is drawn | `TrackerLabel` is a **struct** (`RawRepresentable`, `Hashable`, `Codable`, `Sendable`, `CaseIterable`): its raw value a named id or `#RRGGBB` upper case; the seven are static members and `allCases`; `TrackerLabel(rawValue:)` answers nil for anything else, as `labelOf` does; `custom(_:)`, `isCustom`, `hex`; `displayName` is the hex for one. `LabelTokens.colors(_:)` answers the named table or `CustomColor.roles` (10 §3.3.1), so `.trackerLabel(_:)` and every `l.*` role work for either. Wherever a spec says a tracker's glyph, `TrackerGlyph(name:)` or `icon:` for a tracker, the port draws **its emoji** (`TrackerGlyph.emoji(for:kind:)`, 05 2.7.5) through 10 §7.1's `LeadMark`; the line glyphs stay for what is not a tracker. The primitives keep `icon:` and gain `emoji:` | one colour type through the app, a `switch` over a label no longer exhaustive by design (a hex has no case); the web is the reference, and a hex drawn as its nearest label, as the port did, showed a colour nobody picked |
 | C-286 | D-37 asks for an emoji when a tracker is made; the web has no Apple Health types (25), so it says nothing of what a Health tracker starts with | A Health **workout** type brings its sport's emoji, as the workout template does (`pickHealth` through `pickSport` and `seededIcon`). Every other Health type brings none, and the person is asked, as for any new tracker (`Pick an emoji`). One the person picked stays. First run's Health picks take their idea's emoji, as every first-run idea does | the web's own rule carried over: a kind that names itself starts with its emoji, anything else is the owner's to pick; no table of an emoji per Health type to keep |
 | C-287 | The web's Pick a colour is its own field (`ui/ColorField`, a hue slider, HSV state; `customColor.js#hexToHsv`, `hsvToHex`; tokens `--spectrum-track`, `--shade-fall`, `--hue-solid`) | On iOS the colour is picked in the system's `ColorPicker(supportsOpacity: false)` inside the sheet, with the web's sample, Hex field, note and seven swatches around it (12 §10.4.2). `hexToHsv`, `hsvToHex` and those three tokens are **not ported**; `ColourPick` holds a hex. The spectrum itself is ported (`NeutralTokens.spectrum`, `Palette.spectrum`) for the Any colour circle. Owner question I-135 | the platform's picker is what an iPhone owner knows (grid, spectrum, sliders, eyedropper, saved colours), is accessible as shipped, and needs no drag surface of ours; the result is the same hex in the same field of the record |
@@ -3277,7 +3281,8 @@ colour" at the end.
   Bookhive's or Wikidata's search and the covers' hosts; the terms' Other
   services naming Bookhive and Popfeed), waiting for the owner's review;
   the question stays open. Before submission it must also carry 25 §10.5's Apple Health
-  section (a web change, not yet made) and the accounts this iPhone has
+  section (in `src/constants/legal.js` since 27 December 2026, live with the
+  web's next release) and the accounts this iPhone has
   signed in with (the same public fields in the app's storage, a Keychain
   token per account, kept until forgotten in Accounts; I-74). For that
   review: the policy said the random ID is given "when you open its
@@ -4387,6 +4392,19 @@ built and checked the same day. Here:
 C-281 new. The next free numbers are 282 for a ruling and 135 for an owner
 question.
 
+**The first release build (2026-12-27).** §7: C-283 new: private spaces are off
+here until the app is ported to the form the web and the network now use. The
+next free numbers are 284 for a ruling and 135 for an owner question.
+
+**Your Bluesky follows and blocks (2026-12-28).** `27-bluesky-graph.md` is new:
+the web's D-36, built the same day. The front matter names it. §3.7:
+`readBskyList(did:kind:)` and `accountsHere(_:)`, and `BskyGraphChoice` in the
+model. §4: `Util/Social/BskyGraph`,
+`Services/BskyGraphService`, `Store/TrackerStore+BskyGraph` and
+`Store/Social/BskyGraphModel` with their suites, and the app's
+`Settings/BskyGraphSheet` and `Shared/BskyGraphChoices`. §7: C-284 new. The next
+free numbers are 285 for a ruling and 135 for an owner question.
+
 **Emoji and any colour (2026-12-28; web D-37, plan P14.4).** A tracker's mark
 is its emoji and its colour any hex, in the app as on the web. Here:
 
@@ -4397,6 +4415,6 @@ is its emoji and its colour any hex, in the app as on the web. Here:
 - 04 §2.13 and §2.13.1, 05 2.7.5 (and 2.3.3, 2.7.3), 06, 10 §3.3.1, §7.1 and
   §9.4, 11 §13, 12 §10.4, §10.4.1, §10.4.2 and §11, 13 §6.9, 14, 21 and 25
   carry it.
-- The next free numbers are 290 for a ruling and 136 for an owner question
-  (the entry before this one says 282 and 135; C-282, D-35's, was added
-  after it).
+- The next free numbers are 290 for a ruling and 136 for an owner question.
+  (Written as C-283 to C-287 before main's C-283 and C-284 were merged in;
+  renumbered on 2026-12-28. I-135 kept its number.)

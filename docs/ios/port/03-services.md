@@ -1986,7 +1986,7 @@ both cases.
 
 #### 2.8.2 `spaceService`
 
-- `probeSupport`: no agent or `capabilities.spaces !== true` →
+- `probeSupport` (in the app `spaces` is true only in the alpha's form, C-283): no agent or `capabilities.spaces !== true` →
   `{ supported: false, reason: 'backend' }` (no request). Unless `force`, a
   cached answer: memory, else stored `{ v: true }` (forever) or
   `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.
@@ -5445,3 +5445,12 @@ the store, `SpaceFieldShare.load(space:substrate:did:)` and
 `AppServices.posts(of:)`, whose `posts` and `connections` are gone. `logout`'s
 second press counts after 0.6 s (§3.4, 00 C-275). `@atproto/identity`, named
 above as a thing a test stood in for, has left `backend/package.json`.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §2 is the spec (00 C-284). Here: `BskyGraphService`
+(new), `AppViewClient.rpc`, `PostgRESTQuery.range(from:limit:)`, and §2.8.7:
+wherever it says `trackerapp_follow_records` or `trackerapp_block_records` the
+views `trackerapp_follow_edges` and `trackerapp_block_edges` are asked first,
+your blocks and who blocked you are two reads, and lists too long for an address
+are split. Suites: `BskyGraphServiceTests`, `FeedEdgesTests`, `FeedServiceTests`.

@@ -1,0 +1,13 @@
+{
+  "generator": "ios/Tools/export-trackerkit-data.mjs",
+  "variant": "bluesky",
+  "over": "fixture-default.json",
+  "put": [
+    {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"app.ethogram.preferences","rows":[["self",{"$type":"app.ethogram.preferences","hand":"right","theme":"light","scheme":"sky","uiStyle":"default","navOrder":["insights","challenges","feed","profile","trackers"],"defaultEngagement":"following","defaultVisibility":"unlisted","showStreak":false,"haptics":false,"autoShareEnabled":false,"bskyGraph":{"follows":true,"blocks":true},"onboardedAt":"2026-07-15T08:00:00.000Z","createdAt":"2026-07-15T08:00:00.000Z"}]]}]}
+  ],
+  "own": {
+    "put": [
+      {"did":"did:plc:preview7harness7fixturez","collections":[{"nsid":"app.bsky.graph.follow","rows":[["3mnxkhsxtgik2",{"$type":"app.bsky.graph.follow","subject":"did:plc:preview8elsewhere8one","createdAt":"2026-06-10T20:30:00.000Z"}]]},{"nsid":"app.bsky.graph.block","rows":[["3mrvbrtzdgjk2",{"$type":"app.bsky.graph.block","subject":"did:plc:preview7friend7tomas","createdAt":"2026-07-30T20:30:00.000Z"}],["3msbu4hd3gkk2",{"$type":"app.bsky.graph.block","subject":"did:plc:preview8elsewhere8two","createdAt":"2026-08-04T20:30:00.000Z"}]]}]}
+    ]
+  }
+}

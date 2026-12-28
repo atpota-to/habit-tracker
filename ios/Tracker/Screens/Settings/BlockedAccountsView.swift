@@ -1,6 +1,8 @@
 // Blocked accounts (docs/ios/port/13-screens-social-you.md §17;
 // `src/screens/settings/Blocked.jsx`): who you blocked, each with Unblock,
-// which counts at once and offers Undo.
+// which counts at once and offers Undo. With your Bluesky blocks counted here
+// (D-36) the list has the ones who use the app, a line says how many more
+// there are, and an Unblock says it changed only here.
 
 import SwiftUI
 import TrackerKit
@@ -28,16 +30,18 @@ private struct Blocked: View {
     @Environment(AppRouter.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.pageOfPlace) private var page
+    @Environment(\.storeClock) private var clock
 
     init(social: SocialContext, again: LoadRetry) {
         self.social = social
         let store = social.store
-        _people = State(initialValue: PeopleNamesModel(social) { store.blockedDids })
+        _people = State(initialValue: PeopleNamesModel(social) { store.graph.blocks })
         _again = State(initialValue: again)
     }
 
     var body: some View {
-        let dids = store.blockedDids, own = store.ownRecords
+        let people = store.graph, dids = people.blocks, own = store.ownGraph(.block)
+        let elsewhere = BskyGraph.blockedElsewhere(people, locale: clock.locale)
         let isUnloaded = dids.isEmpty && (own == .failed || own == .offline)
         Group {
             if isUnloaded {
@@ -56,8 +60,9 @@ private struct Blocked: View {
                 LoadingRegion(label: "Loading your blocks") { SkeletonRow().settingsPanel() }
             } else if dids.isEmpty {
                 EmptyState(
-                    title: "No one is blocked",
-                    message: "Block someone from their profile. Neither of you then sees the other’s activity, likes or replies here.",
+                    title: elsewhere == nil ? "No one is blocked" : "No one here is blocked",
+                    message: elsewhere
+                        ?? "Block someone from their profile. Neither of you then sees the other’s activity, likes or replies here.",
                     icon: .block)
             } else {
                 VStack(alignment: .leading, spacing: Space.s4) {
@@ -65,6 +70,7 @@ private struct Blocked: View {
                         ForEach(dids, id: \.self, content: row)
                     }
                     .settingsPanel()
+                    if let elsewhere { SheetNote(elsewhere) }
                     PrivacyNote(kind: .public) {
                         Text("Blocks are public records, as on Bluesky: anyone can see who you blocked.")
                     }
@@ -104,14 +110,16 @@ private struct Blocked: View {
     }
 
     private func unblock(_ did: String, _ who: String) {
-        let at = store.blockedDids.firstIndex(of: did) ?? 0
+        let at = store.graph.blocks.firstIndex(of: did) ?? 0
+        // Asked before it goes.
+        let toast = store.blueskyHas(.block, did) ? BskyGraph.still(.block, who) : "Unblocked \(who)."
         if let me = store.did { social.caches.blockEdges.forgetBlock(of: did, by: me) }
         store.unblockUser(did)
         // The row takes its button with it: VoiceOver goes on to the next
         // one's, else the last one's, else the title.
-        let left = store.blockedDids
+        let left = store.graph.blocks
         if left.isEmpty { router.focus.focusTitle() } else { focused = left[min(at, left.count - 1)] }
-        toasts.push("Unblocked \(who).", ttl: .milliseconds(6000), action: ToastAction(label: "Undo") {
+        toasts.push(toast, ttl: .milliseconds(6000), action: ToastAction(label: "Undo") {
             store.blockUser(did)
             focused = did
         })

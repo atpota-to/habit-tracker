@@ -40,7 +40,8 @@ Trackers · Friends · You), specified in `docs/design/`:
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-37, all
-  decided. Ask the owner rather than guessing an undecided one.
+  decided (D-36's numbered details are defaults). Ask the owner rather than
+  guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -127,7 +128,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `031`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `032`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -137,7 +138,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
-  group invites by push). All objects live in a dedicated **`trackerapp` Postgres schema**
+  group invites by push). `032` is Bluesky follows and blocks. All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
@@ -176,11 +177,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
 - `docs/ios/`: `README.md` (start here: the status, what to do first on a
   Mac, the owner's list, how to build, test and shoot it, the build plan,
   the session log), `port/00-conventions.md` (binding over the other specs:
-  the rulings C-1 on, the owner's questions I-1 on) and `port/01` to `26`
+  the rulings C-1 on, the owner's questions I-1 on) and `port/01` to `27`
   (the data layer `01` to `09`, the design system `10`, the screens `11` to
   `13`, Books and films `14`, HealthKit `20`, App Intents and Siri `21`,
   Foundation Models `22`, Xcode `23`, StoreKit supporters `24`, the Health
-  opt-in `25`, how far back Apple Health fills a tracker in `26`),
+  opt-in `25`, how far back Apple Health fills a tracker in `26`, Bluesky
+  follows and blocks `27`),
   `app-review.md` (review notes, the privacy label, the release build),
   `web-faults.md` (the web's faults found on the way: what is open, what
   was mended) and `claude-md-words.md` (words the iOS sessions proposed
@@ -225,7 +227,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a part op's versions and a refused write's decision (one that may have
   landed too), no part written blind after a refusal, the area sweep, each
   probe that once lost a value by name),
-  `check-moderation`,
+  `check-moderation`, `check-bsky-graph` (your Bluesky follows and blocks
+  counted here, D-36: the model, the store and the feeds over fakes, parity
+  with the consumer's `graphCols`, and that only XP, the export and Delete
+  account read the store's own `follows` and `blocks`),
   `check-sharing`, `check-referrals` (and supporters), `check-you` (You,
   settings, achievements; Your data's routes and the MCP's `get_entries`
   route),
@@ -309,7 +314,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `settings:Books/goal`; Autumn kilometres counting up to 100 km, its pace
   on the challenge and Home), `library` (Books and Films over a Bookhive
   shelf and a Popfeed diary, the catalogue searches faked; `detail:Books`,
-  `detail:Films`; not with `pace`, whose Books and Films share the names), …),
+  `detail:Films`; not with `pace`, whose Books and Films share the names),
+  `bluesky` (with `--social`: the account counts its Bluesky follows and
+  blocks here; with `first-run`, the profile step offers them), …),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -708,6 +715,8 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
+Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36), offered
+once `sql/032` and the updated consumer are deployed.
 Phase 14 is emoji and any colour (P14.1 to P14.3, D-37), on the web; its
 iOS port (P14.4) is written and not yet built with Xcode. The iOS app is
 built too: "The iOS app", below.
@@ -1494,6 +1503,29 @@ tracker's). Discover lists other people's public trackers, each a Track this too
 away (`trackToo.js` → `copyTracker`). One entry and its thread is
 `/activity/:did/:rkey` (`Activity.jsx`, `hooks/useActivityItem.js`).
 
+**Bluesky follows and blocks** (P13, D-36). An account can count who it follows
+and blocks on Bluesky here, read live from the `app.bsky.graph.follow` and
+`…block` records in its own repo: nothing is copied and this app never writes
+one. The setting is `preferences.bskyGraph` (`{ follows, blocks, unfollowed?,
+unblocked? }`), and unfollowing or unblocking such a person here keeps an
+exception there, saying so in the toast. `utils/bskyGraph.js` holds the rules
+(pure; `check-bsky-graph`). **Screens read the store's `graph`**, never its
+`follows` or `blocks`, which are this app's own records and only XP, the export
+and Delete account count: `graph.follows` and `graph.blocks` are who is here
+(a count, a list, a feed), `isFollowing` and `isBlocked` know everyone, a block
+wins over a follow, and whether a list is whole is `useOwnGraph('follow' |
+'block')`. Server: the consumer indexes the setting
+(`trackerapp_graph_settings`) and, for the accounts that turned it on, their
+two lists (`jetstream-consumer/src/graph.js`, a subscription by DID); the reads
+ask the views `trackerapp_follow_edges` and `trackerapp_block_edges`
+(`sql/032`), falling back to this app's tables. Offered only once
+`trackerapp_accounts_here` answers (`services/bskyGraphService.js`). UI: first
+run's profile step and Settings' Bluesky follows and blocks
+(`screens/shared/BskyGraphChoice.jsx`, `settings/BskyGraphSheet.jsx`,
+`hooks/useBskyGraph.js`), spec §10.38. Mutes and moderation lists aren't
+read. iOS has the same (`docs/ios/port/27-bluesky-graph.md`). Preview:
+`--social --variant bluesky`.
+
 **Challenges and groups.** `…challenge` + `…challengeParticipant` are
 **goal-driven and all-substrate** (`isChallengeEligible`: all six): a challenge
 embeds a `substrate`, the shared `#goal` and a cloneable `template` (the old
@@ -1556,8 +1588,8 @@ field clears it; the blob is uploaded first, then the record rides the outbox),
 `hooks/useProfileDraft.js`: avatar, banner, name, bio, Import from Bluesky),
 others' profiles through `hooks/useUserProfile.js`, and first run's profile step.
 
-**Settings and preferences.** A singleton `…preferences` record (rkey `self`,
-consumer-ignored) holds `theme`, `haptics`, `units`, `defaultVisibility`,
+**Settings and preferences.** A singleton `…preferences` record (rkey `self`;
+the consumer keeps only `bskyGraph` from it) holds `theme`, `haptics`, `units`, `defaultVisibility`,
 `defaultEngagement`, `showStreak`, `onboardedAt` and `autoShareEnabled` (the
 store writes it; the lexicon doesn't declare it yet), written through
 `trackerStore.savePreferences` (merge, outbox). Local storage is only the
@@ -1973,19 +2005,21 @@ to differ from the web is a ruling in `00` §7 (C-1 on); a question only the
 owner can answer is in §8 (I-1 on), with what the app does until then.
 
 What has been checked: it was built between 21 and 26 December 2026 on a
-Mac with Xcode 27.2, and its last whole test run was on 27 December (the
-package, `TrackerTests` and `TrackerUITests` on an iPhone and an iPad
-simulator). It has been seen only in simulators, never on a device; nobody
-has signed in to a real account with it, and nothing has been bought. Since
-that run three changes were carried in from sessions with no Mac, so the
-app has not been built with them: the Ethogram rename (Apple's identities
-too), new trackers start Public (D-35), and emoji and any colour (D-37,
-P14.4). Each is tested in TrackerKit on Linux and only parsed in the app;
-`docs/ios/README.md`, "Next session: start here", says what to build and
-run first. It is behind the web in two places: private spaces (it still
-speaks the alpha's addresses and methods, so its private spaces stay off)
-and Atmosphere Groups (in no iOS spec; whether it takes part is the
-owner's to say).
+Mac with Xcode 27.2, and its last whole test run was on 27 December, over
+the first release build (the package, `TrackerTests` and `TrackerUITests`
+on an iPhone and an iPad simulator; the first Xcode build since the
+Ethogram rename, Apple's identities and D-35). An unsigned release archive
+passes `ios/Tools/check-release.mjs`; nothing has been signed or uploaded.
+It has been seen only in simulators, never on a device; nobody has signed
+in to a real account with it, and nothing has been bought. Since that run
+two changes were carried in from sessions with no Mac, so the app has not
+been built with them: Bluesky follows and blocks (D-36) and emoji and any
+colour (D-37, P14.4, much the larger). Each is tested in TrackerKit on
+Linux and only parsed in the app; `docs/ios/README.md`, "Next session:
+start here", says what to build and run first. It is behind the web in two
+places: private spaces (it speaks the alpha's addresses and methods, so it
+keeps its own private spaces off, C-283) and Atmosphere Groups (in no iOS
+spec; whether it takes part is the owner's to say).
 
 **Dark until the consumer is updated.** The owner has run the consumer on a
 server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the
@@ -2010,7 +2044,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/031` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/031` is applied and `032` is not, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a

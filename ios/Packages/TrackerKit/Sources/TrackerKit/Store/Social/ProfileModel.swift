@@ -133,7 +133,7 @@ import Observation
 
     /// What a block between the two of you leaves of the page.
     public var blocks: ProfilePage.Blocks {
-        ProfilePage.Blocks(stored: !isMe && cx.store.isBlocked(did), own: cx.store.ownRecords, by: edge.blockedBy(did))
+        ProfilePage.Blocks(stored: !isMe && cx.store.isBlocked(did), own: cx.store.ownGraph(.block, fresh: true), by: edge.blockedBy(did))
     }
 
     /// Unblock counts at once, whichever half said it.
@@ -142,7 +142,7 @@ import Observation
     // MARK: Counts
 
     public var followerCount: Int { max(answer.followers, answer.followerDids.count) }
-    public var followingCount: Int { isMe ? cx.store.follows.count : max(answer.following, answer.followingDids.count) }
+    public var followingCount: Int { isMe ? cx.store.graph.follows.count : max(answer.following, answer.followingDids.count) }
     private var countsRead: Bool { cx.appView.configured && !isLoading && !answer.failed.counts && !answer.failed.people }
     public var knowsFollowers: Bool { countsRead }
     public var knowsFollowing: Bool { isMe || countsRead }
@@ -228,7 +228,7 @@ import Observation
             leads.formUnion(cards.compactMap { $0.lead.uri }.filter { !$0.isEmpty })
             return cards
         }
-        let now = cx.clock.now(), locale = cx.clock.locale, own = store.ownRecords, units = store.unitsViewer
+        let now = cx.clock.now(), locale = cx.clock.locale, own = store.ownGraph(.follow), units = store.unitsViewer
         let edge = viewer.flatMap { cx.caches.edges.ownerFollowsViewer(viewer: $0, owner: did) }
         return clustered.compactMap { card in
             guard FriendsFeed.cardWords(card, now: now, cal: cal, locale: locale, viewer: units).shown else { return nil }
@@ -473,7 +473,7 @@ import Observation
         let both = blocks.both
         let all: [String]
         if list.fromStore {
-            shown = ProfilePage.keeping(shown, cx.store.follows.compactMap { Analytics.truthyString($0.value["subject"]) })
+            shown = ProfilePage.keeping(shown, cx.store.graph.follows)
             all = shown
         } else {
             all = isFollowing ? profile.followingDids : profile.followerDids

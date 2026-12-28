@@ -7,8 +7,8 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_records"
-private let follows = "trackerapp_follow_records"
+private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_edges"
+private let follows = "trackerapp_follow_edges"
 private let run = "at://did:plc:mira/app.ethogram.entry/3krun"
 
 private func like(_ did: String, on uri: String = run) -> JSONValue { ["did": .string(did), "subject": .string(uri)] }

@@ -6,7 +6,7 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let discovery = "trackerapp_tracker_discovery", blocks = "trackerapp_block_records", levels = "trackerapp_levels"
+private let discovery = "trackerapp_tracker_discovery", blocks = "trackerapp_block_edges", levels = "trackerapp_levels"
 
 @MainActor struct DiscoverModelTests {
     private func row(_ did: String, _ name: String, kind: String = "number", mode: String? = nil, saves: Int = 0) -> JSONValue {

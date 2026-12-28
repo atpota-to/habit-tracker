@@ -251,7 +251,17 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 three. "Books" (kraft) and "Films" (plum) count them by
 //                 the library's connection, history brought in; not with
 //                 pace, whose Books and Films share the names: P10
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'colours']
+//   bluesky       the account counts its Bluesky follows and blocks here
+//                 (preferences.bskyGraph, D-36), and with --social has some:
+//                 the follows of Priya and Ben that --social always gives it,
+//                 one of someone who isn't here, and blocks of Tomas and of
+//                 someone who isn't here (socialFixture.mjs). With first-run
+//                 the records are there and the setting isn't: what a new
+//                 account finds in its profile step
+//   colours       seven trackers in colours of their own, a near-white and
+//                 a near-black among them, and one with no emoji, which
+//                 wears its stand-in (D-37, P14)
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'colours']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -2502,6 +2512,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     showStreak: false,
     haptics: false, // no vibration API noise in headless Chromium
     autoShareEnabled: false, // never open the Bluesky composer from a preview
+    ...(has('bluesky') && !has('first-run') ? { bskyGraph: { follows: true, blocks: true } } : {}),
     onboardedAt: iso(prefsCreated),
     createdAt: iso(prefsCreated),
   }

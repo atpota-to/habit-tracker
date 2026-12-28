@@ -19,7 +19,7 @@
 //
 // They come from the AppView, which is dark until the consumer deploys: with
 // no AppView configured the page says the feed is coming online; configured
-// but empty, "Nothing yet" still says it may be coming online, as Friends does.
+// but empty, "Nothing yet" says what will show here.
 // Groups add rows of their own (an invite, being let in, people waiting to
 // join a group you run), which need no AppView and lead to the group's page.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -182,7 +182,7 @@ export default function Notifications() {
           ? 'Notifications need a connection. They show here when you’re back.'
           : couldnt
             ? 'The social feed didn’t answer just now.'
-            : 'When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here. The social side may still be coming online.'}
+            : 'When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here.'}
       </Empty>
     )
   } else {

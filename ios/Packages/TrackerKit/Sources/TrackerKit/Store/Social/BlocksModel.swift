@@ -67,7 +67,7 @@ import Observation
 
     /// `useChallengeBlocks`: everyone either side of a block with you.
     public var both: Set<String> {
-        BlockSet.both(own: Set(cx.store.blockedDids), edges: asked.flatMap(edges), ownRecords: cx.store.ownRecords)
+        BlockSet.both(own: cx.store.graph.allBlocks, edges: asked.flatMap(edges), ownRecords: cx.store.ownGraph(.block, fresh: true))
     }
 
     /// `useBlockedBy`: one account's side of it.
@@ -79,7 +79,11 @@ import Observation
     }
 
     /// `unblockAccount`: Unblock counts at once, whichever half said it.
-    public func unblock(_ did: String) {
+    ///
+    /// - Parameter who: named in a toast when Bluesky still has the block, on a
+    ///   page with no toast of its own (`unblockAccountHere`).
+    public func unblock(_ did: String, who: String? = nil) {
+        if let who, cx.store.blueskyHas(.block, did) { cx.toasts.push(BskyGraph.still(.block, who)) }
         if let viewer = cx.store.did { cx.caches.blockEdges.forgetBlock(of: did, by: viewer) }
         cx.store.unblockUser(did)
     }

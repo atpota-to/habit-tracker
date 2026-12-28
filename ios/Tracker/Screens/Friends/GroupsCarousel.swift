@@ -23,7 +23,7 @@ struct GroupsCarousel: View {
             } else if model.own != .known {
                 OwnUnknown(own: model.own).padding(.horizontal, 6).frame(minHeight: 56).padding(.top, 2)
             } else {
-                ListRow(title: "Start a challenge", subtitle: "Run it with friends, in public or in a private group",
+                ListRow(title: "Start a challenge", subtitle: GroupPage.startNote(spaces: cx.spaces.supported),
                         target: .perform { router.openNewChallenge() }, variant: .card)
                     .padding(.top, 2)
             }

@@ -9,19 +9,23 @@
 // its way; after one that failed, or offline with nothing loaded, it stays in
 // reach, aria-disabled, and a press says why (architecture rule 8).
 //
+// Unfollowing someone your Bluesky follows still name (D-36) says that it
+// changed only here.
+//
 // Signed out (a public page, P6.19) there is no account to follow from, so
 // there is no button.
 import { Button } from '../../ui'
-import { followUser, isBlocked, isFollowing, unfollowUser, useTrackers } from '../../state/trackerStore.js'
+import { blueskyHas, followUser, isBlocked, isFollowing, unfollowUser, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { FOLLOW_WAITS } from '../../utils/engagement.js'
+import { stillOnBluesky } from '../../utils/bskyGraph.js'
 
 /** `name` is what the button's accessible name calls them; without one it says "this account". */
 export default function FollowButton({ did, name, size = 'lg', full = false, variant, className }) {
   useTrackers() // re-render when follows or blocks change
-  const own = useOwnRecords()
+  const own = useOwnGraph('follow')
   const signedOut = useSignedOut()
   if (signedOut) return null
   const blocked = isBlocked(did)
@@ -46,7 +50,11 @@ export default function FollowButton({ did, name, size = 'lg', full = false, var
       </Button>
     )
   }
-  const toggle = () => (following ? unfollowUser(did) : followUser(did))
+  const toggle = () => {
+    if (!following) return followUser(did)
+    if (blueskyHas('follow', did)) pushToast(stillOnBluesky('follow', who), 'info')
+    return unfollowUser(did)
+  }
   return (
     <Button
       variant={variant || (following ? 'secondary' : 'primary')}

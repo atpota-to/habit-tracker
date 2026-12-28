@@ -82,7 +82,7 @@ import TrackerKit
         let store = parts.store, spaces = parts.spaces, support = parts.support
         return DeletionPageFacts(
             counts: counts, ownGroups: spaces.ownGroups(asked: asked), hasSpaces: !spaces.allSpaceUris.isEmpty,
-            isInOthersGroup: spaces.groups.contains { !$0.mine }, hasChallenges: !store.challenges.isEmpty,
+            spacesOff: spaces.reason == .backend, isInOthersGroup: spaces.groups.contains { !$0.mine }, hasChallenges: !store.challenges.isEmpty,
             hasLibraryTracker: store.trackers.contains { Library.libraryOf($0) != nil }, savedToHealth: savedToHealth,
             billing: support.billing, isBillingUnread: isBillingUnread, everSupported: support.server.supporter != nil)
     }

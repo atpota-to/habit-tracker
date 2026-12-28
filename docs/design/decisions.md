@@ -46,6 +46,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-33 | What a sign-in asks for | the backend's scopes | decided |
 | D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
 | D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
+| D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
 | D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
@@ -54,8 +55,10 @@ to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
 D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
 four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
 owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) was
-decided on 2026-12-01, on a branch merged on 2026-12-27. D-37 (emoji and any
-colour) was asked for by the owner on 2026-12-27, from a mock-up.
+decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
+and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
+(emoji and any colour) was asked for by the owner on 2026-12-27, from a
+mock-up.
 
 ---
 
@@ -937,7 +940,8 @@ is still his to change.
    copy when its host says it is gone, and after 90 days when it is only paused.
 
 The whole contract is `docs/design/account-deletion.md`: built as P11.1 to
-P11.3, not deployed (P11.4). What it leaves for the owner is its §19.
+P11.3, on in the web app since 2026-12-27; the consumer's part and the iOS
+build are left (P11.4). What it leaves for the owner is its §19.
 
 ## D-33 · What a sign-in asks for
 **Question.** The consent page listed 24 record types by their technical
@@ -1052,6 +1056,48 @@ default, personal data isn't made accessible to an indefinite number of people
 without the person's intervention. A Public start for ordinary trackers may sit
 badly with that, and data about health has rules of its own (Article 9). This
 decision was not reviewed by a lawyer, and nothing here is legal advice.
+
+## D-36 · Your Bluesky follows and blocks here
+
+**Question.** First run offers your Bluesky profile. Most people arriving also
+have follows and blocks on Bluesky, and start here following nobody and with
+nobody blocked. Should they be offered those too, and how?
+
+**Options.** Copy them once into this app's own follows and blocks; or read
+them live, the way Use Bluesky reads the profile.
+
+**Decision: live, from the records that are already there** (the owner,
+2026-12-27: "Live from Bluesky", and "just support and use the existing
+follower records"). `app.bsky.graph.follow` and `app.bsky.graph.block` count
+here for an account that says so. Nothing is copied into this app's records,
+and this app never writes or deletes a Bluesky one.
+
+What follows from that, chosen while building it and open to change:
+
+1. **The setting** is `bskyGraph` in the preferences record:
+   `{ follows, blocks, unfollowed?, unblocked? }`. Follows and blocks are
+   separate. First run asks in the profile step, both on at the start, and
+   only Finish writes it; Settings has it as Bluesky follows and blocks.
+2. **Undoing one here** can't touch Bluesky's record, so it is an exception,
+   kept in the same public record (at most 2,000 of each), and the toast says
+   Bluesky still has it. Following them again here takes the exception away.
+3. **A block wins over a follow**, wherever each came from.
+4. **Who is here.** Most people on such a list don't use this app. Counts,
+   lists and the feed have only those who do; a button on someone's page
+   knows them all.
+5. **Both ways.** Other people's follows and blocks have to count too, or a
+   Bluesky block would hide you from nobody. So the consumer keeps an index of
+   the two lists for the accounts that turned this on, for as long as it is
+   on, and the app offers nothing until that index is there.
+6. **Being followed** this way is told once, as any follow is, when the
+   person followed is here. A block never is.
+7. **No XP** for a Bluesky follow: it was made elsewhere, and a list of
+   thousands would be a level for nothing. Your data's file and Delete
+   account have this app's own records only.
+8. **Left out**: mutes, which Bluesky keeps private; blocks through a
+   moderation list; and past the newest 10,000 of either list.
+9. **iOS** has the same, over the same setting
+   (`docs/ios/port/27-bluesky-graph.md`).
 
 ## D-37 · A tracker's mark is an emoji, and its colour can be any colour
 

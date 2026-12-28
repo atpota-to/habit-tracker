@@ -7,7 +7,7 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira"
 private let run = "at://did:plc:mira/app.ethogram.entry/3krun", tracker = "at://did:plc:mira/app.ethogram.number/run"
-private let blocks = "trackerapp_block_records"
+private let blocks = "trackerapp_block_edges"
 
 @MainActor struct ActivityPageModelTests {
     private func world() async throws -> SocialWorld {

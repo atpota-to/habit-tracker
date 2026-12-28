@@ -111,6 +111,12 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.ethogram
+        # CFBundleName is PRODUCT_NAME: Xcode's generated value goes over one written in `info` above.
+        # The rest keep the target's name, which the module, the tests and Tools/check-release.mjs go by.
+        PRODUCT_NAME: $(TRACKER_DISPLAY_NAME)
+        PRODUCT_MODULE_NAME: Tracker
+        EXECUTABLE_NAME: Tracker
+        WRAPPER_NAME: Tracker.app
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: $(TRACKER_DISPLAY_NAME)   # I-2
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
@@ -192,7 +198,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.ethogram.widgets
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Tracker Widgets
+        INFOPLIST_KEY_CFBundleDisplayName: $(TRACKER_DISPLAY_NAME) Widgets
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor   # 00 §4.4: XcodeGen sets none for an extension
         ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
         SKIP_INSTALL: YES

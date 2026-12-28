@@ -139,7 +139,7 @@ public struct PreviewWorld: Sendable {
                            privacyPolicyURL: URL(string: PreviewTransport.webApp + LegalPage.privacy.path))
         var handles = Dictionary((records.directory?.all ?? []).map { ($0.handle, $0.did) }, uniquingKeysWith: { first, _ in first })
         handles[owner.handle] = owner.did
-        services = PreviewStoreServices(host: host, clock: clock, handles: handles)
+        services = PreviewStoreServices(host: host, clock: clock, handles: handles) { [appView] dids in appView?.get().accountsHere(dids) }
         authenticator = PreviewAuthenticator()
 
         // The device.

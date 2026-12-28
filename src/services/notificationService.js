@@ -5,7 +5,7 @@
 
 import { supabase } from './supabase.js'
 import { loadBlockExclusion } from './feedService.js'
-import { ownRecordsNow } from '../hooks/useOwnRecords.js'
+import { ownBlocksKnown } from '../hooks/useOwnRecords.js'
 
 // Notifications from a blocked account are suppressed in BOTH directions, like
 // every other surface: loadBlockExclusion(did, blockedDids) unions the viewer's
@@ -21,7 +21,7 @@ import { ownRecordsNow } from '../hooks/useOwnRecords.js'
 // (hooks/useOwnRecords#ownBlockRead, the default), so until then the
 // AppView's rows of who you blocked count too. loadNotifications is the same
 // read as a plain list ([] on any failure).
-export async function loadNotificationsResult(did, limit = 50, blockedDids = [], { localOutgoing = ownRecordsNow() === 'known' } = {}) {
+export async function loadNotificationsResult(did, limit = 50, blockedDids = [], { localOutgoing = ownBlocksKnown() } = {}) {
   if (!supabase || !did) return { ok: false, items: [] }
   try {
     let blockFailed = false

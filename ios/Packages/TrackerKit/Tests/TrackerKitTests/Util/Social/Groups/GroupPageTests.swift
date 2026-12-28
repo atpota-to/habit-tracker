@@ -189,5 +189,6 @@ import Testing
     @Test func theStartLine() {
         #expect(G.startLine(spaces: true) == "A challenge with anyone on Bluesky, or a private group with people you invite.")
         #expect(G.startLine(spaces: false) == "A challenge with anyone on Bluesky.")
+        #expect(G.startNote(spaces: true) == "Run it with friends, in public or in a private group" && G.startNote(spaces: false) == "Run it with friends")
     }
 }

@@ -81,7 +81,7 @@ struct PreviewTransport: HTTPTransport {
         if ask.base == Self.backend { return backend(ask) }
         if ask.base == Self.appView, let appView, let table = ask.path(after: "/rest/v1/") {
             let index = appView.get()
-            return index.mode == .hold ? nil : index.answer(request.method, table, ask.query, prefer: ask.header("prefer"))
+            return index.mode == .hold ? nil : index.answer(request.method, table, ask.query, body: ask.body, prefer: ask.header("prefer"))
         }
         if ask.base == Self.pds {
             if let method = ask.path(after: "/xrpc/") { return pds(method, ask) }
@@ -113,7 +113,9 @@ struct PreviewTransport: HTTPTransport {
             guard !host.isErased(account.did) else {
                 return .previewJSON(["success": false, "error": "This account's data was deleted", "code": "DATA_DELETED", "authenticated": false], status: 401)
             }
-            return .previewJSON(["authenticated": true, "capabilities": ["spaces": .bool(servesSpaces), "accountDeletion": true],
+            return .previewJSON(["authenticated": true,
+                                 "capabilities": ["spaces": .bool(servesSpaces), "spacesForm": .string(BFFCapabilities.spacesForm),
+                                                  "accountDeletion": true],
                                  "issuer": "https://bsky.social",
                                  "user": ["did": .string(account.did), "handle": .string(account.handle),
                                           "displayName": .string(account.displayName), "avatar": .null]])

@@ -18,7 +18,7 @@ struct LiveStoreServicesTests {
         let spaces = SpaceService(agent: rig.client.agent, client: rig.client, cache: SpaceSupportCache(kv: rig.kv) { rig.device.now() },
                                   ids: SequenceIDSource(), clock: rig.device)
         return LiveStoreServices(client: rig.client, spaces: spaces, identity: IdentityResolver(hosts: HostSettings(kv: rig.kv), transport: net),
-                                 transport: net, ids: SequenceIDSource(), clock: rig.device)
+                                 db: nil, transport: net, ids: SequenceIDSource(), clock: rig.device)
     }
 
     /// Every write the store makes, for `did`.
