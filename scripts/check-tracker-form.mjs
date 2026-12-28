@@ -146,7 +146,7 @@ group('what stops Next', () => {
   ok(F.stepBlocker('kind', EMPTY_DRAFT) === 'Pick a kind to continue', 'no kind')
   ok(F.stepBlocker('kind', amount) === '', 'a kind')
   ok(F.stepBlocker('details', amount) === 'Name it to continue', 'no name')
-  // Every new tracker has an emoji of its own (D-36), asked after its name.
+  // Every new tracker has an emoji of its own (D-37), asked after its name.
   ok(F.stepBlocker('details', { ...amount, name: 'Run' }) === F.EMOJI_BLOCKER && F.EMOJI_BLOCKER === 'Pick an emoji to continue', 'named, no emoji yet')
   ok(F.stepBlocker('details', { ...amount, name: 'Run', icon: 'PenLine' }) === F.EMOJI_BLOCKER, 'a legacy icon name is no emoji')
   ok(F.stepBlocker('details', { ...amount, name: 'Run', icon: '🏃' }) === '', 'named, with its emoji')
@@ -1664,7 +1664,7 @@ wgroup('workouts: each sport seeds its template, on either system', () => {
   const typed = { ...run, name: 'Lunch loops', color: 'moss', prompt: 'How far today?', icon: '🌤️', description: 'At lunch' }
   const ride = F.pickSport(typed, 'ride', { system: 'metric' })
   ok(ride.name === 'Lunch loops' && ride.color === 'moss' && ride.prompt === 'How far today?' && ride.icon === '🌤️' && ride.description === 'At lunch', 'a typed name, colour, question, emoji and description survive a sport switch')
-  // The sport's own emoji follows the sport (D-36); one the person picked stays (above).
+  // The sport's own emoji follows the sport (D-37); one the person picked stays (above).
   ok(run.icon === '🏃' && F.pickSport(run, 'ride', { system: 'metric' }).icon === '🚴' && F.pickSport(run, 'swim', { system: 'metric' }).icon === '🏊', 'a sport starts on its emoji, and a switch takes the new one')
   ok(F.pickKind(run, 'count').icon === '' && F.pickKind(typed, 'count').icon === '🌤️', 'leaving A workout drops the sport’s emoji, never a picked one')
   const books = F.pickKind(EMPTY_DRAFT, 'books')

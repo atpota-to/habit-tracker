@@ -228,7 +228,7 @@ public enum LabelTokens {
     )
 
     /// The roles of a label: written out above for the seven named ones, worked
-    /// out by `CustomColor` for a colour of the owner's own (web D-36).
+    /// out by `CustomColor` for a colour of the owner's own (web D-37).
     public static func colors(_ label: TrackerLabel) -> LabelColors {
         switch label {
         case .brick: brick

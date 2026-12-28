@@ -21,7 +21,7 @@
 //   label      the chip's words, and the tracker's name
 //   note       a short second word on the chip ("counts itself")
 //   preset     what draftFromPreset() takes (REAL figures), its emoji (`icon`,
-//              D-36) included; a typed idea has none, and firstRun.js's
+//              D-37) included; a typed idea has none, and firstRun.js's
 //              seedItemsFor gives it the one its words point at
 //   prompt     the question a check-in asks (D-1), or none (questionFor words one)
 //   slot       'morning' | 'evening': which check-in it joins when both are on

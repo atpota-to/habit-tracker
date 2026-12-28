@@ -80,7 +80,7 @@ struct TrackerRow: View {
             color: color, mark: .icon(icon), name: name, subtitle: subtitle, target: target, action: action, details: details)
     }
 
-    /// A tracker's row: its emoji on its tint (D-36), `TrackerGlyph.emoji(for:)`.
+    /// A tracker's row: its emoji on its tint (D-37), `TrackerGlyph.emoji(for:)`.
     init(
         color: TrackerLabel?, emoji: String, name: String, subtitle: String? = nil, target: ActionTarget? = nil,
         action: TrackerRowAction? = nil, details: TrackerRowDetails? = nil

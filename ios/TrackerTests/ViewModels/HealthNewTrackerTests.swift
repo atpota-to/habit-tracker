@@ -58,7 +58,7 @@ import TrackerKit
             model.draft = TrackerForm.pickHealth(model.draft, preset, viewer: store.unitsViewer)
             if let name { model.draft.name = name }
             // A workout's type brings its sport's emoji; every other type
-            // asks for one, as any new tracker does (D-36, 00 C-284).
+            // asks for one, as any new tracker does (D-37, 00 C-286).
             if TrackerGlyph.emoji(of: model.draft.icon).isEmpty { model.draft.icon = "📏" }
             // Nothing from Apple Health has a default for who can see it, nor
             // has a workout's heart rate (D-35).
@@ -177,7 +177,7 @@ import TrackerKit
         model.press()
         #expect(model.stop.missing == .name && model.state.step == .details && model.askedForPreset == 0)
         model.draft.name = "How I feel"
-        // Named, it asks for its emoji: a Health type brings none (D-36, 00 C-284).
+        // Named, it asks for its emoji: a Health type brings none (D-37, 00 C-286).
         model.press()
         #expect(model.stop.missing == .emoji && model.primaryWords == "Pick an emoji")
         model.draft.icon = "🙂"

@@ -146,7 +146,7 @@ export default function NewTracker() {
   // And while it waits for who can see it (D-35), that choice.
   const whoProps = { 'data-who-can-see': '', 'aria-describedby': tried && blocker === PICK_WHO ? whyId : undefined }
   const name = (c.draft.name || '').trim()
-  // A named tracker with no emoji yet (D-36): the button says what is next,
+  // A named tracker with no emoji yet (D-37): the button says what is next,
   // and a press opens the picker rather than only saying why not.
   const needsEmoji = blocker === EMOJI_BLOCKER
   const primaryWords = needsEmoji ? 'Pick an emoji' : last ? (name ? `Create ${name}` : 'Create it') : NEXT_WORDS[step]

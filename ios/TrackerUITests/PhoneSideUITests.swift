@@ -65,7 +65,7 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         name.tap()
         name.typeText("Glasses")
         isInView(name, in: app)
-        // Return is Next: named, it asks for its emoji (D-36).
+        // Return is Next: named, it asks for its emoji (D-37).
         name.typeText("\n")
         let emoji = app.searchFields["Search every emoji"].firstMatch
         XCTAssertTrue(emoji.waitForExistence(timeout: 10))

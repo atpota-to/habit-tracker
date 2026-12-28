@@ -386,7 +386,7 @@ import Testing
             let made = Self.challenge("November", "dataset", ["inputMethod": "form", "entryMode": "workout", "sport": .string(sport), "fields": distance])
             #expect(made == Self.subject("dataset", ["name": "November", "inputMethod": "form", "entryMode": "workout", "sport": .string(sport)]))
             #expect(TrackerGlyph.name(for: made) == .run)
-            // check-glyphs: a streak on a workout wears its sport (D-36).
+            // check-glyphs: a streak on a workout wears its sport (D-37).
             #expect(TrackerGlyph.emoji(for: made) == TrackerGlyph.sportEmoji(sport))
         }
         #expect(Self.challenge("November", "dataset", ["inputMethod": "form", "sport": "run"]) == Self.subject("dataset", ["name": "November", "inputMethod": "form"]))

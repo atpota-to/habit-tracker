@@ -39,7 +39,7 @@ extension TrackerForm {
         }
         let name = JSText.trim(d.name)
         if name.isEmpty || Workout.sports.contains(where: { JSText.utf8Equal($0.name, name) }) { out.name = seeded.name }
-        // Its template's emoji, unless the person picked their own (D-36).
+        // Its template's emoji, unless the person picked their own (D-37).
         out.icon = seededIcon(d, seeded.icon.isEmpty ? TrackerGlyph.sportEmoji(sport) ?? "" : seeded.icon)
         if d.color.isEmpty { out.color = seeded.color }
         out.config = DraftConfig(fields: HealthData.askHeart(fields), rollups: [], entryMode: "workout", sport: sport)

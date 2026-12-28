@@ -26,7 +26,7 @@ struct DraftForm {
     /// it, and which press that was.
     var askedColumn: AskedColumn?
     /// New tracker's presses stopped for want of an emoji: each opens the
-    /// picker (web D-36).
+    /// picker (web D-37).
     var askedEmoji = 0
     /// What Apple Health fixes while it fills the tracker in.
     var healthLocks = HealthFormLocks()

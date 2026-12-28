@@ -116,7 +116,7 @@ private spaces off. Start from `docs/SPACES.md`, "From the alpha", then
 alpha.
 
 **Emoji and any colour are ported and have never been built (2026-12-28, web
-D-36, plan P13.4).** A tracker's mark is its emoji here too, New tracker asks
+D-37, plan P14.4).** A tracker's mark is its emoji here too, New tracker asks
 for one, and `color` may hold a hex. It was written in a cloud session with no
 Mac: TrackerKit's part was built and tested on Linux; **the app and its tests
 were only parsed** (`swiftc -frontend -parse`), so nothing in the app targets
@@ -125,7 +125,7 @@ else here:
 
 1. Build the app. Expect compile errors: about fifty app files and a dozen
    test files changed with no compiler behind them. `TrackerLabel` is a
-   struct now (a named id or a hex, C-283), so anything that switched over
+   struct now (a named id or a hex, C-285), so anything that switched over
    its cases is where to look first.
 2. Run `TrackerMarkTests`, `NewTrackerViewModelTests`, `HealthNewTrackerTests`,
    `FirstRunViewModelTests`, `ChoosingTests`, `ColourTokenTests`,
@@ -143,7 +143,7 @@ else here:
      the sheet's scroll view; the grid is a `LazyVGrid` of 44 pt cells. Does
      the header stay put, and does the grid keep its height while a search
      narrows it?
-   - Pick a colour: the system's `ColorPicker` (C-285, I-135). Its setter may
+   - Pick a colour: the system's `ColorPicker` (C-287, I-135). Its setter may
      fire while a finger is still moving, and a colour picked in Display P3
      is read back as sRGB; `TrackerMarkTests` asserts that and has never run.
    - A custom colour's palette is worked out once and kept (96 colours, a
@@ -170,11 +170,11 @@ What is here:
   emoji (`EmojiSheet.swift`) and Pick a colour (`ColourSheet.swift`) from a
   tracker's Details; New tracker's Next reading "Pick an emoji" and opening
   the sheet; the gallery's samples.
-- **Where it means to differ** (00's C-283 to C-287): the colour sheet is the
+- **Where it means to differ** (00's C-285 to C-289): the colour sheet is the
   system's picker inside ours, not the web's field (I-135 asks the owner);
   the emoji sheet has no double tap and no arrow-key walk of the grid, and
   its search isn't focused when it opens; a Health type that is no workout
-  brings no emoji, so the person is asked (C-284).
+  brings no emoji, so the person is asked (C-286).
 - **Left as it was**: the Live Activity draws a stopwatch and takes only the
   tracker's colour (a hex too, through `LabelPalette`); Shortcuts' pickers
   keep their SF Symbols, since an entity's picture there is a symbol or
@@ -198,9 +198,9 @@ Then:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 287 rulings (§7, C-1 to C-287). §4 says where
+   concurrency rules (§6) and 289 rulings (§7, C-1 to C-289). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 288, and a new question 136.
+   free number, 290, and a new question 136.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -2889,8 +2889,8 @@ What the research could not confirm without Xcode, and what the build found:
   - From `main`'s D-33: `LexiconFixtureTests` knows the 28th lexicon,
     `authFull`, a permission set; it failed there without this.
   - The next free numbers are C-283 and I-135.
-- 2026-12-28: **a tracker's emoji and any colour** (web D-36, plan P13.4; 00's
-  C-283 to C-287 and I-135), from a cloud session with no Mac, so **the app is
+- 2026-12-28: **a tracker's emoji and any colour** (web D-37, plan P14.4; 00's
+  C-285 to C-289 and I-135), from a cloud session with no Mac, so **the app is
   not built or tested since**: "Next session: start here" has what to do
   first.
   - TrackerKit: `CustomColor` and `TrackerLabel` as a named id or a hex, the
@@ -2918,4 +2918,4 @@ What the research could not confirm without Xcode, and what the build found:
     is held to (`check-glyphs` asserts it). No behaviour changed.
   - `LocalOverlayTests` imports `SwiftOverlayShims` on Linux only, which the
     package's tests needed to build there.
-  - The next free numbers are C-288 and I-136.
+  - The next free numbers are C-290 and I-136.

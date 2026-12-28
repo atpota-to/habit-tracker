@@ -1,4 +1,4 @@
-// A tracker's mark: its emoji (D-36), the one every screen leads a tracker
+// A tracker's mark: its emoji (D-37), the one every screen leads a tracker
 // with (spec §5), so Guitar wears 🎸 on Home, the check-in card, the
 // summary, the board, its page, the log sheet, check-in setup and the
 // groups. utils/trackerGlyph.js#emojiFor picks it: the tracker's own, else

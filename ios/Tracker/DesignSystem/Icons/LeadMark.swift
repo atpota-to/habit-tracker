@@ -1,5 +1,5 @@
 // What a row, a tile, a card or a hero leads with (docs/ios/port/
-// 10-design-system.md §7.1; D-36): a tracker's emoji, or a line icon for what
+// 10-design-system.md §7.1; D-37): a tracker's emoji, or a line icon for what
 // is not a tracker (a group, a lock, Apple Health). The web's primitives take
 // any node there; this is the two it passes.
 //

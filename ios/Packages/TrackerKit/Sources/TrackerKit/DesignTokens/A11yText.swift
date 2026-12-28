@@ -19,7 +19,7 @@ import Foundation
 public enum DesignStrings {
     // Choosing and typing
     public static let swatches = "Colour"
-    /// The swatches' last circle, which opens every colour (web D-36).
+    /// The swatches' last circle, which opens every colour (web D-37).
     public static let anyColour = "Any colour"
     public static let quickPicks = "Quick picks"
     public static let oneLess = "One less"

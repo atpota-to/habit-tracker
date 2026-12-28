@@ -21,7 +21,7 @@ import Testing
         CreateTrackerState(kind: kind, inPersonal: inPersonal, step: step, viewer: F.metric)
     }
 
-    /// Named, with an emoji (D-36), on the last step.
+    /// Named, with an emoji (D-37), on the last step.
     static func ready(_ kind: KindID = .amount, name: String = "Run") -> CreateTrackerState {
         var s = fresh()
         s.draft = F.pick(kind)
@@ -51,7 +51,7 @@ import Testing
         #expect(s.title == "The details" && s.primary == "Next: goal" && s.progress == "2 of 4")
         #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = " Water "
-        // Named, with no emoji yet (D-36): the button says what is next, and
+        // Named, with no emoji yet (D-37): the button says what is next, and
         // a press opens the picker.
         #expect(s.needsEmoji(Self.at(), cal: F.cal) && s.primary(Self.at(), cal: F.cal) == "Pick an emoji" && s.primary == "Next: goal")
         #expect(s.blocker(Self.at(), cal: F.cal) == "Pick an emoji to continue")

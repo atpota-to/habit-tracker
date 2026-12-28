@@ -55,7 +55,7 @@ struct ChoiceCard<Settings: View>: View {
     /// - Parameters:
     ///   - badge: A word beside the title: "Default".
     ///   - icon: Beside a row's title, over a tile's, before a wide one's.
-    ///   - emoji: A tracker's emoji (D-36), drawn in place of `icon` when
+    ///   - emoji: A tracker's emoji (D-37), drawn in place of `icon` when
     ///     there is one.
     ///   - color: Draws a row's icon on this label's tint: "Your Run tracker".
     ///   - picture: In place of a row's icon, drawn as it is: a badge.
@@ -330,7 +330,7 @@ private struct ChoiceFace: View {
             picture
         } else if let lead {
             if let color {
-                // The tracker's tint under its emoji (D-36).
+                // The tracker's tint under its emoji (D-37).
                 LeadMarkView(lead, size: 13, scales: false)
                     .frame(width: 22, height: 22)
                     .foregroundStyle(color.palette.ink)

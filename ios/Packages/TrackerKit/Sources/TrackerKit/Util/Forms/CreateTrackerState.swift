@@ -97,7 +97,7 @@ public struct CreateTrackerState: Sendable, Hashable {
         return why.isEmpty && audience(at) == nil ? HealthData.pickWho : why
     }
 
-    /// A named tracker with no emoji yet (D-36): the button reads "Pick an
+    /// A named tracker with no emoji yet (D-37): the button reads "Pick an
     /// emoji", and a press opens the picker rather than only saying why not.
     public func needsEmoji(_ at: CreateTrackerStanding, cal: JSCalendar) -> Bool {
         blocker(at, cal: cal) == TrackerForm.emojiBlocker
@@ -117,7 +117,7 @@ public struct CreateTrackerState: Sendable, Hashable {
     /// Where focus goes when Next or Create is stopped.
     public enum Missing: Sendable, Hashable {
         case kind, sport, name
-        /// Its emoji (D-36): the picker opens.
+        /// Its emoji (D-37): the picker opens.
         case emoji
         /// From another app: where it counts from, or the field with an error.
         case source, connection

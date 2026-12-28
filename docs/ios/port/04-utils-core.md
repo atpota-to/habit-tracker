@@ -4012,7 +4012,7 @@ export const LABELS = [
 export const LABEL_IDS = LABELS.map((l) => l.id)   // ['brick','slate','mustard','moss','plum','kraft']
 ```
 
-`labelOf(trackerOrRaw)` (web D-36: a colour is one of the six or a hex of
+`labelOf(trackerOrRaw)` (web D-37: a colour is one of the six or a hex of
 the owner's own): raw = the string, or `tracker.value.color`;
 null/undefined → null; `v = String(raw).trim()`; empty → null; `id =
 v.toLowerCase()`; a label id → it; anything not beginning with `#` → null
@@ -4031,7 +4031,7 @@ colour (`data-label` → tokens); in SwiftUI the design system maps the id to
 its colour roles (`10-design-system.md`), a hex's worked out by
 `CustomColor` (§2.13.1).
 
-Swift (C-23 as amended by C-283, built at K1.4 and rebuilt for D-36): the
+Swift (C-23 as amended by C-285, built at K1.4 and rebuilt for D-37): the
 views get a total type, `TrackerLabel`: a `RawRepresentable` struct whose
 raw value is one of the seven named ids (the six and `grey`, the static
 members and `allCases`, in the Swatches' order) or a hex, `#RRGGBB` in
@@ -4049,7 +4049,7 @@ name) and a hex as it is. `TrackerLabel(rawValue:)` takes a named id
 exactly or a hex beginning with `#`, so a snapshot or an intent's stored
 label decodes to the same value `labelOf` gives.
 
-#### 2.13.1 `customColor.js` (web D-36)
+#### 2.13.1 `customColor.js` (web D-37)
 
 A hex's fifteen roles in both themes, to the contrast rules the six labels
 keep (spec §3.3 "A colour of your own"). It imports nothing (`api/og.js`
@@ -4068,7 +4068,7 @@ are 10 §3.3.1's; what a util reads of it:
 - `TINT_SHOWS` (`light: 1.12`, `dark: 1.25`): how far a tint stands from
   the page. `contrast(a, b)`: WCAG contrast of two hexes.
 - `hexToHsv`, `hsvToHex`: the web's colour field. Not ported: the app picks
-  in the system's colour picker (C-285).
+  in the system's colour picker (C-287).
 
 Swift: `DesignTokens/CustomColor.swift` (`CustomColor.normalizeHex`,
 `isCustomColor`, `roles(_:) -> CustomColorRoles?`, `contrast`,
@@ -6061,7 +6061,7 @@ public enum NumMath {
     public static func initials(_ name: String?) -> String           // UTF-16 code units (JSText.utf16Prefix), a cut surrogate dropped (2.12.4)
 }
 
-// Util/Labels.swift (built at K1.4, C-23; a struct since D-36, C-283)
+// Util/Labels.swift (built at K1.4, C-23; a struct since D-37, C-285)
 public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseIterable {
     public let rawValue: String                                       // a named id, or "#RRGGBB" in upper case
     public static let brick, slate, mustard, moss, plum, kraft, grey: TrackerLabel
@@ -6076,7 +6076,7 @@ public enum TrackerLabels {
     public struct Entry: Sendable, Hashable { public let id: TrackerLabel; public let name: String; public let hue: Double }
     public static let labels: [Entry]                                 // LABELS: the six, picker order (no grey)
     public static let ids: [TrackerLabel]                             // LABEL_IDS
-    public static func labelOf(_ raw: String?) -> TrackerLabel?       // nil = no label; never .grey; a hex is itself (D-36)
+    public static func labelOf(_ raw: String?) -> TrackerLabel?       // nil = no label; never .grey; a hex is itself (D-37)
     public static func labelOf(_ tracker: TrackerRef?) -> TrackerLabel?   // value["color"]: absent or null → nil, else jsString
     public static func labelName(_ id: TrackerLabel?) -> String       // "None" for nil and .grey; a hex as it is
     public static func colorIdOf(_ raw: String?) -> TrackerLabel      // trackerGlyph.colorIdOf: labelOf ?? .grey
@@ -8552,8 +8552,8 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `hmsToSeconds(hours: 'Infinity', minutes: '0')`, `(hours: '1e20')` (K2.1; JS `Infinity` and 3.6e23; `-Infinity` hours with `Infinity` minutes NaN) | 0, 0 |
 | `elapsedSeconds(iso day 0 13:50, NOW2)` | 2520 |
 | `armedClockTracker(trackers, running reading, nil)`; no running; + a second time tracker; that one as lastUri | reading; reading; nil; the second |
-| `labelOf` `brick`, `' Slate '`, `'#3E6CA0'`, `'#888888'`, `{}`, `'grey'`, nil, `'moss'` (web D-36, Node 2026-12-28) | brick, slate, `#3E6CA0`, `#888888`, nil, nil, nil, moss |
-| `labelOf` `#c0392b`, `#e67e22`, `#f1c40f`, `#27ae60`, `#8e44ad`, `#fff`, `#000`, `#a0522d`, `#abc`, `#7fff00`, `#ff00ff`, `#00ffff`, `#0000ff`, `Brick`, `' MOSS '`, `gray`, `#12345`, `3E6CA0`, `#3e6ca0ff`, `' #3e6ca0 '` (web D-36, Node 2026-12-28) | `#C0392B`, `#E67E22`, `#F1C40F`, `#27AE60`, `#8E44AD`, `#FFFFFF`, `#000000`, `#A0522D`, `#AABBCC`, `#7FFF00`, `#FF00FF`, `#00FFFF`, `#0000FF`, brick, moss, nil, nil, nil, nil, `#3E6CA0` |
+| `labelOf` `brick`, `' Slate '`, `'#3E6CA0'`, `'#888888'`, `{}`, `'grey'`, nil, `'moss'` (web D-37, Node 2026-12-28) | brick, slate, `#3E6CA0`, `#888888`, nil, nil, nil, moss |
+| `labelOf` `#c0392b`, `#e67e22`, `#f1c40f`, `#27ae60`, `#8e44ad`, `#fff`, `#000`, `#a0522d`, `#abc`, `#7fff00`, `#ff00ff`, `#00ffff`, `#0000ff`, `Brick`, `' MOSS '`, `gray`, `#12345`, `3E6CA0`, `#3e6ca0ff`, `' #3e6ca0 '` (web D-37, Node 2026-12-28) | `#C0392B`, `#E67E22`, `#F1C40F`, `#27AE60`, `#8E44AD`, `#FFFFFF`, `#000000`, `#A0522D`, `#AABBCC`, `#7FFF00`, `#FF00FF`, `#00FFFF`, `#0000FF`, brick, moss, nil, nil, nil, nil, `#3E6CA0` |
 | `LABEL_IDS` | `[brick, slate, mustard, moss, plum, kraft]`; `labelName('plum')` Plum, `(nil)` None, `('grey')` None, `('#C2267A')` `#C2267A`; `isCustomLabel('#C2267A')` true, `('brick')` and `(nil)` false |
 | `clockText` 3130, 330, 3725, 3600, 59, 60, 36000, 59.6, 3599.5, `'90'` (scratch `vec1.mjs`; `check-workouts.mjs`) | `52:10`, `5:30`, `1:02:05`, `1:00:00`, `0:59`, `1:00`, `10:00:00`, `1:00`, `1:00:00`, `1:30` |
 | `clockText` 0, -5, -1, NaN, nil | `''` each |

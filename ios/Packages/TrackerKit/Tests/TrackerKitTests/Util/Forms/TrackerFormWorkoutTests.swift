@@ -90,7 +90,7 @@ import Testing
         let ride = F.pickSport(run.with(typed), "ride", system: .metric)
         #expect(ride.name == "Lunch loops" && ride.color == "moss" && ride.prompt == "How far today?")
         #expect(ride.icon == "🌤️" && ride.description == "At lunch")
-        // The sport's own emoji follows the sport (D-36); one the person picked stays (above).
+        // The sport's own emoji follows the sport (D-37); one the person picked stays (above).
         #expect(run.icon == "🏃" && F.pickSport(run, "ride", system: .metric).icon == "🚴" && swim("{}").icon == "🏊")
         // Leaving A workout drops the sport's emoji, never a picked one.
         #expect(X.pick(.count, from: run).icon == "" && X.pick(.count, from: run.with(typed)).icon == "🌤️")

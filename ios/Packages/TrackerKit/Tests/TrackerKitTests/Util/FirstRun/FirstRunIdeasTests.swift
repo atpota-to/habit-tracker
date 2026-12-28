@@ -33,7 +33,7 @@ import Testing
         #expect(idea.note == note)
         #expect(!idea.isCustom)
         #expect(idea.preset.name == label)
-        // Each has an emoji of its own, one whole emoji (D-36; which one,
+        // Each has an emoji of its own, one whole emoji (D-37; which one,
         // `TrackerMarksTests.everyIdeaStartsWithAnEmoji`).
         let icon = try #require(idea.preset.icon)
         #expect(!icon.isEmpty && TrackerGlyph.emoji(of: icon) == icon)
@@ -54,7 +54,7 @@ import Testing
 
     @Test func theirPresets() throws {
         func raw(_ id: String) throws -> JSONObject { try #require(FirstRunIdeas.ideas.first { $0.id == id }).preset.raw }
-        // From the catalogue, under its own name and colour, with the preset's emoji (D-36).
+        // From the catalogue, under its own name and colour, with the preset's emoji (D-37).
         #expect(try raw("idea:water") == [
             "id": "gen-water", "substrate": "number", "inputMethod": "counter", "name": "Water", "icon": "💧", "unit": "glasses",
             "color": "slate", "goal": ["type": "streak", "frequency": "daily", "timesPerPeriod": 8],

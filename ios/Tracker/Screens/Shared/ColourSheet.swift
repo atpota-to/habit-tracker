@@ -1,9 +1,9 @@
-// Pick a colour (web D-36; docs/ios/port/12-screens-trackers.md §10.4.2 "Pick a
+// Pick a colour (web D-37; docs/ios/port/12-screens-trackers.md §10.4.2 "Pick a
 // colour"; the web's `ColourSheet.jsx`): any colour for a tracker, or one of
 // the seven it always had. The sample at the top is the tracker as its
 // screens draw it: its solid under a check-in card's words and white tile,
 // and its tint under a row's tile. The colour is picked in the system's
-// colour picker (C-285), typed as a hex, or pressed among the seven. About
+// colour picker (C-287), typed as a hex, or pressed among the seven. About
 // one colour in four is drawn a little lighter or darker than picked, so the
 // words on it read, and the line under the hex says so only then; the record
 // keeps the colour as picked. What it holds and says is TrackerKit's

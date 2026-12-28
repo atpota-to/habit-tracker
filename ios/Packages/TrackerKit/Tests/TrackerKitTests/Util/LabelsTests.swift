@@ -1,8 +1,8 @@
 // Tracker colours (docs/ios/port/04-utils-core.md §2.13, §3.3, vectors §5.12;
-// C-23 and C-283; `src/utils/labels.js`, `src/ui/labels.js`,
+// C-23 and C-285; `src/utils/labels.js`, `src/ui/labels.js`,
 // `src/utils/trackerGlyph.js#colorIdOf`; check-checkin.mjs and
 // check-glyphs.mjs). Every row was computed by Node 22 from the web's
-// `labelOf` and `colorIdOf` after D-36 (a hex is itself, no longer its
+// `labelOf` and `colorIdOf` after D-37 (a hex is itself, no longer its
 // nearest label), the record forms (`labelOf({ value: { color } })`) too.
 
 import Foundation

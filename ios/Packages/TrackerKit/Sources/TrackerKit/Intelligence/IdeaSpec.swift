@@ -322,7 +322,7 @@ public enum IdeaSpec {
         guard idea.isCustom, let draft = draft(shape, typed: idea.label, system: system, cal: cal),
               let substrate = draft.substrate, let kind = TrackerForm.kindOf(draft).flatMap(TrackerForm.kind),
               shape.kind != .pickOne || !words(shape.options).isEmpty,
-              // First run asks for no emoji: `FirstRun.seedItems` gives each idea one (D-36).
+              // First run asks for no emoji: `FirstRun.seedItems` gives each idea one (D-37).
               TrackerForm.createBlocker(draft, emoji: false, cal: cal).isEmpty else { return nil }
         // A record's own keys, less what the idea holds itself.
         var raw = Drafts.buildFields(draft, now: now, system: system, cal: cal)

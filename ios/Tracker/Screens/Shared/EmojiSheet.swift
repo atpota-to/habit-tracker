@@ -1,4 +1,4 @@
-// Pick an emoji (web D-36; docs/ios/port/12-screens-trackers.md §10.4.1 "Pick an
+// Pick an emoji (web D-37; docs/ios/port/12-screens-trackers.md §10.4.1 "Pick an
 // emoji"; the web's `EmojiSheet.jsx`): a tracker's emoji, from every emoji
 // there is. The search and the nine groups stay put over the grid. With
 // nothing typed the grid is "Suggested for <name>" and then the open group;

@@ -1,4 +1,4 @@
-// The words and small rules of a tracker's two pickers (D-36): Pick an emoji
+// The words and small rules of a tracker's two pickers (D-37): Pick an emoji
 // and Pick a colour (screens/shared/EmojiSheet.jsx and ColourSheet.jsx draw
 // them). Pure, so check-glyphs asserts them and the iOS exporter reads them.
 

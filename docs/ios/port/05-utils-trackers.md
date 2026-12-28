@@ -746,15 +746,15 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `emojiParts` | `(icon) → string[]` | the first emoji's parts, modifiers dropped |
 | `glyphForEmoji` | `(icon) → glyph \| null` | |
 | `glyphForName` | `(name) → glyph \| null` | |
-| `glyphNameFor` | `(tracker, { kind }) → glyph` | the one glyph rule (a library's glyph after the sport's and before the plug, #176; since D-36 a substrate other than `number` answers before a caller's `kind`) |
-| `GLYPH_EMOJI` | const (frozen, 21: every glyph → an emoji) | the emoji a glyph stands in as (D-36, 2.7.5) |
-| `SPORT_EMOJI` | const (frozen, 6) | a workout's emoji by sport (D-36) |
+| `glyphNameFor` | `(tracker, { kind }) → glyph` | the one glyph rule (a library's glyph after the sport's and before the plug, #176; since D-37 a substrate other than `number` answers before a caller's `kind`) |
+| `GLYPH_EMOJI` | const (frozen, 21: every glyph → an emoji) | the emoji a glyph stands in as (D-37, 2.7.5) |
+| `SPORT_EMOJI` | const (frozen, 6) | a workout's emoji by sport (D-37) |
 | `TROPHY_EMOJI` | `GLYPH_EMOJI.trophy` | a race's emoji (06 `challengeEmoji`) |
-| `emojiOf` | `(icon) → emoji \| ''` | the emoji an `icon` holds, whole (D-36) |
-| `emojiFor` | `(tracker, { kind }) → emoji` | the emoji a tracker wears, never empty (D-36) |
+| `emojiOf` | `(icon) → emoji \| ''` | the emoji an `icon` holds, whole (D-37) |
+| `emojiFor` | `(tracker, { kind }) → emoji` | the emoji a tracker wears, never empty (D-37) |
 | `draftAsTracker` | `(draft) → { substrate, value } \| null` | the tracker a draft would save as (a workout's mode and sport too) |
 | `challengeAsTracker` | `(challengeValue) → { substrate, value } \| null` | what a challenge's clone would be (a workout's mode and sport too) |
-| `colorIdOf` | `(trackerOrColor) → labelId \| hex` | `labelOf(x) \|\| 'grey'`; a hex of the owner's own since D-36 (04 §2.13) |
+| `colorIdOf` | `(trackerOrColor) → labelId \| hex` | `labelOf(x) \|\| 'grey'`; a hex of the owner's own since D-37 (04 §2.13) |
 
 ### 1.8 `spec.js` (spec text)
 
@@ -2128,7 +2128,7 @@ createBlocker(d, { goal = true, emoji = true } = {}):          // + privacy, D-3
   if kindOf(d) === 'auto': why = connectionBlocker(d.connection || {}); if why → `${why} to continue`
   if LIBRARY_IDS.includes(kindOf(d)) && d.space → 'Books and films can’t go in a private space'   // #176; 14 0 (6)
   base = blockerFor(d); if base → base
-  if emoji && !emojiOf(d?.icon) → EMOJI_BLOCKER                 // D-36, 2.7.5: 'Pick an emoji to continue'
+  if emoji && !emojiOf(d?.icon) → EMOJI_BLOCKER                 // D-37, 2.7.5: 'Pick an emoji to continue'
   number + rating: r = d.config?.rating; if r && !cleanRating(r) → 'Make the top of the range higher than the bottom'
   dataset:
     rows = config.fields || []; keys = numericFieldKeys(rows)
@@ -2150,7 +2150,7 @@ settingsBlocker(d, { storedKeys = new Set() }):
   !String(d?.name || '').trim() → 'Name it to save'
   rows = dataset ? config.fields : game ? config.roundFields : []
   rows.some(r => r.key && storedKeys.has(r.key) && !String(r.label||'').trim()) → 'Name every column that holds data'
-  return createBlocker(d, { emoji: false }).replace(/ to continue$/, ' to save')   // settings never ask for an emoji (D-36)
+  return createBlocker(d, { emoji: false }).replace(/ to continue$/, ' to save')   // settings never ask for an emoji (D-37)
 ```
 
 Note `connectionBlocker({})` with no collection is `'Pick where it counts from'`
@@ -4777,7 +4777,7 @@ glyphForEmoji(v.icon) || glyphForName(v.name)
 || Library.libraryById(Library.libraryOf(tracker))?.glyph                        // step 2c, #176: 'book' | 'film' (14 2.1)
 || (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null)
 || own(INPUT_GLYPH, inputMethodOf(tracker))
-|| (substrateOf(tracker) !== 'number' ? own(SUBSTRATE_GLYPH, substrateOf(tracker)) : null)   // D-36: before a caller's kind
+|| (substrateOf(tracker) !== 'number' ? own(SUBSTRATE_GLYPH, substrateOf(tracker)) : null)   // D-37: before a caller's kind
 || own(INPUT_GLYPH, kind) || own(SUBSTRATE_GLYPH, substrateOf(tracker))
 || 'amount'
 glyphForName(name): text = String(name ?? ''); blank (trim) → null; the first NAME_GLYPH regex that tests true
@@ -4811,7 +4811,7 @@ sport `'constructor'` or `'__proto__'` → `run`; substrate `'constructor'`
 `substrateOf(t) = t?.substrate ?? t?.kind` (legacy `kind` honoured).
 `inputMethodOf(t) = t?.value?.inputMethod ?? null`.
 
-Since D-36 a time, list, form, game or project is what it is: a caller's
+Since D-37 a time, list, form, game or project is what it is: a caller's
 `kind` only speaks for a number whose input the record doesn't say, so a
 tracker's mark is the same on a check-in card as everywhere else
 (`check-glyphs`: "a caller's kind never changes a tracker's mark"). A
@@ -4861,7 +4861,7 @@ connection is copied whole): the preview wears `book` or `film`, as the
 saved tracker does.
 
 
-#### 2.7.5 The emoji (web D-36)
+#### 2.7.5 The emoji (web D-37)
 
 A tracker's mark is its emoji (`icon`), drawn on every screen that draws a
 tracker. One without an emoji wears a stand-in, and nothing is written
@@ -4926,7 +4926,7 @@ check-in's cards and queue; `boardTiles`; the summary), and a draft's is
   !emojiOf(d?.icon)`, right after `blockerFor(d)` (the name) and before
   the rating range: an emoji is asked after the name, whose words the
   picker suggests from. `settingsBlocker` passes `emoji: false`: a tracker
-  made before D-36, or by another app, saves as it is.
+  made before D-37, or by another app, saves as it is.
 - `TEMPLATE_EMOJI` = the six `SPORT_EMOJI` values, `GLYPH_EMOJI.book` and
   `GLYPH_EMOJI.film`. `seededIcon(draft, emoji)` = `!emojiOf(draft?.icon)
   || TEMPLATE_EMOJI.has(draft.icon) ? emoji || '' : draft.icon`: a
@@ -4940,7 +4940,7 @@ check-in's cards and queue; `boardTiles`; the summary), and a draft's is
   `seededIcon(_:_:)`; `CreateTrackerState.Missing.emoji`,
   `needsEmoji(_:cal:)`, `pickEmojiWords` ("Pick an emoji") and
   `primary(_:cal:)`, the Next button's words (12 §8).
-- **Apple Health (iOS only, C-284).** `TrackerForm.pickHealth` gives a
+- **Apple Health (iOS only, C-286).** `TrackerForm.pickHealth` gives a
   workout type its sport's emoji through `pickSport` and
   `seededIcon`; every other Health type brings none, so the person is
   asked, as for any new tracker.
@@ -5524,7 +5524,7 @@ and a day whose rows carry none reads `'Done'`.
   `last = today's entries' stamps (updatedAt || createdAt || endedAt) with finite Date.parse, .sort().pop()`
   (string sort of ISO stamps; both leave out a stamp that is its own day's
   noon in UTC, on an entry with no `startedAt`, C-246: `dates.js#isDayStamp`); `clock = w.clock && last ? hhmm(new Date(Date.parse(last))) : null`;
-  push `{ uri, name: name || 'Untitled', color: colorIdOf(t), emoji: emojiFor(t) /* `glyph: glyphNameFor(t)` before D-36 */, value: clock ? `${w.text} · ${clock}` : w.text }`.
+  push `{ uri, name: name || 'Untitled', color: colorIdOf(t), emoji: emojiFor(t) /* `glyph: glyphNameFor(t)` before D-37 */, value: clock ? `${w.text} · ${clock}` : w.text }`.
   D1: `['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m']`.
 - `todayTrackers({ trackers, entriesByTracker, config, now })`: key =
   `dayKey(now)` or null; in check-in order; skip not live and projects;
@@ -7528,9 +7528,9 @@ searchEmojis(query, limit = 300, minScore = 0):
 suggestEmojis(text, limit = 12):
   words = tokens of text with length >= 3, not in STOP, deduped, at most 6
   perWord = words.map(w => hits = searchEmojis(w, 8, EXACT_KEY).emojis; [...non-faces, ...faces].slice(0, 4))
-  round-robin rank 0...3 over perWord, skipping seen, until `limit`      // wordEmojis(text, limit), D-36
+  round-robin rank 0...3 over perWord, skipping seen, until `limit`      // wordEmojis(text, limit), D-37
   none → SUGGESTED_EMOJIS.slice(0, limit)
-emojiForWords(text) = wordEmojis(text, 1)[0] || ''                        // D-36: first run's emoji for a typed idea
+emojiForWords(text) = wordEmojis(text, 1)[0] || ''                        // D-37: first run's emoji for a typed idea
 ```
 
 Gotchas: `e.includes(raw)` is a UTF-16 substring test (a pasted part of a
@@ -7595,7 +7595,7 @@ parts.join(' ')
   none → skip; `draft.name = idea.label`; `idea.prompt` → `draft.prompt`;
   `v` from a Map or an object; public/unlisted → `draft.visibility`;
   `fields = buildFields(draft, { now })`; with no `fields.icon`, the emoji
-  the idea's words point at, else its kind's (D-36, 2.7.5); push
+  the idea's words point at, else its kind's (D-37, 2.7.5); push
   `{ id: idea.id, substrate: draft.substrate, fields }`.
   The fields carry no `$type`/`createdAt` (createTracker stamps them).
   Both calls take the viewer's system by default (no `system` passed), so
@@ -9054,7 +9054,7 @@ public enum TrackerForm {
     // 7ad3c23 (2.3.3): a marked checkpoint blocks last. 04's stampDay reads a stored day that is not noon UTC as a local day, so cal:.
     public static let checkpointBlockerText: String                                  // CHECKPOINT_BLOCKER
     public static func checkpointBlocker(_ g: Goal?, cal: JSCalendar) -> String
-    public static let emojiBlocker: String                                           // EMOJI_BLOCKER (D-36)
+    public static let emojiBlocker: String                                           // EMOJI_BLOCKER (D-37)
     public static func createBlocker(_ d: TrackerDraft, goal: Bool = true, emoji: Bool = true, privacy: ColumnPrivacy? = nil, cal: JSCalendar) -> String
     public static func settingsBlocker(_ d: TrackerDraft, storedKeys: Set<String> = [], cal: JSCalendar) -> String
     public static func removedParts(_ t: TrackerRef, _ d: TrackerDraft, viewer: UnitsViewer) -> RemovedParts
@@ -9257,7 +9257,7 @@ public enum GlyphName: String, Sendable, CaseIterable {   // TRACKER_GLYPHS, in 
 public enum TrackerGlyph {
     public static let fallback: GlyphName = .amount
     public static func name(for t: GlyphSubject?, kind: String? = nil) -> GlyphName   // glyphNameFor
-    // D-36 (2.7.5): the emoji a tracker wears.
+    // D-37 (2.7.5): the emoji a tracker wears.
     public static func emoji(_ glyph: GlyphName) -> String                     // GLYPH_EMOJI
     public static let sportEmoji: KeyValuePairs<String, String>                // SPORT_EMOJI
     public static func sportEmoji(_ sport: String?) -> String?

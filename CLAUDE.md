@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-36, all
+- `docs/design/decisions.md`: product decisions D-1 to D-37, all
   decided. Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -82,7 +82,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
     (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
-    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-36).
+    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -295,7 +295,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
   `measured`, `metrics`, `colours` (seven trackers in colours of their own,
-  a near-white and a near-black among them, and one with no emoji; D-36),
+  a near-white and a near-black among them, and one with no emoji; D-37),
   `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
@@ -447,7 +447,7 @@ cover number, time, list and dataset, not game or project.
   Build screens from the `src/ui/` primitives. Never hardcode a hex: tokens
   live in `src/ui/tokens.css` (light and dark). A tracker's colour is its
   `color` field: a label id (brick/slate/mustard/moss/plum/kraft, else grey)
-  or a hex of the owner's own (D-36; the one hex the app handles, as data),
+  or a hex of the owner's own (D-37; the one hex the app handles, as data),
   read through `utils/trackerGlyph.js#colorIdOf` (over
   `utils/labels.js#labelOf`) and set as `data-label={labelAttr(color)}` so the
   `--l-*` roles pick it up. A hex's roles are worked out by
@@ -708,8 +708,8 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
-Phase 13 is emoji and any colour (P13.1 to P13.3, D-36), on the web; its
-iOS port (P13.4) is written and not yet built with Xcode. The iOS app is
+Phase 14 is emoji and any colour (P14.1 to P14.3, D-37), on the web; its
+iOS port (P14.4) is written and not yet built with Xcode. The iOS app is
 built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server, due an update) and the optimistic offline-first data layer. Each
@@ -806,8 +806,8 @@ made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
 
-**Emoji and any colour** (P13.1 to P13.3, D-36; no artboard, spec §3.3 "A
-colour of your own", §6 "Emoji and colour", §10.38). A tracker's mark is its
+**Emoji and any colour** (P14.1 to P14.3, D-37; no artboard, spec §3.3 "A
+colour of your own", §6 "Emoji and colour", §10.39). A tracker's mark is its
 emoji (`icon`), drawn on every screen that draws a tracker
 (`utils/trackerGlyph.js#emojiFor`, `screens/shared/TrackerGlyph.jsx`,
 `ui/Emoji`): on the colour's tint in a row or a tile, on a white tile on a
@@ -830,11 +830,11 @@ longer as its nearest label. The share card draws a route in a custom
 colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
 it (`ui/Sheet`), since both pickers open from inside a page's form. The
 sheets' words and rules are `utils/pickers.js` (pure), which the iOS app's
-`TrackerPickers.swift` is held to. The iOS port (P13.4) is written, its
+`TrackerPickers.swift` is held to. The iOS port (P14.4) is written, its
 core tested on Linux and its app only parsed, never built
 (`docs/ios/README.md`, "Next session: start here"); a build from before it
 draws a hex as the nearest of the six named colours, and line glyphs. There
-the colour sheet is the system's picker (iOS spec 00, C-285, I-135).
+the colour sheet is the system's picker (iOS spec 00, C-287, I-135).
 Preview: `--variant colours`.
 
 **Logging outside a check-in** is the log sheet (`screens/log/LogSheet.jsx`,
@@ -1979,8 +1979,8 @@ simulator). It has been seen only in simulators, never on a device; nobody
 has signed in to a real account with it, and nothing has been bought. Since
 that run three changes were carried in from sessions with no Mac, so the
 app has not been built with them: the Ethogram rename (Apple's identities
-too), new trackers start Public (D-35), and emoji and any colour (D-36,
-P13.4). Each is tested in TrackerKit on Linux and only parsed in the app;
+too), new trackers start Public (D-35), and emoji and any colour (D-37,
+P14.4). Each is tested in TrackerKit on Linux and only parsed in the app;
 `docs/ios/README.md`, "Next session: start here", says what to build and
 run first. It is behind the web in two places: private spaces (it still
 speaks the alpha's addresses and methods, so its private spaces stay off)

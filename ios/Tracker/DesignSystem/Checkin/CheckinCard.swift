@@ -80,7 +80,7 @@ struct CheckinCard<Context: View, Input: View>: View {
         @ViewBuilder input: @escaping (AccessibilityFocusState<Bool>.Binding) -> Input
     ) {
         self.color = color
-        // The tracker's emoji, on a white circle (D-36), in place of `icon`
+        // The tracker's emoji, on a white circle (D-37), in place of `icon`
         // when there is one.
         mark = LeadMark(emoji: emoji, icon: icon)
         self.name = name
@@ -245,7 +245,7 @@ private struct CheckinCardHead: View {
 
     @ViewBuilder private var who: some View {
         if let mark {
-            // White under the tracker's emoji (D-36): on the solid, or on a
+            // White under the tracker's emoji (D-37): on the solid, or on a
             // wash of it, an emoji of the card's own hue would be lost.
             LeadMarkView(mark, size: isPad ? 24 : 22, scales: false)
                 .frame(width: isPad ? 44 : 40, height: isPad ? 44 : 40)

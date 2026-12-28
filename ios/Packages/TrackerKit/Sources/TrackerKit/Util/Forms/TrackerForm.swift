@@ -257,7 +257,7 @@ public enum TrackerForm {
         let was = pickedKind(d0)
         if was == id { return d0 }
         // A sport's or a library's own emoji goes with it; one the person
-        // picked stays (D-36).
+        // picked stays (D-37).
         var from = d0
         if kindOf(d0) == .workout || isLibrary(d0) { from.icon = seededIcon(d0, "") }
         if id == .health { return startHealth(from) }
@@ -413,7 +413,7 @@ public enum TrackerForm {
         (d.config.fields ?? []).contains { !JSText.trim($0.label).isEmpty }
     }
 
-    /// `EMOJI_BLOCKER`: what stops a tracker with no emoji being made (D-36).
+    /// `EMOJI_BLOCKER`: what stops a tracker with no emoji being made (D-37).
     public static let emojiBlocker = "Pick an emoji to continue"
 
     /// `TEMPLATE_EMOJI`: the emoji a template brings (a sport's, Books' and
@@ -430,7 +430,7 @@ public enum TrackerForm {
     /// `createBlocker(d, { goal, emoji })`: what stops the tracker being made,
     /// in the button's words, "" when nothing does: `Drafts.blocker`, and what
     /// the editors can leave half done. `emoji: false` leaves out the emoji a
-    /// new tracker has to have (D-36): a tracker's settings, where one made
+    /// new tracker has to have (D-37): a tracker's settings, where one made
     /// before it, or by another app, saves as it is. `privacy` (what a
     /// column's Who can see it reads): a workout's heart rate column offered
     /// there waits for its answer (D-35).
@@ -451,7 +451,7 @@ public enum TrackerForm {
         }
         let base = Drafts.blocker(for: d)
         if !base.isEmpty { return base }
-        // Every new tracker has an emoji of its own (D-36); asked after its
+        // Every new tracker has an emoji of its own (D-37); asked after its
         // name, whose words the picker suggests from.
         if emoji, TrackerGlyph.emoji(of: d.icon).isEmpty { return emojiBlocker }
         if d.substrate == .number, d.inputMethod == .rating, let range = d.config.rating, Drafts.cleanRating(range) == nil {

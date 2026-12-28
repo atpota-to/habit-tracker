@@ -1,4 +1,4 @@
-// A tracker's two pickers (web D-36; docs/ios/port/12-screens-trackers.md
+// A tracker's two pickers (web D-37; docs/ios/port/12-screens-trackers.md
 // §10.4.1 "Pick an emoji" and §10.4.2 "Pick a colour"): what they say and what they hold
 // while they are up. A port of `src/utils/pickers.js` (the words and the
 // small rules), of the state `src/screens/shared/EmojiSheet.jsx` and
@@ -7,7 +7,7 @@
 // button's name, the Colour field's note and its last circle's name).
 //
 // The sheets are SwiftUI's; these decide. The colour itself is picked in the
-// system's colour picker (C-285), so the web's hue, saturation and brightness
+// system's colour picker (C-287), so the web's hue, saturation and brightness
 // are not kept: the colour is a hex from the first.
 
 import Foundation

@@ -248,7 +248,7 @@ async function londonPart() {
     categories: E.EMOJI_CATEGORIES,
     suggested: E.SUGGESTED_EMOJIS,
     // What trackerGlyph.js#emojiOf's regex takes as an emoji's first code
-    // point (D-36): Swift has no public Extended_Pictographic, so the running
+    // point (D-37): Swift has no public Extended_Pictographic, so the running
     // Node's table goes along, as [first, last] ranges.
     unicode: process.versions.unicode,
     pictographic: codePointRanges(/^\p{Extended_Pictographic}$/u),
@@ -317,7 +317,7 @@ async function londonPart() {
     presets: presetFields,
   }
 
-  // ---- Fixtures/tracker-marks.json (D-36: the emoji a tracker wears)
+  // ---- Fixtures/tracker-marks.json (D-37: the emoji a tracker wears)
   out[`${FIXTURES}/tracker-marks.json`] = await trackerMarks({ G, M, P, presetFields, presetNow })
 
   // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
@@ -415,7 +415,7 @@ async function londonPart() {
 // UTC, the global Date pinned to 2026-10-18T20:20:00Z: check-trackers' fixture.
 /**
  * What trackerGlyph.js, emojiSearch.js, trackerForm.js, firstRun.js and
- * groups.js say of a tracker's emoji (D-36), for TrackerGlyphTests and the
+ * groups.js say of a tracker's emoji (D-37), for TrackerGlyphTests and the
  * form and first-run suites: an oracle, each row the JS's own answer.
  */
 async function trackerMarks({ G, M, P, presetFields, presetNow }) {
@@ -1220,8 +1220,8 @@ const FIXTURE_NOTES = {
   'preview-space-london-2026-10-18T2020.json': 'scripts/preview/fixture.mjs#buildSpaceFixture(PREVIEW_DID, ARTBOARD_NOW) Europe/London, default and measured (06 §5.0, check-spaces).',
   'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, the hash of their hashes]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
   'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
-  'tracker-marks.json': 'D-36: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
-  'custom-colours.json': 'D-36: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
+  'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
+  'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',
   'workout-files.json': '09 §5.2 to §5.4: for each file in WorkoutFiles/samples/ and encoded/, its size, SHA-256 and sniffFormat, the parse head (parseFit or parseGpx: each workout\'s point count, first and last three points, totals and laps) and routeFiles.js#readWorkoutFiles\' answer for routes off, public and private (the tracker\'s sport: run for the GPX samples, ride for rides.fit, none for encoded/), with coarseRoute of each public route.',

@@ -1,5 +1,5 @@
 // The seven colours a tracker takes, or six and a last circle that opens any
-// colour (web D-36) (docs/ios/port/10-design-system.md §9.4; the web's
+// colour (web D-37) (docs/ios/port/10-design-system.md §9.4; the web's
 // `Swatches.jsx`).
 
 import SwiftUI

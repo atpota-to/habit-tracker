@@ -1,4 +1,4 @@
-// A tracker's two pickers (web D-36): `src/utils/pickers.js`, and the state
+// A tracker's two pickers (web D-37): `src/utils/pickers.js`, and the state
 // `src/screens/shared/EmojiSheet.jsx` and `ColourSheet.jsx` keep
 // (docs/ios/port/12-screens-trackers.md §10.4.1 "Pick an emoji", §10.4.2 "Pick a colour";
 // check-glyphs).

@@ -226,7 +226,7 @@ On the web:
 In Swift:
 
 ```swift
-// TrackerKit Util/Labels.swift (04 §2.13, C-23 as C-283 amends it; built in K1.4, a struct since D-36)
+// TrackerKit Util/Labels.swift (04 §2.13, C-23 as C-285 amends it; built in K1.4, a struct since D-37)
 public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseIterable {
     public static let brick, slate, mustard, moss, plum, kraft, grey: TrackerLabel
     public static let allCases: [TrackerLabel]                     // the seven named, Swatches order
@@ -496,13 +496,13 @@ What each role is for (keep as doc comments on `LabelPalette`):
 
 | Role | Use |
 |---|---|
-| `solid` | Check-in card, swatch, bar, progress fill, MonthGrid done day, ledger dot (a RowIcon and TrackerRow's tile were on it until D-36: they are on the tint now, under the tracker's emoji) |
+| `solid` | Check-in card, swatch, bar, progress fill, MonthGrid done day, ledger dot (a RowIcon and TrackerRow's tile were on it until D-37: they are on the tint now, under the tracker's emoji) |
 | `onSolid` | Text and icons on the solid (white, or ink on mustard); the focus tint on a solid |
 | `onSolidDim` | Secondary text on the solid (a card's hint, MiniBars day letters on a card) |
 | `onSolidLine` | An outline button or field outline on the solid (3:1): "Change it first", NoteInput on a card |
-| `onWhite` | Label-coloured text on a white pick or button on the solid ("Log 5.9 km", a chosen pick, a logged rating); a line icon on the white circle a card's or a hero's emoji sits on (D-36) |
+| `onWhite` | Label-coloured text on a white pick or button on the solid ("Log 5.9 km", a chosen pick, a logged rating); a line icon on the white circle a card's or a hero's emoji sits on (D-37) |
 | `glass` | The unselected answer or pick on a card (white glass on plum and mustard as drawn; a dark wash elsewhere, so white text keeps 4.5:1) |
-| `tint` | Tile, chip, ledger cell, your standings row, a page-side pick, TrackerRow action, a RowIcon and TrackerRow's tile under the tracker's emoji (D-36) |
+| `tint` | Tile, chip, ledger cell, your standings row, a page-side pick, TrackerRow action, a RowIcon and TrackerRow's tile under the tracker's emoji (D-37) |
 | `ink` | Text on the tint |
 | `inkDeep` | The strongest label text on the tint (a tile's unit and note, TileQuote) |
 | `mark` | Bars, lines, rings and filled day boxes drawn on the tint or a page (3:1) |
@@ -534,7 +534,7 @@ Kraft, Grey (`TrackerLabel.displayName`). `utils/labels.js#labelName`
 contexts; the Swatches picker says "Grey". A colour of the owner's own is
 named by its hex (`#C2267A`) in both.
 
-### 3.3.1 A colour of an owner's own (web D-36)
+### 3.3.1 A colour of an owner's own (web D-37)
 
 A tracker's `color` may be a hex (`#RRGGBB`, upper case; 04 §2.13). Its
 fifteen roles are not in `tokens.css`: the web's `utils/customColor.js`
@@ -583,7 +583,7 @@ colour sheet) is a conic gradient of eight stops, the same in both themes:
 and the app reads them as `Palette.spectrum` (an `AngularGradient` from
 the top, `angle: .degrees(-90)`, as `from 0deg` is). `--spectrum-track`,
 `--shade-fall` and `--hue-solid` are the web's colour field's and have no
-part here (C-285).
+part here (C-287).
 
 ### 3.4 Derived colours (`color-mix` and composites)
 
@@ -1805,7 +1805,7 @@ overlay above the bar if the owner asks for it.
 (round caps and joins, per-glyph default stroke width). Every icon is
 decorative: the control carries the name.
 
-**Since D-36 a tracker's mark is its emoji, not a line glyph (§7.1).** The
+**Since D-37 a tracker's mark is its emoji, not a line glyph (§7.1).** The
 line glyphs below are for what is not a tracker (a lock, a group, Apple
 Health, the kinds New tracker offers, a button's plus), and
 `TrackerGlyph.name(for:kind:)` still names one for the places that draw a
@@ -1906,7 +1906,7 @@ person). In the native TabView use `house`, `square.grid.2x2`, `person.2`,
 fixed: **Home, Trackers, Friends, You** (D-12 dropped tab reordering and
 handedness).
 
-### 7.1 A tracker's emoji (web D-36)
+### 7.1 A tracker's emoji (web D-37)
 
 A tracker's mark is its emoji, the same one on every screen that draws a
 tracker (web spec §5, §6 "One emoji and colour per tracker"). 05's
@@ -1928,7 +1928,7 @@ Swift:
   `.system(size:)`, one line, in a square frame 1.2 times the font size
   (`EmojiView.box(_:)`), hidden from VoiceOver unless `spoken`. It lives in
   `DesignSystem/Icons/ConceptIcon.swift`, the one icon file the widget
-  extension compiles (C-286).
+  extension compiles (C-288).
 - `LeadMark` (`.icon(ConceptIcon)` or `.emoji(String)`;
   `LeadMark(emoji:icon:)` prefers a non-empty emoji) and
   `LeadMarkView(_:size:relativeTo:scales:fits:)`, in
@@ -2426,7 +2426,7 @@ A radio or checkbox inside a light card; the one selection style for cards.
 D7 (kinds), D9 (goals), D10, D14 (Count it with), DD4.
 - Swift: `ChoiceCard(type: .radio | .checkbox, layout: .row | .tile | .wide,
   title:, description: String?, badge: String?, icon: ConceptIcon?, emoji:
-  String? (a tracker's, drawn in place of `icon`; D-36), color:
+  String? (a tracker's, drawn in place of `icon`; D-37), color:
   TrackerLabel?, outline: Bool, align: .start | .center, isOn: Bool,
   disabled: Bool, action: () -> Void) { optional settings content }`;
   `ChoiceGroup(legend:, hideLegend:, hint:, layout: .stack | .grid) { cards }`
@@ -2480,7 +2480,7 @@ A 22pt checkbox in ink. D0b, D10.
 
 #### Swatches (`Swatches.jsx`)
 The tracker colour picker: seven 44pt circles, or six and a last circle
-that opens any colour (web D-36). D8, DD4.
+that opens any colour (web D-37). D8, DD4.
 - Swift: `Swatches(selection: TrackerLabel?, onChange:, label: String = "Colour",
   options: [TrackerLabel] = TrackerLabel.allCases, names: [TrackerLabel:
   String] = [:], surface: .page | .canvas | .surface | .sunken, spread: Bool =
@@ -2874,7 +2874,7 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   `ListRowValue` is plain text or a
   rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon: or
   emoji: or mark: LeadMark, color:, size: 32 | 36 | 40, tone: .tint |
-  .neutral)` (the tone was `.solid` until D-36: a tracker's or a
+  .neutral)` (the tone was `.solid` until D-37: a tracker's or a
   challenge's tile is its tint, `l.tint`, under its emoji, a line icon
   there in `l.ink`, and takes no `solidRing`); `ConceptList(label:) { rows }`
   draws rules between rows. `DesignSystem/Lists/ListRow.swift`, `RowIcon.swift`.
@@ -3049,7 +3049,7 @@ week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 - Swift: `SolidHero(color:, back: BackTarget?, eyebrow: String?, eyebrowIcon:
   ConceptIcon?, icon: ConceptIcon?, emoji: String? (a tracker's, on a white
   circle beside the title, `Palette.white` with a line icon in `l.onWhite`;
-  D-36, the circle was a 16% wash of `l.onSolid`), title:, headingLevel: 1, description:,
+  D-37, the circle was a 16% wash of `l.onSolid`), title:, headingLevel: 1, description:,
   figureLabel:, value:, unit:, aside: SolidHeroAside?, progress: (value:
   Double, max: Double, mark: Double?)?, note:) { backActions }`;
   `SolidPanel { body }`.
@@ -3824,7 +3824,7 @@ D4 (the metric lines have no artboard, P8.2).
   `DesignSystem/Data/TrackerRow.swift`.
 - Geometry: min 58, padding 7/6, gap 12, a hairline under each row but the
   last. Icon tile 36, radius 11, `l.tint` under the tracker's emoji (a 20pt
-  mark, so the emoji at 22; a line icon in `l.ink`), no ring (D-36; it was
+  mark, so the emoji at 22; a line icon in `l.ink`), no ring (D-37; it was
   `l.solid` with an `l.onSolid` glyph and `solidRing`). Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
   lines before a tail ellipsis (`.lineLimit(2)`, a long word breaking
   anywhere; was one line before `71efad6`, spec §8's reflow rule), the row
@@ -4111,7 +4111,7 @@ One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
   `l.solid` of the next label inset 16 at the sides, 18 from the top, radius
   36, `solidRing`), drawn behind.
 - Head (min 40, gap 10): the tracker's emoji on a 40pt **white** circle (a
-  22pt mark, 24 on iPad; a line icon there in `l.onWhite`; D-36: it was an
+  22pt mark, 24 on iPad; a line icon there in `l.onWhite`; D-37: it was an
   `onSolidWash` circle, on which an emoji of the card's own hue was lost);
   the name 16/22 at 700; at the right the **"Off your profile"** pill (28 high,
   padding 0 10, radius 14, `onSolidWash2`, a 14pt eye-slash and 13 at 700) or
@@ -4833,7 +4833,7 @@ the names below are the built ones)
 system draws them; C-23, C-24)
 - `TrackerLabel` (the seven named, Swatches order, or a hex of the owner's
   own; `displayName`, `custom(_:)`, `isCustom`) and
-  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4, D-36):
+  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4, D-37):
   `labelOf(_ raw: String?) -> TrackerLabel?` (ids, a hex beginning with `#`
   as itself; "grey"/"gray"/"none" and anything unread are nil),
   `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,

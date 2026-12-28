@@ -348,7 +348,7 @@ import Testing
         #expect(moss.ok)
         #expect(moss.value.color == "moss")
         #expect(moss.value.config.raw == ["color": "moss"])
-        // A colour of the writer's own (D-36), as labelOf reads one: the
+        // A colour of the writer's own (D-37), as labelOf reads one: the
         // web's parseSpec, label by label.
         let hexes: [(String, String, [String])] = [
             ("#3e6ca0", "#3E6CA0", []), ("#ABC", "#AABBCC", []), (" #c2267a ", "#C2267A", []), ("Slate", "slate", []),

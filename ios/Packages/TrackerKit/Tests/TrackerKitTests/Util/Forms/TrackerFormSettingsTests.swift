@@ -191,7 +191,7 @@ import Testing
         var blank = d
         blank.config.fields?[1].label = ""
         #expect(save(blank, keys) == "Name every column that holds data")
-        // A new one is asked for its emoji first (D-36); the web's draft here has 🏋️.
+        // A new one is asked for its emoji first (D-37); the web's draft here has 🏋️.
         #expect(F.createBlocker(blank, cal: X.cal) == F.emojiBlocker)
         blank.icon = "\u{1F3CB}\u{FE0F}"
         #expect(F.createBlocker(blank, cal: X.cal) == "Fix how Volume is worked out, or remove it")

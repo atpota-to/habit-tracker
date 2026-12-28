@@ -25,7 +25,7 @@
 // clamped (a cut polyline would draw a wrong line): it is drawn as a line in
 // a box right of the body, no map, nothing fetched, and the text beside it
 // wraps narrower. `color` is the route's tracker's colour: a label id (brick,
-// slate, mustard, moss, plum, kraft) or a hex of the owner's own (D-36), else
+// slate, mustard, moss, plum, kraft) or a hex of the owner's own (D-37), else
 // grey; the ONE place a tracker's colour
 // reaches the card (D-28 decision 3, later than this card's ink-only rule);
 // the text stays ink. No route, and the card is exactly as before. `hue` is
@@ -83,7 +83,7 @@ const ROUTE_MARK = {
 }
 
 // The line's colour for `color`: a label id's mark (own keys only), or for a
-// colour of the owner's own (a hex, D-36) the light mark the app derives for
+// colour of the owner's own (a hex, D-37) the light mark the app derives for
 // it (utils/customColor.js), which holds the same 3:1 on white. Anything else
 // is grey.
 function routeMark(color) {

@@ -26,10 +26,10 @@ no real account yet. What is left of its deployment, P11.4, is the owner's.
 **Phase 12** (2026-12-27) is D-35: new trackers start Public, and a health one
 asks who can see it. Built in both apps; the iOS app hasn't been built with
 Xcode since, and the preferences lexicon has to be published again (P12.3).
-**Phase 13** (2026-12-28) is P13.1 to P13.3, emoji and any colour (D-36): a
+**Phase 14** (2026-12-28) is P14.1 to P14.3, emoji and any colour (D-37): a
 tracker's mark is its emoji on every screen, picked from all of them and
 asked for when a tracker is made, and its colour can be any colour. The web
-only; what it leaves open is spec §10.38, and the iOS port is not done
+only; what it leaves open is spec §10.39, and the iOS port is not done
 (`docs/ios/README.md`).
 Besides Phase 8, what is left is not code
 the plan can schedule:
@@ -543,35 +543,35 @@ The contract is `docs/design/account-deletion.md`.
   read the policy's two sentences (`constants/legal.js`); and have someone
   qualified look at a Public default against data protection law (D-35).
 
-## Phase 13 · Emoji and any colour (D-36)
+## Phase 14 · Emoji and any colour (D-37)
 
 No artboard: built from a mock-up the owner approved (spec §3.3 "A colour of
 your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
-§10.38).
+§10.39).
 
-- [x] **P13.1** Any colour. `utils/customColor.js` works a hex out to the
+- [x] **P14.1** Any colour. `utils/customColor.js` works a hex out to the
   fifteen `--l-*` roles in both themes, to the labels' contrast rules;
   `utils/labelStyles.js` writes them once per colour, so `data-label` carries
   the hex and no component changes. `check-tokens.mjs` sweeps 7,102 colours
   through every pair it asserts for a label. `ui/ColorField`, `Swatches`'
   Any colour, the colour sheet (`screens/shared/ColourSheet.jsx`), the share
   card's route in a custom colour.
-- [x] **P13.2** The emoji is the mark. `utils/trackerGlyph.js#emojiFor` and
+- [x] **P14.2** The emoji is the mark. `utils/trackerGlyph.js#emojiFor` and
   `screens/shared/TrackerGlyph.jsx` draw a tracker's emoji everywhere a line
   glyph was (rows, tiles, the check-in card, heads, Home, Friends, charts'
   sheets, challenges); a tracker without one wears a stand-in. `ui/Emoji`.
-- [x] **P13.3** Picking one. The emoji sheet (`screens/shared/EmojiSheet.jsx`:
+- [x] **P14.3** Picking one. The emoji sheet (`screens/shared/EmojiSheet.jsx`:
   every emoji, searched; nine groups; suggestions from the name) in New
   tracker's Details and a tracker's settings; an emoji asked for at create
   (`trackerForm.js#createBlocker`), seeded for a workout, Books and Films,
   written by first run for every idea. `--variant colours` in the harness.
-- [ ] **P13.4** iOS. Written on 2026-12-28 and not yet built: TrackerKit's
+- [ ] **P14.4** iOS. Written on 2026-12-28 and not yet built: TrackerKit's
   part is built and tested on Linux, the app and its tests were only parsed
   (no Xcode in that session). Tick this once the app has been built and its
   tests run on a Mac: `docs/ios/README.md`, "Next session: start here", has
   the order and what to look at. It draws the emoji and a hex's own colour
   everywhere, asks for an emoji in New tracker, and has both pickers; the
-  colour sheet is the system's picker (iOS spec 00, C-285 and I-135).
+  colour sheet is the system's picker (iOS spec 00, C-287 and I-135).
 
 ---
 
@@ -582,8 +582,8 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
-| 2026-12-28 | claude/friendly-hypatia-bmkxxo | P13.4 (written, not built) | Emoji and any colour in the iOS app. TrackerKit: a hex's roles (`CustomColor`, held to `customColor.js` by `custom-colours.json`), the emoji tables and rules (`tracker-marks.json`), the form's and first run's emoji; 5,572 tests on Linux, all passing but the four Linux-only `TypedNumberTests` checks. The app (every row, tile, card and widget, the two sheets, New tracker's "Pick an emoji") and its tests were only parsed: nothing was built with Xcode, so P13.4 stays unticked. The web's two sheets now take their words and rules from `src/utils/pickers.js` (no behaviour changed; `check-glyphs` asserts it), which is what the Swift is held to. The iOS app's two web-writes fixtures were pressed through the harness again. iOS rulings C-283 to C-287, owner question I-135 (the system colour picker or a field of our own). CLAUDE.md's `ios/` and `docs/ios/` bullets now describe the app as built. |
-| 2026-12-28 | claude/friendly-hypatia-bmkxxo | P13.1 to P13.3, D-36 | Emoji and any colour, from the owner's mock-up. A tracker's mark is its emoji everywhere (a stand-in from its name or kind until one is picked; nothing written for old trackers, and settings never ask); New tracker asks for one ("Pick an emoji"). A colour can be a hex in `color` (no lexicon change): its roles are derived and checked over a 7,102-colour sweep in both themes, and about a quarter of colours are drawn a shade darker or lighter so words read. A legacy hex now draws as itself, not its nearest label. Found on the way: a form submitted in a sheet also submitted the page's form behind it (React carries submit through a portal), fixed in `ui/Sheet`; a caller's `kind` could beat a project's substrate when picking a glyph, fixed in `glyphNameFor`. Verified: every check script, `check-tokens`, `check-controls`, the build, the harness in both themes and sizes (`--variant colours`), axe and a Tab walk on both sheets, a create and a save read from `--writes`. TrackerKit's tests on Linux: the token and preview-world tests are green again; `LexiconFixtureTests#item1EveryFile` fails as it did before this work (it expects 27 lexicon files; there are 28 since the spaces change of 2026-12-27) and `TypedNumberTests#groupedAsItsLanguageGroups` is the documented Linux-only one. Not done: the iOS port (P13.4), skin tones, and no artboard exists for any of it (spec §10.38). |
+| 2026-12-28 | claude/friendly-hypatia-bmkxxo | P14.4 (written, not built) | Emoji and any colour in the iOS app. TrackerKit: a hex's roles (`CustomColor`, held to `customColor.js` by `custom-colours.json`), the emoji tables and rules (`tracker-marks.json`), the form's and first run's emoji; 5,572 tests on Linux, all passing but the four Linux-only `TypedNumberTests` checks. The app (every row, tile, card and widget, the two sheets, New tracker's "Pick an emoji") and its tests were only parsed: nothing was built with Xcode, so P14.4 stays unticked. The web's two sheets now take their words and rules from `src/utils/pickers.js` (no behaviour changed; `check-glyphs` asserts it), which is what the Swift is held to. The iOS app's two web-writes fixtures were pressed through the harness again. iOS rulings C-285 to C-289, owner question I-135 (the system colour picker or a field of our own). CLAUDE.md's `ios/` and `docs/ios/` bullets now describe the app as built. |
+| 2026-12-28 | claude/friendly-hypatia-bmkxxo | P14.1 to P14.3, D-37 | Emoji and any colour, from the owner's mock-up. A tracker's mark is its emoji everywhere (a stand-in from its name or kind until one is picked; nothing written for old trackers, and settings never ask); New tracker asks for one ("Pick an emoji"). A colour can be a hex in `color` (no lexicon change): its roles are derived and checked over a 7,102-colour sweep in both themes, and about a quarter of colours are drawn a shade darker or lighter so words read. A legacy hex now draws as itself, not its nearest label. Found on the way: a form submitted in a sheet also submitted the page's form behind it (React carries submit through a portal), fixed in `ui/Sheet`; a caller's `kind` could beat a project's substrate when picking a glyph, fixed in `glyphNameFor`. Verified: every check script, `check-tokens`, `check-controls`, the build, the harness in both themes and sizes (`--variant colours`), axe and a Tab walk on both sheets, a create and a save read from `--writes`. TrackerKit's tests on Linux: the token and preview-world tests are green again; `LexiconFixtureTests#item1EveryFile` fails as it did before this work (it expects 27 lexicon files; there are 28 since the spaces change of 2026-12-27) and `TypedNumberTests#groupedAsItsLanguageGroups` is the documented Linux-only one. Not done: the iOS port (P14.4), skin tones, and no artboard exists for any of it (spec §10.39). |
 | 2026-12-27 | claude/keen-hawking-zpb19n | D-35, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |
 | 2026-12-27 | claude/beautiful-sagan-gknrg3 | A sheet over the iOS keyboard | Owner's report (iOS 26 Safari, Add a book): with a sheet's field focused the page showed, undimmed, between the sheet and the keys. Cause, read in WebKit's source: the keyboard never resizes the layout viewport, the sheet's fixed layer ends where the keyboard's cover begins, and with the content inset fill on (iOS 26) `RenderLayerCompositor::viewportConstrainedSublayers` gives every fixed layer a clipping layer at that edge while the page is drawn on under the glass (keyboard, its bar, Safari's pill). So nothing fixed can cover it, a bleed on the sheet included. Fix: a fill beside the layer in the sheet's portal, `position: absolute` (page content), kept where the layer ends (`ui/useKeyboardFill.js`, rules in `utils/keyboardFill.js`, `ui/Sheet.module.css`): the scrim's dimness across the page, the sheet's surface under the sheet, on from the moment a keyboard field takes focus, a screen tall, past the page's end (a screen at most) only once the keyboard is measured up; iOS only (`@supports (-webkit-touch-callout: none)`), a Dialog has none. Checks: `check-shell` (the fill's rules), `check-tokens`, the build, and `check-controls` 322, which now simulates that keyboard on the gallery's sheet (the layer pushed up 340px and clipped, a faked `visualViewport`, the iOS-only rules copied out of their `@supports`: on at focus with the page no longer, where the layer ends and down to the screen's bottom, following a scroll, a screen past the page's end at the most, gone with the keyboard and on close; never on off iOS or under a dialog; with the fill switched off, 8 of them fail); shot before and after in both themes and at a tablet's width, and the harness's Add a book unchanged in both themes. **Not run on iOS**: what WebKit paints, and the timing of `visualViewport`'s events as the keyboard rises, need an iPhone (Safari and the home-screen app, a long page and a short one, both themes). Open: on iOS the scroll lock doesn't hold with the keyboard up, and at a page's end the fill gives the page behind up to a screen more to drag; `hooks/useKeyboardInset.js` is still unused. |
 | 2026-12-27 | claude/pensive-hamilton-9jkfgd | D-33 | A sign-in asks for the published permission set `app.ethogram.authFull` in place of 23 collections (word by word again when a host refuses it, `scopes.askInTurn`), and for Bookhive's and Popfeed's records, so a first book or film needs no second trip. |

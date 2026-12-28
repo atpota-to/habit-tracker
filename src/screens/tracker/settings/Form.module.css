@@ -32,7 +32,7 @@
   min-width: 0;
 }
 
-/* D-36: the emoji beside the name, each under its own label: a button the
+/* D-37: the emoji beside the name, each under its own label: a button the
    height of the field, wearing the tracker's tint once there is an emoji. */
 .nameRow {
   display: flex;

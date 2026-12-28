@@ -148,7 +148,7 @@ public enum FirstRunIdeas {
     }
 
     /// One made from the catalogue's preset, under its own name and colour,
-    /// with the preset's emoji (D-36).
+    /// with the preset's emoji (D-37).
     private static func idea(_ key: String, _ label: String, _ prompt: String?, slot: IdeaSlot = .evening,
                              from id: String, color: String) -> FirstRunIdea? {
         guard var raw = OnboardingPresets.preset(id)?.raw else { return nil }

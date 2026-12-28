@@ -594,7 +594,7 @@ export function parseSpec(text) {
   const labelRaw = (single.label ?? single.colour ?? single.color ?? '').trim().toLowerCase()
   if (labelRaw && labelRaw !== 'none' && labelRaw !== 'grey' && labelRaw !== 'gray') {
     if (LABEL_IDS.includes(labelRaw)) config.color = labelRaw
-    // A colour of the writer's own (D-36), as labelOf reads one.
+    // A colour of the writer's own (D-37), as labelOf reads one.
     else if (labelRaw.startsWith('#') && labelOf(labelRaw)) config.color = labelOf(labelRaw)
     else errors.push(`Label: "${single.label || labelRaw}" is not one of the colours.`)
   }

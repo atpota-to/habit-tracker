@@ -1,6 +1,6 @@
 // A tracker's mark (docs/ios/port/05-utils-trackers.md §2.7, §3.3;
 // `src/utils/trackerGlyph.js`; vectors §5.7, check-glyphs.mjs): the one
-// answer every screen draws. Since web D-36 that is its emoji:
+// answer every screen draws. Since web D-37 that is its emoji:
 // `emoji(for:)`, the `icon` field's own emoji (`emoji(of:)`), else the one
 // its line glyph stands in as (`emoji(_:)`, a workout's by its sport). The
 // line glyph (`name(for:)`) is still worked out, since the stand-in is read
@@ -77,7 +77,7 @@ public enum TrackerGlyph {
         if t.substrate == Substrate.number.rawValue, Connections.hasConnection(value: t.value.raw) { return .plug }
         if let input = t.value.raw["inputMethod"]?.stringValue.flatMap({ inputGlyphs[$0] }) { return input }
         // A time, list, form, game or project is what it is: a caller's kind
-        // only speaks for a number whose input the record doesn't say (D-36).
+        // only speaks for a number whose input the record doesn't say (D-37).
         let own = t.substrate.flatMap { substrateGlyphs[$0] }
         if t.substrate != Substrate.number.rawValue, let own { return own }
         return kind.flatMap { inputGlyphs[$0] } ?? own ?? fallback
@@ -87,7 +87,7 @@ public enum TrackerGlyph {
         name(for: t.map { GlyphSubject($0) }, kind: kind)
     }
 
-    // MARK: The emoji a tracker wears (D-36)
+    // MARK: The emoji a tracker wears (D-37)
 
     /// `GLYPH_EMOJI`: the emoji each glyph stands in as, for a tracker with
     /// none of its own.

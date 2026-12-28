@@ -292,7 +292,7 @@ check('D1 so far today: the morning, then the rest, without what tonight still a
     D1.soFar.map((x) => `${x.name}: ${x.value}`),
     ['Meditate: Done · 07:12', 'Weight: 71.4 kg · 07:05', 'Reading: 1h 06m'],
   )
-  // Each row leads with its tracker's emoji (D-36): Reading's own, the other two the one their name stands in as.
+  // Each row leads with its tracker's emoji (D-37): Reading's own, the other two the one their name stands in as.
   eq(D1.soFar.map((x) => x.emoji), ['🧘', '⚖️', '📖'])
   eq(D1.newWeek, [], 'not a Monday')
 })

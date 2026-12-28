@@ -41,7 +41,7 @@ extension Color {
 nonisolated enum Palette {
     // MARK: The spectrum
 
-    /// The ring of Any colour (web D-36): a conic gradient's stops, from the
+    /// The ring of Any colour (web D-37): a conic gradient's stops, from the
     /// top and clockwise. Paint, not a role, and the same in light and dark.
     static let spectrum: [Color] = NeutralTokens.spectrum.map { Color(ThemedColor($0)) }
 
@@ -290,7 +290,7 @@ nonisolated struct LabelPalette: Sendable {
     /// The seven named labels'.
     fileprivate static let named = Dictionary(uniqueKeysWithValues: TrackerLabel.allCases.map { ($0, Made($0)) })
 
-    /// A colour of an owner's own (D-36): its roles are worked out by
+    /// A colour of an owner's own (D-37): its roles are worked out by
     /// TrackerKit's `CustomColor`, once per hex. The colour sheet makes one
     /// for every colour dragged over, so the store is emptied when it is full.
     fileprivate static let custom = Mutex<[TrackerLabel: Made]>([:])

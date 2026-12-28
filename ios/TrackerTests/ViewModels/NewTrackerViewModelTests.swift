@@ -89,7 +89,7 @@ import TrackerKit
         }
         #expect(model.state.step == .details)
         if let name = web.text("name") { model.draft.name = name }
-        // The emoji picked on the web (D-36); a workout's and Books' come with them.
+        // The emoji picked on the web (D-37); a workout's and Books' come with them.
         if let emoji = web.text("emoji") {
             #expect(!model.canMoveOn && model.primaryWords == CreateTrackerState.pickEmojiWords)
             model.draft.icon = emoji
@@ -230,7 +230,7 @@ import TrackerKit
         #expect(model.stop.missing == .name && model.state.step == .details)
     }
 
-    /// A named tracker with no emoji (D-36): the button asks for one, a press
+    /// A named tracker with no emoji (D-37): the button asks for one, a press
     /// opens the picker from the Details' button, and one picked lets it on.
     /// A workout brings its sport's.
     @Test func itAsksForAnEmoji() async throws {

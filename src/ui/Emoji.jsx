@@ -1,4 +1,4 @@
-// Emoji: an emoji drawn as a picture, at a size (spec 5, D-36). A tracker's
+// Emoji: an emoji drawn as a picture, at a size (spec 5, D-37). A tracker's
 // mark on every screen (screens/shared/TrackerGlyph.jsx picks which), and
 // the cells of the emoji picker.
 //

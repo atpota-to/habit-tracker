@@ -41,7 +41,7 @@ import Testing
     }
 
     /// §5.13.1's seeded fields: what each idea makes, ids aside. The emoji
-    /// is the idea's own (D-36; the web's, from `tracker-marks.json`'s
+    /// is the idea's own (D-37; the web's, from `tracker-marks.json`'s
     /// `ideas`).
     private static let seeded: [String: String] = [
         "idea:running": #"{"name":"Running","icon":"🏃","prompt":"How far did you run?","color":"brick","inputMethod":"value","dimension":"distance","unit":"m","scale":3,"presets":[{"value":5000000,"op":"set","label":"5 km"},{"value":10000000,"op":"set","label":"10 km"}]}"#,

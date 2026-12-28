@@ -551,7 +551,7 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   `preferredUnits(for:)` is never read for it. A free-text preset
   (caffeine `mg`, steps, minutes, hours) keeps a read row `Unit` ·
   `{steps}` with the same lock. Then the emoji beside `Name`, and `Colour`
-  (12 §10.4). **The emoji (web D-36, 00 C-284):** a Health type brings
+  (12 §10.4). **The emoji (web D-37, 00 C-286):** a Health type brings
   none, so the person is asked, as for any new tracker (the primary reads
   `Pick an emoji` and opens the sheet); only a workout type starts with
   one, its sport's. One the person picked stays when the type is changed.

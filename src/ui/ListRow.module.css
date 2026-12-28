@@ -219,7 +219,7 @@
   border-radius: var(--r-segment);
 }
 
-/* A tracker's or a challenge's tile: its tint under its emoji (D-36; a
+/* A tracker's or a challenge's tile: its tint under its emoji (D-37; a
    solid tile hid an emoji of its own hue). */
 .tint {
   background: var(--l-tint);

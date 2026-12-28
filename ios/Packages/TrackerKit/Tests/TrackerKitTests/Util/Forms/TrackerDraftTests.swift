@@ -662,7 +662,7 @@ import Testing
             let run = TrackerForm.pickSport(TrackerForm.pickKind(.empty, .workout, viewer: viewer), "run", system: system)
             let f = Self.built(run, system)
             #expect(f["name"] == "Running" && f["color"] == "brick" && f["inputMethod"] == "form")
-            // Its sport's emoji comes with it (D-36): 🏃.
+            // Its sport's emoji comes with it (D-37): 🏃.
             #expect(f["icon"] == "\u{1F3C3}")
             #expect(f["entryMode"] == "workout" && f["sport"] == "run")
             let sport = try #require(Workout.getSport("run"))

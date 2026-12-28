@@ -41,7 +41,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     public var summary: String?
     public var labelID: TrackerLabel
     public var glyph: GlyphName
-    /// The emoji it wears (D-36); nil in a snapshot written before there was
+    /// The emoji it wears (D-37); nil in a snapshot written before there was
     /// one, where `mark` falls back to its glyph's stand-in.
     public var emoji: String?
     /// Kept in a private space, the account's own or a group's.

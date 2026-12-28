@@ -1,4 +1,4 @@
-// Any colour for a tracker (web D-36; docs/ios/port/10-design-system.md
+// Any colour for a tracker (web D-37; docs/ios/port/10-design-system.md
 // §3.3.1; `src/utils/customColor.js`): one picked colour to the fifteen label
 // roles, in light and in dark.
 //

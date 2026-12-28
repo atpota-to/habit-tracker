@@ -1,4 +1,4 @@
-// A tracker's emoji and a colour of its owner's own in the app (web D-36;
+// A tracker's emoji and a colour of its owner's own in the app (web D-37;
 // docs/ios/port/10-design-system.md §3.3.1, §7.1): the mark a primitive draws,
 // the palette of a hex, and the colour sheet's hex and colour, there and
 // back. What the pickers hold and say is tested in TrackerKit

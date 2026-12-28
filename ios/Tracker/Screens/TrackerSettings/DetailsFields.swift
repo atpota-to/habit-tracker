@@ -1,5 +1,5 @@
 // A tracker's details: its emoji and its name, the question a check-in asks,
-// a description, its colour (six swatches and Any colour, web D-36), and a
+// a description, its colour (six swatches and Any colour, web D-37), and a
 // workout's sport in its settings (D-28; New tracker asks it in step 1)
 // (docs/ios/port/12-screens-trackers.md §10.4; the web's `DetailsFields.jsx`).
 
@@ -30,7 +30,7 @@ struct NameField: View {
     }
 }
 
-/// The tracker's emoji, beside its name (web D-36): a button the size of a
+/// The tracker's emoji, beside its name (web D-37): a button the size of a
 /// field that opens Pick an emoji. New tracker's Next opens it too while there
 /// is none (`DraftForm.askedEmoji`).
 struct EmojiButton: View {

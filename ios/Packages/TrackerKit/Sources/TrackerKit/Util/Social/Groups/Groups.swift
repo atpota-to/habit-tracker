@@ -648,7 +648,7 @@ public enum Groups {
 
     /// `challengeEmoji(v, trackerEmoji)`: the emoji a challenge's row leads
     /// with: the trophy for a race, the tracker's own for a streak (D12,
-    /// D-36).
+    /// D-37).
     public static func challengeEmoji(_ v: ChallengeValue?, trackerEmoji: String? = nil) -> String {
         guard Subject(v).type == "streak", let trackerEmoji, !trackerEmoji.isEmpty else { return TrackerGlyph.trophyEmoji }
         return trackerEmoji

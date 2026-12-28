@@ -2616,7 +2616,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   })
 
   // ======================================================== colours only
-  // D-36: seven of the artboards' trackers in a colour of Alex's own (a hex
+  // D-37: seven of the artboards' trackers in a colour of Alex's own (a hex
   // in `color`), picked to press on what utils/customColor.js derives: one
   // drawn as picked under white words (Run, Water, Reading), one drawn a
   // little lighter under ink words (Stretch), a pale one that needs its ring

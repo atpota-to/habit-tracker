@@ -1,4 +1,4 @@
-// The style rule a custom colour draws with (D-36).
+// The style rule a custom colour draws with (D-37).
 //
 // A tracker's colour reaches the page as `data-label`. For the six labels
 // src/ui/tokens.css holds the rule; for a hex there is none until this file

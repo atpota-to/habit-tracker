@@ -60,7 +60,7 @@ struct SolidHero<Actions: View>: View {
     /// - Parameters:
     ///   - color: The tracker's; `nil` takes the one around it.
     ///   - emoji: The tracker's emoji, on a white circle beside the title
-    ///     (D-36); drawn in place of `icon` when there is one.
+    ///     (D-37); drawn in place of `icon` when there is one.
     ///   - eyebrow: A line over the title, where it isn't a tracker of yours:
     ///     "Public challenge · 6 people".
     ///   - unit: After the figure, on its line: "of 20 km".
@@ -191,7 +191,7 @@ private struct SolidHeroTitle: View {
     var body: some View {
         HStack(spacing: Space.s3) {
             if let mark {
-                // White under the tracker's emoji (D-36), as on a check-in
+                // White under the tracker's emoji (D-37), as on a check-in
                 // card: on the solid, an emoji of its own hue would be lost.
                 LeadMarkView(mark, size: 24, scales: false)
                     .frame(width: Size.target, height: Size.target)

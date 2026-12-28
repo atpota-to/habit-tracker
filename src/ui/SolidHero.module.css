@@ -67,7 +67,7 @@
   width: var(--target);
   height: var(--target);
   border-radius: var(--r-full);
-  /* White under the tracker's emoji (D-36), as on a check-in card. */
+  /* White under the tracker's emoji (D-37), as on a check-in card. */
   background: var(--white);
   color: var(--l-on-white);
   display: flex;

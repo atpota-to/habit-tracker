@@ -72,7 +72,7 @@ public enum EmojiSearch {
     }
 
     /// `emojiForWords(text)`: the one emoji a name's own words name, or ""
-    /// when they name none (web D-36). First run gives a typed idea its
+    /// when they name none (web D-37). First run gives a typed idea its
     /// emoji with it: "Guitar practice" is 🎸. Never the fallback row
     /// `suggest` ends on, so a name that says nothing gets its kind's
     /// stand-in instead (`TrackerGlyph.emoji(for:)`).

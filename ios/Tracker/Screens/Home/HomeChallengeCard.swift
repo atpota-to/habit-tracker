@@ -107,7 +107,7 @@ struct HomeChallengeCardView: View {
     }
 
     /// The trophy for a race; for a streak the counted tracker's own emoji,
-    /// and before you count it with one, the one its setup would make (D-36).
+    /// and before you count it with one, the one its setup would make (D-37).
     static func emoji(_ challenge: ChallengeRef, _ tracker: TrackerRef?) -> String {
         ChallengeRowReading.emoji(challenge.challenge, tracker: tracker)
     }

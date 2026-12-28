@@ -4,7 +4,7 @@
 // an SF Symbol, which brings Bold Text and the platform's look with it. An icon
 // is always decorative: the control it sits in says the name.
 //
-// A tracker's own mark is its emoji (D-36), drawn by `EmojiView` below; the
+// A tracker's own mark is its emoji (D-37), drawn by `EmojiView` below; the
 // glyph drawings are kept for what is not a tracker (New tracker's kinds, a
 // cover with no picture).
 

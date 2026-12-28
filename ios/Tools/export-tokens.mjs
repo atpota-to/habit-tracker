@@ -333,7 +333,7 @@ function neutralSwift(T, css) {
     return { swift, css, light: pick('light'), dark: pick('dark') }
   })
 
-  // The spectrum that rings Any colour (D-36): a conic gradient's stops, in
+  // The spectrum that rings Any colour (D-37): a conic gradient's stops, in
   // order. A gradient is no colour, so it is read here by itself.
   const spectrum = (() => {
     const raw = T.tokenValue('--spectrum', 'light')
@@ -373,7 +373,7 @@ function neutralSwift(T, css) {
     lines.push(`    /// The colour of \`${s.css}\`'s first shadow.`)
     lines.push(`    public static let ${s.swift} = ${themedLiteral(s.light, s.dark)}`, '')
   }
-  lines.push('    // MARK: The spectrum (web D-36)', '')
+  lines.push('    // MARK: The spectrum (web D-37)', '')
   lines.push("    /// `--spectrum`'s stops, in order: a conic gradient from the top, clockwise,")
   lines.push('    /// the ring of Any colour. The same in both themes; paint, not a role.')
   lines.push('    public static let spectrum: [RGBA] = [')
@@ -445,7 +445,7 @@ function labelSwift(T, css) {
     lines.push('    )', '')
   }
   lines.push('    /// The roles of a label: written out above for the seven named ones, worked')
-  lines.push('    /// out by `CustomColor` for a colour of the owner\'s own (web D-36).')
+  lines.push('    /// out by `CustomColor` for a colour of the owner\'s own (web D-37).')
   lines.push('    public static func colors(_ label: TrackerLabel) -> LabelColors {')
   lines.push('        switch label {')
   for (const label of T.LABELS) lines.push(`        case .${label}: ${label}`)
@@ -570,7 +570,7 @@ const pageColors = Object.fromEntries(
 
 /**
  * What src/utils/customColor.js#customRoles answers for the colours
- * check-tokens.mjs sweeps (web D-36), for CustomColorTests: every colour in
+ * check-tokens.mjs sweeps (web D-37), for CustomColorTests: every colour in
  * the sweep, one in twenty of them with all its roles written out, and one
  * digest over all of them. A colour is one line:
  *

@@ -3642,7 +3642,7 @@ again) sits over the sections, at most 640 pt wide, computed only once
 
 In order:
 
-0. **Emoji**, beside the Name, on its left (web D-36; `EmojiButton`): a
+0. **Emoji**, beside the Name, on its left (web D-37; `EmojiButton`): a
    label `Emoji` over a square button a field high (`Size.fieldH`, 52;
    radius `field`). With an emoji: the emoji at 26 on the colour's tint
    (`l.tint`, the tracker's colour as picked so far). With none: a 20pt
@@ -3689,7 +3689,7 @@ In order:
    again once it is disconnected.
 3. `ConceptTextArea(label: "Description", note: "optional", rows: 2,
    maxLength: 1000)`.
-4. `Colour` (web D-36): `Swatches` of the six labels and **Any colour**
+4. `Colour` (web D-37): `Swatches` of the six labels and **Any colour**
    (10 §9.4's `more`; surface `page` on a phone, `canvas` on iPad). The
    colour is `colorIdOf(draft.color)`; one of the six is the chosen
    swatch. Any other (grey, or a hex of the owner's own) is worn by the
@@ -3698,9 +3698,9 @@ In order:
    (`Colour  #C2267A`; `ColourPickerWords.fieldNote`, `more`). Pressing
    the circle opens Pick a colour (§10.4.2) on the colour, with the
    sample's emoji `draftEmoji(draft, mode) || emojiFor(draftAsTracker(draft))`
-   (`DetailsMark.sampleEmoji`) and the name. Before D-36 this was seven
+   (`DetailsMark.sampleEmoji`) and the name. Before D-37 this was seven
    swatches, and a hex was drawn as its nearest label.
-5. (Gone with D-36: `Emoji`, note `optional`, a `PickGroup` of suggestions
+5. (Gone with D-37: `Emoji`, note `optional`, a `PickGroup` of suggestions
    in settings and on the one page. The emoji is item 0, on every step
    that has Details.)
 6. **Areas** (`FolderChoice`, D-27; the records are folders): the areas it
@@ -3727,7 +3727,7 @@ In order:
    folder` and `Folders are public records, so a tracker in a space isn't
    filed in one.` before `ddecb23`.
 
-#### 10.4.1 Pick an emoji (`screens/shared/EmojiSheet.jsx`, `utils/pickers.js`; web D-36, no artboard)
+#### 10.4.1 Pick an emoji (`screens/shared/EmojiSheet.jsx`, `utils/pickers.js`; web D-37, no artboard)
 
 A sheet: every emoji there is, in nine groups, searched by name and
 keyword. Title `Pick an emoji`.
@@ -3756,7 +3756,7 @@ keyword. Title `Pick an emoji`.
   `Cancel` beside it. Return in the search chooses its first answer, and
   Return again uses it (a first answer already chosen is used at once).
   On the web a double click uses a cell at once and the arrow keys walk
-  the grid; neither is on iOS (C-287).
+  the grid; neither is on iOS (C-289).
 - Swift: `Screens/Shared/EmojiSheet.swift` (`EmojiSheet(value:name:onPick:)`
   in a `SheetScaffold`, the search and tabs a pinned section header over a
   lazy grid) over TrackerKit's `EmojiPick` (the query and its answers, the
@@ -3765,7 +3765,7 @@ keyword. Title `Pick an emoji`.
   (`Util/Trackers/TrackerPickers.swift`; `TrackerPickersTests` against the
   web's answers in `tracker-marks.json`).
 
-#### 10.4.2 Pick a colour (`screens/shared/ColourSheet.jsx`, `ui/ColorField`, `utils/pickers.js`; web D-36, no artboard)
+#### 10.4.2 Pick a colour (`screens/shared/ColourSheet.jsx`, `ui/ColorField`, `utils/pickers.js`; web D-37, no artboard)
 
 A sheet: any colour, or one of the seven the app always had. Title `Pick a
 colour`.
@@ -3780,7 +3780,7 @@ colour`.
   `ui/ColorField`) and a hue slider, kept as HSV. **On iOS the system's
   `ColorPicker`** (`supportsOpacity: false`), one row labelled `Any
   colour` that opens the system's own picker (grid, spectrum, sliders,
-  the eyedropper) (C-285; owner question I-135). What comes back is
+  the eyedropper) (C-287; owner question I-135). What comes back is
   brought to sRGB and rounded to a hex.
 - **Hex**: a field holding the colour as `#RRGGBB`, upper case, at most 7
   characters. Typing a hex (three or six digits, with or without `#`)
@@ -5186,7 +5186,7 @@ first step still to do (`reachableStep`).
   56 pt, busy `Creating`): `Next` (kind), `Next: goal` (details), `Next:
   when and who` (goal), `Create {name}` or `Create it` (who, one page);
   **`Pick an emoji`** on any step while the one thing stopping it is the
-  emoji (web D-36: `blocker === EMOJI_BLOCKER`;
+  emoji (web D-37: `blocker === EMOJI_BLOCKER`;
   `CreateTrackerState.primary(_:cal:)`), and pressing it then opens Pick an
   emoji (§10.4.1) from the Details' emoji button (the name is asked first,
   as before, and focused); the

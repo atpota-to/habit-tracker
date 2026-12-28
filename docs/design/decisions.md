@@ -46,7 +46,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-33 | What a sign-in asks for | the backend's scopes | decided |
 | D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
 | D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
-| D-36 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
+| D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -54,7 +54,7 @@ to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
 D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
 four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
 owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) was
-decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (emoji and any
+decided on 2026-12-01, on a branch merged on 2026-12-27. D-37 (emoji and any
 colour) was asked for by the owner on 2026-12-27, from a mock-up.
 
 ---
@@ -1053,7 +1053,7 @@ without the person's intervention. A Public start for ordinary trackers may sit
 badly with that, and data about health has rules of its own (Article 9). This
 decision was not reviewed by a lawyer, and nothing here is legal advice.
 
-## D-36 · A tracker's mark is an emoji, and its colour can be any colour
+## D-37 · A tracker's mark is an emoji, and its colour can be any colour
 
 Until now a tracker had one of seven colours, and its emoji (`icon`, offered
 only as suggestions from its name) was never drawn: it and the name picked
@@ -1095,9 +1095,9 @@ tile on a solid (a check-in card, a tracker's head): an emoji carries its own
 colours, so it is never drawn white on the solid as the glyphs were.
 
 Built as spec §3.3 "A colour of your own", §6 "One emoji and colour per
-tracker" and "Emoji and colour", and §10.38 (what it leaves open: emoji
+tracker" and "Emoji and colour", and §10.39 (what it leaves open: emoji
 differ by platform, no skin tones, readers that know only the six names).
 The iOS app's port was written the same day and is not yet built (plan
-P13.4): `docs/ios/README.md`, "Next session: start here". Where it means to
-differ is iOS spec 00's C-283 to C-287, and its one question for the owner
+P14.4): `docs/ios/README.md`, "Next session: start here". Where it means to
+differ is iOS spec 00's C-285 to C-289, and its one question for the owner
 I-135 (the system's colour picker, or a field like the web's).

@@ -19,10 +19,10 @@
 //     -new-tracker "amount:Run;leave"         "Leave without making Run?"
 //     -new-tracker "count:Glasses;emoji=🥛"   its emoji picked
 //     -new-tracker "count:Glasses;emoji="     named, and no emoji yet: Next
-//                                             reads "Pick an emoji" (D-36)
+//                                             reads "Pick an emoji" (D-37)
 //
 // A named one with no `emoji` part takes the emoji its name or its kind stands
-// in as, so the later steps can be opened as they could before D-36.
+// in as, so the later steps can be opened as they could before D-37.
 
 #if DEBUG
 import Foundation

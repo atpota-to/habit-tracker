@@ -1,6 +1,6 @@
 // A tracker's details: its emoji and name, the question a check-in asks, a
 // description and its colour (D8, DD4; settings P4.5; the emoji and any
-// colour D-36), and a workout's sport in its settings (D-28; New tracker
+// colour D-37), and a workout's sport in its settings (D-28; New tracker
 // asks it in step 1). Each piece edits the shared draft through `form`
 // (hooks/useCreateTracker.js or hooks/useTrackerSettings.js): { draft,
 // patch, patchConfig, setDraft, locks, mode, surface }.
@@ -33,7 +33,7 @@ function nameExample(draft) {
 }
 
 /**
- * The emoji a draft wears (D-36): its own, else in a tracker's settings the
+ * The emoji a draft wears (D-37): its own, else in a tracker's settings the
  * one its kind stands in as (what every screen draws for a tracker with
  * none, never written until one is picked). '' in New tracker until one is
  * picked: a new tracker has to have its own.
@@ -43,7 +43,7 @@ export function draftEmoji(draft, mode) {
 }
 
 /**
- * The tracker's emoji, beside its name (D-36): a button the size of a
+ * The tracker's emoji, beside its name (D-37): a button the size of a
  * field that opens Pick an emoji. New tracker's Next opens it too while
  * there is none (`data-emoji-button`, screens/create/NewTracker.jsx).
  */

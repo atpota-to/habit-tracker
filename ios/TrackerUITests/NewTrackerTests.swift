@@ -33,7 +33,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
         element.tap()
     }
 
-    /// Picks an emoji in the sheet that is up (D-36): Return in its search
+    /// Picks an emoji in the sheet that is up (D-37): Return in its search
     /// takes the first answer, a glass of milk for "milk", and Use closes it.
     @MainActor private func pickEmoji(_ words: String = "milk", in app: XCUIApplication, line: UInt = #line) {
         let search = app.searchFields["Search every emoji"].firstMatch
@@ -59,7 +59,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
-        // Return is Next, as the button is: named, it asks for its emoji (D-36).
+        // Return is Next, as the button is: named, it asks for its emoji (D-37).
         name.typeText("Glasses\n")
         pickEmoji(in: app)
         XCTAssertTrue(emojiButton(in: app).waitForExistence(timeout: 10))
@@ -79,7 +79,7 @@ nonisolated final class NewTrackerTests: XCTestCase {
     }
 
     /// Named and with no emoji, the button says what it wants and opens the
-    /// picker; one picked, it is Next again (D-36).
+    /// picker; one picked, it is Next again (D-37).
     @MainActor func testANamedOneAsksForItsEmoji() throws {
         let app = open("/trackers/new/details", "-new-tracker", "count:Glasses;emoji=")
         let ask = app.buttons.matching(NSPredicate(format: "label == 'Pick an emoji'"))

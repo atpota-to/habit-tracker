@@ -96,7 +96,7 @@ extension TrackerForm {
         out.name = isOurs ? name : d.name
         out.color = d.color.isEmpty || d.color == health.seededColor ? color : d.color
         // A workout's type brings its sport's emoji, as the workout template
-        // does (D-36); every other type asks for one, as any new tracker
+        // does (D-37); every other type asks for one, as any new tracker
         // does. One the person picked stays.
         (out.description, out.prompt, out.icon) = (d.description, d.prompt, seededIcon(d, out.icon))
         (out.visibility, out.engagement, out.space) = (d.visibility, d.engagement, d.space)

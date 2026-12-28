@@ -53,7 +53,7 @@ import Testing
         #expect(snapshot.challenge == nil && snapshot.isRead)
         #expect(snapshot.trackers.map(\.glyph) == snapshot.trackers.map { s in TrackerGlyph.name(for: store.trackers.first { $0.uri == s.id }) })
         #expect(snapshot.trackers.contains { $0.glyph == .run })
-        // The emoji each wears (D-36), and what a snapshot from before it draws.
+        // The emoji each wears (D-37), and what a snapshot from before it draws.
         #expect(snapshot.trackers.map(\.emoji) == snapshot.trackers.map { s in TrackerGlyph.emoji(for: store.trackers.first { $0.uri == s.id }) })
         #expect(snapshot.trackers.allSatisfy { $0.mark == $0.emoji && !$0.mark.isEmpty })
         var older = try #require(snapshot.trackers.first { $0.glyph == .run })

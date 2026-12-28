@@ -4,7 +4,7 @@
 //
 // Naming rule across src/ui: `color` is always a colour id, on the component
 // and on data items: a label id ("brick") or, for a colour of the owner's
-// own (D-36), a hex as utils/labels.js#labelOf answers it ("#RRGGBB");
+// own (D-37), a hex as utils/labels.js#labelOf answers it ("#RRGGBB");
 // `label` is always words a reader hears (an accessible name, a legend). In
 // dev, labelAttr warns when a colour is neither, so a name passed as a
 // colour (or the other way round) shows up in the console instead of

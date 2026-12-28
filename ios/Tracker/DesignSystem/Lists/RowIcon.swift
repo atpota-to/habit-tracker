@@ -1,5 +1,5 @@
 // The rounded square a row leads with: a tracker's emoji on its colour's
-// tint (D-36; a solid tile hid an emoji of its own hue), or a lock on the
+// tint (D-37; a solid tile hid an emoji of its own hue), or a lock on the
 // quiet fill (docs/ios/port/10-design-system.md §9.6; the web's
 // `ListRow.jsx#RowIcon`).
 

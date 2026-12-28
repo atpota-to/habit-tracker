@@ -310,7 +310,7 @@ public enum FirstRun {
             if let prompt = idea.prompt, !prompt.isEmpty { draft.prompt = prompt }
             if let chosen = visibility[idea.id] { draft.visibility = chosen }
             var fields = Drafts.buildFields(draft, now: now, system: system, cal: cal)
-            // Every tracker starts with an emoji (D-36). Nobody picks one
+            // Every tracker starts with an emoji (D-37). Nobody picks one
             // here, so an idea without its own takes the one its words point
             // at ("Guitar" is the guitar), else its kind's.
             if !jsTruthy(fields["icon"]) {

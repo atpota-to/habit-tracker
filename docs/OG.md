@@ -83,7 +83,7 @@ a manual log never carry a route.
 - **Params**: `route`, an encoded polyline (Google's algorithm) at precision
   4, and `color`, the route's tracker's colour: a label id (`brick`, `slate`,
   `mustard`, `moss`, `plum`, `kraft`) or, for a colour of the owner's own
-  (D-36), its hex (`#C2267A`), drawn in the light mark
+  (D-37), its hex (`#C2267A`), drawn in the light mark
   `src/utils/customColor.js` derives for it, which holds 3:1 on the white
   card as the labels' do. Anything else reads `grey`.
 - **Public only**: the summary's payload puts them in only when exactly one

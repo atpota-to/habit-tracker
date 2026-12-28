@@ -2,7 +2,7 @@
 // `src/constants/emojis.js`): Unicode's nine categories, each emoji with its
 // search words, read from `Resources/emojis.json`, which
 // `ios/Tools/export-trackerkit-data.mjs` writes from the web's module, with
-// the code points that begin an emoji as its Node has them (web D-36).
+// the code points that begin an emoji as its Node has them (web D-37).
 
 import Foundation
 

@@ -60,7 +60,7 @@ import Testing
         #expect(jsonNames.contains("models-fixture.json"))
         #expect(jsonNames.contains("preview-utc-2026-10-18T2020.json"))
         // Read as the suites read them, never JSONSerialization (00 pitfall 43).
-        // One is the token exporter's (D-36: the custom colours' sweep).
+        // One is the token exporter's (D-37: the custom colours' sweep).
         let others = ["custom-colours.json": "ios/Tools/export-tokens.mjs"]
         for name in jsonNames {
             let generator = try TrackerJSON.decode(Fixtures.data(name)).objectValue?["generator"]?.stringValue

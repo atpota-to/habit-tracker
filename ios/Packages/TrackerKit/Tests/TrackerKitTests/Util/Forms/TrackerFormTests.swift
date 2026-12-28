@@ -132,7 +132,7 @@ import Testing
         let amount = X.pick(.amount, from: books)
         #expect(F.kindOf(amount) == .amount && amount.connection == nil && amount.name == "Books")
         // check-tracker-form: Books and Films start on theirs, which goes
-        // with them; so Books can be made as it starts (D-36).
+        // with them; so Books can be made as it starts (D-37).
         #expect(books.icon == "📚" && films.icon == "🎬" && amount.icon == "" && auto.icon == "")
         #expect(create(books) == "")
 
@@ -222,7 +222,7 @@ import Testing
         #expect(stop(.kind, .empty) == "Pick a kind to continue")
         #expect(stop(.kind, amount) == "")
         #expect(stop(.details, amount) == "Name it to continue")
-        // Every new tracker has an emoji of its own (D-36), asked after its name.
+        // Every new tracker has an emoji of its own (D-37), asked after its name.
         let named = amount.with(#"{"name":"Run"}"#)
         #expect(stop(.details, named) == F.emojiBlocker && F.emojiBlocker == "Pick an emoji to continue")
         #expect(stop(.details, named.with(#"{"icon":"PenLine"}"#)) == F.emojiBlocker, "a legacy icon name is no emoji")

@@ -1,4 +1,4 @@
-// A colour of the owner's own (web D-36; docs/ios/port/10-design-system.md
+// A colour of the owner's own (web D-37; docs/ios/port/10-design-system.md
 // §3.3.1; `src/utils/customColor.js`). `custom-colours.json` is what
 // `ios/Tools/export-tokens.mjs` wrote from the web's `customRoles` over the
 // colours `scripts/design/check-tokens.mjs` sweeps: every colour's roles are

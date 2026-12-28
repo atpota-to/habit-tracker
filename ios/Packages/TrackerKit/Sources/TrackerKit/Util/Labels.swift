@@ -1,6 +1,6 @@
-// Tracker colours (docs/ios/port/04-utils-core.md §2.13, §3.3; C-23 and C-283
+// Tracker colours (docs/ios/port/04-utils-core.md §2.13, §3.3; C-23 and C-285
 // and the renames of 00-conventions §5; 10-design-system.md §3.1): the six
-// labels and any colour (web D-36). A port of `src/utils/labels.js` (`LABELS`,
+// labels and any colour (web D-37). A port of `src/utils/labels.js` (`LABELS`,
 // `LABEL_IDS`, `labelOf`, `isCustomLabel`, `labelName`), `src/ui/labels.js`
 // (the seven ids and their names, Swatches order) and
 // `src/utils/trackerGlyph.js#colorIdOf`.
@@ -18,7 +18,7 @@ import Foundation
 
 /// The colour a tracker paints with, as the web's `data-label` holds it: one
 /// of the six stored ids, grey (no colour), or a hex of the owner's own
-/// (`#RRGGBB`, upper case; D-36). The seven named ones are the static
+/// (`#RRGGBB`, upper case; D-37). The seven named ones are the static
 /// members and `allCases`, in the order the Swatches picker shows them
 /// (`src/ui/labels.js`); `rawValue` is the id or the hex.
 public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseIterable {
@@ -89,7 +89,7 @@ public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseI
 /// `src/utils/labels.js`: the six stored labels and how a raw `color` reads.
 public enum TrackerLabels {
     /// One of `LABELS`: the id, its name and the hue (degrees) of the colour
-    /// it once stood for (the web keeps it; nothing reads it since D-36,
+    /// it once stood for (the web keeps it; nothing reads it since D-37,
     /// when a hex stopped being matched to its nearest label).
     public struct Entry: Sendable, Hashable {
         public let id: TrackerLabel

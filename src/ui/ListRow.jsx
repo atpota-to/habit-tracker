@@ -33,7 +33,7 @@
 //
 // RowIcon({ icon, color, size: 32 | 36 | 40, tone: 'tint' | 'neutral' }):
 // the rounded square a row leads with, in the tracker's tint under its
-// emoji (D-36; D1 and D12 drew a line glyph on its solid) or neutral
+// emoji (D-37; D1 and D12 drew a line glyph on its solid) or neutral
 // (D12's groups); 36 is TrackerRow's tile.
 //
 // List({ label, labelledBy, plain, className, children }): the <ul>.

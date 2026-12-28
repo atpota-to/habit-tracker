@@ -1,4 +1,4 @@
-// A tracker's emoji (web D-36): `src/utils/trackerGlyph.js` (GLYPH_EMOJI,
+// A tracker's emoji (web D-37): `src/utils/trackerGlyph.js` (GLYPH_EMOJI,
 // SPORT_EMOJI, emojiOf, emojiFor, glyphNameFor's order), `emojiSearch.js`
 // (emojiForWords), `trackerForm.js` (EMOJI_BLOCKER, createBlocker,
 // settingsBlocker, the emoji a template brings), `firstRun.js#seedItemsFor`
@@ -215,7 +215,7 @@ import Testing
         }
     }
 
-    /// From Apple Health (iOS only, C-284): a workout's type brings its
+    /// From Apple Health (iOS only, C-286): a workout's type brings its
     /// sport's emoji, as the workout template does; every other type asks.
     @Test func whatAHealthTypeBrings() {
         func pick(_ d: TrackerDraft, _ id: String) -> TrackerDraft { TrackerForm.pickHealth(d, id, viewer: Self.metric) }

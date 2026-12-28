@@ -86,7 +86,7 @@ struct GlanceNothing: View {
 }
 
 /// A tracker's box: a check to tick, or the emoji of one that is opened
-/// (D-36; `.glyph` is a line icon, for what is not a tracker).
+/// (D-37; `.glyph` is a line icon, for what is not a tracker).
 struct GlanceBox: View {
     enum Mark: Equatable { case check(Bool), glyph(ConceptIcon), emoji(String) }
 
