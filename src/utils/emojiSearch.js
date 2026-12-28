@@ -157,6 +157,21 @@ export function searchEmojis(query, limit = SEARCH_LIMIT, minScore = 0) {
  * Falls back to SUGGESTED_EMOJIS, so the strip is never an empty hole.
  */
 export function suggestEmojis(text, limit = 12) {
+  const out = wordEmojis(text, limit)
+  return out.length ? out : SUGGESTED_EMOJIS.slice(0, limit)
+}
+
+/**
+ * The one emoji a name's own words point at ("Guitar practice" is the
+ * guitar), or '' when no word names one. First run gives a typed idea this
+ * (D-35), since nobody is there to pick.
+ */
+export function emojiForWords(text) {
+  return wordEmojis(text, 1)[0] || ''
+}
+
+// What the words point at, in suggestEmojis' order; [] when none does.
+function wordEmojis(text, limit) {
   const words = []
   for (const token of tokenize(text)) {
     if (token.length < 3 || STOP.has(token)) continue
@@ -187,6 +202,5 @@ export function suggestEmojis(text, limit = 12) {
     }
   }
 
-  if (!out.length) return SUGGESTED_EMOJIS.slice(0, limit)
   return out
 }

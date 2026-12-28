@@ -21,6 +21,8 @@
 // No React, no store: scripts/check-welcome.mjs covers it.
 
 import { buildFields, draftFromPreset } from './trackerDraft.js'
+import { emojiForWords } from './emojiSearch.js'
+import { emojiFor } from './trackerGlyph.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
@@ -130,7 +132,8 @@ export function joinSentence(plan) {
 /**
  * seedOnboarding's items, in pick order: `[{ id, substrate, fields }]`. The
  * fields come from the same producer as New tracker (trackerDraft
- * draftFromPreset + buildFields), with the check-in question as `prompt` and
+ * draftFromPreset + buildFields), each with an emoji (the idea's own, else
+ * the one its name points at), with the check-in question as `prompt` and
  * the visibility chosen on D0b (`visibility`: a Map or object of idea id to
  * 'public' | 'unlisted'). `skip` (a Set of idea ids) leaves out what a replay
  * already has. `now` dates goal deadlines and connections.
@@ -146,7 +149,12 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
     if (idea.prompt) draft.prompt = idea.prompt
     const v = visOf(idea.id)
     if (v === 'public' || v === 'unlisted') draft.visibility = v
-    out.push({ id: idea.id, substrate: draft.substrate, fields: buildFields(draft, { now }) })
+    const fields = buildFields(draft, { now })
+    // Every tracker starts with an emoji (D-35). Nobody picks one here, so an
+    // idea without its own takes the one its words point at ("Guitar" is the
+    // guitar), else its kind's.
+    if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })
+    out.push({ id: idea.id, substrate: draft.substrate, fields })
   }
   return out
 }

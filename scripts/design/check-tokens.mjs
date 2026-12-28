@@ -334,6 +334,12 @@ const sweep = new Set()
   const next = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) & 255
   for (let i = 0; i < 3000; i++) sweep.add(`#${h2(next())}${h2(next())}${h2(next())}`.toUpperCase())
 }
+// The floor a custom tint is held to is one every label's own tint clears.
+for (const theme of THEMES)
+  for (const label of LABELS) {
+    const off = ratio(colorOf('--l-tint', theme, label), colorOf('--page', theme, label))
+    if (off < custom.TINT_SHOWS[theme]) failures.push(`CUSTOM TINT_SHOWS.${theme} (${custom.TINT_SHOWS[theme]}) is above ${label}'s own tint, ${off.toFixed(2)}:1 on the page`)
+  }
 let sweptChecks = 0
 let sweptFails = 0
 let nudged = 0
@@ -348,6 +354,17 @@ for (const colour of sweep) {
   for (const theme of THEMES) {
     for (const role of L_ROLES)
       if (!parseColor(String(roles[theme][role] ?? ''))) failures.push(`CUSTOM ${colour} (${theme}): --l-${role} is not a colour: ${roles[theme][role]}`)
+    // A tile of its tint shows on the page, as far off it as the faintest label's.
+    {
+      const tint = parseColor(String(roles[theme].tint))
+      const page = colorOf('--page', theme, 'grey')
+      const off = tint && page ? ratio(tint, page) : 0
+      sweptChecks++
+      if (off < custom.TINT_SHOWS[theme]) {
+        sweptFails++
+        if (sweptFails <= 15) failures.push(`CUSTOM ${colour} (${theme}): its tint ${roles[theme].tint} is ${off.toFixed(2)}:1 on the page, under ${custom.TINT_SHOWS[theme]}`)
+      }
+    }
     for (const p of pairs) {
       if (!p.labels) continue
       evalPair(p, theme, label, (ok, line) => {

@@ -26,7 +26,10 @@
 //    (`nudged`). The record keeps the colour as picked; only the drawing
 //    changes.
 // 2. The tint is the solid let down into the page (84% page in light, 80% in
-//    dark), and further until the page's own text reads on it.
+//    dark), and further until the page's own text reads on it. A near-white
+//    colour's (in light) or a near-black one's (in dark) would then be the
+//    page itself, so it is held a shade off it (TINT_SHOWS), as far as the
+//    faintest label's tint stands.
 // 3. Words and marks on the tint are the solid pulled toward ink (light) or
 //    white (dark) until they read: 4.6:1 for words, 3:1 for marks, the marks
 //    on the page, the canvas and a panel too.
@@ -97,6 +100,10 @@ export const TOKEN_MIRROR = {
 const TEXT = 4.5
 const LABEL_TEXT = 4.6 // a hair over, so a rounded channel never lands under 4.5
 const UI = 3
+// How far a tint stands off the page, so a tile of it still shows: a hair
+// under the faintest label's (mustard's in light, slate's in dark;
+// scripts/design/check-tokens.mjs holds every swept colour to these).
+export const TINT_SHOWS = { light: 1.12, dark: 1.25 }
 
 /* -------------------------------------------------------------- colour maths */
 
@@ -200,7 +207,9 @@ function shared(solid, on) {
 function lightRoles(solid) {
   const t = THEMES.light
   const readsOn = (bg) => (c) => contrast(c, bg) >= TEXT
-  const tint = toward(solid, t.page, (c) => [t.ink, t.ink2, t.dim].every((x) => contrast(x, c) >= TEXT), { start: 0.84 })
+  const pale = toward(solid, t.page, (c) => [t.ink, t.ink2, t.dim].every((x) => contrast(x, c) >= TEXT), { start: 0.84 })
+  // A near-white colour's tint would be the page itself: a shade darker, so its tile shows.
+  const tint = contrast(pale, t.page) >= TINT_SHOWS.light ? pale : toward(pale, INK, (c) => contrast(c, t.page) >= TINT_SHOWS.light, { start: 0.01, step: 0.01 })
   const ink = toward(solid, INK, (c) => contrast(c, tint) >= LABEL_TEXT)
   const mark = toward(solid, INK, (c) => [tint, t.page, t.surface, t.canvas].every((bg) => contrast(c, bg) >= UI))
   const shows = [t.page, t.surface, t.canvas].every((bg) => contrast(solid, bg) >= UI)
@@ -225,7 +234,9 @@ function lightRoles(solid) {
 
 function darkRoles(solid) {
   const t = THEMES.dark
-  const tint = toward(solid, t.page, (c) => [t.ink, t.ink2, t.dim].every((x) => contrast(x, c) >= TEXT), { start: 0.8 })
+  const deep = toward(solid, t.page, (c) => [t.ink, t.ink2, t.dim].every((x) => contrast(x, c) >= TEXT), { start: 0.8 })
+  // A near-black colour's tint would be the page itself: a shade lighter, so its tile shows.
+  const tint = contrast(deep, t.page) >= TINT_SHOWS.dark ? deep : toward(deep, WHITE, (c) => contrast(c, t.page) >= TINT_SHOWS.dark, { start: 0.01, step: 0.01 })
   const ink = toward(solid, WHITE, (c) => contrast(c, tint) >= LABEL_TEXT, { start: 0.5 })
   const mark = toward(solid, WHITE, (c) => [tint, t.page, t.surface, t.canvas].every((bg) => contrast(c, bg) >= UI))
   // Every solid wears the white inner ring in dark; one that still doesn't
@@ -245,6 +256,7 @@ function darkRoles(solid) {
 }
 
 const cache = new Map()
+const CACHE_MAX = 400
 
 /**
  * The roles a custom colour paints with.
@@ -273,6 +285,9 @@ export function customRoles(color) {
     light: { ...both, ...light },
     dark: { ...both, 'on-white': light['on-white'], ...dark },
   }
+  // A drag across the colour sheet's field asks for hundreds of colours, and
+  // the share card takes any from a URL: keep the last few hundred, not all.
+  if (cache.size >= CACHE_MAX) cache.clear()
   cache.set(hex, out)
   return out
 }

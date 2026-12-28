@@ -24,8 +24,9 @@
 // accepted only as polyline characters and at most ROUTE_MAX long, never
 // clamped (a cut polyline would draw a wrong line): it is drawn as a line in
 // a box right of the body, no map, nothing fetched, and the text beside it
-// wraps narrower. `color` is the route's tracker's label id (brick, slate,
-// mustard, moss, plum, kraft, else grey), the ONE place a tracker's colour
+// wraps narrower. `color` is the route's tracker's colour: a label id (brick,
+// slate, mustard, moss, plum, kraft) or a hex of the owner's own (D-35), else
+// grey; the ONE place a tracker's colour
 // reaches the card (D-28 decision 3, later than this card's ink-only rule);
 // the text stays ink. No route, and the card is exactly as before. `hue` is
 // still accepted from older links and ignored. All optional; the card
@@ -37,6 +38,7 @@ import { APP_NAME, APP_TAGLINE } from '../src/constants/app.js'
 // Pure, and its only import is tid.js (which imports nothing), so the edge
 // bundler packs it with the function.
 import { decodePolyline, projectRoute } from '../src/utils/route.js'
+import { customRoles } from '../src/utils/customColor.js'
 
 export const config = { runtime: 'edge' }
 
@@ -78,6 +80,15 @@ const ROUTE_MARK = {
   plum: '#5B47D6', // --plum-mark
   kraft: '#8A6F4A', // --kraft-mark
   grey: '#6B6A75', // --grey-mark
+}
+
+// The line's colour for `color`: a label id's mark (own keys only), or for a
+// colour of the owner's own (a hex, D-35) the light mark the app derives for
+// it (utils/customColor.js), which holds the same 3:1 on white. Anything else
+// is grey.
+function routeMark(color) {
+  if (Object.hasOwn(ROUTE_MARK, color)) return ROUTE_MARK[color]
+  return customRoles(color)?.light.mark || ROUTE_MARK.grey
 }
 
 // The app's faces (spec §3.4): Gabarito 800 for the title, the figure and the
@@ -296,8 +307,7 @@ export default async function handler(req) {
     // hue, and the card has no colour to spend it on.
     // A workout's public route, in its tracker's colour (own keys only).
     const points = routePoints(searchParams.get('route'))
-    const colorKey = searchParams.get('color')
-    const art = points ? routeArt(points, ROUTE_MARK[Object.hasOwn(ROUTE_MARK, colorKey) ? colorKey : 'grey']) : null
+    const art = points ? routeArt(points, routeMark(searchParams.get('color'))) : null
     const width = art ? ROUTE_TEXT_WIDTH : WIDTH
 
     const fit = layout({ label, title, value, unit, subtitle }, width)

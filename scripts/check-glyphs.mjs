@@ -372,10 +372,10 @@ const PRESET_GLYPHS = {
   mood: 'gen-mood idea:mood',
   meditate: 'gen-meditate idea:meditation',
   // A workout wears its sport's glyph (SPORT_GLYPH, after the name): Rowing's 🚣 and its name pick none.
-  run: 'gen-steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
+  run: 'gen-steps idea:steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
   yesNo: 'farmer-chores writer-daily engineer-ship parent-dinner musician-practice cook-home',
   amount:
-    'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages idea:steps',
+    'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages',
   garden: 'farmer-planting gardener-log gardener-seedlings gardener-harvest idea:gardening',
   project: 'gardener-beds artist-series engineer-log engineer-side parent-party student-paper musician-ep cook-preserve',
   notes: 'writer-log writer-words artist-sketch artist-sketchbook idea:journal cycling-maintenance',
@@ -706,6 +706,8 @@ check('emojiFor: its own emoji, else the one its kind stands in as', () => {
     assert.ok(e && G.emojiOf(e) === e, `${t.value?.name}: ${e}`)
     eq(G.emojiFor(JSON.parse(JSON.stringify(t))), e, `${t.value?.name}: a copy`)
     if (G.emojiOf(t.value?.icon)) eq(e, G.emojiOf(t.value.icon), `${t.value.name}: its own`)
+    // A caller's kind changes nothing, for one with no emoji too (the
+    // colours variant's Kitchen reno, a project).
     for (const kind of ['rating', 'amount', 'workout']) eq(G.emojiFor(t, { kind }), e, `${t.value?.name} with kind ${kind}`)
   }
 })
@@ -729,10 +731,10 @@ check('colorIdOf: the label or the hex, else grey', () => {
   for (const id of LABEL_IDS) eq(G.colorIdOf({ value: { color: id } }), id)
 })
 
-check('every fixture tracker paints with a label id or grey, as labelOf says', () => {
+check('every fixture tracker paints with a label id, a colour of its own or grey, as labelOf says', () => {
   for (const t of all) {
     const c = G.colorIdOf(t)
-    assert.ok(c === 'grey' || LABEL_IDS.includes(c), `${t.value.name}: ${c}`)
+    assert.ok(c === 'grey' || LABEL_IDS.includes(c) || /^#[0-9A-F]{6}$/.test(c), `${t.value.name}: ${c}`)
     eq(c, labelOf(t) || 'grey', t.value.name)
   }
   eq(G.colorIdOf(byName.get('Weight')[0]), 'grey', 'Weight has no colour (D5, DD3)')

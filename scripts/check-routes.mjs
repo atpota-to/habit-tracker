@@ -269,6 +269,9 @@ group('pure (architecture rule 10): route.js imports only tid.js, routeParse.js 
   }
   const tid = readFileSync(`${root}src/utils/tid.js`, 'utf8')
   eq([...tid.matchAll(/^import .* from '([^']+)'/gm)].length, 0, 'tid.js imports nothing (api/og.js can bundle route.js at the edge)')
+  // The card's line in a colour of the owner's own (D-35): customColor.js is bundled at the edge too.
+  const customSrc = readFileSync(`${root}src/utils/customColor.js`, 'utf8')
+  eq([...customSrc.matchAll(/^import .* from '([^']+)'/gm)].length, 0, 'customColor.js imports nothing (api/og.js bundles it at the edge)')
   // The test-only FIT encoder is never called by the app.
   const callers = []
   const walk = (dir) => {

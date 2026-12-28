@@ -10,7 +10,8 @@
 // searches every emoji by its name and keywords, whole words first
 // (searchEmojis), and says so when there are none or more than fit.
 //
-// A press chooses; "Use 🎸" (or Enter) takes it and closes. The cells are
+// A press chooses; "Use 🎸" (or Enter, or a double click) takes it and
+// closes. Enter in the search chooses its first answer first. The cells are
 // one radiogroup: Tab reaches the chosen one, the arrows move through the
 // rows and columns, Home and End go to the ends. Each cell is read by its
 // emoji's own name.
@@ -24,6 +25,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button, Emoji, ResponsiveSheet, SearchField, useRovingRadio } from '../../ui'
 import { EMOJI_CATEGORIES } from '../../constants/emojis.js'
 import { SEARCH_LIMIT, searchEmojis, suggestEmojis } from '../../utils/emojiSearch.js'
+import { isTouchDevice } from '../../utils/device.js'
 import s from './EmojiSheet.module.css'
 
 const SUGGESTIONS = 8
@@ -128,7 +130,8 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
       open={open}
       onClose={onClose}
       title="Pick an emoji"
-      initialFocus={searchRef}
+      // On a touch device the keyboard would cover the grid before a look at it.
+      initialFocus={isTouchDevice() ? undefined : searchRef}
       toolbar={
         <div className={s.tools}>
           <SearchField
@@ -138,6 +141,12 @@ export default function EmojiSheet({ open, onClose, value = '', name = '', onPic
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onClear={() => setQuery('')}
+            // Enter on a search takes its first answer; Enter again uses it.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || !searching || !found.emojis.length || found.emojis.includes(picked)) return
+              e.preventDefault()
+              setPicked(found.emojis[0])
+            }}
             autoComplete="off"
             enterKeyHint="search"
           />

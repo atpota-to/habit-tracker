@@ -272,15 +272,19 @@ function sportGlyph(tracker, v) {
  */
 export function glyphNameFor(tracker, { kind } = {}) {
   const v = tracker?.value || {}
+  const substrate = substrateOf(tracker)
   return (
     glyphForEmoji(v.icon) ||
     glyphForName(v.name) ||
     sportGlyph(tracker, v) ||
     libraryById(libraryOf(tracker))?.glyph ||
-    (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null) ||
+    (substrate === 'number' && hasConnection(tracker) ? 'plug' : null) ||
     own(INPUT_GLYPH, inputMethodOf(tracker)) ||
+    // A time, list, form, game or project is what it is: a caller's kind
+    // only speaks for a number whose input the record doesn't say.
+    (substrate !== 'number' ? own(SUBSTRATE_GLYPH, substrate) : null) ||
     own(INPUT_GLYPH, kind) ||
-    own(SUBSTRATE_GLYPH, substrateOf(tracker)) ||
+    own(SUBSTRATE_GLYPH, substrate) ||
     FALLBACK_GLYPH
   )
 }

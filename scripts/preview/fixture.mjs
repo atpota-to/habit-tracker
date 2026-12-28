@@ -251,7 +251,7 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 three. "Books" (kraft) and "Films" (plum) count them by
 //                 the library's connection, history brought in; not with
 //                 pace, whose Books and Films share the names: P10
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library']
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'colours']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -2614,6 +2614,21 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.block, rkey, value)
     blocks.push({ uri: row.uri, cid: row.cid, rkey, value })
   })
+
+  // ======================================================== colours only
+  // D-35: seven of the artboards' trackers in a colour of Alex's own (a hex
+  // in `color`), picked to press on what utils/customColor.js derives: one
+  // drawn as picked under white words (Run, Water, Reading), one drawn a
+  // little lighter under ink words (Stretch), a pale one that needs its ring
+  // (Mood), one near black and one near white (Strength, Garden log). And
+  // Kitchen reno with no emoji of its own, so it wears its kind's.
+  if (has('colours')) {
+    const OWN = { Water: '#12A594', Stretch: '#FF66AA', Mood: '#F7E36B', Run: '#C2267A', Strength: '#15161A', 'Garden log': '#EAF4EC', Reading: '#3E63DD' }
+    for (const t of trackers) {
+      if (OWN[t.value?.name]) t.value.color = OWN[t.value.name]
+      if (t.value?.name === 'Kitchen reno') delete t.value.icon
+    }
+  }
 
   // ======================================================= measured only
   // P8.1: Run and Weight, Strength's weight column and volume rollup, and
