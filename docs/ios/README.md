@@ -151,7 +151,7 @@ What to port, each from the web's file:
    `pickSport` and `pickLibrary`. `src/utils/firstRun.js#seedItemsFor` and
    `emojiSearch.js#emojiForWords`: first run writes an emoji for every idea.
 4. The screens: spec §6 "One emoji and colour per tracker" and "Emoji and
-   colour", §8's sheet rules, §10.37. The web's two sheets are
+   colour", §8's sheet rules, §10.38. The web's two sheets are
    `src/screens/shared/EmojiSheet.jsx` and `ColourSheet.jsx`; SwiftUI has a
    `ColorPicker` of its own, which may serve in place of the colour field.
 5. Rerun the exporters after: `fixture-colours.json` (the harness's

@@ -769,7 +769,7 @@ folder's permalink is its area's page, and a tracker's settings and New tracker
 choose its areas.
 
 **Emoji and any colour** (P13.1 to P13.3, D-36; no artboard, spec §3.3 "A
-colour of your own", §6 "Emoji and colour", §10.37). A tracker's mark is its
+colour of your own", §6 "Emoji and colour", §10.38). A tracker's mark is its
 emoji (`icon`), drawn on every screen that draws a tracker
 (`utils/trackerGlyph.js#emojiFor`, `screens/shared/TrackerGlyph.jsx`,
 `ui/Emoji`): on the colour's tint in a row or a tile, on a white tile on a

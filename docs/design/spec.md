@@ -2777,7 +2777,7 @@ accessibility, product and privacy, a first-time user) led to:
     they are made of the Settings pages', a sheet's and a flow's own parts.
     What is left open is in `docs/design/account-deletion.md`: §18 (what it
     can't do), §19 (the owner's) and §21 (what nobody has seen).
-37. **Emoji and any colour** (D-36; §3.3, §6 "Emoji and colour"). No artboard
+38. **Emoji and any colour** (D-36; §3.3, §6 "Emoji and colour"). No artboard
     draws the emoji tiles, the two sheets, the colour field or the Any colour
     circle; they are built from the sheet's, the swatches' and the fields'
     own parts. What it leaves open:

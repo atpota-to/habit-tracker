@@ -1034,6 +1034,6 @@ tile on a solid (a check-in card, a tracker's head): an emoji carries its own
 colours, so it is never drawn white on the solid as the glyphs were.
 
 Built as spec §3.3 "A colour of your own", §6 "One emoji and colour per
-tracker" and "Emoji and colour", and §10.37 (what it leaves open: emoji
+tracker" and "Emoji and colour", and §10.38 (what it leaves open: emoji
 differ by platform, no skin tones, readers that know only the six names).
 The iOS app is not changed: `docs/ios/README.md` carries what to port.
