@@ -27,8 +27,8 @@ no real account yet. What is left of its deployment, P11.4, is the owner's.
 asks who can see it. Built in both apps; the iOS app hasn't been built with
 Xcode since, and the preferences lexicon has to be published again (P12.3).
 **Phase 13** (2026-12-27) is Bluesky's follows and blocks counted here (D-36):
-built, and offered to nobody until `sql/032` and the consumer are deployed
-(P13.3).
+built in both apps, and offered to nobody until `sql/032` and the consumer are
+deployed (P13.3); the iOS screens haven't been built with Xcode yet.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -536,7 +536,9 @@ The contract is `docs/design/account-deletion.md`.
   Spec §10.38.
 - [ ] **P13.3** Deploy it: `sql/032`, then the consumer (`docs/SETUP.md` §6).
   The web can go before or after: it offers nothing until both are there.
-- [ ] **P13.4** iOS: read the setting (`docs/ios/README.md`).
+- [x] **P13.4** iOS: the same, over the same setting
+  (`docs/ios/port/27-bluesky-graph.md`). The package is tested on Linux; the
+  app's screens were only parsed, and wait for Xcode (`docs/ios/README.md`).
 
 ---
 
@@ -565,6 +567,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-28 | claude/happy-hypatia-j40z0q | P13.4 (D-36) | iOS counts your Bluesky follows and blocks too, over the same setting: first run's profile step, the Settings row and sheet, Blocked accounts, the toasts, and the AppView reads through sql/032's views. A spec of its own, `docs/ios/port/27-bluesky-graph.md`. **Checked** on Linux: TrackerKit's tests, and the preview's worlds against the web's. **Not checked**: the app target, only parsed; it hasn't been built with Xcode since the rename. In the web, Try again in the settings sheet asks again when the AppView couldn't say (`useBskyGraph.js`): it did nothing. Next: P13.3. |
 | 2026-12-27 | claude/happy-hypatia-j40z0q | P13.1, P13.2 (D-36) | Your Bluesky follows and blocks count here, read live, once you say so in first run or Settings. **Built** as D-36 says; no new collection and no new scope. **Checked**: `check-bsky-graph` (new), the consumer's bench, `sql/032` in PGlite over `001` to `031`, the harness's `bluesky` variant in both themes and sizes with `--axe`, and the subscription by account against two live Jetstream hosts (nothing before the hello; one quiet account brought nothing; an empty list is everyone, so the consumer never sends one). **Not checked**: the consumer against the real database, and a real account's lists end to end. Next: P13.3, then P13.4. |
 | 2026-12-27 | claude/keen-hawking-zpb19n | D-35, P12.1, P12.2 | New trackers start Public, and a health one (named for sleep, mood, weight and the like, in bpm or mmHg, or linked to Apple Health) has no default: whatever makes one asks. The account's default is read through `healthData.js#startsAs`; a stored record with no `visibility` still reads as Off your profile, so don't "fix" those reads. iOS's `first-run-writes.json` and `new-tracker-writes.json` hold what the web writes now: every run this changes was pressed through again (three of first run's, two of New tracker's). A web copy no longer carries another app's Apple Health link. Next: P12.3. CLAUDE.md was left alone; the words for it are in `docs/ios/claude-md-words.md`. |
 | 2026-12-27 | claude/beautiful-sagan-gknrg3 | A sheet over the iOS keyboard | Owner's report (iOS 26 Safari, Add a book): with a sheet's field focused the page showed, undimmed, between the sheet and the keys. Cause, read in WebKit's source: the keyboard never resizes the layout viewport, the sheet's fixed layer ends where the keyboard's cover begins, and with the content inset fill on (iOS 26) `RenderLayerCompositor::viewportConstrainedSublayers` gives every fixed layer a clipping layer at that edge while the page is drawn on under the glass (keyboard, its bar, Safari's pill). So nothing fixed can cover it, a bleed on the sheet included. Fix: a fill beside the layer in the sheet's portal, `position: absolute` (page content), kept where the layer ends (`ui/useKeyboardFill.js`, rules in `utils/keyboardFill.js`, `ui/Sheet.module.css`): the scrim's dimness across the page, the sheet's surface under the sheet, on from the moment a keyboard field takes focus, a screen tall, past the page's end (a screen at most) only once the keyboard is measured up; iOS only (`@supports (-webkit-touch-callout: none)`), a Dialog has none. Checks: `check-shell` (the fill's rules), `check-tokens`, the build, and `check-controls` 322, which now simulates that keyboard on the gallery's sheet (the layer pushed up 340px and clipped, a faked `visualViewport`, the iOS-only rules copied out of their `@supports`: on at focus with the page no longer, where the layer ends and down to the screen's bottom, following a scroll, a screen past the page's end at the most, gone with the keyboard and on close; never on off iOS or under a dialog; with the fill switched off, 8 of them fail); shot before and after in both themes and at a tablet's width, and the harness's Add a book unchanged in both themes. **Not run on iOS**: what WebKit paints, and the timing of `visualViewport`'s events as the keyboard rises, need an iPhone (Safari and the home-screen app, a long page and a short one, both themes). Open: on iOS the scroll lock doesn't hold with the keyboard up, and at a page's end the fill gives the page behind up to a screen more to drag; `hooks/useKeyboardInset.js` is still unused. |

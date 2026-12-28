@@ -157,7 +157,7 @@ import TrackerKit
         appStore = AppStoreSupport(model: support, toasts: toasts)
         let store = TrackerStore(services: parts.storeServices ?? LiveStoreServices(
                                      client: services.client, spaces: services.spaces, identity: services.identity,
-                                     transport: parts.transport, ids: parts.ids, clock: parts.clock),
+                                     db: services.db, transport: parts.transport, ids: parts.ids, clock: parts.clock),
                                  outbox: parts.outbox, snapshots: parts.snapshots, kv: parts.kv, sync: sync, toasts: toasts,
                                  spaces: spaces, device: device, shares: ShareLedger(kv: parts.kv), compose: compose,
                                  links: AppLinks(origin: parts.config.webAppURL?.absoluteString), clock: parts.clock,

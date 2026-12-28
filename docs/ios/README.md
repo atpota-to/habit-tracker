@@ -131,27 +131,25 @@ Then:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 281 rulings (§7, C-1 to C-281). §4 says where
+   concurrency rules (§6) and 283 rulings (§7, C-1 to C-283). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 282, and a new question 135.
+   free number, 284, and a new question 135.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
 5. Build, test and look at it as [below](#how-to-build-test-and-shoot-it),
    and keep to [How each item is built](#how-each-item-is-built).
 
-**Bluesky follows and blocks (D-36) are the web's alone so far**
-(2026-12-27). An account can count who it follows and blocks on Bluesky
-(`preferences.bskyGraph`; the rules are `src/utils/bskyGraph.js`). This app
-doesn't read that yet: someone who turned it on sees here only the follows and
-blocks made in Ethogram, so **a person they block on Bluesky isn't hidden from
-them in this app**, nor the other way round. A settings write here keeps the
-field (it is merged into the record). To build: the model, the two lists off
-the account's host, the reads through `trackerapp_follow_edges` and
-`trackerapp_block_edges` in place of the two tables, first run's profile step
-and the Settings row (13), the privacy lines. The preview fixtures leave it out
-until then (`ios/Tools/preview-fixtures.mjs`, `NOT_HERE_YET`). Best done before
-the app ships.
+**Bluesky follows and blocks (D-36) are built here and not yet run in Xcode**
+(2026-12-28; `port/27-bluesky-graph.md`). An account can count who it follows
+and blocks on Bluesky (`preferences.bskyGraph`, one setting for both apps). The
+package's half is tested on Linux; the app's was only parsed. On a Mac: build
+it, run `SettingsTests`, `FirstRunViewModelTests`, `ModerationTests` and
+`FriendsTests`, then look at `-fixture first-run,bluesky -social` (the profile
+step), `-fixture bluesky -social -route /settings -sheet setting:bskyGraph`, and
+`-fixture bluesky -social -route /settings/blocked`, in both themes and at the
+largest text. It is offered to nobody until `sql/032` and the consumer that
+knows it are deployed.
 
 **Known and left**, none of them a wrong figure:
 
@@ -682,6 +680,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/24-supporters-storekit.md` | I-6 decided: supporting the app through StoreKit 2 subscriptions; App Review 3.1.x; the backend as built (S0.7), `sql/027` and App Store Server Notifications V2; the TrackerKit halves and the Support sheet's exact copy; App Store Connect and the sandbox run-through |
 | `port/25-health-opt-in.md` | I-12 decided: the Apple Health opt-in flow; where figures go, sensitive types, every entry point and its exact copy, the consent gate (`HealthGate`) and device file, App Review, privacy label and manifest |
 | `port/26-health-history.md` | How far back Apple Health fills a tracker in, and which past workouts: the step, what is kept, reading and copying years; amends 20 and 25; settles I-105 |
+| `port/27-bluesky-graph.md` | Your Bluesky follows and blocks counted here, live (web D-36): the rules, the reads, the store, the screens and their exact words; amends 01, 02, 03, 06, 11 and 13 |
 
 Beside them: [app-review.md](app-review.md) (the review notes, the privacy
 label, the lines the policy needs, the release build) and
@@ -908,7 +907,7 @@ In an xcconfig, `//` starts a comment, so write URLs as `https:/$()/host`
 ## TrackerKit on Linux
 
 The whole package builds and its tests run on Linux with the Swift 6.4.1
-toolchain (Ubuntu 24.04), last on 27 December 2026, with nothing mended for it.
+toolchain (Ubuntu 24.04), last on 28 December 2026, with nothing mended for it.
 A first build is slow (the largest test file alone takes 4 GB of memory); the
 tests then take about three minutes.
 
@@ -937,7 +936,7 @@ docker run --rm -v "$PWD":/w -w /w swift:6.4.1 swift test --package-path ios/Pac
 **Run**, from the repo root:
 
 ```sh
-swift test --package-path ios/Packages/TrackerKit          # 5,516 tests in 458 suites on Linux (2026-12-27), 4 issues, all in one test (above)
+swift test --package-path ios/Packages/TrackerKit          # 5,578 tests in 464 suites on Linux (2026-12-28), 4 issues, all in one test (above)
 
 # a clean build has no warnings: prints nothing
 rm -rf /tmp/tk && swift build --package-path ios/Packages/TrackerKit --scratch-path /tmp/tk --build-tests 2>&1 \
@@ -2825,3 +2824,20 @@ What the research could not confirm without Xcode, and what the build found:
   - From `main`'s D-33: `LexiconFixtureTests` knows the 28th lexicon,
     `authFull`, a permission set; it failed there without this.
   - The next free numbers are C-283 and I-135.
+- 2026-12-28: **your Bluesky follows and blocks** (web D-36, 00's C-283,
+  `port/27-bluesky-graph.md`, new), from a cloud session with no Mac, so **the
+  app is still not built since the rename**.
+  - TrackerKit: `BskyGraph`, `BskyGraphService`, `TrackerStore+BskyGraph`,
+    `BskyGraphModel`; whom you follow and block is read from the store's `graph`
+    everywhere but in XP, the account's file and Delete account; `FeedService`
+    reads sql/032's two views, or the two tables where there are none.
+    On Linux, 5,578 tests: all pass but `TypedNumberTests`'
+    `groupedAsItsLanguageGroups`, which only passes on Apple's.
+  - The app: first run's profile step, the Settings row and `BskyGraphSheet`,
+    Blocked accounts, and the toasts that say Bluesky still has one. Only parsed
+    (`swiftc -frontend -parse`), its two new tests too.
+  - The preview has the web's `bluesky` variant, and `first-run,bluesky`.
+  - `LocalOverlayTests` uses the suite's `cpuSeconds`: its own copy of it no
+    longer compiled on Linux (`MemberImportVisibility`).
+  - Nobody is offered it until `sql/032` and the consumer are deployed.
+  - The next free numbers are C-284 and I-135.

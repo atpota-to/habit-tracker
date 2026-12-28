@@ -7,7 +7,7 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let table = "trackerapp_block_records"
+private let table = "trackerapp_block_edges"
 
 @MainActor struct BlocksModelTests {
     @Test func bothSidesOfABlock() async throws {

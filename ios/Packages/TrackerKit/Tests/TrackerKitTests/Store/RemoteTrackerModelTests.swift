@@ -9,7 +9,7 @@ import Testing
 private let me = StoreVectors.me, mira = "did:plc:mira"
 private let run = "at://did:plc:mira/app.ethogram.number/run"
 private let crew = StoreVectors.group, crewKm = "\(StoreVectors.group)/did:plc:mira/app.ethogram.number/km"
-private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getRecord", list = "com.atproto.repo.listRecords"
+private let blocks = "trackerapp_block_edges", record = "com.atproto.repo.getRecord", list = "com.atproto.repo.listRecords"
 
 @MainActor struct RemoteTrackerModelTests {
     private static let value: JSONObject = [
@@ -130,7 +130,13 @@ private let blocks = "trackerapp_block_records", record = "com.atproto.repo.getR
         social.store.blockUser(mira)
         #expect(page.state == .blockedByYou(who: "Mira Okafor"))
         page.unblock()
+        #expect(shown(page) != nil && social.cx.toasts.toasts.isEmpty)
+        // One Bluesky still has is said to be undone only here (D-36).
+        await social.store.setBskyGraph(follows: false, blocks: true, read: .init(blocks: [mira], here: [mira]))
+        #expect(page.state == .blockedByYou(who: "Mira Okafor"))
+        page.unblock()
         #expect(shown(page) != nil)
+        #expect(social.cx.toasts.toasts.map(\.message) == ["Unblocked Mira Okafor here. You still block them on Bluesky."])
         page.stop()
 
         // They blocked you: nothing of theirs is shown, or read.

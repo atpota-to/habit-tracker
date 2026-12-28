@@ -182,7 +182,11 @@ public extension TrackerStore {
     }
 
     /// Whom you don't follow here yet is known only once your follows are.
-    private var viewer: String? { cx.appView.configured && cx.store.ownRecords == .known ? cx.store.did : nil }
+    /// With your Bluesky follows counted here (D-36) there is nobody left to
+    /// offer.
+    private var viewer: String? {
+        cx.appView.configured && cx.store.ownRecords == .known && !cx.store.graphSettings.follows ? cx.store.did : nil
+    }
 
     public func start() {
         guard !watch.isRunning else { return }
@@ -204,7 +208,7 @@ public extension TrackerStore {
         shown = (nil, [])
     }
 
-    private var following: Set<String> { Set(cx.store.follows.compactMap { Analytics.truthyString($0.value["subject"]) }) }
+    private var following: Set<String> { Set(cx.store.graph.follows) }
 
     public var isReady: Bool { viewer == nil || held?.viewer == viewer }
 

@@ -196,7 +196,7 @@ extension ProfileModel {
     /// - Parameter undone: Undo has blocked them again.
     func unblockWithUndo(store: TrackerStore, toasts: ToastCenter, undone: @escaping @MainActor @Sendable () -> Void = {}) {
         let did = did
-        BlockWithUndo.unblock(person, toasts: toasts, unblock: unblock) {
+        BlockWithUndo.unblock(person, store: store, toasts: toasts, unblock: unblock) {
             store.blockUser(did)
             undone()
         }

@@ -5445,3 +5445,12 @@ the store, `SpaceFieldShare.load(space:substrate:did:)` and
 `AppServices.posts(of:)`, whose `posts` and `connections` are gone. `logout`'s
 second press counts after 0.6 s (§3.4, 00 C-275). `@atproto/identity`, named
 above as a thing a test stood in for, has left `backend/package.json`.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §2 is the spec (00 C-283). Here: `BskyGraphService`
+(new), `AppViewClient.rpc`, `PostgRESTQuery.range(from:limit:)`, and §2.8.7:
+wherever it says `trackerapp_follow_records` or `trackerapp_block_records` the
+views `trackerapp_follow_edges` and `trackerapp_block_edges` are asked first,
+your blocks and who blocked you are two reads, and lists too long for an address
+are split. Suites: `BskyGraphServiceTests`, `FeedEdgesTests`, `FeedServiceTests`.

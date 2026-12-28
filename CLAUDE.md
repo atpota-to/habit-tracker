@@ -1461,7 +1461,8 @@ ask the views `trackerapp_follow_edges` and `trackerapp_block_edges`
 run's profile step and Settings' Bluesky follows and blocks
 (`screens/shared/BskyGraphChoice.jsx`, `settings/BskyGraphSheet.jsx`,
 `hooks/useBskyGraph.js`), spec §10.38. Mutes and moderation lists aren't
-read; iOS doesn't know the setting. Preview: `--social --variant bluesky`.
+read. iOS has the same (`docs/ios/port/27-bluesky-graph.md`). Preview:
+`--social --variant bluesky`.
 
 **Challenges and groups.** `…challenge` + `…challengeParticipant` are
 **goal-driven and all-substrate** (`isChallengeEligible`: all six): a challenge

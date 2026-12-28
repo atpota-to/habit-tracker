@@ -55,7 +55,8 @@ export function useBskyGraph(active = true) {
   const [state, setState] = useState({ did: null, status: 'checking', read: null })
   const [nonce, setNonce] = useState(0)
   const mine = state.did === did ? state : { status: 'checking', read: null }
-  const settled = mine.status !== 'checking' && mine.status !== 'failed'
+  // An AppView that couldn't say may be back, so Try again asks it too.
+  const settled = mine.status === 'found' || mine.status === 'none'
   useEffect(() => {
     if (!active || !did || settled) return undefined
     if (online === false) {

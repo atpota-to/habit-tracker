@@ -47,13 +47,15 @@
     "routes",
     "pace",
     "library",
+    "bluesky",
     "measured,metrics",
     "legacy-extra,metrics",
     "evening:6,workouts",
     "evening:done,workouts",
     "evening:6,private-fields",
     "evening:done,private-fields",
-    "evening:done,routes"
+    "evening:done,routes",
+    "bluesky,first-run"
   ],
   "spaces": {
     "list": [

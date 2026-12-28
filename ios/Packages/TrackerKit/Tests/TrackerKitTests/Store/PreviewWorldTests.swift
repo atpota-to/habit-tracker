@@ -31,7 +31,7 @@ struct PreviewWorldTests {
     }
 
     @Test func thereAreChecks() {
-        #expect(Self.checks.count == 88)
+        #expect(Self.checks.count == 90)
     }
 
     /// `-clock`: the same account, read the morning after.
@@ -63,7 +63,7 @@ struct PreviewWorldTests {
         #expect(world.kv.string(forKey: NotificationStore.seenKey(did: did)) == jsNumberString(seen))
 
         // What `-social` adds to the account's own repo.
-        var own = [TrackerCollection.like.nsid, "app.bsky.graph.follow"].flatMap { world.services.records(did: did, collection: $0) }
+        var own = [TrackerCollection.like.nsid, "app.bsky.graph.follow", "app.bsky.graph.block"].flatMap { world.services.records(did: did, collection: $0) }
         if check.arguments.variant == "connected" {
             // Which has follows of its own to count.
             let alone = try PreviewRig.world(PreviewArguments("connected", now: check.arguments.now))

@@ -404,6 +404,25 @@ import UIKit
         #expect(rig.app.toasts.toasts.map(\.kind) == [.error])
     }
 
+    // MARK: Your Bluesky follows and blocks
+
+    /// Offered on the profile step, and written on Finish only when that step
+    /// showed the switches (D-36).
+    @Test(arguments: [true, false]) func blueskyFollowsAndBlocks(isShown: Bool) async throws {
+        let rig = try await Rig("-fixture first-run,bluesky -social -now 2026-10-14T19:10"), model = rig.model
+        try await rig.wait { !model.graph.isChecking }
+        #expect(model.graph.offers.map(\.kind) == [.follow, .block] && model.graph.isOn(.follow) && model.graph.isOn(.block))
+        if isShown { model.graph.shown() }
+        model.graph.pick(.block, false)
+        try rig.pick("Water")
+        model.finish()
+        await model.ending?.value
+        let kept = try #require(try await rig.sent(.preferences).first)
+        let written: JSONValue? = isShown ? ["follows": true, "blocks": false] : nil
+        #expect(kept["bskyGraph"] == written)
+        #expect(rig.store.graph.follows.isEmpty == !isShown && rig.store.follows.isEmpty)
+    }
+
     // MARK: The invite
 
     @Test func anInviteIsAskedOnce() async throws {

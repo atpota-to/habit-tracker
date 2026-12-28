@@ -14,17 +14,20 @@
 import Foundation
 
 struct PreviewAppView: Sendable {
-    /// The tables, and the four views the app reads.
+    /// The tables, and the views the app reads.
     let tables: [String: [JSONObject]]
     /// Every table's columns as the migrations leave them, every view's as
     /// its SELECT names them.
     let columns: [String: Set<String>]
     let mode: PreviewArguments.AppViewMode?
+    /// Everyone with a tracker or preferences.
+    private let here: Set<String>
     private let followers: Tally
     private let following: Tally
 
     private static let indexLagMs = 3000
     private static let notifications = "trackerapp_notifications"
+    private static let settings = "trackerapp_graph_settings"
 
     /// - Parameters:
     ///   - repos: everyone's, the account's first.
@@ -34,13 +37,16 @@ struct PreviewAppView: Sendable {
          exempt: Set<String>, columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil) {
         var index = Index(me: me, nowMs: JSEpoch.ms(now), people: people)
         for repo in repos where repo.space == nil { index.add(repo) }
+        index.addBluesky(repos.filter { $0.space == nil })
         var tables = index.tables
         tables["trackerapp_supporters"] = supporters
         tables.merge(Self.views(tables, people: people, exempt: exempt)) { _, view in view }
+        tables.merge(Self.edges(tables)) { _, view in view }
         self.tables = tables
         self.columns = columns
         self.mode = mode
         let follows = tables["trackerapp_follow_records"] ?? []
+        here = Set(((tables[Self.settings] ?? []) + (tables["trackerapp_tracker_records"] ?? [])).compactMap { $0["did"]?.stringValue })
         followers = Tally(follows) { $0["subject_did"]?.stringValue }
         following = Tally(follows) { $0["did"]?.stringValue }
     }
@@ -52,12 +58,25 @@ struct PreviewAppView: Sendable {
 
     // MARK: Answers
 
+    /// `trackerapp_accounts_here` (sql/032): those of `dids` who are here, or
+    /// nil before the consumer has written a settings row.
+    func accountsHere(_ dids: [String]) -> [String]? {
+        guard mode == nil, tables[Self.settings]?.isEmpty == false else { return nil }
+        return Set(dids.prefix(1000)).intersection(here).sorted()
+    }
+
     /// One request to `/rest/v1/<table>`.
-    func answer(_ method: HTTPMethod, _ table: String, _ params: [(String, String)], prefer: String?) -> HTTPResponse {
+    ///
+    /// - Parameter body: a function's arguments.
+    func answer(_ method: HTTPMethod, _ table: String, _ params: [(String, String)], body: JSONObject = [:], prefer: String?) -> HTTPResponse {
         func refusal(_ status: Int, _ code: String, _ message: String) -> HTTPResponse {
             .previewJSON(["code": .string(code), "details": .null, "hint": .null, "message": .string(message)], status: status)
         }
         if mode == .error { return refusal(500, "XX000", "The AppView is not answering (preview --appview error)") }
+        if table == "rpc/trackerapp_accounts_here" {
+            let dids = (body["p_dids"]?.arrayValue ?? []).compactMap(\.stringValue)
+            return .previewJSON(accountsHere(dids).map { .array($0.map(JSONValue.string)) } ?? .null)
+        }
         if table.hasPrefix("rpc/") { return .previewJSON([]) }
         guard method != .POST else { return .previewJSON([], status: 201) }
         do {
@@ -84,12 +103,33 @@ struct PreviewAppView: Sendable {
         /// Where a table's one row per account is.
         private var singles: [String: Int] = [:]
         private var seq = 0
+        /// Counted apart, so the settings move no other row's moment.
+        private var settingsSeq = 0
         private var notified = 0
 
         init(me: String, nowMs: Int, people: PreviewPeople) {
             self.me = me
             self.nowMs = nowMs
             self.people = people
+        }
+
+        /// The Bluesky lists of whoever counts them here
+        /// (`jetstream-consumer/src/graph.js`), after everything else.
+        mutating func addBluesky(_ repos: [PreviewRepos.Repo]) {
+            for row in tables[PreviewAppView.settings] ?? [] {
+                guard let did = row["did"]?.stringValue, let repo = repos.first(where: { $0.did == did }) else { continue }
+                for (kind, on) in [(BskyGraph.Kind.follow, row["follows"]), (.block, row["blocks"])] where on == .bool(true) {
+                    for record in repo[kind.nsid] {
+                        let created = record.value["createdAt"]?.stringValue.flatMap { JSDate.parseMs($0, cal: PreviewAppView.utc) }.map { Int($0) }
+                        let at = JSONValue.string(ISOTime.string(JSEpoch.date(ms: (created ?? nowMs) + PreviewAppView.indexLagMs + seq)))
+                        seq += 1
+                        tables["trackerapp_bsky_\(kind.rawValue)_records", default: []].append([
+                            "uri": .string(record.uri), "did": .string(did), "subject_did": record.value["subject"] ?? .null,
+                            "seen_at": at, "indexed_at": at,
+                        ])
+                    }
+                }
+            }
         }
 
         mutating func add(_ repo: PreviewRepos.Repo) {
@@ -104,8 +144,9 @@ struct PreviewAppView: Sendable {
             let record = row.value
             let written = (record["updatedAt"] ?? record["createdAt"])?.stringValue
             let at = written.flatMap { JSDate.parseMs($0, cal: PreviewAppView.utc) }.map { Int($0) } ?? nowMs
-            let indexed = at + PreviewAppView.indexLagMs + seq
-            seq += 1
+            let place = collection == .preferences ? settingsSeq : seq
+            if collection == .preferences { settingsSeq += 1 } else { seq += 1 }
+            let indexed = at + PreviewAppView.indexLagMs + place
             if row.did != me, indexed > nowMs { return }
             let indexedAt = JSONValue.string(ISOTime.string(JSEpoch.date(ms: indexed)))
 
@@ -116,8 +157,10 @@ struct PreviewAppView: Sendable {
                 "record": .object(record),
             ]
             out.merge(PreviewAppView.promoted(record, collection)) { _, column in column }
+            // Of the preferences the index keeps these columns alone.
+            if collection == .preferences { out["record"] = nil }
 
-            if collection == .progress || collection == .referral {
+            if collection == .progress || collection == .referral || collection == .preferences {
                 let key = "\(table)|\(row.did)"
                 if let held = singles[key] {
                     tables[table]?[held] = out
@@ -158,6 +201,7 @@ struct PreviewAppView: Sendable {
         case .like: "trackerapp_like_records"
         case .progress: "trackerapp_progress_records"
         case .referral: "trackerapp_referral_records"
+        case .preferences: settings
         default: nil
         }
     }
@@ -237,6 +281,11 @@ struct PreviewAppView: Sendable {
             return ["equipped_badge": field("equippedBadge"), "claimed_level": field("claimedLevel"), "updated_at": field("updatedAt")]
         case .referral:
             return ["referrer_did": field("referrer"), "via": field("via")]
+        case .preferences:
+            let graph = BskyGraph.Settings(r)
+            func list(_ dids: [String]) -> JSONValue { .array(dids.prefix(BskyGraph.maxExceptions).map(JSONValue.string)) }
+            return ["follows": .bool(graph.follows), "blocks": .bool(graph.blocks),
+                    "unfollowed": list(graph.unfollowed), "unblocked": list(graph.unblocked)]
         default:
             return [:]
         }
@@ -305,6 +354,37 @@ struct PreviewAppView: Sendable {
             if counts[key] == nil { keys.append(key) }
             counts[key, default: 0] += 1
         }
+    }
+
+    /// `computeEdges`: sql/032's pairs of who follows and who blocks whom, this
+    /// app's own records and the Bluesky ones that count.
+    private static func edges(_ tables: [String: [JSONObject]]) -> [String: [JSONObject]] {
+        struct Pair: Hashable {
+            var did: String?
+            var subject: String?
+
+            init(_ row: JSONObject) {
+                did = row["did"]?.stringValue
+                subject = row["subject_did"]?.stringValue
+            }
+        }
+        func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
+        let settings = Dictionary((tables[settings] ?? []).map { ($0["did"]?.stringValue, $0) }, uniquingKeysWith: { _, last in last })
+        func both(_ kind: BskyGraph.Kind, except: String, _ counts: (Pair) -> Bool = { _ in true }) -> [JSONObject] {
+            let native = rows(kind.rawValue)
+            var seen = Set(native.map(Pair.init))
+            let more = rows("bsky_\(kind.rawValue)").filter { row in
+                let pair = Pair(row)
+                guard pair.did != pair.subject, let subject = pair.subject, counts(pair),
+                      settings[pair.did]?[except]?.arrayValue?.contains(.string(subject)) != true else { return false }
+                return seen.insert(pair).inserted
+            }
+            return (native + more).map { $0.filter { ["did", "subject_did", "indexed_at"].contains($0.key) } }
+        }
+        let blocks = both(.block, except: "unblocked"), blocked = Set(blocks.map(Pair.init))
+        let here = Set(((tables[Self.settings] ?? []) + rows("tracker")).compactMap { $0["did"]?.stringValue })
+        let follows = both(.follow, except: "unfollowed") { here.contains($0.subject ?? "") }
+        return ["trackerapp_follow_edges": follows.filter { !blocked.contains(Pair($0)) }, "trackerapp_block_edges": blocks]
     }
 
     /// `computeViews`: sql/014 discovery, sql/018 referrals, sql/025's

@@ -145,8 +145,8 @@ import Observation
         discovery.stop()
     }
 
-    /// The accounts you follow, in order, each once.
+    /// The accounts you follow here, in order.
     static func followed(_ store: TrackerStore) -> [String] {
-        Set(store.follows.compactMap { $0.value["subject"]?.stringValue }.filter { $0.hasPrefix("did:") }).sorted(by: Analytics.precedes)
+        store.graph.follows.sorted(by: Analytics.precedes)
     }
 }

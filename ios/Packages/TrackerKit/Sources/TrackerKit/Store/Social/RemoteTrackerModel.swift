@@ -64,7 +64,7 @@ import Observation
     public var isMine: Bool { isSignedIn && cx.store.did == did }
     /// By the store's own blocks, or the AppView's row until it has read them.
     private var youBlocked: Bool {
-        !isMine && (cx.store.isBlocked(did) || (cx.store.ownRecords != .known && blocks.blockedBy(did).iBlocked))
+        !isMine && (cx.store.isBlocked(did) || (cx.store.ownGraph(.block, fresh: true) != .known && blocks.blockedBy(did).iBlocked))
     }
     private var eitherBlocked: Bool { !isMine && isSignedIn && blocks.both.contains(did) }
 
@@ -93,7 +93,8 @@ import Observation
         }
     }
 
-    public func unblock() { blocks.unblock(did) }
+    /// Unblock, on the page of someone you blocked.
+    public func unblock() { blocks.unblock(did, who: Moderation.personWords(person)) }
 
     public func name(of tracker: TrackerRef) -> String { Analytics.truthyString(tracker.value["name"]) ?? "Untitled" }
     public func description(of tracker: TrackerRef) -> String? { Analytics.truthyString(tracker.value["description"]) }

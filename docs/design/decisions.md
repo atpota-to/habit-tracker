@@ -46,7 +46,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-33 | What a sign-in asks for | the backend's scopes | decided |
 | D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
 | D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
-| D-36 | Your Bluesky follows and blocks here | P13.1, P13.2 | decided; the details are defaults |
+| D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1092,4 +1092,5 @@ What follows from that, chosen while building it and open to change:
    account have this app's own records only.
 8. **Left out**: mutes, which Bluesky keeps private; blocks through a
    moderation list; and past the newest 10,000 of either list.
-9. **iOS** doesn't read the setting yet (`docs/ios/README.md`).
+9. **iOS** has the same, over the same setting
+   (`docs/ios/port/27-bluesky-graph.md`).

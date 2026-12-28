@@ -69,7 +69,8 @@ import TrackerKit
             health: SettingsRows.Health(available: store.healthIsAvailable, linked: store.healthTrackers.count),
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),
-            unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), blocked: store.blocks.count, ownRecords: store.ownRecords,
+            unread: NotificationStore.unreadCount(notifications.items, lastSeen: notifications.lastSeen), blocked: store.graph.blocks.count, ownBlocks: store.ownGraph(.block),
+            graph: store.graphSettings, graphOffered: store.isGraphOffered,
             support: parts.support.inputs(online: parts.sync.online, signedIn: true, backendConfigured: parts.config?.backendURL != nil),
             supporterInHead: page.supporterInHead, referrerDid: referrer?.did,
             referrerName: invite?.referrer == referrer ? invite?.name ?? "" : "", legal: legal)
@@ -87,6 +88,12 @@ import TrackerKit
         invite?.stop()
         invite = referrer.flatMap { referrer in parts.social.map { ReferralInviteModel($0, referrer: referrer) } }
         invite?.start()
+    }
+
+    /// The Bluesky row is there once the AppView has said it can count its
+    /// lists: asked on the Settings page, again when the device is back online.
+    func askGraph(_ page: Page) async {
+        if page.full { await parts.store.askGraphOffered() }
     }
 
     // MARK: A press

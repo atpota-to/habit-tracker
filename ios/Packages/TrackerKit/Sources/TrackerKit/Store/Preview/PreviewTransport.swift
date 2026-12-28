@@ -81,7 +81,7 @@ struct PreviewTransport: HTTPTransport {
         if ask.base == Self.backend { return backend(ask) }
         if ask.base == Self.appView, let appView, let table = ask.path(after: "/rest/v1/") {
             let index = appView.get()
-            return index.mode == .hold ? nil : index.answer(request.method, table, ask.query, prefer: ask.header("prefer"))
+            return index.mode == .hold ? nil : index.answer(request.method, table, ask.query, body: ask.body, prefer: ask.header("prefer"))
         }
         if ask.base == Self.pds {
             if let method = ask.path(after: "/xrpc/") { return pds(method, ask) }

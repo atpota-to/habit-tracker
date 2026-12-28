@@ -111,7 +111,9 @@ is used for **App Functionality** alone, and none for tracking.
 **Contacts** is in no spec. The app never reads the phone's contacts, and
 asks for none. Apple defines the type as "a list of contacts in the user's
 phone, address book, or social graph", and the app writes follows, blocks and
-invitations that our AppView indexes against the account.
+invitations that our AppView indexes against the account. For an account that
+turns it on (D-36, `port/27-bluesky-graph.md`) the AppView indexes its Bluesky
+follows and blocks as well, for as long as it is on.
 
 **Not declared**, and why:
 

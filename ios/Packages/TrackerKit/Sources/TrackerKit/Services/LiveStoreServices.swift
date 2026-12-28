@@ -13,16 +13,20 @@ public struct LiveStoreServices: StoreServices {
     private let client: BFFClient
     private let spaces: SpaceService
     private let identity: IdentityResolver
+    private let graph: BskyGraphService
     private let transport: any HTTPTransport
     private let ids: any IDSource
     private let clock: any StoreClock
 
-    /// `transport` fetches a post's card picture.
-    public init(client: BFFClient, spaces: SpaceService, identity: IdentityResolver, transport: any HTTPTransport,
+    /// - Parameters:
+    ///   - db: nil with no AppView.
+    ///   - transport: fetches a post's card picture.
+    public init(client: BFFClient, spaces: SpaceService, identity: IdentityResolver, db: AppViewClient?, transport: any HTTPTransport,
                 ids: any IDSource, clock: any StoreClock) {
         self.client = client
         self.spaces = spaces
         self.identity = identity
+        graph = BskyGraphService(identity: identity, db: db)
         self.transport = transport
         self.ids = ids
         self.clock = clock
@@ -103,6 +107,12 @@ public struct LiveStoreServices: StoreServices {
     public func resolveHandleToDid(_ handle: String) async throws -> String? {
         try await answered { try await identity.resolveHandleToDid(handle) }
     }
+
+    public func readBskyList(did: String, kind: BskyGraph.Kind) async throws -> [String] {
+        try await answered { try await graph.readList(did, kind) }
+    }
+
+    public func accountsHere(_ dids: [String]) async -> [String]? { await graph.accountsHere(dids) }
 
     // MARK: Writes
 

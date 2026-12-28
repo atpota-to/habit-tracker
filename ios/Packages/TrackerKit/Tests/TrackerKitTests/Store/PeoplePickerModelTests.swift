@@ -25,7 +25,7 @@ private let method = "app.bsky.actor.searchActorsTypeahead"
 
     @Test func findingAndChoosing() async throws {
         let social = try await SocialWorld()
-        social.net.rows("trackerapp_block_records", [["did": .string(jonas), "subject_did": .string(me)]])
+        social.net.rows("trackerapp_block_edges", [["did": .string(jonas), "subject_did": .string(me)]])
         await social.world.signIn()
         people(social, [me, mira, jonas, rowan, "did:plc:in"])
         let model = PeoplePickerModel(social.cx, verb: .add, exclude: ["did:plc:in"])

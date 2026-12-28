@@ -41,13 +41,43 @@ import Observation
     public internal(set) var folders: [RepoRecord] = []
     public internal(set) var challenges: [RepoRecord] = []
     public internal(set) var participations: [RepoRecord] = []
-    public internal(set) var follows: [RepoRecord] = []
+    /// This app's own records of whom you follow, and of whom you block: what
+    /// XP, the export and Delete account count. A screen reads `graph`, which
+    /// may count Bluesky's too.
+    public internal(set) var follows: [RepoRecord] = [] {
+        didSet { if follows != oldValue { countGraph() } }
+    }
     public internal(set) var likes: [RepoRecord] = []
-    public internal(set) var blocks: [RepoRecord] = []
+    public internal(set) var blocks: [RepoRecord] = [] {
+        didSet { if blocks != oldValue { countGraph() } }
+    }
+    /// Who you follow and block here (D-36), worked out from the two above, the
+    /// preferences' `bskyGraph` and `bsky`.
+    public private(set) var graph = BskyGraph.People()
+    /// What the preferences say of Bluesky's follows and blocks.
+    public private(set) var graphSettings = BskyGraph.Settings(nil)
+    /// Your Bluesky lists as last read, kept on this device under a key of
+    /// their own; nil while neither counts.
+    public internal(set) var bsky: BskyGraph.Held? {
+        didSet { if bsky != oldValue { countGraph() } }
+    }
+    /// When this session last read them whole.
+    public internal(set) var bskyAt: Date?
+    /// The last read of them didn't come back.
+    public internal(set) var bskyFailed = false
+    /// The AppView has said it can count Bluesky's lists. Of the app, not of an
+    /// account: once it can, it can.
+    public internal(set) var isGraphOffered = false
     public internal(set) var dashboards: [RepoRecord] = []
     public internal(set) var widgets: [RepoRecord] = []
     /// nil: the account has none, or it hasn't been read (`known` says which).
-    public internal(set) var preferences: RepoRecord?
+    public internal(set) var preferences: RepoRecord? {
+        didSet {
+            guard preferences?.value["bskyGraph"] != oldValue?.value["bskyGraph"] else { return }
+            graphSettings = BskyGraph.Settings(preferences?.value)
+            countGraph()
+        }
+    }
     public internal(set) var progress: RepoRecord?
     public internal(set) var referral: RepoRecord?
     public internal(set) var profile: RepoRecord?
@@ -157,6 +187,14 @@ import Observation
     /// Each occurrence as this device last saw it on the host: the base its
     /// next write is merged from (§2.19).
     @ObservationIgnored var occurrencesSeen: [String: JSONObject] = [:]
+
+    // Bluesky's follows and blocks (D-36).
+    /// The read of the lists that count, under way.
+    @ObservationIgnored var graphRead: (id: Int, task: Task<Void, Never>)?
+    @ObservationIgnored var lastGraphReadId = 0
+    /// What offering them read, for the next screen that asks.
+    @ObservationIgnored var graphFound: (at: Date, found: BskyGraph.Found)?
+    @ObservationIgnored var findingGraph: Task<BskyGraph.Found, Never>?
 
     // Private parts (§1.20, §2.26).
     /// `<part collection>::<rkey>` of parts whose queued write a refusal
@@ -281,6 +319,13 @@ import Observation
             SpaceURI.buildRecord(spaceUri: $0, authorDid: owner, collection: collection.nsid, rkey: rkey)
         } ?? buildAtUri(did: owner, collection: collection.nsid, rkey: rkey)
         return RepoRecord(uri: uri, rkey: rkey, cid: cid, collection: collection.nsid, space: space, value: value)
+    }
+
+    /// `syncGraph`: a new one only when an answer in it changed, so a load that
+    /// brought the same records again has no feed read again.
+    private func countGraph() {
+        let next = BskyGraph.People(follows: follows, blocks: blocks, settings: graphSettings, held: bsky)
+        if next != graph { graph = next }
     }
 
     /// Every record slice at once: what a snapshot saves and a load merges

@@ -25,6 +25,9 @@ public struct PreferencesValue: LexiconRecord {
     public var defaultEngagement: Engagement? { get { read("defaultEngagement") } set { write("defaultEngagement", newValue) } }
     public var defaultVisibility: TrackerVisibility? { get { read("defaultVisibility") } set { write("defaultVisibility", newValue) } }
     public var showStreak: Bool? { get { read("showStreak") } set { write("showStreak", newValue) } }
+    /// Whether your Bluesky follows and blocks count here (D-36). Its rules
+    /// are `BskyGraph.Settings`', which reads the record itself.
+    public var bskyGraph: BskyGraphChoice? { get { read("bskyGraph") } set { write("bskyGraph", newValue) } }
     public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
     /// Off-lexicon (§2.10): the Post to Bluesky as you log switch.
     public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
@@ -50,6 +53,18 @@ public struct PreferencesValue: LexiconRecord {
     public var effectiveHaptics: Bool { raw["haptics"] != .bool(false) }
     /// JS `autoShareEnabled !== false` (absent is on).
     public var effectiveAutoShareEnabled: Bool { raw["autoShareEnabled"] != .bool(false) }
+}
+
+/// `#bskyGraph`: which of the account's Bluesky lists count here, and whom of
+/// them it undid here (27 §1).
+public struct BskyGraphChoice: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var follows: Bool? { get { read("follows") } set { write("follows", newValue) } }
+    public var blocks: Bool? { get { read("blocks") } set { write("blocks", newValue) } }
+    public var unfollowed: [String]? { get { read("unfollowed") } set { write("unfollowed", newValue) } }
+    public var unblocked: [String]? { get { read("unblocked") } set { write("unblocked", newValue) } }
 }
 
 /// `#quickLog`: the quick-log arrangement (`utils/quicklog.js`). Kept for
