@@ -71,8 +71,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   spaces and Atmosphere Groups have met no host but the tests' and the previews'.
 - **Delete account** was built on 25 and 26 December in both apps and on the
   server ([account-deletion.md](../design/account-deletion.md)). It is on in the
-  web app since 27 December; the consumer's part isn't deployed. It has met no
-  real host, payment or device: steps 4 to 8 of the owner's list.
+  web app since 27 December, and the consumer's part is live since 29 December.
+  It has met no real host, payment or device: steps 5 to 8 of the owner's list.
 - The web's own faults found on the way were mended in both apps on 25 and 26
   December, in three rounds; [web-faults.md](web-faults.md) says what is still
   open, and why, and what was mended. What App Review needs is in
@@ -182,11 +182,11 @@ Everything only the owner can do. The build takes no key, address, team or
 name from the repository, so none of it needs a change to the code but where
 it says so.
 
-**Delete account: 1 to 3 are done, 4 to 8 are left.** It is built in both apps
+**Delete account: 1 to 4 are done, 5 to 8 are left.** It is built in both apps
 and on the server ([account-deletion.md](../design/account-deletion.md)), and
 since 2026-12-27 it is on in the web app. It comes first because App Review
 looks for it (5.1.1(v)); a TestFlight build for your own team doesn't wait for
-it. Until 4 is done, five of the policy's lines wait (5).
+it. 4 was done on 2026-12-29, so five of the policy's lines are due (5).
 
 1. **Ask the live database five things.** ✅ Done on 2026-12-27; the answers are
    in [SETUP.md](../SETUP.md) §1. Supabase → the project → SQL Editor →
@@ -217,7 +217,7 @@ it. Until 4 is done, five of the policy's lines wait (5).
    What runs now goes on as before with it: it adds, and the one function it
    replaces (`trackerapp_apply_entitlement`, which the Stripe webhook and the
    App Store check call) takes and answers the same. If `sql/027` is ever run
-   again, run `028`, then `031`, then `032` once that is in (4), after it, always.
+   again, run `028`, then `031`, then `032`, after it, always.
 3. **The backend** (the Vercel project whose Root Directory is `backend/`).
    ✅ Released on 2026-12-27 (#183). Its 120 seconds were read in
    `backend/vercel.json`, not looked at in Vercel: do that before 6.
@@ -226,27 +226,12 @@ it. Until 4 is done, five of the policy's lines wait (5).
    which begins after 32 seconds, would never run. No new settings;
    `CRON_SECRET` and the call of `/push/send` every five minutes must go on,
    since they cancel what Stripe refused the first time.
-4. **`sql/032_bluesky_graph.sql`, then the consumer.** Run 032 first, the whole
-   file, in the editor of 1: this consumer writes its tables, for Bluesky follows
-   and blocks (D-36), which neither app offers until both are there. Then the
-   consumer, all of `src/`, from the repo root once the merge is in it:
-   `git switch main && git pull` first, and
-   `ls jetstream-consumer/src/accounts.js` must find the file, or the old
-   consumer goes up again. `HOST` is the server's address:
-
-   ```sh
-   rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
-   ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
-   ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jetstream -n 25 --no-pager'
-   ```
-
-   Then run its backfill once, in the same folder on the server:
-   `ssh root@HOST 'cd /root/tracker-jetstream-consumer && node src/backfill.js'`.
-   It reads what everyone already here has made since the names changed, and
-   their settings, which say whose Bluesky lists to follow (SETUP.md §6).
-
-   In its first days it looks at every account, one a second. After any new
-   Supabase key, restart it: until then it waits, and loses nothing.
+4. **`sql/032_bluesky_graph.sql`, then the consumer.** ✅ Done: 032 on
+   2026-12-28, the consumer and its backfill on 2026-12-29 (SETUP.md §6). A push
+   to `main` that touches it now deploys it (`jetstream-consumer/README.md`,
+   "Deploy"); don't copy files to the server by hand, or the next deploy stops
+   at them. After any new Supabase key, restart it: until then it waits, and
+   loses nothing.
 5. **The privacy policy's lines about deleting.** What the app and the server
    do is in `src/constants/legal.js`. What only the consumer does is not: a
    silent host, a whole account that is gone, paused or taken down, the 90

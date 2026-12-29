@@ -17,8 +17,8 @@ scheme `app.ethogram` and its products `app.ethogram.supporter.*`
 (`backend/lib/appstore.js`). They begin as the lexicons do but are not
 lexicons, so never find and replace `app.ethogram` blindly.
 Users track data saved to their own PDS as custom `app.ethogram.*` lexicon
-records; an AppView (Supabase + a firehose consumer, which is due an update:
-Status, "Dark until the consumer is updated") powers the social features
+records; an AppView (Supabase + a firehose consumer; Status, "The index")
+powers the social features
 (follows, the feed, challenges, levels).
 
 Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
@@ -113,6 +113,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   deleted account's rows become).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a server of the owner's, as `tracker-jetstream`.
+  A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
+  `droplet/`; its `README.md`, "Deploy"): apply new SQL first, and don't edit it
+  on the server.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -715,12 +718,12 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
-Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36), offered
-once `sql/032` and the updated consumer are deployed.
+Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
+is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
-(on the owner's server, due an update) and the optimistic offline-first data layer. Each
+(on the owner's server) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
 `docs/design/data-map.md` lists every screen's store, service and util calls.
 
@@ -1536,8 +1539,8 @@ derives your own standing on-device. Invites search Bluesky
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 number/list in `sql/020`, time added in `sql/022`); dataset, game, project and
-range/limit ordering are on-device self-progress, and the public board stays dark
-until the consumer is updated. A private group's board is assembled from its members'
+range/limit ordering are on-device self-progress. The public board reads what the
+consumer indexed. A private group's board is assembled from its members'
 repos and works today (see Spaces). Notes on a challenge are `…comment` with
 `subjectCollection = …challenge`. UI: Groups and challenges at `/friends/groups`
 (`screens/groups/Groups.jsx`; a group's page at `?group=<space uri>`,
@@ -1638,8 +1641,8 @@ type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
 `backend/scripts/account-tables.mjs`, the contract's §3.2 and the newest
 migration with the function that deletes it (`sql/031` now). Another of the
 person's devices learns of it from the server (`DATA_DELETED`) and clears
-itself. The backend, web and SQL are live since 2026-12-27; the consumer's part
-(an account the network says is gone) waits on its update, and no real account
+itself. The backend, web and SQL are live since 2026-12-27, the consumer's part
+(an account the network says is gone) since 2026-12-29; no real account
 has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
 
@@ -1872,7 +1875,7 @@ each request signed with it (RFC 9421), so that runs in the backend
 names, less what the authority took down; `partial` when a writer's host didn't
 answer, which a caller must say rather than show a short list as whole). There is **no firehose for permissioned data**, so the
 consumer/AppView can never index any of it, which is also why the **private group
-challenge board works today** while the public one waits on the consumer. The
+challenge board** is worked out in the app, while the public one reads the index. The
 backend's pinned SDK predates spaces: space NSIDs pass through raw via the
 OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
 (`ENABLE_SPACES`, off by default, on in production since 2026-12-27; once on,
@@ -2014,20 +2017,18 @@ been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
 met no real host.
 
-**Dark until the consumer is updated.** The owner has run the consumer on a
-server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the
-public index held none, with five number trackers already made on the network.
-Most likely it still runs code from before that day's rename (nobody has looked
-at the server from here). Updating it is the owner's: `docs/ios/README.md`,
-"Yours to do, in order", 4. The AppView-dependent surfaces (public
-challenge standings, cross-user notifications, others' replies, the Following and
-All feeds and their counts, follower counts, levels from the view and the
-leaderboard, Discover, referral counts) are authored but dark until the consumer
-is indexing; each says it is coming online (an empty answer from an
-AppView not yet seen answering proves nothing, so counts hedge rather than print
-0), and the app keeps working. Writes (log, follow, like, reply, block) and
-personal reads work now against the PDS. What SQL is applied where:
-`docs/SETUP.md`.
+**The index.** The consumer has run on a server of the owner's since 30 June 2026
+(`tracker-jetstream`) and indexes `app.ethogram.*` since 2026-12-29: until then it
+ran July's code and knew only the old names. That day its backfill read what
+everyone already here had made since the rename (two accounts, eight trackers).
+What reads the index: public challenge standings, cross-user notifications,
+others' replies, the Following and All feeds and their counts, follower counts,
+levels from the view and the leaderboard, Discover, referral counts. They have
+hardly been seen with real rows yet. While the index can't be reached, each says
+it is coming online (an empty answer from an AppView not yet seen answering
+proves nothing, so counts hedge rather than print 0), and the app keeps working:
+writes (log, follow, like, reply, block) and personal reads go to the PDS. What
+SQL is applied where: `docs/SETUP.md`.
 
 **UI history.** Multitrack (and before it GRAIN and the Observatory) drew these
 features until the Concept D swap (P2.11). Its five-tab dock, transport, Mark page
@@ -2037,16 +2038,14 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/031` is applied and `032` is not, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/032` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
 production backend, and `ENABLE_SPACES` and `ENABLE_GROUPS` are on there since
 2026-12-27: leave `ENABLE_SPACES` on, `docs/SPACES.md`, `docs/GROUPS.md`;
-`docs/SETUP.md`'s status), and the consumer's update (its code now covers
-`…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
-`trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
+`docs/SETUP.md`'s status). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
 in `plan.md` (area order, a rolling challenge window). Put
