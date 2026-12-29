@@ -1372,6 +1372,11 @@ await check('private-fields: a part’s write line names its space and collectio
   eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ repo: PREVIEW_DID, collection: ENTRY, rkey: 'r1', record: long }) }), { xrpc: 'com.atproto.repo.putRecord', public: true, collection: ENTRY, rkey: 'r1', record: long }, 'a public write, never clipped')
   eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.space.deleteRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: PART, rkey: 'abc' }) }), { xrpc: 'com.atproto.space.deleteRecord', public: false, space: sp, collection: PART, rkey: 'abc' }, 'a part’s delete, with its space')
   eq([F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.listRecords', postData: '' }), F.writeRow('/oauth/upload-blob', { xrpc: null, postData: '{}' })], [null, null], 'reads and uploads are not writes')
+  // As a group (/groups/act), the method and its input come in the body.
+  const asGroup = (method, input) => F.writeRow('/groups/act', { postData: JSON.stringify({ group: 'did:plc:crew', method, input }) })
+  const rule = { collection: 'org.atgrp.rule', rkey: 'r1', record: { $type: 'org.atgrp.rule', title: 'Be kind', text: '', order: 0 } }
+  eq(asGroup('com.atproto.space.putRecord', { space: sp, repo: 'did:plc:crew', ...rule }), { xrpc: 'com.atproto.space.putRecord', group: 'did:plc:crew', public: false, space: sp, ...rule }, 'a write made as a group, with whose it is')
+  eq([asGroup('org.atgrp.listJoinRequests'), F.writeRow('/groups/rpc', { postData: JSON.stringify({ method: 'org.atgrp.requestJoin' }) })], [null, null], 'a group’s reads and what a person asks of its host are not')
 })
 
 // ------------------------------------------------------- areas (P8.4): areas

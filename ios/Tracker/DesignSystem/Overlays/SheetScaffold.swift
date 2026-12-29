@@ -16,9 +16,9 @@
 import SwiftUI
 import TrackerKit
 
-/// Takes VoiceOver to a sheet's title, where what it was on has gone: a page of
-/// the sheet that gave way to another, a row that was removed. Without it, it
-/// goes to the grabber. Put in the environment by the sheet that has pages.
+/// Takes VoiceOver to a sheet's title, where what it was on has gone with a page
+/// of the sheet that gave way to another. Without it, it goes to the grabber.
+/// Put in the environment by the sheet that has pages.
 @MainActor @Observable final class SheetTitleFocus {
     fileprivate private(set) var turn = 0
 

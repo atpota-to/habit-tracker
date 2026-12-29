@@ -423,8 +423,9 @@ Flags
   --keep               keep the dev server running on exit (prints the URL)
   --writes             write <out>/writes.jsonl: every PDS write the app made through the fake
                        BFF, whole, one JSON line each ({ shot, status, xrpc, public, space?,
-                       collection, rkey, record }; public false for a write into a space), so a
-                       privacy check can grep the public writes and posts
+                       collection, rkey, record }; public false for a write into a space; group
+                       the DID on one made as an Atmosphere Group), so a privacy check can grep
+                       the public writes and posts
   --verbose            echo every console message, page error and failed request, every write,
                        where each --goto landed, and each page a listRecords on the people's
                        PDS answered

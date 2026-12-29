@@ -174,13 +174,25 @@ extension AtGroups {
         JSText.trim(draft.title).isEmpty ? AtGroupProblem(field: "title", message: "Give the rule a title.") : nil
     }
 
-    /// `reorderRules`: the rules a move makes to write again, only those whose
-    /// place changes.
-    public static func reorder(_ rules: [AtGroupRule], from: Int, to: Int) -> [(rule: AtGroupRule, order: Int)] {
-        guard rules.indices.contains(from), rules.indices.contains(to), from != to else { return [] }
-        var list = rules
-        list.insert(list.remove(at: from), at: to)
-        return list.enumerated().filter { $0.element.order != $0.offset }.map { (rule: $0.element, order: $0.offset) }
+    /// `rulesInOrder`: the rules as `rkeys` order them. Those they don't name
+    /// come after the others, as they stood; a key of no rule is passed over.
+    static func inOrder(_ rules: [AtGroupRule], by rkeys: [String]) -> [AtGroupRule] {
+        let places = Dictionary(zip(rkeys, rkeys.indices)) { first, _ in first }
+        return rules.stableSorted { places[$0.rkey] ?? .max < places[$1.rkey] ?? .max }
+    }
+
+    /// They stand in that order already, whatever their numbers. Not where two
+    /// have the same one, as an order stopped half way may leave them: only
+    /// their keys put those in order, and no other app has to go by them.
+    static func stand(_ rules: [AtGroupRule], in rkeys: [String]) -> Bool {
+        inOrder(rules, by: rkeys).map(\.rkey) == rules.map(\.rkey)
+            && zip(rules, rules.dropFirst()).allSatisfy { $0.order == nil || $0.order != $1.order }
+    }
+
+    /// `orderRules`: the rules that order makes to write again, only those whose
+    /// number changes.
+    public static func order(_ rules: [AtGroupRule], by rkeys: [String]) -> [(rule: AtGroupRule, order: Int)] {
+        inOrder(rules, by: rkeys).enumerated().filter { $0.element.order != $0.offset }.map { (rule: $0.element, order: $0.offset) }
     }
 
     // MARK: Over what someone else changed

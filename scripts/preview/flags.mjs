@@ -690,17 +690,21 @@ export function describeWrite(route, { http, xrpc, postData }) {
  * (com.atproto.repo.*) and false for a write into a space
  * (com.atproto.space.*, `space` the space's URI: a private part, P8.3), so a
  * privacy check can grep the public writes alone for a private value or a
- * space URI.
+ * space URI. A write made as a group (/groups/act, its method and input in
+ * the body) is a row too, with `group` the DID whose repo it is.
  */
 export function writeRow(route, { xrpc, postData }) {
-  if (route !== '/oauth/proxy' || !xrpc) return null
-  if (!/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc)) return null
   let body = {}
   try {
     body = JSON.parse(postData || '{}')
   } catch {}
+  let group = null
+  if (route === '/groups/act') ({ group, method: xrpc, input: body } = { input: {}, ...body })
+  else if (route !== '/oauth/proxy') return null
+  if (!/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc || '')) return null
   return {
     xrpc,
+    ...(group ? { group } : {}),
     public: xrpc.startsWith('com.atproto.repo.'),
     ...(body.space ? { space: body.space } : {}),
     collection: body.collection ?? null,

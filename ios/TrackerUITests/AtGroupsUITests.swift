@@ -281,27 +281,57 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         XCTAssertFalse(says(app, "longrun.example").exists, "its website is gone")
     }
 
-    /// A list and its editor take each other's place in the one sheet.
+    /// The list, its order and its editor take each other's place in the one
+    /// sheet. What moves a rule is a page away from what opens it, and what
+    /// takes it away is inside it.
     @MainActor func testTheRulesOfAGroup() {
         let app = open("group:longrun", Self.running)
         press("Rules", in: app)
-        XCTAssertTrue(app.buttons["Move up Be kind on the board"].waitForExistence(timeout: 10))
+        let kind = button("Be kind on the board", in: app), miles = button("Log real miles", in: app), lights = button("Lights after dark", in: app)
+        XCTAssertTrue(kind.waitForExistence(timeout: 10))
+        XCTAssertFalse(says(app, "Move ").exists || says(app, "Remove this rule").exists, "the list only opens them")
         press("Add a rule", beside: "Done", in: app)
         let title = app.textFields["Title"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Remove this rule"].exists, "it isn't one yet")
         press("Add the rule", beside: "Back", in: app)
         isInSight("Give the rule a title.", over: app.buttons["Back"].firstMatch, in: app)
         app.tapKeys("Lights after dark")
         press("Add the rule", beside: "Back", in: app)
-        let up = app.buttons["Move up Lights after dark"].firstMatch, down = app.buttons["Move down Lights after dark"].firstMatch
-        XCTAssertTrue(up.waitForExistence(timeout: 20))
-        XCTAssertFalse(down.exists, "it is the last one")
+        XCTAssertTrue(lights.waitForExistence(timeout: 20))
+
+        // Up to the top, where the button stays and does nothing.
+        press("Change the order", in: app)
+        let up = app.buttons["Move Lights after dark up"].firstMatch, save = app.buttons["Save"].firstMatch
+        XCTAssertTrue(up.waitForExistence(timeout: 10))
+        XCTAssertFalse(save.isEnabled, "nothing has moved")
+        let first = app.buttons["Move Log real miles up"].firstMatch, last = app.buttons["Move Be kind on the board up"].firstMatch
+        XCTAssertGreaterThan(settled(up).minY - last.frame.maxY, 14, "the round buttons stand clear of the lines between the rows")
+        for _ in 0..<3 {
+            _ = settled(up)
+            up.tap()
+        }
+        XCTAssertTrue(becomes { up.frame.minY < first.frame.minY })
+        XCTAssertTrue(up.isEnabled && save.isEnabled)
+        press("Save", beside: "Back", in: app)
+        XCTAssertTrue(app.buttons["Add a rule"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(becomes { lights.frame.minY < miles.frame.minY && miles.frame.minY < kind.frame.minY })
+
+        // Held by its title, one goes where it is dropped. Back drops the order.
+        press("Change the order", in: app)
+        XCTAssertTrue(up.waitForExistence(timeout: 10))
         _ = settled(up)
-        up.tap()
-        XCTAssertTrue(down.waitForExistence(timeout: 20))
-        app.buttons["Remove Lights after dark"].firstMatch.tap()
+        says(app, "Be kind on the board").press(forDuration: 1.5, thenDragTo: says(app, "Lights after dark"), withVelocity: 100, thenHoldForDuration: 1.5)
+        XCTAssertTrue(becomes { last.frame.minY < up.frame.minY })
+        XCTAssertTrue(save.isEnabled)
+        press("Back", in: app)
+        XCTAssertTrue(app.buttons["Add a rule"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(becomes { lights.frame.minY < miles.frame.minY && miles.frame.minY < kind.frame.minY })
+
+        lights.tap()
+        press("Remove this rule", in: app)
         XCTAssertTrue(says(app, "Lights after dark is gone.").waitForExistence(timeout: 20))
-        XCTAssertTrue(up.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(lights.waitForNonExistence(timeout: 10))
         press("Done", beside: "Add a rule", in: app)
         isClosed(app)
         XCTAssertEqual(app.buttons["Rules"].firstMatch.valueWords, "2")
@@ -571,8 +601,8 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         }
     }
 
-    /// A group's sheets, the two editors that take a list's place in one, and
-    /// those that only a press on the page opens.
+    /// A group's sheets, the pages that take a list's place in one, and those
+    /// that only a press on the page opens.
     private struct Sheet {
         let route: String, kind: String?, opens: String?, here: String, reads: [String]
 
@@ -595,8 +625,10 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         Sheet("tracking", here: "Pace setter", ["Who takes part", "Cancel", "Save"]),
         Sheet("invite", here: "Who to invite", ["Invite people to Saturday Long Run", "Who to invite", "Message", "Cancel", "Invite"]),
         Sheet("sent", here: "Take back the invite to Kai", ["Invites waiting", "Kai", "Take back the invite to Kai", "Done"]),
-        Sheet("rules", here: "Move down Log real miles",
-              ["Rules", "Log real miles", "Move down Log real miles", "Remove Log real miles", "Done", "Add a rule"]),
+        Sheet("rules", here: "Log real miles", ["Rules", "Log real miles", "Change the order", "Done", "Add a rule"]),
+        Sheet("rules", opens: "Change the order", here: "Move Log real miles up",
+              ["Change the order", "Log real miles", "Move Log real miles up", "Move Log real miles down", "Back", "Save"]),
+        Sheet("rules", opens: "Log real miles", here: "Remove this rule", ["Edit the rule", "Title", "What it means", "Remove this rule", "Back", "Save"]),
         Sheet("rules", opens: "Add a rule", here: "Title", ["New rule", "Title", "What it means", "Back", "Add the rule"]),
         Sheet("roles", here: "Pace setter", ["Roles", "Pace setter", "Done", "New role"]),
         Sheet("roles", opens: "Pace setter", here: "What it can do",

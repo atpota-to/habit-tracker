@@ -309,14 +309,18 @@ await check('what you can give: the host’s word where it says, else what your 
   eq(A.grantableCapabilities(roster, MIRA), [], 'not a member: nothing')
 })
 
-await check('rules: a title is needed, moves renumber only what changes', () => {
+await check('rules: a title is needed; an order renumbers only what changes, whatever the rules became meanwhile', () => {
   eq(A.ruleProblem({ title: ' ' })?.field, 'title')
   eq(A.ruleRecord({ title: 'Be kind', text: '', order: 2 }), { $type: ATGRP.rule, title: 'Be kind', text: '', order: 2 })
   const rules = [{ rkey: 'a', order: 0 }, { rkey: 'b', order: 1 }, { rkey: 'c', order: 2 }]
-  eq(A.reorderRules(rules, 2, 0).map((w) => [w.rule.rkey, w.order]), [['c', 0], ['a', 1], ['b', 2]])
-  eq(A.reorderRules(rules, 0, 0), [])
-  eq(A.reorderRules(rules, 0, 9), [], 'out of range')
-  eq(A.reorderRules([{ rkey: 'a' }, { rkey: 'b' }], 0, 1).length, 2, 'rules without an order get one')
+  const writes = (list, rkeys) => A.orderRules(list, rkeys).map((w) => [w.rule.rkey, w.order])
+  eq(writes(rules, ['c', 'a', 'b']), [['c', 0], ['a', 1], ['b', 2]])
+  eq(writes(rules, ['a', 'c', 'b']), [['c', 1], ['b', 2]], 'the first stays as it is')
+  eq(writes(rules, ['a', 'b', 'c']), [], 'already so')
+  eq(writes(rules, ['c', 'c', 'gone', 'a', 'c']), [['c', 0], ['a', 1], ['b', 2]], 'repeats and a rule that has gone passed over, one not named last')
+  eq(A.rulesInOrder(rules, ['b']).map((r) => r.rkey), ['b', 'a', 'c'], 'those not named keep their own order')
+  eq([writes(rules, null), writes(null, ['a'])], [[], []])
+  eq(writes([{ rkey: 'a', order: null }, { rkey: 'b', order: null }], ['b', 'a']), [['b', 0], ['a', 1]], 'rules without an order get one')
 })
 
 await check('policies: who can see it, and who takes part in tracking, keeping what else a grant does', () => {
@@ -347,6 +351,64 @@ await check('group notifications: an invite, being let in, people waiting; newes
   eq([rows[1].group_name, rows[1].record.message, rows[1].actor_did], ['@walk.groups.test', 'Come along', 'did:plc:walk'])
   ok(new Set(rows.map((r) => r.key)).size === 3, 'distinct keys')
   eq(A.groupNotifications({ mine: [G], groups: { [G]: { requests: [] } } }), [], 'nobody waiting: no row')
+})
+
+// ---- the store's one save of the rules' order, over the same service ----
+
+await check('setRuleOrder: one put a rule whose number changes, none for the order they are in; stopped half way, it reads what the host has, and can be asked again', async () => {
+  const store = await import('../src/state/groupStore.js')
+  const row = (rkey, title, order) => rec(G, ATGRP.rule, rkey, { $type: ATGRP.rule, title, text: '', order })
+  let host = [row('a', 'Log it', 1), row('b', 'Be kind', 2), row('c', 'Be early', 3)]
+  let puts = []
+  let reads = 0
+  let landing = Infinity
+  // Never awaited: with no spaces read here, the store waits for them before it reads anything itself.
+  store.initGroups(
+    {
+      ...client,
+      agent,
+      readSpace: async (space, collections) => {
+        if (collections.includes(ATGRP.rule)) reads++
+        return { records: collections.includes(ATGRP.rule) ? host : [], partial: false }
+      },
+      asGroup: async (group, method, { input }) => {
+        puts.push([method, input.rkey, input.record.title, input.record.order])
+        if (puts.length > landing) throw Object.assign(new Error('Not allowed'), { code: 'Forbidden' })
+        host = host.map((r) => (r.rkey === input.rkey ? { ...r, value: input.record } : r))
+        return {}
+      },
+    },
+    ME,
+  )
+  const held = () => store.getGroupState().groups[G].roster.rules.map((r) => [r.rkey, r.order])
+  await store.loadRoster(G)
+  eq(await store.setRuleOrder(G, ['a', 'b', 'c']), true)
+  eq(puts, [], 'the order they are in, whatever their numbers')
+  eq(await store.setRuleOrder(G, ['c', 'a', 'b']), true)
+  eq(puts, [['com.atproto.space.putRecord', 'c', 'Be early', 0]], 'a and b keep the numbers they have')
+  eq([held(), reads], [[['c', 0], ['a', 1], ['b', 2]], 1], 'kept, with nothing read again')
+  // The second of three is refused, and another admin has renamed a rule since.
+  puts = []
+  landing = 1
+  host = host.map((r) => (r.rkey === 'a' ? { ...r, value: { ...r.value, title: 'Log real miles' } } : r))
+  eq(await store.setRuleOrder(G, ['b', 'c', 'a']), null)
+  eq([puts.length, reads], [2, 2], 'stopped at the refusal, then read again')
+  eq(store.getGroupState().groups[G].roster.rules.map((r) => r.title), ['Be kind', 'Be early', 'Log real miles'])
+  eq(held(), [['b', 0], ['c', 0], ['a', 1]], 'the one that landed, as the host has it')
+  // The first refused: nothing changed there, so nothing is read.
+  puts = []
+  landing = 0
+  eq([await store.setRuleOrder(G, ['a', 'b', 'c']), puts.length, reads], [null, 1, 2])
+  // The last refused: a and b share a number, so only their keys put them as asked. Asked again, the one still out is sent.
+  host = [row('a', 'Log it', 0), row('b', 'Be kind', 1), row('c', 'Be early', 2)]
+  await store.loadRoster(G)
+  puts = []
+  landing = 2
+  eq([await store.setRuleOrder(G, ['c', 'a', 'b']), held()], [null, [['c', 0], ['a', 1], ['b', 1]]])
+  puts = []
+  landing = Infinity
+  eq([await store.setRuleOrder(G, ['c', 'a', 'b']), puts.map((p) => [p[1], p[3]]), held()], [true, [['b', 2]], [['c', 0], ['a', 1], ['b', 2]]])
+  store.resetGroups()
 })
 
 await check('find a group: declared groups with a readable profile, less yours, invites and blocks', () => {

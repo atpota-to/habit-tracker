@@ -87,8 +87,8 @@ apps have the fault, so mend both.
   falls to the profile's handle or the DID. Read. *Left:* it takes a migration
   on the live database.
 
-- **W. Moving a rule cuts another's text.** Every rule whose place changes is
-  written again, with at most 2,000 characters of its text
+- **W. A new order of a group's rules cuts their text.** Every rule whose place
+  changes is written again, with at most 2,000 characters of its text
   (`atgroups.js#ruleRecord`), though up to 3,000 are read and shown. Run. iOS:
   the same. *Left:* a rule that long was written elsewhere, and only its end
   goes.
@@ -136,10 +136,10 @@ apps have the fault, so mend both.
   changed.** What the page last read is written whole: a member's roles, taken
   off them elsewhere, come back with another box ticked, and someone who left is
   put back in; a role gets back the permissions it lost; the details, a rule, and
-  every rule a move touches, go back to the words this page had; a role made with
-  a name taken since goes over that one; and letting in someone already in takes
-  the roles they were given (`groupStore.js#setRoles`, `#saveRole`,
-  `#saveGroupProfile`, `#saveRule`, `#moveRule`, `#admit`). Who takes part is
+  every rule a new order touches, go back to the words this page had; a role made
+  with a name taken since goes over that one; and letting in someone already in
+  takes the roles they were given (`groupStore.js#setRoles`, `#saveRole`,
+  `#saveGroupProfile`, `#saveRule`, `#setRuleOrder`, `#admit`). Who takes part is
   read again first, but every role is written: one that another app lets only
   read loses that, or gets to write (`atgroups.js#withRolesTakingPart`, which
   `check-atgroups` holds to it). The last one run, the rest read. iOS was the
@@ -177,8 +177,8 @@ apps have the fault, so mend both.
   was the same and now counts what is listed; read on the web. *Left:* a number.
 - **AN. A group's records lose what another app keeps in them.** A field of the
   details, a role, a rule, a membership or the join settings that this app has no
-  word for is gone at the next save of it, a move of a rule included: each record is
-  built anew from the fields it knows (`atgroups.js#aboutRecord`, `#roleRecord`,
+  word for is gone at the next save of it, a new order of the rules included: each
+  record is built anew from the fields it knows (`atgroups.js#aboutRecord`, `#roleRecord`,
   `#ruleRecord`, and what `groupService.js` writes with them; a space's policy keeps
   the rest). Read. iOS was the same, and is mended (00 C-299). *Left:* the group
   spec has no such field yet, and `check-atgroups` holds the records to what they

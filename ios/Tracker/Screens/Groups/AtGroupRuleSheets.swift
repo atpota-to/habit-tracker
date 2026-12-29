@@ -1,6 +1,6 @@
 // Rules, over an Atmosphere Group's page (docs/ios/port/
 // 13-screens-social-you.md §6.10; `GroupAdminSheets.jsx#RulesSheet`): the list
-// of them in their order, and in its place the editor of one.
+// of them, and in its place the order they stand in or the editor of one.
 
 import SwiftUI
 import TrackerKit
@@ -17,9 +17,12 @@ struct GroupRulesSheet: View {
         GroupSheetPages(model: model, page: model.page) {
             switch model.page {
             case .list: RuleList(model: model)
+            case .order: RuleOrder(model: model)
             case .editor: RuleEditor(model: model)
             }
         }
+        // A page whose rules went doesn't come back by itself with new ones.
+        .onChange(of: model.page) { if $1 == .list { model.back() } }
     }
 }
 
@@ -33,17 +36,18 @@ private struct RuleList: View {
             if rules.isEmpty {
                 SheetLine(AtGroupAdmin.noRules)
             } else {
-                GroupSheetBody {
-                    VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: Space.s4) {
+                    ConceptList(label: words.title) {
                         ForEach(rules) { rule in
-                            RuleRow(model: model, rule: rule)
-                                .padding(.top, rule.id == rules.first?.id ? 0 : Space.s1)
-                                .padding(.bottom, Space.s3)
-                                .hairline(.bottom, rule.id == rules.last?.id ? .clear : Palette.rule)
+                            ListRow(title: rule.title, subtitle: rule.text.isEmpty ? nil : rule.text, target: .perform { model.open(rule) })
+                                .placed(model.place(of: rule))
                         }
                     }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel(Text(verbatim: words.title))
+                    if model.hasOrder {
+                        Button(AtGroupAdmin.ruleOrder.title) { model.openOrder() }
+                            .buttonStyle(.concept(.secondary, size: .sm))
+                            .padding(.horizontal, 6)
+                    }
                 }
             }
         } footer: {
@@ -53,72 +57,72 @@ private struct RuleList: View {
     }
 }
 
-/// A rule, which opens its editor. What moves and removes it goes under it, so
-/// its words keep the row's width. VoiceOver hears its place among them, and
-/// moves it from the row too.
-private struct RuleRow: View {
+/// Their order: a press or a drag moves a rule here, and Save sends it.
+private struct RuleOrder: View {
     let model: AtGroupRulesModel
-    let rule: AtGroupRule
-    /// How often VoiceOver was handed to each move.
-    @State private var turns: [Move: Int] = [:]
-    @Environment(SyncStatus.self) private var sync
-    @Environment(SheetTitleFocus.self) private var title: SheetTitleFocus?
-
-    private enum Move { case up, down }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ListRow(title: rule.title, subtitle: rule.text.isEmpty ? nil : rule.text, target: .perform { model.open(rule) })
-                .placed(model.place(of: rule))
-                .accessibilityActions {
-                    if model.canMoveUp(rule) { Button(AtGroupAdmin.moveUp) { move(.up, stays: true) } }
-                    if model.canMoveDown(rule) { Button(AtGroupAdmin.moveDown) { move(.down, stays: true) } }
+        let words = model.words, rules = model.ordered
+        SheetScaffold(title: words.title, closeDisabled: model.isSaving) {
+            GroupSheetBody {
+                ConceptList(label: AtGroupAdmin.rules.title) {
+                    ForEach(rules) { rule in
+                        RuleOrderRow(
+                            title: rule.title, place: model.place(of: rule), isFirst: rule.id == rules.first?.id, isLast: rule.id == rules.last?.id
+                        ) { say(model.move(rule.rkey, by: $0)) }
+                    }
+                    .reorderable()
                 }
-            FlowLayout(spacing: Space.s2) {
-                if model.canMoveUp(rule) {
-                    button(AtGroupAdmin.moveUp, busy: .up(rule.rkey), AtGroupAdmin.moving) { move(.up) }
-                        .takesVoiceOver(turns[.up] ?? 0)
+                .reorderContainer(for: AtGroupRule.self) { change in
+                    guard let moved = change.sources.first else { return }
+                    say(model.drop(moved, before: change.destination.position.next))
                 }
-                if model.canMoveDown(rule) {
-                    button(AtGroupAdmin.moveDown, busy: .down(rule.rkey), AtGroupAdmin.moving) { move(.down) }
-                        .takesVoiceOver(turns[.down] ?? 0)
-                }
-                button(AtGroupAdmin.removeRule.label, busy: .remove(rule.rkey), AtGroupAdmin.removeRule.busy, action: remove)
+                .animation(Motion.card.unless(reduceMotion), value: rules.map(\.id))
             }
-            .padding(.horizontal, 6)
+        } footer: {
+            Button(AtGroupAdmin.back) { model.back() }.buttonStyle(.concept(.secondary))
+            GroupSheetGo(words: words, isBusy: model.isSaving) { Task { await model.saveOrder() } }.disabled(!model.canSaveOrder)
         }
     }
 
-    private func button(_ label: String, busy: AtGroupRulesModel.Busy, _ busyLabel: String, action: @escaping () -> Void) -> some View {
-        Button(label, action: action)
-            .buttonStyle(.concept(.text, size: .sm, busy: model.busy == busy, busyLabel: busyLabel, waits: !sync.online))
-            .accessibilityLabel(Text(verbatim: AtGroupAdmin.ruleSpoken(label, rule.title)))
-            .accessibilityHint(Text(verbatim: sync.online ? "" : AtGroupPage.needsConnection))
+    /// Over what VoiceOver says of the button pressed.
+    private func say(_ words: String?) {
+        guard let words else { return }
+        var said = AttributedString(words)
+        said.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(said).post()
     }
+}
 
-    /// The rule goes from under VoiceOver, which stays with the button that moved
-    /// it, or at either end, where that goes, with the other one; `stays` where it
-    /// was the row that moved it.
-    private func move(_ way: Move, stays: Bool = false) {
-        Task {
-            guard let words = way == .up ? await model.moveUp(rule) : await model.moveDown(rule) else { return }
-            var said = AttributedString(words)
-            said.accessibilitySpeechAnnouncementPriority = .high
-            AccessibilityNotification.Announcement(said).post()
-            guard !stays else { return }
-            // Once the rows are where they go.
-            try? await Task.sleep(for: .milliseconds(50))
-            let next: Move = way == .up ? (model.canMoveUp(rule) ? .up : .down) : (model.canMoveDown(rule) ? .down : .up)
-            turns[next, default: 0] += 1
-        }
-    }
+/// A rule's title, then up and down. Holding it drags it, and VoiceOver hears
+/// its place and moves it from the row too.
+private struct RuleOrderRow: View {
+    let title: String
+    let place: String
+    let isFirst: Bool
+    let isLast: Bool
+    /// -1 is up, 1 down.
+    let move: (Int) -> Void
+    @Environment(\.dynamicTypeSize) private var textSize
 
-    /// The rule takes its buttons with it: VoiceOver starts again at the title.
-    private func remove() {
-        Task {
-            await model.remove(rule)
-            if !model.rules.contains(where: { $0.id == rule.id }) { title?.take() }
+    var body: some View {
+        // At the largest text the buttons go under the title.
+        let isLarge = textSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
+        layout {
+            // As tall as a check-in's, with room round the buttons.
+            ListRow(title: title, size: .lg).placed(place)
+                .accessibilityActions {
+                    if !isFirst { Button("Move up") { move(-1) } }
+                    if !isLast { Button("Move down") { move(1) } }
+                }
+                // Before its buttons, which are as tall as it.
+                .accessibilitySortPriority(1)
+            MoveButtons(name: title, isFirst: isFirst, isLast: isLast, place: place, move: move)
+                .padding(isLarge ? EdgeInsets(top: 0, leading: 6, bottom: 10, trailing: 0) : EdgeInsets())
         }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -134,10 +138,13 @@ private struct RuleEditor: View {
                 ConceptField(label: AtGroupAdmin.ruleTitleLabel, text: $model.title, error: model.titleError, maxLength: AtGrp.nameMax)
                     .focused($focus, equals: "title")
                 ConceptTextArea(label: AtGroupAdmin.ruleTextLabel, text: $model.text, minLines: 3, maxLength: AtGrp.descriptionMax)
+                if model.hasRemove {
+                    GroupSheetRemove(words: AtGroupAdmin.removeRule, isBusy: model.isRemoving) { Task { await model.remove() } }
+                }
             }
         } footer: {
             Button(AtGroupAdmin.back) { model.back() }.buttonStyle(.concept(.secondary))
-            GroupSheetGo(words: model.words, isBusy: model.isSaving) {
+            GroupSheetGo(words: model.words, isBusy: model.isSaving && !model.isRemoving) {
                 Task { if case .fix(let field) = await model.save() { focus = field } }
             }
         }

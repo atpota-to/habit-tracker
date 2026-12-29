@@ -1220,8 +1220,9 @@ As the group: `signInAsGroup(did, returnTo)` (leaves the page),
 → the tracker space's URI. Running it (Run the group's sheets,
 `GroupAdminSheets.jsx`): `loadDetail` (group-host's `getGroup`: what you may
 give), `saveRole(did, draft, roleId?)`, `removeRole`, `saveRule(did, draft,
-rkey?)`, `removeRule`, `moveRule(did, from, to)`, `loadPolicy(did, space,
-{ quiet })`, `setProfilePublic`, `setTrackingRoles`, `loadDeclared` /
+rkey?)`, `removeRule`, `setRuleOrder(did, rkeys)` (one save, a put for each
+rule whose `order` changes; stopped half way, the roster is read again),
+`loadPolicy(did, space, { quiet })`, `setProfilePublic`, `setTrackingRoles`, `loadDeclared` /
 `setListed` (the declaration), `loadInvitesSent` / `revokeInviteSent`,
 `deleteWholeGroup`; as the person, `declineGroupInvite`. Failures toast in
 the host's words (`utils/atgroups.js#groupErrorWords`). Notifications:

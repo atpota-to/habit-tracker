@@ -11,7 +11,7 @@ enum AtGroupDeed: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case joinAnOpenGroup, askToJoin, takeUpAnInvite, withdrawTheRequest, confirm, leave, declineAnInvite, startAGroup, deleteAGroup
     // As the group.
     case signOut, saveTheProfile, saveAPicture, changeWhoCanJoin, admit, deny, setRoles, remove, invite, revokeAnInvite
-    case setUpTracking, saveARole, removeARole, saveARule, removeARule, moveARule, hideTheProfile, changeWhoTakesPart, list
+    case setUpTracking, saveARole, removeARole, saveARule, removeARule, orderTheRules, hideTheProfile, changeWhoTakesPart, list
     // Reads.
     case refresh, resolve, readTheProfile, readTheRoster, readTheGroup, readTheSession, readTheRequests, readTheDetail, readAPolicy
     case readWhetherListed, readTheInvitesSent, discover, readTheHost
@@ -105,7 +105,7 @@ enum AtGroupDeed: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .removeARole: return await store.removeRole(crew, id: "captain")
         case .saveARule: return await store.saveRule(crew, AtGroupRuleDraft(title: "Have fun"))
         case .removeARule: return await store.removeRule(crew, rkey: "3krule1")
-        case .moveARule: return await store.moveRule(crew, from: 0, to: 2)
+        case .orderTheRules: return await store.setRuleOrder(crew, ["3krule1", "3krule2", "3krule0"])
         case .hideTheProfile: return await store.setProfilePublic(crew, false)
         case .changeWhoTakesPart: return await store.setTrackingRoles(crew, space: Self.members, ["captain"], from: ["member"])
         case .list: return await store.setListed(crew, true)

@@ -30,13 +30,13 @@ import Testing
         .invite: ("com.atproto.space.createRecord", "Couldn’t send an invite."), .revokeAnInvite: (delete, "Couldn’t take the invite back."),
         .setUpTracking: ("com.atproto.space.createSpace", "Couldn’t set up tracking in the group."), .saveARole: (put, "Couldn’t save the role."),
         .removeARole: (delete, "Couldn’t remove the role."), .saveARule: (put, "Couldn’t save the rule."),
-        .removeARule: (delete, "Couldn’t remove the rule."), .moveARule: (put, "Couldn’t move the rule."),
+        .removeARule: (delete, "Couldn’t remove the rule."), .orderTheRules: (put, "Couldn’t save the order."),
         .hideTheProfile: ("com.atproto.space.updateSpace", "Couldn’t change who can see the group."),
         .changeWhoTakesPart: ("com.atproto.space.updateSpace", "Couldn’t change who takes part."),
         .list: ("com.atproto.repo.putRecord", "Couldn’t change whether the group can be found."),
     ]
     private nonisolated static let asTheGroup: [AtGroupDeed] = [.saveTheProfile, .saveAPicture, .changeWhoCanJoin, .admit, .deny, .setRoles, .remove, .invite, .revokeAnInvite,
-                                                    .setUpTracking, .saveARole, .removeARole, .saveARule, .removeARule, .moveARule, .hideTheProfile,
+                                                    .setUpTracking, .saveARole, .removeARole, .saveARule, .removeARule, .orderTheRules, .hideTheProfile,
                                                     .changeWhoTakesPart, .list]
 
     @Test func everyWriteHasItsWords() {
@@ -446,29 +446,31 @@ import Testing
 
         // The first two change places, so those two are written.
         _ = rig.backend.takeCalls()
-        #expect(await store.moveRule(Self.crew, from: 1, to: 0))
+        #expect(await store.setRuleOrder(Self.crew, ["3krule1", "3krule0", new.rkey]))
         #expect(rig.backend.calls.compactMap { $0.input?["rkey"]?.stringValue } == ["3krule1", "3krule0", new.rkey], "and the last, whose number had a gap before it")
         #expect(titles == ["Be early", "Be kind", "Have fun"])
         _ = rig.backend.takeCalls()
-        #expect(await store.moveRule(Self.crew, from: 1, to: 0))
-        #expect(rig.backend.takeCalls().filter { $0.hasSuffix(Self.put) }.count == 2)
-        #expect(await store.moveRule(Self.crew, from: 1, to: 1))
-        #expect(await store.moveRule(Self.crew, from: 7, to: 0))
-        #expect(rig.backend.calls.isEmpty)
+        #expect(await store.setRuleOrder(Self.crew, ["3krule0"]), "those it doesn’t name follow")
+        #expect(titles == ["Be kind", "Be early", "Have fun"] && rig.backend.takeCalls().filter { $0.hasSuffix(Self.put) }.count == 2)
+        // So already, though the last one's number has a gap before it again.
+        #expect(await store.removeRule(Self.crew, rkey: "3krule1"))
+        _ = rig.backend.takeCalls()
+        #expect(await store.setRuleOrder(Self.crew, ["3krule0", "3krule1", new.rkey]))
+        #expect(titles == ["Be kind", "Have fun"] && !rig.backend.takeCalls().contains { $0.hasSuffix(Self.put) })
         let held = store.groups[Self.crew]?.roster?.rules
         await store.loadGroup(Self.crew, force: true)
         #expect(store.groups[Self.crew]?.roster?.rules == held)
     }
 
     /// Stopped between two of its writes: what is there now is read again.
-    @Test func aMoveHalfDone() async {
+    @Test func anOrderHalfDone() async {
         let rig = await Deed.open(), store = rig.store, gate = rig.backend.hold(Self.put)
-        async let moved = store.moveRule(Self.crew, from: 0, to: 2)
+        async let saved = store.setRuleOrder(Self.crew, ["3krule1", "3krule2", "3krule0"])
         await rig.settle { gate.isWaiting }
         rig.backend.refuse(Self.put, 502, once: true)
         gate.open()
-        #expect(await !moved)
-        #expect(rig.messages == ["error Couldn’t move the rule."])
+        #expect(await !saved)
+        #expect(rig.messages == ["error Couldn’t save the order."])
         #expect(rig.backend.takeCalls() == ["alex read", "alex act \(Self.put)", "alex read", "alex act \(Self.put)", "alex read", "alex read"])
         #expect(store.groups[Self.crew]?.roster?.rules.first { $0.rkey == "3krule1" }?.order == 0, "the one that was written")
     }

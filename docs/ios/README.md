@@ -2998,3 +2998,16 @@ What the research could not confirm without Xcode, and what the build found:
       counted an hour from the wrong moment. It counts from the start now.
   - Still not done by anyone: a device, a real account, a real group host.
   - The next free numbers: C-303, I-136, and AV in web-faults.
+- 2026-12-29: **A group's rules, and their order**, after the owner found that Move
+  up, Move down and Remove, under every rule of an Atmosphere Group, didn't look like
+  buttons, and stood in the wrong place. The web changed the same way at the same time.
+  - The Rules sheet is three pages (13 §6.10): the list, whose rows only open;
+    Change the order, with the check-ins' round buttons and a drag, saved once; and
+    the editor, with Remove this rule. What another admin changes meanwhile is kept as
+    before (`setRuleOrder`, 02 §2.23a).
+  - VoiceOver was driven through it on the iPhone: it stays with the button that
+    moved a rule, and starts at each page's title.
+  - TrackerKit's 6,040 tests pass, `TrackerTests` on both simulators (1,026; 3 skipped
+    on the iPhone, 9 on the iPad), and `AtGroupsUITests`, `CheckinsUITests` and
+    `AreaUITests` (37) on both. The other UI tests weren't run over it.
+  - The next free numbers are as they were.

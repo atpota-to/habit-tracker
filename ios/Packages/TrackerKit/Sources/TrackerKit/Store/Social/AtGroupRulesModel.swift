@@ -1,30 +1,30 @@
-// A group's rules in their order, and the editor of one, in the same sheet
-// (docs/ios/port/13-screens-social-you.md §6.10;
+// A group's rules in their order, that order as it is changed, and the editor
+// of one, in the same sheet (docs/ios/port/13-screens-social-you.md §6.10;
 // `GroupAdminSheets.jsx#RulesSheet`).
 
 import Observation
 
 @MainActor @Observable public final class AtGroupRulesModel: AtGroupSheetModel {
-    /// Which of the two the sheet shows.
+    /// Which of the three the sheet shows.
     public enum Page: Sendable, Hashable {
-        case list
+        case list, order
         /// nil: a new one.
         case editor(rule: String?)
     }
 
-    /// Which button is busy.
-    public enum Busy: Sendable, Hashable {
-        case save, up(String), down(String), remove(String)
-    }
-
     public let desk: AtGroupDesk
-    public private(set) var busy: Busy?
+    /// The write on its way takes the rule away.
+    public private(set) var isRemoving = false
     private var asked: Page = .list
+    /// The order as it was left here, by `rkey`; empty until one is moved.
+    private var order: [String] = []
+    /// Its save was refused, and some of it may have been written.
+    private var isRefused = false
     private var draft = AtGroupRuleDraft()
     /// The draft as its editor opened.
     @ObservationIgnored private var opened = AtGroupRuleDraft()
     private var tried = false
-    /// Counts the editors opened: a save closes only the one it was made in.
+    /// Counts the pages opened: a save closes only the one it was made in.
     @ObservationIgnored private var turn = 0
 
     public init(_ cx: SocialContext, group: String) {
@@ -33,53 +33,87 @@ import Observation
 
     // MARK: The list
 
-    /// As they are in order, each named by its `rkey`.
+    /// As members see them, each named by its `rkey`.
     public var rules: [AtGroupRule] { desk.roster?.rules ?? [] }
 
-    /// The editor, while its rule is there.
+    /// The editor while its rule is there, and the order while there is one to
+    /// change.
     public var page: Page {
-        guard case .editor(let rkey?) = asked else { return asked }
-        return place(of: rkey) == nil ? .list : asked
-    }
-
-    private func place(of rkey: String) -> Int? { rules.firstIndex { $0.rkey == rkey } }
-
-    public var words: AtGroupSheet {
-        page == .list ? AtGroupAdmin.rules : AtGroupAdmin.ruleEditor(isNew: page == .editor(rule: nil))
-    }
-
-    public func canMoveUp(_ rule: AtGroupRule) -> Bool { (place(of: rule.rkey) ?? 0) > 0 }
-    public func canMoveDown(_ rule: AtGroupRule) -> Bool { place(of: rule.rkey).map { $0 < rules.count - 1 } ?? false }
-
-    /// "2 of 5"; "" once it is gone.
-    public func place(of rule: AtGroupRule) -> String {
-        place(of: rule.rkey).map { AtGroupAdmin.place($0 + 1, of: rules.count) } ?? ""
-    }
-
-    // The list shows where it went, so nothing is toasted: what they answer is
-    // for VoiceOver, nil where it stayed.
-
-    @discardableResult public func moveUp(_ rule: AtGroupRule) async -> String? { await move(rule, by: -1, .up(rule.rkey)) }
-    @discardableResult public func moveDown(_ rule: AtGroupRule) async -> String? { await move(rule, by: 1, .down(rule.rkey)) }
-
-    private func move(_ rule: AtGroupRule, by step: Int, _ busy: Busy) async -> String? {
-        guard let from = place(of: rule.rkey), rules.indices.contains(from + step),
-              await send(busy, { await desk.cx.groups.moveRule(desk.group, from: from, to: from + step) }),
-              let to = place(of: rule.rkey) else { return nil }
-        return AtGroupAdmin.moved(rule.title, to: AtGroupAdmin.place(to + 1, of: rules.count))
-    }
-
-    public func remove(_ rule: AtGroupRule) async {
-        if await send(.remove(rule.rkey), { await desk.cx.groups.removeRule(desk.group, rkey: rule.rkey) }) {
-            desk.say(AtGroupAdmin.gone(rule.title), .success)
+        switch asked {
+        case .list, .editor(nil): asked
+        case .order: hasOrder ? asked : .list
+        case .editor(let rkey?): rule(rkey) == nil ? .list : asked
         }
     }
 
-    private func send(_ button: Busy, _ write: () async -> Bool) async -> Bool {
-        guard !isSaving else { return false }
-        busy = button
-        defer { busy = nil }
-        return await desk.send(write) == true
+    private func rule(_ rkey: String) -> AtGroupRule? { rules.first { $0.rkey == rkey } }
+
+    public var words: AtGroupSheet {
+        switch page {
+        case .list: AtGroupAdmin.rules
+        case .order: AtGroupAdmin.ruleOrder
+        case .editor(let rkey): AtGroupAdmin.ruleEditor(isNew: rkey == nil)
+        }
+    }
+
+    /// There is an order to change.
+    public var hasOrder: Bool { rules.count > 1 }
+
+    /// To the list, with nothing kept.
+    public func back() {
+        asked = .list
+        order = []
+        isRefused = false
+    }
+
+    // MARK: Their order
+
+    public func openOrder() {
+        back()
+        turn += 1
+        asked = .order
+    }
+
+    /// The rules as they were left here. One that has gone since leaves them,
+    /// and a new one comes after the others.
+    public var ordered: [AtGroupRule] { AtGroups.inOrder(rules, by: order) }
+
+    /// "2 of 5"; "" once it is gone.
+    public func place(of rule: AtGroupRule) -> String {
+        let ordered = ordered
+        return ordered.firstIndex { $0.rkey == rule.rkey }.map { AtGroupAdmin.place($0 + 1, of: ordered.count) } ?? ""
+    }
+
+    /// One place up (-1) or down (1). It goes no further than here until Save.
+    ///
+    /// - Returns: what to say to VoiceOver; nil where it stays.
+    public func move(_ rkey: String, by delta: Int) -> String? {
+        take(CheckinSetup.moveIn(ordered.map(\.rkey), uri: rkey, delta: delta)?.list, rkey)
+    }
+
+    /// Dragged to stand before `next`, or last.
+    public func drop(_ rkey: String, before next: String?) -> String? {
+        take(CheckinSetup.dropIn(ordered.map(\.rkey), uri: rkey, before: next)?.list, rkey)
+    }
+
+    /// What is on its way is what will be shown.
+    private func take(_ next: [String]?, _ rkey: String) -> String? {
+        guard page == .order, !isSaving, let next, let rule = rule(rkey) else { return nil }
+        order = next
+        return AtGroupAdmin.moved(rule.title, to: place(of: rule))
+    }
+
+    /// It isn't the order the list shows. Nor is one that was refused done, though
+    /// what was written of it may have put the list so.
+    public var canSaveOrder: Bool { isRefused || ordered.map(\.rkey) != rules.map(\.rkey) }
+
+    /// Saves it, and is back at the list, which shows it.
+    public func saveOrder() async {
+        guard page == .order, canSaveOrder else { return }
+        let rkeys = ordered.map(\.rkey), turn = turn
+        let isSaved = await desk.send { await desk.cx.groups.setRuleOrder(desk.group, rkeys) }
+        guard turn == self.turn, let isSaved else { return }
+        if isSaved { back() } else { isRefused = page == .order }
     }
 
     // MARK: The editor
@@ -92,9 +126,6 @@ import Observation
         tried = false
         asked = .editor(rule: rule?.rkey)
     }
-
-    /// To the list, with nothing kept.
-    public func back() { asked = .list }
 
     public var title: String {
         get { draft.title }
@@ -117,7 +148,22 @@ import Observation
             return .fix(problem.field)
         }
         let draft = draft, opened = opened, turn = turn
-        if await send(.save, { await desk.cx.groups.saveRule(desk.group, draft, rkey: rkey, from: opened) }), turn == self.turn { back() }
+        if await desk.send({ await desk.cx.groups.saveRule(desk.group, draft, rkey: rkey, from: opened) }) == true, turn == self.turn { back() }
         return .stay
+    }
+
+    /// Remove this rule shows: never for a new one.
+    public var hasRemove: Bool {
+        if case .editor(_?) = page { true } else { false }
+    }
+
+    /// Takes the rule away, and is back at the list.
+    public func remove() async {
+        guard case .editor(let rkey?) = page, let rule = rule(rkey), !isSaving else { return }
+        isRemoving = true
+        defer { isRemoving = false }
+        let turn = turn
+        let isGone = await desk.save(AtGroupAdmin.gone(rule.title)) { await desk.cx.groups.removeRule(desk.group, rkey: rkey) }
+        if isGone, turn == self.turn { back() }
     }
 }

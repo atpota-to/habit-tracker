@@ -22,7 +22,8 @@ import {
   groupErrorWords,
   joinOutcome,
   memberOf,
-  reorderRules,
+  orderRules,
+  rulesInOrder,
   trackerSpaceOf,
   withPublicRead,
   withRolesTakingPart,
@@ -783,24 +784,39 @@ export async function removeRule(groupDid, rkey) {
   )
 }
 
-/** Move a rule from one place to another: each rule whose place changes is written again. */
-export async function moveRule(groupDid, from, to) {
+/**
+ * Put the rules in the order of `rkeys` (utils/atgroups.js#rulesInOrder), in
+ * one save: each rule whose number changes is written again, one at a time. An
+ * order they are already in sends nothing. Stopped half way, the host holds
+ * some of the new numbers, so the ones that landed are kept here and the
+ * roster is read again: the list says what members see, not what was asked.
+ * That can leave two rules one number, which only their keys put in order
+ * here, so the same order asked again is written, not taken as done.
+ */
+export async function setRuleOrder(groupDid, rkeys) {
   const rules = state.groups[groupDid]?.roster?.rules || []
-  const writes = reorderRules(rules, from, to)
-  if (!writes.length) return true
-  return asGroup(
+  const tied = (r, i) => i > 0 && r.order != null && r.order === rules[i - 1].order
+  if (rulesInOrder(rules, rkeys).every((r, i) => r === rules[i] && !tied(r, i))) return true
+  const landed = new Map()
+  const saved = await asGroup(
     groupDid,
     async () => {
-      for (const { rule, order } of writes) await svc.putRule(client, groupDid, { title: rule.title, text: rule.text, order }, rule.rkey)
-      const byKey = new Map(writes.map((w) => [w.rule.rkey, w.order]))
-      patchRoster(groupDid, (r) => ({
-        ...r,
-        rules: r.rules.map((x) => (byKey.has(x.rkey) ? { ...x, order: byKey.get(x.rkey) } : x)).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)),
-      }))
+      for (const { rule, order } of orderRules(rules, rkeys)) {
+        await svc.putRule(client, groupDid, { title: rule.title, text: rule.text, order }, rule.rkey)
+        landed.set(rule.rkey, order)
+      }
       return true
     },
-    'Couldn’t move the rule.',
+    'Couldn’t save the order.',
   )
+  if (landed.size) {
+    patchRoster(groupDid, (r) => ({
+      ...r,
+      rules: r.rules.map((x) => (landed.has(x.rkey) ? { ...x, order: landed.get(x.rkey) } : x)).sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity)),
+    }))
+    if (!saved) await loadRoster(groupDid)
+  }
+  return saved
 }
 
 // ---- space policies, as the group ----

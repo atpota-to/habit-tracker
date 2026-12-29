@@ -295,24 +295,18 @@ extension AtGroupStore {
         }) != nil
     }
 
-    /// Moves a rule past the one at `to`, wherever the two are by now: each one
-    /// whose place changes is written again, one at a time, with its words as
-    /// they are by its turn, and one that has gone by then isn't put back.
-    /// Stopped half way, what is shown is read again.
-    public func moveRule(_ group: String, from: Int, to: Int) async -> Bool {
+    /// Puts the rules in the order of `rkeys`: each one whose place changes is
+    /// written again, one at a time, with its words as they are by its turn. One
+    /// that has gone by then isn't put back, and one made meanwhile goes after
+    /// the others. Stopped half way, what is shown is read again.
+    public func setRuleOrder(_ group: String, _ rkeys: [String]) async -> Bool {
         guard let at = bound(group) else { return false }
-        let shown = groups[group]?.roster?.rules ?? []
-        guard shown.indices.contains(from), shown.indices.contains(to), from != to else { return true }
-        let words = "Couldn’t move the rule."
         var written = 0
-        let isMoved = await act(at, group, words, {
+        let isSaved = await act(at, group, "Couldn’t save the order.", {
             var rules = try await readAgain(at, group).rules
-            guard let place = rules.firstIndex(where: { $0.rkey == shown[from].rkey }) else { throw Refusal(words: "That rule is gone.") }
-            guard let past = rules.firstIndex(where: { $0.rkey == shown[to].rkey }) else { throw Refusal(words: words) }
-            // Someone else may have moved it there already.
-            let writes = (place < past) == (from < to) ? AtGroups.reorder(rules, from: place, to: past) : []
-            for (moved, order) in writes {
-                // Not shown before the last of them is written: half a move is no order.
+            // Someone else may have put them so already.
+            for (moved, order) in AtGroups.stand(rules, in: rkeys) ? [] : AtGroups.order(rules, by: rkeys) {
+                // Not shown before the last of them is written: half of it is no order.
                 if written > 0 {
                     try mayGoOn(at)
                     rules = try await ownRoster(at, group).rules
@@ -330,11 +324,11 @@ extension AtGroupStore {
                 $0.roster?.sortRules()
             }
         }) != nil
-        if !isMoved, written > 0, holds(at) {
+        if !isSaved, written > 0, holds(at) {
             at.changed(group)
             await loadRoster(group)
         }
-        return isMoved
+        return isSaved
     }
 
     // MARK: Who sees it, finds it and takes part
