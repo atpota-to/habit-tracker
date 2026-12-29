@@ -531,7 +531,7 @@ import Testing
 
     static let spaceCard: FeedCardModel = {
         var spaced = card(nil)
-        spaced.lead.uri = "at://\(B.mira.did)/space/\(B.NS).group/3abc/\(B.mira.did)/\(B.NS).entry/3x"
+        spaced.lead.uri = "at:space/\(B.mira.did)/\(B.NS).group/3abc/\(B.mira.did)/\(B.NS).entry/3x"
         return spaced
     }()
 

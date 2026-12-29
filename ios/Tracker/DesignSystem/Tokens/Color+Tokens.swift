@@ -317,6 +317,9 @@ extension TrackerLabel {
     /// The washes and glasses are also colours of their own (`palette.glass`,
     /// `Palette.onSolidWash`); use a mix where the ground isn't behind it.
     nonisolated func mix(_ kind: LabelComposite) -> Color { LabelPalette.made(self).mixes[kind] ?? palette.tint }
+
+    /// A colour of a person's own (D-37), for the previews and the gallery.
+    nonisolated static let ownSample = TrackerLabel.custom("#C2267A") ?? .grey
 }
 
 extension Color {

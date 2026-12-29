@@ -179,7 +179,7 @@ enum HealthCase {
         #expect(id("bodyMass", "number", .latest) == "weight")
         #expect(id("menopausalState", "list") == "menopause")
         #expect(id("somethingNew", "number") == "somethingNew")
-        let space = "at://did:plc:abc/space/app.ethogram.personal/self/did:plc:abc/app.ethogram.time/x"
+        let space = "at:space/did:plc:abc/app.ethogram.personal/self/did:plc:abc/app.ethogram.time/x"
         #expect(HealthPresets.preset(of: HealthCase.link("mindfulSession", .read), trackerURI: space, sport: nil).id
             == "mindfulSessions")
     }
@@ -236,7 +236,7 @@ enum HealthScopeTrackers {
         var value: JSONObject = ["name": .string(name), "entryMode": "workout", "sport": .string(sport),
                                  "visibility": .string(visibility), "inputMethod": "form", "fields": .array(columns)]
         if let routes { value["routes"] = ["visibility": .string(routes)] }
-        let space = "at://did:plc:abc/space/app.ethogram.personal/self"
+        let space = "at:space/did:plc:abc/app.ethogram.personal/self"
         let collection = "app.ethogram.dataset"
         return RepoRecord(uri: inSpace ? "\(space)/did:plc:abc/\(collection)/\(rkey)" : "at://did:plc:abc/\(collection)/\(rkey)",
                           rkey: rkey, collection: collection, space: inSpace ? space : nil, value: value)
@@ -613,7 +613,7 @@ enum HealthScopeTrackers {
     static let run = "at://did:plc:abc/app.ethogram.dataset/3l2z"
     static let cycle = "at://did:plc:abc/app.ethogram.list/3l2y"
     static let inGroup =
-        "at://did:plc:abc/space/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z"
+        "at:space/did:plc:abc/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z"
     static var d1: HealthDeviceState { .decode(Data(example.utf8)) }
 
     @Test func roundTripD1() throws {
@@ -810,7 +810,7 @@ enum HealthScopeTrackers {
     @Test func whereARepoIs() {
         #expect(HealthRepo(tracker: HealthScopeTrackers.a) == .publicRepo)
         #expect(HealthRepo(tracker: HealthScopeTrackers.d) == .personalSpace)
-        let space = "at://did:plc:abc/space/app.ethogram.group/3k1"
+        let space = "at:space/did:plc:abc/app.ethogram.group/3k1"
         let t = RepoRecord(uri: Self.inGroup, rkey: "3l2z", collection: "app.ethogram.number", space: space, value: [:])
         #expect(HealthRepo(tracker: t) == .groupSpace)
     }

@@ -14,7 +14,7 @@ import Testing
     @Test func keys() {
         let entry = "app.ethogram.entry"
         #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc") == "did:plc:me::app.ethogram.entry::abc")
-        let inSpace = "did:plc:me::at://did:plc:me/space/app.ethogram.personal/self::app.ethogram.entry::abc"
+        let inSpace = "did:plc:me::at:space/did:plc:me/app.ethogram.personal/self::app.ethogram.entry::abc"
         #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: V.personal) == inSpace)
         #expect(OutboxOp.key(did: V.me, collection: entry, rkey: "abc", space: "") == "did:plc:me::app.ethogram.entry::abc")
         #expect(V.op("a", "entry", "abc", space: V.personal).key == inSpace)
@@ -25,7 +25,7 @@ import Testing
         #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-18") == "bqfqltwm5aply")
         #expect(deterministicEntryRkey(trackerUri: run, date: "2026-10-19") == "b3ta4rcz5z2cx")
         #expect(deterministicEntryRkey(trackerUri: "at://did:plc:x/app.ethogram.number/ü", date: "2028-02-29") == "3fxk7igiikzfk")
-        #expect(deterministicEntryRkey(trackerUri: V.uri(in: V.personal, "number", "r2"), date: "2026-01-01") == "jup5gkb26bdgx")
+        #expect(deterministicEntryRkey(trackerUri: V.uri(in: V.personal, "number", "r2"), date: "2026-01-01") == "56oyrna3bxg2z")
         let keyed = [
             "did:plc:me|did:plc:mira": "pwa34owuukxuk",
             "did:plc:me|at://did:plc:jonas/app.ethogram.challenge/c1": "ard2voyeoiwis",

@@ -33,7 +33,11 @@ import Observation
         self.cx = cx
         self.store = store
         self.wait = wait
-        names = PeopleNamesModel(cx) { store.items.compactMap { $0["actor_did"]?.stringValue }.filter { !$0.isEmpty } }
+        // A group's row says its name itself, and a group has no Bluesky profile.
+        names = PeopleNamesModel(cx) {
+            store.items.filter { !AtGroups.noticeTypes.contains($0["type"]?.stringValue ?? "") }
+                .compactMap { $0["actor_did"]?.stringValue }.filter { !$0.isEmpty }
+        }
     }
 
     /// The page came up, or is back in front after a line was opened.
@@ -69,8 +73,9 @@ import Observation
     public var isStale: Bool { store.failed }
 
     public var body: Body {
-        guard cx.appView.configured else { return .comingOnline }
+        // The groups' rows are the app's own, and need no AppView.
         guard store.items.isEmpty else { return .days }
+        guard cx.appView.configured else { return .comingOnline }
         // Before the read has begun, too: "Nothing yet" would be a guess.
         if !isSettled, store.loading || cx.sync.online && !store.failed { return .loading }
         return cx.sync.online ? store.failed ? .failed : .nothing : .offline
@@ -86,4 +91,11 @@ import Observation
 
     /// Who did it: blank until their profile is read.
     public func actor(_ n: NotificationRow) -> BskyProfile { names.person(n.actorDid ?? "") }
+
+    /// Whose picture a row about a group wears; nil for one about a person. The
+    /// row carries the group's name, and `cid` is nil for a group with none.
+    public func group(_ n: NotificationRow) -> (did: String, name: String, cid: String?)? {
+        guard let did = n.actorDid, AtGroups.noticeTypes.contains(n.type ?? "") else { return nil }
+        return (did, n.groupName ?? AtGroupsList.nameless, cx.groups.groups[did]?.profile?.avatarCid)
+    }
 }

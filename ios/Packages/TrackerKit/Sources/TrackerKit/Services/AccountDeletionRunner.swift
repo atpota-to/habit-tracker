@@ -369,7 +369,8 @@ public actor AccountDeletionRunner {
                 listed.insert(rkey)
                 if all || !refused.contains(Self.id((collection, rkey))) { out.append((collection, rkey)) }
             }
-            cursor = page.records.isEmpty ? nil : page.cursor
+            // A page with nothing on it isn't the last while it has a cursor.
+            cursor = page.cursor
             if let cursor, !seen.insert(cursor).inserted { break }
         } while cursor != nil && (all || out.count + AccountDeletion.page <= AccountDeletion.batch)
         if cursor == nil { await countGone(from: collection, listed: listed) }
@@ -504,7 +505,7 @@ public actor AccountDeletionRunner {
         guard let session = await parts.session() else { return .nothing }
         try check()
         let spaces = parts.spaces
-        let probe = await spaces.probeSupport(capabilities: BFFCapabilities(spaces: session.spaces), hasAgent: true, force: true)
+        let probe = await spaces.probeSupport(capabilities: BFFCapabilities(spaces: session.spaces), hasAgent: true, did: parts.did, force: true)
         if let error = probe.error { throw error }
         switch probe.reason {
         case .backend: return .off
@@ -512,7 +513,7 @@ public actor AccountDeletionRunner {
         case nil:
             guard probe.supported else { return .nothing }
             try check()
-            return .listed(try await spaces.listSpaces())
+            return .listed(try await spaces.ownSpaces(did: parts.did))
         }
     }
 
@@ -535,13 +536,8 @@ public actor AccountDeletionRunner {
         }
     }
 
-    /// Not where they are off: none is looked for, so none is being deleted (C-283).
-    private func saySpaces() async {
-        if await parts.session()?.spaces != false { await say(.spaces) }
-    }
-
     private func everySpace() async throws -> Bool {
-        await saySpaces()
+        await say(.spaces)
         let known = await known()
         // A space made while this went on is met by asking again.
         for _ in 0 ..< 3 {
@@ -553,8 +549,8 @@ public actor AccountDeletionRunner {
             case .delete(let plan) where plan.isEmpty: return false
             case .delete(let plan):
                 guard try await delete(plan) else { throw Exit.halt(.spaces) }
-                let spaces = parts.spaces
-                let listed = try await spaceAsk { try await spaces.listSpaces() }
+                let spaces = parts.spaces, did = parts.did
+                let listed = try await spaceAsk { try await spaces.ownSpaces(did: did) }
                 if AccountDeletion.SpacePlan(listed: listed, known: [], did: parts.did).own.isEmpty { return false }
             }
         }
@@ -563,7 +559,7 @@ public actor AccountDeletionRunner {
 
     /// Leave the rest, and Go on without them: once, going on whatever it hears.
     private func spacesOnce() async throws -> (left: DeletionNote.Spaces?, off: Bool) {
-        await saySpaces()
+        await say(.spaces)
         once = true
         defer { once = false }
         let known = await known()
@@ -575,7 +571,7 @@ public actor AccountDeletionRunner {
             case .delete(let plan):
                 let gone = try await delete(plan)
                 try check()
-                let after = AccountDeletion.SpacePlan(listed: try await parts.spaces.listSpaces(), known: [], did: parts.did)
+                let after = AccountDeletion.SpacePlan(listed: try await parts.spaces.ownSpaces(did: parts.did), known: [], did: parts.did)
                 return (gone && after.own.isEmpty ? nil : .known, false)
             }
         } catch Exit.stopped {

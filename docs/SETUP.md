@@ -169,7 +169,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > what is now a view (skip it when `trackerapp_supporters_016` exists).
 > `027` itself can be run again, and then **`028` must be run after it, always**:
 > `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
-> back to it. `028` can be run again at any time, and then `031` after it.
+> back to it. `028` can be run again at any time, and then `031` after it, and
+> `032` after that once it is in: each makes some of the one before it again.
 >
 > **`028_account_deletion.sql` is ✅ applied** (2026-12-27, as
 > `trackerapp_028_account_deletion`), just after the backend that uses it. The
@@ -252,8 +253,8 @@ import the same repo twice.
 | `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
-| `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
-| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
+| `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
+| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |

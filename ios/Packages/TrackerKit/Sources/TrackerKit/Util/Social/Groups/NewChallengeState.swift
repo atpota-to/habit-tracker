@@ -408,21 +408,30 @@ public struct NewChallengeState: Sendable, Hashable {
         public var pickerLabel: String
         public var pickerVerb: String
         public var pickerHint: String
+        /// In place of the picker, where nobody is added; nil: the picker shows.
+        public var everyone: String?
         public var takePart: String
         /// Said while it is ticked.
         public var takePartLine: String
 
-        public init(privacy: String, pickerLabel: String, pickerVerb: String, pickerHint: String, takePart: String, takePartLine: String) {
+        public init(privacy: String, pickerLabel: String, pickerVerb: String, pickerHint: String, everyone: String? = nil, takePart: String,
+                    takePartLine: String) {
             self.privacy = privacy
             self.pickerLabel = pickerLabel
             self.pickerVerb = pickerVerb
             self.pickerHint = pickerHint
+            self.everyone = everyone
             self.takePart = takePart
             self.takePartLine = takePartLine
         }
     }
 
-    public func who(trackers: [TrackerRef]) -> Who {
+    /// In an Atmosphere Group, whose members are the group's to change: its
+    /// page invites people.
+    public static let everyone = "Everyone in the group can open it and join."
+
+    /// `inAtGroup`: the group chosen is an Atmosphere Group.
+    public func who(trackers: [TrackerRef], inAtGroup: Bool = false) -> Who {
         let t = tracker(in: trackers), group = draft.where == .group
         let leaves = Groups.setupLeaves(t, draft, spaceOf: \.spaceURI)
         let setup = Analytics.truthyString(t?.value["name"]) ?? "your tracker"
@@ -435,7 +444,7 @@ public struct NewChallengeState: Sendable, Hashable {
             pickerLabel: group ? "Add people" : "Invite people", pickerVerb: group ? "Add" : "Invite",
             pickerHint: group ? "They become members of the group."
                 : "Only the people you invite, and you, count on the board. Leave it empty to let anyone join.",
-            takePart: take.label, takePartLine: draft.takePart ? take.description : "")
+            everyone: group && inAtGroup ? Self.everyone : nil, takePart: take.label, takePartLine: draft.takePart ? take.description : "")
     }
 
     // MARK: How it will look

@@ -14,7 +14,7 @@ import Testing
     static let now = Date(timeIntervalSince1970: 1_792_351_200)
     static let metric = UnitsViewer(system: .metric, did: me)
     static let imperial = UnitsViewer(system: .imperial, did: me)
-    static let group = "at://did:plc:me/space/app.ethogram.group/3kcrew"
+    static let group = "at:space/did:plc:me/app.ethogram.group/3kcrew"
     static let mira = PickedPerson(did: "did:plc:mira", handle: "mira.test", displayName: "Mira Okafor")
 
     static func tracker(_ rkey: String, _ substrate: Substrate, _ value: JSONObject) -> TrackerRef {
@@ -202,6 +202,11 @@ import Testing
         #expect(pulse.who(trackers: Self.trackers).privacy == "Only members can open a group, and they see how Resting pulse is set up.")
         pulse.edit(.group(Self.group))
         #expect(pulse.who(trackers: Self.trackers).privacy == "Only members can open a group.", "it is that group's already")
+        // An Atmosphere Group's members are its own to change.
+        #expect(pulse.who(trackers: Self.trackers).everyone == nil)
+        #expect(pulse.who(trackers: Self.trackers, inAtGroup: true).everyone == "Everyone in the group can open it and join.")
+        pulse.edit(.where(.public))
+        #expect(open.everyone == nil && pulse.who(trackers: Self.trackers, inAtGroup: true).everyone == nil, "in public it invites")
         s.edit(.takePart(false))
         #expect(s.who(trackers: Self.trackers).takePartLine == "", "said while it is ticked")
     }
@@ -232,7 +237,7 @@ import Testing
         #expect(try s.part(in: made(s), trackers: Self.trackers) == .bind(tracker: Self.run.uri))
         // In a group it can't: it isn't in the group, so a new one takes the
         // challenge's own colour, picked from its address.
-        #expect(try s.part(in: made(s, in: Self.group), trackers: [Self.run]) == .copy(color: "brick"))
+        #expect(try s.part(in: made(s, in: Self.group), trackers: [Self.run]) == .copy(color: "plum"))
         s.edit(.takePart(false))
         #expect(try s.part(in: made(s), trackers: Self.trackers) == nil)
         let reading = Self.atWho(Self.read)

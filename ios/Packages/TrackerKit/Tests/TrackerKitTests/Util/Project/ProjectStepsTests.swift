@@ -26,8 +26,8 @@ import Testing
     static let mood = P.record("at://me/app.ethogram.number/mood", ["name": "Mood", "inputMethod": "rating"])
     static let streak: JSONValue = ["type": "streak", "cadence": ["frequency": "daily"]]
     static let old = P.record("at://me/app.ethogram.number/old", ["name": "Old", "archivedAt": "x", "goal": streak])
-    static let space = "at://me/space/app.ethogram.personal/self"
-    static let inSpace = P.record("\(space)/me/app.ethogram.number/p", ["name": "Pulse", "goal": streak])
+    static let space = "at:space/did:plc:me/app.ethogram.personal/self"
+    static let inSpace = P.record("\(space)/did:plc:me/app.ethogram.number/p", ["name": "Pulse", "goal": streak])
     static let project = P.record("at://me/app.ethogram.project/k", [
         "name": "Kitchen", "startDate": iso(6, 11), "targetDate": iso(10, 28),
         "milestones": [

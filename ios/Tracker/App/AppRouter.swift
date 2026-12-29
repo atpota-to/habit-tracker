@@ -80,6 +80,9 @@ import TrackerKit
     @ObservationIgnored let overlays: OverlayCenter
     /// The signed-in account, as a link may name it.
     @ObservationIgnored var me: () -> RouteParser.Me? = { nil }
+    /// The Atmosphere Group a page's address names, where that is known
+    /// (`AtGroupStore.did(named:)`).
+    @ObservationIgnored var groupNamed: (String) -> String? = { _ in nil }
     /// The unsaved-changes questions of the screens that are alive.
     @ObservationIgnored var guards: [GuardedScreen: LeaveGuard] = [:]
     /// What the pages on the stacks are editing, by page.
@@ -343,6 +346,7 @@ import TrackerKit
             show(page)
         }
         if let uri = link.addCheckpoint { hints.addCheckpoint.insert(uri) }
+        if link.flow == .newGroup { hints.startGroup(link.newGroupKind) }
         selectedTab = place
         setPath(link.stack, of: place)
         setFlow(link.flow)
@@ -820,14 +824,23 @@ import TrackerKit
         return go(.challenge(uri: uri))
     }
 
-    /// A group's page. `handoff` is New group's: people still to add, the name
-    /// it couldn't give.
+    /// A group's page, by its space, or an Atmosphere Group's by its handle or
+    /// DID. `handoff` is New group's: people still to add, the name it couldn't
+    /// give.
     @discardableResult
     func openGroup(_ uri: String?, handoff: GroupHandoff? = nil, replace: Bool = false) -> Bool {
         guard let uri, !uri.isEmpty else { return openGroups() }
         guard phase != nil else { return false }
         if let handoff { hints.handOff(uri, handoff) }
-        return go(.group(uri: uri), replace: replace)
+        return go(.group(uri: openAlready(uri)), replace: replace)
+    }
+
+    /// An Atmosphere Group's handle, its DID and its space are one page: the one
+    /// on the stack goes by whichever opened it.
+    private func openAlready(_ group: String) -> String {
+        guard let did = groupNamed(group) else { return group }
+        let pages = path(of: .friends).compactMap { page in if case .group(let name) = page { name } else { nil } }
+        return pages.last { groupNamed($0) == did } ?? group
     }
 
     /// Start something together, in a group or with someone invited.
@@ -838,7 +851,13 @@ import TrackerKit
         return start(.newChallenge)
     }
 
-    @discardableResult func openNewGroup() -> Bool { start(.newGroup) }
+    /// New group, on the kind asked for where there are two.
+    @discardableResult
+    func openNewGroup(kind: AtGroupKind? = nil) -> Bool {
+        guard phase != nil else { return false }
+        hints.startGroup(kind)
+        return start(.newGroup)
+    }
 
     /// The web's privacy policy, terms or contact page, in a Safari sheet.
     func openLegal(_ page: LegalPage) { legalPage = page }

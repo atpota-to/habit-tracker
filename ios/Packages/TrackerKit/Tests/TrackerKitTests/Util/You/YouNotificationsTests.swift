@@ -39,6 +39,19 @@ import Testing
         #expect(YouNotifications.quote(Self.n("like", record: ["text": "Nice"])) == "" && YouNotifications.quote(Self.n("comment")) == "")
     }
 
+    /// The app's own rows about a group, which name it and never a person.
+    @Test func aboutAGroup() {
+        func n(_ type: String, _ record: JSONObject? = nil) -> NotificationRow {
+            NotificationRow(type: type, actorDid: "did:plc:crew", actorHandle: "crew.test", groupName: "The Crew", record: record, indexedAt: Self.at)
+        }
+        #expect(YouNotifications.title(n("group_invite")) == "The Crew invited you to join")
+        #expect(YouNotifications.title(n("group_invite"), name: "Mira") == "The Crew invited you to join")
+        #expect(YouNotifications.title(n("group_admitted")) == "You’re in The Crew")
+        #expect(YouNotifications.title(n("group_requests", ["count": 2])) == "2 people are waiting to join The Crew")
+        #expect(YouNotifications.quote(n("group_invite", ["message": " Come\n and run "])) == "Come and run")
+        #expect(YouNotifications.quote(n("group_invite")).isEmpty && YouNotifications.quote(n("group_requests", ["message": "No"])).isEmpty)
+    }
+
     @Test func initials() {
         #expect(YouNotifications.actorInitials(Self.n(nil, handle: "sam.bsky.social")) == "SA")
         #expect(YouNotifications.actorInitials(Self.n(nil, handle: "@mira")) == "MI")

@@ -1910,7 +1910,8 @@ Native chrome: keep the system navigation bar for the back button
 (`‹ Trackers`) and put `Import` (a workout's), `Edit` and the sync words
 in its trailing items,
 with `.toolbarBackground(.hidden, for: .navigationBar)` and
-`.toolbarColorScheme(.dark)` (`.light` for mustard, whose on-solid is ink)
+`.toolbarColorScheme(.dark)` (`.light` where the label's on-solid is ink:
+mustard, and a pale colour of the owner's own, D-37)
 so the items read on the solid; the hero then omits its own back row. The
 solid extends under the status bar.
 
@@ -3647,7 +3648,9 @@ In order:
    radius `field`). With an emoji: the emoji at 26 on the colour's tint
    (`l.tint`, the tracker's colour as picked so far). With none: a 20pt
    plus on `surface` inside a field's line. Named `Emoji 🎸, change it` or
-   `Pick an emoji` (`DetailsMark.buttonName`). It opens Pick an emoji
+   `Pick an emoji` (`DetailsMark.buttonName`); its label and the Name's are
+   read too, as two on one line are (`namesItsControl()`, 10). It opens
+   Pick an emoji
    (§10.4.1) with the name for its suggestions; a pick sets the draft's
    `icon`. What it shows is `draftEmoji(draft, mode)`
    (`DetailsMark.emoji(_:isSettings:)`): the draft's own emoji, else in
@@ -3754,16 +3757,23 @@ keyword. Title `Pick an emoji`.
 - **Choosing.** A press chooses a cell; the primary takes it: `Use 🎸`,
   or `Pick an emoji` (disabled) while none is chosen (`useEmojiWords`).
   `Cancel` beside it. Return in the search chooses its first answer, and
-  Return again uses it (a first answer already chosen is used at once).
+  Return again uses it (a first answer already chosen is used at once), so
+  the search keeps the keys while a word is in it.
   On the web a double click uses a cell at once and the arrow keys walk
   the grid; neither is on iOS (C-289).
 - Swift: `Screens/Shared/EmojiSheet.swift` (`EmojiSheet(value:name:onPick:)`
-  in a `SheetScaffold`, the search and tabs a pinned section header over a
+  in a `SheetScaffold`, the search and tabs its `toolbar`, 10 §9.7, over a
   lazy grid) over TrackerKit's `EmojiPick` (the query and its answers, the
   open group, the chosen emoji, `suggested(for:)`, `inGroup`, `note`,
   `useWords`, `canUse`, `submitSearch()`) and `EmojiPickerWords`
   (`Util/Trackers/TrackerPickers.swift`; `TrackerPickersTests` against the
-  web's answers in `tracker-marks.json`).
+  web's answers in `tracker-marks.json`). The search and tabs stand still:
+  while the grid scrolls, as answers come and go, and with the keyboard up;
+  opening a group or typing a letter takes the grid back to its top. Where
+  the head scrolls (the largest text, a phone on its side) they scroll with
+  it. A pinned header in the grid itself does not do: typed in from far
+  down, the sheet went blank
+  (`NewTrackerTests.testTheEmojiSearchKeepsItsPlace`).
 
 #### 10.4.2 Pick a colour (`screens/shared/ColourSheet.jsx`, `ui/ColorField`, `utils/pickers.js`; web D-37, no artboard)
 
@@ -3795,8 +3805,9 @@ colour`.
   the colour or typing a hex leaves the labels for a colour of the
   owner's own, except a move to the very colour a label already stands
   at, which keeps the label.
-- `Cancel`, `Use this colour`: a label id, or the hex. Nothing is written
-  until the form it was opened from is saved.
+- `Cancel`, `Use this colour`: a label id, or the hex. Return in the Hex
+  field is `Use this colour`. Nothing is written until the form it was
+  opened from is saved.
 - Swift: `Screens/Shared/ColourSheet.swift`
   (`ColourSheet(value:emoji:name:theme:onPick:)`) over TrackerKit's
   `ColourPick` (`preset`, `hex`, `text`, `touched`; `move(to:)`,
@@ -5472,8 +5483,9 @@ The iPad rail (and the settings rail): heading `How it will look`.
   metrics`): `Under it: This week’s distance 57.50 km, at least 60 km;
   Longest ride 44.30 km; Speed 22.5 km/h, at least 25 km/h; and 1 more.`
   1. **The check-in card** (skipped when no check-in can ask): the label's
-     solid, radius 28, padding 18/20: head (a 16 pt glyph in a circle, the
-     name, `Preview` badge on D8), the question (the prompt or the worded
+     solid, radius 28, padding 18/20: head (the emoji, a 16 pt mark, on a
+     30 pt white circle, as on the check-in's own card, D-37; the name,
+     `Preview` badge on D8), the question (the prompt or the worded
      stand-in), and the input by kind: an amount `0` at its precision
      (`0`, `0.0`, `0.00`) or a count `0`, + unit and up to two quick picks
      (`5 km`, `10 km`); yes/no `Yes` · `No, not today`; a rating its words
@@ -6810,7 +6822,8 @@ the two logs above keep the names they used then (`WorkoutImportModel`,
 Checked at the reconcile's verification: a probe package built against
 TrackerKit (Swift 6.4.1) runs §11.5's call, `SpaceURI.build(authority:
 "did:plc:abc", type: SpaceType.personal.nsid, skey: personalSkey)` →
-`at://did:plc:abc/space/app.ethogram.personal/self`, and §2.5's,
+`at://did:plc:abc/space/app.ethogram.personal/self` (the alpha's form;
+`at:space/did:plc:abc/app.ethogram.personal/self` since C-290), and §2.5's,
 `TrackerLabels.colorIdOf(nil as TrackerRef?)` → `.grey`.
 
 Not verified: no other Swift was compiled, no Node vector re-run (no

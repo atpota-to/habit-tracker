@@ -126,8 +126,18 @@ Both kinds:
   not in canonical form, is ignored with a warning naming its list.
 - A native sign-in passes no other query param on to the account's server.
 - `/oauth/step-up` takes the same native redirects.
+- So does `/groups/login` (signing in as an Atmosphere Group,
+  `../docs/GROUPS.md`), and it answers with the `redirect_uri` it kept, so the
+  app opens nothing that would end on the website. Its return carries
+  `group-signin` with `group` or `error`, never a session: that stays on this
+  server, under the person whose token asked. So the scheme kind forces no
+  consent page there. Any app or page can forge that return: the app asks
+  `/groups/session` whether it is signed in. A repeat of the same return is
+  sent the same way as the first, as at `/oauth/callback`, and a host that
+  doesn't say who approved is refused.
 - With both unset, the web flow is exactly as before. `npm run check` runs
-  `scripts/check-native-auth.mjs`, which pins both.
+  `scripts/check-native-auth.mjs`, which pins both, and
+  `scripts/check-groups.mjs` for the group sign-in.
 
 ### Supporters
 

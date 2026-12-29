@@ -9,7 +9,7 @@ import Testing
 @Suite struct TrackerPageWordsTests {
     typealias B = PageBench
 
-    static let personal = "at://did:plc:t/space/app.ethogram.personal/self"
+    static let personal = "at:space/did:plc:t/app.ethogram.personal/self"
     /// check-trackers' `ride(vis, cols)`: a form whose columns have a
     /// visibility of their own.
     static func ride(_ visibility: String = "public", _ own: [String: String] = ["hr": "private", "kcal": "unlisted"]) -> TrackerRef {

@@ -9,7 +9,7 @@ import Testing
 @Suite struct PermalinksTests {
     private let ns = "app.ethogram"
     private let run = "at://did:plc:test/app.ethogram.number/run"
-    private let inSpace = "at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky"
+    private let inSpace = "at:space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky"
     private let group = SpaceAddress(authority: "did:plc:auth", type: "app.ethogram.space.group", skey: "3kx")
 
     // MARK: 5.18, URIs and paths
@@ -21,7 +21,7 @@ import Testing
         #expect(Permalinks.recordPath(forUri: run, suffix: "edit/goal")
             == "/profile/did:plc:test/app.ethogram.number/run/edit/goal")
         #expect(Permalinks.recordPath(forUri: run, suffix: "") == "/profile/did:plc:test/app.ethogram.number/run")
-        #expect(Permalinks.recordPath(forUri: "at://did:plc:auth/space/app.ethogram.space.group/3kx") == nil)
+        #expect(Permalinks.recordPath(forUri: "at:space/did:plc:auth/app.ethogram.space.group/3kx") == nil)
         #expect(Permalinks.recordPath(forUri: "nonsense") == nil)
         #expect(Permalinks.recordPath(forUri: nil) == nil)
     }
@@ -31,7 +31,7 @@ import Testing
         #expect(Permalinks.recordUri(actor: "did:a", nsid: "n", rkey: "r") == "at://did:a/n/r")
         #expect(Permalinks.recordUri(actor: "did:a", nsid: "n", rkey: "r",
                                      space: SpaceAddress(authority: "did:b", type: "t", skey: "k"))
-            == "at://did:b/space/t/k/did:a/n/r")
+            == "at:space/did:b/t/k/did:a/n/r")
     }
 
     @Test func splitsAnAtUri() {

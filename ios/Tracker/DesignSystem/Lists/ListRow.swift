@@ -68,7 +68,7 @@ struct ListRow<Leading: View, Subtitle: View, Value: View, Trailing: View>: View
     private let title: String
     /// What VoiceOver reads after the title.
     private var a11yValue: String
-    private let a11yHint: String
+    private var a11yHint: String
     private let hasSubtitle: Bool
     /// Whether the subtitle and the value are the caller's drawings.
     private let isDrawn: Bool
@@ -262,6 +262,22 @@ extension ListRow {
         row.spokenTitle = spoken
         if whole { row.a11yValue = "" }
         row.badge = badge
+        return row
+    }
+
+    /// The same row, read with its place in a list that can be put in order,
+    /// before what else it says: "2 of 5".
+    func placed(_ place: String) -> Self {
+        var row = self
+        row.a11yValue = [place, a11yValue].filter { !$0.isEmpty }.joined(separator: ", ")
+        return row
+    }
+
+    /// The same row, with why a press does nothing yet: "This needs a
+    /// connection." An empty one leaves the row its own.
+    func hinted(_ words: String) -> Self {
+        var row = self
+        if !words.isEmpty { row.a11yHint = words }
         return row
     }
 

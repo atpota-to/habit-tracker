@@ -2,6 +2,9 @@
 // `src/hooks/useGroups.js`): each with its name, how many are in it and what
 // it is doing together, and one group's own page. What the store and this
 // session read stays through a lost connection.
+//
+// An Atmosphere Group's tracker space is a space of the same type. It isn't
+// one of these: `AtGroupsListModel` and `AtGroupPageModel` have it.
 
 import Foundation
 import Observation
@@ -15,8 +18,8 @@ public struct GroupRow: Sendable, Hashable, Identifiable {
     public var name: String
     /// You made it.
     public var mine: Bool
-    /// Who is in it; nil while that isn't known. A host may tell only the
-    /// group's owner, so it is never a 0.
+    /// Who is in it; nil while that isn't known. A group may publish no list,
+    /// so it is never a 0.
     public var memberList: [SpaceMember]?
     public var members: Int? { memberList?.count }
     /// The one the row names: one you joined that hasn't ended, else the first
@@ -50,15 +53,19 @@ public struct GroupRow: Sendable, Hashable, Identifiable {
 
     public func start() {
         guard !watch.isRunning else { return }
-        watch.follow({ [weak self] in self.map { Ask(did: $0.cx.store.did, uris: $0.cx.spaces.groups.map(\.uri)) } }) { [weak self] ask in
+        watch.follow({ [weak self] in self?.ask }) { [weak self] ask in
             if let ask { self?.read(ask) }
         }
         watch.whenBackOnline(cx.sync) { [weak self] in
-            if let self { read(Ask(did: cx.store.did, uris: cx.spaces.groups.map(\.uri))) }
+            if let self { read(ask) }
         }
     }
 
     public func stop() { watch.stop() }
+
+    private var ask: Ask { Ask(did: cx.store.did, uris: privateGroups.map(\.uri)) }
+
+    private var privateGroups: [SpaceStore.Group] { cx.spaces.groups.filter { !cx.groups.isKnown($0.authority) } }
 
     /// A group's name and members once a session; its challenges until a read
     /// of them lands.
@@ -80,24 +87,32 @@ public struct GroupRow: Sendable, Hashable, Identifiable {
 
     public var groups: [GroupRow] {
         let store = cx.store, spaces = cx.spaces, now = cx.clock.now(), cal = cx.clock.cal
-        guard !spaces.groups.isEmpty else { return [] }
+        let groups = privateGroups
+        guard !groups.isEmpty else { return [] }
         // Yours in each, so one just made shows before the read.
         let own = Dictionary(grouping: store.challenges) { store.spaceOf($0) ?? "" }
         let joined = Set(store.participations.compactMap { Analytics.truthyString($0.value["challenge"]) })
-        return spaces.groups.map { group in
-            let read = cx.caches.groupChallenges.of(group.uri, did: store.did)
-            var all = read?.challenges ?? [], places: [String: Int] = [:]
-            for (i, c) in all.enumerated() { places[c.uri] = i }
-            for c in own[group.uri] ?? [] {
-                if let i = places[c.uri] { all[i] = c } else { all.append(c) }
-            }
-            let challenges = Self.sorted(all, now: now, cal: cal)
+        return groups.map { group in
+            let (challenges, state) = Self.challenges(in: group.uri, own: own[group.uri] ?? [], cx)
             let running = challenges.first { joined.contains($0.uri) && Groups.phaseOf($0.challenge, now: now, cal: cal) != .ended }
             let members = spaces.membersBySpace[group.uri] ?? []
             return GroupRow(uri: group.uri, name: (spaces.labelsBySpace[group.uri] ?? nil) ?? "", mine: group.mine,
                             memberList: members.isEmpty ? nil : members, challenge: running ?? challenges.first, challenges: challenges,
-                            challengesState: read.map { $0.status == .ready ? .ready : .error } ?? .loading)
+                            challengesState: state)
         }
+    }
+
+    /// What the last read of a space found, in order, with yours from the store
+    /// over it: a private group's, or an Atmosphere Group's tracker space.
+    static func challenges(in space: String, own: [RepoRecord],
+                           _ cx: SocialContext) -> (all: [RepoRecord], state: GroupRow.ChallengesState) {
+        let read = cx.caches.groupChallenges.of(space, did: cx.store.did)
+        var all = read?.challenges ?? [], places: [String: Int] = [:]
+        for (i, c) in all.enumerated() { places[c.uri] = i }
+        for c in own {
+            if let i = places[c.uri] { all[i] = c } else { all.append(c) }
+        }
+        return (sorted(all, now: cx.clock.now(), cal: cx.clock.cal), read.map { $0.status == .ready ? .ready : .error } ?? .loading)
     }
 
     /// `sortGroupChallenges`.
@@ -169,4 +184,6 @@ public struct GroupRow: Sendable, Hashable, Identifiable {
     public var group: GroupRow? { rows.groups.first { $0.uri == uri } }
     /// The host has answered about the members, whatever it said.
     public var hasReadMembers: Bool { loadedFor != nil && loadedFor == cx.store.did }
+    /// It didn't, the last time it was asked.
+    public var didMembersFail: Bool { cx.spaces.membersFailed.contains(uri) }
 }

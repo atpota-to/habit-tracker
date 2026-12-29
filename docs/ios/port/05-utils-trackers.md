@@ -4968,8 +4968,8 @@ before). Swift: `EmojiSearch.emojiForWords(_:)`,
 2026-12-28: every tracker gained its `icon` and nothing else changed,
 except that first run's sample account no longer holds a
 `defaultVisibility` (D-35), which the fixture had kept. A New tracker run
-that picks an emoji names it in its `emoji` key; a space address in that
-fixture stays in the alpha's form, which this app still writes.
+that picks an emoji names it in its `emoji` key. A space address in that
+fixture is in the live form, as this app writes it (C-290).
 
 **A written spec** (`spec.js#parseSpec`): a `label:` line that begins with
 `#` and reads as a hex (`labelOf`) sets `config.color` to it. Swift:
@@ -7655,7 +7655,7 @@ keeps it). Keep the code (open question 12).
   for a of areas || []: !norm(a?.name) → continue
      members = []
      for id of a.ideaIds || []: u = uriOf(id)
-        not a string starting 'at://' or already in members → continue
+        isAtUri(u) is false (01 §3.4: `at://`, or a space's) or already in members → continue
         areas.canJoinArea({ uri: u }, { partSpace }) → members.push(u)          // 08; else dropped silently
      members.length < 2 → continue
      into = have.find(f => norm(f.value?.name) === norm(a.name)) || null       // a replay extends, never a second "Training"
@@ -7972,8 +7972,10 @@ who(n, name) = trimmed name || (n.actor_handle ? `@${n.actor_handle}` : 'Someone
 notificationTitle(n, name = ''):
   challenge_invite → `${w} invited you to “${n.record?.name || 'a challenge'}”`        // U+201C U+201D
   challenge_join → `${w} joined your challenge`; follow → `${w} followed you`; like → `${w} liked your entry`
-  comment → `${w} replied`; referral → `${w} joined through your invite`; else `${w} sent you a notification`
-notificationQuote(n) = comment ? String(n.record?.text || '').replace(/\s+/g, ' ').trim() : ''
+  comment → `${w} replied`; referral → `${w} joined through your invite`
+  group_invite, group_admitted, group_requests → 06's `AtGroups.noticeText`, which names the group and never `name`
+  else `${w} sent you a notification`
+notificationQuote(n) = (comment ? n.record?.text : group_invite ? n.record?.message : '') || '' → .replace(/\s+/g, ' ').trim()
 notificationMeta(n, isNew) = [isNew ? 'New' : '', clockFor(n)].filter(Boolean).join(' · ')     // clockFor: local HH:MM of the notification time (03/13)
 actorInitials(n): h = String(n.actor_handle || '') without a leading '@' → h.slice(0, 2).toUpperCase(); else String(n.actor_did || '').split(':').pop().slice(0, 2).toUpperCase() || '?'
 ```
@@ -10280,7 +10282,7 @@ below and in sections 5.8, 5.9 and 5.17.
 | `logsItself('books')`, `('films')`, `('auto')` | `true` (L101) |
 | `logsItself('amount')`, `(null)`, `('Books')` | `false` |
 | `inputWords(books)`, `inputWords(films)` | `'Kept in Bookhive'`, `'Kept in Popfeed'` (L102) |
-| `createBlocker({ ...books, space: 'at://did:plc:x/space/app.ethogram.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
+| `createBlocker({ ...books, space: 'at:space/did:plc:x/app.ethogram.personal/self' })` | `'Books and films can’t go in a private space'` (L103) |
 | `createBlocker(books)` | `''` (L104) |
 | `settingsBlocker({ ...books, space })` | `'Books and films can’t go in a private space'` (unchanged: no "to continue" to rewrite) |
 | `stepBlocker('details', { ...books, space })` | `'Books and films can’t go in a private space'` |
@@ -12832,7 +12834,7 @@ idea in the index is found again.
   members: [w1, s1, z1], into: null }]` (the template's order, not the
   pick order); a plain object works as the map; a missing tracker is
   dropped; fewer than two left → `[]`; one URI twice counts once (so too
-  few). A personal-space tracker (`idea:sleep` → a `…/space/…personal/self/…`
+  few). A personal-space tracker (`idea:sleep` → an `at:space/…personal/self/…`
   record URI) is dropped where no part can be written and kept with
   `{ partSpace: <the personal space URI> }`; dropping it can leave too few
   (`[]`). A group-space tracker is dropped whatever `partSpace` is. With
@@ -13441,7 +13443,8 @@ Space trackers (check-you, new): `ts = [Water (public repo), Resting pulse
 field)]` → `loggableTrackers` `Water`; `spaceTrackersLeftOut` `Resting
 pulse, Group notes`; an archived space tracker is in neither;
 `buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })`
-names `Water` and neither space tracker, and contains no `/space/`.
+names `Water` and neither space tracker, and contains no space's address
+(`at:space/`) nor a path to one (`/space/`): `Support/SpaceLeak.swift`.
 Generated: a space project and a connected space number are in neither
 list; `spaceTrackersLeftOut(null)` → `[]`.
 
@@ -14811,3 +14814,7 @@ and `filmProblem`, `RoundFormState.notANumber` and `LandingSample.challenge`
 take a locale; open question 6 settled), first run's look for a Bluesky profile
 (§2.29), Agent access's third sentence and the five pins (§2.34, §5.16), and
 their score without yours, `LogSheetState.yourScoreToo` (00 C-271).
+
+## Update log (2026-12-28: Atmosphere Groups)
+
+§2.31.5: the three rows about a group, and an invite's message as its quote.

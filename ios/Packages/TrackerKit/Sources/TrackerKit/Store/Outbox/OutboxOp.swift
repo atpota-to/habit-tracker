@@ -129,12 +129,18 @@ public struct OutboxOp: Codable, Sendable, Hashable {
         return o
     }
 
+    /// Whether it writes to a space in the alpha's form, as an earlier build
+    /// queued it: no host has that space any more.
+    static func isForAnAlphaSpace(_ o: JSONObject) -> Bool {
+        o["space"]?.stringValue.map { !$0.isEmpty && !SpaceURI.isSpace($0) } ?? false
+    }
+
     /// nil when it isn't an op: no key, DID, collection or rkey, or neither a
-    /// put nor a delete.
+    /// put nor a delete. Nor is one for a space in the alpha's form.
     public init?(json o: JSONObject) {
         guard let key = o["key"]?.stringValue, let did = o["did"]?.stringValue,
               let collection = o["collection"]?.stringValue, let rkey = o["rkey"]?.stringValue,
-              let type = o["type"]?.stringValue.flatMap(Kind.init(rawValue:)) else { return nil }
+              let type = o["type"]?.stringValue.flatMap(Kind.init(rawValue:)), !Self.isForAnAlphaSpace(o) else { return nil }
         self.init(key: key, id: o["id"]?.stringValue ?? "", did: did, type: type, collection: collection, rkey: rkey,
                   record: o["record"]?.objectValue, space: o["space"]?.stringValue, ts: o["ts"]?.intValue ?? 0,
                   base: o["base"]?.objectValue, since: o["since"]?.intValue,

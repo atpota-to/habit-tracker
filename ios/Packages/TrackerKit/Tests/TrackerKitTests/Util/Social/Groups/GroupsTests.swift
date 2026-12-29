@@ -315,6 +315,9 @@ import Testing
         #expect(G.eyebrowFor(visibility: "public", count: 6) == "Public challenge · 6 people")
         #expect(G.eyebrowFor(visibility: "public") == "Public challenge" && G.eyebrowFor(visibility: nil, count: 0) == "Public challenge")
         #expect(G.eyebrowFor(space: true, visibility: nil, count: 3) == "Private group · 3 people")
+        // An Atmosphere Group is no private group (C-301).
+        #expect(G.eyebrowFor(space: true, atGroup: true, visibility: nil, count: 3) == "Group · 3 people")
+        #expect(G.eyebrowFor(space: true, atGroup: true, visibility: "unlisted") == "Group")
         #expect(G.eyebrowFor(visibility: "unlisted", count: 1) == "Challenge by link · 1 person")
 
         let tail = ", from each person’s tracker for this challenge."
@@ -392,7 +395,7 @@ import Testing
         #expect(off.stopped == nil && off.current == 290 && standing(v, off, entries: rows)?.strong == "290")
         var inGroup = v
         inGroup.raw["visibility"] = "unlisted"
-        let group = try #require(score(inGroup, ride("private", space: "at://\(B.ME)/space/\(B.NS).group/3kgroup")))
+        let group = try #require(score(inGroup, ride("private", space: "at:space/\(B.ME)/\(B.NS).group/3kgroup")))
         #expect(group.stopped == nil && group.current == 290 && !group.indeterminate)
         #expect(standing(inGroup, group, entries: rows)?.strong == "290")
     }
@@ -440,7 +443,7 @@ import Testing
         #expect(labels([("a", "Crew", Self.tid(t)), ("b", "Crew", Self.tid(t + 60000)), ("c", "Crew", "notatid")])
             == ["Crew, made 3 October (1)", "Crew, made 3 October (2)", "Crew"])
         // The key comes from the URI only when there is none.
-        #expect(labels([("at://x/space/g/\(Self.tid(t))", "Crew", nil), ("at://x/space/g/\(Self.tid(t))", "Crew", "")])
+        #expect(labels([("at:space/did:plc:x/g/\(Self.tid(t))", "Crew", nil), ("at:space/did:plc:x/g/\(Self.tid(t))", "Crew", "")])
             == ["Crew, made 3 October", "Crew"])
         #expect(G.groupChoices([("a", "Crew", nil)], words: B.words) == [.init(value: "a", label: "Crew")])
     }

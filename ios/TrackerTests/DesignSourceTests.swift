@@ -8,9 +8,10 @@ import Foundation
 import Testing
 
 @Suite(.enabled(if: SourceFiles.isHere)) struct DesignSourceTests {
-    /// `Color(red:…)`, a hex string and the rest: views name a token.
+    /// `Color(red:…)`, a hex string and the rest: views name a token. A colour
+    /// somebody picked, held in a variable, isn't written.
     @Test func coloursAreWrittenOnlyInTokens() throws {
-        let literal = /(?:UI)?Color\((?:red|hue|white|hex|displayP3Red|\.sRGB|\.displayP3|cgColor)|#colorLiteral|"#[0-9A-Fa-f]{3,8}"/
+        let literal = /(?:UI)?Color\((?:red|hue|white|hex: *["0]|displayP3Red|\.sRGB|\.displayP3|cgColor)|#colorLiteral|"#[0-9A-Fa-f]{3,8}"/
         for (path, line, code) in try SourceFiles.lines(under: "Tracker") where !path.contains("/DesignSystem/Tokens/") {
             #expect(code.firstMatch(of: literal) == nil, "\(path):\(line) writes a colour: \(code)")
         }
@@ -26,7 +27,7 @@ import Testing
 
     /// 10 §2: presentational only.
     @Test func primitivesKnowNoStore() throws {
-        let app = /\b(?:TrackerStore|SpaceStore|AuthStore|ToastCenter|OverlayCenter|AppRouter|AppContainer|HomeModel|FeedService|TrackerService)\b/.wordBoundaryKind(.simple)
+        let app = /\b(?:TrackerStore|SpaceStore|AtGroupStore|AuthStore|ToastCenter|OverlayCenter|AppRouter|AppContainer|HomeModel|FeedService|TrackerService)\b/.wordBoundaryKind(.simple)
         for (path, line, code) in try SourceFiles.lines(under: "Tracker/DesignSystem") {
             #expect(code.firstMatch(of: app) == nil, "\(path):\(line) reaches into the app: \(code)")
         }

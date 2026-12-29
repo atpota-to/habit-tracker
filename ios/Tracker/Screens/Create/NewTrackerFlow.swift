@@ -19,6 +19,7 @@ struct NewTrackerFlow: View {
     let startIn: TrackerDestination?
     @Environment(TrackerStore.self) private var store
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
     @Environment(SyncStatus.self) private var sync
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppRouter.self) private var router
@@ -35,7 +36,7 @@ struct NewTrackerFlow: View {
         }
         .onAppear {
             guard model == nil else { return }
-            let tools = TrackerSettingsTools(store: store, spaces: spaces, sync: sync, toasts: toasts, router: router, clock: clock)
+            let tools = TrackerSettingsTools(store: store, spaces: spaces, groups: groups, sync: sync, toasts: toasts, router: router, clock: clock)
             let made = NewTrackerViewModel(step: step, kind: kind, startIn: startIn, tools: tools, engine: engine, intelligence: intelligence)
 #if DEBUG
             PreviewNewTracker.answer(made, opening: step)

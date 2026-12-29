@@ -3760,6 +3760,7 @@ files differ:
 | §7.8 | a streak is said in its goal's own period: weeks for a weekly goal |
 | §7 | `ExportDataIntent` is here too; whether it should run on a locked phone is I-116 |
 | §8 | `ShortcutsLink` stands under Settings' last section, not in a row; the Siri tip shows once a device on Home, after the first yes or no ticked by hand |
-| §10 | names and figures are `.privacySensitive()`; the running time isn't. A challenge's widget reads its standings only while one is placed; nobody else on it is named |
+| §10.1 | a tracker that isn't ticked in place wears its emoji on its tint. In a tinted or clear Home Screen and on the Lock Screen a picture is drawn by how solid it is, so there the emoji's light parts are drawn more solid than its dark ones, over a faint outline: a book keeps its pages and a black heart is still seen (`GlanceBox`, `WidgetGlanceTests.inTheSystemsColours`) |
+| §10 | names, figures and a tracker's emoji are `.privacySensitive()`; the running time isn't. A challenge's widget reads its standings only while one is placed; nobody else on it is named |
 | §10.2 | the timer control with no tracker chosen starts nothing |
 | §11 | the activity has the `.small` family too (Smart Stack, CarPlay), with no Stop there; the island uses the bright colours, being black in either theme |

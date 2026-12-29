@@ -39,6 +39,16 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         XCTAssertTrue(element.isHittable, "\(element)")
     }
 
+    /// Moves the page until the element's middle is within 20 points of `y`. A drag
+    /// carries the page 10 less than it goes, and a short one can't be counted on.
+    @MainActor private func stand(_ element: XCUIElement, at y: CGFloat, in app: XCUIApplication) {
+        for _ in 0..<4 where abs(element.frame.midY - y) > 20 {
+            let way = y - element.frame.midY
+            drag(app, by: way + (way > 0 ? 10 : -10))
+        }
+        XCTAssertEqual(element.frame.midY, y, accuracy: 20, "\(element)")
+    }
+
     // MARK: - Time
 
     @MainActor func testAClockIsDiscardedPutBackAndStopped() throws {
@@ -239,10 +249,16 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         XCTAssertTrue(keep.waitForExistence(timeout: 10))
         let mine = try front(app.textFields, "You, Points")
         mine.tap()
-        mine.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "60")
+        // Its own keys: `typeText` puts an iPad's away, and the press after it
+        // brings them back, so the sheet moves up from under that press, which
+        // then falls outside it and closes it unsaved (OnScreenKeys.swift).
+        let delete = app.keyboards.keys.matching(NSPredicate(format: "label ==[c] 'delete'")).firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 10))
+        delete.tap()
+        delete.tap()
+        app.tapKeys("60")
         keep.tap()
-        // On an iPad the number pad is a popover: the first press only closes it.
-        if !keep.waitForNonExistence(timeout: 3) { keep.tap() }
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 10), "one press saves it")
         XCTAssertTrue(starting("Round 1. You 60", in: app).waitForExistence(timeout: 10))
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Fri 16'"))
         XCTAssertTrue(row.matching(NSPredicate(format: "label CONTAINS 'Won'")).firstMatch.waitForExistence(timeout: 10))
@@ -278,6 +294,10 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let relink = app.buttons["Relink Water the herbs"]
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit steps'")).firstMatch.waitForExistence(timeout: 60))
         reach(relink, in: app)
+        // A strip of the page shows over the sheet. A line of it that stands there
+        // whole is words with no element to the audit, and a swipe leaves the page a
+        // little elsewhere each time: here the sheet's edge cuts that line.
+        stand(relink, at: 206, in: app)
         relink.tap()
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10))
         try auditSheet(app, "a step's link", covers: true)
@@ -294,6 +314,8 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         let photo = starting("Open photo", in: app)
         XCTAssertTrue(app.buttons["Add a note"].waitForExistence(timeout: 60))
         reach(photo, in: app)
+        // The entry's day, cut the same way.
+        stand(photo, at: 555, in: app)
         photo.tap()
         XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 10))
         try auditSheet(app, "a photo", covers: true)

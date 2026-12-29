@@ -160,6 +160,19 @@ import UIKit
         #expect(container.spaces.status == .idle && container.spaces.personal == nil)
     }
 
+    /// The groups wait for the spaces, what invites the account is among its
+    /// notifications, and signing out lets go of them.
+    @Test func theGroupsAreAskedFor() async throws {
+        let container = try launch("-fixture default -groups -cold")
+        await container.start()
+        try await wait { container.groups.status == .ready && !container.groups.invites.isEmpty }
+        #expect(container.social.groups === container.groups && container.groups.signIn != nil)
+        #expect(container.notifications.items.contains { $0["type"] == "group_invite" })
+        await container.signOut.sessionEnded()
+        #expect(container.groups.status == .idle && container.groups.mine.isEmpty)
+        #expect(!container.notifications.items.contains { $0["type"] == "group_invite" })
+    }
+
     /// A backend that never asks for them: said, and nothing else changes.
     @Test func spacesThatDontWorkHere() async throws {
         let container = try launch("-fixture default -spaces off")

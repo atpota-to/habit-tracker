@@ -12,7 +12,7 @@ enum AreasFixture {
     static let me = "did:plc:me"
     static let them = "did:plc:them"
     static let personal = PrivacyFixtures.personal
-    static let theirs = "at://did:plc:them/space/app.ethogram.personal/self"
+    static let theirs = "at:space/did:plc:them/app.ethogram.personal/self"
     static let group = PrivacyFixtures.group
     static let now = PrivacyFixtures.now
     static let later = PrivacyFixtures.later
@@ -156,7 +156,7 @@ enum AreasFixture {
 
     @Test func aWellFormedPart() {
         let p = X.partRow([])
-        #expect(p.uri == "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold")
+        #expect(p.uri == "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold")
         #expect(Areas.isFolderPartRow(p) && Areas.isFolderPartRow(p, did: X.me) && !Areas.isFolderPartRow(p, did: X.them))
         // Not written yet: no URI, but its rkey and space.
         #expect(Areas.isFolderPartRow(X.with(p, uri: "")))
@@ -203,7 +203,7 @@ enum AreasFixture {
     }
 
     @Test func aPartsOwnURI() {
-        let own = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold"
+        let own = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold"
         #expect(Areas.folderPartURI(partSpace: X.personal, folderURI: X.folderURI) == own)
         #expect(Areas.folderPartURI(partSpace: X.pulse.uri, folderURI: X.folderURI) == own)
         for space in [X.group, X.theirs, nil] { #expect(Areas.folderPartURI(partSpace: space, folderURI: X.folderURI) == nil) }

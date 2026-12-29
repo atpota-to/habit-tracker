@@ -1143,7 +1143,6 @@ colours, so it is never drawn white on the solid as the glyphs were.
 Built as spec §3.3 "A colour of your own", §6 "One emoji and colour per
 tracker" and "Emoji and colour", and §10.39 (what it leaves open: emoji
 differ by platform, no skin tones, readers that know only the six names).
-The iOS app's port was written the same day and is not yet built (plan
-P14.4): `docs/ios/README.md`, "Next session: start here". Where it means to
+The iOS app has it too (plan P14.4; `docs/ios/README.md`). Where it means to
 differ is iOS spec 00's C-285 to C-289, and its one question for the owner
 I-135 (the system's colour picker, or a field like the web's).

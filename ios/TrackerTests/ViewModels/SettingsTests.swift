@@ -52,6 +52,14 @@ import TrackerKit
         #expect(value(.haptics) == "Off" && value(.autoShare) == "Paused" && value(.blocked) == "2")
     }
 
+    /// Private spaces counts the groups its page lists, and an Atmosphere
+    /// Group's space is not among them.
+    @Test func privateSpacesCountsItsOwnGroups() async throws {
+        let c = try await launch("-fixture default -groups")
+        try await wait { c.spaces.groups.count == 2 && !c.groups.mine.isEmpty }
+        #expect(model(c).rows(settings, now: c.clock.now()).first { $0.id == .spaces }?.value == "1 group")
+    }
+
     /// A row opens a page, a sheet of its own, or somewhere else in the app.
     @Test func aPressGoesWhereItsRowSays() async throws {
         let c = try await launch()

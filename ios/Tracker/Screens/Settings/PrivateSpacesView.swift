@@ -40,7 +40,7 @@ private struct PrivateSpaces: View {
                     YourGroups(rows: model.groups)
                     SectionBlock(title: "On this account") {
                         VStack(alignment: .leading, spacing: 0) {
-                            SectionLine("Private spaces work here. \(SpaceCopy.alpha)")
+                            SectionLine("Private spaces work here. \(SpaceCopy.beta)")
                             CheckAgain(model: model)
                         }
                     }

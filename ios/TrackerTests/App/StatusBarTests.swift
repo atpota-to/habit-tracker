@@ -2,7 +2,9 @@
 // App/Toasts/ToastHost.swift): the toasts' window is the one the system asks
 // for the status bar, and it answers as the page's own bar is drawn.
 
+import SwiftUI
 import Testing
+import TrackerKit
 import UIKit
 @testable import Tracker
 
@@ -35,6 +37,14 @@ import UIKit
         let (window, tabs) = try app(.dark, bar: .light)
         #expect(tabs.statusBarOverSolid == .darkContent)
         window.isHidden = true
+    }
+
+    /// The bar and the clock take the words of the solid under them: ink on
+    /// mustard and on any pale colour of the owner's own (web D-37).
+    @Test(arguments: TrackerLabel.allCases + ["#F6E05E", "#38B2AC", "#FFFFFF", "#C2267A", "#808080", "#2B2B2B"].compactMap(TrackerLabel.custom))
+    func aBarIsDrawnAsItsSolidsWordsAre(_ label: TrackerLabel) {
+        let words = label.barScheme == .dark ? NeutralTokens.white.light : NeutralTokens.ink.light
+        #expect(Contrast.ratio(words, LabelTokens.colors(label).solid.light) >= Contrast.text)
     }
 
     /// Past the colour, and on every other page, it is the system's to choose.

@@ -206,7 +206,7 @@ import TrackerKit
         container.compose.open(SharePayload(kind: .log, message: "", embed: nil, link: "", ogImageUrl: ""))
         #expect(overlays.open.isEmpty && toasts.isEmpty)
         var secret = try payload()
-        secret.trackerUri = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/x"
+        secret.trackerUri = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/x"
         container.compose.open(secret)
         #expect(overlays.open.isEmpty)
         #expect(toasts.map(\.message) == ["That’s in a private space, so it isn’t posted to Bluesky."])

@@ -149,51 +149,61 @@ public extension RepoAgent {
         ], atprotoProxy: nil))
     }
 
-    /// One page of the spaces this account holds a repo in.
-    func listSpaces(limit: Int, cursor: String? = nil, type: String? = nil) async throws -> (uris: [String], cursor: String?) {
+    /// One page of the spaces this account holds a repo in or is the authority
+    /// of. A host answers only a listing this sign-in's grants cover whole, so
+    /// name the type, and for the personal space its authority too.
+    func listSpaces(limit: Int, cursor: String? = nil, type: String? = nil,
+                    authority: String? = nil) async throws -> (uris: [String], cursor: String?) {
         let page = try await query("com.atproto.space.listSpaces", params: [
             ("limit", .int(limit)), ("cursor", cursor.map(QueryValue.string)),
-            ("type", type.flatMap { $0.isEmpty ? nil : .string($0) }),
+            ("spaceType", type.flatMap { $0.isEmpty ? nil : .string($0) }),
+            ("spaceDid", authority.flatMap { $0.isEmpty ? nil : .string($0) }),
         ], atprotoProxy: nil)
-        return (try page.page("spaces", of: "listSpaces").compactMap { $0.objectValue?["uri"]?.stringValue }.filter { !$0.isEmpty }, page.nextCursor)
+        return (try page.page("spaces", of: "listSpaces").compactMap { $0.objectValue?["space"]?.stringValue }.filter { !$0.isEmpty }, page.nextCursor)
     }
-}
 
-// MARK: com.atproto.simplespace
-
-public extension RepoAgent {
-    /// The new space's address.
+    /// `{ spaceType, skey?, policy }`; the new space's address.
     func createSpace(_ input: JSONObject) async throws -> String? {
-        try await procedure("com.atproto.simplespace.createSpace", input: input).objectValue?["uri"]?.stringValue
+        try await procedure("com.atproto.space.createSpace", input: input).objectValue?["space"]?.stringValue
     }
 
-    func updateSpace(_ input: JSONObject) async throws {
-        _ = try await procedure("com.atproto.simplespace.updateSpace", input: input)
+    /// Puts `policy` in place of the one it has. One of another `$type` drops
+    /// what the old one kept, its members included.
+    func updateSpace(space: String, policy: JSONObject) async throws {
+        _ = try await procedure("com.atproto.space.updateSpace", input: ["space": .string(space), "policy": .object(policy)])
     }
 
     func deleteSpace(space: String) async throws {
-        _ = try await procedure("com.atproto.simplespace.deleteSpace", input: ["space": .string(space)])
+        _ = try await procedure("com.atproto.space.deleteSpace", input: ["space": .string(space)])
     }
 
-    /// `{ uri, readPolicy, writePolicy, appAccess }`.
+    /// `{ space, policy }`, for the space's authority.
     func getSpace(space: String) async throws -> JSONObject? {
-        try await query("com.atproto.simplespace.getSpace", params: [("space", .string(space))], atprotoProxy: nil).answered("getSpace")
+        try await query("com.atproto.space.getSpace", params: [("space", .string(space))], atprotoProxy: nil).answered("getSpace")
     }
+}
 
-    /// Adds a member or changes their access; the two are replaced together.
-    func putMember(space: String, did: String, read: Bool, write: Bool) async throws {
-        _ = try await procedure("com.atproto.simplespace.putMember", input: [
-            "space": .string(space), "did": .string(did), "read": .bool(read), "write": .bool(write),
+// MARK: com.atproto.memberspace
+
+public extension RepoAgent {
+    /// Adds members or changes what they may do, all in one write. Each one's
+    /// two are replaced together.
+    func putMembers(space: String, _ members: [SpaceMember]) async throws {
+        _ = try await procedure("com.atproto.memberspace.putMembers", input: [
+            "space": .string(space),
+            "members": .array(members.map { ["did": .string($0.did), "read": .bool($0.read), "write": .bool($0.write)] }),
         ])
     }
 
-    func removeMember(space: String, did: String) async throws {
-        _ = try await procedure("com.atproto.simplespace.removeMember", input: ["space": .string(space), "did": .string(did)])
+    func removeMembers(space: String, dids: [String]) async throws {
+        _ = try await procedure("com.atproto.memberspace.removeMembers", input: [
+            "space": .string(space), "dids": .array(dids.map(JSONValue.string)),
+        ])
     }
 
-    /// One page of a space's members.
+    /// One page of a space's members, for its authority.
     func listMembers(space: String, limit: Int = 100, cursor: String? = nil) async throws -> (members: [SpaceMember], cursor: String?) {
-        let page = try await query("com.atproto.simplespace.listMembers", params: [
+        let page = try await query("com.atproto.memberspace.listMembers", params: [
             ("space", .string(space)), ("limit", .int(limit)), ("cursor", cursor.map(QueryValue.string)),
         ], atprotoProxy: nil)
         return (try page.page("members", of: "listMembers").compactMap(SpaceMember.init(json:)), page.nextCursor)

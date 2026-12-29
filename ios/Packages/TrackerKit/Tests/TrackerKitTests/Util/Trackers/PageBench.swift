@@ -182,7 +182,7 @@ struct PageBench {
     /// A row joined to its part, which holds `fields` (and a route).
     static func joined(_ e: EntryRef, part: JSONObject) -> EntryRef {
         var e = e
-        e.part = JoinedPart(uri: "at://\(me)/space/app.ethogram.personal/self/\(me)/app.ethogram.entryPart/\(e.rkey)",
+        e.part = JoinedPart(uri: "at:space/\(me)/app.ethogram.personal/self/\(me)/app.ethogram.entryPart/\(e.rkey)",
                             rkey: e.rkey, space: nil, value: part, entryFields: e.value["fields"]?.arrayValue)
         return e
     }

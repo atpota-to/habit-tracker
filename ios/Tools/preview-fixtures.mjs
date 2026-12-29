@@ -15,6 +15,10 @@
  *                             the account's own, the supporters.
  *   fixture-catalogues.json   the books and films searches answer, the image
  *                             every image is, and each AppView table's columns.
+ *   fixture-groups.json       the Atmosphere Groups (groups.mjs, --groups): the
+ *                             host, what it keeps of each group, their spaces'
+ *                             repos, the people only they bring, what they
+ *                             declared, and the picture every one of theirs is.
  *
  * Every one is built at ARTBOARD_NOW in Europe/London. A launch at another
  * moment (`-now`) moves it there: PreviewShift moves every date by whole
@@ -54,9 +58,17 @@ export const previewFile = (variant) => `fixture-${variant === 'artboard' ? 'def
 
 // ---------------------------------------------------------------- the world
 
+/** What an address in a space begins with; a public one begins `at://` (src/utils/spaceUri.js). */
+const SPACE = 'at:space/'
+const isAddress = (s) => s.startsWith('at://') || s.startsWith(SPACE)
+
 const splitUri = (uri) => {
-  const parts = uri.slice('at://'.length).split('/')
-  return parts.length > 3 ? { space: `at://${parts.slice(0, 4).join('/')}`, did: parts[4], nsid: parts[5], rkey: parts[6] } : { space: null, did: parts[0], nsid: parts[1], rkey: parts[2] }
+  if (uri.startsWith(SPACE)) {
+    const [authority, type, skey, did, nsid, rkey] = uri.slice(SPACE.length).split('/')
+    return { space: `${SPACE}${authority}/${type}/${skey}`, did, nsid, rkey }
+  }
+  const [did, nsid, rkey] = uri.slice('at://'.length).split('/')
+  return { space: null, did, nsid, rkey }
 }
 
 /** Repos in order, each its collections in order, each its rows: Map key -> { did, space, collections: Map nsid -> Map rkey -> value }. */
@@ -112,6 +124,30 @@ function peopleWorld(F, SF, fixture, now) {
   const own = repoMap()
   for (const o of social.own) own.put(fixture.did, null, o.collection, o.rkey, o.value)
   return { people, own, social }
+}
+
+/** The Atmosphere Groups over the default account's spaces: what addGroupFixture adds to them, and nothing it changes. */
+function groupsWorld(F, G, now) {
+  const spaces = F.buildSpaceFixture(F.PREVIEW_DID, now, {})
+  const before = structuredClone(spaces)
+  G.addGroupFixture(spaces, now)
+  const map = repoMap()
+  for (const [space, repos] of Object.entries(spaces.repos)) {
+    if (before.repos[space]) {
+      if (!same(repos, before.repos[space])) throw new Error(`the groups change ${space}`)
+      continue
+    }
+    for (const [did, collections] of Object.entries(repos)) for (const [nsid, rows] of Object.entries(collections)) for (const r of rows) map.put(did, space, nsid, r.rkey, r.value)
+  }
+  if (!same(spaces.spaces.slice(0, before.spaces.length), before.spaces) || !same(spaces.members, before.members)) throw new Error('the groups change the spaces there were')
+  const social = { repos: {}, directory: new Map() }
+  G.addGroupDeclarations(social, now)
+  const declarations = [...social.directory.values()].map(({ did, handle }) => {
+    const [[nsid, [record]], ...more] = Object.entries(social.repos[did])
+    if (more.length) throw new Error(`${handle} publishes more than its declaration`)
+    return { did, handle, uri: record.uri, collection: nsid, value: record.value }
+  })
+  return { map, spaces: spaces.spaces.slice(before.spaces.length), declarations }
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -173,12 +209,16 @@ function moved(F, map, days, fixed) {
   const memo = new Map()
   const uriOf = (uri) => {
     if (memo.has(uri)) return memo.get(uri)
-    const parts = uri.slice('at://'.length).split('/')
     let out = uri
-    if (parts.length >= 4 && parts[1] === 'space') {
-      const space = `at://${parts[0]}/space/${parts[2]}/${TID.test(parts[3]) ? tid(parts[3]) : parts[3]}`
-      out = parts.length === 7 ? `${space}/${parts[4]}/${parts[5]}/${rkeyOf(uri, parts[4], parts[5], parts[6])}` : space
-    } else if (parts.length === 3) out = `at://${parts[0]}/${parts[1]}/${rkeyOf(uri, parts[0], parts[1], parts[2])}`
+    if (uri.startsWith(SPACE)) {
+      const parts = uri.slice(SPACE.length).split('/')
+      const space = `${SPACE}${parts[0]}/${parts[1]}/${TID.test(parts[2]) ? tid(parts[2]) : parts[2]}`
+      if (parts.length === 3) out = space
+      else if (parts.length === 6) out = `${space}/${parts[3]}/${parts[4]}/${rkeyOf(uri, parts[3], parts[4], parts[5])}`
+    } else {
+      const parts = uri.slice('at://'.length).split('/')
+      if (parts.length === 3) out = `at://${parts[0]}/${parts[1]}/${rkeyOf(uri, parts[0], parts[1], parts[2])}`
+    }
     memo.set(uri, out)
     return out
   }
@@ -191,7 +231,7 @@ function moved(F, map, days, fixed) {
     if (typeof value?.subject === 'string' && F.deterministicRkey(`${did}|${value.subject}`) === rkey) return F.deterministicRkey(`${did}|${uriOf(value.subject)}`)
     return tid(rkey)
   }
-  const text = (s) => (ISO.test(s) ? new Date(ms(Date.parse(s))).toISOString() : DATE.test(s) ? date(s) : s.startsWith('at://') ? uriOf(s) : s)
+  const text = (s) => (ISO.test(s) ? new Date(ms(Date.parse(s))).toISOString() : DATE.test(s) ? date(s) : isAddress(s) ? uriOf(s) : s)
   const walk = (v, key, parent) => {
     if (typeof v === 'string') return fixed.has(key) ? v : key === 'id' && parent === 'milestones' && TID.test(v) ? tid(v) : text(v)
     if (Array.isArray(v)) return v.map((x) => walk(x, key, key))
@@ -218,7 +258,7 @@ function dateKeys(F, from, to, days) {
   const keys = { fixed: new Set(), moves: new Set() }
   const walk = (a, move, b, key) => {
     if (typeof a === 'string') {
-      if (a !== move && !a.startsWith('at://') && !TID.test(a)) (b === move ? keys.moves : b === a ? keys.fixed : new Set()).add(key)
+      if (a !== move && !isAddress(a) && !TID.test(a)) (b === move ? keys.moves : b === a ? keys.fixed : new Set()).add(key)
     } else if (a && typeof a === 'object') for (const k of Object.keys(a)) walk(a[k], move[k], b?.[k], Array.isArray(a) ? key : k)
   }
   let i = 0
@@ -414,6 +454,21 @@ export async function previewPart({ root, mod, generator, dir }) {
     repos,
   }
 
+  const G = await mod('scripts/preview/groups.mjs')
+  const groups = groupsWorld(F, G, now)
+  out[`${dir}/fixture-groups.json`] = {
+    generator,
+    source: 'scripts/preview/groups.mjs: GROUP_HOST, groupStates, ADMIN_GRANTABLE, GROUP_PEOPLE, GROUP_PICTURE, and #addGroupFixture and #addGroupDeclarations over the default account at ARTBOARD_NOW',
+    host: G.GROUP_HOST,
+    groups: G.groupStates(now),
+    grantable: G.ADMIN_GRANTABLE,
+    people: G.GROUP_PEOPLE,
+    declarations: groups.declarations,
+    picture: { type: 'image/png', base64: G.GROUP_PICTURE.toString('base64') },
+    spaces: groups.spaces,
+    repos: written(groups.map),
+  }
+
   const shoot = readFileSync(join(root, 'scripts/preview/shoot.mjs'), 'utf8')
   const av = AV.buildAppView(others.social, { warn: (m) => { throw new Error(m) } })
   const columns = {}
@@ -593,10 +648,7 @@ function answers(F, SF, AV, SN, root, shootText) {
   })
 
   // The shortcuts, by the harness's own resolver.
-  // It is given the app's form of a space's address (export-trackerkit-data.mjs, FIXTURE_URL).
-  const resolver = shootText
-    .slice(shootText.indexOf('function recordPath('), shootText.indexOf('// ------------------------------------------------------------------ scenarios'))
-    .replace('const u = String(uri)', "const u = String(uri).replace(/^at:\\/\\/([^/]+)\\/space\\//, 'at:space/$1/')")
+  const resolver = shootText.slice(shootText.indexOf('function recordPath('), shootText.indexOf('// ------------------------------------------------------------------ scenarios'))
   const deps = { NS, splitUri, SOCIAL_PDS: SF.SOCIAL_PDS, PREVIEW_DID: F.PREVIEW_DID, PREVIEW_HANDLE: F.PREVIEW_HANDLE, FRIENDS: F.FRIENDS, SPACE_MEMBERS: F.SPACE_MEMBERS, BLOCKED: F.BLOCKED, findPerson: SF.findPerson, socialPath: SF.socialPath }
   const { resolvePath, pdsWho } = new Function(...Object.keys(deps), `${resolver}return { resolvePath, pdsWho }`)(...Object.values(deps))
   const routes = []

@@ -11,10 +11,10 @@ import Testing
 struct AccountDeletionRunnerTests {
     private static let alex = DeletionHost.alex, blair = DeletionHost.blair
     private static let ns = DeletionHost.ns
-    private static let personal = "at://did:plc:alex/space/app.ethogram.personal/self"
-    private static let ownGroup = "at://did:plc:alex/space/app.ethogram.group/3lgroup2222222"
-    private static let theirGroup = "at://did:plc:blair/space/app.ethogram.group/3lgroup3333333"
-    private static let otherApp = "at://did:plc:alex/space/com.example.notes/self"
+    private static let personal = "at:space/did:plc:alex/app.ethogram.personal/self"
+    private static let ownGroup = "at:space/did:plc:alex/app.ethogram.group/3lgroup2222222"
+    private static let theirGroup = "at:space/did:plc:blair/app.ethogram.group/3lgroup3333333"
+    private static let otherApp = "at:space/did:plc:alex/com.example.notes/self"
 
     /// Two accounts of the app on one host, each with other apps' records.
     private static func host(entries: Int, spaces: Bool = true) -> DeletionHost {
@@ -87,6 +87,18 @@ struct AccountDeletionRunnerTests {
         let writes = host.calls.filter { $0.method == "com.atproto.repo.applyWrites" }
         #expect(writes.allSatisfy { $0.rows.count <= 200 })
         #expect(writes.count <= entries / 200 + 2)
+    }
+
+    /// A page with nothing on it isn't the end of the list while it has a
+    /// cursor: a host may page past what is gone already.
+    @Test(arguments: [1, 201])
+    func anEmptyPageIsNotTheEnd(entries: Int) async {
+        let host = Self.host(entries: entries), rig = DeletionRig(host)
+        host.edit { $0.startsEmpty = true }
+        guard case .serverDone(let note) = await rig.runner.run() else { return #expect(Bool(false), "not done") }
+        isAllGone(host)
+        isOthersWhole(host)
+        #expect(note.left.isNothing && rig.stages.figures.last == entries + 22 && rig.waits.seconds.isEmpty)
     }
 
     /// An account that has nothing in it, and no spaces, is still told so by
@@ -175,6 +187,12 @@ struct AccountDeletionRunnerTests {
         }
     }
 
+    /// Whether the nth request is the one of a pair that leaves with the other:
+    /// both listings of the spaces go out at once.
+    private static func leavesWithTheNext(_ host: DeletionHost, _ n: Int) -> Bool {
+        host.calls.count == n + 1 && host.calls[(n - 1)...].allSatisfy { $0.method.hasSuffix("listSpaces") }
+    }
+
     /// Stop, and a switch of account, which stops it first: the request under
     /// way is waited for, and none follows it.
     @Test func stopAtEachRequest() async {
@@ -193,10 +211,11 @@ struct AccountDeletionRunnerTests {
             }
             let outcome = await rig.runner.run()
             while after.withLock({ $0 }) == nil { await Task.yield() }
-            #expect(host.calls.count == n && after.withLock { $0 } == n, "request \(n)")
+            let sent = Self.leavesWithTheNext(host, n) ? n + 1 : n
+            #expect(host.calls.count == sent && after.withLock { $0 } == sent, "request \(n)")
             if n < total { #expect(outcome == .stopped, "request \(n)") } else if case .serverDone = outcome {} else { #expect(Bool(false)) }
             #expect(await rig.runner.run() == .stopped)
-            #expect(host.calls.count == n)
+            #expect(host.calls.count == sent)
             isOthersWhole(host)
         }
     }
@@ -209,7 +228,7 @@ struct AccountDeletionRunnerTests {
             let host = Self.host(entries: 201), rig = DeletionRig(host)
             host.onCall { i, _ in if i == n { rig.flags.remove(Self.alex) } }
             #expect(await rig.runner.run() == .stopped, "request \(n)")
-            #expect(host.calls.count == n, "request \(n)")
+            #expect(host.calls.count == n || Self.leavesWithTheNext(host, n), "request \(n)")
             #expect(!rig.flags.isFlagged(Self.alex), "request \(n)")
         }
     }
@@ -458,6 +477,66 @@ struct AccountDeletionRunnerTests {
         isOthersWhole(host)
     }
 
+    /// Each listing names a type, and the personal space's is this account's
+    /// own: a host refuses one of every type.
+    @Test func everyListingNamesItsType() async {
+        let host = Self.host(entries: 0), rig = DeletionRig(host)
+        host.onCall { _, call in
+            guard call.method.hasSuffix("listSpaces") else { return }
+            #expect(call.spaceType == SpaceType.group.nsid || call.spaceType == SpaceType.personal.nsid && call.spaceDid == Self.alex)
+        }
+        guard case .serverDone(let note) = await rig.runner.run() else { return #expect(Bool(false)) }
+        #expect(note.left.isNothing)
+        #expect(Set(host.calls.filter { $0.method.hasSuffix("listSpaces") }.map(\.spaceType)) == [SpaceType.group.nsid, SpaceType.personal.nsid])
+    }
+
+    /// An Atmosphere Group's space is the group's: what this account wrote in
+    /// it goes, and the space stays for the others.
+    @Test func aSpaceUnderAGroupsOwnAccount() async {
+        let club = "at:space/did:plc:thegroup/\(SpaceType.group.nsid)/3kclub", entry = Self.ns + "entry"
+        let host = Self.host(entries: 0), rig = DeletionRig(host)
+        host.edit { $0.spaces[club] = [Self.alex: [entry: ["mine"]], "did:plc:blair": [entry: ["theirs"]]] }
+        guard case .serverDone(let note) = await rig.runner.run() else { return #expect(Bool(false)) }
+        #expect(note.left.isNothing)
+        #expect(!host.calls.contains { $0.method.hasSuffix("deleteSpace") && $0.space == club })
+        #expect(host.read { $0.spaces[club]?[Self.alex]?.isEmpty != false && $0.spaces[club]?["did:plc:blair"] == [entry: ["theirs"]] })
+    }
+
+    /// In one the entries go first, whatever the group's other apps keep there
+    /// stays, and it is all done as the person: a session as the group, which
+    /// could end the group, is nothing to it.
+    @Test func whatTheyAddedToAnAtmosphereGroup() async {
+        let club = "at:space/did:plc:thegroup/\(SpaceType.group.nsid)/3kclub"
+        let host = Self.host(entries: 0, spaces: false), rig = DeletionRig(host, known: [club])
+        let mine = ["entry": ["e1", "e2"], "challengeParticipant": ["p"], "challenge": ["c"], "number": ["n"]]
+        let theirs = [Self.ns + "entry": ["x"], Self.ns + "challenge": ["y"]]
+        host.edit {
+            $0.spaces[club] = [Self.alex: Dictionary(uniqueKeysWithValues: mine.map { (Self.ns + $0, $1) }).merging(["com.example.note": ["n1"]]) { $1 },
+                               Self.blair: theirs, "did:plc:thegroup": theirs]
+        }
+        guard case .serverDone(let note) = await rig.runner.run() else { return #expect(Bool(false)) }
+        #expect(note.left.isNothing)
+        #expect(host.read { $0.spaces } == [club: [Self.alex: ["com.example.note": ["n1"]], Self.blair: theirs, "did:plc:thegroup": theirs]])
+        let writes = host.calls.filter { $0.space == club && $0.method.hasSuffix("deleteRecord") }
+        #expect(writes.map(\.rows).prefix(2) == [[Self.ns + "entry/e1"], [Self.ns + "entry/e2"]] && writes.count == 5)
+        #expect(!host.calls.contains { $0.method.hasSuffix("deleteSpace") } && host.calls.allSatisfy { $0.did == Self.alex })
+    }
+
+    /// The network's own spaces are no part of the app's data: their inbox of
+    /// invites, and the list of a group they are in. One this device names, and
+    /// one a host lists under the wrong type, are never read or written.
+    @Test func theSpacesOfAtmosphereGroupsStay() async {
+        let inbox = "at:space/\(Self.alex)/org.atgrp.inbox/self", members = "at:space/did:plc:thegroup/org.atgrp.members/self"
+        let kept = [inbox: ["did:plc:thegroup": ["org.atgrp.invite": ["i"]]], members: [Self.alex: ["org.atgrp.confirmation": ["self"], Self.ns + "entry": ["odd"]]]]
+        let host = Self.host(entries: 1, spaces: false), rig = DeletionRig(host, flag: DeletionFlag(spaces: [inbox]), known: [inbox, members])
+        host.edit { $0.spaces = kept }
+        guard case .serverDone(let note) = await rig.runner.run() else { return #expect(Bool(false)) }
+        #expect(note.left.isNothing && host.read(\.spaces) == kept)
+        #expect(!host.calls.contains { $0.space != nil || $0.method.hasSuffix("deleteSpace") })
+        let plan = AccountDeletion.SpacePlan(listed: [members, inbox], known: [inbox], did: Self.alex)
+        #expect(plan.isEmpty && !AccountDeletion.mayDelete(space: inbox, did: Self.alex))
+    }
+
     /// The guard the runner asks before the one call that takes others'
     /// records with it.
     @Test func mayDeleteOnlyItsOwn() {
@@ -503,7 +582,7 @@ struct AccountDeletionRunnerTests {
         let off = DeletionRig(host, session: DeletionSession(spaces: false))
         guard case .serverDone(let note) = await off.runner.run() else { return #expect(Bool(false)) }
         #expect(note.spacesOff && note.left.isNothing)
-        #expect(!off.stages.all.contains(.spaces), "nothing says it is deleting them")
+        #expect(off.stages.all.contains(.spaces))
         let known = DeletionRig(Self.host(entries: 0, spaces: false), known: [Self.personal], session: DeletionSession(spaces: false))
         #expect(await known.runner.run() == .halted(.spaces))
     }

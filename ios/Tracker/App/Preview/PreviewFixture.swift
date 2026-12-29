@@ -1,7 +1,7 @@
 // The launch arguments every screen is checked with (docs/ios/README.md A4.3):
 //
 //     -fixture <variant>  -route <web path>  -now <iso>
-//     -social [hold|error|empty]  -spaces [off]  -pds <mode>  -offline  -booting
+//     -social [hold|error|empty]  -spaces [off]  -pds <mode>  -offline [<s>]  -booting
 //     -first-load <hold|fail>  -cold  -units <system>  -unread
 //     -health <system|samples|linked|empty|limited|refused|restricted>  -glance
 //     -health <history|history-limited|history-many|history-unread>

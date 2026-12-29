@@ -33,13 +33,15 @@ struct PreviewAppView: Sendable {
     ///   - repos: everyone's, the account's first.
     ///   - exempt: the likes the levels leave out, so that the account's level
     ///     is the artboards'.
+    ///   - declarations: the groups that asked to be found (`-groups`).
     init(repos: [PreviewRepos.Repo], me: String, now: Date, people: PreviewPeople, supporters: [JSONObject],
-         exempt: Set<String>, columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil) {
+         exempt: Set<String>, declarations: [JSONObject] = [], columns: [String: Set<String>], mode: PreviewArguments.AppViewMode? = nil) {
         var index = Index(me: me, nowMs: JSEpoch.ms(now), people: people)
         for repo in repos where repo.space == nil { index.add(repo) }
         index.addBluesky(repos.filter { $0.space == nil })
         var tables = index.tables
         tables["trackerapp_supporters"] = supporters
+        tables["trackerapp_group_declarations"] = declarations.map(index.indexed)
         tables.merge(Self.views(tables, people: people, exempt: exempt)) { _, view in view }
         tables.merge(Self.edges(tables)) { _, view in view }
         self.tables = tables
@@ -138,6 +140,14 @@ struct PreviewAppView: Sendable {
                 guard let ours = TrackerCollection(nsid: collection.nsid), let table = PreviewAppView.table(ours) else { continue }
                 for row in collection.rows { add(row, ours, to: table, handle: handle) }
             }
+        }
+
+        /// A row as it is but for when it was indexed.
+        func indexed(_ row: JSONObject) -> JSONObject {
+            var row = row
+            let written = JSDate.parseMs(row["created_at"]?.stringValue, cal: PreviewAppView.utc).map { Int($0) } ?? nowMs
+            row["indexed_at"] = .string(ISOTime.string(JSEpoch.date(ms: written + PreviewAppView.indexLagMs)))
+            return row
         }
 
         private mutating func add(_ row: PreviewRow, _ collection: TrackerCollection, to table: String, handle: String) {

@@ -13,7 +13,7 @@ import Testing
     }
 
     @Test func aGroupsDescriptor() {
-        let space = "at://did:plc:auth/space/app.ethogram.space.group/3kx"
+        let space = "at:space/did:plc:auth/app.ethogram.space.group/3kx"
         let uri = "\(space)/did:plc:test/app.ethogram.folder/d1"
         #expect(TrackerList.isSpaceDescriptor(Self.folder(uri, space: space, ["name": "Run crew"])))
         #expect(TrackerList.isSpaceDescriptor(Self.folder(uri)))
@@ -36,8 +36,8 @@ import Testing
         named("f4", ["members": [.string(f.tracker("reading").uri), .string(f.tracker("water").uri)]]),
     ]
     static let descriptor = folder(
-        "at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:test/app.ethogram.folder/d1",
-        space: "at://did:plc:auth/space/app.ethogram.space.group/3kx",
+        "at:space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:test/app.ethogram.folder/d1",
+        space: "at:space/did:plc:auth/app.ethogram.space.group/3kx",
         ["name": "Run crew", "members": [.string(f.tracker("water").uri)]])
 
     static func named(_ rkey: String, _ value: JSONObject) -> FolderRef {
@@ -167,7 +167,7 @@ import Testing
         let groups = BoardGroups.folderGroups(s.trackers, s.folders)
         #expect(Self.words(groups) == "Body:7,Home:3")
         #expect(groups[0].kind == .folder && groups[0].state == .folder && groups[0].meta == "7 trackers" && groups[0].key == s.folders[0].uri)
-        let crew = FolderRef(uri: "at://x/space/app.ethogram.group/abc/did:x/app.ethogram.folder/1", rkey: "1", collection: "app.ethogram.folder",
+        let crew = FolderRef(uri: "at:space/did:plc:x/app.ethogram.group/abc/did:plc:x/app.ethogram.folder/1", rkey: "1", collection: "app.ethogram.folder",
                              space: "x", value: ["name": "Crew", "members": try [.string(s.t("Run").uri)]])
         #expect(!BoardGroups.folderGroups(s.trackers, s.folders + [crew]).contains { $0.title == "Crew" })
         #expect(BoardGroups.folderGroups(s.trackers, [], withEmpty: true).map(\.title) == [nil])
@@ -213,8 +213,8 @@ import Testing
     @Test func privateMembersUnderTheirArea() throws {
         let s = try PageAccount.load("default")
         let did = try #require(s.folders[0].uri.split(separator: "/").dropFirst().first.map(String.init))
-        let personal = "at://\(did)/space/app.ethogram.personal/self", group = "at://\(did)/space/app.ethogram.group/3kgroup"
-        let someone = "did:plc:someoneelse", theirs = "at://\(someone)/space/app.ethogram.personal/self"
+        let personal = "at:space/\(did)/app.ethogram.personal/self", group = "at:space/\(did)/app.ethogram.group/3kgroup"
+        let someone = "did:plc:someoneelse", theirs = "at:space/\(someone)/app.ethogram.personal/self"
         let pulse = TrackerRef(uri: "\(personal)/\(did)/app.ethogram.number/3kpulse", rkey: "3kpulse", collection: "app.ethogram.number",
                                space: personal, value: ["name": "Resting pulse", "inputMethod": "value"])
         func part(_ f: FolderRef, _ members: [String], space: String? = nil, owner: String? = nil) -> FolderPartRef {
@@ -281,7 +281,7 @@ import Testing
     }
 
     @Test func aFoldersMembers() {
-        let space = TrackerRef(uri: "at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9", rkey: "9",
+        let space = TrackerRef(uri: "at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9", rkey: "9",
                                collection: "app.ethogram.number", space: "s", value: ["name": "Pulse"])
         #expect(BoardGroups.folderPickList(Self.f.trackers + [space]) == Self.f.live)
         // Chosen first, in order, then what it held that the sheet didn't list.

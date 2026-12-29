@@ -49,6 +49,8 @@ struct ColourSheet: View {
                     error: pick.error, maxLength: 7, focus: $isTypingHex)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit(use)
                     .onChange(of: isTypingHex) { _, isTyping in if !isTyping { pick.leaveHex() } }
                 VStack(alignment: .leading, spacing: Space.s2) {
                     FieldLabel(ColourPickerWords.presets).accessibilityHidden(true)
@@ -63,12 +65,14 @@ struct ColourSheet: View {
             Button("Cancel") { dismiss() }
                 .buttonStyle(.concept(.secondary))
                 .keyboardShortcut(.cancelAction)
-            Button(ColourPickerWords.use) {
-                onPick(pick.result)
-                dismiss()
-            }
-            .buttonStyle(.concept(.primary, full: true))
+            Button(ColourPickerWords.use, action: use)
+                .buttonStyle(.concept(.primary, full: true))
         }
+    }
+
+    private func use() {
+        onPick(pick.result)
+        dismiss()
     }
 
     /// The system picker stands at the colour, and moves it.
@@ -150,7 +154,7 @@ extension Color {
 }
 
 #Preview("Pick a colour") {
-    @Previewable @State var colour = "#C2267A"
+    @Previewable @State var colour = TrackerLabel.ownSample.rawValue
     @Previewable @State var isOpen = true
     Button("Colour \(colour)") { isOpen = true }
         .buttonStyle(.concept(.secondary))

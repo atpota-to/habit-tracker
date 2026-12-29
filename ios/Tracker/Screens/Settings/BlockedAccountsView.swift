@@ -40,8 +40,8 @@ private struct Blocked: View {
     }
 
     var body: some View {
-        let people = store.graph, dids = people.blocks, own = store.ownGraph(.block)
-        let elsewhere = BskyGraph.blockedElsewhere(people, locale: clock.locale)
+        let graph = store.graph, dids = graph.blocks, own = store.ownGraph(.block)
+        let elsewhere = BskyGraph.blockedElsewhere(graph, locale: clock.locale)
         let isUnloaded = dids.isEmpty && (own == .failed || own == .offline)
         Group {
             if isUnloaded {

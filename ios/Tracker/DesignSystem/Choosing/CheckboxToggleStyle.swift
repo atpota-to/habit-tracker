@@ -211,7 +211,8 @@ private struct CheckboxText: View {
                 configuration.label
                     .environment(\.checkboxState, CheckboxState(isOn: configuration.isOn, isRow: isRow))
             }
-            .padding(.vertical, isRow ? Space.s1 : 2)
+            // A description on several lines keeps clear of a row's rules.
+            .padding(.vertical, isRow ? Space.s2 : 2)
             .frame(maxWidth: .infinity, minHeight: isRow ? Size.checkboxRowH : Size.target, alignment: .leading)
             .contentShape(.rect)
         }

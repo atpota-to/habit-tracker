@@ -60,6 +60,22 @@ import UIKit
         #expect(isNear(channels(UIColor(first.palette.solid), .dark), channels(before, .dark)))
     }
 
+    /// White is under the emoji on the small card New tracker and settings
+    /// draw, as on the check-in's card it previews (`Create.module.css`,
+    /// `.cardIcon`).
+    @MainActor @Test(arguments: ["grey", "#C2267A", "#F7E36B", "#101010"]) func thePreviewsEmojiIsOnWhite(_ color: String) throws {
+        var draft = TrackerDraft.empty
+        draft.name = "Glasses"
+        draft.icon = "\u{1F95B}"
+        draft.color = color
+        let model = TrackerForm.previewModel(draft, viewer: UnitsViewer(system: .metric, did: nil), locale: Locale(identifier: "en_GB"))
+        let card = PreviewCheckinCard(model: model, glyph: TrackerGlyph.draftAsTracker(draft))
+        let painted = try Painted.inWindow(card, size: CGSize(width: 340, height: 160))
+        // Inside the disc's edge, past the emoji's own square.
+        let under = painted.colour(22.5, 33)
+        #expect(under.r > 250 && under.g > 250 && under.b > 250, "\(color): \(under)")
+    }
+
     @Test(arguments: ["#C2267A", "#000000", "#FFFFFF", "#3E6CA0", "#F2B53A", "#010203", "#FEFDFC"])
     func aHexIsAColourAndBack(_ hex: String) {
         #expect(Color(hex: hex)?.hexString == hex)

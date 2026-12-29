@@ -17,8 +17,8 @@ import WidgetKit
     private static let medium = [CGSize(width: 289, height: 116), CGSize(width: 332, height: 138)]
     private nonisolated static let texts: [DynamicTypeSize] = [.xSmall, .large, .xxxLarge, .accessibility5]
 
-    private static func habit(_ name: String, _ i: Int = 0, input: String = "toggle") -> TrackerSnapshot {
-        TrackerSnapshot(id: "at://did:plc:me/app.ethogram.number/\(i)", name: name, substrate: .number, inputMethod: input, labelID: .moss, glyph: .stretch)
+    private static func habit(_ name: String, _ i: Int = 0, input: String = "toggle", emoji: String? = nil) -> TrackerSnapshot {
+        TrackerSnapshot(id: "at://did:plc:me/app.ethogram.number/\(i)", name: name, substrate: .number, inputMethod: input, labelID: .moss, glyph: .stretch, emoji: emoji)
     }
 
     private static let today: [TodayGlance] = [
@@ -133,6 +133,20 @@ import WidgetKit
             #expect(paint.max() ?? 0 > 0.95 && paint.min() ?? 1 < 0.2, "no tick in \(mode)")
             #expect(open.colour(10, 10).a < 0.05 && open.colour(0.75, 10).a > 0.3)
         }
+        // A mark there is only how solid it is, so an emoji keeps its lights
+        // and darks as that, and a black one can still be told from its box.
+        for mode in [WidgetRenderingMode.accented, .vibrant] {
+            func paint(_ emoji: String) throws -> [Double] {
+                let mark = try box(.emoji(emoji), mode)
+                return stride(from: 7.0, to: 13, by: 0.25).flatMap { y in stride(from: 7.0, to: 13, by: 0.25).map { mark.colour($0, y).a } }
+            }
+            for emoji in ["\u{1F4D6}", "\u{1F634}", "\u{1F522}"] {
+                let all = try paint(emoji)
+                #expect((all.max() ?? 0) - (all.min() ?? 0) > 0.25, "\(emoji) is a flat shape in \(mode)")
+            }
+            let wash = try box(.emoji(" "), mode).colour(10, 10).a
+            #expect(try paint("\u{1F5A4}").max() ?? 0 > wash + 0.2, "a black heart can't be seen in \(mode)")
+        }
         let done = try box(.check(true), .fullColor).colour(3, 10), solid = channels(UIColor(TrackerLabel.moss.palette.solid), .light)
         #expect(isNear(done, solid, within: 2))
     }
@@ -158,6 +172,16 @@ import WidgetKit
             try check(size, "A tracker's name") { digit in
                 TodayGlanceView(reading: .ready(TodayGlance(done: 0, total: 1, rows: [.init(tracker: Self.habit("Pill \(digit)"), isDone: false)])), family: family)
             }
+            // The emoji its owner picked says as much as the name does. Its
+            // box is solid, so it is told by its colours.
+            func box(_ emoji: String, hides: Bool) throws -> [Int] {
+                let rows = [TodayGlance.Row(tracker: Self.habit("Pill", input: "value", emoji: emoji), isDone: false)]
+                let view = TodayGlanceView(reading: .ready(TodayGlance(done: 0, total: 1, rows: rows)), family: family)
+                let painted = try Painted.inWindow(view.redacted(reason: hides ? .privacy : []), size: size, scale: 2)
+                return stride(from: 0, to: size.height, by: 0.5).flatMap { y in stride(from: 0, to: size.width, by: 0.5).map { Int(painted.colour($0, y).g / 64) } }
+            }
+            #expect(try box("\u{1F48A}", hides: false) != box("\u{1F37A}", hides: false), "no emoji shows")
+            #expect(try box("\u{1F48A}", hides: true) == box("\u{1F37A}", hides: true), "A tracker's emoji can be read")
         }
         try check(CGSize(width: 72, height: 72), "What is left in it") { CheckinGlanceView(reading: .ready(.init(id: "a", name: "", line: "", toGo: $0, total: 9)), family: .accessoryCircular) }
         let start = Date.now - 600

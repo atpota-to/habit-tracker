@@ -27,7 +27,8 @@ import TrackerKit
 
     private var tools: TrackerSettingsTools {
         TrackerSettingsTools(
-            store: store, spaces: container.spaces, sync: container.sync, toasts: container.toasts, router: container.router, clock: container.clock)
+            store: store, spaces: container.spaces, groups: container.groups, sync: container.sync, toasts: container.toasts,
+            router: container.router, clock: container.clock)
     }
 
     private func tracker(_ name: String) throws -> TrackerRef { try #require(store.trackers.first { $0.tracker.name == name }) }

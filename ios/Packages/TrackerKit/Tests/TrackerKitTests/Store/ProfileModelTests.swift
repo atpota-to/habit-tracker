@@ -286,6 +286,27 @@ private let supporters = "trackerapp_supporters", profiles = "app.bsky.actor.get
         you.stop()
     }
 
+    /// Bluesky's blocks may be thousands (D-36): whom to leave out is worked out
+    /// once for the count, not once a follower.
+    @Test func yourCountWithManyBlocks() async throws {
+        let social = try await world()
+        await social.world.signIn()
+        let blocked = (0 ..< 2000).map { "did:plc:blocked\($0)" }
+        social.world.bluesky(blocks: blocked, here: [])
+        #expect(await social.store.setBskyGraph(follows: false, blocks: true, read: .init(follows: [], blocks: blocked, here: [])))
+        social.net.rows(follows, (0 ..< 200).map { ["did": .string("did:plc:follower\($0)"), "subject_did": .string(me)] })
+        // Someone who blocked you, so that there are two lists to put together.
+        social.net.rows(blocks, [["did": .string(mira), "subject_did": .string(me)]])
+        let you = YouFollowsModel(social.cx), people = BlocksModel(social.cx)
+        you.start()
+        people.start()
+        await social.until { you.followers.figure == "200" && people.both.count == 2001 }
+        func best(_ read: () -> Void) -> Duration { (0 ..< 3).map { _ in ContinuousClock().measure(read) }.min() ?? .zero }
+        #expect(best { _ = you.followers } < best { _ = people.both } * 20)
+        you.stop()
+        people.stop()
+    }
+
     @Test func aLevelOnceASession() async throws {
         let social = try await world()
         await social.world.signIn()

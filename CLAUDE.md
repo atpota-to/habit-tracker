@@ -134,7 +134,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
   `028` Delete account's functions and the daily session sweep, `030` the
   groups Find a group lists, `031` 028's functions again, knowing 029 and
-  030: after any re-run of `028`, run `031` again)
+  030: after any re-run of `028`, run `031` again, then `032`)
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
@@ -717,9 +717,8 @@ Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36), offered
 once `sql/032` and the updated consumer are deployed.
-Phase 14 is emoji and any colour (P14.1 to P14.3, D-37), on the web; its
-iOS port (P14.4) is written and not yet built with Xcode. The iOS app is
-built too: "The iOS app", below.
+Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
+apps. The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server, due an update) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
@@ -839,11 +838,8 @@ longer as its nearest label. The share card draws a route in a custom
 colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
 it (`ui/Sheet`), since both pickers open from inside a page's form. The
 sheets' words and rules are `utils/pickers.js` (pure), which the iOS app's
-`TrackerPickers.swift` is held to. The iOS port (P14.4) is written, its
-core tested on Linux and its app only parsed, never built
-(`docs/ios/README.md`, "Next session: start here"); a build from before it
-draws a hex as the nearest of the six named colours, and line glyphs. There
-the colour sheet is the system's picker (iOS spec 00, C-287, I-135).
+`TrackerPickers.swift` is held to. In the iOS app (P14.4) the
+colour sheet is the system's picker (iOS spec 00, C-287, I-135).
 Preview: `--variant colours`.
 
 **Logging outside a check-in** is the log sheet (`screens/log/LogSheet.jsx`,
@@ -1843,8 +1839,8 @@ column or table is a real upsert error).
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
 in the form the live network launched in December 2026; the alpha's forms are
-gone from the web and the backend ("From the alpha" in `docs/SPACES.md`), and
-the iOS app still speaks them. Read `docs/SPACES.md` before touching anything
+gone from the web, the backend and the iOS app ("From the alpha" in
+`docs/SPACES.md`). Read `docs/SPACES.md` before touching anything
 space-related. The default is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
 **`…personal`** (skey `self`, one private space per account, which also holds
@@ -1930,7 +1926,8 @@ group**, a session of its own per person and group: the host is the group's
 OAuth server, the person approves there, and the host narrows it to their roles
 and decides every write. `backend/lib/group-oauth.js` keeps those apart from
 sign-in, in the same table under `group:<person DID>::<group DID>`, and gives
-back at once a session someone other than the person who started it approved.
+back at once a session someone other than the person who started it approved,
+or whose host doesn't say who did.
 `backend/api/groups/[action].js` (`/groups/*`) allows only the methods it lists,
 and, as the group, writes only in the group's spaces, an invite in someone's
 inbox, and the group's own `org.atgrp.declaration`. `utils/atgroups.js#abilitiesOf`
@@ -1961,7 +1958,7 @@ reaches the AppView. An invite can also come as a push
 (`backend/lib/space-notify.js`, `sql/029`; no real PDS has called it yet). Find a
 group reads the declarations the consumer indexes (`sql/030`) and stays hidden
 until there are some. `sql/031` teaches account deletion and the daily session
-sweep about groups: after any re-run of `028`, run it again, or the sweep takes
+sweep about groups: after any re-run of `028`, run it again, then `032`, or the sweep takes
 every group session. Moderation (reports to a group, a queue, labels) is left to
 the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, and `check-groups` in the backend's `npm run check`. Preview:
@@ -2005,21 +2002,17 @@ to differ from the web is a ruling in `00` §7 (C-1 on); a question only the
 owner can answer is in §8 (I-1 on), with what the app does until then.
 
 What has been checked: it was built between 21 and 26 December 2026 on a
-Mac with Xcode 27.2, and its last whole test run was on 27 December, over
-the first release build (the package, `TrackerTests` and `TrackerUITests`
-on an iPhone and an iPad simulator; the first Xcode build since the
-Ethogram rename, Apple's identities and D-35). An unsigned release archive
-passes `ios/Tools/check-release.mjs`; nothing has been signed or uploaded.
-It has been seen only in simulators, never on a device; nobody has signed
-in to a real account with it, and nothing has been bought. Since that run
-two changes were carried in from sessions with no Mac, so the app has not
-been built with them: Bluesky follows and blocks (D-36) and emoji and any
-colour (D-37, P14.4, much the larger). Each is tested in TrackerKit on
-Linux and only parsed in the app; `docs/ios/README.md`, "Next session:
-start here", says what to build and run first. It is behind the web in two
-places: private spaces (it speaks the alpha's addresses and methods, so it
-keeps its own private spaces off, C-283) and Atmosphere Groups (in no iOS
-spec; whether it takes part is the owner's to say).
+Mac with Xcode 27.2, and its last whole test run was on 28 and 29 December,
+over the web's `acf0bef2` with private spaces in the live form (C-290) and
+Atmosphere Groups (D-34, C-291 to C-302; `port/13-screens-social-you.md`
+§6.10) on top: the package, `TrackerTests` and `TrackerUITests` on an iPhone
+and an iPad simulator (`docs/ios/README.md`, "Status", has the counts). That
+was also the first Xcode build and run of Bluesky follows and blocks (D-36)
+and of emoji and any colour (D-37). An unsigned release archive passes
+`ios/Tools/check-release.mjs`; nothing has been signed or uploaded. It has
+been seen only in simulators, never on a device; nobody has signed in to a
+real account with it, nothing has been bought, and its spaces and groups have
+met no real host.
 
 **Dark until the consumer is updated.** The owner has run the consumer on a
 server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the

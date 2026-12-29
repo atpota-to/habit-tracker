@@ -65,7 +65,7 @@ import TrackerKit
         let store = parts.store, notifications = parts.notifications, referrer = store.pendingReferrer
         return SettingsRows.Inputs(
             full: page.full, ready: store.status == .ready, preferences: store.preferences?.preferences,
-            startsAs: store.defaultVisibility, checkins: store.checkins?.checkins, checkinsKnown: store.checkinsKnown, spaces: parts.spaces.gateInput,
+            startsAs: store.defaultVisibility, checkins: store.checkins?.checkins, checkinsKnown: store.checkinsKnown, spaces: spaces,
             health: SettingsRows.Health(available: store.healthIsAvailable, linked: store.healthTrackers.count),
             theme: parts.theme.choice, keyboardShortcuts: parts.device.keyboardShortcuts, hasKeyboard: page.hasKeyboard,
             canVibrate: page.canVibrate, signedInAccounts: parts.auth.accounts.count(where: \.signedIn),
@@ -74,6 +74,14 @@ import TrackerKit
             support: parts.support.inputs(online: parts.sync.online, signedIn: true, backendConfigured: parts.config?.backendURL != nil),
             supporterInHead: page.supporterInHead, referrerDid: referrer?.did,
             referrerName: invite?.referrer == referrer ? invite?.name ?? "" : "", legal: legal)
+    }
+
+    /// As many groups as its page lists: an Atmosphere Group's space isn't one
+    /// of yours to run there.
+    private var spaces: SpaceGateInput {
+        var spaces = parts.spaces.gateInput
+        if let groups = parts.social?.groups { spaces.groupCount = parts.spaces.groups.count { !groups.isKnown($0.authority) } }
+        return spaces
     }
 
     /// The pages this build has an address for.

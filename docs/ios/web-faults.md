@@ -1,9 +1,10 @@
 # Web faults
 
 Faults in the web app, its backend, its tools and its preview harness that
-turned up while the iOS app was built, from 18 to 26 December 2026. They were
+turned up while the iOS app was built, from 18 December 2026 on. Most were
 mended on both sides in three rounds, on 25 and 26 December, and each mend was
-read and tried again by someone else. First what is still a fault, with why it
+read and tried again by someone else; two in the backend followed with the
+groups, on 28 December. First what is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
@@ -86,6 +87,151 @@ apps have the fault, so mend both.
   falls to the profile's handle or the DID. Read. *Left:* it takes a migration
   on the live database.
 
+- **W. Moving a rule cuts another's text.** Every rule whose place changes is
+  written again, with at most 2,000 characters of its text
+  (`atgroups.js#ruleRecord`), though up to 3,000 are read and shown. Run. iOS:
+  the same. *Left:* a rule that long was written elsewhere, and only its end
+  goes.
+- **Y. A private group read only in part is said to be whole.** When a read of
+  the list a group publishes fails, those in it are told "Only the group’s owner
+  can see who’s in it." and a list already there goes
+  (`spaceStore.js#loadMembers`); and a group whose maker's host didn't answer
+  takes a challenge's name, or none, until the app is opened again
+  (`spaceService.js#loadSpaceLabel` doesn't read `partial`). Run. iOS was right.
+  *Left:* the next read, or the next launch, puts it right.
+- **Z. The preview harness's host takes what a real one refuses**: a space
+  nobody made, someone else's repo, a collection the space's type doesn't
+  declare, a key it doesn't take; and a deleted space's records stay.
+  `scripts/preview/shoot.mjs`. Read. iOS was right (`PreviewTransport.swift`).
+  *Left:* it is a tool, and it hides a slip rather than making one.
+- **AA. An invite whose end is no date never runs out**
+  (`atgroups.js#invitesFrom`). Run. iOS was right: it counts as over. *Left:*
+  the spec allows nothing but a date there, and the group's host refuses an
+  invite that is over.
+- **AB. A group whose own host went quiet reads as an empty one.** Its profile
+  and its roster are taken from an answer marked `partial`, so the page shows no
+  name and no members, says it was read, and that is kept for the next launch;
+  and Set up tracking, asked then, makes the group a second space
+  (`groupStore.js#loadProfile`, `#loadRoster`, `#setUpTracking`). Read. iOS was
+  right. *Left:* the host has to answer for the group's credential and then not
+  for its records, and the next read puts all but the second space right.
+- **AC. An invite dated years ahead hides every notification until then**, once
+  they are marked read: the group that sends it writes its date, and what is
+  read is everything up to the newest row (`notificationStore.js#markAllRead`).
+  Run as far as the row, read from there. iOS was right (00 C-292). *Left:* it
+  takes a group that means harm, and clearing the site's data ends it.
+- **AD. Friends' strip calls an Atmosphere Group "A private group"**, with no
+  picture: it lists the space the group keeps its trackers in and asks that space
+  for a name, which it doesn't have (`useFriendsGroups.js`). New tracker's Which
+  space says "A group" for the same reason (`useCreateTracker.js`). Read. iOS was
+  right (00 C-294). *Left:* the group's own page and its list name it, and what
+  is made there goes to the right place.
+- **AE. New group opens on the private form when its host is slow or quiet.**
+  Asked for a group of its own (`?kind=own`), it shows the private group's form
+  until the host has said where groups can be made, then swaps it under whoever
+  was typing; and a host that didn't answer once is taken for none until the page
+  is loaded again (`NewGroup.jsx`, `groupStore.js#loadHost`). Read. iOS was right
+  (00 C-294). *Left:* what was typed is kept, and a reload asks again.
+- **AF. Of two people running a group, the last to save puts back what the other
+  changed.** What the page last read is written whole: a member's roles, taken
+  off them elsewhere, come back with another box ticked, and someone who left is
+  put back in; a role gets back the permissions it lost; the details, a rule, and
+  every rule a move touches, go back to the words this page had; a role made with
+  a name taken since goes over that one; and letting in someone already in takes
+  the roles they were given (`groupStore.js#setRoles`, `#saveRole`,
+  `#saveGroupProfile`, `#saveRule`, `#moveRule`, `#admit`). Who takes part is
+  read again first, but every role is written: one that another app lets only
+  read loses that, or gets to write (`atgroups.js#withRolesTakingPart`, which
+  `check-atgroups` holds to it). The last one run, the rest read. iOS was the
+  same, and is mended (00 C-297). *Left:* it takes two admins with the same page
+  open, and `check-atgroups` holds `withRolesTakingPart` to what it does, so the
+  two change together.
+- **AG. A group can get two spaces for its trackers.** Set up tracking goes by
+  the roster the page holds, so two admins who press it make one each, as does
+  one who presses it again while the one that follows signing in as the group is
+  still being made (`groupStore.js#setUpTracking`). Read. iOS had the second of
+  the two, and is mended. *Left:* the app reads the oldest, so nothing kept there
+  is lost, only what was begun in the other.
+- **AH. A request to join is forgotten when the group's list couldn't be read.**
+  Let in meanwhile, the host has no request any more, and the page takes that for
+  turned down; nobody is told they are in, or puts them in, until they open the
+  group and confirm (`groupStore.js#loadGroup`). Read. iOS was the same, and is
+  mended. *Left:* the group's page still offers to confirm it.
+- **AI. An invite goes when the list it is on doesn't answer.** One sent before
+  there was an inbox is only on the group host's own list, the others only in the
+  inbox; where one of the two fails, the other's answer stands for both
+  (`groupStore.js#refreshGroups`). Read. iOS had the first half, and is mended.
+  *Left:* the next read brings it back.
+- **AJ. A group's website that is no web address is lost** at the next save of its
+  details, whatever was changed: it is shown as none, and what is shown is
+  written (`atgroups.js#profileOf`, `#aboutRecord`). Run ("crew.example"). iOS was
+  the same, and is mended. *Left:* another app has to have written it.
+- **AL. A long invite fills the list of groups.** An invite's row says its whole
+  message, and an app can write one of 2,000 characters
+  (`AtGroupsSection.jsx#InviteRow`). Run on iOS, which was the same and now says
+  how it begins, as a group to find does its about; read on the web. *Left:* the
+  invites people write are short.
+- **AM. Private spaces counts groups it doesn't list.** Its row in You and
+  Settings says "2 groups" for one private group and an Atmosphere Group's space,
+  and its page lists the one (`spacesView.js#spacesRowValue`). Run on iOS, which
+  was the same and now counts what is listed; read on the web. *Left:* a number.
+- **AN. A group's records lose what another app keeps in them.** A field of the
+  details, a role, a rule, a membership or the join settings that this app has no
+  word for is gone at the next save of it, a move of a rule included: each record is
+  built anew from the fields it knows (`atgroups.js#aboutRecord`, `#roleRecord`,
+  `#ruleRecord`, and what `groupService.js` writes with them; a space's policy keeps
+  the rest). Read. iOS was the same, and is mended (00 C-299). *Left:* the group
+  spec has no such field yet, and `check-atgroups` holds the records to what they
+  are, so the two change together.
+- **AO. Invite, on a challenge in an Atmosphere Group, leads nowhere.** Whoever made
+  the challenge is offered it (`Challenge.jsx`, `canInvite`), and the host refuses
+  the person picked: that list is the group's, not theirs. In somebody else's
+  private group it is the same. Read. iOS was the same, and is mended: it is offered
+  for a group on your own account (13 §7.7). *Left:* people join a group on its own
+  page, which has Invite people.
+- **AP. What a group's page read earlier decides later.** A role someone was given
+  meanwhile can be removed from under them; someone whose request was withdrawn is let
+  in all the same; unticking a role in Who takes part can leave none that does; and
+  someone put out of a group goes on seeing its members, from this device's copy
+  (`groupStore.js#removeRole`, `#admit`, `#setTrackingRoles`, `#loadRoster`). Read.
+  iOS was the same, and is mended (00 C-299). *Left:* as AF, it takes two people at
+  it at once, or a list kept from before.
+- **AQ. A group you left is listed again.** Your groups are the members spaces your
+  host lists (`groupService.js#myGroupDids`), and it may go on listing one once your
+  confirmation in it is deleted: a repo may be there with nothing in it. Run in
+  the harness, whose fake does that: leave Saturday Long Run and it is back under
+  Groups as "Admin · 3 members". A group that put you out stays there too. Read.
+  Nobody has looked at what a real host does. iOS was the same, and is mended: a
+  group whose own list was read and hasn't you is left out (13 §6.10).
+- **AT. Find a group can offer a group you block on Bluesky.** Its rows are worked
+  out again when the groups change and not when your blocks do
+  (`useAtGroups.js#useFindGroups`), so a list of Bluesky's blocks that comes back
+  after the groups leaves its group there. Read. iOS was right (27 §4.5). *Left:*
+  only until the page is opened again, and the list is on the device from then on.
+- **AS. Blocked accounts can leave out Bluesky's without a word.** With blocks of
+  this app's own to list, a read of Bluesky's that failed, or was never made for
+  want of a network, says nothing: the list, and Settings' count of it, are this
+  app's alone (`Blocked.jsx`, which looks at how far the list is read only when it
+  is empty). Run on iOS, read on the web. iOS: the same. *Left:* it takes a device
+  that has never read them, and Bluesky follows and blocks says so.
+
+Not a fault, but a difference:
+
+- **AK. An Atmosphere Group can't be reported on the web.** iOS has More on a
+  group's page, with "Report the group" for whoever doesn't run it: App Review
+  asks for a way to report what strangers write (1.2), and that page shows their
+  names, pictures and messages (00 C-298). It opens the report sheet that is
+  there, about the group's account, and sends nothing new, so the web can take
+  the item over as it is (`AtGroupPage.jsx`, `moderation/items.jsx`).
+- **AR. A challenge in an Atmosphere Group says "Private group · 3 people"**, over
+  a lock, on the web; iOS says "Group · 3 people" with no lock (00 C-301). The web
+  has one word for a challenge in any space (`groups.js#eyebrowFor`).
+- **AU. Delete account says less of Atmosphere Groups on the web.** Someone in one
+  reads "You stay on the member list of groups you’re in until their owners remove
+  you.", though they can leave it on its page, and nothing says that the group they
+  started stays (`utils/accountDeletion.js#goesLines`, `staysLines`). iOS says both
+  under "This stays" (00 C-302). What is deleted is the same.
+
 Small, in the words:
 
 - **S. Two full stops** where a sentence ends in a date whose month is
@@ -125,10 +271,35 @@ meets it:
 - `trackerService.js`'s own `updateTracker` and `mutateProject` write over an
   answer with no value: the store writes through its outbox.
 
-## 2. Mended on 25 and 26 December 2026
+## 2. Mended
 
-*Both*: mended in both apps. *Web*: iOS never had it. A C- number is the ruling
-in `port/00-conventions.md` §7 that says what holds now.
+On 25 and 26 December 2026, but for the first two. *Both*: mended in both apps.
+*Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
+§7 that says what holds now.
+
+### With the groups, 28 December
+
+Not deployed yet. *Web*, the backend: `lib/group-oauth.js`,
+`api/groups/[action].js`.
+
+- The same return from a group's host, asked for twice (a reload, a navigation
+  the phone sends again), ended the second time on the website with "This
+  sign-in has expired." though the first had signed them in. How a return ended
+  is kept for five minutes, with no session in it, and the second is told the
+  same.
+- A group host that doesn't say who approved a sign-in was believed: whoever
+  began it held the session, whoever's roles it had. It is given back and
+  refused.
+
+*Both*, in `src/utils/foreign.js` and `JSONValue+Foreign.swift`:
+
+- V. Saving a group's role could widen what it allows. What a group's host sends
+  was cut to 200 characters a line, a role's permissions too, and the editor
+  writes those it doesn't name back as it read them. One longer than that lost
+  its end, where the actions that narrow it are. A permission has 3,000 now, and
+  the spec allows it 2,000.
+- X. An address in a private space was cut at 200 characters in someone else's
+  record, where any other address has 3,000, so the record pointed at nothing.
 
 ### The last round
 

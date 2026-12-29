@@ -77,8 +77,8 @@ import TrackerKit
         let open = try fill(.toggle, pressed: false)
         #expect(open.colour(240, 29).a == 0)
         #expect(isNear(open.colour(262, 8), NeutralTokens.lineField.light, within: 3), "a ring of 2")
-        // The tracker's icon: 36, its solid, from 6 in.
-        #expect(isNear(open.colour(9, 29), colors.solid.light, within: 1.5))
+        // The tracker's icon: 36, its tint, from 6 in (D-37).
+        #expect(isNear(open.colour(9, 29), colors.tint.light, within: 1.5))
         #expect(open.colour(5, 29).a == 0)
         #expect(open.colour(43, 29).a == 0)
     }

@@ -8,8 +8,8 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
 private let crew = StoreVectors.group
-private let theirs = "at://did:plc:mira/space/app.ethogram.group/3kswim"
-private let listMembers = "com.atproto.simplespace.listMembers", listSpaces = "com.atproto.space.listSpaces"
+private let theirs = "at:space/did:plc:mira/app.ethogram.group/3kswim"
+private let listMembers = "com.atproto.memberspace.listMembers", listSpaces = "com.atproto.space.listSpaces:\(SpaceType.group.nsid)"
 
 private func value(_ name: String, _ start: String = "2026-10-01", _ end: String? = "2026-10-31") -> JSONObject {
     var value: JSONObject = ["name": .string(name), "substrate": "number", "startDate": .string("\(start)T12:00:00.000Z"),
@@ -27,8 +27,8 @@ private func named(_ space: String, _ did: String, _ name: String) -> JSONValue 
 }
 
 extension SocialWorld {
-    /// Two groups: yours with Mira in it, and one of Mira's, whose host tells
-    /// you nothing of who is in it.
+    /// Two groups: yours with Mira in it, and one of Mira's, which publishes
+    /// no list of who is in it unless `rows` has one.
     static func inGroups(_ rows: [JSONValue]) async throws -> SocialWorld {
         let social = try await SocialWorld()
         social.repo.has(space: crew, members: [StoreVectors.me, mira])
@@ -101,9 +101,10 @@ extension SocialWorld {
         one.stop()
         one.start()
         await social.settle()
-        #expect(social.repo.calls.count { $0.nsid == listMembers } == 2)
-        // Each group's name, and its challenges.
-        #expect(social.net.asked("read").count == 4)
+        // Its own group's members, of the host.
+        #expect(social.repo.calls.filter { $0.nsid == listMembers }.map { $0.input["space"] } == [.string(crew)])
+        // Each group's name and its challenges, and who the other one says is in it.
+        #expect(social.net.asked("read").count == 5)
         one.stop()
         two.stop()
     }

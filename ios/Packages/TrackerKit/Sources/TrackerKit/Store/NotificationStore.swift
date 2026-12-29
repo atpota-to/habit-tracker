@@ -7,18 +7,22 @@
 // The read itself is 03's `NotificationService.loadNotificationsResult`,
 // passed in as `load` with the store's blocks, so this store knows neither
 // Supabase nor `TrackerStore`.
+//
+// Atmosphere Groups add rows of their own (an invite, being let in, people
+// waiting to join), out of `AtGroupStore` as it changes. Those are in spaces,
+// which never reach the AppView, so they are here without one too.
 
 import Foundation
 import Observation
 
 @MainActor @Observable public final class NotificationStore {
-    /// The rows as the AppView gives them, newest first.
+    /// Every row, newest first: the AppView's, and the groups'.
     public private(set) var items: [JSONObject] = []
     /// Milliseconds: rows after it are new.
     public private(set) var lastSeen: Double = 0
     public private(set) var loading = false
-    /// The last read didn't answer (offline, an error), so `items` is what an
-    /// earlier read returned, never a fresh "nothing".
+    /// The AppView's last read didn't answer (offline, an error), so its rows
+    /// are what an earlier read returned, never a fresh "nothing".
     public private(set) var failed = false
 
     /// The newest rows for an account; `ok` false when the read didn't work.
@@ -26,12 +30,22 @@ import Observation
 
     @ObservationIgnored private let kv: any KeyValueStore
     @ObservationIgnored private let connectivity: any ConnectivityProvider
+    @ObservationIgnored private let clock: any StoreClock
+    @ObservationIgnored private let isConfigured: Bool
     @ObservationIgnored private let load: Load
     @ObservationIgnored private var did: String?
+    /// The AppView's rows as it gives them, newest first.
+    @ObservationIgnored private var appItems: [JSONObject] = []
+    @ObservationIgnored private var groupItems: [JSONObject] = []
 
-    public init(kv: any KeyValueStore, connectivity: any ConnectivityProvider, load: @escaping Load) {
+    /// `isConfigured`: this build has an AppView to ask. Without one a refresh
+    /// does nothing and says nothing, and the groups' rows are all there are.
+    public init(kv: any KeyValueStore, connectivity: any ConnectivityProvider, clock: any StoreClock = SystemStoreClock(),
+                isConfigured: Bool = true, load: @escaping Load) {
         self.kv = kv
         self.connectivity = connectivity
+        self.clock = clock
+        self.isConfigured = isConfigured
         self.load = load
     }
 
@@ -44,7 +58,7 @@ import Observation
     public func initialize(did: String) {
         guard !did.isEmpty, did != self.did else { return }
         if self.did != nil {
-            items = []
+            clearRows()
             loading = false
             failed = false
         }
@@ -63,12 +77,40 @@ import Observation
         await finishRefresh(forDid)
     }
 
+    /// The groups' rows as they are now (`AtGroupStore.noticeRows`). The same
+    /// ones again change nothing: that store changes far oftener than they do.
+    public func setGroupRows(_ rows: [JSONObject]) {
+        func names(_ rows: [JSONObject]) -> [[JSONValue?]] { rows.map { [$0["key"], $0["group_name"]] } }
+        guard names(rows) != names(groupItems) else { return }
+        groupItems = rows
+        merge()
+    }
+
+    /// `merged`: with no rows of the groups', the AppView's as it ordered them.
+    private func merge() {
+        func at(_ row: JSONObject) -> Double {
+            let ms = Self.ts(of: row)
+            return ms.isNaN ? 0 : ms
+        }
+        items = groupItems.isEmpty ? appItems : (appItems + groupItems).stableSorted { at($0) > at($1) }
+    }
+
+    private func clearRows() {
+        appItems = []
+        groupItems = []
+        items = []
+    }
+
     /// Marks everything up to the newest row as seen. A row whose time doesn't
     /// read is passed over (C-45): the web's `Math.max` stores "NaN" and calls
     /// everything new again.
+    ///
+    /// Whoever writes a group's invite dates it, so one from years ahead marks
+    /// nothing past now: it would hide every row until then (C-292).
     public func markAllRead() {
         guard let did else { return }
-        let newest = items.map(Self.ts(of:)).filter { !$0.isNaN }.reduce(lastSeen, max)
+        func newest(_ rows: [JSONObject]) -> Double { rows.map(Self.ts(of:)).filter { !$0.isNaN }.reduce(lastSeen, max) }
+        let newest = max(newest(appItems), min(newest(groupItems), Double(JSEpoch.ms(clock.now()))), lastSeen)
         kv.setString(jsNumberString(newest), forKey: Self.seenKey(did: did))
         lastSeen = newest
     }
@@ -77,7 +119,7 @@ import Observation
     /// device under its DID.
     public func reset() {
         did = nil
-        items = []
+        clearRows()
         lastSeen = 0
         loading = false
         failed = false
@@ -102,7 +144,7 @@ import Observation
 
     /// The account to read for, or nil when there is nothing to try.
     private func beginRefresh() -> String? {
-        guard let did else { return nil }
+        guard let did, isConfigured else { return nil }
         guard connectivity.isOnline else {
             failed = true
             return nil
@@ -114,7 +156,10 @@ import Observation
     private func finishRefresh(_ forDid: String) async {
         let answer = await load(forDid)
         guard forDid == did else { return }
-        if answer.ok { items = answer.items }
+        if answer.ok {
+            appItems = answer.items
+            merge()
+        }
         loading = false
         failed = !answer.ok
     }

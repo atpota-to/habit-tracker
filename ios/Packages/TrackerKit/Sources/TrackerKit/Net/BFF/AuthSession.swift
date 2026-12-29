@@ -146,6 +146,8 @@ public final class AuthSession {
     /// Reads of the client's status begun, and the last begun of those taken in.
     @ObservationIgnored private var statusReads = 0
     @ObservationIgnored private var statusTaken = 0
+    /// What the server could do for the account when that was last taken in.
+    @ObservationIgnored private var capabilities: BFFCapabilities?
     /// Trips to a host begun: only the last one opens a sheet and is spoken of.
     @ObservationIgnored private var trips = 0
     /// The account the stores were last bound to. It outlives a session that
@@ -242,31 +244,33 @@ public final class AuthSession {
     private func follow() async {
         statusReads += 1
         let read = statusReads
-        let s = await client.status()
+        let (s, can) = await client.heard()
         guard read > statusTaken else { return }
         statusTaken = read
         guard isAuthenticated, let now = s.session, now.did == session?.did else { return }
-        let wasOffline = offline
+        let wasOffline = offline, couldDo = capabilities
+        capabilities = can
         offline = s.offline
         needsSignIn = s.needsSignIn
         signInReason = s.signInReason
         session = now
-        // The spaces probe ran without the backend, so ask again now that it answers.
-        if wasOffline, !s.offline {
-            coordinator.spacesNeedRefresh()
-            checkOthersOnce()
-        }
+        guard !s.offline else { return }
+        // The spaces probe ran without the backend, or before it could do what
+        // it can now, so ask again.
+        if wasOffline || can != couldDo { coordinator.spacesNeedRefresh() }
+        if wasOffline { checkOthersOnce() }
     }
 
     /// The state after a launch, a trip or a change of account.
     private func publish(_ result: InitializeResult) async {
-        let status = await client.status()
+        let (status, can) = await client.heard()
         let error = await client.authError
         let list = await client.accounts()
         // Reads begun before now are about what this replaces.
         statusTaken = statusReads
         let did = result.authenticated ? result.session?.did : nil
-        let back = did != nil && isAuthenticated && offline && did == session?.did && !status.offline
+        let isAgain = did != nil && isAuthenticated && did == session?.did && !status.offline && (offline || can != capabilities)
+        capabilities = did == nil ? nil : can
         // A warning about a clock was about the account it was given for.
         if did != session?.did { clockWarnedAt = nil }
         if let did { storesDid = did }
@@ -279,8 +283,9 @@ public final class AuthSession {
         signInReason = result.authenticated ? status.signInReason : nil
         isAuthenticated = result.authenticated
         isReady = true
-        // Back online by signing in again: what `follow` does when a check brings it back.
-        if back { coordinator.spacesNeedRefresh() }
+        // Back online by signing in again, or with more in the sign-in than
+        // before: what `follow` does when a check brings it.
+        if isAgain { coordinator.spacesNeedRefresh() }
         // What the client said since it was read, while there was nobody here to follow it for.
         await follow()
         sayHeard()
@@ -561,6 +566,55 @@ public final class AuthSession {
             return .failed(error)
         } catch {
             return .failed(XRPCError(status: nil, code: nil, message: Self.words(error)))
+        }
+    }
+
+    /// Signs this app in as `group` at its host, for `did`, the account you're
+    /// in (C-291). The session is made and kept by our server, so nothing of
+    /// it comes back here: the address the sheet returns with is a hint, and
+    /// `/groups/session` says how it ended. It never goes near `arrive`, which
+    /// would take a `session` and a `did` some page had put on it.
+    ///
+    /// Offer it only while the session is known to be signed out: a no while
+    /// one stands reads as signed in, which it is.
+    ///
+    /// Give it up as `login` is; once the sheet is up, the trip is seen to its
+    /// end.
+    public func signInAsGroup(_ group: String, as did: String) async -> AtGroupSignIn {
+        let trip = beginTrip()
+        do {
+            let start = try await client.groupSignIn(group, as: did)
+            // The client moves before what this object says does.
+            let isIn = await client.userDid == did
+            try stillWanted(trip)
+            guard isIn, session?.did == did else { return .cancelled }
+            return await Task { await self.visit(start, as: did) }.value
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            guard trip == trips, !Task.isCancelled, session?.did == did else { return .cancelled }
+            return .failed(XRPCError(error))
+        }
+    }
+
+    /// The sheet, and then the question.
+    private func visit(_ start: AtGroupTrip, as did: String) async -> AtGroupSignIn {
+        var problem: String?
+        do {
+            problem = AtGroupTrip.problem(of: try await authenticate(start.url))
+        } catch WebAuthError.cancelled {
+            // Asked all the same: they may have approved, and closed the page after.
+        } catch {
+            return session?.did == did ? .failed(XRPCError(status: nil, code: nil, message: Self.words(error))) : .cancelled
+        }
+        let answer: Result<AtGroupSession, any Error>
+        do { answer = .success(try await client.groupSession(start.group, as: did)) } catch { answer = .failure(error) }
+        // The session is that account's, wherever the app is by now: not a word of it in another.
+        guard session?.did == did else { return .cancelled }
+        switch answer {
+        case .success(let session) where session.isSignedIn: return .signedIn
+        case .success: return problem.map(AtGroupSignIn.refused) ?? .cancelled
+        case .failure(let error): return problem == nil ? .cancelled : .failed(XRPCError(error))
         }
     }
 

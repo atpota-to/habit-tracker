@@ -41,8 +41,8 @@ import Testing
 
         private static func isTelling(_ record: JSONObject?) -> Bool {
             guard let record, let data = try? TrackerJSON.encoder.encode(record) else { return false }
-            let text = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "\\/", with: "/")
-            return text.contains(#""hr""#) || text.contains("/space/")
+            let text = String(decoding: data, as: UTF8.self)
+            return text.contains(#""hr""#) || namesASpace(text)
         }
     }
 
@@ -258,7 +258,7 @@ import Testing
         let only = await run(world) { store.addRow(world.tracker, fields: World.cells([("hr", 166)])) }
         #expect(!only.got.ok && only.queued.isEmpty)
         // Someone else's is never where yours go.
-        world.app.spaces.update { $0.status = .ready; $0.supported = true; $0.reason = nil; $0.personal = "at://did:plc:other/space/\(V.ns).personal/self" }
+        world.app.spaces.update { $0.status = .ready; $0.supported = true; $0.reason = nil; $0.personal = "at:space/did:plc:other/\(V.ns).personal/self" }
         #expect(store.privatePartSpace == nil)
     }
 

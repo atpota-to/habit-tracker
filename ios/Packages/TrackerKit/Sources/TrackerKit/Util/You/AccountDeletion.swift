@@ -674,11 +674,12 @@ public struct DeletionFlag: Sendable, Hashable {
     }
 
     /// nil for text that isn't one: it still counts as a flag, and is asked
-    /// about (`DeletionFlags.isFlagged`).
+    /// about (`DeletionFlags.isFlagged`). A space written down in the alpha's
+    /// form is left out: no host would know it.
     init?(json: JSONValue?) {
         guard let o = json?.objectValue else { return nil }
         self.init(handle: o["handle"]?.stringValue, deleted: max(0, o["deleted"]?.wholeNumber ?? 0), total: o["total"]?.wholeNumber,
-                  spaces: o["spaces"]?.arrayValue?.compactMap(\.stringValue) ?? [], billing: SupportBill.list(json: o["billing"]),
+                  spaces: o["spaces"]?.arrayValue?.compactMap(\.stringValue).filter(SpaceURI.isSpace) ?? [], billing: SupportBill.list(json: o["billing"]),
                   plan: DeletionPlan(json: o["plan"]), device: DeletionNote(json: o["device"]))
     }
 

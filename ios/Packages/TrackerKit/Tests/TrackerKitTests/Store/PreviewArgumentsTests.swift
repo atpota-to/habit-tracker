@@ -31,7 +31,11 @@ struct PreviewArgumentsTests {
         }
         #expect(try read("-fixture areas -spaces") == PreviewArguments("areas", spaces: .on))
         #expect(try read("-fixture areas -spaces off -cold") == PreviewArguments("areas", spaces: .off, cold: true))
+        #expect(try read("-fixture default -spaces member") == PreviewArguments(spaces: .member))
+        #expect(try read("-fixture default -spaces member-closed -social") == PreviewArguments(social: true, spaces: .memberClosed))
         #expect(try read("-fixture default -offline -booting") == PreviewArguments(offline: true, booting: true))
+        #expect(try read("-fixture default -offline 8") == PreviewArguments(offline: true, offlineAfter: 8))
+        #expect(try read("-fixture default -offline told") == PreviewArguments(offline: true, offlineWhenTold: true))
         #expect(try read("-fixture default -first-load hold") == PreviewArguments(firstLoad: .hold))
         #expect(try read("-fixture default -first-load fail") == PreviewArguments(firstLoad: .fail))
         #expect(try read("-fixture default -units imperial") == PreviewArguments(units: .init(.imperial)))
@@ -55,6 +59,10 @@ struct PreviewArgumentsTests {
             #expect(try read("-fixture default -deletes \(state.rawValue) -keep new") == PreviewArguments(deletes: state, keep: .new))
         }
         #expect(try read("-fixture default -deletes spaces")?.spaces == .on && read("-fixture default -keep on")?.keep == .on)
+        #expect(try read("-fixture default -groups") == PreviewArguments(groups: true))
+        #expect(try read("-fixture default -groups -group-session -social") == PreviewArguments(social: true, groups: true, groupSession: .signedIn))
+        #expect(try read("-fixture default -groups error -group-session") == PreviewArguments(groups: true, groupReads: .error, groupSession: .signedIn))
+        #expect(try read("-fixture default -group-session denied") == PreviewArguments(groups: true, groupSession: .denied))
         // A flag with nothing after it takes the next one for a flag.
         #expect(try read("-fixture default -spaces -social -offline") == PreviewArguments(social: true, spaces: .on, offline: true))
     }
@@ -71,6 +79,15 @@ struct PreviewArgumentsTests {
         #expect(PreviewArguments("private-fields", spaces: .off).spaces == .off)
     }
 
+    /// `-group-session` brings the groups, and they bring the spaces, unless a
+    /// launch says which.
+    @Test func groupsAreMadeOfSpaces() throws {
+        #expect(try read("-fixture default -groups")?.spaces == .on)
+        #expect(try read("-fixture default -group-session")?.spaces == .on && read("-fixture default -group-session")?.groups == true)
+        #expect(try read("-fixture default -spaces member -groups")?.spaces == .member)
+        #expect(try read("-fixture default -spaces")?.groups == false)
+    }
+
     @Test func someonesHostGoesWrong() throws {
         func host(_ word: String) throws -> PreviewArguments.HostFailure? { try read("-fixture default -social -pds \(word)")?.host }
         #expect(try host("error") == .init(mode: .error))
@@ -85,14 +102,19 @@ struct PreviewArgumentsTests {
         ("-fixture default -now -social", "-now needs a value"),
         ("-fixture default -referral", "-referral needs a value"),
         ("-fixture default -social often", "-social often: want hold | error | empty"),
-        ("-fixture default -spaces on", "-spaces on: want off"),
+        ("-fixture default -spaces on", "-spaces on: want off | member | member-closed"),
         ("-fixture default -first-load slow", "-first-load slow: want hold | fail"),
         ("-fixture default -push maybe", "-push maybe: want granted | default | denied | system"),
         ("-fixture default -referrals 0", "-referrals 0: want a whole number from 1 to 100"),
         ("-fixture default -referrals 101", "-referrals 101: want a whole number from 1 to 100"),
         ("-fixture default -referrals few", "-referrals few: want a whole number from 1 to 100"),
+        ("-fixture default -offline soon", "-offline soon: want told or a whole number of seconds from 1 to 60"),
         ("-fixture default -stripe never", "-stripe never: want off | configured | supporter | appstore"),
         ("-fixture default -units stone", "-units stone: want metric | imperial | device:metric | device:imperial"),
+        ("-fixture default -groups -spaces off", "-groups needs private spaces, which -spaces off takes away"),
+        ("-fixture default -group-session -spaces off", "-group-session needs private spaces, which -spaces off takes away"),
+        ("-fixture default -groups on", "-groups on: want error | hold"),
+        ("-fixture default -group-session on", "-group-session on: want denied"),
         ("-fixture default -pds gone", "-pds gone: want error | hold, optionally :<who>, :<method> or :<who>/<method>"),
         ("-fixture default -pds hold:mira/likes", "-pds hold:mira/likes: after the slash, a read (listRecords, getRecord, describeRepo)"),
     ])
@@ -149,6 +171,41 @@ struct PreviewArgumentsTests {
             #expect(home.route == nil && home.did == "did:plc:preview7harness7fixturez")
             #expect(try PreviewRig.world(PreviewArguments(route: "/trackers?group=folder")).route == "/trackers?group=folder")
             #expect(try PreviewRig.world(PreviewArguments(route: "person:Mira", social: true)).route == "/profile/did:plc:preview7friend7mira")
+        }
+
+        /// `shoot.mjs#resolvePath`'s two, and the others.
+        @Test func aGroupIsOpenedByName() throws {
+            func route(_ name: String) throws -> String? { try PreviewRig.world(PreviewArguments(route: "group:\(name)", groups: true)).route }
+            #expect(try route("longrun") == "/friends/groups?group=longrun.groups.test")
+            #expect(try route("walkers") == "/friends/groups?group=walkers.groups.test")
+            #expect(try route("swimmers") == "/friends/groups?group=swim.groups.test" && route("Lido Early Swimmers") == route("swimmers"))
+            #expect(try route("closed") == "/friends/groups?group=closed.groups.test" && route("track.groups.test") == route("track"))
+            #expect(refusal(PreviewArguments(route: "group:longrun")) == "-route group:longrun: group:<name> needs -groups")
+            #expect(refusal(PreviewArguments(route: "group:rowers", groups: true))
+                == "-route group:rowers: no group rowers. Have: longrun, walkers, swimmers, closed, track")
+        }
+
+        @Test func aGroupsSheetIsAskedFor() throws {
+            let world = try PreviewRig.world(PreviewArguments(groupSession: .signedIn))
+            func sheet(_ words: String) throws -> PreviewGroupSheet? { try world.groupSheet(words) }
+            for kind in PreviewGroupSheet.Kind.allCases {
+                let asked = try #require(try sheet("group:longrun/\(kind.rawValue)"))
+                #expect(asked.kind == kind && asked.did == "did:plc:preview7group7longrun" && asked.handle == "longrun.groups.test")
+            }
+            #expect(PreviewGroupSheet.Kind.allCases.count == 12)
+            #expect(try sheet("group:walkers/ask")?.handle == "walkers.groups.test" && sheet("group:Tuesday Track Club/ask")?.handle == "track.groups.test")
+            // Any other sheet is someone else's to read.
+            #expect(try sheet("log:Run") == nil && sheet("groups") == nil && sheet("compose") == nil)
+            let want = "want group:<name>/details | visibility | policy | rules | roles | tracking | listing | invite | sent | delete | leave | ask"
+            for words in ["group", "group:", "group:longrun", "group:longrun/", "group:longrun/members", "group:longrun/roles/new"] {
+                #expect(throws: PreviewArgumentError("-sheet \(words): \(want)")) { try sheet(words) }
+            }
+            #expect(throws: PreviewArgumentError("-sheet group:rowers/ask: no group rowers. Have: longrun, walkers, swimmers, closed, track")) {
+                try sheet("group:rowers/ask")
+            }
+            #expect(throws: PreviewArgumentError("-sheet group:longrun/roles: group:<name> needs -groups")) {
+                try PreviewRig.world(PreviewArguments()).groupSheet("group:longrun/roles")
+            }
         }
 
         /// As `socialFixture.mjs#referrerRef` and `flags.mjs#bskyProfileRecord` have them.

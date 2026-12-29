@@ -87,7 +87,7 @@ struct RowIcon: View {
         RowIcon(emoji: "🏆", color: .brick)
         RowIcon(emoji: "📖", color: .mustard, size: .s36)
         RowIcon(emoji: "🧘", color: .moss, size: .s32)
-        RowIcon(emoji: "🎸", color: TrackerLabel.custom("#C2267A"))
+        RowIcon(emoji: "🎸", color: .ownSample)
         RowIcon(icon: .lock, tone: .neutral)
     }
     .padding()
@@ -98,7 +98,7 @@ struct RowIcon: View {
     HStack {
         RowIcon(emoji: "🏆", color: .brick)
         RowIcon(emoji: "📖", color: .mustard, size: .s36)
-        RowIcon(emoji: "🎸", color: TrackerLabel.custom("#C2267A"))
+        RowIcon(emoji: "🎸", color: .ownSample)
         RowIcon(icon: .lock, tone: .neutral)
     }
     .padding()

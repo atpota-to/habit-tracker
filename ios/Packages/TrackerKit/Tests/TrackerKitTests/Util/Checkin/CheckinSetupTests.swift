@@ -69,8 +69,8 @@ import Testing
     static let filled = changed(S.draftFrom(nil, device: nil)) { ($0.name, $0.trackers) = ("Evening", ["at://a/b/c"]) }
 
     static let spaceTracker = TrackerRef(
-        uri: "at://did:plc:a/space/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p", rkey: "p",
-        collection: "app.ethogram.number", space: "at://did:plc:a/space/app.ethogram.personal/self",
+        uri: "at:space/did:plc:a/app.ethogram.personal/self/did:plc:a/app.ethogram.number/p", rkey: "p",
+        collection: "app.ethogram.number", space: "at:space/did:plc:a/app.ethogram.personal/self",
         value: ["name": "Aardvark", "color": "plum"])
     static let archived = TrackerRef(uri: "at://x/app.ethogram.number/old", rkey: "old", collection: "app.ethogram.number",
                                      value: ["name": "Old", "archivedAt": "2026-10-18T19:20:00.000Z"])

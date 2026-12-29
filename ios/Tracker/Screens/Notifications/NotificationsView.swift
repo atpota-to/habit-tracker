@@ -136,9 +136,13 @@ private struct NotificationLineRow: View {
         return Text("\(Text(verbatim: "New").font(TypeRole.caption.font(weight: .heavy)).foregroundStyle(Palette.ink))\(after)")
     }
 
-    private func face(_ who: BskyProfile) -> Avatar {
-        let name = who.displayName.isEmpty ? n.actorHandle ?? "" : who.displayName
-        return Avatar(name: name, initials: name.isEmpty ? YouNotifications.actorInitials(n) : nil, imageURL: URL(string: who.avatar))
+    @ViewBuilder private func face(_ who: BskyProfile) -> some View {
+        if let group = page.group(n) {
+            GroupFace(did: group.did, name: group.name, cid: group.cid)
+        } else {
+            let name = who.displayName.isEmpty ? n.actorHandle ?? "" : who.displayName
+            Avatar(name: name, initials: name.isEmpty ? YouNotifications.actorInitials(n) : nil, imageURL: URL(string: who.avatar))
+        }
     }
 
     /// Where the line leads, and the page that is, for the way back.
@@ -150,6 +154,7 @@ private struct NotificationLineRow: View {
             return (.perform { router.openProfile(actor, hint: hint) }, .profile(actor: actor, tab: nil))
         case .challenge(let uri): return (.perform { router.openChallenge(uri) }, .challenge(uri: uri))
         case .activity(let uri): return (.perform { router.openActivity(uri) }, .activity(uri: uri))
+        case .group(let ref): return (.perform { router.openGroup(ref) }, .group(uri: ref))
         case .record(let uri):
             switch RouteParser.recordKind(Permalinks.splitAtUri(uri)?.collection) {
             case .tracker: return (.perform { router.openTracker(uri) }, .tracker(uri: uri, suffix: nil))

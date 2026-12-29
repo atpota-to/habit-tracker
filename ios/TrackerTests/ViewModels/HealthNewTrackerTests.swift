@@ -46,7 +46,7 @@ import TrackerKit
             return NewTrackerViewModel(
                 kind: kind,
                 tools: TrackerSettingsTools(
-                    store: store, spaces: app.spaces, sync: app.sync, toasts: app.toasts, router: app.router, clock: app.clock),
+                    store: store, spaces: app.spaces, groups: app.groups, sync: app.sync, toasts: app.toasts, router: app.router, clock: app.clock),
                 engine: app.health)
         }
 

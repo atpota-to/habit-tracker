@@ -33,6 +33,8 @@ public enum ChallengePage {
     /// Everything the page reads its words from.
     public struct Facts: Sendable {
         public var challenge: ChallengeRef
+        /// In an Atmosphere Group's space, not a private group's.
+        public var inAtGroup: Bool
         public var board: ChallengeBoard
         /// Your place in it, from your own records.
         public var participation: ParticipantRef?
@@ -53,11 +55,12 @@ public enum ChallengePage {
         /// The kind of the tracker's main action, nil with none.
         public var mainKind: String?
 
-        public init(challenge: ChallengeRef, board: ChallengeBoard, participation: ParticipantRef? = nil,
+        public init(challenge: ChallengeRef, inAtGroup: Bool = false, board: ChallengeBoard, participation: ParticipantRef? = nil,
                     tracker: TrackerRef? = nil, entries: [EntryRef]? = nil, ownRecords: OwnRecordsState, myDid: String?,
                     signedOut: Bool = false, online: Bool = true, appViewLive: Bool = false,
                     people: ChallengePeople.Reading.Count = .init(), mainReason: String = "", mainKind: String? = nil) {
             self.challenge = challenge
+            self.inAtGroup = inAtGroup
             self.board = board
             self.participation = participation
             self.tracker = tracker
@@ -74,6 +77,9 @@ public enum ChallengePage {
 
         public var value: ChallengeValue { challenge.challenge }
         public var inSpace: Bool { challenge.spaceURI != nil }
+        /// In a private group on your own account. Who is in anyone else's is
+        /// theirs to say, and an Atmosphere Group takes people in on its own page.
+        public var inYourGroup: Bool { SpaceURI.parse(challenge.spaceURI).map { JSText.utf8Equal($0.authority, myDid ?? "") } ?? false }
         public var joined: Bool { participation != nil }
         /// Not in it as far as this device knows, which proves nothing yet.
         public var placeUnknown: Bool { !joined && ownRecords != .known }
@@ -242,7 +248,8 @@ public enum ChallengePage {
             join = !f.joined ? .join : f.trackerGone || !f.stopped.isEmpty ? .again : nil
         }
         return Foot(main: f.mainKind != nil && wantsMain(f, now: now, cal: cal), join: join,
-                    invite: f.inSpace ? f.owner && f.online : !ended && (f.joined || f.owner),
+                    // The web offers it to whoever made the challenge, in any group.
+                    invite: f.inSpace ? f.owner && f.inYourGroup && f.online : !ended && (f.joined || f.owner),
                     retry: f.placeUnknown && f.ownRecords == .failed && !ended)
     }
 

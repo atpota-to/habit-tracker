@@ -38,8 +38,9 @@ import Observation
 
     public func start() {
         guard !watch.isRunning else { return }
-        // The group's name, for the way back and "Who can see it".
-        watch.follow({ [weak self] in self?.group }) { [weak self] group in
+        // The group's name, for the way back and "Who can see it". An
+        // Atmosphere Group's isn't in its space.
+        watch.follow({ [weak self] in self.flatMap { me in me.cx.groups.group(ofSpace: me.group) == nil ? me.group : nil } }) { [weak self] group in
             guard let self, let group else { return }
             Task { [spaces = cx.spaces] in await spaces.loadLabel(group) }
         }
@@ -159,7 +160,7 @@ import Observation
     /// The group it is in, when it is one of yours.
     public var group: String? { space.flatMap { space in cx.spaces.groups.first { $0.uri == space }?.uri } }
     /// nil until it is read, and for one with none.
-    public var groupName: String? { group.flatMap { cx.spaces.labelsBySpace[$0] ?? nil }.flatMap { $0.isEmpty ? nil : $0 } }
+    public var groupName: String? { group.map { cx.spaces.groupName($0, cx.groups) }.flatMap { $0.isEmpty ? nil : $0 } }
 
     // MARK: Track this too
 

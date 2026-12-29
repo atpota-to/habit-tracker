@@ -97,7 +97,7 @@ struct PreviewShift {
     // MARK: One text
 
     private mutating func text(_ s: String) -> String {
-        if s.hasPrefix("at://") { return address(s) }
+        if SpaceURI.isAtURI(s) { return address(s) }
         let bytes = s.utf8
         guard let first = bytes.first, (0x30 ... 0x39).contains(first) else { return s }
         if bytes.count == 10, Self.isDay(s) { return day(s) }
@@ -132,15 +132,14 @@ struct PreviewShift {
     /// Where a record or a space will be.
     mutating func address(_ uri: String) -> String {
         if let known = addresses[uri] { return known }
-        let parts = uri.dropFirst("at://".count).split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         var out = uri
-        if parts.count >= 4, parts[1] == SpaceURI.marker {
-            out = "at://\(parts[0])/\(parts[1])/\(parts[2])/\(Self.isTid(parts[3]) ? tid(parts[3]) : parts[3])"
-            if parts.count == 7 {
-                out += "/\(parts[4])/\(parts[5])/\(key(of: uri, did: parts[4], collection: parts[5], rkey: parts[6]))"
+        if let p = SpaceURI.parse(uri) {
+            out = "\(SpaceURI.prefix)\(p.authority)/\(p.type)/\(Self.isTid(p.skey) ? tid(p.skey) : p.skey)"
+            if let did = p.did, let collection = p.collection, let rkey = p.rkey {
+                out += "/\(did)/\(collection)/\(key(of: uri, did: did, collection: collection, rkey: rkey))"
             }
-        } else if parts.count == 3 {
-            out = "at://\(parts[0])/\(parts[1])/\(key(of: uri, did: parts[0], collection: parts[1], rkey: parts[2]))"
+        } else if let p = Permalinks.splitAtUri(uri) {
+            out = "at://\(p.did)/\(p.collection)/\(key(of: uri, did: p.did, collection: p.collection, rkey: p.rkey))"
         }
         addresses[uri] = out
         return out

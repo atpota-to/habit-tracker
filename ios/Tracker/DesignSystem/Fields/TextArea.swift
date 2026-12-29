@@ -62,7 +62,7 @@ struct ConceptTextArea: View {
 
     var body: some View {
         let isOff = disabled || !isEnabled
-        FieldStack(label: label, note: note, hideLabel: hideLabel, hint: hint, error: error) {
+        FieldStack(label: label, note: note, hideLabel: hideLabel, hint: hint, error: error, isTyping: isFocused) {
             input(isOff: isOff)
                 .foregroundStyle(isOff ? Palette.dim : Palette.ink)
                 .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)

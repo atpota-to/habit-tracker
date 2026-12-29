@@ -14,7 +14,7 @@ enum ImportFixtures {
     static let dataset = "app.ethogram.dataset"
     static let running = "at://did:plc:me/app.ethogram.dataset/running"
     static let cycling = "at://did:plc:me/app.ethogram.dataset/cycling"
-    static let spaceRun = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.dataset/sr"
+    static let spaceRun = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.dataset/sr"
 
     static let runKey = "3my2je6ub22oy"
     static let fitRunKey = "3mxvgqpd4k2pe"

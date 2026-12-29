@@ -8,7 +8,7 @@ what it writes with that change. `scripts/` is not changed by the Swift port.
 | Tool | Writes | Re-run after changing |
 |---|---|---|
 | `export-trackerkit-data.mjs` (05 §4.2 step 0, C-57) | `Packages/TrackerKit/Sources/TrackerKit/Resources/{emojis,onboarding-presets}.json`; `Packages/TrackerKit/Tests/TrackerKitTests/Fixtures/*.json` and its `README.md`; the routes part's `Fixtures/WorkoutFiles/{samples,encoded,import}/` (GPX and FIT files, as bytes) and `Fixtures/{workout-files,route-tracks,workout-import}.json` (09 §5, C-178); `Tracker/Resources/Preview/fixture-snapshot.json`; the preview parts' `Tracker/Resources/Preview/fixture-*.json` and `Fixtures/preview-worlds-*.json` (A4.3) (its header lists each file and its source) | `src/constants/emojis.js`, `src/constants/onboardingPresets.js`, `src/utils/trackerDraft.js` (and what `presetFields` reads: `units.js`, `workout.js`, `dataset.js`, `trackerMetrics.js`, …), `src/utils/presetShape.js`, `src/utils/trackerGlyph.js` (and, for `Fixtures/tracker-marks.json`, D-37's emoji: `src/utils/emojiSearch.js`, `trackerForm.js`, `firstRun.js`, `firstRunIdeas.js`, `groups.js#challengeEmoji` and `pickers.js`, the two pickers' words), `src/utils/landingSample.js`, `src/utils/dates.js`, `scripts/preview/fixture.mjs` (and `workout.js`, `route.js`, `routeParse.js`), `scripts/check-tracker-models.mjs`' fixture block; for the routes part `src/utils/route.js`, `src/utils/routeParse.js`, `src/services/routeFiles.js`, `src/services/routeParse.worker.js`, `src/utils/workout.js`, `src/utils/tid.js`, the samples in `scripts/preview/fixtures/` (and their `build.mjs`), and the builder blocks and group expressions of `scripts/check-routes.mjs` and `scripts/check-workout-import.mjs` it copies or reads |
-| `preview-fixtures.mjs` (A4.3) | nothing by itself: the preview parts above, the sample account of the app's `-fixture` launch argument, one file per variant, everyone else, the catalogues, and what the web's own build and fakes say at a list of moments, as hashes | `scripts/preview/{fixture,socialFixture,appview,socialNet,shoot}.mjs` and what they import; a new variant writes its file by itself |
+| `preview-fixtures.mjs` (A4.3) | nothing by itself: the preview parts above, the sample account of the app's `-fixture` launch argument, one file per variant, everyone else, the catalogues, the Atmosphere Groups (`fixture-groups.json`), and what the web's own build and fakes say at a list of moments, as hashes | `scripts/preview/{fixture,socialFixture,appview,socialNet,shoot,groups}.mjs` and what they import; a new variant writes its file by itself |
 | `models-fixture.mjs` (C-57) | nothing: a verbatim copy of `scripts/check-tracker-models.mjs`' module-local fixture, imported by `export-trackerkit-data.mjs`, which stops when the copy no longer matches the script | re-copy the block (its header names the line range) when the script's fixture changes |
 | `routes-fixture.mjs` (C-149) | nothing: verbatim copies of `scripts/check-routes.mjs`' two builder blocks (from `const EARTH` to the end of `pausedRun`, and the FIT file's `FIT_T0`, `at` and `fitSpec`), imported by the routes part | re-copy a block when the script's block changes; the export stops and names the script and the block's line range |
 | `workout-import-fixture.mjs` (C-149) | nothing: a verbatim copy of `scripts/check-workout-import.mjs`' builders (from `const EARTH` to the end of `filesFor`: `RUN_GPX`, `FIT`, `PLAN_GPX`, the trackers, `NOW`, `read`), imported by the routes part | the same |
@@ -34,6 +34,12 @@ node ios/Tools/export-tokens.mjs
 node ios/Tools/export-icons.mjs
 node ios/Tools/export-collation.mjs
 ```
+
+Two of them carry tables the running Node knows, not the repo:
+`export-collation.mjs` its ICU's order, `export-trackerkit-data.mjs` its
+Unicode's emoji (in `emojis.json`). Neither goes backwards: on a Node older than
+the one a committed table came from, the first stops and the second keeps that
+table and says so.
 
 `export-icons.mjs` needs `npm install` at the repo root (esbuild and react-dom).
 `export-trackerkit-data.mjs` needs none (every module it imports is pure), runs each zone in its own process (Europe/London; UTC with the

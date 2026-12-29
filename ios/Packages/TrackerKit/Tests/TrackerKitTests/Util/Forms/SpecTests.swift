@@ -88,7 +88,7 @@ import Testing
         visibility: unlisted
         engagement: mutuals
         """)
-        #expect(spec(.number, Self.posts, space: "at://did:plc:me/space/app.ethogram.personal/self") == """
+        #expect(spec(.number, Self.posts, space: "at:space/did:plc:me/app.ethogram.personal/self") == """
         name: Posts
         substrate: number
         input: counter

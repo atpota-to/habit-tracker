@@ -1,43 +1,44 @@
 // New group (docs/ios/port/13-screens-social-you.md §6.7;
 // `src/screens/groups/NewGroup.jsx`; not drawn: Start something together's
-// language): its name, the people in it, and who can read what it keeps, on one
-// page. Making it is several writes over the network at once, so where they stop
-// part way a page says what is missing, and where an answer was lost it looks
-// again before a second group can be made.
+// language), on one page: which kind, where a group of its own can be started
+// (`NewAtGroupForm` has that one's fields), or else a private group's name, the
+// people in it, and who can read what it keeps. Making a private one is several
+// writes over the network at once, so where they stop part way a page says what
+// is missing, and where an answer was lost it looks again before a second group
+// can be made. One of its own is a single call to its host.
 
 import SwiftUI
 import TrackerKit
 
 struct NewGroupFlow: View {
+    /// Made once: the kind asked for is handed over the once.
+    private struct Models { let made: NewGroupModel, own: NewAtGroupModel }
+    @State private var models: Models?
     @Environment(\.social) private var social
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
-        if let social { NewGroupPage(social) }
+        Group { if let models { NewGroupPage(model: models.made, own: models.own) } else { Palette.canvas.ignoresSafeArea() } }
+            .onAppear {
+                guard models == nil, let social else { return }
+                models = Models(made: NewGroupModel(social), own: NewAtGroupModel(social, kind: router.hints.takeNewGroupKind() ?? .private))
+            }
     }
 }
 
 private struct NewGroupPage: View {
-    @State private var model: NewGroupModel
+    let model: NewGroupModel
+    let own: NewAtGroupModel
     @State private var question = LeaveQuestion<Void>()
     @Environment(AppRouter.self) private var router
     @Environment(SyncStatus.self) private var sync
-
-    init(_ social: SocialContext) {
-        _model = State(initialValue: NewGroupModel(social))
-    }
 
     var body: some View {
         let page = model.page
         FocusScreen(NewGroupState.title, exit: exit(page), title: NewGroupState.title) {
             switch page {
-            case .form: NewGroupForm(model: model, make: make)
-            case .checking:
-                NewGroupColumns {
-                    VStack(alignment: .leading, spacing: 14) {
-                        NewGroupTitle(NewGroupState.heading)
-                        LoadingRegion(label: NewGroupState.checking) { SkeletonText(lines: 3) }
-                    }
-                }
+            case .form: form
+            case .checking: NewGroupChecking(title: isOwn ? NewAtGroupState.heading : NewGroupState.heading, words: NewGroupState.checking)
             case .half(let words):
                 NewGroupStatePage(words: words, isBusy: model.state.busy, isOnline: sync.online) { await make(model.finish) } beside: {
                     Button(NewGroupState.asIsLabel) { go(model.openAsIs()) }
@@ -52,12 +53,41 @@ private struct NewGroupPage: View {
                 NewGroupStatePage(words: words, isBusy: false, isOnline: sync.online) { router.openSpaces() }
             }
         }
-        .asksBeforeLeaving(when: { [model] in model.state.hasDraft }, ask: { [question] in await question.ask() })
+        .onAppear { own.start() }
+        .onDisappear { own.stop() }
+        .asksBeforeLeaving(
+            when: { [model, own] in Self.isOwn(model, own) ? own.state.hasDraft : model.state.hasDraft },
+            ask: { [question] in await question.ask() })
         .sheet(isPresented: Binding(get: { question.isUp }, set: { if !$0 { question.settle(false) } })) {
             ConfirmSheet(
-                title: model.state.leaveTitle, message: NewChallengeState.leaveLine,
+                title: isOwn ? own.state.leaveTitle : model.state.leaveTitle, message: NewChallengeState.leaveLine,
                 keep: ConfirmAnswer(NewChallengeState.leaveKeep) { question.settle(false) },
                 confirm: ConfirmAnswer(NewChallengeState.leaveGo) { question.settle(true) }, closeLabel: NewChallengeState.leaveClose)
+        }
+    }
+
+    /// A group of its own is what is being made, or was asked for. A private
+    /// one that stopped part way comes before it.
+    private static func isOwn(_ model: NewGroupModel, _ own: NewAtGroupModel) -> Bool {
+        switch model.page {
+        case .form, .checking: own.page != .form(.private)
+        case .half, .unsure, .noAnswer, .off: false
+        }
+    }
+
+    private var isOwn: Bool { Self.isOwn(model, own) }
+
+    @ViewBuilder private var form: some View {
+        switch own.page {
+        case .form(let kind): NewGroupForm(model: model, own: own, kind: kind, make: make, makeOwn: makeOwn)
+        case .checking: NewGroupChecking(title: NewAtGroupState.heading, words: NewAtGroupState.hostLoading)
+        case .failed(let busy):
+            NewGroupColumns {
+                VStack(alignment: .leading, spacing: 14) {
+                    NewGroupTitle(NewAtGroupState.heading)
+                    GroupReadFailed(NewAtGroupState.hostFailed, busy: busy) { own.retry() }
+                }
+            }
         }
     }
 
@@ -81,6 +111,13 @@ private struct NewGroupPage: View {
         return next
     }
 
+    private func makeOwn() async -> NewAtGroupModel.Next {
+        let here = router.pageHere()
+        let next = await own.create()
+        if case .open(let did) = next, here() { router.openGroup(did, replace: true) }
+        return next
+    }
+
     private func go(_ next: NewGroupModel.Next) {
         guard case .open(let uri, let waiting, let name) = next else { return }
         router.openGroup(uri, handoff: waiting.isEmpty && name == nil ? nil : GroupHandoff(people: waiting, name: name), replace: true)
@@ -89,44 +126,73 @@ private struct NewGroupPage: View {
 
 // MARK: - The form
 
+/// Either kind's: one page, so the choice between them stays put as the rest
+/// changes under it.
 private struct NewGroupForm: View {
-    @Bindable var model: NewGroupModel
+    let model: NewGroupModel
+    let own: NewAtGroupModel
+    let kind: AtGroupKind
     let make: (() async -> NewGroupModel.Next) async -> NewGroupModel.Next
+    let makeOwn: () async -> NewAtGroupModel.Next
     @FocusState private var isNaming: Bool
+    @FocusState private var ownField: NewAtGroupState.Field?
     @Environment(\.layoutMode) private var layout
     @Environment(SyncStatus.self) private var sync
 
     var body: some View {
-        NewGroupColumns {
+        NewGroupColumns(hasBeside: kind == .private) {
             VStack(alignment: .leading, spacing: layout == .phone ? 14 : 18) {
-                NewGroupTitle(NewGroupState.heading)
-                ConceptField(label: "Name", text: $model.name, prompt: "", error: model.nameError, maxLength: SpacesView.groupNameMax, focus: $isNaming)
-                    .submitLabel(.done)
-                    .onSubmit(create)
-                PeoplePicker(label: "Who’s in it", hint: NewGroupState.peopleHint, model: model.picker)
-                PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted)) { Text(verbatim: NewGroupState.membersNote) }
-                    .padding(.horizontal, Space.s1)
+                NewGroupTitle(kind == .own ? NewAtGroupState.heading : NewGroupState.heading)
+                if own.hasKinds { NewGroupKinds(model: own, kind: kind).disabled(model.state.busy || own.state.busy) }
+                switch kind {
+                case .own: NewAtGroupFields(model: own, focus: $ownField)
+                case .private: NewPrivateGroupFields(model: model, isNaming: $isNaming, create: create)
+                }
             }
         } foot: {
-            let why = model.why
-            NewGroupFoot(status: why) {
-                Button(model.state.buttonLabel, action: create)
-                    .buttonStyle(.concept(
-                        .primary, full: true, kbd: layout == .phone ? nil : "Return", busy: model.state.busy, busyLabel: NewGroupState.busyLabel))
-                    .disabled(!sync.online)
-                    .accessibilityHint(Text(verbatim: why))
-                    .keyboardShortcut(.defaultAction)
+            switch kind {
+            case .own: foot(own.why, own.state.buttonLabel, NewAtGroupState.busyLabel, busy: own.state.busy)
+            case .private: foot(model.why, model.state.buttonLabel, NewGroupState.busyLabel, busy: model.state.busy)
             }
         } beside: {
-            NewGroupPreview(row: model.state.preview)
+            if kind == .private { NewGroupPreview(row: model.state.preview) }
         }
-        .onChange(of: model.picker.state.chosen) { model.peopleChanged() }
+    }
+
+    private func foot(_ why: String, _ label: String, _ busyLabel: String, busy: Bool) -> some View {
+        NewGroupFoot(status: why) {
+            Button(label, action: create)
+                .buttonStyle(.concept(.primary, full: true, kbd: layout == .phone ? nil : "Return", busy: busy, busyLabel: busyLabel))
+                .disabled(!sync.online)
+                .accessibilityHint(Text(verbatim: why))
+                .keyboardShortcut(.defaultAction)
+        }
     }
 
     private func create() {
         Task {
-            if await make(model.create) == .name { isNaming = true }
+            switch kind {
+            case .own: if case .fix(let field) = await makeOwn() { ownField = field }
+            case .private: if await make(model.create) == .name { isNaming = true }
+            }
         }
+    }
+}
+
+private struct NewPrivateGroupFields: View {
+    @Bindable var model: NewGroupModel
+    let isNaming: FocusState<Bool>.Binding
+    let create: () -> Void
+
+    var body: some View {
+        ConceptField(label: "Name", text: $model.name, prompt: "", error: model.nameError, maxLength: SpacesView.groupNameMax, focus: isNaming)
+            .keptOverFoot(while: isNaming.wrappedValue, saying: model.nameError)
+            .submitLabel(.done)
+            .onSubmit(create)
+            .onChange(of: model.picker.state.chosen) { model.peopleChanged() }
+        PeoplePicker(label: "Who’s in it", hint: NewGroupState.peopleHint, model: model.picker)
+        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted)) { Text(verbatim: NewGroupState.membersNote) }
+            .padding(.horizontal, Space.s1)
     }
 }
 
@@ -155,6 +221,21 @@ private struct NewGroupPreview: View {
 }
 
 // MARK: - The pages in its place
+
+/// Whether it can be made here is being asked.
+private struct NewGroupChecking: View {
+    let title: String
+    let words: String
+
+    var body: some View {
+        NewGroupColumns {
+            VStack(alignment: .leading, spacing: 14) {
+                NewGroupTitle(title)
+                LoadingRegion(label: words) { SkeletonText(lines: 3) }
+            }
+        }
+    }
+}
 
 /// A title, a line and what to do about it.
 private struct NewGroupStatePage<Beside: View>: View {
@@ -253,6 +334,7 @@ private struct NewGroupFoot<Buttons: View>: View {
 /// A phone's page with its foot under the thumb; on iPad the form and what is
 /// beside it, centred, the foot under the form.
 private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
+    let hasBeside: Bool
     @ViewBuilder let content: Content
     @ViewBuilder let foot: Foot
     @ViewBuilder let beside: Beside
@@ -268,16 +350,21 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
 
     private var isPhone: Bool { layout == .phone }
 
-    init(@ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot = { EmptyView() },
+    init(hasBeside: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder foot: () -> Foot = { EmptyView() },
          @ViewBuilder beside: () -> Beside = { EmptyView() }) {
+        self.hasBeside = hasBeside
         self.content = content()
         self.foot = foot()
         self.beside = beside()
     }
 
     var body: some View {
+        ScrollViewReader { scroller in page.environment(\.pageScroller, scroller) }
+    }
+
+    private var page: some View {
         let hasFoot = Foot.self != EmptyView.self
-        ScrollView {
+        return ScrollView {
             columns {
                 VStack(alignment: .leading, spacing: 0) {
                     content
@@ -285,7 +372,7 @@ private struct NewGroupColumns<Content: View, Foot: View, Beside: View>: View {
                 }
                 .frame(maxWidth: isPhone ? .infinity : nil, alignment: .leading)
                 // A field's label is in line with the words beside the form.
-                .environment(\.controlsShareALine, !isPhone && Beside.self != EmptyView.self && !textSize.isAccessibilitySize)
+                .environment(\.controlsShareALine, !isPhone && hasBeside && !textSize.isAccessibilitySize)
                 // Read whole before what stands beside it, whose top is higher
                 // than the first field's.
                 .accessibilityElement(children: .contain)

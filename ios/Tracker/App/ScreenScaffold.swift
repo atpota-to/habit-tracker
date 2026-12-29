@@ -211,7 +211,8 @@ private struct HeaderWords: View {
                 Text(verbatim: title).type(role, fitted: shrinksTo * scale)
             }
         } else {
-            Text(verbatim: title).type(role)
+            // A group with no name of its own is called by its handle.
+            Text(verbatim: HandleBreaks.text(title)).type(role)
         }
     }
 }

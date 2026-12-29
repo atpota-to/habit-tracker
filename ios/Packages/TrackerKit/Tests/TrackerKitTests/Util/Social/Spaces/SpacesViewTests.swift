@@ -9,7 +9,7 @@ import Testing
     typealias V = SpacesView
     typealias B = GroupsBench
 
-    static let PERSONAL = "at://did:x/space/app.ethogram.personal/self"
+    static let PERSONAL = "at:space/did:plc:x/app.ethogram.personal/self"
     static let ROWAN = "did:plc:preview7member7rowan"
     static let IMANI = "did:plc:preview7member7imani"
     static let ME = "did:plc:preview7harness7fixturez"
@@ -33,8 +33,8 @@ import Testing
         #expect(backend.state == .off)
         #expect(backend.reason == "backend")
         #expect(backend.title == "Not switched on for this app yet")
-        #expect(backend.line == "This app can’t use private spaces yet, so everything you track here stays on the public network for now.")
-        #expect(backend.after == nil)
+        #expect(backend.line == "This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.")
+        #expect(backend.after == "Once it does, sign out and back in to use them.")
         let pds = gate("unsupported", reason: "pds")
         #expect(pds.reason == "pds")
         #expect(pds.title == "Your account’s server doesn’t offer them yet")
@@ -321,7 +321,7 @@ import Testing
     /// The fixture's Crew 400 km: three members' own trackers in one group,
     /// scored by the challenge's goal and ranked.
     static func crew(measured: Bool) -> (ranked: [RankedRow], v: ChallengeValue) {
-        let group = "at://\(ME)/space/\(B.NS).group/3mvrp6rps22k2"
+        let group = "at:space/\(ME)/\(B.NS).group/3mvrp6rps22k2"
         let k = measured ? 100_000 : 1
         let template: JSONObject = measured
             ? ["inputMethod": "value", "dimension": "distance", "unit": "m", "scale": 3, "color": "moss"]
@@ -357,12 +357,18 @@ import Testing
         #expect(rows.map(\.you) == [false, true, false])
         #expect(rows.map(\.href) == ["/profile/\(Self.ROWAN)", nil, "/profile/\(Self.IMANI)"])
         let linked = Groups.boardRows(ranked, v, hrefFor: { did, r in
-            r.trackerUri.map { "/space/\($0.dropFirst(5))" } ?? "/profile/\(did)"
+            r.trackerUri.map { "/space/\($0.dropFirst(SpaceURI.prefix.count))" } ?? "/profile/\(did)"
         }, locale: B.gb, viewer: B.metric)
         let href = try #require(linked[0].href)
         #expect(href.hasPrefix("/space/"))
         #expect(href.hasSuffix("/\(Self.ROWAN)/app.ethogram.number/t1"))
         #expect(linked[1].href == nil)
+        // What a press opens, in the app: the member's tracker, or the member.
+        let opens = Groups.boardRows(ranked, v, hrefFor: { did, r in r.trackerUri ?? did }, locale: B.gb, viewer: B.metric)
+        #expect(opens.map(\.trackerURI) == [ranked[0].trackerUri, nil, ranked[2].trackerUri])
+        #expect(opens[0].trackerURI?.hasPrefix("at:space/") == true && opens[1].href == nil)
+        let people = Groups.boardRows(ranked, v, hrefFor: { did, _ in did }, locale: B.gb, viewer: B.metric)
+        #expect(people.map(\.trackerURI) == [nil, nil, nil] && people[0].href == Self.ROWAN)
         #expect(rows[0].fraction == 1)
         let last = try #require(rows[2].fraction)
         #expect(last > 0.33 && last < 0.35)

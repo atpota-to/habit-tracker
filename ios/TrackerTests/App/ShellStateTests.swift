@@ -143,6 +143,7 @@ import TrackerKit
         hints.made("t", toast: 4)
         hints.reconcile("t")
         hints.showArea("a")
+        hints.startGroup(.own)
         #expect(hints.takeCheckinStart("morning") == nil)
         #expect(hints.takeCheckinStart("evening") == CheckinStart(card: "x", fromSummary: true))
         #expect(hints.takeCheckinStart("evening") == nil)
@@ -154,9 +155,11 @@ import TrackerKit
         #expect(hints.takeMadeToast("t") == 4 && hints.takeMadeToast("t") == nil)
         #expect(hints.takeReconcile("t") && !hints.takeReconcile("t"))
         #expect(hints.takeArea() == "a" && hints.takeArea() == nil)
+        #expect(hints.takeNewGroupKind() == .own && hints.takeNewGroupKind() == nil)
         hints.join("c")
+        hints.startGroup(.own)
         hints.clear()
-        #expect(!hints.takeJoin("c"))
+        #expect(!hints.takeJoin("c") && hints.takeNewGroupKind() == nil)
     }
 
     // MARK: Whose record (§2.2)
@@ -173,7 +176,7 @@ import TrackerKit
         // An escaped key is the same key.
         #expect(facts("at://did:plc:mira/app.ethogram.number/a%b", .ready(did: "did:plc:mira")).uri == "at://did:plc:mira/app.ethogram.number/a%b")
         // In a space the address names its author's DID already.
-        let inSpace = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse"
+        let inSpace = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse"
         #expect(facts(inSpace, .ready(did: "did:plc:me")) == RecordUriFacts(uri: inSpace, status: .ready))
         #expect(facts("nonsense", .ready(did: "did:plc:me")) == RecordUriFacts(uri: nil, status: .missing))
     }

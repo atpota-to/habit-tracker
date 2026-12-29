@@ -9,11 +9,12 @@ nonisolated final class FriendsUITests: XCTestCase {
     private static let size = "-UIPreferredContentSizeCategoryName"
     private static let largest = [size, "UICTContentSizeCategoryAccessibilityXXXL"]
 
-    @MainActor private func open(_ route: String = "/friends", _ arguments: [String] = ["-social"]) -> XCUIApplication {
+    @MainActor private func open(_ route: String = "/friends", _ arguments: [String] = ["-social"],
+                                 fixture: String = "default") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         // At a size of its own: a shared simulator keeps the last one it was given.
-        app.launchArguments = ["-fixture", "default", "-route", route]
+        app.launchArguments = ["-fixture", fixture, "-route", route]
             + (arguments.contains(Self.size) ? [] : [Self.size, "UICTContentSizeCategoryL"]) + arguments
         app.launch()
         return app
@@ -133,6 +134,17 @@ nonisolated final class FriendsUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'is in your trackers'")).firstMatch
             .waitForExistence(timeout: 10))
         XCTAssertTrue(button(app, starting: "Open").waitForExistence(timeout: 5))
+    }
+
+    /// With no challenge and no group there is one to start.
+    @MainActor func testNothingTogetherYet() throws {
+        try XCTSkipIf(isPad, "an iPad says it in the column beside the feed")
+        let app = open(fixture: "no-trackers")
+        let start = button(app, starting: "Start a challenge")
+        XCTAssertTrue(start.waitForExistence(timeout: 60))
+        XCTAssertEqual(start.valueWords, "Run it with friends, in public or in a private group")
+        start.tap()
+        XCTAssertTrue(app.buttons["Cancel starting something together"].firstMatch.waitForExistence(timeout: 20))
     }
 
     /// An AppView that has never answered is coming online, not empty.

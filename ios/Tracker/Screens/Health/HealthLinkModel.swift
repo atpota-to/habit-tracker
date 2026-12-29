@@ -14,6 +14,7 @@ import TrackerKit
 @MainActor struct HealthTools {
     let store: TrackerStore
     let spaces: SpaceStore
+    let groups: AtGroupStore
     let toasts: ToastCenter
     let clock: any StoreClock
     /// nil where there is no Apple Health, as in most sample accounts.
@@ -459,7 +460,7 @@ extension HealthLinkModel {
     var copy: Copy {
         guard let preset, let at = standing else { return Copy(title: "", lines: []) }
         let repo = facts.repo, takesOver = flow.origin == .takeOver, more = flow.origin == .scope
-        let group = at.tracker.spaceURI.flatMap { tools.spaces.labelsBySpace[$0] ?? nil }
+        let group = at.tracker.spaceURI.map { tools.spaces.groupName($0, tools.groups) }.flatMap { $0.isEmpty ? nil : $0 }
         // A space's page is its members' own.
         let metrics = !repo.isSpace && (at.tracker.tracker.metrics ?? []).contains { FieldPrivacy.metricShownToOthers(at.tracker, $0) }
         let past = more ? nil : at.earlier.map {

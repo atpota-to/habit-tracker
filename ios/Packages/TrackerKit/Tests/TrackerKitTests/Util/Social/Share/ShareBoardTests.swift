@@ -135,7 +135,7 @@ import Testing
         let b = try #require(Self.board(board, Self.account.widgets + extra, trackers: trackers, entries: entries))
         #expect(b.omitted == ["Mood", "Strength"])
         #expect(ShareCompose.composerPrivacy(payload: b) == "Bluesky posts are public, so Mood and Strength are left out.")
-        #expect(!B.everything(b).contains("/space/") && !b.message.contains("Strength"))
+        #expect(!namesASpace(B.everything(b)) && !b.message.contains("Strength"))
         let today = try #require(Self.board(board, Self.account.widgets + extra))
         #expect(today.message.components(separatedBy: "\n").count > b.message.components(separatedBy: "\n").count)
         var only = board

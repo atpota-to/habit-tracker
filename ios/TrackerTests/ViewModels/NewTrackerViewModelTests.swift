@@ -39,7 +39,7 @@ import TrackerKit
             return NewTrackerViewModel(
                 step: step, kind: kind, startIn: startIn,
                 tools: TrackerSettingsTools(
-                    store: store, spaces: app.spaces, sync: app.sync, toasts: app.toasts, router: app.router, clock: app.clock))
+                    store: store, spaces: app.spaces, groups: app.groups, sync: app.sync, toasts: app.toasts, router: app.router, clock: app.clock))
         }
 
         func area(_ name: String) throws -> FolderRef { try #require(store.folders.first { $0.folder.name == name }) }

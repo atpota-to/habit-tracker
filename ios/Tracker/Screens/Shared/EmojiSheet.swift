@@ -14,6 +14,7 @@ struct EmojiSheet: View {
     let name: String
     let onPick: (String) -> Void
     @State private var pick: EmojiPick
+    @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
 
     /// - Parameter value: The emoji now held, `""` for none.
@@ -24,16 +25,13 @@ struct EmojiSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: EmojiPickerWords.title, escapeCloses: false, onClose: { dismiss() }) {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    cells
-                        // The same height while a search narrows it.
-                        .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
-                } header: {
-                    tools
-                }
-            }
+        SheetScaffold(
+            title: EmojiPickerWords.title, toolbar: tools, page: pick.isSearching ? pick.query : pick.group,
+            escapeCloses: false, onClose: { dismiss() }
+        ) {
+            cells
+                // The same height while a search narrows it.
+                .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
         } footer: {
             Button("Cancel") { dismiss() }
                 .buttonStyle(.concept(.secondary))
@@ -48,15 +46,15 @@ struct EmojiSheet: View {
 
     private var tools: some View {
         VStack(alignment: .leading, spacing: Space.s2) {
-            ConceptSearchField(label: EmojiPickerWords.search, text: $pick.query, prompt: EmojiPickerWords.search, onClear: {})
-                .submitLabel(.search)
-                // Return takes the search's first answer; again, it uses it.
-                .onSubmit { if pick.submitSearch() { use() } }
+            ConceptSearchField(
+                label: EmojiPickerWords.search, text: $pick.query, prompt: EmojiPickerWords.search, focus: $isTyping, onClear: {}
+            )
+            .submitLabel(.search)
+            // Return takes the search's first answer; again, it uses it. The
+            // field would let go of the keys at the first.
+            .onSubmit { if pick.submitSearch() { use() } else { isTyping = pick.isSearching } }
             if !pick.isSearching { groups }
         }
-        .padding(.bottom, Space.s3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.surface)
     }
 
     private var groups: some View {

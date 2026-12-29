@@ -42,6 +42,8 @@ public struct PreviewWorld: Sendable {
     @MainActor public let connectivity: PreviewConnectivity
 
     let host: PreviewHost
+    /// With `-groups`, as they began.
+    let groups: PreviewGroups?
 
     /// - Parameters:
     ///   - timeZone: where the app runs: a fixture's evening is an evening there.
@@ -60,7 +62,7 @@ public struct PreviewWorld: Sendable {
         // Whoever's link it was is somebody, `-social` or not.
         let withPeople = arguments.social || arguments.signedOut || arguments.referral != nil || arguments.accounts
         let records = try PreviewRecordsAt(variant: arguments.variant, spaces: arguments.spaces, now: arguments.now, cal: cal,
-                                           withPeople: withPeople, read: json)
+                                           withPeople: withPeople, withGroups: arguments.groups, read: json)
         guard let now = PreviewRecordsAt.moment(arguments.now ?? records.built, cal: cal) else {
             throw PreviewArgumentError("-now \(arguments.now ?? ""): not a date-time")
         }
@@ -79,7 +81,7 @@ public struct PreviewWorld: Sendable {
         ids = PreviewIDSource(now: shown)
 
         // The records, and what goes wrong with them.
-        let routes = PreviewRoutes(records: records, servesSpaces: arguments.spaces == .on)
+        let routes = PreviewRoutes(records: records, servesSpaces: arguments.spaces.isServed)
         route = try arguments.route.map(routes.path)
         var account = records.account
         if arguments.social { account.apply(drop: [], put: records.own) }
@@ -102,10 +104,11 @@ public struct PreviewWorld: Sendable {
                 return try Self.person(who, in: people, "-pds", others: ["alex"]).did
             }
         }
+        faults.groups = arguments.groupReads
         faults.deletion = PreviewDeletion(state: arguments.deletes, billing: Self.billing(arguments.stripe))
         let kept = arguments.keep.map(PreviewKept.init), gone = kept?.gone ?? []
         let host = PreviewHost(faults: faults, ids: ids, kept: kept)
-        host.seed(account.repos.filter { arguments.spaces == .on || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) }
+        host.seed(account.repos.filter { arguments.spaces.isServed || $0.space == nil }.flatMap { $0.collections.flatMap(\.rows) }
             .filter { gone.isEmpty || !gone.contains($0.uri) })
         host.seed(records.people.rows)
         if arguments.bskyProfile {
@@ -116,8 +119,15 @@ public struct PreviewWorld: Sendable {
                 "description": "Runner, lifter, slow gardener.", "createdAt": "2025-03-02T09:00:00.000Z",
             ])])
         }
-        if arguments.spaces == .on { host.open(records.spaces, members: records.members) }
+        if arguments.spaces.isServed { host.open(records.spaces, members: records.members) }
+        var groupHost: PreviewGroupHost?
+        if let groups = records.groups {
+            host.seed(groups.repos.rows)
+            host.open(groups.spaces, members: [:])
+            groupHost = PreviewGroupHost(groups, over: host, clock: clock, owner: owner.did, session: arguments.groupSession)
+        }
         self.host = host
+        self.groups = records.groups
         connectivity = PreviewConnectivity(host)
 
         // The network over them.
@@ -128,11 +138,13 @@ public struct PreviewWorld: Sendable {
                 + Self.referred(arguments.referrals, by: owner.did, among: people, now: now, cal: cal)
             appView = PreviewTransport.Later {
                 PreviewAppView(repos: repos, me: owner.did, now: now, people: people, supporters: records.supporters,
-                               exempt: records.exempt, columns: catalogues.columns, mode: arguments.appView)
+                               exempt: records.exempt, declarations: records.groups?.declarations ?? [], columns: catalogues.columns,
+                               mode: arguments.appView)
             }
         }
-        transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces == .on, people: records.directory,
-                                     members: arguments.spaces == .on ? records.group : [], appView: appView, catalogues: catalogues, stripe: arguments.stripe)
+        transport = PreviewTransport(host: host, account: owner, servesSpaces: arguments.spaces.isServed, people: records.directory,
+                                     members: (arguments.spaces.isServed ? records.group : []) + (records.groups?.people ?? []), groups: groupHost,
+                                     appView: appView, catalogues: catalogues, stripe: arguments.stripe)
         config = AppConfig(backendURL: URL(string: PreviewTransport.backend), supabaseURL: arguments.social ? URL(string: PreviewTransport.appView) : nil,
                            supabaseAnonKey: arguments.social ? "preview-harness-anon-key" : nil, webAppURL: URL(string: PreviewTransport.webApp),
                            oauthCallbackURL: AppConfig.defaultOAuthCallback,
@@ -168,7 +180,7 @@ public struct PreviewWorld: Sendable {
             _ = DeletionFlags(kv: kv).begin(owner.did, DeletionFlag(
                 handle: owner.handle, deleted: Self.goneBefore, total: Self.goneBefore + account.repos.filter { $0.did == owner.did && $0.space == nil }
                     .flatMap(\.collections).filter { AccountDeletion.isOurs($0.nsid) }.reduce(0) { $0 + $1.rows.count },
-                spaces: arguments.spaces == .on ? records.spaces.map(\.uri) : [], billing: faults.deletion.billing))
+                spaces: arguments.spaces.isServed ? records.spaces.map(\.uri) : [], billing: faults.deletion.billing))
         }
         for (part, key) in [("settings", CheckinDeviceStore.settingsKey(did: owner.did)), ("later", CheckinDeviceStore.laterKey(did: owner.did))] {
             guard let held = records.device[part], held.objectValue?.isEmpty == false else { continue }
@@ -183,7 +195,7 @@ public struct PreviewWorld: Sendable {
             snapshot = nil
             return
         }
-        SpaceStore.remember(arguments.spaces == .on ? records.spaces.map(\.uri) : nil, of: owner.did, in: kv)
+        SpaceStore.remember(arguments.spaces.isServed ? (records.spaces + (records.groups?.spaces ?? [])).map(\.uri) : nil, of: owner.did, in: kv)
         let saved = Self.snapshot(of: account, did: owner.did, spaces: arguments.spaces, kept: records.keptParts, personal: records.spaces)
         snapshot = saved
         let at = files.snapshot(did: owner.did)
@@ -251,7 +263,7 @@ public struct PreviewWorld: Sendable {
         func held(_ collection: TrackerCollection) -> [RepoRecord] { records(mine?[collection.nsid] ?? []) }
         let space = personal.first { $0.type == SpaceType.personal.nsid }?.uri
         func parts(_ collection: TrackerCollection) -> [RepoRecord] {
-            guard spaces == .on || kept.contains(collection.nsid) else { return [] }
+            guard spaces.isServed || kept.contains(collection.nsid) else { return [] }
             return records(repos.repo(did, space: space)?[collection.nsid] ?? [])
         }
 
@@ -276,8 +288,9 @@ public struct PreviewWorld: Sendable {
     // MARK: As it runs
 
     /// `-offline`: the network goes once the account's first load is over: in, as
-    /// a device's does, or failed (`-first-load fail`). Returns at once without it.
-    @MainActor public func follow(_ store: TrackerStore) async {
+    /// a device's does, or failed (`-first-load fail`), or so long after that,
+    /// or once `told` has returned. Returns at once without it.
+    @MainActor public func follow(_ store: TrackerStore, told: () async -> Void = {}) async {
         if arguments.deletes == .offline {
             // It goes with one of the deletion's own requests.
             while !host.isOffline { guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return } }
@@ -286,6 +299,9 @@ public struct PreviewWorld: Sendable {
             while did != nil, store.loadedAt == nil, store.status != .error {
                 guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
             }
+            guard (try? await Task.sleep(for: .seconds(arguments.offlineAfter))) != nil else { return }
+            if arguments.offlineWhenTold { await told() }
+            guard !Task.isCancelled else { return }
             host.goOffline()
         }
         connectivity.isOnline = false

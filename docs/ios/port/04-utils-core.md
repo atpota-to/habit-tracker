@@ -7566,7 +7566,7 @@ Fixtures (inline in the bench; port them as Swift builders):
   1); `garden` list note; `meditate` number toggle; `weight` number value kg
   scale 1; `reading` time clock categories Fiction, Non-fiction; `old` number
   toggle archived; `steps` number with `connection: { collection: 'app.bsky.feed.post' }`;
-  `secret` a space tracker (`uri` in `at://did:plc:test/space/app.ethogram.space.personal/self/...`).
+  `secret` a space tracker (`uri` in `at:space/did:plc:test/app.ethogram.space.personal/self/...`).
 - Entries (day `back(n)` = n days before Sunday 18 Oct): water `[8,7,8,6,8,8,5]`
   for back(6..0) (5 today); stretch `1` for back(5..1); mood `[3,4,2,3,4,4]` for
   back(6..1); run 80 back(3), 61 back(1); strength rows back(6), back(3); garden
@@ -8595,7 +8595,7 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `levelWords({2, 'Sprout'})` | span 0 |
 | `isSchemeUnlocked('sky')`, `('sunset', 2)`, `('sunset', 3)`, `('gold', 1, true)`, `('nope', 99)` | true, false, true, true, false |
 | The preview fixture's local derivation (02-store / preview spec) | equals the AppView view's XP for the same records (`check-preview-social.mjs`: 4162 with the social variant) |
-| `deriveStats` with folders `at://did:plc:me/app.ethogram.folder/a`, `…/b` and a group's descriptor at `at://did:plc:me/space/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self` (scratch `vec3.mjs`) | `folders 3, groupNames 1` |
+| `deriveStats` with folders `at://did:plc:me/app.ethogram.folder/a`, `…/b` and a group's descriptor at `at:space/did:plc:me/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self` (scratch `vec3.mjs`) | `folders 3, groupNames 1` |
 | a public-URI folder carrying a `space` field | `groupNames 1` |
 | `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Groups you named', 1, 8, each 8}]` |
 | `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Groups you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |

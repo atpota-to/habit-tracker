@@ -38,8 +38,10 @@ struct PreviewTransport: HTTPTransport {
     let servesSpaces: Bool
     /// Everyone, when their repos are served (`-social`, or signed out).
     let people: PreviewPeople?
-    /// A group's members by name, when nobody else is served.
+    /// A group's members by name, for when nobody else is served, or not them.
     let members: [PreviewPerson]
+    /// The Atmosphere Groups' host, with `-groups`.
+    let groups: PreviewGroupHost?
     /// The AppView, with `-social`.
     let appView: Later<PreviewAppView>?
     let catalogues: PreviewCatalogues
@@ -113,9 +115,8 @@ struct PreviewTransport: HTTPTransport {
             guard !host.isErased(account.did) else {
                 return .previewJSON(["success": false, "error": "This account's data was deleted", "code": "DATA_DELETED", "authenticated": false], status: 401)
             }
-            return .previewJSON(["authenticated": true,
-                                 "capabilities": ["spaces": .bool(servesSpaces), "spacesForm": .string(BFFCapabilities.spacesForm),
-                                                  "accountDeletion": true],
+            let capabilities: JSONObject = ["spaces": .bool(servesSpaces), "accountDeletion": true]
+            return .previewJSON(["authenticated": true, "capabilities": .object(capabilities.merging(groups?.capabilities ?? [:]) { $1 }),
                                  "issuer": "https://bsky.social",
                                  "user": ["did": .string(account.did), "handle": .string(account.handle),
                                           "displayName": .string(account.displayName), "avatar": .null]])
@@ -135,10 +136,20 @@ struct PreviewTransport: HTTPTransport {
             return Self.ok(["blob": ["$type": "blob", "ref": ["$link": .string(cid)], "mimeType": .string(type), "size": .int(max(1, bytes.count))]])
         case "/oauth/proxy":
             let method = ask.header("x-xrpc-method") ?? ""
-            return method.hasPrefix("com.atproto.space.") || method.hasPrefix("com.atproto.simplespace.")
+            return method.hasPrefix("com.atproto.space.") || method.hasPrefix("com.atproto.memberspace.")
                 ? space(method, ask) : repo(method, ask)
         case "/spaces/read":
-            return Self.ok(readSpace(ask.body))
+            return readSpace(ask)
+        case let path where path.hasPrefix("/groups/"):
+            guard let groups else { return Self.fail("Groups are off on this server", "GroupsDisabled", status: 503) }
+            let caller: PreviewGroupHost.Call.Caller = ask.header("authorization") == nil ? .nobody : holder(of: ask).map { .person($0.did) } ?? .stranger
+            let call = PreviewGroupHost.Call(
+                action: String(path.dropFirst("/groups/".count)), method: ask.method, query: ask.query, body: ask.body, caller: caller)
+            switch call.isRunningRead ? host.faults.groups : nil {
+            case .hold: return nil
+            case .error: return Self.fail("The group’s host did not answer (preview -groups error)", "InternalServerError", status: 502)
+            case nil: return groups.answer(call)
+            }
         case let path where path.hasPrefix("/moderation/"):
             return .previewJSON(["success": true, "report": ["id": "preview-report"]])
         case "/api/stripe/status" where stripe != nil:
@@ -310,12 +321,13 @@ struct PreviewTransport: HTTPTransport {
         ask.body["rkey"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? host.ids.tid()
     }
 
-    /// `com.atproto.space.*` and `com.atproto.simplespace.*`.
+    /// `com.atproto.space.*` and `com.atproto.memberspace.*`.
     private func space(_ method: String, _ ask: Ask) -> HTTPResponse? {
         guard servesSpaces else { return Self.ok([:]) }
         let uri = ask["space"] ?? ask.body["space"]?.stringValue ?? ""
         let repo = PreviewHost.Repo(did: ask["repo"] ?? ask.body["repo"]?.stringValue ?? account.did, space: uri)
         let collection = ask["collection"] ?? ask.body["collection"]?.stringValue ?? ""
+        if let no = refusal(method, uri, repo, collection) { return no }
         switch method {
         case "com.atproto.space.listSpaces":
             switch host.faults.deletion.spaces(gone: host.gone) {
@@ -323,10 +335,14 @@ struct PreviewTransport: HTTPTransport {
             case .fails(let status, let code, _): return Self.fail("The PDS did not answer (preview -deletes no-spaces)", code, status: status)
             case .works, .goes: break
             }
-            let type = ask["type"]
-            return Self.ok(["spaces": .array(host.spaces.filter { type == nil || $0.type == type }.map {
-                ["uri": .string($0.uri), "type": .string($0.type), "skey": .string($0.skey)]
-            })])
+            // One the sign-in's grants don't cover: of every type, or of anyone's personal space.
+            let type = ask["spaceType"], authority = ask["spaceDid"]
+            guard let type, type != SpaceType.personal.nsid || authority == account.did else {
+                return Self.fail("Missing required scope", "ScopeMissingError", status: 403)
+            }
+            return Self.ok(["spaces": .array(host.spaces.filter { space in
+                space.type == type && (authority == nil || SpaceURI.parse(space.uri)?.authority == authority)
+            }.map { ["space": .string($0.uri)] })])
         case "com.atproto.space.listRecords":
             var page = Self.listed(Self.page(host.records(repo, collection), ask))
             page["records"] = .array((page["records"]?.arrayValue ?? []).compactMap(\.objectValue).map { row in
@@ -341,27 +357,42 @@ struct PreviewTransport: HTTPTransport {
             return host.record(repo, collection, rkey).map { Self.ok(Self.row($0)) } ?? Self.noRecord(collection, rkey)
         case "com.atproto.space.putRecord", "com.atproto.space.createRecord":
             let made = host.put(ask.body["record"]?.objectValue ?? [:], in: repo, collection, key(ask))
+            if repo.did == account.did { host.joined(uri) }
             return Self.ok(["uri": .string(made.uri), "cid": .string(made.cid ?? "")])
         case "com.atproto.space.deleteRecord":
             host.remove(repo, collection, key(ask))
-        case "com.atproto.simplespace.createSpace":
-            let type = ask.body["type"]?.stringValue ?? ""
+        case "com.atproto.space.createSpace":
+            guard let policy = ask.body["policy"]?.objectValue, policy["$type"]?.stringValue?.isEmpty == false else {
+                return Self.fail("policy is required", "InvalidRequest", status: 400)
+            }
+            let type = ask.body["spaceType"]?.stringValue ?? ""
             let skey = ask.body["skey"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? host.ids.tid()
-            let made = SpaceURI.build(authority: account.did, type: type, skey: skey) ?? ""
-            host.open([PreviewHost.Space(uri: made, type: type, skey: skey)], members: [made: []])
-            return Self.ok(["uri": .string(made)])
-        case "com.atproto.simplespace.getSpace":
-            let list: JSONValue = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
-            return Self.ok(["uri": .string(uri), "readPolicy": list, "writePolicy": list,
-                            "appAccess": ["$type": "com.atproto.simplespace.defs#open"]])
-        case "com.atproto.simplespace.deleteSpace":
+            guard let made = SpaceURI.build(authority: account.did, type: type, skey: skey) else {
+                return Self.fail("spaceType is required", "InvalidRequest", status: 400)
+            }
+            // The key its type's declaration takes: `self`, or a TID.
+            guard SpaceType(nsid: type).map({ $0 == .personal ? skey == personalSkey : TID.isTID(skey) }) ?? true else {
+                return Self.fail("skey does not match the space type's key", "InvalidRequest", status: 400)
+            }
+            guard !host.spaces.contains(where: { $0.uri == made }) else {
+                return Self.fail("Space already exists", "SpaceAlreadyExists", status: 400)
+            }
+            host.open([PreviewHost.Space(uri: made, type: type, skey: skey, policy: policy)], members: [made: []])
+            return Self.ok(["space": .string(made)])
+        case "com.atproto.space.getSpace":
+            return Self.ok(["space": .string(uri), "policy": host.policy(of: uri).map(JSONValue.object) ?? .null])
+        case "com.atproto.space.updateSpace":
+            host.setPolicy(ask.body["policy"]?.objectValue ?? [:], of: uri)
+        case "com.atproto.space.deleteSpace":
             host.close(uri)
-        case "com.atproto.simplespace.putMember":
-            host.setMember(SpaceMember(did: ask.body["did"]?.stringValue ?? "", read: ask.body["read"] != .bool(false),
-                                       write: ask.body["write"] != .bool(false)), of: uri)
-        case "com.atproto.simplespace.removeMember":
-            host.removeMember(ask.body["did"]?.stringValue ?? "", of: uri)
-        case "com.atproto.simplespace.listMembers":
+        case "com.atproto.memberspace.putMembers":
+            for member in (ask.body["members"]?.arrayValue ?? []).compactMap(\.objectValue) {
+                host.setMember(SpaceMember(did: member["did"]?.stringValue ?? "", read: member["read"] != .bool(false),
+                                           write: member["write"] != .bool(false)), of: uri)
+            }
+        case "com.atproto.memberspace.removeMembers":
+            for did in (ask.body["dids"]?.arrayValue ?? []).compactMap(\.stringValue) { host.removeMember(did, of: uri) }
+        case "com.atproto.memberspace.listMembers":
             return Self.ok(["members": .array(host.members(of: uri).map {
                 ["did": .string($0.did), "read": .bool($0.read), "write": .bool($0.write)]
             })])
@@ -371,15 +402,59 @@ struct PreviewTransport: HTTPTransport {
         return Self.ok([:])
     }
 
-    /// Everyone's records in one space, which only the backend can read.
-    private func readSpace(_ body: JSONObject) -> JSONObject {
-        let space = body["space"]?.stringValue ?? ""
-        let asked = body["dids"]?.arrayValue?.compactMap(\.stringValue)
-        let authors = servesSpaces ? host.authors(in: space).filter { asked?.contains($0) ?? true } : []
-        let records = authors.flatMap { did -> [JSONValue] in
+    /// What a real host refuses before it looks at anything else: an address
+    /// that is no space's, one nobody made, what only the space's own account
+    /// may ask, another account's repo, a collection the space's type doesn't
+    /// declare. nil to go on. A type that isn't the app's own takes any.
+    private func refusal(_ method: String, _ uri: String, _ repo: PreviewHost.Repo, _ collection: String) -> HTTPResponse? {
+        guard method != "com.atproto.space.listSpaces", method != "com.atproto.space.createSpace" else { return nil }
+        guard let at = SpaceURI.parse(uri), at.spaceUri == uri else { return Self.fail("space must be a valid space URI", "InvalidRequest", status: 400) }
+        if Self.isAuthoritys(method), at.authority != account.did {
+            return Self.fail("Only the space's own account may ask", "NotAuthorized", status: 403)
+        }
+        // A first write into someone else's group makes the account's repo there.
+        let isWrite = ["putRecord", "createRecord"].contains { method == "com.atproto.space.\($0)" }
+        guard host.spaces.contains(where: { $0.uri == uri }) || (isWrite && at.authority != account.did) else {
+            return Self.fail("Space not found", "SpaceNotFound", status: 400)
+        }
+        guard method.hasSuffix("Record") || method.hasSuffix("Records") else { return nil }
+        guard repo.did == account.did else { return Self.fail("Not this account's repo: \(repo.did)", "NotAuthorized", status: 403) }
+        guard SpaceType(nsid: at.type) == nil || spaceAcceptsCollection(at.type, collection) else {
+            return Self.fail("The space type doesn't declare \(collection)", "InvalidRequest", status: 400)
+        }
+        return nil
+    }
+
+    /// What only the account a space is under may ask of it.
+    private static func isAuthoritys(_ method: String) -> Bool {
+        method.hasPrefix("com.atproto.memberspace.") || ["getSpace", "updateSpace", "deleteSpace"].contains { method == "com.atproto.space.\($0)" }
+    }
+
+    /// Everyone's records in one space, which only the backend can read. A
+    /// group that publishes its members has them there too, as records of
+    /// whoever made it. Refused as `backend/api/spaces/read.js` refuses; an
+    /// Atmosphere Group's says who may.
+    private func readSpace(_ ask: Ask) -> HTTPResponse {
+        let body = ask.body
+        func no(_ message: String, _ code: JSONValue = .null) -> HTTPResponse {
+            .previewJSON(["success": false, "error": .string(message), "code": code], status: 400)
+        }
+        guard let space = SpaceURI.parse(body["space"]?.stringValue)?.spaceUri else { return no("A valid space URI is required") }
+        let wanted = body["collections"]?.arrayValue?.compactMap(\.stringValue).filter { $0.contains(".") } ?? []
+        guard !wanted.isEmpty else { return no("At least one collection is required") }
+        switch groups?.reading(space, as: holder(of: ask)?.did) {
+        case .allowed: break
+        case .refused: return Self.fail("Not authorized to read this space", "NotAuthorized", status: 403)
+        case .missing: return no("Space not found", "SpaceNotFound")
+        case nil:
+            guard !servesSpaces || host.spaces.contains(where: { $0.uri == space }) else { return no("Space not found", "SpaceNotFound") }
+        }
+        let asked = body["dids"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        func isAsked(_ did: String) -> Bool { asked.isEmpty || asked.contains(did) }
+        let authors = servesSpaces ? host.authors(in: space).filter(isAsked) : []
+        var records = authors.flatMap { did -> [JSONValue] in
             let repo = PreviewHost.Repo(did: did, space: space)
-            let wanted = body["collections"]?.arrayValue?.compactMap(\.stringValue) ?? []
-            return (wanted.isEmpty ? host.collections(repo) : wanted).flatMap { nsid in
+            return wanted.flatMap { nsid in
                 host.records(repo, nsid).map { record in
                     var row = Self.row(record)
                     row["rkey"] = .string(record.rkey)
@@ -390,7 +465,16 @@ struct PreviewTransport: HTTPTransport {
                 }
             }
         }
-        return ["records": .array(records), "members": .array(authors.map(JSONValue.string)), "partial": false, "failures": []]
+        let member = SpacePublished.member
+        if servesSpaces, wanted.contains(member), let maker = SpaceURI.parse(space)?.authority, isAsked(maker),
+           host.policy(of: space)?["publishMembers"] == true {
+            records += host.members(of: space).map { person in
+                ["uri": .string("\(space)/\(maker)/\(member)/\(person.did)"), "cid": "bafyreipreviewmember", "rkey": .string(person.did),
+                 "did": .string(maker), "space": .string(space), "collection": .string(member),
+                 "value": ["$type": .string(member), "read": .bool(person.read), "write": .bool(person.write)]]
+            }
+        }
+        return Self.ok(["records": .array(records), "members": .array(authors.map(JSONValue.string)), "partial": false, "failures": []])
     }
 
     // MARK: Everyone else
@@ -462,6 +546,10 @@ struct PreviewTransport: HTTPTransport {
                 return .previewJSON([:])
             }
         }
+        // Someone only the Atmosphere Groups bring is in no search, but has a name.
+        func someone(_ actor: String) -> PreviewPerson? {
+            people.find(actor) ?? members.first { $0.did == actor || $0.handle == PreviewPeople.lower(actor) }
+        }
         let noProfile = Self.refusal("InvalidRequest", "Profile not found")
         switch method {
         case "app.bsky.actor.getProfiles":
@@ -469,9 +557,9 @@ struct PreviewTransport: HTTPTransport {
             guard actors.count <= 25 else {
                 return Self.refusal("InvalidRequest", "actors must not have more than 25 elements (got \(actors.count))")
             }
-            return .previewJSON(["profiles": .array(actors.compactMap(people.find).map(profile))])
+            return .previewJSON(["profiles": .array(actors.compactMap(someone).map(profile))])
         case "app.bsky.actor.getProfile":
-            return people.find(ask["actor"] ?? "").map { .previewJSON(profile($0)) } ?? noProfile
+            return someone(ask["actor"] ?? "").map { .previewJSON(profile($0)) } ?? noProfile
         case "app.bsky.actor.searchActorsTypeahead":
             let limit = max(1, min(100, ask["limit"].flatMap(Int.init) ?? 10))
             return .previewJSON(["actors": .array(people.search(ask["q"] ?? ask["term"] ?? "", limit: limit).map(profile))])
@@ -495,6 +583,7 @@ struct PreviewTransport: HTTPTransport {
 
 /// A request taken apart.
 private struct Ask {
+    let method: HTTPMethod
     let url: URL
     /// `https://host`.
     let base: String
@@ -506,6 +595,7 @@ private struct Ask {
     private let raw: Data?
 
     init(_ request: HTTPRequest) {
+        method = request.method
         url = request.url
         base = "\(url.scheme ?? "")://\(url.host() ?? "")"
         let escaped = url.path(percentEncoded: true)

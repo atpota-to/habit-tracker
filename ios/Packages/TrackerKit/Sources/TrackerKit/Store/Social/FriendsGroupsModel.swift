@@ -1,24 +1,37 @@
 // The groups strip in Friends (docs/ios/port/13-screens-social-you.md §2.4;
 // `src/hooks/useFriendsGroups.js`, `useHomeChallenges.js`): the challenges you
-// can see, your private groups, and the one challenge it features.
+// can see, your groups, and the one challenge it features.
 
 import Foundation
 import Observation
 
-/// A group in Friends' strip.
+/// A group in Friends' strip: a private one, or an Atmosphere Group by the
+/// space it keeps its trackers in.
 public struct FriendsGroup: Sendable, Hashable, Identifiable {
+    /// The space.
     public var uri: String
     public var mine: Bool
     public var name: String
-    /// nil for a group you don't own, whose host won't say, and until it does.
+    /// nil for a private group you don't own, whose host won't say, and until
+    /// it is known.
     public var members: Int?
+    /// The Atmosphere Group's DID; nil for a private group.
+    public var did: String?
+    /// The Atmosphere Group's picture (`AtGroupPictures`).
+    public var avatarCid: String?
+    /// What opens its page: a private group's space, an Atmosphere Group's
+    /// handle or DID.
+    public var ref: String
     public var id: String { uri }
 
-    public init(uri: String, mine: Bool, name: String, members: Int?) {
+    public init(uri: String, mine: Bool, name: String, members: Int?, did: String? = nil, avatarCid: String? = nil, ref: String? = nil) {
         self.uri = uri
         self.mine = mine
         self.name = name
         self.members = members
+        self.did = did
+        self.avatarCid = avatarCid
+        self.ref = ref ?? uri
     }
 }
 
@@ -39,7 +52,8 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
                 Task { [caches = cx.caches] in await caches.remoteChallenges.readChallenge(uri, did: ask.did) }
             }
         }
-        watch.follow({ [weak self] in self?.spaces ?? [] }) { [weak self] groups in
+        // An Atmosphere Group's name and members are `AtGroupStore`'s to read.
+        watch.follow({ [weak self] in self.map { me in me.spaces.filter { !me.cx.groups.isKnown($0.authority) } } ?? [] }) { [weak self] groups in
             guard let spaces = self?.cx.spaces else { return }
             for group in groups {
                 if spaces.labelsBySpace[group.uri] == nil { Task { await spaces.loadLabel(group.uri) } }
@@ -70,13 +84,30 @@ public struct FriendsGroup: Sendable, Hashable, Identifiable {
                                               cal: cx.clock.cal)
     }
 
-    /// None where spaces don't work.
+    /// None where spaces don't work. The web calls an Atmosphere Group "A
+    /// private group" here (C-294).
     public var groups: [FriendsGroup] {
         spaces.map { group in
-            let name = (cx.spaces.labelsBySpace[group.uri] ?? nil) ?? ""
-            return FriendsGroup(uri: group.uri, mine: group.mine, name: name.isEmpty ? "A private group" : name,
-                                members: cx.spaces.membersBySpace[group.uri]?.count)
+            let name = cx.spaces.groupName(group.uri, cx.groups)
+            guard let did = cx.groups.group(ofSpace: group.uri) else {
+                return FriendsGroup(uri: group.uri, mine: group.mine, name: name.isEmpty ? "A private group" : name,
+                                    members: cx.spaces.membersBySpace[group.uri]?.count)
+            }
+            let entry = cx.groups.groups[did]
+            return FriendsGroup(uri: group.uri, mine: group.mine, name: name.isEmpty ? AtGroupsList.nameless : name,
+                                members: entry?.roster?.confirmedCount, did: did, avatarCid: entry?.profile?.avatarCid,
+                                ref: entry?.handle ?? did)
         }
+    }
+
+    /// The one sentence about a space, when a group or its standings show; nil
+    /// when none does. The web says the first of them of every group.
+    public var spaceNote: String? {
+        let groups = groups, theirOwn = Set(groups.filter { $0.did != nil }.map(\.uri)), spaces = entries.compactMap(\.space)
+        if groups.contains(where: { $0.did == nil }) || spaces.contains(where: { !theirOwn.contains($0) }) {
+            return "Private groups and their standings are in a private space."
+        }
+        return groups.isEmpty ? nil : AtGroupPage.note(member: true)
     }
 
     /// nil until your own list is known.
