@@ -20,7 +20,7 @@ import Testing
 
     /// A confirmation is on its member's host, which may take as long as a read
     /// may. No write waits for one, and who has confirmed is still known.
-    @Test(arguments: [AtGroupDeed.admit, .setRoles, .saveARole, .removeARole, .saveARule, .moveARule, .setUpTracking])
+    @Test(arguments: [AtGroupDeed.admit, .setRoles, .saveARole, .removeARole, .saveARule, .orderTheRules, .setUpTracking])
     func notHeldUpByAMember(_ deed: AtGroupDeed) async {
         let rig = await Deed.open(), backend = rig.backend, gate = backend.hold(AtGrp.confirmation)
         async let done = deed.run(rig.store)
@@ -128,7 +128,7 @@ import Testing
         #expect(await store.setRoles(Self.crew, Self.blair, ["member", "captain"], from: ["member"]))
         #expect(await store.admit(Self.crew, Self.blair))
         #expect(isKept(Deed.members, AtGrp.membership, Self.blair) && backend.read { $0.roles(Self.blair, in: Self.crew) } == ["member", "captain"])
-        #expect(await store.moveRule(Self.crew, from: 0, to: 2))
+        #expect(await store.setRuleOrder(Self.crew, ["3krule1", "3krule2", "3krule0"]))
         #expect(await store.saveRule(Self.crew, AtGroupRuleDraft(title: "Be kinder"), rkey: "3krule0"))
         #expect((0 ..< 3).allSatisfy { isKept(Deed.members, AtGrp.rule, "3krule\($0)") })
         #expect(rig.messages.isEmpty)
@@ -176,24 +176,25 @@ import Testing
         #expect(backend.record(Deed.members, Self.crew, AtGrp.role, "captain") == nil)
     }
 
-    /// A move writes each rule whose place changes, one at a time, so another
-    /// admin may change one, or take it away, before its turn comes.
-    @Test func aRuleChangedDuringAMove() async {
+    /// An order writes each rule whose place changes, one at a time, so another
+    /// admin may change one, take it away or add one before its turn comes.
+    @Test func rulesChangedWhileTheirOrderIsSaved() async {
         let rig = await Deed.open(), store = rig.store, backend = rig.backend, gate = backend.hold(Self.put)
-        async let moved = store.moveRule(Self.crew, from: 0, to: 2)
+        async let saved = store.setRuleOrder(Self.crew, ["3krule1", "3krule2", "3krule0"])
         await rig.settle { gate.isWaiting }
         // The first one written is "Be on time"; these two are still to come.
         backend.edit { state in
             state.put(["$type": .string(AtGrp.rule), "title": "Be kinder", "text": "Always", "order": 0], Deed.members, Self.crew, AtGrp.rule, "3krule0")
             state.delete(Deed.members, Self.crew, AtGrp.rule, "3krule2")
+            state.put(Self.rule("Lights", 3), Deed.members, Self.crew, AtGrp.rule, "3krule3")
         }
         gate.open()
-        #expect(await moved)
+        #expect(await saved)
         #expect(backend.record(Deed.members, Self.crew, AtGrp.rule, "3krule2") == nil, "one that went isn't put back")
         let kinder = backend.record(Deed.members, Self.crew, AtGrp.rule, "3krule0")
         #expect(kinder?["title"] == "Be kinder" && kinder?["text"] == "Always" && kinder?["order"] == 2)
         let shown = store.groups[Self.crew]?.roster?.rules
-        #expect(shown?.map(\.title) == ["Be on time", "Be kinder"] && rig.messages.isEmpty)
+        #expect(shown?.map(\.title) == ["Be on time", "Be kinder", "Lights"] && rig.messages.isEmpty)
     }
 
     /// They took their request back, or another admin turned it down.

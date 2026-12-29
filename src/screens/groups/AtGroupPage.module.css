@@ -121,10 +121,14 @@
   padding: 0 6px 0 calc(6px + 36px + 14px);
 }
 
-/* A rule's moves, under it, in line with its words. */
-.ruleButtons {
+/* A rule's two moves at the end of its row, as Check-ins' Change the order
+   draws them. */
+.moves {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2);
-  padding: 0 6px;
+  flex: none;
+  gap: var(--s-1);
+}
+
+.up {
+  transform: rotate(180deg);
 }

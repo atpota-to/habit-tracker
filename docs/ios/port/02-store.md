@@ -872,7 +872,7 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `initGroups`, `resetGroups`, `forgetGroupsCacheOf`, `refreshGroups` | `initialize(did:)` and `start(did:)`, `reset(forgetCache:)`, `forgetCache(of:)`, `refresh()`; `recheck()` and `cameToFront()` have no web counterpart |
 | `resolveGroupRef`, `loadProfile`, `loadRoster`, `loadSession`, `loadRequests`, `loadPolicy`, `loadDeclared`, `loadInvitesSent`, `loadHost`, `loadGroup`, `loadDetail`, `loadDiscover` | `resolve(_:)`, `loadListed(_:)` for `loadDeclared`, the rest by the same names |
 | `joinGroup`, `withdrawRequest`, `confirmGroup`, `leaveGroup`, `declineGroupInvite`, `startGroup`, `deleteWholeGroup`, `dismissEvent` | `join`, `withdrawRequest`, `confirm`, `leave`, `declineInvite`, `startGroup`, `deleteGroup`, `dismiss` |
-| `signInAsGroup`, `signOutOfGroup`, `saveGroupProfile`, `setJoinPolicy`, `admit`, `deny`, `setRoles`, `removeFromGroup`, `invitePeople`, `revokeInviteSent`, `setUpTracking`, `saveRole`, `removeRole`, `saveRule`, `removeRule`, `moveRule`, `setProfilePublic`, `setTrackingRoles`, `setListed` | `signIn(asGroup:)`, `signOut(ofGroup:)`, `saveProfile`, `remove(_:_:)`, `invite`, `revokeInvite`, the rest by the same names |
+| `signInAsGroup`, `signOutOfGroup`, `saveGroupProfile`, `setJoinPolicy`, `admit`, `deny`, `setRoles`, `removeFromGroup`, `invitePeople`, `revokeInviteSent`, `setUpTracking`, `saveRole`, `removeRole`, `saveRule`, `removeRule`, `setRuleOrder`, `setProfilePublic`, `setTrackingRoles`, `setListed` | `signIn(asGroup:)`, `signOut(ofGroup:)`, `saveProfile`, `remove(_:_:)`, `invite`, `revokeInvite`, the rest by the same names |
 
 **`notificationStore.js`**: state `{ items: [], appItems: [], groupItems: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
 
@@ -3123,7 +3123,7 @@ knows (`AtGroups.errorWords`), else its own:
 | `invite`, `revokeInvite` | Couldn’t send an invite. · Couldn’t take the invite back. |
 | `setUpTracking`, `setTrackingRoles` | Couldn’t set up tracking in the group. · Couldn’t change who takes part. |
 | `saveRole`, `removeRole` | Couldn’t save the role. · Couldn’t remove the role. |
-| `saveRule`, `removeRule`, `moveRule` | Couldn’t save the rule. · Couldn’t remove the rule. · Couldn’t move the rule. |
+| `saveRule`, `removeRule`, `setRuleOrder` | Couldn’t save the rule. · Couldn’t remove the rule. · Couldn’t save the order. |
 | `loadPolicy` (unless `quiet`), `setProfilePublic`, `setListed` | Couldn’t read the space’s settings. · Couldn’t change who can see the group. · Couldn’t change whether the group can be found. |
 | what was to be written over is gone, or there already (nothing is sent; the app's own words) | They aren’t in the group any more. · That role is gone. · That rule is gone. · That request is gone. · The group’s details are gone. Save again to write them anew. · There’s a role with that name already. |
 | what would leave it wrong (the same) | the words of `roleDeleteProblem`, for a role someone was given meanwhile · Pick at least one role, or nobody can take part. |
@@ -3151,10 +3151,12 @@ put in the record goes back as it was.
   someone deleted meanwhile aren't made again from half a patch: the press after
   that writes all the sheet shows.
 - `saveRule`: the title or the text, where the rule is now; a new one goes after
-  the highest place there is. `moveRule`: past the rule it was moved past,
-  wherever the two are now, with every rule's words of now, read again before each
-  one it writes; nothing is written where it is past it already, or where either
-  is gone.
+  the highest place there is. `setRuleOrder`: the rules in the order asked for,
+  one made meanwhile after them, each written with its words of now, read again
+  before it is; one that has gone isn't put back, and nothing is written where they
+  stand in that order already (`AtGroups.stand(_:in:)`: with no two of one number,
+  which a save stopped half way can leave). Stopped half way, the roster is read
+  again.
 - `setProfilePublic`, `setTrackingRoles`: the space's policy. Of the roles only
   the ones ticked or unticked are changed: one another app lets only read stays so.
   Where that would leave no role there is taking part, nothing is written.
@@ -5392,7 +5394,7 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func signOut(ofGroup:); saveProfile(_:_:picture:); setJoinPolicy(_:_:); setProfilePublic(_:_:); setListed(_:_:)
   public func admit(_:_:roles:); deny(_:_:); setRoles(_:_:_:from:); remove(_:_:); revokeInvite(_:uri:); setTrackingRoles(_:space:_:from:)
   public func saveRole(_:id:_:from: AtGroupRoleDraft?)              // from nil: a new one
-  public func removeRole(_:id:); saveRule(_:_:rkey:from:); removeRule(_:rkey:); moveRule(_:from:to:)
+  public func removeRole(_:id:); saveRule(_:_:rkey:from:); removeRule(_:rkey:); setRuleOrder(_:_ rkeys: [String])
 }
 ```
 
@@ -8250,3 +8252,9 @@ let go of; groups read eight at a time and kept once; that you ask to join is ke
 before the host is asked; the quarter of an hour of C-296 runs from the last whole
 read. Suites: `AtGroupMeanwhileTests` new, `AtGroupStoreTests`, `AtGroupSpacesTests`,
 `AtGroupActionsTests`, `AtGroupLeavingTests`.
+
+## Update log (2026-12-29: a group's rules, and their order)
+
+§2.23a: `setRuleOrder` for `moveRule`, one save for as many moves as were made (13
+§6.10). What another admin does meanwhile it treats as `moveRule` did. Suites:
+`AtGroupActionsTests`, `AtGroupMeanwhileTests`, `AtGroupLeavingTests`.

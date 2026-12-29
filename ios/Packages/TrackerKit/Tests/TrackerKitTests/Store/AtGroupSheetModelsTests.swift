@@ -14,7 +14,7 @@ private let put = "com.atproto.space.putRecord", delete = "com.atproto.space.del
 
 /// Each sheet with something to save, and its button.
 enum AtGroupPress: String, CaseIterable, Sendable, CustomTestStringConvertible {
-    case details, joinPolicy, visibility, listing, tracking, memberRoles, newRole, removeRole, newRule, moveRule, removeRule, invite, takeBack
+    case details, joinPolicy, visibility, listing, tracking, memberRoles, newRole, removeRole, newRule, ruleOrder, removeRule, invite, takeBack
 
     var testDescription: String { rawValue }
 
@@ -30,7 +30,7 @@ enum AtGroupPress: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .newRole: (put, AtGroupAdmin.roleSaved("Coach", isNew: true), "Couldn’t save the role.")
         case .removeRole: (delete, "Captain is gone.", "Couldn’t remove the role.")
         case .newRule: (put, "", "Couldn’t save the rule.")
-        case .moveRule: (put, "", "Couldn’t move the rule.")
+        case .ruleOrder: (put, "", "Couldn’t save the order.")
         case .removeRule: (delete, "Be kind is gone.", "Couldn’t remove the rule.")
         case .invite: ("com.atproto.space.createRecord", "Casey is invited.", "Couldn’t send an invite.")
         case .takeBack: (delete, "The invite to Casey is taken back.", "Couldn’t take the invite back.")
@@ -38,7 +38,7 @@ enum AtGroupPress: String, CaseIterable, Sendable, CustomTestStringConvertible {
     }
 
     /// Those whose button closes the sheet when it lands.
-    var closes: Bool { ![.newRole, .removeRole, .newRule, .moveRule, .removeRule, .takeBack].contains(self) }
+    var closes: Bool { ![.newRole, .removeRole, .newRule, .ruleOrder, .removeRule, .takeBack].contains(self) }
 
     /// The sheet open and ready, something changed in it, and what its button does.
     @MainActor func open(_ sheet: AtGroupSheetRig) async -> (model: any AtGroupSheetModel, press: @MainActor () async -> AtGroupSheetNext) {
@@ -96,14 +96,17 @@ enum AtGroupPress: String, CaseIterable, Sendable, CustomTestStringConvertible {
             model.open(nil)
             model.title = "Have fun"
             return (model, model.save)
-        case .moveRule:
+        case .ruleOrder:
             let model = AtGroupRulesModel(cx, group: AtGroupDeed.crew)
             await ready(model)
-            return (model, { await model.moveDown(model.rules[0]); return .stay })
+            model.openOrder()
+            _ = model.move("3krule0", by: 1)
+            return (model, { await model.saveOrder(); return .stay })
         case .removeRule:
             let model = AtGroupRulesModel(cx, group: AtGroupDeed.crew)
             await ready(model)
-            return (model, { await model.remove(model.rules[0]); return .stay })
+            model.open(model.rules[0])
+            return (model, { await model.remove(); return .stay })
         case .invite:
             let model = AtGroupInvitesModel(cx, group: AtGroupDeed.crew)
             await ready(model)

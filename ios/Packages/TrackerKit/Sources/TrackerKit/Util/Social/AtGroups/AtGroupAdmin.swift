@@ -297,12 +297,9 @@ public enum AtGroupAdmin {
     }
     public static let ruleTitleLabel = "Title"
     public static let ruleTextLabel = "What it means (optional)"
-    public static let moveUp = "Move up"
-    public static let moveDown = "Move down"
-    public static let moving = "Moving"
-    public static let removeRule = (label: "Remove", busy: "Removing")
-    /// "Move up Be kind", "Remove Be kind".
-    public static func ruleSpoken(_ action: String, _ title: String) -> String { "\(action) \(title)" }
+    public static let removeRule = (label: "Remove this rule", busy: "Removing")
+    /// Its title is also the button that opens it.
+    public static let ruleOrder = AtGroupSheet("Change the order")
     /// Where a rule stands among them, as an area's trackers are read.
     public static func place(_ n: Int, of total: Int) -> String { "\(n) of \(total)" }
     public static func moved(_ title: String, to place: String) -> String { "\(title) moved to \(place)." }

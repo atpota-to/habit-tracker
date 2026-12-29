@@ -190,7 +190,7 @@ allow that"):
 | Give and take roles | rewrite a member's membership; only roles in the person's `canAssign` union, and `member` always stays (group-host refuses a membership without it) |
 | Remove | delete the membership (only for a member whose every role the person may assign) |
 | Make, change and remove roles | `org.atgrp.role` in members, keyed by the role id (`roleIdFrom`: "Pace setter" is `pace-setter`). The editor names the spec's four permission sets and four narrow grants (`ROLE_CAPABILITIES`); any other permission a role holds is kept as it is. What the person may offer comes from group-host's `getGroup` (`viewer.grantable`) where it answers, else from their own roles; the host refuses anything more (nobody gives more than they hold). A role still held, and `member`, can't go |
-| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, move (rewriting only the orders that change), remove |
+| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, remove, and change the order (moved on the device, then one save that rewrites only the orders that change) |
 | Who can see it | the meta space's policy: `publicRead` on or off (`com.atproto.space.getSpace`, `updateSpace`) |
 | Who takes part in tracking | the tracker space's policy: which roles read and write; a grant's own `permissions` are kept |
 | Who can find it | the group's `org.atgrp.declaration` in its **public** repo (spec §8), put or deleted (see Finding groups) |

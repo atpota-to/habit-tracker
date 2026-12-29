@@ -110,6 +110,26 @@ struct GroupSheetGo: View {
     }
 }
 
+/// Takes away what an editor is open on, under its fields. `problem`: why it
+/// can't go yet, under the button, which stays in reach.
+struct GroupSheetRemove: View {
+    let words: (label: String, busy: String)
+    let isBusy: Bool
+    var problem: String?
+    let action: () -> Void
+    @Environment(SyncStatus.self) private var sync
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.s3) {
+            Button(words.label, action: action)
+                .buttonStyle(.concept(.secondary, size: .sm, busy: isBusy, busyLabel: words.busy, waits: problem != nil || !sync.online))
+                .accessibilityHint(Text(verbatim: problem ?? (sync.online ? "" : AtGroupPage.needsConnection)))
+                .padding(.horizontal, 6)
+            if let problem { AtGroupSmall(problem) }
+        }
+    }
+}
+
 /// Roles to tick, one under another.
 struct RoleBoxes: View {
     private let legend: String

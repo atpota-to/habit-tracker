@@ -381,7 +381,8 @@ accessibility tree).
 --keep               leave the dev server running and print its URL
 --writes             write <out>/writes.jsonl: every PDS write the app made, whole, one JSON
                      line each ({ shot, status, xrpc, public, space?, collection, rkey,
-                     record }; `public` false for a write into a space, a private part's),
+                     record }; `public` false for a write into a space, a private part's;
+                     `group` the DID on a write made as an Atmosphere Group),
                      so a privacy check greps the public writes and posts:
                      `jq -c 'select(.public)' writes.jsonl | grep -E '"key":"hr"|/space/'`
 --verbose            echo every console message, page error and failed request, every write

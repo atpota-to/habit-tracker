@@ -250,6 +250,15 @@ extension XCTestCase {
         XCTFail("it is still moving")
         return frame
     }
+
+    /// Whether it is so within ten seconds.
+    @MainActor func becomes(_ done: () -> Bool) -> Bool {
+        for _ in 0..<50 {
+            if done() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
 }
 
 private extension XCUIElement {

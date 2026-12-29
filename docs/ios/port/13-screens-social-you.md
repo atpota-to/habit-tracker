@@ -2728,7 +2728,7 @@ goes, `words` (title, line, button), and
 | `AtGroupTrackingModel` | Who takes part in tracking | its tracker space's policy | configure that space |
 | `AtGroupMemberRolesModel` | a member's roles | | give roles |
 | `AtGroupRolesModel` | Roles, and one role | what the host lets you give | edit or give roles |
-| `AtGroupRulesModel` | Rules, and one rule | | edit rules |
+| `AtGroupRulesModel` | Rules, their order, and one rule | | edit rules |
 | `AtGroupInvitesModel` | Invite people | | invite |
 | `AtGroupInvitesOutModel` | Invites waiting | the invites, each time it opens | invite |
 
@@ -2746,9 +2746,14 @@ goes, `words` (title, line, button), and
   your own roles do. `Every role` ticked hides the rest of `Which roles it can
   give`. A role that is given to someone can't be removed, with the reason under
   the button. A save closes only the editor it was made in.
-- **Rules**: `busy` names the one button that is (save, up, down or remove, by
-  the rule); the others wait. A move toasts nothing, since the list shows it: it
-  answers the words for VoiceOver.
+- **Rules**: three pages of one sheet (`page`): the list, `Change the order`, which
+  takes two rules (`hasOrder`), and the editor, which removes its rule too.
+  `ordered` is the order as it was left here (`move(_:by:)`, `drop(_:before:)`,
+  which answer the words for VoiceOver): this device's alone until `saveOrder()`
+  sends it, once it isn't the list's any more (`canSaveOrder`). Back drops it. One
+  refused stays as it was left, and can be sent again even where the list has come to
+  read as it does. A rule that has gone since leaves it, and a new one comes after the
+  others; with one rule left the list comes back.
 - **Invite people**: held by the page, so who was picked and the message last
   while it is open. They are invited one at a time; where one couldn't be, those
   before are said (`AtGroupAdmin.invited`) and the sheet stays with the rest. Who
@@ -2774,29 +2779,36 @@ All stand in `SheetScaffold`: from the foot of a phone, a dialog on an iPad.
   before that.
 - **The foot**: Cancel, and the press, busy in its own word. While it runs the ×
   is off and Cancel isn't. Roles and Rules have Done and `New role` or `Add a
-  rule`, their editors Back and the press; Invites waiting has Done alone.
+  rule`, their editors and the rules' order Back and the press; Invites waiting has
+  Done alone.
 - **Offline** the sheet says `This needs a connection.` under what it holds, and
   every button that sends something is grey, still in reach, with that for its
-  hint. The two lists open their editors all the same, and
-  Roles, which sends nothing, doesn't say it.
+  hint. The lists of roles and rules send nothing, so they don't say it, and open
+  their pages all the same.
 - **Closing** with something typed drops it without asking, as the app's other
   sheets and the web's do. A New group's flow is what asks (§6.7).
 - **A wrong field** has its problem under it, and takes the keyboard. The sheet
   scrolls until the problem shows too, over the keyboard (10 §9.7).
-- **A list and its editor** are each a sheet of their own title in the one that is
-  up; VoiceOver starts at the new title (`SheetTitleFocus`, 10 §9.7), as it does once a
-  rule is removed. An invite taken back goes on to the next Take back, else to
-  `No invites waiting.`
+- **A list, its editor and the rules' order** are each a sheet of their own title in
+  the one that is up; VoiceOver starts at the new title (`SheetTitleFocus`, 10 §9.7).
+  An invite taken back goes on to the next Take back, else to `No invites waiting.`
 - **Details**: the picture at 60 beside its button, over it at the accessibility
   sizes; a picked one stands there at once.
 - **Roles to tick** are a `CheckboxList` (`RoleBoxes`); one that isn't yours to give
   is drawn off. In the role editor `What it can do` is grey lines until the host
   has said what you may give.
-- **Rules**: Move up, Move down and Remove stand under a rule, so its words keep the
-  row's width; the row itself opens its editor. VoiceOver reads a rule's place
-  with it ("2 of 5"), moves it from the row's actions too, and hears where it
-  went ("Be kind moved to 2 of 5."), as an area's trackers do (12); it stays with the
-  button that moved the rule, or at either end goes on to the other one.
+- **Remove this role and Remove this rule** (`GroupSheetRemove`) stand under their
+  editor's fields: secondary, small, as wide as their words, never red. One press.
+- **Rules**: a rule is its title, its text under it and a chevron, and opens its
+  editor; nothing else stands on it. From two rules on, `Change the order` is under
+  the list, drawn as Remove is.
+- **Change the order**: a rule is its title alone, with two round buttons at its end
+  (`Move Be kind up`, `Move Be kind down`), the check-ins' own (`MoveButtons`, 11);
+  under it at the accessibility sizes. The rest is as an area's Edit has it (12 §3.5):
+  at either end the button stays in reach, grey, with the rule's place for its hint,
+  and does nothing; a rule held is dragged; and VoiceOver reads its place with it
+  ("2 of 5"), moves it from the row's actions too, stays with the button that moved
+  it and hears where it went ("Be kind moved to 2 of 5.").
 - The keyboard comes by itself only with one attached (Invite people's search, a
   rule's title).
 
@@ -6156,3 +6168,11 @@ challenge in a group is for a group on your own account. Suites:
 `AtGroupsListModelTests`, `AtGroupPageModelTests`, `AtGroupRulesModelTests`,
 `ChallengePageTests`; what
 VoiceOver says and where it goes was heard in the simulator, which no suite does.
+
+## Update log (2026-12-29: a group's rules, and their order)
+
+§6.10. Move up, Move down and Remove stood under every rule as bare words. A rule only
+opens now: `Change the order` is a page of its own, saved once, and `Remove this rule`
+is in the editor, as on the web. Suites: `AtGroupRulesModelTests` and, in the
+simulator, `AtGroupsUITests` (`testTheRulesOfAGroup` and the sheets' two audits); what
+VoiceOver says and where it goes was heard on the iPhone.

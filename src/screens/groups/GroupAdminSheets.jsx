@@ -7,20 +7,21 @@
 //   RoleListSheet    the group's roles, each opening its editor in place
 //                    (name, about, new members get it, what it can do, which
 //                    roles it can give), New role, Remove a role nobody has
-//   RulesSheet       the rules in order: add, edit, move up and down, remove
+//   RulesSheet       the rules in order, each opening its editor in place
+//                    (title, what it means, Remove this rule), Add a rule,
+//                    and Change the order, whose moves wait for one Save
 //   VisibilitySheet  who can see its name and about (the meta space's publicRead)
 //   TrackingSheet    which roles take part in its tracking (the tracker space's grants)
 //   InvitesSentSheet the invites still out, each to take back (group-host's list)
 //   DeleteGroupSheet ending the group, on its host
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Avatar, Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, List, ListRow, Loading, ResponsiveSheet, SkeletonText, TextArea } from '../../ui'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Avatar, Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, IconButton, Icons, List, ListRow, Loading, ResponsiveSheet, SkeletonText, TextArea } from '../../ui'
 import {
   deleteWholeGroup,
   loadDetail,
   loadInvitesSent,
   loadDeclared,
   loadPolicy,
-  moveRule,
   removeRole,
   removeRule,
   revokeInviteSent,
@@ -28,6 +29,7 @@ import {
   saveRule,
   setListed,
   setProfilePublic,
+  setRuleOrder,
   setTrackingRoles,
 } from '../../state/groupStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -46,11 +48,12 @@ import {
   roleSummary,
   rolesTakingPart,
   ruleProblem,
+  rulesInOrder,
 } from '../../utils/atgroups.js'
+import { moveIn } from '../../utils/checkinSetup.js'
 import { MEMBER_ROLE } from '../../constants/groups.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
 import s from './Groups.module.css'
-import g from './GroupPage.module.css'
 import a from './AtGroupPage.module.css'
 
 const personName = (p) => p?.displayName || (p?.handle ? `@${p.handle}` : 'Someone')
@@ -254,42 +257,131 @@ export function RoleListSheet({ open, onClose, groupDid, entry, abilities, myDid
 
 // ---- rules ----
 
+/**
+ * Three pages of one sheet: the rules, one rule's editor, and Change the
+ * order. The order is this device's until Save, which writes it once
+ * (setRuleOrder); Back drops it.
+ */
 export function RulesSheet({ open, onClose, groupDid, entry }) {
   const rules = entry?.roster?.rules || []
   const [editing, setEditing] = useState(null) // null | 'new' | rkey
   const [draft, setDraft] = useState({ title: '', text: '' })
   const [tried, setTried] = useState(false)
+  const [order, setOrder] = useState(null) // null | the rkeys, as Change the order has them so far
+  const [said, setSaid] = useState('')
+  const [unsaved, setUnsaved] = useState(false) // a save of the order that hasn't landed: under way, or refused
   const [busy, setBusy] = useState(null)
-  const titleRef = useRef(null)
   const [touch] = useState(() => isTouchDevice())
+  const refs = useRef(new Map())
+  const setRef = (key) => (el) => (el ? refs.current.set(key, el) : refs.current.delete(key))
+  // The sheet stays up while its page changes, and its body keeps the scroll
+  // the last page left it, so a page just drawn starts at its top and takes
+  // focus itself (else it falls to the document with the button that went).
+  // After a move it stays on the button pressed: moving the row's node takes
+  // it off. Either way what has focus is brought into view.
+  const focusNext = useRef(null)
+  const ordering = !!order
+  useLayoutEffect(() => {
+    const body = refs.current.get('page')?.parentElement
+    if (body) body.scrollTop = 0
+  }, [editing, ordering])
+  useLayoutEffect(() => {
+    const want = focusNext.current
+    if (!want) return
+    focusNext.current = null
+    const el = refs.current.get(want) || refs.current.get('add')
+    if (el && document.activeElement !== el) el.focus({ preventScroll: true })
+    ;(el?.closest('li') || el)?.scrollIntoView({ block: 'nearest' })
+  }, [editing, order])
+  // The rules can change under a page (another admin's, or read again after a
+  // save stopped half way) and take what had focus with them, or leave Save
+  // with nothing to save: Back has it then, or Add a rule on the list.
+  useLayoutEffect(() => {
+    const at = document.activeElement
+    if (open && (at === document.body || at?.disabled)) (refs.current.get('back') || refs.current.get('add'))?.focus({ preventScroll: true })
+  }, [rules]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (open) setEditing(null)
+    if (!open) return
+    focusNext.current = null
+    setEditing(null)
+    setOrder(null)
   }, [open])
+  // With one rule left, or none, there is nothing to order: the list comes back.
+  useEffect(() => {
+    if (order && rules.length < 2) setOrder(null)
+  }, [order, rules.length])
+
+  // Back to the list, at the rule that was open (Add a rule for a new one, or
+  // one that has gone). A save can land after Back, with another page up by
+  // then, so only the page that asked for it is left; leaveOrder the same.
+  const leaveEditor = (page) => {
+    focusNext.current = `open|${page}`
+    setEditing((now) => (now === page ? null : now))
+  }
   const start = (rule) => {
     setDraft(rule ? { title: rule.title, text: rule.text } : { title: '', text: '' })
     setTried(false)
+    // On a phone the title's keyboard would cover the rest of the sheet.
+    focusNext.current = touch ? 'back' : 'title'
     setEditing(rule ? rule.rkey : 'new')
   }
+  const rule = rules.find((r) => r.rkey === editing)
   const problem = ruleProblem(draft)
   const save = async () => {
     if (busy) return
     if (problem) {
       setTried(true)
-      titleRef.current?.focus()
+      refs.current.get('title')?.focus()
       return
     }
     setBusy('save')
     try {
-      if (await saveRule(groupDid, draft, editing === 'new' ? null : editing)) setEditing(null)
+      if (await saveRule(groupDid, draft, editing === 'new' ? null : editing)) leaveEditor(editing)
     } finally {
       setBusy(null)
     }
   }
-  const run = async (key, fn) => {
+  const remove = async () => {
     if (busy) return
-    setBusy(key)
+    setBusy('remove')
     try {
-      await fn()
+      if (await removeRule(groupDid, rule.rkey)) {
+        pushToast(`${rule.title} is gone.`)
+        leaveEditor(rule.rkey)
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const shown = order ? rulesInOrder(rules, order) : rules
+  const changed = shown.some((r, i) => r !== rules[i])
+  const startOrder = () => {
+    setSaid('')
+    setUnsaved(false)
+    focusNext.current = `${rules[0].rkey}|1`
+    setOrder(rules.map((r) => r.rkey))
+  }
+  const leaveOrder = () => {
+    focusNext.current = 'order'
+    setOrder((now) => (now === order ? null : now))
+  }
+  const move = (r, dir) => {
+    const res = moveIn(shown.map((x) => x.rkey), r.rkey, dir)
+    if (!res) return
+    focusNext.current = `${r.rkey}|${dir}`
+    setOrder(res.list)
+    setSaid(`${r.title} moved to ${res.index + 1} of ${res.total}.`)
+  }
+  const saveOrder = async () => {
+    if (busy) return
+    setBusy('order')
+    setUnsaved(true)
+    try {
+      if (await setRuleOrder(groupDid, order)) {
+        setUnsaved(false)
+        leaveOrder()
+      }
     } finally {
       setBusy(null)
     }
@@ -301,10 +393,9 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
         open={open}
         onClose={onClose}
         title={editing === 'new' ? 'New rule' : 'Edit the rule'}
-        initialFocus={touch ? undefined : titleRef}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setEditing(null)}>
+            <Button ref={setRef('back')} variant="secondary" onClick={() => leaveEditor(editing)}>
               Back
             </Button>
             <Button full onClick={save} busy={busy === 'save'} busyLabel="Saving">
@@ -313,9 +404,70 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
           </>
         }
       >
-        <div className={s.sheetBody}>
-          <Field ref={titleRef} label="Title" value={draft.title} maxLength={64} autoComplete="off" error={tried && problem ? problem.message : undefined} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+        <div ref={setRef('page')} className={s.sheetBody}>
+          <Field ref={setRef('title')} label="Title" value={draft.title} maxLength={64} autoComplete="off" error={tried && problem ? problem.message : undefined} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
           <TextArea label="What it means (optional)" rows={3} maxLength={2000} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+          {rule && (
+            <div className={a.manage}>
+              <div>
+                <Button variant="secondary" size="sm" onClick={remove} busy={busy === 'remove'} busyLabel="Removing">
+                  Remove this rule
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </ResponsiveSheet>
+    )
+  }
+  if (order && rules.length > 1) {
+    return (
+      <ResponsiveSheet
+        open={open}
+        onClose={onClose}
+        title="Change the order"
+        footer={
+          <>
+            <Button ref={setRef('back')} variant="secondary" onClick={leaveOrder}>
+              Back
+            </Button>
+            <Button full onClick={saveOrder} busy={busy === 'order'} busyLabel="Saving" disabled={!changed && !unsaved}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <div ref={setRef('page')} className={s.sheetBody}>
+          <List label="Rules">
+            {shown.map((r, i) => (
+              <ListRow
+                key={r.rkey}
+                size="lg"
+                title={r.title}
+                trailing={
+                  <span className={a.moves}>
+                    <IconButton
+                      ref={setRef(`${r.rkey}|-1`)}
+                      label={`Move ${r.title} up`}
+                      icon={<Icons.chevronDown size={20} className={a.up} />}
+                      aria-disabled={i === 0 || undefined}
+                      onClick={() => move(r, -1)}
+                    />
+                    <IconButton
+                      ref={setRef(`${r.rkey}|1`)}
+                      label={`Move ${r.title} down`}
+                      icon={<Icons.chevronDown size={20} />}
+                      aria-disabled={i === shown.length - 1 || undefined}
+                      onClick={() => move(r, 1)}
+                    />
+                  </span>
+                }
+              />
+            ))}
+          </List>
+          <p className="sr" role="status" aria-live="polite">
+            {said}
+          </p>
         </div>
       </ResponsiveSheet>
     )
@@ -331,39 +483,30 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
           <Button variant="secondary" onClick={onClose}>
             Done
           </Button>
-          <Button full onClick={() => start(null)}>
+          <Button ref={setRef('add')} full onClick={() => start(null)}>
             Add a rule
           </Button>
         </>
       }
     >
-      <div className={s.sheetBody}>
+      <div ref={setRef('page')} className={s.sheetBody}>
         {rules.length ? (
-          <ul className={g.challenges} role="list" aria-label="Rules">
-            {rules.map((r, i) => (
-              // The moves go under the rule, so its words keep the row's width.
-              <li key={r.rkey || r.uri} className={g.challenge}>
-                <ListRow as="div" title={r.title} subtitle={r.text || undefined} onClick={() => start(r)} />
-                <div className={a.ruleButtons}>
-                  {i > 0 && (
-                    <Button variant="text" size="sm" onClick={() => run(`up-${i}`, () => moveRule(groupDid, i, i - 1))} busy={busy === `up-${i}`} busyLabel="Moving" aria-label={`Move up ${r.title}`}>
-                      Move up
-                    </Button>
-                  )}
-                  {i < rules.length - 1 && (
-                    <Button variant="text" size="sm" onClick={() => run(`down-${i}`, () => moveRule(groupDid, i, i + 1))} busy={busy === `down-${i}`} busyLabel="Moving" aria-label={`Move down ${r.title}`}>
-                      Move down
-                    </Button>
-                  )}
-                  <Button variant="text" size="sm" onClick={() => run(`rm-${i}`, async () => (await removeRule(groupDid, r.rkey)) && pushToast(`${r.title} is gone.`))} busy={busy === `rm-${i}`} busyLabel="Removing" aria-label={`Remove ${r.title}`}>
-                    Remove
-                  </Button>
-                </div>
-              </li>
+          <List label="Rules">
+            {rules.map((r) => (
+              <ListRow key={r.rkey} ref={setRef(`open|${r.rkey}`)} title={r.title} subtitle={r.text || undefined} onClick={() => start(r)} />
             ))}
-          </ul>
+          </List>
         ) : (
           <p className={s.line}>No rules yet.</p>
+        )}
+        {rules.length > 1 && (
+          <div className={a.manage}>
+            <div>
+              <Button ref={setRef('order')} variant="secondary" size="sm" onClick={startOrder}>
+                Change the order
+              </Button>
+            </div>
+          </div>
         )}
       </div>
     </ResponsiveSheet>

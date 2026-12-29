@@ -105,14 +105,25 @@ import Testing
     @Test func rules() {
         #expect(AtGroups.ruleProblem(AtGroupRuleDraft(title: " ")) == AtGroupProblem(field: "title", message: "Give the rule a title."))
         #expect(AtGroups.ruleProblem(AtGroupRuleDraft(title: "Be kind")) == nil)
-        func moved(_ orders: [Int?], _ from: Int, _ to: Int) -> [String] {
+    }
+
+    @Test func theirOrder() {
+        func order(_ orders: [Int?], _ rkeys: [String]) -> (list: [String], writes: [String]) {
             let rules = zip(["a", "b", "c"], orders).map { AtGroupRule(rkey: $0, title: $0, order: $1) }
-            return AtGroups.reorder(rules, from: from, to: to).map { "\($0.rule.rkey)\($0.order)" }
+            return (AtGroups.inOrder(rules, by: rkeys).map(\.rkey), AtGroups.order(rules, by: rkeys).map { "\($0.rule.rkey)\($0.order)" })
         }
-        #expect(moved([0, 1, 2], 2, 0) == ["c0", "a1", "b2"])
-        #expect(moved([0, 1, 2], 0, 1) == ["b0", "a1"], "only those whose place changes")
-        #expect(moved([0, 1, 2], 0, 0) == [] && moved([0, 1, 2], 0, 9) == [] && moved([0, 1, 2], -1, 0) == [])
-        #expect(moved([nil, nil], 0, 1) == ["b0", "a1"], "rules without a place get one")
-        #expect(moved([5, 6, 7], 0, 1) == ["b0", "a1", "c2"])
+        #expect(order([0, 1, 2], ["c", "a", "b"]) == (["c", "a", "b"], ["c0", "a1", "b2"]))
+        #expect(order([0, 1, 2], ["b", "a", "c"]) == (["b", "a", "c"], ["b0", "a1"]), "only those whose place changes")
+        #expect(order([0, 1, 2], ["a", "b", "c"]) == (["a", "b", "c"], []) && order([0, 1, 2], []) == (["a", "b", "c"], []))
+        #expect(order([0, 1, 2], ["c"]) == (["c", "a", "b"], ["c0", "a1", "b2"]), "one it doesn’t name comes after, as it stood")
+        #expect(order([0, 1, 2], ["x", "b", "x", "a", "b", "c"]) == (["b", "a", "c"], ["b0", "a1"]), "no rule’s key, and one twice")
+        #expect(order([nil, nil], ["b", "a"]) == (["b", "a"], ["b0", "a1"]), "rules without a place get one")
+        #expect(order([5, 6, 7], ["b", "a", "c"]) == (["b", "a", "c"], ["b0", "a1", "c2"]))
+
+        func stand(_ orders: [Int?], _ rkeys: [String]) -> Bool {
+            AtGroups.stand(zip(["a", "b", "c"], orders).map { AtGroupRule(rkey: $0, title: $0, order: $1) }, in: rkeys)
+        }
+        #expect(stand([0, 1, 2], ["a", "b", "c"]) && stand([5, 7, nil], ["a", "x"]) && stand([nil, nil, nil], []))
+        #expect(!stand([0, 1, 2], ["b"]) && !stand([0, 0, 2], ["a", "b", "c"]), "two with one number stand by their keys alone")
     }
 }

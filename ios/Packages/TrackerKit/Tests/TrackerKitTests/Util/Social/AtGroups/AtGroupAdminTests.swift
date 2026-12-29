@@ -141,8 +141,9 @@ import Testing
     @Test func rules() {
         #expect(Admin.ruleEditor(isNew: true) == AtGroupSheet("New rule", go: "Add the rule"))
         #expect(Admin.ruleEditor(isNew: false) == AtGroupSheet("Edit the rule", go: "Save"))
-        #expect(Admin.ruleSpoken(Admin.moveUp, "Be kind") == "Move up Be kind")
-        #expect(Admin.ruleSpoken(Admin.removeRule.label, "Be kind") == "Remove Be kind")
+        #expect(Admin.ruleOrder == AtGroupSheet("Change the order", go: "Save", busy: "Saving"))
+        #expect(Admin.removeRule == ("Remove this rule", "Removing"))
+        #expect(Admin.moved("Be kind", to: Admin.place(2, of: 5)) == "Be kind moved to 2 of 5.")
         #expect(Admin.ruleDraft(B.roster.rules[1]) == AtGroupRuleDraft(title: "Log honestly", text: "Only miles you ran."))
         #expect(Admin.ruleDraft(nil) == AtGroupRuleDraft())
     }

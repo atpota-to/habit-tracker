@@ -52,7 +52,6 @@ private struct RoleEditor: View {
     @Bindable var model: AtGroupRolesModel
     /// `AtGroupProblem.field`.
     @FocusState private var focus: String?
-    @Environment(SyncStatus.self) private var sync
 
     var body: some View {
         SheetScaffold(title: model.words.title, closeDisabled: model.isSaving) {
@@ -69,7 +68,11 @@ private struct RoleEditor: View {
                 if !model.gives.isEmpty {
                     RoleBoxes(legend: AtGroupAdmin.gives.legend, hint: AtGroupAdmin.gives.hint, model.gives) { model.setGives($0, on: $1) }
                 }
-                if model.hasRemove { remove }
+                if model.hasRemove {
+                    GroupSheetRemove(words: AtGroupAdmin.removeRole, isBusy: model.isRemoving, problem: model.removeProblem) {
+                        Task { await model.remove() }
+                    }
+                }
             }
         } footer: {
             Button(AtGroupAdmin.back) { model.back() }.buttonStyle(.concept(.secondary))
@@ -96,19 +99,6 @@ private struct RoleEditor: View {
                     .disabled(!box.isOpen)
                 }
             }
-        }
-    }
-
-    /// In reach where someone still has it, with why it can't go.
-    private var remove: some View {
-        let problem = model.removeProblem
-        return VStack(alignment: .leading, spacing: Space.s3) {
-            Button(AtGroupAdmin.removeRole.label) { Task { await model.remove() } }
-                .buttonStyle(.concept(.secondary, size: .sm, busy: model.isRemoving, busyLabel: AtGroupAdmin.removeRole.busy,
-                                      waits: problem != nil || !sync.online))
-                .accessibilityHint(Text(verbatim: problem ?? (sync.online ? "" : AtGroupPage.needsConnection)))
-                .padding(.horizontal, 6)
-            if let problem { AtGroupSmall(problem) }
         }
     }
 }
