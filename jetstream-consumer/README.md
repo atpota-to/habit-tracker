@@ -208,6 +208,9 @@ made-up clock. `npm run measure` says how many events a second it takes
 (`-- --src <dir>` for another version's `src`). Both need Node 22.15 or later and
 no network.
 
+`npm run check:columns` asks the real database (`.env`) whether it has every
+column the registry writes. It only reads.
+
 ## Run locally
 
 Always do a **dry run first** to verify column mappings against live traffic
@@ -228,34 +231,66 @@ select record->>'name' from trackerapp.trackerapp_tracker_records limit 5;
 
 ## Deploy
 
-Long-running WebSocket worker; run it under systemd. To reuse the DigitalOcean
-droplet that already runs the anisota consumer, install it as a SECOND service in
-its **own** directory `/root/tracker-jetstream-consumer` (anisota's lives in
-`/root/jetstream-consumer` — keep them separate). Unit file:
-[`tracker-jetstream.service`](tracker-jetstream.service) (already points at the
-tracker dir + `.env`).
+It runs under systemd on the owner's droplet, beside the anisota consumer, in its
+**own** directory `/root/tracker-jetstream-consumer` (anisota's is
+`/root/jetstream-consumer`). That directory is a plain copy of this one, with
+`.env` and the cursors in it.
+
+**A push to `main` that touches this folder puts it live**
+([`consumer.yml`](../.github/workflows/consumer.yml)): GitHub runs `npm run check`,
+then asks the droplet to deploy the commit, which it fetches itself
+([`droplet/deploy.sh`](droplet/deploy.sh)). The droplet
+
+- **stops, changing nothing**, when the database lacks a column the registry
+  writes (`scripts/check-columns.mjs`; it says which), when
+  `tracker-jetstream.service` isn't the unit installed, or when somebody edited
+  the live files;
+- **restarts only if the code changed** (`src/`, the package files);
+- **goes back by itself** when the new code doesn't stay up and move its cursor.
+
+| To | Do |
+|---|---|
+| Ship a change that needs SQL | apply the SQL in Supabase, then merge. Merged first: apply it, then Actions → Consumer → Run workflow |
+| Roll back | Run workflow with an older commit's full SHA, or on the droplet `/opt/ethogram-deploy/deploy.sh <commit>` |
+| Try a branch | `/opt/ethogram-deploy/deploy.sh <commit>` on the droplet |
+| Restart on the same code | `FORCE=1 /opt/ethogram-deploy/deploy.sh` |
+| See what was deployed | `/opt/ethogram-deploy/deploys.log` |
+| See how it does | `journalctl -u tracker-jetstream -n 50` |
+
+Records of a collection that is new to the registry, made before it was, come in
+with the weekly look, or at once with `node src/backfill.js` in the live folder.
+
+The unit's `ExecStart` is replaced on the droplet by a drop-in
+(`/etc/systemd/system/tracker-jetstream.service.d/node22.conf`), since its
+`/usr/bin/node` is an old one.
+
+### Setting it up
+
+Once, as root on the droplet:
 
 ```bash
-# from repo root — note the DISTINCT target dir (not anisota's)
-rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
-ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
-# create the env file: SUPABASE_URL + SUPABASE_KEY (service-role) for the atpota.to project
-ssh root@HOST 'cp /root/tracker-jetstream-consumer/.env.example /root/tracker-jetstream-consumer/.env && nano /root/tracker-jetstream-consumer/.env'
-# install/enable the unit (separate from anisota-jetstream.service)
-ssh root@HOST 'cp /root/tracker-jetstream-consumer/tracker-jetstream.service /etc/systemd/system/tracker-jetstream.service && systemctl daemon-reload && systemctl enable --now tracker-jetstream'
-ssh root@HOST 'journalctl -u tracker-jetstream -f'
+# the live copy, its .env (SUPABASE_URL, and SUPABASE_KEY: the service-role key), and the unit
+git clone https://github.com/atpota-to/habit-tracker.git /tmp/ethogram && cd /tmp/ethogram
+cp -r jetstream-consumer /root/tracker-jetstream-consumer
+cd /root/tracker-jetstream-consumer && npm ci --omit=dev && install -m 600 .env.example .env && nano .env
+cp tracker-jetstream.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now tracker-jetstream
+
+# deploys: the two scripts, a bare clone, and the commit that is live
+install -d /opt/ethogram-deploy && install -m 755 droplet/*.sh /opt/ethogram-deploy/
+git init --bare /opt/ethogram-deploy/repo.git
+# (an SSH address and a deploy key that can read it instead, if the repository is private)
+git -C /opt/ethogram-deploy/repo.git remote add origin https://github.com/atpota-to/habit-tracker.git
+git -C /opt/ethogram-deploy/repo.git fetch origin
+git -C /tmp/ethogram rev-parse HEAD > /opt/ethogram-deploy/running
 ```
 
-For a **registry-only change** (just `src/collections.js`, no new deps), copy
-that one file and restart — no `npm install` needed. When the change promotes a
-new column, apply its SQL first (for units, `sql/025_units.sql`; for routes,
-`sql/026_routes.sql`): a missing table is skipped, but a missing column fails
-every upsert to that table.
+Then a key for GitHub Actions: its public half in `/root/.ssh/authorized_keys`,
+after `restrict,command="/opt/ethogram-deploy/ci-deploy.sh"`, and its private half
+in the repository's `DROPLET_DEPLOY_KEY` secret and nowhere else. It can only ask
+for a commit that is on `main`; what is on `main` runs as root there.
 
-```bash
-scp jetstream-consumer/src/collections.js root@HOST:/root/tracker-jetstream-consumer/src/collections.js
-ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jetstream -n 25 --no-pager'
-```
+`/opt/ethogram-deploy` keeps its own copies of the two scripts: after changing
+`droplet/`, copy them there by hand. A deploy says so when they differ.
 
 ## Configuration
 
