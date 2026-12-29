@@ -9,8 +9,8 @@ import Testing
 
 struct SpaceServiceTests {
     private static let alex = "did:plc:alex"
-    private static let personal = "at://did:plc:alex/space/app.ethogram.personal/self"
-    private static let group = "at://did:plc:alex/space/app.ethogram.group/3lgroupskey22"
+    private static let personal = "at:space/did:plc:alex/app.ethogram.personal/self"
+    private static let group = "at:space/did:plc:alex/app.ethogram.group/3lgroupskey22"
     private static let list = "com.atproto.space.listRecords"
     private static let down = XRPCError(status: 502, code: nil, message: "down")
     private static let on: BFFCapabilities = {
@@ -31,10 +31,11 @@ struct SpaceServiceTests {
                                    ids: SequenceIDSource(), clock: device)
         }
 
-        var saved: String? { kv.string(forKey: "tracker-spaces-support") }
+        var saved: String? { word(of: alex) }
+        func word(of did: String) -> String? { kv.string(forKey: "tracker-spaces-support-\(did)") }
 
         func save(_ served: Bool, hoursAgo: Int) {
-            kv.setString(#"{"v":\#(served),"at":\#(1792351200000 - hoursAgo * 3_600_000)}"#, forKey: "tracker-spaces-support")
+            kv.setString(#"{"v":\#(served),"at":\#(1792351200000 - hoursAgo * 3_600_000)}"#, forKey: "tracker-spaces-support-\(alex)")
         }
     }
 
@@ -59,7 +60,7 @@ struct SpaceServiceTests {
         let rig = await BFFRig.signedIn(Self.alex, token: "tok", others: ["did:plc:b": "tok-b"])
         let theirs = Rig(rig.client.agent, client: rig.client).service.of("did:plc:b")
         rig.net.enqueue(.json(["success": true, "data": ["spaces": []]]))
-        #expect(try await theirs.listSpaces().isEmpty)
+        #expect(try await theirs.listSpaces(.group).isEmpty)
         for _ in 0 ..< 2 { rig.net.enqueue(.json(["success": true, "data": ["records": [], "members": []]])) }
         #expect(try await theirs.readAcrossMembers(space: Self.group, collections: ["a.b.c"]).records.isEmpty)
         #expect(try await theirs.loadSpaceLabel(Self.group) == nil)
@@ -91,8 +92,8 @@ struct SpaceServiceTests {
     @Test func noGrantNoQuestion() async {
         let agent = FakeRepoAgent(did: Self.alex)
         let rig = Rig(agent)
-        #expect(await rig.service.probeSupport(capabilities: BFFCapabilities(), hasAgent: true) == SpaceProbe(supported: false, reason: .backend))
-        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: false) == SpaceProbe(supported: false, reason: .backend))
+        #expect(await rig.service.probeSupport(capabilities: BFFCapabilities(), hasAgent: true, did: Self.alex) == SpaceProbe(supported: false, reason: .backend))
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: false, did: Self.alex) == SpaceProbe(supported: false, reason: .backend))
         #expect(agent.calls.isEmpty && rig.saved == nil)
     }
 
@@ -100,19 +101,20 @@ struct SpaceServiceTests {
         let agent = FakeRepoAgent(did: Self.alex)
         let recent = Rig(agent)
         recent.save(false, hoursAgo: 23)
-        #expect(await recent.service.probeSupport(capabilities: Self.on, hasAgent: true) == SpaceProbe(supported: false, reason: .pds))
+        #expect(await recent.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex) == SpaceProbe(supported: false, reason: .pds))
         #expect(agent.calls.isEmpty)
         // Read once, it keeps for as long as the app runs.
         recent.device.pass(3 * 60 * 60)
-        #expect(await recent.service.probeSupport(capabilities: Self.on, hasAgent: true).supported == false)
+        #expect(await recent.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).supported == false)
         #expect(agent.calls.isEmpty)
 
         let old = Rig(agent)
         old.save(false, hoursAgo: 25)
-        #expect(await old.service.probeSupport(capabilities: Self.on, hasAgent: true) == SpaceProbe(supported: true))
-        #expect(agent.calls == [.init(nsid: "com.atproto.space.listSpaces", input: ["limit": 1])])
+        #expect(await old.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex) == SpaceProbe(supported: true))
+        // A listing of one type: of every type, it would take a grant for each.
+        #expect(agent.calls == [.init(nsid: "com.atproto.space.listSpaces", input: ["limit": 1, "spaceType": "app.ethogram.group"])])
         #expect(old.saved == #"{"v":true,"at":1792351200000}"#)
-        #expect(await old.service.probeSupport(capabilities: Self.on, hasAgent: true) == SpaceProbe(supported: true))
+        #expect(await old.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex) == SpaceProbe(supported: true))
         #expect(agent.calls.count == 1)
     }
 
@@ -120,14 +122,14 @@ struct SpaceServiceTests {
         let agent = FakeRepoAgent(did: Self.alex)
         let rig = Rig(agent)
         rig.save(true, hoursAgo: 24 * 300)
-        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true).supported)
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).supported)
         #expect(agent.calls.isEmpty)
         agent.fail("com.atproto.space.listSpaces", with: XRPCError(status: 501, code: nil, message: "Method Not Implemented"))
-        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, force: true) == SpaceProbe(supported: false, reason: .pds))
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex, force: true) == SpaceProbe(supported: false, reason: .pds))
         #expect(rig.saved == #"{"v":false,"at":1792351200000}"#)
-        await rig.service.resetSupportCache()
+        rig.service.resetSupportCache(of: Self.alex)
         #expect(rig.saved == nil)
-        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true).supported)
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).supported)
     }
 
     /// The account was left while its host was being asked: what that host
@@ -141,13 +143,13 @@ struct SpaceServiceTests {
             return ["spaces": []]
         }
         let rig = Rig(agent), service = rig.service
-        let probe = Task { await service.probeSupport(capabilities: Self.on, hasAgent: true) }
+        let probe = Task { await service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex) }
         for await _ in asked {}
-        await service.resetSupportCache()
+        service.resetSupportCache(of: Self.alex)
         leftOut.finish()
         #expect(await probe.value.supported == served)
         #expect(rig.saved == nil)
-        _ = await service.probeSupport(capabilities: Self.on, hasAgent: true)
+        _ = await service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex)
         #expect(agent.calls.count == 2)
     }
 
@@ -156,21 +158,38 @@ struct SpaceServiceTests {
         let rig = Rig(agent)
         let busy = XRPCError(status: 503, code: nil, message: "busy")
         agent.fail("com.atproto.space.listSpaces", with: busy, URLError(.networkConnectionLost))
-        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true) == SpaceProbe(supported: false, error: busy))
-        let lost = await rig.service.probeSupport(capabilities: Self.on, hasAgent: true)
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex) == SpaceProbe(supported: false, error: busy))
+        let lost = await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex)
         #expect(!lost.supported && lost.reason == nil && lost.error != nil && lost.error?.status == nil)
         #expect(rig.saved == nil)
-        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true).supported)
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).supported)
     }
 
     @Test func aStoredWordThatIsntOne() async {
         for text in ["", "null", "{", "[]", #"{"v":"true"}"#, #"{"v":false}"#] {
             let agent = FakeRepoAgent(did: Self.alex)
             let rig = Rig(agent)
-            rig.kv.setString(text, forKey: "tracker-spaces-support")
-            #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true).supported)
+            rig.kv.setString(text, forKey: "tracker-spaces-support-\(Self.alex)")
+            #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).supported)
             #expect(agent.calls.count == 1, "\(text)")
         }
+    }
+
+    /// One account's host may serve spaces and the next one's not. A word kept
+    /// for the whole device, as earlier builds kept it, is nobody's.
+    @Test func eachAccountsHostSpeaksForItself() async {
+        let agent = FakeRepoAgent(did: Self.alex), mira = "did:plc:mira"
+        let rig = Rig(agent)
+        rig.kv.setString(#"{"v":true,"at":1792351200000}"#, forKey: "tracker-spaces-support")
+        agent.fail("com.atproto.space.listSpaces", with: XRPCError(status: 501, code: "MethodNotImplemented", message: "x"))
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).reason == .pds)
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: mira).supported)
+        #expect(await rig.service.probeSupport(capabilities: Self.on, hasAgent: true, did: Self.alex).reason == .pds)
+        #expect(agent.calls.count == 2)
+        #expect(rig.saved?.contains("false") == true && rig.word(of: mira)?.contains("true") == true)
+        // Forgetting one leaves the other's, and takes the old word with it.
+        rig.service.resetSupportCache(of: Self.alex)
+        #expect(rig.saved == nil && rig.word(of: mira) != nil && rig.kv.string(forKey: "tracker-spaces-support") == nil)
     }
 
     // MARK: Spaces
@@ -180,24 +199,20 @@ struct SpaceServiceTests {
             if call.nsid.hasSuffix("createSpace") { throw XRPCError(status: 400, code: "SpaceAlreadyExists", message: "exists") }
             return [:]
         }
-        #expect(try await Rig(agent).service.ensurePersonalSpace(did: "did:plc:x") == "at://did:plc:x/space/app.ethogram.personal/self")
-        let members: JSONValue = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
-        #expect(agent.calls == [.init(nsid: "com.atproto.simplespace.createSpace", input: [
-            "type": "app.ethogram.personal", "skey": "self", "readPolicy": members, "writePolicy": members,
-            "appAccess": ["$type": "com.atproto.simplespace.defs#open"],
+        #expect(try await Rig(agent).service.ensurePersonalSpace(did: "did:plc:x") == "at:space/did:plc:x/app.ethogram.personal/self")
+        #expect(agent.calls == [.init(nsid: "com.atproto.space.createSpace", input: [
+            "spaceType": "app.ethogram.personal", "skey": "self", "policy": ["$type": "com.atproto.personalspace.policy"],
         ])])
 
-        // A host that adds the owner itself may refuse to add them.
+        // Its authority is its only reader, so nobody is put on a list. Asked for twice, it is the same one.
         let own = FakeRepoAgent(did: Self.alex)
-        own.fail("com.atproto.simplespace.putMember", with: XRPCError(status: 400, code: "InvalidRequest", message: "already a member"))
-        #expect(try await Rig(own).service.ensurePersonalSpace(did: Self.alex) == Self.personal)
-        #expect(own.calls.map(\.nsid) == ["com.atproto.simplespace.createSpace", "com.atproto.simplespace.putMember"])
-        #expect(own.calls.last?.input == ["space": .string(Self.personal), "did": .string(Self.alex), "read": true, "write": true])
+        for _ in 0 ..< 2 { #expect(try await Rig(own).service.ensurePersonalSpace(did: Self.alex) == Self.personal) }
+        #expect(own.calls.map(\.nsid) == ["com.atproto.space.createSpace", "com.atproto.space.createSpace"])
 
         // One whose answer names no address is the address it asked for; any other refusal is one.
         let silent = ScriptedRepoAgent { _ in [:] }
         #expect(try await Rig(silent).service.ensurePersonalSpace(did: Self.alex) == Self.personal)
-        own.fail("com.atproto.simplespace.createSpace", with: Self.down)
+        own.fail("com.atproto.space.createSpace", with: Self.down)
         await #expect(throws: Self.down) { try await Rig(own).service.ensurePersonalSpace(did: Self.alex) }
     }
 
@@ -206,18 +221,25 @@ struct SpaceServiceTests {
     @Test func aGroupItsMembersAndItsName() async throws {
         let agent = FakeRepoAgent(did: Self.alex), service = Rig(agent).service
         let space = try #require(try await service.createSpace(type: SpaceType.group.nsid, skey: "3kcrew"))
-        #expect(space == "at://did:plc:alex/space/app.ethogram.group/3kcrew")
-        for did in [Self.alex, "did:plc:mira"] { try await service.putMember(space, did: did) }
+        #expect(space == "at:space/did:plc:alex/app.ethogram.group/3kcrew")
+        try await service.putMembers(space, [SpaceMember(did: Self.alex, read: true, write: true), SpaceMember(did: "", read: true, write: true),
+                                             SpaceMember(did: "did:plc:mira", read: true, write: false)])
         let folder = try await service.writeSpaceDescriptor(did: Self.alex, space: space, name: "Crew", description: "Hills").rkey
-        #expect(agent.calls.map(\.nsid.last!) == ["e", "r", "r", "d"])
-        #expect(agent.calls[1 ... 2].map { $0.input["did"] } == [.string(Self.alex), "did:plc:mira"])
+        #expect(agent.calls.map(\.nsid) == ["com.atproto.space.createSpace", "com.atproto.memberspace.putMembers", "com.atproto.space.putRecord"])
+        // A member list, said to whoever is in it.
+        #expect(agent.calls[0].input["policy"] == .object(SpacePolicy.member()))
+        #expect(agent.calls[1].input["members"]
+            == [["did": .string(Self.alex), "read": true, "write": true], ["did": "did:plc:mira", "read": true, "write": false]])
+        // Nobody to let in is no call.
+        try await service.putMembers(space, [])
+        #expect(agent.calls.count == 3)
         #expect(folder == TID.encode(micros: 1_792_351_200_000_001, clockId: 0))
         #expect(agent.record("app.ethogram.folder", folder, space: space) == [
             "$type": "app.ethogram.folder", "name": "Crew", "description": "Hills", "members": [], "visibility": "unlisted",
             "createdAt": "2026-10-18T19:20:00.000Z", "updatedAt": "2026-10-18T19:20:00.000Z",
         ])
         let refusing = FakeRepoAgent(did: Self.alex)
-        refusing.fail("com.atproto.simplespace.putMember", with: Self.down)
+        refusing.fail("com.atproto.memberspace.putMembers", with: Self.down)
         await #expect(throws: Self.down) { try await Rig(refusing).service.putMember(space, did: "did:plc:mira") }
     }
 
@@ -237,21 +259,77 @@ struct SpaceServiceTests {
         let agent = ScriptedRepoAgent { call in
             let next = call.input["cursor"] == nil
             if call.nsid.hasSuffix("listSpaces") {
-                return next ? ["spaces": [["uri": "at://1"], [:]], "cursor": "c"] : ["spaces": [["uri": "at://2"]]]
+                return next ? ["spaces": [["space": "at:space/1"], [:]], "cursor": "c"] : ["spaces": [["space": "at:space/2"]]]
             }
             return next ? ["members": [["did": "did:a", "read": true, "write": true]], "cursor": "c"] : ["members": [["did": "did:b", "read": true]], "cursor": ""]
         }
         let service = Rig(agent).service
-        #expect(try await service.listSpaces(type: "t") == ["at://1", "at://2"])
-        #expect(agent.calls.map(\.input) == [["limit": 100, "type": "t"], ["limit": 100, "type": "t", "cursor": "c"]])
+        #expect(try await service.listSpaces(.group) == ["at:space/1", "at:space/2"])
+        #expect(agent.calls.map(\.input)
+            == [["limit": 100, "spaceType": "app.ethogram.group"], ["limit": 100, "spaceType": "app.ethogram.group", "cursor": "c"]])
         #expect(try await service.listMembers("s") == [SpaceMember(did: "did:a", read: true, write: true), SpaceMember(did: "did:b", read: true, write: false)])
+    }
+
+    /// A listing for each type, the personal space's of this account's own:
+    /// a grant covers no more. One that fails is not a shorter list.
+    @Test func everySpaceOfItsOwn() async throws {
+        let agent = FakeRepoAgent(did: Self.alex), service = Rig(agent).service
+        let theirs = "at:space/did:plc:mira/app.ethogram.group/3lcrew"
+        for space in [Self.group, theirs, Self.personal, "at:space/\(Self.alex)/x.y.z/self"] { agent.has(space: space) }
+        #expect(try await service.ownSpaces(did: Self.alex) == [Self.personal, theirs, Self.group])
+        #expect(Set(agent.calls.map(\.input)) == [
+            ["limit": 100, "spaceType": "app.ethogram.personal", "spaceDid": .string(Self.alex)], ["limit": 100, "spaceType": "app.ethogram.group"],
+        ])
+        for type in SpaceType.allCases {
+            let host = ScriptedRepoAgent { call in
+                if call.input["spaceType"] == .string(type.nsid) { throw Self.down }
+                return ["spaces": [["space": .string(Self.group)]]]
+            }
+            await #expect(throws: Self.down) { try await Rig(host).service.ownSpaces(did: Self.alex) }
+        }
+    }
+
+    /// The list a group's host writes into its maker's repo there, for those
+    /// in it who didn't make it.
+    @Test func theMembersAGroupPublishes() async throws {
+        let rig = await BFFRig.signedIn("did:plc:mira")
+        let service = Rig(FakeRepoAgent(did: "did:plc:mira"), client: rig.client).service
+        let nsid = "com.atproto.memberspace.member"
+        func row(_ did: String, _ rkey: String, _ value: JSONValue = [:], in collection: String = nsid) -> JSONValue {
+            ["did": .string(did), "collection": .string(collection), "rkey": .string(rkey), "uri": .string("\(Self.group)/\(did)/\(collection)/\(rkey)"),
+             "value": value]
+        }
+        func members(_ rows: JSONValue...) async throws -> [SpaceMember]? {
+            rig.net.enqueue(.json(["success": true, "data": ["records": .array(rows)]]))
+            return try await service.readPublishedMembers(Self.group)
+        }
+        #expect(try await members(
+            row(Self.alex, Self.alex, ["read": true, "write": true]), row(Self.alex, "did:plc:mira", ["read": true, "write": false]),
+            row(Self.alex, "did:plc:ben"),
+            // Only the maker's copy counts, and only of a person.
+            row("did:plc:mira", "did:plc:eve", ["read": true]), row(Self.alex, "self"), row(Self.alex, "did:plc:zed", in: "a.b.c")
+        ) == [SpaceMember(did: Self.alex, read: true, write: true), SpaceMember(did: "did:plc:mira", read: true, write: false),
+              SpaceMember(did: "did:plc:ben", read: true, write: true)])
+        #expect(rig.net.requests.last?.bodyJSON
+            == ["space": .string(Self.group), "collections": [.string(nsid)], "dids": [.string(Self.alex)]])
+        // None there: the group keeps it to itself. Never an empty group.
+        #expect(try await members() == nil)
+        // The host that has it didn't answer, or only in part: that isn't known.
+        for rows in [[], [row(Self.alex, Self.alex)]] {
+            rig.net.enqueue(.json(["success": true, "data": ["records": .array(rows), "partial": true]]))
+            await #expect(throws: XRPCError.self) { try await service.readPublishedMembers(Self.group) }
+        }
+        let asked = rig.net.requests.count
+        #expect(try await service.readPublishedMembers("at://did:plc:alex/app.ethogram.group/3lgroupskey22") == nil && rig.net.requests.count == asked)
+        rig.net.enqueue(.json(["success": false, "error": "Not authorized", "code": "NotAuthorized"], status: 403))
+        await #expect(throws: XRPCError.self) { try await service.readPublishedMembers(Self.group) }
     }
 
     /// As `TrackerServiceTests.cursorsInACircle`.
     @Test(arguments: [["c1", "c1"], ["c1", "c2", "c1"], [["after": 3], ["after": 3]]] as [[JSONValue]])
     func cursorsInACircle(_ cursors: [JSONValue]) async {
         let reads: [(String, JSONValue, @Sendable (SpaceService) async throws -> Void)] = [
-            ("spaces", ["uri": "at://1"], { _ = try await $0.listSpaces() }), ("members", ["did": "did:a"], { _ = try await $0.listMembers("s") }),
+            ("spaces", ["space": "at:space/1"], { _ = try await $0.listSpaces(.group) }), ("members", ["did": "did:a"], { _ = try await $0.listMembers("s") }),
             ("records", ["rkey": "3k", "value": [:]], { _ = try await $0.listSpaceRecords(space: "s", did: "d", collection: "a.b.c") }),
         ]
         for (key, row, read) in reads {
@@ -276,17 +354,18 @@ struct SpaceServiceTests {
     @Test func policiesAndMembers() async throws {
         let agent = FakeRepoAgent(did: Self.alex)
         let service = Rig(agent).service
-        let uri = try #require(try await service.createSpace(type: "a.b.c", readPolicy: ["x": 1]))
-        #expect(agent.calls.last?.input["skey"] == nil && agent.calls.last?.input["readPolicy"] == ["x": 1])
-        try await service.updateSpace(uri, writePolicy: ["y": 2])
-        #expect(agent.calls.last?.input == ["space": .string(uri), "writePolicy": ["y": 2]])
-        #expect(try await service.getSpace(uri)?["readPolicy"] == ["x": 1])
-        try await service.putMember(uri, did: "did:plc:mira", write: false)
+        let uri = try #require(try await service.createSpace(type: SpaceType.group.nsid, policy: ["$type": "x"]))
+        #expect(agent.calls.last?.input == ["spaceType": "app.ethogram.group", "policy": ["$type": "x"]])
+        try await service.updateSpace(uri, policy: ["$type": "y", "n": 2])
+        #expect(agent.calls.last?.input == ["space": .string(uri), "policy": ["$type": "y", "n": 2]])
+        #expect(try await service.getSpace(uri) == ["space": .string(uri), "policy": ["$type": "y", "n": 2]])
+        for did in ["did:plc:mira", "did:plc:ben"] { try await service.putMember(uri, did: did, write: false) }
         #expect(try await service.listMembers(uri).contains(SpaceMember(did: "did:plc:mira", read: true, write: false)))
         try await service.removeMember(uri, did: "did:plc:mira")
-        #expect(try await service.listMembers(uri).map(\.did) == [Self.alex])
+        #expect(agent.calls.last?.input == ["space": .string(uri), "dids": ["did:plc:mira"]])
+        #expect(try await service.listMembers(uri).map(\.did) == ["did:plc:ben"])
         try await service.deleteSpace(uri)
-        #expect(try await service.listSpaces().isEmpty)
+        #expect(try await service.listSpaces(.group).isEmpty)
         #expect(SpaceService.isOwnSpace(Self.group, did: Self.alex) && !SpaceService.isOwnSpace(Self.group, did: "did:plc:b"))
         #expect(!SpaceService.isOwnSpace("at://did:plc:alex/a.b.c/1", did: Self.alex))
     }
@@ -294,7 +373,7 @@ struct SpaceServiceTests {
     // MARK: Records
 
     @Test func recordsTakeTheirAddressFromTheSpace() async throws {
-        let space = "at://did:plc:a/space/app.ethogram.group/3kg"
+        let space = "at:space/did:plc:a/app.ethogram.group/3kg"
         let agent = ScriptedRepoAgent { call in
             call.input["cursor"] == nil ? ["records": [["rkey": "3k", "cid": "c", "value": ["a": 1]]], "cursor": "n"]
                 : ["records": [["rkey": "3l", "collection": "a.b.c"]]]
@@ -328,6 +407,15 @@ struct SpaceServiceTests {
         #expect(try await label(row("challenge", ["name": "League"])) == "League")
         #expect(try await label() == nil)
         #expect(try await label(row("folder", .null)) == nil)
+
+        // Someone's host didn't answer: only the name itself is an answer then.
+        func half(_ rows: JSONValue...) async throws -> String? {
+            rig.net.enqueue(.json(["success": true, "data": ["records": .array(rows), "partial": true]]))
+            return try await service.loadSpaceLabel(Self.group)
+        }
+        #expect(try await half(row("challenge", ["name": "League"]), row("folder", ["name": "Family"])) == "Family")
+        await #expect(throws: XRPCError.self) { try await half(row("challenge", ["name": "League"])) }
+        await #expect(throws: XRPCError.self) { try await half() }
     }
 
     // MARK: A whole space

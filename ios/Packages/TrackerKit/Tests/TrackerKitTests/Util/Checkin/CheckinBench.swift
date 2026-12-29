@@ -34,7 +34,7 @@ enum CheckinBench {
 
     static let DID = "did:plc:test"
     static let NS = "app.ethogram"
-    static let SPACE = "at://\(DID)/space/\(NS).space.personal/self"
+    static let SPACE = "at:space/\(DID)/\(NS).space.personal/self"
     static let GONE = "at://\(DID)/\(NS).number/gone"
 
     static func tracker(_ substrate: String, _ rkey: String, _ value: JSONObject) -> TrackerRef {

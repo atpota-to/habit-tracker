@@ -43,7 +43,8 @@ extension AppContainer {
         // A sample account's own store is gone with the app.
         if ProcessInfo.processInfo.arguments.contains("-keep-place") { container.placesKept = UserDefaultsKeyValueStore(suiteName: SharedContainer.groupID) }
         if let route = world.route { container.router.open(address: route) }
-        Task { await world.follow(container.store) }
+        let goes = PreviewNetwork.goes()
+        Task { await world.follow(container.store) { for await _ in goes { break } } }
         if world.arguments.deleting, let state = world.arguments.deletes { Task { await PreviewDeletionRun.go(to: state, in: container) } }
         return container
     }

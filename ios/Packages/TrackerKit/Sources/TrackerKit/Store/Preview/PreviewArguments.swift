@@ -11,9 +11,19 @@
 //                             night's check-in, read the morning after
 //   -social [hold|error|empty]   everyone else, and the AppView, which holds,
 //                             fails or knows nobody (`--appview`)
-//   -spaces [off]             private spaces, served or not
+//   -spaces [off|member|member-closed]   private spaces, served or not; the group
+//                             somebody else's, who lists its members to the
+//                             others in it, or to nobody
+//   -groups [hold|error]      Atmosphere Groups, on a host kept in memory
+//                             (`PreviewGroupHost`); private spaces with them. What
+//                             only the sheets that run a group read of it never
+//                             comes, or fails
+//   -group-session [denied]   signed in as Saturday Long Run already, or every
+//                             sign-in as a group turned down; -groups with it
 //   -pds <mode>[:<who>|:<method>|:<who>/<method>]   someone's host goes wrong
-//   -offline                  the network goes once the account has loaded, or failed to
+//   -offline [<s>|told]       the network goes once the account has loaded, or failed
+//                             to; or so many seconds later, on a page that is read;
+//                             or when a UI test says so (`PreviewNetwork`)
 //   -booting                  the session check never answers
 //   -first-load <hold|fail>   nor does the first load, or it fails once
 //   -cold                     no saved snapshot
@@ -60,8 +70,20 @@ public struct PreviewArgumentError: Error, Equatable, CustomStringConvertible {
 public struct PreviewArguments: Sendable, Hashable {
     /// `--spaces`: whether the backend has asked for spaces and the host
     /// serves them. Left out, neither has, and an area's private part is
-    /// nowhere.
-    public enum Spaces: String, Sendable { case unset = "none", on, off }
+    /// nowhere. The web's harness has no `member`: the account's group is then
+    /// somebody else's, which lists who is in it to its members, or keeps that
+    /// to itself.
+    public enum Spaces: String, Sendable {
+        case unset = "none", on, off, member, memberClosed = "member-closed"
+
+        public var isServed: Bool { self != .unset && self != .off }
+        /// The account's group is somebody else's.
+        var isMember: Bool { self == .member || self == .memberClosed }
+    }
+
+    /// `--group-session`: in as the sample's first group from the start; or
+    /// its host says no, which the web's harness can't show.
+    public enum GroupSession: String, Sendable { case signedIn = "on", denied }
 
     /// `--appview`: how the AppView answers.
     public enum AppViewMode: String, Sendable, CaseIterable { case hold, error, empty }
@@ -69,7 +91,8 @@ public struct PreviewArguments: Sendable, Hashable {
     /// `--first-load`: how the account's first read of each collection goes.
     public enum FirstLoad: String, Sendable, CaseIterable { case hold, fail }
 
-    /// `--pds`: how the people's host answers a read.
+    /// `--pds`: how the people's host answers a read; and a group's, one that
+    /// only running it makes, which the web's harness can't stop.
     public enum HostMode: String, Sendable, CaseIterable { case error, hold }
 
     /// `--pds <mode>:<who>/<method>`.
@@ -135,6 +158,10 @@ public struct PreviewArguments: Sendable, Hashable {
     public var spaces: Spaces
     public var host: HostFailure?
     public var offline: Bool
+    /// How many seconds after the account has loaded.
+    public var offlineAfter: Int
+    /// Not until it is told to go.
+    public var offlineWhenTold: Bool
     public var booting: Bool
     public var firstLoad: FirstLoad?
     public var cold: Bool
@@ -162,15 +189,21 @@ public struct PreviewArguments: Sendable, Hashable {
     public var deletes: DeletionSample?
     /// nil: what this launch leaves on the device goes with it.
     public var keep: Keep?
+    public var groups: Bool
+    /// How what only running a group reads goes wrong.
+    public var groupReads: HostMode?
+    /// nil: signed in as no group yet, and any host says yes.
+    public var groupSession: GroupSession?
 
     /// `variant` as `-fixture` takes it: `default`, `evening:3`, `signed-out`.
     public init(_ variant: String = "default", route: String? = nil, now: String? = nil, clock: String? = nil, social: Bool = false,
-                appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false,
-                booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
+                appView: AppViewMode? = nil, spaces: Spaces = .unset, host: HostFailure? = nil, offline: Bool = false, offlineAfter: Int = 0,
+                offlineWhenTold: Bool = false, booting: Bool = false, firstLoad: FirstLoad? = nil, cold: Bool = false, units: Units? = nil,
                 region: String? = nil, unread: Bool = false, push: Push = .granted, stripe: Stripe? = nil, supportState: SupportSample? = nil,
                 storeKit: Bool = false, referrals: Int = 0, referral: String? = nil, accounts: Bool = false,
                 bskyProfile: Bool = false, bskyLookup: HostMode? = nil, health: Health? = nil, glance: Bool = false,
-                deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil) {
+                deleting: Bool = false, deletes: DeletionSample? = nil, keep: Keep? = nil, groups: Bool = false,
+                groupReads: HostMode? = nil, groupSession: GroupSession? = nil) {
         var flags = variant.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         signedOut = flags.contains("signed-out")
         flags = flags.compactMap { flag in
@@ -187,10 +220,15 @@ public struct PreviewArguments: Sendable, Hashable {
         self.social = social
         self.appView = appView
         // The variant's private parts live in the personal space, so the web
-        // makes the run say whether there is one; here there is.
-        self.spaces = spaces == .unset && (flags.contains("private-fields") || deletes?.needsSpaces == true) ? .on : spaces
+        // makes the run say whether there is one; here there is. A group is
+        // made of spaces.
+        self.groups = groups || groupSession != nil
+        let needsSpaces = flags.contains("private-fields") || deletes?.needsSpaces == true || self.groups
+        self.spaces = spaces == .unset && needsSpaces ? .on : spaces
         self.host = host
         self.offline = offline
+        self.offlineAfter = offlineAfter
+        self.offlineWhenTold = offlineWhenTold
         self.booting = booting
         self.firstLoad = firstLoad
         self.cold = cold
@@ -211,6 +249,8 @@ public struct PreviewArguments: Sendable, Hashable {
         self.deleting = deleting
         self.deletes = deletes
         self.keep = keep
+        self.groupReads = groupReads
+        self.groupSession = groupSession
     }
 
     /// The arguments of a launch, the app's own name first or not. nil when
@@ -237,28 +277,32 @@ public struct PreviewArguments: Sendable, Hashable {
         guard flags.contains(Flag.fixture.rawValue) else { return nil }
         func value(_ flag: Flag) -> String? { values[flag.rawValue] }
         func has(_ flag: Flag) -> Bool { flags.contains(flag.rawValue) }
-        func one<T: RawRepresentable & CaseIterable>(_ flag: Flag, _: T.Type) throws -> T? where T.RawValue == String {
+        func one<T: RawRepresentable>(_ flag: Flag, of known: [T]) throws -> T? where T.RawValue == String {
             guard let word = value(flag) else { return nil }
-            guard let known = T(rawValue: word) else { throw Self.unknown(flag, word, T.allCases.map(\.rawValue)) }
-            return known
+            guard let asked = known.first(where: { $0.rawValue == word }) else { throw Self.unknown(flag, word, known.map(\.rawValue)) }
+            return asked
+        }
+        func one<T: RawRepresentable & CaseIterable>(_ flag: Flag, _: T.Type) throws -> T? where T.RawValue == String {
+            try one(flag, of: Array(T.allCases))
         }
 
-        let spaces: Spaces
-        switch value(.spaces) {
-        case nil: spaces = has(.spaces) ? .on : .unset
-        case "off": spaces = .off
-        case let word?: throw Self.unknown(.spaces, word, ["off"])
+        let spaces = try one(.spaces, of: [Spaces.off, .member, .memberClosed]) ?? (has(.spaces) ? .on : .unset)
+        if spaces == .off, let flag = [Flag.groups, .groupSession].first(where: has) {
+            throw PreviewArgumentError("\(flag.rawValue) needs private spaces, which -spaces off takes away")
         }
+        let groupSession = has(.groupSession) ? try one(.groupSession, of: [GroupSession.denied]) ?? .signedIn : nil
         self.init(value(.fixture) ?? "default", route: value(.route), now: value(.now), clock: value(.clock), social: has(.social),
                   appView: try one(.social, AppViewMode.self), spaces: spaces, host: try value(.pds).map(Self.hostFailure),
-                  offline: has(.offline), booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
+                  offline: has(.offline), offlineAfter: try value(.offline).map(Self.seconds) ?? 0, offlineWhenTold: value(.offline) == Self.told,
+                  booting: has(.booting), firstLoad: try one(.firstLoad, FirstLoad.self),
                   cold: has(.cold), units: try value(.units).map(Self.units), region: value(.region), unread: has(.unread),
                   push: try one(.push, Push.self) ?? .granted, stripe: try one(.stripe, Stripe.self),
                   supportState: try one(.supportState, SupportSample.self), storeKit: has(.storeKit),
                   referrals: try value(.referrals).map(Self.referrals) ?? 0, referral: value(.referral), accounts: has(.accounts),
                   bskyProfile: has(.bskyProfile), bskyLookup: try one(.bskyProfile, HostMode.self), health: try one(.health, Health.self),
                   glance: has(.glance), deleting: has(.deleting),
-                  deletes: try one(.deletes, DeletionSample.self) ?? one(.deleting, DeletionSample.self), keep: try one(.keep, Keep.self))
+                  deletes: try one(.deletes, DeletionSample.self) ?? one(.deleting, DeletionSample.self), keep: try one(.keep, Keep.self),
+                  groups: has(.groups), groupReads: try one(.groups, HostMode.self), groupSession: groupSession)
     }
 
     private enum Flag: String {
@@ -268,15 +312,16 @@ public struct PreviewArguments: Sendable, Hashable {
         case referrals = "-referrals", referral = "-referral"
         case accounts = "-accounts", bskyProfile = "-bsky-profile", health = "-health", glance = "-glance"
         case deleting = "-deleting", deletes = "-deletes", keep = "-keep"
+        case groups = "-groups", groupSession = "-group-session"
 
         var takesValue: Bool {
             switch self {
-            case .offline, .booting, .cold, .unread, .storeKit, .accounts, .glance: false
+            case .booting, .cold, .unread, .storeKit, .accounts, .glance: false
             default: true
             }
         }
 
-        var valueIsOptional: Bool { self == .social || self == .spaces || self == .bskyProfile || self == .deleting }
+        var valueIsOptional: Bool { [.social, .spaces, .offline, .bskyProfile, .deleting, .groups, .groupSession].contains(self) }
     }
 
     private static func unknown(_ flag: Flag, _ word: String, _ known: [String]) -> PreviewArgumentError {
@@ -286,6 +331,16 @@ public struct PreviewArguments: Sendable, Hashable {
     /// `flags.mjs#parseReferrals`.
     private static func referrals(_ word: String) throws -> Int {
         guard let n = Int(word), 1...100 ~= n else { throw PreviewArgumentError("-referrals \(word): want a whole number from 1 to 100") }
+        return n
+    }
+
+    private static let told = "told"
+
+    private static func seconds(_ word: String) throws -> Int {
+        if word == told { return 0 }
+        guard let n = Int(word), 1...60 ~= n else {
+            throw PreviewArgumentError("-offline \(word): want \(told) or a whole number of seconds from 1 to 60")
+        }
         return n
     }
 

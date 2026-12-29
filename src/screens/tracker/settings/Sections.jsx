@@ -7,7 +7,7 @@
 // tracker asks it in step 1).
 import { Section } from '../../../ui'
 import { kindOf } from '../../../utils/trackerForm.js'
-import { ColourField, DescriptionField, EmojiField, NameField, PromptField, SportField } from './DetailsFields.jsx'
+import { ColourField, DescriptionField, NameField, PromptField, SportField } from './DetailsFields.jsx'
 import InputFields, { HowLogged } from './InputFields.jsx'
 import GoalFields from './GoalFields.jsx'
 import { CheckinChoice, FolderChoice } from './WhoFields.jsx'
@@ -45,7 +45,7 @@ export function SectionWrap({ bare = false, title, meta, headingLevel = 2, child
 }
 
 /** `folders`: FolderChoice's props, to choose its areas from here (settings and the one page). */
-export function DetailsSection({ form, withEmoji = false, folders = null, headingLevel = 2, bare = false }) {
+export function DetailsSection({ form, folders = null, headingLevel = 2, bare = false }) {
   return (
     <SectionWrap bare={bare} title={SECTION_TITLES.details} headingLevel={headingLevel}>
       <Body>
@@ -54,7 +54,6 @@ export function DetailsSection({ form, withEmoji = false, folders = null, headin
         <PromptField form={form} />
         <DescriptionField form={form} />
         <ColourField form={form} />
-        {withEmoji && <EmojiField form={form} />}
         {folders && <FolderChoice {...folders} />}
       </Body>
     </SectionWrap>

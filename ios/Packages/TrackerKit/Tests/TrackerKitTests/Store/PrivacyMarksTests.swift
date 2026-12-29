@@ -12,7 +12,7 @@ import Testing
 
 @MainActor @Suite struct PrivacyMarksTests {
     private static let a = "did:plc:a", b = "did:plc:b"
-    private static let personal = "at://did:plc:a/space/app.ethogram.personal/self"
+    private static let personal = "at:space/did:plc:a/app.ethogram.personal/self"
     private static let route = ImportWorld.Loop.c.private
 
     /// What may be seen by nobody else: a private column's values, a tracker in
@@ -27,7 +27,7 @@ import Testing
         let world = AccountsWorld()
         for did in [Self.a, Self.b] {
             world.backend.allowSpaces(did)
-            world.backend.host(did).has(space: "at://\(did)/space/app.ethogram.personal/self", members: [did])
+            world.backend.host(did).has(space: "at:space/\(did)/app.ethogram.personal/self", members: [did])
         }
         await world.start()
         await world.signIn(Self.b)
@@ -131,12 +131,12 @@ import Testing
                 #expect(request.url.host() == BFFRig.config().backendURL?.host(), "a token went to \(request)")
                 #expect(!request.url.absoluteString.contains("tok-") && !String(decoding: request.body ?? Data(), as: UTF8.self).contains("tok-"))
             }
-            if method.hasPrefix("com.atproto.space.") || method.hasPrefix("com.atproto.simplespace.") {
+            if method.hasPrefix("com.atproto.space.") || method.hasPrefix("com.atproto.memberspace.") {
                 spaces += 1
                 continue
             }
             #expect(Self.found(Self.marks, in: text).isEmpty, "\(method): \(text.prefix(600))")
-            #expect(!text.contains("/space/"), "\(method) names a space: \(text.prefix(600))")
+            #expect(!namesASpace(text), "\(method) names a space: \(text.prefix(600))")
         }
         #expect(spaces > 8, "and the private ones did go")
         for (collection, rkey) in [("folder", made.body.rkey), ("dataset", made.ride.rkey)] {
@@ -157,10 +157,10 @@ import Testing
         #expect(!posts.isEmpty, "a form that shares each row asked for a post")
         for post in posts {
             #expect(Self.found(Self.marks, in: "\(post)").isEmpty)
-            #expect(!"\(post)".contains("/space/"))
+            #expect(!namesASpace("\(post)"))
         }
         let words = AgentInstructions.build(AgentContext(handle: "a.test", did: Self.a, trackers: store.trackers, viewer: store.unitsViewer))
-        #expect(words.contains("Ride") && Self.found(Self.marks, in: words).isEmpty && !words.contains("/space/"))
+        #expect(words.contains("Ride") && Self.found(Self.marks, in: words).isEmpty && !namesASpace(words))
 
         let file = try #require(try TrackerJSON.decode(ExportData.exportAllFile(store.snapshot, now: world.device.clock.now()).data).objectValue)
         for (key, rows) in file where !["entryParts", "folderParts"].contains(key) {

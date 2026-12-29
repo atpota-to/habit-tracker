@@ -95,7 +95,7 @@ enum FriendsBench {
 
     // MARK: A form with private columns
 
-    static let PERSONAL = "at://\(ME)/space/\(NS).personal/self"
+    static let PERSONAL = "at:space/\(ME)/\(NS).personal/self"
     static let RIDE_COLS: [JSONObject] = [
         ["key": "route", "label": "Route", "type": "text"],
         ["key": "distance", "label": "Distance", "type": "number", "unit": "km", "scale": 1],

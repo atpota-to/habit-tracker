@@ -20,7 +20,9 @@
 //              'custom:<words>' (typed under "Something else?")
 //   label      the chip's words, and the tracker's name
 //   note       a short second word on the chip ("counts itself")
-//   preset     what draftFromPreset() takes (REAL figures)
+//   preset     what draftFromPreset() takes (REAL figures), its emoji (`icon`,
+//              D-37) included; a typed idea has none, and firstRun.js's
+//              seedItemsFor gives it the one its words point at
 //   prompt     the question a check-in asks (D-1), or none (questionFor words one)
 //   slot       'morning' | 'evening': which check-in it joins when both are on
 //   asked      false when a check-in can't ask it (it counts itself, or a
@@ -48,6 +50,7 @@ export const IDEAS = [
       substrate: 'number',
       inputMethod: 'value',
       name: 'Running',
+      icon: '🏃',
       dimension: 'distance',
       unit: 'km',
       color: 'brick',
@@ -62,35 +65,35 @@ export const IDEAS = [
     label: 'Water',
     prompt: 'How many glasses of water today?',
     slot: 'evening',
-    preset: { ...PRESETS['gen-water'], name: 'Water', color: 'slate', icon: undefined },
+    preset: { ...PRESETS['gen-water'], name: 'Water', color: 'slate' },
   },
   {
     key: 'mood',
     label: 'Mood',
     prompt: 'How was today, overall?',
     slot: 'evening',
-    preset: { substrate: 'number', inputMethod: 'rating', name: 'Mood', color: 'plum', rating: { min: 1, max: 5, labels: RATING_WORDS } },
+    preset: { substrate: 'number', inputMethod: 'rating', name: 'Mood', icon: '🙂', color: 'plum', rating: { min: 1, max: 5, labels: RATING_WORDS } },
   },
   {
     key: 'reading',
     label: 'Reading',
     prompt: 'How long did you read today?',
     slot: 'evening',
-    preset: { substrate: 'time', name: 'Reading', color: 'mustard', categories: ['Fiction', 'Non-fiction'] },
+    preset: { substrate: 'time', name: 'Reading', icon: '📖', color: 'mustard', categories: ['Fiction', 'Non-fiction'] },
   },
   {
     key: 'sleep',
     label: 'Sleep',
     prompt: 'How long did you sleep?',
     slot: 'morning',
-    preset: { ...PRESETS['gen-sleep'], name: 'Sleep', color: 'slate', icon: undefined },
+    preset: { ...PRESETS['gen-sleep'], name: 'Sleep', color: 'slate' },
   },
   {
     key: 'meditation',
     label: 'Meditation',
     prompt: 'Did you meditate today?',
     slot: 'morning',
-    preset: { ...PRESETS['gen-meditate'], name: 'Meditation', color: 'moss', icon: undefined },
+    preset: { ...PRESETS['gen-meditate'], name: 'Meditation', color: 'moss' },
   },
   {
     key: 'workouts',
@@ -100,6 +103,7 @@ export const IDEAS = [
     preset: {
       substrate: 'dataset',
       name: 'Workouts',
+      icon: '🏋️',
       color: 'kraft',
       fields: [
         { key: 'exercise', label: 'Exercise', type: 'text', required: true },
@@ -115,49 +119,49 @@ export const IDEAS = [
     label: 'Steps',
     prompt: 'How many steps today?',
     slot: 'evening',
-    preset: { ...PRESETS['gen-steps'], name: 'Steps', color: 'brick', icon: undefined },
+    preset: { ...PRESETS['gen-steps'], name: 'Steps', color: 'brick' },
   },
   {
     key: 'weight',
     label: 'Weight',
     prompt: 'What did you weigh this morning?',
     slot: 'morning',
-    preset: { substrate: 'number', inputMethod: 'value', name: 'Weight', dimension: 'mass', unit: 'kg' },
+    preset: { substrate: 'number', inputMethod: 'value', name: 'Weight', icon: '⚖️', dimension: 'mass', unit: 'kg' },
   },
   {
     key: 'journal',
     label: 'Journal',
     prompt: 'Anything to write down today?',
     slot: 'evening',
-    preset: { substrate: 'list', inputMethod: 'composer', name: 'Journal', color: 'kraft' },
+    preset: { substrate: 'list', inputMethod: 'composer', name: 'Journal', icon: '📓', color: 'kraft' },
   },
   {
     key: 'stretching',
     label: 'Stretching',
     prompt: 'Did you stretch today?',
     slot: 'evening',
-    preset: { substrate: 'number', inputMethod: 'toggle', name: 'Stretching', color: 'moss', goal: { type: 'streak', frequency: 'daily' } },
+    preset: { substrate: 'number', inputMethod: 'toggle', name: 'Stretching', icon: '🤸', color: 'moss', goal: { type: 'streak', frequency: 'daily' } },
   },
   {
     key: 'gardening',
     label: 'Gardening',
     prompt: 'Anything from the garden today?',
     slot: 'evening',
-    preset: { substrate: 'list', inputMethod: 'note', name: 'Gardening', color: 'moss' },
+    preset: { substrate: 'list', inputMethod: 'note', name: 'Gardening', icon: '🌱', color: 'moss' },
   },
   {
     key: 'guitar',
     label: 'Guitar practice',
     prompt: 'How long did you play today?',
     slot: 'evening',
-    preset: { substrate: 'time', name: 'Guitar practice', color: 'plum', categories: [] },
+    preset: { substrate: 'time', name: 'Guitar practice', icon: '🎸', color: 'plum', categories: [] },
   },
   {
     key: 'coffee',
     label: 'Coffee',
     prompt: 'How many cups of coffee today?',
     slot: 'evening',
-    preset: { ...PRESETS['coffee-cups'], name: 'Coffee', color: 'kraft', icon: undefined },
+    preset: { ...PRESETS['coffee-cups'], name: 'Coffee', color: 'kraft' },
   },
   {
     key: 'bluesky',
@@ -168,6 +172,7 @@ export const IDEAS = [
       substrate: 'number',
       inputMethod: 'value',
       name: 'Bluesky posts',
+      icon: '🦋',
       unit: 'posts',
       color: 'slate',
       connection: { collection: 'app.bsky.feed.post', metric: 'count' },
@@ -191,7 +196,7 @@ function presetIdea(p) {
     id: `preset:${p.id}`,
     label: p.name,
     note: p.connection ? 'counts itself' : undefined,
-    preset: { ...p, icon: undefined },
+    preset: p,
     slot: 'evening',
     asked: asked(p),
   }

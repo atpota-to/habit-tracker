@@ -9,6 +9,7 @@ import TrackerKit
 struct DeleteAccountView: View {
     @Environment(TrackerStore.self) private var store
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
     @Environment(SupportModel.self) private var support
     @Environment(AuthSession.self) private var auth
     @Environment(SyncStatus.self) private var sync
@@ -21,7 +22,8 @@ struct DeleteAccountView: View {
         ScreenScaffold(AccountDeletionWords.title, isRoot: false) {
             DeleteAccountPage(
                 model: DeleteAccountViewModel(DeleteAccountViewModel.Parts(
-                    store: store, spaces: spaces, support: support, auth: auth, sync: sync, deletion: deletion, health: health?.sync, clock: clock)),
+                    store: store, spaces: spaces, groups: groups, support: support, auth: auth, sync: sync, deletion: deletion,
+                    health: health?.sync, clock: clock)),
                 again: LoadRetry(center: loadErrors, store: store))
         }
         .environment(\.pageColumn, SettingsMeasure.column)

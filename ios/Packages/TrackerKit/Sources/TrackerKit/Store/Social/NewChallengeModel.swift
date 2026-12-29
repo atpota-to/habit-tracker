@@ -3,8 +3,10 @@
 // picked, and makes the challenge. A private group is made over the network
 // first, as New group makes one (`NewGroupModel`): where that stops part way the
 // next press goes on with the same group, and the challenge waits until everyone
-// still picked is in it. The challenge and your part in it go through the store.
-// The steps, the rules and the words are `NewChallengeState`'s.
+// still picked is in it. In an Atmosphere Group it goes into the tracker space
+// the group has, which every member can open, so nobody is added. The challenge
+// and your part in it go through the store. The steps, the rules and the words
+// are `NewChallengeState`'s.
 //
 //     let model = NewChallengeModel(cx, group: hint?.group, invitees: hint?.invitees ?? [])
 //     if model.submit(now: now) == .create { await model.create() }
@@ -42,6 +44,11 @@ import Observation
             spaces.groups.filter { $0.mine && spaces.labelsBySpace[$0.uri] == nil }.map(\.uri)
         }) { [spaces = cx.spaces] unnamed in
             for uri in unnamed { Task { await spaces.loadLabel(uri) } }
+        }
+        // Which of your Atmosphere Groups can be tracked in is on their rosters.
+        watch.follow({ [sync = cx.sync] in sync.online }) { [groups = cx.groups] online in
+            guard online else { return }
+            for did in groups.mine where groups.groups[did]?.rosterState == .error { Task { await groups.loadRoster(did) } }
         }
         watch.follow({ [picker] in picker.state.chosen }) { [weak self] _ in self?.takePeople() }
     }
@@ -89,13 +96,22 @@ import Observation
 
     /// Private groups work here, so there is a choice of where it runs.
     public var hasGroups: Bool { cx.spaces.supported }
-    /// Your groups, for Which group.
+    /// Your groups, for Which group: the private ones you made, then the
+    /// Atmosphere Groups you're in that have a tracker space.
     public var groups: [Groups.GroupChoice] {
         let spaces = cx.spaces
-        return Groups.groupChoices(spaces.groups.filter(\.mine).map { ($0.uri, spaces.labelsBySpace[$0.uri] ?? nil, $0.skey) }, words: words)
+        let made = spaces.groups.filter(\.mine).map { (uri: $0.uri, name: spaces.labelsBySpace[$0.uri] ?? nil, skey: Optional($0.skey)) }
+        let joined = atGroups.compactMap { entry in
+            entry.trackerSpace.map { (uri: $0, name: Optional(AtGroups.name(entry.profile, handle: entry.handle)), skey: SpaceURI.parse($0)?.skey) }
+        }
+        return Groups.groupChoices(made + joined, words: words)
     }
 
-    public var who: NewChallengeState.Who { state.who(trackers: trackers) }
+    private var atGroups: [AtGroupEntry] { cx.groups.mine.compactMap { cx.groups.groups[$0] } }
+
+    public var who: NewChallengeState.Who {
+        state.who(trackers: trackers, inAtGroup: cx.groups.group(ofSpace: draft.group) != nil)
+    }
     public var steps: [NewChallengeState.StepRow] { state.steps(trackers: trackers, words: words, cal: cal, viewer: viewer) }
     public var preview: NewChallengeState.Preview? { state.preview(trackers: trackers, words: words, cal: cal, viewer: viewer) }
 
@@ -171,6 +187,8 @@ import Observation
         case .offline:
             cx.toasts.push(NewChallengeState.offlineToast, .error)
             return
+        // Its members are the group's to change, on its page.
+        case .group(let uri, _) where cx.groups.group(ofSpace: uri) != nil: space = uri
         case .group(let uri, _) where uri != newGroup.state.unfinished?.uri:
             guard await addPeople(&asked, to: uri) else { return }
             space = uri

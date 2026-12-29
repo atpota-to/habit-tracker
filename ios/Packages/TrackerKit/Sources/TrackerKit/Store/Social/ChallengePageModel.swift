@@ -141,7 +141,8 @@ import Observation
     public func facts(_ challenge: ChallengeRef, now: Date, foot: (TrackerRef) -> PageFoot) -> ChallengePage.Facts {
         let store = cx.store, tracker = tracker
         var facts = ChallengePage.Facts(
-            challenge: challenge, board: board.board, participation: participation, tracker: tracker,
+            challenge: challenge, inAtGroup: cx.groups.group(ofSpace: challenge.spaceURI) != nil, board: board.board,
+            participation: participation, tracker: tracker,
             entries: tracker.map { store.entries(for: $0.uri) }, ownRecords: store.ownRecords, myDid: store.did,
             signedOut: store.did == nil, online: cx.sync.online, appViewLive: cx.appView.live, people: people.count)
         if let tracker, ChallengePage.wantsMain(facts, now: now, cal: cx.clock.cal) {

@@ -226,13 +226,16 @@ On the web:
 In Swift:
 
 ```swift
-// TrackerKit Util/Labels.swift (04 §3.3, C-23; built in K1.4)
-public enum TrackerLabel: String, CaseIterable, Codable, Sendable {
-    case brick, slate, mustard, moss, plum, kraft, grey   // Swatches order
-    public var displayName: String { switch self { case .brick: "Brick" … case .grey: "Grey" } }
+// TrackerKit Util/Labels.swift (04 §2.13, C-23 as C-285 amends it; built in K1.4, a struct since D-37)
+public struct TrackerLabel: RawRepresentable, Hashable, Codable, Sendable, CaseIterable {
+    public static let brick, slate, mustard, moss, plum, kraft, grey: TrackerLabel
+    public static let allCases: [TrackerLabel]                     // the seven named, Swatches order
+    public static func custom(_ hex: String?) -> TrackerLabel?     // a colour of the owner's own, "#RRGGBB" (§3.3.1)
+    public var isCustom: Bool { get }
+    public var displayName: String { get }                         // "Brick" … "Grey"; a hex as it is
 }
 public enum TrackerLabels {
-    public static func labelOf(_ raw: String?) -> TrackerLabel?    // utils/labels.js: nil for no label (legacy hex by hue)
+    public static func labelOf(_ raw: String?) -> TrackerLabel?    // utils/labels.js: nil for no label; a hex is itself
     public static func colorIdOf(_ raw: String?) -> TrackerLabel   // labelOf ?? .grey: what a view paints
     // and labelOf(_: TrackerRef?), colorIdOf(_: TrackerRef?) over the record's value.color (K1.2)
 }
@@ -493,13 +496,13 @@ What each role is for (keep as doc comments on `LabelPalette`):
 
 | Role | Use |
 |---|---|
-| `solid` | Check-in card, swatch, bar, progress fill, RowIcon, TrackerRow icon tile, MonthGrid done day, ledger dot |
-| `onSolid` | Text and icons on the solid (white, or ink on mustard); the focus tint on a solid |
+| `solid` | Check-in card, swatch, bar, progress fill, MonthGrid done day, ledger dot (a RowIcon and TrackerRow's tile were on it until D-37: they are on the tint now, under the tracker's emoji) |
+| `onSolid` | Text and icons on the solid (white, or ink on mustard and on a pale colour of the owner's own); the focus tint on a solid |
 | `onSolidDim` | Secondary text on the solid (a card's hint, MiniBars day letters on a card) |
 | `onSolidLine` | An outline button or field outline on the solid (3:1): "Change it first", NoteInput on a card |
-| `onWhite` | Label-coloured text on a white pick or button on the solid ("Log 5.9 km", a chosen pick, a logged rating) |
+| `onWhite` | Label-coloured text on a white pick or button on the solid ("Log 5.9 km", a chosen pick, a logged rating); a line icon on the white circle a card's or a hero's emoji sits on (D-37) |
 | `glass` | The unselected answer or pick on a card (white glass on plum and mustard as drawn; a dark wash elsewhere, so white text keeps 4.5:1) |
-| `tint` | Tile, chip, ledger cell, your standings row, a page-side pick, TrackerRow action |
+| `tint` | Tile, chip, ledger cell, your standings row, a page-side pick, TrackerRow action, a RowIcon and TrackerRow's tile under the tracker's emoji (D-37) |
 | `ink` | Text on the tint |
 | `inkDeep` | The strongest label text on the tint (a tile's unit and note, TileQuote) |
 | `mark` | Bars, lines, rings and filled day boxes drawn on the tint or a page (3:1) |
@@ -528,7 +531,59 @@ NoteInput Log, ClockFace Start, RepeatForm "Log the same again"). On a card
 Label names (Swatches and VoiceOver): Brick, Slate, Mustard, Moss, Plum,
 Kraft, Grey (`TrackerLabel.displayName`). `utils/labels.js#labelName`
 (`TrackerLabels.labelName`) returns "None" for grey in legacy
-contexts; the Swatches picker says "Grey".
+contexts; the Swatches picker says "Grey". A colour of the owner's own is
+named by its hex (`#C2267A`) in both.
+
+### 3.3.1 A colour of an owner's own (web D-37)
+
+A tracker's `color` may be a hex (`#RRGGBB`, upper case; 04 §2.13). Its
+fifteen roles are not in `tokens.css`: the web's `utils/customColor.js`
+works them out, in light and in dark, and `utils/labelStyles.js` writes
+them as a rule for `[data-label="#RRGGBB"]` the first time the colour is
+read. The rules, in the web's order:
+
+1. The solid is the colour as picked, with ink words on it where ink reads
+   (4.5:1) on the solid and on the two washes primitives lay over a solid,
+   else white words where white reads. About a quarter of all colours take
+   neither: there the solid is drawn a little darker (2% toward ink at a
+   time, until white reads) or a little lighter (toward white, until ink
+   reads), whichever moves it less. The record keeps the pick; only the
+   drawing changes (`nudged`).
+2. The tint is the solid let down into the page (84% page in light, 80% in
+   dark), and further until the page's own text reads on it. One that
+   would then be the page itself is held a shade off it (`TINT_SHOWS`:
+   1.12 in light, 1.25 in dark).
+3. Words and marks on the tint are the solid pulled toward ink (light) or
+   white (dark) until they read: 4.6:1 for words, 3:1 for marks, the marks
+   on the page, the canvas and a panel too.
+4. The dot and the bright shade (the check-in's dark page) are the solid
+   lifted toward white until they show there, in both themes at once.
+5. A solid that doesn't show against the page gets an inner ring: a darker
+   shade in light (as mustard has), a stronger white in dark.
+
+`scripts/design/check-tokens.mjs` holds every pair it asserts for a label
+over a sweep of 7,102 hex colours through `customRoles`.
+
+Swift: TrackerKit's `DesignTokens/CustomColor.swift` is the port (04
+§2.13.1; `CustomColorTests` reads it against the web's answers for every
+swept colour). `LabelTokens.colors(_ label: TrackerLabel)` answers a named
+label's generated roles or a hex's `CustomColor.roles`, and
+`Contrast.composite(_:label:theme:)` mixes either, so the app has one
+path: `label.palette` and `label.mix(_:)` (`Color+Tokens.swift`). The
+seven named palettes are made once; a hex's is made on first use and kept
+in a small store behind a `Mutex` (96 colours, emptied when full: the
+colour sheet makes one for every colour dragged over). Views never see the
+difference: `.trackerLabel(TrackerLabels.colorIdOf(tracker))` as before.
+
+**The spectrum.** `--spectrum` (the ring round the swatch that opens the
+colour sheet) is a conic gradient of eight stops, the same in both themes:
+`#E5484D`, `#F2B53A`, `#46A758`, `#12A594`, `#3E63DD`, `#8E4EC6`, `#D6409F`,
+`#E5484D`. Paint, not a role: nothing reads against it.
+`ios/Tools/export-tokens.mjs` writes the stops as `NeutralTokens.spectrum`
+and the app reads them as `Palette.spectrum` (an `AngularGradient` from
+the top, `angle: .degrees(-90)`, as `from 0deg` is). `--spectrum-track`,
+`--shade-fall` and `--hue-solid` are the web's colour field's and have no
+part here (C-287).
 
 ### 3.4 Derived colours (`color-mix` and composites)
 
@@ -1750,6 +1805,12 @@ overlay above the bar if the owner asks for it.
 (round caps and joins, per-glyph default stroke width). Every icon is
 decorative: the control carries the name.
 
+**Since D-37 a tracker's mark is its emoji, not a line glyph (§7.1).** The
+line glyphs below are for what is not a tracker (a lock, a group, Apple
+Health, the kinds New tracker offers, a button's plus), and
+`TrackerGlyph.name(for:kind:)` still names one for the places that draw a
+kind rather than a tracker.
+
 Recommendation (owner to confirm, §12): **tracker glyphs stay custom, UI glyphs
 become SF Symbols.** The tracker glyphs are the brand and are chosen by
 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (TrackerKit
@@ -1845,6 +1906,49 @@ person). In the native TabView use `house`, `square.grid.2x2`, `person.2`,
 fixed: **Home, Trackers, Friends, You** (D-12 dropped tab reordering and
 handedness).
 
+### 7.1 A tracker's emoji (web D-37)
+
+A tracker's mark is its emoji, the same one on every screen that draws a
+tracker (web spec §5, §6 "One emoji and colour per tracker"). 05's
+`TrackerGlyph.emoji(for:kind:)` picks it (`utils/trackerGlyph.js#emojiFor`):
+the tracker's own `icon` when it is an emoji, else a stand-in (a word in
+its name, its sport, how it is logged, its substrate), for which nothing
+is written.
+
+The web's primitive is `ui/Emoji` (`<Emoji size={20}>🎸</Emoji>`): the
+device's colour emoji font (`--font-emoji`), in a square box 1.2 times the
+font size with the picture centred, `aria-hidden` unless `spoken` (a
+picker's cell, whose button has no other words).
+`screens/shared/TrackerGlyph.jsx` draws a tracker's at
+`Math.round(size * 1.1)`, where `size` is the size a line icon had there.
+
+Swift:
+
+- `EmojiView(_ emoji:, size:, relativeTo:, scales:, spoken:)`: `Text` at
+  `.system(size:)`, one line, in a square frame 1.2 times the font size
+  (`EmojiView.box(_:)`), hidden from VoiceOver unless `spoken`. It lives in
+  `DesignSystem/Icons/ConceptIcon.swift`, the one icon file the widget
+  extension compiles (C-288).
+- `LeadMark` (`.icon(ConceptIcon)` or `.emoji(String)`;
+  `LeadMark(emoji:icon:)` prefers a non-empty emoji) and
+  `LeadMarkView(_:size:relativeTo:scales:fits:)`, in
+  `DesignSystem/Icons/LeadMark.swift`: what a row, a tile, a card or a
+  hero leads with. An emoji is drawn at `(size * 1.1).rounded()`
+  (`LeadMarkView.emojiSize(_:)`); with `fits` its box is the icon's own
+  `size` (a choice tile, whose layout is measured from the icon).
+- The primitives that took `icon: ConceptIcon` keep it and gain `emoji:`
+  (`RowIcon`, `TrackerRow`, `CheckinCard`, `SolidHero`, `ChoiceCard`, the
+  tiles and the glance views): §9 says what each draws under it.
+- `Screens/Shared/TrackerGlyphView.swift` is the web's `TrackerGlyph`: it
+  takes a tracker (or a draft as a `GlyphSubject`, or an emoji a model
+  already worked out) and draws `LeadMarkView(.emoji(…))`.
+
+What an emoji sits on (the web's CSS; a solid tile hid an emoji of its own
+hue): the tracker's **tint** in a row, a tile and a choice row's swatch
+(`l.tint`, a line icon there in `l.ink`); **white** on a solid, the
+check-in card's 40pt circle and a tracker's head (`Palette.white`, a line
+icon there in `l.onWhite`).
+
 ---
 
 ## 8. Accessibility
@@ -1869,9 +1973,9 @@ handedness).
 | `role="progressbar"` (Progress, ProgressBar with a label) | `.accessibilityElement()`, label ("Check-in progress"), value ("Question 3 of 6"); `ProgressView(value:)` semantics if drawn natively |
 | `role="img"` with a composed text (charts) | `.accessibilityElement(children: .ignore)`, `.accessibilityLabel(text)`; for MiniBars, MiniLine, TrendLine, Ring, HBar also `.accessibilityChartDescriptor(_:)` (audio graphs); RouteLine (`ddecb23`) adds `.accessibilityAddTraits(.isImage)` and takes the caller's name, "Route" without one |
 | `role="timer"` `aria-live="off"` (ClockFace) | label "Reading, 1 hour 6 minutes", `.accessibilityAddTraits(.updatesFrequently)`; never announce each second |
-| `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts), keyed on the web where the same words can come twice | `AccessibilityNotification.Announcement(text).post()` once per event (iOS 17), so the same words twice are heard twice with no key; for errors an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)` |
+| `role="status"` polite (UndoStrip, Loading, Empty `live`, CharCount near the limit, toasts), keyed on the web where the same words can come twice | `AccessibilityNotification.Announcement(text).post()` once per event (iOS 17), so the same words twice are heard twice with no key; for errors and every toast an attributed announcement with `.accessibilitySpeechAnnouncementPriority(.high)`: at the usual one, what the press moves VoiceOver to is read over it |
 | `role="dialog"` `aria-modal` + focus trap + inert | native `.sheet` / `.fullScreenCover` (VoiceOver is confined to the presentation automatically) |
-| focus on open (`initialFocus`) / restore on close | `@AccessibilityFocusState` to move VoiceOver focus; `@FocusState` + `.defaultFocus` for the keyboard/text field; restoration is automatic for sheets. When the opener has gone by the time a sheet closes (Join became Log Run), the web gives focus to `<main>` and the screen may move it to what took the opener's place: on iOS the screen sets `@AccessibilityFocusState` on that control, else on its h1, in the sheet's `onDismiss` |
+| focus on open (`initialFocus`) / restore on close | `@AccessibilityFocusState` to move VoiceOver focus; `@FocusState` + `.defaultFocus` for the keyboard/text field; restoration is automatic for sheets. When the opener has gone by the time a sheet closes (Join became Log Run), the web gives focus to `<main>` and the screen may move it to what took the opener's place: on iOS the screen sets `@AccessibilityFocusState` on that control, else on its h1, in the sheet's `onDismiss`. Inside a sheet that state does nothing: `.takesVoiceOver(_:)` (§9.7, 00 C-300) |
 | `utils/mobileAutofocus.js` (a field focused on mount is blurred on a touch device unless the person's tap brought it into being, `data-tap-focus`) | not ported as a guard; its rule is kept: on a touch screen with no hardware keyboard, never give a text field keyboard focus on appear (no `.defaultFocus` or `@FocusState` set on open; a choice or a button may still take it, and a time or date picker is not a keyboard), so the keyboard rises only on a tap; the exceptions are fields a tap just opened (AmountInput's typing field, the note "Add a note" opens, a name field New board or Rename opens, Find people's search, and a book's or film's search field that a tap on Back brings back, 14 §9.3: the web focuses it a frame after Back, which its guard leaves alone, so the keyboard rises). With a hardware keyboard the field may take focus on open |
 | `<table>` with row and column heads (Ledger) | one accessibility element per row with a composed label (§9.9 Ledger), plus a custom rotor per day if wanted |
 | `<nav>`, `<aside>`, `<main>`, landmarks | containers with `.accessibilityElement(children: .contain)` and a label; VoiceOver's rotor uses headers more than landmarks on iOS, so headings matter most. Landmarks are a page's few parts (spec §8): the headed groups that make up its rows (Settings' sections, a journal's days, Notifications' days) are headers over lists, not a labelled container each |
@@ -2321,7 +2425,8 @@ DD5.
 A radio or checkbox inside a light card; the one selection style for cards.
 D7 (kinds), D9 (goals), D10, D14 (Count it with), DD4.
 - Swift: `ChoiceCard(type: .radio | .checkbox, layout: .row | .tile | .wide,
-  title:, description: String?, badge: String?, icon: ConceptIcon?, color:
+  title:, description: String?, badge: String?, icon: ConceptIcon?, emoji:
+  String? (a tracker's, drawn in place of `icon`; D-37), color:
   TrackerLabel?, outline: Bool, align: .start | .center, isOn: Bool,
   disabled: Bool, action: () -> Void) { optional settings content }`;
   `ChoiceGroup(legend:, hideLegend:, hint:, layout: .stack | .grid) { cards }`
@@ -2368,23 +2473,37 @@ A 22pt checkbox in ink. D0b, D10.
 - Geometry: inline: min height 44, gap 12, label 16/22 at 600, description
   13/18 at 500 `dim`, trailing 14/20 at 600 `dim` (a value like "20:30" or a
   control such as a compact `DatePicker` for D0b's time). Row (D10): 54pt,
-  padding 0 16, label turns 800 when on, `dim` when disabled. CheckboxList: a
+  padding 8 16 (8 since the groups' sheets, whose descriptions take two and
+  three lines), label turns 800 when on, `dim` when disabled. CheckboxList: a
   `sunken` box radius 22 with 1pt `line` rules between rows; legend and hint
   as ChoiceGroup.
 - Accessibility: native `Toggle`; trailing control is a separate element.
 
 #### Swatches (`Swatches.jsx`)
-The tracker colour picker: seven 44pt circles. D8, DD4.
-- Swift: `Swatches(selection: TrackerLabel, onChange:, label: String = "Colour",
+The tracker colour picker: seven 44pt circles, or six and a last circle
+that opens any colour (web D-37). D8, DD4.
+- Swift: `Swatches(selection: TrackerLabel?, onChange:, label: String = "Colour",
   options: [TrackerLabel] = TrackerLabel.allCases, names: [TrackerLabel:
   String] = [:], surface: .page | .canvas | .surface | .sunken, spread: Bool =
-  true)`. `DesignSystem/Choosing/Swatches.swift`.
+  true, more: SwatchMore? = nil)`. `DesignSystem/Choosing/Swatches.swift`.
+  `selection` is nil while the colour is none of `options`.
 - Geometry: 44pt circles of `l.solid` with `solidRing` (mustard's outline in
   light). Selected: a 3pt gap in the surface colour (`surface` param picks
   `page`, `canvas`, `surface` or `sunken`) then a 2pt `ink` ring (an outer
   ring at radius +5). Phone with `spread`: spaced across the row
   (`HStack` with flexible spacers, wrapping only when narrower than 7×44);
   iPad: packed left, 10 apart.
+- **Any colour** (`more`; `SwatchMore(chosen: TrackerLabel?, label:,
+  onOpen:)`): a last 44pt circle filled with the spectrum (§3.3.1). With
+  nothing of its own chosen, a 32pt disc of the surface colour under a
+  16pt plus in `ink`; wearing a colour (`chosen`: the value is none of
+  `options`), a 28pt disc of that colour's solid with `solidRing` inside a
+  2pt gap of the surface colour, and the selected ring (3pt gap, 2pt
+  `ink`) round the whole circle. It is a button beside the group, never
+  one of the choices: the arrow keys move through the swatches only, since
+  arrowing onto it would open it. Named by `label` ("Any colour", "Any
+  colour, #C2267A chosen", "Any colour, Grey chosen":
+  `ColourPickerWords.more(_:)`), with `.isSelected` while it wears a colour.
 - Accessibility: each swatch a button named "Brick" … "Grey" with
   `.isSelected`, in a container labelled "Colour" (or the FieldLabel above);
   `.help(name)` for the pointer tooltip. Haptic `.selection`.
@@ -2697,7 +2816,9 @@ name or handle").
 #### Avatar, AvatarStack, initialsOf (`Avatar.jsx`)
 Initials on `avatar` in `ink2`, never coloured. D1, D11, D13, D15, D16.
 - Swift: `Avatar(name: String, initials: String? = nil, size: AvatarSize =
-  .s40, imageURL: URL? = nil, label: String? = nil, tone: .neutral | .ink)`;
+  .s40, imageURL: URL? = nil, picture: CGImage? = nil, label: String? = nil,
+  tone: .neutral | .ink)`; `picture` is one already read, for what has no
+  address to load it from (a group's, 00 C-293);
   `AvatarSize` is exactly `.s32, .s36, .s40, .s44, .s60, .s76` (the web warns
   on any other and draws 40; the enum makes other sizes impossible);
   `AvatarStack(names: [String], size: .s32, max: 3)`.
@@ -2754,8 +2875,11 @@ A row in a list, 50 to 64pt. D1 ("So far today"), D12, D16 (settings), DD3.
   ActionTarget? = nil, size: .auto | .sm | .md | .lg, current: Bool = false,
   variant: .plain | .card, density: .standard | .tracker = .standard)`;
   `ListRowValue` is plain text or a
-  rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon:, color:,
-  size: 32 | 36 | 40, tone: .solid | .neutral)`; `ConceptList(label:) { rows }`
+  rich value with a strong part (`"3rd"` + `" of 6"`); `RowIcon(icon: or
+  emoji: or mark: LeadMark, color:, size: 32 | 36 | 40, tone: .tint |
+  .neutral)` (the tone was `.solid` until D-37: a tracker's or a
+  challenge's tile is its tint, `l.tint`, under its emoji, a line icon
+  there in `l.ink`, and takes no `solidRing`); `ConceptList(label:) { rows }`
   draws rules between rows. `DesignSystem/Lists/ListRow.swift`, `RowIcon.swift`.
   (`.standard` is the web's `density: 'default'`; `default` is a Swift
   keyword.) The three enums are `ListRowSize`, `ListRowVariant` and
@@ -2926,7 +3050,9 @@ The top of a page and its one `h1`. D1, D4, D11, D12, D15, D16, DD3, DD5.
 The top of a tracker's or a challenge's page in its colour. D6 ("Run · This
 week 14.1 of 20 km"), D13 ("Autumn kilometres · 3rd").
 - Swift: `SolidHero(color:, back: BackTarget?, eyebrow: String?, eyebrowIcon:
-  ConceptIcon?, icon: ConceptIcon?, title:, headingLevel: 1, description:,
+  ConceptIcon?, icon: ConceptIcon?, emoji: String? (a tracker's, on a white
+  circle beside the title, `Palette.white` with a line icon in `l.onWhite`;
+  D-37, the circle was a 16% wash of `l.onSolid`), title:, headingLevel: 1, description:,
   figureLabel:, value:, unit:, aside: SolidHeroAside?, progress: (value:
   Double, max: Double, mark: Double?)?, note:) { backActions }`;
   `SolidPanel { body }`.
@@ -3104,10 +3230,12 @@ dismissed (even if the action throws).
   modifiers to a leaving toast (11, "Going"), so `ToastView` takes no new
   parameter; the numbers here are the ones the host uses.
 - Accessibility: post `AccessibilityNotification.Announcement(message)` when a
-  toast appears (polite; errors with high priority, an iOS choice: the web's
+  toast appears, always with high priority, an iOS choice: a toast comes with a
+  press that takes the button or closes the sheet, and VoiceOver, moving to what is
+  there now, cuts short a polite one ("You joi"). The web's
   one region is a polite `role="status"` named **"Messages"**, since the bell
-  and the Notifications page already say "Notifications", and announces
-  errors politely too); label the host's container "Messages"; the toast
+  and the Notifications page already say "Notifications", and a browser lets it
+  finish; label the host's container "Messages"; the toast
   itself is a container whose action and dismiss are reachable; it does not
   steal focus. While VoiceOver or keyboard focus is in it, its clock is held
   (`onHold`). When a toast goes with VoiceOver focus inside it (its action
@@ -3120,8 +3248,19 @@ dismissed (even if the action throws).
 The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
 - iOS idiom: present with `.sheet(isPresented:)` / `.sheet(item:)`; draw the
   anatomy with `SheetScaffold(title:, description:, leading: some View,
-  showClose: true, closeLabel: "Close", closeDisabled: false) { body } footer: {
-  actions }`. `DesignSystem/Overlays/SheetScaffold.swift`.
+  toolbar: some View, page: AnyHashable?, showClose: true, closeLabel: "Close",
+  closeDisabled: false) { body } footer: { actions }`.
+  `DesignSystem/Overlays/SheetScaffold.swift`.
+- `toolbar` (the web's `toolbar` of `Sheet.jsx`; Pick an emoji's search and
+  groups) stands between the head and the body and does not scroll, 16 under
+  the head and 12 above the body. Where the head scrolls with the body, so
+  does it. A sheet with one never gets shorter while it is open, so a search
+  stays where it is as its answers come and go. `page` says which page the
+  body shows (a group, a typed word): another one starts at its top.
+- Return in a sheet is the sheet's own (`.submitScope()` in `SheetScaffold`,
+  as the web's `Sheet.jsx` stops a submit): SwiftUI hands a page's `onSubmit`
+  to the sheets opened from inside it, so Return in one opened from New
+  tracker went on to the next step instead.
 - Presentation modifiers (phone): `.presentationDetents` sized to content
   (`.height(measured)` via `onGeometryChange`, plus `.large` when it still
   scrolls once it stands still),
@@ -3158,7 +3297,8 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   misplaces is seen travelling. So `SheetRoom` gives the first pass the
   height the second reaches; `.keepsTypingInView()` has the middle's clip,
   fade and scroll offset go with the keyboard, scrolling no further than
-  shows the field (its caret, where it is taller than the room); and an edge
+  shows the field (its caret, where it is taller than the room) and what is
+  said to be wrong with it, under it; and an edge
   fade that is new waits until the keyboard has stopped
   (`.scrollEdges(after:)`). A sheet at the screen's full height says so with
   `.sheetFillsScreen()`. An iPad's dialog keeps the system's own motion. An
@@ -3194,6 +3334,19 @@ The phone bottom sheet (D4b, D14), and the iPad centred dialog (spec §10.4).
   does that in `onDismiss`, else focuses its h1 (§8.1). Esc and Cancel: give
   the close/Cancel button `.keyboardShortcut(.cancelAction)`. Stacked
   sheets: the topmost owns Esc.
+- **VoiceOver inside a sheet**: `.accessibilityFocused` moves it on a page, but
+  never in a sheet, not even in a bare SwiftUI one of a text and a button (iOS
+  27.2's simulator, heard on 28 December 2026; 00 C-300). So a sheet hands it on
+  with `.takesVoiceOver(turn)` (`DesignSystem/Foundations/VoiceOverLanding.swift`): each
+  time `turn` goes up, a view standing behind the element looks it up by its place
+  among what VoiceOver reads, and posts UIKit's `layoutChanged` for it.
+- A sheet that turns to another page of its own (a list to its editor and back)
+  gives its title VoiceOver again: `SheetTitleFocus`, put in the environment by
+  what holds the pages, whose `take()` `SheetScaffold` answers. A bare
+  `ScreenChanged` lands on the sheet's grabber, over the title, as VoiceOver does
+  in the simulator where a sheet opens on a phone (on an iPad it starts at the
+  title). The sheets that run an Atmosphere Group use both (13 §6.10). The app's
+  other sheets don't yet (../README.md, "Known and left").
 - Motion: the system's presentation and dismissal (§5.5: the web's 420ms
   rise and 280ms sink on `--ease-settle`, solid, copy iOS's own); a sheet
   handing off to the next keeps one dimness (§5.5).
@@ -3688,7 +3841,8 @@ week".
 #### TrackerRow (`TrackerRow.jsx`)
 A tracker with its one-tap action on the right, and its metrics under it.
 D4 (the metric lines have no artboard, P8.2).
-- Swift: `TrackerRow(color:, icon: ConceptIcon, name:, subtitle: String?,
+- Swift: `TrackerRow(color:, emoji: String (or icon: ConceptIcon, or mark:
+  LeadMark), name:, subtitle: String?,
   target: ActionTarget?, action: TrackerRowAction?, details:
   TrackerRowDetails? = nil)` with
   `TrackerRowAction(label: String?, text: String?, icon: ConceptIcon?, kind:
@@ -3699,8 +3853,9 @@ D4 (the metric lines have no artboard, P8.2).
   String?)` (TrackerKit, §13; web `ddecb23`, `details`).
   `DesignSystem/Data/TrackerRow.swift`.
 - Geometry: min 58, padding 7/6, gap 12, a hairline under each row but the
-  last. Icon tile 36, radius 11, `l.solid` with `l.onSolid` 20pt glyph and
-  `solidRing`. Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
+  last. Icon tile 36, radius 11, `l.tint` under the tracker's emoji (a 20pt
+  mark, so the emoji at 22; a line icon in `l.ink`), no ring (D-37; it was
+  `l.solid` with an `l.onSolid` glyph and `solidRing`). Name 16/22 at 700, subtitle 13/18 at 500 `dim`, each up to two
   lines before a tail ellipsis (`.lineLimit(2)`, a long word breaking
   anywhere; was one line before `71efad6`, spec §8's reflow rule), the row
   growing past 58 when they wrap: "5 of 8 glasses", "5-day streak", "Not
@@ -3970,7 +4125,8 @@ The next check-in on Home, the one dark thing on the page. D1, D1b, DD1.
 #### CheckinCard (`CheckinCard.jsx`)
 One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
 §10.3 for yes/no, count, note and clock.
-- Swift: `CheckinCard(color:, icon: ConceptIcon, name:, offProfile: Bool,
+- Swift: `CheckinCard(color:, icon: ConceptIcon? = nil, emoji: String? = nil
+  (the tracker's, in place of `icon`), name:, offProfile: Bool,
   offProfileLabel: "Off your profile", meta: String?, question:, position:
   String? = nil, hint: String?, headingLevel: 1, context: some View, onBack: (() -> Void)?,
   backLabel: "Back", backDisabled: Bool, onNote: (() -> Void)?, noteLabel: "Add
@@ -3984,7 +4140,9 @@ One card of a check-in. D2 (rating), D2b (amount), D2c (workout), DD2; spec
   `SurfaceTone.solid`. With `peekColor`, the next card peeks 16pt below (a
   `l.solid` of the next label inset 16 at the sides, 18 from the top, radius
   36, `solidRing`), drawn behind.
-- Head (min 40, gap 10): the icon in a 40pt `onSolidWash` circle (22pt glyph);
+- Head (min 40, gap 10): the tracker's emoji on a 40pt **white** circle (a
+  22pt mark, 24 on iPad; a line icon there in `l.onWhite`; D-37: it was an
+  `onSolidWash` circle, on which an emoji of the card's own hue was lost);
   the name 16/22 at 700; at the right the **"Off your profile"** pill (28 high,
   padding 0 10, radius 14, `onSolidWash2`, a 14pt eye-slash and 13 at 700) or
   `meta` 14/20 at 600 right-aligned, max 60% ("This week: 14.1 of 20 km", "2 of
@@ -4301,8 +4459,9 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
   not arise from a composed Swift string. The current place stays selected
   on its sub-pages (the web's `currentSub`, `aria-current="true"`), as
   `TabView` already does.
-- Design notes: the web draws a 60×30 `fillOn` pill behind the current icon
-  and the word at 800; iOS 26+ draws its own selected state (Liquid Glass) and
+- Design notes: the web draws the current tab, icon and word together, on
+  one `fillOn` shape with the word at 800 (since 2026-12-29; D1 and the
+  web before it drew a 60×30 pill behind the icon alone); iOS 26+ draws its own selected state (Liquid Glass) and
   that is the native idiom: do not redraw it. The web's 84pt height with the
   home indicator is the system's to decide. Label 12pt is the system's
   (Dynamic Type via the large-content viewer). The web's fix for its bar
@@ -4439,6 +4598,7 @@ they are never retyped. `•` marks text a reader hears but that is not drawn.
 |---|---|---|
 | Swatches | Colour | the group's default name |
 | Swatches | Brick, Slate, Mustard, Moss, Plum, Kraft, Grey | each swatch's name and tooltip |
+| Swatches | Any colour | the last circle's tooltip (`DesignStrings.anyColour`); its name is the caller's: "Any colour", "Any colour, #C2267A chosen" |
 | PickGroup, AmountInput, CountInput | Quick picks | the picks group's name |
 | AmountInput | Log 5.9 km | default Log label (`Log <value>[ <unit>]`) |
 | AmountInput, Stepper | 0.1 km less • / 0.1 km more • | default nudge names (`<step>[ <unit>] less/more`), e.g. "1 km less", "1 less" with no unit; the step at its own places even when `decimals` keeps more ("0.1 km less" with `decimals: 2`, `ddecb23`) |
@@ -4529,7 +4689,7 @@ equivalents:
 |---|---|
 | `ui-gallery.html` (sections 00-Tokens … 24-Shell) | `DesignGallery` (DEBUG builds only, reachable from a hidden row in You › Settings or a launch argument): one page per web section (Tokens with every token in the current theme and the text-on-surface contrast table; Actions; Choosing; Fields; Lists; Overlays; Data; Tiles; Check-in; Social; Shell), using Alex Rivera's sample week from `src/ui/gallery/alexWeek.jsx` as fixtures. Since `71efad6` the web's pages also show: ListRow with a long handle in a 300pt rail and PageHeader and SolidHero with a cold link's `back.link` (Lists); Tile actions held and busy (Tiles); CheckinCard with `position` and the panel column named "About Mood" (Check-in); FeedCard read only as a visitor sees it, the likes as a figure (phone) and both figures over a read-only thread (iPad) (Social). Since `ddecb23` (sections 20 to 23): RouteLine on a tile's tint (brick, `.md`, "Route of the run on Saturday, 10.2 km" with "Run" and "27.5 km this week"), on a page's surface (moss, `.lg`, "Route of the ride today, 24.3 km") and small in a History row (slate, `.sm`, beside "Sat 17" and "10.2 km · 52:10 · 5:07 /km"), the last two on a `surface` panel that sets `routeHole` `.surface`, the gallery's LOOP projected into 64×48 pad 5, 160×100 pad 7 and 320×180 pad 10; ProgressBar's `.tint` on a tile ("This month", 47.6 of 80, "At least 80 km") and on each label (30, 40 … 90 of 100); metric tiles on a Board named "Metrics" ("This week’s distance" 42.3 km, "At least 60 km", with a bar; "Pace" 2:31 "/km", "This month · at most 2:30 /km"; and loading, `Loading` named "Loading the figures" round "Speed" with a pending figure and "All time · at least 25 km/h") (Data); TrackerRow with its metric lines (Run, Ride and a Weight row without) (Tiles); AmountInput's long figures, "157.4" lb, "10.00" and "100.00" km, on a card and on a page (Check-in); FeedCard with a public route as its `media`, "Route of the run today, 12 km" (a second made-up line, an out-and-back of 140 points projected into 160×100 pad 7, brick, `.md`, `.surface`; on the phone and on the iPad card) (Social). Since `7ad3c23`: ProgressBar with a mark (Data: "With a mark: where the pace stands today (D-30)", moss on its solid, "7" beside "of 24 books", 7 of 24 with the mark at 0.42, then "17 books to go, 3 books behind the pace for 31 Dec."; "A mark past the fill, on a panel", slate on a surface, "So far", 19 of 24 with the mark at 0.7); the star rating (Choosing: the demo "Star rating", its note "Books and Films (D-31): a slider in half stars, as Bookhive and Popfeed keep 1 to 10. Arrows a half, Page Up and Down a whole star, digits that many, Delete none; a press on a star’s left half gives the half.", a plum `StarRating` from 7 named "Your stars", and a kraft read-only `.sm` at 9 beside "Read only, a row’s figure: 4½ stars."); the scroll edges (Shell: the group "Scroll edges", in two phone frames a list of the twelve kinds, "Yes or no", "A count", "An amount", "A rating", "Time spent", "Notes", "A form", "A workout", "A project", "A game", "Books", "Films", above a ScrollFoot holding a full "Next" button, captioned "A flow's foot with the arrow (New tracker, first run)" and "A sticky Save: the fade alone"; a panel of the same words that scrolls, "A panel that scrolls (a sheet's body, the inspector)", and a row of them as cards that scrolls sideways, "A row that scrolls sideways (groups, the ledger, a scorecard)"). On iOS the first Shell frame passes a `hint` and shows the flashing indicator, not an arrow (§6.5), so its caption reads "A flow's foot (New tracker, first run)" and the group's note leaves out its clause on the arrow ("with hint, an arrow rises above it while a lot is hidden and the page hasn't moved, bobs twice, and goes at the first scroll"). Mirror them, and add a page or a toggle that presses a toggle action so the done mark plays, and a ProgressBar whose value a button moves |
 | per-primitive examples | `#Preview` for every primitive in light and dark, at `.large` and `.accessibility3` Dynamic Type, iPhone and iPad layout (`.environment(\.layoutMode, …)`) |
-| `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (a build-phase script or CI grep) failing on `Color(red:`, `UIColor(red:`, `#colorLiteral`, `Color(hex:` outside `DesignSystem/Tokens/` |
+| `scripts/design/check-tokens.mjs` | `swift test` in TrackerKit: `ContrastTests` (§3.7) and completeness; plus a lint (`DesignSourceTests`) failing on a colour written outside `DesignSystem/Tokens/`: `Color(red:`, `UIColor(red:`, `#colorLiteral`, a hex. One a person picked, held in a variable, isn't written (`Color(hex: pick.hex)`, D-37); a preview that needs one takes `TrackerLabel.ownSample` |
 | `scripts/design/check-controls.mjs` (names, 44px targets, focus rings, modality, menus, radio groups, sliders) | an XCUITest per gallery page and per screen calling `XCUIApplication().performAccessibilityAudit()` (iOS 17+: contrast, hit region, element description, Dynamic Type, clipped text, traits), plus targeted UI tests for the adjustable number (AmountInput takes "5.9", "12", "7.35"), RatingInput (arrows never select), sheets (VoiceOver focus in, Esc closes), and since `7ad3c23` StarRating, mirroring `choosingMore()` (check-controls L671 to L690): "Your stars" reads "3½ stars"; then, on an iPad with a hardware keyboard (`typeKey`), → "4 stars", Page Down "3 stars", End "5 stars", Home "½ star", "4" "4 stars", Delete "No stars"; a tap at a quarter of its width (`coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.5))`) "1½ stars"; the read-only one an image named "4½ stars"; and `increment()` / `decrement()` (VoiceOver's swipes) a half star each way |
 | `scripts/design/shoot-gallery.mjs`, `scripts/preview/shoot.mjs` | snapshot tests (e.g. swift-snapshot-testing) of every gallery page and screen at iPhone 390 and iPad 1366 widths in both themes, compared by eye with `docs/design/artboards/png/` and recorded as references |
 | check-controls' `SMALL_OK` (the Ledger's 37px row names, owner-kept on the web) | the audit's hit-region issue for a Ledger row name is expected only if 00 §8 I-30 keeps the 37pt pitch; then ignore that one issue by element in the audit's handler, with the reason, and nothing else |
@@ -4702,12 +4862,19 @@ the names below are the built ones)
 
 **Labels and glyphs** (04's and 05's, listed here because the design
 system draws them; C-23, C-24)
-- `TrackerLabel` (seven cases, Swatches order, `displayName`) and
-  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4):
-  `labelOf(_ raw: String?) -> TrackerLabel?` (ids, "grey"/"gray"/"none" and
-  anything unread are nil, legacy hex by nearest hue with the saturation and
-  lightness cut-offs), `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,
+- `TrackerLabel` (the seven named, Swatches order, or a hex of the owner's
+  own; `displayName`, `custom(_:)`, `isCustom`) and
+  `TrackerLabels` in 04's `Util/Labels.swift` (built in K1.4, D-37):
+  `labelOf(_ raw: String?) -> TrackerLabel?` (ids, a hex beginning with `#`
+  as itself; "grey"/"gray"/"none" and anything unread are nil),
+  `colorIdOf(_:) -> TrackerLabel` (`labelOf ?? .grey`,
   what a view paints) and `labelName(_:)`.
+- `CustomColor` (`DesignTokens/CustomColor.swift`, §3.3.1): a hex's fifteen
+  roles in both themes; `LabelTokens.colors(_:)` answers either kind.
+- `TrackerGlyph.emoji(for:kind:)` (05; §7.1) and `TrackerPickers.swift`
+  (`EmojiPick`, `EmojiPickerWords`, `ColourPick`, `ColourPickerWords`,
+  `DetailsMark`: what the two sheets and the Details fields hold and say,
+  12 §10.4.1 and §10.4.2).
 - 05's `TrackerGlyph.name(for:kind:) -> GlyphName` (port of
   `utils/trackerGlyph.js#glyphNameFor`: emoji code points, name words in
   fixed order (`film` after `book` since `7ad3c23`), a workout's sport, a
@@ -6072,3 +6239,29 @@ on the web too (12 §7.3).
 their spoken names print in the reader's signs, while a field being typed in
 holds a plain figure (§9.4, §9.8, §9.11, §13), and `ConfirmSheet`'s two buttons
 answer only once it has been up for `AskedAgain.reading`, 0.6 s (13 §1.4).
+
+## Update log (2026-12-28: Atmosphere Groups' sheets)
+
+§9.4: a row of a `CheckboxList` has 8 over and under its words, as the web's.
+§9.7: a sheet keeps what is wrong with the field being typed in in sight too
+(`FieldStack(isTyping:)`, `staysInViewUnderTyping(_:)`), where a press refused
+leaves the keyboard up.
+
+## Update log (2026-12-28: groups in the app's other places)
+
+§9.4: a `SelectMenu`'s face has 6 over and under its words, so that a choice on
+several lines (a group's long name) stands clear of its edge; one on a line is
+as it was. A `ChoiceGroup`'s legend is read beside the container's name
+where controls share a line (`namesItsControl()`), as a field's label is: the
+system's audit takes a hidden one for words left unread. §9.5: on a page with a
+foot, a field and its own error are kept clear of the foot while it is typed in
+(`keptOverFoot(while:saying:)`, `OverKeyboard.swift`): the keys push the foot
+up over it.
+
+## Update log (2026-12-28: groups, heard with VoiceOver)
+
+§8 and §9.7: every toast is announced with high priority, not an error alone.
+§9.7: `takesVoiceOver(_:)`, since SwiftUI's own focus state does nothing in a sheet,
+and `SheetTitleFocus`. §9.6: `ListRow` has `placed(_:)`, a place read before the
+rest of its value ("2 of 5"), and `hinted(_:)`, a hint for a row that can't be
+opened yet.

@@ -1,6 +1,7 @@
 // What a sheet holds (docs/ios/port/10-design-system.md §9.7; the web's
 // `Sheet.jsx`, `Dialog.jsx`): a head that says what it is for, the middle,
-// which scrolls when it must, and the buttons at its foot. The system presents
+// which scrolls when it must under a `toolbar` that doesn't (a picker's search
+// and tabs), and the buttons at its foot. The system presents
 // it, as tall as what is in it on iPhone and as a centred form on iPad:
 //
 //     .sheet(isPresented: $isLogging) {
@@ -15,11 +16,22 @@
 import SwiftUI
 import TrackerKit
 
-struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
+/// Takes VoiceOver to a sheet's title, where what it was on has gone with a page
+/// of the sheet that gave way to another. Without it, it goes to the grabber.
+/// Put in the environment by the sheet that has pages.
+@MainActor @Observable final class SheetTitleFocus {
+    fileprivate private(set) var turn = 0
+
+    func take() { turn += 1 }
+}
+
+struct SheetScaffold<Leading: View, Toolbar: View, Content: View, Foot: View>: View {
     private let title: String
     private let description: String?
     private let privacy: String?
     private let leading: Leading
+    private let toolbar: Toolbar
+    private let page: AnyHashable?
     private let showClose: Bool
     private let closeLabel: String
     private let closeDisabled: Bool
@@ -29,7 +41,10 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     private let foot: Foot
 
     @State private var headHeight: CGFloat = 0
+    @State private var toolbarHeight: CGFloat = 0
     @State private var contentHeight: CGFloat = 0
+    /// The tallest the middle has been.
+    @State private var tallest: CGFloat = 0
     @State private var footHeight: CGFloat = 0
     /// What the window keeps clear at its foot: a home indicator's room, or the
     /// curve of a small window's corners.
@@ -39,8 +54,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// while it moves.
     @State private var rested: Bool? = false
     @State private var scrolls = false
+    @State private var position = ScrollPosition()
     @State private var canBePulled = false
     @AccessibilityFocusState private var isAtTitle: Bool
+    /// How often VoiceOver was brought back to the title.
+    @State private var titleTurn = 0
+    @Environment(SheetTitleFocus.self) private var titleFocus: SheetTitleFocus?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
@@ -51,6 +70,11 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     ///     as whole as it: the head doesn't scroll.
     ///   - leading: Before the title, at its own size: a tracker's icon, a
     ///     book's cover.
+    ///   - toolbar: What stays put between the head and the middle: a picker's
+    ///     search and its tabs. A search in the middle itself goes with it, and
+    ///     with it the keyboard, once a word typed makes the middle shorter.
+    ///   - page: What the middle is showing under a toolbar. One that changes
+    ///     is read from its top.
     ///   - showClose: The × at the head's end; `false` where Cancel is in the
     ///     foot and the sheet is a question.
     ///   - closeDisabled: Nothing closes it: a post is on its way.
@@ -61,14 +85,16 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     ///     pressed.
     init(
         title: String, description: String? = nil, privacy: String? = nil, leading: Leading = EmptyView(),
-        showClose: Bool = true, closeLabel: String = DesignStrings.close, closeDisabled: Bool = false,
-        escapeCloses: Bool = true, onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content,
-        @ViewBuilder footer: () -> Foot = { EmptyView() }
+        toolbar: Toolbar = EmptyView(), page: AnyHashable? = nil, showClose: Bool = true,
+        closeLabel: String = DesignStrings.close, closeDisabled: Bool = false, escapeCloses: Bool = true,
+        onClose: (() -> Void)? = nil, @ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Foot = { EmptyView() }
     ) {
         self.title = title
         self.description = description
         self.privacy = privacy
         self.leading = leading
+        self.toolbar = toolbar
+        self.page = page
         self.showClose = showClose
         self.closeLabel = closeLabel
         self.closeDisabled = closeDisabled
@@ -80,7 +106,10 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !headScrolls { head }
+            if !headScrolls {
+                head
+                if has(Toolbar.self) { tools.padding(.horizontal, side) }
+            }
             if has(Content.self) || headScrolls { middle }
             if has(Foot.self), !footScrolls { footer }
         }
@@ -89,6 +118,9 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         .frame(maxHeight: layout == .phone ? .infinity : nil, alignment: .top)
         .foregroundStyle(Palette.ink)
         .surfaceTone(.page)
+        // Return in a sheet is the sheet's own: a page's `onSubmit` reaches the
+        // sheets opened from inside it too (the web's sheets stop it as well).
+        .submitScope()
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
             isTyping = SheetRoom.isKeyboard(inset)
             home = UIWindow.inFront?.safeAreaInsets.bottom ?? home
@@ -105,6 +137,10 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
             rested = isTyping
         }
         .accessibilityDefaultFocus($isAtTitle, true)
+        .task(id: titleFocus?.turn) {
+            // A page that has just come runs this too, and is drawn by now.
+            if titleFocus?.turn ?? 0 > 0 { titleTurn += 1 }
+        }
         .presentationBackground(Palette.surface)
         .presentationCornerRadius(layout == .phone ? Radius.sheet : Radius.cardLarge)
         .presentationDragIndicator(layout == .phone ? .visible : .hidden)
@@ -125,6 +161,7 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
                     .type(has(Leading.self) ? .sheetTitleWithIcon : .sheet)
                     .heading(1)
                     .accessibilityFocused($isAtTitle)
+                    .takesVoiceOver(titleTurn)
                 if let description {
                     Text(verbatim: HandleBreaks.text(description))
                         .type(has(Leading.self) ? .caption : .secondary, weight: has(Leading.self) ? .semibold : .medium)
@@ -162,6 +199,13 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     /// The grabber's own room, and the web's 14 under it.
     private static var underGrabber: CGFloat { 29 }
 
+    private var tools: some View {
+        toolbar
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, Space.s4)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { toolbarHeight = $0 }
+    }
+
     // MARK: Middle and foot
 
     /// Room for a field and its label. The keyboard takes its height from a
@@ -173,20 +217,29 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
     private var middle: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                if headScrolls { head }
+                if headScrolls {
+                    head
+                    if has(Toolbar.self) { tools }
+                }
                 if has(Content.self) {
                     // In a stack, since what draws nothing takes no padding.
                     VStack(alignment: .leading, spacing: 0) { content }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, Space.s4)
+                        .padding(.top, has(Toolbar.self) ? Space.s3 : Space.s4)
                         .padding(.bottom, Space.s1)
                 }
                 if has(Foot.self), footScrolls { footer.padding(.horizontal, -side) }
             }
             .padding(.horizontal, side)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                contentHeight = $0
+                tallest = max(tallest, $0)
+            }
         }
-        .frame(minHeight: min(contentHeight, leastMiddle))
+        .scrollPosition($position)
+        // With the head in the middle its top is the title, not the field.
+        .onChange(of: page) { if !headScrolls { position.scrollTo(edge: .top) } }
+        .frame(minHeight: min(contentHeight, leastMiddle), idealHeight: has(Toolbar.self) && tallest > 0 ? tallest : nil)
         .scrollBounceBehavior(.basedOnSize)
         .scrollEdges(after: isTyping && rested != true ? Self.keyboardMoves : 0)
         .keepsTypingInView()
@@ -238,9 +291,12 @@ struct SheetScaffold<Leading: View, Content: View, Foot: View>: View {
         return canBePulled && layout == .phone ? [.height(height), .large] : [.height(height)]
     }
 
-    /// What all of it comes to, and 0 before it has been laid out.
+    /// What all of it comes to, and 0 before it has been laid out. Under a
+    /// toolbar it never gets less, so a search stays where it is while its
+    /// answers come and go.
     private var height: CGFloat {
-        let parts = (headScrolls ? 0 : headHeight) + contentHeight + (footScrolls ? 0 : footHeight)
+        let middle = has(Toolbar.self) ? tallest : contentHeight
+        let parts = (headScrolls ? 0 : headHeight + toolbarHeight) + middle + (footScrolls ? 0 : footHeight)
         return parts > 0 ? parts + bottom : 0
     }
 

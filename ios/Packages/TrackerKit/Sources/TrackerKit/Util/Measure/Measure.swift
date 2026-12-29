@@ -113,11 +113,8 @@ extension Units {
     /// when it is a DID; a space record's author (the segment after the skey),
     /// never the space's authority; nil for anything else.
     public static func didOfUri(_ uri: String?) -> String? {
+        if SpaceURI.isSpace(uri) { return SpaceURI.parse(uri)?.did }
         guard let s = uri, hasPrefix(s, "at://") else { return nil }
-        if SpaceURI.isSpace(s) {
-            let author = SpaceURI.parse(s)?.did ?? ""
-            return hasPrefix(author, "did:") ? author : nil
-        }
         let rest = s.utf8.dropFirst(5)
         let authority = String(decoding: rest.prefix { $0 != UInt8(ascii: "/") }, as: UTF8.self)
         return hasPrefix(authority, "did:") ? authority : nil

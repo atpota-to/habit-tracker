@@ -86,8 +86,10 @@ public enum GroupPage {
     public enum Members: Sendable, Hashable { case loading, failed, closed, list }
 
     /// `known`: the list is here. `loaded`: a read of it has come back.
-    public static func members(known: Bool, loaded: Bool, owner: Bool) -> Members {
-        known ? .list : !loaded ? .loading : owner ? .failed : .closed
+    /// `failed`: that read failed. A whole one that found none is the group's
+    /// own no, except to its owner, whose host always has one.
+    public static func members(known: Bool, loaded: Bool, failed: Bool, owner: Bool) -> Members {
+        known ? .list : !loaded ? .loading : failed || owner ? .failed : .closed
     }
 
     public static let membersLoading = "Loading the members"
@@ -177,10 +179,8 @@ public enum GroupPage {
     public static let noGroups = "No private groups yet. Start something together and keep it to a group."
     public static let noneYet = (title: "No challenges yet", text: "Start one with friends, or open one someone shares with you.")
 
-    /// Under Friends' Start a challenge, with none to show. The web says the first always.
-    public static func startNote(spaces: Bool) -> String {
-        spaces ? "Run it with friends, in public or in a private group" : "Run it with friends"
-    }
+    /// Under Friends' Start a challenge, with none to show.
+    public static let startNote = "Run it with friends, in public or in a private group"
 
     /// Over the rail's Start something together.
     public static func startLine(spaces: Bool) -> String {

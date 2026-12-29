@@ -34,7 +34,8 @@ import TrackerKit
         let c = app.container
         c.router.openCreate(step: .kind)
         return NewTrackerViewModel(
-            tools: TrackerSettingsTools(store: c.store, spaces: c.spaces, sync: c.sync, toasts: c.toasts, router: c.router, clock: c.clock),
+            tools: TrackerSettingsTools(
+                store: c.store, spaces: c.spaces, groups: c.groups, sync: c.sync, toasts: c.toasts, router: c.router, clock: c.clock),
             intelligence: c.intelligence)
     }
 

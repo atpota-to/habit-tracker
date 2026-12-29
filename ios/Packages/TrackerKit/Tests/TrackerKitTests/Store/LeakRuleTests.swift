@@ -18,7 +18,7 @@ import Testing
     @Test func canReference() {
         let rows: [(String?, String?, Bool)] = [
             (nil, Self.run, true), (nil, Self.sp, false), (V.personal, Self.sp, true),
-            ("at://did:plc:me/space/app.ethogram.group/x", Self.sp, false), (V.group, Self.run, true),
+            ("at:space/did:plc:me/app.ethogram.group/x", Self.sp, false), (V.group, Self.run, true),
             (nil, Self.inGroup, false), (V.group, Self.inGroup, true), (V.group, Self.sp, false),
             // A part may name its public entry; a public folder no private tracker.
             (V.personal, V.uri("entry", "e1"), true), ("", Self.sp, false), (nil, nil, true), (nil, "", true),
@@ -31,9 +31,9 @@ import Testing
     @Test func namesSpace() {
         #expect(LeakRule.namesSpace(["a": [["b": .string(Self.sp)]]] as JSONValue))
         #expect(!LeakRule.namesSpace(["a": .string(Self.run)] as JSONValue))
-        #expect(LeakRule.namesSpace("at://did:plc:me/space/x/y" as JSONValue))
+        #expect(LeakRule.namesSpace("at:space/did:plc:me/x/y" as JSONValue))
         #expect(LeakRule.namesSpace(.string(Self.inGroup)))
-        #expect(LeakRule.namesSpace(V.json(#"{"a":[1,{"b":"at://x/space/t/k"}]}"#)))
+        #expect(LeakRule.namesSpace(V.json(#"{"a":[1,{"b":"at:space/did:plc:x/t/k"}]}"#)))
         #expect(!LeakRule.namesSpace(V.json(#"{"members":["at://did/c/r"]}"#)))
         #expect(!LeakRule.namesSpace(JSONValue.null) && !LeakRule.namesSpace([] as JSONValue))
         #expect(!LeakRule.namesSpace(nil as JSONValue?))
@@ -41,9 +41,22 @@ import Testing
         #expect(!LeakRule.namesSpace([Self.sp: 1] as JSONObject), "a key is no reference")
     }
 
+    /// What the tests of everything shared, sent and handed over look for
+    /// (`Support/SpaceLeak.swift`): it must find what it is there to find.
+    @Test func whatNamesASpace() {
+        let path = "/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2"
+        for text in [Self.sp, V.personal, path, "to=\(URIComponent.encode(path))", "group=\(URIComponent.encode(V.group))",
+                     "url=\(URIComponent.encode("to=\(URIComponent.encode(path))"))", #"{"tracker":"at:space\/did:plc:me\/t\/k"}"#] {
+            #expect(namesASpace("Ran 10 km. \(text) and on"), "\(text)")
+        }
+        for text in ["", Self.run, "app.ethogram.personal", "100% of a private space", "https://ethogram.app/profile/did%3Aplc%3Ame", "/spaces/read"] {
+            #expect(!namesASpace(text), "\(text)")
+        }
+    }
+
     @Test func depth() {
         for (n, found) in [(0, true), (1, true), (16, true), (17, true), (18, false)] {
-            let value = (0 ..< n).reduce("at://x/space/t/k" as JSONValue) { v, _ in ["a": v] }
+            let value = (0 ..< n).reduce("at:space/did:plc:x/t/k" as JSONValue) { v, _ in ["a": v] }
             #expect(LeakRule.namesSpace(value) == found, "\(n) objects deep")
         }
     }

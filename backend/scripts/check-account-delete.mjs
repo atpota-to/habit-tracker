@@ -639,16 +639,18 @@ await group('a session as a group: kept by its sign-in alone, and given back on 
   const rows = () => db.tables.get('trackerapp_oauth_sessions').map((r) => r.sub).sort();
   const said = [];
   class Client {
-    constructor(options) { this.sessions = options.sessionStore; }
+    constructor(options) { this.sessions = options.sessionStore; this.fetch = options.fetch; }
 
     session(did) { return { did, sub: did, getTokenInfo: async () => ({ scope: 'atproto' }), signOut: async () => { said.push(`out ${did}`); if (did === CLUB) await new Promise(() => {}); } }; }
 
-    async callback(params) { const did = params.get('group'); await this.sessions.set(did, { tokenSet: { sub: did } }); return { session: this.session(did), state: '{}' }; }
+    async callback(params) { const did = params.get('group'); await this.fetch('https://group.example/oauth/token', { method: 'POST' }); await this.sessions.set(did, { tokenSet: { sub: did } }); return { session: this.session(did), state: '{}' }; }
 
     async restore(did, refresh) { said.push(`restore ${did} ${refresh}`); if (!(await this.sessions.get(did))) throw new Error('none'); return this.session(did); }
   }
   const oauth = createRequire(import.meta.url)('@atproto/oauth-client-node');
-  const groups = load('lib/group-oauth.js', { './supabase': supabase(db), '@atproto/oauth-client-node': { ...oauth, NodeOAuthClient: Client } });
+  // The host names who approved: Ann, who asked.
+  const hosts = { ...require('../lib/hosts.js'), publicFetch: async () => new Response(JSON.stringify({ member: ANN })) };
+  const groups = load('lib/group-oauth.js', { './supabase': supabase(db), './hosts': hosts, '@atproto/oauth-client-node': { ...oauth, NodeOAuthClient: Client } });
   const { stateStore, sessionStore } = require('../lib/oauth-storage.js');
   const signIn = async (did) => {
     await stateStore.set(`${groups.OWNER_PREFIX}s-${did}`, { personDid: ANN });

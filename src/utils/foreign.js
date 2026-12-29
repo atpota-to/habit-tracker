@@ -33,12 +33,14 @@ const MOST_BLANK_LINES = 2
 
 // What may have line breaks in it. Everything else is a name, a choice, an address or a figure.
 const PARAGRAPHS = new Set(['note', 'text', 'description', 'alt', 'message'])
-// What isn't words, and is longer than they are: a total's sum, where a list goes on.
-const CODES = new Set(['expr', 'cursor'])
+// What isn't words, and is longer than they are: a total's sum, where a list
+// goes on, and what a group's role allows. A permission is written back as it
+// was read when the role is saved, and one cut short allows more than it did.
+const CODES = new Set(['expr', 'cursor', 'permissions'])
 // A route's line, in a record and in the index.
 const ROUTES = new Set(['polyline', 'route'])
 
-const ADDRESS = /^(?:at:\/\/|did:|https?:\/\/)[^\0- ]*$/
+const ADDRESS = /^(?:at:\/\/|at:space\/|did:|https?:\/\/)[^\0- ]*$/
 // Almost every text there is: ASCII with no spaces side by side or in front.
 const PLAIN = /^[!-~]+(?: [!-~]+)* ?$/
 const SPACES = /[\t\n\v\f\r \x85\u2028\u2029]+/g

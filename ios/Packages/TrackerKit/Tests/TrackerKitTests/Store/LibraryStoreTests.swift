@@ -40,7 +40,7 @@ import Testing
         var trackers = [
             LibraryStoreTests.tracker("books", "b1"),
             LibraryStoreTests.tracker("books", "b2", ["archivedAt": "2026-11-01T00:00:00Z"]),
-            LibraryStoreTests.tracker("books", "b3", space: "at://did:plc:a/space/app.ethogram.personal/self"),
+            LibraryStoreTests.tracker("books", "b3", space: "at:space/did:plc:a/app.ethogram.personal/self"),
             LibraryStoreTests.tracker("films", "f1"),
         ]
         /// What a count does before it returns.

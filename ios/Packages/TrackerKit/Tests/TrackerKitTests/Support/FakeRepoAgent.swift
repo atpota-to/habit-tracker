@@ -17,6 +17,13 @@ final class FakeRepoAgent: RepoAgent {
     struct Call: Sendable, Hashable {
         var nsid: String
         var input: JSONObject
+
+        /// Whom it lets into a space, or puts out of one.
+        var people: [String] { FakeRepoAgent.people(input) }
+    }
+
+    static func people(_ input: JSONObject) -> [String] {
+        ((input["members"]?.arrayValue ?? []).map { $0.objectValue?["did"] } + (input["dids"]?.arrayValue ?? [])).compactMap { $0?.stringValue }
     }
 
     private struct State {
@@ -53,7 +60,7 @@ final class FakeRepoAgent: RepoAgent {
     /// nobody, for one who isn't.
     func has(space: String, members: [String] = []) {
         state.withLock { s in
-            s.spaces[space] = ["uri": .string(space)]
+            s.spaces[space] = ["space": .string(space)]
             s.members[space] = Dictionary(uniqueKeysWithValues: members.map { ($0, SpaceMember(did: $0, read: true, write: true)) })
         }
     }
@@ -119,7 +126,7 @@ final class FakeRepoAgent: RepoAgent {
     private func answer(_ nsid: String, _ input: JSONObject) throws -> JSONValue {
         try state.withLock { s in
             s.calls.append(Call(nsid: nsid, input: input))
-            let about = ["collection", "did"].compactMap { input[$0]?.stringValue }.map { "\(nsid):\($0)" }
+            let about = ([input["collection"], input["spaceType"]].compactMap { $0?.stringValue } + Self.people(input)).map { "\(nsid):\($0)" }
             for key in about + [nsid] {
                 guard let error = s.failures[key]?.first else { continue }
                 s.failures[key]?.removeFirst()
@@ -168,37 +175,47 @@ final class FakeRepoAgent: RepoAgent {
             let held = (s.records[""] ?? [:]).filter { !$0.value.isEmpty }.keys.sorted()
             return ["did": .string(did), "collections": .array(held.map(JSONValue.string))]
         case "com.atproto.space.listSpaces":
-            let type = text("type")
-            let all = s.spaces.keys.sorted(by: >).filter { type.isEmpty || $0.contains("/space/\(type)/") }
+            let (type, authority) = (text("spaceType"), text("spaceDid"))
+            // A listing the sign-in's grants don't cover: of every type, or of anyone's personal space.
+            guard !type.isEmpty, type != SpaceType.personal.nsid || authority == did else { throw XRPCError(status: 403, code: "ScopeMissingError", message: "Missing required scope") }
+            let all = s.spaces.keys.sorted(by: >).filter { uri in
+                let at = SpaceURI.parse(uri)
+                return at?.type == type && (authority.isEmpty || at?.authority == authority)
+            }
             let (rows, cursor) = page(all, input) { $0 }
-            var out: JSONObject = ["spaces": .array(rows.map { ["uri": .string($0)] })]
+            var out: JSONObject = ["spaces": .array(rows.map { ["space": .string($0)] })]
             out["cursor"] = cursor.map(JSONValue.string)
             return .object(out)
-        case "com.atproto.simplespace.createSpace":
+        case "com.atproto.space.createSpace":
+            guard let policy = input["policy"]?.objectValue, policy["$type"]?.stringValue?.isEmpty == false else {
+                throw XRPCError(status: 400, code: "InvalidRequest", message: "policy is required")
+            }
             s.written += 1
-            let made = "at://\(did)/space/\(text("type"))/\(text("skey").isEmpty ? "3space\(s.written)" : text("skey"))"
-            s.spaces[made] = input.filter { $0.key != "type" && $0.key != "skey" }.merging(["uri": .string(made)]) { $1 }
-            s.members[made] = [did: SpaceMember(did: did, read: true, write: true)]
-            return ["uri": .string(made)]
-        case "com.atproto.simplespace.updateSpace":
-            s.spaces[space]?.merge(input.filter { $0.key != "space" }) { $1 }
+            let made = "at:space/\(did)/\(text("spaceType"))/\(text("skey").isEmpty ? "3space\(s.written)" : text("skey"))"
+            guard s.spaces[made] == nil else { throw XRPCError(status: 400, code: "SpaceAlreadyExists", message: "Space already exists") }
+            s.spaces[made] = ["space": .string(made), "policy": .object(policy)]
+            return ["space": .string(made)]
+        case "com.atproto.space.updateSpace":
+            s.spaces[space]?["policy"] = input["policy"]
             return [:]
-        case "com.atproto.simplespace.deleteSpace":
+        case "com.atproto.space.deleteSpace":
             s.spaces[space] = nil
             s.members[space] = nil
             s.records[space] = nil
             return [:]
-        case "com.atproto.simplespace.getSpace":
+        case "com.atproto.space.getSpace":
             guard let found = s.spaces[space] else { throw XRPCError(status: 400, code: "SpaceNotFound", message: "Space not found") }
             return .object(found)
-        case "com.atproto.simplespace.putMember":
-            s.members[space, default: [:]][text("did")]
-                = SpaceMember(did: text("did"), read: input["read"] == .bool(true), write: input["write"] == .bool(true))
+        case "com.atproto.memberspace.putMembers":
+            for case .object(let member) in input["members"]?.arrayValue ?? [] {
+                let did = member["did"]?.stringValue ?? ""
+                s.members[space, default: [:]][did] = SpaceMember(did: did, read: member["read"] == true, write: member["write"] == true)
+            }
             return [:]
-        case "com.atproto.simplespace.removeMember":
-            s.members[space]?[text("did")] = nil
+        case "com.atproto.memberspace.removeMembers":
+            for did in input["dids"]?.arrayValue ?? [] { s.members[space]?[did.stringValue ?? ""] = nil }
             return [:]
-        case "com.atproto.simplespace.listMembers":
+        case "com.atproto.memberspace.listMembers":
             let all = (s.members[space] ?? [:]).values.sorted { $0.did > $1.did }
             let (rows, cursor) = page(all, input) { $0.did }
             var out: JSONObject = ["members": .array(rows.map {

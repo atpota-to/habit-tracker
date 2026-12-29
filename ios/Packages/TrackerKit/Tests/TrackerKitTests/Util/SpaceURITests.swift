@@ -1,8 +1,8 @@
 // Space URIs (docs/ios/port/01-model.md §3.4, §4.10, vectors §6.7;
 // `src/utils/spaceUri.js`). The leak-rule rows of §6.7 (`canReference`,
 // `namesSpace`, `inferSpace`) belong to K3.3's `LeakRuleTests`; `opKey` to
-// 02's outbox. The rows marked Node were computed by Node 22. The public
-// forms (Util/AtURI.swift: `buildAtUri`, 03 §5.5's vector, and folders.js's
+// 02's outbox. Every row was computed by Node 22 from the web's own module.
+// The public forms (Util/AtURI.swift: `buildAtUri`, 03 §5.5's vector, and folders.js's
 // `collectionOf` regex) are at the end.
 
 import Foundation
@@ -10,14 +10,14 @@ import Testing
 @testable import TrackerKit
 
 @Suite struct SpaceURITests {
-    static let personal = "at://did:plc:me/space/app.ethogram.personal/self"
-    static let group = "at://did:plc:me/space/app.ethogram.group/3kgrp"
+    static let personal = "at:space/did:plc:me/app.ethogram.personal/self"
+    static let group = "at:space/did:plc:me/app.ethogram.group/3kgrp"
 
     struct Row {
         let uri: String?
         let isSpace: Bool
+        let isAtURI: Bool
         let parsed: ParsedSpaceURI?
-        let spaceOf: String?
         let rkeyOf: String?
         let label: String
     }
@@ -28,67 +28,106 @@ import Testing
                        collection: collection, rkey: rkey)
     }
 
+    /// An address that names a space, or a record in one.
+    static func space(_ uri: String, _ parsed: ParsedSpaceURI, _ label: String) -> Row {
+        Row(uri: uri, isSpace: true, isAtURI: true, parsed: parsed, rkeyOf: parsed.rkey, label: label)
+    }
+
+    /// One that begins as a space's does and names nothing.
+    static func broken(_ uri: String) -> Row {
+        Row(uri: uri, isSpace: true, isAtURI: true, parsed: nil, rkeyOf: nil, label: "")
+    }
+
+    /// Anything else.
+    static func other(_ uri: String?, at isAtURI: Bool, rkey: String? = nil) -> Row {
+        Row(uri: uri, isSpace: false, isAtURI: isAtURI, parsed: nil, rkeyOf: rkey, label: "")
+    }
+
     static let rows: [Row] = [
-        Row(uri: personal, isSpace: true,
-            parsed: parsed("did:plc:me", "app.ethogram.personal", "self", personal),
-            spaceOf: personal, rkeyOf: nil, label: "personal"),
-        Row(uri: group + "/did:plc:you/app.ethogram.number/3krec", isSpace: true,
-            parsed: parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you",
-                           "app.ethogram.number", "3krec"),
-            spaceOf: group, rkeyOf: "3krec", label: "group · 3kgrp"),
-        Row(uri: "at://did:plc:me/app.ethogram.number/3krec", isSpace: false, parsed: nil, spaceOf: nil,
-            rkeyOf: "3krec", label: ""),
-        Row(uri: "at://did:plc:me/space", isSpace: true, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "at://did:plc:me/space/app.ethogram.group", isSpace: true, parsed: nil, spaceOf: nil,
-            rkeyOf: nil, label: ""),
-        Row(uri: group + "/did:plc:you", isSpace: true,
-            parsed: parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you"),
-            spaceOf: group, rkeyOf: nil, label: "group · 3kgrp"),
-        Row(uri: "at:/did:plc:me/space/x/y", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "y", label: ""),
-        Row(uri: "did:plc:me", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "at://", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: nil, isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "at://did:plc:me/space/a/b/c/d/e/f/g", isSpace: true,
-            parsed: parsed("did:plc:me", "a", "b", "at://did:plc:me/space/a/b", "c", "d", "e"),
-            spaceOf: "at://did:plc:me/space/a/b", rkeyOf: "e", label: "a · b"),
-        Row(uri: "at://did/c/", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "", label: ""),
-        Row(uri: "at://did:plc:me/space//x", isSpace: true, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        // Node
-        Row(uri: "at:///space/a/b", isSpace: true, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "AT://x/space/a/b", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "b", label: ""),
-        Row(uri: "at://x/Space/a/b", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "b", label: ""),
-        Row(uri: "at://x/space/", isSpace: true, parsed: nil, spaceOf: nil, rkeyOf: nil, label: ""),
-        Row(uri: "at://x/space/t/k////", isSpace: true, parsed: parsed("x", "t", "k", "at://x/space/t/k"),
-            spaceOf: "at://x/space/t/k", rkeyOf: nil, label: "t · k"),
-        Row(uri: group + "/did:plc:you/c/", isSpace: true,
-            parsed: parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you", "c"),
-            spaceOf: group, rkeyOf: nil, label: "group · 3kgrp"),
-        Row(uri: "at://d/space/x.y/self/did/c/r", isSpace: true,
-            parsed: parsed("d", "x.y", "self", "at://d/space/x.y/self", "did", "c", "r"),
-            spaceOf: "at://d/space/x.y/self", rkeyOf: "r", label: "y"),
-        Row(uri: "at://did:plc:me/space/nodots/k", isSpace: true,
-            parsed: parsed("did:plc:me", "nodots", "k", "at://did:plc:me/space/nodots/k"),
-            spaceOf: "at://did:plc:me/space/nodots/k", rkeyOf: nil, label: "nodots · k"),
-        Row(uri: "at://did:plc:me/space/a./k", isSpace: true,
-            parsed: parsed("did:plc:me", "a.", "k", "at://did:plc:me/space/a./k"),
-            spaceOf: "at://did:plc:me/space/a./k", rkeyOf: nil, label: " · k"),
-        Row(uri: "////", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "", label: ""),
-        // Node: a combining mark after a `/` is its own code unit to JS (and here)
-        Row(uri: "at:/\u{301}/x/space/a/b", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "b", label: ""),
-        Row(uri: "at://x/\u{301}space/a/b", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "b", label: ""),
-        Row(uri: "at://x/space/a\u{301}/b/\u{301}", isSpace: true,
-            parsed: parsed("x", "a\u{301}", "b", "at://x/space/a\u{301}/b", "\u{301}"),
-            spaceOf: "at://x/space/a\u{301}/b", rkeyOf: nil, label: "a\u{301} · b"),
-        Row(uri: "at://x/c/\u{301}", isSpace: false, parsed: nil, spaceOf: nil, rkeyOf: "\u{301}", label: ""),
+        space(personal, parsed("did:plc:me", "app.ethogram.personal", "self", personal), "personal"),
+        space(group + "/did:plc:you/app.ethogram.number/3krec",
+              parsed("did:plc:me", "app.ethogram.group", "3kgrp", group, "did:plc:you", "app.ethogram.number", "3krec"),
+              "group · 3kgrp"),
+        // Three parts or six, and nothing between or beyond.
+        broken("at:space/"),
+        broken("at:space/did:plc:me"),
+        broken("at:space/did:plc:me/app.ethogram.group"),
+        broken(group + "/"),
+        broken(group + "/did:plc:you"),
+        broken(group + "/did:plc:you/c"),
+        broken(group + "/did:plc:you/c/r/"),
+        broken(group + "/did:plc:you/c/r/x"),
+        // No part empty.
+        broken(group + "/did:plc:you/c/"),
+        broken(group + "/did:plc:you//r"),
+        broken(group + "//c/r"),
+        broken("at:space/did:plc:me//x"),
+        broken("at:space/did:plc:me/x/"),
+        broken("at:space//t/k"),
+        // The authority and the author are DIDs, never handles.
+        broken("at:space/alex.test/app.ethogram.group/3k"),
+        broken(group + "/mira.test/c/r"),
+        broken("at:space/did:PLC:me/t/k"),
+        broken("at:space/did:pl1:x/t/k"),
+        broken("at:space/did:plc:/t/k"),
+        broken("at:space/did:plc/t/k"),
+        broken("at:space/did::x/t/k"),
+        broken("at:space/did:/t/k"),
+        broken("at:space/did:plc:me#a/t/k"),
+        broken("at:space/did:plc:m\u{e9}/t/k"),
+        broken("at:space/did:plc:me\n/t/k"),
+        broken(group + "/did:plc:you\n/c/r"),
+        space("at:space/did:web:x.test%3A3000/t/k",
+              parsed("did:web:x.test%3A3000", "t", "k", "at:space/did:web:x.test%3A3000/t/k"), "t · k"),
+        space("at:space/did:web:x_y-z.test:u/t/k",
+              parsed("did:web:x_y-z.test:u", "t", "k", "at:space/did:web:x_y-z.test:u/t/k"), "t · k"),
+        // The label: the type's last dotted part.
+        space("at:space/did:plc:me/x.y/self/did:plc:you/c/r",
+              parsed("did:plc:me", "x.y", "self", "at:space/did:plc:me/x.y/self", "did:plc:you", "c", "r"), "y"),
+        space("at:space/did:plc:me/nodots/k",
+              parsed("did:plc:me", "nodots", "k", "at:space/did:plc:me/nodots/k"), "nodots · k"),
+        space("at:space/did:plc:me/a./k", parsed("did:plc:me", "a.", "k", "at:space/did:plc:me/a./k"), " · k"),
+        // The prefix, letter for letter.
+        other("AT:space/did:plc:me/a/b", at: false),
+        other("at:Space/did:plc:me/a/b", at: false),
+        other("at:spaces/did:plc:me/a/b", at: false),
+        other(" at:space/did:plc:me/a/b", at: false),
+        other("at:space", at: false),
+        other("at:/space/did:plc:me/x/y", at: false, rkey: "y"),
+        other("at://space/did:plc:me/x/y", at: true, rkey: "y"),
+        // The alpha's form names no space: it is an ordinary at:// string.
+        other("at://did:plc:me/space/app.ethogram.group/3kgrp", at: true, rkey: "3kgrp"),
+        other("at://did:plc:me/space/app.ethogram.group/3kgrp/did:plc:you/app.ethogram.number/3krec", at: true,
+              rkey: "3krec"),
+        other("at://did:plc:me/space", at: true),
+        // Public, and not an address at all.
+        other("at://did:plc:me/app.ethogram.number/3krec", at: true, rkey: "3krec"),
+        other("at://did/c/", at: true, rkey: ""),
+        other("at://", at: true),
+        other("at:/", at: false),
+        other("at:/did:plc:me/space/x/y", at: false, rkey: "y"),
+        other("did:plc:me", at: false),
+        other("https://x.test/a/b", at: false, rkey: "b"),
+        other("////", at: false, rkey: ""),
+        other("", at: false),
+        other(nil, at: false),
+        // A combining mark after a `/` is its own code unit to JS (and here).
+        broken("at:space/\u{301}did:plc:me/a/b"),
+        other("at:space\u{301}/did:plc:me/a/b", at: false),
+        space("at:space/did:plc:me/a\u{301}/b",
+              parsed("did:plc:me", "a\u{301}", "b", "at:space/did:plc:me/a\u{301}/b"), "a\u{301} · b"),
+        space("at:space/did:plc:me/\u{301}a/b",
+              parsed("did:plc:me", "\u{301}a", "b", "at:space/did:plc:me/\u{301}a/b"), "\u{301}a · b"),
+        other("at://x/c/\u{301}", at: true, rkey: "\u{301}"),
     ]
 
     @Test func table() {
         for row in Self.rows {
             let name = String(reflecting: row.uri)
             #expect(SpaceURI.isSpace(row.uri) == row.isSpace, "isSpace \(name)")
+            #expect(SpaceURI.isAtURI(row.uri) == row.isAtURI, "isAtURI \(name)")
             #expect(SpaceURI.parse(row.uri) == row.parsed, "parse \(name)")
-            #expect(SpaceURI.spaceOf(row.uri) == row.spaceOf, "spaceOf \(name)")
+            #expect(SpaceURI.spaceOf(row.uri) == row.parsed?.spaceUri, "spaceOf \(name)")
             #expect(SpaceURI.rkeyOf(row.uri) == row.rkeyOf, "rkeyOf \(name)")
             #expect(SpaceURI.shortLabel(row.uri) == row.label, "shortLabel \(name)")
         }
@@ -96,9 +135,9 @@ import Testing
 
     /// The parsed strings keep their code units: no normalization.
     @Test func noNormalization() {
-        let p = SpaceURI.parse("at://x/space/a\u{301}/b")
+        let p = SpaceURI.parse("at:space/did:plc:me/a\u{301}/b")
         #expect(p?.type.unicodeScalars.map(\.value) == [0x61, 0x301])
-        #expect(SpaceURI.parse("at://x/space/\u{e1}/b")?.type.unicodeScalars.map(\.value) == [0xe1])
+        #expect(SpaceURI.parse("at:space/did:plc:me/\u{e1}/b")?.type.unicodeScalars.map(\.value) == [0xe1])
     }
 
     @Test func rkeyOfPublic() {
@@ -113,7 +152,8 @@ import Testing
         #expect(SpaceURI.build(authority: "", type: "x", skey: "y") == nil)
         #expect(SpaceURI.build(authority: "a", type: nil, skey: "y") == nil)
         #expect(SpaceURI.build(authority: "a", type: "x", skey: "") == nil)
-        #expect(SpaceURI.marker == "space")
+        // It joins what it is given: only `parse` says whether that is an address.
+        #expect(SpaceURI.build(authority: "alex.test", type: "x", skey: "y") == "at:space/alex.test/x/y")
     }
 
     @Test func buildRecord() {
@@ -144,7 +184,7 @@ import Testing
     @Test func privateParts() {
         let entryPart = SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "did:plc:me",
                                              collection: "app.ethogram.entryPart", rkey: "3kabc")
-        #expect(entryPart == "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kabc")
+        #expect(entryPart == "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kabc")
         #expect(SpaceURI.rkeyOf(entryPart) == "3kabc")
         let folderPart = SpaceURI.buildRecord(spaceUri: Self.personal, authorDid: "did:plc:me",
                                               collection: "app.ethogram.folderPart", rkey: "3kfol")

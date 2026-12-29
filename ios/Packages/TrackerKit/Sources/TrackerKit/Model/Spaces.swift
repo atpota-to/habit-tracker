@@ -1,6 +1,6 @@
 // src/constants/spaces.js (docs/ios/port/01-model.md §3.15, §4.10; verbatim
-// at HEAD): the two space types, what each may hold, the simplespace policy
-// objects and the words every space surface shows. The URI helpers are
+// at HEAD): the two space types, what each may hold, the policies a space is
+// made with and the words every space surface shows. The URI helpers are
 // Util/SpaceURI.swift; the leak-rule helpers are 02's Store/Pure/LeakRule.swift.
 // `TrackerDestination` (the JS `DESTINATION`) is in Model/Enums.swift.
 
@@ -47,33 +47,56 @@ public func spaceAcceptsCollection(_ spaceType: String?, _ collection: String) -
     return type.collections.contains { JSText.utf8Equal($0.nsid, collection) }
 }
 
-/// `POLICY`: a space's read policy objects.
+/// `POLICY`: who may read a space, and whose writes it takes. Every host
+/// knows these three (`POLICY_TYPES`); a group's host adds its own,
+/// `org.atgrp.policy`. The set is open, so each is an object with a `$type`.
 public enum SpacePolicy {
-    public static let `public`: JSONObject = ["$type": "com.atproto.simplespace.defs#publicPolicy"]
-    public static let memberList: JSONObject = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
-    public static func managingApp(_ app: String) -> JSONObject {
-        ["$type": "com.atproto.simplespace.defs#managingAppPolicy", "managingApp": .string(app)]
+    static let personalType = "com.atproto.personalspace.policy"
+    static let memberType = "com.atproto.memberspace.policy"
+    static let managedType = "com.atproto.managedspace.policy"
+    /// A group host's own.
+    static let groupType = "org.atgrp.policy"
+
+    /// Only you, through the apps you authorize: the personal space's.
+    public static let personal: JSONObject = ["$type": .string(personalType)]
+
+    /// A list of people: a private group's. Unless told otherwise the space
+    /// says its policy and its members to whoever may read it, so that a
+    /// member can see who is in it, and any app may ask.
+    public static func member(publicRead: Bool = false, publicWrite: Bool = false, allowedApps: [JSONValue] = [],
+                              publishPolicy: Bool = true, publishMembers: Bool = true) -> JSONObject {
+        var policy: JSONObject = [
+            "$type": .string(memberType), "publicRead": .bool(publicRead), "publicWrite": .bool(publicWrite),
+            "publishPolicy": .bool(publishPolicy), "publishMembers": .bool(publishMembers),
+        ]
+        if !allowedApps.isEmpty { policy["allowedApps"] = .array(allowedApps) }
+        return policy
+    }
+
+    /// Whoever the app that manages it lets in.
+    public static func managed(_ app: String, publishPolicy: Bool = false) -> JSONObject {
+        ["$type": .string(managedType), "managingApp": .string(app), "publishPolicy": .bool(publishPolicy)]
     }
 }
 
-/// `APP_ACCESS`: which apps may read a space.
-public enum AppAccess {
-    public static let open: JSONObject = ["$type": "com.atproto.simplespace.defs#open"]
-    public static func allowList(_ allowed: JSONValue) -> JSONObject {
-        ["$type": "com.atproto.simplespace.defs#allowList", "allowed": allowed]
-    }
+/// `PUBLISHED`: what a space's host writes into its authority's repo there,
+/// when the policy says so. Only that copy counts.
+public enum SpacePublished {
+    public static let policy = "com.atproto.space.policy"
+    /// One record per member, whose key is their DID.
+    public static let member = "com.atproto.memberspace.member"
 }
 
-/// JS `policyLabel(policy)`: the readable name of a policy object, by the
-/// end of its `$type` (code units). A missing or non-string `$type` is
-/// "Unknown" (the JS throws on a truthy non-string; nothing writes one).
+/// JS `policyLabel(policy)`: the readable name of a policy, by its `$type`.
 public func policyLabel(_ policy: JSONObject?) -> String {
-    let type = Array((policy?["$type"]?.stringValue ?? "").utf8)
-    func ends(_ suffix: String) -> Bool { type.reversed().starts(with: Array(suffix.utf8).reversed()) }
-    if ends("#publicPolicy") { return "Anyone" }
-    if ends("#memberListPolicy") { return "Members only" }
-    if ends("#managingAppPolicy") { return "App-decided" }
-    return "Unknown"
+    let isPublic = jsTruthy(policy?["publicRead"])
+    return switch policy?["$type"]?.stringValue {
+    case SpacePolicy.personalType: "Only you"
+    case SpacePolicy.memberType: isPublic ? "Anyone" : "Members only"
+    case SpacePolicy.managedType: "App-decided"
+    case SpacePolicy.groupType: isPublic ? "Anyone" : "By role"
+    default: "Unknown"
+    }
 }
 
 /// `SPACE_COPY`, verbatim (U+2019 in "isn’t" and "doesn’t").
@@ -86,6 +109,6 @@ public enum SpaceCopy {
     public static let groupSub = "Only members of the group can read it."
     /// The one sentence every surface offering a space must show.
     public static let notEncrypted = "A space limits who can ask for the data. It isn\u{2019}t encrypted: the server that hosts your account, and any app you sign in to, can still read it."
-    public static let alpha = "Spaces are still alpha across the Atmosphere. Treat anything you put in one as testable, not durable."
+    public static let beta = "Spaces are new across the Atmosphere and may still change."
     public static let unsupported = "Your PDS doesn\u{2019}t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support."
 }

@@ -125,8 +125,10 @@ extension XCTestCase {
                     return element.label.hasSuffix(" progress")
                         || line.map { element.elementType == .staticText && element.label.hasPrefix($0) } ?? false
                 }
-                // A handle is a name, whatever it is made of.
-                return issue.auditType == .sufficientElementDescription && element.label.hasPrefix("@")
+                // A handle is a name, whatever it is made of, and so is a site's
+                // address, which in the fixtures ends in .example.
+                return issue.auditType == .sufficientElementDescription
+                    && (element.label.hasPrefix("@") || element.elementType == .link && element.label.hasSuffix(".example"))
             }
         }
         do { try look() } catch let error as NSError where error.domain == "com.apple.xcode.xctest.accessibilityAudit" && error.code == -56 {

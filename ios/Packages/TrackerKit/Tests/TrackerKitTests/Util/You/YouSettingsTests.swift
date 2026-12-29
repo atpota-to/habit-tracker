@@ -336,7 +336,7 @@ import Testing
         #expect(!rows.contains { "\($0.title) \($0.detail)".lowercased().contains("folder") })
 
         // A group owner's descriptor scores on its own line.
-        let space = "at://\(alex.did)/space/app.ethogram.group/3crew"
+        let space = "at:space/\(alex.did)/app.ethogram.group/3crew"
         var input = alex.levelingInput
         input.folders.append(FolderRef(uri: "\(space)/\(alex.did)/app.ethogram.folder/3crew", rkey: "3crew",
                                        collection: "app.ethogram.folder", space: space,
@@ -404,9 +404,9 @@ import Testing
         func number(_ uri: String) -> TrackerRef {
             TrackerRef(uri: uri, rkey: "a", collection: "app.ethogram.number", value: [:])
         }
-        let personal = "at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b"
+        let personal = "at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b"
         let trackers = [number("at://did:plc:x/app.ethogram.number/a"), number(personal)]
-        #expect(YouSettings.engagementTargets(trackers) { $0.uri.contains("/space/") }.map(\.uri) == [trackers[0].uri])
+        #expect(YouSettings.engagementTargets(trackers) { SpaceURI.isSpace($0.uri) }.map(\.uri) == [trackers[0].uri])
         #expect(YouSettings.engagementTargets(trackers).count == 2 && YouSettings.engagementTargets([]).isEmpty)
     }
 

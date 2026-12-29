@@ -17,6 +17,12 @@ extension View {
         modifier(OverKeyboard(typing: .init(isTyping: isTyping, place: place)))
     }
 
+    /// The same for a field on a page with a foot, whose words push the foot up
+    /// as it takes the keyboard: with its own error, clear of the fade.
+    func keptOverFoot(while isTyping: Bool, saying error: String?) -> some View {
+        background { Color.clear.keptOverKeyboard(while: isTyping, at: error).padding(.bottom, -Size.fadeFoot) }
+    }
+
     /// Brings this into sight when `words` are said in it, clear of a bar that
     /// came up with them, unless the person has scrolled since they asked.
     func keptInSight(while isAsking: Bool, saying words: String?) -> some View {

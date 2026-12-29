@@ -119,8 +119,11 @@ private struct ChallengeHead: View {
         let figure = ChallengePage.figure(facts, now: now, cal: clock.cal, locale: clock.locale, viewer: viewer)
         let pace = ChallengePage.pace(facts, now: now, words: words, locale: clock.locale, viewer: viewer)
         SolidHero(
-            color: color, eyebrow: Groups.eyebrowFor(space: facts.inSpace, visibility: v.raw["visibility"]?.stringValue, count: facts.peopleIn),
-            eyebrowIcon: facts.inSpace ? .lock : .globe, title: name, size: .challenge,
+            color: color,
+            eyebrow: Groups.eyebrowFor(
+                space: facts.inSpace, atGroup: facts.inAtGroup, visibility: v.raw["visibility"]?.stringValue, count: facts.peopleIn),
+            // No lock on a group anyone may be able to join, as on Friends' strip.
+            eyebrowIcon: facts.inAtGroup ? nil : facts.inSpace ? .lock : .globe, title: name, size: .challenge,
             description: Groups.ruleSentence(v, now: now, words: words, cal: clock.cal, viewer: viewer),
             value: figure.value, unit: figure.unit, aside: figure.aside, loading: figure == .loading ? "Loading your place" : nil,
             note: pace.isEmpty ? nil : pace
@@ -318,7 +321,7 @@ private struct CountedWith: View {
     var body: some View {
         ConceptCard(title: isStopped ? "Joined with" : "Counted with", pad: .list) {
             ListRow(title: name, subtitle: who, target: .perform { router.openTracker(tracker.uri) }) {
-                RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: tracker)), color: TrackerLabels.colorIdOf(tracker))
+                RowIcon(emoji: TrackerGlyph.emoji(for: tracker), color: TrackerLabels.colorIdOf(tracker))
             }
             .opens(.tracker(uri: tracker.uri, suffix: nil))
         }

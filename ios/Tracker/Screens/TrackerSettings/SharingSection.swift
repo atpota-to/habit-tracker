@@ -12,6 +12,7 @@ struct SharingSection: View {
     let bare: Bool
     @Environment(TrackerStore.self) private var store
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
 
     var body: some View {
         let tracker = standing.tracker
@@ -57,7 +58,8 @@ struct SharingSection: View {
 
     /// The space's name, or whose it is.
     private func label(_ space: String) -> String? {
-        if let name = spaces.labelsBySpace[space].flatMap({ $0 }), !name.isEmpty { return name }
+        let name = spaces.groupName(space, groups)
+        if !name.isEmpty { return name }
         return space == spaces.personal ? "just you" : nil
     }
 }

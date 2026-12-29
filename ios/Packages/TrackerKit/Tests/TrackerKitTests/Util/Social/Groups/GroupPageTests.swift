@@ -79,8 +79,11 @@ import Testing
     // MARK: The members
 
     @Test func whoMayReadTheMembers() {
-        #expect(G.members(known: true, loaded: false, owner: false) == .list && G.members(known: false, loaded: false, owner: true) == .loading)
-        #expect(G.members(known: false, loaded: true, owner: true) == .failed && G.members(known: false, loaded: true, owner: false) == .closed)
+        func says(known: Bool = false, loaded: Bool = true, failed: Bool = false, owner: Bool = false) -> G.Members {
+            G.members(known: known, loaded: loaded, failed: failed, owner: owner)
+        }
+        #expect(says(known: true, loaded: false) == .list && says(known: true, failed: true) == .list && says(loaded: false, owner: true) == .loading)
+        #expect(says(owner: true) == .failed && says(failed: true) == .failed && says() == .closed, "a failed read isn't the group's no")
     }
 
     @Test func aMembersRow() {
@@ -189,6 +192,6 @@ import Testing
     @Test func theStartLine() {
         #expect(G.startLine(spaces: true) == "A challenge with anyone on Bluesky, or a private group with people you invite.")
         #expect(G.startLine(spaces: false) == "A challenge with anyone on Bluesky.")
-        #expect(G.startNote(spaces: true) == "Run it with friends, in public or in a private group" && G.startNote(spaces: false) == "Run it with friends")
+        #expect(G.startNote == "Run it with friends, in public or in a private group")
     }
 }

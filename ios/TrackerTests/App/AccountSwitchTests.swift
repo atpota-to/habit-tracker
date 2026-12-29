@@ -205,7 +205,7 @@ import UIKit
         /// Fills in Run from Apple Health, and whether that was asked about.
         func link() async throws -> (uri: String, wasAsked: Bool) {
             let run = try #require(c.store.trackers.first { $0.tracker.name == "Run" })
-            let tools = HealthTools(store: c.store, spaces: c.spaces, toasts: c.toasts, clock: c.clock, engine: health)
+            let tools = HealthTools(store: c.store, spaces: c.spaces, groups: c.groups, toasts: c.toasts, clock: c.clock, engine: health)
             let sheet = try #require(HealthLinkModel(.use, for: run, tools: tools))
             await sheet.askFirst()
             let wasAsked = sheet.flow.step == .explain

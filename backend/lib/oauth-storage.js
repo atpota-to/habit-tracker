@@ -784,6 +784,9 @@ module.exports = {
   sessionStore,
   stateStore,
   callbackReplayStore,
+  REPLAY_TTL_MS,
+  REPLAY_WAIT_MS,
+  REPLAY_POLL_MS,
   frontendSessionStore,
   requestLock: (key, fn) => memoryLock.lock(key, () => distributedLock.lock(key, fn)),
   // Also export classes for testing

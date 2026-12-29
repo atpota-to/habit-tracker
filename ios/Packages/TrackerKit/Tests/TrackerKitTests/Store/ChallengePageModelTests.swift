@@ -8,7 +8,7 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
 private let crew = StoreVectors.group
-private let putMember = "com.atproto.simplespace.putMember"
+private let putMember = "com.atproto.memberspace.putMembers"
 
 @MainActor struct ChallengePageModelTests {
     private var now: Date { JSDate.parse("2026-10-18T19:20:00.000Z", cal: StoreVectors.london)! }
@@ -241,7 +241,7 @@ private let putMember = "com.atproto.simplespace.putMember"
         model.openInvite()
         model.picker.hold([PickedPerson(did: jonas, handle: "jonas.test", displayName: "Jonas")])
         #expect(await model.invite() == .stay && model.sheet == nil)
-        #expect(said(social).last == "Jonas is in the group now." && social.repo.calls.last { $0.nsid == putMember }?.input["did"] == .string(jonas))
+        #expect(said(social).last == "Jonas is in the group now." && social.repo.calls.last { $0.nsid == putMember }?.people == [jonas])
         model.stop()
     }
 
@@ -262,7 +262,7 @@ private let putMember = "com.atproto.simplespace.putMember"
         await social.world.spaces.initialize(did: "did:plc:other")
         gate.open()
         #expect(await inviting.value == .stay)
-        #expect(social.repo.calls.filter { $0.nsid == putMember }.map { $0.input["did"] } == [.string(jonas)] && said(social).isEmpty)
+        #expect(social.repo.calls.filter { $0.nsid == putMember }.map(\.people) == [[jonas]] && said(social).isEmpty)
         model.stop()
     }
 

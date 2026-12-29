@@ -107,10 +107,15 @@ nonisolated final class ChallengeUITests: XCTestCase {
         let name = app.textFields["Name"].firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
-        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 17))
+        // Its own keys: `typeText` puts the keyboard away and back, and the
+        // sheet's foot goes with it (OnScreenKeys.swift).
+        let delete = app.keyboards.keys["delete"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 10))
+        for _ in 0 ..< 17 { delete.tap() }
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "it stays while it is typed on")
         press(app.buttons["Save"].firstMatch)
         XCTAssertTrue(says(app, "Give it a name.").waitForExistence(timeout: 5))
-        name.typeText("Leaf miles")
+        app.tapKeys("Leaf miles")
         press(app.buttons["Save"].firstMatch)
         XCTAssertTrue(says(app, "Leaf miles is saved.").waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Leaf miles"].firstMatch.waitForExistence(timeout: 10))

@@ -99,7 +99,7 @@ Gabarito and Rethink Sans with no font cache to fetch.
      `/__bff/` → an empty success. With `--verbose` every write the app makes
      (create, put, delete, an upload, a report, a Stripe hand-off) is printed;
      a write to a space names the space before the collection
-     (`com.atproto.space.putRecord at://<did>/space/app.ethogram.personal/self
+     (`com.atproto.space.putRecord at:space/<did>/app.ethogram.personal/self
      app.ethogram.entryPart/<rkey> {…}`: a row's private part, P8.3), so
      a public write (`com.atproto.repo.*`) and a private one read apart.
    Every request to another host (Supabase, `public.api.bsky.app`,
@@ -298,6 +298,10 @@ accessibility tree).
                      run's --now and --tz (fixture:run-morning.gpx, fixture:run-archive.gpx,
                      fixture:rides.fit, fixture:broken.gpx). A buffer is capped at 50 MB
                      (pass a bigger file by its path). Not a --motion frame; not with --all
+--swipe "<css>=<dx>,<dy>"  a step: a touch drag from the middle of the element the selector
+                     finds, by dx and dy px (a real touch sequence, so pointer events fire
+                     as a finger's do): --swipe "[data-toast-region] > div=0,90" swipes a
+                     toast away. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -381,7 +385,8 @@ accessibility tree).
 --keep               leave the dev server running and print its URL
 --writes             write <out>/writes.jsonl: every PDS write the app made, whole, one JSON
                      line each ({ shot, status, xrpc, public, space?, collection, rkey,
-                     record }; `public` false for a write into a space, a private part's),
+                     record }; `public` false for a write into a space, a private part's;
+                     `group` the DID on a write made as an Atmosphere Group),
                      so a privacy check greps the public writes and posts:
                      `jq -c 'select(.public)' writes.jsonl | grep -E '"key":"hr"|/space/'`
 --verbose            echo every console message, page error and failed request, every write
@@ -788,6 +793,9 @@ both gates from `docs/SPACES.md`:
   setter / member, Rowan and Imani confirmed, Sam let in but not confirmed,
   Jo waiting to join, a tracker space with "Long runs this month") and
   Riverside Walkers (`walkers.groups.test`: open, its invite in your inbox).
+  Three more have no tie to you: Lido Early Swimmers and Members Only Rowing,
+  found by their declarations with `--social`, and Tuesday Track Club, which
+  asks people in and is on no list (open `track.groups.test` by its handle).
   Their meta, members, inbox and tracker spaces sit in the `--spaces` store,
   and a group's members space refuses a reader who isn't a member, as a real
   host does. Sign in as the group round-trips at once (the fake host
@@ -798,11 +806,13 @@ both gates from `docs/SPACES.md`:
   Long Run starts unlisted), Invites waiting (Long Run's invite to Kai) and
   Delete. Two more groups exist only to be found: Lido Early Swimmers
   (`swim.groups.test`, open, public profile) and Members Only Rowing
-  (`closed.groups.test`, whose meta space refuses strangers). With `--social`
-  too, the fake AppView indexes the declarations of Swimmers, Walkers and
-  Rowing (sql/030), so Groups and challenges shows Find a group with
-  Swimmers alone (Walkers invited you; Rowing's profile can't be read). The
-  Notifications page lists the Walkers invite and, with `--group-session`,
+  (`closed.groups.test`, whose meta space refuses strangers). A fifth, Tuesday
+  Track Club (`track.groups.test`, ask to join), is there to be asked: nothing
+  lists it, so open it by its handle (`/friends/groups?group=track.groups.test`).
+  With `--social` too, the fake AppView indexes the declarations of Swimmers,
+  Walkers and Rowing (sql/030), so Groups and challenges shows Find a group
+  with Swimmers alone (Walkers invited you; Rowing's profile can't be read).
+  The Notifications page lists the Walkers invite and, with `--group-session`,
   Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
@@ -1724,6 +1734,7 @@ states the artboards draw; comma-separate to combine.
 | `routes` | brings `workouts` (P8.6, D-28). **Running**'s routes are Public (`routes: { visibility: 'public' }`) and **Cycling**'s in A private space (`'private'`); Pool swims keeps none (`updatedAt` unchanged on both). Their newest rows before today become **imports** (`fixture.mjs#RUN_ROUTES`: Running's five, Saturday's, Thursday's two, Tuesday's and the Saturday before; `RIDE_ROUTES`: Cycling's three, Friday's, Monday's and the Friday before), each from a synthetic GPX track (`routeLoop`, a closed loop from a made-up door in the North Atlantic, the row's distance within 0.1 %) read back by the app's own readers (`routeParse.js`, `route.js`): rkey `importRkey(sourceIdOf(parseGpx(…)), startedAt)`, a TID from the start and the source's hash, and the store's own keys in its order, `{ $type, tracker, trackerKind, date, startedAt, endedAt, fields, route (Running only), visibility, auto: true, createdAt }`, `createdAt` the start, imported minutes after each ended (no `backfill`). The same columns and figures, so this week still reads "27.5 km", "4 runs" and 83.6 km. A Running import's entry carries its route trimmed (`storedRoute(…, 'public')`: `{ polyline, trimmed: 500 }`, no point within 500 m of the start or the end, along the path or as the crow flies); a Cycling import's entry carries none: its route is its private part in the personal space with `--spaces` (see `--spaces`), and with `--spaces off` or neither flag there is no route anywhere. History reads the imports "Imported"; every other row, `evening:done`'s 21:14 run too, is the workouts variant's own. Yesterday's evening check-in also answers Running with that day's routed run, so `done:evening` draws the route on its summary and its post's card carries the coarse line; it is the one occurrence that names an import. XP 4457, Level 9 Committed: an import is automatic, so its seven days score 3 rather than 12 (63 less than `workouts`). Reach them with `detail:Running`, `history:Running`, `settings:Running/input` (named `tracker-running-routes`…) and `--spaces --variant routes detail:Cycling`; Import from a file with `--upload` (below). With `--social` Mira has a public **Running** of her own with three imported runs (see `--social`) | P8.6 |
 | `pace` | goals with a date to reach them by (P9.2 and P9.3, D-30), each with `startDate` and `checkpoints`. **Books** (number · value, `books`, scale 0, `mustard`, public): 24 in all by 70 days from `--now` (27 Dec at the artboards' moment), started 120 days back; checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago) and 18 (30 days ahead); 15 books, one every eight days from 115 days ago, so its head reads "9 books to go, on pace for 27 Dec." with the bar's mark, Pace (To get there; At this rate left out, as its 23 would disagree) and Checkpoints (Reached, Reached, "3 books to go"). **Sketchbook** (list · note, `plum`, off your profile): 40 notes by 40 days from `--now`, started 30 days back; checkpoints 10 (15 days ago) and 20 "Half the book" (10 days ahead); 8 notes, so Pace's meta reads "8 of 40 notes", its line "4 notes behind the pace for 27 Nov." (the line bent through the 6 it had on the missed checkpoint's day) and the first checkpoint "Missed by 6 notes". Both are asked last in the evening check-in (Books' card: "15 of 24 books, on pace"), and Trackers' rows say their pace ("15 of 24 books · on pace"). **Films** (number · value, `films`, `slate`, public): 12 counting from its start (`countFrom: 'start'`) 100 days back, by 10 days ago, a checkpoint 6 (55 days ago); 9 since the start and 4 before it, so its head reads "Since 10 Jul", "9 of 12 films", "3 films to go, past 8 Oct.", and Pace offers Start again ("Started again, it would run from 9 Oct to 7 Jan 2027."). **Autumn kilometres** counts up to a target (1000 at scale 1, 100 km), so the challenge's page says its pace under your figure ("… gets you there.") and Home's card "Behind the pace, 3.7 km a day reaches 100 km.". None is in a folder or a board. Reach them with `detail:Books`, `detail:Sketchbook`, `detail:Films`, `settings:Books/goal` (named `tracker-books-pace`…) and `checkin:evening` | P9.2, P9.3 |
 | `library` | Books and Films (P10, D-31), their records in Alex's repo as Bookhive and Popfeed write them. A Bookhive shelf (`buzz.bookhive.book`, `hiveId`s `bk_preview0001` on): Reading Piranesi (page 120 of 272) and The Left Hand of Darkness (started 3 days ago), three Want to read, six Finished (five this year, the newest 11 days back, with stars and one review) and Infinite Jest, Didn’t finish. A Popfeed diary: nine films over three months (`social.popfeed.feed.log` with `experiencedOn`), eight with stars and a review record (two in words), three rewatches, the Watched Movies list and an item for each, and a Movie Watchlist of three (Tokyo Story, Stalker, Close-Up). **Books** (kraft) and **Films** (plum), public, count them by the library's own connection with history brought in, and their entries are what the sync writes (so a read changes nothing): "This year", "5 books", "1 this month." and "9 films", "3 this month." at the harness's default `--now`. Reach them with `detail:Books`, `detail:Films`, `settings:Books` (named `tracker-books-library`, `tracker-films-library`…); the sheets with `--click "Add a book"` or `--click "Log a film"` (`sel:input[type=search]`, then `--type`), a row by its title (`sel:[role=dialog] button:has-text("Tokyo Story")` inside the sheet, since the page's own rows share the name). Bookhive's search (`/xrpc/buzz.bookhive.searchBooks`) and Wikidata's SPARQL are answered by fakes in `shoot.mjs` (`FAKE_BOOKS`, `FAKE_FILMS`), covers as a 1px image; `--writes` shows what a save sends. Not with `pace`, whose Books and Films share the names | P10 |
+| `colours` | Seven of the artboards' trackers in a colour of Alex's own (D-37), a hex in `color`: Water `#12A594`, Run `#C2267A` and Reading `#3E63DD` (drawn as picked, white words on them), Stretch `#FF66AA` (drawn a little lighter, ink words), Mood `#F7E36B` (pale: it wears a ring), Strength `#15161A` (near black) and Garden log `#EAF4EC` (near white), the two whose tint is held off the page. Kitchen reno has no emoji of its own, so it wears a project's. Nothing else changes: the trackers keep their rkeys, so its shots pair with the default's (`trackers-colours-…`, `tracker-mood-colours-…`). Shoot it in both themes: the roles are derived per theme (`src/utils/customColor.js`) | D-37 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,

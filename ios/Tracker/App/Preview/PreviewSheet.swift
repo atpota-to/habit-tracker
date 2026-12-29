@@ -13,10 +13,12 @@
 //     -sheet setting:support          a settings row's own, on `/settings` or `/profile`
 //     -sheet library:Books/Piranesi   that book, or a film in the diary or on
 //                                     the watchlist
+//     -sheet group:longrun/rules      an Atmosphere Group's page, and that
+//                                     sheet over it once the page offers it
 //     -toast "Mood: Good"       with Undo;  -toast error  ;  -toast three
 
 #if DEBUG
-import Foundation
+import SwiftUI
 import TrackerKit
 
 @MainActor enum PreviewSheet {
@@ -45,6 +47,66 @@ import TrackerKit
         SettingsRows.RowID.allCases.first { sheet == "setting:\($0.rawValue)" }
     }
 
+    /// The group's sheet its page opens. Whoever opens it puts this back to nil.
+    private(set) static var group = value("-sheet", in: ProcessInfo.processInfo.arguments).flatMap { groupSheet($0) }
+
+    private static func groupSheet(_ words: String) -> PreviewGroupSheet? {
+        do { return try PreviewFixture.launch?.groupSheet(words) } catch { PreviewFixture.refuse("\(error)") }
+    }
+
+    /// For a group's page: `group`'s sheet, by the press that opens it.
+    struct OverGroup: ViewModifier {
+        let model: AtGroupPageModel
+
+        func body(content: Content) -> some View {
+            content.task {
+                guard PreviewSheet.group != nil else { return }
+                // A sheet put up as the page slides in can be dropped.
+                try? await Task.sleep(for: .seconds(1))
+                for await isThere in Observations({ PreviewSheet.group.map(offers) ?? true }) where isThere { break }
+                guard !Task.isCancelled, let sheet = PreviewSheet.group else { return }
+                PreviewSheet.group = nil
+                await open(sheet.kind)
+            }
+        }
+
+        private func offers(_ sheet: PreviewGroupSheet) -> Bool {
+            guard model.did == sheet.did else { return false }
+            switch sheet.kind {
+            case .ask: return model.showsJoin && model.standing.press == .ask
+            case .leave: return model.isIn
+            case .delete: return model.canDelete
+            default:
+                guard case .rows(let rows) = model.run else { return false }
+                return rows.contains { $0.id == row(sheet.kind) }
+            }
+        }
+
+        private func open(_ kind: PreviewGroupSheet.Kind) async {
+            switch kind {
+            case .ask: await model.press()
+            case .leave: model.openLeave()
+            case .delete: model.openDelete()
+            default: if let row = row(kind) { await model.open(row) }
+            }
+        }
+
+        private func row(_ kind: PreviewGroupSheet.Kind) -> AtGroupPage.RunRow.ID? {
+            switch kind {
+            case .details: .details
+            case .visibility: .visibility
+            case .policy: .joinPolicy
+            case .rules: .rules
+            case .roles: .roles
+            case .tracking: .tracking
+            case .listing: .listing
+            case .invite: .invite
+            case .sent: .invitesOut
+            case .delete, .leave, .ask: nil
+            }
+        }
+    }
+
     private static func value(_ flag: String, in arguments: [String]) -> String? {
         arguments.firstIndex(of: flag).flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
@@ -67,6 +129,13 @@ import TrackerKit
         case "accounts": overlays.openAccounts(intent: detail == "add" ? .add : nil)
         case "library": if let tracker { Task { await library(tracker, named.count > 1 ? named[1] : nil, container) } }
         case "setting": break
+        case "group":
+            guard let sheet = group else { return }
+            container.router.openGroup(sheet.handle)
+            Task {
+                try? await Task.sleep(for: .seconds(20))
+                if group != nil { PreviewFixture.refuse("-sheet \(kind):\(detail ?? ""): this account isn't offered it there") }
+            }
         default: PreviewFixture.refuse("-sheet \(kind): not one of the app's")
         }
     }
@@ -105,7 +174,7 @@ import TrackerKit
             ]
         case "long": post.message = String(repeating: "A long run along the canal, and back over the hill. ", count: 7)
         case "empty": post.message = ""
-        case "private": post.subject = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/x"
+        case "private": post.subject = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/x"
         default: break
         }
         return post

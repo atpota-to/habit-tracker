@@ -9,7 +9,7 @@ import Testing
     typealias Page = RemoteTrackerPage
 
     static let run = PageBench.record("number", "run", ["name": "Run", "inputMethod": "value"], did: "did:plc:mira")
-    static let space = "at://did:plc:mira/space/app.ethogram.group/3kcrew"
+    static let space = "at:space/did:plc:mira/app.ethogram.group/3kcrew"
     static let crewKm = RepoRecord(uri: "\(space)/did:plc:mira/app.ethogram.number/km", rkey: "km",
                                    collection: "app.ethogram.number", space: space, value: ["name": "Crew km"])
     static let mira = PersonRef(did: "did:plc:mira", handle: "mira.test", name: "Mira")

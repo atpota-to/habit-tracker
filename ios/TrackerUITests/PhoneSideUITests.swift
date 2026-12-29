@@ -65,7 +65,18 @@ nonisolated final class PhoneSideUITests: XCTestCase {
         name.tap()
         name.typeText("Glasses")
         isInView(name, in: app)
+        // Return is Next: named, it asks for its emoji (D-37).
         name.typeText("\n")
+        let emoji = app.searchFields["Search every emoji"].firstMatch
+        XCTAssertTrue(emoji.waitForExistence(timeout: 10))
+        emoji.tap()
+        // Return in its search takes the first answer.
+        emoji.typeText("milk\n")
+        let use = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use '")).firstMatch
+        XCTAssertTrue(use.waitForExistence(timeout: 10))
+        use.tap()
+        XCTAssertTrue(emoji.waitForNonExistence(timeout: 10))
+        press("Next: goal", in: app)
         press("Next: when and who", in: app)
         press("Create Glasses", in: app)
         XCTAssertTrue(app.staticTexts["Glasses is ready."].waitForExistence(timeout: 10))

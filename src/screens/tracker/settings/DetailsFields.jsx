@@ -1,17 +1,21 @@
-// A tracker's details: its name, the question a check-in asks, a
-// description, its emoji and its colour (D8, DD4; settings P4.5), and a
-// workout's sport in its settings (D-28; New tracker asks it in step 1).
-// Each piece edits the shared draft through `form` (hooks/useCreateTracker.js
-// or hooks/useTrackerSettings.js): { draft, patch, patchConfig, setDraft,
-// locks, mode, surface }.
-import { useId, useMemo } from 'react'
-import { Field, FieldLabel, PickGroup, Select, Swatches, TextArea } from '../../../ui'
+// A tracker's details: its emoji and name, the question a check-in asks, a
+// description and its colour (D8, DD4; settings P4.5; the emoji and any
+// colour D-37), and a workout's sport in its settings (D-28; New tracker
+// asks it in step 1). Each piece edits the shared draft through `form`
+// (hooks/useCreateTracker.js or hooks/useTrackerSettings.js): { draft,
+// patch, patchConfig, setDraft, locks, mode, surface }.
+import { useId, useMemo, useState } from 'react'
+import { Emoji, Field, FieldLabel, Icons, LABEL_NAMES, Select, Swatches, TextArea, labelAttr } from '../../../ui'
 import { namePlaceholder } from '../../../utils/trackerDraft.js'
 import { kindOf, logsItself, questionFor, setSport, shapeOf } from '../../../utils/trackerForm.js'
 import { libraryById } from '../../../utils/library.js'
 import { SPORTS, getSport } from '../../../utils/workout.js'
 import { namePlaceholderFor } from '../../../utils/connectionForm.js'
-import { suggestEmojis } from '../../../utils/emojiSearch.js'
+import { isCustomLabel } from '../../../utils/labels.js'
+import { colorIdOf, draftAsTracker, emojiFor, emojiOf } from '../../../utils/trackerGlyph.js'
+import EmojiSheet from '../../shared/EmojiSheet.jsx'
+import ColourSheet from '../../shared/ColourSheet.jsx'
+import { PRESET_COLOURS } from '../../../utils/pickers.js'
 import s from './Form.module.css'
 
 export const NAME_MAX = 100
@@ -28,19 +32,62 @@ function nameExample(draft) {
   return namePlaceholder(draft.substrate, draft.inputMethod)
 }
 
+/**
+ * The emoji a draft wears (D-37): its own, else in a tracker's settings the
+ * one its kind stands in as (what every screen draws for a tracker with
+ * none, never written until one is picked). '' in New tracker until one is
+ * picked: a new tracker has to have its own.
+ */
+export function draftEmoji(draft, mode) {
+  return emojiOf(draft?.icon) || (mode === 'create' ? '' : emojiFor(draftAsTracker(draft)))
+}
+
+/**
+ * The tracker's emoji, beside its name (D-37): a button the size of a
+ * field that opens Pick an emoji. New tracker's Next opens it too while
+ * there is none (`data-emoji-button`, screens/create/NewTracker.jsx).
+ */
+function EmojiButton({ form }) {
+  const { draft, patch, mode } = form
+  const id = useId()
+  const [open, setOpen] = useState(false)
+  const shown = draftEmoji(draft, mode)
+  return (
+    <div className={s.emojiField}>
+      <FieldLabel id={id}>Emoji</FieldLabel>
+      <button
+        type="button"
+        data-emoji-button=""
+        className={s.emojiButton}
+        data-label={shown ? labelAttr(colorIdOf(draft.color), 'EmojiButton') : undefined}
+        aria-haspopup="dialog"
+        aria-label={shown ? `Emoji ${shown}, change it` : 'Pick an emoji'}
+        onClick={() => setOpen(true)}
+      >
+        {shown ? <Emoji size={26}>{shown}</Emoji> : <Icons.plus size={20} />}
+      </button>
+      <EmojiSheet open={open} onClose={() => setOpen(false)} value={shown} name={draft.name || ''} onPick={(icon) => patch({ icon })} />
+    </div>
+  )
+}
+
 export function NameField({ form, autoFocus = false, inputRef }) {
   const { draft, patch } = form
   return (
-    <Field
-      ref={inputRef}
-      label="Name"
-      value={draft.name}
-      maxLength={NAME_MAX}
-      placeholder={nameExample(draft)}
-      autoComplete="off"
-      autoFocus={autoFocus}
-      onChange={(e) => patch({ name: e.target.value })}
-    />
+    <div className={s.nameRow}>
+      <EmojiButton form={form} />
+      <Field
+        ref={inputRef}
+        className={s.nameField}
+        label="Name"
+        value={draft.name}
+        maxLength={NAME_MAX}
+        placeholder={nameExample(draft)}
+        autoComplete="off"
+        autoFocus={autoFocus}
+        onChange={(e) => patch({ name: e.target.value })}
+      />
+    </div>
   )
 }
 
@@ -98,33 +145,38 @@ export function DescriptionField({ form }) {
   )
 }
 
-export function ColourField({ form }) {
-  const { draft, patch, surface = 'page' } = form
-  const id = useId()
-  return (
-    <div className={s.group}>
-      <FieldLabel id={id}>Colour</FieldLabel>
-      <Swatches labelledBy={id} value={draft.color || 'grey'} onChange={(color) => patch({ color })} surface={surface} />
-    </div>
-  )
-}
+/** The six beside Any colour; grey and every other colour are in its sheet. */
+const SIX = PRESET_COLOURS.filter((id) => id !== 'grey')
 
-/** An emoji for the tracker, from words in its name (optional; none by default). */
-export function EmojiField({ form }) {
-  const { draft, patch } = form
+export function ColourField({ form }) {
+  const { draft, patch, mode, surface = 'page' } = form
   const id = useId()
-  const options = useMemo(() => {
-    const found = suggestEmojis(draft.name || '', 7).map((e) => (typeof e === 'string' ? e : e?.emoji)).filter(Boolean)
-    const list = draft.icon && !found.includes(draft.icon) ? [draft.icon, ...found.slice(0, 6)] : found.slice(0, 7)
-    return [{ value: '', label: 'None' }, ...list.map((e) => ({ value: e, label: e }))]
-  }, [draft.name, draft.icon])
-  if (options.length < 2) return null
+  const [open, setOpen] = useState(false)
+  const color = colorIdOf(draft.color)
+  const other = !SIX.includes(color)
+  const named = isCustomLabel(color) ? color : LABEL_NAMES[color] || color
   return (
     <div className={s.group}>
-      <FieldLabel id={id} note="optional">
-        Emoji
+      {/* A colour of your own is said by its hex, beside the label. */}
+      <FieldLabel id={id} note={isCustomLabel(color) ? color : undefined}>
+        Colour
       </FieldLabel>
-      <PickGroup labelledBy={id} options={options} columns={4} value={draft.icon || ''} onChange={(icon) => patch({ icon })} color={draft.color || 'grey'} />
+      <Swatches
+        labelledBy={id}
+        value={other ? null : color}
+        onChange={(next) => patch({ color: next })}
+        options={SIX}
+        surface={surface}
+        more={{ color, selected: other, label: other ? `Any colour, ${named} chosen` : 'Any colour', onOpen: () => setOpen(true) }}
+      />
+      <ColourSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        value={color}
+        emoji={draftEmoji(draft, mode) || emojiFor(draftAsTracker(draft))}
+        name={draft.name || ''}
+        onPick={(next) => patch({ color: next })}
+      />
     </div>
   )
 }

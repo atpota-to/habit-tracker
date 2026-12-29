@@ -130,7 +130,7 @@ import UIKit
         let filled = state.filled
         guard !isAskingHealth else { return }
         guard let flow = HealthLinkFlow.firstRun(filled.map(\.preset), device: device) else { return goOn() }
-        let tools = HealthTools(store: cx.store, spaces: cx.spaces, toasts: cx.toasts, clock: cx.clock, engine: engine)
+        let tools = HealthTools(store: cx.store, spaces: cx.spaces, groups: cx.groups, toasts: cx.toasts, clock: cx.clock, engine: engine)
         let sheet = HealthLinkModel(flow, .firstRun(filled.map(\.idea.label)) { [weak self] receipt, outcome in
             guard let self else { return }
             switch outcome {

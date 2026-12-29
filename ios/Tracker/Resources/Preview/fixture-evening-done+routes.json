@@ -59,7 +59,7 @@
     },
     {
       "did": "did:plc:preview7harness7fixturez",
-      "space": "at://did:plc:preview7harness7fixturez/space/app.ethogram.personal/self",
+      "space": "at:space/did:plc:preview7harness7fixturez/app.ethogram.personal/self",
       "collections": [
         {
           "nsid": "app.ethogram.entryPart",

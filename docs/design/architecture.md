@@ -217,14 +217,19 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    derivations that are more than a few lines go in `src/utils/<name>.js`
    (testable with a check script) or a hook in `src/hooks/`.
 3. **No hex in `src/` outside `tokens.css`.** Components use `var(--token)`.
-   A tracker's colour comes from its label id via
+   A tracker's colour comes from its colour id via
    `utils/trackerGlyph.js#colorIdOf` (`utils/labels.js#labelOf`, else
-   `'grey'`, so a tracker with no label never takes an ancestor's colour).
-   Pass it to a primitive as `color`, which puts it on `data-label`
-   (`ui/labels.js#labelAttr`); `tokens.css` maps `[data-label=…]` to the
-   `--l-*` roles (`src/ui/README.md`, "Label colours"), so components write
-   `background: var(--l-tint)`. A tracker's glyph is
-   `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#glyphNameFor`).
+   `'grey'`, so a tracker with no label never takes an ancestor's colour):
+   a label id, or a hex of the owner's own (D-37), the one hex a screen
+   ever handles, and only as data. Pass it to a primitive as `color`, which
+   puts it on `data-label` (`ui/labels.js#labelAttr`); `tokens.css` maps
+   `[data-label=…]` to the `--l-*` roles for a label, and
+   `utils/labelStyles.js` writes the same roles for a hex, worked out by
+   `utils/customColor.js` (`src/ui/README.md`, "Label colours"), so
+   components write `background: var(--l-tint)` and never know which it is.
+   Never set a `--l-*` role inline and never read a hex's roles in a
+   component. A tracker's mark is its emoji, drawn by
+   `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#emojiFor`).
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
    `api/og.js`, `api/share.js`, `public/favicon.svg` and the icon sources in

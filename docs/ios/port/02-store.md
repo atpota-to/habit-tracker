@@ -8,6 +8,7 @@ Scope: everything under `src/state/`:
 | `src/state/outbox.js` | 111 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space); stores whole ops, so the store's `since` and `versions` stamps ride in it |
 | `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
 | `src/state/spaceStore.js` | 398 | atproto Spaces capability + membership (one-directional, trackerStore imports it); forgets another account's cache (P9.1) |
+| `src/state/groupStore.js` | 926 | D-34: the Atmosphere Groups the account is in, its invites and what it does in them; all over the network, never the outbox (§1.17, §2.23a) |
 | `src/state/checkinDevice.js` | 345 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag; forgetting an account may keep the browser's push subscription (P9.1) |
 | `src/state/shareStore.js` | 63 | Device-local auto-share bookkeeping (cadence counters, first-post flag, milestone latches) |
 | `src/state/toastStore.js` | 101 | Toast queue; per-toast timers that hold while focused or pointed at; a toast with an action lives at least 8 s; a dismissed toast is `leaving` for 160 ms (it fades out) before it is removed |
@@ -370,7 +371,7 @@ writer that re-puts a row starts from `publicValueOf`, never the joined
 `value`, and the enqueue backstop refuses a public entry that gains a
 private value (§2.26). `PartRow` is `{ uri, cid, rkey, space, value }` with
 `uri` the space-record form `partRecordUri(space, did, rkey)`
-(`at://did/space/app.ethogram.personal/self/did/app.ethogram.entryPart/<rkey>`)
+(`at:space/<did>/app.ethogram.personal/self/<did>/app.ethogram.entryPart/<rkey>`)
 or, for an area, `folderPartUri(space, folderUri)`.
 
 ### 1.3 Lifecycle and sync
@@ -444,9 +445,9 @@ game, project, entry, folder, entryPart, folderPart` (the last two since P8.3
 and P8.4, personal only; `inferSpace` never routes them: their writers pass
 `privatePartSpace()` explicitly); group (`app.ethogram.group`) accepts
 `challenge, challengeParticipant, number, time, list, dataset, game, project,
-entry, folder, comment`. Space URIs: `at://{authority}/space/{type}/{skey}` and
+entry, folder, comment`. Space URIs: `at:space/{authority}/{type}/{skey}` and
 records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
-`u.startsWith('at://') && u.slice(5).split('/')[1] === 'space'`.
+`u.startsWith('at:space/')` (01 §3.4).
 
 ### 1.6 Connected trackers (auto-tracking)
 
@@ -762,23 +763,23 @@ is sent like the rest (iOS: C-241).
   listens; signed in, the tracker store's own `online` listener adds the
   resync (§1.3).
 
-**`spaceStore.js`**: state `{ status: 'idle'|'checking'|'ready'|'unsupported', supported: false, reason: null|'backend'|'pds', personal: null, groups: [{ uri, authority, skey, mine }], membersBySpace: { uri: [{ did, read, write }] }, labelsBySpace: { uri: name|null }, busy: false, error: null, errorStatus: null }`. Private: `agent`, `did`, `oauthClient`, `loadedFor`, `gen`. Cache key `tracker-spaces-<did>` holding `{ supported, personal, groups, labelsBySpace }`.
+**`spaceStore.js`**: state `{ status: 'idle'|'checking'|'ready'|'unsupported', supported: false, reason: null|'backend'|'pds', personal: null, groups: [{ uri, authority, skey, mine }], membersBySpace: { uri: [{ did, read, write }] }, membersRead: { uri: bool }, labelsBySpace: { uri: name|null }, busy: false, error: null, errorStatus: null }`. Private: `agent`, `did`, `oauthClient`, `loadedFor`, `gen`, `nameReads` (space → the read of its name under way). Cache key `tracker-spaces-<did>` holding `{ supported, personal, groups, labelsBySpace }`, the names only of the groups that have one.
 
 | Export | Signature | Behaviour |
 |---|---|---|
 | `subscribeSpaces(l)` / `getSpaceState()` / `useSpaces()` | | |
 | `allSpaceUris()` | `→ string[]` | `[personal, ...groups.map(g => g.uri)].filter(Boolean)` (personal first) |
-| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'unsupported' })`, else `set({ status: 'checking' })`; `await refreshSpaces()` |
-| `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor; `spaces.resetSupportCache()`; reset state to idle defaults |
-| `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` (signing out of another account, §2.30) |
+| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'unsupported' })`, else `set({ status: 'checking' })`; `await refreshSpaces()`. An address or a name in the cache that isn't `isSpaceUri` is left out: an earlier build kept it in the alpha's form (C-290) |
+| `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor and `nameReads`; `spaces.resetSupportCache(did)`; reset state to idle defaults. Swift forgets the support only with `forgetCache`: nothing on the web calls it without, and here a switch does, which there only opens the page anew |
+| `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` and `spaces.resetSupportCache(did)` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
 | `ensurePersonalSpace` | `async () → uri \| null` | needs supported; existing → it; `busy`; `spaces.ensurePersonalSpace(agent, did)`; success → `personal`, cache; failure → `busy:false, error`, toast 'Couldn’t create your private space.' (`'error'`), null |
 | `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | gone from both since 25 December 2026: `createGroupSteps` makes every group (update log). It was: supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
 | `createGroupSteps` | `async ({ name, description, members = [] }, resume = null) → { uri, failed, pending, named, error, unsupported?, stale? }` | §2.23 |
 | `nameGroup` | `async (space, { name, description }) → bool` | trimmed name required; `writeSpaceDescriptor`; label = trimmed; failure → toast 'Couldn’t name the group.' false |
-| `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; mark `null` in flight; read; set `name \|\| null`; cache; errors → null (the null marker stays) |
-| `loadMembers` | `async (space) → members` | read → `membersBySpace[space]`; failure → `[]` stored, no toast |
-| `addMember` | `async (space, memberDid, access = { read: true, write: true }) → bool` | `putMember`; merge into list; failure → toast `e.message \|\| 'Couldn’t add that member.'` |
+| `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; a read under way → that one; read; set `name \|\| null`; cache. No name stands until the next launch; an error → null and nothing set, so whoever shows the group next asks again |
+| `loadMembers` | `async (space) → members` | your own space → `spaces.listMembers(agent, space)`, else `spaces.readPublishedMembers(client, space)` (03 §2.8.2); → `membersBySpace[space]` and `membersRead[space] = true`; none published, or a failure → `[]` and `false`, no toast |
+| `addMember` | `async (space, memberDid, access = { read: true, write: true }) → bool` | `spaces.putMember`; merge into list; failure → toast `e.message \|\| 'Couldn’t add that member.'` |
 | `removeMember` | `async (space, memberDid) → bool` | failure → toast `e.message \|\| 'Couldn’t remove that member.'` |
 | `deleteGroup` | `async (space) → bool` | busy; `deleteSpace`; remove group + its members entry; cache; failure → toast 'Couldn’t delete the space.' |
 
@@ -863,16 +864,27 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
   (`app/effects/Celebration.jsx`). `retracted` is never cleared; it holds the
   last id taken back. Called by `app/effects/GoalWatcher.jsx` (11).
 
-**`notificationStore.js`**: state `{ items: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
+**`groupStore.js`** (D-34; `docs/GROUPS.md`): state `{ status: 'idle'|'off'|'waiting'|'loading'|'ready'|'error', reason: null|'backend'|'pds', grant, mine: [did], invites, invitesState, groups: { did: GroupEntry }, asked: { did: when }, events: [{ type: 'group_admitted', group, at }], declined: { did: when }, host: undefined|null|{…}, handles, discover: { state, list } }`. Private: `client`, `agent`, `did`, `loadedFor`, `gen`, `inboxMade`. Cache key `tracker-groups-<did>` holding `{ mine, groups: { did: { did, handle, profile, trackerSpace } }, asked, events, declined }`: only the groups in `mine`, the newest 20 events, and never a roster, a session, a request or an invite.
+
+| Exports | In Swift (`AtGroupStore`, §3.8) |
+|---|---|
+| `useGroupStore`, `getGroupState`, `subscribeGroups(l)`, `knownGroupDids()` | the observed properties, `onChange(_:)`, `isKnown(_:)` |
+| `initGroups`, `resetGroups`, `forgetGroupsCacheOf`, `refreshGroups` | `initialize(did:)` and `start(did:)`, `reset(forgetCache:)`, `forgetCache(of:)`, `refresh()`; `recheck()` and `cameToFront()` have no web counterpart |
+| `resolveGroupRef`, `loadProfile`, `loadRoster`, `loadSession`, `loadRequests`, `loadPolicy`, `loadDeclared`, `loadInvitesSent`, `loadHost`, `loadGroup`, `loadDetail`, `loadDiscover` | `resolve(_:)`, `loadListed(_:)` for `loadDeclared`, the rest by the same names |
+| `joinGroup`, `withdrawRequest`, `confirmGroup`, `leaveGroup`, `declineGroupInvite`, `startGroup`, `deleteWholeGroup`, `dismissEvent` | `join`, `withdrawRequest`, `confirm`, `leave`, `declineInvite`, `startGroup`, `deleteGroup`, `dismiss` |
+| `signInAsGroup`, `signOutOfGroup`, `saveGroupProfile`, `setJoinPolicy`, `admit`, `deny`, `setRoles`, `removeFromGroup`, `invitePeople`, `revokeInviteSent`, `setUpTracking`, `saveRole`, `removeRole`, `saveRule`, `removeRule`, `setRuleOrder`, `setProfilePublic`, `setTrackingRoles`, `setListed` | `signIn(asGroup:)`, `signOut(ofGroup:)`, `saveProfile`, `remove(_:_:)`, `invite`, `revokeInvite`, the rest by the same names |
+
+**`notificationStore.js`**: state `{ items: [], appItems: [], groupItems: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
 
 | Export | Behaviour |
 |---|---|
 | `tsOf(n)` | `new Date(n?.indexed_at \|\| n?.created_at \|\| 0).getTime()` |
 | `initNotifications(did)` | falsy or same → no-op; set `_did`, `lastSeen = readSeen(did)`; `refreshNotifications()` |
-| `refreshNotifications()` | no did → return; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())`; DID changed → drop; ok → `{ items, loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
+| `refreshNotifications()` | no did, or no AppView → return, saying nothing; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())`; DID changed → drop; ok → `appItems`, `{ loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
+| (`subscribeGroups`) | `groupNotifications(getGroupState())` → `groupItems`, unless every row's `key` and `group_name` are as they were. `items` is `appItems` with no group rows, else both, newest first (Swift: `setGroupRows(_:)`) |
 | `markAllRead()` | no DID bound → no-op; `newest = items.reduce((m, n) => Math.max(m, tsOf(n)), lastSeen)`; write; set |
 | `unreadCount(items, lastSeen)` | count `tsOf(n) > lastSeen` |
-| `useNotifications()` | hook: the whole `{ items, lastSeen, loading, failed }` state (Swift: the observed properties) |
+| `useNotifications()` | hook: the whole state (Swift: the observed properties) |
 
 **`onboardingStore.js`**: `{ open: false }`; `openOnboarding()`, `closeOnboarding()`, `useOnboarding()`.
 
@@ -1788,7 +1800,7 @@ Since P8.3 and P8.4 `LIST_SLICE` also maps `entryPart` → `entryParts` and
 `folderPart` → `folderParts`, so a part put or delete still queued (or
 flushed after the load began) is laid over the merged parts like any list
 record: a put replaces the part of that rkey and space in place or
-prepends `{ uri: at://did/space/…/self/did/<collection>/<rkey>, cid, rkey,
+prepends `{ uri: at:space/<did>/…/self/<did>/<collection>/<rkey>, cid, rkey,
 space, value }`; a delete removes it. A part edited again carries
 `updatedAt` (08 `fieldPrivacy.partFor` stamps it whenever it has a prior;
 every area part write stamps it), so a flushed one yields to a newer copy
@@ -2987,17 +2999,17 @@ waits in it until it has gone (§2.12).
 
 ```
 if !agent || !did: { answered: false, listed: false }
-g = gen; probe = await spaces.probeSupport(oauthClient, { force }); if g != gen: { false, false }
+g = gen; probe = await spaces.probeSupport(oauthClient, did, { force }); if g != gen: { false, false }
 if !probe.supported:
   errorStatus = probe.error?.status ?? null
-  if probe.reason == null && state.supported:            // no answer, but known to work: keep saying so
+  if probe.reason == null && (state.supported || state.reason == 'pds'):   // no answer: what was known stands, a no too
      set({ error: probe.error?.message || null, errorStatus }); return { answered: false, listed: false }
   set({ status: 'unsupported', supported: false, reason: probe.reason,
         error: probe.reason == null ? probe.error?.message || null : null,
         errorStatus: probe.reason == null ? errorStatus : null }); writeCache()
   return { answered: probe.reason != null, listed: false }
-try uris = await spaces.listSpaces(agent)
-    if g != gen: return undefined         // JS quirk: Swift returns { answered: false, listed: false }
+try uris = both of: spaces.listSpaces(agent, { type: personal, authority: did }), spaces.listSpaces(agent, { type: group })
+    if g != gen: { false, false }         // one listing that fails fails both; Swift: SpaceService.ownSpaces(did:)
     personal = the uri with type personal and authority == did; groups = type group → { uri, authority, skey, mine: authority == did }
     set({ status: 'ready', supported: true, reason: null, personal, groups, error: null, errorStatus: null }); writeCache()
     { answered: true, listed: true }
@@ -3008,12 +3020,14 @@ catch e: if g != gen: { false, false }
 
   `probeSupport` → `{ supported, reason: null|'backend'|'pds', error? }`
   (backend without the spaces capability → `'backend'`; a definite "not
-  supported" from the PDS → `'pds'`, cached; anything else → `reason: null`).
+  supported" from the PDS → `'pds'`, cached for that account; anything else →
+  `reason: null`).
 - `createGroupSteps(draft, resume)`: unsupported → `{ uri: resume?.uri || null,
   failed: 'space', pending: resume?.pending || [], named: !!resume?.named, error:
   null, unsupported: true }`. Else `runGroupSteps({ owner: did, members, name },
   resume, ops)` with `createSpace = (await spaces.createSpace(agent, group, {
-  skey: TID })) || buildSpaceUri(did, group, skey)`, `putMember(uri, m) =
+  skey: TID })) || buildSpaceUri(did, group, skey)` (with `POLICY.member()`: it
+  publishes its members to those in it), `putMember(uri, m) =
   spaces.putMember(agent, uri, m, { read: true, write: true })`, `writeName(uri)
   = writeSpaceDescriptor(agent, did, uri, { name, description })`. `runGroupSteps`:
   members to add = `[owner, ...members]` de-duplicated in order; create the space
@@ -3024,6 +3038,151 @@ catch e: if g != gen: { false, false }
   already listed); label only when `named && name`; `busy: false`; `error:
   r.error?.message || null`; cache. Never toasts.
 - Every async path captures `gen` and drops results after a reset.
+
+### 2.23a `groupStore` rules (D-34, 00 C-292, C-296, C-297)
+
+**When it starts.** `initialize(did:)` paints what this device kept, then asks
+the server's `capabilities()` (03 §2.8.17). No `spaces` and `groups` there →
+`off`, `backend`, and what was painted goes from the screen but not from the
+device. Else `waiting`, until the spaces are heard of: `ready`, or
+`unsupported` with a reason or an error. A kept `unsupported` alone is not
+heard yet: its probe is still out. The host's own no → `off`, `pds`. No answer
+→ `error` (`ready` over kept groups), never `off`, and it begins again by
+itself once the spaces work.
+
+**`refresh()`**, one at a time, whoever asks meanwhile sharing its answer: the
+inbox made (best effort, once a session); `myGroups`, the inbox's invites and
+the group host's own list, together; then the profiles and rosters not read
+yet (all of them again where the app is back in front), the requests sent from
+here (`asked`: a roster with this account in it means it was let in, so its side
+is written and `events` says so), and who is waiting at the groups it runs, five
+at most, where it is signed in as the group. Profiles and rosters are read eight
+groups at a time (`readsAtOnce`; the web asks for all of them at once), each
+shown as it comes, and kept together at the end.
+
+- A list that didn't come keeps what was there. `error` is only for "no list,
+  and nothing known". An inbox read cut short keeps the invites it had too, and
+  the host's own list, where it didn't answer, the ones only it has.
+- One invite for each group, newest first, none from a group you are in or
+  whose invite you turned down here.
+- A group joined or left while the lists were out stays as the action left it.
+- Groups switched off by the server while they are being read stay off, and what
+  was kept is left as it was.
+- Being let in is said once, however many reads find it.
+
+**`loadGroup`** asks the host about a request sent from here once the roster is
+in, or closed to this account, and doesn't show it: no request any more means it
+was turned down, or let in since the roster was read, which is read once more
+to tell. Let in, its side is written and said as `refresh()` does. A roster that
+couldn't be read says nothing of it.
+
+**What is a group.** `isKnown(_:)`: one of yours, or a DID something of a group
+was read under (its details or its settings, a role, a member, a tracker space).
+Having looked is not enough: a person's handle may be typed too, and the private
+groups on their account must stay where they are.
+
+**When it is asked again**: the server says something else than before of what
+it can do, heard at a sign-in or any check of the session, or the app is back
+online (`recheck()`, which reads only where the last read got no answer); a page
+or a sheet's own reads; and the app back in front
+(`cameToFront()`), at most once in 15 minutes by the store's clock and never
+while a read is out (C-296: the web's page is loaded again far oftener than an
+app is). That last one reads the profiles and rosters again too, and its quarter
+of an hour runs from when all of them were last read: a page's own `refresh()`
+doesn't put it off.
+
+**After every wait** it asks whether this is still the account that asked and
+may still be written for (`holds`). If not: no state, no toast, nothing kept,
+no further write. One exception: an account's own side of a membership, where
+its other half has been sent. Being let in, starting a group and leaving one
+each end in a write to the account's own repo (its confirmation, or that
+gone), and `myGroups` lists by that record, so it still goes when the app is
+in another account by then. It never goes once the account's data is being
+deleted.
+
+**A read of one group** is shared by whoever asks meanwhile, and is asked again
+when something was changed there while it was out, if this is still the account
+that asked, as before each further page of the requests. It ends `ready`, `closed`
+(its members only), `refused` (this account's roles, or a host without the
+method) or `error`; the last three keep what was there, but for a roster that is
+`closed`: this account was put out, or never in, so the members and the address of
+the tracker space go, from the cache too. The group's own host silent is an
+`error`, never an empty group (`../web-faults.md` AB).
+
+**An action** that fails says the host's words where it gave a code the app
+knows (`AtGroups.errorWords`), else its own:
+
+| Action | Words |
+|---|---|
+| `join`, `withdrawRequest`, `confirm`, `leave` | Couldn’t ask to join. · Couldn’t withdraw the request. · Couldn’t confirm it. · Couldn’t leave the group. |
+| `declineInvite`, `deleteGroup` | Couldn’t turn the invite down. · Couldn’t delete the group. |
+| `startGroup` (returned, never toasted) | Couldn’t start the group. · The host didn’t say what it made. |
+| `signIn(asGroup:)`, `signOut(ofGroup:)` | Couldn’t reach the group’s host. · Couldn’t sign out of the group. |
+| `saveProfile`, `setJoinPolicy` | Couldn’t save the group’s details. · Couldn’t change who can join. |
+| `admit`, `deny`, `setRoles`, `remove` | Couldn’t let them in. · Couldn’t turn the request down. · Couldn’t change their roles. · Couldn’t remove them. |
+| `invite`, `revokeInvite` | Couldn’t send an invite. · Couldn’t take the invite back. |
+| `setUpTracking`, `setTrackingRoles` | Couldn’t set up tracking in the group. · Couldn’t change who takes part. |
+| `saveRole`, `removeRole` | Couldn’t save the role. · Couldn’t remove the role. |
+| `saveRule`, `removeRule`, `setRuleOrder` | Couldn’t save the rule. · Couldn’t remove the rule. · Couldn’t save the order. |
+| `loadPolicy` (unless `quiet`), `setProfilePublic`, `setListed` | Couldn’t read the space’s settings. · Couldn’t change who can see the group. · Couldn’t change whether the group can be found. |
+| what was to be written over is gone, or there already (nothing is sent; the app's own words) | They aren’t in the group any more. · That role is gone. · That rule is gone. · That request is gone. · The group’s details are gone. Save again to write them anew. · There’s a role with that name already. |
+| what would leave it wrong (the same) | the words of `roleDeleteProblem`, for a role someone was given meanwhile · Pick at least one role, or nobody can take part. |
+
+**A record is written whole, and several people may run a group (C-297).** So
+the one about to be written is read again first, and only what was changed here
+goes over it: each such action takes what was shown (`from:`) beside what it is
+to be.
+
+Only the group's own repo is read for it (`ownRoster`, 00 C-299), so a member
+whose host is slow holds nobody up: who has confirmed stays as last read, and the
+whole roster is read after where someone new is in it. Nothing slow stands
+between that read and the write, a picture's upload least of all. What another app
+put in the record goes back as it was.
+
+- `admit`, `setRoles`: the roles put on and taken off, over the ones they have
+  now, with the day they came in. `setRoles` writes nothing for someone who left,
+  `admit` nothing for someone whose request has gone.
+- `saveRole`: the fields changed, the permissions and roles to give ticked or
+  unticked; its unnamed permissions as they are now. A role with no name of its
+  own doesn't get its id for one. A new role goes over none made meanwhile.
+  `removeRole` leaves one that someone has by now.
+- `saveProfile`: a new picture goes up, then the record is read; the patch holds
+  only the fields typed in, the picture and the rest are the record's. Details
+  someone deleted meanwhile aren't made again from half a patch: the press after
+  that writes all the sheet shows.
+- `saveRule`: the title or the text, where the rule is now; a new one goes after
+  the highest place there is. `setRuleOrder`: the rules in the order asked for,
+  one made meanwhile after them, each written with its words of now, read again
+  before it is; one that has gone isn't put back, and nothing is written where they
+  stand in that order already (`AtGroups.stand(_:in:)`: with no two of one number,
+  which a save stopped half way can leave). Stopped half way, the roster is read
+  again.
+- `setProfilePublic`, `setTrackingRoles`: the space's policy. Of the roles only
+  the ones ticked or unticked are changed: one another app lets only read stays so.
+  Where that would leave no role there is taking part, nothing is written.
+- `setUpTracking` makes no space where the roster has one by now, and pressed
+  twice makes one.
+
+Read and then written, there is still a moment between: two admins saving the
+same record within it, the last one stands.
+
+`GROUP_SESSION_MISSING` is an `info` toast instead, "Sign in as the group
+first.", and the entry's session reads signed out, its requests gone. It never
+sets `needsSignIn` (C-291).
+
+**What a success changes** follows the web's function of the same name.
+`join` answers `admitted`, `pending` (kept in `asked`), `unknown` (the host
+said neither, which is toasted too) or `failed`. That it asked is kept on the
+device before the request goes, though no page shows it yet: an app ended before
+the answer looks for it at its next start, and writes its side where it was let
+in. Being in a group, or a space for its trackers
+made or gone, refreshes `SpaceStore`: the group's space may now be one this
+account reads.
+
+Where Swift differs on purpose: let in and then no confirmation written →
+"Couldn’t confirm it.", `.failed`, and the request stays in `asked`, so the
+next `refresh()` confirms it; what is written whole is read again first (C-297);
+a host that couldn't be read is `.unread`, not `.absent`.
 
 ### 2.24 Other small stores
 
@@ -3047,6 +3206,9 @@ catch e: if g != gen: { false, false }
 - **Notifications**: `markAllRead` with an item whose date doesn't parse makes
   `Math.max` NaN and stores `'NaN'` (read back as 0). Port faithfully or skip
   unparsable items (document the choice).
+  A group's row is dated by whoever wrote the invite, so one from years ahead
+  marks nothing past now, which would hide every row until then (C-292; the
+  web's does). The AppView's rows are dated by its server.
 - **Compose registry**: queue capped at 5, oldest dropped; drained in order on
   registration; a registered handler receives payloads synchronously.
 - **Library** (P10; 14 §2.10, §3.9 own it): never persisted, so a cold start
@@ -3810,9 +3972,10 @@ everything it keeps is keyed by DID, plus three helpers for the account
 you are NOT in. Per DID: the snapshot `tracker-cache-v2-<did>`, the outbox
 ops (`did::…` keys), `tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
-`tracker-spaces-<did>`, `tracker-share-<did>` and
+`tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
+`tracker-bsky-graph-<did>`, `tracker-share-<did>` and
 `tracker-notif-seen-<did>`. Device-wide: `tracker-keyboard-shortcuts`,
-`tracker-spaces-support`, `tracker-pending-ref`.
+`tracker-pending-ref`.
 
 What `useAuth` (03 §2.2a) does with the store, in order:
 
@@ -3839,7 +4002,8 @@ What `useAuth` (03 §2.2a) does with the store, in order:
   first; `{ next } =
   await client.signOut()` (the pointer moves to `next`);
   `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn
-  })`; `resetSpaces({ forgetCache: true })`; `resetLibraries()` (P10,
+  })`; `resetSpaces({ forgetCache: true })`; `resetGroups({ forgetCache: true
+  })`; `resetLibraries()` (P10,
   §1.17); `settleDeviceSignOut()`; a reload to `/`, which is the next
   account's Home when `next` is set; → `{ ok: true, next }`.
 - **`signOutAccount(did, { discardClock })`** (another account): empty or
@@ -4008,6 +4172,11 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   TrackerStore+Selectors.swift    every selector in §1.16
   SyncStatus.swift                syncStore
   SpaceStore.swift                spaceStore
+  AtGroupStore.swift              groupStore (D-34; §2.23a): the account, the start, refresh, the cache
+  AtGroupStore+Reads.swift        one group's reads, the host, Find a group
+  AtGroupStore+Joining.swift      what a person does: join, confirm, leave, decline, start, delete
+  AtGroupStore+Running.swift      what they do as the group
+  AtGroupEntry.swift              AtGroupEntry, and what of it is kept (AtGroupStore.Kept)
   CheckinDeviceStore.swift        checkinDevice
   ShareLedger.swift               shareStore
   ToastCenter.swift               toastStore (+ ToastKind, ToastAction, 00 §3.12)
@@ -4746,7 +4915,8 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   //   {"put": <OutboxOp>}   |   {"puts": [<OutboxOp>, ...]}   |   {"del": "<key>"}
   // `puts` is add(_ ops:): one line, so a batch is replayed whole or (torn) not at all, as
   // IndexedDB's one transaction (P8.3: a row's entry and its part, a folder and its part).
-  // Replay in order; an unparsable trailing line (torn write) is ignored.
+  // Replay in order; an unparsable trailing line (torn write) is ignored. An op for a space in the
+  // alpha's form, from an earlier build, is dropped alone, whatever batch it is in (C-290).
   // Compaction: when lineCount > 2 * live + 64, write live ops to outbox.jsonl.tmp and rename over.
 }
 ```
@@ -4876,7 +5046,9 @@ append stays synchronous for this reason too.
 |---|---|---|
 | `localStorage['tracker-cache-v2-<did>']` (whole-state snapshot) | `SnapshotCache` JSON file | `<root>/snapshots/<percent-encoded did>.json` |
 | IndexedDB `tracker-outbox-v2` | `OutboxLog` | `<root>/outbox/outbox.jsonl` |
-| `tracker-spaces-<did>` | KV | same key |
+| `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | KV | same keys |
+| `tracker-groups-<did>` | KV | same key, the web's shape (§1.17), read leniently |
+| `tracker-bsky-graph-<did>` | KV | same key (27 §2) |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`, `tracker-keyboard-shortcuts` | KV | same keys (JSON strings) |
 | `tracker-share-<did>` | KV | same key |
 | `tracker-notif-seen-<did>` | KV | same key (stringified ms) |
@@ -4942,7 +5114,7 @@ show a pre-edit snapshot (open question 3, decided by 00 C-43).
 Several accounts (P9.1, §2.30). Every per-account file and key is keyed
 by DID, so accounts never share one: a snapshot file per DID, the outbox's
 ops each tagged with theirs (one log), the check-in device keys, the
-spaces cache, the share ledger and the notifications' last-seen. A plain
+spaces and groups caches, the share ledger and the notifications' last-seen. A plain
 `reset()` (a switch, or `initialize` with another DID) first writes the
 snapshot of the DID it leaves with `persistNow()`: the JS writes it
 synchronously on every change, so its file is always current when the
@@ -4961,7 +5133,7 @@ What a sign-out of another account removes and keeps: §2.30.
 ### 3.7 Concurrency model
 
 - `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`,
-  `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `NotificationStore`,
+  `AtGroupStore`, `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `NotificationStore`,
   `OnboardingState`, `ComposeRequests` are all `@MainActor` (Observation for the
   observed ones), as is 14's `LibraryStore` (P10, §3.8).
 - `StoreServices` is `Sendable`; its methods run off the main actor (URLSession)
@@ -5086,7 +5258,10 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public private(set) var lastSeen: Double = 0
   public private(set) var loading = false
   public private(set) var failed = false
+  // isConfigured: this build has an AppView. Without one a refresh asks nothing and says nothing.
+  public init(kv:connectivity:clock: = SystemStoreClock(), isConfigured: Bool = true, load: @escaping Load)
   public func initialize(did: String); public func refresh() async; public func markAllRead()
+  public func setGroupRows(_ rows: [JSONObject])                    // AtGroupStore.noticeRows, at its every change (C-292)
   public func reset()                                               // P9.1, no JS: the DID nil, items [], lastSeen 0, flags false
   // initialize(did:) with ANOTHER DID than the bound one also sets items = [], loading = false, failed = false
   // before the refresh (13 §1.3: the web keeps the items, which only its reload makes safe); a refresh that
@@ -5152,7 +5327,9 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public private(set) var personal: String? = nil
   public private(set) var groups: [Group] = []
   public private(set) var membersBySpace: [String: [Member]] = [:]
-  public private(set) var labelsBySpace: [String: String?] = [:]   // nil value = in flight / no name (JS null), absent key = unknown
+  public private(set) var membersUnread: Set<String> = []          // the web's membersRead, turned round: none published, or a read that failed
+  public private(set) var membersFailed: Set<String> = []          // those of them whose read failed: the web can't tell them apart
+  public private(set) var labelsBySpace: [String: String?] = [:]   // nil value = no name (JS null), absent key = unknown
   public private(set) var busy = false
   public private(set) var error: String? = nil
   public private(set) var errorStatus: Int? = nil
@@ -5163,8 +5340,7 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func forgetCache(of did: String)                         // forgetSpacesCacheOf (P9.1): empty or the bound DID → nothing
   @discardableResult public func refresh(force: Bool = false) async -> (answered: Bool, listed: Bool)
   public func ensurePersonalSpace() async -> String?
-  public func createGroup(name: String, description: String?, members: [String]) async -> String?
-  public func createGroupSteps(name: String, description: String?, members: [String], resume: GroupStepsResult?) async -> GroupStepsResult
+  public func createGroupSteps(name: String, description: String?, members: [String], resume: GroupStepsResult?) async -> GroupStepsResult?
   public func nameGroup(_ space: String, name: String, description: String?) async -> Bool
   public func loadLabel(_ space: String) async -> String?
   public func loadMembers(_ space: String) async -> [Member]
@@ -5173,6 +5349,62 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func deleteGroup(_ space: String) async -> Bool
 }
 ```
+
+```swift
+/// D-34 (§2.23a). `closed`: its members only. `refused`: this account's roles, or a host without the method.
+@MainActor @Observable public final class AtGroupStore {
+  public enum Status: String, Sendable { case idle, off, waiting, loading, ready, error }
+  public enum Reason: String, Sendable { case backend, pds }
+  public enum ReadState: String, Sendable, Hashable { case idle, loading, ready, closed, refused, error }
+  public enum HostRead: Sendable, Hashable { case unread, absent, at(AtGroupHost) }
+  public struct Discover: Sendable, Hashable { public enum State: String, Sendable { case idle, loading, ready, error, off }
+    public internal(set) var state: State; public internal(set) var list: [String] }
+  public internal(set) var status: Status, reason: Reason?, hasGrant: Bool, mine: [String]
+  public internal(set) var invites: [AtGroupInvite], invitesState: ReadState, groups: [String: AtGroupEntry]
+  public internal(set) var asked: [String: String], events: [AtGroupEvent], declined: [String: String]
+  public internal(set) var host: HostRead, discover: Discover
+  public var signIn: (@MainActor (_ group: String, _ did: String) async -> AtGroupSignIn)?   // AuthSession.signInAsGroup
+  public init()                                                     // no network behind it: tests
+  public init(kv:toasts:clock:spaces:mayWrite:service:)             // both closures take the DID
+  public func onChange(_ fn: @escaping @MainActor () -> Void); public func isKnown(_ did: String) -> Bool
+  public var noticeRows: [JSONObject] { get }
+  public func initialize(did: String) async; public func start(did: String)     // start: nobody waits for the network
+  public func refresh() async; public func recheck() async; public func cameToFront() async
+  public func reset(forgetCache: Bool = false); public func forgetCache(of did: String)
+  public nonisolated static func cacheKey(_ did: String) -> String
+
+  // +Reads: nil where there is no answer; the entry's own state says why
+  public func resolve(_ ref: String) async throws -> String?        // nil: no such group; throws when nobody could say
+  public func loadProfile(_:) async -> AtGroupProfile?; loadRoster(_:) -> AtGroupRoster?; loadSession(_:) -> AtGroupSession?
+  public func loadRequests(_:) async -> [AtGroupRequest]?; loadInvitesSent(_:) -> [AtGroupSentInvite]?; loadListed(_:) -> Bool?
+  public func loadPolicy(_:space:quiet: Bool = false) async -> AtGroupPolicy?; loadHost() -> AtGroupHost?
+  public func loadGroup(_:force: Bool = false) async; loadDetail(_:); loadDiscover()
+
+  // +Joining: a failure is toasted, startGroup's returned
+  public enum JoinResult: Sendable, Hashable { case admitted, pending, unknown, failed }
+  public enum StartResult: Sendable, Hashable { case made(String), failed(words: String, code: String?) }   // words "": the account went
+  public func join(_:message: String? = nil, invite: String? = nil) async -> JoinResult
+  public func withdrawRequest(_:) async -> Bool; confirm(_:); leave(_:); declineInvite(_:); deleteGroup(_:)
+  public func startGroup(address:domain:name:description:joinPolicy:isProfilePublic:) async -> StartResult
+  public func dismiss(_ event: AtGroupEvent)
+
+  // +Running: as the group, all async -> Bool but these
+  public func signIn(asGroup:) async -> AtGroupSignIn               // `.refused` is the page's to say; `.failed` is toasted
+  public func invite(_:_ people: [String], message: String?) async -> Int; setUpTracking(_:) -> String?
+  public func signOut(ofGroup:); saveProfile(_:_:picture:); setJoinPolicy(_:_:); setProfilePublic(_:_:); setListed(_:_:)
+  public func admit(_:_:roles:); deny(_:_:); setRoles(_:_:_:from:); remove(_:_:); revokeInvite(_:uri:); setTrackingRoles(_:space:_:from:)
+  public func saveRole(_:id:_:from: AtGroupRoleDraft?)              // from nil: a new one
+  public func removeRole(_:id:); saveRule(_:_:rkey:from:); removeRule(_:rkey:); setRuleOrder(_:_ rkeys: [String])
+}
+```
+
+`AtGroupStore` stands beside `SpaceStore`, which it listens to, and knows
+nothing of `TrackerStore`: `mayWrite` is its `mayWrite(_:)` (C-258), and what
+the app keeps in a group reaches it as any space's does. `AppContainer` hands
+its `noticeRows` to `NotificationStore.setGroupRows` at every change. The
+groups' pictures are 03's `AtGroupPictures` (C-293), reached as
+`SocialServices.groupPictures`; `SocialAccountHandler` (§3.10's row 8) clears
+an account's for every reason it leaves.
 
 `SpaceStore` must notify `TrackerStore` synchronously after each state change
 (an explicit observer list; `withObservationTracking` is one-shot and awkward
@@ -5226,12 +5458,12 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   true when the resync's drain reads it.
 - **Foreground**: `scenePhase == .active` → `store.foregroundResync()` (30 s
   floor shared with every other resync), plus `notifications.refresh()` at most
-  once a minute (useBoot). `.background` → `store.persistNow()`; optionally
+  once a minute (useBoot), and `groups.cameToFront()` (§2.23a, C-296). `.background` → `store.persistNow()`; optionally
   request a `BGAppRefreshTask` that calls `flush()` (an iOS addition; the JS
   has no background drain).
 - **Boot** (`useBoot`): once a session (DID) is known: `store.initialize(did:
-  handle:)`, `notifications.initialize(did:)`, `spaces.initialize(did:)` (not
-  awaited). Each is a no-op for the DID already bound (the store still
+  handle:)`, `notifications.initialize(did:)`, `spaces.start(did:)`,
+  `groups.start(did:)` (neither awaited). Back online, `groups.recheck()`. Each is a no-op for the DID already bound (the store still
   takes a handle it lacked), so the boot glue may run again for the same
   DID. P9.1: it initializes another DID only while nothing is bound (the
   first boot); with an account bound, a change of DID goes only through
@@ -5242,8 +5474,8 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
   else BFF sign-out, `store.reset(forgetSnapshot: true)`, `spaces.reset(forgetCache:
-  true)`, `libraries.reset()` (P10: the web's `resetLibraries()`, right after
-  `resetSpaces`), `await device.settleSignOut()` (remove pending local notifications):
+  true)`, `groups.reset(forgetCache: true)`, `libraries.reset()` (P10: the web's
+  `resetLibraries()`), `await device.settleSignOut()` (remove pending local notifications):
   `StoreSignOut.resetAfterSignOut(carryOn:)` (§3.10). P9.1: when another
   account is signed in here the web reloads into it (`carryOn`); the app
   then swaps the stores to it in process (`switchStores(to: next)`).
@@ -5315,7 +5547,7 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
 ```swift
 @MainActor public final class StoreSignOut: SignOutCoordinator {
   public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten, erased(inUse: Bool) }   // erased: 00 C-258
-  public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
+  public init(store: TrackerStore, spaces: SpaceStore, groups: AtGroupStore, device: CheckinDeviceStore, notifications: NotificationStore,
               toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState,
               libraries: LibraryStore)                 // P10: 14 §3.9's store
   /// The account-change hub's two calls (C-129, below), set by AppContainer.live() to its AccountChangeHub
@@ -5327,7 +5559,7 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
   public var arrived: (@MainActor (_ did: String) async -> Void)?
   public func settleLocalClock() -> Bool                 // store.settleLocalClock()
   public func resetAfterSignOut(carryOn: Bool) async
-  public func spacesNeedRefresh()                        // Task { await spaces.refresh() }
+  public func spacesNeedRefresh()                        // Task { await spaces.refresh(); await groups.recheck() }
   public func flushPending() async -> ChangesLeft        // await store.changesLeft()
   public func unkeptChanges() async -> Int               // await store.unkeptChanges()
   public func switchStores(to did: String) async
@@ -5362,7 +5594,7 @@ has signed out at the BFF and moved the pointer):
 3. `store.reset(forgetSnapshot: true)`: its snapshot file deleted,
    `device.forgetAccount(left)` (its keys, and the reminders' removal
    started), the store unbound; its outbox ops kept.
-4. `spaces.reset(forgetCache: true)`, then `libraries.reset()` (P10; the
+4. `groups.reset(forgetCache: true)`, `spaces.reset(forgetCache: true)`, then `libraries.reset()` (P10; the
    web's `useAuth` calls `resetLibraries()` right after `resetSpaces({
    forgetCache: true })`).
 5. `await device.settleSignOut()` (at most 2 s).
@@ -5381,7 +5613,7 @@ that carries on):
    (`persistNow()`, §3.6) and kept, with its outbox ops and its device
    keys; `sessionGen` moves, so its drain, loads and syncs stop at their
    next check (§3.7); the device store unbound.
-5. `spaces.reset()` (its cache kept), then `libraries.reset()` (P10). The
+5. `groups.reset()` and `spaces.reset()` (their caches kept), then `libraries.reset()` (P10). The
    web needs no such call, since its switch reloads the page; here a read
    of the left account's books or films still in flight would otherwise
    land after step 6 and count the next account's Books or Films trackers
@@ -5395,7 +5627,8 @@ that carries on):
    handle when the session has it (§3.9).
 7. `notifications.initialize(did: did)` (another DID: the items dropped,
    §3.8).
-8. `Task { await spaces.initialize(did: did) }`, not awaited, as at boot.
+8. `spaces.start(did: did)`, then `groups.start(did: did)`, not awaited, as at
+   boot.
 9. `await arrived?(did)`.
 
 The shell has started over at step 2 (11 §2.1, the hub's row 2), and the
@@ -5406,7 +5639,7 @@ account at step 9 (the hub's rows 3, 4, 5 and 7; 11 C-197).
 signed-out one forgotten goes through `eraseAccountOnDevice` since 26
 December 2026, below): empty or the bound DID → nothing; `await
 leaving?(did, .forgotten)`; `store.forgetAccountOnDevice(did)`;
-`spaces.forgetCache(of: did)`. The library store needs nothing here: it
+`groups.forgetCache(of: did)`; `spaces.forgetCache(of: did)`. The library store needs nothing here: it
 holds only the bound account's reads, dropped at every switch and
 sign-out, and never persists.
 
@@ -5415,7 +5648,7 @@ sign-out, and never persists.
 `leaving?(did, .erased(inUse:))`, which every row of the hub below answers
 as it does `.signedOut` (the account in use) or `.forgotten` (another), and
 drops what those keep (the inbox drops what waits there, never writing it);
-then the store's own files, its queued ops and its
+then the groups' and the spaces' caches, the store's own files, its queued ops and its
 values; then each part reads back (`stillHolds`), and true means all of it is
 gone. `mayWrite(did)` (`TrackerStore+Deletion.swift`, over `DeletionFlags`) is
 asked first by `enqueue`, `enqueueBatch`, `flush`, a load, a persist, a clock
@@ -5438,7 +5671,7 @@ doesn't name does nothing:
 | 5 | Health (`HealthSync` with `HealthDeviceStore`, `HealthOverlay`, `HealthWorkoutLedger`) | `.signedOut`, `.forgotten`: C-216's clean-up for `did` (its device entries, overlay rows, ledger entries and queued past copies, §2.4; the observers re-registered for what other accounts here link; anchors and hashes only when none does); `.switched`: nothing | the next account's pass (`reconcileRecentDays()`) | 20 §7.3, 25 §7, C-216, C-236 |
 | 6 | Foundation Models' caches | `.signedOut`, `.forgotten`: `did`'s cached text | nothing | 22 §11.0 rule 9, C-226 |
 | 7 | `SupportModel` | `.signedOut`, `.forgotten`: `forgetToken(of: did)` | `accountChanged(to: did)`, then `appStore.refresh()` | 24 §6.7, C-229 |
-| 8 | `SocialCaches`, `AppViewTrust` | `.switched`, `.signedOut`: cleared, reset | nothing | 13 §1.3 |
+| 8 | `SocialCaches`, `AppViewTrust`, `AtGroupPictures` | `.switched`, `.signedOut`: cleared, reset; the pictures `did` read, whatever the reason | nothing | 13 §1.3; C-293 |
 
 `leaving` runs first on every path, before `clearShared()` and the
 resets; `arrived` runs only at the end of `switchStores(to:)` (a switch,
@@ -5454,7 +5687,7 @@ change.
 
 **What the swap means for the composition** (C-127). 00 §3.15's
 `AppContainer` keeps every `let`: a switch rebinds the same
-`TrackerStore`, `SpaceStore`, `CheckinDeviceStore` and `NotificationStore`
+`TrackerStore`, `SpaceStore`, `AtGroupStore`, `CheckinDeviceStore` and `NotificationStore`
 to the next DID rather than building new ones. The views hold those
 instances through the environment, so nothing is left drawing a store
 that is gone, and since every per-account cache is keyed by DID a rebind
@@ -5576,11 +5809,11 @@ Values marked "computed" were produced by running the JS functions in Node.
 | Input | Expected |
 |---|---|
 | `opKey("did:plc:me", "app.ethogram.entry", "abc")` | `did:plc:me::app.ethogram.entry::abc` |
-| `opKey(ME, entry, "abc", "at://did:plc:me/space/app.ethogram.personal/self")` | `did:plc:me::at://did:plc:me/space/app.ethogram.personal/self::app.ethogram.entry::abc` |
+| `opKey(ME, entry, "abc", "at:space/did:plc:me/app.ethogram.personal/self")` | `did:plc:me::at:space/did:plc:me/app.ethogram.personal/self::app.ethogram.entry::abc` |
 | `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-18")` | `bqfqltwm5aply` (computed) |
 | `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-19")` | `b3ta4rcz5z2cx` (computed) |
 | `deterministicEntryRkey("at://did:plc:x/app.ethogram.number/ü", "2028-02-29")` | `3fxk7igiikzfk` (computed; UTF-8 input) |
-| `deterministicEntryRkey("at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2", "2026-01-01")` | `jup5gkb26bdgx` (computed) |
+| `deterministicEntryRkey("at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2", "2026-01-01")` | `56oyrna3bxg2z` (computed) |
 | `deterministicRkey("did:plc:me\|did:plc:mira")` (follow/block rkey) | `pwa34owuukxuk` (computed) |
 | `deterministicRkey("did:plc:me\|at://did:plc:jonas/app.ethogram.challenge/c1")` (participation) | `ard2voyeoiwis` (computed) |
 | `deterministicRkey("did:plc:me\|at://did:plc:mira/app.ethogram.entry/e1")` (like) | `wak4pyv6kmmti` (computed) |
@@ -5688,7 +5921,7 @@ ignored.
 case says so.
 
 `RUN = at://did:plc:me/app.ethogram.time/t1`, `READ = …/time/t2`,
-`SP = at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.time/s1`,
+`SP = at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.time/s1`,
 `T(hh:mm) = 2026-10-18Thh:mm:00.000Z`. `rec(t, s)` = a timer record value
 `{ tracker: t, startedAt: s }`. Ops: `put(t, s)` record `{ tracker, startedAt }`.
 
@@ -5719,13 +5952,13 @@ case says so.
 |---|---|
 | `canReference(nil, RUN)` | true |
 | `canReference(nil, SP)` | false |
-| `canReference("at://did:plc:me/space/app.ethogram.personal/self", SP)` | true |
-| `canReference("at://did:plc:me/space/app.ethogram.group/x", SP)` | false |
+| `canReference("at:space/did:plc:me/app.ethogram.personal/self", SP)` | true |
+| `canReference("at:space/did:plc:me/app.ethogram.group/x", SP)` | false |
 | `canReference(group x, RUN)` | true |
 | `namesSpace({ a: [{ b: SP }] })` | true |
 | `namesSpace({ a: RUN })` | false |
-| `namesSpace("at://did:plc:me/space/x/y")` | true |
-| `inferSpace(entry, { tracker: SP })` | `at://did:plc:me/space/app.ethogram.personal/self` |
+| `namesSpace("at:space/did:plc:me/x/y")` | true |
+| `inferSpace(entry, { tracker: SP })` | `at:space/did:plc:me/app.ethogram.personal/self` |
 | `inferSpace(dashboard.widget, { tracker: SP })` | nil (personal space doesn't declare widgets) |
 | `inferSpace(comment, { subject: <record in personal space> })` | nil |
 | `inferSpace(comment, { subject: <record in group g> })` | the group space URI |
@@ -5870,9 +6103,11 @@ With an in-memory KV and `bind(did: DID)`:
 
 ### 5.13 SpaceStore (`check-spaces.mjs`, "the store’s group steps and listing")
 
-Fake agent: `listSpaces` returns created spaces (or throws 502 when told to);
-`createSpace` returns `at://<ME>/space/<type>/<skey>`; `putMember` throws 400 for
-a named DID; `space.putRecord` records descriptor writes. Client capability
+Fake agent: `listSpaces` returns created spaces of the `spaceType` asked for
+(or throws 502 when told to; 403 with no type, or for the personal space
+without this account's `spaceDid`); `createSpace` needs `policy.$type` and
+returns `{ space: at:space/<ME>/<type>/<skey> }`; `putMembers` throws 400 for a
+named DID; `space.putRecord` records descriptor writes. Client capability
 `spaces: true`.
 
 - After `initialize`: `supported == true`.
@@ -5883,6 +6118,67 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 - `refresh()` → `(answered: true, listed: true)`; with listing failing →
   `(answered: true, listed: false)` (lists kept).
 - `nameGroup(uri, name: "  Crew two ")` → true; label `Crew two`.
+- The group's policy is `POLICY.member()`: `publicRead` false, `publishPolicy`
+  and `publishMembers` true.
+
+From `check-services.mjs`, by the same names (`eachAccountsHost`,
+`offOnlyWhenTheHostSaysSo`, `aGroupsName`):
+
+- One account's host serving spaces says nothing of the next one's: ME (yes),
+  B (no), ME again, each at a launch → true, false, true. ME signed out with a
+  check still out → no `tracker-spaces*` key of ME's after its answer;
+  `forgetCache(of: B)` → none at all.
+- Spaces are off only when the host says it doesn't know them (501
+  `MethodNotImplemented`, 404 `XRPCNotSupported`, 400 `No service configured
+  for …`, 400 `Unknown XRPC method: …`) → `unsupported`, `pds`, kept as `v:
+  false`. Any other answer (502, none, 400 `Invalid limit`, 403
+  `ScopeMissingError`, a 501 page, 415): at first → `unsupported` with no
+  reason and nothing kept; after a yes or a no → all as before, `answered:
+  false`.
+- Two rows ask for a name together → one read; none written → it stands while
+  the app is open and is asked again at the next launch, a kept `null` too; a
+  read that failed → asked again.
+
+Swift's own (`SpaceStoreTests`):
+
+- Someone else's group: `loadMembers` reads `/spaces/read`, never
+  `listMembers`; a list → its members; none published → `[]` with the space in
+  `membersUnread`; a 502, or an answer its maker's host was missing from
+  (`partial`) → the list there was, `[]` before any, with the space in
+  `membersUnread` and `membersFailed`. Your own group's failed read the same.
+- A group's name from an answer some host was missing from: a folder's name
+  stands; without one nothing is kept, and it is asked again.
+- A cache with alpha addresses → `kept(of:)` and `initialize` leave them out,
+  and the next listing writes the cache without them.
+
+### 5.13a AtGroupStore (D-34; no web suite drives `groupStore.js`)
+
+Over `Support/GroupBackend.swift` (the server, a group host and the accounts'
+hosts in memory, 03 §5.6a); `GroupStoreRig` is one account at it, `AtGroupDeed`
+every read and write there is.
+
+- `AtGroupStoreTests`: off, waiting and error, and each way out of them; a kept
+  no of the spaces' is not an answer; what is painted and what is kept, key by
+  key; `refresh()` with each list missing; let in, and the event; five groups'
+  requests at most; `cameToFront()` at 14:59 and 15:00; each read's `closed`,
+  `refused` and `error`; a read overtaken by a change is asked again.
+- `AtGroupLeavingTests`: every deed, the account switched, signed out or being
+  deleted at each of its waits → no state, no toast, nothing kept, no further
+  write but an account's own side of a membership (§2.23a), and that not in a
+  deletion. A sign-in as a group that comes back to another account says
+  nothing.
+- `AtGroupMeanwhileTests`: what goes on around a write (C-299): a member's host
+  that never answers, another admin at the same moment, what the app doesn't know
+  in each record, a picture still going up, details, a role, a request and a rule
+  that went.
+- `AtGroupActionsTests`: every action's words, a host's own over them,
+  `GROUP_SESSION_MISSING`, what each success changes and what it keeps.
+- `AtGroupAccountsTests`: a switch, a sign-out, another account forgotten, the
+  session ended, an account deleted; a launch with no signal that then gets one.
+
+`NotificationStoreTests`: the groups' rows among the AppView's, the same rows
+again changing nothing, another account's gone, no AppView, an invite dated
+2090.
 
 ### 5.14 Referral (`check-referrals.mjs`)
 
@@ -6284,7 +6580,7 @@ theme "dark" } }`.
 
 Computed at `ddecb23` from the bundled store ("How the new vectors were
 computed" in the 2026-12-16 update log). `ME = did:plc:me`, `PERS =
-at://did:plc:me/space/app.ethogram.personal/self`, `RIDE =
+at:space/did:plc:me/app.ethogram.personal/self`, `RIDE =
 at://did:plc:me/app.ethogram.dataset/ride`; collections are written
 without the `app.ethogram.` prefix; every op is a put unless said.
 
@@ -6774,22 +7070,22 @@ category: null, note: null }`; a "public clock" the same at
 | a clock whose `trackerUri` is `not-a-uri` | false |
 | `{ runningTimer: { trackerUri: <B's space URI> } }` (nothing else) | true |
 | a space clock with `startedAt: 5` and `trackers: "nope"` | true (one field read; a typed decode would refuse the file) |
-| a clock in a group space (`at://B/space/app.ethogram.group/3kabc/B/…`) | true |
+| a clock in a group space (`at:space/B/app.ethogram.group/3kabc/B/…`) | true |
 | `null` | false |
 | ME bound, painted from a snapshot holding a space clock (`runningTimer` = it) | true; the file then rewritten with a public clock → still true (the state is read) |
 
 `forgetAccountOnDevice` with B's keys present (`tracker-cache-v2-B`, the
-three check-in device keys, `tracker-spaces-B`, `tracker-share-B`,
+three check-in device keys, `tracker-spaces-B`, `tracker-spaces-support-B`, `tracker-share-B`,
 `tracker-notif-seen-B`) and one op of B's queued, ME bound:
 
 | Call | Expected |
 |---|---|
-| `forgetAccountOnDevice(B)` | B's keys left: `tracker-spaces-B`, `tracker-share-B`, `tracker-notif-seen-B`; the push stub: 0 dropped, B forgotten once; B's op still queued (1) |
+| `forgetAccountOnDevice(B)` | B's keys left: `tracker-spaces-B`, `tracker-spaces-support-B`, `tracker-share-B`, `tracker-notif-seen-B`; the push stub: 0 dropped, B forgotten once; B's op still queued (1) |
 | `forgetAccountOnDevice(C, { keepDeviceSubscription: false })` | C's keys left as B's; 1 dropped, C forgotten |
 | `forgetAccountOnDevice(ME)` (bound), `forgetAccountOnDevice("")` | nothing removed |
-| `forgetSpacesCacheOf(B)` (spaceStore unbound) | `tracker-spaces-B` gone |
+| `forgetSpacesCacheOf(B)` (spaceStore unbound) | `tracker-spaces-B` and `tracker-spaces-support-B` gone |
 | `forgetSpacesCacheOf("")` | nothing |
-| `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: true })`, ME bound | ME's keys left: `tracker-spaces-ME`, `tracker-share-ME`, `tracker-notif-seen-ME`; 0 dropped, ME forgotten; then `deviceClockOf(ME)` reads the file, now gone → false |
+| `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: true })`, ME bound | ME's keys left: `tracker-spaces-ME`, `tracker-spaces-support-ME`, `tracker-share-ME`, `tracker-notif-seen-ME`; 0 dropped, ME forgotten; then `deviceClockOf(ME)` reads the file, now gone → false |
 | the same without `keepDeviceSubscription` | 1 dropped, ME forgotten |
 | `resetTrackers()`, nothing bound | nothing removed, nothing forgotten |
 | `forgetCheckinDeviceAccount(B, { keepSubscription: true })` | 0 dropped, B forgotten |
@@ -7906,3 +8202,59 @@ and `ownBlockRead()` answer from both sources; `follows` and `blocks` stay this 
 records; the four mutations go through the exceptions; the device's
 `tracker-bsky-graph-<did>`, let go of where the snapshot is. Suites:
 `BskyGraphStoreTests`, `BskyGraphModelTests`.
+
+## Update log (2026-12-27: spaces in the live form, the space store)
+
+00 C-290. §1.17, §2.23, §2.30, §3.10 and §5.13: `SpaceStore` lists by type
+(`SpaceService.ownSpaces(did:)`), keeps what each account's host serves under
+that account's own key, reads the members a group publishes where it isn't
+yours, shares one read of a group's name between the rows that ask, and asks
+again where that read failed. A switch of account keeps what its host was heard
+to serve; a sign-out forgets it (§1.17's row says why the web's can't differ).
+What an earlier build kept in the alpha's form is dropped where it is read: the
+space cache, the queue (§3.5) and a deletion's flag
+(`docs/design/account-deletion.md` §4). `spacesKnown(of:)`
+also finds a space named only by an area or an entry. The preview's `-spaces
+member` and `member-closed` (../README.md's table of arguments) are a group
+somebody else made. Suites:
+`SpaceStoreTests`, `StoreSignOutTests`, `AccountsStoreTests`, `OutboxLogTests`,
+`GroupPageModelTests`, `PreviewStoreTests`.
+
+## Update log (2026-12-28: Atmosphere Groups, the store)
+
+D-34, 00 C-292 and C-296. New: §2.23a, §5.13a, §1.17's `groupStore.js`, and
+`AtGroupStore` in §3.1 and §3.8. `tracker-groups-<did>` joins §2.30 and §3.6:
+a switch keeps it, a sign-out, a forgotten account and a deletion remove it.
+`NotificationStore` holds the groups' rows beside the AppView's (§1.17, §2.24,
+§3.8), and a build with no AppView no longer calls its silence a failure.
+`StoreSignOut`, `SocialContext` and `SocialServices` take the new parts (§3.8,
+§3.10); the hub's row 8 clears the groups' pictures. `AtGroupService` changed
+with it: `capabilities()`, a group's own host silent is an error, and
+`leave(_:mayGoOn:)` (03 §2.8.17).
+
+## Update log (2026-12-28: Atmosphere Groups, the data layer gone over again)
+
+00 C-297 new, C-296 amended. §2.23a: what is written whole is read again first,
+and `setRoles`, `saveRole`, `saveRule` and `setTrackingRoles` take what was shown
+(`from:`, §3.8); the words for what is gone; the profiles and rosters read again
+where the app is back in front; groups switched off during a read; the invites
+only the host has; a request whose roster couldn't be read; one tracker space
+however often it is asked for. 03 §3.4 tells the stores when what the server can
+do changes. Suites: `AtGroupStoreTests`, `AtGroupActionsTests`, `AtGroupLeavingTests`,
+`AtGroupAccountsTests`.
+
+## Update log (2026-12-28: Atmosphere Groups, gone over by others)
+
+00 C-299. §2.23a: only the group's own repo is read before a write, right before it,
+and what the app doesn't know in a record goes back with it; what is refused with
+nothing sent has more words; what counts as a group (`isKnown`); a closed roster is
+let go of; groups read eight at a time and kept once; that you ask to join is kept
+before the host is asked; the quarter of an hour of C-296 runs from the last whole
+read. Suites: `AtGroupMeanwhileTests` new, `AtGroupStoreTests`, `AtGroupSpacesTests`,
+`AtGroupActionsTests`, `AtGroupLeavingTests`.
+
+## Update log (2026-12-29: a group's rules, and their order)
+
+§2.23a: `setRuleOrder` for `moveRule`, one save for as many moves as were made (13
+§6.10). What another admin does meanwhile it treats as `moveRule` did. Suites:
+`AtGroupActionsTests`, `AtGroupMeanwhileTests`, `AtGroupLeavingTests`.

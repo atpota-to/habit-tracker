@@ -306,10 +306,10 @@ private struct AreaEditRow: View {
     private var icon: RowIcon {
         switch row.content {
         case .tracker(let tracker):
-            RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: tracker)), color: TrackerLabels.colorIdOf(tracker), size: .s32)
+            RowIcon(emoji: TrackerGlyph.emoji(for: tracker), color: TrackerLabels.colorIdOf(tracker), size: .s32)
         case .challenge(let item, let challenge):
             RowIcon(
-                icon: ConceptIcon(ChallengeRowReading.glyph(challenge.challenge, tracker: item.tracker)),
+                emoji: ChallengeRowReading.emoji(challenge.challenge, tracker: item.tracker),
                 color: ChallengeRowReading.color(challenge, tracker: item.tracker, trackers: store.trackers), size: .s32)
         case .loading, .unread: RowIcon(icon: .trophy, size: .s32, tone: .neutral)
         }

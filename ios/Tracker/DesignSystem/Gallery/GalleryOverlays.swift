@@ -87,7 +87,7 @@ private struct GalleryLogSheet: View {
 
     var body: some View {
         SheetScaffold(
-            title: "Log a run", description: "This week: 14.1 of 20 km", leading: RowIcon(icon: .run, color: .brick),
+            title: "Log a run", description: "This week: 14.1 of 20 km", leading: RowIcon(emoji: "🏃", color: .brick),
             escapeCloses: false
         ) {
             VStack(alignment: .leading, spacing: Space.s5) {

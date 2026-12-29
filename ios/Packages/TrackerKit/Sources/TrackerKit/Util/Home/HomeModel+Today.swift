@@ -15,17 +15,18 @@ public struct SoFarRow: Sendable, Hashable, Identifiable {
     public var uri: String
     public var name: String
     public var color: TrackerLabel
-    public var glyph: GlyphName
+    /// The emoji it wears (`TrackerGlyph.emoji(for:)`).
+    public var emoji: String
     /// "Done · 07:12", "71.4 kg · 07:05", "1h 06m".
     public var value: String
 
     public var id: String { uri }
 
-    public init(uri: String, name: String, color: TrackerLabel, glyph: GlyphName, value: String) {
+    public init(uri: String, name: String, color: TrackerLabel, emoji: String, value: String) {
         self.uri = uri
         self.name = name
         self.color = color
-        self.glyph = glyph
+        self.emoji = emoji
         self.value = value
     }
 }
@@ -302,7 +303,7 @@ public extension HomeModel {
 
 extension HomeModel {
     static func row(_ t: TrackerRef, _ value: String) -> SoFarRow {
-        SoFarRow(uri: t.uri, name: name(t), color: TrackerLabels.colorIdOf(t), glyph: TrackerGlyph.name(for: t), value: value)
+        SoFarRow(uri: t.uri, name: name(t), color: TrackerLabels.colorIdOf(t), emoji: TrackerGlyph.emoji(for: t), value: value)
     }
 
     static func onDay(_ entries: [EntryRef], _ key: String) -> [EntryRef] { entries.filter { Units.isString($0.value["date"], key) } }

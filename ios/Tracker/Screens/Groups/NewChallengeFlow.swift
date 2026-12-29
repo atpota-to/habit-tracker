@@ -253,7 +253,7 @@ private struct NewChallengePreview: View {
                 if let preview {
                     ConceptList(label: "Preview") {
                         ListRow(title: preview.title, subtitle: preview.rule.isEmpty ? nil : preview.rule) {
-                            RowIcon(icon: ConceptIcon(ChallengeRowReading.glyph(preview.value, tracker: preview.counted)),
+                            RowIcon(emoji: ChallengeRowReading.emoji(preview.value, tracker: preview.counted),
                                     color: TrackerLabel(rawValue: preview.color))
                         }
                     }

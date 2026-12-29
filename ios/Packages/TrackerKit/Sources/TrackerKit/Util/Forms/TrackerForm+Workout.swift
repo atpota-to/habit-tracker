@@ -22,8 +22,9 @@ public struct WorkoutColumnChoice: Sendable, Hashable, Identifiable {
 extension TrackerForm {
     /// `pickSport(draft, sport)`: New tracker's sport: its template's columns,
     /// measured in `system`'s units, and its default metrics. A blank name, or
-    /// another sport's, becomes this one's; a typed one stays, as do the
-    /// question, the description and a colour. A goal stays while what it is
+    /// another sport's, becomes this one's, and so does the emoji; a typed
+    /// name stays, as do a picked emoji, the question, the description and a
+    /// colour. A goal stays while what it is
     /// on is still a column. Its heart rate waits to be asked about (D-35).
     public static func pickSport(_ d: TrackerDraft, _ sport: String, system: UnitSystem) -> TrackerDraft {
         guard d.isWorkout, let entry = Workout.getSport(sport), !isSport(d, sport),
@@ -38,6 +39,8 @@ extension TrackerForm {
         }
         let name = JSText.trim(d.name)
         if name.isEmpty || Workout.sports.contains(where: { JSText.utf8Equal($0.name, name) }) { out.name = seeded.name }
+        // Its template's emoji, unless the person picked their own (D-37).
+        out.icon = seededIcon(d, seeded.icon.isEmpty ? TrackerGlyph.sportEmoji(sport) ?? "" : seeded.icon)
         if d.color.isEmpty { out.color = seeded.color }
         out.config = DraftConfig(fields: HealthData.askHeart(fields), rollups: [], entryMode: "workout", sport: sport)
         out.metrics = Workout.defaultMetrics(entry).map(MetricDef.init(raw:))

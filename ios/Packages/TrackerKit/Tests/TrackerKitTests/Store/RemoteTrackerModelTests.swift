@@ -349,7 +349,7 @@ private let blocks = "trackerapp_block_edges", record = "com.atproto.repo.getRec
         await state(.error)
         // Nothing is asked of someone's own space.
         let asked = social.net.asked("read").count
-        await state(.personal, of: "at://did:plc:mira/space/app.ethogram.personal/self/did:plc:mira/app.ethogram.number/x")
+        await state(.personal, of: "at:space/did:plc:mira/app.ethogram.personal/self/did:plc:mira/app.ethogram.number/x")
         #expect(social.net.asked("read").count == asked)
         await social.set(online: false)
         await state(.offline)

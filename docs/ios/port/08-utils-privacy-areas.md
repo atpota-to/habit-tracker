@@ -1899,8 +1899,8 @@ passed; `check-spaces` 357 passed (in a scratch copy with `react` and
 Fixtures (port as Swift builders in `FieldPrivacyTests`):
 
 - `ME = "did:plc:me"`, `THEM = "did:plc:them"`;
-  `PERSONAL = "at://did:plc:me/space/app.ethogram.personal/self"`;
-  `GROUP = "at://did:plc:me/space/app.ethogram.group/3kgroup"`.
+  `PERSONAL = "at:space/did:plc:me/app.ethogram.personal/self"`;
+  `GROUP = "at:space/did:plc:me/app.ethogram.group/3kgroup"`.
 - `COLS`: `distance` (`Distance`, number, unit `m`, scale 3, dimension
   `distance`), `moving` (`Moving time`, duration, unit `min`, scale 0), `hr`
   (`Heart rate`, number, `bpm`, 0, visibility `private`), `kcal`
@@ -1913,7 +1913,7 @@ Fixtures (port as Swift builders in `FieldPrivacyTests`):
   visibility: public, fields: COLS, rollups: ROLLUPS, createdAt:
   2026-10-01T08:00:00Z }`. `unlistedRide`: visibility `unlisted`. `bareRide`:
   no visibility. `spaceRide`: uri
-  `at://did:plc:me/space/app.ethogram.group/3kgroup/did:plc:me/app.ethogram.dataset/3ksride`,
+  `at:space/did:plc:me/app.ethogram.group/3kgroup/did:plc:me/app.ethogram.dataset/3ksride`,
   space `GROUP`. `strength`: uri `…/app.ethogram.dataset/3kstr`, name
   `Strength`, fields `exercise` (text), `reps` (number), `weight` (number,
   `g`, scale 1, dimension `mass`), rollup `volume` `reps * weight`. `run`:
@@ -2036,11 +2036,11 @@ Fixtures (port as Swift builders in `FieldPrivacyTests`):
 | the same without `did` | nil |
 | `partFields: []`; `[{value: 3}]` (no key) | nil; nil |
 | `trackerURI: spaceRide.uri` | nil |
-| entry uri `at://did:plc:me/space/app.ethogram.group/3kgroup/did:plc:me/app.ethogram.entry/3kaaa` | nil |
+| entry uri `at:space/did:plc:me/app.ethogram.group/3kgroup/did:plc:me/app.ethogram.entry/3kaaa` | nil |
 | edit: `[{hr, 150}]`, `now: LATER`, `prior:` the first row's record | `createdAt: 2026-11-03T09:30:00.000Z`, `updatedAt: 2026-11-04T18:00:00.000Z`, fields `[{hr, 150}]` |
 | entry with `rkey: ""` and uri `…/app.ethogram.entry/3kccc`, `trackerURI: ride.uri` | entry `at://did:plc:me/app.ethogram.entry/3kccc` |
 | `[{hr, 1}, null, "x", {key: "  ", value: 2}, {kcal, 3}]` | fields `[{hr, 1}, {kcal, 3}]` |
-| `partRecordURI(personal: PERSONAL, did: ME, rkey: "3kaaa")` | `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kaaa` |
+| `partRecordURI(personal: PERSONAL, did: ME, rkey: "3kaaa")` | `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kaaa` |
 | `personal: GROUP`; THEM's personal space; `rkey: ""` | nil each |
 | `personal: PERSONAL + "/did:plc:me/app.ethogram.entry/x"` | the same URI as the first row |
 | `isPersonalSpaceURI`: (PERSONAL, ME), (PERSONAL), (the part's record URI, ME), (GROUP), (`at://did:plc:me/app.ethogram.entry/x`), (PERSONAL, THEM), (ME's personal type with skey `other`), (nil) | `true, true, true, false, false, false, false, false` |
@@ -2369,7 +2369,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 `AreasTests`):
 
 - `ME`, `THEM`, `PERSONAL`, `GROUP` as in 5's fixtures;
-  `THEIR_PERSONAL = "at://did:plc:them/space/app.ethogram.personal/self"`.
+  `THEIR_PERSONAL = "at:space/did:plc:them/app.ethogram.personal/self"`.
   `NOW = 2026-11-03T09:30:00Z`, `LATER = 2026-11-04T18:00:00Z`.
 - `pub(c, rkey, did = ME) = "at://<did>/<c>/<rkey>"`.
   `tracker(substrate, rkey, name, extra)`: uri `pub(<collection>, rkey)`,
@@ -2380,7 +2380,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
   plan`); `old` (number, `3kold`, `Old shoes`, `archivedAt:
   2026-10-01T00:00:00Z`); `gone` = `pub(number, 3kgone)` (no record);
   `pulse` = spaced(PERSONAL, number, `3kpulse`, `Resting pulse`), uri
-  `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse`;
+  `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse`;
   `vo2` = spaced(PERSONAL, number, `3kvo2`, `VO2 max`); `crew` =
   spaced(GROUP, number, `3kcrew`, `Crew km`). `TRACKERS = [run, water,
   plan, old, pulse, vo2, crew]`.
@@ -2425,7 +2425,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 
 #### 5.4.3 The part row, its lookup and its URI
 
-`p = partRow([])` (uri `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold`):
+`p = partRow([])` (uri `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold`):
 
 | Input | Expected |
 |---|---|
@@ -2445,7 +2445,7 @@ fixtures mirror the bench's. Fixtures (port as Swift builders in
 | `folderPartOf([another folder's part], f)`; `([p], descriptor)`; `(nil, f)` | nil each |
 | `folderPartOf([p], folderURI: FOLDER_URI)` | `p` |
 | `folderPartOf([p with space GROUP, p], f)` | `p` (the malformed one skipped) |
-| `folderPartURI(partSpace: PERSONAL, folderURI: FOLDER_URI)` | `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold` |
+| `folderPartURI(partSpace: PERSONAL, folderURI: FOLDER_URI)` | `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folderPart/3kfold` |
 | the same with `partSpace` a record URI inside PERSONAL | the same URI |
 | `partSpace` GROUP; THEIR_PERSONAL; nil; folder `descriptor.uri`; folder `run` | nil each |
 

@@ -18,7 +18,7 @@ import Testing
     private static let metric = FormsFixture.metric
     /// `NOW_P`: Thursday 17 December 2026.
     private static let now = FormsFixture.at("2026-12-17T12:00:00Z")
-    private static let personal = "at://did:plc:x/space/app.ethogram.personal/self"
+    private static let personal = "at:space/did:plc:x/app.ethogram.personal/self"
 
     private func stop(_ step: FormStep, _ d: TrackerDraft) -> String { F.stepBlocker(step, d, cal: Self.cal) }
     private func reach(_ step: FormStep, _ d: TrackerDraft) -> FormStep { F.reachableStep(step, d, cal: Self.cal) }
@@ -111,11 +111,11 @@ import Testing
     @Test func booksAndFilms() {
         let books = X.pick(.books), films = X.pick(.films)
         #expect(books == TrackerDraft("""
-            {"substrate":"number","inputMethod":"value","presetId":"measurement","name":"Books",
+            {"substrate":"number","inputMethod":"value","presetId":"measurement","name":"Books","icon":"📚",
              "config":{"scale":0,"unit":"books"},"connection":\(Self.bookhive),"connectionBackfill":true}
             """))
         #expect(films == TrackerDraft("""
-            {"substrate":"number","inputMethod":"value","presetId":"measurement","name":"Films",
+            {"substrate":"number","inputMethod":"value","presetId":"measurement","name":"Films","icon":"🎬",
              "config":{"scale":0,"unit":"films"},"connection":\(Self.popfeed),"connectionBackfill":true}
             """))
         #expect(X.pick(.films, from: books) == films)
@@ -131,6 +131,10 @@ import Testing
         #expect(auto.name == "Books" && auto.config.unit == "books" && auto.config.scale == 0 && auto.goal == nil)
         let amount = X.pick(.amount, from: books)
         #expect(F.kindOf(amount) == .amount && amount.connection == nil && amount.name == "Books")
+        // check-tracker-form: Books and Films start on theirs, which goes
+        // with them; so Books can be made as it starts (D-37).
+        #expect(books.icon == "📚" && films.icon == "🎬" && amount.icon == "" && auto.icon == "")
+        #expect(create(books) == "")
 
         #expect(F.logsItself(kind: .books) && F.logsItself(kind: .films) && F.logsItself(kind: .auto))
         #expect(!F.logsItself(kind: .amount) && !F.logsItself(kind: nil))
@@ -159,7 +163,7 @@ import Testing
         // Nothing logs one by hand, so the quick picks don't come along.
         #expect(kept.config == TrackerDraft(#"{"config":{"scale":0,"unit":"books"}}"#).config)
         #expect(X.built(kept, now: Self.now) == X.object("""
-            {"name":"Pages","prompt":"How many pages?","color":"moss","inputMethod":"value","unit":"books","scale":0,
+            {"name":"Pages","prompt":"How many pages?","icon":"📚","color":"moss","inputMethod":"value","unit":"books","scale":0,
              "connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt",
               "filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"}}
             """))
@@ -171,9 +175,11 @@ import Testing
         #expect(films.name == "Films" && films.config == TrackerDraft(#"{"config":{"scale":0,"unit":"films"}}"#).config)
         let running = X.pick(.books, from: F.pickSport(X.pick(.workout), "run", system: .metric))
         #expect(running.substrate == .number && running.name == "Running" && running.config == plain && running.metrics == nil)
+        // The sport's emoji gives way to Books'.
+        #expect(running.icon == "📚" && films.icon == "🎬")
 
         #expect(X.built(X.pick(.books), now: Self.now) == X.object("""
-            {"name":"Books","inputMethod":"value","unit":"books","scale":0,
+            {"name":"Books","icon":"📚","inputMethod":"value","unit":"books","scale":0,
              "connection":{"collection":"buzz.bookhive.book","metric":"count","dateField":"finishedAt",
               "filters":[{"path":"status","op":"eq","equals":"buzz.bookhive.defs#finished"}],"connectedAt":"2026-12-17T12:00:00.000Z"}}
             """))
@@ -216,11 +222,17 @@ import Testing
         #expect(stop(.kind, .empty) == "Pick a kind to continue")
         #expect(stop(.kind, amount) == "")
         #expect(stop(.details, amount) == "Name it to continue")
-        #expect(stop(.details, amount.with(#"{"name":"Run"}"#)) == "")
+        // Every new tracker has an emoji of its own (D-37), asked after its name.
+        let named = amount.with(#"{"name":"Run"}"#)
+        #expect(stop(.details, named) == F.emojiBlocker && F.emojiBlocker == "Pick an emoji to continue")
+        #expect(stop(.details, named.with(#"{"icon":"PenLine"}"#)) == F.emojiBlocker, "a legacy icon name is no emoji")
+        #expect(stop(.details, named.with(#"{"icon":"🏃"}"#)) == "")
+        // A tracker made before it saves without one.
+        #expect(F.createBlocker(named, emoji: false, cal: Self.cal) == "" && save(named) == "")
         #expect(stop(.goal, amount) == "" && stop(.who, amount) == "")
         #expect(stop(.details, X.pick(.form).with(#"{"name":"Strength"}"#)) == "Name your column to continue")
-        #expect(stop(.details, X.pick(.rating).with(#"{"name":"Mood","config":{"rating":{"min":5,"max":1}}}"#)).hasPrefix("Make the top"))
-        let auto = X.pick(.auto).with(#"{"name":"Posts"}"#)
+        #expect(stop(.details, X.pick(.rating).with(#"{"name":"Mood","icon":"🙂","config":{"rating":{"min":5,"max":1}}}"#)).hasPrefix("Make the top"))
+        let auto = X.pick(.auto).with(#"{"name":"Posts","icon":"💬"}"#)
         #expect(stop(.details, auto) == "Pick where it counts from to continue")
         func counting(_ collection: String) -> TrackerDraft {
             var d = auto
@@ -230,7 +242,8 @@ import Testing
         #expect(stop(.details, counting("posts")).hasPrefix("Name the records"))
         #expect(stop(.details, counting("app.bsky.feed.post")) == "")
         #expect(reach(.goal, .empty) == .kind && reach(.goal, amount) == .details)
-        #expect(reach(.who, amount.with(#"{"name":"Run"}"#)) == .who)
+        #expect(reach(.who, named.with(#"{"icon":"🏃"}"#)) == .who)
+        #expect(reach(.who, named) == .details, "one with no emoji goes back for it")
     }
 
     @Test func pathsAndSteps() {
@@ -272,7 +285,7 @@ import Testing
         #expect(stop(.goal, d) == "Fix the 2 marked checkpoints to continue")
 
         let draft = TrackerDraft("""
-            {"name":"Books","substrate":"number","inputMethod":"value","config":{"unit":"books","scale":0},
+            {"name":"Books","icon":"📚","substrate":"number","inputMethod":"value","config":{"unit":"books","scale":0},
              "goal":{\(Self.books),"checkpoints":[{"value":30}]}}
             """)
         #expect(create(draft) == F.checkpointBlockerText)
@@ -567,16 +580,16 @@ import Testing
     }
 
     @Test func theAreasATrackerCanBeIn() {
-        let personal = "at://me/space/app.ethogram.personal/self", group = "at://me/space/app.ethogram.group/x"
+        let personal = "at:space/did:plc:me/app.ethogram.personal/self", group = "at:space/did:plc:me/app.ethogram.group/x"
         func record(_ uri: String, _ name: String, _ collection: TrackerCollection, _ space: String? = nil) -> RepoRecord {
             RepoRecord(uri: uri, rkey: SpaceURI.rkeyOf(uri) ?? "", collection: collection.nsid, space: space,
                        value: ["name": .string(name)])
         }
         let body = record("at://me/app.ethogram.folder/a", "Body", .folder)
-        let folders = [body, record("\(group)/me/app.ethogram.folder/d", "Crew", .folder, group)]
+        let folders = [body, record("\(group)/did:plc:me/app.ethogram.folder/d", "Crew", .folder, group)]
         let run = record("at://me/app.ethogram.number/r", "Run", .number)
-        let pulse = record("\(personal)/me/app.ethogram.number/p", "Resting pulse", .number, personal)
-        let crew = record("\(group)/me/app.ethogram.number/k", "Crew km", .number, group)
+        let pulse = record("\(personal)/did:plc:me/app.ethogram.number/p", "Resting pulse", .number, personal)
+        let crew = record("\(group)/did:plc:me/app.ethogram.number/k", "Crew km", .number, group)
         #expect(F.folderChoices(folders) == [body])
         for space in [nil, personal, group] {
             #expect(F.folderChoices(folders, tracker: run, partSpace: space) == [body])
@@ -587,7 +600,7 @@ import Testing
         }
         #expect(F.folderChoices(folders, tracker: pulse, partSpace: personal) == [body])
         #expect(F.folderChoices(folders, inSpace: .personal, partSpace: personal) == [body])
-        for space in [nil, group, "at://you/space/app.ethogram.personal/self"] {
+        for space in [nil, group, "at:space/did:plc:you/app.ethogram.personal/self"] {
             #expect(F.folderChoices(folders, tracker: pulse, partSpace: space).isEmpty)
         }
         for space in [nil, group] { #expect(F.folderChoices(folders, inSpace: .personal, partSpace: space).isEmpty) }

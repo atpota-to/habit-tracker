@@ -62,12 +62,17 @@ Account deletion then knows the two tables, and the daily sweep knows that a
 group's session belongs to the person who made it. **Don't schedule
 `trackerapp_sweep_sessions` with groups on until 031 is in**: 028's takes every
 group session for a leftover. Running 028 again undoes 031, so run 031 again
-after it. Until 029 is in, invites by push stay off (`no_table`) and everything
-else works.
+after it, and then `sql/032_bluesky_graph.sql` once that is in: 031 undoes it.
+Until 029 is in, invites by push stay off (`no_table`) and everything else
+works.
 
 Group sessions redirect to `/groups/callback` beside the main callback
 (`OAUTH_GROUP_REDIRECT_URI` overrides it); it is in the client metadata's
-`redirect_uris` while groups are on.
+`redirect_uris` while groups are on. From there the browser goes on to where
+the sign-in was asked for: a page of the frontend, or one of the iOS app's own
+addresses, listed exactly (`NATIVE_HTTPS_REDIRECTS`, `NATIVE_REDIRECT_URIS`;
+`backend/README.md`, "Native app sign-in"). Nothing else needs setting for the
+app.
 
 ## The two sessions
 
@@ -141,8 +146,22 @@ member beside the tokens (`member`), which the OAuth client doesn't keep, so
 a fetch wrapper reads it. Without the check, someone could start a group
 sign-in, send you the host's approval link, and hold a session your roles
 granted. A session approved by anyone but the person who started the flow is
-given back at once and the page says so. A host that doesn't name the member
-can't be checked this way.
+given back at once and the page says so. So is one from a host that doesn't
+name the member: it can't be told from someone else's, so an app can't be
+signed in as a group there.
+
+**The way back** says only how it went: `group-signin=done` and `group`, or
+`group-signin=failed` and `error`, never a session. The address it goes to is
+checked when the sign-in starts and again when it ends, and one that isn't
+listed is the frontend. A denial goes back to the page or the app that asked. A
+sign-in whose state is gone (expired, or already used) can't say where it came
+from and lands on the frontend's root, and so does one of the web's that fails
+in any other way. Any page or app can forge a return, so the iOS app believes
+only `/groups/session`. The same return asked for twice (a reload, a navigation
+the phone sends again) ends as the first did: for five minutes the way back and
+the group are kept beside the spent state (`group-return:<state>`), and no
+session. Nothing it brings lets anyone in, so the app's custom
+scheme forces no consent page here, as it does at the main sign-in.
 
 ## What a person can do
 
@@ -171,7 +190,7 @@ allow that"):
 | Give and take roles | rewrite a member's membership; only roles in the person's `canAssign` union, and `member` always stays (group-host refuses a membership without it) |
 | Remove | delete the membership (only for a member whose every role the person may assign) |
 | Make, change and remove roles | `org.atgrp.role` in members, keyed by the role id (`roleIdFrom`: "Pace setter" is `pace-setter`). The editor names the spec's four permission sets and four narrow grants (`ROLE_CAPABILITIES`); any other permission a role holds is kept as it is. What the person may offer comes from group-host's `getGroup` (`viewer.grantable`) where it answers, else from their own roles; the host refuses anything more (nobody gives more than they hold). A role still held, and `member`, can't go |
-| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, move (rewriting only the orders that change), remove |
+| Rules | `org.atgrp.rule` in members (TID keys, an `order`); add, edit, remove, and change the order (moved on the device, then one save that rewrites only the orders that change) |
 | Who can see it | the meta space's policy: `publicRead` on or off (`com.atproto.space.getSpace`, `updateSpace`) |
 | Who takes part in tracking | the tracker space's policy: which roles read and write; a grant's own `permissions` are kept |
 | Who can find it | the group's `org.atgrp.declaration` in its **public** repo (spec §8), put or deleted (see Finding groups) |
@@ -315,9 +334,11 @@ and in again asks afresh.
   (`NewGroup.jsx`) asking which kind and Start something together offering a
   group's tracker space. Notifications draws the group rows
   (`screens/notifications/Notifications.jsx`).
-- The harness: `--groups` (a fake group host with two groups and an invite,
-  plus two more that only declared themselves, `scripts/preview/groups.mjs`),
-  `--group-session`, and the shortcuts `group:longrun` and `group:walkers`.
+- The harness: `--groups` (a fake group host with two groups and an invite, two
+  more that only declared themselves, and Tuesday Track Club, which asks people
+  in and is opened by its handle, `track.groups.test`:
+  `scripts/preview/groups.mjs`), `--group-session`, and the shortcuts
+  `group:longrun` and `group:walkers`.
   With `--social` too, the fake AppView indexes the declarations, so Find a
   group shows Lido Early Swimmers (Members Only Rowing keeps its profile to
   members and stays out).

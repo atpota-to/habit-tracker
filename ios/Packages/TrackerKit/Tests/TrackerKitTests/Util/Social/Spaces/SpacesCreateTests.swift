@@ -15,7 +15,7 @@ import Testing
         let made: String?
         private(set) var log: [String] = []
 
-        init(fail: String? = nil, made: String? = "at://me/space/g/1") {
+        init(fail: String? = nil, made: String? = "at:space/did:plc:me/g/1") {
             self.fail = fail
             self.made = made
         }
@@ -48,7 +48,7 @@ import Testing
     @Test("each step, and where it stopped") func steps() async {
         let (done, doneLog) = await run(nil)
         #expect(done.failed == nil)
-        #expect(done.uri == "at://me/space/g/1")
+        #expect(done.uri == "at:space/did:plc:me/g/1")
         #expect(done.named)
         #expect(done.pending.isEmpty)
         #expect(done.error == nil)
@@ -63,7 +63,7 @@ import Testing
 
         let (member, _) = await run("b")
         #expect(member.failed == .members)
-        #expect(member.uri == "at://me/space/g/1")
+        #expect(member.uri == "at:space/did:plc:me/g/1")
         #expect(member.pending == ["b"])
         #expect(!member.named)
 
@@ -86,7 +86,7 @@ import Testing
 
         let (again, _) = await run("b", from: member)
         #expect(again.failed == .members)
-        #expect(again.uri == "at://me/space/g/1")
+        #expect(again.uri == "at:space/did:plc:me/g/1")
         #expect(again.pending == ["b"])
     }
 

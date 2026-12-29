@@ -72,9 +72,8 @@
   width: 22px;
   height: 22px;
   border-radius: 7px;
-  background: var(--l-solid);
-  color: var(--l-on-solid);
-  box-shadow: var(--l-ring-shadow);
+  background: var(--l-tint);
+  color: var(--l-ink);
 }
 
 .swatch :where(svg) {
@@ -126,13 +125,9 @@
   box-shadow: inset 0 0 0 7px var(--ink);
 }
 
+/* The checkbox is Checkbox's drawn box. */
 .checkbox {
-  flex: none;
-  width: var(--checkbox);
-  height: var(--checkbox);
-  margin: 0;
-  accent-color: var(--ink);
-  cursor: pointer;
+  composes: box from './Checkbox.module.css';
 }
 
 .main :is(.radio, .checkbox):focus-visible {

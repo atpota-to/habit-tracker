@@ -8,7 +8,7 @@ import Testing
 
 struct HomeChallengeCardTests {
     static let run = "at://did:plc:me/app.ethogram.number/run"
-    static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/app.ethogram.group/3aaaaaaaaaaaa"
+    static let space = "at:space/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.ethogram.group/3aaaaaaaaaaaa"
     static let status = GoalStatus(type: "reach", met: false, progress: 0.476, current: 47.6, target: 100, unit: "km", direction: "increase")
     static let pace = "Behind the pace, 3.7 km a day reaches 100 km."
 

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Icons } from './icons.jsx'
 import s from './Disclosure.module.css'
 
@@ -6,7 +6,8 @@ import s from './Disclosure.module.css'
  * Disclosure: a group that folds into one row (D4: a finished check-in on
  * the Trackers list, "✓ Morning check-in · Done 07:12 · 2 ⌄"). The row is a
  * button inside a heading, with aria-expanded and aria-controls; the content
- * is rendered only while open.
+ * is rendered only while open. Opened by a press, it fades in and drops 4px
+ * into place, as a menu does (120ms; one drawn open doesn't move).
  *
  *   <Disclosure icon={<Icons.check size={18} strokeWidth={2.8} />} title="Morning check-in"
  *     meta="Done 07:12 · 2">
@@ -31,7 +32,10 @@ export default function Disclosure({ title, meta, icon, headingLevel = 2, open: 
   const [own, setOwn] = useState(defaultOpen)
   const open = openProp ?? own
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
+  // Only a press moves it: one drawn open (defaultOpen, a caller's `open`) is still.
+  const pressed = useRef(false)
   const toggle = () => {
+    pressed.current = true
     if (openProp === undefined) setOwn(!open)
     onToggle?.(!open)
   }
@@ -51,7 +55,7 @@ export default function Disclosure({ title, meta, icon, headingLevel = 2, open: 
           </span>
         </button>
       </H>
-      <div id={`${id}-c`} className={s.content} hidden={!open}>
+      <div id={`${id}-c`} className={s.content} hidden={!open} data-opened={open && pressed.current ? '' : undefined}>
         {open ? children : null}
       </div>
     </div>

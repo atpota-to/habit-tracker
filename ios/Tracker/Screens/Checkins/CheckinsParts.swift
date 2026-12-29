@@ -53,18 +53,24 @@ struct MoveButtons: View {
     let name: String
     let isFirst: Bool
     let isLast: Bool
+    /// The row's, "1 of 3". With it a button stays in reach at its end and says
+    /// this, so focus isn't lost there.
+    var place: String?
     /// -1 is up, 1 down.
     let move: (Int) -> Void
 
     var body: some View {
         HStack(spacing: Space.s1) {
-            IconButton(label: "Move \(name) up", icon: .chevronDown, iconSize: 20) { move(-1) }
-                // Its circle is the same either way up.
-                .rotationEffect(.degrees(180))
-                .disabled(isFirst)
-            IconButton(label: "Move \(name) down", icon: .chevronDown, iconSize: 20) { move(1) }
-                .disabled(isLast)
+            // Its circle is the same either way up.
+            button("up", by: -1, isAtEnd: isFirst).rotationEffect(.degrees(180))
+            button("down", by: 1, isAtEnd: isLast)
         }
+    }
+
+    private func button(_ way: String, by delta: Int, isAtEnd: Bool) -> some View {
+        IconButton(label: "Move \(name) \(way)", icon: .chevronDown, iconSize: 20, waits: isAtEnd) { move(delta) }
+            .accessibilityHint(Text(verbatim: isAtEnd ? place ?? "" : ""))
+            .disabled(isAtEnd && place == nil)
     }
 }
 

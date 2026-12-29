@@ -11,7 +11,7 @@ import FoundationNetworking
 
 struct ChallengeServiceTests {
     static let uri = "at://did:plc:a/app.ethogram.challenge/1"
-    static let space = "at://did:plc:a/space/app.ethogram.group/3k/did:plc:a/app.ethogram.challenge/1"
+    static let space = "at:space/did:plc:a/app.ethogram.group/3k/did:plc:a/app.ethogram.challenge/1"
     static let now = Date(timeIntervalSince1970: 1_792_351_200)   // 2026-10-18T19:20:00.000Z
 
     static func service(_ net: MockTransport) throws -> ChallengeService {

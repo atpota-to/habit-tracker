@@ -132,7 +132,17 @@ ios/Tracker/Screens/
     ModerationController.swift     useModeration: the block confirm sheet
   Groups/
     GroupsView.swift               D12
+    AtGroupsSection.swift          its Groups and Find a group (§6.10)
+    OpenGroupSheet.swift           Join a group
     GroupPageView.swift            a private group
+    AtGroupPageView.swift          an Atmosphere Group (§6.10), and `GroupDestination`: which of the two a route is
+    AtGroupParts.swift             its head and joining, members, requests, rules, leaving
+    AtGroupManage.swift            Run the group
+    AtGroupSheets.swift            its sheets: details, who can join, a member's roles, inviting, invites waiting
+    AtGroupRoleSheets.swift  AtGroupRuleSheets.swift
+    AtGroupAudienceSheets.swift    who sees it, who finds it, who takes part in tracking
+    GroupChallengeList.swift       the challenges on either kind of page (+ GroupReadFailed, SheetLine)
+    GroupFace.swift                a group's picture, else its initials
     NewGroupFlow.swift             + NewGroupModel.swift
     NewChallengeFlow.swift         + NewChallengeModel.swift, WhatStep, RulesStep, WhoStep, ChallengePreview
     PeoplePicker.swift
@@ -179,9 +189,9 @@ the web paths they serve:
 |---|---|---|---|
 | `/friends` (`/feed`, `/feed/*` redirect) | Friends tab root | Friends | `[]` |
 | `/friends/groups` (`/challenges`, `/challenges/*` redirect) | `.groups` | Friends | `[.groups]` |
-| `/friends/groups?group=<space uri>` | `.group(uri:, handoff: GroupHandoff?)` | Friends | `[.groups, .group]` |
+| `/friends/groups?group=<space uri, handle or DID>` | `.group(uri:, handoff: GroupHandoff?)` | Friends | `[.groups, .group]` |
 | `/friends/groups/new` (`/challenges/new` redirect) | `FlowRoute.newChallenge(hint: NewChallengeHint)` cover | none | cover over Friends › Groups |
-| `/friends/groups/new-group` | `FlowRoute.newGroup` cover | none | cover over Friends › Groups |
+| `/friends/groups/new-group[?kind=own]` | `FlowRoute.newGroup` cover | none | cover over Friends › Groups |
 | `/challenge/:did/:rkey`, a challenge's `/profile/:did/app.ethogram.challenge/:rkey` and `/space/…` permalink | `.challenge(uri:)` | Friends | `[.groups, .challenge]` (the web's back is "Groups and challenges") |
 | `/activity/:did/:rkey`, an entry's record permalink | `.activity(uri:)` | Friends | `[.activity]` |
 | `/profile/:actor`, `/profile/:actor/:tab` (someone else) | `.profile(actor:, tab:)` | Friends | `[.profile]` (people tabs: `[.profile(tab: nil), .profile(tab: .followers)]`) |
@@ -207,7 +217,15 @@ the web paths they serve:
   `openProfile(did, tab:, hint:)`, `openActivity(uri, card: FriendCard?)`,
   `openChallenge(uri, join: Bool = false, value: ChallengeValue? = nil)`,
   `openGroup(uri, handoff:)`, `openNewChallenge(group:, invite:)`,
-  `openNewGroup()`.
+  `openNewGroup(kind:)`.
+- **A group's address.** `.group(uri:)` holds what it was opened by: a private
+  group's space, or an Atmosphere Group's handle, DID or tracker space, as the
+  web's `?group=`. `GroupDestination` draws the page it is. The same group by
+  another of its names is the same page: `openGroup` goes back to the one that is
+  open (`AppRouter.groupNamed`, over `AtGroupStore.did(named:)`). `?kind=own`
+  opens New group on a group of its own (`RouteHints.takeNewGroupKind()`, once).
+  What the web's sign-in as a group leaves on the address (`group-signin`,
+  `error`) says nothing here: iOS's comes back to the page by itself (C-291).
 - **Back labels.** The web's `useYouBack` exists because a page under You
   (Blocked accounts, Private spaces, Invite friends, Achievements,
   Notifications) can be opened from You or from Settings and its "‹ You"
@@ -668,8 +686,13 @@ padding top 32, bottom 48.
 - `groups`: only when spaces are supported (`spaceStore.supported`): each
   group space `{ uri, mine, name, members }`, `name` from its descriptor
   (`loadSpaceLabel`, read once) else `A private group`; `members` a count
-  read once for a group you own (`loadMembers`; only the owner may list),
-  else nil.
+  read once for a group you own (`loadMembers`), else nil: the strip asks for
+  no one else's list (`useFriendsGroups.js`), though the group's own page and
+  Private spaces read the one it publishes. An Atmosphere Group's tracker space
+  is one of these spaces, and shows as the group (00 C-294): `name` and
+  `avatarCid` from its profile (`SpaceStore.groupName`, §6.2; else `A group`),
+  `members` how many are in it by its own list, `did`, and `ref` (its handle,
+  else its DID), which opens its page (§6.10). Nothing is asked of its space.
 - `featured`: the next upcoming challenge of yours you haven't joined, else
   the soonest public one from the AppView you could join
   (`challengeService.loadOpenChallenges(exclude: entries' URIs, blocked:,
@@ -713,8 +736,7 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
   Try again, or offline `Your challenges load when you’re back online.`).
 - With nothing (`own == .known`): one card-variant `ListRow` (as a link)
   titled `Start a challenge`, subtitle `Run it with friends, in public or
-  in a private group` (`Run it with friends` where spaces don't work, C-283) → New
-  challenge cover.
+  in a private group` → New challenge cover.
 - Otherwise a horizontal `ScrollView` full bleed (content inset 16, spacing
   10, `.scrollTargetBehavior(.viewAligned)`, `.scrollIndicators(.hidden)`,
   `.scrollEdges(.horizontal)`: each side fades 24 pt while more cards are
@@ -732,12 +754,18 @@ URI. **Its icon**: `ChallengeIcon` (§6.9).
     `Private group` in `ink3`. Name. Members at the foot (caption 600
     `ink3`): `4 members` / `1 member` (TrackerKit `membersText`, empty when
     unknown). Tap → the group's page `.group(uri:)` (the web now links
-    there too, `nav.js#groupPagePath`; §19.1 item 6).
+    there too, `nav.js#groupPagePath`; §19.1 item 6). An Atmosphere Group's
+    (C-294): the kicker `Group`, no lock, its picture (32 pt) at the foot's
+    end, and its page by `ref`.
   - Accessibility: each card one element, label `"{kicker}, {name}, {figure}"`;
-    the group card `"Private group, {name}, {members}"`.
+    the group card `"{Private group | Group}, {name}, {members}"`.
+  - The cards are all as tall as the tallest, so a name on two lines beside a
+    larger text size leaves no short one.
 - Under the cards, when any group or any space challenge shows: the space
   note, `PrivacyNote(kind: .space(notEncrypted: SPACE_COPY.notEncrypted))`
-  with `Private groups and their standings are in a private space.`
+  with `Private groups and their standings are in a private space.`, or, when
+  all of them are Atmosphere Groups', their page's `Only the group’s members can
+  open what’s in it.` (`FriendsGroupsModel.spaceNote`).
 
 **iPad: `GroupsRailCard` (DD5).** A `Card` titled `Groups and challenges`
 with the action `See all` (→ `.groups`), padding "list".
@@ -755,7 +783,7 @@ with the action `See all` (→ `.groups`), padding "list".
   `FriendsGroups.challengeFigure`), no chevron, links to
   the challenge); a group row (title the name, subtitle `Private group`,
   leading neutral `RowIcon` with a 16 pt lock, value the members text, links
-  to the group page).
+  to the group page; an Atmosphere Group's says `Group` and wears its picture).
 - The same space note under the list.
 
 **iPad: `FeaturedChallengeCard` (DD5).** Only when `featured` is non-nil. A
@@ -1448,7 +1476,8 @@ sheet on iPad. A target the viewer may not report closes at once.
 - Title `Moderation.reportTitle(target)`: account → `Report {person}`;
   tracker → `Report “{label}”` (else `Report this tracker`); entry →
   `Report this check-in`; comment → `Report this reply` (or `Report this
-  note`); challenge → `Report this challenge`.
+  note`); challenge → `Report this challenge`. A group's page: `Report the
+  group` (§6.10).
 - Description, two phrases: the detail line `Moderation.reportDetail(target)`
   (account: `@handle` when the title shows a name; tracker: `By {owner}`;
   entry: `{label} · {owner}` e.g. `Run 8.4 km · Mira Okafor`; comment: `“{snippet
@@ -1605,7 +1634,7 @@ Body, first that applies:
 
 | Condition | Icon | Title | Message | Action |
 |---|---|---|---|---|
-| no AppView (`!configured`) | bell | `Notifications are coming online` | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here once the social side is switched on.` | |
+| no items, no AppView (`!configured`) | bell | `Notifications are coming online` | `When someone follows you, likes or replies to what you logged, or invites you to a challenge, it shows here once the social side is switched on.` | |
 | loading, no items, and this page's first read not back yet | | `LoadingRegion` `Loading your notifications`, three skeleton rows | | |
 | no items, offline | offline | `You’re offline` (live) | `Notifications need a connection. They show here when you’re back.` | |
 | no items, failed | alert | `Couldn’t load your notifications` (live) | `The social feed didn’t answer just now.` | `Try again` (secondary sm, busy `Loading again`) → refresh |
@@ -1642,14 +1671,23 @@ name, batched `getProfiles`; else `@handle`; else `Someone`):
 | `like` | `{who} liked your entry` |
 | `comment` | `{who} replied` |
 | `referral` | `{who} joined through your invite` |
+| `group_invite` | `{group_name ?? "A group"} invited you to join` |
+| `group_admitted` | `You’re in {group_name ?? "the group"}` |
+| `group_requests` | `{n} people are waiting to join {group_name ?? "your group"}` (one: `1 person is waiting`) |
 | other | `{who} sent you a notification` |
 
-Subtitle: a reply's own words (`notificationQuote`, whitespace collapsed,
-body 400 `ink2`, two lines max), then the meta line: `New` (800 `ink`) when
+A row about a group (`group_…`) wears the group's picture
+(`NotificationsPageModel.group(n)`: its DID, name and `avatarCid`), and nobody
+asks Bluesky for a profile of it.
+
+Subtitle: a reply's own words, or a group's with its invite
+(`notificationQuote`, whitespace collapsed, body 400 `ink2`, two lines max), then the meta line: `New` (800 `ink`) when
 its time is after `seenAtOpen`, ` · `, and the clock `18:50`
 (`clockFor`, 24-hour). The line opens `Notifications.targetFor(n)`:
 follow/referral → the actor's profile (`.profile(actor: handle ?? did)`);
-invite/join or a challenge subject → `.challenge(uri:)`; like or an entry
+invite/join or a challenge subject → `.challenge(uri:)`; a group's own row
+(06 §2.12) → `.group(uri:)` with its handle or DID, and nobody asks Bluesky who
+it is; like or an entry
 subject → `.activity(uri:)`; anything else → the record's permalink route
 (`Permalinks.recordPath(forUri:)`), or no link.
 
@@ -2070,14 +2108,24 @@ the profile head.
   (count or nil), memberList, challenge (the one the row names: one you
   joined that hasn't ended, else running, else next, else latest),
   challenges, challengesState: loading | ready | error }`. Reads (NET, once
-  per space per session): `loadSpaceLabel`, `loadMembers` (a non-owner may
-  be refused: unknown, never 0), and the group's challenges across every
+  per space per session): `loadSpaceLabel`, `loadMembers` (a group may
+  publish no list: unknown, never 0), and the group's challenges across every
   member's repo (`GroupChallenges.load(space)`, port of
   `useGroupsChallenges.loadGroupChallenges`: the BFF's `/spaces/read` for
   the challenge collection; cached per space; a failed read keeps what it
   had and says `error`, a partial one what it couldn't read again, C-247);
   your own records in the space (the store's) are folded in so a fresh one
-  shows before the read.
+  shows before the read. An Atmosphere Group's tracker space, a space of the same
+  type, is left out as on the web (`AtGroupStore.isKnown`), and its page has the
+  same list by the same `GroupRowsModel.challenges(in:own:_:)`.
+- **What a group's space is called**: `SpaceStore.groupName(uri, groups)`
+  (`Store/Social/GroupNames.swift`): a private group's label, or an Atmosphere
+  Group's own name, else its `@handle`; `""` until either is read. New tracker's
+  Which space, someone's tracker in a group (`RemoteTrackerModel.groupName`) and
+  Friends' strip read it. `AtGroupStore.group(ofSpace:)` is the group a space
+  is, nil for a private one. A tracker's Sharing section and the words before a
+  tracker is filled in from Apple Health read it too (`TrackerSettingsTools` and
+  `HealthTools` hold the groups). The web names private groups alone (00 C-294).
 - **`ChallengeDiscoveryModel`** (port of `useChallengeDiscovery`):
   `challengeService.loadOpenChallenges(exclude: listed URIs, blocked:
   BlockSet.both, viewerDid:, limit: 6, now: storeClock.now())` (AV):
@@ -2111,6 +2159,7 @@ the tab bar is hidden on this page (`.toolbarVisibility(.hidden, for:
    **some group row's named challenge** (`group.challenge?.uri == it.uri`,
    it shows under that group); the group's other challenges still list
    here. Items with no record sort last.
+   Then **Groups** and **Find a group**, where Atmosphere Groups work (§6.10).
 4. **Private groups** (only when spaces are supported, or you hold groups):
    `Section` with the action `New group` (→ New group cover). A list
    labelled `Private groups` of group rows, or the line `No private groups
@@ -2210,8 +2259,8 @@ deleting asks on the challenge page).
 
 ### 6.5 iPad layout
 
-`PageColumns`: the main column holds `Your challenges` and `Private groups`
-as surface `Card`s (`pad: list`; the groups card carries the `New group`
+`PageColumns`: the main column holds `Your challenges`, `Groups` and `Find a
+group` (§6.10) and `Private groups` as surface `Card`s (`pad: list`; the groups card carries the `New group`
 action and the space note), gap 24; the rail, labelled `Start something
 together`, holds first a sunken start `Card`: the line (body 600 `ink2`) `A
 challenge with anyone on Bluesky, or a private group with people you
@@ -2275,7 +2324,8 @@ reason beside it or in a toast, never a bare disabled button.
       `Standings, {name}`, colour, unit unless time: since `ddecb23`
       `Groups.challengeUnit(v)`, the viewer's unit for a measured template
       (`km`, `mi`), else the template's own words; a member's row links
-      their tracker in the group, else their profile) and the line
+      their tracker in the group (`GroupBoardRow.trackerURI`), else their
+      profile) and the line
       `SpacesView.boardLine(ranked, v)` (`103 km together. Totals in km, from
       each person’s tracker for this challenge.`; measured, in the viewer's
       units through 06's `togetherWords` and `boardNote`: `224 mi
@@ -2287,12 +2337,17 @@ reason beside it or in a toast, never a bare disabled button.
 - owner: `Start one in this group` (secondary sm, plus) →
   `openNewChallenge(group: uri)`.
 
-**Members** (`Section`/`Card` `Members`):
+**Members** (`Section`/`Card` `Members`). The owner reads its own host's list;
+anyone else in the group reads the one it publishes to its members, which every
+group made since the live form does (`loadMembers`, 02 §1.17):
 
 - members unread: before the first read `LoadingRegion` `Loading the
-  members`; after: owner `ReadFailed` `Couldn’t load the members.` with Try
-  again → `GroupPageModel.retry()`, offline `The members need a
-  connection.`; others `Only the group’s owner can see who’s in it.`
+  members`; after: `ReadFailed` `Couldn’t load the members.` with Try
+  again → `GroupModel.retry()`, offline `The members need a connection.`, for
+  the owner, and for anyone else whose read failed (`didMembersFail`); others
+  `Only the group’s owner can see who’s in it.`, where a whole read found none
+  published. The web says that of a failed read too (`web-faults.md` Y)
+- a list read before stays when a later read fails
 - a list labelled `Members`: you → title `You`, leading the ink avatar
   `You`, no link; others → title the display name or `@handle` (else `A
   member`), subtitle `@handle` when named, 36 pt avatar, → profile; value
@@ -2347,7 +2402,7 @@ own isn't offered (Spaces has no "leave").
   can’t open the group any more. What their apps have already synced can’t
   be recalled.`, buttons `Keep them` / `Remove` (busy `Removing`); offline
   the body adds the line `Removing them needs a connection.` (the primary's
-  hint) and a press toasts it. `removeMember` (NET); toast `{name} is out of {group}.`; a
+  hint) and a press toasts it. `spaceStore.removeMember` (NET); toast `{name} is out of {group}.`; a
   failure toasts the server's message, else `Couldn’t remove that
   member.` (from `spaceStore`).
 - **Delete confirm**: title `Delete {group}?`, message and button from
@@ -2367,7 +2422,10 @@ own isn't offered (Spaces has no "leave").
   `spaceStore` toasts `Couldn’t delete the space.` on failure); toast
   `{group} is deleted.`; then back (`goBack`, `.groups` under a link's).
 
-### 6.7 New group (`NewGroup.jsx`; a flow)
+### 6.7 New group (`NewGroup.jsx`, `NewAtGroupForm.jsx`; a flow)
+
+Two kinds of group since D-34. What follows is the private one, up to "A group
+of its own".
 
 **Entry**: `/friends/groups/new-group` → `FlowRoute.newGroup`, a
 `fullScreenCover` with `FocusScreen` (file 11 §2.5): bar title `New group`,
@@ -2427,6 +2485,46 @@ part way, so it has no name yet.`; else `Adding people stopped part way, so
   making it?`), message `What you’ve set up so far isn’t kept.`, buttons
   `Keep going` / `Leave`; its close button is named `Keep setting it up`.
 
+**Which kind** (`NewAtGroupModel`; `AtGroupKind`): under the `h1`, a
+`ChoiceGroup` `What kind of group`: `A group of its own` and `A private group`,
+each with its line, shown only where the app's group host has said where a group
+can be made (`hasKinds`; `AtGroupStore.loadHost`, asked once groups are known to
+work here and there is a connection). Without a host there is the private form
+and nothing to choose. The page's own gate (spaces not known, off) comes before
+both. Each kind keeps its draft while the other is chosen, and the kind can't
+change while one is being made.
+
+`page` is `.form(kind)`, `.checking` or `.failed(busy:)`. The last two show only
+where a group of its own was asked for by whoever opened the page and the host
+hasn't answered: `Asking the group host`, then `Couldn’t reach the group host.`
+(offline `Making a group needs a connection.`) with `Try again`; it also asks
+again by itself once there is a connection. The web shows the private form
+meanwhile and swaps it under whoever is typing, or leaves it there for good
+(C-294), so it has no words for either. The model is made as the page opens, with
+the kind the way in asked for (`RouteHints.takeNewGroupKind()`: `Groups`' New
+group and `?kind=own`), else a private one.
+
+**A group of its own** (`NewAtGroupState`): `h1` `Make a group`; `Name`;
+`Address` (made from the name until it is typed in, lower case, under it `Its
+handle: {address}.{domain}`); `About it (optional)`; `Who can join`; the checkbox
+`Anyone can see its name and about` with its line; the note `It lives on {host}.
+What’s in it is for its members.` over `SpaceCopy.notEncrypted`. The foot's line
+is `why`: offline first, then the host's refusal, then the field that is wrong
+once Make was pressed. `create()` answers `.fix(.name | .address)`, focus going
+to it (an address that is taken or that the host won't have comes back here,
+with everything typed still there), `.open(did:)` after the toast `{name} is
+made.`, on to the group's page, or `.stay`. A second press while one is out does
+nothing. There is no half-made page: a try after a lost answer finds the address
+taken. Leaving asks by the group's own name (`leaveTitle`).
+
+On a phone and on iPad it is one column, 520 pt at most, with no preview; the two
+kinds are one page, so the choice stays put as the rest changes under it. Return
+goes from the name to the address and no further, since more is asked below; with
+a keyboard attached, anywhere else on the page it is Make. Who can join's three
+have a title alone, centred in its card. Only the kind showing asks before the
+page is left, as on the web. Making it replaces the form with the group's page.
+Offline the button is off, and the line says why.
+
 ### 6.8 `PeoplePicker` (`PeoplePicker.jsx`)
 
 For inviting to a challenge and adding to a group. Value `[{ did, handle,
@@ -2467,10 +2565,263 @@ displayName }]`, max 50.
 
 ### 6.9 `ChallengeIcon` (`ChallengeIcon.jsx`)
 
-`TrackerGlyph(name: Groups.challengeGlyph(v, trackerGlyph))`: a trophy for
-a race, the counted tracker's own glyph for a streak; without a tracker, a
-streak wears the glyph its own setup makes (`TrackerGlyph.challengeAsTracker
-(v)`). Decorative (`.accessibilityHidden(true)`).
+The emoji a challenge leads with (web D-37: `Groups.challengeEmoji(v,
+trackerEmoji:)`, read through `ChallengeRowReading.emoji`): 🏆 for a race,
+the counted tracker's own emoji for a streak; without a tracker, a streak
+wears the emoji its own setup makes (`TrackerGlyph.emoji(for:
+TrackerGlyph.challengeAsTracker(v))`). Drawn as `RowIcon(emoji:, color:)`
+on the challenge's tint. Decorative (`.accessibilityHidden(true)`). Until
+D-37 it was a line glyph (`challengeGlyph`: a trophy, or the tracker's).
+
+### 6.10 An Atmosphere Group (`AtGroupsSection.jsx`, `AtGroupPage.jsx`, `useAtGroups.js`; not drawn)
+
+The words are 06's (`AtGroupsList`, `AtGroupPage`), the groups and every write
+02 §2.23a's `AtGroupStore`, which toasts what fails. The models say what went
+well, to the account that asked. Everything goes over the network at once:
+offline a press toasts why (info) and opens nothing. Where they differ from the
+web is 00 C-294.
+
+**`AtGroupsListModel`**: Groups and challenges' `Groups`, over the private ones.
+
+- `isShown`: false until the server and the host say groups work here.
+- `body`: `rows` (yours: name, picture, `Admin · 12 members`, `Let you in:
+  confirm it`), else `loading`, `failed` or `none`. Waiting for a signal is
+  `failed`, whose line says so. A group whose own list was read and hasn't you
+  is left out, though your host may go on listing it (web-faults AQ). `invites`
+  (`Invited you: ` and how the message begins, cut at a word by 90 characters) and
+  `found` (Find a group: at most 8, never yours, one that invited you or one you
+  blocked) stand on their own, and stay up while they are read again.
+- `needsGrant`: the sign-in is from before groups.
+- `start()` reads the groups again; `refresh()` is the pull.
+- Join a group: `isJoining`, `typed`, `problem` (once it was tried) and
+  `openTyped()`, the handle to open the page by, or nil with focus back in the
+  field.
+
+It is drawn as two of the page's sections, between Your challenges and Private
+groups (`AtGroupsSection`): `Groups`, with `New group` at its head (opening the
+form for a group of its own) and `Join a group` under its rows, and `Find a
+group`, there only with someone in it. A row is a `ListRow` with the group's
+picture at 40, its name and its line, on as many lines as a stranger's message
+takes. `Join a group` is a sheet (`OpenGroupSheet`): `The group’s handle`, and
+`Open it`, which Return presses too. It opens the page and joins nothing, so it
+needs no connection. Pulling down reads them again.
+
+**`AtGroupPageModel`** (`ref:` a handle or a DID; `retry()` reads it all again,
+its challenges too, as being back online does after something failed):
+
+- `body`: `off(hostLacksSpaces:)`, `notFound`, `unreached`, or `page`, which holds
+  the group's place while it loads. One of yours opens at once by a handle this
+  device knows; any other is looked up (`isLooking`).
+- The head: `head` (`loading`, `failed`, `ready`), `title`, `kicker`, `name`,
+  `handle`, `avatarCid`, `about`, `site`, `policyLabel`.
+- `standing` (`AtGroupPage.Standing`) has the button, its line and its busy word;
+  `showsJoin` says whether they are drawn, `joinWaits` the line for no signal.
+  It is `reading` for one of yours whose list isn't in, unless its host says that
+  list isn't yours to read: it answers so once it has put someone out.
+- `press()` does what the button says. Ask to join opens its sheet (`.ask`, with
+  `message`), and `sendRequest()` closes it only once the group has the request.
+  `turnDown()` is an invite's other answer.
+- `challenges`: nil outside the group, `noTracking(canSetUp:)`, or the tracker
+  space's, ordered and folded as §6.2's, each with its board (`GroupBoardModel`,
+  §7.3). Anyone in the group may start one.
+- `membersState`, `members` (those who said yes; `mayRoles` and `mayRemove` for
+  whoever is signed in as the group), `unconfirmed` (for whoever lets people in),
+  `isPartial`, `rules`.
+- `requests`: nil for whoever may not answer them; `loading`, `failed`, or the
+  people waiting. `letIn` and `turnAway`, one of them at a time (`answering`).
+- `run`: nil where your roles run nothing; `loading`, `failed`, `signIn`, or the
+  rows. `signIn()`, `signOut()`, and `setUp()`, which signs in first where that is
+  needed and makes nothing when the sign-in doesn't come through. A sign-in the
+  person closes says nothing.
+- `doing`: the one thing under way. `sheet`: `ask`, a row of Run the group,
+  `memberRoles`, or a question (`confirm`). A sheet closes by itself when what it
+  was for is gone: the person, the role, the group. Being signed out as the group
+  closes none, so nothing typed is lost.
+- `carryOut(_:)` answers a question: true when the page gives way, after leaving
+  or deleting. Until it has gone it shows the group as it was. A question whose
+  answer failed stays, to try again.
+
+Suites: `AtGroupsListModelTests`, `AtGroupPageModelTests` (every action again with
+the account gone while its answer is out) and `AtGroupSpacesTests` (what the
+other screens make of its space), over `AtGroupPageRig`.
+
+#### What is drawn
+
+On a phone one column: the head, Challenges, Waiting to join, Members, Rules, Run
+the group, the note, `Leave the group`, the beta line. On iPad the main column
+has the head, Challenges, Members and Rules, and the rail (`About this group`)
+one card with Waiting to join and Run the group, where either is
+there, and one with the note, the beta line and Leave. No section draws its own
+card inside the rail's (`GroupsSection(carded: false)`); Rules has none anywhere,
+as the web's. Outside the group there are the head with its joining, the note
+and the beta line.
+
+- **The head**: `GroupFace` at 60 beside the handle, the about, the website and
+  how people join; over them at the accessibility sizes. The website is a link
+  that opens in the browser. Joining: its button, `Turn down` beside it for an
+  invite, and the line under them.
+- **The group's picture** is read as the person, over the backend, and kept in
+  memory only (C-293); until it is there, and where there is none, the initials.
+  VoiceOver passes it by: the name is beside it.
+- **Strangers' words** (the names, the about, the messages, the rules, the
+  roles) are drawn as they stand: no Markdown, no link, on as many lines as they
+  take. A page titled by the group's handle breaks it before a dot, as every
+  `SubPageHeader` now does.
+- **Challenges** are the private page's own rows (`GroupChallengeList`); anyone in
+  the group has `Start one in this group`.
+- **Members**: a row opens the person's page; `Roles` and `Remove` stand on it for
+  whoever may, under the name at the accessibility sizes, and Remove is a swipe
+  too.
+- **Waiting to join**: the person, their message, and under them `Let in` and
+  `Turn down`, so the message keeps the row's width.
+- **More** has one item, `Report the group`, for whoever doesn't run it (C-298).
+  It isn't there while your place in the group is still being read.
+- **Offline** nothing is taken away. A press says why it waits, the hint says so
+  to VoiceOver, and joining and leaving say it in a line.
+- **VoiceOver's place**: an answered request moves it to the next `Let in`, else to
+  `Nobody is waiting to join.`; a member taken out, to the next `Remove`, else the title;
+  joining and turning down, to the title, as the button goes; signing in as the group,
+  to the first of its rows.
+- A page the group has left goes back to where it was opened from (C-270), once
+  the answer is in and only if it is still the page showing (C-269). Where another
+  page has come over it, it stays and says how things are now (`stay(after:)`).
+- One group's page may be opened from another's: it is a page of its own, and
+  keeps nothing of the first (`.id` in `RouteDestination`).
+
+`-sheet group:<name>/<sheet>` opens any of its sheets in a preview
+(`PreviewSheet.OverGroup`).
+
+#### The sheets over it
+
+One model each, over an `AtGroupDesk`: the group as the store holds it, what your
+roles let you do there, the read the sheet opens on, and one write at a time.
+All are `AtGroupSheetModel`s: `start()` as the sheet opens and `stop()` as it
+goes, `words` (title, line, button), and
+
+- `phase`: `.reading`; `.failed(busy:)`, with `Try again` (`retry()`), read again
+  by itself once there is a connection; `.ready`. Nothing is chosen, and nothing
+  can be saved, before `.ready`: a sheet never shows a default as if it had been
+  read. What was changed in the sheet is kept apart from what was read, so a read
+  that lands late undoes nothing.
+- `isSaving`: a second press does nothing. `waits` (offline): the press says
+  `This needs a connection.` and sends nothing.
+- `isOver`: the sheet closes. The role that allowed it, the group or the account
+  went; or, before what it opens on was read, you turned out to be signed out as
+  the group, said once (`Sign in as the group first.`). Signed out later it
+  stays, with what was typed, and a save says why it can't go.
+- A save that lands says its words and closes the sheet (`.close`); one the host
+  refused is said by the store, in the host's words, and the sheet stays as it
+  was (`.stay`); so is one whose member, role or rule has gone meanwhile, or whose
+  new role's name was taken (02 §2.23a has the words); a wrong field is marked,
+  and focus goes to it (`.fix(field)`).
+  An answer that comes back to another account says nothing.
+- Only what was changed in the sheet is saved, over what the group says at that
+  moment (00 C-297): each model hands the store what it opened on beside what it
+  is to be.
+
+| Model | Sheet | Reads first | Offered to whoever may |
+|---|---|---|---|
+| `AtGroupDetailsModel` | name, picture, about, website | the profile | edit the profile |
+| `AtGroupJoinPolicyModel` | Who can join | the profile | edit how people join |
+| `AtGroupVisibilityModel` | Who can see its name and about | its meta space's policy | change who sees it |
+| `AtGroupListingModel` | Who can find it | its declaration | change who sees it |
+| `AtGroupTrackingModel` | Who takes part in tracking | its tracker space's policy | configure that space |
+| `AtGroupMemberRolesModel` | a member's roles | | give roles |
+| `AtGroupRolesModel` | Roles, and one role | what the host lets you give | edit or give roles |
+| `AtGroupRulesModel` | Rules, their order, and one rule | | edit rules |
+| `AtGroupInvitesModel` | Invite people | | invite |
+| `AtGroupInvitesOutModel` | Invites waiting | the invites, each time it opens | invite |
+
+- **Details**: `pick(_:)` makes a picked picture ready, Save waiting for it; the
+  last one picked counts. A website that is no web address isn't shown, and a
+  save that doesn't touch the field leaves it there.
+- **Who can join**: a policy the app doesn't know leaves nothing chosen. Save is
+  off until something else than what is so now is chosen, here and in the next
+  two.
+- **Tracking**: with no role ticked it says `Pick at least one role, or nobody
+  can take part.` and sends nothing.
+- **Roles**: the list and the editor are two pages of one sheet (`page`; the
+  editor's back drops the draft). The capabilities wait (`isAsking`, `Reading its
+  settings`) until the host was asked what you may give; where it doesn't say,
+  your own roles do. `Every role` ticked hides the rest of `Which roles it can
+  give`. A role that is given to someone can't be removed, with the reason under
+  the button. A save closes only the editor it was made in.
+- **Rules**: three pages of one sheet (`page`): the list, `Change the order`, which
+  takes two rules (`hasOrder`), and the editor, which removes its rule too.
+  `ordered` is the order as it was left here (`move(_:by:)`, `drop(_:before:)`,
+  which answer the words for VoiceOver): this device's alone until `saveOrder()`
+  sends it, once it isn't the list's any more (`canSaveOrder`). Back drops it. One
+  refused stays as it was left, and can be sent again even where the list has come to
+  read as it does. A rule that has gone since leaves it, and a new one comes after the
+  others; with one rule left the list comes back.
+- **Invite people**: held by the page, so who was picked and the message last
+  while it is open. They are invited one at a time; where one couldn't be, those
+  before are said (`AtGroupAdmin.invited`) and the sheet stays with the rest. Who
+  is already in the group is neither offered nor kept. Ask to join is the page's
+  own (`sendRequest()`).
+- **Invites waiting**: `No invites waiting.` only from an answer of now. A host
+  that doesn't list them, or not to you, is `.refused`, with its line and no Try
+  again.
+
+##### What is drawn in them
+
+`AtGroupSheets.swift` (what changes one thing or one person),
+`AtGroupAudienceSheets.swift` (who sees it, finds it and takes part),
+`AtGroupRoleSheets.swift` and `AtGroupRuleSheets.swift`, over
+`AtGroupSheetParts.swift`: `GroupSettingSheet` is the frame of a sheet with one
+press, `GroupSheetPages` that of the two with an editor, `GroupSheetGo` the press.
+All stand in `SheetScaffold`: from the foot of a phone, a dialog on an iPad.
+
+- **Phases**: grey lines while it is read (to VoiceOver `Reading its
+  settings`, `Reading whether it’s listed`, `Reading who takes part` or `Loading the
+  invites`); `GroupReadFailed`
+  with Try again, busy while it runs; then what is chosen. Save can't be pressed
+  before that.
+- **The foot**: Cancel, and the press, busy in its own word. While it runs the ×
+  is off and Cancel isn't. Roles and Rules have Done and `New role` or `Add a
+  rule`, their editors and the rules' order Back and the press; Invites waiting has
+  Done alone.
+- **Offline** the sheet says `This needs a connection.` under what it holds, and
+  every button that sends something is grey, still in reach, with that for its
+  hint. The lists of roles and rules send nothing, so they don't say it, and open
+  their pages all the same.
+- **Closing** with something typed drops it without asking, as the app's other
+  sheets and the web's do. A New group's flow is what asks (§6.7).
+- **A wrong field** has its problem under it, and takes the keyboard. The sheet
+  scrolls until the problem shows too, over the keyboard (10 §9.7).
+- **A list, its editor and the rules' order** are each a sheet of their own title in
+  the one that is up; VoiceOver starts at the new title (`SheetTitleFocus`, 10 §9.7).
+  An invite taken back goes on to the next Take back, else to `No invites waiting.`
+- **Details**: the picture at 60 beside its button, over it at the accessibility
+  sizes; a picked one stands there at once.
+- **Roles to tick** are a `CheckboxList` (`RoleBoxes`); one that isn't yours to give
+  is drawn off. In the role editor `What it can do` is grey lines until the host
+  has said what you may give.
+- **Remove this role and Remove this rule** (`GroupSheetRemove`) stand under their
+  editor's fields: secondary, small, as wide as their words, never red. One press.
+- **Rules**: a rule is its title, its text under it and a chevron, and opens its
+  editor; nothing else stands on it. From two rules on, `Change the order` is under
+  the list, drawn as Remove is.
+- **Change the order**: a rule is its title alone, with two round buttons at its end
+  (`Move Be kind up`, `Move Be kind down`), the check-ins' own (`MoveButtons`, 11);
+  under it at the accessibility sizes. The rest is as an area's Edit has it (12 §3.5):
+  at either end the button stays in reach, grey, with the rule's place for its hint,
+  and does nothing; a rule held is dragged; and VoiceOver reads its place with it
+  ("2 of 5"), moves it from the row's actions too, stays with the button that moved
+  it and hears where it went ("Be kind moved to 2 of 5.").
+- The keyboard comes by itself only with one attached (Invite people's search, a
+  rule's title).
+
+A preview reaches them all: `-sheet group:longrun/<sheet> -group-session`,
+`-groups error` and `-groups hold` for a read that fails or never ends, `-offline 8`
+for a sheet that is open as the network goes (`-offline told` where a test says when).
+
+Suites: `AtGroupSheetModelsTests` (every press again refused, pressed twice,
+offline, with the account gone while its answer is out, and with the role gone),
+`AtGroupRolesModelTests`, `AtGroupRulesModelTests`, `AtGroupInvitesModelTests` and
+`NewAtGroupModelTests` (§6.7), over `AtGroupSheetRig`. In the simulator,
+`AtGroupsUITests` has the list, the page, every sheet, New group's form (§6.7), a
+challenge in a group (§8.4), and Friends and Notifications where one is met.
 
 ---
 
@@ -2617,10 +2968,12 @@ The page fills the screen; the tab bar is hidden when there is a foot.
      challenge`, listing only the present words ("More: leave or report the
      challenge", "More: edit, leave or delete the challenge").
    Band content (title 34/38 phone, the big figure 64/60):
-   - eyebrow with a 14 pt icon (lock in a space, else globe):
-     `Groups.eyebrowFor(space:, visibility:, count:)`: `Public challenge`,
-     `Challenge by link` (unlisted), `Private group`, with ` · {6 people}`
-     when known (`max(board rows when 2+, people count)`);
+   - eyebrow with a 14 pt icon (lock in a space, else globe; none in an
+     Atmosphere Group):
+     `Groups.eyebrowFor(space:, atGroup:, visibility:, count:)`: `Public
+     challenge`, `Challenge by link` (unlisted), `Private group`, `Group` in an
+     Atmosphere Group (the web says `Private group` there too, C-301), with
+     ` · {6 people}` when known (`max(board rows when 2+, people count)`);
    - title the name (else `Challenge`), the screen's `h1`;
    - description `Groups.ruleSentence(v, now)`: `Most km in October. Ends
      Saturday 31 October.`; `Reach 100 km in November. Starts Sunday 1
@@ -2836,8 +3189,11 @@ value `Level {n}` when their XP is known (`UserLevelCache`), → profile.
 Shown when there is a main action, a join, you can invite, or the store's
 Try again applies; never signed out.
 
-- `canInvite`: signed in, and in a space → you own the group and are
-  online; public → not ended and (joined or owner).
+- `canInvite`: signed in, and in a space → you made the challenge, the group is
+  on your own account and you are online; public → not ended and (joined or
+  owner). The web offers it to whoever made the challenge in any group, where the
+  host refuses it: a private group's list is its owner's, and an Atmosphere Group
+  is joined on its own page (`../web-faults.md` AO).
 - **Try again** (secondary, full; busy `Loading again`): while your place is
   unknown (`placeUnknown`, §7.4) with `ownRecordsState == .failed` and the
   challenge not ended, in Join's place: `StoreRetry` (§1.4), the store's own
@@ -3221,7 +3577,9 @@ and has a handle or a display name, as `{ did, handle, displayName }`
   `takePartWords`; `setupLeaves`; `groupChoices`.
 - Your groups (`spaces.groups` where `mine`) with their names
   (`loadSpaceLabel` for any not read yet, since this flow can open without
-  Groups having been visited).
+  Groups having been visited), then the Atmosphere Groups you're in that have a
+  tracker space (D-34). One whose spaces couldn't be read is read again once there
+  is a connection.
 - Leaving with a source chosen asks first (§8.7).
 
 ### 8.3 Chrome
@@ -3355,7 +3713,10 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 - `PeoplePicker`: group → label `Add people`, verb `Add`, hint `They become
   members of the group.`; public → `Invite people`, `Invite`, hint `Only
   the people you invite, and you, count on the board. Leave it empty to let
-  anyone join.`
+  anyone join.`; an Atmosphere Group → no picker, but `Everyone in the group can
+  open it and join.` (`who.everyone`, 14 pt 800 `ink`, the web's `.whereLine`):
+  its members are the group's to change, on its page. Whoever was picked is still
+  picked for anywhere else.
 - `Checkbox` (on by default): `takePartWords`: `Take part, counting {Run}`
   when it binds as it is; else `Take part with a tracker set up for it`
   with (when checked) the reason: `{Run} is in a private space, so a new
@@ -3367,7 +3728,8 @@ and has a handle or a display name, as `{ did, handle, displayName }`
 ### 8.5 Create
 
 1. A group: offline → toast `Making a private group needs a connection.`
-   (error) and stop. An existing group → `addMember` each invitee (NET);
+   (error) and stop. An Atmosphere Group → its tracker space, and nobody is
+   added. An existing private group → `addMember` each invitee (NET);
    a new one → New group's own steps (§6.7; `NewGroupModel` over
    `SpaceStore.createGroupSteps`, NET). One that stops part way is listed and
    said, and the challenge waits: the next Create goes on with that group, and
@@ -3662,7 +4024,7 @@ first load (`store.status != .ready`), account rows print **no value**
 | `visibility` | Sharing | `New trackers start as` | | `Public` / `Off your profile` | choice sheet | always |
 | `engagement` | Sharing | `Who can like and reply` | `For new trackers` | `Everyone`, `Followers`, `People you follow`, `Mutuals`, `No one` | choice sheet | always |
 | `streak` | Sharing | `Show my streak on my profile` | `Check-in records stay public.` | `On` / `Off` | choice sheet | check-ins unknown or 1+ |
-| `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups` | `.spaces` (§16) | Settings always; You only where spaces work |
+| `spaces` | Sharing | `Private spaces` | | `SpacesView.spacesRowValue`: nothing (checking or no answer), `Not available`, `Just you`, `{2} groups`, as many as its page lists (the web counts Atmosphere Groups' spaces too) | `.spaces` (§16) | Settings always; You only where spaces work |
 | `autoShare` | Sharing | `Post to Bluesky as you log` | | `On` / `Paused` | choice sheet | Settings only |
 | `theme` | Appearance and keys | `Theme` | | `System`, `Light`, `Dark` | choice sheet | always |
 | `units` (`ddecb23`, D-24) | Appearance and keys | `Units` | | `YouSettings.unitsWord(unitsOf(preferences))`: `Metric` / `Imperial`, the device's region until the account chooses (nothing before the first load) | units sheet (§12.6) | always (You and Settings) |
@@ -4420,8 +4782,8 @@ archived ones too, by name, each `{ uri, name (else Untitled), columns
 (labels, else keys), routes: Bool, subtitle, tracker }`; and `words =
 SpacesView.personalWords(exists:, count:, columns: Σ columns, routes:
 forms with routes)`, so the head never reads empty while the space keeps
-a column or a route); `groups` (the group rows,
-yours first); `recheck()` (`refreshSpaces(force: true)`, NET) which sets
+a column or a route); `groups` (the group rows, §6.2,
+yours first, and no Atmosphere Group's); `recheck()` (`refreshSpaces(force: true)`, NET) which sets
 `said` = `SpacesView.recheckWords(before, after, online:, answered:)`;
 `makePersonal()` (`ensurePersonalSpace()`, NET; `spaceStore` toasts its own
 failure `Couldn’t create your private space.`).
@@ -4434,11 +4796,10 @@ swap between Off and Ready under it).
 - **Checking**: `LoadingRegion` `Checking whether private spaces work on
   this account` (two skeleton rows).
 - **Off** (`EmptyState`, lock icon): title and words from the gate:
-  - `backend`: `Not switched on for this app yet` / `This app can’t use
-    private spaces yet, so everything you track here stays on the public
-    network for now.` (C-283; the web says its server hasn't turned them on,
-    and to sign out and back in once it does). No `Check again` (nothing a
-    check can change).
+  - `backend`: `Not switched on for this app yet` / `This app’s server
+    hasn’t turned private spaces on, so everything you track stays on the
+    public network for now. Once it does, sign out and back in to use
+    them.` No `Check again` (only a new sign-in can change it).
   - `pds`: `Your account’s server doesn’t offer them yet` / `A private space
     is kept by the server that hosts your account, and most don’t offer one
     yet. Everything still works on the public network, and this turns on by
@@ -4483,10 +4844,9 @@ swap between Off and Ready under it).
      {3} members`, `You’re a member · {3} members`, `Yours`, `You’re a
      member`; leading a neutral lock `RowIcon`; → `.group(uri:)`. None: `No
      groups yet.` Then `New group` (secondary sm, plus) → New group cover.
-  3. **On this account**: `Private spaces work here. {SPACE_COPY.alpha}`
-     (`Spaces are still alpha across the Atmosphere. Treat anything you
-     put in one as testable, not durable.`) and `Check again` with its
-     result line.
+  3. **On this account**: `Private spaces work here. {SPACE_COPY.beta}`
+     (`Spaces are new across the Atmosphere and may still change.`) and
+     `Check again` with its result line.
   4. `PrivacyNote(.space(notEncrypted:))` `Only a space’s members can ask for
      what’s in it.` followed by `SPACE_COPY.notEncrypted` verbatim, the one
      constant (D-8, decided 2026-10-20; 00 I-1): `A space limits who can ask
@@ -4720,7 +5080,7 @@ groups and friends checks in `check-tracker-models`).
 | `FeedItem` (`myFeedItems`, `feedItemFromRecords`, `entriesFromItems`, `runningItem`, `trackerFromRow`) | `utils/feedItem.js` | feed, activity, profile week |
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
-| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeGlyph`, `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`); since `7ad3c23` `challengeFigure` (the pace's figure formatter, 06; not `FriendsGroups.challengeFigure`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
+| `Groups` (`ordinal`, `peopleWords`, `memberWords`, `joinedCount`, `dayOf`, `dayIso`, `phaseOf`, `windowDays`, `whenWords`, `longDay`, `dayMonth`, `monthOf`, `wholeMonth`, `fmtFor`, `hasTarget`, `whatWords`, `ruleLine`, `ruleSentence`, `rowLine` (replaces `rowSubtitle`), `challengeColor`, `colorTrackerFor`, `challengeEmoji` (`challengeGlyph` until D-37), `rankOrder`, `rankRows`, `gapWords` (`Level with 1st`), `daysLogged`, `standingFor`, `boardMeasure`, `boardSelfValue`, `boardValue`, `eyebrowFor`, `boardNote`, `togetherWords`, `tidTime`, `groupChoices`, `groupLine`, `joinable`, `notInvited`, `actionWords`, `qualifyWords`, `copyWords`, `joinSentence`, `joinModel`, `checkinWords`, `SCRATCH_KINDS`, `sourceTrackers`, `metricOf`, `winOptions`, `targetKind`, `goalForWin`, `scratchTemplate`, `defaultDates`, `emptyDraft`, `draftProblem`, `bindsAsIs`, `takePartWords`, `setupLeaves`, `challengeFields`, `draftRule`, `NAME_MAX`; since `ddecb23` `challengeUnit`, `challengeMeasured`, `metricTarget`, and the measured, workout and moving-time readings of `fmtFor`, `whatWords`, `standingFor` (nil when stopped), `gapWords`, `togetherWords`, `boardNote`, `qualifyWords`, `joinSentence`, `winOptions`, `goalForWin`, `metricOf`, `scratchTemplate`, `emptyDraft` (`dimension`); since `7ad3c23` `challengeFigure` (the pace's figure formatter, 06; not `FriendsGroups.challengeFigure`)) | `utils/groups.js` | Groups, challenge, join, New challenge, Home rail, intents, widget |
 | `Challenge` (`rankDescriptor`, `challengeProgressFor`, `rankParticipants`, `TEMPLATE_KEYS`, `CHALLENGE_SUBSTRATES`, `templateFromTracker`, `templateFromDraft`, `buildTemplate`, `metricFor`, `goalAggregation`, `compatibleTrackers`; since `ddecb23` `challengeStoppedWords`, the `stopped` status, `TEMPLATE_KEYS` with `dimension`, and `compatibleTrackers`' dimension, workout and private-column rules; since `7ad3c23` `challengeProgressFor` counts a tracker's own goal over the challenge's days, its `countFrom` and `startDate` dropped, 06) | `utils/challenge.js` | store, boards, join |
 | `ChallengeEdit` (`EditLock` (web `LOCK`) with `laterUnknown`, `othersJoined`, `targetField`, `targetToStored` (measured, moving time and workout counts since `ddecb23`), `editModel`, `editFields` (an untouched measured target writes nothing), `leaveModel` (`participations`, `nameOf` → `LeaveModel.also`, `.note`)) | `utils/challengeEdit.js` | edit and leave sheets |
 | `ChallengeReadings` (06; `heroReading`, `readingText`, `paceLine`, `valueFormatter`, `challengeCount`; `readingFormat` since `ddecb23`; since `7ad3c23` `paceLine`'s `withTarget`, the page's pace in §7.4 taking none) | `utils/challengeView.js` | entries, Home, the challenge page's pace |
@@ -5735,5 +6095,84 @@ follow them on Bluesky" while they count here), §5.3 (Unblock's toast), §5.7 a
 §5.8 (Following, pressed or swiped, says when Bluesky still has the follow),
 §11.2 (the row after Blocked accounts, on the Settings page alone), §12 (its
 sheet), §17 (the list, the line under it, Unblock's words), and Unblock on a
-check-in's page. Someone else's tracker (12 §9) says it too. Written without
-Xcode.
+check-in's page. Someone else's tracker (12 §9) says it too. What such a block does
+in a group is 27 §4.5. Written without Xcode, and run in it the same day.
+
+## Update log (2026-12-27: spaces in the live form)
+
+00 C-290. Here: someone in a group they didn't make sees who else is in it
+(§6.6, from the list the group publishes; a preview's `-spaces member`
+and `member-closed` draw it both ways), and Private spaces' line is
+`SPACE_COPY.beta` (§16.3). C-283's words are gone with its gate (§2.4, §16.3).
+
+## Update log (2026-12-28: Atmosphere Groups, the lists and a group's page)
+
+00 C-294. §6.10 new. §2.4: the strip shows a group as itself. §4.3: the three rows
+about a group. §6.2: a space's name, and the private lists without these groups
+(§16.2 too). The screens are not here yet.
+
+## Update log (2026-12-28: Atmosphere Groups, the sheets, New group and a challenge in one)
+
+00 C-294. §6.10, "The sheets over it"; §6.7, which kind of group and the form for
+one of its own; §8.2, §8.4 and §8.5, a challenge in a group's tracker space. The
+screens are not here yet.
+
+## Update log (2026-12-28: Atmosphere Groups, the data layer gone over again)
+
+00 C-297. §6.10, "The sheets over it": a save writes only what was changed in the
+sheet, over what another admin has written since. The models' own API is as it was.
+
+## Update log (2026-12-28: Atmosphere Groups, a group's page)
+
+00 C-298. Here: §1.1, §1.2 (a group's address), §3.1, §6.10's "What is drawn".
+Asking to join and the questions are drawn too; the sheets that run the group
+have their files and their titles. Suites:
+`DeepLinkTests`, `AppRouterTests` and, in the simulator, `GroupsUITests`.
+
+## Update log (2026-12-28: Atmosphere Groups, the list, New group and the rest of the app)
+
+00 C-294. Drawn: §6.10's list with Join a group and Find a group, §6.7's form for a
+group of its own, §8.4's Who step for a challenge in one, and §2.4, §4.3 and §6.2
+where one is met elsewhere. §2.4: the strip's sentence about a space no longer says
+"private groups" over Atmosphere Groups alone. §8.2: `groupsWithoutTracking` is
+gone, as the web says nothing of them. Suites: `AtGroupSpacesTests`,
+`NewChallengeModelTests` and, in the simulator, `GroupsUITests`.
+
+## Update log (2026-12-28: Atmosphere Groups, the sheets drawn)
+
+§6.10, "What is drawn in them". 10 §9.4 and §9.7: more room in a row of
+checkboxes, as the web's has since these sheets, and a wrong field's problem kept
+in sight over the keyboard. README A4.3: `-groups hold|error` and `-offline <s>`.
+Suites: `GroupsUITests` (`testRunningAGroup`, `testASheetThatCantBeRead` and the
+sheets' two audits), `PreviewArgumentsTests`, `PreviewGroupClientTests`.
+
+## Update log (2026-12-28: Atmosphere Groups, met by a finger)
+
+§6.10, "Suites". New: `AtGroupsUITests`, 24 tests, and in it what `GroupsUITests`
+had of these groups (`testRunningAGroup`, `testASheetThatCantBeRead` and the audits
+of the page, the list, the form and the sheets). `GroupsUITests` keeps the private
+groups. A sheet the preview has no name for, Join a group and a member's roles, is
+opened from its page and audited like the rest. README A4.3: `-offline told`.
+They found nothing wrong in the app.
+
+## Update log (2026-12-28: Atmosphere Groups, gone over by others)
+
+00 C-299 and C-300. §6.10: a rule says its place and where a move took it, moves from its
+row's actions, and opens with a chevron like the web's; VoiceOver's place after Join,
+after signing in as the group and between a sheet's pages; the rows that wait for a
+connection say so; a page something else has come over says how things are now; one
+group's page opened from another's starts anew; a group you left, or that put you out, is no
+row of yours, whatever your host goes on listing. §6.2: a private group's row reads
+its own challenge's figure again when the list is come back to. §7.7: Invite on a
+challenge in a group is for a group on your own account. Suites:
+`AtGroupsListModelTests`, `AtGroupPageModelTests`, `AtGroupRulesModelTests`,
+`ChallengePageTests`; what
+VoiceOver says and where it goes was heard in the simulator, which no suite does.
+
+## Update log (2026-12-29: a group's rules, and their order)
+
+§6.10. Move up, Move down and Remove stood under every rule as bare words. A rule only
+opens now: `Change the order` is a page of its own, saved once, and `Remove this rule`
+is in the editor, as on the web. Suites: `AtGroupRulesModelTests` and, in the
+simulator, `AtGroupsUITests` (`testTheRulesOfAGroup` and the sheets' two audits); what
+VoiceOver says and where it goes was heard on the iPhone.

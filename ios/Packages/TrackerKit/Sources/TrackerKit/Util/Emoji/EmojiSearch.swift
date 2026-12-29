@@ -67,6 +67,22 @@ public enum EmojiSearch {
     /// things before faces, and the words take turns, so a name with two
     /// ideas shows both. With no match, the twelve common ones.
     public static func suggest(_ text: String, limit: Int = 12) -> [String] {
+        let out = wordEmojis(text, limit: limit)
+        return out.isEmpty ? Array(EmojiCatalog.suggested.prefix(max(0, limit))) : out
+    }
+
+    /// `emojiForWords(text)`: the one emoji a name's own words name, or ""
+    /// when they name none (web D-37). First run gives a typed idea its
+    /// emoji with it: "Guitar practice" is 🎸. Never the fallback row
+    /// `suggest` ends on, so a name that says nothing gets its kind's
+    /// stand-in instead (`TrackerGlyph.emoji(for:)`).
+    public static func emojiForWords(_ text: String) -> String {
+        wordEmojis(text, limit: 1).first ?? ""
+    }
+
+    /// `wordEmojis(text, limit)`: what the words name, round-robin across
+    /// them, best first; empty when they name nothing.
+    static func wordEmojis(_ text: String, limit: Int) -> [String] {
         var words: [String] = []
         for token in tokenize(text) {
             if JSText.utf16Count(token) < 3 || stopWords.contains(token) { continue }
@@ -87,7 +103,7 @@ public enum EmojiSearch {
                 if seen.insert(list[rank]).inserted { out.append(list[rank]) }
             }
         }
-        return out.isEmpty ? Array(EmojiCatalog.suggested.prefix(max(0, limit))) : out
+        return out
     }
 
     // MARK: Ranking

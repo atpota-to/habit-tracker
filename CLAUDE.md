@@ -17,13 +17,13 @@ scheme `app.ethogram` and its products `app.ethogram.supporter.*`
 (`backend/lib/appstore.js`). They begin as the lexicons do but are not
 lexicons, so never find and replace `app.ethogram` blindly.
 Users track data saved to their own PDS as custom `app.ethogram.*` lexicon
-records; an AppView (Supabase + a firehose consumer, which is due an update:
-Status, "Dark until the consumer is updated") powers the social features
+records; an AppView (Supabase + a firehose consumer; Status, "The index")
+powers the social features
 (follows, the feed, challenges, levels).
 
 Tech: React 18 + Vite PWA frontend (this repo root), a confidential-OAuth **BFF
-backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`), and
-Supabase. Patterns are adapted from the sibling apps `anisota` (frontend) and
+backend** (`backend/`), a **Jetstream consumer** (`jetstream-consumer/`),
+Supabase, and a native **iOS app** (`ios/`, SwiftUI; Status, "The iOS app"). Patterns are adapted from the sibling apps `anisota` (frontend) and
 `anisota-cocoon` (BFF backend).
 
 ## The UI: Concept D (read first)
@@ -39,8 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-36, all
-  decided (D-36's numbered details are defaults). Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-37, all
+  decided (D-36's numbered details are defaults). Ask the owner rather than
+  guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -81,7 +82,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`).
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
+    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -111,6 +113,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   deleted account's rows become).
 - `jetstream-consumer/`: the firehose → Supabase worker (registry-driven,
   `src/collections.js`). Not Vercel: a server of the owner's, as `tracker-jetstream`.
+  A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
+  `droplet/`; its `README.md`, "Deploy"): apply new SQL first, and don't edit it
+  on the server.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -132,7 +137,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
   `028` Delete account's functions and the daily session sweep, `030` the
   groups Find a group lists, `031` 028's functions again, knowing 029 and
-  030: after any re-run of `028`, run `031` again)
+  030: after any re-run of `028`, run `031` again, then `032`)
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
@@ -155,35 +160,41 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `OG.md` share cards; `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
   P10: writing Bookhive's and Popfeed's records from a tracker).
-- `docs/ios/`: the native iOS app (SwiftUI, iOS 27): its specs, which follow
-  the web at `d56a583` (`7ad3c23` and #179, the GPX scanner, which only
-  09 reads); the code lives in `ios/`. `README.md` (start here:
-  the status, Mac setup, TrackerKit on Linux, the build plan, owner
-  decisions), `port/00-conventions.md` (binding over the other specs) and
-  `port/01` to `25` (the data layer, with Phase 8's units and metrics,
-  private fields and areas, and workouts and routes in `07` to `09`; design
-  system, screens, Books and films in `14`, HealthKit, App Intents and
-  Siri, Foundation Models, Xcode, StoreKit supporters, the Health opt-in).
-  It reuses the BFF, lexicons and AppView except two server changes, both
-  built (the native sign-in redirect, App Store supporters). A web change
-  that alters behaviour or copy a spec quotes should be carried into that
-  spec.
-- `ios/`: the native app's code, begun (the build plan's Phases 1 and 2;
-  no app target or Xcode project yet): `Packages/TrackerKit` (the SwiftPM
-  core: the model, ids and scale, the JS-semantics helpers, the design
-  tokens, and Phase 2's first utils so far: dates and durations, units
-  and figures, workouts and routes, the GPX and FIT readers, the streak
-  and rate metrics, rollups, analytics and game analytics, the goal
-  engine, pace toward a goal, goal words and the goal form; its
-  `TrackerIntents` and `TrackerIntelligence` targets still stubs; Swift
-  6.4.1, built and tested on Linux), `Tools/` (the Node exporters
-  `export-trackerkit-data.mjs`, `export-tokens.mjs` and
-  `export-collation.mjs`, whose outputs are committed; `models-fixture.mjs`,
-  a verbatim copy of `check-tracker-models.mjs`' fixture, 00's C-57;
-  `routes-fixture.mjs` and `workout-import-fixture.mjs`, verbatim copies
-  of the route benches' builders, and `route-walks.mjs`, for the
-  exporter's routes part, C-149; `README.md`) and
-  `Tracker/Resources/Preview/` (the exporter's preview snapshot).
+- `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6), built (Status,
+  "The iOS app"). `project.yml` is the source of `Tracker.xcodeproj` (`cd ios
+  && xcodegen generate`, then commit what it writes). `Packages/TrackerKit`
+  is the core: `Model/`, `Util/` (the web's pure utils, ported), `Net/`,
+  `Services/`, `Store/`, `DesignTokens/`, with the `TrackerIntents` (App
+  Intents) and `TrackerIntelligence` (Foundation Models) targets beside it.
+  `Tracker/` is the app (`App/`, `DesignSystem/`, `Platform/`, `Screens/`,
+  `Resources/`), `TrackerWidgets/` the widgets, three controls and the Live
+  Activity, `TrackerGlance/` the widgets' views (in the app's Debug build
+  too, so its tests can draw them), `TrackerTests/` and `TrackerUITests/`
+  its tests, `Config/` the xcconfigs, Info.plists, entitlements and the
+  StoreKit file, and `Tools/` the Node scripts that make its fixtures,
+  tokens and icons from this repo's JS (`README.md` there; their outputs
+  are committed) with `check-release.mjs`.
+  Only TrackerKit builds on Linux, so a session with no Mac tests the core
+  and can only parse the app (`swiftc -frontend -parse`): say so plainly in
+  the report and the session log.
+- `docs/ios/`: `README.md` (start here: the status, what to do first on a
+  Mac, the owner's list, how to build, test and shoot it, the build plan,
+  the session log), `port/00-conventions.md` (binding over the other specs:
+  the rulings C-1 on, the owner's questions I-1 on) and `port/01` to `27`
+  (the data layer `01` to `09`, the design system `10`, the screens `11` to
+  `13`, Books and films `14`, HealthKit `20`, App Intents and Siri `21`,
+  Foundation Models `22`, Xcode `23`, StoreKit supporters `24`, the Health
+  opt-in `25`, how far back Apple Health fills a tracker in `26`, Bluesky
+  follows and blocks `27`),
+  `app-review.md` (review notes, the privacy label, the release build),
+  `web-faults.md` (the web's faults found on the way: what is open, what
+  was mended) and `claude-md-words.md` (words the iOS sessions proposed
+  for this file; not all applied). The app reuses the BFF, lexicons and
+  AppView except two server changes, both built (the native sign-in
+  redirect, App Store supporters). The specs follow the web at `d56a583`
+  with each later change carried in by name (00's Web baseline). A web
+  change that alters behaviour or copy a spec quotes is carried into that
+  spec, then the Swift, then the exporters are run again.
 
 ## Commands
 
@@ -207,7 +218,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   checkpoints, their blockers, the goal words, the challenge's pace, the
   lexicon's `#checkpoint` and `countFrom`), `check-timeprojgame` (time, projects, games),
   `check-journalboard` (journals, boards), `check-connection`,
-  `check-glyphs`; people `check-friends`,
+  `check-glyphs` (a tracker's emoji and colour: its own emoji, the stand-in's
+  order, a hex colour, a caller's kind never changing a tracker's mark, the
+  pickers' words and rules in `utils/pickers.js`);
+  people `check-friends`,
   `check-groups`, `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
@@ -230,7 +244,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing, first run and its areas); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -258,7 +272,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   fields it keeps, a film's log, review and list items, the counts, the
   head's, row's and tile's words, the one tap, New tracker's two kinds);
   the harness's fakes `check-preview-social`.
-  Plus `scripts/design/check-tokens.mjs` (contrast in both themes, no hex outside
+  Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
+  pairs over a sweep of 7,102 custom colours, a tint that shows against the
+  page, `customColor.js`'s copy of the neutrals, no hex outside
   `src/ui/tokens.css`, no legacy imports), `scripts/design/check-controls.mjs`
   (keyboard, focus and targets in the gallery; a sheet's fill under a
   simulated iOS keyboard) and `cd backend && npm run check`
@@ -277,6 +293,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
   which presses a choice card such as `A workout` or `Run` by its own name
   through its label, `--type`, `--press`, `--goto <path>` without a reload,
+  `--swipe "<css>=<dx>,<dy>"`, a touch drag (a toast swiped away),
   `--absent`, `--upload <file>[,<file>…]`, which puts files on a file input,
   the import sheet's, or `fixture:<name>`, a sample from
   `scripts/preview/fixtures/` built for the run's `--now`: `run-morning.gpx`,
@@ -286,7 +303,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--all --variant routes --spaces` and `--all --variant routes --spaces off`.
   States: `--now <iso>`, `--variant` (`evening:<k>`, `first-run`, `no-checkins`,
   `no-trackers`, `double-stop`, `journal`, `dashboards`, `connected`,
-  `measured`, `metrics`, `private-fields` (brings metrics; needs `--spaces` or
+  `measured`, `metrics`, `colours` (seven trackers in colours of their own,
+  a near-white and a near-black among them, and one with no emoji; D-37),
+  `private-fields` (brings metrics; needs `--spaces` or
   `--spaces off`), `areas` (with `--spaces`, Body's private part also lists
   Resting pulse; `--spaces off`, only the snapshot holds it), `workouts`
   (Running, Cycling and Pool swims, three workouts; the evening check-in
@@ -339,10 +358,17 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   or a local `playwright-core`).
 - Backend: `cd backend && npm install`; `npm run keys` (OAuth keys), `npm run vapid`
   (VAPID keys); deploy as a separate Vercel project (Root Directory = `backend/`).
-- iOS core (Swift 6.4.1; installing it on Linux: `docs/ios/README.md`,
-  "TrackerKit on Linux"): `swift test --package-path ios/Packages/TrackerKit`.
-  After a change to a JS module an exporter reads (`ios/Tools/README.md`),
-  run it with Node 22 and commit what it writes: `node
+- iOS (`docs/ios/README.md`, "How to build, test and shoot it"). The core,
+  on Linux too (Swift 6.4.1; installing it: "TrackerKit on Linux"): `swift
+  test --package-path ios/Packages/TrackerKit` (`--filter 'GoalPaceTests/'`
+  for one suite; four `TypedNumberTests` checks fail on Linux only). The
+  app, on a Mac with Xcode 27: `xcodebuild -project ios/Tracker.xcodeproj
+  -scheme Tracker -destination 'platform=iOS Simulator,name=iPhone 17'
+  test` (`-only-testing:TrackerTests`, `-only-testing:TrackerUITests/<class>`);
+  a Debug build opens the sample account with the harness's flags under the
+  same names, `-fixture <variant> -route <path> -now <iso>`. After a change
+  to a JS module an exporter reads (`ios/Tools/README.md`), run it with
+  Node 22 and commit what it writes: `node
   ios/Tools/export-trackerkit-data.mjs`, `export-tokens.mjs`,
   `export-collation.mjs`.
 
@@ -431,12 +457,21 @@ cover number, time, list and dataset, not game or project.
   before writing any JSX or CSS, and the artboard for the screen you are on.
   Build screens from the `src/ui/` primitives. Never hardcode a hex: tokens
   live in `src/ui/tokens.css` (light and dark). A tracker's colour is its
-  `color` field (label ids brick/slate/mustard/moss/plum/kraft, else grey), read
-  through `utils/trackerGlyph.js#colorIdOf` (over `utils/labels.js#labelOf`) and set
-  as `data-label` so the `--l-*` roles pick it up; its glyph is
-  `utils/trackerGlyph.js#glyphNameFor`, drawn by `screens/shared/TrackerGlyph.jsx`,
-  the same on every screen. Status is never a colour. Verify a screen with the
-  preview harness in both themes, not by eye.
+  `color` field: a label id (brick/slate/mustard/moss/plum/kraft, else grey)
+  or a hex of the owner's own (D-37; the one hex the app handles, as data),
+  read through `utils/trackerGlyph.js#colorIdOf` (over
+  `utils/labels.js#labelOf`) and set as `data-label={labelAttr(color)}` so the
+  `--l-*` roles pick it up. A hex's roles are worked out by
+  `utils/customColor.js` (to the labels' contrast rules; about a quarter of
+  colours are drawn a shade darker or lighter than picked, the record keeping
+  the pick) and written once per colour by `utils/labelStyles.js`: never set
+  a `--l-*` role inline. `customColor.js` imports nothing (`api/og.js`
+  bundles it) and copies the neutrals it measures against (`TOKEN_MIRROR`,
+  which `check-tokens` holds to `tokens.css`). A tracker's mark is its emoji
+  (`icon`), `utils/trackerGlyph.js#emojiFor`, drawn by
+  `screens/shared/TrackerGlyph.jsx`, the same on every screen; the line
+  glyphs are for what is not a tracker. Status is never a colour. Verify a
+  screen with the preview harness in both themes, not by eye.
 - **Lexicon namespace** is centralized in `TRACKER_COLLECTIONS`
   (`src/services/trackerService.js`: the six substrates, `entry`, `folder`, the
   social collections, the boards, and the singletons; `checkins` and `checkin`
@@ -694,10 +729,12 @@ sign-in and several accounts on one device, anisota's pattern; and P9.2
 checkpoints, counting from a date and Start again.
 Phase 10 is Books and films (P10.1 to P10.3, D-31): trackers that keep
 their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
-Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36), offered
-once `sql/032` and the updated consumer are deployed.
+Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
+is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
+Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
+apps. The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
-(on the owner's server, due an update) and the optimistic offline-first data layer. Each
+(on the owner's server) and the optimistic offline-first data layer. Each
 paragraph below gives the data-layer facts, then where the UI lives;
 `docs/design/data-map.md` lists every screen's store, service and util calls.
 
@@ -717,7 +754,8 @@ through `app/overlays.js`: the log sheet (`openLogSheet`), the report sheet
 Route changes move by what they are (spec §3.5): `app/pageTransition.js`
 names the kind (a page further in slides over the last, Back reverses it,
 another place crossfades, a flow rises and falls, New tracker's steps slide,
-the same screen never moves) and `app/viewTransitions.js` draws it with the
+one screen's other view, as Trackers and Board, crossfades in place, `swap`,
+and the same path never moves) and `app/viewTransitions.js` draws it with the
 View Transitions API through the router's `navigate` (the tab bar, sidebar,
 running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
@@ -789,10 +827,35 @@ one page at `/trackers/new/all`. **Folders** (`…folder`, embedded member AT-UR
 are **Areas** in the UI and have a page of their own (see Areas): New area is
 made on the list grouped by area (`FolderTools.jsx`, `NewArea.jsx`), a
 folder's permalink is its area's page, and a tracker's settings and New tracker
-choose its areas. A
-tracker's optional emoji (`icon`, offered as suggestions from its
-name, `utils/emojiSearch.js`) is never drawn: it and the name only pick the line
-glyph (`utils/trackerGlyph.js`).
+choose its areas.
+
+**Emoji and any colour** (P14.1 to P14.3, D-37; no artboard, spec §3.3 "A
+colour of your own", §6 "Emoji and colour", §10.39). A tracker's mark is its
+emoji (`icon`), drawn on every screen that draws a tracker
+(`utils/trackerGlyph.js#emojiFor`, `screens/shared/TrackerGlyph.jsx`,
+`ui/Emoji`): on the colour's tint in a row or a tile, on a white tile on a
+solid. One without an emoji wears a stand-in (a word in its name, its sport,
+how it is logged, its substrate: `GLYPH_EMOJI`, `SPORT_EMOJI`) and nothing is
+written for it. An emoji is asked for when a tracker is made
+(`trackerForm.js#createBlocker`, `EMOJI_BLOCKER`: the Details step's button
+reads "Pick an emoji" and opens the sheet); a workout, Books and Films start
+with theirs; first run writes one for every idea
+(`firstRun.js#seedItemsFor`, a typed idea's from `emojiSearch.js#emojiForWords`);
+saving settings never asks (`settingsBlocker`). The emoji sheet
+(`screens/shared/EmojiSheet.jsx`) searches every emoji
+(`utils/emojiSearch.js#searchEmojis` over `constants/emojis.js`), in nine
+groups, with suggestions from the tracker's name. The colour is six swatches
+and Any colour (`ui/Swatches`' `more`), which opens the colour sheet
+(`screens/shared/ColourSheet.jsx`: `ui/ColorField`, Hex, the seven): a hex,
+upper case, in the `color` field, which the lexicons already allow, so there
+is no lexicon, SQL or consumer change. A legacy hex draws as itself, no
+longer as its nearest label. The share card draws a route in a custom
+colour's mark (`api/og.js#routeMark`). A form submitted in a sheet stays in
+it (`ui/Sheet`), since both pickers open from inside a page's form. The
+sheets' words and rules are `utils/pickers.js` (pure), which the iOS app's
+`TrackerPickers.swift` is held to. In the iOS app (P14.4) the
+colour sheet is the system's picker (iOS spec 00, C-287, I-135).
+Preview: `--variant colours`.
 
 **Logging outside a check-in** is the log sheet (`screens/log/LogSheet.jsx`,
 `LogBodies.jsx`, `JournalBody.jsx`; `openLogSheet(trackerUri, { date })`), opened
@@ -1488,8 +1551,8 @@ derives your own standing on-device. Invites search Bluesky
 advisory `allowlist` of DIDs. Public standings read the
 `trackerapp_challenge_leaderboard` matview (`services/challengeService.js`;
 number/list in `sql/020`, time added in `sql/022`); dataset, game, project and
-range/limit ordering are on-device self-progress, and the public board stays dark
-until the consumer is updated. A private group's board is assembled from its members'
+range/limit ordering are on-device self-progress. The public board reads what the
+consumer indexed. A private group's board is assembled from its members'
 repos and works today (see Spaces). Notes on a challenge are `…comment` with
 `subjectCollection = …challenge`. UI: Groups and challenges at `/friends/groups`
 (`screens/groups/Groups.jsx`; a group's page at `?group=<space uri>`,
@@ -1590,8 +1653,8 @@ type in `SPACE_RULES` (all in `utils/accountDeletion.js`), a table in
 `backend/scripts/account-tables.mjs`, the contract's §3.2 and the newest
 migration with the function that deletes it (`sql/031` now). Another of the
 person's devices learns of it from the server (`DATA_DELETED`) and clears
-itself. The backend, web and SQL are live since 2026-12-27; the consumer's part
-(an account the network says is gone) waits on its update, and no real account
+itself. The backend, web and SQL are live since 2026-12-27, the consumer's part
+(an account the network says is gone) since 2026-12-29; no real account
 has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
 
@@ -1722,8 +1785,10 @@ the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and 
 those prices count; checkout takes the session token and stamps the session's
 DID into Stripe metadata, never a DID from the form; the webhook applies nothing
 without `STRIPE_WEBHOOK_SECRET`); an **App Store** subscription from the
-iOS app (the app is planned, `docs/ios/port/24-supporters-storekit.md`; its
-backend is built: `backend/api/appstore/{account-token,verify,notifications}.js`
+iOS app (the app and its backend are built,
+`docs/ios/port/24-supporters-storekit.md`, and nothing is set up in App
+Store Connect yet; the backend is
+`backend/api/appstore/{account-token,verify,notifications}.js`
 over `lib/appstore.js`, `lib/appstore-db.js` and Apple's root certificate
 embedded in `lib/apple-roots.js`, through `@apple/app-store-server-library`; a
 purchase belongs to the account whose app account token, a random UUID the
@@ -1789,8 +1854,8 @@ column or table is a real upsert error).
 **atproto Spaces (private data)**: support for the permissioned-data
 extension ([proposal 0016](https://github.com/bluesky-social/proposals/tree/main/0016-permissioned-data)),
 in the form the live network launched in December 2026; the alpha's forms are
-gone from the web and the backend ("From the alpha" in `docs/SPACES.md`), and
-the iOS app still speaks them. Read `docs/SPACES.md` before touching anything
+gone from the web, the backend and the iOS app ("From the alpha" in
+`docs/SPACES.md`). Read `docs/SPACES.md` before touching anything
 space-related. The default is unchanged: trackers go to the public repo and onto the firehose. Two space type
 declarations (`"type": "space"` lexicons, which `validate-lexicons.js` also checks):
 **`…personal`** (skey `self`, one private space per account, which also holds
@@ -1822,7 +1887,7 @@ each request signed with it (RFC 9421), so that runs in the backend
 names, less what the authority took down; `partial` when a writer's host didn't
 answer, which a caller must say rather than show a short list as whole). There is **no firehose for permissioned data**, so the
 consumer/AppView can never index any of it, which is also why the **private group
-challenge board works today** while the public one waits on the consumer. The
+challenge board** is worked out in the app, while the public one reads the index. The
 backend's pinned SDK predates spaces: space NSIDs pass through raw via the
 OAuth session's `fetchHandler`. The `space:` OAuth grant is **env-gated**
 (`ENABLE_SPACES`, off by default, on in production since 2026-12-27; once on,
@@ -1876,7 +1941,8 @@ group**, a session of its own per person and group: the host is the group's
 OAuth server, the person approves there, and the host narrows it to their roles
 and decides every write. `backend/lib/group-oauth.js` keeps those apart from
 sign-in, in the same table under `group:<person DID>::<group DID>`, and gives
-back at once a session someone other than the person who started it approved.
+back at once a session someone other than the person who started it approved,
+or whose host doesn't say who did.
 `backend/api/groups/[action].js` (`/groups/*`) allows only the methods it lists,
 and, as the group, writes only in the group's spaces, an invite in someone's
 inbox, and the group's own `org.atgrp.declaration`. `utils/atgroups.js#abilitiesOf`
@@ -1907,7 +1973,7 @@ reaches the AppView. An invite can also come as a push
 (`backend/lib/space-notify.js`, `sql/029`; no real PDS has called it yet). Find a
 group reads the declarations the consumer indexes (`sql/030`) and stays hidden
 until there are some. `sql/031` teaches account deletion and the daily session
-sweep about groups: after any re-run of `028`, run it again, or the sweep takes
+sweep about groups: after any re-run of `028`, run it again, then `032`, or the sweep takes
 every group session. Moderation (reports to a group, a queue, labels) is left to
 the host's tools; a group's `!takedown` labels are honoured on read. Checks:
 `check-atgroups`, and `check-groups` in the backend's `npm run check`. Preview:
@@ -1925,20 +1991,56 @@ instructions never name the personal space or a part. A workout (P8.5) is named
 with its sport, and its `moving` column as whole seconds. The `mcp/` server is the
 other route.
 
-**Dark until the consumer is updated.** The owner has run the consumer on a
-server since 30 June 2026 (`tracker-jetstream`), but it isn't indexing `app.ethogram.*`: on 2026-12-27 the
-public index held none, with five number trackers already made on the network.
-Most likely it still runs code from before that day's rename (nobody has looked
-at the server from here). Updating it is the owner's: `docs/ios/README.md`,
-"Yours to do, in order", 4. The AppView-dependent surfaces (public
-challenge standings, cross-user notifications, others' replies, the Following and
-All feeds and their counts, follower counts, levels from the view and the
-leaderboard, Discover, referral counts) are authored but dark until the consumer
-is indexing; each says it is coming online (an empty answer from an
-AppView not yet seen answering proves nothing, so counts hedge rather than print
-0), and the app keeps working. Writes (log, follow, like, reply, block) and
-personal reads work now against the PDS. What SQL is applied where:
-`docs/SETUP.md`.
+**The iOS app** (`ios/`, `docs/ios/`; read `docs/ios/README.md` first, and
+`port/00-conventions.md`, which is binding, before changing any Swift). A
+native port of the whole web app to iPhone and iPad (SwiftUI, iOS 27), over
+the same BFF, lexicons and AppView, written from the specs in
+`docs/ios/port/`. Every item of its build plan is done but what only the
+owner can do: the https sign-in callback on a real host, universal links,
+and App Store Connect with its sandbox and TestFlight. Five things are its
+own: Apple Health, synced both ways with trackers behind an opt-in (figures
+stay on the device unless a tracker's are copied into the account, and
+sensitive types never leave it; `port/20`, `25`, `26`); App Intents
+(Shortcuts, Siri, Spotlight, three Control Center controls, widgets and a
+Live Activity for the running clock; `21`); Apple Intelligence through the
+on-device Foundation Models framework, always as suggestions to confirm
+(shaping a typed idea into a tracker, suggesting a check-in question;
+`22`); check-in reminders as local notifications, so the times never leave
+the device; and supporting the app through StoreKit (`24`).
+`docs/design/companion-app.md`, the companion app planned at D-28, is a
+separate design; whether this app takes its place is the owner's to say.
+
+A util in TrackerKit is a port of the web's JS, held to it by fixtures the
+exporters write from that JS (`ios/Tools/`), so an expected value is worked
+out from the web's code, never from what Swift printed. Where the app means
+to differ from the web is a ruling in `00` §7 (C-1 on); a question only the
+owner can answer is in §8 (I-1 on), with what the app does until then.
+
+What has been checked: it was built between 21 and 26 December 2026 on a
+Mac with Xcode 27.2, and its last whole test run was on 28 and 29 December,
+over the web's `acf0bef2` with private spaces in the live form (C-290) and
+Atmosphere Groups (D-34, C-291 to C-302; `port/13-screens-social-you.md`
+§6.10) on top: the package, `TrackerTests` and `TrackerUITests` on an iPhone
+and an iPad simulator (`docs/ios/README.md`, "Status", has the counts). That
+was also the first Xcode build and run of Bluesky follows and blocks (D-36)
+and of emoji and any colour (D-37). An unsigned release archive passes
+`ios/Tools/check-release.mjs`; nothing has been signed or uploaded. It has
+been seen only in simulators, never on a device; nobody has signed in to a
+real account with it, nothing has been bought, and its spaces and groups have
+met no real host.
+
+**The index.** The consumer has run on a server of the owner's since 30 June 2026
+(`tracker-jetstream`) and indexes `app.ethogram.*` since 2026-12-29: until then it
+ran July's code and knew only the old names. That day its backfill read what
+everyone already here had made since the rename (two accounts, eight trackers).
+What reads the index: public challenge standings, cross-user notifications,
+others' replies, the Following and All feeds and their counts, follower counts,
+levels from the view and the leaderboard, Discover, referral counts. They have
+hardly been seen with real rows yet. While the index can't be reached, each says
+it is coming online (an empty answer from an AppView not yet seen answering
+proves nothing, so counts hedge rather than print 0), and the app keeps working:
+writes (log, follow, like, reply, block) and personal reads go to the PDS. What
+SQL is applied where: `docs/SETUP.md`.
 
 **UI history.** Multitrack (and before it GRAIN and the Observatory) drew these
 features until the Concept D swap (P2.11). Its five-tab dock, transport, Mark page
@@ -1948,16 +2050,14 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/031` is applied and `032` is not, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/032` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a
 scheduler for reminders (the VAPID keys and `CRON_SECRET` are set on the
 production backend, and `ENABLE_SPACES` and `ENABLE_GROUPS` are on there since
 2026-12-27: leave `ENABLE_SPACES` on, `docs/SPACES.md`, `docs/GROUPS.md`;
-`docs/SETUP.md`'s status), and the consumer's update (its code now covers
-`…follow`/`…like`/`…progress`/`…referral`/`…block`/`…time`/`…game` and the
-`trackerapp_levels`/`trackerapp_referrals` views). Also: an in-app owner
+`docs/SETUP.md`'s status). Also: an in-app owner
 report queue (the Supabase dashboard for now); charts, photos and XP on space
 trackers, incremental `listRepoOps`, moving a tracker between repos; the known gaps
 in `plan.md` (area order, a rolling challenge window). Put

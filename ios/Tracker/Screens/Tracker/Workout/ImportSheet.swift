@@ -66,7 +66,7 @@ private struct ImportFiles: View {
         let tracker = model.tracker, color = TrackerLabels.colorIdOf(tracker), ticked = model.ticked(list)
         SheetScaffold(
             title: WorkoutImport.importTitle(tracker), description: WorkoutImport.description,
-            leading: RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: tracker, kind: nil)), color: color), escapeCloses: false,
+            leading: RowIcon(emoji: TrackerGlyph.emoji(for: tracker, kind: nil), color: color), escapeCloses: false,
             onClose: close
         ) {
             VStack(alignment: .leading, spacing: Space.s4) {

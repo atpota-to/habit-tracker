@@ -17,7 +17,7 @@ enum GroupsBench {
     static let metric = FriendsBench.metric
     static let imperial = FriendsBench.imperial
     static let engine = GoalEngine(cal: cal, viewer: metric)
-    static let GROUP = "at://\(ME)/space/\(NS).group/3grp"
+    static let GROUP = "at:space/\(ME)/\(NS).group/3grp"
 
     static func json(_ text: String) -> JSONObject { SocialBench.json(text) }
     static func value(_ text: String) -> ChallengeValue { ChallengeValue(raw: json(text)) }

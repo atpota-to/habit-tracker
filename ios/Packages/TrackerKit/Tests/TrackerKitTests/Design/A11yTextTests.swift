@@ -334,7 +334,7 @@ struct A11yTextTests {
         let words = LedgerWords.default
         var out: [(file: String, strings: [String])] = []
         func add(_ file: String, _ strings: [String]) { out.append((file, strings)) }
-        add("Swatches", [D.swatches])
+        add("Swatches", [D.swatches, D.anyColour])
         add("AmountInput", [D.quickPicks])
         add("CountInput", [D.quickPicks, D.oneLess, D.oneMore])
         add("DayPicker", [D.dayLegend, D.today, D.yesterday, D.pickADay, D.whichDay])

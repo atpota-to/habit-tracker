@@ -1,7 +1,7 @@
 // Friends' rail on iPad (docs/ios/port/13-screens-social-you.md §2.4;
 // `GroupsCard` and `FeaturedChallenge` in `src/screens/friends/
-// GroupsStrip.jsx`; DD5): a row for each of your challenges and private
-// groups, then the next challenge you could join, on its colour.
+// GroupsStrip.jsx`; DD5): a row for each of your challenges and groups, then
+// the next challenge you could join, on its colour.
 
 import SwiftUI
 import TrackerKit
@@ -29,8 +29,9 @@ struct GroupsRailCard: View {
                 } else {
                     none
                 }
-                GroupsSpaceNote(entries: entries, groups: groups)
-                    .padding(EdgeInsets(top: Space.s2, leading: Space.s1, bottom: Space.s3, trailing: Space.s1))
+                if let note = model.spaceNote {
+                    GroupsSpaceNote(note).padding(EdgeInsets(top: Space.s2, leading: Space.s1, bottom: Space.s3, trailing: Space.s1))
+                }
             }
         }
     }
@@ -42,7 +43,7 @@ struct GroupsRailCard: View {
             title: entry.name, subtitle: entry.space == nil ? nil : "Group challenge", value: value, chevron: false,
             target: .perform { router.openChallenge(entry.uri, value: entry.challenge.challenge) }, size: .md
         ) {
-            RowIcon(icon: ConceptIcon(strip.glyph), color: strip.color, size: .s32)
+            RowIcon(emoji: strip.emoji, color: strip.color, size: .s32)
         } trailing: {
             if strip.value == .loading { SkeletonBlock(width: .points(56), height: 14).padding(.trailing, 6) }
         }
@@ -52,12 +53,16 @@ struct GroupsRailCard: View {
     private func row(_ group: FriendsGroup) -> some View {
         let members = FriendsGroups.membersText(group.members.map(Double.init))
         return ListRow(
-            title: group.name, subtitle: "Private group", value: members.isEmpty ? nil : ListRowValue(members), chevron: false,
-            target: .perform { router.openGroup(group.uri) }, size: .md
+            title: group.name, subtitle: group.kindWord, value: members.isEmpty ? nil : ListRowValue(members), chevron: false,
+            target: .perform { router.openGroup(group.ref) }, size: .md
         ) {
-            RowIcon(icon: .lock, size: .s32, tone: .neutral)
+            if let did = group.did {
+                GroupFace(did: did, name: group.name, cid: group.avatarCid, size: .s32)
+            } else {
+                RowIcon(icon: .lock, size: .s32, tone: .neutral)
+            }
         }
-        .opens(.group(uri: group.uri))
+        .opens(.group(uri: group.ref))
     }
 
     private var none: some View {

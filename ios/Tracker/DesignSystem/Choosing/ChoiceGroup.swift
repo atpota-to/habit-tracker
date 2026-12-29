@@ -122,7 +122,7 @@ struct ChoiceFieldset<Content: View>: View {
                     .type(.secondary, weight: .heavy)
                     .padding(.horizontal, Space.s1)
                     .padding(.bottom, Space.s2)
-                    .accessibilityHidden(true)
+                    .namesItsControl()
             }
             content
             if let hint {

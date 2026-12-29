@@ -4,9 +4,17 @@ For the owner. CLAUDE.md is yours to change; each part says what is in it alread
 for the app itself and for Delete account are in [README.md](README.md), "Words
 for CLAUDE.md"; here are the rest.
 
+**2026-12-28.** At the owner's word, CLAUDE.md now describes the app as built:
+its `ios/` and `docs/ios/` bullets (item 1 of the first list below, and item 1
+of "Apple Health's past"), Supporters (item 29) and a paragraph in Status,
+"The iOS app". Nothing else here was applied or checked again that day, and
+some of it may have reached CLAUDE.md through `main` since it was written:
+read each item against the file before using it.
+
 - [The bugs mended in both apps](#the-bugs-mended-in-both-apps)
 - [Apple Health's past](#apple-healths-past)
 - [New trackers start Public](#new-trackers-start-public)
+- [Private spaces and Atmosphere Groups on iOS](#private-spaces-and-atmosphere-groups-on-ios)
 
 ## The bugs mended in both apps
 
@@ -411,3 +419,63 @@ matched in English, so some are missed and start Public.
 **8. "Status", Workouts.** Now: `(heart rate starts Public, an open question in spec §10.30)`. In its place: `(heart rate has no default: its column asks, D-35)`.
 
 **9. "Status", First run and signing in.** After "who sees each one", `: SetupStep`: "a health idea starts on Choose, and neither way to finish goes on until each is picked".
+
+## Private spaces and Atmosphere Groups on iOS
+
+**Applied on 29 December 2026**: items 1 to 5 are in CLAUDE.md, in the same change as
+the work they describe, since CLAUDE.md asks to be changed with it. Kept here as
+the record of what was replaced.
+
+Written on 28 December 2026, against CLAUDE.md at `acf0bef2` with one change
+already in it: "atproto Spaces" says the alpha's forms are gone from the iOS app
+too. These go with it, or the file says both.
+
+**1. "Status", "The iOS app", its last paragraph ("What has been checked").**
+Now: from "and its last whole test run was on 27 December" to "whether it takes
+part is the owner's to say)."
+In its place:
+```md
+and its last whole test run was on 28 and 29 December 2026,
+over the web's `acf0bef2` with private spaces in the live form (C-290) and
+Atmosphere Groups (D-34, C-291 to C-302; `port/13-screens-social-you.md` §6.10)
+on top: the package, `TrackerTests` and `TrackerUITests` on an iPhone and an iPad
+simulator (`docs/ios/README.md`, "Status", has the counts). That was also the first
+Xcode build and run of Bluesky follows and blocks (D-36) and of emoji and any colour
+(D-37). An unsigned release archive passes `ios/Tools/check-release.mjs`; nothing
+has been signed or uploaded. It has been seen only in simulators, never on a
+device; nobody has signed in to a real account with it, nothing has been bought,
+and its spaces and groups have met no real host.
+```
+
+**2. "Status", the phases.**
+Now: "on the web; its
+iOS port (P14.4) is written and not yet built with Xcode. The iOS app is
+built too: "The iOS app", below."
+In its place:
+```md
+in both apps (P14.4 is the iOS one). The iOS app is built too: "The iOS app",
+below.
+```
+
+**3. "Status", the emoji and any colour paragraph.**
+Now: "The iOS port (P14.4) is written, its
+core tested on Linux and its app only parsed, never built
+(`docs/ios/README.md`, "Next session: start here"); a build from before it
+draws a hex as the nearest of the six named colours, and line glyphs. There
+the colour sheet is the system's picker (iOS spec 00, C-287, I-135)."
+In its place:
+```md
+In the iOS app (P14.4) the colour sheet is the system's picker (iOS spec 00,
+C-287, I-135).
+```
+
+**4. The order of the SQL.** `sql/032` makes one view and one function of 031's
+again, so it goes last.
+- "Repository layout", `sql/`. Now: "after any re-run of `028`, run `031` again)".
+  In its place: "after any re-run of `028`, run `031` again, then `032`)".
+- "Atmosphere Groups". Now: "after any re-run of `028`, run it again, or the sweep
+  takes every group session." In its place: "after any re-run of `028`, run it
+  again, then `032`, or the sweep takes every group session."
+
+**5. "Atmosphere Groups", after "a session someone other than the person who started
+it approved".** Add: ", or whose host doesn't say who did".

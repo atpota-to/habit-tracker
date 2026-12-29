@@ -50,6 +50,17 @@ import Testing
         #expect(try file.open().ops(for: V.me) == [k1, k2], "skipped, never the whole log")
     }
 
+    /// One for a space in the alpha's form, from an earlier build: no host has
+    /// it any more, so it is dropped, alone, and never sent to the public repo.
+    @Test func aSpaceOfTheAlphas() throws {
+        let alpha = "at://did:plc:me/space/app.ethogram.personal/self"
+        let entry = V.op("e", "entry", "r1", ts: 1), old = V.op("o", "entryPart", "r1", ["fields": []], space: alpha, ts: 2)
+        let kept = V.op("k", "entryPart", "r2", ["fields": []], space: V.personal, ts: 3)
+        let file = MemoryOutboxLog(try put(old) + line(["puts": [.object(entry.json), .object(old.json)]]) + put(kept))
+        #expect(try file.open().ops(for: V.me) == [entry, kept])
+        #expect(OutboxOp(json: old.json) == nil && OutboxOp(json: kept.json) == kept)
+    }
+
     @Test func emptyFiles() throws {
         for text in [nil, "", "\n"] as [String?] {
             #expect(try MemoryOutboxLog(text).open().count(for: V.me) == 0)

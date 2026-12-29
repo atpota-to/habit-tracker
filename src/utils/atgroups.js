@@ -421,13 +421,23 @@ export function ruleRecord({ title, text, order } = {}) {
   return out
 }
 
-/** The rules renumbered 0..n in the order given: the writes a move makes, only those whose order changes. */
-export function reorderRules(rules, from, to) {
-  const list = [...(rules || [])]
-  if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to) return []
-  const [moved] = list.splice(from, 1)
-  list.splice(to, 0, moved)
-  return list.map((r, i) => ({ rule: r, order: i })).filter(({ rule, order }) => rule.order !== order)
+/**
+ * The rules in the order of `rkeys`, as Change the order draws them: a rule
+ * they don't name (another admin's, made meanwhile) comes after the others in
+ * its own order, and a rkey that is no rule any more is passed over.
+ */
+export function rulesInOrder(rules, rkeys) {
+  const all = rules || []
+  const byKey = new Map(all.map((r) => [r.rkey, r]))
+  const named = new Set((rkeys || []).map((k) => byKey.get(k)).filter(Boolean))
+  return [...named, ...all.filter((r) => !named.has(r))]
+}
+
+/** The writes that put the rules in the order of `rkeys`: numbered 0..n, only those whose `order` changes. */
+export function orderRules(rules, rkeys) {
+  return rulesInOrder(rules, rkeys)
+    .map((rule, order) => ({ rule, order }))
+    .filter(({ rule, order }) => rule.order !== order)
 }
 
 // ---- space policies (org.atgrp.policy) ----

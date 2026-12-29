@@ -370,7 +370,7 @@ group('the figure movers carry checkpoints', () => {
 })
 
 group('Save and Next stop on a marked checkpoint', () => {
-  const draft = { name: 'Books', substrate: 'number', inputMethod: 'value', config: { unit: 'books', scale: 0 }, goal: booksGoal({ checkpoints: [{ value: 30 }] }) }
+  const draft = { name: 'Books', icon: '📚', substrate: 'number', inputMethod: 'value', config: { unit: 'books', scale: 0 }, goal: booksGoal({ checkpoints: [{ value: 30 }] }) }
   eq(P.checkpointProblem(draft.goal), 'past', 'at or past the target')
   eq(createBlocker(draft), CHECKPOINT_BLOCKER, 'Create stops')
   eq(settingsBlocker(draft), 'Fix the marked checkpoint to save', 'Save stops')

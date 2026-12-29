@@ -133,6 +133,7 @@ import {
 } from './workout.js'
 import { ROUTE_TRIM_METRES } from './route.js'
 import { LIBRARY_IDS, LIBRARY_WORDS, libraryById, libraryConnection, libraryOf } from './library.js'
+import { GLYPH_EMOJI, SPORT_EMOJI, emojiOf } from './trackerGlyph.js'
 
 const clamp6 = (n) => Math.max(0, Math.min(6, Math.trunc(Number(n) || 0)))
 const isObject = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -237,9 +238,20 @@ function blankField() {
  * per-kind settings and drops a goal or a connection tuned for the old one,
  * keeping the name, colour and question.
  */
+/** What stops a tracker with no emoji being created (D-37), in the button's words. */
+export const EMOJI_BLOCKER = 'Pick an emoji to continue'
+
+// The emoji a kind that names itself starts with (a workout's sport, Books,
+// Films): offered, never held against one the person picked.
+const TEMPLATE_EMOJI = new Set([...Object.values(SPORT_EMOJI), GLYPH_EMOJI.book, GLYPH_EMOJI.film])
+/** A draft's emoji once a template offers `emoji` ('' for none): the template's, unless the person picked their own. */
+const seededIcon = (draft, emoji) => (!emojiOf(draft?.icon) || TEMPLATE_EMOJI.has(draft.icon) ? emoji || '' : draft.icon)
+
 export function pickKind(draft, kindId) {
-  const d0 = draft || EMPTY_DRAFT
-  if (kindOf(d0) === kindId) return d0
+  const from = draft || EMPTY_DRAFT
+  if (kindOf(from) === kindId) return from
+  // A sport's or a library's own emoji goes with it; one the person picked stays.
+  const d0 = kindOf(from) === 'workout' || libraryOf(from) ? { ...from, icon: seededIcon(from, '') } : from
   // A workout's metrics are its sport's defaults: another kind drops them
   // (its mode and sport go with its config).
   const d = kindOf(d0) === 'workout' ? withoutMetrics(d0) : d0
@@ -286,6 +298,7 @@ function pickLibrary(d, id) {
   return {
     ...clean,
     name: named ? lib.name : d.name,
+    icon: seededIcon(d, GLYPH_EMOJI[lib.glyph]),
     config: { ...config, unit: lib.many, scale: 0 },
     connection: libraryConnection(id),
     connectionBackfill: true,
@@ -358,6 +371,7 @@ export function pickSport(draft, sport, { system = U.viewerSystem() } = {}) {
   return {
     ...draft,
     name: template ? seeded.name : draft.name,
+    icon: seededIcon(draft, seeded.icon || SPORT_EMOJI[sport]),
     color: draft.color || seeded.color || '',
     config: { entryMode: 'workout', sport, fields: askHeart(fields), rollups: [] },
     goal,
@@ -829,8 +843,12 @@ export function madeWords(tracker, { deferredImport = false } = {}) {
  * leave half done (a rating whose top is not above its bottom, a connection
  * with nothing to count). `privacy` (what a column's Who can see it reads):
  * a workout's heart rate column offered there waits for its answer (D-35).
+ *
+ * `emoji: false` leaves out the emoji a new tracker has to have (D-37): a
+ * tracker's settings, where one made before it, or by another app, saves
+ * as it is.
  */
-export function createBlocker(d, { goal = true, privacy = null } = {}) {
+export function createBlocker(d, { goal = true, emoji = true, privacy = null } = {}) {
   // A workout: its sport, then a column, before anything else.
   const w = workoutBlocker(d)
   if (w) return w
@@ -845,6 +863,9 @@ export function createBlocker(d, { goal = true, privacy = null } = {}) {
   if (libraryOf(d) && d.space) return 'Books and films can’t go in a private space'
   const base = blockerFor(d)
   if (base) return base
+  // Every new tracker has an emoji of its own (D-37); asked after its name,
+  // whose words the picker suggests from.
+  if (emoji && !emojiOf(d?.icon)) return EMOJI_BLOCKER
   if (d?.substrate === 'number' && d.inputMethod === 'rating') {
     const r = d.config?.rating
     if (r && !cleanRating(r)) return 'Make the top of the range higher than the bottom'
@@ -899,7 +920,7 @@ export function settingsBlocker(d, { storedKeys = new Set(), privacy = null } = 
   // is worked out from it).
   const rows = d?.substrate === 'dataset' ? d.config?.fields || [] : d?.substrate === 'game' ? d.config?.roundFields || [] : []
   if (rows.some((r) => r.key && storedKeys.has(r.key) && !String(r.label || '').trim())) return 'Name every column that holds data'
-  return createBlocker(d, { privacy }).replace(/ to continue$/, ' to save')
+  return createBlocker(d, { emoji: false, privacy }).replace(/ to continue$/, ' to save')
 }
 
 /**

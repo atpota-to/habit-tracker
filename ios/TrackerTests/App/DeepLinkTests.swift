@@ -18,13 +18,15 @@ struct DeepLinkTests {
 
     /// The page a link's Back goes to is under it, and its place is chosen.
     @Test func aLinkOpensOverThePageAboveIt() {
-        let run = "at://did:plc:me/app.ethogram.number/3krun", crew = "at://did:plc:rowan/space/app.ethogram.group/3kcrew"
+        let run = "at://did:plc:me/app.ethogram.number/3krun", crew = "at:space/did:plc:rowan/app.ethogram.group/3kcrew"
         let rows: [(String, Place?, [AppRoute])] = [
             ("/check-ins/evening", .you, [.checkins, .checkinSetup(id: "evening")]),
             ("/settings/invites", .you, [.settings, .invites]),
             ("/settings/delete-account", .you, [.settings, .deleteAccount]),
             ("/leaderboard", .you, [.achievements, .leaderboard]),
             ("/friends/groups?group=x", .friends, [.groups, .group(uri: "x")]),
+            // What a sign-in as the group left on the web's address says nothing here.
+            ("/friends/groups?group=did%3Aplc%3Acrew&group-signin=done&error=x", .friends, [.groups, .group(uri: "did:plc:crew")]),
             ("/challenge/did:plc:mira/3k", .friends, [.groups, .challenge(uri: "at://did:plc:mira/app.ethogram.challenge/3k")]),
             ("/profile/mira.test/followers", .friends, [.profile(actor: "mira.test", tab: nil), .profile(actor: "mira.test", tab: .followers)]),
             ("/profile/alex.test/followers", .you, [.profile(actor: "alex.test", tab: .followers)]),
@@ -41,6 +43,10 @@ struct DeepLinkTests {
             // A member's tracker is on their group's page, and on no profile.
             ("/space/did:plc:rowan/app.ethogram.group/3kcrew/did:plc:mira/app.ethogram.number/km", .friends,
              [.groups, .group(uri: crew), .tracker(uri: "\(crew)/did:plc:mira/app.ethogram.number/km", suffix: nil)]),
+            // The same in an Atmosphere Group, whose page its space opens.
+            ("/space/did:plc:crew/app.ethogram.group/tracker/did:plc:mira/app.ethogram.number/km", .friends,
+             [.groups, .group(uri: "at:space/did:plc:crew/app.ethogram.group/tracker"),
+              .tracker(uri: "at:space/did:plc:crew/app.ethogram.group/tracker/did:plc:mira/app.ethogram.number/km", suffix: nil)]),
             ("/space/did:plc:rowan/app.ethogram.group/3kcrew/did:plc:me/app.ethogram.number/km", .trackers,
              [.tracker(uri: "\(crew)/did:plc:me/app.ethogram.number/km", suffix: nil)]),
             ("/friends/groups/new-group", .friends, [.groups]),
@@ -61,6 +67,11 @@ struct DeepLinkTests {
         #expect(DeepLink.resolve("/trackers/new?kind=books", me: Self.me).flow == .newTracker(step: .kind, kind: .books, startIn: nil))
         #expect(DeepLink.resolve("/trackers/new?in=personal", me: Self.me).flow == .newTracker(step: .kind, kind: nil, startIn: .personal))
         #expect(DeepLink.resolve("/trackers/new/all?kind=auto&in=group", me: Self.me).flow == .newTracker(step: .all, kind: .auto, startIn: nil))
+        #expect(DeepLink.resolve("/friends/groups/new-group?kind=own", me: Self.me).newGroupKind == .own)
+        for address in ["/friends/groups/new-group", "/friends/groups/new-group?kind=private", "/friends/groups/new-group?kind=x",
+                        "/friends/groups?kind=own"] {
+            #expect(DeepLink.resolve(address, me: Self.me).newGroupKind == nil, "\(address)")
+        }
         // A kind a link can't start on is no kind.
         #expect(DeepLink.resolve("/trackers/new?kind=workout", me: Self.me).flow == .newTracker(step: .kind, kind: nil, startIn: nil))
     }
@@ -119,7 +130,7 @@ struct DeepLinkTests {
         ("/trackers/new/goal/x", "NewTracker kind"),
         ("/friends", "Friends"),
         ("/friends/groups", "Groups"),
-        ("/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Ame%2Fspace%2Fapp.ethogram.group%2F3k", "Group at://did:plc:me/space/app.ethogram.group/3k"),
+        ("/friends/groups?group=at%3Aspace%2Fdid%3Aplc%3Ame%2Fapp.ethogram.group%2F3k", "Group at:space/did:plc:me/app.ethogram.group/3k"),
         ("/friends/groups/new", "NewChallenge"),
         ("/friends/groups/new-group", "NewGroup"),
         ("/friends/groups/x", "NotFound"),
@@ -176,9 +187,9 @@ struct DeepLinkTests {
         ("/profile/did:plc:me/app.ethogram.folder/3kabc/edit", "NotFound"),
         ("/profile/did:plc:me/app.ethogram.follow/3kabc", "NotFound"),
         ("/profile/did:plc:b/app.bsky.feed.post/3kabc", "NotFound"),
-        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc", "Tracker at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc suffix=null"),
-        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc/edit/more", "TrackerSettings at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc section=more"),
-        ("/space/did:plc:b/app.ethogram.group/3kg/did:plc:b/app.ethogram.challenge/3kabc", "Challenge at://did:plc:b/space/app.ethogram.group/3kg/did:plc:b/app.ethogram.challenge/3kabc"),
+        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc", "Tracker at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc suffix=null"),
+        ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc/edit/more", "TrackerSettings at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kabc section=more"),
+        ("/space/did:plc:b/app.ethogram.group/3kg/did:plc:b/app.ethogram.challenge/3kabc", "Challenge at:space/did:plc:b/app.ethogram.group/3kg/did:plc:b/app.ethogram.challenge/3kabc"),
         ("/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folder/3kabc", "NotFound"),
         ("/space/did:plc:me/app.ethogram.personal", "NotFound"),
         ("/profile/a//b", "NotFound"),

@@ -80,7 +80,7 @@ private struct TrackerHead: View {
 
     var body: some View {
         SolidHero(
-            color: TrackerLabels.colorIdOf(tracker), icon: ConceptIcon(TrackerGlyph.name(for: tracker)),
+            color: TrackerLabels.colorIdOf(tracker), emoji: TrackerGlyph.emoji(for: tracker),
             title: page.name(of: tracker, or: "Untitled"), description: page.isArchived(tracker) ? "Archived" : nil,
             figureLabel: hero.label.isEmpty ? nil : hero.label, value: hero.value, unit: hero.unit.isEmpty ? nil : hero.unit,
             progress: hero.progress.map { (value: $0.value, max: $0.max, mark: $0.mark) },

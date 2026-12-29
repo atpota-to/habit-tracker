@@ -29,9 +29,20 @@ import Testing
         #expect(length("note", long) == 3000)
         #expect(length("polyline", String(repeating: "_p", count: 90_000)) == 7200)
         #expect(length("uri", "at://" + String(repeating: "a", count: 90_000)) == 3000)
+        #expect(length("uri", "at:space/did:web:" + String(repeating: "a", count: 400) + "/x/y") == 421)
         // One character, of four hundred thousand marks.
         let marked = JSONValue.object(["name": .string("a" + String(repeating: "\u{301}", count: 400_000))]).foreign.objectValue?["name"]?.stringValue
         #expect(marked?.unicodeScalars.count == 9)
+    }
+
+    /// It is written back as it was read when the role is saved: cut, it would
+    /// lose the actions that narrow it.
+    @Test func whatARoleAllowsComesWhole() {
+        let allows = "space:x?" + String(repeating: "collection=app.ethogram.number&", count: 12) + "action=read"
+        let group = "did:plc:walkers", role: JSONValue = ["permissions": [.string(allows)], "displayName": "Coach"]
+        let row: JSONValue = ["did": .string(group), "collection": .string(AtGrp.role), "rkey": "coach", "uri": "x", "value": role]
+        let roster = AtGroupRoster(records: [SpaceReadRecord(json: row, reader: "did:plc:me")].compactMap(\.self), group: group)
+        #expect(AtGroups.roleRecord(AtGroupAdmin.roleDraft(roster.role("coach")))["permissions"] == [.string(allows)])
     }
 
     @Test func aListIsNoLongerThanAnyOfThem() {

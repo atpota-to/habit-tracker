@@ -184,12 +184,4 @@ nonisolated final class AreaUITests: XCTestCase {
         wait(starting(app, "Add to Body"))
         try assertFits(app, "Add to Body")
     }
-
-    @MainActor private func becomes(_ done: () -> Bool) -> Bool {
-        for _ in 0..<50 {
-            if done() { return true }
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        return false
-    }
 }

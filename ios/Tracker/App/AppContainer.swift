@@ -32,6 +32,7 @@ import TrackerKit
     let auth: AuthSession
     let store: TrackerStore
     let spaces: SpaceStore
+    let groups: AtGroupStore
     let sync: SyncStatus
     let toasts: ToastCenter
     let device: CheckinDeviceStore
@@ -163,12 +164,18 @@ import TrackerKit
                                  links: AppLinks(origin: parts.config.webAppURL?.absoluteString), clock: parts.clock,
                                  ids: parts.ids, connectivity: parts.connectivity, health: parts.health?.health, haptic: Haptics.fire)
         self.store = store
-        notifications = NotificationStore(kv: parts.kv, connectivity: parts.connectivity) { [weak store] did in
+        let groups = AtGroupStore(kv: parts.kv, toasts: toasts, clock: parts.clock, spaces: spaces,
+                                  mayWrite: { [weak store] in store?.mayWrite($0) ?? false }) { services.groups(of: $0) }
+        self.groups = groups
+        let notifications = NotificationStore(kv: parts.kv, connectivity: parts.connectivity, clock: parts.clock,
+                                              isConfigured: services.db != nil) { [weak store] did in
             // Whom the account has blocked, as far as this device knows.
             let own = store?.ownBlockRead() ?? (blockedDids: [], localOutgoing: false)
             return await services.notifications.loadNotificationsResult(did: did, blockedDids: own.blockedDids,
                                                                         localOutgoing: own.localOutgoing)
         }
+        self.notifications = notifications
+        groups.onChange { [weak groups, weak notifications] in notifications?.setGroupRows(groups?.noticeRows ?? []) }
         libraries = LibraryStore(environment: .live(store: store, client: services.client))
 
         let memory = ClockMemory(store: parts.kv)
@@ -177,9 +184,10 @@ import TrackerKit
         actors = ActorDirectory { try await services.identity.resolveHandleToDid($0) }
 
         // The session, and what changing it does.
-        signOut = StoreSignOut(store: store, spaces: spaces, device: device, notifications: notifications, toasts: toasts,
+        signOut = StoreSignOut(store: store, spaces: spaces, groups: groups, device: device, notifications: notifications, toasts: toasts,
                                compose: compose, celebrations: celebrations, onboarding: onboarding, libraries: libraries)
         auth = AuthSession(client: services.client, web: parts.web, kv: parts.kv, coordinator: signOut, clock: parts.clock)
+        groups.signIn = { [weak auth] group, did in await auth?.signInAsGroup(group, as: did) ?? .cancelled }
         deletion = AccountDeletionModel(auth: auth) { [connectivity = parts.connectivity, sleep = parts.deletionSleep, spaces] did in
             services.deletion(of: did, isOnline: { await connectivity.isOnline }, knownSpaces: { await store.spacesKnown(of: did, spaces) }, sleep: sleep)
         }
@@ -187,7 +195,7 @@ import TrackerKit
         // Other people's things.
         let socialServices = SocialServices(services)
         social = SocialContext(
-            store: store, spaces: spaces, sync: sync, toasts: toasts, appView: AppViewTrust(configured: services.db != nil),
+            store: store, spaces: spaces, groups: groups, sync: sync, toasts: toasts, appView: AppViewTrust(configured: services.db != nil),
             caches: SocialCaches(services: socialServices, kv: parts.kv, clock: parts.clock), services: socialServices, clock: parts.clock,
             me: { [weak auth] in
                 auth?.session.map { ProfileSessionLite(handle: $0.handle, displayName: $0.displayName, avatar: $0.avatar) }
@@ -249,6 +257,7 @@ import TrackerKit
         let reminders = reminders, auth = auth
         device.removeReminders = { await reminders.removeAll() }
         router.me = { [weak auth] in auth?.session.map { RouteParser.Me(did: $0.did, handle: $0.handle) } }
+        router.groupNamed = { [weak groups] in groups?.did(named: $0) }
         auth.openPath = { [weak router] in router?.open(address: $0) }
         compose.setHandler { [weak router] in router?.overlays.openCompose($0) }
         router.overlays.refuses = { [toasts] payload in
@@ -443,6 +452,7 @@ import TrackerKit
         reminderSync.bound(did)
         notifications.initialize(did: did)
         spaces.start(did: did)
+        groups.start(did: did)
         notificationsReadAt = clock.now()
     }
 
@@ -489,6 +499,7 @@ import TrackerKit
         auth.connectivityRestored()
         deletion.wake()
         Task { await appStore.refresh() }
+        Task { await groups.recheck() }
     }
 
     /// The app is in front again. What was read less than a minute ago isn't
@@ -510,6 +521,7 @@ import TrackerKit
         Task { await badge.sync() }
         store.foregroundResync()
         Task { await store.reconcileRecentDays() }
+        Task { await groups.cameToFront() }
         let now = clock.now()
         if notificationsReadAt.map({ now.timeIntervalSince($0) >= 60 }) ?? true {
             notificationsReadAt = now

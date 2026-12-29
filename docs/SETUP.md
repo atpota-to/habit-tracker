@@ -61,26 +61,28 @@ on a server of its own) — plus **Supabase**.
   `https://canopy.site`, so New group can start an Atmosphere Group there, if
   that host lets the person (no group has been started from here yet).
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
-  Find a group stays hidden until the consumer indexes `org.atgrp.declaration`
-  (§6).
-- ▢ **Bluesky follows and blocks** (D-36): apply `sql/032_bluesky_graph.sql`,
-  then update the consumer (§6). Until both are there the app doesn't offer it,
-  so the web can be deployed at any time.
+  The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
+  group stays hidden until there is one.
+- ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
+  applied on 2026-12-28, and the consumer that fills it is live since
+  2026-12-29 (§6). Nobody has turned it on yet.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
-  so the consumer can deploy on them (§6).
+  and the consumer runs on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
   and the web since 2026-12-27 (#183), `sql/028_account_deletion.sql` the same
-  day, and the daily sweep (§1). ▢ Still to do: the consumer (below). Nobody has
+  day, the daily sweep (§1), and the consumer since 2026-12-29 (below). Nobody has
   deleted a real account with it yet: `docs/ios/README.md`, "Yours to do, in
   order", 6.
 
-- ▢ **The consumer needs updating** (§6). It has run on a server of the owner's since
-  30 June 2026, as `tracker-jetstream`, but isn't indexing `app.ethogram.*`: on 2026-12-27 the
-  public index held one comment from July and nothing under the new names, with
-  five number trackers already made on the network. Most likely it still runs
-  code from before that day's rename; `journalctl -u tracker-jetstream` on the
-  server would say. To update it: `docs/ios/README.md`, "Yours to do, in order",
-  4. Its first look at every account then reads what it missed.
+- ✅ **The consumer is up to date** (§6). It has run on a server of the owner's
+  since 30 June 2026, as `tracker-jetstream`, and indexes `app.ethogram.*` since
+  2026-12-29, when it got the code of `7b6dd21` and its backfill was run. The
+  seven rows it held under the old names, a test account's, are gone.
+- **From then on it deploys itself**: a push to `main` that touches
+  `jetstream-consumer/` checks it, then puts it live on the server, once the
+  repository has the `DROPLET_DEPLOY_KEY` secret (`jetstream-consumer/README.md`,
+  "Deploy"). New SQL goes in before the merge: without its columns the deploy
+  stops and says which are missing.
 
 ## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 
@@ -186,7 +188,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > what is now a view (skip it when `trackerapp_supporters_016` exists).
 > `027` itself can be run again, and then **`028` must be run after it, always**:
 > `027`'s `trackerapp_apply_entitlement` would give a deleted account's payments
-> back to it. `028` can be run again at any time, and then `031` after it.
+> back to it. `028` can be run again at any time, and then `031` after it, and
+> `032` after that once it is in: each makes some of the one before it again.
 >
 > **`028_account_deletion.sql` is ✅ applied** (2026-12-27, as
 > `trackerapp_028_account_deletion`), just after the backend that uses it. The
@@ -269,8 +272,8 @@ import the same repo twice.
 | `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
-| `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
-| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
+| `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
+| `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
@@ -424,7 +427,8 @@ when it last looked in `tracker-looks.json` beside its cursor. After a new
 Supabase key it must be restarted; until then it waits and loses nothing.
 `docs/design/account-deletion.md` §11.
 
-See `jetstream-consumer/README.md` for the systemd unit and details.
+**Updating it** is a push to `main`: `jetstream-consumer/README.md`, "Deploy",
+which has the systemd unit and the rest.
 
 ## 7. Troubleshooting
 

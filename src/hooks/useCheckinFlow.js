@@ -142,7 +142,6 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
   const [none, setNone] = useState(null)
   const [rkey, setRkey] = useState(null)
   const [view, setView] = useState(initial?.card || null)
-  const [enter, setEnter] = useState(null)
   const [last, setLast] = useState(null) // { kind: 'answer' | 'skip' | 'later', uri, plan, undoable }
   const [sessionLater, setSessionLater] = useState([])
   const [notes, setNotes] = useState({}) // notes written before the answer, by tracker uri
@@ -443,7 +442,6 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         return
       }
       setView(null)
-      setEnter('forward')
     },
     [onDone, rkey, carryFor],
   )
@@ -733,7 +731,6 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
         await revert(l)
         setLast(null)
         setView(l.uri)
-        setEnter('back')
       }),
     [run, last, rkey, revert],
   )
@@ -748,14 +745,12 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     run(async () => {
       await revert(l, { reopen: !!l.reopen })
       setView(l.uri)
-      setEnter('back')
     })
   }, [phase, rkey, initial, run, revert])
 
   const back = useCallback(() => {
     if (index <= 0) return false
     setView(sequence[index - 1].uri)
-    setEnter('back')
     return true
   }, [index, sequence])
 
@@ -766,7 +761,6 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
       return
     }
     setView(null)
-    setEnter('forward')
   }, [current, moveOn])
 
   /** Open any card of this occurrence (the desktop queue, the summary). */
@@ -774,7 +768,6 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     (uri) => {
       const i = sequence.findIndex((x) => x.uri === uri)
       if (i < 0) return
-      setEnter(i < index ? 'back' : 'forward')
       setView(uri)
     },
     [sequence, index],
@@ -848,7 +841,6 @@ export function useCheckinFlow(id, { initial = null, onDone, onSummary } = {}) {
     reviewing,
     nextAsk,
     progress,
-    enter,
     busy,
     strip,
     canBack: index > 0,

@@ -26,6 +26,7 @@ nonisolated struct GroupHandoff: Sendable, Hashable {
     private var carriedUndos: [String: CarriedUndo] = [:]
     private var summaryCards: [String: String] = [:]
     private var newChallenge: NewChallengeHint?
+    private var newGroup: AtGroupKind?
     private var handoffs: [String: GroupHandoff] = [:]
     private var people: [String: PersonRef] = [:]
     private var cards: [String: FeedCardModel] = [:]
@@ -58,6 +59,13 @@ nonisolated struct GroupHandoff: Sendable, Hashable {
     func takeNewChallenge() -> NewChallengeHint? {
         defer { newChallenge = nil }
         return newChallenge
+    }
+
+    /// The kind New group opens on. nil lets go of one nobody took.
+    func startGroup(_ kind: AtGroupKind?) { newGroup = kind }
+    func takeNewGroupKind() -> AtGroupKind? {
+        defer { newGroup = nil }
+        return newGroup
     }
 
     func handOff(_ group: String, _ handoff: GroupHandoff) { handoffs[group] = handoff }
@@ -101,6 +109,7 @@ nonisolated struct GroupHandoff: Sendable, Hashable {
         carriedUndos = [:]
         summaryCards = [:]
         newChallenge = nil
+        newGroup = nil
         handoffs = [:]
         people = [:]
         cards = [:]

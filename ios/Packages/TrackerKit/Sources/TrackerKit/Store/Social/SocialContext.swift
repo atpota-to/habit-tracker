@@ -6,7 +6,9 @@ import Foundation
 import Synchronization
 
 /// The services of other people's things, for the social caches and models.
-/// Nothing in them belongs to an account; a group is read `spaces.of` the one in it.
+/// Nothing in them belongs to an account but the groups' pictures, kept by
+/// whose reading they were and cleared as that one leaves; a group is read
+/// `spaces.of` the one in it.
 public struct SocialServices: Sendable {
     public let feed: FeedService
     public let levels: LevelingService
@@ -21,13 +23,15 @@ public struct SocialServices: Sendable {
     public let spaces: SpaceService
     public let identity: IdentityResolver
     public let images: ImageService
+    /// The groups' pictures, each read as the account that asks (C-293).
+    public let groupPictures: AtGroupPictures
     /// The calls of an account signed in here, as that one (00 C-128).
     public let agent: @Sendable (_ did: String) -> any RepoAgent
 
     public init(feed: FeedService, levels: LevelingService, levelCache: UserLevelCache, challenges: ChallengeService,
                 discovery: DiscoveryService, friends: FriendsService, bsky: BskyService, referrals: ReferralService,
                 supporters: SupporterService, spaces: SpaceService, identity: IdentityResolver, images: ImageService,
-                agent: @escaping @Sendable (_ did: String) -> any RepoAgent) {
+                groupPictures: AtGroupPictures, agent: @escaping @Sendable (_ did: String) -> any RepoAgent) {
         self.feed = feed
         self.levels = levels
         self.levelCache = levelCache
@@ -40,6 +44,7 @@ public struct SocialServices: Sendable {
         self.spaces = spaces
         self.identity = identity
         self.images = images
+        self.groupPictures = groupPictures
         self.agent = agent
     }
 }
@@ -48,6 +53,7 @@ public struct SocialServices: Sendable {
 @MainActor public struct SocialContext {
     public let store: TrackerStore
     public let spaces: SpaceStore
+    public let groups: AtGroupStore
     public let sync: SyncStatus
     public let toasts: ToastCenter
     public let appView: AppViewTrust
@@ -59,18 +65,19 @@ public struct SocialServices: Sendable {
     public let clock: any StoreClock
     let timers: any StoreTimers
 
-    public init(store: TrackerStore, spaces: SpaceStore, sync: SyncStatus, toasts: ToastCenter, appView: AppViewTrust,
+    public init(store: TrackerStore, spaces: SpaceStore, groups: AtGroupStore, sync: SyncStatus, toasts: ToastCenter, appView: AppViewTrust,
                 caches: SocialCaches, services: SocialServices, clock: any StoreClock,
                 me: @escaping @MainActor () -> ProfileSessionLite?) {
-        self.init(store: store, spaces: spaces, sync: sync, toasts: toasts, appView: appView, caches: caches,
+        self.init(store: store, spaces: spaces, groups: groups, sync: sync, toasts: toasts, appView: appView, caches: caches,
                   services: services, clock: clock, me: me, timers: SystemStoreTimers())
     }
 
-    init(store: TrackerStore, spaces: SpaceStore, sync: SyncStatus, toasts: ToastCenter, appView: AppViewTrust,
+    init(store: TrackerStore, spaces: SpaceStore, groups: AtGroupStore, sync: SyncStatus, toasts: ToastCenter, appView: AppViewTrust,
          caches: SocialCaches, services: SocialServices, clock: any StoreClock,
          me: @escaping @MainActor () -> ProfileSessionLite?, timers: any StoreTimers) {
         self.store = store
         self.spaces = spaces
+        self.groups = groups
         self.sync = sync
         self.toasts = toasts
         self.appView = appView

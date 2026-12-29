@@ -8,12 +8,35 @@ extension View {
     /// of covering it, so the scroll view never learns that the field being
     /// typed in went under the foot.
     func keepsTypingInView() -> some View { modifier(KeepsTypingInView()) }
+
+    /// What is wrong with the field being typed in, said under it: that has to
+    /// show too, where a press refused leaves the keyboard up.
+    func staysInViewUnderTyping(_ isWrong: Bool) -> some View { modifier(UnderTyping(isWrong: isWrong)) }
+}
+
+/// How far what is said under the field being typed in goes on below it.
+private nonisolated struct UnderTypingHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct UnderTyping: ViewModifier {
+    let isWrong: Bool
+    @State private var height: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .preference(key: UnderTypingHeight.self, value: isWrong ? height : 0)
+    }
 }
 
 private struct KeepsTypingInView: ViewModifier {
     private struct Moment: Hashable {
         var height: CGFloat = 0
         var keys = 0
+        /// `UnderTypingHeight`.
+        var under: CGFloat = 0
     }
 
     @State private var moment = Moment()
@@ -22,6 +45,7 @@ private struct KeepsTypingInView: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.height } action: { moment.height = $1 }
+            .onPreferenceChange(UnderTypingHeight.self) { moment.under = $0 }
             .onReceive(Self.posted(UITextField.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidBeginEditingNotification)) { _ in moment.keys += 1 }
             .onReceive(Self.posted(UITextView.textDidChangeNotification)) { _ in moment.keys += 1 }
@@ -29,7 +53,7 @@ private struct KeepsTypingInView: ViewModifier {
             .task(id: moment) {
                 // Once the sheet has its new height.
                 guard (try? await Task.sleep(for: .milliseconds(60))) != nil else { return }
-                FirstResponder.scrollIntoView(animated: !reduceMotion)
+                FirstResponder.scrollIntoView(under: moment.under, animated: !reduceMotion)
             }
     }
 
@@ -92,13 +116,16 @@ extension FirstResponder {
         return field.caretRect(for: caret).insetBy(dx: 0, dy: -room)
     }
 
-    /// Scrolls to what has to show of the field typing goes to, no further.
-    fileprivate static func scrollIntoView(animated: Bool) {
+    /// Scrolls to what has to show of the field typing goes to, and of what is
+    /// said `under` it, no further.
+    fileprivate static func scrollIntoView(under: CGFloat, animated: Bool) {
         guard !isMeeting, let field = now as? UIView & UITextInput else { return }
         var parent = field.superview
         while let view = parent {
             if let scroll = view as? UIScrollView {
-                scroll.scrollRectToVisible(scroll.convert(part(of: field, in: scroll.bounds.height), from: field), animated: animated)
+                var part = scroll.convert(part(of: field, in: scroll.bounds.height), from: field)
+                if part.height + under <= scroll.bounds.height { part.size.height += under }
+                scroll.scrollRectToVisible(part, animated: animated)
             }
             parent = view.superview
         }

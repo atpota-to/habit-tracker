@@ -3,7 +3,7 @@
 // personal space, the groups with their names and members, and the actions
 // that make, name, fill and delete one.
 //
-// Most hosts don't serve spaces yet, so every surface asks this store "can I
+// Not every host serves spaces, so every surface asks this store "can I
 // even?" and goes on with the public network. `TrackerStore` reads it and hears
 // of every change; it knows nothing of `TrackerStore`.
 //
@@ -43,13 +43,17 @@ import Observation
     /// The account's own space; nil until it is made.
     public internal(set) var personal: String?
     public internal(set) var groups: [Group] = []
-    /// The members of each space asked about; empty too when the host wouldn't say.
+    /// The members of each space asked about; empty too when they couldn't be
+    /// read, unless they had been before.
     public internal(set) var membersBySpace: [String: [Member]] = [:]
-    /// The spaces whose members the host didn't say when last asked: nobody
+    /// The spaces whose members weren't read when last asked for: the host
+    /// didn't answer, or the group says them to nobody but its owner. Nobody
     /// there isn't the same as nobody in it.
     public internal(set) var membersUnread: Set<String> = []
-    /// Each group's name. A space with nil has none, or its name is being
-    /// read; one not here hasn't been asked for.
+    /// Those of them whose read failed: they can be asked again.
+    public internal(set) var membersFailed: Set<String> = []
+    /// Each group's name; nil for one that has none. One not here hasn't been
+    /// read: not asked for yet, on its way, or a read that failed.
     public internal(set) var labelsBySpace: [String: String?] = [:]
     /// A space is being made or deleted.
     public internal(set) var busy = false
@@ -77,8 +81,8 @@ import Observation
     @ObservationIgnored private let host: Host?
     @ObservationIgnored private var account: Account?
     @ObservationIgnored private var accounts = 0
-    /// The last account's word on its host being forgotten: the next probe waits for it.
-    @ObservationIgnored private var forgetting: Task<Void, Never>?
+    /// The names being read, by space: every row that asks for one shares its read.
+    @ObservationIgnored private var nameReads: [String: Task<String?, Never>] = [:]
     @ObservationIgnored private var listeners: [@MainActor () -> Void] = []
 
     /// One with no network behind it: it says what a test tells it.
@@ -151,15 +155,17 @@ import Observation
     }
 
     /// `resetSpaces`: lets go of the account. What is still on its way for it
-    /// is dropped as it lands. `forgetCache` also deletes what this device
-    /// kept: the spaces' addresses, and names read from inside them.
+    /// is dropped as it lands. `forgetCache`, a sign-out, also deletes what
+    /// this device kept: the spaces' addresses, names read from inside them,
+    /// and what its host was heard to serve. A switch keeps those for when it
+    /// is back, as on the web, where one only opens the page anew.
     public func reset(forgetCache: Bool = false) {
-        if let account, let host {
-            if forgetCache { host.kv.setString(nil, forKey: Self.cacheKey(account.did)) }
-            let service = account.service
-            forgetting = Task { await service.resetSupportCache() }
+        if forgetCache, let account, let host {
+            host.kv.setString(nil, forKey: Self.cacheKey(account.did))
+            account.service.resetSupportCache(of: account.did)
         }
         account = nil
+        nameReads = [:]
         update {
             $0.status = .idle
             $0.supported = false
@@ -168,6 +174,7 @@ import Observation
             $0.groups = []
             $0.membersBySpace = [:]
             $0.membersUnread = []
+            $0.membersFailed = []
             $0.labelsBySpace = [:]
             $0.busy = false
             $0.error = nil
@@ -176,10 +183,12 @@ import Observation
     }
 
     /// `forgetSpacesCacheOf`: another account left this device; what was kept
-    /// of its spaces goes. Nothing for the bound one.
+    /// of its spaces goes, and what its host was heard to serve. Nothing for
+    /// the bound one.
     public func forgetCache(of did: String) {
-        guard !did.isEmpty, did != account?.did else { return }
-        host?.kv.setString(nil, forKey: Self.cacheKey(did))
+        guard let host, !did.isEmpty, did != account?.did else { return }
+        host.kv.setString(nil, forKey: Self.cacheKey(did))
+        host.service(did).resetSupportCache(of: did)
     }
 
     /// The spaces this device kept the addresses of, for an account whether
@@ -197,8 +206,7 @@ import Observation
     @discardableResult
     public func refresh(force: Bool = false) async -> (answered: Bool, listed: Bool) {
         guard let account else { return (false, false) }
-        await forgetting?.value
-        let probe = await account.service.probeSupport(force: force)
+        let probe = await account.service.probeSupport(did: account.did, force: force)
         guard isCurrent(account) else { return (false, false) }
         guard probe.supported else {
             let noAnswer = probe.reason == nil
@@ -223,7 +231,7 @@ import Observation
         }
 
         do {
-            let uris = try await account.service.listSpaces()
+            let uris = try await account.service.ownSpaces(did: account.did)
             guard isCurrent(account) else { return (false, false) }
             let found = Self.sort(uris, for: account.did)
             update {
@@ -368,29 +376,51 @@ import Observation
     }
 
     /// `loadSpaceLabel`: a group's name, read once and kept. nil is ordinary
-    /// (it has none yet, or it is being read): show its key instead.
+    /// (it has none yet, which stands until the next launch): show its key
+    /// instead. A read that failed says nothing, and whoever shows the group
+    /// next asks again.
     @discardableResult
     public func loadLabel(_ space: String) async -> String? {
         if let known = labelsBySpace[space] { return nonEmpty(known) }
         guard let account, !space.isEmpty else { return nil }
-        // Marked first: every row of the list asks, and one read answers them all.
-        update { $0.labelsBySpace[space] = .some(nil) }
-        guard let name = try? await account.service.loadSpaceLabel(space), isCurrent(account) else { return nil }
+        if let reading = nameReads[space] { return await reading.value }
+        let read = Task { await readLabel(space, account) }
+        nameReads[space] = read
+        return await read.value
+    }
+
+    private func readLabel(_ space: String, _ asked: Account) async -> String? {
+        let read: Bool, name: String?
+        do { (read, name) = (true, try await asked.service.loadSpaceLabel(space)) } catch { (read, name) = (false, nil) }
+        guard isCurrent(asked) else { return nil }
+        nameReads[space] = nil
+        guard read else { return nil }
         update { $0.labelsBySpace[space] = .some(name) }
         keep()
         return name
     }
 
-    /// Reads who is in a space. A host may tell only the one who made it, so
-    /// nobody is the honest answer when it won't say.
+    /// Reads who is in a space. Whoever made it asks its own host; anyone else
+    /// reads the list the group publishes to its members, which may be none:
+    /// nobody is the honest answer then. A read that fails leaves the list
+    /// there was. `membersUnread` has both.
     @discardableResult
     public func loadMembers(_ space: String) async -> [Member] {
         guard let account, !space.isEmpty else { return [] }
-        let answer = try? await account.service.listMembers(space), members = answer ?? []
+        let service = account.service
+        let read: Bool, list: [Member]?
+        do {
+            (read, list) = (true, SpaceService.isOwnSpace(space, did: account.did)
+                ? try await service.listMembers(space) : try await service.readPublishedMembers(space))
+        } catch {
+            (read, list) = (false, nil)
+        }
         guard isCurrent(account) else { return [] }
+        let members = list ?? (read ? [] : membersBySpace[space] ?? [])
         update {
             $0.membersBySpace[space] = members
-            if answer == nil { $0.membersUnread.insert(space) } else { $0.membersUnread.remove(space) }
+            if list == nil { $0.membersUnread.insert(space) } else { $0.membersUnread.remove(space) }
+            if read { $0.membersFailed.remove(space) } else { $0.membersFailed.insert(space) }
         }
         return members
     }
@@ -465,6 +495,8 @@ import Observation
         update {
             $0.groups.removeAll { $0.uri == space }
             $0.membersBySpace[space] = nil
+            $0.membersUnread.remove(space)
+            $0.membersFailed.remove(space)
             $0.busy = false
         }
         keep()
@@ -497,9 +529,8 @@ import Observation
         var supported: Bool
         var personal: String?
         var groups: [Group]
-        /// Only the names there are: a group with none, or one whose read
-        /// failed, is asked about again at the next launch. (The web keeps the
-        /// lack of one too, so a group named later never shows its name there.)
+        /// Only the names there are: a group with none may be given one, so it
+        /// is asked about again at the next launch.
         var names: [String: String]
 
         init(supported: Bool, personal: String?, groups: [Group], names: [String: String]) {
@@ -509,17 +540,18 @@ import Observation
             self.names = names
         }
 
-        /// nil: nothing kept, or nothing that reads.
+        /// nil: nothing kept, or nothing that reads. A space an earlier build
+        /// kept in the alpha's form is left out: no host knows it by that.
         init?(_ text: String?) {
             guard let text, let kept = (try? TrackerJSON.decode(Data(text.utf8)))?.objectValue else { return nil }
             supported = jsTruthy(kept["supported"])
-            personal = nonEmpty(kept["personal"]?.stringValue)
+            personal = kept["personal"]?.stringValue.flatMap { SpaceURI.isSpace($0) ? $0 : nil }
             groups = (kept["groups"]?.arrayValue ?? []).compactMap { row in
-                guard let row = row.objectValue, let uri = row["uri"]?.stringValue, let authority = row["authority"]?.stringValue,
-                      let skey = row["skey"]?.stringValue else { return nil }
+                guard let row = row.objectValue, let uri = row["uri"]?.stringValue, SpaceURI.isSpace(uri),
+                      let authority = row["authority"]?.stringValue, let skey = row["skey"]?.stringValue else { return nil }
                 return Group(uri: uri, authority: authority, skey: skey, mine: jsTruthy(row["mine"]))
             }
-            names = (kept["labelsBySpace"]?.objectValue ?? [:]).compactMapValues(\.stringValue)
+            names = (kept["labelsBySpace"]?.objectValue ?? [:]).filter { SpaceURI.isSpace($0.key) }.compactMapValues { nonEmpty($0.stringValue) }
         }
 
         var json: OrderedJSON {

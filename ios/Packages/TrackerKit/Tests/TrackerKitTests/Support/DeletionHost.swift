@@ -26,6 +26,8 @@ final class DeletionHost: Sendable {
         var space: String?
         /// The repo it named.
         var repo: String?
+        /// What a listing of spaces was narrowed to.
+        var spaceType: String?, spaceDid: String?
     }
 
     struct State: Sendable {
@@ -37,6 +39,8 @@ final class DeletionHost: Sendable {
         var unlisted: Set<String> = []
         /// Answers `describeRepo` as an account elsewhere: the server's look finds these.
         var elsewhere: [String] = []
+        /// Its first page of a repo's collection is empty, with a cursor to the rest.
+        var startsEmpty = false
         /// Records no call may delete, `collection/rkey`.
         var stuck: Set<String> = []
         var calls: [Call] = []
@@ -119,7 +123,8 @@ final class DeletionHost: Sendable {
                 if case .int(let n)? = params.first(where: { $0.0 == name })?.1 { n } else { nil }
             }
             let collection = text("collection"), repo = text("repo") ?? did
-            try await host.take(Call(did: did, method: nsid, collection: collection, space: text("space"), repo: text("repo")))
+            try await host.take(Call(did: did, method: nsid, collection: collection, space: text("space"), repo: text("repo"),
+                                     spaceType: text("spaceType"), spaceDid: text("spaceDid")))
             return try host.state.withLock { state in
                 func page(_ keys: [String], _ row: (String) -> JSONValue) -> JSONObject {
                     let from = text("cursor").flatMap { cursor in keys.firstIndex { $0 == cursor }.map { $0 + 1 } } ?? 0
@@ -134,15 +139,24 @@ final class DeletionHost: Sendable {
                     return ["did": .string(repo), "collections": .array(held.map(JSONValue.string))]
                 case "com.atproto.repo.listRecords":
                     let c = collection ?? ""
+                    if state.startsEmpty, text("cursor") == nil { return ["records": [], "cursor": "start"] }
                     return .object(page(state.repos[repo]?[c] ?? []) { key in
                         ["uri": .string("at://\(repo)/\(c)/\(key)"), "cid": "c", "value": ["$type": .string(c)]]
                     })
                 case "com.atproto.space.listSpaces":
                     guard state.servesSpaces else { throw XRPCError(status: 501, code: "MethodNotImplemented", message: "Method Not Implemented") }
+                    guard let type = text("spaceType") else {
+                        throw XRPCError(status: 403, code: "ScopeMissingError", message: "Missing required scope")
+                    }
+                    let authority = text("spaceDid")
+                    guard type != SpaceType.personal.nsid || authority == did else {
+                        throw XRPCError(status: 403, code: "ScopeMissingError", message: "Missing required scope")
+                    }
                     let mine = state.spaces.filter { uri, repos in
-                        !state.unlisted.contains(uri) && (repos[did] != nil || uri.hasPrefix("at://\(did)/"))
+                        guard let at = SpaceURI.parse(uri), at.type == type, authority == nil || at.authority == authority else { return false }
+                        return !state.unlisted.contains(uri) && (repos[did] != nil || at.authority == did)
                     }.keys.sorted()
-                    return ["spaces": .array(mine.map { ["uri": .string($0)] })]
+                    return ["spaces": .array(mine.map { ["space": .string($0)] })]
                 case "com.atproto.space.listRecords":
                     guard let space = state.spaces[text("space") ?? ""] else {
                         throw XRPCError(status: 400, code: "SpaceNotFound", message: "Space not found")
@@ -203,7 +217,7 @@ final class DeletionHost: Sendable {
                     if holds(rows[0]) { drop(rows[0], from: &state.repos[repo]!) }
                 case "com.atproto.space.deleteRecord":
                     drop(rows[0], from: &state.spaces[input["space"]?.stringValue ?? ""]![repo]!)
-                case "com.atproto.simplespace.deleteSpace":
+                case "com.atproto.space.deleteSpace":
                     guard state.spaces.removeValue(forKey: input["space"]?.stringValue ?? "") != nil else {
                         throw XRPCError(status: 400, code: "SpaceNotFound", message: "Space not found")
                     }

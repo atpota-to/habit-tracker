@@ -56,7 +56,7 @@ private struct WhatStep: View {
                 ForEach(model.sources, id: \.uri) { tracker in
                     ChoiceCard(
                         value: tracker.uri, title: tracker.nameWord(or: "Untitled"),
-                        description: model.words(for: tracker), icon: ConceptIcon(TrackerGlyph.name(for: tracker)),
+                        description: model.words(for: tracker), emoji: TrackerGlyph.emoji(for: tracker),
                         color: TrackerLabels.colorIdOf(tracker))
                 }
             }
@@ -190,7 +190,13 @@ private struct WhoStep: View {
         }
         PrivacyNote(kind: inGroup ? .space(notEncrypted: SpaceCopy.notEncrypted) : .public) { Text(verbatim: who.privacy) }
             .padding(.horizontal, Space.s1)
-        PeoplePicker(label: who.pickerLabel, hint: who.pickerHint, model: model.picker)
+        if let everyone = who.everyone {
+            Text(verbatim: everyone).type(.secondary, weight: .heavy).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Space.s1)
+        } else {
+            PeoplePicker(label: who.pickerLabel, hint: who.pickerHint, model: model.picker)
+        }
         Toggle(isOn: Binding { draft.takePart } set: { model.edit(.takePart($0)) }) {
             CheckboxLabel(who.takePart, description: draft.takePart && !who.takePartLine.isEmpty ? who.takePartLine : nil)
         }

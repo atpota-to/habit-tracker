@@ -11,6 +11,8 @@ public enum YouNotifications {
     /// person's display name when the screen has it, else they are named by
     /// handle.
     public static func title(_ n: NotificationRow?, name: String? = nil) -> String {
+        // The groups' own rows name the group, never the person `name` is for.
+        if let words = AtGroups.noticeText(type: n?.type, name: n?.groupName, count: n?.record?["count"]?.intValue) { return words }
         let who = who(n, name)
         switch n?.type {
         case "challenge_invite":
@@ -25,9 +27,15 @@ public enum YouNotifications {
         }
     }
 
-    /// `notificationQuote(n)`: a reply's words on one line, "" for anything else.
+    /// `notificationQuote(n)`: a reply's words, or a group's with its invite, on
+    /// one line; "" for anything else.
     public static func quote(_ n: NotificationRow?) -> String {
-        guard n?.type == "comment", let text = n?.record?["text"], jsTruthy(text) else { return "" }
+        let said: JSONValue? = switch n?.type {
+        case "comment": n?.record?["text"]
+        case "group_invite": n?.record?["message"]
+        default: nil
+        }
+        guard let text = said, jsTruthy(text) else { return "" }
         return JSText.trim(JSText.collapseWS(jsString(text)))
     }
 

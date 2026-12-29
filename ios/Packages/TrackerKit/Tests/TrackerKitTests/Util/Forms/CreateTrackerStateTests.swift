@@ -21,11 +21,12 @@ import Testing
         CreateTrackerState(kind: kind, inPersonal: inPersonal, step: step, viewer: F.metric)
     }
 
-    /// Named, on the last step.
+    /// Named, with an emoji (D-37), on the last step.
     static func ready(_ kind: KindID = .amount, name: String = "Run") -> CreateTrackerState {
         var s = fresh()
         s.draft = F.pick(kind)
         s.draft.name = name
+        if TrackerGlyph.emoji(of: s.draft.icon).isEmpty { s.draft.icon = "🎯" }
         for _ in 0 ..< 3 { _ = s.press(at(), cal: F.cal) }
         return s
     }
@@ -50,6 +51,15 @@ import Testing
         #expect(s.title == "The details" && s.primary == "Next: goal" && s.progress == "2 of 4")
         #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = " Water "
+        // Named, with no emoji yet (D-37): the button says what is next, and
+        // a press opens the picker.
+        #expect(s.needsEmoji(Self.at(), cal: F.cal) && s.primary(Self.at(), cal: F.cal) == "Pick an emoji" && s.primary == "Next: goal")
+        #expect(s.blocker(Self.at(), cal: F.cal) == "Pick an emoji to continue")
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.emoji) && s.tried)
+        s.draft.icon = "PenLine"
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.emoji), "a legacy icon name is no emoji")
+        s.draft.icon = "💧"
+        #expect(!s.needsEmoji(Self.at(), cal: F.cal) && s.primary(Self.at(), cal: F.cal) == "Next: goal")
         #expect(s.press(Self.at(), cal: F.cal) == .moved(.goal))
         #expect(s.title == "Want a goal?" && s.primary == "Next: when and who")
         #expect(s.press(Self.at(), cal: F.cal) == .moved(.who))
@@ -79,6 +89,11 @@ import Testing
         #expect(s.press(Self.at(), cal: F.cal) == .stopped(.connection))
         s.draft.connection = ConnectionConfig(raw: ["collection": "app.bsky.feed.post", "metric": "count"])
         #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
+        // check-connection: then its emoji, and then it can go on.
+        s.draft.name = "Posts"
+        #expect(s.press(Self.at(), cal: F.cal) == .stopped(.emoji))
+        s.draft.icon = "🎧"
+        #expect(s.press(Self.at(), cal: F.cal) == .moved(.goal))
     }
 
     /// A step a draft isn't ready for sends back to the first it needs.
@@ -90,6 +105,10 @@ import Testing
         s.open(.who, Self.at(), cal: F.cal)
         #expect(s.step == .details)
         s.draft.name = "Books"
+        // One with no emoji goes back for it (check-tracker-form).
+        s.open(.who, Self.at(), cal: F.cal)
+        #expect(s.step == .details)
+        s.draft.icon = "📚"
         s.draft.goal = Goal(raw: StoreVectors.object(#"{"type":"reach","aggregation":"sum","direction":"increase","targetValue":24,"checkpoints":[{"value":30}]}"#))
         s.open(.who, Self.at(), cal: F.cal)
         #expect(s.step == .goal && s.blocker(Self.at(), cal: F.cal) == "Fix the marked checkpoint to continue")
@@ -105,7 +124,9 @@ import Testing
         s.draft = F.pick(.count)
         #expect(s.press(Self.at(), cal: F.cal) == .stopped(.name))
         s.draft.name = "Coffee"
-        #expect(s.press(Self.at(), cal: F.cal) == .create)
+        #expect(s.primary(Self.at(), cal: F.cal) == "Pick an emoji" && s.press(Self.at(), cal: F.cal) == .stopped(.emoji))
+        s.draft.icon = "☕"
+        #expect(s.primary(Self.at(), cal: F.cal) == "Create Coffee" && s.press(Self.at(), cal: F.cal) == .create)
         #expect(Self.fresh().onePageSwitch == "Set everything on one page")
     }
 
@@ -124,6 +145,7 @@ import Testing
         var s = Self.fresh()
         s.draft = F.pick(.yesno)
         s.draft.name = "Floss"
+        s.draft.icon = "🦷"
         _ = s.press(Self.at(), cal: F.cal)
         _ = s.press(Self.at(), cal: F.cal)
         #expect(s.step == .goal && s.draft.goal?.raw == ["type": "streak", "cadence": ["frequency": "daily"]])
@@ -337,6 +359,7 @@ import Testing
     @Test func countedFromAnotherApp() throws {
         var s = Self.fresh("auto", step: .details)
         s.draft.name = "Posts"
+        s.draft.icon = "💬"
         s.draft.connection = ConnectionConfig(raw: ["collection": "app.bsky.feed.post", "metric": "count", "dateField": "createdAt"])
         s.checkins.set("morning", true)
         let forward = try #require(Self.plan(&s))

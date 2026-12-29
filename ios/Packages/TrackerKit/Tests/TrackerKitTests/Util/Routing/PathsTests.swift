@@ -12,7 +12,7 @@ import Testing
     private static let ns = "app.ethogram"
     private static let mira = "did:plc:mira"
     private let run = "at://did:plc:me/app.ethogram.number/run1"
-    private let spaceRun = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2"
+    private let spaceRun = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2"
     private let challenge = "at://did:plc:jonas/app.ethogram.challenge/c1"
     private let entry = "at://did:plc:mira/app.ethogram.entry/e1"
 
@@ -66,12 +66,12 @@ import Testing
         #expect(Paths.groupPagePath("at://did:plc:a/x") == "/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fx")
         #expect(Paths.groupPagePath(nil) == "/friends/groups")
         #expect(Paths.groupPagePath("") == "/friends/groups")
-        let space = "at://did:plc:a/space/\(Self.ns).group/x/did:plc:b/\(Self.ns)"
+        let space = "at:space/did:plc:a/\(Self.ns).group/x/did:plc:b/\(Self.ns)"
         #expect(Paths.activityPath("\(space).entry/e1") == "/space/did:plc:a/\(Self.ns).group/x/did:plc:b/\(Self.ns).entry/e1")
         #expect(Paths.challengePath("\(space).challenge/c1")
             == "/space/did:plc:a/\(Self.ns).group/x/did:plc:b/\(Self.ns).challenge/c1")
         #expect(Paths.activityPath("at://did:plc:a") == "/friends")
-        #expect(Paths.activityPath("at://did:plc:a/space/\(Self.ns).group/x") == "/friends")
+        #expect(Paths.activityPath("at:space/did:plc:a/\(Self.ns).group/x") == "/friends")
         #expect(Paths.activityPath(did: "did:plc:a", rkey: nil) == "/friends")
         #expect(Paths.challengePath(nil) == "/friends/groups")
     }

@@ -71,6 +71,47 @@
   animation: in-back var(--dur-card) var(--ease-out) both;
 }
 
+/* The card that was answered, leaving as the next comes in (CheckinCard.jsx
+   "leaves"): a copy laid over the new card, in its box, sliding off the
+   way the new one comes from and gone before the two can read as one. */
+.stack.ghost {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  pointer-events: none;
+}
+
+@keyframes out-forward {
+  45%,
+  to {
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(calc(var(--motion-slide) * -48px));
+  }
+}
+
+@keyframes out-back {
+  45%,
+  to {
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(calc(var(--motion-slide) * 48px));
+  }
+}
+
+.ghost .card[data-leave='forward'] {
+  animation: out-forward var(--dur-card) var(--ease-out) both;
+}
+
+.ghost .card[data-leave='back'] {
+  animation: out-back var(--dur-card) var(--ease-out) both;
+}
+
 .head {
   display: flex;
   align-items: center;
@@ -83,7 +124,10 @@
   width: 40px;
   height: 40px;
   border-radius: var(--r-full);
-  background: var(--on-solid-wash);
+  /* White under the tracker's emoji (D-37): on the solid, or on a wash of
+     it, an emoji of the card's own hue would be lost. */
+  background: var(--white);
+  color: var(--l-on-white);
   display: flex;
   align-items: center;
   justify-content: center;

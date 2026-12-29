@@ -138,6 +138,20 @@ have no toast of their own (`BlocksModel.unblock(_:who:)`).
 "You follow them on Bluesky" on Friends isn't shown while Bluesky's follows
 count: they are in Following.
 
+### 4.5 In groups, private or of the Atmosphere (13 §6)
+
+A block counts there as this app's own does, and no further:
+
+- Find a group leaves out a group whose account you block, and adding people or
+  inviting them leaves out anyone either side of a block. Both follow the setting
+  while they are open.
+- Notes on a group's challenge lose the notes of whom you block at once, and have
+  them again once you don't (at the next read, when they were read while you did).
+- A group's members, who asks to join it, who asks you in, its standings, its rows
+  in Notifications and Friends' strip show everyone, as on the web.
+
+Whom you follow on Bluesky changes nothing in a group.
+
 ## 5. The previews and the suites
 
 `-fixture bluesky -social` is the account that counts both; `-fixture
@@ -149,16 +163,27 @@ the world digests (`PreviewWorldTests`).
 TrackerKit: `BskyGraphTests` (the rules and the words, the cases of the web's
 `check-bsky-graph.mjs`), `BskyGraphServiceTests` and `FeedEdgesTests`,
 `BskyGraphStoreTests`, `BskyGraphModelTests`, `SettingsRowsTests`,
-`RemoteTrackerModelTests`. The app: `SettingsTests.yourBlueskyFollowsAndBlocks`,
-`FirstRunViewModelTests.blueskyFollowsAndBlocks`.
+`RemoteTrackerModelTests`, and §4.5's `BskyBlocksInGroupsTests`. The app:
+`SettingsTests.yourBlueskyFollowsAndBlocks`,
+`FirstRunViewModelTests.blueskyFollowsAndBlocks`, and in the simulator
+`BskyGraphUITests` (each switch, Unfollow, Unblock and Undo, offline, first run,
+and the system's audit in both themes at the usual and the largest text).
 
 ## 6. As built (2026-12-28)
 
 - One fault found in the web while carrying it, mended there: Try again in the
   settings sheet did nothing when the AppView couldn't say.
-- Written in a cloud session with no Mac. TrackerKit was built and tested on
-  Linux. **The app's own files were only parsed**: §4's views, their two suites
-  and what they look like wait for Xcode (README, "Next session: start here").
+- Written in a cloud session with no Mac, then built and run in Xcode the same day.
+  Two names stopped the build, one in `BlockedAccountsView` and one in a test. The
+  screens needed nothing mended after that. `BskyGraphUITests` was written then, and
+  your follower count puts both block lists together once now, not once for each
+  follower. §5's suites pass on an
+  iPhone 17 and an iPad Air 11, and §4's screens were looked at beside the web's on
+  both, in both themes and at the largest text. No real account has used it, and no
+  real VoiceOver has been heard on it.
+- Opened where Bluesky's blocks were never read and can't be now, Blocked accounts
+  lists this app's own and doesn't say that some are missing, as on the web
+  (`../web-faults.md`, AS).
 - Nothing offers it until sql/032 and the consumer that knows it are deployed
   (`docs/SETUP.md` §1). Until then the app reads the two tables, as before.
 - Mutes and moderation lists aren't read, as on the web.

@@ -62,7 +62,6 @@ struct DetailsSection<Areas: View>: View {
             PromptField(form: form)
             DescriptionField(form: form)
             ColourField(form: form)
-            EmojiField(form: form)
             areas
         }
     }

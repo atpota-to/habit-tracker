@@ -1,7 +1,7 @@
 // "Groups and challenges" on a phone (docs/ios/port/13-screens-social-you.md
 // §2.4; `GroupsCarousel` in `src/screens/friends/GroupsStrip.jsx`; D11): a row
 // of cards to swipe through, a challenge in its colour with your standing in
-// it, then your private groups. With none to show it offers to start one only
+// it, then your groups. With none to show it offers to start one only
 // once your own have loaded.
 
 import SwiftUI
@@ -23,11 +23,11 @@ struct GroupsCarousel: View {
             } else if model.own != .known {
                 OwnUnknown(own: model.own).padding(.horizontal, 6).frame(minHeight: 56).padding(.top, 2)
             } else {
-                ListRow(title: "Start a challenge", subtitle: GroupPage.startNote(spaces: cx.spaces.supported),
+                ListRow(title: "Start a challenge", subtitle: GroupPage.startNote,
                         target: .perform { router.openNewChallenge() }, variant: .card)
                     .padding(.top, 2)
             }
-            GroupsSpaceNote(entries: entries, groups: groups).padding(.horizontal, 6).padding(.top, Space.s2)
+            if let note = model.spaceNote { GroupsSpaceNote(note).padding(.horizontal, 6).padding(.top, Space.s2) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -59,6 +59,8 @@ struct GroupsCarousel: View {
                 }
                 ForEach(groups) { GroupCard(group: $0) }
             }
+            // The cards are as tall as the tallest.
+            .fixedSize(horizontal: false, vertical: true)
             .scrollTargetLayout()
             .padding(.vertical, 5)
         }
@@ -71,17 +73,14 @@ struct GroupsCarousel: View {
     }
 }
 
-/// The one sentence about a space, when a private group or its standings show.
+/// The one sentence about a space, when a group or its standings show.
 struct GroupsSpaceNote: View {
-    let entries: [ChallengeEntry]
-    let groups: [FriendsGroup]
+    private let words: String
+
+    init(_ words: String) { self.words = words }
 
     var body: some View {
-        if !groups.isEmpty || entries.contains(where: { $0.space != nil }) {
-            PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted)) {
-                Text(verbatim: "Private groups and their standings are in a private space.")
-            }
-        }
+        PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted)) { Text(verbatim: words) }
     }
 }
 
@@ -122,21 +121,33 @@ private struct GroupCard: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let members = FriendsGroups.membersText(group.members.map(Double.init))
-        StripCard(label: ["Private group", group.name, members], fill: Palette.fill, ink: Palette.ink, isSolid: false) {
-            router.openGroup(group.uri)
+        let members = FriendsGroups.membersText(group.members.map(Double.init)), kind = group.kindWord
+        StripCard(label: [kind, group.name, members], fill: Palette.fill, ink: Palette.ink, isSolid: false) {
+            router.openGroup(group.ref)
         } words: {
             HStack(spacing: 5) {
-                ConceptIconView(.lock, size: 12, relativeTo: .caption)
-                Text(verbatim: "Private group").type(.micro).lineLimit(textSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
+                if group.did == nil { ConceptIconView(.lock, size: 12, relativeTo: .caption) }
+                Text(verbatim: kind).type(.micro).lineLimit(textSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.leading)
             }
             .foregroundStyle(Palette.ink3)
             CardName(group.name)
         } foot: {
-            if !members.isEmpty { Text(verbatim: members).type(.caption, weight: .semibold).lineLimit(1).foregroundStyle(Palette.ink3) }
+            HStack(alignment: .bottom, spacing: Space.s2) {
+                if !members.isEmpty { Text(verbatim: members).type(.caption, weight: .semibold).lineLimit(1).foregroundStyle(Palette.ink3) }
+                if let did = group.did {
+                    Spacer(minLength: 0)
+                    GroupFace(did: did, name: group.name, cid: group.avatarCid, size: .s32)
+                }
+            }
         }
-        .opens(.group(uri: group.uri))
+        .opens(.group(uri: group.ref))
     }
+}
+
+extension FriendsGroup {
+    /// An Atmosphere Group is an account of its own, and says "Group" as its
+    /// page does.
+    var kindWord: String { did == nil ? "Private group" : "Group" }
 }
 
 private struct CardName: View {
@@ -171,7 +182,7 @@ private struct StripCard<Words: View, Foot: View>: View {
             .padding(.vertical, Space.s3)
             .padding(.horizontal, 14)
             .frame(width: min(width, 300), alignment: .leading)
-            .frame(minHeight: height, alignment: .topLeading)
+            .frame(minHeight: height, maxHeight: .infinity, alignment: .topLeading)
         }
         .buttonStyle(CardStyle(fill: fill, ink: ink, isSolid: isSolid))
         .accessibilityLabel(Text(verbatim: label.filter { !$0.isEmpty }.joined(separator: ", ")))

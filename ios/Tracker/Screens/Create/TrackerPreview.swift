@@ -87,7 +87,7 @@ struct TrackerPreview: View {
             }
             caption("In your list", isFirst: !isAsked)
             TrackerRow(
-                color: color, icon: ConceptIcon(TrackerGlyph.name(for: glyph)), name: model.name, subtitle: model.row.subtitle, target: nil,
+                color: color, emoji: TrackerGlyph.emoji(for: glyph), name: model.name, subtitle: model.row.subtitle, target: nil,
                 action: action(model.row.action), details: details
             )
             // The row's own 6 and this: 12 from the edge, as the web's.
@@ -220,7 +220,8 @@ struct PreviewCheckinCard: View {
                 HStack(spacing: Space.s2) {
                     TrackerGlyphView(tracker: glyph, kind: model.card.kind.rawValue, size: 16, relativeTo: .subheadline)
                         .frame(width: disc, height: disc)
-                        .background(Palette.onSolidWash, in: .circle)
+                        // White under the emoji, as the check-in card it previews (D-37).
+                        .background(Palette.white, in: .circle)
                     Text(verbatim: model.name).type(.secondary, weight: .bold).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

@@ -25,39 +25,55 @@ public enum SignInReason: String, Sendable, Codable {
     }
 }
 
-/// What the backend deployment can serve.
+/// What the backend deployment can serve, and this sign-in with it.
 public struct BFFCapabilities: Codable, Sendable, Hashable {
-    /// Whether this app can use private spaces here: sign-in asked for the
-    /// `space:` grants, and spaces are in `spacesForm`. False hides
-    /// everything about them.
+    /// Whether sign-in asked for the `space:` grants: false hides everything about spaces.
     public var spaces: Bool = false
     /// Whether it has `POST /account/delete`: a server that doesn't can't
     /// finish a deletion, so none begins.
     public var accountDeletion: Bool = false
+    /// Whether it serves `/groups/*`. Of use only with `spaces`: ask `takesGroups`.
+    public var groups: Bool = false
+    /// The name of the host New group starts one on; nil: groups can be
+    /// joined and run here, not started.
+    public var groupHost: String?
+    /// Whether this sign-in holds the groups' grants. Only the server's own
+    /// `false` says it doesn't, a sign-in from before groups were on
+    /// (`groupGrantHeld`).
+    public var groupGrant: Bool = true
 
-    /// The one form of private spaces this app reads and writes: the alpha's.
-    /// The network has left it, and the backend with it, which says only that
-    /// spaces are on. So they are off in every build that isn't a preview,
-    /// whose backend names the form, until the app is ported (C-283); then this goes.
-    static let spacesForm = "alpha"
-
-    public init(spaces: Bool = false, accountDeletion: Bool = false) {
+    public init(spaces: Bool = false, accountDeletion: Bool = false, groups: Bool = false, groupHost: String? = nil,
+                groupGrant: Bool = true) {
         self.spaces = spaces
         self.accountDeletion = accountDeletion
+        self.groups = groups
+        self.groupHost = groupHost
+        self.groupGrant = groupGrant
     }
 
     init(json: JSONValue?) {
-        spaces = json?.objectValue?["spaces"] == .bool(true) && json?.objectValue?["spacesForm"] == .string(Self.spacesForm)
-        accountDeletion = json?.objectValue?["accountDeletion"] == .bool(true)
+        let o = json?.objectValue
+        spaces = o?["spaces"] == .bool(true)
+        accountDeletion = o?["accountDeletion"] == .bool(true)
+        groups = o?["groups"] == .bool(true)
+        groupHost = o?["groupHost"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        groupGrant = o?["groupGrant"] != .bool(false)
     }
 
     public init(from decoder: any Decoder) throws {
         self.init(json: try JSONValue(from: decoder))
     }
 
+    /// Whether this server and this sign-in take part in Atmosphere Groups:
+    /// they live in spaces (`groupService.js#groupsCapable`).
+    public var takesGroups: Bool { spaces && groups }
+
+    /// What an offline launch reads back.
     var json: OrderedJSON {
-        .object([.init("spaces", .bool(spaces)), .init("spacesForm", spaces ? .string(Self.spacesForm) : .null),
-                 .init("accountDeletion", .bool(accountDeletion))])
+        .object([
+            .init("spaces", .bool(spaces)), .init("accountDeletion", .bool(accountDeletion)), .init("groups", .bool(groups)),
+            .init("groupHost", groupHost.map(OrderedJSON.string) ?? .null), .init("groupGrant", .bool(groupGrant)),
+        ])
     }
 }
 
@@ -285,7 +301,9 @@ public struct AccountSwitch: Sendable, Hashable {
     }
 }
 
-/// One record of someone's repo in a space, as `POST /spaces/read` assembles them.
+/// One record of someone's repo in a space, as `POST /spaces/read` assembles
+/// them. Someone else's `value` is held to what a record can say
+/// (`JSONValue.foreign`); the reader's own is whole.
 public struct SpaceReadRecord: Sendable, Hashable, Codable {
     public var did: String
     public var collection: String
@@ -304,28 +322,34 @@ public struct SpaceReadRecord: Sendable, Hashable, Codable {
     }
 
     /// nil for a row that names no record.
-    init?(json: JSONValue) {
+    ///
+    /// - Parameter reader: who asked.
+    init?(json: JSONValue, reader: String?) {
         guard let o = json.objectValue, let did = o["did"]?.stringValue, let collection = o["collection"]?.stringValue,
               let rkey = o["rkey"]?.stringValue, let uri = o["uri"]?.stringValue else { return nil }
+        let isOwn = reader.map { JSText.utf8Equal(did, $0) } ?? false
         self.init(did: did, collection: collection, rkey: rkey, cid: o["cid"]?.stringValue, uri: uri,
-                  value: o["value"].flatMap { $0.isNull ? nil : $0.foreign })
+                  value: o["value"].flatMap { $0.isNull ? nil : isOwn ? $0 : $0.foreign })
     }
 }
 
 /// `readSpace`'s answer: one or more collections across every member's repo.
 public struct SpaceReadResult: Sendable, Hashable, Codable {
+    /// One collection of one member that couldn't be read.
     public struct Failure: Sendable, Hashable, Codable {
         public var did: String
+        public var collection: String?
         public var error: String
 
-        public init(did: String, error: String) {
+        public init(did: String, collection: String? = nil, error: String) {
             self.did = did
+            self.collection = collection
             self.error = error
         }
     }
 
     public var space: String?
-    /// Collections in the order asked for; within one, members in theirs.
+    /// Member by member; within one, the collections in the order asked for.
     public var records: [SpaceReadRecord]
     public var members: [String]
     /// At least one member's host failed, or a row of theirs couldn't be read:
@@ -343,16 +367,18 @@ public struct SpaceReadResult: Sendable, Hashable, Codable {
     }
 
     /// nil for an answer with no `records` in it: nothing was read, which is not "nothing there".
-    init?(json: JSONValue?) {
+    ///
+    /// - Parameter reader: who asked.
+    init?(json: JSONValue?, reader: String?) {
         guard let o = json?.objectValue, let records = json?.rows("records") else { return nil }
-        let read = records.compactMap(SpaceReadRecord.init(json:))
+        let read = records.compactMap { SpaceReadRecord(json: $0, reader: reader) }
         self.init(space: o["space"]?.stringValue,
                   records: read,
                   members: o["members"]?.arrayValue?.compactMap(\.stringValue) ?? [],
                   partial: jsTruthy(o["partial"]) || read.count < records.count,
                   failures: o["failures"]?.arrayValue?.compactMap { row in
                       guard let f = row.objectValue, let did = f["did"]?.stringValue else { return nil }
-                      return Failure(did: did, error: f["error"]?.stringValue ?? "")
+                      return Failure(did: did, collection: f["collection"]?.stringValue, error: f["error"]?.stringValue ?? "")
                   } ?? [])
     }
 }

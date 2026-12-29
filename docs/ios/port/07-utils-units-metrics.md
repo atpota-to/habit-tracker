@@ -804,8 +804,9 @@ systemFromPreference(pref)  = resolveSystem(pref, deviceLocale())
 
 ```
 didOfUri(uri):
-  s = String(uri || ''); !s.startsWith('at://') → null
+  s = String(uri || '')
   isSpaceUri(s) → author = parseSpaceUri(s)?.did || ''; author.startsWith('did:') ? author : null
+  !s.startsWith('at://') → null          // after the space test: a space's address has no `at://`
   authority = s.slice(5).split('/')[0]; authority.startsWith('did:') ? authority : null
 
 measureOf(tracker, fieldKey = null):
@@ -2935,8 +2936,8 @@ are `x * f` exactly):
 | `DS(ME)` fields `"notype"`, `"emptytype"` | `m(mass, nil, ME)` each |
 | `DS(ME)` `.rollup("volume")`, `.rollup("pinned")` | `m(mass, nil, ME)`, `m(mass, lb, ME)` |
 | `DS(ME)` `.rollup("nope")`, `.rollup("")` | nil, nil |
-| uri `at://did:plc:alex/space/app.ethogram.group/3abc/did:plc:mira/app.ethogram.number/r1` | owner `did:plc:mira` |
-| uri `at://did:plc:alex/space/app.ethogram.group/3abc` (a bare space) | owner nil |
+| uri `at:space/did:plc:alex/app.ethogram.group/3abc/did:plc:mira/app.ethogram.number/r1` | owner `did:plc:mira` |
+| uri `at:space/did:plc:alex/app.ethogram.group/3abc` (a bare space) | owner nil |
 | `WORK(THEM, "swim")` field `distance` | `m(distance, nil, THEM)` with `reads (m, yd)`, `trim true` |
 | `WORK(THEM, "run")` field `distance` | `trim true`, no `reads` |
 | `WORK(THEM, "swim", {}, "generic")` field `distance` | no `trim`, no `reads` |

@@ -274,7 +274,7 @@ private struct CheckinCards: View {
     private func card(_ ask: CheckinCardAsk, @ViewBuilder context: () -> some View) -> some View {
         let face = ask.face, kind = face.kind, item = ask.item
         return CheckinCard(
-            color: TrackerLabels.colorIdOf(ask.tracker), icon: ConceptIcon(TrackerGlyph.name(for: ask.tracker, kind: kind.rawValue)),
+            color: TrackerLabels.colorIdOf(ask.tracker), emoji: TrackerGlyph.emoji(for: ask.tracker, kind: kind.rawValue),
             name: face.name, offProfile: face.offProfile, meta: face.meta, question: face.question,
             // What is said under a phone's card is said under its question where
             // the card has the page's whole height.

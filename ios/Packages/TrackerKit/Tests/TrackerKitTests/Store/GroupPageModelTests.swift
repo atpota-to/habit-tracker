@@ -7,9 +7,9 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", rowan = "did:plc:rowan"
 private let crew = StoreVectors.group
-private let theirs = "at://did:plc:mira/space/app.ethogram.group/3kswim"
-private let putMember = "com.atproto.simplespace.putMember", removeMember = "com.atproto.simplespace.removeMember"
-private let deleteSpace = "com.atproto.simplespace.deleteSpace", putRecord = "com.atproto.space.putRecord"
+private let theirs = "at:space/did:plc:mira/app.ethogram.group/3kswim"
+private let putMember = "com.atproto.memberspace.putMembers", removeMember = "com.atproto.memberspace.removeMembers"
+private let deleteSpace = "com.atproto.space.deleteSpace", putRecord = "com.atproto.space.putRecord"
 private let down = XRPCError(status: 503, code: nil, message: "down")
 
 @MainActor struct GroupPageModelTests {
@@ -26,7 +26,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
 
     private func said(_ social: SocialWorld) -> [String] { social.cx.toasts.toasts.map(\.message) }
     private func called(_ social: SocialWorld, _ nsid: String) -> [String] {
-        social.repo.calls.filter { $0.nsid == nsid }.map { $0.input["did"]?.stringValue ?? "" }
+        social.repo.calls.filter { $0.nsid == nsid }.map { $0.people.first ?? "" }
     }
 
     @Test func whoseItIs() async throws {
@@ -40,6 +40,58 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         hers.take(waiting: [PickedPerson(did: rowan)], name: nil)
         #expect(hers.sheet == nil && hers.picker.state.chosen.isEmpty)
         hers.stop()
+        model.stop()
+    }
+
+    /// What the page shows of who is in it.
+    private func members(_ model: GroupPageModel) -> GroupPage.Members {
+        GroupPage.members(known: model.group.group?.memberList != nil, loaded: model.group.hasReadMembers,
+                          failed: model.group.didMembersFail, owner: model.isOwner)
+    }
+
+    /// A read of its list that fails, or that its maker's host was missing
+    /// from, is said as that, with Try again: never that the owner hides it.
+    @Test(arguments: [true, false])
+    func aListThatWasNotRead(refused: Bool) async throws {
+        let name = SocialWorld.Net.row(theirs, mira, .folder, "self", ["name": "Swims", "members": []])
+        let list = [mira, me].map { SocialWorld.Net.member(theirs, of: mira, $0) }
+        let social = try await SocialWorld.inGroups([name])
+        if refused { social.net.fail("read") } else { social.net.space([name], partial: true) }
+        let model = GroupPageModel(social.cx, uri: theirs)
+        model.start()
+        await social.until { model.group.hasReadMembers }
+        await social.settle()
+        #expect(members(model) == .failed && social.cx.spaces.membersFailed == [theirs])
+
+        social.net.mend("read")
+        social.net.space([name] + list)
+        model.group.retry()
+        await social.until { members(model) == .list }
+        #expect(model.people.rows.count == 2 && social.cx.spaces.membersFailed.isEmpty)
+        // Failing again, it keeps the list it has.
+        social.net.fail("read")
+        model.group.retry()
+        await social.until { social.cx.spaces.membersFailed == [theirs] }
+        #expect(members(model) == .list && model.people.rows.count == 2)
+        model.stop()
+    }
+
+    /// Someone else's group: those in it see who else is when it publishes its
+    /// list, and one that doesn't says it is the owner's to see.
+    @Test(arguments: [true, false])
+    func whoIsInSomeoneElses(isPublished: Bool) async throws {
+        let list = [mira, me, rowan].map { SocialWorld.Net.member(theirs, of: mira, $0) }
+        let social = try await SocialWorld.inGroups([SocialWorld.Net.row(theirs, mira, .folder, "self", ["name": "Swims", "members": []])] + (isPublished ? list : []))
+        let model = GroupPageModel(social.cx, uri: theirs)
+        model.start()
+        await social.until { model.group.hasReadMembers && !model.isWaiting }
+        await social.settle()
+        let row = try #require(model.group.group)
+        #expect(!model.isOwner && row.name == "Swims" && row.memberList?.map(\.did) == (isPublished ? [mira, me, rowan] : nil))
+        #expect(members(model) == (isPublished ? .list : .closed))
+        #expect(model.people.rows.count == (isPublished ? 3 : 0))
+        #expect(social.cx.spaces.membersUnread == (isPublished ? [] : [theirs]))
+        #expect(!social.repo.calls.contains { $0.nsid.hasPrefix("com.atproto.memberspace.") && $0.input["space"] == .string(theirs) }, "only its own account may ask that")
         model.stop()
     }
 

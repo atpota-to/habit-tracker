@@ -8,13 +8,15 @@ import TrackerKit
 struct AppleHealthView: View {
     @Environment(TrackerStore.self) private var store
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
     @Environment(\.healthEngine) private var engine
 
     var body: some View {
         ScreenScaffold(HealthWords.name, isRoot: false) {
-            AppleHealth(model: AppleHealthModel(HealthTools(store: store, spaces: spaces, toasts: toasts, clock: clock, engine: engine)))
+            AppleHealth(model: AppleHealthModel(
+                HealthTools(store: store, spaces: spaces, groups: groups, toasts: toasts, clock: clock, engine: engine)))
         }
         .environment(\.pageColumn, SettingsMeasure.column)
     }
@@ -83,10 +85,10 @@ private struct AppleHealth: View {
 
     @ViewBuilder private func row(_ row: HealthReview.Row) -> some View {
         let device = store.healthDeviceWord, stop = HealthWords.actionLabel(.stop, device)
-        let glyph = model.tracker(row).map { ConceptIcon(TrackerGlyph.name(for: $0)) } ?? .health, color = row.label ?? .grey
+        let mark = model.tracker(row).map { LeadMark.emoji(TrackerGlyph.emoji(for: $0)) } ?? .icon(.health), color = row.label ?? .grey
         let open: @MainActor () -> Void = { router.openTrackerSettings(row.id, section: .health) }
         if row.here {
-            ListRow(title: row.name, subtitle: row.line, target: .perform(open)) { RowIcon(icon: glyph, color: color) }
+            ListRow(title: row.name, subtitle: row.line, target: .perform(open)) { RowIcon(mark: mark, color: color) }
                 .opens(.trackerSettings(uri: row.id, section: .health))
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button(HealthWords.stopSwipe) { model.open(.stop, row.id) }.swipeTint().accessibilityLabel(Text(verbatim: stop))
@@ -94,7 +96,7 @@ private struct AppleHealth: View {
                 .accessibilityAction(named: Text(verbatim: stop)) { model.open(.stop, row.id) }
         } else {
             ListRow(title: row.name, subtitle: row.line, target: .perform(open)) {
-                RowIcon(icon: glyph, color: color)
+                RowIcon(mark: mark, color: color)
             } trailing: {
                 if store.healthIsAvailable {
                     Button(HealthWords.useHereShort) { model.open(.useHere, row.id) }

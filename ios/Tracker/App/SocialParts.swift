@@ -18,7 +18,7 @@ extension SocialServices {
         let client = app.client
         self.init(feed: app.feed, levels: app.levels, levelCache: app.levelCache, challenges: app.challenges, discovery: app.discovery,
                   friends: app.friends, bsky: app.bsky, referrals: app.referrals, supporters: app.supporters, spaces: app.spaces,
-                  identity: app.identity, images: app.images, agent: { client.agent(as: $0) })
+                  identity: app.identity, images: app.images, groupPictures: app.groupPictures, agent: { client.agent(as: $0) })
     }
 }
 
@@ -33,5 +33,6 @@ extension SocialServices {
         // One that is forgotten was never on screen.
         if why.isInUse { social.accountLeft() }
         if why != .switched { social.forget(did) }
+        await social.services.groupPictures.clear(did: did)
     }
 }

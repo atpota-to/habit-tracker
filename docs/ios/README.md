@@ -21,7 +21,7 @@ five things only the native app has:
 - **Supporting the app** with an App Store subscription through StoreKit
   (24-supporters-storekit.md). The web keeps Stripe and Patreon.
 
-**Status (2026-12-27): the app is built.** Every item of the
+**Status (2026-12-29): the app is built.** Every item of the
 [build plan](#build-plan) is done but the parts only the owner can do: the
 https sign-in callback on a real host (S0.6, I-61, I-100), universal links
 (I-7) and App Store Connect with its sandbox and TestFlight (F7.4). What
@@ -31,42 +31,48 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   TrackerIntelligence), the app, the widgets with three controls and the
   Live Activity, and their tests, built between 21 and 26 December 2026 on a
   Mac with Xcode 27.2, over the package's first half, built on Linux on 17
-  and 18 December.
-- **Tests.** The last whole run, on 27 December 2026, over `6321b7e3` with the
-  first release build's changes. The package: 5,549 tests in 459 suites, all
-  passing on macOS. `TrackerTests`: 1,009. On an iPhone 17 1,006 passed and on
-  an iPad Air 11 1,000, none failed; the rest were skipped: 3 need the real
-  language model, and 6 more are for a phone. `TrackerUITests`: 310, in 36
-  classes. On the iPhone 302 passed, none failed, and 8 are for an iPad and were
-  skipped. On the iPad 303 passed, none failed, and 7 are for a phone.
-  Three sentences changed after that run (C-283: Friends' Start a challenge,
-  and Delete account's question and progress). The package, `TrackerTests` and
-  the UI tests that meet them (`FriendsUITests`, `GroupsUITests`,
-  `DeleteAccountUITests`) then passed again on both; the other UI tests were
-  not run a second time.
-  Neither build prints a warning. Your Bluesky follows and blocks (D-36, 28
-  December) came after all of it, and the app hasn't been built with them.
-- **The release build**, made the same day from the same code with the real
-  addresses but not signed, passes `ios/Tools/check-release.mjs` (52 MB; none of
-  Debug's types, fixtures or paths). Nothing has been signed or uploaded.
-- **It follows the web at `d56a583`** (#179, 2026-12-18) with the web's
-  fixes of 25 and 26 December in, which went out with #183 on 27 December.
-  #184 changed what a sign-in asks for (web D-33), which the backend decides, and
-  the policy's words, which the app opens as a page. The app's code needs nothing;
-  01, 03, 14 and `LexiconFixtureTests` follow it. Of what the web did after that,
-  up to `6321b7e3` (the merge of #191), new trackers starting Public is in
-  (web D-35, C-282); the private spaces' new form and Atmosphere Groups (web D-34)
-  are not (below). Where it means to differ, 00 §7 or §8 says so.
+  and 18 December. Private spaces in their new form and Atmosphere Groups were
+  built on 27 and 28 December. Two changes written that week in cloud sessions
+  with no Mac, your Bluesky follows and blocks and emoji and any colour, were
+  built with Xcode for the first time on 28 December.
+- **Tests.** The last whole run, on 28 and 29 December 2026, over `acf0bef2`
+  with private spaces and Atmosphere Groups on top. The package: 6,035 tests in
+  498 suites, all passing on macOS. `TrackerTests`: 1,026 in 117. On an iPhone 17
+  1,023 passed and on an iPad Air 11 1,017, none failed; the rest were skipped: 3
+  need the real language model, and 6 more are for a phone. `TrackerUITests`:
+  347, in 38 classes. On the iPhone 339 passed, none failed, and 8 are for an iPad
+  and were skipped. On the iPad 338 passed, 8 are for a phone and were skipped, and
+  one failed: `testAPastMatchIsCorrected`, by its own typing. A second test,
+  `testEveryWordOnTheSheetsIsRead`, passed in that run and failed in one of the five
+  after it. Both were mended in the test (the log's last entry says how), the app not
+  touched, and their class, `TrackerPartsUITests`, then passed on both. The whole
+  wasn't run again after that.
+  The app compiles without a warning. The tests don't: the ones in
+  `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
+  `UIDevice` in their `.enabled(if:)`, and the compiler says so.
+- **The release build**, made from the same code on 29 December, unsigned and
+  with placeholders for the addresses, passes `ios/Tools/check-release.mjs`
+  (55 MB; none of Debug's types, fixtures or paths). The one made on 27 December
+  had the real addresses. Nothing has been signed or uploaded.
+- **It follows the web at `acf0bef2`** (the merge of #194, 2026-12-28): with
+  what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
+  and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
+  follows and blocks (D-36, C-284, `port/27`), a tracker's emoji and any colour
+  (D-37, C-285 to C-289), private spaces in their new form (C-290, below) and
+  Atmosphere Groups (D-34, C-291 to C-302, 13 §6.10). What a sign-in asks for
+  (D-33) is the backend's to decide. Where the app means to differ, 00 §7 or §8
+  says so.
 - **Seen only in simulators**: an iPhone 17 (upright and on its side) and an
   iPad Air 11 (upright, and in windows of every width), iOS 27.2, against the
   web's harness and the artboards; the largest iPhone only as a window of its
   size. Apple Health was tried with samples put in there. **Never on a
   device**: see [what a device must show](#what-a-device-must-show). Nobody
-  has signed in to a real account with it, and nothing has been bought.
+  has signed in to a real account with it, and nothing has been bought. Private
+  spaces and Atmosphere Groups have met no host but the tests' and the previews'.
 - **Delete account** was built on 25 and 26 December in both apps and on the
   server ([account-deletion.md](../design/account-deletion.md)). It is on in the
-  web app since 27 December; the consumer's part isn't deployed. It has met no
-  real host, payment or device: steps 4 to 8 of the owner's list.
+  web app since 27 December, and the consumer's part is live since 29 December.
+  It has met no real host, payment or device: steps 5 to 8 of the owner's list.
 - The web's own faults found on the way were mended in both apps on 25 and 26
   December, in three rounds; [web-faults.md](web-faults.md) says what is still
   open, and why, and what was mended. What App Review needs is in
@@ -75,13 +81,11 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
 ## Next session: start here
 
 **The first TestFlight build waits on the owner**: 11, 12, the record alone of
-13, then 15 [below](#yours-to-do-in-order). That is the backend's setting for
-sign-in, the app's ids with their Apple team, the record in App Store Connect
-and the upload. When the setting is live, sign in once on a simulator through the app's own scheme,
-`app.ethogram://oauth/callback`: no build has done it yet.
-
-**Build and test the app before anything is archived from `main`**: D-36's
-screens went in without Xcode (below, "Bluesky follows and blocks").
+13, then 15 [below](#yours-to-do-in-order). That is the backend's release and its
+setting for sign-in, the app's ids with their Apple team, the record in App Store
+Connect and the upload. When the setting is live, sign in once on a simulator
+through the app's own scheme, `app.ethogram://oauth/callback`: no build has done
+it yet.
 
 The app took its name, Ethogram, on 27 December 2026, and Apple's identities
 followed the same day (D-14): nothing says
@@ -95,60 +99,47 @@ do, so never find and replace `app.ethogram` blindly.** Delete an app built befo
 this from a simulator or a phone: it is another app to iOS now, with its own
 container, and what it wrote to Apple Health is not recognised as this one's.
 
-**Private spaces changed on the web on 2026-12-27, and this app still speaks the
-alpha.** Space addresses are `at:space/{authority}/{type}/{skey}[/…]` now, not
-`at://{authority}/space/…`, so every value worked out from one changes too (a
-space tracker's day key among them). Spaces are made and changed through
-`com.atproto.space.*` with a policy and `com.atproto.memberspace.*`, no longer
-`com.atproto.simplespace.*`, and `/spaces/read` answers differently. Groups that
-are accounts of their own are new (`/groups/*`, `docs/GROUPS.md`), in no spec
-here, and whether this app takes part in them is the owner's to say. They are on
-in production since that day, and **the app keeps its own off by itself** until it is
-ported (C-283): `BFFCapabilities` counts them on only where the backend names the
-alpha's form, which only the previews' does. So who can see it offers no private
-space, a tracker or a column someone keeps in one on the web isn't there, and
-Delete account says, before and after, that what is in private spaces and groups on
-the web stays until it is deleted there. Take
-`BFFCapabilities.spacesForm` out with the port. Start from `docs/SPACES.md`, "From the alpha", then
-`src/utils/spaceUri.js`, `src/services/spaceService.js`,
-`src/state/spaceStore.js` and `backend/lib/spaces.js`; 02 and 03 describe the
-alpha.
+**Private spaces changed on the web on 2026-12-27, and this app speaks the new
+form too (C-290).** Its addresses are
+`at:space/{authority}/{type}/{skey}[/…]`, and so is every value worked out from
+one (a space tracker's day key among them). Spaces are made and changed through
+`com.atproto.space.*` with a policy, their members through
+`com.atproto.memberspace.*`, and every listing names its type (03 §2.8.2, 02
+§2.23). **None of it has met a real host**: the tests' and the previews' hosts
+answer as `scripts/preview/shoot.mjs`'s does. Spaces are on in production since
+that day, and so they are here, for an account that signed in since and whose host
+serves them. The gate that kept them off in this app until then (C-283) is gone,
+and its words with it. Groups that are accounts of their own came with them
+(`/groups/*`, `docs/GROUPS.md`; here 13 §6.10).
 
-Then:
+What to do:
 
 1. If the owner has answered something, build from the answer: 00 §8 says for
    each question what the app does now and what the other choices change.
    The owner's list is [below](#yours-to-do-in-order).
-2. If the web has moved on, run `git diff d56a583 origin/main -- src lexicons
+2. If the web has moved on, run `git diff acf0bef2 origin/main -- src lexicons
    backend scripts` (with the commit the specs name, 00's Web baseline). Carry each
    change into its spec first, then the Swift, then rerun the exporters
    (`ios/Tools/README.md`): a fixture that changes says which suites to read.
-   S0.9 and S0.10 are how it was done before. The web's fixes of
-   December show in that diff and need nothing here, as the iOS app has its
-   half of them: read it from `6321b7e3`, the merge of #191. All before that is
-   here but private spaces' new form and Atmosphere Groups, above.
+   S0.9 and S0.10 are how it was done before. All before that commit is here.
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 284 rulings (§7, C-1 to C-284). §4 says where
+   concurrency rules (§6) and 302 rulings (§7, C-1 to C-302). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, 285, and a new question 135.
+   free number, C-303, and a new question 136.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
 5. Build, test and look at it as [below](#how-to-build-test-and-shoot-it),
    and keep to [How each item is built](#how-each-item-is-built).
 
-**Bluesky follows and blocks (D-36) are built here and not yet run in Xcode**
-(2026-12-28; `port/27-bluesky-graph.md`). An account can count who it follows
-and blocks on Bluesky (`preferences.bskyGraph`, one setting for both apps). The
-package's half is tested on Linux; the app's was only parsed. On a Mac: build
-it, run `SettingsTests`, `FirstRunViewModelTests`, `ModerationTests` and
-`FriendsTests`, then look at `-fixture first-run,bluesky -social` (the profile
-step), `-fixture bluesky -social -route /settings -sheet setting:bskyGraph`, and
-`-fixture bluesky -social -route /settings/blocked`, in both themes and at the
-largest text. It is offered to nobody until `sql/032` and the consumer that
-knows it are deployed.
+**Nobody is offered Bluesky follows and blocks (D-36) yet**: it waits for
+`sql/032` and the consumer that knows it (4 below). To look at it before then:
+`-fixture first-run,bluesky -social` (the profile step), `-fixture bluesky
+-social -route /settings -sheet setting:bskyGraph`, and `-fixture bluesky -social
+-route /settings/blocked`. `-fixture colours` has seven trackers in colours of
+their own (D-37).
 
 **Known and left**, none of them a wrong figure:
 
@@ -160,6 +151,20 @@ knows it are deployed.
   on the Accounts sheet, once, on an iPad. (Another, the system's tab bar over
   an iPad page, was a flash at most launches; it is put away before the first
   frame now, and 30 filmed launches show none.)
+- In a sheet, SwiftUI's own way of handing VoiceOver on does nothing (iOS 27.2's
+  simulator; a bare sheet of one text and one button shows it). The sheets that run
+  an Atmosphere Group go through UIKit since (10 §9.7, `takesVoiceOver(_:)`); the
+  app's others still ask SwiftUI, so after a press that takes its own button away,
+  or a turn to another page (the log sheet, a book's, a film's, Apple Health's),
+  VoiceOver goes to what is nearest, or to the grabber, where it also starts when
+  a sheet opens on a phone. When one closes it goes to the page's first control,
+  not back to what opened it (heard for Who can join, saved and cancelled). Nobody
+  has heard any of this on a device.
+- The Live Activity draws a stopwatch in the tracker's colour, and Shortcuts'
+  pickers keep the system's symbols, where the rest of the app draws the tracker's
+  emoji: a picture there is a symbol or image data, and an emoji wasn't tried.
+- Not settled: whether Full Keyboard Access reaches Any colour's circle, after the
+  six swatches. Its name is "Any colour, #C2267A chosen"; nobody has heard it.
 - A half-typed sheet is lost when iOS ends the app while it is away (I-120);
   the page under it comes back.
 - After a tracker's range is narrowed and widened again, the box offers to copy
@@ -177,11 +182,11 @@ Everything only the owner can do. The build takes no key, address, team or
 name from the repository, so none of it needs a change to the code but where
 it says so.
 
-**Delete account: 1 to 3 are done, 4 to 8 are left.** It is built in both apps
+**Delete account: 1 to 5 are done, 6 to 8 are left.** It is built in both apps
 and on the server ([account-deletion.md](../design/account-deletion.md)), and
 since 2026-12-27 it is on in the web app. It comes first because App Review
 looks for it (5.1.1(v)); a TestFlight build for your own team doesn't wait for
-it. Until 4 is done, five of the policy's lines wait (5).
+it.
 
 1. **Ask the live database five things.** ✅ Done on 2026-12-27; the answers are
    in [SETUP.md](../SETUP.md) §1. Supabase → the project → SQL Editor →
@@ -211,8 +216,8 @@ it. Until 4 is done, five of the policy's lines wait (5).
    ✅ Done on 2026-12-27.
    What runs now goes on as before with it: it adds, and the one function it
    replaces (`trackerapp_apply_entitlement`, which the Stripe webhook and the
-   App Store check call) takes and answers the same. If `sql/027` is ever run again, run `028` and
-   then `031` after it, always.
+   App Store check call) takes and answers the same. If `sql/027` is ever run
+   again, run `028`, then `031`, then `032`, after it, always.
 3. **The backend** (the Vercel project whose Root Directory is `backend/`).
    ✅ Released on 2026-12-27 (#183). Its 120 seconds were read in
    `backend/vercel.json`, not looked at in Vercel: do that before 6.
@@ -221,26 +226,18 @@ it. Until 4 is done, five of the policy's lines wait (5).
    which begins after 32 seconds, would never run. No new settings;
    `CRON_SECRET` and the call of `/push/send` every five minutes must go on,
    since they cancel what Stripe refused the first time.
-4. **The consumer**, all of `src/`, from the repo root once the merge is in it:
-   `git switch main && git pull` first, and
-   `ls jetstream-consumer/src/accounts.js` must find the file, or the old
-   consumer goes up again. `HOST` is the server's address:
-
-   ```sh
-   rsync -av --exclude node_modules --exclude .env jetstream-consumer/ root@HOST:/root/tracker-jetstream-consumer/
-   ssh root@HOST 'cd /root/tracker-jetstream-consumer && npm install --omit=dev'
-   ssh root@HOST 'systemctl restart tracker-jetstream && journalctl -u tracker-jetstream -n 25 --no-pager'
-   ```
-
-   In its first days it looks at every account, one a second. After any new
-   Supabase key, restart it: until then it waits, and loses nothing.
-5. **The privacy policy's lines about deleting.** What the app and the server
-   do is in `src/constants/legal.js`. What only the consumer does is not: a
+4. **`sql/032_bluesky_graph.sql`, then the consumer.** ✅ Done: 032 on
+   2026-12-28, the consumer and its backfill on 2026-12-29 (SETUP.md §6). A push
+   to `main` that touches it now deploys it (`jetstream-consumer/README.md`,
+   "Deploy"); don't copy files to the server by hand, or the next deploy stops
+   at them. After any new Supabase key, restart it: until then it waits, and
+   loses nothing.
+5. **The privacy policy's lines about deleting.** ✅ Written on 2026-12-29,
+   live once that is merged and deployed. What the app and the server do was in
+   `src/constants/legal.js` already; now what only the consumer does is too: a
    silent host, a whole account that is gone, paused or taken down, the 90
-   days, and old sign-in steps gone within a day (today's line says less).
-   Those five are in `git show aa319bc9:src/constants/legal.js`; put
-   them in on the day 4 is done, all of them (`check-you` takes all or none),
-   and move `POLICY_DATE`. The iOS app's own lines (I-48, I-74: what it
+   days, and old sign-in steps gone within a day (`check-you` takes all of them
+   or none). The iOS app's own lines (I-48, I-74: what it
    keeps and where, and what Apple Health's figures do) are in the same file since
    27 December, and live once that day's merge is deployed. That has to come before a
    build goes to App Review or to testers outside your team, since the app opens
@@ -249,11 +246,12 @@ it. Until 4 is done, five of the policy's lines wait (5).
    host, Stripe or Apple.
    - A throwaway account with some records, a photo, a private space, a group
      with a second account in it, a reminder, and signed in on a second
-     device (the space and the group are made on the web, by accounts whose
-     host serves private spaces, and deleted there: this app doesn't look for
-     them until it is ported, and its done page must say so): Settings → Delete account → Delete my data. The page must end at
-     "Your data is deleted", the second device must be cleared, and the group
-     must be gone from the second account.
+     device. Both accounts need a host that serves private spaces, and the group
+     can be made in this app. First look at it as the second account: its page
+     must list who is in it. Then Settings → Delete account → Delete my data,
+     whose page must name the group. It must end at "Your data is deleted", the
+     second device must be cleared, and the group must be gone from the second
+     account.
    - Another one deactivated at its host, then a third deleted there: follow
      each with `ssh root@HOST 'journalctl -u tracker-jetstream -f'`.
    - Stripe, in its test mode: a plan cancelled by a deletion; a Checkout page
@@ -282,8 +280,7 @@ it. Until 4 is done, five of the policy's lines wait (5).
      host);
    - `ENABLE_SPACES`, once on, stays on: off, nobody's private spaces can be
      found to be deleted. It has been on in production since 27 December
-     (SETUP.md). Deleting in this app leaves private spaces where they are, and
-     says so (C-283): the web finds and deletes them;
+     (SETUP.md);
    - records from before launch in your own accounts (`habit`, `target`,
      `average`, `logbook`) can't be deleted by the app; its done page names
      them;
@@ -318,6 +315,17 @@ it. Until 4 is done, five of the policy's lines wait (5).
     character, then redeploy the backend: a setting reaches only a new
     deployment. Until then nobody can sign
     in from the app; step 14 takes its place later.
+    **Release the backend with Atmosphere Groups' iOS half in it before any
+    build** (`/groups/login` answering with its `redirect_uri`): the app refuses
+    to sign in as a group with one that doesn't. Straight after, on the web, open
+    a group you run and choose Sign in as the group, once; then once more in the
+    TestFlight build (15). The backend now turns away a host that doesn't say who
+    approved. group-host's own code does say it, in 0.15.0, which canopy.site
+    ran on 29 December 2026 (`token_response`'s `member`; read in its public
+    source, not tried by signing in). If yours is turned away ("The
+    group’s host doesn’t say who approved this sign-in, so it can’t be used
+    here."), nobody can run a group from either app: roll the backend back and say
+    so here.
 12. **The team.** `DEVELOPMENT_TEAM` is in `Local.xcconfig` (10), and the
     project signs automatically. In Xcode › Settings › Accounts, sign in with
     the Apple Account of that team, then archive once (Product › Archive). Xcode
@@ -362,9 +370,9 @@ it. Until 4 is done, five of the policy's lines wait (5).
     App Review needs two demo accounts: one to use, and one to delete.
 16. **Words to read.** The app needed a few the web has none for. They are
     listed [below](#words-to-read).
-17. **`CLAUDE.md`** still says the app is only begun, with no Xcode project. Nobody but you
-    should change that file; the words to put there are
-    [below](#words-for-claudemd).
+17. **Read the change to `CLAUDE.md`** that comes with private spaces and
+    Atmosphere Groups: what is built and was last run, and `sql/032` after
+    `031`. The older words not put in yet are [below](#words-for-claudemd).
 
 ### What a device must show
 
@@ -436,6 +444,14 @@ and what is in Apple Health, which must still be there.
   profile. Health trackers always ask."; on the welcome page and at Sign in,
   "New trackers start here, except health ones, which ask you first." and "New
   trackers start Public, except health ones, which ask you first."
+- Atmosphere Groups, where the web says something else or nothing: on a
+  challenge in one, "Group · 3 people"; on its page "Report the group", and
+  "Couldn’t ask to join."; to someone who runs it, when another admin was
+  quicker, "They aren’t in the group any more.", "That role is gone.", "That rule
+  is gone." and "The group’s details are gone. Save again to write them anew."; in
+  New group "Asking the group host" and "Couldn’t reach the group host."; and in
+  Delete account, under "This stays", "Atmosphere Groups you started or joined,
+  and your place in them. Leave or delete a group on its page first."
 - Delete account: every word of both apps is in
   [account-deletion.md](../design/account-deletion.md) §13; none has been read
   by you. The first to read are the page and its confirmation (§13.1, §13.2),
@@ -445,11 +461,22 @@ and what is in Apple Health, which must still be there.
 ### Words for CLAUDE.md
 
 Two sets are here: the app's own, and Delete account's. The rest, for the bugs
-mended in both apps, for Apple Health's past and for new trackers starting
-Public, are in
+mended in both apps, for Apple Health's past, for new trackers starting
+Public, and for private spaces and Atmosphere Groups, are in
 [claude-md-words.md](claude-md-words.md).
 
-In "Repository layout", in place of the `docs/ios/` and `ios/` bullets:
+**The app's own set is in CLAUDE.md since 2026-12-28**, at the owner's word
+and in fuller words than the block below: its `ios/` and `docs/ios/` bullets,
+the iOS line under Commands, Supporters' "the app and its backend are built",
+and a paragraph of its own in Status, "The iOS app" (what is built, what is
+only the owner's, what was last run on a Mac and what has only been parsed
+since). When that changes, change CLAUDE.md with it. The block is kept as
+what was proposed. Delete account's set was written before `main`'s
+CLAUDE.md had its own paragraph on Delete account (D-32): read each item
+against that before using it.
+
+What was proposed for "Repository layout", in place of the `docs/ios/` and
+`ios/` bullets:
 
 ```md
 - `ios/`: the native iOS app (SwiftUI, iOS 27, Swift 6). `project.yml` is the
@@ -575,10 +602,12 @@ They exist only in Debug:
 | Argument | What it opens |
 |---|---|
 | `-fixture <variant>` | the sample account, or one of `scripts/preview/fixture.mjs`'s variants (`evening`, `first-run`, `areas`, `workouts`, `routes`, `metrics`, `library`, `pace`, …); `signed-out` for the landing |
-| `-route <path>` | a web path, or a shortcut (`detail:Run`, `settings:Run/goal`, `area:Body`, `person:Mira`) |
+| `-route <path>` | a web path, or a shortcut (`detail:Run`, `settings:Run/goal`, `area:Body`, `person:Mira`, `group:longrun`) |
 | `-now <iso>` | the moment, local; left out, the artboards' |
 | `-units metric\|imperial\|device:<s>`, `-region <locale>` | the account's units; how the phone writes figures and dates (`de_DE`, `ar_EG`; left out, `en_GB`) |
-| `-social [hold\|error\|empty]`, `-spaces [off]`, `-pds …`, `-offline`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces, and what can go wrong |
+| `-social [hold\|error\|empty]`, `-spaces [off\|member\|member-closed]`, `-pds …`, `-offline [<seconds>\|told]`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces (`member`: the group is somebody else's and lists who is in it; `member-closed`: it doesn't), and what can go wrong (`-offline told`: online until `xcrun simctl spawn booted notifyutil -p app.ethogram.preview.offline`, which is how a UI test takes the network away once a page is up) |
+| `-groups [hold\|error]`, `-group-session [denied]` | the web's five Atmosphere Groups on a host kept in memory, and private spaces with them: Saturday Long Run (`longrun`, which you run), Riverside Walkers (`walkers`, which invited you), Lido Early Swimmers (`swimmers`) and Members Only Rowing (`closed`), found with `-social`, and Tuesday Track Club (`track`, which asks people in); signed in as Long Run already, or every sign-in as a group turned down; and what only its running sheets read never comes, or fails |
+| `-sheet group:<name>/<sheet>` | over `-route group:<name>`, one of a group's sheets: `details`, `visibility`, `policy`, `rules`, `roles`, `tracking`, `listing`, `invite`, `sent`, `delete`, `leave`, `ask`; the app's other sheets are at the head of `PreviewSheet.swift` |
 | `-health …`, `-stripe …`, `-support-state …`, `-intelligence …` | Apple Health, supporters and Apple Intelligence, each in a state |
 | `-deletes <state>`, `-deleting [<state>]`, `-keep <new\|on>` | Delete account: one begun by hand that comes to a state (`records`, `spaces`, `server`, `offline`, `limit`, `silent`, `refused`, `deactivated`, `barred`, `scope`, `signed-out`, `busy`, `no-spaces`, `no-server`, `device`, `done`, `left`); one that had begun when the app last closed; and this device's values kept from one launch to the next |
 | `-gallery <page>` | every primitive: `tokens`, `lists`, `checkin`, … |
@@ -608,7 +637,7 @@ give `scripts/preview/shoot.mjs` the same route, variant and moment (it needs
 | `port/10-design-system.md` | Tokens in light and dark, the seven labels, type, shape, motion, layout, the scroll edges, icons, accessibility, every primitive as a SwiftUI view |
 | `port/11-screens-home-checkin.md` | Shell, gate and router; Home; the check-in and its summary; check-ins and reminders; the log sheet; first run; landing; sign in and the Accounts sheet; the legal pages |
 | `port/12-screens-trackers.md` | Trackers list and board, areas and an area's page, custom boards, a tracker's page and each substrate's parts (a workout's route and its import from a file), settings, New tracker |
-| `port/13-screens-social-you.md` | Friends, profiles, moderation, notifications, groups and challenges, leaderboard, achievements, You, Settings and its sheets |
+| `port/13-screens-social-you.md` | Friends, profiles, moderation, notifications, groups (private, and Atmosphere Groups, §6.10) and challenges, leaderboard, achievements, You, Settings and its sheets |
 | `port/14-books-and-films.md` | Books and films (P10, D-31; owner 14): `library.js`'s model, the catalogue and library services, the library store, the sheets' models, the shelf and the diary on a Books or Films tracker's page, the book and film sheets, the cover, and the rules for writing Bookhive's and Popfeed's own records |
 | `port/20-healthkit.md` | HealthKit on iOS 27, the two-way sync engine (echo-proof), the type mapping, workouts from Apple Health, privacy and App Review |
 | `port/21-appintents-siri.md` | App Intents on iOS 27, entities, the intent set, App Shortcuts and Siri phrases, Spotlight, widgets, controls, the Live Activity |
@@ -2057,7 +2086,7 @@ clean-up is its row of the account-change hub (C-129).
 
 ## Decisions for the owner
 
-`00-conventions.md` §8 lists 134 (I-1 to I-134), each with its options, the
+`00-conventions.md` §8 lists 135 (I-1 to I-135), each with its options, the
 default the app was built on and what another answer changes. I-6 and I-12
 were decided on 2026-10-20; the owner's web decisions settled I-1 (D-8), I-3
 (D-22), I-4 (D-23) and I-34, and later ones I-58, I-60, I-76, I-77 and I-79;
@@ -2095,6 +2124,8 @@ default until you answer. These matter most:
 - **I-50 to I-53**, raised by the 2026-11-22 update: the launch screen's
   colour, the web's two taglines, which tapped fields take focus, and the
   iOS-only signed-out words for Siri.
+- **I-135 Picking any colour** (D-37): the system's colour picker inside our
+  sheet, as built, or the web's own hue and shade field.
 - **I-61 and I-100 The https sign-in callback** (S0.5). Its address
   (default: a path on the web app's own host, such as
   `https://<frontend>/oauth/native`, never an `applinks` path), its
@@ -2790,3 +2821,177 @@ What the research could not confirm without Xcode, and what the build found:
     longer compiled on Linux (`MemberImportVisibility`).
   - Nobody is offered it until `sql/032` and the consumer are deployed.
   - The next free numbers are C-285 and I-135.
+- 2026-12-28: **a tracker's emoji and any colour** (web D-37, plan P14.4; 00's
+  C-285 to C-289 and I-135), from a cloud session with no Mac, so **the app is
+  not built or tested since**: "Next session: start here" has what to do
+  first.
+  - TrackerKit: `CustomColor` and `TrackerLabel` as a named id or a hex, the
+    emoji tables and `TrackerGlyph.emoji(for:)`, the form's emoji blocker and
+    seeded emoji, first run's, `Groups.challengeEmoji`, a hex in a written
+    spec, `TrackerPickers.swift`. Two parity fixtures are new,
+    `custom-colours.json` and `tracker-marks.json`. On Linux, 5,572 tests in
+    462 suites: all pass but `TypedNumberTests`'
+    `groupedAsItsLanguageGroups` (four issues), which fails there without
+    this change too.
+  - The app: `EmojiView`, `LeadMark`, `LabelPalette`'s custom palettes, the
+    two sheets, New tracker's "Pick an emoji", and every screen and widget
+    that draws a tracker. Only parsed (`swiftc -frontend -parse`).
+  - The app's tests: `TrackerMarkTests` is new; `NewTrackerViewModelTests`,
+    `HealthNewTrackerTests`, `NewTrackerTests`, `HealthUITests` and
+    `PhoneSideUITests` pick an emoji where the app now asks; `-new-tracker`
+    takes `emoji=`. Only parsed.
+  - `new-tracker-writes.json` (9 runs) and `first-run-writes.json` (4) were
+    pressed through the web again with its harness. Every tracker gained its
+    `icon`; nothing else differed but first run's preferences, where the
+    fixture had kept a `defaultVisibility` the web stopped writing at D-35,
+    and a space address, which the fixture keeps in the alpha's form.
+  - The web: the two sheets' words and rules moved into
+    `src/utils/pickers.js`, so that one file is what `TrackerPickers.swift`
+    is held to (`check-glyphs` asserts it). No behaviour changed.
+  - Merged with `main` the same day (`f94fd34`: #192, the first release
+    build, and #193, your Bluesky follows and blocks). Those had taken web
+    D-36, plan Phase 13, spec §10.38 and 00's C-283 and C-284, so this was
+    renumbered first: web D-37, Phase 14, spec §10.39, C-285 to C-289. I-135
+    kept its number. Commits before the renumbering name the old ones.
+  - After the merge, on Linux: 5,615 tests in 467 suites, all passing but the
+    same four `TypedNumberTests` issues; the exporters write only the two
+    preview fixtures both sides had changed (91 preview worlds now); every
+    Swift file of the app and its tests parses (six only with regex literals
+    on, as on `main`). **The two changes have never been compiled together
+    in the app, or apart.** `LocalOverlayTests` is `main`'s: the Linux-only
+    import this session had added went with the merge, since `main`'s
+    `cpuSeconds` mends the same thing.
+  - The next free numbers are C-290 and I-136.
+- 2026-12-27: **private spaces in the live form, in the package** (C-290): the
+  address, then the policies, the calls, the space store, a deletion's listings,
+  and the hosts the previews and the tests stand in with. New: someone in a group
+  they didn't make sees who else is in it, `-spaces member` and `member-closed`
+  draw that, and whether spaces work is kept for each account.
+  - What an earlier build kept in the alpha's form is dropped where it is read.
+    One queued change in it took the public one beside it along, until a test
+    found it.
+  - TrackerKit's 5565 tests pass; the app and its tests compile, and weren't run.
+    Nothing here has met a real host. C-283's gate is still shut.
+  - The next free numbers are C-296 (C-291 to C-295 are kept for Atmosphere
+    Groups) and I-135.
+- 2026-12-27: **private spaces are on** (C-290): C-283's gate is out, and its
+  words with it, so what the web says is what the app says: Friends' Start a
+  challenge, Private spaces' reason, and Delete account's page, question and
+  end. Where the backend has them switched off, a deletion still says none was
+  looked for.
+  - The UI tests now have someone in a group they didn't make, with its list and
+    without, Private spaces on and off, a deletion with a group in it and one
+    with spaces off, and Friends with nothing together yet.
+  - `DeleteAccountTests` had to learn that whether spaces work is kept for each
+    account, so it goes with one. Only the run on a phone could say so.
+  - TrackerKit's 5565 tests pass, and on an iPhone 17 `TrackerTests` (1,009,
+    those that ask the real language model skipped) and six classes of the UI
+    tests (`GroupsUITests`, `SettingsTests`, `DeleteAccountUITests`,
+    `FriendsUITests`, `AreaUITests`, `RemoteTrackerTests`: 47). The iPad wasn't
+    run, nor the other UI tests.
+  - The screens private spaces turn on were looked at in light, dark and the
+    largest text. Nothing here has met a real host.
+  - The next free numbers are still C-296 and I-135.
+- 2026-12-28: **Atmosphere Groups, in the package** (C-291 to C-297): the
+  network, a preview's group host, the store, and a model for every screen and
+  sheet they need. No screen draws them yet.
+  - Gone over again once it was whole. Of two people running a group, the last to
+    save put back what the other had changed, as on the web; what is saved now
+    goes over what the group says at that moment (C-297). `web-faults.md` AF to AJ
+    are the web's own.
+  - TrackerKit's 5,925 tests pass, and on an iPhone 17 `TrackerTests` (1,010,
+    those that ask the real language model skipped) and six classes of the UI
+    tests (`GroupsUITests`, `ChallengeUITests`, `FriendsUITests`, `SettingsTests`,
+    `DeleteAccountUITests`, `NewTrackerTests`: 56, one of them for an iPad and
+    skipped). The iPad wasn't run, nor the other UI tests.
+  - Nothing here has met a real group host.
+  - The next free numbers are C-298 and I-135.
+- 2026-12-28: **Atmosphere Groups, drawn, and tested in the simulators** (C-298): the list,
+  a group's page with its sheets, New group, a challenge in one, and where one is
+  met on Friends and in Notifications (13 §6.10, §6.7, §8.4).
+  - `AtGroupsUITests` has them all, 24 tests: joining, asking, running a group,
+    making one, what happens offline and where a sign-in is refused, then how each
+    page and sheet reads in both themes and at the largest text. It passed twice in
+    a row on an iPhone 17 and on an iPad Air 11.
+  - `-offline told` takes the network away when a test says so, so none has to
+    guess how many seconds a page needs.
+  - TrackerKit's 5,929 tests pass, and on the iPhone `TrackerTests` (1,013, those
+    that ask the real language model skipped). `GroupsUITests` passed on both;
+    `ProfileTests` and four tests that go offline, on the iPhone alone. The other UI
+    tests weren't run over the whole of it.
+  - Nothing here has met a real group host.
+  - The next free numbers are C-299 and I-135.
+- 2026-12-28: **Atmosphere Groups, gone over by others** (C-299, C-300): what three
+  readers found in the store, the screens and with VoiceOver, each seen failing
+  first.
+  - What another app keeps in a group's records is kept; what a page read earlier
+    decides nothing later; a list closed to you is no longer shown; a group you
+    left, or that put you out, is no row of yours. `web-faults.md` AN to AQ are the
+    web's own.
+  - VoiceOver was driven in both simulators, and every hand-over written down: after
+    joining, signing in as the group, letting someone in or turning them down,
+    moving and removing a rule, taking an invite back, and between a sheet's pages.
+    Toasts are heard to their end. In a sheet that takes UIKit (10 §9.7).
+  - TrackerKit's 5,952 tests pass, and on the iPhone `TrackerTests` (1,013, the
+    three that ask the real language model skipped). `AtGroupsUITests` and
+    `GroupsUITests` (31) passed on both. On the iPhone alone so did
+    `ChallengeUITests`, `FriendsUITests`, `NewTrackerTests`, `SettingsTests`,
+    `CheckinUITests` and `YouUITests` (67, three of them for an iPad and skipped).
+    The other UI tests weren't run over it.
+  - The release build, unsigned and with placeholders, was made again and passes
+    `check-release.mjs`.
+  - Nothing here has met a real group host.
+  - The next free numbers are C-301 and I-135.
+- 2026-12-28: **`main` merged in, and gone over.** While the groups' screens were
+  built, `main` took your Bluesky follows and blocks (#193, web D-36) and emoji
+  and any colour (#194, web D-37), whose iOS halves no Mac had compiled.
+  - Both had numbered their rulings C-284 to C-289, as this work had. This work's
+    moved up by six, so what was C-284 to C-294 is C-290 to C-300, in the code, the
+    specs and the entries above.
+  - The first Xcode build of the two stopped twice: a test's call of
+    `BlockWithUndo.unblock`, and a name in `BlockedAccountsView` that hid its model.
+  - What building and looking at them found, each mended with a test: typing in
+    Pick an emoji from far down its grid left the sheet blank, so the search and
+    the groups stand above the grid now (10 §9.7); Return in a sheet opened from
+    New tracker went on to its next step instead; the status bar over a pale colour
+    of your own was white on white; and in a tinted Home Screen a widget drew an
+    emoji as a blot (21 §10.1).
+  - Where the two meet Atmosphere Groups: a block counts in a group as this app's
+    own does (27 §4.5); a challenge in one no longer says "Private group" (C-301);
+    Delete account says what of a group stays (C-302). Your follower count put
+    both block lists together once for each follower, and does it once now.
+  - Three of the app's tests hadn't followed D-37 or asked a phone for what only an
+    iPad has (00's log, "The merge with `main`, gone over", names them).
+  - The two blocks at "Next session: start here" that said neither had been built
+    are gone. What they said to keep is in 00 (C-284 to C-289), 10, 12 and 27.
+  - **Run on the finished tree**, on 28 and 29 December 2026: the package,
+    `TrackerTests` and the whole of `TrackerUITests` on an iPhone 17 and an iPad
+    Air 11 ("Status", at the top, has the counts); every web check, the lexicons, the
+    tokens, the web's build and the backend's checks; an unsigned release archive
+    with placeholder addresses through `check-release.mjs`. No fault of the app's
+    came up. Three faults of the checks' own did:
+    - `testAPastMatchIsCorrected` failed on the iPad. `typeText` puts an iPad's own
+      keys away, and the next press brings them back, so the sheet moved up from
+      under Save the round and closed unsaved. It types on the keys now, and one
+      press has to save.
+    - `testEveryWordOnTheSheetsIsRead` (the iPhone, the largest text) failed 1 time
+      in 6: the system's audit reads a line of the page that stands whole in the
+      strip above a sheet, and a swipe leaves the page a little elsewhere each time.
+      It moves the page to a set place first. It has passed 7 times of 7 since.
+    - `scripts/check-sync.mjs`' clock case failed when the Mac was slow, as it
+      counted an hour from the wrong moment. It counts from the start now.
+  - Still not done by anyone: a device, a real account, a real group host.
+  - The next free numbers: C-303, I-136, and AV in web-faults.
+- 2026-12-29: **A group's rules, and their order**, after the owner found that Move
+  up, Move down and Remove, under every rule of an Atmosphere Group, didn't look like
+  buttons, and stood in the wrong place. The web changed the same way at the same time.
+  - The Rules sheet is three pages (13 §6.10): the list, whose rows only open;
+    Change the order, with the check-ins' round buttons and a drag, saved once; and
+    the editor, with Remove this rule. What another admin changes meanwhile is kept as
+    before (`setRuleOrder`, 02 §2.23a).
+  - VoiceOver was driven through it on the iPhone: it stays with the button that
+    moved a rule, and starts at each page's title.
+  - TrackerKit's 6,040 tests pass, `TrackerTests` on both simulators (1,026; 3 skipped
+    on the iPhone, 9 on the iPad), and `AtGroupsUITests`, `CheckinsUITests` and
+    `AreaUITests` (37) on both. The other UI tests weren't run over it.
+  - The next free numbers are as they were.

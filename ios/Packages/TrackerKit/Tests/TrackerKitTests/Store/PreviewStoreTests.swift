@@ -68,8 +68,42 @@ import Testing
         try await run.open()
         #expect(run.spaces.supported && run.spaces.groups.map(\.mine) == [true])
         #expect(names(run) { $0.spaceURI != nil } == ["Crew km", "Resting pulse"])
-        #expect(try await run.spaceService.listSpaces(type: SpaceType.personal.nsid) == [run.spaces.personal])
-        #expect(try await run.spaceService.listSpaces(type: SpaceType.group.nsid) == run.spaces.groups.map(\.uri))
+        let did = try #require(run.world.did)
+        #expect(try await run.spaceService.ownSpaces(did: did) == [run.spaces.personal].compactMap(\.self) + run.spaces.groups.map(\.uri))
+        // As the reference host, for a listing the sign-in's grants don't cover.
+        await #expect(throws: (any Error).self) { try await run.client.agent.listSpaces(limit: 1) }
+        await #expect(throws: (any Error).self) { try await run.spaceService.listSpaces(.personal) }
+    }
+
+    /// `-spaces member`: a group somebody else made, whose list of members is
+    /// the one it publishes. `member-closed` publishes none.
+    @Test(arguments: [PreviewArguments.Spaces.member, .memberClosed], [PreviewRun.Through.preview, .live])
+    func someoneElsesGroup(_ mode: PreviewArguments.Spaces, _ through: PreviewRun.Through) async throws {
+        let run = try PreviewRun(PreviewArguments(cold: true).with { $0.spaces = mode }, through: through)
+        try await run.open()
+        let me = try #require(run.world.did), rowan = "did:plc:preview7member7rowan"
+        let group = try #require(run.spaces.groups.first)
+        #expect(run.spaces.groups.count == 1 && !group.mine && group.authority == rowan)
+        #expect(await run.spaces.loadLabel(group.uri) == "Morning run crew")
+
+        let members = await run.spaces.loadMembers(group.uri), isPublished = mode == .member
+        #expect(members.contains { $0.did == me } == isPublished && members.contains { $0.did == rowan } == isPublished && members.isEmpty != isPublished)
+        #expect(run.spaces.membersUnread == (isPublished ? [] : [group.uri]))
+        // Only its maker's to change, or to ask the host of.
+        await #expect(throws: (any Error).self) { try await run.spaceService.listMembers(group.uri) }
+        await #expect(throws: (any Error).self) { try await run.spaceService.putMember(group.uri, did: "did:plc:preview7friend7mira") }
+        await #expect(throws: (any Error).self) { try await run.spaceService.deleteSpace(group.uri) }
+
+        // Your own tracker in it with what you logged, in a challenge of theirs.
+        let own = try #require(run.store.trackers.first { $0.value["name"] == "Crew km" })
+        #expect(own.spaceURI == group.uri && SpaceURI.parse(own.uri)?.did == me && run.store.entriesByTracker[own.uri]?.isEmpty == false)
+        let field = try await run.spaceService.loadSpaceChallengeField(space: group.uri, substrate: "number")
+        #expect(Set(field.trackers.map(\.did)).count > 1 && field.participants.count > 1)
+        #expect(field.entriesByTracker[own.uri]?.isEmpty == false)
+        let joined = try #require(run.store.participations.first { $0.spaceURI == group.uri }?.value["challenge"]?.stringValue)
+        #expect(SpaceURI.parse(joined)?.did == rowan)
+        // The personal space is the account's as ever.
+        #expect(run.spaces.personal == "at:space/\(me)/\(SpaceType.personal.nsid)/self" && names(run) { $0.spaceURI == run.spaces.personal } == ["Resting pulse"])
     }
 
     @Test(arguments: [PreviewArguments.Spaces.unset, .off])
@@ -127,13 +161,85 @@ import Testing
         let made = try #require(await run.spaces.createGroupSteps(name: "Lunch club", members: ["did:plc:preview7friend7mira"]))
         let space = try #require(made.uri)
         #expect(made.failed == nil)
-        #expect(try await run.spaceService.listSpaces(type: SpaceType.group.nsid).contains(space))
+        #expect(try await run.spaceService.ownSpaces(did: did).contains(space))
         #expect(try await run.spaceService.loadSpaceLabel(space) == "Lunch club")
-        #expect(try await run.spaceService.listMembers(space).map(\.did).contains("did:plc:preview7friend7mira"))
+        #expect(try await run.spaceService.listMembers(space).map(\.did) == [did, "did:plc:preview7friend7mira"])
+        // Those it lets in can read who else is.
+        #expect(try await run.spaceService.readPublishedMembers(space)?.map(\.did) == [did, "did:plc:preview7friend7mira"])
         let kept = await run.world.services.loadSpaceBundle(did: did, space: space)
         #expect(kept.folders.count == 1)
         try await run.spaceService.deleteSpace(space)
-        #expect(try await !run.spaceService.listSpaces().contains(space))
+        #expect(try await !run.spaceService.ownSpaces(did: did).contains(space))
+    }
+
+    /// What a real host refuses, the preview's does: a slip in how a space is
+    /// asked for shows in a preview run, not on the first real account.
+    @Test func aSpaceIsAskedForAsAHostWould() async throws {
+        let run = try PreviewRun(PreviewArguments().with { $0.spaces = .on })
+        try await run.open()
+        let did = try #require(run.world.did), mira = "did:plc:preview7friend7mira"
+        let personal = try #require(run.spaces.personal), group = try #require(run.spaces.groups.first?.uri)
+        let agent = run.client.agent, number = TrackerCollection.number.nsid, entry = TrackerCollection.entry.nsid
+        func refusal(_ asks: () async throws -> Void) async -> String? {
+            do { try await asks() } catch { return (error as? XRPCError)?.code ?? "\(error)" }
+            return nil
+        }
+        func put(_ space: String, _ collection: String, repo: String? = nil) async -> String? {
+            await refusal {
+                _ = try await agent.procedure("com.atproto.space.putRecord", input: [
+                    "space": .string(space), "repo": .string(repo ?? did), "collection": .string(collection), "rkey": "slip", "record": ["name": "A"],
+                ])
+            }
+        }
+        func list(_ space: String, repo: String? = nil) async -> String? {
+            await refusal {
+                _ = try await agent.query("com.atproto.space.listRecords", params: [("space", .string(space)), ("repo", .string(repo ?? did)), ("collection", .string(number))], atprotoProxy: nil)
+            }
+        }
+        func make(_ type: SpaceType, _ skey: String) async -> String? {
+            await refusal {
+                _ = try await agent.procedure("com.atproto.space.createSpace", input: [
+                    "spaceType": .string(type.nsid), "skey": .string(skey), "policy": .object(SpacePolicy.member()),
+                ])
+            }
+        }
+        #expect(await [put(personal, number), list(personal)] == [nil, nil])
+
+        // An address of the alpha's, or of nothing.
+        for no in ["at://\(did)/space/app.ethogram.personal/self", "at:space/\(did)", ""] {
+            #expect(await [put(no, number), list(no)] == ["InvalidRequest", "InvalidRequest"], "\(no)")
+        }
+        // One nobody made.
+        let none = "at:space/\(did)/\(SpaceType.group.nsid)/3kzzzzzzzzz2a"
+        #expect(await [put(none, number), list(none)] == ["SpaceNotFound", "SpaceNotFound"])
+        // Someone else's repo, which only the backend reads and nobody writes.
+        #expect(await [put(group, number, repo: mira), list(group, repo: mira)] == ["NotAuthorized", "NotAuthorized"])
+        // A collection its type doesn't declare.
+        #expect(await [put(group, TrackerCollection.entryPart.nsid), put(personal, TrackerCollection.like.nsid)] == ["InvalidRequest", "InvalidRequest"])
+        // A key its type doesn't take.
+        #expect(await [make(.personal, "mine"), make(.group, "lunch-club")] == ["InvalidRequest", "InvalidRequest"])
+        // The backend's read, of no space or of no collection.
+        for (space, collections) in [("at://\(did)", [entry]), (none, [entry]), (group, []), (group, ["entry"])] {
+            #expect(await refusal { _ = try await run.spaceService.readAcrossMembers(space: space, collections: collections) } != nil)
+        }
+        // Someone else's group you are let into: your first write makes your repo there.
+        let theirs = "at:space/\(mira)/\(SpaceType.group.nsid)/3kzzzzzzzzz2b"
+        #expect(await [list(theirs), put(theirs, number), list(theirs)] == ["SpaceNotFound", nil, nil])
+        #expect(try await run.spaceService.ownSpaces(did: did).contains(theirs))
+    }
+
+    /// Its records go with it, everyone's.
+    @Test func aDeletedSpaceHoldsNothing() async throws {
+        let run = try PreviewRun(PreviewArguments().with { $0.spaces = .on })
+        try await run.open()
+        let group = try #require(run.spaces.groups.first?.uri), number = TrackerCollection.number.nsid
+        #expect(try await !run.spaceService.readAcrossMembers(space: group, collections: [number]).records.isEmpty)
+        try await run.spaceService.deleteSpace(group)
+        for did in [run.world.did ?? "", "did:plc:preview7friend7mira"] {
+            #expect(run.world.services.records(did: did, collection: number, space: group).isEmpty)
+        }
+        await #expect(throws: (any Error).self) { try await run.spaceService.readAcrossMembers(space: group, collections: [number]) }
+        await #expect(throws: (any Error).self) { try await run.spaceService.deleteSpace(group) }
     }
 
     @Test func aPictureIsKept() async throws {
@@ -203,6 +309,11 @@ import Testing
         await #expect(throws: URLError.self) {
             _ = try await run.world.transport.send(HTTPRequest(method: .GET, url: #require(URL(string: PreviewTransport.backend))))
         }
+        // Not before a run that waits to be told is.
+        let waiting = try PreviewRun(PreviewArguments(offline: true, offlineWhenTold: true))
+        try await waiting.start()
+        await waiting.world.follow(waiting.store) { #expect(waiting.store.loadedAt != nil && waiting.world.connectivity.isOnline) }
+        #expect(!waiting.world.connectivity.isOnline)
         // Every other launch is online throughout.
         let online = try PreviewRun(PreviewArguments())
         await online.world.follow(online.store)

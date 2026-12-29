@@ -159,6 +159,24 @@ nonisolated final class SettingsTests: XCTestCase {
         XCTAssertEqual(unblock.count, before)
     }
 
+    /// Private spaces says whether they work here. Where this app's server has
+    /// them off no check can change it, so none is offered.
+    @MainActor func testWhetherPrivateSpacesWork() {
+        func says(_ words: String, in app: XCUIApplication) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+        }
+        var app = open("/settings/spaces", "-spaces")
+        XCTAssertTrue(says("Private spaces work here. Spaces are new across the Atmosphere and may still change.", in: app)
+            .waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Check again"].exists)
+
+        app = open("/settings/spaces", "-spaces", "off")
+        XCTAssertTrue(says("Not switched on for this app yet", in: app).waitForExistence(timeout: 60))
+        XCTAssertTrue(says("This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now. "
+                           + "Once it does, sign out and back in to use them.", in: app).exists)
+        XCTAssertFalse(app.buttons["Check again"].exists)
+    }
+
     /// Each page, and the first words on it.
     private static let pages = [("/settings", "Pause check-ins"), ("/settings/blocked", "Blocked accounts"),
                                 ("/settings/spaces", "Private spaces"), ("/settings/invites", "Your link")]
@@ -231,6 +249,15 @@ extension XCTestCase {
         }
         XCTFail("it is still moving")
         return frame
+    }
+
+    /// Whether it is so within ten seconds.
+    @MainActor func becomes(_ done: () -> Bool) -> Bool {
+        for _ in 0..<50 {
+            if done() { return true }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
     }
 }
 

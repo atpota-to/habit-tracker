@@ -252,10 +252,6 @@ After turning the flag on, start a sign-in at a real host (pds.atpota.to and
 bsky.social) before telling anyone: a host that refuses the words says so at
 once, with `invalid_scope`.
 
-**The iOS app still speaks the alpha** (`docs/ios/README.md`, "Private spaces
-changed on the web"), so it keeps its own private spaces off, whatever this
-backend says, until it is moved on.
-
 **2. The account's PDS must serve Spaces.** `spaceService.probeSupport` calls
 `listSpaces` once and caches the answer in `localStorage` for that account. Only an answer that
 says the method is unknown is a no: an XRPC `MethodNotImplemented` (501) or
@@ -315,7 +311,7 @@ A row with private values is two records with the same rkey:
 ```
 at://{did}/app.ethogram.entry/{rkey}
     the public entry: the public and off-your-profile values
-at://{did}/space/app.ethogram.personal/self/{did}/app.ethogram.entryPart/{rkey}
+at:space/{did}/app.ethogram.personal/self/{did}/app.ethogram.entryPart/{rkey}
     its private part: the private values
 ```
 
@@ -698,7 +694,7 @@ area.
 ### The part
 
 ```
-at://{did}/space/app.ethogram.personal/self/{did}/app.ethogram.folderPart/{rkey}
+at:space/{did}/app.ethogram.personal/self/{did}/app.ethogram.folderPart/{rkey}
 ```
 
 The part (`lexicons/app.ethogram.folderPart.json`,

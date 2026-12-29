@@ -80,7 +80,7 @@ private struct RemotePage: View {
         let color = TrackerLabels.colorIdOf(tracker)
         SolidPage(name, label: color) {
             SolidHero(
-                color: color, eyebrow: model.eyebrow, icon: ConceptIcon(TrackerGlyph.name(for: tracker)), title: name,
+                color: color, eyebrow: model.eyebrow, emoji: TrackerGlyph.emoji(for: tracker), title: name,
                 description: model.description(of: tracker)
             )
             .pageTitle()

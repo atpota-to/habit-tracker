@@ -29,7 +29,7 @@ import Testing
 
     // MARK: From the challenge's own board
 
-    private static let space = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/space/app.ethogram.group/3aaaaaaaaaaaa"
+    private static let space = "at:space/did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/app.ethogram.group/3aaaaaaaaaaaa"
 
     private func standing(_ ranked: [(name: String, current: Double, you: Bool)] = [], status: GoalStatus? = HomeChallengeCardTests.status,
                           measure: Groups.BoardMeasure? = .total, inSpace: Bool = false, viewer: UnitsViewer = HomeBench.metric,

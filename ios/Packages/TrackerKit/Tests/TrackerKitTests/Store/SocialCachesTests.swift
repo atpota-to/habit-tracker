@@ -230,7 +230,7 @@ private let blocks = "trackerapp_block_edges", follows = "trackerapp_follow_edge
         #expect(social.cx.caches.remoteChallenges.cachedChallenge(uri, did: me) == nil)
     }
 
-    private static let group = "at://\(mira)/space/\(StoreVectors.ns).group/3kg"
+    private static let group = "at:space/\(mira)/\(StoreVectors.ns).group/3kg"
 
     private func october(_ rkey: String = "3kc1") -> JSONValue {
         SocialWorld.Net.row(Self.group, jonas, .challenge, rkey, challenge("October"))

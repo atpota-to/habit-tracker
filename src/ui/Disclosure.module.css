@@ -66,6 +66,18 @@
   }
 }
 
+/* What a press opens fades in and drops into place, as a menu does. */
+@keyframes opened {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * -4px));
+  }
+}
+
+.content[data-opened] {
+  animation: opened var(--dur-quick) var(--ease-out);
+}
+
 .content {
   padding-top: var(--s-2);
 }

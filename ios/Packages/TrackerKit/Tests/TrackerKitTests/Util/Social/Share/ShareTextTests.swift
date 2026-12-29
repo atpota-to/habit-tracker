@@ -164,7 +164,7 @@ import Testing
             .link.contains("to=%2Fchallenges") == true)
         #expect(T.challengeSharePath(uri: Self.CH) == page)
         #expect(T.challengeSharePath(uri: nil) == "/friends/groups")
-        #expect(T.challengeSharePath(uri: "at://did:plc:me/space/app.ethogram.group/g1/did:plc:mira/app.ethogram.challenge/c2")
+        #expect(T.challengeSharePath(uri: "at:space/did:plc:me/app.ethogram.group/g1/did:plc:mira/app.ethogram.challenge/c2")
             == "/friends/groups")
 
         let bare = try #require(T.challengeInvitePayload(challenge: nil, value: Self.value(["substrate": "number", "goal": ["type": "streak"]]),
@@ -203,7 +203,7 @@ import Testing
         let p = T.challengeInvitePayload(challenge: autumn, mentions: mentions, session: B.session, links: Self.links, viewer: B.metric)
         #expect(p?.mentions == [Mention(did: B.MIRA, handle: "mira.test")])
         #expect(p?.subject == autumn.uri)
-        let group = "at://\(B.ME)/space/app.ethogram.group/g1/\(B.ME)/app.ethogram.challenge/c1"
+        let group = "at:space/\(B.ME)/app.ethogram.group/g1/\(B.ME)/app.ethogram.challenge/c1"
         #expect(T.challengeInvitePayload(challenge: Self.ref(group, autumn.value), session: B.session, links: Self.links, viewer: B.metric) == nil)
         var spaced = autumn
         spaced.space = B.SPACE
@@ -383,7 +383,7 @@ import Testing
             let p = Self.summary([SummaryAnswer(tracker: t, text: Self.line(t, mine), entries: mine),
                                   SummaryAnswer(tracker: try Self.account.tracker("Run"), text: "5.9 km")])
             #expect(p?.message == "Evening check-in done.\nStrength: \(rows.count) rows\nRun: 5.9 km")
-            #expect(names.allSatisfy { !B.everything(p).contains($0) } && !B.everything(p).contains("/space/"))
+            #expect(names.allSatisfy { !B.everything(p).contains($0) } && !namesASpace(B.everything(p)))
         }
         // Made public after its rows were written: the names are in the parts.
         let flipped = try rows.map { try B.parted($0, strength, ["exercise"]) }
@@ -442,7 +442,7 @@ import Testing
         #expect(Self.line(run, try two(run).map { try B.parted($0, run, ["distance"]) }) == "2 runs")
         let p = Self.summary([SummaryAnswer(tracker: moving, text: Self.line(moving, mine), entries: mine)])
         #expect(p?.message == "Evening check-in done.\nRunning: Ran 15.2 km across 2 runs")
-        #expect(B.everything(p).firstMatch(of: /52:10|25:00|148|151|bpm|\/space\//) == nil)
+        #expect(B.everything(p).firstMatch(of: /52:10|25:00|148|151|bpm/) == nil && !namesASpace(B.everything(p)))
     }
 
     // MARK: Routes on the card

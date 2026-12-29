@@ -50,7 +50,7 @@ private struct HomeTodayRowView: View {
 
     var body: some View {
         TrackerRow(
-            color: TrackerLabels.colorIdOf(row.tracker), icon: ConceptIcon(TrackerGlyph.name(for: row.tracker)), name: row.name,
+            color: TrackerLabels.colorIdOf(row.tracker), emoji: TrackerGlyph.emoji(for: row.tracker), name: row.name,
             subtitle: row.subtitle, target: .perform { router.openTracker(row.tracker.uri) },
             action: row.action.map { tap in
                 TrackerRowAction(tap) {
@@ -73,7 +73,7 @@ struct HomeReadings: View {
             ConceptList {
                 ForEach(rows) { row in
                     ListRow(title: row.name, value: ListRowValue(row.value)) {
-                        RowIcon(icon: ConceptIcon(row.glyph), color: row.color, size: .s32)
+                        RowIcon(emoji: row.emoji, color: row.color, size: .s32)
                     }
                 }
             }

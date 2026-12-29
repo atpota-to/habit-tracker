@@ -33,6 +33,24 @@ nonisolated final class NewTrackerTests: XCTestCase {
         element.tap()
     }
 
+    /// Picks an emoji in the sheet that is up (D-37): Return in its search
+    /// takes the first answer, a glass of milk for "milk", and Use closes it.
+    @MainActor private func pickEmoji(_ words: String = "milk", in app: XCUIApplication, line: UInt = #line) {
+        let search = app.searchFields["Search every emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), line: line)
+        search.tap()
+        search.typeText(words + "\n")
+        let use = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Use '")).firstMatch
+        XCTAssertTrue(use.waitForExistence(timeout: 10), line: line)
+        use.tap()
+        XCTAssertTrue(search.waitForNonExistence(timeout: 10), line: line)
+    }
+
+    /// The Details' own button once an emoji is picked: "Emoji 🥛, change it".
+    @MainActor private func emojiButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Emoji ' AND label ENDSWITH ', change it'")).firstMatch
+    }
+
     @MainActor func testTheFourStepsMakeATracker() {
         let app = open()
         XCTAssertTrue(app.staticTexts["What do you want to track?"].waitForExistence(timeout: 60))
@@ -41,8 +59,11 @@ nonisolated final class NewTrackerTests: XCTestCase {
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10))
         name.tap()
-        // Return is Next, as the button is.
+        // Return is Next, as the button is: named, it asks for its emoji (D-37).
         name.typeText("Glasses\n")
+        pickEmoji(in: app)
+        XCTAssertTrue(emojiButton(in: app).waitForExistence(timeout: 10))
+        app.buttons["Next: goal"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Want a goal?"].waitForExistence(timeout: 10))
         app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(name.waitForExistence(timeout: 10))
@@ -57,9 +78,93 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Glasses"].firstMatch.exists, "its page")
     }
 
+    /// Named and with no emoji, the button says what it wants and opens the
+    /// picker; one picked, it is Next again (D-37).
+    @MainActor func testANamedOneAsksForItsEmoji() throws {
+        let app = open("/trackers/new/details", "-new-tracker", "count:Glasses;emoji=")
+        let ask = app.buttons.matching(NSPredicate(format: "label == 'Pick an emoji'"))
+        XCTAssertTrue(ask.firstMatch.waitForExistence(timeout: 60))
+        XCTAssertFalse(app.buttons["Next: goal"].exists)
+        // The page's foot, after the Details' own button of the same name.
+        ask.element(boundBy: ask.count - 1).tap()
+        XCTAssertTrue(app.staticTexts["Suggested for Glasses"].waitForExistence(timeout: 10))
+        try auditThemes(app, "Pick an emoji", isSheet: true)
+        pickEmoji(in: app)
+        XCTAssertTrue(app.buttons["Next: goal"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(emojiButton(in: app).exists)
+        // Any colour, and the sheet it opens.
+        let more = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Any colour'")).firstMatch
+        press(more, in: app)
+        XCTAssertTrue(app.staticTexts["Pick a colour"].waitForExistence(timeout: 10))
+        try auditThemes(app, "Pick a colour", isSheet: true)
+        let hex = app.textFields["Hex"].firstMatch
+        XCTAssertTrue(hex.waitForExistence(timeout: 10))
+        hex.tap()
+        if let old = hex.value as? String { hex.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        hex.typeText("c2267a")
+        app.buttons["Use this colour"].firstMatch.tap()
+        // The last circle wears the colour and says its hex.
+        XCTAssertTrue(app.buttons["Any colour, #C2267A chosen"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Its search and its groups are over the grid, not in it: from its far
+    /// end a word typed is still in its field, with its answers under it, and
+    /// a group opens at its first row (D-37).
+    @MainActor func testTheEmojiSearchKeepsItsPlace() {
+        let app = open("/trackers/new/details", size: Self.large, "-new-tracker", "count:Glasses;emoji=")
+        let mark = app.buttons["Pick an emoji"].firstMatch
+        XCTAssertTrue(mark.waitForExistence(timeout: 60))
+        mark.tap()
+        let search = app.searchFields["Search every emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        let top = search.frame.minY
+        app.buttons["Objects"].firstMatch.tap()
+        for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+        XCTAssertEqual(search.frame.minY, top, accuracy: 1, "the search went with the grid")
+        app.buttons["Food"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Food"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Food"].firstMatch.isHittable, "the group opens at its first row")
+        for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+        search.tap()
+        app.tapKeys("milk")
+        XCTAssertEqual(search.value as? String, "milk")
+        XCTAssertTrue(app.buttons["🥛"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["🥛"].firstMatch.isHittable)
+        // Few answers are shorter than a group, and the sheet stays as it is.
+        XCTAssertEqual(search.frame.minY, top, accuracy: 1, "the search moved as the answers came")
+        for _ in 0..<4 { app.keyboards.keys["delete"].tap() }
+        XCTAssertTrue(app.staticTexts["Food"].firstMatch.waitForExistence(timeout: 10), "the open group is back")
+        XCTAssertEqual(search.frame.minY, top, accuracy: 1, "the search moved as it was emptied")
+    }
+
+    /// Return in a picker opened from the page is the picker's: it takes what is
+    /// picked, and the page stays at its step.
+    @MainActor func testReturnInAPickerIsThePickers() {
+        let app = open("/trackers/new/details", "-new-tracker", "count:Glasses;emoji=🥛")
+        XCTAssertTrue(emojiButton(in: app).waitForExistence(timeout: 60))
+        emojiButton(in: app).tap()
+        let search = app.searchFields["Search every emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        // The first takes the search's answer, the second uses it.
+        search.typeText("guitar\n")
+        XCTAssertTrue(app.buttons["Use 🎸"].firstMatch.waitForExistence(timeout: 10))
+        search.typeText("\n")
+        XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Emoji 🎸, change it"].firstMatch.waitForExistence(timeout: 10), "still at the details")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Any colour'")).firstMatch, in: app)
+        let hex = app.textFields["Hex"].firstMatch
+        XCTAssertTrue(hex.waitForExistence(timeout: 10))
+        hex.tap()
+        if let old = hex.value as? String { hex.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        hex.typeText("c2267a\n")
+        XCTAssertTrue(hex.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Any colour, #C2267A chosen"].firstMatch.waitForExistence(timeout: 10), "used, still at the details")
+    }
+
     /// Told it needs a name, typing one and Return at once goes on with all of it.
     @MainActor func testANameTypedOnceItIsAskedFor() {
-        let app = open("/trackers/new/details", "-new-tracker", "count")
+        let app = open("/trackers/new/details", "-new-tracker", "count:;emoji=🥛")
         let next = app.buttons["Next: goal"].firstMatch
         XCTAssertTrue(next.waitForExistence(timeout: 60))
         next.tap()

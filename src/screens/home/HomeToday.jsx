@@ -32,7 +32,7 @@ export function SoFarToday({ items, title = 'So far today', className }) {
             key={it.uri}
             title={it.name}
             value={it.value}
-            leading={<RowIcon size={32} color={it.color} icon={<TrackerGlyph name={it.glyph} size={18} />} />}
+            leading={<RowIcon size={32} color={it.color} icon={<TrackerGlyph emoji={it.emoji} size={18} />} />}
           />
         ))}
       </List>

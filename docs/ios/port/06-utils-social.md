@@ -15,7 +15,7 @@ Scope of this file, every one read in full:
   `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs`; and the in-scope
   groups of `check-tracker-models.mjs` (permalinks), `check-shell.mjs`
   (isFlowPath), `check-preview-social.mjs` (featured card words, Sleep tile),
-  `check-glyphs.mjs` (challengeGlyph).
+  `check-glyphs.mjs` (challengeEmoji).
 - Read for exact semantics of what these call (ported by other specs, quoted
   here only where a rule leaks into this scope): `services/postService.js`
   (how mentions become facets), `services/referralService.js` (`REFERRAL_TIERS`,
@@ -486,7 +486,7 @@ Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
 `ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`
 (was `rowSubtitle(v, now)`, which returned only `words`).
 Colour: `challengeColor(challenge, tracker)`, `colorTrackerFor(challenge, tracker, trackers, spaceOf)`,
-`challengeGlyph(v, trackerGlyph)`.
+`challengeEmoji(v, trackerEmoji)` (`challengeGlyph` until D-37).
 Ranks: `rankOrder(v)`, `rankRows(rows, v)`, `gapWords(ranked, v, fmt, unit)`.
 Standing: `daysLogged(entries, v, now, { misses })`, `standingFor({ v, status, board, entries, now })`,
 `boardMeasure(v)`, `boardSelfValue(v, { status, entries, now })`,
@@ -1893,7 +1893,8 @@ fact 19).
   `labelOf(v.color) || labelOf(tpl.color) || (tracker ? labelOf(tracker) || 'grey' : hashLabel(challenge?.uri || v.name))`.
 - `colorTrackerFor(challenge, tracker, trackers, spaceOf)`: tracker; else no
   substrate → null; else `compatibleTrackers(challenge, trackers, spaceOf)[0] || null`.
-- `challengeGlyph(v, trackerGlyph = null)` = `goal.type === 'streak' && trackerGlyph ? trackerGlyph : 'trophy'`.
+- `challengeEmoji(v, trackerEmoji = null)` = `goal.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI`
+  (🏆, 05 2.7.5). It was `challengeGlyph(v, trackerGlyph)`, answering a glyph name and `'trophy'`, until D-37.
 
 **Ranks.**
 - `rankOrder(v)`: no goal type or project → `desc`; limit → `hasTarget ? asc : desc`;
@@ -1969,7 +1970,7 @@ board must never rely on it.
   `fmtFor(v, measure(v) && status.unit === 'days' ? 'days' : status.type)(cur)`.
 - `eyebrowFor({ space = false, visibility, count = null })`: `space ? 'Private group' :
   visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'`, then
-  `count` truthy → ` · ${peopleWords(count)}`.
+  `count` truthy → ` · ${peopleWords(count)}`. Swift takes `atGroup:` too: `Group`, before the others (00 C-301).
 - `boardNote(v, { days = false })`: `what` = project `Steps done`; streak →
   `days ? 'Days logged' : 'Streaks in days'`; time or `movingGoal` `Totals in hours and minutes`;
   countsEntries `Entries`; `challengeUnit` `Totals in ${unit}` (`Totals in mi`
@@ -2244,7 +2245,8 @@ function is what it was, and `unliked` is ignored.
   removed, then `…`.
 - `labelOf(t)` (private) = `clean(t.label || (t.type === 'tracker' ? t.trackerName : ''))`.
 - `canReportTarget(t, viewerDid)`: known type; string `did`; not the viewer's;
-  non-account needs `uri` starting `at://`.
+  non-account needs a `uri` that is an address, public or in a space
+  (`isAtUri`, 01 §3.4).
 - `reportSubject(t)`: not reportable (no viewer check) → nil; account →
   `{ type, did }`; else `{ type, uri, did, collection: collection || null }`.
 - `reportTitle(t)`: account `Report ${personWords(t)}`; tracker
@@ -2275,7 +2277,7 @@ error:          'Couldn’t send the report. Try again.'
 
 - `NS_CHALLENGE = 'app.ethogram.challenge'`, `NS_ENTRY = 'app.ethogram.entry'`
   (literal; mirror `TRACKER_COLLECTIONS`).
-- `TYPE_WORD = { challenge_invite: 'Invite', challenge_join: 'Join', follow: 'Follow', like: 'Like', comment: 'Reply', referral: 'Referral' }`.
+- `TYPE_WORD = { challenge_invite: 'Invite', challenge_join: 'Join', follow: 'Follow', like: 'Like', comment: 'Reply', referral: 'Referral', group_invite: 'Invite', group_admitted: 'Group', group_requests: 'Group' }`.
 - `notificationTime(n)` = `new Date(n?.indexed_at || n?.created_at || 0).getTime()`:
   ms, `0` when both are falsy, `NaN` when the string does not parse.
 - `textFor(n)`: `who = actor_handle ? '@' + handle : 'Someone'`; invite →
@@ -2283,7 +2285,15 @@ error:          'Couldn’t send the report. Try again.'
   `${who} joined your challenge`; follow → `${who} followed you`; like →
   `${who} liked your entry`; comment → `${who} replied: ${record.text || ''}`;
   referral → `${who} joined through your invite`; else `${who} sent you a notification`.
-- `targetFor(n)`: follow/referral → `{ kind: 'profile', did, handle: || null }`
+- The rows the app makes itself about an Atmosphere Group
+  (`atgroups.js#groupNotifications`, Swift `AtGroups.notificationRows`): the
+  actor is the group, and `group_name` its name. `group_invite` →
+  `${group_name || 'A group'} invited you to join`; `group_admitted` →
+  `You’re in ${group_name || 'the group'}`; `group_requests` →
+  `${waitingWords(record.count)} to join ${group_name || 'your group'}`, with
+  `waitingWords` `One person is waiting` or `${n} people are waiting`.
+- `targetFor(n)`: one of those three → `{ kind: 'group', ref }`, the group's
+  handle, else its DID, or null with neither. Follow/referral → `{ kind: 'profile', did, handle: || null }`
   or null without `actor_did`; no `subject_uri` → null; invite, join, or
   collection challenge → `{ kind: 'challenge', uri }`; like or collection entry →
   `{ kind: 'activity', uri }`; else `{ kind: 'record', uri }`. A comment on an
@@ -3443,7 +3453,7 @@ out(null, null)
 
 - `spaceGate(sp = {}, { online = true })`: `supported` → `ready`; status idle
   or checking → `checking`; reason `backend` →
-  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }` (the app's own words here: C-283);
+  `{ off, backend, 'Not switched on for this app yet', 'This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.', after: 'Once it does, sign out and back in to use them.' }`;
   reason `pds` → `{ off, pds, 'Your account’s server doesn’t offer them yet', 'A private space is kept by the server that hosts your account, and most don’t offer one yet. Everything still works on the public network, and this turns on by itself once yours does.' }`;
   else `{ off, null, 'Couldn’t check just now', online ? 'The check didn’t get an answer. Check again in a moment.' : 'You’re offline. Checking needs a connection.', after?: 'If it keeps happening, sign out and back in.' }`
   with `after` only when online and refused (`errorStatus` 401/403 or `/scope/i` in `error`).
@@ -4294,7 +4304,7 @@ public enum Groups {
     public static func challengeColor(_ c: ChallengeRef?, tracker: TrackerRef? = nil) -> String          // label id or "grey"
     public static func colorTrackerFor(_ c: ChallengeRef?, tracker: TrackerRef?, trackers: [TrackerRef],
                                        spaceOf: ((String?, String?) -> String?)? = nil) -> TrackerRef?
-    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: String? = nil) -> String
+    public static func challengeEmoji(_ v: ChallengeValue?, trackerEmoji: String? = nil) -> String   // challengeGlyph until D-37
     // ranks
     public static func rankOrder(_ v: ChallengeValue?) -> RankOrder
     public static func rankRows(_ rows: [RankedRow], _ v: ChallengeValue?) -> [RankedRow]
@@ -4314,7 +4324,7 @@ public enum Groups {
     public static func boardSelfValue(_ v: ChallengeValue?, status: GoalStatus? = nil, entries: [EntryRef]? = nil, now: Date,
                                       cal: JSCalendar) -> Double?
     public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale, viewer: UnitsViewer) -> String
-    public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String
+    public static func eyebrowFor(space: Bool = false, atGroup: Bool = false, visibility: String?, count: Int? = nil) -> String
     public static func boardNote(_ v: ChallengeValue?, days: Bool = false, viewer: UnitsViewer) -> String
     public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     // groups
@@ -4513,7 +4523,7 @@ public struct CleanGroupDraft: Sendable, Hashable { public var name: String; pub
 public struct NewGroupProblem: Sendable, Hashable { public var field: String?; public var message: String }
 public enum FailedCreate: Sendable, Hashable { case made(String), none, unsure }
 public struct DeleteGroupWords: Sendable, Hashable { public var description: String; public var button: String }
-public struct GroupBoardRow: Sendable, Hashable { public var id: String; public var rank: Int; public var name: String; public var value: String; public var fraction: Double; public var you: Bool; public var href: String? }
+public struct GroupBoardRow: Sendable, Hashable { public var id: String; public var rank: Int; public var name: String; public var value: String; public var fraction: Double; public var you: Bool; public var href: String?; public var trackerURI: String? { get } /* href when it is an address (01 isAtURI): the tracker a press opens; nil: a profile */ }
 /// formsWithPrivateColumns' row (new): Just you's row for a form outside a space that keeps
 /// private columns, or a workout's routes, in the personal space.
 public struct PrivateFormRow: Sendable, Hashable, Identifiable {
@@ -4619,12 +4629,12 @@ public enum Moderation {
 // Util/Social/Notifications.swift
 public struct NotificationRow: Sendable, Hashable, Codable {     // a trackerapp_notifications row (snake_case keys)
     public var id: JSONValue?; public var key: String?; public var type: String?
-    public var actorDid: String?; public var actorHandle: String?
+    public var actorDid: String?; public var actorHandle: String?; public var groupName: String?
     public var subjectUri: String?; public var subjectCollection: String?
     public var record: JSONObject?; public var indexedAt: String?; public var createdAt: String?
-    // CodingKeys: actor_did, actor_handle, subject_uri, subject_collection, indexed_at, created_at
+    // CodingKeys: actor_did, actor_handle, group_name, subject_uri, subject_collection, indexed_at, created_at
 }
-public enum NotificationTarget: Sendable, Hashable { case profile(did: String, handle: String?), challenge(String), activity(String), record(String) }
+public enum NotificationTarget: Sendable, Hashable { case profile(did: String, handle: String?), challenge(String), activity(String), group(ref: String), record(String) }
 public struct NotificationDay: Sendable, Hashable { public var key: String; public var label: String; public var today: Bool; public var count: Int; public var countText: String; public var rows: [(n: NotificationRow, at: Date?)] }
 public enum Notifications {
     public static let typeWord: [String: String]      // TYPE_WORD
@@ -5044,8 +5054,8 @@ colours/visibility: Meditate moss, Stretch moss, Strength kraft (dataset), Readi
 ```
 
 - **Social fixture** (`check-social-models.mjs`, inline, `NS = app.ethogram`,
-  `DID = did:plc:alex`, `MIRA = did:plc:mira`, `SPACE = at://did:plc:alex/space/app.ethogram.personal/self`,
-  `GROUP = at://did:plc:alex/space/app.ethogram.group/3kgroup`):
+  `DID = did:plc:alex`, `MIRA = did:plc:mira`, `SPACE = at:space/did:plc:alex/app.ethogram.personal/self`,
+  `GROUP = at:space/did:plc:alex/app.ethogram.group/3kgroup`):
   tracker `T(substrate, rkey, value, { space })` → `{ substrate, uri: at://did:plc:alex/<NS>.<substrate>/<rkey>`
   (space form `<space>/did:plc:alex/<NS>.<substrate>/<rkey>`), `rkey`, `space?`,
   `value: { $type, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z', ...value } }`;
@@ -5255,7 +5265,8 @@ note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/app.ethogra
   `You won’t see each other’s check-ins, likes or replies here, and you’ll stop following them. They aren’t told, but blocks are public records, as on Bluesky.`;
   `following: false` (and the default) → without `, and you’ll stop following them`.
 - `canReportTarget` true for each of the five by MIRA with viewer ME; false with `did: ME`; false for entry without uri,
-  with `https://example.com`, type `post`, account without did; account with viewer nil → true.
+  with `https://example.com`, type `post`, account without did; account with viewer nil → true; an entry at
+  `at:space/did:plc:me/app.ethogram.group/3kgrp/<MIRA>/app.ethogram.entry/3kabc` → true.
 - `reportSubject(account)` → `{account, MIRA}`; `(reply)` → `{comment, uri, MIRA, 'app.ethogram.comment'}`;
   entry without collection → `collection: nil`; entry with `uri: nil` → nil.
 - `reportTitle`: account → `Report Mira Okafor`; `{account, MIRA, handle}` → `Report @miraokafor.bsky.social`;
@@ -5291,6 +5302,8 @@ Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
   `@mira.test replied: Dry at last`; `text(7)` → `@sam.test sent you a notification`; `text(nil)` →
   `Someone sent you a notification`; `{comment}` → `Someone replied: `; `{referral, a}` → `@a joined through your invite`.
 - `typeWord["like"]` → `Like`; `["comment"]` → `Reply`.
+- `{group_invite, group_name 'Thursday crew'}` → `Thursday crew invited you to join`, target its handle, else its DID;
+  `{group_requests, record {count 3}, group_name}` → `3 people are waiting to join Thursday crew`; no handle and no DID → nil.
 - `target(3)` → `.profile(did: MIRA, handle: "mira.test")`; `target(10)` → nil; `target(1)` → `.challenge(CH)`;
   `target(4)` → `.activity(ENTRY)`; `target(7)` → `.record(run.uri)`; `target(8)` → nil; `target(nil)` → nil;
   `{comment, subject at://x/app.ethogram.entry/1}` (no collection) → `.record`; `{comment, at://x/y/1, coll entry}` →
@@ -5648,8 +5661,8 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - Colour: `challengeColor(autumn, Run)` → `brick`; `(reading, Reading tracker)` → `mustard`; `({uri x, color slate}, Run)` → `slate`;
   `({uri x, template {color moss}})` → `moss`; `({uri at://a/b/c})` twice → the same label, one of the six. Computed hash labels:
   `at://a/b/c` → moss; `at://did:plc:mira/app.ethogram.challenge/c1` → moss; `x` → brick; no uri with name `Named` → kraft;
-  `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeGlyph(autumn, "run")` → `trophy`; `(reading, "book")` → `book`;
-  `({streak}, nil)` → `trophy`.
+  `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeEmoji(autumn, "🏃")` → 🏆; `(reading, "📚")` → 📚;
+  `({streak}, nil)` → 🏆 (Node 2026-12-28; `challengeGlyph` answered `trophy`, `book`, `trophy` before D-37).
 - D13 board `[jb 58.3, mo 52.0, you 47.6 (you), ar 31.0, sl 22.4, tk 9.8]` shuffled `[sl, you, jb, tk, mo, ar]` →
   `rankRows` ids `[jb, mo, you, ar, sl, tk]`, ranks `1…6`; `gapWords` → `4.4 km to 2nd`; `standingFor(board)` → `{3rd, of 6, rank}`.
 - Ties `[a 10, b 8, c 8 (you), d nil]` → ranks `[1, 2, 2, 4]`, `d` last; gap → `2.0 km to 1st`. `[y 12 (you), z 5.7]` →
@@ -5671,7 +5684,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `{done 2, of 7}`.
 - `boardValue(autumn, {reach 52})` → `52.0`; time `{reach 3960}` → `1h 06m`; `(reading, {streak 4})` → `4`; `(autumn, nil)` → `""`.
 - `eyebrowFor(public, 6)` → `Public challenge · 6 people`; `(public)` → `Public challenge`; `(space, 3)` → `Private group · 3 people`;
-  computed `(unlisted, 1)` → `Challenge by link · 1 person`; `()` → `Public challenge`.
+  computed `(unlisted, 1)` → `Challenge by link · 1 person`; `()` → `Public challenge`; on iOS `(space, atGroup, 3)` → `Group · 3 people`.
 - `boardNote(autumn)` → `Totals in km, from each person’s tracker for this challenge.`; `(reading)` →
   `Streaks in days, from each person’s tracker for this challenge.`; `(reading, days: true)` → `Days logged, …`; project →
   `Steps done, …`; time reach → `Totals in hours and minutes, …`; list → `Entries, …`; number no unit → `Totals, …`.
@@ -5696,7 +5709,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `checkin {evening, Evening}`; `checkinWords` → `Add it to the Evening check-in`; `joinSentence(november)` →
   `Joining is public: your name and November km show on the board. Leave any time; what you log stays yours.`
 - A miles template: options `[]`, default `copy`, copy description `Starts empty, set up exactly like everyone else’s.`, checkin `morning`.
-- In a group space (`at://did:plc:preview7harness7fixturez/space/app.ethogram.group/3grp/<did>/app.ethogram.challenge/3c`):
+- In a group space (`at:space/did:plc:preview7harness7fixturez/app.ethogram.group/3grp/<did>/app.ethogram.challenge/3c`):
   options `[]`, checkin nil, sentence `Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.`;
   `joinable` before it starts; not at `2026-11-05` for autumn. Computed `joinable`: game → false; no substrate → false; ending today → true;
   ended yesterday → false.
@@ -6038,7 +6051,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `[me]` owner me picked 0 → `Setting it up stopped part way, so it has no name yet.`; computed `[me, a]` picked 3 →
   `… so 1 of the 3 people you picked isn’t in it yet, …`; `[a, b]` picked 2 → `… so the 2 people you picked aren’t …`.
 - `runGroupSteps` (plan `{owner me, members [a, b, me, a], name Crew}`; fakes that log and fail on cue):
-  `groupMembersToAdd(me, [a, b, me, a, nil])` → `[me, a, b]`; success → `(nil, at://me/space/g/1, named, [])`; fail space →
+  `groupMembersToAdd(me, [a, b, me, a, nil])` → `[me, a, b]`; success → `(nil, at:space/me/g/1, named, [])`; fail space →
   `(space, nil, [me, a, b])`; fail b → `(members, uri, [b], not named)`; fail name → `(name, [], not named)`; resuming the members
   failure logs `[b, name]` and ends `(nil, named)`; resuming the name failure logs `[name]`; failing b again from the members
   result → `(members, same uri, [b])`.
@@ -6081,7 +6094,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 ### 5.17 Sharing (`ShareTextTests`, `ShareComposeTests`, `ShareBoardTests`, `ShareLogTests`, `ShareTriggersTests`; check-sharing **en-GB** with NOW_FRIENDS, check-social-models)
 
 Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/app.ethogram.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
-with `SPACE = at://<PREVIEW_DID>/space/app.ethogram.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
+with `SPACE = at:space/<PREVIEW_DID>/app.ethogram.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
 `Check in once or twice a day. Track anything.`; `Ethogram` is `AppInfo.name` (every vector that names the app was
 recomputed with the placeholder).
 
@@ -6295,13 +6308,13 @@ recomputed with the placeholder).
 
 ### 5.18 Permalinks (`PermalinksTests`; check-tracker-models, check-shell, check-friends, computed)
 
-`run.uri = at://did:plc:test/app.ethogram.number/run`; `uris[2] = at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`.
+`run.uri = at://did:plc:test/app.ethogram.number/run`; `uris[2] = at:space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`.
 
 - `recordPath(forUri: run.uri)` → `/profile/did:plc:test/app.ethogram.number/run`; `(uris[2])` →
   `/space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`;
   `recordUri(did:plc:me, time NSID, 3ky, {did:plc:auth, app.ethogram.space.group, 3kx})` → `uris[2]`. Computed: with suffix
   `edit/goal` → `…/run/edit/goal`; empty suffix → no trailing part; a bare space URI → nil; `recordUri(did:a, n, r)` → `at://did:a/n/r`;
-  with space `{did:b, t, k}` → `at://did:b/space/t/k/did:a/n/r`.
+  with space `{did:b, t, k}` → `at:space/did:b/t/k/did:a/n/r`.
 - `parseRecordRoute`:
 
 | Path | Result |

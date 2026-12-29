@@ -302,6 +302,10 @@ Flags
                        (--verbose says on what)
   --type <text>        type into the focused element
   --press <key>        press a key (Enter, Escape, Space, n, /)
+  --swipe <css>=<dx>,<dy>  a step: a finger's drag from the middle of the first element
+                       matching the selector, dx,dy px over about 130 ms, then let go (real
+                       touch events, so the page sees pointerType "touch"; --size phone):
+                       --swipe "[data-toast-region] > div=0,90" pushes a toast away
   --absent <text>      a step: fail if a button/link/tab/text field/… named exactly <text> shows
                        (~<text>: a name containing it, any case; re:<pattern>: a name matching
                        that regular expression); signed out:
@@ -347,7 +351,8 @@ Flags
                        host) for --variant private-fields, its snapshot without the parts.
                        The file name says -with-spaces or -spaces-off
   --groups             serve Atmosphere Groups too (implies --spaces): a fake group
-                       host with two groups, an invite, /groups/* (scripts/preview/groups.mjs)
+                       host with two groups, an invite, three groups that aren't yours (Tuesday
+                       Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
   --group-session      with --groups: start signed in as Saturday Long Run
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,
@@ -422,8 +427,9 @@ Flags
   --keep               keep the dev server running on exit (prints the URL)
   --writes             write <out>/writes.jsonl: every PDS write the app made through the fake
                        BFF, whole, one JSON line each ({ shot, status, xrpc, public, space?,
-                       collection, rkey, record }; public false for a write into a space), so a
-                       privacy check can grep the public writes and posts
+                       collection, rkey, record }; public false for a write into a space; group
+                       the DID on one made as an Atmosphere Group), so a privacy check can grep
+                       the public writes and posts
   --verbose            echo every console message, page error and failed request, every write,
                        where each --goto landed, and each page a listRecords on the people's
                        PDS answered
@@ -560,6 +566,13 @@ function parseArgs(argv) {
     else if (a === '--click') o.steps.push({ kind: 'click', arg: val() })
     else if (a === '--type') o.steps.push({ kind: 'type', arg: val() })
     else if (a === '--press') o.steps.push({ kind: 'press', arg: val() })
+    else if (a === '--swipe') {
+      // "<css>=<dx>,<dy>": the selector may hold an "=", so split on the last.
+      const v = val()
+      const m = /^(.*)=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(v)
+      if (!m || !m[1].trim()) throw new Error('--swipe needs "<css selector>=<dx>,<dy>": --swipe "[data-toast-region] > div=0,90"')
+      o.steps.push({ kind: 'swipe', arg: v, sel: m[1].trim(), dx: Number(m[2]), dy: Number(m[3]) })
+    }
     else if (a === '--goto') o.steps.push({ kind: 'goto', arg: val() })
     else if (a === '--upload') {
       // Checked now (a missing file refused before anything starts); a
@@ -677,7 +690,7 @@ function parseArgs(argv) {
     if (away.length) throw new Error(`--all --variant ${o.variant}: ${away.join(', ')} takes away what the route table opens (Run, Autumn kilometres, Body, the check-ins); shoot the routes you want instead`)
     const clash = [
       o.targets.length && 'targets',
-      o.steps.length && '--click/--type/--press/--goto/--absent/--upload',
+      o.steps.length && '--click/--type/--press/--swipe/--goto/--absent/--upload',
       o.loggedOut && '--logged-out',
       o.booting && '--booting',
       o.updating && '--updating',
@@ -2348,7 +2361,7 @@ async function main() {
             try {
               // --motion: the frames are shot while the step runs.
               const frames =
-                opts.motion && ['click', 'press', 'goto'].includes(step.kind)
+                opts.motion && ['click', 'press', 'goto', 'swipe'].includes(step.kind)
                   ? shootFrames(page, opts.motion, (ms) => join(outDir, `${job.name}-step${n + 1}-${ms}ms-${sizeName}-${themeLabel}.png`))
                   : null
               await runStep(page, step, opts.verbose ? (m) => console.log(`    ${tag(m)}`) : null)
@@ -2651,7 +2664,7 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   return out
 }
 
-// Scripted steps (--click / --type / --press / --goto / --absent / --upload),
+// Scripted steps (--click / --type / --press / --swipe / --goto / --absent / --upload),
 // applied to every target in order. A click finds a control by its accessible name first (exact, then
 // substring, across the roles a control can have), then any visible text;
 // `sel:` prefixes a CSS selector; `nth:<n>:<text>` picks the n-th match;
@@ -2682,6 +2695,28 @@ async function runStep(page, step, log = null) {
       const n = await page.getByRole(role, exact === undefined ? { name } : { name, exact }).count()
       if (n) throw new Error(`${n} ${role}${n > 1 ? 's' : ''} ${what} on the page`)
     }
+    return
+  } else if (step.kind === 'swipe') {
+    // --swipe: a finger's drag through CDP's touch events (Playwright's own
+    // touchscreen only taps), so the page's pointer events say "touch".
+    const box = await page.locator(step.sel).first().boundingBox()
+    if (!box) throw new Error(`--swipe: nothing drawn matches ${step.sel}`)
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    const cdp = await page.context().newCDPSession(page)
+    const touch = (type, px, py) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py }] })
+    try {
+      await touch('touchStart', x, y)
+      for (let i = 1; i <= 8; i++) {
+        await touch('touchMove', x + (step.dx * i) / 8, y + (step.dy * i) / 8)
+        await page.waitForTimeout(16)
+      }
+      await touch('touchEnd')
+    } finally {
+      await cdp.detach().catch(() => {})
+    }
+    log?.(`--swipe ${step.sel}: ${step.dx},${step.dy} from ${Math.round(x)},${Math.round(y)}`)
+    await page.waitForTimeout(350)
     return
   } else if (step.kind === 'press') await page.keyboard.press(step.arg)
   else if (step.kind === 'type') await page.keyboard.type(step.arg, { delay: 10 })

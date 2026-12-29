@@ -146,19 +146,24 @@ group('what stops Next', () => {
   ok(F.stepBlocker('kind', EMPTY_DRAFT) === 'Pick a kind to continue', 'no kind')
   ok(F.stepBlocker('kind', amount) === '', 'a kind')
   ok(F.stepBlocker('details', amount) === 'Name it to continue', 'no name')
-  ok(F.stepBlocker('details', { ...amount, name: 'Run' }) === '', 'named')
+  // Every new tracker has an emoji of its own (D-37), asked after its name.
+  ok(F.stepBlocker('details', { ...amount, name: 'Run' }) === F.EMOJI_BLOCKER && F.EMOJI_BLOCKER === 'Pick an emoji to continue', 'named, no emoji yet')
+  ok(F.stepBlocker('details', { ...amount, name: 'Run', icon: 'PenLine' }) === F.EMOJI_BLOCKER, 'a legacy icon name is no emoji')
+  ok(F.stepBlocker('details', { ...amount, name: 'Run', icon: '🏃' }) === '', 'named, with its emoji')
+  ok(F.createBlocker({ ...amount, name: 'Run' }, { emoji: false }) === '' && F.settingsBlocker({ ...amount, name: 'Run' }) === '', 'a tracker made before it saves without one')
   ok(F.stepBlocker('goal', amount) === '' && F.stepBlocker('who', amount) === '', 'goal and who never block')
   const form = { ...F.pickKind(EMPTY_DRAFT, 'form'), name: 'Strength' }
   ok(F.stepBlocker('details', form) === 'Name your column to continue', 'a form needs a named column')
-  const rating = { ...F.pickKind(EMPTY_DRAFT, 'rating'), name: 'Mood' }
+  const rating = { ...F.pickKind(EMPTY_DRAFT, 'rating'), name: 'Mood', icon: '🙂' }
   ok(F.stepBlocker('details', { ...rating, config: { rating: { min: 5, max: 1 } } }).startsWith('Make the top'), 'a rating range upside down')
-  const auto = { ...F.pickKind(EMPTY_DRAFT, 'auto'), name: 'Posts' }
+  const auto = { ...F.pickKind(EMPTY_DRAFT, 'auto'), name: 'Posts', icon: '💬' }
   ok(F.stepBlocker('details', auto) === 'Pick where it counts from to continue', 'auto needs a source')
   ok(F.stepBlocker('details', { ...auto, connection: { ...auto.connection, collection: 'posts' } }).startsWith('Name the records'), 'and a real NSID')
   ok(F.stepBlocker('details', { ...auto, connection: { ...auto.connection, collection: 'app.bsky.feed.post' } }) === '', 'a source is enough')
   ok(F.reachableStep('goal', EMPTY_DRAFT) === 'kind', 'a cold link to the goal step starts at the beginning')
   ok(F.reachableStep('goal', amount) === 'details', 'or at the first step still blocked')
-  ok(F.reachableStep('who', { ...amount, name: 'Run' }) === 'who', 'a ready draft opens where asked')
+  ok(F.reachableStep('who', { ...amount, name: 'Run', icon: '🏃' }) === 'who', 'a ready draft opens where asked')
+  ok(F.reachableStep('who', { ...amount, name: 'Run' }) === 'details', 'one with no emoji goes back for it')
   ok(F.stepForPath('') === 'kind' && F.stepForPath('details') === 'details' && F.stepForPath('/who/') === 'who' && F.stepForPath('all') === 'all', 'paths')
   ok(F.stepForPath('nope') === null, 'an unknown path is null')
   ok(F.pathForStep('kind') === '' && F.pathForStep('goal') === 'goal' && F.pathForStep('all') === 'all', 'and back')
@@ -391,7 +396,7 @@ group('settings: Save checks, removals, renamed keys (review fixes)', () => {
     { id: 'r3', key: 'reps', label: 'Reps', type: 'number', scale: 0 },
   ]
   const totals = [{ id: 't1', key: 'volume', label: 'Volume', expr: 'sets * reps', unit: 'kg', scale: 0 }]
-  const d = { ...EMPTY_DRAFT, substrate: 'dataset', inputMethod: 'form', name: 'Strength', config: { fields: rows, rollups: totals } }
+  const d = { ...EMPTY_DRAFT, substrate: 'dataset', inputMethod: 'form', name: 'Strength', icon: '🏋️', config: { fields: rows, rollups: totals } }
   const stored = { substrate: 'dataset', value: { name: 'Strength', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number' }, { key: 'reps', label: 'Reps', type: 'number' }], rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps', unit: 'kg', scale: 0 }] } }
   ok(F.settingsBlocker(d, { storedKeys: new Set(['exercise', 'sets', 'reps']) }) === '', 'an intact form saves')
   const blank = { ...d, config: { ...d.config, fields: rows.map((r) => (r.key === 'sets' ? { ...r, label: '' } : r)) } }
@@ -1656,9 +1661,15 @@ wgroup('workouts: each sport seeds its template, on either system', () => {
     }
   }
   const run = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'run', { system: 'metric' })
-  const typed = { ...run, name: 'Lunch loops', color: 'moss', prompt: 'How far today?', icon: '🏃', description: 'At lunch' }
+  const typed = { ...run, name: 'Lunch loops', color: 'moss', prompt: 'How far today?', icon: '🌤️', description: 'At lunch' }
   const ride = F.pickSport(typed, 'ride', { system: 'metric' })
-  ok(ride.name === 'Lunch loops' && ride.color === 'moss' && ride.prompt === 'How far today?' && ride.icon === '🏃' && ride.description === 'At lunch', 'a typed name, colour, question, emoji and description survive a sport switch')
+  ok(ride.name === 'Lunch loops' && ride.color === 'moss' && ride.prompt === 'How far today?' && ride.icon === '🌤️' && ride.description === 'At lunch', 'a typed name, colour, question, emoji and description survive a sport switch')
+  // The sport's own emoji follows the sport (D-37); one the person picked stays (above).
+  ok(run.icon === '🏃' && F.pickSport(run, 'ride', { system: 'metric' }).icon === '🚴' && F.pickSport(run, 'swim', { system: 'metric' }).icon === '🏊', 'a sport starts on its emoji, and a switch takes the new one')
+  ok(F.pickKind(run, 'count').icon === '' && F.pickKind(typed, 'count').icon === '🌤️', 'leaving A workout drops the sport’s emoji, never a picked one')
+  const books = F.pickKind(EMPTY_DRAFT, 'books')
+  ok(books.icon === '📚' && F.pickKind(books, 'films').icon === '🎬' && F.pickKind(books, 'amount').icon === '', 'Books and Films start on theirs')
+  ok(F.createBlocker(books) === '', 'so Books can be made as it starts')
   ok(same(keysOf(ride.config.fields), ['distance', 'moving', 'elevation', 'hr', 'cadence']) && ride.config.fields.find((r) => r.key === 'cadence').unit === 'rpm', 'and the columns are the new sport\'s (a ride\'s cadence in rpm)')
   ok(F.pickSport(run, 'swim').name === 'Swimming' && F.pickSport({ ...run, name: '  ' }, 'swim').name === 'Swimming', 'a template name, or none, follows the sport')
   ok(F.pickSport({ ...run, color: '' }, 'swim').color === 'slate', 'no colour: the template\'s')

@@ -18,7 +18,7 @@ import * as F from '../src/utils/trackerForm.js'
 import * as GM from '../src/utils/game.js'
 import { buildFields, serializeMilestones } from '../src/utils/trackerDraft.js'
 import { stepsInOrder, goalPartsHold, linkedNote, projectProgress, projectSteps, resolveMilestones } from '../src/utils/project.js'
-import { completionEvents, completionSnapshot } from '../src/utils/completions.js'
+import { completionEvents, completionSnapshot, rebaseOnLoad } from '../src/utils/completions.js'
 import { trackerCsv } from '../src/utils/exportData.js'
 import { readFileSync } from 'node:fs'
 import * as U from '../src/utils/units.js'
@@ -583,6 +583,25 @@ group('projects: a step linked to a measured Run reads in the reader’s units (
     ok(pb.met.get(project(RIDE).uri) === true && completionEvents(pa, pb, [ride, project(RIDE)]).length === 0, 'its parts read: complete, no celebration')
     const plain = completionSnapshot([rideKm], { [RIDE]: rows })
     ok(plain.met.get(RIDE) === true, 'a goal over a public column reads as before')
+  })
+
+  group('what a load brings in is never a completion (rebaseOnLoad)', () => {
+    // The app paints from its snapshot, then the load brings what another
+    // device logged: news to this one, nothing just done here.
+    const cold = completionSnapshot([rideKm], { [RIDE]: [] })
+    const loaded = completionSnapshot([rideKm], { [RIDE]: rows }, { prev: cold })
+    ok(cold.met.get(RIDE) === false && loaded.met.get(RIDE) === true && completionEvents(cold, loaded, [rideKm]).length === 1, 'without it, a goal the load found met would be celebrated at launch')
+    const base = rebaseOnLoad(cold, cold, loaded)
+    ok(base.met.get(RIDE) === true && completionEvents(base, loaded, [rideKm]).length === 0, 'the load’s own changes become the baseline: nothing is said')
+    ok(rebaseOnLoad(null, null, loaded) === loaded && rebaseOnLoad(cold, null, loaded) === loaded, 'with nothing before it, the load is the baseline whole')
+    // A goal made while a screen held the celebration (a check-in), then a
+    // load that changes nothing about it: still said when the hold ends.
+    const held = rebaseOnLoad(cold, loaded, loaded)
+    ok(held.met.get(RIDE) === false && completionEvents(held, loaded, [rideKm]).length === 1, 'what was done here before the load, and the load didn’t move, is still a completion')
+    // A load that takes a goal back (a row deleted on another device).
+    const back = rebaseOnLoad(loaded, loaded, cold)
+    ok(back.met.get(RIDE) === false && completionEvents(back, cold, [rideKm]).length === 0, 'a load that un-meets a goal moves the baseline too')
+    ok(loaded.met.get(RIDE) === true && cold.met.get(RIDE) === false, 'and it changes neither snapshot it was given')
   })
 }
 

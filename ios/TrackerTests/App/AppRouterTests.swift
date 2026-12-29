@@ -17,8 +17,8 @@ import UIKit
     private static let entry = "at://did:plc:mira/app.ethogram.entry/3kone"
     private static let challenge = "at://did:plc:mira/app.ethogram.challenge/3krides"
     private static let area = "at://did:plc:me/app.ethogram.folder/3kbody"
-    private static let group = "at://did:plc:me/space/app.ethogram.group/3kcrew"
-    private static let personal = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse"
+    private static let group = "at:space/did:plc:me/app.ethogram.group/3kcrew"
+    private static let personal = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3kpulse"
 
     private func router(_ phase: GatePhase? = .ready) -> AppRouter {
         let router = AppRouter(overlays: OverlayCenter())
@@ -233,7 +233,7 @@ import UIKit
             ("/profile/did:plc:me/app.ethogram.folder/3kbody", .trackers, [.area(uri: Self.area)], { $0.openArea(uri: Self.area) }),
             ("/activity/did%3Aplc%3Amira/3kone", .friends, [.activity(uri: Self.entry)], { $0.openActivity(Self.entry) }),
             ("/challenge/did%3Aplc%3Amira/3krides", .friends, [.challenge(uri: Self.challenge)], { $0.openChallenge(Self.challenge) }),
-            ("/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Ame%2Fspace%2Fapp.ethogram.group%2F3kcrew", .friends,
+            ("/friends/groups?group=at%3Aspace%2Fdid%3Aplc%3Ame%2Fapp.ethogram.group%2F3kcrew", .friends,
              [.group(uri: Self.group)], { $0.openGroup(Self.group) }),
             ("/profile/mira.test", .friends, [.profile(actor: "mira.test", tab: nil)], { $0.openProfile("mira.test") }),
             ("/profile/mira.test/followers", .friends, [.profile(actor: "mira.test", tab: .followers)],
@@ -260,7 +260,7 @@ import UIKit
         router.openGroup(nil)
         #expect(router.currentPath == "/friends/groups")
         // Not a folder of the public repo: Trackers, by area.
-        for uri in [nil, Self.run, "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.folder/3kbody"] {
+        for uri in [nil, Self.run, "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.folder/3kbody"] {
             router.trackersView.openList()
             router.openArea(uri: uri)
             #expect(router.currentPath == "/trackers")
@@ -346,7 +346,7 @@ import UIKit
 
     /// In place of a page over the one asked for, it is there once.
     @Test func replacingWithThePageUnderneathGoesBackToIt() {
-        let router = router(), group = "at://did:plc:me/space/app.ethogram.group/3kcrew"
+        let router = router(), group = "at:space/did:plc:me/app.ethogram.group/3kcrew"
         router.openGroups()
         router.openGroup(group)
         #expect(router.friendsPath == [.groups, .group(uri: group)])
@@ -355,6 +355,27 @@ import UIKit
         router.openGroup(group, replace: true)
         router.openGroups(replace: true)
         #expect(router.friendsPath == [.groups])
+    }
+
+    /// An Atmosphere Group is one page, by its handle, its DID or its space.
+    @Test func aGroupIsOnePageByAnyOfItsNames() {
+        let router = router(), did = "did:plc:crew", handle = "crew.groups.test", space = "at:space/did:plc:crew/app.ethogram.group/tracker"
+        router.openGroups()
+        router.openGroup(handle)
+        // Before anyone has said whose handle it is, they are two.
+        router.openGroup(did)
+        #expect(router.friendsPath == [.groups, .group(uri: handle), .group(uri: did)])
+        router.goBack()
+        router.groupNamed = { [handle, did, space].contains($0) ? did : nil }
+        for name in [did, handle, space] {
+            router.openGroup(name)
+            #expect(router.friendsPath == [.groups, .group(uri: handle)], "\(name)")
+        }
+        // Another group's is its own.
+        router.openGroup(Self.group)
+        #expect(router.friendsPath == [.groups, .group(uri: handle), .group(uri: Self.group)])
+        router.openGroup(did)
+        #expect(router.friendsPath == [.groups, .group(uri: handle)])
     }
 
     /// `…/log` opens its sheet, then becomes the tracker's page.
@@ -420,6 +441,26 @@ import UIKit
         #expect(router.hints.takeNewChallenge() == NewChallengeHint(group: Self.group))
         router.endFlow()
         #expect(router.flow == nil && router.trackersPath.count == 1)
+    }
+
+    /// New group opens on the kind it was asked for, and only that once.
+    @Test func newGroupsKind() {
+        let router = router()
+        router.openNewGroup(kind: .own)
+        #expect(router.flow == .newGroup)
+        #expect(router.hints.takeNewGroupKind() == .own && router.hints.takeNewGroupKind() == nil)
+        router.open(address: "/friends/groups/new-group?kind=own")
+        #expect(router.flow == .newGroup && router.hints.takeNewGroupKind() == .own)
+        // One nobody took isn't the next one's.
+        router.openNewGroup(kind: .own)
+        router.openNewGroup()
+        #expect(router.hints.takeNewGroupKind() == nil)
+        router.openNewGroup(kind: .own)
+        router.open(address: "/friends/groups/new-group")
+        #expect(router.hints.takeNewGroupKind() == nil)
+        // Nor is one left where nothing can open yet.
+        let early = self.router(nil)
+        #expect(!early.openNewGroup(kind: .own) && early.hints.takeNewGroupKind() == nil)
     }
 
     /// What a press waited for moves on only from the page it was made on.

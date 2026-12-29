@@ -646,11 +646,12 @@ public enum Groups {
         return Challenge.compatibleTrackers(c, trackers: trackers, spaceOf: spaceOf).first
     }
 
-    /// The glyph a challenge's row leads with: a trophy for a race, the
-    /// tracker's own for a streak (D12).
-    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: String? = nil) -> String {
-        guard Subject(v).type == "streak", let trackerGlyph, !trackerGlyph.isEmpty else { return "trophy" }
-        return trackerGlyph
+    /// `challengeEmoji(v, trackerEmoji)`: the emoji a challenge's row leads
+    /// with: the trophy for a race, the tracker's own for a streak (D12,
+    /// D-37).
+    public static func challengeEmoji(_ v: ChallengeValue?, trackerEmoji: String? = nil) -> String {
+        guard Subject(v).type == "streak", let trackerEmoji, !trackerEmoji.isEmpty else { return TrackerGlyph.trophyEmoji }
+        return trackerEmoji
     }
 
     // MARK: Ranks, not names (spec 2.5)
@@ -868,8 +869,10 @@ public enum Groups {
     }
 
     /// D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people".
-    public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String {
-        let what = space ? "Private group" : visibility == "unlisted" ? "Challenge by link" : "Public challenge"
+    /// `atGroup`: in an Atmosphere Group's space, "Group · 3 people", as the
+    /// group's own page says it. The web says "Private group" (C-301).
+    public static func eyebrowFor(space: Bool = false, atGroup: Bool = false, visibility: String?, count: Int? = nil) -> String {
+        let what = atGroup ? "Group" : space ? "Private group" : visibility == "unlisted" ? "Challenge by link" : "Public challenge"
         guard let count, count != 0 else { return what }
         return "\(what) · \(peopleWords(count))"
     }

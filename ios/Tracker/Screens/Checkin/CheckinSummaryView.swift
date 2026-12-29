@@ -168,7 +168,7 @@ private struct SummaryAnswerRow: View {
         Button(action: change) {
             VStack(alignment: stacks ? .leading : .trailing, spacing: Space.s1) {
                 RowLayout(gap: Space.s3, valueShare: 0.72) {
-                    RowIcon(icon: ConceptIcon(TrackerGlyph.name(for: t, kind: row.card.rawValue)), color: color, size: .s32)
+                    RowIcon(emoji: TrackerGlyph.emoji(for: t, kind: row.card.rawValue), color: color, size: .s32)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(verbatim: row.name).type(.row, weight: .bold)
                         if stacks { reading }

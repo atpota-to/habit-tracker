@@ -3,8 +3,16 @@
 // (`canReference`, `namesSpace`, `inferSpace`, `spaceOf(record)`) are
 // `Store/Pure/LeakRule.swift` (C-28).
 //
-//   space:  at://{authority}/space/{spaceType}/{skey}
-//   record: at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+//   space:  at:space/{authority}/{spaceType}/{skey}
+//   record: at:space/{authority}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+//
+// No other length is valid, and the authority and the author are DIDs, never
+// handles. A space address has no `at://` form, so the prefix alone tells the
+// two apart, and `isSpace` is the only place that asks. A test for `at://`
+// says no to every space address: ask `isAtURI` for "either kind".
+//
+// (The alpha wrote `at://{authority}/space/{type}/{skey}/…`. Nothing here
+// reads it: it is an ordinary `at://` string that names no space.)
 //
 // Everything works on the UTF-8 bytes, as the JS works on code units: JS
 // `split('/')` keeps empty segments and cuts at every `/` (a Swift
@@ -14,13 +22,13 @@
 
 import Foundation
 
-/// `parseSpaceUri`'s result. `did`, `collection` and `rkey` are nil for a bare
-/// space URI (and each is nil when its segment is empty).
+/// `parseSpaceUri`'s result. `did`, `collection` and `rkey` are all nil for a
+/// bare space URI and all there for a record's.
 public struct ParsedSpaceURI: Sendable, Hashable {
     public let authority: String
     public let type: String
     public let skey: String
-    /// `at://{authority}/space/{type}/{skey}`.
+    /// `at:space/{authority}/{type}/{skey}`.
     public let spaceUri: String
     public let did: String?
     public let collection: String?
@@ -39,14 +47,15 @@ public struct ParsedSpaceURI: Sendable, Hashable {
 }
 
 public enum SpaceURI {
-    /// The literal segment where a public URI carries a collection NSID.
-    public static let marker = "space"
+    /// `SPACE_PREFIX`: what a space address begins with in place of `at://`.
+    /// The app's own paths begin `/space/` instead (`Permalinks`).
+    public static let prefix = "at:space/"
 
-    /// `buildSpaceUri`: `at://{authority}/space/{type}/{skey}`; nil if any part
+    /// `buildSpaceUri`: `at:space/{authority}/{type}/{skey}`; nil if any part
     /// is nil or empty.
     public static func build(authority: String?, type: String?, skey: String?) -> String? {
         guard let authority, let type, let skey, !authority.isEmpty, !type.isEmpty, !skey.isEmpty else { return nil }
-        return "at://\(authority)/\(marker)/\(type)/\(skey)"
+        return "\(prefix)\(authority)/\(type)/\(skey)"
     }
 
     /// `buildSpaceRecordUri`: `{spaceUri}/{authorDid}/{collection}/{rkey}`; nil
@@ -58,25 +67,31 @@ public enum SpaceURI {
         return "\(spaceUri)/\(authorDid)/\(collection)/\(rkey)"
     }
 
-    /// `isSpaceUri`: starts with `at://` and the segment after the authority is
-    /// `space`. True for `at://did:plc:me/space` too, which `parse` rejects.
+    /// `isSpaceUri`: starts with `at:space/`, whatever follows. True for
+    /// `at:space/did:plc:me` too, which `parse` rejects.
     public static func isSpace(_ uri: String?) -> Bool {
-        guard let parts = afterScheme(uri) else { return false }
-        return parts.count > 1 && same(parts[1], marker)
+        afterPrefix(uri) != nil
     }
 
-    /// `parseSpaceUri`: either form, or nil for anything else (a public URI, a
-    /// space URI missing its authority, type or skey). Segments past the
-    /// seventh are ignored.
+    /// `isAtUri`: an address of either kind, public (`at://`) or in a space.
+    public static func isAtURI(_ uri: String?) -> Bool {
+        guard let uri else { return false }
+        return Substring(uri).utf8.starts(with: "at://".utf8) || isSpace(uri)
+    }
+
+    /// `parseSpaceUri`: a space's address (three parts after the prefix) or a
+    /// record's in one (six), its DIDs DIDs and no part empty. nil for anything
+    /// else, a public URI included.
     public static func parse(_ uri: String?) -> ParsedSpaceURI? {
-        guard let parts = afterScheme(uri), parts.count > 1, same(parts[1], marker) else { return nil }
-        func part(_ i: Int) -> String? {
-            i < parts.count && !parts[i].isEmpty ? parts[i] : nil
-        }
-        guard let authority = part(0), let type = part(2), let skey = part(3),
-              let spaceUri = build(authority: authority, type: type, skey: skey) else { return nil }
-        return ParsedSpaceURI(authority: authority, type: type, skey: skey, spaceUri: spaceUri,
-                              did: part(4), collection: part(5), rkey: part(6))
+        guard let rest = afterPrefix(uri) else { return nil }
+        let parts = segments(rest)
+        guard parts.count == 3 || parts.count == 6, isDID(parts[0]),
+              let spaceUri = build(authority: parts[0], type: parts[1], skey: parts[2]) else { return nil }
+        let record = parts.count == 6
+        if record, !isDID(parts[3]) || parts[4].isEmpty || parts[5].isEmpty { return nil }
+        return ParsedSpaceURI(authority: parts[0], type: parts[1], skey: parts[2], spaceUri: spaceUri,
+                              did: record ? parts[3] : nil, collection: record ? parts[4] : nil,
+                              rkey: record ? parts[5] : nil)
     }
 
     /// `spaceOfUri`: the bare space URI a space or space-record URI belongs to.
@@ -117,12 +132,32 @@ public enum SpaceURI {
 
     // MARK: Bytes
 
-    /// `uri.slice(5).split('/')` when `uri` starts with `at://`, else nil.
-    private static func afterScheme(_ uri: String?) -> [String]? {
+    /// What follows `at:space/`, or nil when `uri` doesn't start with it.
+    private static func afterPrefix(_ uri: String?) -> Substring.UTF8View? {
         guard let uri else { return nil }
         let bytes = Substring(uri).utf8
-        guard bytes.starts(with: "at://".utf8) else { return nil }
-        return segments(bytes.dropFirst(5))
+        guard bytes.starts(with: prefix.utf8) else { return nil }
+        return bytes.dropFirst(prefix.utf8.count)
+    }
+
+    /// `/^did:[a-z]+:[A-Za-z0-9._:%-]+$/`, by hand: a regex's `$` may take a
+    /// line break at the end, which JS's doesn't.
+    private static func isDID(_ text: String) -> Bool {
+        var rest = Substring(text).utf8
+        guard rest.starts(with: "did:".utf8) else { return false }
+        rest = rest.dropFirst(4)
+        let method = rest.prefix { (UInt8(ascii: "a")...UInt8(ascii: "z")).contains($0) }
+        rest = rest.dropFirst(method.count)
+        guard !method.isEmpty, rest.first == UInt8(ascii: ":") else { return false }
+        rest = rest.dropFirst()
+        return !rest.isEmpty && rest.allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+                 UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "."), UInt8(ascii: "_"),
+                 UInt8(ascii: ":"), UInt8(ascii: "%"), UInt8(ascii: "-"): true
+            default: false
+            }
+        }
     }
 
     /// JS `split(separator)` on one ASCII byte: empty segments kept, so `n`

@@ -19,8 +19,10 @@ import Testing
             ("at://did:plc:abc/app.ethogram.number/3kabc", "2026-10-20", "2txl73lyvcvk5"),
             ("at://did:plc:abc/app.ethogram.number/3kabc", "2026-10-21", "7wi2fje4fpvs6"),
             ("at://did:plc:x/app.ethogram.number/ü", "2028-02-29", "3fxk7igiikzfk"),
-            ("at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret",
-             "2026-01-01", "vhs4etolwxgdx"),
+            ("at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret",
+             "2026-01-01", "vi6xmr2dze5u7"),
+            ("at:space/did:plc:rowan/app.ethogram.group/3kgrp/did:plc:me/app.ethogram.number/km",
+             "2026-10-18", "elq4yj4ckjloh"),
             ("", "", "zps47x34eemkt"),
         ]
         for (uri, date, want) in rows {

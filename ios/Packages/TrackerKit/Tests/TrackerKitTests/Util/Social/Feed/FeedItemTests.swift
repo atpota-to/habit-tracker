@@ -49,7 +49,7 @@ import Testing
         "milestones": [["id": "m1", "title": "Pour the base", "done": true, "doneAt": .string(at(17, 15, 0)), "order": 0],
                        ["id": "m2", "title": "Walls", "order": 1]],
     ])
-    static let secret = tracker("number", "secret", space: "at://\(DID)/space/\(NS).personal/self",
+    static let secret = tracker("number", "secret", space: "at:space/\(DID)/\(NS).personal/self",
                                 ["name": "Secret", "inputMethod": "value", "unit": "mg", "scale": 0])
     static let trackers = [run, water, stretch, mood, read, garden, lifts, shed, secret]
 

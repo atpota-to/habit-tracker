@@ -7,7 +7,7 @@ import Testing
 
 struct RepoAgentTests {
     private static let me = "did:plc:x"
-    private static let space = "at://did:plc:x/space/app.ethogram.group/3k"
+    private static let space = "at:space/did:plc:x/app.ethogram.group/3k"
 
     /// What one call sent, `GET nsid?query` or `POST nsid body` (its keys in
     /// order), and what it read back.
@@ -82,7 +82,7 @@ struct RepoAgentTests {
     }
 
     @Test func spaceRecords() async throws {
-        let (me, space, at) = (Self.me, Self.space, "at%3A%2F%2Fdid%3Aplc%3Ax%2Fspace%2Fapp.ethogram.group%2F3k")
+        let (me, space, at) = (Self.me, Self.space, "at%3Aspace%2Fdid%3Aplc%3Ax%2Fapp.ethogram.group%2F3k")
         let put = try await sent(["uri": "at://1"]) {
             try await $0.spacePutRecord(space: space, repo: me, collection: "a.b.c", rkey: "1", record: [:])
         }
@@ -99,30 +99,34 @@ struct RepoAgentTests {
         #expect(page.1 == SpaceListRecordsOutput(records: [
             SpaceListedRecord(rkey: "1", cid: "c", value: ["n": 1]), SpaceListedRecord(collection: "d.e.f", rkey: "2"),
         ]))
-        let spaces = try await sent(["spaces": [["uri": .string(space)], ["uri": ""], [:]], "cursor": "n"]) { try await $0.listSpaces(limit: 1) }
+        // An address by the alpha's name is none.
+        let rows: JSONValue = ["spaces": [["space": .string(space)], ["space": ""], ["uri": .string(space)], [:]], "cursor": "n"]
+        let spaces = try await sent(rows) { try await $0.listSpaces(limit: 1) }
         #expect(spaces.0 == "GET com.atproto.space.listSpaces?limit=1" && spaces.1.uris == [space] && spaces.1.cursor == "n")
-        let groups = try await sent(["spaces": []]) { try await $0.listSpaces(limit: 100, cursor: "n", type: "app.ethogram.group") }
-        #expect(groups.0 == "GET com.atproto.space.listSpaces?limit=100&cursor=n&type=app.ethogram.group")
+        let own = try await sent(["spaces": []]) { try await $0.listSpaces(limit: 100, cursor: "n", type: "app.ethogram.personal", authority: me) }
+        #expect(own.0 == "GET com.atproto.space.listSpaces?limit=100&cursor=n&spaceType=app.ethogram.personal&spaceDid=did%3Aplc%3Ax")
     }
 
     @Test func spaces() async throws {
         let space = Self.space
-        let made = try await sent(["uri": .string(space)]) { try await $0.createSpace(["type": "app.ethogram.group"]) }
-        #expect(made.0 == #"POST com.atproto.simplespace.createSpace {"type":"app.ethogram.group"}"# && made.1 == space)
-        let updated = try await sent { try await $0.updateSpace(["space": .string(space)]) }
-        #expect(updated.0 == #"POST com.atproto.simplespace.updateSpace {"space":"\#(space)"}"#)
+        let made = try await sent(["space": .string(space)]) { try await $0.createSpace(["spaceType": "app.ethogram.group"]) }
+        #expect(made.0 == #"POST com.atproto.space.createSpace {"spaceType":"app.ethogram.group"}"# && made.1 == space)
+        let updated = try await sent { try await $0.updateSpace(space: space, policy: ["$type": "p"]) }
+        #expect(updated.0 == #"POST com.atproto.space.updateSpace {"policy":{"$type":"p"},"space":"\#(space)"}"#)
         let deleted = try await sent { try await $0.deleteSpace(space: space) }
-        #expect(deleted.0 == #"POST com.atproto.simplespace.deleteSpace {"space":"\#(space)"}"#)
-        let got = try await sent(["uri": "u"]) { try await $0.getSpace(space: "s") }
-        #expect(got.0 == "GET com.atproto.simplespace.getSpace?space=s" && got.1 == ["uri": "u"])
-        let added = try await sent { try await $0.putMember(space: "s", did: "did:plc:m", read: true, write: false) }
-        #expect(added.0 == #"POST com.atproto.simplespace.putMember {"did":"did:plc:m","read":true,"space":"s","write":false}"#)
-        let removed = try await sent { try await $0.removeMember(space: "s", did: "did:plc:m") }
-        #expect(removed.0 == #"POST com.atproto.simplespace.removeMember {"did":"did:plc:m","space":"s"}"#)
+        #expect(deleted.0 == #"POST com.atproto.space.deleteSpace {"space":"\#(space)"}"#)
+        let got = try await sent(["space": "s", "policy": [:]]) { try await $0.getSpace(space: "s") }
+        #expect(got.0 == "GET com.atproto.space.getSpace?space=s" && got.1 == ["space": "s", "policy": [:]])
+        let added = try await sent {
+            try await $0.putMembers(space: "s", [SpaceMember(did: "did:plc:m", read: true, write: false), SpaceMember(did: "did:plc:n", read: true, write: true)])
+        }
+        #expect(added.0 == #"POST com.atproto.memberspace.putMembers {"members":[{"did":"did:plc:m","read":true,"write":false},{"did":"did:plc:n","read":true,"write":true}],"space":"s"}"#)
+        let removed = try await sent { try await $0.removeMembers(space: "s", dids: ["did:plc:m"]) }
+        #expect(removed.0 == #"POST com.atproto.memberspace.removeMembers {"dids":["did:plc:m"],"space":"s"}"#)
         let members = try await sent(["members": [["did": "did:plc:m", "read": true], [:]], "cursor": "n"]) {
             try await $0.listMembers(space: "s", cursor: "c")
         }
-        #expect(members.0 == "GET com.atproto.simplespace.listMembers?space=s&limit=100&cursor=c")
+        #expect(members.0 == "GET com.atproto.memberspace.listMembers?space=s&limit=100&cursor=c")
         #expect(members.1.members == [SpaceMember(did: "did:plc:m", read: true, write: false)] && members.1.cursor == "n")
     }
 
@@ -163,16 +167,17 @@ struct RepoAgentTests {
         #expect(try await repo.describeRepo(repo: Self.me) == ["a.b.c"])
         #expect(repo.calls.last?.nsid == "com.atproto.repo.describeRepo")
 
-        let space = try #require(try await repo.createSpace(["type": "app.ethogram.personal", "skey": "self", "readPolicy": "memberList"]))
-        #expect(space == "at://did:plc:x/space/app.ethogram.personal/self")
+        let space = try #require(try await repo.createSpace(["spaceType": "app.ethogram.personal", "skey": "self", "policy": ["$type": "p"]]))
+        #expect(space == "at:space/did:plc:x/app.ethogram.personal/self")
         try await repo.spacePutRecord(space: space, repo: Self.me, collection: "a.b.c", rkey: "1", record: ["n": 1])
         #expect(repo.record("a.b.c", "1") == nil && repo.record("a.b.c", "1", space: space) == ["n": 1])
         #expect(try await repo.spaceListRecords(space: space, repo: Self.me, collection: "a.b.c").records.map(\.rkey) == ["1"])
         #expect(try await repo.listSpaces(limit: 10, type: "app.ethogram.group").uris.isEmpty)
-        #expect(try await repo.listSpaces(limit: 10).uris == [space])
-        try await repo.putMember(space: space, did: "did:plc:m", read: true, write: false)
-        #expect(try await repo.listMembers(space: space).members.map(\.did) == ["did:plc:x", "did:plc:m"])
-        #expect(try await repo.getSpace(space: space)?["readPolicy"] == "memberList")
+        #expect(try await repo.listSpaces(limit: 10, type: "app.ethogram.personal", authority: Self.me).uris == [space])
+        await #expect(throws: XRPCError.self) { try await repo.listSpaces(limit: 10) }
+        try await repo.putMembers(space: space, [SpaceMember(did: "did:plc:m", read: true, write: false)])
+        #expect(try await repo.listMembers(space: space).members == [SpaceMember(did: "did:plc:m", read: true, write: false)])
+        #expect(try await repo.getSpace(space: space) == ["space": .string(space), "policy": ["$type": "p"]])
         #expect(try await repo.uploadBlob(Data([1, 2]), encoding: "image/png").objectValue?["blob"]?.objectValue?["size"] == 2)
     }
 }

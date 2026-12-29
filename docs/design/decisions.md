@@ -47,6 +47,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
 | D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
 | D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
+| D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -55,7 +56,9 @@ D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
 four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
 owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) was
 decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
-and blocks) is the owner's of 2026-12-27; its numbered details aren't.
+and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
+(emoji and any colour) was asked for by the owner on 2026-12-27, from a
+mock-up.
 
 ---
 
@@ -1095,3 +1098,51 @@ What follows from that, chosen while building it and open to change:
    moderation list; and past the newest 10,000 of either list.
 9. **iOS** has the same, over the same setting
    (`docs/ios/port/27-bluesky-graph.md`).
+
+## D-37 · A tracker's mark is an emoji, and its colour can be any colour
+
+Until now a tracker had one of seven colours, and its emoji (`icon`, offered
+only as suggestions from its name) was never drawn: it and the name picked
+one of 21 line glyphs. The owner asked what choosing an emoji and a colour
+would be like, then for a mock-up that puts emoji first, and then, from the
+mock-up, to build it (2026-12-27).
+
+**The mark.** Options: keep the line glyphs; emoji beside the glyphs; emoji
+as the mark. **Decision: the emoji is the mark**, on every screen that draws
+a tracker. The line glyphs stay for what is not a tracker (New tracker's
+kinds, navigation, actions).
+
+**Which emoji.** Options: a short suggested list; a full search. **Decision:
+every emoji, searched**, with suggestions from the tracker's name first.
+
+**Required.** **Decision: an emoji is picked when a tracker is made** (the
+owner: "you have to pick an emoji"). How that was built, and where it is
+looser than the words:
+
+- New tracker asks after the name; the step's button reads "Pick an emoji".
+- A workout, Books and Films start with their own, replaceable.
+- First run, where nobody is asked field by field, writes one for each idea.
+- A tracker made before this is not asked and nothing is written for it: it
+  wears a stand-in from its name or kind until its owner picks. Saving its
+  settings never requires one. This is the builder's reading of "when
+  making", so existing trackers are never blocked; say if every tracker
+  should be asked.
+
+**The colour.** Options: more swatches; a hue slider over fixed lightness; any
+colour. **Decision: any colour**, kept as a hex in the existing `color` field
+(the lexicons already allow one, so there is no lexicon change and no SQL),
+with the six named colours still one tap away. Every colour has to stay
+readable in both themes, so about one in four is drawn a shade darker or
+lighter than picked (spec §3.3); the record keeps what was picked and the
+sheet says when it happens.
+
+**Where an emoji sits.** On the colour's tint in lists and tiles, on a white
+tile on a solid (a check-in card, a tracker's head): an emoji carries its own
+colours, so it is never drawn white on the solid as the glyphs were.
+
+Built as spec §3.3 "A colour of your own", §6 "One emoji and colour per
+tracker" and "Emoji and colour", and §10.39 (what it leaves open: emoji
+differ by platform, no skin tones, readers that know only the six names).
+The iOS app has it too (plan P14.4; `docs/ios/README.md`). Where it means to
+differ is iOS spec 00's C-285 to C-289, and its one question for the owner
+I-135 (the system's colour picker, or a field like the web's).

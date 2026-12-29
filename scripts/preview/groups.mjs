@@ -1,7 +1,8 @@
 // The harness's fake Atmosphere Groups (--groups, which implies --spaces):
-// two groups on a fake group host (groups.test), their spaces put into the
+// groups on a fake group host (groups.test), their spaces put into the
 // --spaces store, and /groups/* answered as backend/api/groups/[action].js
-// would. docs/GROUPS.md has the real flows.
+// would. docs/GROUPS.md has the real flows. The iOS app's preview has the
+// same groups, written from here (ios/Tools/preview-fixtures.mjs).
 //
 //   Saturday Long Run (longrun.groups.test)  you're an admin; asks to join
 //     (approval); roles admin, Pace setter, member; Rowan and Imani confirmed,
@@ -9,6 +10,10 @@
 //     with "Long runs this month" (Rowan's), you, Rowan and Imani in it.
 //   Riverside Walkers (walkers.groups.test)  open to join; its invite waits
 //     in your inbox.
+//   Lido Early Swimmers (swim.groups.test) and Members Only Rowing
+//     (closed.groups.test)  found by their declarations, with --social.
+//   Tuesday Track Club (track.groups.test)  asks people in; no tie to you and
+//     no declaration, so nothing lists it: open it by its handle.
 //
 // --group-session starts you signed in as Saturday Long Run; without it,
 // Sign in as the group "round-trips" at once (the fake host approves).
@@ -24,6 +29,9 @@ export const SWIMMERS = { did: 'did:plc:preview7group7swimmers', handle: 'swim.g
 // One more that declared itself but keeps its meta space to its members: it
 // never gets a profile, so Find a group leaves it out.
 export const CLOSED = { did: 'did:plc:preview7group7closed', handle: 'closed.groups.test', name: 'Members Only Rowing' }
+// One that asks people in and that you're not in: someone to ask. Only its
+// handle leads there.
+export const TRACK = { did: 'did:plc:preview7group7track', handle: 'track.groups.test', name: 'Tuesday Track Club' }
 // Two more people: one let in but not confirmed, one waiting to join.
 export const GROUP_PEOPLE = [
   { did: 'did:plc:preview7member7sam', handle: 'sam.tracker.test', displayName: 'Sam' },
@@ -48,7 +56,7 @@ const ATGRP = {
 const TRACKER_SPACE = `${NS}.group`
 const space = (did, type, skey = 'self') => `at:space/${did}/${type}/${skey}`
 
-/** Put both groups into a --spaces fixture (its `repos` and `spaces`), as they'd stand. */
+/** Put the groups into a --spaces fixture (its `repos` and `spaces`), as they'd stand. */
 export function addGroupFixture(sf, now) {
   const me = sf.did
   const iso = (d) => new Date(d).toISOString()
@@ -188,6 +196,17 @@ export function addGroupFixture(sf, now) {
   // Members Only Rowing: its about is in a meta space strangers can't read.
   put(space(CLOSED.did, ATGRP.meta), CLOSED.did, ATGRP.about, 'self', { $type: ATGRP.about, displayName: CLOSED.name })
 
+  // ---- Tuesday Track Club: it asks people in, and Kai runs it
+  const T = TRACK.did
+  const tmeta = space(T, ATGRP.meta)
+  put(tmeta, T, ATGRP.about, 'self', { $type: ATGRP.about, displayName: TRACK.name, description: 'Intervals on Tuesday evenings. Bring spikes if you have them.' })
+  put(tmeta, T, ATGRP.config, 'self', { $type: ATGRP.config, joinPolicy: 'approval' })
+  const tmembers = space(T, ATGRP.members)
+  put(tmembers, T, ATGRP.role, 'admin', { $type: ATGRP.role, permissions: ['include:org.atgrp.authManageAdmin'], canAssign: ['*'] })
+  put(tmembers, T, ATGRP.role, 'member', { $type: ATGRP.role, default: true, permissions: [] })
+  put(tmembers, T, ATGRP.membership, kai.did, { $type: ATGRP.membership, roles: ['member', 'admin'], createdAt: iso(at(now, 75, 9)) })
+  put(tmembers, kai.did, ATGRP.confirmation, 'self', { $type: ATGRP.confirmation, createdAt: iso(at(now, 75, 9)) })
+
   // What com.atproto.space.listSpaces answers: the spaces you hold a repo in
   // (your confirmation, your records in the tracker space) or are the authority of.
   sf.spaces.push(
@@ -222,23 +241,47 @@ export function addGroupDeclarations(social, now) {
 const json = (body, status = 200) => ({ status, contentType: 'application/json', headers: { 'cache-control': 'no-store' }, body: JSON.stringify(body) })
 const ok = (data) => json({ success: true, data })
 const err = (status, error, code) => json({ success: false, error, code }, status)
-// A 2x2 PNG in the brick label's red, for a group's picture.
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGO4ZsoIQUwMDDAWAwMDAA8qAa0HvVXqAAAAAElFTkSuQmCC', 'base64')
+/** A 2x2 PNG in the brick label's red, for a group's picture. */
+export const GROUP_PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGO4ZsoIQUwMDDAWAwMDAA8qAa0HvVXqAAAAAElFTkSuQmCC', 'base64')
+
+/** What an admin of the fixture holds enough of to give (getGroup's viewer.grantable). */
+export const ADMIN_GRANTABLE = [
+  'include:org.atgrp.authManageAdmin',
+  'include:org.atgrp.authManageBasic',
+  'include:org.atgrp.authManageMembers',
+  'include:org.atgrp.authModerate',
+  'space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create',
+  'space:org.atgrp.inbox?authority=*&skey=self&collection=org.atgrp.invite&action=read_self&action=create&action=update&action=delete',
+  'space:*?manage=create&manage=delete',
+  'space:*?manage=update',
+]
+
+/**
+ * What the host keeps of each group beside its records, as a run starts: how
+ * it lets people in, who waits, whether it is declared (Who can find it), and
+ * its meta space's policy where that isn't the usual public one.
+ */
+export function groupStates(now) {
+  return [
+    { ...LONGRUN, policy: 'approval', declared: false, requests: [{ member: GROUP_PEOPLE[1].did, message: 'Training for my first half marathon.', createdAt: new Date(now.getTime() - 26 * 3600e3).toISOString() }] },
+    { ...WALKERS, policy: 'open', declared: true, requests: [] },
+    { ...SWIMMERS, policy: 'open', declared: true, requests: [] },
+    // Members Only Rowing keeps even its profile to its members.
+    { ...CLOSED, policy: 'invite', declared: true, requests: [], metaPolicy: { $type: 'org.atgrp.policy', grants: [{ role: 'member', read: true }] } },
+    { ...TRACK, policy: 'approval', declared: false, requests: [] },
+  ]
+}
 
 /**
  * The fake group host's state and its /groups/* answers. `spaces` is the
  * --spaces store (makeSpaceRepo); writes as a group land there.
  */
 export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }) {
-  const groups = {
-    [LONGRUN.did]: { ...LONGRUN, policy: 'approval', signedIn: !!signedIn, requests: [{ member: GROUP_PEOPLE[1].did, message: 'Training for my first half marathon.', createdAt: new Date(now.getTime() - 26 * 3600e3).toISOString() }] },
-    [WALKERS.did]: { ...WALKERS, policy: 'open', signedIn: false, requests: [] },
-    [SWIMMERS.did]: { ...SWIMMERS, policy: 'open', signedIn: false, requests: [] },
-    [CLOSED.did]: { ...CLOSED, policy: 'invite', signedIn: false, requests: [] },
-  }
+  const states = groupStates(now)
+  const groups = Object.fromEntries(states.map(({ did, handle, name, policy, requests }) => [did, { did, handle, name, policy, signedIn: !!signedIn && did === LONGRUN.did, requests }]))
   const byHandle = Object.fromEntries(Object.values(groups).map((g) => [g.handle, g.did]))
   // Each space's org.atgrp.policy, as the host keeps it (a group's own spaces).
-  const policies = new Map()
+  const policies = new Map(states.filter((s) => s.metaPolicy).map((s) => [space(s.did, ATGRP.meta), s.metaPolicy]))
   const policyOf = (sp) => {
     if (policies.has(sp)) return policies.get(sp)
     const type = sp.split('/')[2]
@@ -250,20 +293,7 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
           : { grants: [{ role: 'member', read: true, write: true }] }
     return { $type: 'org.atgrp.policy', ...base }
   }
-  const declared = new Set([WALKERS.did, SWIMMERS.did, CLOSED.did])
-  // Members Only Rowing keeps even its profile to its members.
-  policies.set(space(CLOSED.did, ATGRP.meta), { $type: 'org.atgrp.policy', grants: [{ role: 'member', read: true }] })
-  // What an admin of the fixture holds enough of to give (getGroup's viewer.grantable).
-  const ADMIN_GRANTABLE = [
-    'include:org.atgrp.authManageAdmin',
-    'include:org.atgrp.authManageBasic',
-    'include:org.atgrp.authManageMembers',
-    'include:org.atgrp.authModerate',
-    'space:org.atgrp.members?skey=self&collection=org.atgrp.membership&action=create',
-    'space:org.atgrp.inbox?authority=*&skey=self&collection=org.atgrp.invite&action=read_self&action=create&action=update&action=delete',
-    'space:*?manage=create&manage=delete',
-    'space:*?manage=update',
-  ]
+  const declared = new Set(states.filter((s) => s.declared).map((s) => s.did))
   let made = 0
   let seq = 0
   const tid = () => `3pv${(Date.now() + ++seq).toString(36)}`
@@ -460,7 +490,7 @@ export function makeGroupHost({ spaces, me, signedIn = false, now = new Date() }
         case 'rpc':
           return rpc(b)
         case 'blob':
-          return { status: 200, contentType: 'image/png', headers: { 'cache-control': 'no-store' }, body: PNG }
+          return { status: 200, contentType: 'image/png', headers: { 'cache-control': 'no-store' }, body: GROUP_PICTURE }
         default:
           return err(404, 'Not found')
       }

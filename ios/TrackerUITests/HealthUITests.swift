@@ -283,6 +283,15 @@ nonisolated final class HealthUITests: XCTestCase {
         let name = app.textFields["Name"].firstMatch
         waitFor(name)
         XCTAssertEqual(name.value as? String, "Steps")
+        // Named, and with no emoji: a Health type that is no workout brings none (D-37).
+        press(app.buttons["Pick an emoji"].firstMatch, in: app)
+        let emoji = app.searchFields["Search every emoji"].firstMatch
+        waitFor(emoji)
+        emoji.tap()
+        // Return in its search takes the first answer.
+        emoji.typeText("foot\n")
+        press(starting("Use ", app.buttons), in: app)
+        XCTAssertTrue(emoji.waitForNonExistence(timeout: 10))
         press(starting("Next", app.buttons), in: app)
         waitFor(app.staticTexts["Want a goal?"].firstMatch)
         press(starting("Next", app.buttons), in: app)

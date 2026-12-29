@@ -38,6 +38,7 @@ import Foundation
 
     private let store: TrackerStore
     private let spaces: SpaceStore
+    private let groups: AtGroupStore
     private let device: CheckinDeviceStore
     private let notifications: NotificationStore
     private let toasts: ToastCenter
@@ -59,11 +60,12 @@ import Foundation
     /// launch, nor at a sign-in with nothing bound.
     public var arrived: (@MainActor (_ did: String) async -> Void)?
 
-    public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
+    public init(store: TrackerStore, spaces: SpaceStore, groups: AtGroupStore, device: CheckinDeviceStore, notifications: NotificationStore,
                 toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState,
                 libraries: LibraryStore) {
         self.store = store
         self.spaces = spaces
+        self.groups = groups
         self.device = device
         self.notifications = notifications
         self.toasts = toasts
@@ -92,9 +94,13 @@ import Foundation
         store.deviceClock(of: did)
     }
 
-    /// The probe ran while the backend couldn't be reached: ask again.
+    /// The probe ran while the backend couldn't be reached: ask again. Then
+    /// the groups, which need the spaces' answer and the server's own.
     public func spacesNeedRefresh() {
-        Task { await spaces.refresh() }
+        Task {
+            await spaces.refresh()
+            await groups.recheck()
+        }
     }
 
     // MARK: The changes
@@ -112,9 +118,11 @@ import Foundation
             // `sessionEnded` let go of it as one that stays; or its deletion
             // kept it unbound.
             store.forgetAccountOnDevice(left)
+            groups.forgetCache(of: left)
             spaces.forgetCache(of: left)
         }
         store.reset(forgetSnapshot: true)
+        groups.reset(forgetCache: true)
         spaces.reset(forgetCache: true)
         libraries.reset()
         await device.settleSignOut()
@@ -157,14 +165,16 @@ import Foundation
         store.initialize(did: did, handle: nil)
         notifications.initialize(did: did)
         spaces.start(did: did)
+        groups.start(did: did)
         await arrived?(did)
     }
 
     /// The account left keeps its snapshot, its queued writes and its spaces'
-    /// cache on this device. Its books and films go: a read of them still under
+    /// and groups' caches on this device. Its books and films go: a read of them still under
     /// way would count the next account's trackers from this one's records.
     private func letGo() {
         store.reset()
+        groups.reset()
         spaces.reset()
         libraries.reset()
     }
@@ -189,6 +199,7 @@ import Foundation
         clearShared()
         notifications.reset()
         let sending = store.closeForDeletion()
+        groups.reset()
         spaces.reset()
         libraries.reset()
         held = did
@@ -219,9 +230,11 @@ import Foundation
         }
         if store.did == did {
             let sending = store.closeForDeletion()
+            groups.reset(forgetCache: true)
             spaces.reset(forgetCache: true)
             await store.settle(sending)
         }
+        groups.forgetCache(of: did)
         spaces.forgetCache(of: did)
         if inUse { await device.clearReminders() }
         let isErased = store.erase(did)
@@ -247,6 +260,7 @@ import Foundation
         guard !did.isEmpty, did != store.did else { return }
         await leaving?(did, .forgotten)
         store.forgetAccountOnDevice(did)
+        groups.forgetCache(of: did)
         spaces.forgetCache(of: did)
     }
 

@@ -60,6 +60,10 @@ public enum Permalinks {
         "trackers", "check-ins", "badges", "followers", "following", "activity", "people", "checkins",
     ]
 
+    /// The first word of a space record's path. An address has no such part:
+    /// it begins `at:space/` (`SpaceURI.prefix`).
+    private static let spaceWord = "space"
+
     /// `splitAtUri`: nil when it isn't a record's URI (a bare space among them).
     public static func splitAtUri(_ uri: String?) -> SplitURI? {
         guard let uri else { return nil }
@@ -75,7 +79,7 @@ public enum Permalinks {
         return SplitURI(did: parts[0], collection: parts[1], rkey: parts[2])
     }
 
-    /// `recordUri`: a record's at:// URI, public or in `space`. (A space with
+    /// `recordUri`: a record's address, public or in `space`. (A space with
     /// an empty part, which no route holds, gives `""` where the JS gives null.)
     public static func recordUri(actor: String, nsid: String, rkey: String, space: SpaceAddress? = nil) -> String {
         guard let space else { return "at://\(actor)/\(nsid)/\(rkey)" }
@@ -91,7 +95,7 @@ public enum Permalinks {
         let end = suffix.map { $0.isEmpty ? "" : "/\($0)" } ?? ""
         let tail = "\(p.did)/\(p.collection)/\(p.rkey)\(end)"
         guard let space = p.space else { return "/profile/\(tail)" }
-        return "/space/\(space.authority)/\(space.type)/\(space.skey)/\(tail)"
+        return "/\(spaceWord)/\(space.authority)/\(space.type)/\(space.skey)/\(tail)"
     }
 
     /// `parseRecordRoute`: nil when the path is neither form, or a segment it
@@ -100,7 +104,7 @@ public enum Permalinks {
     public static func parseRecordRoute(_ pathname: String?) -> RecordRoute? {
         let segs = PathText.segments(PathText.trimmed(pathname ?? "")).filter { !$0.isEmpty }
         guard let first = segs.first else { return nil }
-        if PathText.same(first, SpaceURI.marker) {
+        if PathText.same(first, spaceWord) {
             var decoded: [String] = []
             for seg in segs {
                 guard let word = URIComponent.decode(seg) else { return nil }

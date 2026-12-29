@@ -308,11 +308,12 @@ private struct ToastRegion: View {
 
     // MARK: VoiceOver
 
-    /// Says each as it comes, a failure at once.
+    /// Says each as it comes, and to its end: at the default, VoiceOver going on
+    /// to another control, as most presses that toast make it, cuts it off.
     private func announce(_ ids: [Int]) {
         for toast in toasts.toasts where ids.contains(toast.id) {
             var words = AttributedString(toast.kind == .error ? DesignStrings.errorPrefix + toast.message : toast.message)
-            words.accessibilitySpeechAnnouncementPriority = toast.kind == .error ? .high : .default
+            words.accessibilitySpeechAnnouncementPriority = .high
             AccessibilityNotification.Announcement(words).post()
         }
     }

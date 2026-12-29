@@ -60,6 +60,9 @@ import Testing
         #expect(!Moderation.canReportTarget(bad, viewerDid: Self.me))
         bad.uri = "https://example.com"
         #expect(!Moderation.canReportTarget(bad, viewerDid: Self.me))
+        var inSpace = Self.entry
+        inSpace.uri = "at:space/did:plc:me/app.ethogram.group/3kgrp/did:plc:mira/app.ethogram.entry/3kabc"
+        #expect(Moderation.canReportTarget(inSpace, viewerDid: Self.me), "a member's row in a group's space")
         bad = Self.entry
         bad.type = "post"
         #expect(!Moderation.canReportTarget(bad, viewerDid: Self.me))

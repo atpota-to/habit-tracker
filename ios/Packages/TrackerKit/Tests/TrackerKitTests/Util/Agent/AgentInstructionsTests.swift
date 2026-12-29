@@ -11,7 +11,7 @@ import Testing
 
     static let metric = UnitsViewer(system: .metric, did: "did:plc:x")
     static let imperial = UnitsViewer(system: .imperial, did: "did:plc:x")
-    static let personal = "at://did:plc:x/space/app.ethogram.personal/self"
+    static let personal = "at:space/did:plc:x/app.ethogram.personal/self"
 
     static func tracker(_ substrate: Substrate, _ rkey: String, _ value: JSONObject, did: String = "did:plc:x",
                         space: String? = nil) -> TrackerRef {
@@ -198,7 +198,7 @@ import Testing
         ]) == [])
         let skill = A.skillFile(AgentContext(handle: "x.test", did: "did:plc:x", trackers: all, viewer: Self.metric))
         #expect(skill.contains("| Water |") && !skill.contains("Resting pulse") && !skill.contains("Group notes"))
-        #expect(!skill.contains("/space/"))
+        #expect(!namesASpace(skill))
     }
 
     // MARK: Units (D-24)
@@ -313,7 +313,8 @@ import Testing
         #expect(doc.contains("optional `value.choice` category.\(Self.readNote)\n"))
         let skill = A.skillFile(AgentContext(handle: "x.test", did: "did:plc:x", trackers: [Self.ride()], viewer: Self.metric))
         for text in [doc, skill] {
-            for word in ["/space/", "entryPart", "app.ethogram.personal"] { #expect(!text.contains(word), "\(word)") }
+            #expect(!namesASpace(text))
+            for word in ["entryPart", "app.ethogram.personal"] { #expect(!text.contains(word), "\(word)") }
         }
         // Without one the document is as it was: those three lines are the only difference.
         let before = Self.doc([Self.ride([:]), Self.lift, Self.water])
@@ -406,6 +407,6 @@ import Testing
             let row = Self.row(hidden.text, try #require(t.value["name"]?.stringValue))
             #expect(row.contains("`\(A.privateColumns(t)[0])`") && row.contains("private: leave"))
         }
-        #expect(!hidden.text.contains("/space/"))
+        #expect(!namesASpace(hidden.text))
     }
 }

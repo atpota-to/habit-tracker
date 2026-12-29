@@ -19,6 +19,13 @@ final class PreviewHost: Sendable {
         var uri: String
         var type: String
         var skey: String
+        var policy: JSONObject
+
+        /// nil: a space's own policy, the one the app makes its type with.
+        init(uri: String, type: String, skey: String, policy: JSONObject? = nil) {
+            (self.uri, self.type, self.skey) = (uri, type, skey)
+            self.policy = policy ?? (type == SpaceType.personal.nsid ? SpacePolicy.personal : SpacePolicy.member())
+        }
     }
 
     struct Blob: Sendable, Hashable {
@@ -38,6 +45,8 @@ final class PreviewHost: Sendable {
         /// The one person `people` is, and the one read; nil for every one.
         var person: String?
         var method: String?
+        /// A group's settings and its invites, `-groups hold|error`.
+        var groups: PreviewArguments.HostMode?
         var deletion = PreviewDeletion()
     }
 
@@ -174,6 +183,13 @@ final class PreviewHost: Sendable {
         state.withLock { $0.repos[repo]?[collection] ?? [:] }.sorted { $0.key > $1.key }.map(\.value)
     }
 
+    /// One collection of an account's in every space of a type.
+    func records(of did: String, in spaceType: String, _ collection: String) -> [RepoRecord] {
+        let repos = state.withLock { $0.repos.keys.filter { $0.did == did } }
+        return repos.filter { SpaceURI.parse($0.space)?.type == spaceType }.sorted { ($0.space ?? "") < ($1.space ?? "") }
+            .flatMap { records($0, collection) }
+    }
+
     func record(_ repo: Repo, _ collection: String, _ rkey: String) -> RepoRecord? {
         state.withLock { $0.repos[repo]?[collection]?[rkey] }
     }
@@ -215,14 +231,36 @@ final class PreviewHost: Sendable {
 
     var spaces: [Space] { state.withLock { $0.spaces } }
 
+    func policy(of space: String) -> JSONObject? {
+        spaces.first { $0.uri == space }?.policy
+    }
+
+    func setPolicy(_ policy: JSONObject, of space: String) {
+        state.withLock { state in
+            guard let at = state.spaces.firstIndex(where: { $0.uri == space }) else { return }
+            state.spaces[at].policy = policy
+        }
+    }
+
     func members(of space: String) -> [SpaceMember] {
         state.withLock { $0.members[space] ?? [] }
     }
 
+    /// A space the sample account writes into for the first time is one of its
+    /// own from then on: a host lists those it holds a repo in.
+    func joined(_ space: String) {
+        state.withLock { state in
+            guard !state.spaces.contains(where: { $0.uri == space }), let at = SpaceURI.parse(space) else { return }
+            state.spaces.append(Space(uri: space, type: at.type, skey: at.skey))
+        }
+    }
+
+    /// Everyone's records in it go too.
     func close(_ space: String) {
         state.withLock { state in
             state.spaces.removeAll { $0.uri == space }
             state.members[space] = nil
+            state.repos = state.repos.filter { $0.key.space != space }
         }
     }
 
@@ -252,6 +290,17 @@ final class PreviewHost: Sendable {
         state.withLock { state in
             state.written += 1
             let name = "bafkreipreview\(String(state.written, radix: 36))"
+            state.blobs[name] = blob
+            return name
+        }
+    }
+
+    /// The same, under a name of a CID's length and letters: `/groups/blob`
+    /// takes no other.
+    func upload(_ blob: Blob, to did: String) -> String {
+        state.withLock { state in
+            state.written += 1
+            let name = "bafkrei" + Self.cid(did, version: state.written).dropFirst("bafyrei".count)
             state.blobs[name] = blob
             return name
         }

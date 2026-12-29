@@ -118,26 +118,27 @@ struct AccountDeletionTests {
     }
 
     @Test func whoseASpaceIs() {
-        let personal = "at://\(Self.alex)/space/app.ethogram.personal/self", group = "at://\(Self.alex)/space/app.ethogram.group/3lg"
-        let theirs = "at://\(Self.blair)/space/app.ethogram.group/3lh"
-        let others = ["at://\(Self.alex)/space/com.example.notes/self", "at://\(Self.blair)/space/app.ethogram.personal/self", "nonsense",
+        let personal = "at:space/\(Self.alex)/app.ethogram.personal/self", group = "at:space/\(Self.alex)/app.ethogram.group/3lg"
+        let theirs = "at:space/\(Self.blair)/app.ethogram.group/3lh"
+        let others = ["at:space/\(Self.alex)/com.example.notes/self", "at:space/\(Self.blair)/app.ethogram.personal/self", "nonsense",
                       "\(group)/\(Self.alex)/app.ethogram.entry/one"]
         let plan = AccountDeletion.SpacePlan(listed: [personal, theirs] + others, known: [group, personal] + others, did: Self.alex)
         #expect(plan.joined == [theirs] && plan.own == [group, personal] && plan.unlisted == [group])
         for uri in [personal, group] { #expect(AccountDeletion.mayDelete(space: uri, did: Self.alex)) }
         for uri in [theirs] + others { #expect(!AccountDeletion.mayDelete(space: uri, did: Self.alex), "\(uri)") }
-        #expect(!AccountDeletion.mayDelete(space: personal, did: "") && !AccountDeletion.mayDelete(space: "at:///space/app.ethogram.group/x", did: ""))
+        #expect(!AccountDeletion.mayDelete(space: personal, did: "") && !AccountDeletion.mayDelete(space: "at:space//app.ethogram.group/x", did: ""))
+        #expect(!AccountDeletion.mayDelete(space: "at://\(Self.alex)/space/app.ethogram.group/3lg", did: Self.alex), "the alpha's form names no space")
     }
 
     @Test func whatWasHeardOfSpaces() {
-        let mine = ["at://\(Self.alex)/space/app.ethogram.personal/self"]
+        let mine = ["at:space/\(Self.alex)/app.ethogram.personal/self"]
         func after(_ hearing: AccountDeletion.SpaceHearing, _ known: [String]) -> AccountDeletion.AfterSpaces {
             AccountDeletion.afterSpaces(hearing, known: known, did: Self.alex)
         }
         #expect(after(.unserved, []) == .done && after(.off, []) == .doneOff && after(.nothing, []) == .ask)
         for hearing in [AccountDeletion.SpaceHearing.unserved, .off, .nothing] { #expect(after(hearing, mine) == .ask) }
         // One of another app's isn't one they have here.
-        #expect(after(.unserved, ["at://\(Self.alex)/space/com.example.notes/self"]) == .done)
+        #expect(after(.unserved, ["at:space/\(Self.alex)/com.example.notes/self"]) == .done)
         #expect(after(.listed([]), mine) == .delete(.init(listed: [], known: mine, did: Self.alex)))
     }
 
@@ -153,14 +154,14 @@ struct AccountDeletionTests {
     private let billing = [SupportBill(provider: "stripe", renews: true, until: "2027-03-03T00:00:00Z"), SupportBill(provider: "patreon")]
 
     private var flag: DeletionFlag {
-        DeletionFlag(handle: "b.example", deleted: 640, total: 1316, spaces: ["at://\(Self.alex)/space/app.ethogram.personal/self"], billing: billing)
+        DeletionFlag(handle: "b.example", deleted: 640, total: 1316, spaces: ["at:space/\(Self.alex)/app.ethogram.personal/self"], billing: billing)
     }
 
     @Test func aFlagIsKeptAsTheWebKeepsIt() throws {
         let kv = MemoryKeyValueStore(), flags = DeletionFlags(kv: kv)
         #expect(flags.begin(Self.alex, flag) && flags.read(Self.alex) == .flag(flag) && flags.dids() == [Self.alex])
         #expect(kv.string(forKey: "tracker-deleting-\(Self.alex)") == #"{"v":1,"handle":"b.example","deleted":640,"total":1316,"#
-            + #""spaces":["at://did:plc:alex/space/app.ethogram.personal/self"],"billing":[{"provider":"stripe","renews":true,"#
+            + #""spaces":["at:space/did:plc:alex/app.ethogram.personal/self"],"billing":[{"provider":"stripe","renews":true,"#
             + #""until":"2027-03-03T00:00:00Z"},{"provider":"patreon","renews":null,"until":null}],"plan":null,"device":null}"#)
         let plan = DeletionPlan(host: "bsky.social", spacesOff: true, left: .init(records: .refused, count: 3, spaces: .known, other: ["habit"]))
         flags.update(Self.alex) { $0.plan = plan }
@@ -171,6 +172,14 @@ struct AccountDeletionTests {
         flags.update(Self.alex) { $0.device = note }
         #expect(flags.read(Self.alex).flag?.plan == plan && flags.read(Self.alex).flag?.device == note && flags.setNote(note) && flags.note() == note)
         #expect(!flags.isFlagged(Self.blair) && !flags.isFlagged(nil) && flags.mayWrite(Self.blair) && !flags.mayWrite(Self.alex))
+    }
+
+    /// Written down by an earlier build, in the alpha's form: no host would
+    /// know it, so it is left out, and the others are looked for.
+    @Test func anAddressOfTheAlphas() {
+        let kv = MemoryKeyValueStore(), flags = DeletionFlags(kv: kv), space = "at:space/\(Self.alex)/app.ethogram.group/3kcrew"
+        kv.setString(#"{"v":1,"deleted":3,"spaces":["at://\#(Self.alex)/space/app.ethogram.personal/self","\#(space)",5]}"#, forKey: DeletionFlags.key(did: Self.alex))
+        #expect(flags.read(Self.alex) == .flag(DeletionFlag(deleted: 3, spaces: [space])))
     }
 
     /// Stop took it away while a batch was still out: it isn't written again.
@@ -252,7 +261,7 @@ struct AccountDeletionTests {
             let parts = uri.split(separator: "/").map(String.init)
             return RepoRecord(uri: uri, rkey: parts.last ?? "", collection: parts.dropLast().last ?? "", value: [:])
         }
-        let space = "at://\(Self.alex)/space/app.ethogram.personal/self/\(Self.alex)/app.ethogram"
+        let space = "at:space/\(Self.alex)/app.ethogram.personal/self/\(Self.alex)/app.ethogram"
         var held = RecordSlices()
         held.trackers = [record("at://\(Self.alex)/app.ethogram.number/a"), record("\(space).number/b")]
         held.entriesByTracker = ["a": [record("at://\(Self.alex)/app.ethogram.entry/1"), record("at://\(Self.alex)/app.ethogram.entry/2")],
@@ -316,8 +325,6 @@ struct AccountDeletionTests {
             "Posts you shared to Bluesky", "Copies others already made",
             "What others wrote to you, and reports others sent about you, so they can be looked into", "Server logs and backups, until they run out",
         ])
-        facts.spacesOff = true
-        #expect(AccountDeletionWords.stays(facts)[1] == "What you keep in private spaces or added to groups on the web, until you delete it there")
         // Support that couldn't be read may be theirs: what would end is said.
         facts.isBillingUnread = true
         #expect(AccountDeletionWords.goes(facts, locale: gb).last == "Support through Stripe, if you pay that way, ends. The days left aren’t refunded.")
@@ -325,7 +332,7 @@ struct AccountDeletionTests {
         facts = DeletionPageFacts(
             counts: DeletionCounts(trackers: 11, entries: 1204, total: 1316),
             ownGroups: [.init(name: "Crew km", people: 4), .init(name: "Alone", people: 1), .init(name: "Sunday swims", people: nil)],
-            hasSpaces: true, isInOthersGroup: true, hasChallenges: true, hasLibraryTracker: true, savedToHealth: true, billing: billing)
+            hasSpaces: true, isInOthersGroup: true, isInAtGroup: true, hasChallenges: true, hasLibraryTracker: true, savedToHealth: true, billing: billing)
         #expect(AccountDeletionWords.goes(facts, locale: gb) == [
             "11 trackers, 1,204 entries, your photos, and your check-ins, areas, boards and challenges",
             "Your follows, likes, replies and blocks, your \(Self.app) profile and your settings",
@@ -339,6 +346,7 @@ struct AccountDeletionTests {
         ])
         #expect(AccountDeletionWords.stays(facts) == [
             "Posts you shared to Bluesky", "Books in Bookhive and films in Popfeed", "What \(Self.app) saved to Apple Health",
+            "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first.",
             "Copies others already made", "What others wrote to you, and reports others sent about you, so they can be looked into",
             "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back",
             "Server logs and backups, until they run out",
@@ -379,10 +387,6 @@ struct AccountDeletionTests {
         #expect(lines(DeletionCounts(trackers: 0, entries: 0, total: 4)) == lines(nil))
         let spaced = DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 0, total: 0), hasSpaces: true)
         #expect(AccountDeletionWords.confirmLines(spaced, locale: gb) == lines(nil))
-        // Nor is it nothing where the app can't look, and what stays is said.
-        let off = DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 0, total: 0), spacesOff: true)
-        #expect(AccountDeletionWords.confirmLines(off, locale: gb)
-            == lines(nil) + ["What you keep in private spaces or added to groups on the web stays until you delete it there."])
         #expect(AccountDeletionWords.goes(DeletionPageFacts(counts: DeletionCounts(trackers: 0, entries: 1, total: 1)), locale: gb)[0]
             == "1 entry, your photos, and your check-ins, areas, boards and challenges")
         let grouped = DeletionPageFacts(ownGroups: [.init(name: "Crew km", people: nil)])
@@ -521,7 +525,7 @@ struct AccountDeletionTests {
         let page = try done(DeletionNote(host: "bsky.social", billing: [SupportBill(provider: "patreon")], stripe: .cancelled, spacesOff: true), next: next)
         #expect(page.notes.map(\.text) == [
             "Your support through Stripe is cancelled.", "Patreon goes on billing until you cancel there.",
-            "This app can’t use private spaces or groups yet, so nothing in them was deleted. If you use them on the web, sign in there and choose Delete account again.",
+            "Private spaces are switched off here at the moment, so none was looked for.",
             "If bsky.social still lists \(Self.app) as a connected app, you can remove it there.", "You’ll carry on as @blair.example.",
         ])
         #expect(try done(DeletionNote(billing: [], stripe: .pending)).notes.map(\.text) == [

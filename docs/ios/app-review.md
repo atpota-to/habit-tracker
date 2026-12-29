@@ -19,9 +19,9 @@ Guidelines are quoted from the version of October 16, 2026.
 ## Yours to do
 
 1. **Finish Delete account's server part before the build goes to App Review**
-   (5.1.1(v)). The backend and `sql/028` are live since 27 December 2026; the
-   consumer and the trial are left, steps 4 to 6 of the [README](README.md)'s
-   "Yours to do, in order". How it works, and what is unproven:
+   (5.1.1(v)). The backend and `sql/028` are live since 27 December 2026, the
+   consumer since the 29th; the trial is left, step 6 of the
+   [README](README.md)'s "Yours to do, in order". How it works, and what is unproven:
    `docs/design/account-deletion.md`.
 2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs)) and
    deploy them before a build goes to App Review or to testers outside your
@@ -53,10 +53,9 @@ Guidelines are quoted from the version of October 16, 2026.
 ## Notes for App Review
 
 For App Review Information › Notes, at most 4,000 characters with both parts:
-they come to 3,805, which leaves 195, enough for a line with the second
-account's handle and password. They leave private spaces out, which this app
-can't use yet (C-283); with the port, say again that a copy or a route can go
-there. App Store Connect's sign-in fields hold only the first account.
+they come to 3,885, which leaves 115, enough for a line with the second
+account's handle and password. App Store Connect's sign-in fields hold only the
+first account.
 Every path was read from the app's own code.
 
 ### The app and Apple Health
@@ -66,9 +65,9 @@ This app is a tracker for habits and health, built on the AT Protocol (the open 
 
 APPLE HEALTH is optional. A tracker can fill in from Apple Health (for example steps or sleep) and can save what the person logs (for example water) to Apple Health. The person chooses how far back it is filled in, and which past workouts come in.
 
-By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account, which makes them public records. Before the first copy, the app shows a confirmation that says exactly that, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
+By default, figures read from Apple Health stay on the device: they are shown in the app and never sent anywhere. For each tracker, the person can choose to copy its figures into their account: as public records, or into the private space or group space the tracker is kept in. A confirmation first says which, and nothing is copied without it. Reproductive health, state of mind, heart and blood pressure readings and alcohol can never be copied.
 
-A workout tracker (for example Running) can fill in one row for each workout: its distance, moving time, elevation, cadence and calories. Heart rate during a workout is shown on the device and never copied. A workout's route is read only if the person turns routes on for that tracker, and only a simplified line is kept, never the full track: public, with the first and last 500 m cut off. The copy confirmation names each of these, and a later setting that would copy more waits until the person agrees again.
+A workout tracker (for example Running) can fill in one row for each workout: its distance, moving time, elevation, cadence and calories. Heart rate during a workout is shown on the device and never copied. A workout's route is read only if the person turns routes on for that tracker, and only a simplified line is kept, never the full track: public, with the first and last 500 m cut off, or whole in their private space. The copy confirmation names each of these, and a later setting that would copy more waits until the person agrees again.
 
 The app never saves back to Apple Health a figure it read there, never uses Apple Health data for advertising, marketing or analytics, and keeps nothing from Apple Health in iCloud.
 
@@ -82,7 +81,7 @@ DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "De
 
 SUPPORTER (monthly or yearly) shows a supporter badge beside the subscriber's name throughout the app (the You tab, feed cards, replies, the leaderboard, profiles) and on the web app, for as long as the subscription lasts. Nothing else depends on it. To see it: open You, then All settings, then Support the app, and subscribe with a sandbox account. The badge appears on the You tab at once. A sandbox purchase does not light it for other people.
 
-OTHER PEOPLE'S CONTENT: someone else's profile, tracker, check-in, reply or challenge can be reported from its More menu, and the person blocked from their profile, tracker, check-in or reply. Reports go privately to our moderators, and blocking hides both people from each other. Settings, Contact has our address.
+OTHER PEOPLE'S CONTENT: someone else's profile, tracker, check-in, reply or challenge, and an Atmosphere Group you do not run, can be reported from its More menu, and the person blocked from their profile, tracker, check-in or reply. Reports go privately to our moderators, and blocking hides both people from each other. Settings, Contact has our address.
 
 REMINDERS are local notifications, asked for when one is turned on. THE CAMERA is asked for only when a photo is taken for an entry.
 ```
@@ -103,8 +102,8 @@ is used for **App Functionality** alone, and none for tracking.
 | Purchases › Purchase History | yes | a supporter's plan, its state, its dates and Apple's transaction id | C-80, 24 §9.5 |
 | Identifiers › User ID | yes | the account's DID and handle | default, I-12 |
 | Contact Info › Name | yes | the profile's display name | default, I-12 |
-| User Content › Photos or Videos | yes | photos on an entry, and the profile's picture and banner | default, I-12 |
-| User Content › Other User Content | yes | trackers, entries, notes, replies, challenges, a report's details | default, I-12 |
+| User Content › Photos or Videos | yes | photos on an entry, the profile's picture and banner, and a group's picture | default, I-12 |
+| User Content › Other User Content | yes | trackers, entries, notes, replies, challenges, a group's words and what is said when asking to join one, a report's details | default, I-12 |
 | Contacts › Contacts | yes | follows, blocks and a challenge's invited people | **new**, below |
 | Location › Precise Location | yes | a workout's public route: a line of points at five decimal places | default, I-106 |
 | Search History › Search History | **no** | what is typed to find a book, a film or a person, sent to Bookhive, Wikidata or Bluesky with no account and no key | default, I-12 |
@@ -210,8 +209,8 @@ live page, so they must be deployed before a build goes to App Review or to
 testers outside your team; move `POLICY_DATE` to that day. The App Store
 supporter lines (24 §9.5) and the Books and films lines were there already.
 
-How an account is deleted is there too, but for the five lines that wait for the
-consumer (README, "Yours to do, in order", 5).
+How an account is deleted is there too, with what the consumer does since
+29 December 2026 (README, "Yours to do, in order", 5).
 
 ## Put in on a default
 
@@ -261,7 +260,8 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
 - **A subscription for a badge, 3.1.2(a).** Plan B is a non-renewing year,
   `app.ethogram.supporter.oneyear` (24 §3.4, I-47): made in App Store
   Connect, not submitted, and not in the code.
-- **Other people's content, 1.2.** Report, Block and Contact are in the app.
+- **Other people's content, 1.2.** Report, Block and Contact are in the app,
+  Report on an Atmosphere Group's page too (00 C-298; the web has none there).
   Apple also asks for "a method for filtering objectionable material from
   being posted", and the app has none: posts are records in people's own
   accounts, and what we can filter is what our index shows.
