@@ -20,6 +20,9 @@ const { TABLE } = require('./account-email');
 const { composeEmail, digestFor, emailConfig, sendEmail } = require('./email-send');
 
 const NOTIFICATIONS = 'trackerapp_notifications';
+// Blocks both kinds: this app's, and Bluesky's for accounts that let them
+// count here (sql/032, D-36). The table alone where 032 isn't applied.
+const BLOCK_EDGES = 'trackerapp_block_edges';
 const BLOCKS = 'trackerapp_block_records';
 
 const RUN_BUDGET_MS = 22 * 1000; // inside the function's 30s
@@ -60,13 +63,19 @@ function missingColumn(error) {
   return error && (error.code === '42703' || /notify_sent_until/.test(String(error.message || '')));
 }
 
+function isMissingRelation(error) {
+  return error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/.test(String(error.message || '')));
+}
+
 /* ==========================================================================
    Email notifications (daily digest)
    ========================================================================== */
 
 /** Who blocked whom, both ways, for one account: a Set of DIDs to leave out. */
 async function blockedFor(db, did) {
-  const { data, error } = await db.from(BLOCKS).select('did,subject_did').or(`did.eq.${did},subject_did.eq.${did}`);
+  const read = (table) => db.from(table).select('did,subject_did').or(`did.eq.${did},subject_did.eq.${did}`);
+  let { data, error } = await read(BLOCK_EDGES);
+  if (error && isMissingRelation(error)) ({ data, error } = await read(BLOCKS));
   if (error) throw error;
   const out = new Set();
   for (const r of data || []) {

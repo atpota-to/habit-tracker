@@ -273,6 +273,7 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
         order() { return api },
         limit(n) { q.limit = n; return api },
         then(resolve) {
+          if (!(name in tables)) return resolve({ data: null, error: { code: '42P01', message: `relation "${name}" does not exist` } })
           const rows = (tables[name] || []).filter((r) => q.filters.every((f) => f(r)))
           if (q.op === 'update') {
             rows.forEach((r) => Object.assign(r, q.patch))
@@ -320,6 +321,12 @@ await group('email sending: Resend, opt-ins, unsubscribe', async () => {
   const f = await R.runDigest({ now, db: failing, config, send: async () => ({ ok: false, status: 500, error: 'x' }) })
   ok(f.failed === 1 && failing.updates.length === 0, 'a failed send leaves the mark for the next run')
   ok((await R.runDigest({ now, db, config: { ...config, configured: false }, send })).accounts === 0, 'unconfigured: nothing read or sent')
+  // With sql/032 the view of both kinds of block is read: a Bluesky block
+  // that counts here leaves its notifications out too.
+  const edgesDb = fakeDb({ trackerapp_account_emails: [{ ...accounts[0], notify_sent_until: '2026-12-10T00:00:00Z' }], trackerapp_notifications: notes, trackerapp_block_edges: [{ did: 'did:plc:a', subject_did: 'did:plc:x' }] })
+  const edgesOut = []
+  await R.runDigest({ now, db: edgesDb, config, send: async (_c, m) => { edgesOut.push(m); return { ok: true, id: 'y' } } })
+  ok(edgesOut.length === 1 && !edgesOut[0].text.includes('@x') && edgesOut[0].text.includes('@bl'), 'blocks read from trackerapp_block_edges where it exists, the table alone where it does not')
   ok(R.latest('2026-12-01T00:00:00Z', '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, '2026-12-12T00:00:00Z') === '2026-12-12T00:00:00Z' && R.latest(null, null) === null, 'the later of two marks')
 
   // Newsletter.

@@ -42,10 +42,11 @@ on a server of its own) — plus **Supabase**.
   its two opt-ins (§9).
 - ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
 - ▢ **Account deletion and the email table:** `sql/028_account_deletion.sql`
-  and `sql/031_groups_account_deletion.sql` both delete an account's row in
-  `trackerapp_account_emails` (empty until this branch is live). The 028
-  and 031 applied on 2026-12-27 predate that: run 028 once more, then 031,
-  as 031 asks.
+  and `sql/031_groups_account_deletion.sql` delete an account's row in
+  `trackerapp_account_emails` (empty until this branch is live), and they and
+  `sql/032_bluesky_graph.sql` count it in `trackerapp_account_dids`. The
+  copies applied before this branch predate that: run 028, then 031, then
+  032 again, in that order, as each asks.
 - ▢ **Email through Resend** (held Dec 14 for the name and domain, which came
   Dec 27): email sends from `updates.ethogram.app` (§9a).
   `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` and `CRON_SECRET` are set
