@@ -46,26 +46,28 @@ on a server of its own) — plus **Supabase**.
   `https://canopy.site`, so New group can start an Atmosphere Group there, if
   that host lets the person (no group has been started from here yet).
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
-  Find a group stays hidden until the consumer indexes `org.atgrp.declaration`
-  (§6).
-- ▢ **Bluesky follows and blocks** (D-36): apply `sql/032_bluesky_graph.sql`,
-  then update the consumer (§6). Until both are there the app doesn't offer it,
-  so the web can be deployed at any time.
+  The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
+  group stays hidden until there is one.
+- ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
+  applied on 2026-12-28, and the consumer that fills it is live since
+  2026-12-29 (§6). Nobody has turned it on yet.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
-  so the consumer can deploy on them (§6).
+  and the consumer runs on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
   and the web since 2026-12-27 (#183), `sql/028_account_deletion.sql` the same
-  day, and the daily sweep (§1). ▢ Still to do: the consumer (below). Nobody has
+  day, the daily sweep (§1), and the consumer since 2026-12-29 (below). Nobody has
   deleted a real account with it yet: `docs/ios/README.md`, "Yours to do, in
   order", 6.
 
-- ▢ **The consumer needs updating** (§6). It has run on a server of the owner's since
-  30 June 2026, as `tracker-jetstream`, but isn't indexing `app.ethogram.*`: on 2026-12-27 the
-  public index held one comment from July and nothing under the new names, with
-  five number trackers already made on the network. Most likely it still runs
-  code from before that day's rename; `journalctl -u tracker-jetstream` on the
-  server would say. To update it: `docs/ios/README.md`, "Yours to do, in order",
-  4. Its first look at every account then reads what it missed.
+- ✅ **The consumer is up to date** (§6). It has run on a server of the owner's
+  since 30 June 2026, as `tracker-jetstream`, and indexes `app.ethogram.*` since
+  2026-12-29, when it got the code of `7b6dd21` and its backfill was run. The
+  seven rows it held under the old names, a test account's, are gone.
+- **From then on it deploys itself**: a push to `main` that touches
+  `jetstream-consumer/` checks it, then puts it live on the server, once the
+  repository has the `DROPLET_DEPLOY_KEY` secret (`jetstream-consumer/README.md`,
+  "Deploy"). New SQL goes in before the merge: without its columns the deploy
+  stops and says which are missing.
 
 ## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 
@@ -408,7 +410,8 @@ when it last looked in `tracker-looks.json` beside its cursor. After a new
 Supabase key it must be restarted; until then it waits and loses nothing.
 `docs/design/account-deletion.md` §11.
 
-See `jetstream-consumer/README.md` for the systemd unit and details.
+**Updating it** is a push to `main`: `jetstream-consumer/README.md`, "Deploy",
+which has the systemd unit and the rest.
 
 ## 7. Troubleshooting
 
