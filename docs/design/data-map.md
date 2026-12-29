@@ -500,7 +500,7 @@ way (D-2). "No run today" on an amount is a skip on the occurrence, never a 0.
 | `editRow(t, entry, { fields?, note? })`, `deleteRow(t, entry)` async | |
 | `deleteGameSession(t, session)` async (alias `cancelGameSession`) | |
 | `restoreEntry(t, entry)` async | Undo for any delete (an rkey-addressed re-put); also undoes a number `clearDay`. Sorts by `createdAt` or rkey, so a restored past entry can sit out of order until the next load. Not for an entry with photos: the PDS drops a deleted record's unreferenced blobs, so the re-put is refused. `entryActions.deleteEntry` offers no Undo for one (`photoCount`; its toast names the photos) and deletes it only after its `confirm` resolves true (the journal, History and a friend card ask with `journal/DeletePhotosSheet.jsx`); without a `confirm` it refuses (false, nothing written) |
-| `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability |
+| `setEntryVisibility(t, entry, 'public' \| 'unlisted')` async → `{ ok }` | per-entry discoverability; 'public' shows only while its tracker is public too (D-38), so offer it only then |
 
 One dispatch by substrate lives in `utils/entryActions.js`:
 `editTargetFor(tracker, entry)`, `deleteActionFor`, `deleteEntry(tracker,
@@ -517,9 +517,11 @@ photos, see `restoreEntry` above), `liveEntryFor`, `readingOf`, `photoCount`,
 | game | the scorecard (`hooks/useGameMatch.js` over `addGameRound`, `deleteGameRound`, `editGameRound`) | `deleteGameSession` | `restoreEntry` |
 | project step | `toggleMilestone` | `toggleMilestone` | `toggleMilestone` |
 
-`setVisibility(tracker)` does not restamp past entries, and the feed filters on
-each entry's own visibility. Copy must not imply that making a tracker public
-publishes its history.
+`setVisibility(tracker)` does not restamp past entries. The feeds and profiles
+show an entry only while it is public and its tracker is too (D-38;
+`feedItem.js#entryOnProfile`), so taking a tracker off your profile hides its
+past entries, and making it public brings back only those that were public. Copy
+must not imply that making a tracker public publishes its history.
 
 ### 2.4 Trackers
 
@@ -1373,7 +1375,7 @@ that failed fails the read it guards, since it can't say whom to leave out.
 
 | Call | Returns | Dark |
 |---|---|---|
-| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public, non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
+| `loadGlobalFeed({ viewerDid, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `FeedItem[]`, public ones of public trackers (all three feeds read `trackerapp_feed_entries`, `sql/033`), non-backfill, newest `indexed_at` first, blocked authors removed | `[]` |
 | `loadFollowingFeed({ did, followees = null, blockedDids = [], localOutgoing, limit = 40, before = null, onError })` | `{ items, followingCount }` (pass `graph.follows`) | `{ items: [], followingCount: followees.length }` |
 | `loadUserFeed({ did, viewerDid, blockedDids, localOutgoing, limit = 30, before, onError })` | `FeedItem[]` (`[]` if blocked either way) | `[]` |
 | `loadEngagement(subjectUri, viewerDid, blockedDids, { localOutgoing, onError })` | `{ likeCount, likedByMe, comments: [{ uri, did, handle, text, createdAt }] }` | zeros |
@@ -2868,7 +2870,7 @@ before.
 | Create from a tracker or from scratch; name, emoji, description, dates, where it runs, invitees, visibility; then compose the invite | `groups/NewChallenge.jsx`: `utils/groups.js#challengeFields` (over `challenge.js#templateFromTracker`), `draftBlocker`; `createChallenge`; `useActorSearch` | OFF |
 | Units: a scratch amount's Measures (no Unit, no precision; the target typed in your unit); a template carries `dimension` (copied from a measured tracker), never a pin; every figure in the viewer's units | `groups.js#challengeUnit`, `metricTarget`, `challengeView.js#readingFormat`; `units.recogniseUnit` for the offer; `compatibleTrackers` matches on dimension (§2.14) | OFF |
 | Groups: New group (`/friends/groups/new-group`, `createGroupSteps`); a group's page (`?group=`): members add and remove, delete the group, name one never named, the group total without a target (D-9) | §2.20; `groups/GroupPage.jsx` over `hooks/useGroups.js#useGroup`, `useGroupBoard`, `addMember`, `removeMember`, `deleteGroup`, `nameGroup`, `utils/spacesView.js` | NET |
-| Bound tracker not public: say past entries keep their old visibility | §2.3 note | |
+| Bound tracker not public: making it public doesn't publish its past entries | §2.3 note | |
 | Signed out (a public page, both addresses): the hero, Standings (honest while the AppView is dark), the people it invites and the invite-only line, the notes read only (no field, no per-note More, no line under them). No Share, More, sync words, foot, Invite or "Join it to add a note.", and none of its sheets. On a phone the page no longer fills the screen (the public foot follows it); on desktop a rail holding only Invited takes that card's heading as its name. A challenge that can't be shown offers "What is Ethogram?" (left out where the back slot is that link) in a visitor's words, never Remove; one in a space says it can't be shown. The tab: "<name> · Ethogram" ("Challenge · Ethogram" until it shows) | `useChallengeBoard`; `Notes` (`poster` false); `JoinSheet`, `InviteSheet`, `EditSheet` and the confirm sheet not mounted; the maker's `useProfiles` read (only for Report's words) skipped, and the loading test doesn't wait on the store; `.screen` dropped; `usePublicBack(null)` handed to `SolidHero` as it comes; `Unavailable`, `UnresolvedLink`; `useChallengeRecord`'s `members`; `useDocumentTitle` | PDS, AV |
 
 ### 6.12 You and settings (P5.5 and Phase 6)

@@ -12,8 +12,8 @@
 // per row) so a run is deterministic, and someone else's row whose
 // `indexed_at` would be after the fixture's `now` isn't indexed yet, so it
 // isn't there (Alex's own rows are indexed as the store holds them). The views
-// are worked out the way the SQL defines them (sql/014 discovery, sql/018
-// referrals, sql/032 follow and block edges, where an account that counts its
+// are worked out the way the SQL defines them (sql/014 discovery, sql/033
+// the feeds' entries, sql/018 referrals, sql/032 follow and block edges, where an account that counts its
 // Bluesky follows and blocks here has them; those people get no follow
 // notification for it, which production's trackerapp_settle_graph would write;
 // sql/022 challenge leaderboard: number, time and list, as sql/025
@@ -221,6 +221,11 @@ export function computeViews(tables, social) {
       save_count: saves.get(t.uri) || 0,
     }))
 
+  // ---- trackerapp_feed_entries (sql/033): a public entry whose tracker is
+  // public now, or isn't indexed
+  const trackerVis = new Map(trackers.map((t) => [t.uri, t.visibility]))
+  const feedEntries = entries.filter((e) => e.visibility === 'public' && (!trackerVis.has(e.tracker_uri) || trackerVis.get(e.tracker_uri) === 'public'))
+
   // ---- trackerapp_referrals (sql/018)
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
   const referrals = [...refCounts].map(([did, n]) => ({ referrer_did: did, handle: handles.get(did) ?? null, referrals: n }))
@@ -353,6 +358,7 @@ export function computeViews(tables, social) {
 
   return {
     trackerapp_tracker_discovery: discovery,
+    trackerapp_feed_entries: feedEntries,
     trackerapp_referrals: referrals,
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
@@ -818,6 +824,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     columns.set(t, set)
   }
   for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
+  columns.set('trackerapp_feed_entries', new Set(columns.get('trackerapp_entry_records'))) // sql/033: `e.*`
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return

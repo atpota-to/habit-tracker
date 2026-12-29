@@ -4433,9 +4433,9 @@ async function restoreSplitRow(tracker, entry, remembered, list) {
   await enqueueBatch([{ type: 'put', collection, rkey: entry.rkey, record: publicRecord, prior, priorRoute }, ...(part ? [{ type: 'put', collection: C_.entryPart, rkey: entry.rkey, record: part, space: partSpace, after: true, base: null }] : [])])
   return { ok: true }
 }
-// Flip a single entry's discoverability (feed/profile surfaces filter
-// visibility='public'). Setting 'unlisted' hides just this one post from the
-// broadcast feed without deleting it or touching the tracker's other entries.
+// Flip a single entry's discoverability. Setting 'unlisted' hides just this one
+// from the feeds and your profile without deleting it or touching the tracker's
+// other entries. 'public' shows it only while its tracker is public too (D-38).
 // Substrate-agnostic: every entry is the same …entry collection.
 //
 // A form row with a part, or of a form with a private column (D-26), puts its

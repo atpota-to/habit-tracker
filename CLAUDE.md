@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-37, all
+- `docs/design/decisions.md`: product decisions D-1 to D-38, all
   decided (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -131,7 +131,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `032`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `033`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -141,7 +141,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
-  group invites by push). `032` is Bluesky follows and blocks. All objects live in a dedicated **`trackerapp` Postgres schema**
+  group invites by push). `032` is Bluesky follows and blocks, `033` the view the
+  feeds read (one that adds a column to the entry table makes it again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
@@ -549,7 +550,8 @@ All PDS records are world-readable and on the firehose. `visibility:'unlisted'` 
 keeps a tracker off this app's **broadcast surfaces** (the global activity feed and
 public profiles); it is **not** encryption. The consumer ingests **all** records
 into the AppView; `visibility` is a *discoverability* flag applied at the surface
-(feed/profile queries filter `visibility='public'`), while social contexts a user
+(the feeds and profiles read `trackerapp_feed_entries`, `sql/033`: an entry shows
+only while it and its tracker are both public, D-38), while social contexts a user
 opts into (challenges, shared trackers) and their own views read regardless. AppView
 reads are permissive (the data is already public on the firehose). Some contexts
 (joining a challenge, sharing a tracker) imply sharing, so those flows shouldn't
@@ -2038,7 +2040,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/032` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/033` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a

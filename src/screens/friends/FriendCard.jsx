@@ -70,6 +70,7 @@ import { unlike, useUnliked } from '../../hooks/useUnliked.js'
 import { primeSupporters, useIsSupporter } from '../../hooks/useSupporters.js'
 import { deleteEntry } from '../../utils/entryActions.js'
 import { photosOf } from '../../utils/journal.js'
+import { entryOnProfile } from '../../utils/feedItem.js'
 import { cardFigures, cardWords, entryNames, hasCounts, listWords, offProfileWords } from '../../utils/friendsFeed.js'
 import { reportItem } from '../moderation/items.jsx'
 import { personWords } from '../../utils/moderation.js'
@@ -86,7 +87,12 @@ export function personName(card) {
   return card?.actorName || (card?.actorHandle ? `@${card.actorHandle}` : 'Someone')
 }
 
-/** Your own entry behind one of a card's items, from the store: `{ item, tracker, entry, visibility }` or null. */
+/**
+ * Your own entry behind one of a card's items, from the store: `{ item, tracker,
+ * entry, visibility, trackerOff }` or null. `visibility` is where it shows now;
+ * `trackerOff`: its tracker is off your profile, so it is too, whatever it says
+ * itself, and only the tracker's setting can bring it back (D-38).
+ */
 export function ownEntryOf(item, trackers, entriesByTracker) {
   if (!item?.uri || item.type === 'milestone' || item.live) return null
   const tracker = (trackers || []).find((t) => t.uri === item.trackerUri)
@@ -94,8 +100,8 @@ export function ownEntryOf(item, trackers, entriesByTracker) {
   const rkey = String(item.uri).split('/').pop()
   const entry = (entriesByTracker?.[tracker.uri] || []).find((e) => e.uri === item.uri || e.rkey === rkey) || null
   if (!entry) return null
-  const visibility = (entry.value?.visibility || tracker.value?.visibility) === 'public' ? 'public' : 'unlisted'
-  return { item, tracker, entry, visibility }
+  const visibility = entryOnProfile(tracker, entry) ? 'public' : 'unlisted'
+  return { item, tracker, entry, visibility, trackerOff: tracker.value?.visibility !== 'public' }
 }
 
 /**
@@ -221,17 +227,19 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
       const r = await setEntryVisibility(o.tracker, o.entry, v)
       if (r?.ok) pushToast(v === 'public' ? `${what} is public: on your profile and in friends’ feeds.` : `${what} is off your profile. It can still be looked up.`, 'info', 4000)
     }
+    // One whose tracker is off your profile has nothing to choose here.
     const shown = owns.map((o, i) => {
+      if (o.trackerOff) return null
       const what = names[i].long
       const who = single ? 'it' : names[i].short
       return o.visibility === 'public'
         ? { label: `Take ${who} off your profile`, icon: <Icons.eyeOff size={18} />, onSelect: () => setVis(o, what, 'unlisted') }
         : { label: `Make ${who} public`, icon: <Icons.globe size={18} />, onSelect: () => setVis(o, what, 'public') }
-    })
+    }).filter(Boolean)
     const deletes = owns.map((o, i) => ({
       label: `Delete ${names[i].long}`,
       icon: <Icons.close size={18} />,
-      separated: i === 0,
+      separated: i === 0 && shown.length > 0,
       onSelect: async () => {
         // Photos can't come back after the delete reaches the PDS: ask first.
         const confirm = () => {
@@ -245,7 +253,7 @@ export default function FriendCard({ card, viewerDid, now, layout = 'phone', hea
         if (done && o.item.uri === lead.uri) onDeleted?.()
       },
     }))
-    more = <Menu label={`More: who can see or delete ${listWords(names.map((n) => n.long))}`} items={[...shown, ...deletes]} />
+    more = <Menu label={`More: ${shown.length ? 'who can see or delete' : 'delete'} ${listWords(names.map((n) => n.long))}`} items={[...shown, ...deletes]} />
   } else if (!mine && !signedOut && card.actorDid && mod) {
     // Report each entry on the card, the lead first ("Report Run 8.4 km"; a
     // card of one says "Report this check-in"), then block them.

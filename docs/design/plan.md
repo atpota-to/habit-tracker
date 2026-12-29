@@ -33,6 +33,8 @@ deployed (P13.3).
 its emoji on every screen, picked from all of them and asked for when a
 tracker is made, and its colour can be any colour. Built on the web (P14.1 to
 P14.3; what it leaves open is spec §10.39) and in the iOS app (P14.4).
+**Phase 15** (2026-12-29) is D-38: a tracker's old check-ins follow it off the
+profile. Built on the web (P15.1); the iOS app is still to do (P15.2).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -590,6 +592,19 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   both pickers; the colour sheet is the system's picker (iOS spec 00, C-287 and
   I-135).
 
+## Phase 15 · Old check-ins follow their tracker (D-38)
+
+- [x] **P15.1** The web. The feeds and profiles read `trackerapp_feed_entries`
+  (`sql/033`) in place of the entry table; `utils/feedItem.js#entryOnProfile`
+  says the same of your own; a check-in's More offers who can see it only while
+  its tracker is public; the note in a tracker's settings.
+- [ ] **P15.2** iOS. TrackerKit's `FeedService.entries` names the view;
+  `FriendCard.ownEntry` and `ActivityPage` ask the tracker too, and the card's
+  menu leaves the choice out; `WhoWords.loggedBefore` takes the web's note;
+  `PreviewAppView` answers the view. Then run the exporters again (the fake
+  AppView gained a view) and the tests. Needs Swift, which the server this was
+  built on doesn't have.
+
 ---
 
 ## Session log
@@ -599,6 +614,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-29 | claude/feeds-follow-tracker | P15.1, D-38 | A tracker taken off its owner's profile takes its old check-ins with it, in the feeds and on the profile, as the privacy policy already said. The app reads a view that was already in the shared project; `sql/033` makes it on a fresh one. **Checked**: the web's `check-*.mjs` but two, `check-account-delete`, `sql/033`'s own group of `check-account-sql`, and the feeds' query against the live view with the app's key. **Not checked**, for want of memory where it was built: `check-sync` (the store it tests compiles to the same code as before), `check-services` but for the three tests that load what changed, and the rest of `check-account-sql`. Nor the harness's screens (no Playwright there). Next: P15.2, iOS. |
 | 2026-12-29 | claude/rules-sheet | D-34, the Rules sheet (web) | An Atmosphere Group's Rules sheet, after the owner found its Move up, Move down and Remove were bare words that didn't look like buttons. It is three pages now: the rules, each row opening its editor with nothing under it; Change the order, a button under two rules or more, with Check-ins' round up and down buttons, whose moves stay on the device until one Save; and the editor, which holds Remove this rule. `groupStore.js#setRuleOrder` over `atgroups.js#orderRules` takes the place of `moveRule` and `reorderRules`: a put for each rule whose number changes, and the roster read again when a save stops half way, which Save can then finish. The harness's `--writes` lists what is written as a group too. **Checked**: `check-atgroups` (the new store action against a fake host), `check-groups`, `check-spaces`, `check-shell`, `check-preview-social`, `check-tokens`, the build; the harness on every page in both themes and sizes with axe, a Tab walk of the order page, four rules with a title at its 64 characters, twelve rules, a 360px phone, a short window and text at twice its size, a save refused at each of its writes and pressed again, rules changing under each page, and a save read from `--writes`. **Not checked**: a real group host. Left for the owner: the other bare words in Run the group (Members' Roles and Remove, Sign out as the group, Take back). |
 | 2026-12-28 | claude/ios-spaces-groups | P13.4, P14.4 (built and run), D-34 on iOS | The iOS app on `acf0bef2`: private spaces in the live form and Atmosphere Groups (iOS spec 13 §6.10; rulings C-290 to C-302), and the first Xcode build of D-36 and D-37, with what it found mended (the emoji sheet's search, Return in a sheet over New tracker, the status bar over a pale colour, emoji in a tinted widget). **Checked**, on 28 and 29 December 2026: the package (6,035 tests), `TrackerTests` (1,026) and `TrackerUITests` (347) on an iPhone 17 and an iPad Air 11, where one interface test failed by its own typing and was mended; every web check; an unsigned release archive. **Not checked**: a device, a real account, a real group host. On the web, `check-sync`'s clock case no longer depends on how fast it runs, and `docs/ios/web-faults.md` has what the port found and left (AA to AU). Next: the owner's list in `docs/ios/README.md`. |
 | 2026-12-28 | claude/friendly-hypatia-bmkxxo | P14.4 (written, not built) | Emoji and any colour in the iOS app. TrackerKit: a hex's roles (`CustomColor`, held to `customColor.js` by `custom-colours.json`), the emoji tables and rules (`tracker-marks.json`), the form's and first run's emoji; 5,572 tests on Linux, all passing but the four Linux-only `TypedNumberTests` checks. The app (every row, tile, card and widget, the two sheets, New tracker's "Pick an emoji") and its tests were only parsed: nothing was built with Xcode, so P14.4 stays unticked. The web's two sheets now take their words and rules from `src/utils/pickers.js` (no behaviour changed; `check-glyphs` asserts it), which is what the Swift is held to. The iOS app's two web-writes fixtures were pressed through the harness again. iOS rulings C-285 to C-289, owner question I-135 (the system colour picker or a field of our own). CLAUDE.md's `ios/` and `docs/ios/` bullets now describe the app as built. **Merged with main** (#192 and #193) the same day: Bluesky follows and blocks had taken D-36, Phase 13, spec §10.38 and iOS rulings C-283 and C-284, so this was renumbered first to D-37, Phase 14, §10.39 and C-285 to C-289 (commits before that name the old numbers). After the merge: the 39 check scripts, the token check, the lexicon lint and the build pass; the harness's `colours` and `bluesky` variants draw; TrackerKit has 5,615 tests on Linux, all passing but the four Linux-only ones; the app was only parsed. |

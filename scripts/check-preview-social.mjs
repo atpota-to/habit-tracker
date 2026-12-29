@@ -467,6 +467,33 @@ await check("HIDDEN: All, Following and Mira's profile never show her unlisted M
   eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
 })
 
+// D-38 (sql/033): Mira takes Run off her profile. Its public check-ins are
+// still in the index as they were written, and none shows anywhere.
+await check("a tracker taken off its owner's profile takes its old check-ins out of the feeds and the profile; put back, they return", async () => {
+  const run = trackerOf('mira', 'Run')
+  const row = av.tables.get('trackerapp_tracker_records').find((r) => r.uri === run.uri)
+  ok(row && row.visibility === 'public', 'Run is public in the fixture')
+  const seen = async () => {
+    const got = [
+      await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 }),
+      (await feed.loadFollowingFeed({ did: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 })).items,
+      await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 }),
+    ]
+    return got.map((items) => [items.filter((i) => i.trackerUri === run.uri).length > 0, items.some((i) => i.actorDid === MIRA)])
+  }
+  eq(await seen(), [[true, true], [true, true], [true, true]], 'before')
+  const off = { ...social, repos: { ...social.repos, [MIRA]: Object.fromEntries(Object.entries(social.repos[MIRA]).map(([nsid, rows]) => [nsid, rows.map((r) => (r.uri === run.uri ? { ...r, value: { ...r.value, visibility: 'unlisted' } } : r))])) } }
+  const offAv = A.buildAppView(off, { warn: (m) => warnings.push(m) })
+  ok(offAv.tables.get('trackerapp_entry_records').some((e) => e.tracker_uri === run.uri && e.visibility === 'public'), 'its check-ins still say public')
+  fakesOverride = { av: offAv, net }
+  try {
+    eq(await seen(), [[false, true], [false, true], [false, true]], 'off her profile: Run is gone, the rest of hers stays')
+  } finally {
+    fakesOverride = null
+  }
+  eq(await seen(), [[true, true], [true, true], [true, true]], 'and back')
+})
+
 // A stranger (signed out, P6.19): no viewer, so nobody's blocks are theirs.
 // What a public page reads, through the app's own services: Mira's
 // check-ins without her unlisted Mood, and her lead's every like and reply
@@ -2231,7 +2258,10 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // views are digested without it, and it is checked to be that measure.
     const board = av2.views.trackerapp_challenge_leaderboard
     ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
-    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, ...olderViews } = av2.views
+    // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
+    // are all public here, so it is digested as nothing but checked to be those.
+    eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
+    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, ...olderViews } = av2.views
     const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
