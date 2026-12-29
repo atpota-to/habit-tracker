@@ -13,9 +13,12 @@
 //   step-forward  New tracker's next step: the step slides, the bar and the
 //   step-back     foot stay (the screens with steps in state call
 //                 viewTransitions.js#stepTransition themselves)
-//   null          the same screen: a search or a query change, a profile's
+//   swap          one screen's other view, at another path (a profile's
 //                 three views, Trackers and Board, a tracker's settings
-//                 sections. No transition: the screen moves its own parts.
+//                 sections): a quick crossfade in place, as a tab's (owner,
+//                 2026-12-29: these used to change in one frame)
+//   null          the same path: a search or a query change. No transition:
+//                 the screen moves its own parts.
 import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
 import { parseRecordRoute } from '../utils/permalinks.js'
 
@@ -49,7 +52,7 @@ function settingsOf(p) {
   return rr?.kind === 'record-edit' ? `${rr.space ? `${rr.space.authority}/${rr.space.skey}/` : ''}${rr.actor}/${rr.nsid}/${rr.rkey}` : null
 }
 
-/** Do two paths draw one screen (so nothing should slide between them)? */
+/** Do two paths draw one screen (so nothing slides between them: its views crossfade)? */
 export function sameScreen(from, to) {
   const a = norm(from)
   const b = norm(to)
@@ -72,7 +75,8 @@ export function transitionFor(from, to, { action = 'PUSH', me } = {}) {
   if (from == null || to == null) return null
   const a = norm(from)
   const b = norm(to)
-  if (sameScreen(a, b)) return null
+  if (a === b) return null
+  if (sameScreen(a, b)) return 'swap'
 
   // A flow covers the places: into one rises, out of one falls away. One
   // flow to another (a check-in to its summary) is a page further in.

@@ -1,4 +1,4 @@
-import { forwardRef, useId } from 'react'
+import { forwardRef, useId, useLayoutEffect, useRef } from 'react'
 import Kbd from './Kbd.jsx'
 import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
@@ -44,14 +44,78 @@ import s from './CheckinCard.module.css'
  *   peekColor           the next card's label id: drawn peeking behind (phone)
  *   layout              "phone" (fills its container's height) or "desktop"
  *   enter               "forward" or "back": slide in from the right or the
- *                       left on mount (a 120ms fade under reduced motion)
+ *                       left on mount (a 120ms fade under reduced motion).
+ *                       The card it replaces leaves the same way at the same
+ *                       time (below)
  *   as                  the card element ("section"; a screen may pass "main")
  *
  * Focus hand-off (spec 8, P3.4): when an answer swaps the card, the focused
  * radio unmounts. The screen moves focus to the new card's question
  * (questionRef.current.focus()) or to its input (each input forwards a ref
  * to the control that holds its tab stop). The ref is the card element.
+ *
+ * The card that was answered leaves as the next comes in (owner, 2026-12-29:
+ * it used to go in one frame). A card is keyed, so React takes the old one
+ * out in the commit that puts the new one in: the old card's layout cleanup
+ * (its node still in the page) leaves its node and where it was, and the new
+ * card, mounting with `enter` in that same commit, draws a copy of it over
+ * itself, inert and hidden from assistive technology, sliding off the way
+ * the new one comes from (CheckinCard.module.css `.ghost`). Nothing in the flow knows of
+ * it: focus, the keys and a fast second answer go to the new card at once.
  */
+let left = null
+
+function drawLeaving(old, next, enter) {
+  const ghost = old.node.cloneNode(true)
+  ghost.className = `${old.node.className} ${s.ghost}`
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.setAttribute('inert', '')
+  ghost.querySelector(`.${s.peek}`)?.remove()
+  // A copy shares nothing with the page: no ids to point at, no radio group
+  // to take a checked answer from, no entrance of its own to replay.
+  for (const el of ghost.querySelectorAll('[id], [name], [for], [data-enter], [data-question]')) {
+    el.removeAttribute('id')
+    el.removeAttribute('name')
+    el.removeAttribute('for')
+    el.removeAttribute('data-enter')
+    el.removeAttribute('data-question')
+  }
+  const card = ghost.querySelector(`.${s.card}`)
+  if (!card) return
+  card.setAttribute('data-leave', enter)
+  // Laid over the new card, inside its box, so it keeps to that frame while
+  // the page settles (the strip above makes room a render after the card
+  // changes). On desktop a card is as tall as what it holds, so the copy
+  // keeps its own height.
+  if (old.node.getAttribute('data-layout') !== 'phone') Object.assign(ghost.style, { bottom: 'auto', height: `${old.rect.height}px` })
+  const done = () => ghost.remove()
+  card.addEventListener('animationend', (e) => e.target === card && done())
+  card.addEventListener('animationcancel', (e) => e.target === card && done())
+  setTimeout(done, 1200)
+  next.appendChild(ghost)
+}
+
+function useLeaving(stack, enter) {
+  useLayoutEffect(() => {
+    const node = stack.current
+    const old = left
+    left = null
+    // A node still in the page is this card's own (an effect run twice in
+    // development), never one that left.
+    if (old && enter && node && !old.node.isConnected) drawLeaving(old, node, enter)
+    return () => {
+      if (!node) return
+      const mine = { node, rect: node.getBoundingClientRect() }
+      left = mine
+      // Only the commit that takes this card out may draw it leaving.
+      queueMicrotask(() => {
+        if (left === mine) left = null
+      })
+    }
+    // On mount and unmount alone: `enter` is how this card came in.
+  }, [])
+}
+
 const CheckinCard = forwardRef(function CheckinCard({
   as: Tag = 'section',
   color,
@@ -88,9 +152,12 @@ const CheckinCard = forwardRef(function CheckinCard({
   const H = `h${Math.min(6, Math.max(1, headingLevel))}`
   const body = typeof children === 'function' ? children({ questionId, hintId }) : children
   const showKeys = keys && layout === 'desktop'
+  const stack = useRef(null)
+  useLeaving(stack, enter)
 
   return (
     <div
+      ref={stack}
       className={[s.stack, className].filter(Boolean).join(' ')}
       data-layout={layout}
       data-peek={peekColor && layout === 'phone' ? '' : undefined}

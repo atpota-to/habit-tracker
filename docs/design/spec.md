@@ -292,12 +292,24 @@ the solid alone to be found.
   crossfades and a flow rises 24px. The tab bar, the sidebar, the running
   clock and the toasts hold still while the page moves under them. A flow's
   steps fade through with a 32px slide the way they go (300ms), the bar and
-  the foot crossfading where they change. The same screen (a profile's
-  views, Trackers and Board, a tracker's settings sections, a query) never
-  moves. A one-tap action turning done (a row's or a tile's check) gives a
+  the foot crossfading where they change. One screen's other view at a
+  path of its own (a profile's views, Trackers and Board, a tracker's
+  settings sections) crossfades in place as another place does (160ms,
+  `swap`), never a slide; a view a segmented control holds in state
+  (Friends' Following, All and Discover) fades in and rises 4px (160ms,
+  `ui/Swap`); the same path (a query, a search) never moves. In a check-in
+  the card that was answered leaves as the next comes in: it slides 48px
+  the way the new one comes from and is gone before the two can read as
+  one (`ui/CheckinCard`; the way is the two cards' order in the queue,
+  `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
+  line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
+  `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
+  like's heart gives under a press and springs back. None of these runs on
+  a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
-  draw); a toast rises 12px as it comes and fades as it goes (120ms); a
+  draw); a toast rises 12px as it comes and fades as it goes (120ms), and
+  on a touch screen follows a finger that swipes it away (below); a
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
   strip's words for each new answer fade and rise 4px into place (220ms).
   The loading screen a new build held (the launch update gate, §10.5) gives
@@ -331,7 +343,10 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 ### 4.1 Phone (< 1000px)
 
 - **Tab bar** at the bottom, 84px: Home, Trackers, Friends, You. Icon over a
-  12px label. Active: a 60×30 `--fill-on` pill behind the icon, label at 800.
+  12px label. Active: the whole tab, icon and label together, on one
+  `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
+  800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which
+  read as half a button). The link's target is still its whole column.
 - **Top of a tab:** page title (34px) with up to two 44px round icon buttons on
   the right (search, invite). Content starts below the status bar (58px top
   padding in the artboards).
@@ -414,7 +429,9 @@ artboard.
 - `ChoiceCard`: a radio or checkbox inside a light card. Selected is a 2px ink
   inset ring with a filled dot. Use a native `input` inside a `label`. This is
   the one selection style for cards. D7, D9, D10, D14.
-- `Checkbox`: native, `accent-color: var(--ink)`, 22px. D0b, D10.
+- `Checkbox`: the native input, 22px, drawn to match the radio (its 2px
+  `--faint` ring, a 7px corner; checked, an ink fill and an `--on-ink`
+  check that fades in); the system's own box under forced colours. D0b, D10.
 - `Swatches`: 44px circles; selected gets a 3px paper gap and a 2px ink ring;
   mustard carries its outline. D8, DD4. With `more` (D-37, not drawn) the
   last circle is ringed with the spectrum and opens the colour sheet: a
@@ -2080,7 +2097,16 @@ Just you).
   again whose card goes, to `<main>`.
 - Toasts (WCAG 2.2.1): one waits while focus or the pointer is in it and runs
   on with the time it had left; one with an action (Undo, See it) is up at
-  least 8s; none stays unless it stands for a state (§10.5).
+  least 8s; none stays unless it stands for a state (§10.5). One that can be
+  closed has an 18px close button and, on a touch screen, goes with a swipe
+  (sideways, or toward the edge it came from; 48px or a flick, else it
+  settles back). One confirmation at a time: a new toast takes the place of
+  an earlier one that only confirmed ("Logged 2 glasses"), while an Undo, an
+  error and one that stands for a state stay. On a phone a toast is as wide
+  as its words. A goal, a streak or a checkpoint is celebrated only for
+  what was done on this device since it was opened: what a load brings in
+  (logged on another device, in another app) is never said
+  (`completions.js#rebaseOnLoad`).
 - What changes out of sight is said in a polite status (WCAG 4.1.3), always
   in the page so its next words are announced, and keyed where the same
   words can come twice: a reply sent ("Reply sent.", offline "Reply saved.
@@ -2417,7 +2443,7 @@ accessibility, product and privacy, a first-time user) led to:
     can't be reordered (that needs a lexicon field); the trackers and
     challenges inside one can be, on its page.
 20. **Selected and current states** rest on fills under 3:1 (WCAG 1.4.11):
-    Segmented's raised segment, and the current TabBar and Sidebar pill. The
+    Segmented's raised segment, and the current TabBar and Sidebar shape. The
     other cues are weight and a text colour change. Open for the owner (the
     P7.3 pass left it to them): add an ink ring, or accept it and record
     that here (`src/ui/README.md`, Known gaps).

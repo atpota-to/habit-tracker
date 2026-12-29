@@ -82,6 +82,20 @@ const dayNoon = (key) => {
    ========================================================================== */
 
 /**
+ * Which way a card comes in when it takes another's place (spec §3.5): by
+ * where the two sit in the occurrence's sequence, so it is known in the
+ * render that draws the card. 'back' for an earlier card, 'forward' for a
+ * later one or one the sequence doesn't hold; null when it is the same
+ * card, or the first one drawn (nothing moves).
+ */
+export function cardEnter(fromUri, toUri, sequence = []) {
+  if (!fromUri || !toUri || fromUri === toUri) return null
+  const from = sequence.findIndex((x) => x?.uri === fromUri)
+  const to = sequence.findIndex((x) => x?.uri === toUri)
+  return from >= 0 && to >= 0 && to < from ? 'back' : 'forward'
+}
+
+/**
  * The card a tracker is asked with (spec §5, §10.3), in code words that
  * never reach the UI:
  *   rating · amount · count · yesno   number, by input method

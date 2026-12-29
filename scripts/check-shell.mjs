@@ -414,14 +414,15 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/trackers/new/goal', '/trackers/new/details', 'REPLACE', 'step-back'],
     ['/trackers/new/who', '/trackers/new/all', 'REPLACE', 'step-forward'],
     ['/trackers/new/all', '/trackers/new', 'REPLACE', 'step-back'],
-    // One screen: nothing moves.
+    // The same path: nothing moves.
     ['/trackers', '/trackers', 'PUSH', null],
     ['/trackers?group=folder', '/trackers', 'REPLACE', null],
-    ['/trackers', '/trackers/board', 'PUSH', null],
-    ['/trackers/board', '/trackers', 'POP', null],
-    ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', null],
-    ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', null],
-    [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', null],
+    // One screen's other view: a crossfade in place, never a slide.
+    ['/trackers', '/trackers/board', 'PUSH', 'swap'],
+    ['/trackers/board', '/trackers', 'POP', 'swap'],
+    ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', 'swap'],
+    ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', 'swap'],
+    [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', 'swap'],
     // An area's page is a page further in from Trackers grouped by area (P8.4).
     ['/trackers?group=folder', area, 'PUSH', 'forward'],
     [area, '/trackers?group=folder', 'POP', 'back'],
@@ -1169,7 +1170,18 @@ await group('toastStore · a toast waits while held, and an action buys time', a
   holdToast(c, false)
   await sleep(20)
   ok(toastShowing(c), 'ttl 0 (a toast that stands for a state) has no timer to run')
-  dismissToast(c)
+  // One confirmation at a time: a new toast takes the place of an earlier
+  // one that only confirmed. What asks something of you stays.
+  const d = pushToast('Logged 2 glasses of Water', 'success', 2500)
+  const undo = pushToast('Deleted the entry', 'info', 2500, { label: 'Undo', onAction() {} })
+  const err = pushToast('Couldn’t save', 'error', 2500)
+  const stays = pushToast('Offline', 'info', 2500, null, { dismissible: false })
+  const e = pushToast('Logged 3 glasses of Water', 'success', 2500)
+  ok(!toastShowing(d) && toastShowing(e), 'a second confirmation replaces the first')
+  ok(toastShowing(undo) && toastShowing(err) && toastShowing(stays) && toastShowing(c), 'an Undo, an error, one that can’t be closed and one with no timer all stay')
+  const g = pushToast('Goal reached · Water', 'success', 4000)
+  ok(!toastShowing(e) && toastShowing(g), 'and so on: only the newest confirmation shows')
+  for (const id of [c, undo, err, stays, g]) dismissToast(id)
 })
 
 await group('useDocumentTitle · the tab from the screen’s h1', async () => {

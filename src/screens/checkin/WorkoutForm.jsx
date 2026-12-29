@@ -19,7 +19,7 @@
 // stores whole seconds); a time that doesn't read stops the log with its
 // reason. Lifts and plain forms are drawn as they were.
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertIcon, Button, IconButton, Icons } from '../../ui'
+import { AlertIcon, Button, Checkbox, IconButton, Icons } from '../../ui'
 import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures, unheldWords } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
 import { figureUnit } from '../../utils/figures.js'
@@ -248,7 +248,7 @@ export default function WorkoutForm({
                 if (f.type === 'toggle') {
                   return (
                     <label key={f.key} className={s.wCheck} htmlFor={fid}>
-                      <input id={fid} name={f.key} type="checkbox" checked={!!v} onChange={(e) => setValue(r.id, f.key, e.target.checked)} />
+                      <Checkbox id={fid} name={f.key} checked={!!v} onChange={(e) => setValue(r.id, f.key, e.target.checked)} />
                       {label}
                     </label>
                   )

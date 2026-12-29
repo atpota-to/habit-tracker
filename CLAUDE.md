@@ -293,6 +293,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
   which presses a choice card such as `A workout` or `Run` by its own name
   through its label, `--type`, `--press`, `--goto <path>` without a reload,
+  `--swipe "<css>=<dx>,<dy>"`, a touch drag (a toast swiped away),
   `--absent`, `--upload <file>[,<file>…]`, which puts files on a file input,
   the import sheet's, or `fixture:<name>`, a sample from
   `scripts/preview/fixtures/` built for the run's `--now`: `run-morning.gpx`,
@@ -743,7 +744,8 @@ through `app/overlays.js`: the log sheet (`openLogSheet`), the report sheet
 Route changes move by what they are (spec §3.5): `app/pageTransition.js`
 names the kind (a page further in slides over the last, Back reverses it,
 another place crossfades, a flow rises and falls, New tracker's steps slide,
-the same screen never moves) and `app/viewTransitions.js` draws it with the
+one screen's other view, as Trackers and Board, crossfades in place, `swap`,
+and the same path never moves) and `app/viewTransitions.js` draws it with the
 View Transitions API through the router's `navigate` (the tab bar, sidebar,
 running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
