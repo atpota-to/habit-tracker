@@ -182,11 +182,11 @@ Everything only the owner can do. The build takes no key, address, team or
 name from the repository, so none of it needs a change to the code but where
 it says so.
 
-**Delete account: 1 to 4 are done, 5 to 8 are left.** It is built in both apps
+**Delete account: 1 to 5 are done, 6 to 8 are left.** It is built in both apps
 and on the server ([account-deletion.md](../design/account-deletion.md)), and
 since 2026-12-27 it is on in the web app. It comes first because App Review
 looks for it (5.1.1(v)); a TestFlight build for your own team doesn't wait for
-it. 4 was done on 2026-12-29, so five of the policy's lines are due (5).
+it.
 
 1. **Ask the live database five things.** ✅ Done on 2026-12-27; the answers are
    in [SETUP.md](../SETUP.md) §1. Supabase → the project → SQL Editor →
@@ -232,13 +232,12 @@ it. 4 was done on 2026-12-29, so five of the policy's lines are due (5).
    "Deploy"); don't copy files to the server by hand, or the next deploy stops
    at them. After any new Supabase key, restart it: until then it waits, and
    loses nothing.
-5. **The privacy policy's lines about deleting.** What the app and the server
-   do is in `src/constants/legal.js`. What only the consumer does is not: a
+5. **The privacy policy's lines about deleting.** ✅ Written on 2026-12-29,
+   live once that is merged and deployed. What the app and the server do was in
+   `src/constants/legal.js` already; now what only the consumer does is too: a
    silent host, a whole account that is gone, paused or taken down, the 90
-   days, and old sign-in steps gone within a day (today's line says less).
-   Those five are in `git show aa319bc9:src/constants/legal.js`; put
-   them in on the day 4 is done, all of them (`check-you` takes all or none),
-   and move `POLICY_DATE`. The iOS app's own lines (I-48, I-74: what it
+   days, and old sign-in steps gone within a day (`check-you` takes all of them
+   or none). The iOS app's own lines (I-48, I-74: what it
    keeps and where, and what Apple Health's figures do) are in the same file since
    27 December, and live once that day's merge is deployed. That has to come before a
    build goes to App Review or to testers outside your team, since the app opens

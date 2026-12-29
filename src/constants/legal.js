@@ -16,7 +16,7 @@
 
 // The date the pages take effect, printed at the top of Privacy and Terms:
 // the day they went live. Move it on with every change to their words.
-export const POLICY_DATE = 'December 27, 2026'
+export const POLICY_DATE = 'December 29, 2026'
 
 export { CONTACT_EMAIL } from './app.js'
 
@@ -81,12 +81,12 @@ export const PRIVACY = [
   ]],
   ['h', 'What our server keeps'],
   ['ul', [
-    '**Sign-in:** your account ID, the access tokens your account host gives us so we can save records on your behalf, and a session token for your browser that runs out after 30 days. Sign-in steps in progress run out after an hour, and we clear old ones out from time to time. If you help run an Atmosphere Group, we keep the access tokens its host gives us for that too. Signing out deletes your sessions.',
+    '**Sign-in:** your account ID, the access tokens your account host gives us so we can save records on your behalf, and a session token for your browser that runs out after 30 days. Sign-in steps in progress are deleted within about a day. If you help run an Atmosphere Group, we keep the access tokens its host gives us for that too. Signing out deletes your sessions.',
     '**Access to other apps’ data:** signing in also lets {app} save Bookhive and Popfeed records in your account, which it does only when you add a book or a film. If you allow {app} to work with another app’s records in your account, we remember which kinds of records you allowed, so a later sign-in asks for them again. The kinds of records are listed publicly in the app’s sign-in details; who allowed them is not.',
     '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it. Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
     '**Reminders:** if you turn on reminders for a check-in, we keep that device’s push address and keys, and that check-in’s times or random window and time zone, so we know when to remind you. These are deleted when you turn the reminder off, when you sign out, or when your browser’s push service tells us the device is gone. With reminders on, we may also ask your account host to tell us when a group invites you, so we can notify you; that ends when you sign out. On iPhone and iPad, the app makes its reminders on the device itself, and sends us nothing about them.',
     '**Supporters:** if you choose to support {app}, Stripe, Apple’s App Store or Patreon handles the payment, and we never see your card or your Apple Account. We keep your account ID, your plan, whether your support is active, when it renews or ends, and the payment service’s IDs for it: Stripe’s customer and subscription IDs, the App Store’s transaction ID and whether it was a test purchase, or your Patreon member ID, which we record by hand when you support {app} on Patreon and ask for the supporter badge. For the App Store, the iOS app asks us for a random ID for your account (when you open its support options, or when it finds an App Store subscription on your device), so we can match Apple’s updates to your account, and we keep a log of those updates. Supporter records from before December 2026 also keep your handle. Being a supporter shows as a public badge, but not your plan or how you pay.',
-    '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those stay out of feeds and off your profile, but they count toward your level and toward challenges you join. Nothing kept in a private space is in the index. When a record is deleted from an account, we remove our copy once the network tells us.',
+    '**Index of public records:** to show feeds, friends, challenges, levels and notifications, we keep a copy of the public {app} records published on the network, including ones set to “Off your profile”. Those stay out of feeds and off your profile, but they count toward your level and toward challenges you join. Nothing kept in a private space is in the index. When a record is deleted from an account, or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
     '**Bluesky follows and blocks:** if you choose to count who you follow and block on Bluesky in {app} too, we keep a copy of those lists while the setting is on. They’re already public in your account, and they include people who don’t use {app}. Anyone here you follow is told that you do. Turning the setting off, or deleting your {app} data, deletes the copy.',
     '**Server logs:** our hosting provider keeps standard request logs (such as IP addresses and times) to run and secure the service, and our own logs may include your account ID.',
   ]],
@@ -125,12 +125,13 @@ export const PRIVACY = [
   ['h', 'How long we keep data'],
   ['ul', [
     '**Your records:** they stay in your account until you delete them. We never remove records from your account on our own, except entries a tracker filled in by itself, from Apple Health or another app’s records, which the app may change or delete when what they came from does, and anything left in your private space from a tracker or area you deleted.',
-    '**Our index of public records:** we keep a copy only while the original exists. When you delete a record, we remove our copy once the network tells us.',
+    '**Our index of public records:** we keep a copy only while the original exists. When you delete a record or your account, we remove our copy once the network tells us.',
     '**Sign-in sessions:** until you sign out, or 30 days for a session token. When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
     '**Reminders:** until you turn them off or sign out.',
     '**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
     '**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
     '**Reports:** as long as we need them to review and act on them. Those you sent go when you delete your {app} data.',
+    '**Accounts that are gone:** if your account host tells us it no longer has your account, we delete what our server keeps under it, within about two weeks. If the account is deactivated, suspended or taken down, we remove our copy of its public records and its reminders, keep your account ID and check with your host once a day, and delete the rest after 90 days.',
     '**Backups and logs:** copies in backups and server logs expire in the normal course of operations.',
   ]],
   ['h', 'Your rights'],
