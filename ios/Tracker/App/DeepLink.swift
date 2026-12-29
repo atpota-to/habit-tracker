@@ -30,6 +30,8 @@ nonisolated struct DeepLink: Sendable, Equatable {
     var trackers: TrackersPage?
     /// `…/edit/goal?add=checkpoint`: the settings page's seed (P9.2).
     var addCheckpoint: String?
+    /// `/friends/groups/new-group?kind=own`: the kind New group opens on.
+    var newGroupKind: AtGroupKind?
     /// A legal page: the web's, in a sheet over whatever is showing.
     var legal: LegalPage?
 
@@ -56,10 +58,15 @@ nonisolated struct DeepLink: Sendable, Equatable {
                                     startIn: value("in", query) == "personal" ? .personal : nil))
         case ("friends", 0): return DeepLink(place: .friends)
         case ("friends", 1) where rest[0] == "groups":
+            // A sign-in as the group ends in a sheet here, never in an address:
+            // a link's `group-signin` and `error` say nothing.
             guard let group = value("group", query) else { return DeepLink(place: .friends, stack: [.groups]) }
             return DeepLink(place: .friends, stack: [.groups, .group(uri: group)])
         case ("friends", 2) where rest == ["groups", "new"]: return flow(.newChallenge)
-        case ("friends", 2) where rest == ["groups", "new-group"]: return flow(.newGroup)
+        case ("friends", 2) where rest == ["groups", "new-group"]:
+            var link = flow(.newGroup)
+            link.newGroupKind = value("kind", query) == AtGroupKind.own.rawValue ? .own : nil
+            return link
         case ("challenge", 2):
             guard let uri = recordURI(words, .challenge) else { return missing(path, me: me) }
             return DeepLink(place: .friends, stack: [.groups, .challenge(uri: uri)])

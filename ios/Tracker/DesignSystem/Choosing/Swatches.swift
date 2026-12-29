@@ -257,7 +257,7 @@ nonisolated struct SwatchLayout: Layout {
             .background(Palette.page)
         Swatches(
             selection: nil, onChange: { color = $0 }, options: ColourPickerWords.six,
-            more: SwatchMore(chosen: TrackerLabel.custom("#C2267A"), label: "Any colour, #C2267A chosen", onOpen: {}))
+            more: SwatchMore(chosen: .ownSample, label: ColourPickerWords.more(.ownSample), onOpen: {}))
             .padding()
             .background(Palette.page)
     }

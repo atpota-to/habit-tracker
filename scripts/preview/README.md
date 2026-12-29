@@ -99,7 +99,7 @@ Gabarito and Rethink Sans with no font cache to fetch.
      `/__bff/` → an empty success. With `--verbose` every write the app makes
      (create, put, delete, an upload, a report, a Stripe hand-off) is printed;
      a write to a space names the space before the collection
-     (`com.atproto.space.putRecord at://<did>/space/app.ethogram.personal/self
+     (`com.atproto.space.putRecord at:space/<did>/app.ethogram.personal/self
      app.ethogram.entryPart/<rkey> {…}`: a row's private part, P8.3), so
      a public write (`com.atproto.repo.*`) and a private one read apart.
    Every request to another host (Supabase, `public.api.bsky.app`,
@@ -788,6 +788,9 @@ both gates from `docs/SPACES.md`:
   setter / member, Rowan and Imani confirmed, Sam let in but not confirmed,
   Jo waiting to join, a tracker space with "Long runs this month") and
   Riverside Walkers (`walkers.groups.test`: open, its invite in your inbox).
+  Three more have no tie to you: Lido Early Swimmers and Members Only Rowing,
+  found by their declarations with `--social`, and Tuesday Track Club, which
+  asks people in and is on no list (open `track.groups.test` by its handle).
   Their meta, members, inbox and tracker spaces sit in the `--spaces` store,
   and a group's members space refuses a reader who isn't a member, as a real
   host does. Sign in as the group round-trips at once (the fake host
@@ -798,11 +801,13 @@ both gates from `docs/SPACES.md`:
   Long Run starts unlisted), Invites waiting (Long Run's invite to Kai) and
   Delete. Two more groups exist only to be found: Lido Early Swimmers
   (`swim.groups.test`, open, public profile) and Members Only Rowing
-  (`closed.groups.test`, whose meta space refuses strangers). With `--social`
-  too, the fake AppView indexes the declarations of Swimmers, Walkers and
-  Rowing (sql/030), so Groups and challenges shows Find a group with
-  Swimmers alone (Walkers invited you; Rowing's profile can't be read). The
-  Notifications page lists the Walkers invite and, with `--group-session`,
+  (`closed.groups.test`, whose meta space refuses strangers). A fifth, Tuesday
+  Track Club (`track.groups.test`, ask to join), is there to be asked: nothing
+  lists it, so open it by its handle (`/friends/groups?group=track.groups.test`).
+  With `--social` too, the fake AppView indexes the declarations of Swimmers,
+  Walkers and Rowing (sql/030), so Groups and challenges shows Find a group
+  with Swimmers alone (Walkers invited you; Rowing's profile can't be read).
+  The Notifications page lists the Walkers invite and, with `--group-session`,
   Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.

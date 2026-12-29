@@ -203,8 +203,9 @@ private struct SelectFace<Value: View>: View {
     private var padding: EdgeInsets {
         switch look {
         case .bare: EdgeInsets(top: 0, leading: Space.s2, bottom: 0, trailing: 6)
-        case .field: EdgeInsets(top: 0, leading: Space.s4, bottom: 0, trailing: Space.s4)
-        default: EdgeInsets(top: 0, leading: Space.s3, bottom: 0, trailing: 10)
+        // Over and under them for a choice on several lines.
+        case .field: EdgeInsets(top: 6, leading: Space.s4, bottom: 6, trailing: Space.s4)
+        default: EdgeInsets(top: 6, leading: Space.s3, bottom: 6, trailing: 10)
         }
     }
 

@@ -45,6 +45,10 @@ import Testing
         }
 
         private let state = Mutex(State())
+        /// The groups of everyone here; nil: this server has none.
+        let groups: GroupBackend?
+
+        init(groups: GroupBackend? = nil) { self.groups = groups }
 
         func host(_ did: String) -> FakeRepoAgent {
             state.withLock { state in
@@ -144,11 +148,12 @@ import Testing
                 let code: JSONValue = request.path == "/oauth/session" ? "DATA_DELETED" : "FRONTEND_SESSION_INVALID"
                 return try MockTransport.Answer.json(["success": false, "authenticated": false, "code": code], status: 401).get()
             }
+            if let answer = try await groups?.answer(request, as: did) { return answer }
             switch request.path {
             case "/oauth/session":
                 var session = BFFRig.session(did, handle: Self.handle(did)).objectValue ?? [:]
                 let can = state.withLock { ($0.spaces.contains(did), $0.deletes) }
-                session["capabilities"] = ["spaces": .bool(can.0), "spacesForm": "alpha", "accountDeletion": .bool(can.1)]
+                session["capabilities"] = .object((groups?.read(\.capabilities) ?? [:]).merging(["spaces": .bool(can.0), "accountDeletion": .bool(can.1)]) { $1 })
                 session["issuer"] = "https://pds.test"
                 return try MockTransport.Answer.json(.object(session)).get()
             case "/account/delete":
@@ -259,6 +264,8 @@ import Testing
     let sync: SyncStatus
     let toasts: ToastCenter
     let spaces: SpaceStore
+    let groups: AtGroupStore
+    let notifications: NotificationStore
     let store: TrackerStore
     let libraries: LibraryStore
     let signOut: StoreSignOut
@@ -299,8 +306,15 @@ import Testing
                              shares: ShareLedger(kv: kv), compose: compose, links: AppLinks(origin: StoreWorld.webApp), clock: clock, ids: ids,
                              connectivity: network, timers: timers, haptic: { _ in })
         libraries = LibraryStore(environment: .live(store: store, client: client))
-        signOut = StoreSignOut(store: store, spaces: spaces, device: checkins,
-                               notifications: NotificationStore(kv: kv, connectivity: network) { _ in (true, []) }, toasts: toasts,
+        let groups = AtGroupStore(kv: kv, toasts: toasts, clock: clock, spaces: spaces, mayWrite: { [weak store] in store?.mayWrite($0) ?? false }) {
+            AtGroupService(did: $0, client: client, spaces: anyones, db: nil, ids: ids, clock: clock)
+        }
+        let notifications = NotificationStore(kv: kv, connectivity: network, clock: clock) { _ in (true, []) }
+        groups.onChange { [weak groups, weak notifications] in notifications?.setGroupRows(groups?.noticeRows ?? []) }
+        self.groups = groups
+        self.notifications = notifications
+        signOut = StoreSignOut(store: store, spaces: spaces, groups: groups, device: checkins,
+                               notifications: notifications, toasts: toasts,
                                compose: compose, celebrations: CelebrationCenter(), onboarding: OnboardingState(), libraries: libraries)
         auth = AuthSession(client: client, web: web, kv: kv, coordinator: signOut, clock: clock)
         let auth = auth, hosts = HostSettings(kv: kv), net = net
@@ -336,6 +350,7 @@ import Testing
             if store.did == nil {
                 store.initialize(did: did, handle: auth.session?.handle)
                 spaces.start(did: did)
+                groups.start(did: did)
             } else if waited == did, waiting == nil {
                 signOut.spacesNeedRefresh()
                 await store.refresh()
@@ -359,7 +374,10 @@ import Testing
         network.isOnline = online
         sync.set(online: online)
         store.connectivityChanged(online: online)
-        if online { auth.connectivityRestored() }
+        if online {
+            auth.connectivityRestored()
+            Task { await groups.recheck() }
+        }
         await settle()
     }
 

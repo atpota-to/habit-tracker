@@ -10,7 +10,7 @@ struct LiveStoreServicesTests {
     private static let me = "did:plc:x"
     private static let other = "did:plc:b"
     private static let entry = "app.ethogram.entry"
-    private static let space = "at://did:plc:b/space/app.ethogram.personal/self"
+    private static let space = "at:space/did:plc:b/app.ethogram.personal/self"
     private static let ok = MockTransport.Answer.json(["success": true, "data": ["uri": "at://1", "cid": "c"]])
     private static let gone = XRPCError(status: nil, code: "ACCOUNT_CHANGED", message: "Signed out of that account.")
 
@@ -146,7 +146,7 @@ struct LiveStoreServicesTests {
     }
 
     @Test func oneRecordOfASpace() async throws {
-        let rig = await BFFRig.signedIn(Self.me), space = "at://\(Self.me)/space/app.ethogram.personal/self"
+        let rig = await BFFRig.signedIn(Self.me), space = "at:space/\(Self.me)/app.ethogram.personal/self"
         let store = live(rig)
         rig.net.enqueue(.json(["success": true, "data": ["cid": "c1", "value": ["n": 1]]]))
         let held = try await store.spaceGetRecord(space: space, did: Self.me, collection: "a.b.c", rkey: "1")

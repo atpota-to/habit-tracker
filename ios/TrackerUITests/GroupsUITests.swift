@@ -2,13 +2,14 @@
 // ios/port/13-screens-social-you.md §6 and §9), as a finger meets them. The
 // words and the rules are GroupPageTests', NewGroupStateTests',
 // GroupPageModelTests', NewGroupModelTests', PeoplePickerModelTests' and
-// LeaderboardWordsTests'.
+// LeaderboardWordsTests'. Atmosphere Groups have tests of their own
+// (`AtGroupsUITests`).
 
 import XCTest
 
 nonisolated final class GroupsUITests: XCTestCase {
     private static let size = "-UIPreferredContentSizeCategoryName"
-    private static let crew = "/friends/groups?group=at://did:plc:preview7harness7fixturez/space/app.ethogram.group/3mvs7x7u722k2"
+    private static let crew = "/friends/groups?group=at:space/did:plc:preview7harness7fixturez/app.ethogram.group/3mvs7x7u722k2"
 
     @MainActor private func open(_ route: String, _ arguments: [String] = ["-social", "-spaces"]) -> XCUIApplication {
         continueAfterFailure = false
@@ -96,6 +97,27 @@ nonisolated final class GroupsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Morning run crew"].exists)
     }
 
+    /// In a group someone else made nothing is yours to change. Who is in it is
+    /// read from the list it publishes, and one that publishes none says so.
+    @MainActor func testAGroupYouAreIn() throws {
+        for (state, people) in [("member", true), ("member-closed", false)] {
+            let app = open("/friends/groups", ["-social", "-spaces", state])
+            let crew = app.buttons["Morning run crew"].firstMatch
+            XCTAssertTrue(crew.waitForExistence(timeout: 60), state)
+            crew.tap()
+            XCTAssertTrue(says(app, "103 km together").waitForExistence(timeout: 20), state)
+            let line = app.staticTexts["Only the group’s owner can add or remove people."].firstMatch
+            scroll(app, to: line)
+            XCTAssertEqual(app.staticTexts["Only the group’s owner can see who’s in it."].exists, !people, state)
+            try assertReads(app, ["Private group" + (people ? " · 3 members" : ""), "Morning run crew", "Crew 400 km", "Members"]
+                            + (people ? ["You", "Rowan", "Owner", "Imani"] : []) + ["Only the group’s owner can add or remove people."], state)
+            for theirs in ["Add people", "Delete the group", "Start one in this group", "Remove Imani from the group"] {
+                XCTAssertFalse(app.buttons[theirs].exists, "\(state): \(theirs)")
+            }
+            try auditThemes(app, state)
+        }
+    }
+
     /// Someone is found, a name is asked for, then the group is made and its
     /// page opens.
     @MainActor func testANewGroup() {
@@ -146,7 +168,7 @@ nonisolated final class GroupsUITests: XCTestCase {
             (Self.crew, "103 km together",
              ["Private group · 3 members", "Morning run crew", "Challenges", "Crew 400 km", "Rank 1, Rowan", "Rank 2, You", "Rank 3, Imani",
               "103 km together", "Members", "You", "Rowan", "Remove Rowan from the group", "Imani", "Add people", "Delete the group"]),
-            ("/friends/groups/new-group", "Make a private group", 
+            ("/friends/groups/new-group", "Make a private group",
              ["Make a private group", "Name", "Who’s in it", "Create the group"] + (isPad ? ["How it will look"] : [])),
             ("/leaderboard", "1st, Jonas Berg", ["Leaderboard", "1st, Jonas Berg", "2nd, Mira Okafor", "Show more"]),
         ]

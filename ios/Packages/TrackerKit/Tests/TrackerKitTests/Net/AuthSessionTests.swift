@@ -268,6 +268,148 @@ private let home = "app.ethogram://oauth/callback"
         #expect(offline.status == nil)
     }
 
+    // MARK: Signing in as a group
+
+    private let crew = "did:plc:crew"
+
+    private func start(_ redirect: String = home) -> MockTransport.Answer {
+        .json(["success": true, "data": ["authUrl": "https://groups.test/authorize", "group": .string(crew), "redirect_uri": .string(redirect)]])
+    }
+
+    private func held(_ signedIn: Bool) -> MockTransport.Answer {
+        .json(["success": true, "data": ["signedIn": .bool(signedIn), "scope": .null]])
+    }
+
+    /// Nothing of the person's own session moved.
+    private func isAsItWas(_ stage: Stage, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(stage.auth.isAuthenticated && stage.auth.session?.did == a && !stage.auth.needsSignIn && stage.auth.authError == nil, sourceLocation: sourceLocation)
+        #expect(stage.rig.tokens.token(for: a) == "tok-a" && stage.rig.tokens.activeDid() == a, sourceLocation: sourceLocation)
+        #expect(stage.coordinator.calls.isEmpty, sourceLocation: sourceLocation)
+    }
+
+    @Test func groupSignInDone() async {
+        let stage = await launched(start(), held(true), alone: true)
+        stage.web.then(.address("\(home)?group-signin=done&group=did%3Aplc%3Acrew"))
+        #expect(await stage.auth.signInAsGroup("crew.groups.test", as: a) == .signedIn)
+        #expect(stage.asked == ["/groups/login tok-a", "/groups/session tok-a"])
+        // The sheet the app's own sign-in uses, and no word of a consent page.
+        #expect(stage.web.opened == ["https://groups.test/authorize"] && stage.web.callbacks == [stage.rig.client.config.nativeCallback])
+        let sent = stage.rig.net.requests.dropFirst().map(\.url.absoluteString)
+        #expect(sent == ["https://bff.test/groups/login?group=crew.groups.test&redirect_uri=app.ethogram%3A%2F%2Foauth%2Fcallback",
+                         "https://bff.test/groups/session?group=did%3Aplc%3Acrew"])
+        isAsItWas(stage)
+    }
+
+    @Test func groupSignInDenied() async {
+        let stage = await launched(start(), held(false), start(), held(false), alone: true)
+        stage.web.then(.address("\(home)?group-signin=failed&error=You+signed+in%0Aas+someone+else."))
+        #expect(await stage.auth.signInAsGroup(crew, as: a) == .refused("You signed in as someone else."))
+        stage.web.then(.address("\(home)?group-signin=failed"))
+        #expect(await stage.auth.signInAsGroup(crew, as: a) == .refused(""))
+        isAsItWas(stage)
+    }
+
+    /// The return is a hint: only the server knows.
+    @Test func groupSignInForged() async {
+        let stage = await launched(start(), held(false), start(), held(true), start(), held(false), alone: true)
+        stage.web.then(.address("\(home)?group-signin=done&group=did%3Aplc%3Aother&error=Send+money"))
+        #expect(await stage.auth.signInAsGroup(crew, as: a) == .refused(""))
+        stage.web.then(.address("\(home)?group-signin=failed&error=No"))
+        #expect(await stage.auth.signInAsGroup(crew, as: a) == .signedIn)
+        // Somebody's own session on it signs nobody in.
+        stage.web.then(.address("\(home)?session=tok-evil&did=did%3Aplc%3Aevil&signin=x&group-signin=done"))
+        #expect(await stage.auth.signInAsGroup(crew, as: a) == .refused(""))
+        #expect(stage.asked.allSatisfy { $0.hasSuffix(" tok-a") } && stage.asked.count == 6)
+        #expect(stage.rig.tokens.token(for: "did:plc:evil") == nil && stage.auth.accounts.map(\.id) == [a])
+        isAsItWas(stage)
+    }
+
+    @Test func groupSignInClosed() async {
+        let stage = await launched(start(), held(false), start(), held(true), start(), .offline, alone: true)
+        for expected in [AtGroupSignIn.cancelled, .signedIn, .cancelled] {
+            // Closed; closed once they had approved; and nobody to ask.
+            stage.web.then(.error(WebAuthError.cancelled))
+            #expect(await stage.auth.signInAsGroup(crew, as: a) == expected)
+        }
+        isAsItWas(stage)
+    }
+
+    @Test func groupSignInFailed() async {
+        // A server that would end it on the website opens no sheet, nor one that doesn't say.
+        let stage = await launched(start("https://app.test"), .json(["success": true, "data": ["authUrl": "https://groups.test/authorize", "group": .string(crew)]]),
+                                   .json(["success": false, "error": "That group could not be found", "code": "GroupNotFound"], status: 404), .offline, alone: true)
+        for _ in 0 ..< 2 {
+            #expect(await stage.auth.signInAsGroup(crew, as: a) == .failed(XRPCError(status: nil, code: nil, message: "Couldn\u{2019}t sign in as the group.")))
+        }
+        guard case .failed(let unknown) = await stage.auth.signInAsGroup(crew, as: a) else { Issue.record("not refused"); return }
+        #expect(unknown.code == "GroupNotFound" && unknown.status == 404)
+        guard case .failed(let offline) = await stage.auth.signInAsGroup(crew, as: a) else { Issue.record("not refused"); return }
+        #expect(offline.status == nil && stage.web.opened.isEmpty)
+        // A sheet that didn't open, and a return nobody can confirm.
+        stage.rig.net.enqueue(start(), start(), .status(503))
+        stage.web.then(.error(WebAuthError.failed("No window")))
+        #expect(await stage.auth.signInAsGroup(crew, as: a) == .failed(XRPCError(status: nil, code: nil, message: "No window")))
+        stage.web.then(.address("\(home)?group-signin=done"))
+        guard case .failed = await stage.auth.signInAsGroup(crew, as: a) else { Issue.record("not refused"); return }
+        #expect(stage.web.opened.count == 2 && stage.rig.net.unused == 0)
+        isAsItWas(stage)
+    }
+
+    /// Another trip begun, or the caller gone, before the sheet: it never opens.
+    @Test func groupSignInOvertaken() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let rig = BFFRig(tokens: [a: "tok-a"], active: a) { [start = start(), held = held(true)] request in
+            switch request.path {
+            case "/oauth/session": return try MockTransport.Answer.json(BFFRig.session(a)).get()
+            case "/groups/session": return try held.get()
+            default:
+                for await _ in gate { break }
+                return try start.get()
+            }
+        }
+        let stage = Stage(rig)
+        await stage.auth.start()
+        let first = Task { await stage.auth.signInAsGroup(crew, as: a) }
+        await until { rig.net.requests.count == 2 }
+        let second = Task { await stage.auth.signInAsGroup(crew, as: a) }
+        await until { rig.net.requests.count == 3 }
+        stage.web.then(.address("\(home)?group-signin=done"))
+        open.finish()
+        #expect(await first.value == .cancelled)
+        #expect(await second.value == .signedIn && stage.web.opened.count == 1)
+        let gone = Task { await stage.auth.signInAsGroup(crew, as: a) }
+        gone.cancel()
+        #expect(await gone.value == .cancelled && stage.web.opened.count == 1)
+    }
+
+    /// The account changes under the trip: before the sheet it is given up, and
+    /// after it the session is asked for as the account it is, and none of it
+    /// is said in the next one's.
+    @Test(arguments: [true, false]) func groupSignInAfterASwitch(_ isEarly: Bool) async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let rig = BFFRig(tokens: [a: "tok-a", b: "tok-b"], active: a) { [start = start(), held = held(true)] request in
+            switch request.path {
+            case "/oauth/session": return try MockTransport.Answer.json(BFFRig.session(request.bearer == "tok-a" ? a : b)).get()
+            case isEarly ? "/groups/login" : "/groups/session":
+                for await _ in gate { break }
+                return try (isEarly ? start : held).get()
+            default: return try start.get()
+            }
+        }
+        rig.setAccounts([AccountEntry(did: b, handle: "b.test", lastUsed: 10)])
+        let stage = Stage(rig)
+        await stage.auth.start()
+        await stage.auth.othersCheck?.value
+        if !isEarly { stage.web.then(.address("\(home)?group-signin=done")) }
+        let trip = Task { await stage.auth.signInAsGroup(crew, as: a) }
+        await until { rig.net.requests.contains { $0.path == (isEarly ? "/groups/login" : "/groups/session") } }
+        #expect(await stage.auth.switchAccount(b).ok && stage.auth.session?.did == b)
+        open.finish()
+        #expect(await trip.value == .cancelled && stage.web.opened.count == (isEarly ? 0 : 1))
+        #expect(rig.net.requests.filter { $0.path.hasPrefix("/groups/") }.allSatisfy { $0.bearer == "tok-a" })
+        #expect(rig.tokens.activeDid() == b)
+    }
+
     // MARK: Row 35, several accounts
 
     @Test func row35Pending() async {

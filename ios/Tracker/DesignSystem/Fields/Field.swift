@@ -153,7 +153,7 @@ struct ConceptField<Trailing: View>: View {
 
     var body: some View {
         let isOff = disabled || !isEnabled
-        FieldStack(label: label, note: note, hideLabel: hideLabel, hint: hint, error: error) {
+        FieldStack(label: label, note: note, hideLabel: hideLabel, hint: hint, error: error, isTyping: isFocused) {
             HStack(spacing: 10) {
                 if let leading { ConceptIconView(leading, relativeTo: .callout).foregroundStyle(Palette.dim) }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -316,11 +316,12 @@ struct FieldStack<Box: View, After: View>: View {
     let hideLabel: Bool
     let hint: String?
     let error: String?
+    let isTyping: Bool
     @ViewBuilder let box: Box
     @ViewBuilder let after: After
 
     init(
-        label: String, note: String?, hideLabel: Bool, hint: String?, error: String?, @ViewBuilder box: () -> Box,
+        label: String, note: String?, hideLabel: Bool, hint: String?, error: String?, isTyping: Bool = false, @ViewBuilder box: () -> Box,
         @ViewBuilder after: () -> After = { EmptyView() }
     ) {
         self.label = label
@@ -328,6 +329,7 @@ struct FieldStack<Box: View, After: View>: View {
         self.hideLabel = hideLabel
         self.hint = hint
         self.error = error
+        self.isTyping = isTyping
         self.box = box()
         self.after = after()
     }
@@ -336,7 +338,10 @@ struct FieldStack<Box: View, After: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             if !hideLabel { FieldLabel(label, note: note).namesItsControl() }
             box
-            FieldMessages(hint: hint, error: error)
+            // Not with nothing to say: what a modifier is on takes the stack's spacing.
+            if hint != nil || error != nil {
+                FieldMessages(hint: hint, error: error).staysInViewUnderTyping(isTyping && error != nil)
+            }
             after
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -32,8 +32,11 @@ extension JSONValue {
 
     /// What may have line breaks in it. Everything else is a name, a choice, an address or a figure.
     private static let paragraphs: Set<String> = ["note", "text", "description", "alt", "message"]
-    /// What isn't words, and is longer than they are: a total's sum, where a list goes on.
-    private static let codes: Set<String> = ["expr", "cursor"]
+    /// What isn't words, and is longer than they are: a total's sum, where a
+    /// list goes on, and what a group's role allows. A permission is written
+    /// back as it was read when the role is saved, and one cut short allows
+    /// more than it did.
+    private static let codes: Set<String> = ["expr", "cursor", "permissions"]
     /// A route's line, in a record and in the index.
     private static let routes: Set<String> = ["polyline", "route"]
 
@@ -105,7 +108,7 @@ extension JSONValue {
     }
 
     private static func isAddress(_ text: String) -> Bool {
-        ["at://", "did:", "https://", "http://"].contains { text.hasPrefix($0) } && !text.utf8.contains { $0 <= 0x20 }
+        ["at://", SpaceURI.prefix, "did:", "https://", "http://"].contains { text.hasPrefix($0) } && !text.utf8.contains { $0 <= 0x20 }
     }
 
     private static let markKinds: Set<Unicode.GeneralCategory> = [.nonspacingMark, .enclosingMark, .spacingMark]

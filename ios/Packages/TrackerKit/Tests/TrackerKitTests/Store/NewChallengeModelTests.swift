@@ -8,7 +8,7 @@ import Testing
 
 private let me = StoreVectors.me, mira = "did:plc:mira", rowan = "did:plc:rowan", ana = "did:plc:ana"
 private let crew = StoreVectors.group
-private let createSpace = "com.atproto.simplespace.createSpace", putMember = "com.atproto.simplespace.putMember"
+private let createSpace = "com.atproto.space.createSpace", putMember = "com.atproto.memberspace.putMembers"
 private let down = XRPCError(status: 503, code: nil, message: "down")
 
 @MainActor struct NewChallengeModelTests {
@@ -37,7 +37,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
 
     private func said(_ social: SocialWorld) -> [String] { social.cx.toasts.toasts.map(\.message) }
     private func called(_ social: SocialWorld, _ nsid: String) -> [String] {
-        social.repo.calls.filter { $0.nsid == nsid }.map { $0.input["did"]?.stringValue ?? "" }
+        social.repo.calls.filter { $0.nsid == nsid }.map { $0.people.first ?? "" }
     }
 
     @Test func aPublicOneCountingYourTracker() async throws {
@@ -211,7 +211,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
     @Test func aGroupThatMayBeThere() async throws {
         let (social, run) = try await world(spaces: true), model = readyInANewGroup(social, run)
         social.repo.fail(createSpace, with: down)
-        social.repo.fail("com.atproto.space.listSpaces", with: down, down)
+        social.repo.fail("com.atproto.space.listSpaces:\(SpaceType.group.nsid)", with: down, down)
         await press(model)
         // An edit doesn't take it away.
         model.edit(.groupName("Dawn runs"))
@@ -330,6 +330,96 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
         gate.open()
         await making.value
         #expect(called(social, putMember) == [rowan] && social.store.challenges.isEmpty && said(social).isEmpty)
+        model.stop()
+    }
+
+    // MARK: In an Atmosphere Group
+
+    /// Alex's, who has Run, and is in the Crew, which has a tracker space, and
+    /// the Choir, where nobody has set tracking up. The Hall let them in, and
+    /// waits for a yes.
+    private func amongGroups() async throws -> (AtGroupSheetRig, RepoRecord, NewChallengeModel) {
+        let backend = AtGroupDeed.world()
+        backend.add("did:plc:choir", "choir.groups.test", "The Choir", .open, members: [GroupBackend.alex: ["member"]])
+        let sheet = try await AtGroupSheetRig.tracking(backend), social = sheet.social
+        await social.startSpaces()
+        var run = social.world.create(.number, "run", name: "Run")
+        run.value.merge(["inputMethod": "value", "unit": "km", "scale": 1, "visibility": "public"]) { $1 }
+        social.store.trackers = [run]
+        let model = NewChallengeModel(sheet.cx, invitees: [PersonRef(did: mira, handle: "mira.test", name: "Mira Okafor")])
+        ready(model, run)
+        return (sheet, run, model)
+    }
+
+    /// Which group has it; nobody is added, and it says why where the picker
+    /// would be.
+    @Test func inAnAtmosphereGroup() async throws {
+        let (sheet, _, model) = try await amongGroups(), social = sheet.social, space = try #require(sheet.crew?.trackerSpace)
+        #expect(model.groups.map(\.value) == [space] && model.groups.map(\.label) == ["The Crew"])
+        #expect(model.who.everyone == nil)
+        model.edit(.where(.group))
+        #expect(model.who.everyone == nil && model.picker.state.chosen.map(\.did) == [mira], "a new group takes people")
+        model.edit(.group(space))
+        #expect(model.who.everyone == "Everyone in the group can open it and join.")
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        let made = try #require(model.state.made)
+        #expect(made.spaceURI == space && made.value["allowlist"] == nil && model.state.end?.shares == false)
+        #expect(called(social, putMember).isEmpty && called(social, createSpace).isEmpty && said(social).isEmpty && sheet.refusals.isEmpty)
+        // What counts in it is kept there, too.
+        let mine = try #require(social.store.participation(forChallenge: made.uri))
+        #expect(SpaceURI.spaceOf(mine.value["tracker"]?.stringValue) == space)
+        model.stop()
+    }
+
+    /// Whoever was picked is still picked for anywhere else.
+    @Test func thePicksWaitForAnotherPlace() async throws {
+        let (sheet, _, model) = try await amongGroups(), space = try #require(sheet.crew?.trackerSpace)
+        model.edit(.where(.group))
+        model.edit(.group(space))
+        model.edit(.where(.public))
+        #expect(model.who.everyone == nil && model.picker.state.chosen.map(\.did) == [mira] && model.picker.state.verb == .invite)
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        #expect(model.state.made?.value["allowlist"]?.arrayValue?.compactMap(\.stringValue).contains(mira) == true)
+        model.stop()
+    }
+
+    /// Its page opened it: it runs there.
+    @Test func openedFromItsPageAndOffline() async throws {
+        let (sheet, run, other) = try await amongGroups(), space = try #require(sheet.crew?.trackerSpace)
+        other.stop()
+        let model = NewChallengeModel(sheet.cx, group: space)
+        ready(model, run)
+        #expect(model.draft.where == .group && model.draft.group == space && model.who.everyone != nil)
+        await sheet.social.set(online: false)
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        #expect(model.state.made == nil && !model.state.busy && said(sheet.social) == [NewChallengeState.offlineToast])
+        await sheet.social.set(online: true)
+        #expect(model.submit(now: now) == .create)
+        await model.create()
+        #expect(model.state.made?.spaceURI == space)
+        model.stop()
+    }
+
+    /// A group whose spaces couldn't be read isn't said to have none, and is
+    /// asked again once there is a connection.
+    @Test func aGroupThatCouldNotBeRead() async throws {
+        let (sheet, _, model) = try await amongGroups()
+        model.stop()
+        sheet.set { entry in
+            entry.roster = nil
+            entry.rosterState = .error
+            entry.trackerSpace = nil
+        }
+        await sheet.social.set(online: false)
+        model.start()
+        await sheet.settle()
+        #expect(model.groups.isEmpty)
+        await sheet.social.set(online: true)
+        await sheet.rig.settle { !model.groups.isEmpty }
+        #expect(model.groups.map(\.label) == ["The Crew"])
         model.stop()
     }
 }

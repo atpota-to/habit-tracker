@@ -60,7 +60,7 @@ import TrackerKit
     @Test func anUnblockAndItsUndo() async throws {
         let app = try await launch("-fixture default"), did = try #require(Self.mira.did), store = app.store
         store.blockUser(did)
-        BlockWithUndo.unblock(Self.mira, toasts: app.toasts, unblock: { store.unblockUser(did) }) { store.blockUser(did) }
+        BlockWithUndo.unblock(Self.mira, store: store, toasts: app.toasts, unblock: { store.unblockUser(did) }) { store.blockUser(did) }
         let toast = try #require(app.toasts.toasts.last)
         #expect(!store.isBlocked(did) && toast.message == "Unblocked Somebody Else." && toast.action?.label == "Undo")
         toast.action?.perform()

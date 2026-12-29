@@ -25,7 +25,12 @@
  * fetch wrapper reads it). A link to approve the app for your group, sent by
  * someone else, would otherwise leave them holding a session your roles
  * granted. A session approved by anyone but the person who started the flow is
- * given back at once.
+ * given back at once, and so is one whose host names nobody.
+ *
+ * A browser may ask for the same return twice (a reload, a navigation the phone
+ * re-issues while the first is still working). The first spends the state, so
+ * how it ended is kept beside it for a few minutes (`group-return:<state>`: the
+ * way back and the group, never a session) and the repeat is told the same.
  */
 
 const { AsyncLocalStorage } = require('async_hooks');
@@ -33,10 +38,11 @@ const { NodeOAuthClient } = require('@atproto/oauth-client-node');
 const { JoseKey } = require('@atproto/jwk-jose');
 const config = require('./config');
 const { publicFetch } = require('./hosts');
-const { sessionStore, stateStore, requestLock } = require('./oauth-storage');
+const { sessionStore, stateStore, requestLock, REPLAY_TTL_MS, REPLAY_WAIT_MS, REPLAY_POLL_MS } = require('./oauth-storage');
 const { TtlCache } = require('./ttl-cache');
 
 const OWNER_PREFIX = 'group-owner:';
+const RETURN_PREFIX = 'group-return:';
 const SESSION_PREFIX = 'group:';
 
 // Per request: the member the host named in its token response.
@@ -134,42 +140,94 @@ async function startGroupSignIn(personDid, group, appState = {}) {
   return url instanceof URL ? url.toString() : String(url);
 }
 
+/** Our own state (JSON) as an object, {} for anything else. */
+function stateOf(text) {
+  try {
+    return JSON.parse(text || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** Keep where a return stands, or forget it (null). Best effort: a sign-in that worked must not fail here. */
+async function noteReturn(stateKey, note) {
+  const key = `${RETURN_PREFIX}${stateKey}`;
+  try {
+    await (note ? stateStore.set(key, note, REPLAY_TTL_MS) : stateStore.del(key));
+  } catch (error) {
+    console.warn('⚠️ [Groups] could not note a return:', error.message);
+  }
+}
+
+/**
+ * How the return for this state ended, { redirect, group }, for a repeat of it;
+ * null for one that didn't sign anyone in, or that was never here. One still
+ * being worked on is waited for, as a repeat of the main callback waits
+ * (oauth-storage.js#CallbackReplayStore).
+ */
+async function recallReturn(stateKey) {
+  if (!stateKey) return null;
+  const deadline = Date.now() + REPLAY_WAIT_MS;
+  for (;;) {
+    const note = await stateStore.get(`${RETURN_PREFIX}${stateKey}`).catch(() => null);
+    if (note?.group) return note;
+    if (!note || Date.now() + REPLAY_POLL_MS >= deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, REPLAY_POLL_MS));
+  }
+}
+
 /**
  * Finish a group sign-in from the host's redirect. Resolves
  * { personDid, groupDid, scope, appState }, or throws with `code`:
- * 'unknown_state' (expired or not ours), 'not_you' (someone else approved).
+ * 'unknown_state' (expired, already spent or not ours: see recallReturn),
+ * 'refused' (the host said no, or the code couldn't be exchanged), 'not_you'
+ * (someone else approved), 'nobody_named' (the host doesn't say who did). The
+ * last three carry `appState`, so the callback knows where the sign-in was
+ * asked for.
  */
 async function finishGroupSignIn(params) {
   const stateKey = params.get('state');
   const owner = stateKey ? await stateStore.get(`${OWNER_PREFIX}${stateKey}`) : null;
   if (!owner?.personDid) throw Object.assign(new Error('This sign-in has expired. Try again.'), { code: 'unknown_state' });
+  // Before that note goes, so that a repeat which finds it gone knows to wait.
+  await noteReturn(stateKey, { working: true });
   await stateStore.del(`${OWNER_PREFIX}${stateKey}`);
 
   const client = await clientFor(owner.personDid);
   const ctx = {};
-  // Only a sign-in may make a session's row (oauth-storage.js#whileSigningIn).
-  const { session, state } = await sessionStore.whileSigningIn(() =>
-    tokenContext.run(ctx, () => client.callback(params, { redirect_uri: config.groupRedirectUri })));
-
-  let appState = {};
+  let done;
   try {
-    appState = JSON.parse(state || '{}');
-  } catch {}
+    // Only a sign-in may make a session's row (oauth-storage.js#whileSigningIn).
+    done = await sessionStore.whileSigningIn(() =>
+      tokenContext.run(ctx, () => client.callback(params, { redirect_uri: config.groupRedirectUri })));
+  } catch (error) {
+    // The library puts our state on its error once it has read (and spent) the
+    // state's row. Only that and the message go on: its error holds the
+    // callback's params too, the authorization code among them.
+    const spent = /^Unknown authorization session/.test(error.message); // by a repeat of this return
+    if (!spent) await noteReturn(stateKey, null);
+    throw Object.assign(new Error(error.message), { code: spent ? 'unknown_state' : 'refused', appState: stateOf(error.state) });
+  }
+  const { session, state } = done;
+  const appState = stateOf(state);
 
-  // Who approved must be who asked. A host that doesn't name the member
-  // (one that isn't group-host) can't be checked; the person who started the
-  // flow is the one signed in to this app, so the session stays theirs.
-  if (ctx.member && ctx.member !== owner.personDid) {
+  // Who approved must be who asked. Where the host names nobody it may have
+  // been anyone, so that session isn't kept either.
+  if (ctx.member !== owner.personDid) {
+    await noteReturn(stateKey, null);
     await session.signOut().catch(() => {});
     await sessionStore.forceDelete(sessionKey(owner.personDid, session.did)).catch(() => {});
-    throw Object.assign(new Error('Someone else approved this sign-in. Sign in at the group host as yourself.'), {
-      code: 'not_you',
-      appState,
-    });
+    throw Object.assign(
+      new Error(ctx.member
+        ? 'Someone else approved this sign-in. Sign in at the group host as yourself.'
+        : 'The group’s host doesn’t say who approved this sign-in, so it can’t be used here.'),
+      { code: ctx.member ? 'not_you' : 'nobody_named', appState },
+    );
   }
 
+  await noteReturn(stateKey, { redirect: appState.redirect_uri, group: session.did });
   const info = await session.getTokenInfo(false).catch(() => null);
-  return { personDid: owner.personDid, groupDid: session.did, member: ctx.member || null, scope: info?.scope || null, appState };
+  return { personDid: owner.personDid, groupDid: session.did, member: ctx.member, scope: info?.scope || null, appState };
 }
 
 /** This person's session for `groupDid`, or null when they haven't signed the app in as it. */
@@ -225,6 +283,7 @@ async function forgetAllGroupSessions(personDid, { timeoutMs = 5000 } = {}) {
 module.exports = {
   startGroupSignIn,
   finishGroupSignIn,
+  recallReturn,
   restoreGroupSession,
   groupSessionInfo,
   forgetGroupSession,

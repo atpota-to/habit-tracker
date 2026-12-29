@@ -27,7 +27,7 @@ import Testing
         #expect(!FolderMembers.isChallengeUri(nil))
         // One in a space is a challenge too.
         #expect(FolderMembers.isChallengeUri(
-            "at://did:plc:a/space/app.ethogram.space.group/3k/did:plc:b/app.ethogram.challenge/c1"))
+            "at:space/did:plc:a/app.ethogram.space.group/3k/did:plc:b/app.ethogram.challenge/c1"))
     }
 
     @Test func whatCanBeAdded() {

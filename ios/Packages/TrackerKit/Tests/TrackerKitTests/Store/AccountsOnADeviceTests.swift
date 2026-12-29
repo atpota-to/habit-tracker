@@ -211,7 +211,7 @@ import Testing
     /// A clock on a tracker in a space runs on this device alone: it waits in
     /// its account's snapshot, and signing out of that account asks first.
     @Test func aClockOnlyHere() async {
-        let world = await world(), clock = "at://\(Self.a)/space/app.ethogram.personal/self/\(Self.a)/app.ethogram.time/x"
+        let world = await world(), clock = "at:space/\(Self.a)/app.ethogram.personal/self/\(Self.a)/app.ethogram.time/x"
         world.store.runningTimer = RunningClock(trackerUri: clock, startedAt: "2026-10-18T10:00:00.000Z")
         world.store.persist()
         #expect(await world.auth.switchAccount(Self.b).ok)

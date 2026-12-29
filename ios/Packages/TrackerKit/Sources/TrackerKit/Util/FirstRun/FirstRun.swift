@@ -443,7 +443,7 @@ public enum FirstRun {
             let name = norm(area.name)
             guard !name.isEmpty else { return nil }
             let members = CheckinModel.unique(area.ideaIds.compactMap { uris[$0] })
-                .filter { $0.utf8.starts(with: "at://".utf8) && Areas.canJoinArea(uri: $0, partSpace: partSpace) }
+                .filter { SpaceURI.isAtURI($0) && Areas.canJoinArea(uri: $0, partSpace: partSpace) }
             guard members.count >= 2 else { return nil }
             return AreaWrite(templateId: area.templateId, name: area.name, members: members,
                              into: have.first { $0.name == name }?.folder)

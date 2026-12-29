@@ -107,11 +107,10 @@ public enum Paths {
         return "/profile/\(URIComponent.encode(actor))/\(URIComponent.encode(tab))"
     }
 
-    /// One logged entry with its thread, from its at:// URI: its space
+    /// One logged entry with its thread, from its address: its space
     /// permalink in a space; Friends when there is no entry.
     public static func activityPath(_ uri: String?) -> String {
-        guard let uri, PathText.hasPrefix(uri, "at://") else { return friendsPath }
-        guard let p = Permalinks.splitAtUri(uri) else { return friendsPath }
+        guard SpaceURI.isAtURI(uri), let p = Permalinks.splitAtUri(uri) else { return friendsPath }
         if p.space != nil { return Permalinks.recordPath(forUri: uri) ?? friendsPath }
         return activityPath(did: p.did, rkey: p.rkey)
     }

@@ -42,7 +42,7 @@ struct CallbackQueryTests {
             == "https://app.example/profile/did:plc:mira?tab=1#x")
         #expect(try stripped("https://app.example/challenge/did:plc:a/3k?ref=%40mira&signin=n1")
             == "https://app.example/challenge/did:plc:a/3k?ref=%40mira")
-        let group = "https://app.example/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fspace%2Fapp.ethogram.group%2F3kg"
+        let group = "https://app.example/friends/groups?group=at%3Aspace%2Fdid%3Aplc%3Aa%2Fapp.ethogram.group%2F3kg"
         #expect(try stripped(group) == group)
         // Nothing of the trip's, so nothing is written again.
         #expect(try stripped("https://app.example/x?q=a%20b&t=~") == "https://app.example/x?q=a%20b&t=~")

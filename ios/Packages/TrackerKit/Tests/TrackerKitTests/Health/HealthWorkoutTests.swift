@@ -229,7 +229,7 @@ private enum W {
 
     @Test func inASpace() {
         var t = W.tracker()
-        let space = "at://did:plc:me/space/app.ethogram.personal/self"
+        let space = "at:space/did:plc:me/app.ethogram.personal/self"
         t = TrackerRef(uri: "\(space)/did:plc:me/app.ethogram.dataset/t", rkey: "t", cid: nil, collection: t.collection, space: space, value: t.value)
         let row = W.plan([W.workout()], t).overlay.first
         #expect(row?.uri == "\(space)/did:plc:me/app.ethogram.entry/3n4hiioj6k23w" && row?.spaceURI == space)
@@ -275,7 +275,7 @@ private enum W {
     @Test func anAccountLeaves() {
         let mine = "at://did:plc:me/app.ethogram.dataset/run", theirs = "at://did:plc:other/app.ethogram.dataset/run"
         // In a group of mine, by another member: theirs.
-        let inGroup = "at://did:plc:me/space/app.ethogram.group/3kgroup/did:plc:other/app.ethogram.dataset/run"
+        let inGroup = "at:space/did:plc:me/app.ethogram.group/3kgroup/did:plc:other/app.ethogram.dataset/run"
         var ledger = Ledger(trackers: [mine: .init(copied: ["a"]), theirs: .init(copied: ["b"]), inGroup: .init(copied: ["c"])])
         ledger.removeAll(did: "did:plc:me")
         #expect(Set(ledger.trackers.keys) == [theirs, inGroup])

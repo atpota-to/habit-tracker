@@ -246,7 +246,7 @@ import Testing
         let personal = FriendsBench.record("number", "pulse", space: FriendsBench.PERSONAL, ["name": "Resting pulse", "visibility": "unlisted"])
         let crew = FriendsBench.record("number", "crew", space: B.GROUP, ["name": "Crew km", "visibility": "unlisted"])
         let open = Self.draft(), own = Self.draft { $0.where = .group; $0.group = B.GROUP }, unmade = Self.draft { $0.where = .group }
-        let other = Self.draft { $0.where = .group; $0.group = "at://\(B.ME)/space/\(B.NS).group/3other" }
+        let other = Self.draft { $0.where = .group; $0.group = "at:space/\(B.ME)/\(B.NS).group/3other" }
         func binds(_ t: TrackerRef?, _ d: ChallengeDraft) -> Bool { G.bindsAsIs(t, d, spaceOf: \.space) }
         func words(_ t: TrackerRef?, _ d: ChallengeDraft) -> TakePart { G.takePartWords(t, d, spaceOf: \.space) }
         let copy = "Take part with a tracker set up for it"

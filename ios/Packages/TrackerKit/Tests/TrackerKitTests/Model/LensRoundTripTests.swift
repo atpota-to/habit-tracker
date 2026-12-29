@@ -14,7 +14,7 @@ import Testing
 @Suite struct LensRoundTripTests {
     static let did = "did:plc:me"
     /// P of §6.13.
-    static let personal = "at://did:plc:me/space/app.ethogram.personal/self"
+    static let personal = "at:space/did:plc:me/app.ethogram.personal/self"
 
     private func sortedJSON<T: Encodable>(_ value: T) throws -> String {
         let encoder = TrackerJSON.encoder
@@ -193,7 +193,7 @@ import Testing
         let follow = RepoRecord(uri: "at://did:plc:me/app.ethogram.follow/f", rkey: "f", cid: "bafy",
                                 collection: TrackerCollection.follow.nsid, space: Self.personal,
                                 value: ["subject": "did:plc:you"])
-        #expect(try sortedJSON(follow) == #"{"cid":"bafy","collection":"app.ethogram.follow","rkey":"f","space":"at://did:plc:me/space/app.ethogram.personal/self","uri":"at://did:plc:me/app.ethogram.follow/f","value":{"subject":"did:plc:you"}}"#)
+        #expect(try sortedJSON(follow) == #"{"cid":"bafy","collection":"app.ethogram.follow","rkey":"f","space":"at:space/did:plc:me/app.ethogram.personal/self","uri":"at://did:plc:me/app.ethogram.follow/f","value":{"subject":"did:plc:you"}}"#)
         for record in [tracker, follow] {
             #expect(try decode(RepoRecord.self, try sortedJSON(record)) == record)
         }
@@ -268,7 +268,7 @@ import Testing
 
     // MARK: Item 21, the envelope half
 
-    static let joinedRow = #"{"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/app.ethogram.personal/self","value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}"#
+    static let joinedRow = #"{"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at:space/did:plc:me/app.ethogram.personal/self","value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}"#
 
     private func persisted(_ json: String) throws -> RepoRecord {
         let object = try #require(try TrackerJSON.decode(Data(json.utf8)).objectValue)
@@ -775,7 +775,7 @@ extension LensRoundTripTests {
     }
 
     @Test func item20TheFolderPart() throws {
-        let json = #"{"$type":"app.ethogram.folderPart","folder":"at://did:plc:me/app.ethogram.folder/3kfol","members":["at://did:plc:me/app.ethogram.number/3kpub","at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3knum","at://did:plc:me/app.ethogram.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}"#
+        let json = #"{"$type":"app.ethogram.folderPart","folder":"at://did:plc:me/app.ethogram.folder/3kfol","members":["at://did:plc:me/app.ethogram.number/3kpub","at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3knum","at://did:plc:me/app.ethogram.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}"#
         let part = try decode(FolderPartValue.self, json)
         #expect(part.folder == "at://did:plc:me/app.ethogram.folder/3kfol")
         #expect(part.members?.count == 3)

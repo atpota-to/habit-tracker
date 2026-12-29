@@ -60,7 +60,30 @@ import Testing
         #expect(Notifications.text(row(["type": "referral", "actor_handle": "a"])) == "@a joined through your invite")
         #expect(Notifications.typeWord["like"] == "Like")
         #expect(Notifications.typeWord["comment"] == "Reply")
-        #expect(Notifications.typeWord.count == 6)
+        #expect(Notifications.typeWord.count == 9)
+    }
+
+    /// The rows the app makes about a group: the group is the actor, and the
+    /// row says its name.
+    @Test func groupRows() throws {
+        let group = "did:plc:crew", name: JSONObject = ["group_name": "Thursday crew"]
+        func about(_ type: String, _ fields: JSONObject = [:]) -> NotificationRow {
+            row(["type": .string(type), "actor_did": .string(group)].merging(fields) { $1 })
+        }
+        #expect(Notifications.text(about("group_invite", name)) == "Thursday crew invited you to join")
+        #expect(Notifications.text(about("group_admitted")) == "You’re in the group")
+        #expect(Notifications.text(about("group_requests", name.merging(["record": ["count": 3]]) { $1 }))
+            == "3 people are waiting to join Thursday crew")
+        #expect(Notifications.text(about("group_requests")) == "0 people are waiting to join your group")
+        #expect(AtGroups.noticeTypes.sorted().map { Notifications.typeWord[$0] } == ["Group", "Invite", "Group"])
+
+        #expect(Notifications.target(about("group_invite", ["actor_handle": "crew.groups.test"])) == .group(ref: "crew.groups.test"))
+        #expect(Notifications.target(about("group_admitted", ["actor_handle": ""])) == .group(ref: group))
+        #expect(Notifications.target(row(["type": "group_requests"])) == nil)
+
+        let whole = about("group_invite", name)
+        #expect(whole.groupName == "Thursday crew" && whole.json["group_name"] == "Thursday crew")
+        #expect(try JSONDecoder().decode(NotificationRow.self, from: JSONEncoder().encode(whole)) == whole)
     }
 
     // MARK: Where a row leads

@@ -55,8 +55,8 @@ import UIKit
         func page(reading: Duration = .seconds(1)) -> DeleteAccountViewModel {
             let c = container
             var now = ContinuousClock.now
-            return DeleteAccountViewModel(.init(store: c.store, spaces: c.spaces, support: c.support, auth: c.auth, sync: c.sync,
-                                                deletion: c.deletion, health: nil, clock: c.clock)) {
+            return DeleteAccountViewModel(.init(store: c.store, spaces: c.spaces, groups: c.groups, support: c.support, auth: c.auth,
+                                                sync: c.sync, deletion: c.deletion, health: nil, clock: c.clock)) {
                 now += reading
                 return now
             }
@@ -135,7 +135,7 @@ import UIKit
         let shown = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(contentsOf: app.world.files.widgetSnapshot))
         let names = Set(shown.trackers.map(\.id))
         #expect(shown.did == app.alex && names.count > 3)
-        let kinds = ["backend-profile", "checkin-device", "notif-seen", "share", "spaces"].map { "tracker-\($0)-\(app.alex)" }
+        let kinds = ["backend-profile", "checkin-device", "notif-seen", "share", "spaces", "spaces-support"].map { "tracker-\($0)-\(app.alex)" }
         #expect(app.named(app.alex) == ["\(app.alex.replacing(":", with: "%3A")).json"] + kinds, "a copy of it, and what is kept by its name")
         #expect(Set(app.naming(app.alex, but: Self.mira)).isSuperset(of: ["outbox.jsonl", "tracker-accounts", "tracker-places", "widget-snapshot.json"]))
         #expect(hers.contains("tracker-share-\(Self.mira)") && hers.contains { $0.hasSuffix(".json") })
@@ -175,6 +175,17 @@ import UIKit
         #expect(!c.router.overlays.open.contains { $0.kind == .accounts })
         c.deletion.finish()
         #expect(c.auth.marks.note == nil)
+    }
+
+    /// Someone else's private group keeps you on its list; an Atmosphere Group
+    /// is one you can leave, or delete, yourself (C-302).
+    @Test(arguments: ["-spaces", "-spaces member", "-groups", "-groups -spaces member"]) func whatItSaysOfGroups(_ words: String) async throws {
+        let app = try await launch("-fixture default \(words)"), c = app.container, inAtGroups = words.contains("-groups")
+        try await wait { c.spaces.status == .ready && (!inAtGroups || c.groups.status == .ready && !c.groups.mine.isEmpty) }
+        let page = app.page(), stays = "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first."
+        #expect(page.goes.contains("You stay on the member list of groups you’re in until their owners remove you.") == words.contains("member"))
+        #expect(page.stays.contains(stays) == inAtGroups)
+        #expect(page.goes.contains("Your private space, and what you added to groups"))
     }
 
     /// The files about Apple Health, and the copies of them that couldn't be

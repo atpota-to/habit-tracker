@@ -65,6 +65,7 @@ extension View {
             .environment(container.deletion)
             .environment(container.store)
             .environment(container.spaces)
+            .environment(container.groups)
             .environment(container.sync)
             .environment(container.toasts)
             .environment(container.device)

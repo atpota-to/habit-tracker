@@ -1,16 +1,18 @@
 // atproto Spaces, the app's private data (docs/ios/port/03-services.md
 // §2.8.2, §3.8; `src/services/spaceService.js`): whether this account's host
-// serves them, the spaces themselves (`com.atproto.simplespace.*`), and the
-// records in them (`com.atproto.space.*`).
+// serves them, the spaces themselves and the records in them
+// (`com.atproto.space.*`), and who is in a private group
+// (`com.atproto.memberspace.*`).
 //
 // Your own repo in a space is read and written as the public one is. Another
 // member's needs a space credential, whose key the backend holds, so
 // `readAcrossMembers` asks the backend.
 //
-// Most hosts don't serve spaces yet, so nothing assumes they do: ask
+// Not every host serves spaces, so nothing assumes one does: ask
 // `probeSupport` first. Read docs/SPACES.md before changing what goes where.
 
 import Foundation
+import Synchronization
 
 // MARK: - Support
 
@@ -34,52 +36,67 @@ public struct SpaceProbe: Sendable, Hashable {
     }
 }
 
-/// The last word on whether the account's host serves spaces. A yes keeps. A
-/// no is asked again after a day, since hosts are gaining them now; one heard
-/// or read in this run of the app keeps until `reset`.
-public actor SpaceSupportCache {
-    private static let key = "tracker-spaces-support"
+/// The last word on whether each account's host serves spaces: one's may and
+/// the next one's not. A yes keeps. A no is asked again after a day, since
+/// hosts are gaining them now; one heard or read in this run of the app keeps
+/// until `reset`.
+public final class SpaceSupportCache: Sendable {
+    /// One word for the whole device, as builds before this kept it.
+    private static let deviceKey = "tracker-spaces-support"
     private static let noLastsMs = 24 * 60 * 60 * 1000
+
+    static func key(_ did: String) -> String { "\(deviceKey)-\(did)" }
+
+    private struct Heard {
+        var known: [String: Bool] = [:]
+        /// How often one was forgotten: a probe still out then has nothing to say.
+        var resets = 0
+    }
 
     private let kv: any KeyValueStore
     private let now: @Sendable () -> Date
-    private var known: Bool?
-    /// Whose word this is: `reset` starts the next account's.
-    private(set) var account = 0
+    private let heard = Mutex(Heard())
 
     public init(kv: any KeyValueStore, now: @escaping @Sendable () -> Date) {
         self.kv = kv
         self.now = now
     }
 
+    var resets: Int { heard.withLock { $0.resets } }
+
     /// nil: ask the host.
-    public func cached() -> Bool? {
-        if let known { return known }
-        let saved = kv.string(forKey: Self.key).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue
-        if saved?["v"] == true {
-            known = true
-        } else if saved?["v"] == false, JSEpoch.ms(now()) - (saved?["at"]?.intValue ?? 0) < Self.noLastsMs {
-            known = false
+    public func cached(_ did: String) -> Bool? {
+        heard.withLock { heard in
+            if let known = heard.known[did] { return known }
+            let saved = kv.string(forKey: Self.key(did)).flatMap { try? TrackerJSON.decode(Data($0.utf8)) }?.objectValue
+            if saved?["v"] == true {
+                heard.known[did] = true
+            } else if saved?["v"] == false, JSEpoch.ms(now()) - (saved?["at"]?.intValue ?? 0) < Self.noLastsMs {
+                heard.known[did] = false
+            }
+            return heard.known[did]
         }
-        return known
     }
 
-    public func store(_ served: Bool) {
-        known = served
-        kv.setString(OrderedJSON.object([.init("v", .bool(served)), .init("at", .int(JSEpoch.ms(now())))]).stringify(), forKey: Self.key)
+    /// The host's answer to a question asked after `resets` of them; dropped
+    /// when one has been forgotten since, or it would outlive its account here.
+    func store(_ served: Bool, of did: String, asked resets: Int) {
+        heard.withLock { heard in
+            guard heard.resets == resets else { return }
+            heard.known[did] = served
+            kv.setString(OrderedJSON.object([.init("v", .bool(served)), .init("at", .int(JSEpoch.ms(now())))]).stringify(), forKey: Self.key(did))
+        }
     }
 
-    /// The host's answer to a question asked of `account`; dropped when that
-    /// one has been left since, or the next would be told what its host never said.
-    func store(_ served: Bool, for account: Int) {
-        if account == self.account { store(served) }
-    }
-
-    /// Forgets it: signed out, or asked to look again.
-    public func reset() {
-        account += 1
-        known = nil
-        kv.setString(nil, forKey: Self.key)
+    /// Forgets what `did`'s host was heard to serve: it signed out here, or
+    /// left the device.
+    public func reset(_ did: String) {
+        heard.withLock { heard in
+            heard.resets += 1
+            heard.known[did] = nil
+            kv.setString(nil, forKey: Self.key(did))
+            kv.setString(nil, forKey: Self.deviceKey)
+        }
     }
 }
 
@@ -175,18 +192,18 @@ public struct SpaceService: Sendable {
         return own
     }
 
-    /// Whether spaces work for this account: the backend must have asked for
-    /// them and the host must serve them. `force` asks the host again.
-    public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, force: Bool = false) async -> SpaceProbe {
+    /// Whether spaces work for `did`: the backend must have asked for them and
+    /// its host must serve them. `force` asks the host again.
+    public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, did: String, force: Bool = false) async -> SpaceProbe {
         guard hasAgent, capabilities.spaces else { return SpaceProbe(supported: false, reason: .backend) }
-        let account = await cache.account
-        if !force, let known = await cache.cached() { return SpaceProbe(supported: known, reason: known ? nil : .pds) }
+        if !force, let known = cache.cached(did) { return SpaceProbe(supported: known, reason: known ? nil : .pds) }
+        let resets = cache.resets
         do {
-            _ = try await agent.listSpaces(limit: 1)
-            await cache.store(true, for: account)
+            _ = try await agent.listSpaces(limit: 1, type: SpaceType.group.nsid)
+            cache.store(true, of: did, asked: resets)
             return SpaceProbe(supported: true)
         } catch where doesntKnowSpaces(error) {
-            await cache.store(false, for: account)
+            cache.store(false, of: did, asked: resets)
             return SpaceProbe(supported: false, reason: .pds)
         } catch {
             // Offline, a busy host, a bare 404, a session that ended: no answer either way.
@@ -195,56 +212,62 @@ public struct SpaceService: Sendable {
     }
 
     /// The same, by what the backend said of itself at sign-in.
-    public func probeSupport(force: Bool = false) async -> SpaceProbe {
-        await probeSupport(capabilities: client.capabilities, hasAgent: true, force: force)
+    public func probeSupport(did: String, force: Bool = false) async -> SpaceProbe {
+        await probeSupport(capabilities: client.capabilities, hasAgent: true, did: did, force: force)
     }
 
-    /// Forgets what `probeSupport` heard.
-    public func resetSupportCache() async {
-        await cache.reset()
+    /// Forgets what `probeSupport` heard of `did`'s host.
+    public func resetSupportCache(of did: String) {
+        cache.reset(did)
     }
 
     // MARK: Spaces
 
-    /// Every space this account holds a repo in, or those of one type.
-    public func listSpaces(type: String? = nil) async throws -> [String] {
+    /// The spaces of one type this account holds a repo in or is the authority
+    /// of. A host answers only a listing this sign-in's grants cover whole: one
+    /// of every type would take a grant for every type, so each names its own,
+    /// and the personal space's its authority too (the grant is for your own).
+    public func listSpaces(_ type: SpaceType, authority: String? = nil) async throws -> [String] {
+        try await listSpaces(nsid: type.nsid, authority: authority)
+    }
+
+    /// The same for a type that isn't the app's own: a group's (`AtGrp`).
+    public func listSpaces(nsid: String, authority: String? = nil) async throws -> [String] {
         var out: [String] = []
         try await eachCursor { cursor in
-            let page = try await agent.listSpaces(limit: 100, cursor: cursor, type: type)
+            let page = try await agent.listSpaces(limit: 100, cursor: cursor, type: nsid, authority: authority)
             out += page.uris
             return page.cursor
         }
         return out
     }
 
-    /// `{ uri, readPolicy, writePolicy, appAccess }`.
+    /// All of `did`'s: its personal space and the groups it is in. One listing
+    /// that fails fails both, or its spaces would look gone.
+    public func ownSpaces(did: String) async throws -> [String] {
+        async let personal = listSpaces(.personal, authority: did)
+        async let groups = listSpaces(.group)
+        return try await personal + groups
+    }
+
+    /// `{ space, policy }`, of a space this account is the authority of.
     public func getSpace(_ space: String) async throws -> JSONObject? {
         try await agent.getSpace(space: space)
     }
 
-    /// Makes a space: only its members read it and write to it, through any
-    /// app they sign in to, unless told otherwise. Its address when the host
-    /// names it.
-    public func createSpace(type: String, skey: String? = nil, readPolicy: JSONObject? = nil, writePolicy: JSONObject? = nil,
-                            appAccess: JSONObject? = nil) async throws -> String? {
-        var input: JSONObject = [
-            "type": .string(type),
-            "readPolicy": .object(readPolicy ?? SpacePolicy.memberList),
-            "writePolicy": .object(writePolicy ?? SpacePolicy.memberList),
-            "appAccess": .object(appAccess ?? AppAccess.open),
-        ]
+    /// Makes a space under this account, with one of `SpacePolicy`'s: unless
+    /// told otherwise a member list, said to whoever is in it, through any app
+    /// they sign in to. Its address when the host names it.
+    public func createSpace(type: String, skey: String? = nil, policy: JSONObject = SpacePolicy.member()) async throws -> String? {
+        var input: JSONObject = ["spaceType": .string(type), "policy": .object(policy)]
         if let skey, !skey.isEmpty { input["skey"] = .string(skey) }
         return try await agent.createSpace(input).flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    /// Changes the policies given and leaves the others.
-    public func updateSpace(_ space: String, readPolicy: JSONObject? = nil, writePolicy: JSONObject? = nil,
-                            appAccess: JSONObject? = nil) async throws {
-        var input: JSONObject = ["space": .string(space)]
-        input["readPolicy"] = readPolicy.map(JSONValue.object)
-        input["writePolicy"] = writePolicy.map(JSONValue.object)
-        input["appAccess"] = appAccess.map(JSONValue.object)
-        try await agent.updateSpace(input)
+    /// Puts `policy` in place of the space's own, whole: one of another `$type`
+    /// drops what the old one kept, its member list included.
+    public func updateSpace(_ space: String, policy: JSONObject) async throws {
+        try await agent.updateSpace(space: space, policy: policy)
     }
 
     public func deleteSpace(_ space: String) async throws {
@@ -252,14 +275,12 @@ public struct SpaceService: Sendable {
     }
 
     /// The account's one personal space, made the first time. Its address is
-    /// fixed, so "there is one already" is the answer every time after.
+    /// fixed, so "there is one already" is the answer every time after. It has
+    /// no member list: its authority is its only reader.
     public func ensurePersonalSpace(did: String) async throws -> String {
-        let uri = Self.address(did, .personal, personalSkey)
+        let uri = "\(SpaceURI.prefix)\(did)/\(SpaceType.personal.nsid)/\(personalSkey)"
         do {
-            let made = try await createSpace(type: SpaceType.personal.nsid, skey: personalSkey) ?? uri
-            // Its only member. A host that adds the owner itself may refuse this.
-            try? await putMember(made, did: did)
-            return made
+            return try await createSpace(type: SpaceType.personal.nsid, skey: personalSkey, policy: SpacePolicy.personal) ?? uri
         } catch let error as XRPCError where error.code == "SpaceAlreadyExists" {
             return uri
         }
@@ -283,23 +304,25 @@ public struct SpaceService: Sendable {
 
     /// What a space is called: the folder its owner named it with, else the
     /// first challenge in it (a space made for one and never named), else nil.
-    /// Someone else's space keeps its name in their repo, so the backend reads it.
+    /// Someone else's space keeps its name in their repo, so the backend reads
+    /// it. Throws when a member's host didn't answer and no folder came: theirs
+    /// may be the one with the name.
     public func loadSpaceLabel(_ space: String) async throws -> String? {
         let (challenge, folder) = (TrackerCollection.challenge.nsid, TrackerCollection.folder.nsid)
-        let records = try await readAcrossMembers(space: space, collections: [challenge, folder]).records
+        let read = try await readAcrossMembers(space: space, collections: [challenge, folder])
         func name(in collection: String) -> String? {
-            records.lazy.filter { $0.collection == collection }
+            read.records.lazy.filter { $0.collection == collection }
                 .compactMap { $0.value?.objectValue?["name"]?.stringValue }.first { !$0.isEmpty }
         }
-        return name(in: folder) ?? name(in: challenge)
-    }
-
-    private static func address(_ did: String, _ type: SpaceType, _ skey: String) -> String {
-        "at://\(did)/\(SpaceURI.marker)/\(type.nsid)/\(skey)"
+        if let name = name(in: folder) { return name }
+        guard !read.partial else { throw JSONValue.unanswered("spaces/read") }
+        return name(in: challenge)
     }
 
     // MARK: Members
 
+    /// Who is in a private group, for the account that made it. Anyone else in
+    /// it reads `readPublishedMembers`.
     public func listMembers(_ space: String) async throws -> [SpaceMember] {
         var out: [SpaceMember] = []
         try await eachCursor { cursor in
@@ -310,14 +333,40 @@ public struct SpaceService: Sendable {
         return out
     }
 
-    /// Lets someone in, or changes what they may do; the two are replaced together.
+    /// Lets people in, or changes what they may do, all in one write; each
+    /// one's two are replaced together.
+    public func putMembers(_ space: String, _ members: [SpaceMember]) async throws {
+        let members = members.filter { !$0.did.isEmpty }
+        guard !members.isEmpty else { return }
+        try await agent.putMembers(space: space, members)
+    }
+
+    /// The same for one.
     public func putMember(_ space: String, did: String, read: Bool = true, write: Bool = true) async throws {
-        try await agent.putMember(space: space, did: did, read: read, write: write)
+        try await putMembers(space, [SpaceMember(did: did, read: read, write: write)])
     }
 
     /// Closes the door from now on. What their app has read already is theirs: say so.
     public func removeMember(_ space: String, did: String) async throws {
-        try await agent.removeMember(space: space, did: did)
+        try await agent.removeMembers(space: space, dids: [did])
+    }
+
+    /// The member list a private group's host writes into its maker's repo in
+    /// the space, so that anyone in it can see who else is. Only that copy
+    /// counts. nil when none is there: the group doesn't publish one. Whoever
+    /// reads it is in it, so an empty one is never a list. Throws when the
+    /// maker's host didn't answer, or not in full: that says neither.
+    public func readPublishedMembers(_ space: String) async throws -> [SpaceMember]? {
+        guard let at = SpaceURI.parse(space) else { return nil }
+        let read = try await readAcrossMembers(space: at.spaceUri, collections: [SpacePublished.member], dids: [at.authority])
+        guard !read.partial else { throw JSONValue.unanswered("spaces/read") }
+        let members = read.records.filter { row in
+            JSText.utf8Equal(row.did, at.authority) && row.collection == SpacePublished.member && row.rkey.hasPrefix("did:")
+        }.map { row in
+            func may(_ what: String) -> Bool { row.value?.objectValue?[what] != .bool(false) }
+            return SpaceMember(did: row.rkey, read: may("read"), write: may("write"))
+        }
+        return members.isEmpty ? nil : members
     }
 
     // MARK: Records, in this account's own repo
@@ -349,8 +398,9 @@ public struct SpaceService: Sendable {
         return out
     }
 
-    /// Everyone's records in a space, or those of `dids`. `partial`: at least
-    /// one host didn't answer, which must be said, never shown as the whole group.
+    /// Everyone's records in a space, or those of `dids`: the others' held to
+    /// what a record can say, this account's own whole. `partial`: at least one
+    /// host didn't answer, which must be said, never shown as the whole group.
     public func readAcrossMembers(space: String, collections: [String], dids: [String]? = nil) async throws -> SpaceReadResult {
         try await client.readSpace(space: space, collections: collections, dids: dids, as: did)
     }

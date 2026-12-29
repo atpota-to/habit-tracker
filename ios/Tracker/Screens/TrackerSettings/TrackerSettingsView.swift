@@ -14,6 +14,7 @@ struct TrackerSettingsView: View {
     @State private var shown: TrackerSettingsViewModel?
     @Environment(TrackerStore.self) private var store
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
     @Environment(SyncStatus.self) private var sync
     @Environment(ToastCenter.self) private var toasts
     @Environment(AppRouter.self) private var router
@@ -37,7 +38,7 @@ struct TrackerSettingsView: View {
         guard let uri = record.uri else { return nil }
         if let tracker = store.tracker(byUri: uri) {
             return router.settingsDrafts.model(for: tracker, tools: TrackerSettingsTools(
-                store: store, spaces: spaces, sync: sync, toasts: toasts, router: router, clock: clock, health: health))
+                store: store, spaces: spaces, groups: groups, sync: sync, toasts: toasts, router: router, clock: clock, health: health))
         }
         return shown.flatMap { $0.isGoing && $0.uri == uri ? $0 : nil }
     }

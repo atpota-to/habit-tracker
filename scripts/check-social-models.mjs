@@ -1147,6 +1147,9 @@ await group('foreign · what someone else wrote is held to what a record can say
   ok(held('note', long).length === 3000 && held('description', long).length === 3000 && held('text', long).length === 3000, 'a note, a description, a reply: 3,000')
   ok(held('expr', 'a + '.repeat(128)).length === 512 && held('handle', 'a.'.repeat(126)).length === 252, 'a total’s sum and a handle keep their own length')
   ok(held('polyline', '_p'.repeat(90000)).length === 7200 && held('uri', `at://${'a'.repeat(90000)}`).length === 3000, 'a route, an address')
+  ok(held('uri', `at:space/did:web:${'a'.repeat(400)}/x/y`).length === 421, 'an address in a private space is one too')
+  const allows = `space:x?${'collection=app.ethogram.number&'.repeat(12)}action=read`
+  ok(foreign({ permissions: [allows] }).permissions[0] === allows, 'what a role allows comes whole: cut, it would allow more')
   ok([...held('name', `a${'\u0301'.repeat(400000)}`)].length === 9, '8 marks on a letter')
   ok(foreign({ allowlist: Array.from({ length: 10000 }, (_, i) => `did:plc:p${i}`) }).allowlist.length === 500, 'a list: 500, so an allowlist asks Bluesky 20 times at most')
   ok(foreign(Array.from({ length: 2000 }, () => ({ a: 1 }))).length === 2000, 'an answer’s rows are not a record’s list')

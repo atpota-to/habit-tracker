@@ -123,6 +123,20 @@ import Testing
         #expect(page.body == .comingOnline)
     }
 
+    /// The groups' rows come from the app, so they show while the AppView is
+    /// dark, and nobody asks Bluesky who a group is.
+    @Test func aGroupsRowsNeedNoAppView() async throws {
+        reader.answer = (true, [["type": "group_invite", "actor_did": "did:plc:crew", "group_name": "Thursday crew",
+                                 "created_at": "2026-10-18T19:00:00.000Z"], Self.row("follow", "2026-10-18T18:00:00.000Z")])
+        let (social, _, page) = try await rig(dark: true)
+        social.net.answer("app.bsky.actor.getProfiles") { _ in ["profiles": []] }
+        page.start()
+        await social.until { page.body == .days && !social.net.asked("app.bsky.actor.getProfiles").isEmpty }
+        let asked = social.net.asked("app.bsky.actor.getProfiles")
+        #expect(asked.contains { $0.contains("did:plc:mira") } && !asked.contains { $0.contains("did:plc:crew") })
+        page.stop()
+    }
+
     /// The people behind them, by their profiles once those are read.
     @Test func whoDidIt() async throws {
         let mira: JSONValue = ["did": "did:plc:mira", "handle": "mira.test", "displayName": "Mira Okafor"]

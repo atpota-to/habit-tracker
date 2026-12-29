@@ -5,16 +5,20 @@
 
 import Foundation
 
-/// A row of the AppView's `trackerapp_notifications`. Every key is optional: a
-/// row the app can't read whole still shows as what it does say.
+/// A row of the AppView's `trackerapp_notifications`, or one of the app's own
+/// about a group (`AtGroups.notificationRows`), shaped the same. Every key is
+/// optional: a row the app can't read whole still shows as what it does say.
 public struct NotificationRow: Sendable, Hashable, Codable {
     public var id: JSONValue?
     public var key: String?
     /// `challenge_invite`, `challenge_join`, `comment`, `follow`, `like`,
-    /// `referral`, or a type this app doesn't know.
+    /// `referral`, one of `AtGroups.noticeTypes`, or a type this app doesn't
+    /// know.
     public var type: String?
     public var actorDid: String?
     public var actorHandle: String?
+    /// The group's name, on a row about one: its actor is the group.
+    public var groupName: String?
     public var subjectUri: String?
     public var subjectCollection: String?
     /// The record that caused it, or the parts of it the AppView kept.
@@ -23,13 +27,15 @@ public struct NotificationRow: Sendable, Hashable, Codable {
     public var createdAt: String?
 
     public init(id: JSONValue? = nil, key: String? = nil, type: String? = nil, actorDid: String? = nil,
-                actorHandle: String? = nil, subjectUri: String? = nil, subjectCollection: String? = nil,
-                record: JSONObject? = nil, indexedAt: String? = nil, createdAt: String? = nil) {
+                actorHandle: String? = nil, groupName: String? = nil, subjectUri: String? = nil,
+                subjectCollection: String? = nil, record: JSONObject? = nil, indexedAt: String? = nil,
+                createdAt: String? = nil) {
         self.id = id
         self.key = key
         self.type = type
         self.actorDid = actorDid
         self.actorHandle = actorHandle
+        self.groupName = groupName
         self.subjectUri = subjectUri
         self.subjectCollection = subjectCollection
         self.record = record
@@ -42,7 +48,8 @@ public struct NotificationRow: Sendable, Hashable, Codable {
     public init(json row: JSONObject) {
         self.init(id: row["id"] == .null ? nil : row["id"], key: row["key"]?.stringValue,
                   type: row["type"]?.stringValue, actorDid: row["actor_did"]?.stringValue,
-                  actorHandle: row["actor_handle"]?.stringValue, subjectUri: row["subject_uri"]?.stringValue,
+                  actorHandle: row["actor_handle"]?.stringValue, groupName: row["group_name"]?.stringValue,
+                  subjectUri: row["subject_uri"]?.stringValue,
                   subjectCollection: row["subject_collection"]?.stringValue, record: row["record"]?.objectValue,
                   indexedAt: row["indexed_at"]?.stringValue, createdAt: row["created_at"]?.stringValue)
     }
@@ -52,7 +59,7 @@ public struct NotificationRow: Sendable, Hashable, Codable {
         let pairs: [(String, JSONValue?)] = [
             ("id", id), ("key", key.map(JSONValue.string)), ("type", type.map(JSONValue.string)),
             ("actor_did", actorDid.map(JSONValue.string)), ("actor_handle", actorHandle.map(JSONValue.string)),
-            ("subject_uri", subjectUri.map(JSONValue.string)),
+            ("group_name", groupName.map(JSONValue.string)), ("subject_uri", subjectUri.map(JSONValue.string)),
             ("subject_collection", subjectCollection.map(JSONValue.string)), ("record", record.map(JSONValue.object)),
             ("indexed_at", indexedAt.map(JSONValue.string)), ("created_at", createdAt.map(JSONValue.string)),
         ]
@@ -75,6 +82,8 @@ public enum NotificationTarget: Sendable, Hashable {
     case challenge(String)
     /// An entry and its replies.
     case activity(String)
+    /// A group's page, by its handle or its DID.
+    case group(ref: String)
     /// Any other record's own page.
     case record(String)
 }
@@ -120,6 +129,7 @@ public enum Notifications {
     public static let typeWord = [
         "challenge_invite": "Invite", "challenge_join": "Join", "follow": "Follow", "like": "Like",
         "comment": "Reply", "referral": "Referral",
+        "group_invite": "Invite", "group_admitted": "Group", "group_requests": "Group",
     ]
 
     /// When it happened, in ms since 1970: 0 for a row with no time, NaN for
@@ -131,6 +141,7 @@ public enum Notifications {
 
     /// The row's sentence.
     public static func text(_ n: NotificationRow?) -> String {
+        if let words = AtGroups.noticeText(type: n?.type, name: n?.groupName, count: n?.record?["count"]?.intValue) { return words }
         let who = n?.actorHandle.flatMap { $0.isEmpty ? nil : "@\($0)" } ?? "Someone"
         func recordWords(_ key: String) -> String? {
             guard let value = n?.record?[key], jsTruthy(value) else { return nil }
@@ -151,6 +162,9 @@ public enum Notifications {
     /// row's own collection, never read off the subject's address.
     public static func target(_ n: NotificationRow?) -> NotificationTarget? {
         guard let n else { return nil }
+        if let type = n.type, AtGroups.noticeTypes.contains(type) {
+            return [n.actorHandle, n.actorDid].compactMap(\.self).first { !$0.isEmpty }.map { .group(ref: $0) }
+        }
         if n.type == "follow" || n.type == "referral" {
             guard let did = n.actorDid, !did.isEmpty else { return nil }
             return .profile(did: did, handle: n.actorHandle?.isEmpty == false ? n.actorHandle : nil)

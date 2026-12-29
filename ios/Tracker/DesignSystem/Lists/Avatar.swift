@@ -43,6 +43,7 @@ struct Avatar: View {
     private let initials: String?
     private let size: AvatarSize
     private let imageURL: URL?
+    private let picture: CGImage?
     private let label: String?
     private let tone: AvatarTone
     /// The address that didn't load, so it isn't asked for again.
@@ -50,16 +51,19 @@ struct Avatar: View {
 
     /// - Parameters:
     ///   - initials: What to draw in place of the name's own: "You".
+    ///   - picture: One already read, for what has no public address: a group's
+    ///     (`GroupFace`).
     ///   - label: Its words for VoiceOver, where no words beside it say whose it
     ///     is; `nil` hides it.
     init(
-        name: String, initials: String? = nil, size: AvatarSize = .s40, imageURL: URL? = nil, label: String? = nil,
-        tone: AvatarTone = .neutral
+        name: String, initials: String? = nil, size: AvatarSize = .s40, imageURL: URL? = nil, picture: CGImage? = nil,
+        label: String? = nil, tone: AvatarTone = .neutral
     ) {
         self.name = name
         self.initials = initials
         self.size = size
         self.imageURL = imageURL
+        self.picture = picture
         self.label = label
         self.tone = tone
     }
@@ -70,7 +74,11 @@ struct Avatar: View {
             .frame(width: size.diameter, height: size.diameter)
             .background(tone == .ink ? Palette.ink : Palette.avatar, in: .circle)
             .overlay {
-                if let imageURL, imageURL != failedURL { picture(imageURL) }
+                if let picture {
+                    filling(Image(decorative: picture, scale: 1))
+                } else if let imageURL, imageURL != failedURL {
+                    loading(imageURL)
+                }
             }
             .clipShape(.circle)
             .accessibilityElement(children: .ignore)
@@ -90,10 +98,12 @@ struct Avatar: View {
             .foregroundStyle(tone == .ink ? Palette.onInk : Palette.ink2)
     }
 
-    private func picture(_ url: URL) -> some View {
+    private func filling(_ image: Image) -> some View { image.resizable().scaledToFill().accessibilityIgnoresInvertColors() }
+
+    private func loading(_ url: URL) -> some View {
         RemoteImage(URLRequest(url: url), side: size.diameter) { phase in
             switch phase {
-            case .success(let image): image.resizable().scaledToFill().accessibilityIgnoresInvertColors()
+            case .success(let image): filling(image)
             case .failure: Color.clear.onAppear { failedURL = url }
             default: Color.clear
             }

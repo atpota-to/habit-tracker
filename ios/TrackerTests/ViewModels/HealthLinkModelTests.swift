@@ -33,7 +33,7 @@ import TrackerKit
         }
 
         var tools: HealthTools {
-            HealthTools(store: store, spaces: app.spaces, toasts: app.toasts, clock: app.clock, engine: app.health)
+            HealthTools(store: store, spaces: app.spaces, groups: app.groups, toasts: app.toasts, clock: app.clock, engine: app.health)
         }
 
         func tracker(_ name: String) throws -> TrackerRef { try #require(store.trackers.first { $0.tracker.name == name }) }

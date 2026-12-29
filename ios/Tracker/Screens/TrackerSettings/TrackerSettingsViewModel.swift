@@ -12,6 +12,7 @@ import TrackerKit
 @MainActor struct TrackerSettingsTools {
     let store: TrackerStore
     let spaces: SpaceStore
+    let groups: AtGroupStore
     let sync: SyncStatus
     let toasts: ToastCenter
     let router: AppRouter
@@ -80,7 +81,7 @@ import TrackerKit
 
     /// The same, for what changes its Apple Health.
     func healthTools(_ engine: HealthEngine?) -> HealthTools {
-        HealthTools(store: store, spaces: tools.spaces, toasts: tools.toasts, clock: tools.clock, engine: engine)
+        HealthTools(store: store, spaces: tools.spaces, groups: tools.groups, toasts: tools.toasts, clock: tools.clock, engine: engine)
     }
 
     /// What the tracker holds, which the form is measured against.

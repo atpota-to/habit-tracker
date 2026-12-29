@@ -1136,7 +1136,7 @@ check('a clock only this device has: another tab’s save doesn’t end it, and 
   // Stopped in the tab that opened with it, while the first still shows it.
   await tab.open()
   eq(tab.state.runningTimer?.startedAt, startedAt, 'in a tab opened since')
-  pass(HOUR)
+  at(new RealDate(RealDate.parse(startedAt) + HOUR).toISOString()) // an hour from its start, however slowly this ran
   await tab.store.stopClock()
   await tab.settle()
   await d.store.logNumber(d.tracker(w.uri('number', 'water')), 2)

@@ -178,6 +178,23 @@ import Testing
         #expect(store.occurrencesSeen[Self.evening] == merged)
     }
 
+    /// The host's copy names a tracker in a space, which no check-in of this
+    /// app's writes. Merged it would be said again in public, so only this
+    /// device's answers go.
+    @Test func aSpacesTrackerIsNotRepeated() async {
+        await world.signIn()
+        store.startOccurrence("evening")
+        store.answerOccurrence(Self.evening, trackerUri: Self.T("water"))
+        let ours = held
+        var remote = Self.desktop
+        remote["answered"] = [Self.T("run"), V.uri(in: V.personal, "number", "pulse")].json
+        #expect(LeakRule.namesSpace(remote))
+        put(remote)
+        await world.flush()
+        #expect(onHost() == ours && onHost()?["answered"] == [Self.T("water")].json)
+        #expect(onHost().map(LeakRule.namesSpace) == false && world.queued.isEmpty)
+    }
+
     /// 3, 4 and 6. Read first: an undo stays undone, and what the other device
     /// took away stays away.
     @Test func undoneOverWhatWasRead() async {

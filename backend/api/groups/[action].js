@@ -3,8 +3,13 @@
  * function for every route under /groups/:
  *
  *   GET  /groups/resolve?group=<handle|did>   who a group is and where it lives
- *   GET  /groups/login?group=&redirect_uri=   start signing the app in AS the group
- *   GET  /groups/callback                     the group host sends the browser back here
+ *   GET  /groups/login?group=&redirect_uri=   start signing the app in AS the group:
+ *                                             { authUrl, group, redirect_uri }, the last
+ *                                             where it will end, a page of the frontend
+ *                                             or the native app's address
+ *   GET  /groups/callback                     the group host sends the browser back here,
+ *                                             and it goes on there with `group-signin`
+ *                                             and `group` or `error`, never a session
  *   GET  /groups/session?group=               { signedIn, scope } for this person
  *   POST /groups/logout   { group }           give this person's group session back
  *   POST /groups/act      { group, method, http, params, input }
@@ -213,8 +218,14 @@ function checkActTarget(groupDid, method, params, input) {
   if (!inviteWrite) throw httpError(403, 'As the group, the app writes only in the group’s spaces and invites in someone’s inbox');
 }
 
-function frontendBase(redirect) {
-  return redirect && config.isAllowedFrontend(redirect) ? redirect : config.frontendUrl;
+/**
+ * Where a group sign-in may end: a page of the web frontend, or one of the
+ * native app's addresses, character for character (lib/config.js). Anything
+ * else, the frontend. Asked when it starts and again when it comes back: the
+ * state may name an address that is no longer listed.
+ */
+function returnBase(redirect) {
+  return redirect && config.isAllowedRedirect(redirect) ? redirect : config.frontendUrl;
 }
 
 const handlers = {
@@ -239,10 +250,16 @@ const handlers = {
 
   async login(req) {
     const personDid = await personOf(req);
-    const redirect = frontendBase(req.query.redirect_uri);
+    const redirect = returnBase(req.query.redirect_uri);
     const g = await resolveGroup(req.query.group);
+    // No consent page is forced for the native app's custom scheme, as
+    // api/oauth/login.js forces one: a session ends at the scheme there. Here
+    // it stays on this server, under whoever this token belongs to, and an app
+    // that claims the scheme reads only that someone signed in as the group.
     const authUrl = await groupOAuth.startGroupSignIn(personDid, g.did, { redirect_uri: redirect });
-    return { authUrl, group: g.did };
+    // Where it will end, so the native app opens no sheet that would leave it
+    // on the website.
+    return { authUrl, group: g.did, redirect_uri: redirect };
   },
 
   async session(req) {
@@ -364,24 +381,32 @@ async function blob(req, res) {
 
 async function callback(req, res) {
   const params = new URLSearchParams(req.url.split('?')[1] || '');
-  // The frontend address rides in the app state; on an error before the
+  // The address to go back to rides in the app state; on an error before the
   // state is read, the configured frontend.
   const back = (base, fields) => {
     const url = new URL(base);
     for (const [k, v] of Object.entries(fields)) if (v != null) url.searchParams.set(k, v);
     return url.toString();
   };
-  if (params.get('error')) {
-    return res.redirect(back(config.frontendUrl, { 'group-signin': 'failed', error: params.get('error_description') || params.get('error') }));
-  }
+  const denied = params.get('error');
+  const done = (redirect, group) => res.redirect(back(returnBase(redirect), { 'group-signin': 'done', group }));
   try {
-    const done = await groupOAuth.finishGroupSignIn(params);
-    const base = frontendBase(done.appState?.redirect_uri);
-    return res.redirect(back(base, { 'group-signin': 'done', group: done.groupDid }));
+    const { appState, groupDid } = await groupOAuth.finishGroupSignIn(params);
+    return done(appState?.redirect_uri, groupDid);
   } catch (e) {
+    // The same return again: the first one's way back, not an error that would
+    // undo it.
+    const before = e.code === 'unknown_state' && !denied ? await groupOAuth.recallReturn(params.get('state')) : null;
+    if (before) return done(before.redirect, before.group);
     console.error('❌ [Groups] sign-in callback failed:', e.message);
-    // Back to the page that asked, where its state was read; else the frontend.
-    return res.redirect(back(frontendBase(e.appState?.redirect_uri), { 'group-signin': 'failed', error: e.message }));
+    // A denial, and an approval by someone else or by nobody the host names, go
+    // back to where the sign-in was asked for. So does any other failure for the
+    // native app, whose sheet waits for it; the web's lands on the frontend's
+    // root, as it always has.
+    const asked = e.appState?.redirect_uri;
+    const goesBack = denied || ['not_you', 'nobody_named'].includes(e.code) || config.isAllowedNativeRedirect(asked);
+    const error = denied ? params.get('error_description') || denied : e.message;
+    return res.redirect(back(returnBase(goesBack && asked), { 'group-signin': 'failed', error }));
   }
 }
 

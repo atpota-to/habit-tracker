@@ -5583,4 +5583,5 @@ after a row went answers nothing (§11.3, 00 C-275).
 
 `27-bluesky-graph.md` §4.1 is the spec (00 C-284). Here, §9.2: the profile step
 offers them between the profile and the invite, and §9.4: Finish writes the
-choice after the profile and before the trackers. Written without Xcode.
+choice after the profile and before the trackers. Written without Xcode, and run
+in it the same day.

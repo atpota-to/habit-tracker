@@ -36,6 +36,9 @@ struct PreviewRecordsAt: Sendable {
     /// The private parts the saved snapshot holds though the personal space
     /// isn't served: read in a session where it was.
     let keptParts: Set<String>
+    /// The Atmosphere Groups, with `-groups`; what they hold is no part of
+    /// `account`, `spaces` or `members`.
+    let groups: PreviewGroups?
 
     /// `fixture-<variant>.json`, as `preview-fixtures.mjs#previewFile` names it.
     static func file(_ variant: String) -> String {
@@ -44,7 +47,8 @@ struct PreviewRecordsAt: Sendable {
 
     /// - Parameter withPeople: the people's file is the largest, and read
     ///   only when they are served.
-    init(variant: String, spaces mode: PreviewArguments.Spaces, now: String?, cal: JSCalendar, withPeople: Bool, read: Reader) throws {
+    init(variant: String, spaces mode: PreviewArguments.Spaces, now: String?, cal: JSCalendar, withPeople: Bool, withGroups: Bool = false,
+         read: Reader) throws {
         let base = try read("fixture-default.json")
         let known = (base["variants"]?.arrayValue ?? []).compactMap(\.stringValue)
         guard variant == "artboard" || known.contains(variant) else {
@@ -62,6 +66,8 @@ struct PreviewRecordsAt: Sendable {
             try own.apply(json: patch["own"]?.objectValue)
         }
 
+        var groups = withGroups ? try PreviewGroups(json: read("fixture-groups.json")) : nil
+
         // The moments: the one they were built at, and the one asked for.
         guard let zone = base["zone"]?.stringValue.flatMap(TimeZone.init(identifier:)), let built = base["built"]?.stringValue else {
             throw PreviewArgumentError("fixture-default.json doesn't say when it was built")
@@ -76,7 +82,7 @@ struct PreviewRecordsAt: Sendable {
         try account.apply(json: weekday)
 
         var records: [String: JSONObject] = [:]
-        for row in account.rows + people.rows + own.rows { records[row.uri] = row.value }
+        for row in account.rows + people.rows + own.rows + (groups?.repos.rows ?? []) { records[row.uri] = row.value }
         let fixed = Set((base["fixed"]?.arrayValue ?? []).compactMap(\.stringValue))
         var shift = PreviewShift(from: from, to: cal, days: days, fixed: fixed, records: records)
 
@@ -109,8 +115,9 @@ struct PreviewRecordsAt: Sendable {
         own = own.mapRows { shift.moved($0) }.mapRows { row in
             Self.isLater(row.value, than: moment, cal: cal) || !Self.isAttached(row, to: entries, of: people) ? nil : row
         }
+        groups?.move(by: &shift, since: since)
+        self.groups = groups
         self.built = built
-        self.account = account
         self.people = people
         self.own = own
         device = Self.moved(device: patch["device"]?.objectValue ?? base["device"]?.objectValue ?? [:], by: &shift)
@@ -118,11 +125,11 @@ struct PreviewRecordsAt: Sendable {
                                          displayName: base["account"]?.objectValue?["displayName"]?.stringValue ?? "")
 
         let held = base["spaces"]?.objectValue ?? [:]
-        spaces = (held["list"]?.arrayValue ?? []).compactMap(\.objectValue).compactMap { space in
+        var spaces: [PreviewHost.Space] = (held["list"]?.arrayValue ?? []).compactMap(\.objectValue).compactMap { space in
             guard let at = space["uri"]?.stringValue.map({ shift.address($0) }), let parts = SpaceURI.parse(at) else { return nil }
             return PreviewHost.Space(uri: at, type: parts.type, skey: parts.skey)
         }
-        members = Dictionary((held["members"]?.objectValue ?? [:]).map { uri, list in
+        var members = Dictionary((held["members"]?.objectValue ?? [:]).map { uri, list in
             (shift.address(uri), (list.arrayValue ?? []).compactMap(\.objectValue).map {
                 SpaceMember(did: $0["did"]?.stringValue ?? "", read: $0["read"] != .bool(false), write: $0["write"] != .bool(false))
             })
@@ -131,11 +138,17 @@ struct PreviewRecordsAt: Sendable {
             PreviewPerson(key: "", did: $0["did"]?.stringValue ?? "", handle: $0["handle"]?.stringValue ?? "",
                           displayName: $0["displayName"]?.stringValue ?? "")
         }
+        if mode.isMember, let membership = PreviewMembership(spaces: spaces, members: group) {
+            account = account.mapRows(membership.moved)
+            spaces = spaces.map { membership.moved($0, publishesMembers: mode == .member) }
+            members = Dictionary(uniqueKeysWithValues: members.map { (membership.address($0.key), $0.value) })
+        }
+        (self.account, self.spaces, self.members) = (account, spaces, members)
         directory = others.map { PreviewPeople(json: $0) }
         supporters = (others?["supporters"]?.arrayValue ?? []).compactMap(\.objectValue).map { shift.moved($0) }
         exempt = Set((others?["levelsExempt"]?.arrayValue ?? []).compactMap(\.stringValue).map { shift.address($0) })
         notificationsSeen = others?["notifSeen"]?.stringValue.flatMap { JSDate.parse($0, cal: from) }.map { shift.moment($0) }
-        keptParts = Set((patch["kept"]?.objectValue?[mode.rawValue]?.arrayValue ?? []).compactMap(\.stringValue))
+        keptParts = Set((patch["kept"]?.objectValue?[mode.isMember ? PreviewArguments.Spaces.on.rawValue : mode.rawValue]?.arrayValue ?? []).compactMap(\.stringValue))
     }
 
     // MARK: Moments

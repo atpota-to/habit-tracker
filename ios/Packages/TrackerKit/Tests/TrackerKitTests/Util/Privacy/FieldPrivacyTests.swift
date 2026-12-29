@@ -11,8 +11,8 @@ import Testing
 enum PrivacyFixtures {
     static let me = "did:plc:me"
     static let them = "did:plc:them"
-    static let personal = "at://did:plc:me/space/app.ethogram.personal/self"
-    static let group = "at://did:plc:me/space/app.ethogram.group/3kgroup"
+    static let personal = "at:space/did:plc:me/app.ethogram.personal/self"
+    static let group = "at:space/did:plc:me/app.ethogram.group/3kgroup"
     static let now = Date(timeIntervalSince1970: 1_793_698_200) // 2026-11-03T09:30:00Z
     static let later = Date(timeIntervalSince1970: 1_793_815_200) // 2026-11-04T18:00:00Z
     static let written = Date(timeIntervalSince1970: 1_793_642_400) // 2026-11-02T18:00:00Z
@@ -358,17 +358,17 @@ enum PrivacyFixtures {
     }
 
     @Test func partURI() {
-        let whole = "at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kaaa"
+        let whole = "at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kaaa"
         #expect(P.partRecordURI(personal: F.personal, did: F.me, rkey: "3kaaa") == whole)
         #expect(P.partRecordURI(personal: F.group, did: F.me, rkey: "3kaaa") == nil)
-        let theirs = "at://did:plc:them/space/app.ethogram.personal/self"
+        let theirs = "at:space/did:plc:them/app.ethogram.personal/self"
         #expect(P.partRecordURI(personal: theirs, did: F.me, rkey: "3kaaa") == nil)
         #expect(P.partRecordURI(personal: F.personal, did: F.me, rkey: "") == nil)
         #expect(P.partRecordURI(personal: F.personal + "/did:plc:me/app.ethogram.entry/x", did: F.me, rkey: "3kaaa") == whole)
         let asked: [(String?, String?)] = [
             (F.personal, F.me), (F.personal, nil), (whole, F.me), (F.group, nil),
             ("at://did:plc:me/app.ethogram.entry/x", nil), (F.personal, F.them),
-            ("at://did:plc:me/space/app.ethogram.personal/other", F.me), (nil, nil),
+            ("at:space/did:plc:me/app.ethogram.personal/other", F.me), (nil, nil),
         ]
         #expect(asked.map { P.isPersonalSpaceURI($0.0, did: $0.1) } == [true, true, true, false, false, false, false, false])
     }

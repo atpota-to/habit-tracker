@@ -18,7 +18,7 @@ import Testing
     private static let metric = FormsFixture.metric
     /// `NOW_P`: Thursday 17 December 2026.
     private static let now = FormsFixture.at("2026-12-17T12:00:00Z")
-    private static let personal = "at://did:plc:x/space/app.ethogram.personal/self"
+    private static let personal = "at:space/did:plc:x/app.ethogram.personal/self"
 
     private func stop(_ step: FormStep, _ d: TrackerDraft) -> String { F.stepBlocker(step, d, cal: Self.cal) }
     private func reach(_ step: FormStep, _ d: TrackerDraft) -> FormStep { F.reachableStep(step, d, cal: Self.cal) }
@@ -580,16 +580,16 @@ import Testing
     }
 
     @Test func theAreasATrackerCanBeIn() {
-        let personal = "at://me/space/app.ethogram.personal/self", group = "at://me/space/app.ethogram.group/x"
+        let personal = "at:space/did:plc:me/app.ethogram.personal/self", group = "at:space/did:plc:me/app.ethogram.group/x"
         func record(_ uri: String, _ name: String, _ collection: TrackerCollection, _ space: String? = nil) -> RepoRecord {
             RepoRecord(uri: uri, rkey: SpaceURI.rkeyOf(uri) ?? "", collection: collection.nsid, space: space,
                        value: ["name": .string(name)])
         }
         let body = record("at://me/app.ethogram.folder/a", "Body", .folder)
-        let folders = [body, record("\(group)/me/app.ethogram.folder/d", "Crew", .folder, group)]
+        let folders = [body, record("\(group)/did:plc:me/app.ethogram.folder/d", "Crew", .folder, group)]
         let run = record("at://me/app.ethogram.number/r", "Run", .number)
-        let pulse = record("\(personal)/me/app.ethogram.number/p", "Resting pulse", .number, personal)
-        let crew = record("\(group)/me/app.ethogram.number/k", "Crew km", .number, group)
+        let pulse = record("\(personal)/did:plc:me/app.ethogram.number/p", "Resting pulse", .number, personal)
+        let crew = record("\(group)/did:plc:me/app.ethogram.number/k", "Crew km", .number, group)
         #expect(F.folderChoices(folders) == [body])
         for space in [nil, personal, group] {
             #expect(F.folderChoices(folders, tracker: run, partSpace: space) == [body])
@@ -600,7 +600,7 @@ import Testing
         }
         #expect(F.folderChoices(folders, tracker: pulse, partSpace: personal) == [body])
         #expect(F.folderChoices(folders, inSpace: .personal, partSpace: personal) == [body])
-        for space in [nil, group, "at://you/space/app.ethogram.personal/self"] {
+        for space in [nil, group, "at:space/did:plc:you/app.ethogram.personal/self"] {
             #expect(F.folderChoices(folders, tracker: pulse, partSpace: space).isEmpty)
         }
         for space in [nil, group] { #expect(F.folderChoices(folders, inSpace: .personal, partSpace: space).isEmpty) }

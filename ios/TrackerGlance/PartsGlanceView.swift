@@ -115,11 +115,23 @@ struct GlanceBox: View {
             case .emoji(let emoji):
                 // The emoji's box is the glyph's: 1.2 times its font size.
                 shape.fill(mode.isSystemColoured ? AnyShapeStyle(.quaternary) : AnyShapeStyle(label.palette.tint))
-                    .overlay { EmojiView(emoji, size: side * 0.6, scales: false) }
+                    .overlay { picture(emoji).privacySensitive() }
             }
         }
         .frame(width: side, height: side)
         .widgetAccentable()
         .accessibilityHidden(true)
+    }
+
+    /// In the system's one colour a picture is only its outline, so what is
+    /// light in it is drawn more solid than what is dark: a book keeps its
+    /// pages, a face its eyes, and a black heart is still there.
+    @ViewBuilder private func picture(_ emoji: String) -> some View {
+        let drawn = EmojiView(emoji, size: side * 0.6, scales: false)
+        if mode.isSystemColoured {
+            drawn.opacity(0.3).overlay { drawn.contrast(1.8).luminanceToAlpha() }
+        } else {
+            drawn
+        }
     }
 }

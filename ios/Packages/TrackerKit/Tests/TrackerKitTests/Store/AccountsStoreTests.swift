@@ -11,9 +11,9 @@ import Testing
 @MainActor @Suite struct AccountsStoreTests {
     private typealias V = StoreVectors
     private static let me = StoreWorld.me, b = "did:plc:b", c = "did:plc:c"
-    private static let inSpace = "at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"
+    private static let inSpace = "at:space/did:plc:b/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"
     /// What a sign-out leaves of the keys.
-    private static let kept = ["tracker-spaces-", "tracker-share-", "tracker-notif-seen-"]
+    private static let kept = ["tracker-spaces-", "tracker-spaces-support-", "tracker-groups-", "tracker-share-", "tracker-notif-seen-"]
 
     private static func clock(_ uri: String) -> String {
         #"{"trackerUri":"\#(uri)","startedAt":"2026-10-18T10:00:00.000Z","category":null,"note":null}"#
@@ -34,13 +34,13 @@ import Testing
         (#"{"trackers":[]}"#, false),
         (#"{"trackers":[],"entriesByTracker":{},"runningTimer":{"trackerUri":"not-a-uri","startedAt":"2026-10-18T10:00:00.000Z"}}"#, false),
         // One field is read, whatever the rest of the file says.
-        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"}}"#, true),
-        (#"{"trackers":"nope","runningTimer":{"trackerUri":"at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x","startedAt":5}}"#, true),
-        (#"{"runningTimer":{"trackerUri":"at://did:plc:b/space/app.ethogram.group/3kabc/did:plc:b/app.ethogram.time/x"}}"#, true),
+        (#"{"runningTimer":{"trackerUri":"at:space/did:plc:b/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"}}"#, true),
+        (#"{"trackers":"nope","runningTimer":{"trackerUri":"at:space/did:plc:b/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x","startedAt":5}}"#, true),
+        (#"{"runningTimer":{"trackerUri":"at:space/did:plc:b/app.ethogram.group/3kabc/did:plc:b/app.ethogram.time/x"}}"#, true),
         ("null", false),
         // The field of another type.
         (#"{"runningTimer":[]}"#, false),
-        (#"{"runningTimer":"at://did:plc:b/space/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"}"#, false),
+        (#"{"runningTimer":"at:space/did:plc:b/app.ethogram.personal/self/did:plc:b/app.ethogram.time/x"}"#, false),
         (#"{"runningTimer":{"trackerUri":5}}"#, false),
     ]
 
@@ -70,6 +70,29 @@ import Testing
         #expect(!store.deviceClock(of: Self.me))
     }
 
+    // MARK: The spaces a deletion looks for
+
+    /// `spacesKnownOf` and what the account's copy here names: a space with no
+    /// more in it than an area or an entry is one to delete too, and what an
+    /// earlier build kept in the alpha's form is none.
+    @Test func theSpacesKnownOfAnAccount() throws {
+        let world = StoreWorld(), store = world.store, spaces = SpaceStore()
+        func space(_ key: String) -> String { "at:space/\(Self.b)/app.ethogram.group/3k\(key)" }
+        func row(_ space: String, _ name: String) -> String { #"{"uri":"\#(space)/\#(Self.b)/app.ethogram.\#(name)/x","value":{}}"# }
+        let alpha = "at://\(Self.b)/space/app.ethogram.group/3kold/\(Self.b)/app.ethogram.number/x"
+        let tracker = row(space("tracker"), "number"), entry = row(space("entry"), "entry")
+        try world.writeSnapshot("""
+        {"trackers":[\(tracker),{"uri":"\(alpha)","value":{}}],"entriesByTracker":{"\(space("tracker"))/\(Self.b)/app.ethogram.number/x":[\(entry)]},
+         "folders":[\(row(space("folder"), "folder")),\(row(space("tracker"), "folder"))],"challenges":[\(row(space("challenge"), "challenge"))]}
+        """, for: Self.b)
+        let expected = ["tracker", "entry", "folder", "challenge"].map(space)
+        #expect(store.spacesKnown(of: Self.b, spaces).sorted() == expected.sorted())
+        #expect(store.spacesKnown(of: Self.c, spaces).isEmpty)
+        // And while it is the one you're in.
+        store.initialize(did: Self.b, handle: nil)
+        #expect(store.spacesKnown(of: Self.b, spaces).sorted() == expected.sorted())
+    }
+
     // MARK: Forgetting an account
 
     @Test func forgettingAnAccount() async throws {
@@ -88,7 +111,7 @@ import Testing
 
         store.forgetAccountOnDevice(Self.b)
         #expect(!world.hasSnapshot(Self.b) && !store.deviceClock(of: Self.b))
-        #expect(world.accountKeys(Self.b) == Self.kept, "its spaces' cache is SpaceStore's to forget")
+        #expect(world.accountKeys(Self.b) == Self.kept, "its spaces' and groups' caches are their stores' to forget")
         #expect(world.outbox.count(for: Self.b) == 1, "what it never sent waits for it")
         store.forgetAccountOnDevice(Self.c)
         #expect(world.accountKeys(Self.c) == Self.kept)

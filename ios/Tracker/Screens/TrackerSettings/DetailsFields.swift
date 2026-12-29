@@ -22,6 +22,7 @@ struct NameField: View {
                     label: "Name", text: form.binding(\.name), prompt: SettingsWords.nameExample(form.draft),
                     maxLength: Self.maxLength, focus: focus)
             }
+            .environment(\.controlsShareALine, true)
             // What it reads from Apple Health may stay here; its name doesn't.
             if TrackerForm.healthPreset(form.draft)?.isSensitive == true, !form.isInSpace {
                 FormNote(HealthWords.sensitiveNameNote(store.healthDeviceWord))
@@ -40,7 +41,7 @@ struct EmojiButton: View {
     var body: some View {
         let shown = DetailsMark.emoji(form.draft, isSettings: form.isSettings)
         VStack(alignment: .leading, spacing: 6) {
-            FieldLabel(DetailsMark.label).accessibilityHidden(true)
+            FieldLabel(DetailsMark.label).namesItsControl()
             Button { isPicking = true } label: {
                 Group {
                     if shown.isEmpty {

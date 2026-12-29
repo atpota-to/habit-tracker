@@ -160,7 +160,7 @@ One key on the device, `tracker-deleting-<did>` (`localStorage`; the App
 Group's defaults on iOS):
 
 ```js
-{ v: 1, handle, deleted: 0, total: 1316, spaces: ['at://…'], billing: [],
+{ v: 1, handle, deleted: 0, total: 1316, spaces: ['at:space/…'], billing: [],
   plan: null, device: null }
 ```
 
@@ -438,8 +438,9 @@ long as the page (on iOS the screen) is open.
 **Never another account's.** Before `deleteSpace` the URI is parsed
 (`spaceUri.js`) and its authority must be the flag's DID; before
 `deleteSpaceRecord` the repo must be. On iOS the runner has its own
-`SpaceService(did)` and never touches `SpaceStore`, which follows the account
-in use (§14).
+`SpaceService(did)`, whose `ownSpaces(did:)` is the two listings
+`refreshSpaces` makes (a host answers only one that names its type), and never
+touches `SpaceStore`, which follows the account in use (§14).
 
 **Why groups they made are deleted.** A space belongs to the account that made
 it and can't be handed over. Left standing, it would keep the person's name,
@@ -450,6 +451,10 @@ are the owner alone, isn't named. So `spaceStore.loadMembers` tells a failed
 read from an empty one (`membersRead[space]`). While a group is still being
 read the page leaves it out for a moment; the confirmation names it all the
 same.
+
+**An Atmosphere Group is an account of its own** ([GROUPS.md](../GROUPS.md)), so
+its space is one they are in, never one they made: what they added there goes,
+and the group and their place in it stay, whoever started it.
 
 ## 7. Holding this device still
 
@@ -518,6 +523,7 @@ again."
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>` | check-in times, Later, Let go | removed | removed |
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
 | `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile (`docs/GROUPS.md`) | removed | removed |
+| `tracker-bsky-graph-<did>` | who they follow and block on Bluesky, as last read, while that counts here (D-36) | removed | removed |
 | `tracker-push-sent-<did>` | what the server was told of reminders | removed | removed |
 | `tracker-challenge-notes-<did>`, `tracker-challenges-read-<did>` | challenges' notes and what was read | removed | removed |
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
@@ -543,6 +549,7 @@ stores reset, the next account if one is signed in here, and
 | `widgets/widget-snapshot.json` | the widgets' copy | `writer.clear(did)` | the same, then every kind reloaded |
 | App Group defaults with the web's names | as 8.1 | as 8.1 | as 8.1; the clock's entry by `ClockMemory.forget(did:)` |
 | `tracker-accounts` | the list | the entry stays | the entry goes (`BFFClient.forgetAccount`) |
+| in memory only | the pictures of the Atmosphere Groups it read (`AtGroupPictures`) | dropped | the same |
 | `tracker-places` (`KeptPlaces`) | where each tab was | stays | removed when they are this account's |
 | `runningClock` mirror, Live Activity | the clock | removed | the same |
 | `tracker-first-drain-<did>` | that a queue was here when it signed in (§4.6) | | removed, as every value named for the account is |
@@ -765,7 +772,7 @@ project: `backend/scripts/check-account-sql.mjs`, which says so and passes
 where PGlite isn't installed.
 
 Run `027` again after it and the old `trackerapp_apply_entitlement` is back:
-run `028` and then `031` after it, always.
+run `028`, then `031`, then `032` once that is in, after it, always.
 
 **Before applying**, ask the live project what `trackerapp_025_review_fixes`
 left there (it came from a branch that was never merged; `docs/SETUP.md` §1):
@@ -1369,7 +1376,7 @@ No line before the status has been asked for. Manage subscription is
 | "What’s on this device" | always |
 | "2 groups you made, for everyone in them: Crew km (4 people), Sunday swims (we couldn’t see who’s in it)." (one: "1 group you made, for everyone in it: …"; without a name: "A private group") | §6 |
 | "Challenges you made end for everyone. The trackers people joined with stay theirs." | they made one |
-| "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's |
+| "You stay on the member list of groups you’re in until their owners remove you." | they are in someone else's; on iOS, someone else's private group (00 C-302) |
 | "Your support through Stripe ends. The days left aren’t refunded." | Stripe's is live |
 | "Support through Stripe, if you pay that way, ends. The days left aren’t refunded." | the status couldn't be read |
 
@@ -1386,10 +1393,11 @@ rounded up; over 31,500, "about 2 days" (÷ 31,500).
 **This stays** (a List)
 
 - "Posts you shared to Bluesky"
-- iOS, while it can't use private spaces (its C-283): "What you keep in private
-  spaces or added to groups on the web, until you delete it there"
 - "Books in Bookhive and films in Popfeed" (with a tracker of either)
 - iOS, when something is saved to it: "What [App name] saved to Apple Health"
+- iOS, when they are in an Atmosphere Group or their groups couldn't be read:
+  "Atmosphere Groups you started or joined, and your place in them. Leave or
+  delete a group on its page first." (00 C-302)
 - "Copies others already made"
 - "What others wrote to you, and reports others sent about you, so they can be looked into"
 - "A record of past payments, without your account, so a late notice from Stripe or Apple can’t bring your support back" (when any support is or was theirs, or it couldn't be read)
@@ -1432,9 +1440,7 @@ nothing to type.
 With no whole load: "Everything [App name] keeps in this account." With
 nothing in it: "This account has nothing in it yet. What our server and this
 device keep goes too." Their groups are said again here, by name, as on the
-page. On iOS, while its private spaces are off, never the second, and last: "What
-you keep in private spaces or added to groups on the web stays until you delete it
-there."
+page.
 
 **Keep it** (`secondary`) · **Delete it all** (`primary`; busy: "Checking")
 
@@ -1451,7 +1457,7 @@ closes it; Back leaves the page all the same, and then nothing begins.
 |---|---|---|
 | Question | h1 "Go on deleting?" "You started deleting this account’s [App name] data. 640 records are gone." (not at 0) "Everything [App name] keeps in this account now goes too, also what you saved since." | **Go on deleting** (`primary`) · Stop · Accounts |
 | Records | "640 of 1,316 deleted", or "640 deleted" | Stop · Accounts |
-| Spaces | "Deleting your private spaces." (iOS: not where they are off) | Stop · Accounts |
+| Spaces | "Deleting your private spaces." | Stop · Accounts |
 | Server | "Deleting what our server keeps. This takes about half a minute." | |
 | Device | "Clearing this device." | |
 | under Records and Spaces | web: "Keep this page open." iOS: "Keep [App name] open." | |
@@ -1534,9 +1540,7 @@ Then, in either case, each only when it is so:
 - `billing`: the App Store's and Patreon's lines of §13.1, from the answer,
   else the flag's; on iOS from StoreKit first
 - `spacesOff`: "Private spaces are switched off here at the moment, so none
-  was looked for." iOS (its C-283): "This app can’t use private spaces or
-  groups yet, so nothing in them was deleted. If you use them on the web, sign
-  in there and choose Delete account again."
+  was looked for."
 - "If bsky.social still lists [App name] as a connected app, you can remove it
   there."
 - another account here: "You’ll carry on as @x." (`carryOnWords`)

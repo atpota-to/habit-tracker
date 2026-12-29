@@ -1,10 +1,11 @@
 // Groups and challenges (docs/ios/port/13-screens-social-you.md §6.1 to §6.5;
 // `src/screens/groups/Groups.jsx`; D12): the challenges you're in and where you
-// stand in each, your private groups and what each is doing together, public
-// challenges starting soon, and Start something together. A phone has the last
-// at its foot, in place of the tabs; an iPad in the rail.
+// stand in each, your Atmosphere Groups (`AtGroupsSection`), your private groups
+// and what each is doing together, public challenges starting soon, and Start
+// something together. A phone has the last at its foot, in place of the tabs;
+// an iPad in the rail.
 //
-// A group's page and its parts are in `GroupPageView`.
+// A private group's page and its parts are in `GroupPageView`.
 
 import SwiftUI
 import TrackerKit
@@ -19,6 +20,7 @@ struct GroupsView: View {
 
 private struct GroupsScreen: View {
     @State private var list: ChallengeListModel
+    @State private var atGroups: AtGroupsListModel
     @State private var groups: GroupRowsModel
     @State private var soon: ChallengeDiscoveryModel
     @Environment(\.layoutMode) private var layout
@@ -27,6 +29,7 @@ private struct GroupsScreen: View {
 
     init(_ social: SocialContext) {
         _list = State(initialValue: ChallengeListModel(social))
+        _atGroups = State(initialValue: AtGroupsListModel(social))
         _groups = State(initialValue: GroupRowsModel(social))
         _soon = State(initialValue: ChallengeDiscoveryModel(social, isEnabled: false))
     }
@@ -54,17 +57,22 @@ private struct GroupsScreen: View {
             }
         }
         .modifier(StartFoot { start(size: .lg) })
-        .pullsToRefresh { await store.refresh() }
+        .pullsToRefresh {
+            await store.refresh()
+            await atGroups.refresh()
+        }
         // Until your own list is known, what is left out would leave yours in.
         .onChange(of: list.items.map(\.uri), initial: true) { _, uris in soon.exclude = uris }
         .onChange(of: store.ownRecords == .known, initial: true) { _, known in soon.isEnabled = known }
         .onAppear {
             list.start()
+            atGroups.start()
             groups.start()
             soon.start()
         }
         .onDisappear {
             list.stop()
+            atGroups.stop()
             groups.stop()
             soon.stop()
         }
@@ -80,6 +88,7 @@ private struct GroupsScreen: View {
         return MainColumn {
             VStack(alignment: .leading, spacing: layout == .phone ? Space.s4 : Space.s6) {
                 YourChallenges(items: listed, now: now)
+                AtGroupsSection(model: atGroups)
                 if groups.isSupported || !rows.isEmpty { PrivateGroups(groups: rows, now: now) }
                 if layout == .phone, !soon.items.isEmpty { StartingSoon(items: soon.items, now: now) }
             }
@@ -144,17 +153,21 @@ struct GroupsPage<Content: View>: View {
 struct GroupsSection<Content: View>: View {
     private let title: String
     private let action: SectionAction?
+    private let carded: Bool
     private let content: Content
     @Environment(\.layoutMode) private var layout
 
-    init(title: String, action: SectionAction? = nil, @ViewBuilder content: () -> Content) {
+    /// - Parameter carded: Whether iPad draws a card for it: not in the rail's,
+    ///   which is one.
+    init(title: String, action: SectionAction? = nil, carded: Bool = true, @ViewBuilder content: () -> Content) {
         self.title = title
         self.action = action
+        self.carded = carded
         self.content = content()
     }
 
     var body: some View {
-        if layout == .phone {
+        if layout == .phone || !carded {
             VStack(alignment: .leading, spacing: 0) {
                 Group {
                     if let action {
@@ -295,7 +308,11 @@ private struct PrivateGroupRow: View {
         }
         .opens(.group(uri: group.uri))
         .onChange(of: group.challenge) { _, challenge in asked.challenge = challenge }
-        .onAppear { board.start() }
+        .onAppear {
+            // It may have been read while the list was under another page.
+            asked.challenge = group.challenge
+            board.start()
+        }
         .onDisappear { board.stop() }
     }
 }

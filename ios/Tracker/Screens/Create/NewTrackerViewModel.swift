@@ -63,7 +63,7 @@ import TrackerKit
             defaultVisibility: store.defaultVisibility, defaultEngagement: store.defaultEngagement,
             online: tools.sync.online, spacesSupported: spaces.supported,
             personalSpace: spaces.personal,
-            groups: spaces.groups.map { SelectOption($0.uri, (spaces.labelsBySpace[$0.uri] ?? nil) ?? "") },
+            groups: spaces.groups.map { SelectOption($0.uri, spaces.groupName($0.uri, tools.groups)) },
             myDid: store.did, partSpace: store.privatePartSpace)
     }
 
@@ -250,7 +250,7 @@ import TrackerKit
         guard let substrate = draft.substrate else { return state.finished(made: false) }
         let tracker = store.healthDraft(substrate, fields: fields(draft), in: plan.destination)
         let flow = HealthLinkFlow(origin: .newTracker, original: nil, choice: choice, device: store.healthDeviceWord)
-        let health = HealthTools(store: store, spaces: tools.spaces, toasts: tools.toasts, clock: tools.clock, engine: engine)
+        let health = HealthTools(store: store, spaces: tools.spaces, groups: tools.groups, toasts: tools.toasts, clock: tools.clock, engine: engine)
         let sheet = HealthLinkModel(flow, .draft(tracker, finish: { [weak self] change, outcome in
             guard let self, !isLeft else { return }
             guard let outcome else { return state.finished(made: false) }

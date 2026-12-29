@@ -106,6 +106,8 @@
  *       scripts/preview/socialFixture.mjs#buildSocialFixture: everyone else.
  *   ios/Tracker/Resources/Preview/fixture-catalogues.json
  *       shoot.mjs's books, films and image, and appview.mjs's columns.
+ *   ios/Tracker/Resources/Preview/fixture-groups.json
+ *       scripts/preview/groups.mjs: the Atmosphere Groups and their host.
  *   P/Tests/TrackerKitTests/Fixtures/preview-worlds-{london,new-york}.json
  *       what the web's own build, AppView and hosts say at a list of variants
  *       and moments, as hashes, in each of the two zones.
@@ -131,7 +133,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
-import { registerHooks } from 'node:module'
 import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -156,21 +157,6 @@ const PARTS = {
 }
 const LOCALE_ENV = { LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' }
 
-// The app still reads a space's address as the spaces alpha wrote it
-// (docs/ios/README.md, "Private spaces changed on the web"), so the web's
-// sample account is read here with its addresses put back in that form. Take
-// this out when the app is moved on, and commit what the exporter then writes.
-const FIXTURE_URL = pathToFileURL(join(ROOT, 'scripts/preview/fixture.mjs')).href
-registerHooks({
-  load(url, context, next) {
-    const out = next(url, context)
-    if (url !== FIXTURE_URL) return out
-    const text = String(out.source)
-    const source = text.replaceAll('at:space/${did}/', 'at://${did}/space/')
-    if (source === text) throw new Error('scripts/preview/fixture.mjs names no space as at:space/${did}/: see FIXTURE_URL')
-    return { ...out, source }
-  },
-})
 const mod = (path) => import(pathToFileURL(join(ROOT, path)).href)
 
 // ---------------------------------------------------------------- JSON text
@@ -237,6 +223,26 @@ function codePointRanges(re) {
   return ranges
 }
 
+/**
+ * This Node's emoji code points, unless the committed table is from a newer
+ * Unicode: then that one stays, so an export on an older Node never takes
+ * emoji away.
+ */
+function pictographicTable() {
+  const path = join(ROOT, RESOURCES, 'emojis.json')
+  const held = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null
+  if (Number(held?.unicode) > Number(process.versions.unicode)) {
+    // stderr: this part's stdout is its JSON
+    console.error(`  kept       emojis.json's Unicode ${held.unicode} table: this Node has ${process.versions.unicode}`)
+    return { unicode: held.unicode, pictographic: held.pictographic, regionalIndicators: held.regionalIndicators }
+  }
+  return {
+    unicode: process.versions.unicode,
+    pictographic: codePointRanges(/^\p{Extended_Pictographic}$/u),
+    regionalIndicators: codePointRanges(/^\p{Regional_Indicator}$/u),
+  }
+}
+
 async function londonPart() {
   const out = {}
 
@@ -250,9 +256,7 @@ async function londonPart() {
     // What trackerGlyph.js#emojiOf's regex takes as an emoji's first code
     // point (D-37): Swift has no public Extended_Pictographic, so the running
     // Node's table goes along, as [first, last] ranges.
-    unicode: process.versions.unicode,
-    pictographic: codePointRanges(/^\p{Extended_Pictographic}$/u),
-    regionalIndicators: codePointRanges(/^\p{Regional_Indicator}$/u),
+    ...pictographicTable(),
   }
 
   // ---- Resources/onboarding-presets.json

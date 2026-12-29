@@ -64,6 +64,45 @@ nonisolated final class DeleteAccountUITests: XCTestCase {
         XCTAssertTrue(home.isSelected)
     }
 
+    /// With private spaces: the page and its question name the group that ends
+    /// for its people, the spaces go once the records have, and nothing is left.
+    @MainActor func testWithPrivateSpaces() {
+        let group = "1 group you made, for everyone in it: Morning run crew (3 people)."
+        for stops in [true, false] {
+            let app = stops ? open("-spaces", "-deletes", "spaces", "-route", "/settings/delete-account")
+                : open("-spaces", "-route", "/settings/delete-account")
+            XCTAssertTrue(app.staticTexts[group].firstMatch.waitForExistence(timeout: 60))
+            XCTAssertTrue(app.staticTexts["Your private space, and what you added to groups"].exists)
+            press("Delete my data", in: app)
+            let all = app.buttons["Delete it all"].firstMatch
+            XCTAssertTrue(all.waitForExistence(timeout: 10))
+            XCTAssertNotNil(app.staticTexts.matching(identifier: group).hittable, "the question names it too")
+            all.tap()
+            guard stops else {
+                XCTAssertTrue(page("deleted", in: app).waitForExistence(timeout: 90))
+                XCTAssertTrue(app.staticTexts["Your data is deleted"].exists)
+                XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'rivate space'")).firstMatch.exists)
+                return
+            }
+            XCTAssertTrue(app.staticTexts["Deleting your private spaces."].waitForExistence(timeout: 90))
+            XCTAssertTrue(app.buttons["Stop"].firstMatch.exists)
+            app.terminate()
+        }
+    }
+
+    /// Where this app's server has them off nobody can look for any, and Done
+    /// says so.
+    @MainActor func testWithPrivateSpacesOff() {
+        let app = open("-spaces", "off", "-route", "/settings/delete-account")
+        XCTAssertTrue(app.staticTexts["Delete my whole account"].waitForExistence(timeout: 60))
+        press("Delete my data", in: app)
+        XCTAssertTrue(app.buttons["Delete it all"].firstMatch.waitForExistence(timeout: 10))
+        app.buttons["Delete it all"].firstMatch.tap()
+        XCTAssertTrue(page("deleted", in: app).waitForExistence(timeout: 90))
+        XCTAssertTrue(app.staticTexts["Your data is deleted"].exists)
+        XCTAssertTrue(app.staticTexts["Private spaces are switched off here at the moment, so none was looked for."].exists)
+    }
+
     /// Closed while records go, the next launch asks and does nothing by
     /// itself; Stop gives the account back, and the launch after that opens it.
     @MainActor func testClosedHalfwayItAsks() throws {

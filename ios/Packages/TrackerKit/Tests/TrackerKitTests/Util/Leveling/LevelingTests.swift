@@ -208,14 +208,14 @@ import Testing
 
     // MARK: Areas and the groups you named
 
-    static let descriptorURI = "at://did:plc:me/space/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self"
+    static let descriptorURI = "at:space/did:plc:me/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self"
 
     @Test func foldersAndGroupNames() {
         let areas = [Self.folder("at://did:plc:me/app.ethogram.folder/a"),
                      Self.folder("at://did:plc:me/app.ethogram.folder/b")]
         let s = Self.leveling.deriveStats(LevelingInput(folders: areas + [Self.folder(Self.descriptorURI)]), now: Self.now)
         #expect(s.folders == 3 && s.groupNames == 1)
-        let held = Self.folder("at://did:plc:me/app.ethogram.folder/c", space: "at://did:plc:me/space/x/y")
+        let held = Self.folder("at://did:plc:me/app.ethogram.folder/c", space: "at:space/did:plc:me/x/y")
         #expect(Self.leveling.deriveStats(LevelingInput(folders: [held]), now: Self.now).groupNames == 1)
     }
 
@@ -367,7 +367,7 @@ import Testing
         let account = try Account("artboard")
         #expect(Self.leveling.deriveStats(account.input, now: Self.now).groupNames == 0)
         var input = account.input
-        let space = "at://\(account.did)/space/app.ethogram.group/3crew"
+        let space = "at:space/\(account.did)/app.ethogram.group/3crew"
         input.folders.append(Self.folder("\(space)/\(account.did)/app.ethogram.folder/3crew", space: space))
         let got = Self.leveling.derive(input, now: Self.now)
         #expect(got.stats?.groupNames == 1 && got.stats?.folders == 3)

@@ -28,21 +28,18 @@ asks who can see it. Built in both apps, the iOS app built and tested on a Mac t
 same day; the preferences lexicon has to be published again (P12.3).
 **Phase 13** (2026-12-27) is Bluesky's follows and blocks counted here (D-36):
 built in both apps, and offered to nobody until `sql/032` and the consumer are
-deployed (P13.3); its iOS screens haven't been built with Xcode yet.
+deployed (P13.3).
 **Phase 14** (2026-12-28) is emoji and any colour (D-37): a tracker's mark is
 its emoji on every screen, picked from all of them and asked for when a
 tracker is made, and its colour can be any colour. Built on the web (P14.1 to
-P14.3; what it leaves open is spec §10.39); the iOS port (P14.4) is written,
-its package tested on Linux and its app not yet built with Xcode
-(`docs/ios/README.md`).
+P14.3; what it leaves open is spec §10.39) and in the iOS app (P14.4).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
-1. **The iOS side of the rename.** The web app, the backend and the lexicons
-   are Ethogram, `ethogram.app` and `app.ethogram.*` (D-14, 2026-12-27);
-   `ios/` and `docs/ios/` were left alone for the iOS build's branch, which
-   has to take the new lexicon names (the backend grants nothing else) and the
-   name. Its bundle id is a separate question (D-14).
+1. **The iOS app's first TestFlight build** (`docs/ios/README.md`, "Yours to
+   do, in order"): the owner's. The app has the name, the lexicons' and Apple's
+   identities since 2026-12-27 (D-14), and private spaces and Atmosphere Groups
+   (D-34) since 2026-12-28.
 2. **Deploy steps nothing in the code can do** (the SQL through
    `sql/026_routes.sql` is applied: `docs/SETUP.md` §1): set the VAPID
    keys and `CRON_SECRET` (and Supabase) for reminders (a `*/5` cron
@@ -543,8 +540,8 @@ The contract is `docs/design/account-deletion.md`.
 - [ ] **P13.3** Deploy it: `sql/032`, then the consumer (`docs/SETUP.md` §6).
   The web can go before or after: it offers nothing until both are there.
 - [x] **P13.4** iOS: the same, over the same setting
-  (`docs/ios/port/27-bluesky-graph.md`). The package is tested on Linux; the
-  app's screens were only parsed, and wait for Xcode (`docs/ios/README.md`).
+  (`docs/ios/port/27-bluesky-graph.md`). Written in a cloud session, then built
+  with Xcode and tested on an iPhone and an iPad simulator on 2026-12-28.
 
 ---
 
@@ -586,13 +583,12 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   tracker's Details and a tracker's settings; an emoji asked for at create
   (`trackerForm.js#createBlocker`), seeded for a workout, Books and Films,
   written by first run for every idea. `--variant colours` in the harness.
-- [ ] **P14.4** iOS. Written on 2026-12-28 and not yet built: TrackerKit's
-  part is built and tested on Linux, the app and its tests were only parsed
-  (no Xcode in that session). Tick this once the app has been built and its
-  tests run on a Mac: `docs/ios/README.md`, "Next session: start here", has
-  the order and what to look at. It draws the emoji and a hex's own colour
-  everywhere, asks for an emoji in New tracker, and has both pickers; the
-  colour sheet is the system's picker (iOS spec 00, C-287 and I-135).
+- [x] **P14.4** iOS. Written on 2026-12-28 in a cloud session, then built with
+  Xcode the same day and tested on an iPhone and an iPad simulator, with what
+  that found mended (`docs/ios/README.md`, the session log). It draws the emoji
+  and a hex's own colour everywhere, asks for an emoji in New tracker, and has
+  both pickers; the colour sheet is the system's picker (iOS spec 00, C-287 and
+  I-135).
 
 ---
 
@@ -603,6 +599,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-28 | claude/ios-spaces-groups | P13.4, P14.4 (built and run), D-34 on iOS | The iOS app on `acf0bef2`: private spaces in the live form and Atmosphere Groups (iOS spec 13 §6.10; rulings C-290 to C-302), and the first Xcode build of D-36 and D-37, with what it found mended (the emoji sheet's search, Return in a sheet over New tracker, the status bar over a pale colour, emoji in a tinted widget). **Checked**, on 28 and 29 December 2026: the package (6,035 tests), `TrackerTests` (1,026) and `TrackerUITests` (347) on an iPhone 17 and an iPad Air 11, where one interface test failed by its own typing and was mended; every web check; an unsigned release archive. **Not checked**: a device, a real account, a real group host. On the web, `check-sync`'s clock case no longer depends on how fast it runs, and `docs/ios/web-faults.md` has what the port found and left (AA to AU). Next: the owner's list in `docs/ios/README.md`. |
 | 2026-12-28 | claude/friendly-hypatia-bmkxxo | P14.4 (written, not built) | Emoji and any colour in the iOS app. TrackerKit: a hex's roles (`CustomColor`, held to `customColor.js` by `custom-colours.json`), the emoji tables and rules (`tracker-marks.json`), the form's and first run's emoji; 5,572 tests on Linux, all passing but the four Linux-only `TypedNumberTests` checks. The app (every row, tile, card and widget, the two sheets, New tracker's "Pick an emoji") and its tests were only parsed: nothing was built with Xcode, so P14.4 stays unticked. The web's two sheets now take their words and rules from `src/utils/pickers.js` (no behaviour changed; `check-glyphs` asserts it), which is what the Swift is held to. The iOS app's two web-writes fixtures were pressed through the harness again. iOS rulings C-285 to C-289, owner question I-135 (the system colour picker or a field of our own). CLAUDE.md's `ios/` and `docs/ios/` bullets now describe the app as built. **Merged with main** (#192 and #193) the same day: Bluesky follows and blocks had taken D-36, Phase 13, spec §10.38 and iOS rulings C-283 and C-284, so this was renumbered first to D-37, Phase 14, §10.39 and C-285 to C-289 (commits before that name the old numbers). After the merge: the 39 check scripts, the token check, the lexicon lint and the build pass; the harness's `colours` and `bluesky` variants draw; TrackerKit has 5,615 tests on Linux, all passing but the four Linux-only ones; the app was only parsed. |
 | 2026-12-28 | claude/friendly-hypatia-bmkxxo | P14.1 to P14.3, D-37 | Emoji and any colour, from the owner's mock-up. A tracker's mark is its emoji everywhere (a stand-in from its name or kind until one is picked; nothing written for old trackers, and settings never ask); New tracker asks for one ("Pick an emoji"). A colour can be a hex in `color` (no lexicon change): its roles are derived and checked over a 7,102-colour sweep in both themes, and about a quarter of colours are drawn a shade darker or lighter so words read. A legacy hex now draws as itself, not its nearest label. Found on the way: a form submitted in a sheet also submitted the page's form behind it (React carries submit through a portal), fixed in `ui/Sheet`; a caller's `kind` could beat a project's substrate when picking a glyph, fixed in `glyphNameFor`. Verified: every check script, `check-tokens`, `check-controls`, the build, the harness in both themes and sizes (`--variant colours`), axe and a Tab walk on both sheets, a create and a save read from `--writes`. TrackerKit's tests on Linux: the token and preview-world tests are green again; `LexiconFixtureTests#item1EveryFile` fails as it did before this work (it expects 27 lexicon files; there are 28 since the spaces change of 2026-12-27) and `TypedNumberTests#groupedAsItsLanguageGroups` is the documented Linux-only one. Not done: the iOS port (P14.4), skin tones, and no artboard exists for any of it (spec §10.39). |
 | 2026-12-28 | claude/happy-hypatia-j40z0q | P13.4 (D-36) | iOS counts your Bluesky follows and blocks too, over the same setting: first run's profile step, the Settings row and sheet, Blocked accounts, the toasts, and the AppView reads through sql/032's views. A spec of its own, `docs/ios/port/27-bluesky-graph.md`. **Checked** on Linux: TrackerKit's tests, and the preview's worlds against the web's. **Not checked**: the app target, only parsed, over a `main` whose app was built and tested on a Mac the day before (#192). In the web, Try again in the settings sheet asks again when the AppView couldn't say (`useBskyGraph.js`): it did nothing. Next: P13.3. |

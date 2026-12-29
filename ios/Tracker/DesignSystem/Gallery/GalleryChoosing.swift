@@ -257,7 +257,7 @@ private struct GalleryColours: View {
                 selection: ColourPickerWords.six.contains(own) ? own : nil, onChange: { own = $0 }, options: ColourPickerWords.six,
                 more: SwatchMore(
                     chosen: ColourPickerWords.six.contains(own) ? nil : own, label: ColourPickerWords.more(own),
-                    onOpen: { own = TrackerLabel.custom("#C2267A") ?? .grey }))
+                    onOpen: { own = .ownSample }))
         }
     }
 }

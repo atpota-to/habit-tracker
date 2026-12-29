@@ -869,8 +869,10 @@ public enum Groups {
     }
 
     /// D13's eyebrow: "Public challenge · 6 people", "Private group · 3 people".
-    public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String {
-        let what = space ? "Private group" : visibility == "unlisted" ? "Challenge by link" : "Public challenge"
+    /// `atGroup`: in an Atmosphere Group's space, "Group · 3 people", as the
+    /// group's own page says it. The web says "Private group" (C-301).
+    public static func eyebrowFor(space: Bool = false, atGroup: Bool = false, visibility: String?, count: Int? = nil) -> String {
+        let what = atGroup ? "Group" : space ? "Private group" : visibility == "unlisted" ? "Challenge by link" : "Public challenge"
         guard let count, count != 0 else { return what }
         return "\(what) · \(peopleWords(count))"
     }

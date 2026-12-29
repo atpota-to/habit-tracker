@@ -222,7 +222,7 @@ struct TrackerServiceTests {
             { try await service.loadSingleton(did: Self.me, collection: "app.ethogram.checkins") },
             { try await service.updateTracker(did: Self.me, substrate: .number, rkey: "3k", patch: ["name": .set("Run")]) },
             { try await service.mutateProject(did: Self.me, rkey: "3k") { $0.raw["name"] = "Run" } },
-            { try await service.mutateProject(did: Self.me, rkey: "3k", space: "at://did:plc:x/space/t/s") { $0.raw["name"] = "Run" } },
+            { try await service.mutateProject(did: Self.me, rkey: "3k", space: "at:space/did:plc:x/t/s") { $0.raw["name"] = "Run" } },
         ]
         for read in reads {
             let error = await #expect(throws: XRPCError.self) { try await read() }
@@ -369,7 +369,7 @@ struct TrackerServiceTests {
 
     /// A private project is read from its space and written back there, never into the public repo.
     @Test func aSpacesProjectStaysInIt() async throws {
-        let space = "at://did:plc:x/space/app.ethogram.personal/self"
+        let space = "at:space/did:plc:x/app.ethogram.personal/self"
         repo.put(Self.project, "3p", ["milestones": [["id": "b", "trackerUri": "u", "done": true]]], space: space)
         let next = try await service.mutateProject(did: Self.me, rkey: "3p", space: space) { $0.raw["name"] = "Private" }
         #expect(next.uri == "\(space)/did:plc:x/\(Self.project)/3p" && next.space == space && next.cid == "cid1")

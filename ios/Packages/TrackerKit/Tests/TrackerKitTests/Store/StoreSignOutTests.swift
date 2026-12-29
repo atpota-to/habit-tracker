@@ -8,10 +8,11 @@ import Testing
 
 @MainActor @Suite struct StoreSignOutTests {
     private static let me = StoreWorld.me, b = "did:plc:b", c = "did:plc:c"
-    private static let bPersonal = "at://did:plc:b/space/app.ethogram.personal/self"
+    private static let bPersonal = "at:space/did:plc:b/app.ethogram.personal/self"
     /// What is left of an account's keys once it is signed out of; its
-    /// spaces' cache is `theSpacesOfEachAccount`'s.
-    private static let kept = ["tracker-spaces-", "tracker-share-", "tracker-notif-seen-"]
+    /// spaces' cache is `theSpacesOfEachAccount`'s, its groups'
+    /// `AtGroupAccountsTests`'.
+    private static let kept = ["tracker-spaces-", "tracker-spaces-support-", "tracker-groups-", "tracker-share-", "tracker-notif-seen-"]
     private static let minePrivately = StoreVectors.uri(in: StoreVectors.personal, "time", "x")
 
     /// The coordinator over a store's world, and the changes it announced.
@@ -22,6 +23,7 @@ import Testing
         let compose = ComposeRequests()
         let celebrations = CelebrationCenter()
         let onboarding = OnboardingState()
+        let groups: AtGroupStore
         let shelf = Shelf()
         let libraries: LibraryStore
         private(set) var heard: [String] = []
@@ -29,12 +31,14 @@ import Testing
         private(set) var seen: [String] = []
 
         /// `spaces`: a space store with a host behind it, in place of the world's.
-        init(_ world: StoreWorld = StoreWorld(), spaces: SpaceStore? = nil) {
+        /// `groups`: the same, where without one they say nothing.
+        init(_ world: StoreWorld = StoreWorld(), spaces: SpaceStore? = nil, groups: AtGroupStore = AtGroupStore()) {
             self.world = world
+            self.groups = groups
             let store = world.store
             notifications = NotificationStore(kv: world.device.kv, connectivity: world.network) { _ in (true, []) }
             libraries = LibraryStore(environment: shelf.environment(store))
-            stores = StoreSignOut(store: store, spaces: spaces ?? world.spaces, device: store.device, notifications: notifications,
+            stores = StoreSignOut(store: store, spaces: spaces ?? world.spaces, groups: groups, device: store.device, notifications: notifications,
                                   toasts: world.toasts, compose: compose, celebrations: celebrations, onboarding: onboarding,
                                   libraries: libraries)
             stores.leaving = { [weak self] did, why in self?.hear("leaving \(did) \(why)") }
@@ -300,8 +304,10 @@ import Testing
         rig.world.create(.number, "a2")
         rig.world.store.snapshots.persistNow()
         for did in [Self.b, Self.me] { rig.world.seedAccount(did) }
-        // One no version of the app has written yet, and the flag.
-        for did in [Self.b, Self.me] { kv.setString("x", forKey: "tracker-something-new-\(did)") }
+        // Their groups, one no version of the app has written yet, and the flag.
+        for did in [Self.b, Self.me] {
+            for key in ["tracker-groups-", "tracker-something-new-"] { kv.setString("x", forKey: key + did) }
+        }
         #expect(DeletionFlags(kv: kv).begin(Self.me, DeletionFlag()))
         ClockMemory(store: kv).writeLastClock(did: Self.b, uri: "at://\(Self.b)/app.ethogram.time/x")
         ClockMemory(store: kv).writeLastClock(did: Self.me, uri: "at://\(Self.me)/app.ethogram.time/x")
@@ -317,7 +323,7 @@ import Testing
         #expect(ClockMemory(store: kv).readLastClock(did: Self.me) == nil)
 
         #expect(rig.world.hasSnapshot(Self.b) && rig.world.outbox.count(for: Self.b) == 1)
-        #expect(rig.world.accountKeys(Self.b) == StoreWorld.accountKeys && kv.string(forKey: "tracker-something-new-\(Self.b)") != nil)
+        #expect(rig.world.accountKeys(Self.b) == StoreWorld.accountKeys && kv.string(forKey: "tracker-something-new-\(Self.b)") != nil && kv.string(forKey: "tracker-groups-\(Self.b)") != nil)
         #expect(ClockMemory(store: kv).readLastClock(did: Self.b) != nil)
         #expect(["ui-theme", "tracker-keyboard-shortcuts", "tracker-accounts"].allSatisfy { kv.string(forKey: $0) == "x" })
         // The queue's log keeps nothing of it for the next launch either.
@@ -372,8 +378,8 @@ import Testing
     /// switch and goes when it does; the next one's are asked for as it arrives.
     @Test func theSpacesOfEachAccount() async throws {
         let theirs = "did:plc:other", device = await SpaceStoreTests.Rig(), spaces = device.store
-        try await device.host.has(SpaceStoreTests.personalType, "self")
-        try await device.other.has(SpaceStoreTests.groupType, "3kcrew")
+        device.host.has(StoreVectors.personal)
+        device.other.has("at:space/\(theirs)/\(SpaceStoreTests.groupType)/3kcrew")
         let rig = Rig(spaces: spaces)
         func kept(_ did: String) -> Bool { device.kv.string(forKey: "tracker-spaces-\(did)") != nil }
         await rig.world.signIn()
@@ -386,22 +392,23 @@ import Testing
         await rig.world.settle { spaces.status == .ready }
         #expect(spaces.personal == nil && spaces.groups.map(\.skey) == ["3kcrew"] && kept(theirs))
 
+        #expect(device.keys.contains(SpaceStoreTests.support))
         await rig.stores.forgetAccountOnDevice(Self.me)
-        #expect(!kept(Self.me) && kept(theirs))
+        #expect(device.keys == ["tracker-spaces-\(theirs)", "tracker-spaces-support-\(theirs)"], "nor what its host was heard to serve")
         await rig.stores.sessionEnded()
         #expect(spaces.status == .idle && spaces.groups.isEmpty && kept(theirs), "never signed out of here")
 
         await rig.stores.switchStores(to: theirs)
         #expect(spaces.status == .ready && spaces.groups.map(\.skey) == ["3kcrew"], "what was kept, at once")
         await rig.stores.resetAfterSignOut(carryOn: false)
-        #expect(spaces.status == .idle && !kept(theirs))
+        #expect(spaces.status == .idle && device.keys.isEmpty)
     }
 
     /// The app opened while nothing could be reached: the spaces are asked
     /// about again once the session is confirmed.
     @Test func theSpacesAskedAgain() async throws {
         let device = await SpaceStoreTests.Rig(), spaces = device.store
-        try await device.host.has(SpaceStoreTests.personalType, "self")
+        device.host.has(StoreVectors.personal)
         device.host.fail(SpaceStoreTests.listSpaces)
         let rig = Rig(spaces: spaces)
         rig.stores.spacesNeedRefresh()

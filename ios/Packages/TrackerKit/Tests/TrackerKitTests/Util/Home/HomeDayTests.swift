@@ -84,7 +84,7 @@ struct HomeDayTests {
         #expect(day(b, .wide).ledger?.caption == "Every tracker, Monday to Sunday")
         #expect(day(try HomeBench(), .wide, shown: [run]).ledger?.caption == "This area’s trackers, Monday to Sunday, grouped by check-in")
         // One kept in a space isn't in the table.
-        let space = "at://did:plc:x/space/app.ethogram.personal/self", kept = "\(space)/did:plc:x/app.ethogram.number/w"
+        let space = "at:space/did:plc:x/app.ethogram.personal/self", kept = "\(space)/did:plc:x/app.ethogram.number/w"
         let spaced = b.change { $0.trackers.append(TrackerRef(uri: kept, rkey: "w", collection: weight.collection, space: space, value: weight.value)) }
         #expect(day(spaced, .wide, shown: [run, kept]).ledger?.caption == "This area’s trackers outside spaces, Monday to Sunday")
     }

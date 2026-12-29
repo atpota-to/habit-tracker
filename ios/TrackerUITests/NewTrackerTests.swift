@@ -101,10 +101,65 @@ nonisolated final class NewTrackerTests: XCTestCase {
         XCTAssertTrue(hex.waitForExistence(timeout: 10))
         hex.tap()
         if let old = hex.value as? String { hex.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
-        hex.typeText("c2267a\n")
+        hex.typeText("c2267a")
         app.buttons["Use this colour"].firstMatch.tap()
         // The last circle wears the colour and says its hex.
         XCTAssertTrue(app.buttons["Any colour, #C2267A chosen"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    /// Its search and its groups are over the grid, not in it: from its far
+    /// end a word typed is still in its field, with its answers under it, and
+    /// a group opens at its first row (D-37).
+    @MainActor func testTheEmojiSearchKeepsItsPlace() {
+        let app = open("/trackers/new/details", size: Self.large, "-new-tracker", "count:Glasses;emoji=")
+        let mark = app.buttons["Pick an emoji"].firstMatch
+        XCTAssertTrue(mark.waitForExistence(timeout: 60))
+        mark.tap()
+        let search = app.searchFields["Search every emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        let top = search.frame.minY
+        app.buttons["Objects"].firstMatch.tap()
+        for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+        XCTAssertEqual(search.frame.minY, top, accuracy: 1, "the search went with the grid")
+        app.buttons["Food"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Food"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Food"].firstMatch.isHittable, "the group opens at its first row")
+        for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+        search.tap()
+        app.tapKeys("milk")
+        XCTAssertEqual(search.value as? String, "milk")
+        XCTAssertTrue(app.buttons["🥛"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["🥛"].firstMatch.isHittable)
+        // Few answers are shorter than a group, and the sheet stays as it is.
+        XCTAssertEqual(search.frame.minY, top, accuracy: 1, "the search moved as the answers came")
+        for _ in 0..<4 { app.keyboards.keys["delete"].tap() }
+        XCTAssertTrue(app.staticTexts["Food"].firstMatch.waitForExistence(timeout: 10), "the open group is back")
+        XCTAssertEqual(search.frame.minY, top, accuracy: 1, "the search moved as it was emptied")
+    }
+
+    /// Return in a picker opened from the page is the picker's: it takes what is
+    /// picked, and the page stays at its step.
+    @MainActor func testReturnInAPickerIsThePickers() {
+        let app = open("/trackers/new/details", "-new-tracker", "count:Glasses;emoji=🥛")
+        XCTAssertTrue(emojiButton(in: app).waitForExistence(timeout: 60))
+        emojiButton(in: app).tap()
+        let search = app.searchFields["Search every emoji"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        // The first takes the search's answer, the second uses it.
+        search.typeText("guitar\n")
+        XCTAssertTrue(app.buttons["Use 🎸"].firstMatch.waitForExistence(timeout: 10))
+        search.typeText("\n")
+        XCTAssertTrue(search.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Emoji 🎸, change it"].firstMatch.waitForExistence(timeout: 10), "still at the details")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Any colour'")).firstMatch, in: app)
+        let hex = app.textFields["Hex"].firstMatch
+        XCTAssertTrue(hex.waitForExistence(timeout: 10))
+        hex.tap()
+        if let old = hex.value as? String { hex.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count)) }
+        hex.typeText("c2267a\n")
+        XCTAssertTrue(hex.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Any colour, #C2267A chosen"].firstMatch.waitForExistence(timeout: 10), "used, still at the details")
     }
 
     /// Told it needs a name, typing one and Return at once goes on with all of it.

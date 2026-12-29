@@ -13,7 +13,7 @@ import Testing
     static let cal = PreviewAccount.cal
     static let now = PreviewAccount.now
     static let me = "did:plc:x"
-    static let personal = "at://\(me)/space/app.ethogram.personal/self"
+    static let personal = "at:space/\(me)/app.ethogram.personal/self"
     static let metric = UnitsViewer(system: .metric, did: me)
     static let imperial = UnitsViewer(system: .imperial, did: me)
 
@@ -378,7 +378,7 @@ import Testing
         #expect(doc["parts"]?.arrayValue?.first?["rkey"] == .string(Self.rideRkey))
         #expect(doc["parts"]?.arrayValue?.first?["value"]?.json == .object(ride.part.value))
         #expect(ride.part.value["fields"] == [["key": "hr", "value": 148]])
-        #expect(!doc.stringify().contains("/space/"))
+        #expect(!namesASpace(doc.stringify()))
         let before = E.trackerJsonDocument(Self.ride(false), [ride.entry], now: Self.now)
         #expect(before.objectKeys == ["exportedAt", "tracker", "entries"], "no part: no `parts`")
     }

@@ -347,7 +347,8 @@ Flags
                        host) for --variant private-fields, its snapshot without the parts.
                        The file name says -with-spaces or -spaces-off
   --groups             serve Atmosphere Groups too (implies --spaces): a fake group
-                       host with two groups, an invite, /groups/* (scripts/preview/groups.mjs)
+                       host with two groups, an invite, three groups that aren't yours (Tuesday
+                       Track Club asks people in: track.groups.test), /groups/* (scripts/preview/groups.mjs)
   --group-session      with --groups: start signed in as Saturday Long Run
   --social             light the AppView up: a fake PostgREST with the social fixture (friends'
                        check-ins, likes, replies, follows, notifications, levels, standings,

@@ -56,7 +56,7 @@ import Testing
             == ["count", "field:reps", "field:weight", "rollup:volume"])
         #expect(ChartModels.datasetSources(nil) == [ChartOption(id: "count", label: "Rows")])
         var inSpace = fx.tracker("run")
-        inSpace.space = "at://did:plc:me/space/app.ethogram.personal/self"
+        inSpace.space = "at:space/did:plc:me/app.ethogram.personal/self"
         let charted = ChartModels.chartableTrackers(fx.trackers + [inSpace])
         #expect(charted == fx.live.filter { [.number, .time, .list, .dataset].contains($0.substrate) })
         #expect(ChartModels.chartableTrackers(nil).isEmpty)

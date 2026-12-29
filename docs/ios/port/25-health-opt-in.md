@@ -1321,7 +1321,7 @@ the file: `UserDefaults` is backed up.
   Sign-out removes the keys whose **record DID** is the signed-out DID,
   read with `SpaceURI` (01): a tracker in a group space has the space
   owner as the URI's authority and the member's DID in its `{did}` segment
-  (`at://{owner}/space/{type}/{skey}/{did}/{collection}/{rkey}`), so
+  (`at:space/{owner}/{type}/{skey}/{did}/{collection}/{rkey}`), so
   matching the authority would drop another account's links and keep this
   one's.
 - **One file per device, not per account** (P9.1; C-88's question). The
@@ -1980,7 +1980,7 @@ filters: [{ path: status, op: eq, equals: buzz.bookhive.defs#finished }]
 | D2 | `decode(nil)`, `decode("{")`, `decode({"version": 2})` | empty state, `version 1` |
 | D3 | `linkedMetrics()` of D1 (no store, no record links) | `["menstrualFlow", "steps"]` |
 | D4 | `removeAll(did: "did:plc:abc")` | no trackers left |
-| D5 | D1 plus `at://did:plc:abc/space/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z`, then `removeAll(did: "did:plc:bob")` | only the `3l2z` key goes; `removeAll(did: "did:plc:abc")` keeps it |
+| D5 | D1 plus `at:space/did:plc:abc/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z`, then `removeAll(did: "did:plc:bob")` | only the `3l2z` key goes; `removeAll(did: "did:plc:abc")` keeps it |
 | D6 (`HealthDeviceStoreTests`) | a file whose `read()` throws, then `update(…)` | state changes in memory, nothing written; after `reload()` reads it, writes resume; a file of another version is moved aside before the first write |
 | D7 | the `3l2z` workout entry of §9.2's example | round-trips equal, `scope` keys in `WORKOUT_KEYS` order; the same receipt with `scope` removed decodes `scope: nil` |
 | D8 (`HealthCopyScope.of`) | A: Running, Public, columns distance, moving, elevation, hr, routes Off. B: A plus calories as A private space, routes Public. C: Cycling, Off your profile, distance, moving, elevation, hr as A private space, cadence, routes A private space. D: a swim tracker in the personal space, distance, moving, calories, routes Public in the record. E: Running, Public, distance Off your profile, moving, elevation as A private space, routes A private space. And a steps number tracker | A `{entry: [distance, moving, elevation], part: [], route: off}`; B `{entry: [distance, moving, elevation], part: [calories], route: entry}`; C `{entry: [distance, moving, elevation, cadence], part: [], route: part}` (hr never); D `{entry: [distance, moving, calories], part: [], route: off}`; E `{entry: [distance, moving], part: [elevation], route: part}`; steps `nil` |

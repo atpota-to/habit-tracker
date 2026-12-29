@@ -96,8 +96,9 @@ import Observation
 
     /// Without anyone either side of a block.
     public var followers: CountWords {
+        let both = blocks.both
         let count = held.flatMap { held in
-            held.did == cx.store.did ? max(0, held.count - held.dids.count { blocks.both.contains($0) }) : nil
+            held.did == cx.store.did ? max(0, held.count - held.dids.count { both.contains($0) }) : nil
         }
         return FriendsProfile.countWords(count.map(Double.init), known: count.map { cx.appView.live || $0 > 0 } ?? false, noun: "followers",
                                          locale: cx.clock.locale)

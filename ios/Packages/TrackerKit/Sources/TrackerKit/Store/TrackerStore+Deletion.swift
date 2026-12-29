@@ -51,8 +51,8 @@ extension TrackerStore {
         let held = did == self.did ? snapshot : snapshots.snapshot(did: did)
         guard let held else { return [] }
         var seen: Set<String> = [], uris: [String] = []
-        let lists = [held.trackers, held.challenges, held.participations, held.entryParts, held.folderParts]
-        for record in lists.compactMap(\.self).joined() {
+        let lists = [held.trackers, held.folders, held.challenges, held.participations, held.entryParts, held.folderParts]
+        for record in (lists.compactMap(\.self) + (held.entriesByTracker ?? [:]).values).joined() {
             guard let space = SpaceURI.parse(record.uri), let uri = SpaceURI.build(authority: space.authority, type: space.type, skey: space.skey),
                   seen.insert(uri).inserted else { continue }
             uris.append(uri)

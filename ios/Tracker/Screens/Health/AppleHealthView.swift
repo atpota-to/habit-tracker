@@ -8,13 +8,15 @@ import TrackerKit
 struct AppleHealthView: View {
     @Environment(TrackerStore.self) private var store
     @Environment(SpaceStore.self) private var spaces
+    @Environment(AtGroupStore.self) private var groups
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
     @Environment(\.healthEngine) private var engine
 
     var body: some View {
         ScreenScaffold(HealthWords.name, isRoot: false) {
-            AppleHealth(model: AppleHealthModel(HealthTools(store: store, spaces: spaces, toasts: toasts, clock: clock, engine: engine)))
+            AppleHealth(model: AppleHealthModel(
+                HealthTools(store: store, spaces: spaces, groups: groups, toasts: toasts, clock: clock, engine: engine)))
         }
         .environment(\.pageColumn, SettingsMeasure.column)
     }

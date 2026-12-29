@@ -1,6 +1,7 @@
 // Everything that asks a server, built once over one transport
 // (docs/ios/port/03-services.md §3): the backend, the public hosts and the
-// AppView. Values and actors with nothing of any account in them, so an
+// AppView. Values and actors with nothing of any account in them but the
+// groups' pictures, which go as it leaves (`SocialAccountHandler`), so an
 // account change leaves them as they are; each read names whose it is.
 
 import TrackerKit
@@ -28,6 +29,8 @@ struct AppServices {
     let supporters: SupporterService
     let reports: ReportService
     let images: ImageService
+    /// The groups' pictures, in memory only.
+    let groupPictures: AtGroupPictures
     /// Where a book or a film to add is found.
     let catalog: CatalogService
     /// What this device keeps for itself: the scope Friends was left on.
@@ -62,12 +65,18 @@ struct AppServices {
         supporters = SupporterService(config: config, transport: transport, db: db)
         reports = ReportService(config: config, transport: transport)
         images = ImageService(agent: agent, identity: identity, clock: clock)
+        groupPictures = AtGroupPictures(client: client, clock: clock)
         catalog = CatalogService(transport: transport, config: config)
     }
 
     /// One account's spaces: every call goes as that one, whoever is signed in
     /// by the time it leaves (C-128).
     func spaces(of did: String) -> SpaceService { spaces.of(did) }
+
+    /// One account's part in Atmosphere Groups, as above.
+    func groups(of did: String) -> AtGroupService {
+        AtGroupService(did: did, client: client, spaces: spaces, db: db, ids: ids, clock: clock)
+    }
 
     /// What deletes one account's data, as that account.
     func deletion(

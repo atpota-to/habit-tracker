@@ -49,7 +49,7 @@ public actor BFFClient {
     private let statusOut: AsyncStream<AuthStatus>.Continuation
     private let accountsOut: AsyncStream<[DeviceAccount]>.Continuation
 
-    private let transport: any HTTPTransport
+    let transport: any HTTPTransport
     private let tokens: any SessionTokenStore
     private let kv: any KeyValueStore
     private let isKnownOffline: @Sendable () -> Bool
@@ -99,6 +99,11 @@ public actor BFFClient {
     /// `getStatus()`.
     public func status() -> AuthStatus {
         AuthStatus(offline: offline, needsSignIn: needsSignIn, signInReason: signInReason, session: session)
+    }
+
+    /// The status, and what the server could do as it was heard.
+    func heard() -> (status: AuthStatus, can: BFFCapabilities) {
+        (status(), capabilities)
     }
 
     /// `_setSignIn`: says so only when it changes.
@@ -700,8 +705,9 @@ public actor BFFClient {
             .init("space", .string(space)), .init("collections", .array(collections.map(OrderedJSON.string))),
         ]
         if let dids { body.append(.init("dids", .array(dids.map(OrderedJSON.string)))) }
+        let reader = did ?? userDid
         let answer = try await post("/spaces/read", body, token: try token(for: did)) { "Space read failed (\($0))" }
-        guard let read = SpaceReadResult(json: answer["data"]) else { throw Self.unreadable("The space wasn't read") }
+        guard let read = SpaceReadResult(json: answer["data"], reader: reader) else { throw Self.unreadable("The space wasn't read") }
         return read
     }
 
@@ -775,7 +781,7 @@ public actor BFFClient {
 
     /// The token a call goes out with, before anything is sent. The account
     /// the app is in goes by the one in hand: this device may not have kept it.
-    private func token(for did: String?) throws -> String {
+    func token(for did: String?) throws -> String {
         if let sessionToken, did == nil || did == userDid { return sessionToken }
         guard let did else { throw XRPCError.notAuthenticated }
         guard let token = tokens.token(for: did) else {
@@ -784,23 +790,23 @@ public actor BFFClient {
         return token
     }
 
-    private func endpoint(_ path: String, query: QueryItems = []) throws -> URL {
+    func endpoint(_ path: String, query: QueryItems = []) throws -> URL {
         guard let backend = config.backendURL else { throw Self.noBackend }
         let q = FormURLEncoding.query(items: query)
         guard let url = URL(string: backend.absoluteString + path + (q.isEmpty ? "" : "?\(q)")) else { throw URLError(.badURL) }
         return url
     }
 
-    private func post(_ path: String, _ body: [OrderedJSON.Member], token: String, stepUp: Bool = false,
-                      timeout: TimeInterval? = nil, fallback: (Int) -> String) async throws -> JSONObject {
+    func post(_ path: String, _ body: [OrderedJSON.Member], token: String, stepUp: Bool = false,
+              timeout: TimeInterval? = nil, fallback: (Int) -> String) async throws -> JSONObject {
         try await ask(HTTPRequest(method: .POST, url: try endpoint(path),
                                   headers: ["Authorization": "Bearer \(token)", "Content-Type": "application/json"],
                                   body: Data(OrderedJSON.object(body).stringify().utf8), timeout: timeout),
                       token: token, stepUp: stepUp, fallback: fallback).data
     }
 
-    private func ask(_ request: HTTPRequest, token: String, stepUp: Bool = false,
-                     fallback: (Int) -> String) async throws -> (response: HTTPResponse, data: JSONObject) {
+    func ask(_ request: HTTPRequest, token: String, stepUp: Bool = false,
+             fallback: (Int) -> String) async throws -> (response: HTTPResponse, data: JSONObject) {
         let response = try await transport.send(request)
         let read = Self.object(response)
         // The backend answers in JSON. A page in its place (a network's
@@ -834,7 +840,7 @@ public actor BFFClient {
     /// that is about the session ends it (`sessionEnded`): one of the two
     /// session codes, or the backend's own `authenticated: false`. Any other
     /// 401 is about that one call.
-    private func failure(_ status: Int, _ data: JSONObject, fallback: String, token: String) -> XRPCError {
+    func failure(_ status: Int, _ data: JSONObject, fallback: String, token: String) -> XRPCError {
         let mine = token == sessionToken
         var code = data["code"]?.stringValue
         if status == 401, SignInReason.ofCode(code) == nil, data["authenticated"] == .bool(false) { code = "FRONTEND_SESSION_INVALID" }
@@ -862,7 +868,7 @@ public actor BFFClient {
     /// been deleted from another device, and only that endpoint says so. Calls
     /// at once share the question, and one already out. Otherwise the call's
     /// own word stands.
-    private func sessionEnded(_ reason: SignInReason, token: String) async {
+    func sessionEnded(_ reason: SignInReason, token: String) async {
         guard token == sessionToken, !(needsSignIn && signInReason == reason) else { return }
         await revalidate()
         guard token == sessionToken, let did = userDid, emptied[did] != token else { return }
@@ -871,22 +877,22 @@ public actor BFFClient {
 
     /// `_noteSuccess`: the backend is reachable and the session works. An
     /// expired token can't succeed, so only `reauth` clears here.
-    private func noteSuccess() {
+    func noteSuccess() {
         if signInReason == .reauth { setSignIn(nil) }
         if offline { Task { await self.revalidate() } }
     }
 
     /// A body as an object; nil for anything else.
-    private static func object(_ response: HTTPResponse) -> JSONObject? {
+    static func object(_ response: HTTPResponse) -> JSONObject? {
         (try? response.json())?.objectValue
     }
 
-    private static func unreadable(_ message: String) -> XRPCError {
+    static func unreadable(_ message: String) -> XRPCError {
         XRPCError(status: nil, code: nil, message: message)
     }
 
     /// An address the web auth sheet can open: http or https, with a host.
-    private static func webAddress(_ value: JSONValue?) -> URL? {
+    static func webAddress(_ value: JSONValue?) -> URL? {
         guard let url = value?.stringValue.flatMap({ URL(string: $0) }), ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
               url.host()?.isEmpty == false else { return nil }
         return url

@@ -168,7 +168,7 @@ public enum Moderation {
     public static func canReportTarget(_ t: ReportTarget?, viewerDid: String?) -> Bool {
         guard let t, let type = ReportType(rawValue: t.type), let did = t.did, !did.isEmpty else { return false }
         if let viewerDid, !viewerDid.isEmpty, JSText.utf8Equal(did, viewerDid) { return false }
-        return type == .account || (t.uri ?? "").utf8.starts(with: "at://".utf8)
+        return type == .account || SpaceURI.isAtURI(t.uri)
     }
 
     /// What the report sends; nil when the target can't be reported.

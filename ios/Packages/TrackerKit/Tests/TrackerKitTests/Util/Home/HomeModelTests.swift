@@ -608,8 +608,8 @@ import Testing
         // Where the ledger's footnote says it, the row doesn't.
         #expect(try b.subtitle(b.t("Mood"), b.e("Mood"), offProfile: false) == "Not rated yet")
         let weight = try b.t("Weight")
-        let spaced = TrackerRef(uri: "at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w", rkey: "w",
-                                collection: weight.collection, space: "at://did:plc:x/space/app.ethogram.personal/self", value: weight.value)
+        let spaced = TrackerRef(uri: "at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/w", rkey: "w",
+                                collection: weight.collection, space: "at:space/did:plc:x/app.ethogram.personal/self", value: weight.value)
         #expect(try b.subtitle(spaced, b.e("Weight")) == "71.4 kg today · private space")
         var auto = weight
         auto.value["connection"] = ["collection": "app.bsky.feed.post", "metric": "count"]
@@ -684,7 +684,7 @@ import Testing
     @Test func theLedgersCaption() throws {
         let b = try HomeBench("no-checkins")
         #expect(b.ledger().caption == "Every tracker, Monday to Sunday")
-        let w = try b.t("Weight"), space = "at://did:plc:x/space/app.ethogram.personal/self"
+        let w = try b.t("Weight"), space = "at:space/did:plc:x/app.ethogram.personal/self"
         let spaced = b.change {
             $0.trackers.append(TrackerRef(uri: "\(space)/did:plc:x/app.ethogram.number/w", rkey: "w", collection: w.collection, space: space, value: w.value))
         }

@@ -142,7 +142,10 @@ public struct GroupBoardRow: Sendable, Hashable, Identifiable {
     /// Of the leader, 0…1; nil, and no bar, for a figure that couldn't be read.
     public var fraction: Double?
     public var you: Bool
+    /// Where a press leads: a member's tracker, or their DID; nil for yours.
     public var href: String?
+    /// The tracker a press opens; nil when it opens a profile.
+    public var trackerURI: String? { SpaceURI.isAtURI(href) ? href : nil }
 
     public init(id: String, rank: Int, name: String, value: String, fraction: Double?, you: Bool, href: String? = nil) {
         self.id = id
@@ -210,9 +213,9 @@ public enum SpacesView {
         if sp.supported { return SpaceGate(state: .ready) }
         if sp.isChecking { return SpaceGate(state: .checking) }
         if sp.reason == "backend" {
-            // Not the web's words: there the server's switch is all it can be (C-283).
             return SpaceGate(state: .off, reason: "backend", title: "Not switched on for this app yet",
-                             line: "This app can’t use private spaces yet, so everything you track here stays on the public network for now.")
+                             line: "This app’s server hasn’t turned private spaces on, so everything you track stays on the public network for now.",
+                             after: "Once it does, sign out and back in to use them.")
         }
         if sp.reason == "pds" {
             return SpaceGate(state: .off, reason: "pds", title: "Your account’s server doesn’t offer them yet",

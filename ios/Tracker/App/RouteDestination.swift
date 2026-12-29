@@ -28,7 +28,8 @@ struct RouteDestination: View {
         case .activity(let uri): RecordPage(uri: uri) { ActivityView(record: $0) }
         case .challenge(let uri): RecordPage(uri: uri) { ChallengeView(record: $0) }
         case .groups: GroupsView()
-        case .group(let uri): GroupPageView(uri: uri)
+        // One group's page may lead to another's, which keeps nothing of it.
+        case .group(let uri): GroupDestination(uri: uri).id(uri)
         case .notifications: NotificationsView()
         case .achievements: AchievementsView()
         case .leaderboard: LeaderboardView()

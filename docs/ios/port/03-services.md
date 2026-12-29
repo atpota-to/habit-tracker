@@ -116,6 +116,14 @@ or null = unknown), `offline`, `needsSignIn`, `signInReason`
 | `requestAccess` | `(collections, { returnPath }?) => Promise<{ already: true } \| { redirecting: true }>` | `POST /oauth/step-up`, then the browser goes to the returned `authUrl` (§2.2 "Step-up"); rejects with `code` (+ `retryAfter`, `collection`). Several NSIDs go in one trip (P10: Popfeed's four) |
 | `proxyCall` | `(httpMethod, xrpcMethod, params = {}, body = null, { atprotoProxy }?) => Promise<data>` | one XRPC call through `/oauth/proxy` |
 | `readSpace` | `(space, collections, { dids }?) => Promise<{ records, members, partial, failures }>` | `POST /spaces/read` |
+| `_groups` | `(httpMethod, action, { query, body }?) => Promise<data>` | one call to `/groups/<action>` (§2.4.15): a GET drops a null or empty parameter; a refusal goes through `_failure` ("Group call failed (<status>)"); an answer is `_noteSuccess` |
+| `groupHost`, `resolveGroup`, `groupSession`, `groupSignOut` | `()`, `(group)` | `GET host`, `resolve`, `session`; `POST logout` |
+| `groupSignIn` | `(group, returnTo?) => authUrl` | `GET login`, then the browser goes to `authUrl` (§2.5 "Signing in as a group") |
+| `asGroup` | `(group, method, { params, input }?)` | `POST act`: one XRPC call as the group |
+| `groupRpc` | `(method, { group, input, params }?)` | `POST rpc`: one of the person's own calls to a group's host |
+| `uploadGroupBlob` | `(group, bytes, encoding) => { blob }` | `POST upload` |
+| `groupBlobUrl` | `(space, repo, cid) => object URL` | `GET blob`; the answer is the picture, a refusal JSON ("Image failed (<status>)") |
+| `groupInviteNotify` | `() => { registered, reason }` | `POST notify`: **not ported** (00 C-295) |
 | `_buildAgent` | `() => agent` | an object shaped like `@atproto/api`'s Agent (below) |
 
 The agent (`_buildAgent`), every method resolves `{ data }`:
@@ -128,10 +136,10 @@ The agent (`_buildAgent`), every method resolves `{ data }`:
 | `com.atproto.repo.getRecord(params)` | GET | `com.atproto.repo.getRecord` |
 | `com.atproto.repo.listRecords(params)` | GET | `com.atproto.repo.listRecords` |
 | `com.atproto.repo.describeRepo(params)` | GET | `com.atproto.repo.describeRepo` |
-| `com.atproto.space.{createRecord,putRecord,deleteRecord}` | POST | `com.atproto.space.*` |
-| `com.atproto.space.{getRecord,listRecords,listSpaces}` | GET | `com.atproto.space.*` |
-| `com.atproto.simplespace.{createSpace,updateSpace,deleteSpace,putMember,removeMember}` | POST | `com.atproto.simplespace.*` |
-| `com.atproto.simplespace.{getSpace,listMembers}` | GET | `com.atproto.simplespace.*` |
+| `com.atproto.space.{createRecord,putRecord,deleteRecord,createSpace,updateSpace,deleteSpace}` | POST | `com.atproto.space.*` |
+| `com.atproto.space.{getRecord,listRecords,getSpace,listSpaces}` | GET | `com.atproto.space.*` |
+| `com.atproto.memberspace.{putMembers,removeMembers}` | POST | `com.atproto.memberspace.*` |
+| `com.atproto.memberspace.listMembers(params)` | GET | `com.atproto.memberspace.listMembers` |
 | `app.bsky.actor.getProfile(params)` | GET + `X-Atproto-Proxy: did:web:api.bsky.app#bsky_appview` | `app.bsky.actor.getProfile`: unused, and since #166 it cannot work (an authenticated AppView call needs an `rpc:` grant sign-in never asks for); not ported (§3.5) |
 | `uploadBlob(bytes, { encoding })` | `POST /oauth/upload-blob` JSON `{ blob: base64, encoding }` | returns `{ data: { blob } }` |
 
@@ -235,21 +243,23 @@ query lives in a service.
 
 | Name | Signature | Purpose |
 |---|---|---|
-| `SUPPORT_KEY` | `'tracker-spaces-support'` | cached probe `{ v: bool, at: ms }` |
+| `supportKey` (private) | `(did) => 'tracker-spaces-support-<did>'` | cached probe `{ v: bool, at: ms }`, one per account: one host may serve spaces and the next one's not |
 | `UNKNOWN_METHOD_CODES` (private) | `{'MethodNotImplemented','XRPCNotSupported','NotImplemented'}` | |
 | `doesntKnowSpaces` (private) | `(err) => bool` | a code above, or message `/(unknown\|unsupported) (xrpc )?method\|not implemented\|no service configured for/i`; never the status alone (00 C-264) |
 | `NO_TTL_MS` | `24 * 60 * 60 * 1000` | a cached "no" expires; a "yes" never does |
-| `resetSupportCache` | `() => void` | forget memory + stored probe |
-| `probeSupport` | `(oauthClient, { force }) => { supported, reason: 'backend'\|'pds'\|null, error? }` | two gates: backend capability, PDS `listSpaces` |
-| `listSpaces` | `(agent, { type }) => string[]` | paged URIs |
-| `getSpace` | `(agent, space) => data\|null` | |
-| `createSpace` | `(agent, type, { skey, readPolicy, writePolicy, appAccess }) => uri\|null` | defaults memberList/memberList/open |
-| `updateSpace` / `deleteSpace` | | |
-| `ensurePersonalSpace` | `(agent, did) => uri` | create-or-name the `self` personal space |
+| `resetSupportCache` | `(did) => void` | forget that account's memory + stored probe, and the one key builds before kept for the whole device |
+| `probeSupport` | `(oauthClient, did, { force }) => { supported, reason: 'backend'\|'pds'\|null, error? }` | two gates: backend capability, PDS `listSpaces` |
+| `listSpaces` | `(agent, { type, authority }) => string[]` | paged URIs of one type; the personal space's names its authority too |
+| `getSpace` | `(agent, space) => { space, policy }\|null` | for its authority |
+| `createSpace` | `(agent, type, { skey, policy }) => uri\|null` | default `POLICY.member()` (01 §3.15) |
+| `updateSpace` | `(agent, space, policy)` | the policy whole |
+| `deleteSpace` | `(agent, space)` | |
+| `ensurePersonalSpace` | `(agent, did) => uri` | create-or-name the `self` personal space; no member is put in it |
 | `createGroupSpace` | gone from the web since 25 December 2026 (never in the port) | `createGroupSteps` (02 §2.23) does its steps one at a time |
 | `writeSpaceDescriptor` | `(agent, did, space, { name, description, rkey }) => { rkey, value }` | the folder record that names a group |
 | `loadSpaceLabel` | `(oauthClient, space) => string\|null` | folder name, else challenge name |
-| `listMembers` / `putMember` / `removeMember` | | membership |
+| `listMembers` / `putMembers` / `putMember` / `removeMember` | | membership of a memberspace, for its authority |
+| `readPublishedMembers` | `(oauthClient, space) => [{ did, read, write }]\|null` | the list a group publishes, for anyone in it |
 | `putSpaceRecord` / `deleteSpaceRecord` / `getSpaceRecord` | | own repo in a space |
 | `listSpaceRecords` | `(agent, space, did, collection) => [{ uri, cid, rkey, did, space, collection, value }]` | paged |
 | `readAcrossMembers` | `(oauthClient, space, collections, opts) => oauthClient.readSpace(...)` | throws `'Space reads are not available'` without `readSpace` |
@@ -409,6 +419,9 @@ Ledger: `sentEndpoint(did)`, `sentFingerprint(did, checkinId, endpoint)`,
 | `POST /oauth/upload-blob` | Bearer | `agent.uploadBlob` | yes (an image MIME only, §2.4.6) |
 | `POST /oauth/step-up` | Bearer | `requestAccess` (P10: the Books and Films sheet, through `useWriteAccess`) | yes (the native redirect covers it, §2.5) |
 | `POST /spaces/read` | Bearer | `readSpace` | yes |
+| `GET /groups/{host,resolve,login,session,blob}`, `POST /groups/{logout,act,rpc,upload}` | Bearer | Atmosphere Groups (§2.4.15) | yes |
+| `POST /groups/notify` | Bearer | `groupInviteNotify` | no (00 C-295) |
+| `GET /groups/callback` | none (the group host's redirect) | the group's host | yes (to the native address, §2.5) |
 | `POST /account/delete` | Bearer | `deleteAccount` (Delete account; `docs/design/account-deletion.md` §9.1) | yes (the deletion's runner) |
 | `POST /moderation/report` | Bearer | `submitReport` | yes |
 | `GET /push/config` | none | `getPushConfig` | no (local notifications) |
@@ -462,6 +475,24 @@ Who ports them (11's C-196, agreed here): this file ports
 (`Services/IdentityService.swift`, §3.7); 11 ports `signInIdentity.js`
 (`Util/Auth/SignInIdentity.swift`, its errors `IdentityNotFound` and
 `IdentityLookupFailed`), which the identity service uses.
+
+### 1.25 `src/services/groupService.js` (D-34, `docs/GROUPS.md`)
+
+Atmosphere Groups over the network, on `src/utils/atgroups.js`'s shapes (06,
+Swift `AtGroups`). It keeps nothing but the pictures' object URLs. §2.8.17 has
+each call; Swift is `AtGroupService`, one account's, and `AtGroupPictures`.
+
+| Name | As | Swift |
+|---|---|---|
+| `groupsCapable`, `groupGrantHeld` | | `BFFCapabilities.takesGroups`, `.groupGrant` |
+| `myGroupDids`, `ensureInbox`, `confirmMembership`, `removeConfirmation` | the person, at their own host | `myGroups`, `ensureInbox`, `confirmMembership`, `removeConfirmation` |
+| `loadInvites`, `loadProfile`, `loadRoster` | the person, `/spaces/read` | `invites`, `profile`, `roster` |
+| `requestJoin`, `cancelJoinRequest`, `myJoinRequest`, `leaveGroup`, `createGroup`, `declineInvite`, `hostInvites`, `invitesSent`, `groupDetail`, `deleteGroup` | the person, `/groups/rpc` | the same names; `leave`, `detail` |
+| `groupSession`, `signOutOfGroup`, `signInAsGroup` | the person | `session`, `signOut`; `AuthSession.signInAsGroup` (§2.5) |
+| `saveAbout`, `saveJoinPolicy`, `uploadGroupAvatar`, `listJoinRequests`, `denyJoinRequest`, `putMembership`, `removeMembership`, `sendInvite`, `revokeInvite`, `putRole`, `deleteRole`, `putRule`, `deleteRule`, `createTrackerSpace`, `getSpacePolicy`, `setSpacePolicy`, `getDeclaration`, `setDeclaration` | the group, `/groups/act` and `/groups/upload` | the same names; `uploadAvatar`, `joinRequests`, `policy`, `setPolicy`, `isListed`, `setListed` |
+| `groupAvatarUrl` | the person, `/groups/blob` | `AtGroupPictures.picture(of:cid:as:)` |
+| `loadDeclaredGroups` | nobody, the AppView | `declaredGroups` |
+| `registerInviteNotify` | | not ported (00 C-295) |
 
 ---
 
@@ -1079,12 +1110,21 @@ Header `Authorization: Bearer <token>`. Only GET (else `405 { success:false, err
 | 503 | `{ success:false, error:'Session validation temporarily unavailable, please retry', authenticated:false, code:'VALIDATION_TRANSIENT_ERROR' }` |
 | 401 | `{ success:false, error:'Invalid or expired session', authenticated:false, code:'FRONTEND_SESSION_INVALID' }` |
 | 401 | the same with `code:'DATA_DELETED'`: the account's data was deleted, from any device, up to a year ago. The app empties this device of it (`AuthSession.letGo(of:)`), at launch, at `revalidate`, at a switch and at `checkAccounts`; any 401 elsewhere is asked about once here |
-| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, capabilities: { spaces: bool, accountDeletion: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
+| 200 | `{ success:true, authenticated:true, oauthSessionMissing: bool, issuer?: <the sign-in's host>, capabilities: { spaces: bool, accountDeletion: bool, groups: bool, groupHost: string \| null, groupGrant: bool, groupNotify: bool }, grants: { scope, generic, anyCollection, collections, missingAppCollections, images } \| null, user: { did, handle?, displayName?, avatar?, description?, followersCount?, followsCount?, postsCount?, banner? } }` |
 | 500 | `{ success:false, error, authenticated:false }` |
 
 An answer with no boolean `authenticated` (a page in front of the server) is no
 answer: nobody is signed out by it. `accountDeletion` is true once `sql/028` is
 applied, and Delete account asks for it afresh at its confirmation.
+
+Of Atmosphere Groups (D-34): `groups` is whether this server has them on,
+`groupHost` the host New group starts groups on (null: none, joining only), and
+`groupGrant` whether this sign-in may use them: false for one from before they
+were on, which needs signing out and in again. The client takes them as the web
+does: `groups` is on only as `true`, an empty `groupHost` is none, and
+`groupGrant` is off only as `false`, since an older server that doesn't say
+isn't a no. `groupNotify` isn't read (00 C-295). `takesGroups` is `spaces &&
+groups` (`groupsCapable`): groups live in spaces, so neither alone will do.
 
 `oauthSessionMissing: true` (with 200) means the token is good but the PDS
 grant behind it could not be restored after 3 attempts (delays 800 ms, 1600 ms):
@@ -1152,8 +1192,9 @@ Steps and answers:
 | method not on the pinned Agent | 500 | `{ success:false, error:'Unknown XRPC method: <nsid>' }` (no code) |
 | success | 200 | `{ success:true, data: <the XRPC output> }` |
 
-`com.atproto.space.*` / `com.atproto.simplespace.*` (regex
-`/^com\.atproto\.(space|simplespace)\.[a-zA-Z][a-zA-Z0-9]*$/`) bypass the
+`com.atproto.space.*` and a policy's own methods (`com.atproto.memberspace.*`,
+`personalspace`, `managedspace`; regex
+`/^com\.atproto\.(space|memberspace|personalspace|managedspace)\.[a-zA-Z][a-zA-Z0-9]*$/`) bypass the
 Agent and go out raw through the OAuth session's fetch handler (GET params:
 array values are appended as repeated params there). A GET with a custom,
 non-Bluesky `X-Atproto-Proxy` that fails with a 5xx or a network error is
@@ -1170,8 +1211,13 @@ Outputs the app reads (`data`):
 - `listRecords` → `{ records: [{ uri, cid, value }], cursor? }`
 - `describeRepo` → `{ handle, did, didDoc, collections: [nsid], handleIsCorrect }`
 - `com.atproto.space.listRecords` → `{ records: [{ collection?, rkey, cid, value }], cursor? }`
-- `com.atproto.space.listSpaces` → `{ spaces: [{ uri, … }], cursor? }`
-- `com.atproto.simplespace.createSpace` → `{ uri }`; `getSpace` → `{ uri, readPolicy, writePolicy, appAccess }`; `listMembers` → `{ members: [{ did, read, write }], cursor? }`
+- `com.atproto.space.listSpaces` → `{ spaces: [{ space, … }], cursor? }`
+- `com.atproto.space.createSpace` → `{ space }`; `getSpace` → `{ space, policy }`
+- `com.atproto.memberspace.listMembers` → `{ members: [{ did, read, write }], cursor? }`
+
+A `listSpaces` that names no `spaceType`, or lists the personal space without
+your own `spaceDid`, is refused (403 `ScopeMissingError`): the sign-in's
+`space:` grants cover one type each, and the personal one only your own.
 - `app.bsky.actor.getProfile` → the profile view (no caller; it needs an `rpc:` grant the base scope lacks, §1.1).
 
 #### 2.4.6 `POST /oauth/upload-blob`
@@ -1206,8 +1252,8 @@ The server retries the PDS upload up to 3 times on `!status || >=500 || 408 || 4
 #### 2.4.7 `POST /spaces/read`
 
 Header Bearer. Body `{ space: <space URI>, collections: [nsid] | collection: nsid, dids?: [did] }`.
-Server rules: `space` trimmed and parsed (`at://{authority}/space/{type}/{skey}[…]`,
-authority must start with `did:`); collections: strings containing `.`, at
+Server rules: `space` trimmed and parsed (`at:space/{authority}/{type}/{skey}[…]`,
+whole and strict, as 01 §3.4); collections: strings containing `.`, at
 most 8 (extra silently dropped); `dids`: strings starting `did:`, at most 500.
 
 | Condition | Status | Body |
@@ -1218,7 +1264,7 @@ most 8 (extra silently dropped); `dids`: strings starting `did:`, at most 500.
 | no collections | 400 | `{ success:false, error:'At least one collection is required' }` |
 | OAuth session missing | 401 | `{ …, code:'OAUTH_SESSION_MISSING' }` |
 | a host error | its status or 500 | `{ success:false, error, code }` (on 401/403 the cached credential is evicted first) |
-| success | 200 | `{ success:true, data: { space, records: [{ did, collection, rkey, cid, uri, value }], members: [did], partial: bool, failures: [{ did, error }] } }` |
+| success | 200 | `{ success:true, data: { space, records: [{ did, collection, rkey, cid, uri, value }], members: [did], partial: bool, failures: [{ did, collection, error }] } }` |
 
 The hosts it reads are strangers': each address comes out of a member's DID
 document, so `backend/lib/hosts.js` asks only over https, on port 443, at an
@@ -1228,12 +1274,19 @@ read. `PRIVATE_HOST_ORIGINS` (unset by default) names the origins let past for
 a PDS on your own machine. A host has 8 s a list and the whole read 25 s: what
 hasn't come by then is in `failures`.
 
-Record order: collections in request order; within one, members in order
-(the authority's `listRepos` order, or the `dids` given); within a member, page
-order. Caps: ~1000 member DIDs from `listRepos`, 5000 records per member per
-collection, 8 member reads in parallel. `uri` is
-`${spaceUri}/${did}/${collection}/${rkey}`. `partial: true` when any member
-read failed; the caller must say so.
+`members` is everyone who has written there: the authority first, then each
+repo the space host's `listWriters` names whose latest entry is a write, or the
+`dids` given, in which case it isn't asked. It is not the member list, which a
+group publishes (`readPublishedMembers`, §2.8.2). What the authority took down
+is left out of `records` and `members`: a live `!takedown` label
+(`com.atproto.label.record`) in its own repo there, on a record or on its
+author.
+
+Record order: member by member, in that order; within one, the collections as
+asked for, in page order. Caps: 20 pages of 1000 writers, 5000 records per
+member per collection, 8 reads in parallel. `uri` is
+`${spaceUri}/${did}/${collection}/${rkey}`. `partial: true` when any read of a
+member failed; the caller must say so.
 
 #### 2.4.8 `POST /moderation/report`
 
@@ -1553,6 +1606,46 @@ Caps (env-tunable: `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY`,
   seconds until `createdAt + 600 s` (`OAUTH_METADATA_CACHE_MS`), at least 0.
   Both tables are private (RLS on, revoked from anon and authenticated).
 
+#### 2.4.15 `/groups/*` (Atmosphere Groups, `backend/api/groups/[action].js`; D-34)
+
+`docs/GROUPS.md` says what they are. Every one but `callback` takes the Bearer
+of the person's own session. A 200 is `{ success: true, data }`; a refusal
+`{ success: false, error, code? }`, with `authenticated: false` only when the
+Bearer itself was refused (`blob` leaves that word out). With groups off, 503
+`GroupsDisabled` to all.
+
+| Route | Sent | `data` |
+|---|---|---|
+| `GET host` | | `{ url, host, did, domains }`; all null and `[]` where the server has no group host |
+| `GET resolve?group=` | a handle (with or without `@`) or a DID | `{ did, handle, host, hostDid }`; `hostDid` null when the host didn't say |
+| `GET login?group=&redirect_uri=` | | `{ authUrl, group, redirect_uri }`: where the trip will end, which is the address sent, or the website where it isn't one the server lists (§2.5) |
+| `GET session?group=<did>` | | `{ signedIn, scope }` |
+| `POST logout` | `{ group }` | `{ signedIn: false }` |
+| `POST act` | `{ group, method, params?, input? }` | the method's own output, null when it has none |
+| `POST rpc` | `{ method, group?, input?, params? }` | the same |
+| `POST upload` | `{ group, blob: base64, encoding }`: a PNG, JPEG or WebP, 2,000,000 bytes at most (413) | `{ blob }` |
+| `GET blob?space=&repo=&cid=` | | not JSON: the picture, a PNG, JPEG, WebP or GIF up to 5 MB, with its `content-type` |
+
+**Two sessions, never mixed.** `act` and `upload` go through this person's
+session **as the group**, kept on the server for each person and group. Without
+one: 401 `GROUP_SESSION_MISSING`, "Sign in as the group to do this". That is
+about the group, and says nothing of the person's own session, so it never sets
+`needsSignIn`. `rpc` and `blob` go through the person's own session, `rpc` by
+their own host with `atproto-proxy: <the group host's DID>#atgrp`; those can
+answer 401 `OAUTH_SESSION_MISSING`, which does. The server narrows neither to
+what someone's roles allow: the group's host decides every one.
+
+`act` lets through 16 methods and `rpc` 10, anything else 400: the Swift
+`GroupActMethod` and `GroupRPCMethod`, which `BFFGroupsTests` reads against the
+route's own two lists. As the group a call may name only the group's own spaces,
+and an `org.atgrp.invite` made or deleted in someone's inbox (403 otherwise);
+of its public repo only `org.atgrp.declaration/self`. Two of `rpc`'s are asked
+of the server's own group host and name no group: `createGroup` and
+`getActorInvites` (503 `NoGroupHost` without one).
+
+A 5xx, a host that took too long and one that couldn't be reached are the
+group's host not answering, never an answer.
+
 ### 2.5 Native sign-in: the backend change (built in S0.5)
 
 **Why a change was needed.** Before S0.5, `login.js` and `callback.js`
@@ -1664,6 +1757,28 @@ and no consent check for either kind, and needs none: it takes the
 account's own Bearer session, and the callback refuses any other DID
 (`expect_did`). Its other answers are unchanged. The app opens its
 `authUrl` in the same sheet with the same callback (§3.4 `requestAccess`).
+
+**Signing in as a group (D-34, C-291).** The same sheet and the same callback
+address, for a different thing: the group's host asks the person to approve this
+app running the group, and the session is made and **stays on the server**, under
+the account that asked. `GET /groups/login` takes an exact native address of
+either kind as `redirect_uri` and answers with the one it will use, so the app
+refuses an answer naming any other **before a sheet opens**: a server that
+doesn't list the address would leave the person on the website. No consent page
+is asked for on the scheme kind, unlike a sign-in's: an app that claims the
+scheme reads only that someone signed in as a group.
+
+The return is `<address>?group-signin=done&group=<did>`, or
+`?group-signin=failed&error=<words>` for a denial, an approval by someone else
+or by nobody the host names (`nobody_named`), and any other failure once the
+sign-in's state was read. One whose state is unknown, expired or used lands on
+the website's root, where the person closes the sheet. **It is a hint**: any
+page or app can open such an address. So it is read only from the sheet the app
+itself opened; `GET /groups/session`, asked as the account the trip was for,
+decides; and the return's own `error` is shown only when that says no, as one
+line of a stranger's words (C-240). It never passes `completeSignIn`, so one
+carrying `session` and `did` signs nobody in. A sheet the person closed is asked
+about all the same: they may have approved, and closed the page after.
 
 **The callback address (owner decisions, I-61).** The https kind needs
 a host the app claims, a path on it, an `apple-app-site-association` file
@@ -1986,22 +2101,32 @@ both cases.
 
 #### 2.8.2 `spaceService`
 
-- `probeSupport` (in the app `spaces` is true only in the alpha's form, C-283): no agent or `capabilities.spaces !== true` →
-  `{ supported: false, reason: 'backend' }` (no request). Unless `force`, a
-  cached answer: memory, else stored `{ v: true }` (forever) or
+- `probeSupport`: no agent or `capabilities.spaces !== true` →
+  `{ supported: false, reason: 'backend' }` (no request). Unless `force`, this
+  account's cached answer: memory, else stored `{ v: true }` (forever) or
   `{ v: false, at }` younger than 24 h → `{ supported: cached, reason: cached ? null : 'pds' }`.
   The in-memory value, once set (by a read of the stored probe or a probe),
-  has NO expiry for the process lifetime; only `resetSupportCache()` or
-  `force` clears or bypasses it. Both answers are stored as `{ v, at: Date.now() }`.
-  Else `space.listSpaces({ limit: 1 })`: ok → cache true; `doesntKnowSpaces`
+  has NO expiry for the process lifetime; only `resetSupportCache(did)` or
+  `force` clears or bypasses it. Both answers are stored as `{ v, at: Date.now() }`,
+  unless one was forgotten while the probe was out: it would outlive its
+  account here.
+  Else `space.listSpaces({ limit: 1, spaceType: <group> })`: ok → cache true; `doesntKnowSpaces`
   → cache false, `reason: 'pds'`; any other error (offline, 5xx, a bare 404, session) →
   `{ supported: false, reason: null, error }` and NOTHING cached.
-- `createSpace` body: `{ type, skey? , readPolicy: readPolicy || {$type:'com.atproto.simplespace.defs#memberListPolicy'}, writePolicy: (same default), appAccess: appAccess || {$type:'com.atproto.simplespace.defs#open'} }`.
-- `updateSpace` sends only the given policies.
-- `ensurePersonalSpace(agent, did)`: `uri = at://${did}/space/app.ethogram.personal/self`;
-  try create (skey `self`) then `putMember(created || uri, did, read+write)`
-  (its error swallowed); return `created || uri`; error code
-  `SpaceAlreadyExists` → `uri`; other errors throw.
+- `listSpaces(agent, { type, authority })`: paged `{ limit: 100, cursor,
+  spaceType?: type, spaceDid?: authority }` → each row's `space`, one without
+  it left out. A host answers only a listing the sign-in's grants cover whole
+  (§2.4.5), so the app never asks for every type at once: an account's spaces
+  are two listings, `{ personal, authority: did }` and `{ group }`, and one
+  that fails fails both, or its spaces would look gone. In Swift the type is
+  `SpaceType` and required, and the two are `ownSpaces(did:)`.
+- `createSpace` body: `{ spaceType, skey?, policy: policy || POLICY.member() }` → `data.space || null`.
+- `updateSpace` body: `{ space, policy }`, the policy whole: one of another
+  `$type` drops what the old one kept, its member list included.
+- `ensurePersonalSpace(agent, did)`: `uri = at:space/${did}/app.ethogram.personal/self`;
+  try create (skey `self`, `POLICY.personal()`); return `created || uri`; error
+  code `SpaceAlreadyExists` → `uri`; other errors throw. It has no member
+  list: its authority is its only reader.
 - A group's steps (`createGroupSpace` until 25 December 2026, one call then; `createGroupSteps` now, 02 §2.23): skey = TID; `uri = created || buildSpaceUri(did, group, skey)`;
   members = `[did, ...members not equal to did and truthy]`, each `putMember`
   SEQUENTIALLY (an error aborts); descriptor only when `name`.
@@ -2010,8 +2135,24 @@ both cases.
   via `space.putRecord({ space, repo: did, collection: folder, rkey, record })`.
 - `loadSpaceLabel`: `readSpace(space, [challenge, folder])`; first folder
   record with a truthy `value.name` wins; else first challenge with a name;
-  else `null`.
-- `listMembers`: paged `{ space, limit: 100, cursor }` → `{ did, read: !!read, write: !!write }`.
+  else `null`. Swift throws in place of the last two when the answer is
+  `partial`: the host that didn't answer may be the one with the name.
+- `listMembers`: paged `{ space, limit: 100, cursor }` → `{ did, read: !!read, write: !!write }`;
+  for the space's authority only.
+- `putMembers(agent, space, members)`: those with a `did`, `{ did, read: read
+  !== false, write: write !== false }`, in one `{ space, members }`; none → no
+  request. `putMember` is one of them. `removeMember` sends `{ space, dids: [did] }`.
+- `readPublishedMembers(oauthClient, space)`: a member who isn't the authority
+  reads the list the host writes into the authority's repo there
+  (`publishMembers`): `readSpace(space, ['com.atproto.memberspace.member'],
+  { dids: [authority] })`, the rows of the authority's own whose rkey starts
+  `did:`, as `{ did: rkey, read: read !== false, write: write !== false }`. An
+  address that isn't a space's → null. Swift also answers nil when no such row
+  came back (the group publishes none): whoever reads it is in it, so an empty
+  one is never a list. It throws when the answer is `partial`, since the
+  authority's host didn't answer. The web gives `[]` for both.
+- `readAcrossMembers`: the other members' values go through `foreign` (C-240);
+  the reader's own come whole.
 - `listSpaceRecords`: paged `{ space, repo: did, collection, limit: 100, cursor }`;
   each `{ uri: \`${space}/${did}/${r.collection || collection}/${r.rkey}\`, cid, rkey, did, space, collection: r.collection || collection, value: r.value ?? null }`.
 - `loadSpaceTrackers`: per substrate, shape `{ substrate, uri, cid, rkey, space, value }`;
@@ -2437,6 +2578,91 @@ process lifetime; a non-string or empty DID → `null` without a request.
 `getRecordFromPds` resolves the PDS on every call (images.js keeps its own
 DID→PDS promise cache; port both behaviours).
 
+#### 2.8.17 `groupService` (D-34)
+
+Swift: `AtGroupService`, one account's; every request goes out as it (C-128).
+"Me" is that account, `<g>` a group's DID, `meta` `at:space/<g>/org.atgrp.meta/self`,
+`members` `at:space/<g>/org.atgrp.members/self`. An address built from what isn't
+a DID is refused before anything is sent. `capabilities()` is what the server
+says it can do for this account, nil once the client is in another one.
+
+**As the person.**
+
+- `myGroups`: `listSpaces({ spaceType: org.atgrp.members })` at their own host,
+  paged; the DIDs the spaces are under. A listing that failed throws: it isn't
+  an account in no groups.
+- `ensureInbox`: `createSpace` `{ spaceType: org.atgrp.inbox, skey: 'self', policy }`
+  under `SpacePolicy.member(publicWrite: true, publishPolicy: false,
+  publishMembers: false)`: any group may write in it, only its owner reads it.
+  `SpaceAlreadyExists` is success, whatever its policy; anything else throws.
+- `invites`: `/spaces/read` of the inbox for `org.atgrp.invite`. `partial`:
+  someone's host didn't answer, so there may be more.
+- `profile`: `meta`, `[about, config]`, `dids: [<g>]`.
+- `roster`: two reads of `members` at once, `[role, membership, space, rule]`
+  with `dids: [<g>]` and `[confirmation]` of everyone. `partial` when the second
+  is: some members' own side wasn't read. One that throws, throws: 403 is
+  "closed to you", which the store tells apart. The group's own half cut short,
+  here or in `profile`, throws too, with no status: it has one writer, so its
+  host didn't answer (`../web-faults.md` AB). `ownRoster` is the first of the two
+  alone, for a write that reads again first (00 C-299): it says nothing of who
+  confirmed.
+- `confirmMembership`, `removeConfirmation`: `space.putRecord` and
+  `deleteRecord` of `org.atgrp.confirmation/self` in `members`, in my own repo.
+- By `rpc`: `requestJoin` `{ group, message?, invite? }`, the message trimmed
+  and left out when empty; `admitted` or `pending`, and anything else is
+  `unknown`. `cancelJoinRequest`, `leave`, `declineInvite`, `deleteGroup`
+  `{ group }`. `leave` lets go of the confirmation after, where `mayGoOn` still
+  says so (02 §2.23a), and a failure there is nobody's to say. `createGroup` `{ handle, displayName, description?,
+  joinPolicy?, metaPublicRead }`, answering the new group's DID.
+- `myJoinRequest`: `getJoinRequest` `{ group }`. An answer is waiting; null, a
+  404 or `JoinRequestNotFound` is gone; every other failure is **unknown**, since
+  a host without the method, or one that is away, says nothing.
+- `invitesSent`: `listInvites` `{ group, limit: 100 }`, one page; throws, so the
+  screen can say the host has no list. A row naming no record is left out: it
+  couldn't be taken back.
+- `detail` (`getGroup`) and `hostInvites` (`getActorInvites`, no group) answer
+  nil for any failure: not known, never none. `detail.grantable` is nil when the
+  host doesn't say, and its scopes come whole (they are written back into roles).
+
+**As the group**, each to the group's own repo in one of its spaces, or an
+invite in someone's inbox. The records are 06's builders'. A record written over
+one that is there takes what the app doesn't know in it (`others:`, or `prev`'s),
+and it goes back as it was (00 C-299); the web drops it (`../web-faults.md` AN).
+
+- `saveAbout`, `saveJoinPolicy`: `putRecord` of `about/self` and `config/self`
+  in `meta`. `saveAbout` answers the record as written.
+- `uploadAvatar`: a picture `ImageService` made ready, by `/groups/upload`;
+  "Upload failed." when the answer has no `blob`.
+- `joinRequests`: `{ limit: 100, cursor? }`, at most five pages, stopping at a
+  cursor that comes back the same, or where `mayGoOn`, asked before each further
+  one, says no. A page with no list **throws** (the web reads it as none).
+  `denyJoinRequest` `{ member }`.
+- `putMembership`, `removeMembership`: `membership/<their DID>` in `members`;
+  the roles tidied by `membershipRecord` (`member` first, no key that isn't
+  one), `createdAt` kept when given.
+- `sendInvite`: `createRecord` of `org.atgrp.invite` in the invitee's inbox,
+  answering its address; `revokeInvite` deletes that record, and does nothing
+  with an address that names none.
+- `putRole`, `deleteRole`, `putRule` (a TID for a new one), `deleteRule`:
+  `role/<id>` and `rule/<rkey>` in `members`.
+- `createTrackerSpace`: `createSpace` `{ spaceType: app.ethogram.group, skey:
+  <tid>, policy }` (`AtGroupPolicy.trackerSpace`).
+- `policy`, `setPolicy`: `getSpace` `{ space }` and `updateSpace` `{ space,
+  policy }`, the policy whole, what the app doesn't know kept.
+- `isListed`, `setListed`: `org.atgrp.declaration/self` in the group's public
+  repo. No such record (`isRecordNotFound`) is not listed; any other failure
+  throws.
+
+**As nobody.** `declaredGroups`: `trackerapp_group_declarations`
+`select=did,handle,indexed_at&order=indexed_at.desc&limit=40` on the AppView;
+nil without one, and a failed read throws. Rows with no DID are left out.
+
+**Pictures** (`AtGroupPictures`, 00 C-293): `/groups/blob` with `meta`, the group
+and the picture's CID. In memory only, one read at a time for each picture,
+whoever asks; one that failed is left alone for five minutes (C-53); at most 60
+and 20 MB, the longest unasked for going first; kept under the account that read
+it, and let go by `clear(did:)` when it goes, one still being read included.
+
 ### 2.9 Web push becomes local notifications on iOS
 
 The web needs a server (VAPID web push, a cron, private schedule tables)
@@ -2617,10 +2843,13 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
       CallbackQuery.swift        readCallbackQuery port: the callback URL's params; strips them from every other URL
       WebAuthenticator.swift     protocol (implemented in the app with ASWebAuthenticationSession)
       AuthSession.swift          @MainActor @Observable: the useAuth.js state the UI observes
-      RepoAgent.swift            protocol RepoAgent (3 primitives) + typed extensions (repo/space/simplespace/bsky)
+      RepoAgent.swift            protocol RepoAgent (3 primitives) + typed extensions (repo/space/memberspace)
       XRPCAgent.swift            struct XRPCAgent: RepoAgent over BFFClient
       AtprotoOutputs.swift       GetRecordOutput, ListRecordsOutput, WriteOutput, DescribeRepoOutput,
                                  SpaceListRecordsOutput, ListSpacesOutput, ListMembersOutput
+      BFFClient+Groups.swift     /groups/* (§2.4.15): host, resolve, session, act, rpc, upload, blob
+      BFFGroupModels.swift       GroupActMethod, GroupRPCMethod, AtGroupHost, AtGroupIdentity, AtGroupSession,
+                                 AtGroupPicture, AtGroupSignIn; AtGroupTrip (internal: the sheet's address and its return)
     AppView/
       PostgRESTQuery.swift       query builder value type (select/eq/gt/gte/lt/lte/ilike/in/not/or/order/limit/maybeSingle/head count)
       AppViewClient.swift        executes queries; PostgRESTResponse, PostgRESTError; retries
@@ -2633,6 +2862,8 @@ ios/Packages/TrackerKit/Sources/TrackerKit/
     TrackerService.swift         trackerService.js (loaders, singletons, direct writes; C-29, absorbs 01's)
     ProjectWriteChain.swift      actor serializing mutateProject
     SpaceService.swift           spaceService.js (+ SpaceSupportCache)
+    AtGroupService.swift         groupService.js (+ AtGroupWaiting, AtGroupSentInvite, AtGroupDetail, AtGroupDeclared)
+    AtGroupPictures.swift        actor: groupAvatarUrl's pictures, in memory (C-293)
     ConnectionService.swift      connectionService.js
     PostService.swift            postService.js
     BskyService.swift            bskyService.js
@@ -2792,7 +3023,11 @@ public typealias ReadErrorHandler = @Sendable (any Error) -> Void
 
 ```swift
 public enum SignInReason: String, Sendable, Codable { case expired, reauth, scope }   // scope: #166, §2.3
-public struct BFFCapabilities: Codable, Sendable, Equatable { public var spaces: Bool = false }
+public struct BFFCapabilities: Codable, Sendable, Equatable {
+  public var spaces = false; public var accountDeletion = false
+  public var groups = false; public var groupHost: String?; public var groupGrant = true   // §2.4.3: off only as `false`
+  public var takesGroups: Bool { get }      // spaces && groups
+}
 /// GET /oauth/session's `grants` (§2.4.3, #166): what the session may write. `nil` wherever the JS has
 /// `null` (an older backend, a token the backend couldn't read, an offline launch with nothing cached).
 /// Decoded leniently: a missing or wrong-typed member reads false / [] / nil, never a decode failure.
@@ -2876,6 +3111,16 @@ public actor BFFClient {
   public func proxyCallData(_ method: HTTPMethod, _ nsid: String, params: QueryItems = [],
                             atprotoProxy: String? = nil) async throws -> Data
   public func readSpace(space: String, collections: [String], dids: [String]? = nil, as did: String? = nil) async throws -> SpaceReadResult
+  // BFFClient+Groups.swift (§2.4.15), each as the account it names
+  public func groupHost(as did: String? = nil) async throws -> AtGroupHost?              // nil: the server has none
+  public func resolveGroup(_ group: String, as did: String? = nil) async throws -> AtGroupIdentity
+  func groupSignIn(_ group: String, as did: String? = nil) async throws -> AtGroupTrip   // throws unless `redirect_uri` is the one sent
+  public func groupSession(_ group: String, as did: String? = nil) async throws -> AtGroupSession
+  public func groupSignOut(_ group: String, as did: String? = nil) async throws
+  public func asGroup(_ group: String, _ method: GroupActMethod, params: JSONObject? = nil, input: JSONObject? = nil, as did: String? = nil) async throws -> JSONValue
+  public func groupRpc(_ method: GroupRPCMethod, group: String? = nil, params: JSONObject? = nil, input: JSONObject? = nil, as did: String? = nil) async throws -> JSONValue
+  public func uploadGroupBlob(_ bytes: Data, encoding: String, group: String, as did: String? = nil) async throws -> JSONValue
+  public func groupBlob(space: String, repo: String, cid: String, as did: String? = nil) async throws -> AtGroupPicture
   public func uploadBlob(_ bytes: Data, encoding: String?,
                          as did: String? = nil) async throws -> JSONValue   // returns data (`{ blob }`)
 
@@ -3089,6 +3334,10 @@ public final class AuthSession {     // hooks/useAuth.js
   /// #166, web requestAccess's whole trip (§2.2 "Step-up"); every NSID asked for in one trip (P10: 14's
   /// library sheet asks for Bookhive's one or Popfeed's four).
   public func requestAccess(_ collections: [String]) async -> RequestAccessOutcome
+  /// §2.5 "Signing in as a group": the sheet, then `/groups/session` as `did`, the account you're in.
+  /// `.refused(words)` the host's own, "" when it gave none; `.cancelled` too when another trip or another
+  /// account took its place. Offer it only while the session is known to be signed out.
+  public func signInAsGroup(_ group: String, as did: String) async -> AtGroupSignIn
   public func hasWriteAccess(_ collections: [String]) async -> Bool?
       // useWriteAccess's `allowed` (its list form, P10): the empty strings dropped; isAuthenticated && list
       // non-empty → allowedFor(list) over the client's grants, else false
@@ -3101,7 +3350,8 @@ public protocol SignOutCoordinator: Sendable {
                                                             //   + device.settleSignOut;
                                                             // carryOn (another account signed in here) changes nothing there (02 §3.10):
                                                             // AuthSession.logout then calls switchStores(to: next)
-  @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline
+  @MainActor func spacesNeedRefresh()                       // refreshSpaces after leaving offline, and where the
+                                                            // server's capabilities changed for the account you're in
   // P9.1 (§2.2a; C-136). The web reloads for each of these; the app does it in process.
   @MainActor func flushPending() async -> ChangesLeft       // useAuth.changesLeft: flush (≤ 4 s), then countOps and countUnstored(active DID)
   @MainActor func unkeptChanges() async -> Int
@@ -3117,6 +3367,13 @@ public struct SignOutResult: Sendable, Equatable {
   public var next: String? = nil                            // P9.1: the DID carried on as (logout only), else nil
 }
 ```
+
+**What the server can do is followed like the rest of the session**: where a
+sign-in into the account you're in, or a check of it, brings other
+`capabilities` than the last one, `spacesNeedRefresh()` runs once, as it does on
+coming back online. A sign-in from before groups were on is made again with the
+network there all along, so without this they stayed off until the next launch;
+the web's page is loaded afresh by the trip.
 
 The accounts in `AuthSession` (P9.1; the web's `useAuth`, §2.2a):
 `changesLeft` (`ChangesLeft { pending, unkept }`, 02 §2.30) is none when signed
@@ -3262,14 +3519,15 @@ public extension RepoAgent {
   func spaceDeleteRecord(space: String, repo: String, collection: String, rkey: String) async throws
   func spaceGetRecord(space: String, repo: String, collection: String, rkey: String) async throws -> JSONObject?
   func spaceListRecords(space: String, repo: String, collection: String, limit: Int = 100, cursor: String? = nil) async throws -> SpaceListRecordsOutput
-  func listSpaces(limit: Int, cursor: String? = nil, type: String? = nil) async throws -> (uris: [String], cursor: String?)
-  // com.atproto.simplespace
-  func createSpace(_ input: JSONObject) async throws -> String?      // data.uri
-  func updateSpace(_ input: JSONObject) async throws
+  func listSpaces(limit: Int, cursor: String? = nil, type: String? = nil, authority: String? = nil) async throws -> (uris: [String], cursor: String?)
+      // spaceType, spaceDid; each row's `space`
+  func createSpace(_ input: JSONObject) async throws -> String?      // { spaceType, skey?, policy } → data.space
+  func updateSpace(space: String, policy: JSONObject) async throws
   func deleteSpace(space: String) async throws
-  func getSpace(space: String) async throws -> JSONObject?
-  func putMember(space: String, did: String, read: Bool, write: Bool) async throws
-  func removeMember(space: String, did: String) async throws
+  func getSpace(space: String) async throws -> JSONObject?           // { space, policy }
+  // com.atproto.memberspace
+  func putMembers(space: String, _ members: [SpaceMember]) async throws
+  func removeMembers(space: String, dids: [String]) async throws
   func listMembers(space: String, limit: Int = 100, cursor: String? = nil) async throws -> (members: [SpaceMember], cursor: String?)
   // No app.bsky reads through the proxy: the web agent's `app.bsky.actor.getProfile` has no caller
   // and would need an `rpc:` grant the base scope doesn't ask for (#166, §1.1); profiles come from
@@ -3469,25 +3727,32 @@ actor ProjectWriteChain {
 // SpaceService.swift
 public enum SpaceProbeReason: String, Sendable { case backend, pds }
 public struct SpaceProbe: Sendable, Equatable { public var supported: Bool; public var reason: SpaceProbeReason?; public var error: XRPCError? }
-public actor SpaceSupportCache {      // memory + kv "tracker-spaces-support" {v, at}
+public final class SpaceSupportCache: Sendable {   // Mutex; memory + kv "tracker-spaces-support-<did>" {v, at}
   public init(kv: any KeyValueStore, now: @escaping @Sendable () -> Date)
-  public func cached() -> Bool?; public func store(_ v: Bool); public func reset()
+  public func cached(_ did: String) -> Bool?; public func reset(_ did: String)
+  var resets: Int; func store(_ served: Bool, of did: String, asked resets: Int)   // the web's _supportGen: dropped when one was forgotten since
 }
 public struct SpaceService: Sendable {
   public init(agent: any RepoAgent, client: BFFClient, cache: SpaceSupportCache, ids: any IDSource, clock: any StoreClock)
   public func of(_ did: String?) -> SpaceService   // the same service as one account, whichever the app is in; nil: nobody is signed in
-  public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, force: Bool = false) async -> SpaceProbe
-  public func listSpaces(type: String? = nil) async throws -> [String]
+  public func probeSupport(capabilities: BFFCapabilities, hasAgent: Bool, did: String, force: Bool = false) async -> SpaceProbe
+  public func probeSupport(did: String, force: Bool = false) async -> SpaceProbe   // by the sign-in's own capabilities
+  public func resetSupportCache(of did: String)
+  public func listSpaces(_ type: SpaceType, authority: String? = nil) async throws -> [String]
+  public func listSpaces(nsid: String, authority: String? = nil) async throws -> [String]   // a type of another app's (§2.8.17)
+  public func ownSpaces(did: String) async throws -> [String]                      // both listings; one that fails fails both
   public func getSpace(_ space: String) async throws -> JSONObject?
-  public func createSpace(type: String, skey: String? = nil, readPolicy: JSONObject? = nil, writePolicy: JSONObject? = nil, appAccess: JSONObject? = nil) async throws -> String?
-  public func updateSpace(_ space: String, readPolicy: JSONObject?, writePolicy: JSONObject?, appAccess: JSONObject?) async throws
+  public func createSpace(type: String, skey: String? = nil, policy: JSONObject = SpacePolicy.member()) async throws -> String?
+  public func updateSpace(_ space: String, policy: JSONObject) async throws
   public func deleteSpace(_ space: String) async throws
   public func ensurePersonalSpace(did: String) async throws -> String
   public func writeSpaceDescriptor(did: String, space: String, name: String?, description: String?, rkey: String? = nil) async throws -> (rkey: String, value: JSONObject)
   public func loadSpaceLabel(_ space: String) async throws -> String?
   public func listMembers(_ space: String) async throws -> [SpaceMember]
+  public func putMembers(_ space: String, _ members: [SpaceMember]) async throws
   public func putMember(_ space: String, did: String, read: Bool = true, write: Bool = true) async throws
   public func removeMember(_ space: String, did: String) async throws
+  public func readPublishedMembers(_ space: String) async throws -> [SpaceMember]?   // nil: none published; a partial answer throws
   public func putSpaceRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> JSONObject?
   public func deleteSpaceRecord(space: String, did: String, collection: String, rkey: String) async throws
   public func getSpaceRecord(space: String, did: String, collection: String, rkey: String) async throws -> JSONObject?
@@ -3504,9 +3769,66 @@ public struct SpaceService: Sendable {
 public struct SpaceRecord: Sendable, Equatable, Codable { public var uri: String; public var cid: String?; public var rkey: String; public var did: String; public var space: String; public var collection: String; public var value: JSONValue? }
 public struct SpaceReadRecord: Sendable, Equatable, Codable { public var did: String; public var collection: String; public var rkey: String; public var cid: String?; public var uri: String; public var value: JSONValue? }
 public struct SpaceReadResult: Sendable, Equatable, Codable { public var space: String?; public var records: [SpaceReadRecord]; public var members: [String]; public var partial: Bool; public var failures: [Failure]
-  public struct Failure: Sendable, Equatable, Codable { public var did: String; public var error: String } }
+  public struct Failure: Sendable, Equatable, Codable { public var did: String; public var collection: String?; public var error: String } }
 public struct SpaceChallengeField: Sendable, Equatable { public var participants: [SpaceReadRecord]; public var trackers: [SpaceReadRecord]; public var entriesByTracker: [String: [SpaceReadRecord]]; public var partial: Bool; public var members: [String] }
 func doesntKnowSpaces(_ error: any Error) -> Bool   // a name (MethodNotImplemented, XRPCNotSupported, NotImplemented) or words; never a status (C-264)
+
+// AtGroupService.swift (§2.8.17), one account's
+public struct AtGroupService: Sendable {
+  public init(did: String, client: BFFClient, spaces: SpaceService, db: AppViewClient?, ids: any IDSource, clock: any StoreClock)
+  // as the person
+  public func myGroups() async throws -> [String]
+  public func ensureInbox() async throws
+  public func invites() async throws -> (invites: [AtGroupInvite], isPartial: Bool)
+  public func profile(_ group: String) async throws -> AtGroupProfile
+  public func roster(_ group: String) async throws -> AtGroupRoster
+  public func ownRoster(_ group: String) async throws -> AtGroupRoster                    // the group's own repo; nobody has confirmed in it
+  public func requestJoin(_ group: String, message: String? = nil, invite: String? = nil) async throws -> AtGroupJoinOutcome
+  public func cancelJoinRequest(_ group: String) async throws
+  public func myJoinRequest(_ group: String) async -> AtGroupWaiting                      // waiting, gone, unknown
+  public func confirmMembership(_ group: String) async throws
+  public func removeConfirmation(_ group: String) async throws
+  public func leave(_ group: String) async throws
+  public func createGroup(handle: String, displayName: String, description: String? = nil, joinPolicy: AtGroupJoinPolicy? = nil,
+                          metaPublicRead: Bool = true) async throws -> String?
+  public func declineInvite(_ group: String) async throws
+  public func hostInvites() async -> [AtGroupInvite]?                                     // nil: not known
+  public func invitesSent(_ group: String) async throws -> [AtGroupSentInvite]
+  public func detail(_ group: String) async -> AtGroupDetail?                             // nil: not known
+  public func deleteGroup(_ group: String) async throws
+  public func host() async throws -> AtGroupHost?
+  public func resolve(_ group: String) async throws -> AtGroupIdentity
+  public func session(_ group: String) async throws -> AtGroupSession
+  public func signOut(_ group: String) async throws
+  // as the group
+  public func saveAbout(_ group: String, _ prev: AtGroupProfile.About?, _ patch: AtGroupAboutPatch) async throws -> JSONObject
+  public func saveJoinPolicy(_ group: String, _ policy: AtGroupJoinPolicy, others: JSONObject = [:]) async throws
+  public func uploadAvatar(_ group: String, _ image: any PreparedImage) async throws -> JSONValue
+  public func joinRequests(_ group: String, mayGoOn: @Sendable () async -> Bool = { true }) async throws -> [AtGroupRequest]
+  public func denyJoinRequest(_ group: String, member: String) async throws
+  @discardableResult public func putMembership(_ group: String, member: String, roles: [String], createdAt: String? = nil, others: JSONObject = [:]) async throws -> [String]
+  public func removeMembership(_ group: String, member: String) async throws
+  @discardableResult public func sendInvite(_ group: String, to invitee: String, message: String? = nil) async throws -> String?
+  public func revokeInvite(_ group: String, uri: String) async throws
+  @discardableResult public func putRole(_ group: String, id: String, _ draft: AtGroupRoleDraft, others: JSONObject = [:]) async throws -> JSONObject
+  public func deleteRole(_ group: String, id: String) async throws
+  @discardableResult public func putRule(_ group: String, _ draft: AtGroupRuleDraft, rkey: String? = nil, others: JSONObject = [:]) async throws -> (rkey: String, record: JSONObject)
+  public func deleteRule(_ group: String, rkey: String) async throws
+  public func createTrackerSpace(_ group: String) async throws -> String?
+  public func policy(_ group: String, space: String) async throws -> AtGroupPolicy?
+  public func setPolicy(_ group: String, space: String, _ policy: AtGroupPolicy) async throws
+  public func isListed(_ group: String) async throws -> Bool
+  public func setListed(_ group: String, _ listed: Bool) async throws
+  // as nobody
+  public func declaredGroups(limit: Int = 40) async throws -> [AtGroupDeclared]?          // nil: no AppView
+}
+
+// AtGroupPictures.swift (C-293)
+public actor AtGroupPictures {
+  public init(client: BFFClient, clock: any StoreClock)
+  public func picture(of group: String, cid: String?, as did: String) async -> AtGroupPicture?
+  public func clear(did: String)
+}
 
 // ConnectionService.swift
 public struct ConnectionService: Sendable {
@@ -3983,17 +4305,37 @@ Responses (`AppViewClientTests`):
 ### 5.6 `SpaceService`
 
 - `doesntKnowSpaces`: a bare 404 → false; a bare 501 → false; `code: "InvalidRequest"` → false; `code: "MethodNotImplemented"`, `"XRPCNotSupported"` or `"NotImplemented"` at any status → true; message `"Unknown XRPC method: com.atproto.space.listSpaces"` → true; `"Not Implemented"` → true; `"No service configured for com.atproto.space.listSpaces"` → true; `(401, "FRONTEND_SESSION_INVALID")` → false; `(nil, nil, "The network connection was lost.")` → false.
-- `probeSupport(capabilities: {spaces:false})` → `{ false, .backend }`, no request; stored `{v:false, at: now − 23 h}` → `{ false, .pds }`, no request; `at: now − 25 h` → probes; probe 501 `MethodNotImplemented` → stores `{v:false}`, `.pds`; probe 503, or a bare 404 → `{ false, nil, error }`, nothing stored; probe 200 → stores `{v:true}`; `force: true` skips the cache.
-- `listSpaceRecords(space: "at://did:plc:a/space/app.ethogram.group/3kg", did: "did:plc:b", collection: "app.ethogram.entry")` with a record `{ rkey: "3k", cid: "c", value: {a:1} }` (no collection) → `{ uri: "at://did:plc:a/space/app.ethogram.group/3kg/did:plc:b/app.ethogram.entry/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: <space>, collection: "app.ethogram.entry", value: {a:1} }`; a record without `value` → `value == nil`.
-- `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at://did:plc:x/space/app.ethogram.personal/self"`; createSpace body `{ type: "app.ethogram.personal", skey: "self", readPolicy: {$type:"com.atproto.simplespace.defs#memberListPolicy"}, writePolicy: {same}, appAccess: {$type:"com.atproto.simplespace.defs#open"} }`; a failing putMember is swallowed.
-- `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`.
+- `probeSupport(capabilities: {spaces:false}, did: "did:plc:x")` (the stored probe is `tracker-spaces-support-did:plc:x`) → `{ false, .backend }`, no request; stored `{v:false, at: now − 23 h}` → `{ false, .pds }`, no request; `at: now − 25 h` → probes; probe 501 `MethodNotImplemented` → stores `{v:false}`, `.pds`; probe 503, or a bare 404 → `{ false, nil, error }`, nothing stored; probe 200 → stores `{v:true}`; `force: true` skips the cache; `resetSupportCache(of:)` while a probe is out → its answer is given and not stored. The probe is `listSpaces?limit=1&spaceType=app.ethogram.group`.
+- `ownSpaces(did: "did:plc:x")` → `{ limit: 100, spaceType: "app.ethogram.personal", spaceDid: "did:plc:x" }` and `{ limit: 100, spaceType: "app.ethogram.group" }`, the personal space first; either one failing → it throws. A row with no `space` is left out.
+- `listSpaceRecords(space: "at:space/did:plc:a/app.ethogram.group/3kg", did: "did:plc:b", collection: "app.ethogram.entry")` with a record `{ rkey: "3k", cid: "c", value: {a:1} }` (no collection) → `{ uri: "at:space/did:plc:a/app.ethogram.group/3kg/did:plc:b/app.ethogram.entry/3k", cid: "c", rkey: "3k", did: "did:plc:b", space: <space>, collection: "app.ethogram.entry", value: {a:1} }`; a record without `value` → `value == nil`.
+- `ensurePersonalSpace(did: "did:plc:x")`: createSpace throws code `SpaceAlreadyExists` → `"at:space/did:plc:x/app.ethogram.personal/self"`; createSpace body `{ spaceType: "app.ethogram.personal", skey: "self", policy: {$type:"com.atproto.personalspace.policy"} }`; nothing else is sent, no member put.
+- `createSpace(type: "app.ethogram.group", skey: "3k")` → `{ spaceType, skey: "3k", policy: {$type:"com.atproto.memberspace.policy", publicRead:false, publicWrite:false, publishPolicy:true, publishMembers:true} }`; `updateSpace` → `{ space, policy }`.
+- `putMembers` → one `{ space, members: [{ did, read, write }] }`, one with an empty `did` left out, none → no request; `removeMember` → `{ space, dids: [did] }`.
+- `readPublishedMembers(<a group of did:plc:a's>)` → `/spaces/read` with `collections: ["com.atproto.memberspace.member"]`, `dids: ["did:plc:a"]`. Its rows `[{ did: "did:plc:a", rkey: "did:plc:a" }, { did: "did:plc:a", rkey: "did:plc:b", value: { write: false } }, { did: "did:plc:b", rkey: "did:plc:c" }, { did: "did:plc:a", rkey: "self" }]` → `a` (read, write) and `b` (read only): only the authority's copy counts, and only a DID is a member. No such row → nil; `partial: true`, with rows or without → throws; an address that isn't a space's → nil, no request.
+- `loadSpaceLabel`: records `[challenge {name:"League"}, folder {name:""}, folder {name:"Family"}]` → `"Family"`; `[challenge {name:"League"}]` → `"League"`; `[]` → `nil`. With `partial: true` the first still → `"Family"`, the other two throw.
 - `writeSpaceDescriptor(name: 250 × "a")` → `name` has 200 UTF-16 units; record has `members: []`, `visibility: "unlisted"`.
 - `loadSpaceBundle` with the entry read failing and the `time` tracker read failing → `failed == ["app.ethogram.time", "app.ethogram.entry"]` order of failure, de-duplicated; `entriesByTracker == [:]`.
-- `loadSpaceBundle`'s parts (P8.3, P8.4; web `spaceService.js` at HEAD bundled with esbuild over a fake agent whose `com.atproto.space.listRecords` logs the collection asked and answers one page; scratch `fv/space-vectors.mjs`). D = `did:plc:alex`, P = `at://did:plc:alex/space/app.ethogram.personal/self`:
+- `loadSpaceBundle`'s parts (P8.3, P8.4; web `spaceService.js` at HEAD bundled with esbuild over a fake agent whose `com.atproto.space.listRecords` logs the collection asked and answers one page; scratch `fv/space-vectors.mjs`). D = `did:plc:alex`, P = `at:space/did:plc:alex/app.ethogram.personal/self`:
   - P, with `entryPart` answering `[{ rkey: "3lrow1", cid: "c1", value: { entry: "at://did:plc:alex/app.ethogram.entry/3lrow1", tracker: "at://did:plc:alex/app.ethogram.dataset/run", fields: [{ key: "hr", value: 152 }], createdAt: "2026-12-12T09:00:00.000Z" } }]` and `folderPart` answering `[{ rkey: "3lbody", cid: "c2", value: { folder: "at://did:plc:alex/app.ethogram.folder/3lbody", members: ["at://did:plc:alex/app.ethogram.number/water", "<P>/did:plc:alex/app.ethogram.number/pulse"], createdAt: "2026-12-01T09:00:00.000Z" } }]`, every other collection `[]` → the bundle's keys in order `space, trackers, entriesByTracker, folders, challenges, participations, parts, folderParts, failed`; collections asked: `number, time, list, dataset, game, project, entry, folder, challenge, challengeParticipant, entryPart, folderPart` (each `app.ethogram.*`); `parts == [{ uri: "<P>/did:plc:alex/app.ethogram.entryPart/3lrow1", cid: "c1", rkey: "3lrow1", space: "<P>", value: <as stored> }]`; `folderParts == [{ uri: "<P>/did:plc:alex/app.ethogram.folderPart/3lbody", cid: "c2", rkey: "3lbody", space: "<P>", value: <as stored> }]`; `failed == []`.
-  - A group space `at://did:plc:alex/space/app.ethogram.group/3lgroupskey22` → the first ten collections asked (no `entryPart`, no `folderPart` request); `parts == []`, `folderParts == []`, `failed == []`.
+  - A group space `at:space/did:plc:alex/app.ethogram.group/3lgroupskey22` → the first ten collections asked (no `entryPart`, no `folderPart` request); `parts == []`, `folderParts == []`, `failed == []`.
   - P with `entryPart` and `time` failing (502) → `parts == []`, `folderParts.count == 1`, `failed == ["app.ethogram.time", "app.ethogram.entryPart"]` (the order the reads settled in the fake; compare as a set unless the mock scripts the order).
   - `space: "not a space uri"` → ten collections asked, `parts == []`, `folderParts == []`, `failed == []`.
+
+### 5.6a Atmosphere Groups (`BFFGroupsTests`, `AtGroupServiceTests`, `AtGroupPicturesTests`; `AuthSessionTests` "Signing in as a group")
+
+Over `Support/GroupBackend.swift`, `/groups/*` and the hosts behind it in
+memory, and `GroupRig`, a client over it with several accounts: every write
+lands, any answer can be refused or held back while the account changes. It
+refuses what the server and a host refuse (a method that isn't on the list, a
+group's record from someone else, a role that isn't there, an empty name, a
+picture too large), so a test can't pass on a call that would never land. The
+rows are §2.4.15's routes (method, path, query, body in its key order, token),
+§2.5's returns (approved, denied, closed, closed after approving, forged, one
+carrying `session` and `did`, overtaken, the account changed before the sheet
+and after it) and §2.8.17's bodies word for word. `AccountDeletionRunnerTests`
+has a deletion among groups: what I added to a group's tracker space goes,
+entries first; everyone else's stays; the inbox and the members spaces are never
+read or written.
 
 ### 5.7 `ConnectionService`
 
@@ -4209,7 +4551,7 @@ by running `oauth-client-backend.js` at `71efad6` in node 22; the Swift
   target is `/profile/did:plc:mira?tab=1#x`);
   `…/challenge/did:plc:a/3k?ref=%40mira&signin=n1` → `…/challenge/did:plc:a/3k?ref=%40mira`
   (the pending `ref` still captured afterwards); a URL with none of the four
-  (`…/friends/groups?group=at%3A%2F%2Fdid%3Aplc%3Aa%2Fspace%2Fapp.ethogram.group%2F3kg`)
+  (`…/friends/groups?group=at%3Aspace%2Fdid%3Aplc%3Aa%2Fapp.ethogram.group%2F3kg`)
   is returned unchanged.
 - `completeSignIn(app.ethogram://oauth/callback?session=abc&did=did%3Aplc%3Ax)` reads
   `session "abc"`, `did "did:plc:x"` (§5.2 row 2). Design check (the §2.5
@@ -5454,3 +5796,49 @@ wherever it says `trackerapp_follow_records` or `trackerapp_block_records` the
 views `trackerapp_follow_edges` and `trackerapp_block_edges` are asked first,
 your blocks and who blocked you are two reads, and lists too long for an address
 are split. Suites: `BskyGraphServiceTests`, `FeedEdgesTests`, `FeedServiceTests`.
+
+## Update log (2026-12-27: spaces in the live form, the calls)
+
+00 C-290. §1.1, §1.8, §2.4.5, §2.4.7, §2.8.2, §3.5, §3.8 and §5.6 follow
+`src/services/spaceService.js` and `backend/lib/spaces.js` at `fe7dc45` (#185):
+a space is made, described, changed and deleted by `com.atproto.space.*`, its
+members are `com.atproto.memberspace.*`, a listing names its type, and no
+member is put on the personal space. Whether a host serves spaces is kept for
+each account. A group's members are read from the list it publishes where the
+group isn't yours. `SpaceReadResult.Failure` says which collection, and your
+own rows of a read come whole (C-240 is for other people's). `AccountDeletionRunner`
+lists by type wherever it lists (`docs/design/account-deletion.md` §6).
+
+`SpaceSupportCache` is a `Mutex` rather than an actor, so that a sign-out
+forgets in the turn it happens. The `simplespace` calls, `AppAccess` and
+`appAccess` are gone; logs dated before today still name them. C-283's gate went
+the same day, `BFFCapabilities.spacesForm` with it: every build sends these where
+`capabilities.spaces` is true. None of them has met a real host.
+
+## Update log (2026-12-28: Atmosphere Groups, the network)
+
+D-34, `docs/GROUPS.md`; 00 C-291, C-293 and C-295. New: §1.25, §2.4.15,
+§2.8.17 and §5.6a; §2.5 has the second trip through the sign-in's own sheet;
+§1.1, §1.22, §2.4.3, §3.1, §3.4 and §3.8 follow. The web is
+`oauth-client-backend.js` "Atmosphere Groups", `src/services/groupService.js` and
+`backend/api/groups/[action].js`, whose `login` answers where the trip will end
+and whose `callback` comes back to a native address since the same day: deploy
+the backend before a build that offers Sign in as the group.
+
+Where Swift parts from the web, on purpose: a page of join requests or of invites
+sent with no list in it throws, where the web reads none; an invite sent that
+names no record is left out, since it couldn't be taken back; a picture that
+isn't one is refused. None of it has met a real group host.
+
+With the store, the same day (02's log): `capabilities()`, `leave(_:mayGoOn:)`,
+and a group whose own host is silent throws where the web reads an empty one.
+
+## Update log (2026-12-28: Atmosphere Groups, the data layer gone over again)
+
+§3.4: other `capabilities` for the account you're in are told to the stores
+(`spacesNeedRefresh()`). §2.8.17: `joinRequests` asks before each further page.
+
+## Update log (2026-12-28: Atmosphere Groups, gone over by others)
+
+00 C-299. §2.8.17: `ownRoster`, and `others:` on the four writes over a record that is
+there. §5.6a: the group host the tests stand in with refuses what a real one does.

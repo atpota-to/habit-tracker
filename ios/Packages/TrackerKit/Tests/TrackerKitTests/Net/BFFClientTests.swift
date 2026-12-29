@@ -70,7 +70,7 @@ struct BFFClientTests {
 
     @Test func row2AFreshSignIn() async throws {
         let rig = BFFRig(.json([
-            "success": true, "authenticated": true, "oauthSessionMissing": false, "capabilities": ["spaces": true, "spacesForm": "alpha"],
+            "success": true, "authenticated": true, "oauthSessionMissing": false, "capabilities": ["spaces": true],
             "user": ["did": "did:plc:x", "handle": "x.test", "displayName": "X", "avatar": "a", "followersCount": 3],
         ]))
         let result = await rig.client.completeSignIn(
@@ -118,14 +118,14 @@ struct BFFClientTests {
 
         // This account's cached profile.
         let kv = MemoryKeyValueStore()
-        kv.setString(#"{"session":{"did":"did:plc:x","sub":"did:plc:x","handle":"x.test"},"capabilities":{"spaces":true,"spacesForm":"alpha"}}"#, forKey: profileKey)
+        kv.setString(#"{"session":{"did":"did:plc:x","sub":"did:plc:x","handle":"x.test"},"capabilities":{"spaces":true}}"#, forKey: profileKey)
         let cached = BFFRig(tokens: [x: "tok"], active: x, offline: true, kv: kv)
         #expect(await cached.client.initialize().session == BFFSessionInfo(did: x, handle: "x.test"))
         #expect(await cached.client.capabilities.spaces)
         #expect(await cached.client.grants == nil)
 
         // A profile that names someone else says nothing about who this is.
-        kv.setString(#"{"session":{"did":"did:plc:y","handle":"y.test"},"capabilities":{"spaces":true,"spacesForm":"alpha"}}"#, forKey: profileKey)
+        kv.setString(#"{"session":{"did":"did:plc:y","handle":"y.test"},"capabilities":{"spaces":true}}"#, forKey: profileKey)
         let other = BFFRig(tokens: [x: "tok"], active: x, offline: true, kv: kv)
         #expect(await other.client.initialize().session == BFFSessionInfo(did: x))
     }
@@ -191,21 +191,36 @@ struct BFFClientTests {
         #expect(await rig.client.capabilities.spaces == false)
     }
 
-    /// The backend says spaces are on without naming the form this app speaks
-    /// (C-283): off, now and at the next launch with no connection.
-    @Test func spacesInAnotherFormAreOff() async throws {
-        for said in [["spaces": true], ["spaces": true, "spacesForm": "beta"], ["spaces": false, "spacesForm": "alpha"]] as [JSONValue] {
+    /// What the backend can serve is as it said, now and at the next launch
+    /// with no connection.
+    @Test func capabilitiesAreKept() async throws {
+        let answers: [(said: JSONValue, can: BFFCapabilities)] = [
+            (["spaces": true], BFFCapabilities(spaces: true)), (["spaces": false], BFFCapabilities()), ([:], BFFCapabilities()),
+            (["spaces": true, "accountDeletion": true], BFFCapabilities(spaces: true, accountDeletion: true)),
+            // Groups. Only a server's own false says the sign-in lacks their
+            // grants; one from before it said so, or that couldn't tell, has them.
+            (["spaces": true, "groups": true, "groupHost": "groups.test", "groupGrant": false],
+             BFFCapabilities(spaces: true, groups: true, groupHost: "groups.test", groupGrant: false)),
+            (["spaces": true, "groups": true, "groupHost": .null, "groupGrant": .null], BFFCapabilities(spaces: true, groups: true)),
+            (["groups": 1, "groupHost": "", "groupGrant": 0], BFFCapabilities()), (["groups": "yes", "groupHost": 7], BFFCapabilities()),
+        ]
+        for (said, can) in answers {
             var session = BFFRig.session(x).objectValue ?? [:]
             session["capabilities"] = said
             let rig = BFFRig(.json(.object(session)), tokens: [x: "tok"], active: x)
             #expect(await rig.client.initialize().offline == false)
-            #expect(await rig.client.capabilities == BFFCapabilities(), "\(said)")
+            #expect(await rig.client.capabilities == can, "\(said)")
             let later = BFFRig(tokens: [x: "tok"], active: x, offline: true, kv: rig.kv)
             #expect(await later.client.initialize().offline == true)
-            #expect(await later.client.capabilities.spaces == false, "\(said)")
+            #expect(await later.client.capabilities == can, "\(said)")
+            #expect(try BFFCapabilities(json: TrackerJSON.decode(Data(can.json.stringify().utf8))) == can)
         }
-        let on = BFFCapabilities(spaces: true, accountDeletion: true)
-        #expect(try BFFCapabilities(json: TrackerJSON.decode(Data(on.json.stringify().utf8))) == on)
+    }
+
+    /// Groups live in spaces: neither alone will do.
+    @Test func whatTakesGroups() {
+        #expect(BFFCapabilities(spaces: true, groups: true, groupGrant: false).takesGroups)
+        #expect(!BFFCapabilities(spaces: true).takesGroups && !BFFCapabilities(groups: true).takesGroups && !BFFCapabilities().takesGroups)
     }
 
     // MARK: Asking again, row 10
@@ -641,7 +656,7 @@ struct BFFClientTests {
 
     @Test func readsASpace() async throws {
         let rig = await BFFRig.signedIn()
-        let space = "at://did:plc:x/space/app.ethogram.group/3k"
+        let space = "at:space/did:plc:x/app.ethogram.group/3k"
         rig.net.enqueue(.json(["success": true, "data": [
             "space": .string(space),
             "records": [
@@ -649,18 +664,42 @@ struct BFFClientTests {
                  "value": ["n": 1]],
                 ["did": "did:plc:y", "collection": "a.b.c"],
             ],
-            "members": ["did:plc:x", "did:plc:y"], "partial": true, "failures": [["did": "did:plc:z", "error": "fetch failed"]],
+            "members": ["did:plc:x", "did:plc:y"], "partial": true,
+            "failures": [["did": "did:plc:z", "error": "fetch failed"], ["did": "did:plc:y", "collection": "d.e.f", "error": "HTTP 500"]],
         ]]), .json(["success": true, "data": ["records": []]]))
         let read = try await rig.client.readSpace(space: space, collections: ["a.b.c", "d.e.f"], dids: ["did:plc:y"])
         #expect(read == SpaceReadResult(
             space: space,
             records: [SpaceReadRecord(did: "did:plc:y", collection: "a.b.c", rkey: "1", cid: "bafy", uri: "\(space)/did:plc:y/a.b.c/1",
                                       value: ["n": 1])],
-            members: ["did:plc:x", "did:plc:y"], partial: true, failures: [.init(did: "did:plc:z", error: "fetch failed")]))
+            members: ["did:plc:x", "did:plc:y"], partial: true, failures: [.init(did: "did:plc:z", error: "fetch failed"), .init(did: "did:plc:y", collection: "d.e.f", error: "HTTP 500")]))
         #expect(rig.net.requests.last?.bodyText == #"{"space":"\#(space)","collections":["a.b.c","d.e.f"],"dids":["did:plc:y"]}"#)
         #expect(try await rig.client.readSpace(space: space, collections: []) == SpaceReadResult())
         // It survives being kept.
         #expect(try TrackerJSON.decoder.decode(SpaceReadResult.self, from: TrackerJSON.encoder.encode(read)) == read)
+    }
+
+    /// The others' records are held to what one can say; this account's own are
+    /// kept whole, as every other read of them is.
+    @Test func yourOwnRowsAreWhole() async throws {
+        let rig = await BFFRig.signedIn("did:plc:x", token: "tok", others: ["did:plc:y": "tok-y"])
+        let space = "at:space/did:plc:x/app.ethogram.group/3k"
+        // Longer than any host takes: a foreign one is cut.
+        let long = String(repeating: "a", count: 20_000)
+        func row(_ did: String) -> JSONValue {
+            ["did": .string(did), "collection": "app.ethogram.number", "rkey": "1", "uri": .string("\(space)/\(did)/app.ethogram.number/1"),
+             "value": ["$type": "app.ethogram.number", "name": .string(long)]]
+        }
+        let answer = MockTransport.Answer.json(["success": true, "data": ["records": [row("did:plc:x"), row("did:plc:y")]]])
+        func lengths(as did: String?) async throws -> [Int?] {
+            rig.net.enqueue(answer)
+            return try await rig.client.readSpace(space: space, collections: [], as: did).records.map { $0.value?.objectValue?["name"]?.stringValue?.count }
+        }
+        let mine = try await lengths(as: nil)
+        #expect(mine[0] == 20_000 && mine[1].map { $0 < 20_000 } == true)
+        // For another account here, the other way round.
+        let theirs = try await lengths(as: "did:plc:y")
+        #expect(theirs[0] == mine[1] && theirs[1] == 20_000)
     }
 
     /// Someone's row the app can't name isn't the whole group either: said, as a host that failed is.

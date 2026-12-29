@@ -21,6 +21,7 @@ import Testing
     let spaceService: SpaceService
     let db: AppViewClient?
     let spaces: SpaceStore
+    let groups: AtGroupStore
     let sync = SyncStatus()
     let toasts = ToastCenter()
     let store: TrackerStore
@@ -45,16 +46,21 @@ import Testing
                              device: CheckinDeviceStore(kv: world.kv, clock: world.clock), shares: ShareLedger(kv: world.kv),
                              compose: ComposeRequests(), links: AppLinks(origin: world.config.webAppURL?.absoluteString),
                              clock: world.clock, ids: world.ids, connectivity: world.connectivity, haptic: { _ in })
+        groups = AtGroupStore(kv: world.kv, toasts: toasts, clock: world.clock, spaces: spaces, mayWrite: { [weak store] in store?.mayWrite($0) ?? false }) {
+            [client, spaceService, db] did in
+            AtGroupService(did: did, client: client, spaces: spaceService, db: db, ids: world.ids, clock: world.clock)
+        }
     }
 
     deinit { try? FileManager.default.removeItem(at: world.files.root) }
 
-    /// The session, then the store on it, as a launch goes.
+    /// The session, then the stores on it, as a launch goes.
     func start() async throws {
         let session = await client.initialize()
         let did = try #require(session.session?.did)
         store.initialize(did: did, handle: session.session?.handle)
         spaces.start(did: did)
+        groups.start(did: did)
     }
 
     /// `start`, with the account read whole, its spaces too where they work.

@@ -117,11 +117,11 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
    `copyTracker`), except `joinChallengeByClone`, which writes `done: false` on
    every template milestone (see 7, item 8).
 10. **Spaces:** a permissioned record URI is
-    `at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
-    told apart from a public URI only by the literal second path segment
-    `space` (`isSpaceUri`). A public record may never store a space URI (the
-    leak rule). A private part names its public record (`entryPart.entry`,
-    `folderPart.folder`), never the reverse; a public folder never lists a
+    `at:space/{authority}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
+    told apart from a public URI by its prefix alone, `at:space/` for
+    `at://` (`isSpaceUri`; `isAtUri` is true of both). A public record may
+    never store a space URI (the leak rule). A private part names its public
+    record (`entryPart.entry`, `folderPart.folder`), never the reverse; a public folder never lists a
     space tracker, so an area holding personal-space trackers keeps its whole
     order in its `folderPart`. `SPACE_COPY.notEncrypted` is the one sentence
     every surface offering a space must show, verbatim: a space is access
@@ -285,8 +285,8 @@ One superset `FieldDef` / `RollupDef` reads them all.
 **`src/constants/spaces.js`**: `SPACE_TYPES` (`personal`, `group` NSIDs),
 `PERSONAL_SKEY = 'self'`, `SPACE_COLLECTIONS` (personal gained `entryPart` and
 `folderPart` at `ddecb23`), `spaceAcceptsCollection(spaceType, collection)`,
-`POLICY` (`public`, `memberList`, `managingApp(app)`), `APP_ACCESS` (`open`,
-`allowList(allowed)`), `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
+`POLICY_TYPES`, `POLICY` (`personal()`, `member({…})`, `managed(app, {…})`),
+`PUBLISHED`, `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
 
 **`src/constants/features.js`**: `SHOW_PROFILE_BANNER = false`.
 
@@ -377,7 +377,7 @@ its workout, `createdAt` 07:00):
 ```json
 {"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b",
  "value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},
- "part":{"uri":"at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/app.ethogram.personal/self",
+ "part":{"uri":"at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at:space/did:plc:me/app.ethogram.personal/self",
   "value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},
   "entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}
 ```
@@ -1097,32 +1097,47 @@ alphabets and do not collide in practice.
 
 ```
 public record:  at://{did}/{collection}/{rkey}
-space:          at://{authority}/space/{spaceType}/{skey}
-space record:   at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+space:          at:space/{authority}/{spaceType}/{skey}
+space record:   at:space/{authority}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
 ```
+
+The live form since 2026-12-27 (C-290). The alpha's
+`at://{authority}/space/{spaceType}/{skey}/…` is not read: it is an ordinary
+`at://` string that names no space. The app's own **paths** keep
+`/space/{authority}/{type}/{skey}/{did}/{collection}/{rkey}` (06 §2.30, 11).
 
 Exact helper semantics (`spaceUri.js`):
 
 - `buildSpaceUri(a, t, k)`: null if any argument is falsy (`''` included), else
-  `at://a/space/t/k`.
+  `at:space/a/t/k`. The parts are not checked otherwise.
 - `buildSpaceRecordUri(s, d, c, r)`: null if any falsy, else `${s}/${d}/${c}/${r}`.
-- `isSpaceUri(u)`: `typeof u === 'string' && u.startsWith('at://') && u.slice(5).split('/')[1] === 'space'`.
-- `parseSpaceUri(u)`: null unless `isSpaceUri`; `parts = u.slice(5).split('/')`;
-  `[authority, , type, skey, did, collection, rkey] = parts`; null if
-  `authority`, `type` or `skey` is falsy; result
-  `{ authority, type, skey, spaceUri: buildSpaceUri(...), did: did || null, collection: collection || null, rkey: rkey || null }`.
-  Extra segments beyond the 7th are ignored. **JS `split` keeps empty
+- `isSpaceUri(u)`: `typeof u === 'string' && u.startsWith('at:space/')`,
+  whatever follows: `at:space/` alone is one, and `parseSpaceUri` rejects it.
+- `isAtUri(u)`: a string that starts `at://`, or `isSpaceUri(u)`. **A test for
+  `at://` says no to every space address**, and nothing fails: a row opens the
+  wrong page, a report can't be sent. So "is this an address?" is
+  `SpaceURI.isAtURI`, and a bare `at://` test stays only where the web has one
+  because the value must be public (05 `checkinWrites`, 02's occurrences).
+- `parseSpaceUri(u)`: null unless `isSpaceUri`; `parts =
+  u.slice('at:space/'.length).split('/')`; null unless there are exactly 3 or
+  6; `[authority, type, skey, did, collection, rkey] = parts`; null if
+  `authority` isn't a DID (`/^did:[a-z]+:[A-Za-z0-9._:%-]+$/`, never a handle)
+  or `type` or `skey` is empty, and of 6 if `did` isn't a DID or `collection`
+  or `rkey` is empty; result
+  `{ authority, type, skey, spaceUri: buildSpaceUri(...), did, collection, rkey }`,
+  the last three null for a space's own address. **JS `split` keeps empty
   segments and cuts at every `/` code unit**; the built Swift works on the
   UTF-8 bytes throughout (`split(separator: UInt8(ascii: "/"),
   omittingEmptySubsequences: false)` over `utf8`, comparisons by bytes): a
   `Character` split would not cut a `/` followed by a combining mark
-  (`"at://x/\u{301}space/a/b"` is not a space URI and its `rkeyOf` is `b`;
-  `"at://x/space/a\u{301}/b/\u{301}"` is one, with `did` `"\u{301}"`), and
+  (`"at:space/did:plc:x/\u{301}a/b"` has three parts), the DID is matched by
+  hand, since a regex's `$` may take a line break at the end where JS's
+  doesn't, and
   Swift's `==` on `String` calls canonically equivalent text equal
   (`"\u{e9}" == "e\u{301}"`) where JS `===` does not, so `sameRepo` of those
   two is false, as of `"\u{212a}"` and `"K"` (Node 22; `SpaceURITests`).
 - `spaceOfUri(u)`: `parseSpaceUri(u)?.spaceUri || null`.
-- `rkeyOfUri(u)`: space form → parsed `rkey || null`; non-string → null;
+- `rkeyOfUri(u)`: `isSpaceUri` → parsed `rkey || null`; non-string → null;
   otherwise `parts = u.split('/')` and `parts.length >= 5 ? parts[last] : null`
   (no `at://` check; `"at://did/c/"` returns `""`, an empty string, not null).
 - `shortSpaceLabel(s)`: `''` if not parseable; `leaf = type.split('.').pop()`;
@@ -1159,8 +1174,8 @@ point into another space become plain not-done steps (`keepReachableLinks`).
 **The private parts** (D-26, D-27; since `ddecb23`):
 
 ```
-entryPart:   at://{did}/space/app.ethogram.personal/self/{did}/app.ethogram.entryPart/{entry rkey}
-folderPart:  at://{did}/space/app.ethogram.personal/self/{did}/app.ethogram.folderPart/{folder rkey}
+entryPart:   at:space/{did}/app.ethogram.personal/self/{did}/app.ethogram.entryPart/{entry rkey}
+folderPart:  at:space/{did}/app.ethogram.personal/self/{did}/app.ethogram.folderPart/{folder rkey}
 ```
 
 (08 `fieldPrivacy.partRecordUri(personal, did, rkey)` and
@@ -1278,7 +1293,8 @@ export function fromStored(stored, scale = 0) { const s = clampScale(scale); ret
   leaves out; none is ever written by this app (writers emit `toISOString()`),
   so nil is safe for the model. GPX files do carry the first and third, so
   09's GPX reader asks for them by name (`forms: .gpx`, C-116, 4.13);
-  no record read does. An impossible calendar date
+  so do the reads of what other apps wrote: a connected collection's dates and
+  a group's invites. No record of this app's own is read so. An impossible calendar date
   (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
   differ here and no code path relies on it; Swift returns nil. Example
   (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
@@ -1661,17 +1677,24 @@ export const SPACE_COLLECTIONS = {
   [SPACE_TYPES.group]:    [challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment],
 }   // byte-identical to the lexicons' `collections` (validate-lexicons.js asserts it); the OAuth `space:` grant defaults to this set
 spaceAcceptsCollection(spaceType, collection) = (SPACE_COLLECTIONS[spaceType] || []).includes(collection)
+export const POLICY_TYPES = {      // every host knows these three; a group's host adds org.atgrp.policy
+  personal: 'com.atproto.personalspace.policy',
+  member:   'com.atproto.memberspace.policy',
+  managed:  'com.atproto.managedspace.policy',
+}
 export const POLICY = {
-  public:     { $type: 'com.atproto.simplespace.defs#publicPolicy' },
-  memberList: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-  managingApp: (managingApp) => ({ $type: 'com.atproto.simplespace.defs#managingAppPolicy', managingApp }),
+  personal: () => ({ $type: POLICY_TYPES.personal }),
+  member: ({ publicRead = false, publicWrite = false, allowedApps, publishPolicy = true, publishMembers = true } = {}) => ({
+    $type: POLICY_TYPES.member, publicRead, publicWrite,
+    ...(Array.isArray(allowedApps) && allowedApps.length ? { allowedApps } : {}),
+    publishPolicy, publishMembers,
+  }),
+  managed: (managingApp, { publishPolicy = false } = {}) => ({ $type: POLICY_TYPES.managed, managingApp, publishPolicy }),
 }
-export const APP_ACCESS = {
-  open: { $type: 'com.atproto.simplespace.defs#open' },
-  allowList: (allowed) => ({ $type: 'com.atproto.simplespace.defs#allowList', allowed }),
-}
-policyLabel(p): t = p?.$type || ''; t.endsWith('#publicPolicy') → 'Anyone';
-  '#memberListPolicy' → 'Members only'; '#managingAppPolicy' → 'App-decided'; else 'Unknown'
+// What the host writes into the authority's own repo in the space when the policy says so; only that copy counts.
+export const PUBLISHED = { policy: 'com.atproto.space.policy', member: 'com.atproto.memberspace.member' }
+policyLabel(p): t = p?.$type || ''; personal → 'Only you'; member → p.publicRead ? 'Anyone' : 'Members only';
+  managed → 'App-decided'; 'org.atgrp.policy' → p.publicRead ? 'Anyone' : 'By role'; else 'Unknown'
 export const DESTINATION = { public: 'public', personal: 'personal', group: 'group' }
 export const SPACE_COPY = {
   publicLabel:   'Public network',
@@ -1681,17 +1704,18 @@ export const SPACE_COPY = {
   groupLabel:    'Group space',
   groupSub:      'Only members of the group can read it.',
   notEncrypted:  'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
-  alpha:         'Spaces are still alpha across the Atmosphere. Treat anything you put in one as testable, not durable.',
+  beta:          'Spaces are new across the Atmosphere and may still change.',
   unsupported:   'Your PDS doesn’t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.',
 }
 ```
 
 `notEncrypted` is D-8's sentence (decided 2026-10-20; 00 I-1): no em dash,
 one U+2019 (right single quote, in `isn’t`); `unsupported` contains U+2019
-too. All nine `SPACE_COPY` values were re-printed with node at `2ac5180`:
-`alpha` changed there (#173, the Atmosphere wording: it said "alpha software
-on the AT Protocol side"), the other eight are unchanged since `ddecb23`.
-K1.2's `SpaceCopy.alpha` already holds the new text (`SpacesTests`). Copy
+too. All nine `SPACE_COPY` values were re-printed with node at `fe7dc45`
+(#185): `alpha` is `beta` there, the other eight are unchanged since
+`ddecb23`. The personal space takes `personal()`, a private group `member()`,
+which publishes its policy and its members to whoever may read it: that is how
+a member sees who else is in it (03 §2.8.2). Copy
 them byte for byte; check-spaces asserts that no other copy it
 collects rewords "not encryption".
 
@@ -1761,7 +1785,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/Singletons.swift` | `PreferencesValue`, `BskyGraphChoice`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
-| `Model/Spaces.swift` | `SpaceType` (with `collections`, the JS `SPACE_COLLECTIONS`), `personalSkey` (`"self"`), `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy` (`TrackerDestination` is in `Enums.swift`). |
+| `Model/Spaces.swift` | `SpaceType` (with `collections`, the JS `SPACE_COLLECTIONS`), `personalSkey` (`"self"`), `spaceAcceptsCollection`, `SpacePolicy`, `SpacePublished`, `policyLabel`, `SpaceCopy` (`TrackerDestination` is in `Enums.swift`). |
 | `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`, `FeatureFlags.healthCopying = true` (25's flag, the App Review fallback of 25 §10.2). |
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
@@ -2750,16 +2774,15 @@ public let personalSkey = "self"
 /// JS spaceAcceptsCollection(spaceTypeNsid, collectionNsid): false for any foreign space type.
 public func spaceAcceptsCollection(_ spaceType: String?, _ collection: String) -> Bool
 public enum SpacePolicy {
-    public static let `public`: JSONObject = ["$type": "com.atproto.simplespace.defs#publicPolicy"]
-    public static let memberList: JSONObject = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
-    public static func managingApp(_ app: String) -> JSONObject { ["$type": "com.atproto.simplespace.defs#managingAppPolicy", "managingApp": .string(app)] }
+    static let personalType, memberType, managedType, groupType: String      // POLICY_TYPES, and "org.atgrp.policy"
+    public static let personal: JSONObject                                   // POLICY.personal()
+    public static func member(publicRead: Bool = false, publicWrite: Bool = false, allowedApps: [JSONValue] = [],
+                              publishPolicy: Bool = true, publishMembers: Bool = true) -> JSONObject
+    public static func managed(_ app: String, publishPolicy: Bool = false) -> JSONObject
 }
-public enum AppAccess {
-    public static let open: JSONObject = ["$type": "com.atproto.simplespace.defs#open"]
-    public static func allowList(_ allowed: JSONValue) -> JSONObject { ["$type": "com.atproto.simplespace.defs#allowList", "allowed": allowed] }
-}
-public func policyLabel(_ policy: JSONObject?) -> String   // "Anyone" | "Members only" | "App-decided" | "Unknown"; the $type's end compared by code units; a missing or non-string $type is "Unknown" (the JS throws on a truthy non-string; nothing writes one)
-public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, alpha, unsupported: String }  // 3.15 verbatim
+public enum SpacePublished { public static let policy, member: String }      // PUBLISHED
+public func policyLabel(_ policy: JSONObject?) -> String   // "Only you" | "Anyone" | "Members only" | "App-decided" | "By role" | "Unknown"; a missing or non-string $type is "Unknown"
+public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, beta, unsupported: String }  // 3.15 verbatim
 ```
 
 (Shorthand, here and in 4.9: a `static let` with no initializer does not
@@ -2777,10 +2800,11 @@ public struct ParsedSpaceURI: Sendable, Hashable {
     public let did: String?, collection: String?, rkey: String?
 }
 public enum SpaceURI {
-    public static let marker = "space"
+    public static let prefix = "at:space/"                 // the app's own paths begin "/space/" (06 Permalinks)
     public static func build(authority: String?, type: String?, skey: String?) -> String?          // nil if any nil/empty
     public static func buildRecord(spaceUri: String?, authorDid: String?, collection: String?, rkey: String?) -> String?
     public static func isSpace(_ uri: String?) -> Bool
+    public static func isAtURI(_ uri: String?) -> Bool     // public, or in a space
     public static func parse(_ uri: String?) -> ParsedSpaceURI?
     public static func spaceOf(_ uri: String?) -> String?
     public static func rkeyOf(_ uri: String?) -> String?   // may return "" exactly where JS does
@@ -2789,8 +2813,8 @@ public enum SpaceURI {
     public static func sameRepo(_ a: String?, _ b: String?) -> Bool
 }
 // Implementation notes (as built): every function works on the UTF-8 bytes, as the JS works on code
-// units: the "at://" prefix checked and dropped by bytes; split on the byte "/" keeping empty
-// segments; segments and markers compared by bytes, never Swift `==` on String (3.4 has the cases).
+// units: the "at:space/" prefix checked and dropped by bytes; split on the byte "/" keeping empty
+// segments; segments and DIDs read by bytes, never Swift `==` on String (3.4 has the cases).
 // "falsy" means nil or "". `spaceAcceptsCollection` and `goalsForInput` compare by code units too.
 ```
 
@@ -3371,7 +3395,8 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-20` | `2txl73lyvcvk5` |
 | `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-21` | `7wi2fje4fpvs6` |
 | `at://did:plc:x/app.ethogram.number/ü` | `2028-02-29` | `3fxk7igiikzfk` |
-| `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret` | `2026-01-01` | `vhs4etolwxgdx` |
+| `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret` | `2026-01-01` | `vi6xmr2dze5u7` |
+| `at:space/did:plc:rowan/app.ethogram.group/3kgrp/did:plc:me/app.ethogram.number/km` | `2026-10-18` | `elq4yj4ckjloh` |
 | `""` | `""` | `zps47x34eemkt` (the hash of the one-character string `\|`) |
 
 `deterministicRkey(_:)`:
@@ -3574,42 +3599,47 @@ and C-115 and C-116 added 4.13's tables (`parseMs`, `.gpx`,
 
 | uri | isSpace | parse (authority, type, skey, spaceUri, did, collection, rkey) | spaceOf | rkeyOf | shortLabel |
 |---|---|---|---|---|---|
-| `at://did:plc:me/space/app.ethogram.personal/self` | true | (did:plc:me, app.ethogram.personal, self, same uri, nil, nil, nil) | same uri | nil | `personal` |
-| `at://did:plc:me/space/app.ethogram.group/3kgrp/did:plc:you/app.ethogram.number/3krec` | true | (did:plc:me, app.ethogram.group, 3kgrp, `at://did:plc:me/space/app.ethogram.group/3kgrp`, did:plc:you, app.ethogram.number, 3krec) | `at://did:plc:me/space/app.ethogram.group/3kgrp` | `3krec` | `group · 3kgrp` |
+| `at:space/did:plc:me/app.ethogram.personal/self` | true | (did:plc:me, app.ethogram.personal, self, same uri, nil, nil, nil) | same uri | nil | `personal` |
+| `at:space/did:plc:me/app.ethogram.group/3kgrp/did:plc:you/app.ethogram.number/3krec` | true | (did:plc:me, app.ethogram.group, 3kgrp, `at:space/did:plc:me/app.ethogram.group/3kgrp`, did:plc:you, app.ethogram.number, 3krec) | `at:space/did:plc:me/app.ethogram.group/3kgrp` | `3krec` | `group · 3kgrp` |
 | `at://did:plc:me/app.ethogram.number/3krec` | false | nil | nil | `3krec` | `""` |
-| `at://did:plc:me/space` | **true** | nil | nil | nil | `""` |
-| `at://did:plc:me/space/app.ethogram.group` | true | nil | nil | nil | `""` |
-| `at://did:plc:me/space/app.ethogram.group/3kgrp/did:plc:you` | true | (…, did:plc:you, nil, nil) | group space uri | nil | `group · 3kgrp` |
-| `at:/did:plc:me/space/x/y` | false | nil | nil | `y` | `""` |
+| `at:space/`, `at:space/did:plc:me`, `at:space/did:plc:me/app.ethogram.group` | **true** | nil (too few parts) | nil | nil | `""` |
+| `at:space/did:plc:me/app.ethogram.group/3kgrp/did:plc:you`, `…/did:plc:you/app.ethogram.number`, `…/3krec/x`, `at:space/did:plc:me/app.ethogram.group/3kgrp/` | true | nil (4, 5, 7 and 4 parts) | nil | nil | `""` |
+| `at:space/did:plc:me//x`, `at:space/did:plc:me/a/b/did:plc:you//r` | true | nil (an empty part) | nil | nil | `""` |
+| `at:space/alice.test/app.ethogram.group/3kgrp`, `at:space/did:plc:me/a/b/alice.test/c/r`, `at:space/did:PLC:me/a/b`, `at:space/did:plc:me\n/a/b` | true | nil (no DID) | nil | nil | `""` |
+| `at:space/did:web:x.test%3A8080/a/b` | true | (did:web:x.test%3A8080, a, b, same uri, nil, nil, nil) | same uri | nil | `a · b` |
+| `at:/space/did:plc:me/a/b` | false | nil | nil | `b` | `""` |
+| `AT:SPACE/did:plc:me/a/b` | false | nil | nil | nil | `""` |
+| the alpha's `at://did:plc:me/space/app.ethogram.group/3kgrp` | false | nil | nil | `3kgrp` | `""` |
+| the alpha's `…/3kgrp/did:plc:you/app.ethogram.number/3krec` | false | nil | nil | `3krec` | `""` |
 | `did:plc:me` | false | nil | nil | nil | `""` |
 | `at://` | false | nil | nil | nil | `""` |
 | `""` / nil | false | nil | nil | nil | `""` |
-| `at://did:plc:me/space/a/b/c/d/e/f/g` | true | (did:plc:me, a, b, `at://did:plc:me/space/a/b`, c, d, e) | `at://did:plc:me/space/a/b` | `e` | `a · b` |
 | `at://did/c/` | false | nil | nil | `""` (empty string) | `""` |
-| `at://did:plc:me/space//x` | true | nil (empty `type`; JS `split` keeps the empty segment) | nil | nil | `""` |
+
+Computed with Node 22 over `src/utils/spaceUri.js` (2026-12-27). `isAtURI` is
+true of every row but `at:/space/…`, `AT:SPACE/…`, `did:plc:me`, `""` and nil.
 
 `rkeyOf` public-form extras: `at://did/c/r` → `r`; `at://did/c` → nil;
 `a/b/c/d/e` → `e` (no `at://` check); `x` → nil.
 `build(authority:type:skey:)`: (did:plc:me, app.ethogram.personal, self) →
-`at://did:plc:me/space/app.ethogram.personal/self`; ("", x, y) → nil.
+`at:space/did:plc:me/app.ethogram.personal/self`; ("", x, y) → nil.
 `buildRecord(...)`: (personal space uri, did:plc:me, app.ethogram.entry,
-3kabc) → `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entry/3kabc`;
+3kabc) → `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entry/3kabc`;
 (nil, a, b, c) → nil.
 `sameRepo`: ("a","a") true; (nil,nil) true; ("a",nil) false; (nil,nil from
 undefined objects) true; ("", nil) true; (`"\u{e9}"`, `"e\u{301}"`) false;
 (`"\u{212a}"`, `"K"`) false.
-Code units, not characters (3.4; Node 22): `at:/\u{301}/x/space/a/b` and
-`at://x/\u{301}space/a/b` → not space URIs, `rkeyOf` `b`, label `""`;
-`at://x/space/a\u{301}/b/\u{301}` → a space URI, parse (x, `a\u{301}`, b,
-`at://x/space/a\u{301}/b`, `\u{301}`, nil, nil), `rkeyOf` nil, label
-`a\u{301} · b`; `at://x/c/\u{301}` → `rkeyOf` `\u{301}`; parsed strings keep
-their code units (no normalization).
+Code units, not characters (3.4; Node 22): `at:space\u{301}/did:plc:x/a/b` → not
+a space URI, `rkeyOf` nil, label `""`; `at:space/\u{301}did:plc:x/a/b` → one that
+doesn't parse; `at:space/did:plc:x/a\u{301}/b` → parse (did:plc:x, `a\u{301}`, b,
+same uri, nil, nil, nil), label `a\u{301} · b`; `at://x/c/\u{301}` → `rkeyOf`
+`\u{301}`; parsed strings keep their code units (no normalization).
 `canReference`: (nil, public uri) true; (nil, group record uri) false;
 (group space uri G, record in G) true; (G, record in another space) false;
 (G, public uri) true.
-`namesSpace`: `.string(group record uri)` true; `{"a":[1,{"b":"at://x/space/t/k"}]}`
+`namesSpace`: `.string(group record uri)` true; `{"a":[1,{"b":"at:space/did:plc:x/t/k"}]}`
 true; `{"members":["at://did/c/r"]}` false; `.null` false; `[]` false. Depth:
-the space URI string wrapped in N single-key objects (`{"a":{"a":…"at://x/space/t/k"}}`)
+the space URI string wrapped in N single-key objects (`{"a":{"a":…"at:space/did:plc:x/t/k"}}`)
 → true for N = 0, 1, 16, 17 and **false for N = 18** (objects deeper than 16 are
 not entered; a string is checked at any depth).
 `inferSpace`: (collection entry, `{tracker: <personal-space tracker uri>}`) →
@@ -3625,14 +3655,14 @@ with space S → `did:plc:me::S::app.ethogram.entry::r1`.
 
 **The private parts (`ddecb23`).** Node over `spaceUri.js` and the store's
 `namesSpace`, `canReference` and `inferSpace` copied out of `trackerStore.js`
-at HEAD (scratch `leak.mjs`). P = `at://did:plc:me/space/app.ethogram.personal/self`,
-G = `at://did:plc:me/space/app.ethogram.group/3kgrp`. The `SpaceURI`
+at HEAD (scratch `leak.mjs`). P = `at:space/did:plc:me/app.ethogram.personal/self`,
+G = `at:space/did:plc:me/app.ethogram.group/3kgrp`. The `SpaceURI`
 rows belong to `SpaceURITests`; the leak rows to 02's `LeakRuleTests` (the
 helpers moved to `Store/Pure/LeakRule.swift`, C-28), listed here because they
 pin the model's direction rule (3.4).
 
 - `buildRecord(P, did:plc:me, app.ethogram.entryPart, 3kabc)` →
-  `at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kabc`;
+  `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kabc`;
   `rkeyOf` of it → `3kabc`.
 - `parse` of `buildRecord(P, did:plc:me, app.ethogram.folderPart, 3kfol)` →
   (did:plc:me, app.ethogram.personal, self, P, did:plc:me,
@@ -3699,9 +3729,11 @@ and the two space-only cases equal its `SPACE_ONLY_COLLECTIONS` (node over
 
 ### 6.9 Spaces constants (`SpacesTests`)
 
-`policyLabel`: `SpacePolicy.public` → `Anyone`; `.memberList` → `Members only`;
-`.managingApp("did:web:x")` → `App-decided`; `{}` → `Unknown`; nil → `Unknown`;
-`{"$type":"x#publicPolicyX"}` → `Unknown`.
+`policyLabel`: `SpacePolicy.personal` → `Only you`; `.member()` → `Members
+only`, with `publicRead` → `Anyone`; `.managed("did:web:x")` → `App-decided`;
+`{"$type":"org.atgrp.policy"}` → `By role`, with `publicRead` → `Anyone`; `{}`,
+nil and the alpha's `com.atproto.simplespace.defs#publicPolicy` → `Unknown`.
+The three policies equal what the web's `POLICY` prints (node, `fe7dc45`).
 `spaceAcceptsCollection`: (personal, comment) F; (group, comment) T; (personal,
 entry) T; ("nope", entry) F; (personal, timer) F; since `ddecb23` (node,
 scratch `reg.mjs`): (personal, entryPart) T; (personal, folderPart) T; (group,
@@ -3712,10 +3744,9 @@ entryPart) F. `SpaceType.personal.collections.count` = 10, `.group` = 11.
 resource, assert against it directly). `SpaceCopy.notEncrypted` equals the
 3.15 string exactly: 143 UTF-16 units, 145 UTF-8 bytes, one U+2019 and no
 U+2014 (computed with node from `src/constants/spaces.js` at `71efad6`, and
-again at `ddecb23` and `2ac5180`: unchanged). `SpaceCopy.alpha` equals 3.15's
-new text (changed at `2ac5180`, #173: 101 UTF-16 units, 101 UTF-8 bytes;
-`SpacesTests` asserts it). `policyLabel` of `{"$type": 5}` (a truthy
-non-string) → `Unknown` in Swift, where the JS throws (nothing writes one).
+again at `ddecb23`, `2ac5180` and `fe7dc45`: unchanged). `SpaceCopy.beta`
+equals 3.15's (it was `alpha` until `fe7dc45`; `SpacesTests` asserts it).
+`policyLabel` of `{"$type": 5}` (a truthy non-string) → `Unknown`, as the JS.
 
 ### 6.10 Ordering (`RecordOrderTests`)
 
@@ -3848,7 +3879,7 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
     def, every getter and every setter key, gated `.enabled(if: insideRepo)`
     so the suite still runs from a package copy without the repo.
 
-Since `ddecb23` (P = `at://did:plc:me/space/app.ethogram.personal/self`;
+Since `ddecb23` (P = `at:space/did:plc:me/app.ethogram.personal/self`;
 every JSON below is a node print of the HEAD function named, scratch
 `shapes.mjs`, `TZ=Europe/London`):
 
@@ -3892,12 +3923,12 @@ every JSON below is a node print of the HEAD function named, scratch
     `createdAt`. Each round-trips byte-identical; the collection's NSID is
     `TrackerCollection.entryPart.nsid`.
 20. **The folder part.** `FolderPartValue` from
-    `{"$type":"app.ethogram.folderPart","folder":"at://did:plc:me/app.ethogram.folder/3kfol","members":["at://did:plc:me/app.ethogram.number/3kpub","at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3knum","at://did:plc:me/app.ethogram.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}`
+    `{"$type":"app.ethogram.folderPart","folder":"at://did:plc:me/app.ethogram.folder/3kfol","members":["at://did:plc:me/app.ethogram.number/3kpub","at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3knum","at://did:plc:me/app.ethogram.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}`
     (08 `areas.folderPartFor`): `members?.count == 3`, `members?[1]` is a
     space URI (`SpaceURI.isSpace`), `createdAt == updatedAt`. Round-trips
     byte-identical.
 21. **A joined row from the snapshot.** `RepoRecord(persisted:defaultCollection: "app.ethogram.entry", did: "did:plc:me")` over
-    `{"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at://did:plc:me/space/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/app.ethogram.personal/self","value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}`
+    `{"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at:space/did:plc:me/app.ethogram.personal/self","value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}`
     (08 `fieldPrivacy.joinPart`): `collection == "app.ethogram.entry"`,
     `entry.fields?.count == 3` (the merged row), `part?.rkey == rkey`,
     `part?.cid == nil`, `part?.space == P`, `part?.entryFields?.count == 2`,
@@ -4895,3 +4926,21 @@ none (`JSONValue.noHandle`; 00 C-240).
 `unfollowed`, `unblocked`; web D-36), read by `PreferencesValue.bskyGraph`. What
 counts, and what an exception is, is `BskyGraph.Settings`'
 (`27-bluesky-graph.md` §1), which reads the record itself: only `true` is on.
+
+## Update log (2026-12-27: spaces in the live form, the address)
+
+00 C-290. §1 item 10, §3.4 and §6.7: a space's address is
+`at:space/{authority}/{type}/{skey}[/…]` (`src/utils/spaceUri.js`), read
+strictly: 3 or 6 parts, both DIDs DIDs. `isAtURI` is new, and
+`SpaceURI.marker` is `SpaceURI.prefix`. The examples and the vectors that hold
+a space's address are in that form, and a space tracker's day keys, hashed
+from the address, are new (§6.2, by the web's own `tid.js`).
+
+## Update log (2026-12-27: spaces in the live form, the policies)
+
+00 C-290. §1, §3.15, §4.1, §4.10 and §6.9: `SpacePolicy` is the live
+network's three policies (`personal`, `member`, `managed`; the web's `POLICY`
+at `fe7dc45`, #185), `SpacePublished` what a host publishes into a space, and
+`policyLabel` knows them and a group host's. `AppAccess` is gone: which apps
+may ask is a field of the policy (`allowedApps`). `SpaceCopy.alpha` is `beta`,
+with new words.

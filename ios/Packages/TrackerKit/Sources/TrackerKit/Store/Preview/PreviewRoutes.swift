@@ -2,7 +2,8 @@
 // of dates, so a record is asked for by name, as the web's harness takes it
 // (`scripts/preview/shoot.mjs#resolvePath`, `socialFixture.mjs#socialPath`):
 // `detail:Run`, `settings:Run/goal`, `activity:Mira/Run`,
-// `space:Rowan/Crew km`, `board:<title>`, `area:Body`. A path is itself.
+// `space:Rowan/Crew km`, `board:<title>`, `area:Body`, `group:longrun`. A
+// path is itself.
 
 #if DEBUG
 import Foundation
@@ -68,6 +69,9 @@ struct PreviewRoutes {
                 return address(try find(name, in: spaceTrackers(of: member.did), "space tracker of \(member.displayName)'s").uri, page)
             }
             return address(try find(label, in: spaceTrackers(of: me.did), "space tracker").uri, tail)
+        case "group":
+            guard let groups = records.groups else { throw PreviewArgumentError("-route \(raw): group:<name> needs -groups") }
+            return "/friends/groups?group=\(try groups.named(arg, "-route \(raw)").handle)"
         default:
             throw PreviewArgumentError("-route \(raw): no shortcut \(head):")
         }
@@ -169,8 +173,7 @@ struct PreviewRoutes {
 
     /// `recordPath`: a record's permalink, in a space or not.
     private func address(_ uri: String, _ page: String = "") -> String {
-        let rest = uri.dropFirst("at://".count)
-        let base = SpaceURI.isSpace(uri) ? "/space/\(rest.replacing("/\(SpaceURI.marker)/", with: "/", maxReplacements: 1))" : "/profile/\(rest)"
+        let base = SpaceURI.isSpace(uri) ? "/space/\(uri.dropFirst(SpaceURI.prefix.count))" : "/profile/\(uri.dropFirst("at://".count))"
         return page.isEmpty ? base : "\(base)/\(page)"
     }
 

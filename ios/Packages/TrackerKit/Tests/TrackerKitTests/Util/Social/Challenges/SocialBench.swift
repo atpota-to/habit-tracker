@@ -16,8 +16,8 @@ enum SocialBench {
     static let NS = "app.ethogram"
     static let DID = "did:plc:alex"
     static let MIRA = "did:plc:mira"
-    static let SPACE = "at://\(DID)/space/\(NS).personal/self"
-    static let GROUP = "at://\(DID)/space/\(NS).group/3kgroup"
+    static let SPACE = "at:space/\(DID)/\(NS).personal/self"
+    static let GROUP = "at:space/\(DID)/\(NS).group/3kgroup"
     static let metric = UnitsViewer(system: .metric, did: DID)
     static let imperial = UnitsViewer(system: .imperial, did: DID)
     static let engine = GoalEngine(cal: cal, viewer: metric)

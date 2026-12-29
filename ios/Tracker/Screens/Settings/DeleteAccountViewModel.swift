@@ -12,6 +12,7 @@ import TrackerKit
     struct Parts {
         let store: TrackerStore
         let spaces: SpaceStore
+        let groups: AtGroupStore
         let support: SupportModel
         let auth: AuthSession
         let sync: SyncStatus
@@ -79,10 +80,14 @@ import TrackerKit
     ///   read, on the page, where it comes in a moment. The confirmation names
     ///   every one.
     private func facts(asked: Bool) -> DeletionPageFacts {
-        let store = parts.store, spaces = parts.spaces, support = parts.support
+        let store = parts.store, spaces = parts.spaces, groups = parts.groups, support = parts.support
+        // One the spaces' own list lost counts too, when a record names it.
+        let hasSpaces = !spaces.allSpaceUris.isEmpty || store.did.map { !store.spacesKnown(of: $0, spaces).isEmpty } ?? false
         return DeletionPageFacts(
-            counts: counts, ownGroups: spaces.ownGroups(asked: asked), hasSpaces: !spaces.allSpaceUris.isEmpty,
-            spacesOff: spaces.reason == .backend, isInOthersGroup: spaces.groups.contains { !$0.mine }, hasChallenges: !store.challenges.isEmpty,
+            counts: counts, ownGroups: spaces.ownGroups(asked: asked), hasSpaces: hasSpaces,
+            isInOthersGroup: spaces.groups.contains { !$0.mine && groups.group(ofSpace: $0.uri) == nil },
+            // A list that couldn't be read may have one in it.
+            isInAtGroup: !groups.mine.isEmpty || groups.status == .error, hasChallenges: !store.challenges.isEmpty,
             hasLibraryTracker: store.trackers.contains { Library.libraryOf($0) != nil }, savedToHealth: savedToHealth,
             billing: support.billing, isBillingUnread: isBillingUnread, everSupported: support.server.supporter != nil)
     }

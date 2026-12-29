@@ -132,6 +132,12 @@ import Testing
         #expect(Self.foot(Self.facts(kind: nil)) == P.Foot(invite: true) && P.Foot(invite: true).inviteFull && !P.Foot(main: true, invite: true).inviteFull)
         // In a group only its owner adds people, with a connection, even once it is over.
         #expect(Self.foot(Self.facts(Self.inGroup)).invite && !Self.foot(Self.facts(Self.inGroup, online: false)).invite)
+        // Nobody but a group's owner may: not in someone else's private group,
+        // nor in an Atmosphere Group's space.
+        for group in ["at:space/did:plc:mira/app.ethogram.group/3kgrp", "at:space/did:plc:crew/app.ethogram.group/3kcrew"] {
+            let made = Self.facts(B.with(Self.october, [:], uri: "\(group)/\(B.ME)/\(B.NS).challenge/c1"))
+            #expect(made.owner && made.inSpace && Self.foot(made) == P.Foot(main: true))
+        }
     }
 
     // MARK: Standings

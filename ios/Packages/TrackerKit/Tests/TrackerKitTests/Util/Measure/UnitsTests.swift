@@ -449,16 +449,17 @@ enum MeasureFixtures {
     }
 
     @Test func measureOfOwners() {
-        let member = "at://did:plc:alex/space/app.ethogram.group/3abc/did:plc:mira/app.ethogram.number/r1"
+        let member = "at:space/did:plc:alex/app.ethogram.group/3abc/did:plc:mira/app.ethogram.number/r1"
         #expect(Units.measureOf(FigureHolder(uri: member, value: ["dimension": "mass"]))?.ownerDid == "did:plc:mira")
-        let bare = "at://did:plc:alex/space/app.ethogram.group/3abc"
+        let bare = "at:space/did:plc:alex/app.ethogram.group/3abc"
         #expect(Units.measureOf(FigureHolder(uri: bare, value: ["dimension": "mass"])) == Measure(dimension: .mass))
         // Node
         let rows: [(String, String?)] = [
             ("at://did:plc:a", "did:plc:a"), ("at://did:plc:a/", "did:plc:a"), ("at://", nil), ("at:///x", nil),
             ("AT://did:plc:a/c/r", nil), ("did:plc:a", nil), ("at://did:web:x.test/c/r", "did:web:x.test"),
-            ("at://did:plc:alex/space/t/s/alice.test/c/r", nil), ("at://did:plc:alex/space", nil),
-            ("at://did:plc:alex/space/t/s/did:plc:mira", "did:plc:mira"), ("at://did/c/r", nil),
+            ("at:space/did:plc:alex/t/s/did:plc:mira/c/r", "did:plc:mira"), ("at:space/did:plc:alex/t/s", nil),
+            ("at:space/did:plc:alex/t/s/alice.test/c/r", nil), ("at:space/did:plc:alex/t/s/did:plc:mira", nil),
+            ("at://did:plc:alex/space", "did:plc:alex"), ("at://did/c/r", nil),
         ]
         for (uri, want) in rows {
             #expect(Units.didOfUri(uri) == want, "\(uri)")

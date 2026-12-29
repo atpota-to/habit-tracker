@@ -92,7 +92,7 @@ import Testing
         let page = try #require(Permalinks.parseRecordRoute(path))
         for lookup in [ActorLookup.missing, .resolving, .offline] {
             #expect(RecordUriRule.facts(page, lookup: lookup) == RecordUriFacts(
-                uri: "at://did:plc:auth/space/app.ethogram.group/3kx/did:plc:me/\(number)/r2", status: .ready))
+                uri: "at:space/did:plc:auth/app.ethogram.group/3kx/did:plc:me/\(number)/r2", status: .ready))
         }
         let bare = RecordRoute.record(actor: "", nsid: number, rkey: "r2",
                                       space: SpaceAddress(authority: "did:plc:auth", type: "t", skey: "3kx"), suffix: nil)

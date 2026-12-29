@@ -145,6 +145,7 @@ private struct BarOverSolid: View {
 }
 
 extension TrackerLabel {
-    /// What is drawn straight on its solid: white, or on mustard ink.
-    fileprivate var barScheme: ColorScheme { self == .mustard ? .light : .dark }
+    /// What is drawn straight on its solid: white, or ink on mustard and on a
+    /// pale colour of the owner's own (web D-37).
+    var barScheme: ColorScheme { LabelTokens.colors(self).onSolid.light == NeutralTokens.white.light ? .dark : .light }
 }

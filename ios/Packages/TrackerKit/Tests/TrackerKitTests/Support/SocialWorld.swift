@@ -115,6 +115,13 @@ import FoundationNetworking
              "uri": .string("\(space)/\(did)/\(collection.nsid)/\(rkey)")]
         }
 
+        /// Who is in a space, as its maker publishes it to those who are.
+        static func member(_ space: String, of maker: String, _ did: String, write: Bool = true) -> JSONValue {
+            let nsid = SpacePublished.member
+            return ["did": .string(maker), "collection": .string(nsid), "rkey": .string(did), "uri": .string("\(space)/\(maker)/\(nsid)/\(did)"),
+                    "value": ["$type": .string(nsid), "read": true, "write": .bool(write)]]
+        }
+
         /// The addresses asked of `name`, in order.
         func asked(_ name: String) -> [String] {
             state.withLock { $0.asked.filter { Self.name($0) == name }.map { $0.url.absoluteString.removingPercentEncoding ?? "" } }
@@ -193,8 +200,11 @@ import FoundationNetworking
     @MainActor private final class Me { var value: ProfileSessionLite? = ProfileSessionLite(handle: "me.test", displayName: "Sam Reed") }
     private let mine = Me()
 
-    /// - Parameter dark: no AppView is set.
-    init(dark: Bool = false, now: String = "2026-10-18T19:20:00.000Z", timeZone: String = "Europe/London",
+    /// - Parameters:
+    ///   - dark: no AppView is set.
+    ///   - groups: a store of groups with a host behind it (`GroupStoreRig.store`);
+    ///     without one it says what a test tells it.
+    init(dark: Bool = false, groups: AtGroupStore? = nil, now: String = "2026-10-18T19:20:00.000Z", timeZone: String = "Europe/London",
          health: (@MainActor (ManualStoreTimers) -> StoreHealth)? = nil) async throws {
         let hosts = Hosts(), world = StoreWorld(now: now, timeZone: timeZone, spaces: { _ in hosts.spaces }, health: health), net = net, repo = repo
         self.world = world
@@ -203,7 +213,7 @@ import FoundationNetworking
         let settings = HostSettings(kv: world.device.kv), identity = IdentityResolver(hosts: settings, transport: transport)
         let appView = PublicAppView(hosts: settings, transport: transport)
         let bsky = BskyService(appView: appView), levels = LevelingService(db: db), cache = UserLevelCache()
-        let session = JSONValue.object((BFFRig.session(StoreVectors.me).objectValue ?? [:]).merging(["capabilities": ["spaces": true, "spacesForm": "alpha"]]) { $1 })
+        let session = JSONValue.object((BFFRig.session(StoreVectors.me).objectValue ?? [:]).merging(["capabilities": ["spaces": true]]) { $1 })
         let rig = BFFRig(tokens: [StoreVectors.me: "abc", "did:plc:two": "def"], active: StoreVectors.me) { request in
             // The session is up before anything is asked, so it isn't counted.
             request.url.lastPathComponent == "session" ? try MockTransport.Answer.json(session).get() : try await net.send(request)
@@ -215,8 +225,9 @@ import FoundationNetworking
             supporters: SupporterService(config: BFFRig.config(), transport: transport, db: db),
             spaces: SpaceService(agent: repo, client: rig.client, cache: SpaceSupportCache(kv: world.device.kv, now: { world.clock.now() }),
                                  ids: world.ids, clock: world.clock),
-            identity: identity, images: ImageService(agent: repo, identity: identity, clock: world.clock), agent: { _ in repo })
-        cx = SocialContext(store: world.store, spaces: world.spaces, sync: world.sync, toasts: world.toasts,
+            identity: identity, images: ImageService(agent: repo, identity: identity, clock: world.clock),
+            groupPictures: AtGroupPictures(client: rig.client, clock: world.clock), agent: { _ in repo })
+        cx = SocialContext(store: world.store, spaces: world.spaces, groups: groups ?? AtGroupStore(), sync: world.sync, toasts: world.toasts,
                            appView: AppViewTrust(configured: !dark),
                            caches: SocialCaches(services: services, kv: world.device.kv, clock: world.clock, timers: world.timers),
                            services: services, clock: world.clock, me: { [mine] in mine.value }, timers: world.timers)

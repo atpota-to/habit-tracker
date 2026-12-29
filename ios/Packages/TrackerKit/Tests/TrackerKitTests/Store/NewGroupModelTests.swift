@@ -7,8 +7,8 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", rowan = "did:plc:rowan"
-private let createSpace = "com.atproto.simplespace.createSpace", putMember = "com.atproto.simplespace.putMember"
-private let listSpaces = "com.atproto.space.listSpaces", putRecord = "com.atproto.space.putRecord"
+private let createSpace = "com.atproto.space.createSpace", putMember = "com.atproto.memberspace.putMembers"
+private let listSpaces = "com.atproto.space.listSpaces:\(SpaceType.group.nsid)", putRecord = "com.atproto.space.putRecord"
 private let down = XRPCError(status: 503, code: nil, message: "down")
 
 @MainActor struct NewGroupModelTests {
@@ -29,7 +29,7 @@ private let down = XRPCError(status: 503, code: nil, message: "down")
 
     private func said(_ social: SocialWorld) -> [String] { social.cx.toasts.toasts.map(\.message) }
     private func called(_ social: SocialWorld, _ nsid: String) -> [String] {
-        social.repo.calls.filter { $0.nsid == nsid }.map { $0.input["did"]?.stringValue ?? "" }
+        social.repo.calls.filter { $0.nsid == nsid }.map { $0.people.first ?? "" }
     }
 
     @Test func makingOne() async throws {
