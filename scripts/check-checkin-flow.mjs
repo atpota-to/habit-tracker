@@ -51,6 +51,7 @@ import {
   amountSeed,
   amountStart,
   answerReading,
+  cardEnter,
   cardKindFor,
   cardMeta,
   challengePeriodWords,
@@ -1030,6 +1031,16 @@ const pNumber = (goal, over = {}) => ({
   value: { name: 'Books', inputMethod: 'value', unit: 'books', scale: 0, visibility: 'public', createdAt: '2025-06-01T10:00:00Z', goal, ...over },
 })
 const pBooks = pNumber(pBooksGoal())
+
+group('which way a card comes in (cardEnter)', () => {
+  const seq = [{ uri: 'at://a/water' }, { uri: 'at://a/stretch' }, { uri: 'at://a/mood' }]
+  ok(cardEnter('at://a/water', 'at://a/stretch', seq) === 'forward', 'the next card: from the right')
+  ok(cardEnter('at://a/mood', 'at://a/water', seq) === 'back', 'an earlier card (Back, Undo): from the left')
+  ok(cardEnter('at://a/water', 'at://a/water', seq) === null, 'the same card drawn again (its status changed): nothing moves')
+  ok(cardEnter(null, 'at://a/water', seq) === null && cardEnter('at://a/water', null, seq) === null, 'the first card drawn: nothing moves')
+  ok(cardEnter('at://a/gone', 'at://a/water', seq) === 'forward' && cardEnter('at://a/water', 'at://a/new', seq) === 'forward', 'a card the sequence doesn’t hold: forward')
+  ok(cardEnter('at://a/mood', 'at://a/water') === 'forward', 'no sequence to go by: forward')
+})
 
 group('pace: a card’s meta says where the goal stands and its pace (cardMeta)', () => {
   eq(cardKindFor(pBooks), 'amount', 'Books is an amount card')

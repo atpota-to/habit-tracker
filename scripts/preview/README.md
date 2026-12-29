@@ -298,6 +298,10 @@ accessibility tree).
                      run's --now and --tz (fixture:run-morning.gpx, fixture:run-archive.gpx,
                      fixture:rides.fit, fixture:broken.gpx). A buffer is capped at 50 MB
                      (pass a bigger file by its path). Not a --motion frame; not with --all
+--swipe "<css>=<dx>,<dy>"  a step: a touch drag from the middle of the element the selector
+                     finds, by dx and dy px (a real touch sequence, so pointer events fire
+                     as a finger's do): --swipe "[data-toast-region] > div=0,90" swipes a
+                     toast away. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's

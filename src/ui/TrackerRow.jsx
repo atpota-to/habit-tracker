@@ -3,6 +3,7 @@ import LinkOrButton from './LinkOrButton.jsx'
 import { labelAttr } from './labels.js'
 import s from './TrackerRow.module.css'
 import useJustDone from './useJustDone.js'
+import Tick from './Tick.jsx'
 
 /**
  * TrackerRow: a tracker with its one-tap action on the right (spec 5, D4).
@@ -69,7 +70,7 @@ export default function TrackerRow({
       </span>
       <span className={s.words}>
         <span className={s.name}>{name}</span>
-        {subtitle && <span className={s.subtitle}>{subtitle}</span>}
+        {subtitle && <Tick className={s.subtitle}>{subtitle}</Tick>}
       </span>
     </>
   )

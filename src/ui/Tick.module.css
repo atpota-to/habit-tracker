@@ -1,0 +1,11 @@
+/* Tick: a figure that changed fades in (spec §3.5). */
+@keyframes tickIn {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 4px));
+  }
+}
+
+.tick[data-in] {
+  animation: tickIn var(--dur-card) var(--ease-out);
+}

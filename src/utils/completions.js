@@ -6,6 +6,8 @@
 // snapshot celebrates nothing (existing completions are never celebrated
 // again); a tracker that first appears already complete is not a
 // transition; archived trackers are skipped; met is derived, never stored.
+// What a load brings in is never a completion either (`rebaseOnLoad`): it
+// was logged on another device or in another app, not just now on this one.
 // The project check reads linked steps through `project.js#projectProgress`
 // (the store's `projectPercent`, made pure).
 //
@@ -131,6 +133,38 @@ export function completionEvents(prev, next, trackers = []) {
     if (!next.streaks.has(uri)) continue
     const ms = next.streaks.get(uri)
     if (prev.streaks.has(uri) && ms && ms > (prev.streaks.get(uri) || 0)) out.push({ kind: 'streak', uri, milestone: ms })
+  }
+  return out
+}
+
+/**
+ * The baseline after a load: a load came back between `before` and `after`
+ * (two snapshots), and what it brought in was logged somewhere else (another
+ * device, another app) or some time ago, so it is news to this device and
+ * nothing just done here. Every tracker the load moved is taken as it now
+ * stands (its goal, its streak and its checkpoints together); the rest stay
+ * as `prev` (the baseline so far) had them, so what a held screen (the
+ * check-in) completed before the load is still said when the hold ends.
+ *
+ * @param {object|null} prev  the baseline so far
+ * @param {object|null} before  the snapshot at the last look before the load
+ * @param {object} after  the snapshot with the load in
+ */
+export function rebaseOnLoad(prev, before, after) {
+  if (!prev || !before) return after
+  const flat = (m) => (m ? JSON.stringify([...m].sort(([a], [b]) => (a < b ? -1 : 1))) : '')
+  const moved = (uri) =>
+    before.met.get(uri) !== after.met.get(uri) ||
+    (before.streaks.get(uri) || 0) !== (after.streaks.get(uri) || 0) ||
+    flat(before.checkpoints?.get(uri)) !== flat(after.checkpoints?.get(uri))
+  const out = { met: new Map(prev.met), streaks: new Map(prev.streaks), checkpoints: new Map(prev.checkpoints), goals: new Map(prev.goals) }
+  const uris = new Set([...before.met.keys(), ...after.met.keys(), ...before.streaks.keys(), ...after.streaks.keys()])
+  for (const uri of uris) {
+    if (!moved(uri)) continue
+    for (const k of ['met', 'streaks', 'checkpoints', 'goals']) {
+      if (after[k]?.has(uri)) out[k].set(uri, after[k].get(uri))
+      else out[k].delete(uri)
+    }
   }
   return out
 }

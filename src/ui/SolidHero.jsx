@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import BackLink from './BackLink.jsx'
 import ProgressBar from './ProgressBar.jsx'
+import Tick from './Tick.jsx'
 import { labelAttr } from './labels.js'
 import s from './SolidHero.module.css'
 
@@ -114,7 +115,7 @@ export default function SolidHero({
         <div className={s.figureBlock} data-aside={aside ? '' : undefined}>
           {figureLabel && <span className={s.figureLabel}>{figureLabel}</span>}
           <span className={s.figure}>
-            {value != null && <span className={s.value}>{value}</span>}
+            {value != null && <Tick className={s.value}>{value}</Tick>}
             {unit && <span className={s.unit}>{unit}</span>}
             {aside && <span className={s.aside}>{aside}</span>}
           </span>

@@ -1,0 +1,17 @@
+/* Swap: a view that changes in place fades in (spec §3.5). */
+.swap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+@keyframes swapIn {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--motion-slide) * 4px));
+  }
+}
+
+.swap[data-in] {
+  animation: swapIn var(--dur-tab) var(--ease-out);
+}

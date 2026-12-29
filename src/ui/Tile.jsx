@@ -2,6 +2,7 @@ import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
 import s from './Tile.module.css'
 import useJustDone from './useJustDone.js'
+import Tick from './Tick.jsx'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
@@ -119,7 +120,7 @@ export default function Tile({
   const figure =
     value != null && value !== '' ? (
       <div className={s.value} data-size={valueSize}>
-        <span className={s.num}>{value}</span>
+        <Tick className={s.num}>{value}</Tick>
         {unit && <span className={s.unit}>{unit}</span>}
       </div>
     ) : null
