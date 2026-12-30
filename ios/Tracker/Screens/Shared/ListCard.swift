@@ -1,6 +1,7 @@
-// The card a list of trackers stands on over iPad's canvas
-// (docs/ios/port/12-screens-trackers.md §2.3, §3.4; the web's `.card`,
-// `.list`): Trackers' list and an area's. On a phone the page is the surface.
+// The card a list stands on over iPad's canvas
+// (docs/ios/port/12-screens-trackers.md §2.3, §3.4, §8.3; the web's `.card`,
+// `.list`): Trackers' list, an area's, and one while its order is changed
+// (`OrderList`). On a phone the page is the surface.
 
 import SwiftUI
 import TrackerKit

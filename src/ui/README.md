@@ -533,7 +533,7 @@ The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in 
 
 #### Menu (`Menu.jsx`)
 A small menu behind a "more" button (report, block, leave). Artboards: D13, D15, DD5 (the open menu is not drawn).
-- Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, className }`
+- Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, describedBy, className }`; `describedBy` is the id of a line the trigger points at, why what it holds waits (offline, on a private group's page).
 - Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`). The popup is as wide as its longest item, 200 to 280px; a longer item wraps (each line 20px, one line still 44px).
 - Accessibility: the APG menu button. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; Enter, Space or ArrowDown opens on the first item, ArrowUp on the last; arrows wrap and skip disabled items; Home, End and letter typeahead; Esc closes and returns focus (and is stopped, so a menu in a sheet closes only itself); Tab and a press outside close. Choosing returns focus to the trigger, then calls `onSelect`.
 

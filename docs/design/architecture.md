@@ -123,6 +123,7 @@ src/
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
                         projected for RouteLine, in the tracker's colour),
+                        OrderList (a list while its order is changed),
                         WhoCanSeeSheet (asked before a health tracker is
                         copied, D-35)
   hooks/                kept hooks plus new view hooks (useHomeModel,

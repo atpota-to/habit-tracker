@@ -66,18 +66,22 @@ nonisolated final class GroupsUITests: XCTestCase {
         app.buttons["Add them"].tap()
         XCTAssertTrue(says(app, "is in Morning run crew now").waitForExistence(timeout: 20))
 
-        let remove = app.buttons["Remove Rowan from the group"].firstMatch
+        let more = app.buttons["More for Rowan"].firstMatch, remove = app.buttons["Remove from group"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
         XCTAssertTrue(remove.waitForExistence(timeout: 10))
         remove.tap()
         let title = app.staticTexts["Remove Rowan from Morning run crew?"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         app.buttons["Keep them"].firstMatch.tap()
         XCTAssertTrue(title.waitForNonExistence(timeout: 10))
+        more.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 10))
         remove.tap()
         let go = app.buttons["Remove"].firstMatch
         XCTAssertTrue(go.waitForExistence(timeout: 10))
         go.tap()
-        XCTAssertTrue(remove.waitForNonExistence(timeout: 20))
+        XCTAssertTrue(more.waitForNonExistence(timeout: 20))
     }
 
     /// Its owner deletes it, once asked, with what they kept in it.
@@ -111,7 +115,7 @@ nonisolated final class GroupsUITests: XCTestCase {
             XCTAssertEqual(app.staticTexts["Only the group’s owner can see who’s in it."].exists, !people, state)
             try assertReads(app, ["Private group" + (people ? " · 3 members" : ""), "Morning run crew", "Crew 400 km", "Members"]
                             + (people ? ["You", "Rowan", "Owner", "Imani"] : []) + ["Only the group’s owner can add or remove people."], state)
-            for theirs in ["Add people", "Delete the group", "Start one in this group", "Remove Imani from the group"] {
+            for theirs in ["Add people", "Delete the group", "Start one in this group", "More for Imani"] {
                 XCTAssertFalse(app.buttons[theirs].exists, "\(state): \(theirs)")
             }
             try auditThemes(app, state)
@@ -167,7 +171,7 @@ nonisolated final class GroupsUITests: XCTestCase {
               "Morning run crew", "Only members can open a group."]),
             (Self.crew, "103 km together",
              ["Private group · 3 members", "Morning run crew", "Challenges", "Crew 400 km", "Rank 1, Rowan", "Rank 2, You", "Rank 3, Imani",
-              "103 km together", "Members", "You", "Rowan", "Remove Rowan from the group", "Imani", "Add people", "Delete the group"]),
+              "103 km together", "Members", "You", "Rowan", "More for Rowan", "Imani", "Add people", "Delete the group"]),
             ("/friends/groups/new-group", "Make a private group",
              ["Make a private group", "Name", "Who’s in it", "Create the group"] + (isPad ? ["How it will look"] : [])),
             ("/leaderboard", "1st, Jonas Berg", ["Leaderboard", "1st, Jonas Berg", "2nd, Mira Okafor", "Show more"]),

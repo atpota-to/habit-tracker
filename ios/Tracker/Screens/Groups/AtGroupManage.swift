@@ -63,11 +63,11 @@ struct RunAtGroup: View {
             AtGroupSmall(AtGroupPage.signedIn)
             FlowLayout(spacing: Space.s3, lineSpacing: Space.s2) {
                 Button(AtGroupPage.signOut.label) { Task { await model.signOut() } }
-                    .buttonStyle(.concept(.text, size: .sm, busy: model.doing == .signOut, waits: !sync.online))
+                    .buttonStyle(.concept(.secondary, size: .sm, busy: model.doing == .signOut, waits: !sync.online))
                     .accessibilityHint(hint)
                 if model.canDelete {
                     Button(AtGroupPage.deleteLabel) { model.openDelete() }
-                        .buttonStyle(.concept(.text, size: .sm, waits: !sync.online))
+                        .buttonStyle(.concept(.secondary, size: .sm, waits: !sync.online))
                         .accessibilityHint(hint)
                 }
             }

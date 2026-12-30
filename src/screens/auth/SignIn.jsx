@@ -57,7 +57,7 @@ import { useIdentityLookup } from '../accounts/useIdentityLookup.js'
 import { useFlaggedDids } from '../../state/deletionStore.js'
 import { UNFINISHED, UNFINISHED_SIGNED_OUT } from '../../utils/accountDeletion.js'
 import { resolveSignInHost } from '../../services/identityService.js'
-import { accountLabel } from '../../utils/accounts.js'
+import { accountHandle, accountLabel } from '../../utils/accounts.js'
 import {
   classifySignInInput,
   continueWords,
@@ -293,13 +293,13 @@ export default function SignIn() {
               <AccountRow
                 key={a.did}
                 account={a}
-                subtitle={unfinished.includes(a.did) ? (a.signedIn ? UNFINISHED : UNFINISHED_SIGNED_OUT) : undefined}
+                subtitle={unfinished.includes(a.did) ? (a.signedIn ? UNFINISHED : UNFINISHED_SIGNED_OUT) : editing ? accountHandle(a) : undefined}
                 onClick={editing ? undefined : () => continueAs(a, a.did)}
                 busy={leaving?.what === a.did ? (leaving.switching ? 'Signing in' : openingWords(leaving.host)) : ''}
                 chevron={editing ? false : undefined}
                 trailing={
                   editing ? (
-                    <Button variant="text" size="sm" onClick={() => forget(a)} aria-label={`Forget ${accountLabel(a)} on this device`}>
+                    <Button variant="secondary" size="sm" onClick={() => forget(a)} aria-label={`Forget ${accountLabel(a)} on this device`}>
                       Forget
                     </Button>
                   ) : undefined

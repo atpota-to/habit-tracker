@@ -559,7 +559,7 @@ the comment at the head of its file names any artboard it borrows from.
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
 | A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
-| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
@@ -662,6 +662,24 @@ Just you).
 - **Check-ins list.** On a phone, New check-in and Change the order stack
   full width in one column. Pause check-ins pauses them all until a date; a
   check-in's own page pauses or deletes that one.
+- **Putting a list in order** (owner, 2026-12-29). Where the rows are fields
+  you type in, or open something, their order is changed in a mode of its own:
+  Change the order, under the list, turns each into its name and the line
+  under it (a rule, its name alone) with Move up and Move down, the round
+  filled buttons, and nothing else (on desktop on a surface card, since the fill hardly shows on the
+  canvas); Done, the same button, turns them back. The
+  check-ins, a project's steps and a time tracker's categories
+  (`screens/shared/OrderList.jsx`; a move is written, or goes into the draft,
+  at once) and a group's rules (a page of its sheet, saved once). The button
+  is there from two on; while it says Done, what adds or edits steps aside.
+  A step's name typed but not added yet is kept. Focus stays on the button
+  that moved the row, "Demo moved to 2 of 12." is announced (a check-in's in
+  its own words, "Evening moved up, 1 of 3."), the page scrolls to keep the
+  row clear of its foot and of a running clock's strip, and the row slides to its place while the one it
+  passes fades in (220ms; neither under reduced motion). Four keep their
+  arrows on the row: an area's Edit and a board's Arrange, whose rows are
+  names; a tracker's metrics, whose fields open under the row; and the
+  trackers in a check-in, each with its question under it.
 - **Trackers.** With no trackers the empty card offers Show me ideas on a
   phone, which replays first run (the header's New makes one), and New
   tracker beside it on desktop. With every tracker archived the list says so
@@ -722,10 +740,13 @@ Just you).
 - **A project.** Each step is a checkbox, in order. A linked step ticks
   itself and reads "Done · linked to …": read only, still in the tab order. A
   broken link says so, with Relink. Under the steps, the pace against the
-  finish-by date, then Add a step. Edit steps renames, moves, links, unlinks
-  and removes (with Undo). Its check-in card is §10.3.
+  finish-by date, then Add a step. Edit steps gives each a field to rename it
+  and three dots to link, unlink or remove it (with Undo), with Change the
+  order under them (above). Its check-in card is §10.3.
 - **A game.** The foot is Start a match and Log a past one; in a match, End
-  as a win, End the match, or a sheet that asks how it ended. Rounds are a
+  as a win, End the match, or a sheet that asks how it ended. Three dots
+  beside "Match in play" hold Change who you're playing (against someone
+  only) and Discard the match, with Undo. Rounds are a
   table; darts cricket scores a turn at a time on the grid of 20 down to 15
   and the bull. History
   corrects a finished match. Once matches exist, the format and the column
@@ -772,7 +793,7 @@ Just you).
     button pressed and "Run moved to 2 of 5." is announced) and Remove
     ("Removed Run from Body." with Undo, which puts it back in its slot;
     focus goes to the next row's Remove). Under them, Add trackers and
-    challenges opens "Add to Body": a checkbox each for your live trackers
+    challenges (outlined) opens "Add to Body": a checkbox each for your live trackers
     and the challenges you made or joined that aren't in it, searched as
     Trackers' search is ("Search trackers"; "Nothing matches “Swim”."), a
     tracker in your private space marked "Private space" and offered only
@@ -955,7 +976,7 @@ Just you).
   of its own. No artboard draws them: they are built from Board, Tile,
   ProgressBar (its tint tone), List and ListRow on a tracker's page,
   TrackerRow's lines in the list, and Disclosure, Field, Select, Segmented,
-  Stepper and the steps editor's Move up, Move down and Undo in settings.
+  Stepper and an area's Move up, Move down and Undo in settings.
   - **The page.** One tile per metric under the head, before the month
     (after a time tracker's running clock): its name, the figure in your
     units, the period ("This week"; left out when the name says it) and its
@@ -1776,7 +1797,8 @@ Just you).
   - **Welcome back**, when this device has signed in before: "On this
     device", each saved account as a row (its face, name, "@handle · here
     yesterday"), a press signing back in (at its host; straight in when it is
-    still signed in here), Edit to forget one (Forget, after signing it out;
+    still signed in here), Edit to forget one (Forget, a filled button beside
+    its handle alone, after signing it out;
     a clock running only on this device asks a second press), and "Use
     another account".
   - **Sign in**: the handle (Bluesky's suggestions under it), then Continue,

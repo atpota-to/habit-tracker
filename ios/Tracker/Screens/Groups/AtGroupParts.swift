@@ -93,7 +93,7 @@ private struct JoinGroup: View {
                         .accessibilityHint(Text(verbatim: hint))
                     if standing.canTurnDown {
                         Button(AtGroupPage.turnDown, action: turnDown)
-                            .buttonStyle(.concept(.text, busy: model.doing == .turnDown, waits: !sync.online))
+                            .buttonStyle(.concept(.secondary, busy: model.doing == .turnDown, waits: !sync.online))
                             .accessibilityHint(Text(verbatim: hint))
                     }
                 }
@@ -160,7 +160,7 @@ struct AtGroupMemberList: View {
     let model: AtGroupPageModel
     /// Where in `removable` the person asked about stands.
     @State private var askedAt: Int?
-    /// Whose Remove VoiceOver is on.
+    /// Whose three dots VoiceOver is on.
     @AccessibilityFocusState private var focused: String?
     @Environment(\.layoutMode) private var layout
     @Environment(AppRouter.self) private var router
@@ -192,7 +192,7 @@ struct AtGroupMemberList: View {
 
     private var removable: [String] { model.members.filter(\.mayRemove).map(\.id) }
 
-    /// As a private group's: the row takes its Remove with it, so VoiceOver goes
+    /// As a private group's: the row takes its three dots with it, so VoiceOver goes
     /// on to the next one's, else the last one's, else the title.
     private func moveOn(from did: String) {
         let left = removable
@@ -211,44 +211,36 @@ private struct AtGroupMemberRow: View {
     let focus: AccessibilityFocusState<String?>.Binding
     @Environment(SyncStatus.self) private var sync
     @Environment(AppRouter.self) private var router
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let subtitle = member.subtitle.isEmpty ? nil : member.subtitle
         if member.isYou {
             ListRow(title: member.title, subtitle: subtitle) { Avatar(name: member.title, initials: DesignStrings.you, size: .s36, tone: .ink) }
         } else if member.mayRoles || member.mayRemove {
-            ListRow(title: member.title, subtitle: subtitle, target: target) { PersonFace(person: member.person) } trailing: { controls }
-                .opens(.profile(actor: member.id, tab: nil))
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if member.mayRemove { Button(AtGroupPage.remove, role: .destructive) { model.openRemove(member) } }
-                }
+            ListRow(title: member.title, subtitle: subtitle, target: target) { PersonFace(person: member.person) } trailing: {
+                MoreMenu(label: GroupPage.moreFor(member.title), items: menu)
+                    .accessibilityHint(Text(verbatim: sync.online ? "" : AtGroupPage.needsConnection))
+                    .accessibilityFocused(focus, equals: member.id)
+            }
+            .opens(.profile(actor: member.id, tab: nil))
+            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                if member.mayRemove { Button(AtGroupPage.remove, role: .destructive) { model.openRemove(member) } }
+            }
         } else {
             ListRow(title: member.title, subtitle: subtitle, target: target) { PersonFace(person: member.person) }
                 .opens(.profile(actor: member.id, tab: nil))
         }
     }
 
-    private var controls: some View {
-        let side = textSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-        let style = ConceptButtonStyle.concept(.text, size: .sm, waits: !sync.online)
-        let hint = Text(verbatim: sync.online ? "" : AtGroupPage.needsConnection)
-        return side {
-            if member.mayRoles {
-                Button(AtGroupPage.roles) { model.openRoles(member) }
-                    .buttonStyle(style)
-                    .accessibilityLabel(Text(verbatim: AtGroupPage.rolesSpoken(member.title)))
-                    .accessibilityHint(hint)
-            }
-            if member.mayRemove {
-                Button(AtGroupPage.remove) { model.openRemove(member) }
-                    .buttonStyle(style)
-                    .accessibilityLabel(Text(verbatim: GroupPage.removeSpoken(member.title)))
-                    .accessibilityHint(hint)
-                    .accessibilityFocused(focus, equals: member.id)
-            }
+    private var menu: [MenuItem] {
+        var items: [MenuItem] = []
+        if member.mayRoles { items.append(MenuItem(title: AtGroupPage.changeRoles, icon: .edit) { model.openRoles(member) }) }
+        if member.mayRemove {
+            items.append(MenuItem(title: GroupPage.removeFromGroup, icon: .close, role: .destructive, separated: member.mayRoles) {
+                model.openRemove(member)
+            })
         }
+        return items
     }
 
     private var target: ActionTarget { .perform { router.openProfile(member.id, hint: member.person.asHint) } }
@@ -349,7 +341,7 @@ private struct AtGroupRequestRow: View {
                     .accessibilityHint(hint)
                     .accessibilityFocused(focus, equals: request.id)
                 Button(AtGroupPage.turnDown) { answer(false) }
-                    .buttonStyle(.concept(.text, size: .sm, busy: answering?.isLettingIn == false, waits: !sync.online))
+                    .buttonStyle(.concept(.secondary, size: .sm, busy: answering?.isLettingIn == false, waits: !sync.online))
                     .accessibilityLabel(Text(verbatim: AtGroupPage.turnDownSpoken(request.title)))
                     .accessibilityHint(hint)
             }

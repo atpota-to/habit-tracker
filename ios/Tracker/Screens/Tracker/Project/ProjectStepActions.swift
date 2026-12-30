@@ -40,7 +40,7 @@ import TrackerKit
         return true
     }
 
-    func move(_ id: String, by dir: Int) { store.moveMilestone(current, id: id, by: dir) }
+    func move(_ id: String, to slot: Int) { store.moveMilestone(current, id: id, to: slot) }
 
     /// Links a step to a tracker, or with none unlinks it.
     func link(_ id: String, to uri: String?) {

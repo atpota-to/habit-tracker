@@ -47,18 +47,6 @@ import Testing
         #expect(ProjectStepsEditor.fullNote == "That's 100 steps, the most a project holds.")
     }
 
-    @Test func movingSaysWhere() {
-        var steps = [StepDraft(id: "a", title: "Plan"), StepDraft(id: "b"), StepDraft(id: "c", title: "Tiles")]
-        var editor = ProjectStepsEditor()
-        editor.move(0, by: -1, in: &steps)
-        editor.move(2, by: 1, in: &steps)
-        #expect(steps.map(\.id) == ["a", "b", "c"] && editor.said.isEmpty)
-        editor.move(2, by: -1, in: &steps)
-        #expect(steps.map(\.id) == ["a", "c", "b"] && editor.said == "Tiles moved to 2 of 3.")
-        editor.move(2, by: -1, in: &steps)
-        #expect(editor.said == "Step 3 moved to 2 of 3.")
-    }
-
     @Test func removingAndItsUndo() throws {
         var steps = [StepDraft(id: "a", title: "Plan", done: true, doneAt: "x"), StepDraft(id: "b", title: "Tiles")]
         var editor = ProjectStepsEditor()

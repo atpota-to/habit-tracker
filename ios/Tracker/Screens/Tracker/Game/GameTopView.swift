@@ -1,7 +1,7 @@
 // The match in play and its scorecard (docs/ios/port/12-screens-trackers.md
-// §8.4; `src/screens/tracker/game/GameParts.jsx#GameTop`), with Change for who
-// it is against and Discard. The foot ends it. The screen stays on while it is
-// up.
+// §8.4; `src/screens/tracker/game/GameParts.jsx#GameTop`), with who it is
+// against and Discard behind three dots. The foot ends it. The screen stays on
+// while it is up.
 
 import SwiftUI
 import TrackerKit
@@ -13,7 +13,6 @@ struct GameTopView: View {
     var compact = false
     @TrackerPageModel private var page
     @Environment(MatchActions.self) private var matches
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var isChangingWho = false
 
     var body: some View {
@@ -21,7 +20,7 @@ struct GameTopView: View {
             let canScore = !compact && !page.isArchived(tracker)
             VStack(alignment: .leading, spacing: 0) {
                 SectionHead(title: "Match in play", headingLevel: headingLevel, meta: compact ? nil : page.matchMeta(tracker, session)) {
-                    if canScore { actions(session) }
+                    if canScore { MoreMenu(label: "More for this match", items: menu(session)) }
                 }
                 .sectionHeadInset()
                 if compact {
@@ -46,24 +45,13 @@ struct GameTopView: View {
         }
     }
 
-    private func actions(_ session: EntryRef) -> some View {
-        // The two never fit one line at the largest text sizes.
-        let wraps = textSize.isAccessibilitySize
-        return (wraps ? AnyLayout(FlowLayout(spacing: Space.s1, lineSpacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s1))) {
-            if Scorecard.isVersus(tracker) {
-                Button("Change") { isChangingWho = true }
-                    .accessibilityLabel(Text(verbatim: "Change who you are playing"))
-            }
-            Button("Discard") {
-                // It goes with the match, so what is left to do takes VoiceOver.
-                if matches.discard(tracker, session).ok { page.router.focus.focusFoot() }
-            }
-            .buttonStyle(.concept(.text, size: .sm, icon: .close))
-            .accessibilityLabel(Text(verbatim: "Discard this match"))
+    private func menu(_ session: EntryRef) -> [MenuItem] {
+        let isVersus = Scorecard.isVersus(tracker)
+        let who = MenuItem(title: "Change who you're playing") { isChangingWho = true }
+        let discard = MenuItem(title: "Discard the match", role: .destructive, separated: isVersus) {
+            // It goes with the match, so what is left to do takes VoiceOver.
+            if matches.discard(tracker, session).ok { page.router.focus.focusFoot() }
         }
-        .buttonStyle(.concept(.text, size: .sm))
-        .fixedSize(horizontal: !wraps, vertical: true)
-        .padding(.trailing, -Space.s1)
-        .padding(.leading, wraps ? -Space.s2 : 0)
+        return isVersus ? [who, discard] : [discard]
     }
 }

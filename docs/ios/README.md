@@ -2995,3 +2995,33 @@ What the research could not confirm without Xcode, and what the build found:
     on the iPhone, 9 on the iPad), and `AtGroupsUITests`, `CheckinsUITests` and
     `AreaUITests` (37) on both. The other UI tests weren't run over it.
   - The next free numbers are as they were.
+- 2026-12-29: **A group's actions look like buttons**, on the web and here at once
+  (13 §6.6, §6.10). Turn down, Take back, Sign out as the group and Delete the group
+  are filled; a member's Change roles and Remove from group are in three dots on the
+  row (`MoreMenu`), in either kind of group. "Remove from the group" broke over two
+  lines in iOS's menu, which is of one width, so both say "Remove from group".
+  - TrackerKit's 6,040 tests pass, `TrackerTests` on both simulators (1,026), and
+    `AtGroupsUITests` and `GroupsUITests` (31) on both, with a member's menu pressed
+    offline now. The other UI tests weren't run over it.
+  - The next free numbers are as they were.
+- 2026-12-29: **Rows that do one thing**, on the web and here at once (12 §8.3, §8.4,
+  §10.5.1, §10.5.4; 11 §11), after the owner asked where else three dots would help.
+  - A project's steps and a time tracker's categories are ordered behind Change the
+    order (`Screens/Shared/OrderList.swift`, with a drag), so a field has the row and
+    one control. The Rules sheet's rows are the same view now (`MovableRow`).
+  - A match's Change and Discard are in three dots. Sign out, Forget and Remove
+    picture are filled; Add trackers and challenges and Add a step linked to a tracker
+    are outlined.
+  - `moveStep` and `moveCategory` take the slot a row goes to, not -1 or 1 (04 §2),
+    since a drag goes past more than one.
+  - A step's name typed and not added is kept while the order is changed, and stays
+    on its own project: a tracker's page has an identity of its own now
+    (`RouteDestination`), as an area's and a challenge's had, so a link from one
+    project to another no longer carries it over.
+  - Run on the iPhone 17 and iPad Air simulators: the UI tests of every
+    screen touched (134 on the iPhone, 133 on the iPad), then over the last fixes
+    `TrackerTests` (1,027), `TrackerPartsUITests`, `TrackerSettingsTests` and
+    `TrackerPageTests` again, with new tests for that name, for the two projects and
+    for an order that waits for Save. TrackerKit: 6,044.
+    The other UI tests weren't run over it, and it has not been on a device.
+  - The next free numbers are as they were.
