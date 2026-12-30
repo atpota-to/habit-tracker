@@ -45,6 +45,16 @@ import UIKit
             return nil
         }
 
+        /// The page's one text field.
+        var field: UITextField? {
+            var views: [UIView] = [window]
+            while let view = views.popLast() {
+                if let field = view as? UITextField { return field }
+                views += view.subviews
+            }
+            return nil
+        }
+
         func wait(_ what: String, _ isDone: () -> Bool) async throws {
             for _ in 0..<1000 where !isDone() { try await Task.sleep(for: .milliseconds(10)) }
             #expect(isDone(), "\(what): \(over), \(container.router.currentPath), \(container.router.overlays.open.count) open")
@@ -70,6 +80,26 @@ import UIKit
         try await stage.wait("a page to pull at \(path)") {
             stage.container.router.currentPath == path && stage.pulled != nil && stage.pulled !== home
         }
+    }
+
+    /// A link may put one project's page straight over another's: a step being
+    /// typed on the first is not on the second, where Add would write it.
+    @Test func aStepBeingTypedStaysOnItsProject() async throws {
+        let stage = try await Stage(), store = stage.container.store, router = stage.container.router
+        let projects = try ["Shed", "Fence"].map { name in
+            try #require(store.createTracker(.project, fields: [
+                "name": .string(name), "milestones": .array([.object(["id": .string("a"), "title": .string("Plan it")])]),
+            ]))
+        }
+        router.openTracker(projects[0].uri)
+        try await stage.wait("the first project") { stage.field != nil }
+        let first = try #require(stage.field)
+        first.becomeFirstResponder()
+        first.insertText("Order the taps")
+        try await stage.wait("what is typed") { stage.field?.text == "Order the taps" }
+        router.openTracker(projects[1].uri, replace: true)
+        try await stage.wait("the second project's own field") { stage.field != nil && stage.field !== first }
+        #expect(stage.field?.text == "")
     }
 
     /// A reminder tapped with the log sheet up: the check-in comes, and the

@@ -2351,14 +2351,14 @@ group made since the live form does (`loadMembers`, 02 §1.17):
 - a list labelled `Members`: you → title `You`, leading the ink avatar
   `You`, no link; others → title the display name or `@handle` (else `A
   member`), subtitle `@handle` when named, 36 pt avatar, → profile; value
-  `Owner` on the space's authority; owner sees a trailing `Remove` text
-  button (accessible `Remove {name} from the group`; offline in reach, its
-  hint the line below, a press toasting `Changing who’s in it needs a
-  connection.`) → the remove confirm. Native: also a swipe action `Remove` (destructive) for
+  `Owner` on the space's authority; owner sees trailing three
+  dots (`MoreMenu`, `More for {name}`; offline in reach, its hint the line below)
+  holding `Remove from group` (close glyph, destructive; offline a toast,
+  `Changing who’s in it needs a connection.`) → the remove confirm. Native: also a swipe action `Remove` (destructive) for
   the owner.
 - owner: `Add people` (secondary sm, invite glyph) → the add sheet; under
   it a status line, empty online, offline `Changing who’s in it needs a
-  connection.` (the hint of Add people and every Remove; a press toasts the
+  connection.` (the hint of Add people and everyone's three dots; a press toasts the
   same words); others: `Only the group’s owner can add or remove people.`
 
 **The note**: `PrivacyNote(kind: .space)` `Only members can open a group.`
@@ -2669,9 +2669,11 @@ and the beta line.
   `SubPageHeader` now does.
 - **Challenges** are the private page's own rows (`GroupChallengeList`); anyone in
   the group has `Start one in this group`.
-- **Members**: a row opens the person's page; `Roles` and `Remove` stand on it for
-  whoever may, under the name at the accessibility sizes, and Remove is a swipe
-  too.
+- **Members**: a row opens the person's page; for whoever may, three
+  dots at its end (under the name at the accessibility sizes, as any row's control;
+  `MoreMenu`, `More for {name}`) hold `Change roles` (edit glyph) and,
+  set apart, `Remove from group` (close glyph, destructive), as on the web, and
+  Remove is a swipe too. Nobody's dots are on your own row.
 - **Waiting to join**: the person, their message, and under them `Let in` and
   `Turn down`, so the message keeps the row's width.
 - **More** has one item, `Report the group`, for whoever doesn't run it (C-298).
@@ -2679,7 +2681,7 @@ and the beta line.
 - **Offline** nothing is taken away. A press says why it waits, the hint says so
   to VoiceOver, and joining and leaving say it in a line.
 - **VoiceOver's place**: an answered request moves it to the next `Let in`, else to
-  `Nobody is waiting to join.`; a member taken out, to the next `Remove`, else the title;
+  `Nobody is waiting to join.`; a member taken out, to the next person's three dots, else the title;
   joining and turning down, to the title, as the button goes; signing in as the group,
   to the first of its rows.
 - A page the group has left goes back to where it was opened from (C-270), once
@@ -2792,6 +2794,9 @@ All stand in `SheetScaffold`: from the foot of a phone, a dialog on an iPad.
 - **A list, its editor and the rules' order** are each a sheet of their own title in
   the one that is up; VoiceOver starts at the new title (`SheetTitleFocus`, 10 §9.7).
   An invite taken back goes on to the next Take back, else to `No invites waiting.`
+- **What changes a group is a filled button** (secondary; sm but for the head's `Turn
+  down`), as on the web: `Turn down`, `Take back`, `Sign out as the group`, `Delete the
+  group`. A `text` one only reads again: Search again, See how it ended.
 - **Details**: the picture at 60 beside its button, over it at the accessibility
   sizes; a picked one stands there at once.
 - **Roles to tick** are a `CheckboxList` (`RoleBoxes`); one that isn't yours to give
@@ -4676,7 +4681,8 @@ foot.
    of the name being typed); `Choose a picture` / `Choose another picture`
    (secondary sm, disabled offline) → `PhotosPicker(matching: .images)`
    (only images; the web's `That file isn’t a picture. Choose a JPEG, PNG or
-   similar.` toast can't happen with PhotosPicker); the second button:
+   similar.` toast can't happen with PhotosPicker); the second button
+   (secondary sm too):
    picked and nothing saved → `Remove picture` (drops the pick, focus back
    to Choose); a saved picture → `Remove picture` (marks it for removal);
    marked → `Keep the picture` (undoes). While a removal waits: `Your
@@ -6176,3 +6182,11 @@ opens now: `Change the order` is a page of its own, saved once, and `Remove this
 is in the editor, as on the web. Suites: `AtGroupRulesModelTests` and, in the
 simulator, `AtGroupsUITests` (`testTheRulesOfAGroup` and the sheets' two audits); what
 VoiceOver says and where it goes was heard on the iPhone.
+
+## Update log (2026-12-29: a group's actions look like buttons)
+
+§6.6, §6.10. `Turn down`, `Take back`, `Sign out as the group` and `Delete the group`
+were bare words; they are filled, as on the web. A member's `Roles` and `Remove`, in
+either kind of group, are in three dots on the row: as buttons they crowded a list of
+people, two to a row. Suites: `AtGroupsUITests`, `GroupsUITests`,
+`GroupPageTests`.

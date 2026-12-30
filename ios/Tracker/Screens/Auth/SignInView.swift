@@ -122,9 +122,10 @@ private struct SignInSteps: View {
         let unfinished = !auth.marks.isFlagged(entry.did) ? nil
             : account.signedIn ? AccountDeletionWords.accountsRow : AccountDeletionWords.welcomeRow
         if flow.isEditing {
-            AccountRow(entry, subtitle: unfinished, trailing: {
+            // Its handle alone, so the row keeps one line beside the button.
+            AccountRow(entry, subtitle: unfinished ?? AccountList.accountHandle(entry), trailing: {
                 Button("Forget") { forget(account) }
-                    .buttonStyle(.concept(.text, size: .sm))
+                    .buttonStyle(.concept(.secondary, size: .sm))
                     .accessibilityLabel(Text(verbatim: "Forget \(AccountList.accountLabel(entry)) on this device"))
             })
         } else {

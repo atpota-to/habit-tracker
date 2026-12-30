@@ -3,7 +3,7 @@
 // it is built from the primitives (Disclosure, Field, Select, Segmented,
 // Stepper, IconButton, Button), with the neighbouring sections' patterns:
 // a row per metric with Move up and Move down and the sr-only line saying
-// where it went (StepsEditor, CategoryEditor), Remove with Undo, the amount
+// where it went (an area's Edit, area/Area.jsx), Remove with Undo, the amount
 // as the Goal section's steppers draw it (GoalFields).
 //
 // Each metric is a Disclosure, its name and its reading now ("12.1 km all
@@ -312,7 +312,7 @@ export default function MetricsEditor({ metrics = [], onChange, spec, entries = 
               <li key={k}>
                 <div className={s.metric}>
                   <Disclosure className={s.disclosure} title={name} meta={metricRowMeta(spec, entries, m, { now })} headingLevel={headingLevel} open={isOpen} onToggle={(on) => toggle(k, on)} controls={fieldsId} />
-                  <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={f.up} />} aria-disabled={i === 0 || undefined} onClick={() => move(i, -1)} />
+                  <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={s.up} />} aria-disabled={i === 0 || undefined} onClick={() => move(i, -1)} />
                   <IconButton label={`Move ${name} down`} variant="bare" icon={<Icons.chevronDown size={18} />} aria-disabled={i === list.length - 1 || undefined} onClick={() => move(i, 1)} />
                 </div>
                 {/* What the row opens comes after its Move up and Move down, as

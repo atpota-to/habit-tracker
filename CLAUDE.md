@@ -82,8 +82,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
-    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
+    list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -858,8 +858,8 @@ through their rkey-addressed actions below, which the per-day paths refuse.
 **Projects** (`…project`, no entries): its `milestones[]` (see Conventions), each
 optionally linked to a goal-carrying tracker. On its page: the steps as
 checkboxes, a linked step ticking itself (read only, with Relink when the link is
-broken), the pace against the finish-by date, and Edit steps (rename, Move up and
-Move down, link, unlink, remove with Undo) (`screens/tracker/project/`,
+broken), the pace against the finish-by date, and Edit steps (rename, link, unlink,
+remove with Undo; Change the order, `screens/shared/OrderList.jsx`) (`screens/tracker/project/`,
 `hooks/useProjectSteps.js`, `utils/projectSteps.js`). Project has no goal of its own.
 
 **Auto-tracking (connections).** A **`number`** tracker (Number-only,

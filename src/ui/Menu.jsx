@@ -25,6 +25,7 @@
 //   align       'end' (default: the popup's right edge on the trigger's) | 'start'
 //   placement   'below' (default) | 'above'
 //   defaultOpen show it open without moving focus (a static picture)
+//   describedBy the id of a line the trigger points at (why its items wait)
 //
 // Closing, the popup fades out over --dur-quick (LEAVE_MS) rather than
 // vanishing: it is inert and aria-expanded is false from the first moment,
@@ -51,6 +52,7 @@ export default function Menu({
   align = 'end',
   placement = 'below',
   defaultOpen = false,
+  describedBy,
   className,
 }) {
   const uid = useId()
@@ -181,6 +183,7 @@ export default function Menu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
+        aria-describedby={describedBy}
         onClick={() => (open ? close() : openWith('first'))}
         onKeyDown={onTriggerKeyDown}
       />

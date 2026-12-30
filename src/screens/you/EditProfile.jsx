@@ -123,7 +123,7 @@ function Picture({ kind, draft, saved, online, preview, fallback }) {
             {draft.url ? `Choose another ${what}` : `Choose a ${what}`}
           </Button>
           {second && (
-            <Button variant="text" size="sm" onClick={second.onClick}>
+            <Button variant="secondary" size="sm" onClick={second.onClick}>
               {second.label}
             </Button>
           )}

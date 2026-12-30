@@ -8,18 +8,23 @@
 // so the section doesn't repeat it.
 //
 // "Edit steps" turns the list into its editor, in place: rename (Enter or
-// leaving the field saves), Move up and Move down, and per step a menu to
-// link it to a tracker with a goal, unlink it, or remove it (with Undo).
-// Every edit is written at once (hooks/useProjectSteps.js). The inspector
-// (compact) shows the checkboxes only.
+// leaving the field saves), and per step a menu to link it to a tracker with
+// a goal, unlink it, or remove it (with Undo). Change the order, under them,
+// turns the fields into rows with Move up and Move down until its Done
+// (shared/OrderList.jsx), so a name being typed has the row's width. Every
+// edit is written at once (hooks/useProjectSteps.js). The inspector (compact)
+// shows the checkboxes only.
 import { useRef, useState } from 'react'
-import { Button, Checkbox, CheckboxList, Field, IconButton, Icons, Menu, Section } from '../../../ui'
+import { Button, Checkbox, CheckboxList, Field, Icons, Menu, Section, Swap } from '../../../ui'
 import { useProjectSteps } from '../../../hooks/useProjectSteps.js'
 import { MAX_STEPS, STEP_TITLE_MAX, linkCandidates, linkedTitle, paceLine, stepsModel } from '../../../utils/projectSteps.js'
+import OrderList, { OrderButton } from '../../shared/OrderList.jsx'
 import LinkStepSheet from './LinkStepSheet.jsx'
 import p from './Project.module.css'
 
-function AddStep({ onAdd, onAddLinked, canLink }) {
+const stepName = (m, i) => (m.title || '').trim() || `Step ${i + 1}`
+
+function AddStep({ onAdd, onAddLinked, canLink, hidden }) {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const ref = useRef(null)
@@ -35,7 +40,7 @@ function AddStep({ onAdd, onAddLinked, canLink }) {
     ref.current?.focus()
   }
   return (
-    <div className={p.add}>
+    <div className={p.add} hidden={hidden}>
       <Field
         ref={ref}
         label="Add a step"
@@ -62,7 +67,7 @@ function AddStep({ onAdd, onAddLinked, canLink }) {
       />
       {canLink && (
         <div>
-          <Button variant="text" size="sm" icon={<Icons.plug size={16} />} onClick={onAddLinked}>
+          <Button variant="outline" size="sm" icon={<Icons.plug size={16} />} onClick={onAddLinked}>
             Add a step linked to a tracker
           </Button>
         </div>
@@ -71,9 +76,9 @@ function AddStep({ onAdd, onAddLinked, canLink }) {
   )
 }
 
-function EditRow({ m, index, count, steps, onRelink }) {
+function EditRow({ m, index, steps, onRelink }) {
   const [text, setText] = useState(m.title || '')
-  const name = (m.title || '').trim() || `Step ${index + 1}`
+  const name = stepName(m, index)
   const commit = async () => {
     if (text.trim() === (m.title || '').trim()) return
     const ok = await steps.rename(m.id, text)
@@ -99,8 +104,6 @@ function EditRow({ m, index, count, steps, onRelink }) {
           }
         }}
       />
-      <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={p.up} />} aria-disabled={index === 0 || undefined} onClick={() => index > 0 && steps.move(m.id, -1)} />
-      <IconButton label={`Move ${name} down`} variant="bare" icon={<Icons.chevronDown size={18} />} aria-disabled={index === count - 1 || undefined} onClick={() => index < count - 1 && steps.move(m.id, 1)} />
       <Menu
         label={`More for ${name}`}
         icon={<Icons.dots size={20} />}
@@ -122,6 +125,7 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
   const model = stepsModel(tracker, ctx)
   const steps = useProjectSteps(tracker)
   const [editing, setEditing] = useState(false)
+  const [wantOrdering, setOrdering] = useState(false)
   const [linking, setLinking] = useState(null) // { id, title, current } | { adding: true }
   const listRef = useRef(null)
   const archived = !!tracker.value?.archivedAt
@@ -129,6 +133,9 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
   const candidates = canChange ? linkCandidates(ctx.trackers, { projectUri: tracker.uri, space: tracker.space || null }) : []
   const pace = compact ? '' : paceLine(tracker, ctx, now)
   const full = model.total >= MAX_STEPS
+  // An order needs two: with one left (removed on another device), the fields come back.
+  const ordering = wantOrdering && editing && canChange && model.total > 1
+  if (wantOrdering && !ordering) setOrdering(false)
 
   const remove = (id, index) => {
     steps.remove(id)
@@ -154,67 +161,79 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
     <Section
       title="Steps"
       headingLevel={headingLevel}
-      action={canChange && model.total ? { label: editing ? 'Done' : 'Edit steps', onClick: () => setEditing((e) => !e) } : undefined}
+      // While the order is being changed its own Done is the way out.
+      action={canChange && model.total && !ordering ? { label: editing ? 'Done' : 'Edit steps', onClick: () => setEditing((e) => !e) } : undefined}
     >
       <div className={p.body}>
         {/* None yet: the head says so, and the add field below is the way on (one fact, one place). */}
         {model.total === 0 && !canChange && <p className={p.note}>No steps yet.</p>}
-        {model.total > 0 &&
-          (editing && canChange ? (
-            <ol className={p.editList} aria-label="Steps, in order" ref={listRef}>
-              {model.rows.map((m, i) => (
-                <EditRow key={m.id} m={m} index={i} count={model.total} steps={stepsApi} onRelink={(row) => setLinking({ id: row.id, title: row.title, current: row.trackerUri || null })} />
-              ))}
-            </ol>
-          ) : (
-            <CheckboxList legend="Steps" hideLegend>
-              {model.rows.map((m) => {
-                const id = `step-${tracker.rkey || 'p'}-${m.id}`
-                const linkedName = m.linked ? ctx.trackers?.find((t) => t.uri === m.trackerUri)?.value?.name : null
-                // A linked step is read only (it ticks itself), never a greyed, disabled box.
-                const readOnly = m.linked && editable && !archived
-                const relink = canChange && m.broken && (
-                  <Button variant="text" size="sm" onClick={() => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null })} aria-label={`Relink ${m.title || 'this step'}`}>
-                    Relink
-                  </Button>
-                )
-                const why = readOnly && !m.broken && (
-                  <span id={`${id}-why`} className="sr">
-                    {`Ticks itself when ${linkedName || 'that tracker'}'s goal is met.`}
-                  </span>
-                )
-                // Checkbox spreads aria-describedby over its own, so this names the
-                // note line (`${id}-d`) on every row, plus the reason on a linked one.
-                return (
-                  <Checkbox
-                    key={m.id}
-                    id={id}
-                    row
-                    className={readOnly ? p.readOnly : undefined}
-                    label={m.title || 'A step'}
-                    description={m.note || undefined}
-                    checked={!!m.done}
-                    disabled={!editable || archived}
-                    aria-readonly={readOnly || undefined}
-                    aria-describedby={[m.note ? `${id}-d` : '', why ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined}
-                    onClick={readOnly ? (e) => e.preventDefault() : undefined}
-                    onChange={() => !m.linked && steps.toggle(m.id)}
-                    trailing={
-                      relink || why ? (
-                        <>
-                          {relink}
-                          {why}
-                        </>
-                      ) : undefined
-                    }
-                  />
-                )
-              })}
-            </CheckboxList>
-          ))}
+        {model.total > 0 && (
+          <Swap view={ordering ? 'order' : editing && canChange ? 'edit' : 'list'}>
+            {ordering ? (
+              <OrderList card label="Steps, in order" rows={model.rows.map((m, i) => ({ id: m.id, title: stepName(m, i), subtitle: m.note || undefined }))} onMove={(id, dir) => steps.move(id, dir)} />
+            ) : editing && canChange ? (
+              <ol className={p.editList} aria-label="Steps, in order" ref={listRef}>
+                {model.rows.map((m, i) => (
+                  <EditRow key={m.id} m={m} index={i} steps={stepsApi} onRelink={(row) => setLinking({ id: row.id, title: row.title, current: row.trackerUri || null })} />
+                ))}
+              </ol>
+            ) : (
+              <CheckboxList legend="Steps" hideLegend>
+                {model.rows.map((m) => {
+                  const id = `step-${tracker.rkey || 'p'}-${m.id}`
+                  const linkedName = m.linked ? ctx.trackers?.find((t) => t.uri === m.trackerUri)?.value?.name : null
+                  // A linked step is read only (it ticks itself), never a greyed, disabled box.
+                  const readOnly = m.linked && editable && !archived
+                  const relink = canChange && m.broken && (
+                    <Button variant="text" size="sm" onClick={() => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null })} aria-label={`Relink ${m.title || 'this step'}`}>
+                      Relink
+                    </Button>
+                  )
+                  const why = readOnly && !m.broken && (
+                    <span id={`${id}-why`} className="sr">
+                      {`Ticks itself when ${linkedName || 'that tracker'}'s goal is met.`}
+                    </span>
+                  )
+                  // Checkbox spreads aria-describedby over its own, so this names the
+                  // note line (`${id}-d`) on every row, plus the reason on a linked one.
+                  return (
+                    <Checkbox
+                      key={m.id}
+                      id={id}
+                      row
+                      className={readOnly ? p.readOnly : undefined}
+                      label={m.title || 'A step'}
+                      description={m.note || undefined}
+                      checked={!!m.done}
+                      disabled={!editable || archived}
+                      aria-readonly={readOnly || undefined}
+                      aria-describedby={[m.note ? `${id}-d` : '', why ? `${id}-why` : ''].filter(Boolean).join(' ') || undefined}
+                      onClick={readOnly ? (e) => e.preventDefault() : undefined}
+                      onChange={() => !m.linked && steps.toggle(m.id)}
+                      trailing={
+                        relink || why ? (
+                          <>
+                            {relink}
+                            {why}
+                          </>
+                        ) : undefined
+                      }
+                    />
+                  )
+                })}
+              </CheckboxList>
+            )}
+          </Swap>
+        )}
+        {editing && canChange && model.total > 1 && (
+          <div>
+            <OrderButton ordering={ordering} onChange={setOrdering} />
+          </div>
+        )}
         {pace && <p className={p.note}>{pace}</p>}
-        {canChange && !full && <AddStep onAdd={steps.add} onAddLinked={() => setLinking({ adding: true })} canLink={candidates.length > 0} />}
-        {canChange && full && <p className={p.note}>That's 100 steps, the most a project holds.</p>}
+        {/* Hidden, not gone, while the order is changed: it keeps a name being typed. */}
+        {canChange && !full && <AddStep hidden={ordering} onAdd={steps.add} onAddLinked={() => setLinking({ adding: true })} canLink={candidates.length > 0} />}
+        {canChange && full && !ordering && <p className={p.note}>That's 100 steps, the most a project holds.</p>}
       </div>
       {canChange && (
         <LinkStepSheet

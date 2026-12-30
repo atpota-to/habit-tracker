@@ -334,7 +334,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
                     chevron={editing ? false : undefined}
                     trailing={
                       editing ? (
-                        <Button variant="text" size="sm" onClick={() => signOutOther(a)} aria-label={`Sign out of ${accountLabel(a)}`}>
+                        <Button variant="secondary" size="sm" onClick={() => signOutOther(a)} aria-label={`Sign out of ${accountLabel(a)}`}>
                           Sign out
                         </Button>
                       ) : undefined
@@ -358,7 +358,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
                         chevron={editing ? false : undefined}
                         trailing={
                           editing ? (
-                            <Button variant="text" size="sm" onClick={() => forget(a)} aria-label={`Forget ${accountLabel(a)} on this device`}>
+                            <Button variant="secondary" size="sm" onClick={() => forget(a)} aria-label={`Forget ${accountLabel(a)} on this device`}>
                               Forget
                             </Button>
                           ) : undefined

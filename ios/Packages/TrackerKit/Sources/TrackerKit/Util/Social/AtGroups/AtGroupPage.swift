@@ -187,11 +187,11 @@ public enum AtGroupPage {
          roles.isEmpty && !you ? underName(displayName: displayName, handle: handle) : roles)
     }
 
-    public static let roles = "Roles"
+    public static let changeRoles = "Change roles"
+    /// What a swipe across a member shows, where there's room for a word.
     public static let remove = "Remove"
-    public static func rolesSpoken(_ name: String) -> String { "Roles for \(name)" }
 
-    /// Whether a member's row has Roles and Remove. Both are done as the group.
+    /// What a member's three dots hold. Both are done as the group.
     public static func memberActions(_ member: AtGroupMember, abilities: AtGroupAbilities, signedIn: Bool,
                                      you: Bool) -> (roles: Bool, remove: Bool) {
         guard signedIn, !you else { return (false, false) }

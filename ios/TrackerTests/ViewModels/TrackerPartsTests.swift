@@ -123,7 +123,7 @@ import TrackerKit
         #expect(try titles(desk) == start + ["Order tiles"])
         #expect(actions.rename(id, "Pick tiles"))
         #expect(try titles(desk) == start + ["Pick tiles"])
-        actions.move(id, by: -1)
+        actions.move(id, to: start.count - 1)
         let moved = try titles(desk)
         #expect(moved == start.dropLast() + ["Pick tiles", start[start.count - 1]])
         #expect(actions.remove(id) == start.count - 1)

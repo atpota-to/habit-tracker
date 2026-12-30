@@ -106,7 +106,8 @@ public enum GroupPage {
         return (title, displayName.isEmpty || handle.isEmpty ? "" : "@\(handle)")
     }
 
-    public static func removeSpoken(_ name: String) -> String { "Remove \(name) from the group" }
+    public static func moreFor(_ name: String) -> String { "More for \(name)" }
+    public static let removeFromGroup = "Remove from group"
     public static let note = "Only members can open a group."
     public static let deleteOffline = "Deleting the group needs a connection."
 

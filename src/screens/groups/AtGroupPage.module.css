@@ -100,12 +100,6 @@
   color: var(--dim);
 }
 
-.requestActions {
-  display: flex;
-  gap: var(--s-2);
-  flex-shrink: 0;
-}
-
 .avatarPick {
   display: flex;
   align-items: center;
@@ -119,16 +113,4 @@
   flex-wrap: wrap;
   gap: var(--s-2);
   padding: 0 6px 0 calc(6px + 36px + 14px);
-}
-
-/* A rule's two moves at the end of its row, as Check-ins' Change the order
-   draws them. */
-.moves {
-  display: flex;
-  flex: none;
-  gap: var(--s-1);
-}
-
-.up {
-  transform: rotate(180deg);
 }

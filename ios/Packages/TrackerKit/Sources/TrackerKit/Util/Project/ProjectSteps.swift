@@ -294,13 +294,10 @@ public struct ProjectSteps: Sendable {
         return out
     }
 
-    /// `moveStep(steps, id, dir)`: one step up (-1) or down (1); unchanged at
-    /// an end.
-    public static func moveStep(_ s: [StepDraft], id: String, dir: Int) -> [StepDraft] {
-        guard let i = index(s, id), s.indices.contains(i + dir) else { return s }
-        var out = s
-        out.swapAt(i, i + dir)
-        return out
+    /// `moveStep(steps, id, dir)`, whose one place up or down is the slot next
+    /// to it; a drag goes further. Unchanged past an end.
+    public static func moveStep(_ s: [StepDraft], id: String, to slot: Int) -> [StepDraft] {
+        index(s, id).map { s.moving(from: $0, to: slot) } ?? s
     }
 
     /// `linkStep(steps, id, trackerUri)`: linked, a step finishes when that

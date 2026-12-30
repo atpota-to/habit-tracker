@@ -411,14 +411,10 @@ struct InFieldButton: View {
     }
 }
 
-/// One row of an ordered list: its field, then Move up, Move down and Remove
-/// level with the field's box.
-struct OrderedRow<RowField: View>: View {
+/// One row of a list being edited: its field, then Remove level with the
+/// field's box.
+struct RemovableRow<RowField: View>: View {
     let name: String
-    let isFirst: Bool
-    let isLast: Bool
-    var canRemove = true
-    let move: (Int) -> Void
     let remove: () -> Void
     @ViewBuilder let field: RowField
     @Environment(\.dynamicTypeSize) private var textSize
@@ -430,17 +426,9 @@ struct OrderedRow<RowField: View>: View {
         let layout = stacks ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s1))
         layout {
             field.frame(maxWidth: .infinity)
-            HStack(spacing: Space.s1) {
-                IconButton(label: "Move \(name) up", icon: .chevronDown, variant: .bare) { move(-1) }
-                    .rotationEffect(.degrees(180))
-                    .disabled(isFirst)
-                IconButton(label: "Move \(name) down", icon: .chevronDown, variant: .bare) { move(1) }
-                    .disabled(isLast)
-                IconButton(label: "Remove \(name)", icon: .close, variant: .bare, action: remove)
-                    .disabled(!canRemove)
-            }
-            // The box is taller than the button by 8: 4 to its middle.
-            .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
+            IconButton(label: "Remove \(name)", icon: .close, variant: .bare, action: remove)
+                // The box is taller than the button by 8: 4 to its middle.
+                .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
         }
         .accessibilityElement(children: .contain)
     }
