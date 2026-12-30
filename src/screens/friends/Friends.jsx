@@ -31,7 +31,7 @@
 // shows its loading state, never your own cards alone as if they were all
 // there is.
 import { useEffect, useId, useRef, useState } from 'react'
-import { Button, Empty, IconButton, Icons, MainColumn, Menu, PageColumns, Rail, Segmented } from '../../ui'
+import { Button, Empty, IconButton, Icons, MainColumn, Menu, PageColumns, Rail, Segmented, Swap } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { useAuth } from '../../hooks/useAuth.js'
@@ -325,13 +325,18 @@ export default function Friends() {
       className={desktop ? s.filterDesk : s.filter}
     />
   )
-  const body =
-    scope === 'discover' ? (
-      <Discover now={now} mod={mod} filters={discover} onFilters={setDiscover} />
-    ) : (
-      // One feed per scope: a switch starts from its own first read.
-      <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
-    )
+  // The scope is held in state, so no route change draws the switch: the
+  // new view fades in (ui/Swap).
+  const body = (
+    <Swap view={scope}>
+      {scope === 'discover' ? (
+        <Discover now={now} mod={mod} filters={discover} onFilters={setDiscover} />
+      ) : (
+        // One feed per scope: a switch starts from its own first read.
+        <Feed key={scope} scope={scope} now={now} desktop={desktop} viewerDid={viewerDid} mod={mod} onFind={onFind} />
+      )}
+    </Swap>
+  )
 
   if (desktop) {
     return (

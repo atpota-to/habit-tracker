@@ -353,7 +353,16 @@ A radio or checkbox inside a light card, the one selection style for cards. Artb
 A native 22px checkbox in ink. Artboards: D0b, D10.
 - Props: `Checkbox: forwardRef({ label, description, trailing, row = false, id, className, ...input })`; `CheckboxList({ legend, hideLegend = false, hint, className, children })`
   - `trailing` sits outside the label, so it may be a control (D0b's time field); `row` is D10's 54px sunken list row (label at 800 when checked). Without `label` it renders the bare input (name it with `aria-label`).
-- Accessibility: native input, `accent-color: var(--ink)`, named and described through ids. `CheckboxList` is a `fieldset`.
+- Accessibility: the native input, drawn (`appearance: none`: the radio's 2px `--faint` ring and a 7px corner; checked, an ink fill and an `--on-ink` check cut by a mask, fading in over 120ms; the system's own box under forced colours), named and described through ids. A parent may re-colour it with `--cb-bg`, `--cb-ring`, `--cb-fill` and `--cb-check` (the check-in's card does); ChoiceCard's checkbox composes the same box. `CheckboxList` is a `fieldset`.
+
+#### Swap (`Swap.jsx`)
+A view that changes in place (spec 3.5): what a segmented control picks, held in state, fades in and rises 4px over 160ms. Never on its first draw.
+- Props: `{ view, className, children }` (`view` a string: a change draws the children anew)
+- A view at a path of its own (Trackers and Board, a profile's views) is a route change, which `app/pageTransition.js` crossfades (`swap`): don't wrap those.
+
+#### Tick (`Tick.jsx`)
+A figure that says it changed (spec 3.5): the new words fade in, and rise 4px where the element is a block, over 220ms. Never on its first draw. TrackerRow's line, Tile's number and SolidHero's value are Ticks.
+- Props: `{ as = 'span', className, children }`. It is the span itself, not a wrapper; only a string or a number moves, a node is drawn as it is.
 
 #### Swatches (`Swatches.jsx`)
 The tracker colour picker: seven 44px circles. Artboards: D8, DD4.
@@ -502,7 +511,7 @@ The one privacy sentence on a screen (spec 2.4, 7). Artboards: D3, D4b, D14 (glo
 ### Overlays and feedback
 
 #### Toast, ToastRegion (`Toast.jsx`)
-One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js`.
+One toast, drawn (spec 10.5, not drawn). Timing and the queue belong to `state/toastStore.js` (one confirmation at a time: a new toast replaces an earlier one that only confirmed). On a phone it is as wide as its words; one that can be closed has an 18px close button and follows a finger that swipes it away (`app/effects/Toaster.jsx#useSwipeAway`: `data-dragging` while it does, `--away-x` and `--away-y` for where it goes).
 - Props: `Toast: forwardRef({ tone = 'default', icon, action, onDismiss, dismissLabel = 'Dismiss', className, children, ...rest })` (`action` is `{ label, onClick }`; the rest, such as `onFocus` and `onPointerEnter`, goes to the toast's root); `ToastRegion({ urgent = false, inline = false, label = 'Messages', className, children })` ("Messages": the bell and the Notifications page already say "Notifications")
 - States: default (ink on `--surface`, hairline, dialog shadow), error (a 1.5px ink outline, the alert icon and a hidden "Error:" prefix, never red text). With no `onDismiss` the toast stands for a state and stays (`data-stays`): during a check-in on a phone those come first, and the page under them (the sync line, then the card) moves down by `--toast-hold`, which `app/effects/Toaster.jsx` measures and `app/FocusLayout.module.css` applies; a brief toast lays over the card's head. Elsewhere the page makes room for one (`--toast-room`, measured by the Toaster: the shell's end and scroll padding take it, and a page's own sticky foot grows on a phone by `--toast-foot-room`, which `Toast.module.css` derives from it and `--tabbar-h`).
 - Accessibility: the region is a polite live region (assertive with `urgent`). Keep exactly one mounted, even when empty. Unless `inline` it portals into `<body>` with `data-toast-region`, which an open sheet leaves out of its inert sweep. On a phone it sits above the tab bar and the running clock (above whatever `--tabbar-h` says: a page's own foot, a sticky Save), and at the top while a sheet is open, during a check-in and on the landing. On desktop it sits bottom right, narrowed to the band right of the page's main column (`--toast-band`, measured by `app/effects/Toaster.jsx` from a `data-column="main"` column, at least 280px) or beside an open dialog, and top right during a check-in. The Toaster holds a toast's timer while focus or the pointer is inside it (WCAG 2.2.1; `state/toastStore.js#holdToast`, and one with an action lives at least 8s, `ACTION_TTL`), and a toast that goes with focus inside hands it to `<main>` first (an open sheet keeps it).
@@ -524,7 +533,7 @@ The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in 
 
 #### Menu (`Menu.jsx`)
 A small menu behind a "more" button (report, block, leave). Artboards: D13, D15, DD5 (the open menu is not drawn).
-- Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, className }`
+- Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, describedBy, className }`; `describedBy` is the id of a line the trigger points at, why what it holds waits (offline, on a private group's page).
 - Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`). The popup is as wide as its longest item, 200 to 280px; a longer item wraps (each line 20px, one line still 44px).
 - Accessibility: the APG menu button. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; Enter, Space or ArrowDown opens on the first item, ArrowUp on the last; arrows wrap and skip disabled items; Home, End and letter typeahead; Esc closes and returns focus (and is stopped, so a menu in a sheet closes only itself); Tab and a press outside close. Choosing returns focus to the trigger, then calls `onSelect`.
 
@@ -712,7 +721,7 @@ A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, thi
 #### TabBar (`shell/TabBar.jsx`)
 The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D1.
 - Props: `{ items = DESTINATIONS, current, currentSub = false, onNavigate(id, event), linkAs, label = 'Main', fixed = false, className }`; items are `[{ id, label, href, icon?, badge?, badgeLabel? }]` (a known id draws its own icon)
-- States: current (a 60 by 30 `--fill-on` pill, the word at 800, a heavier icon stroke), badge (a count on the icon).
+- States: current (the icon and the word together on one `--fill-on` shape, 50px tall and at most 84px wide, the word at 800, a heavier icon stroke; the shape gives 4% under a press), badge (a count on the icon, ringed in the shape's colour).
 - Accessibility: a labelled `nav` holding a `ul`; `aria-current="page"` on the current link, `"true"` with `currentSub` (one of its sub-pages: Settings under You); a badge adds ", 3 new" to the link's name. 84px including `max(24px, safe-bottom)`. `fixed` pins it (the shell does).
 - Scroll edges: fixed, it fades the page into its top edge (24px of `--page`, `--fade-edge`; above the running clock by `--clock-h`) while `<main>`'s content runs on under it (`watchContentOver`, measured), unless a page's own `ScrollFoot` is over content, which fades above itself, or keyboard focus is in `<main>`.
 

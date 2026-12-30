@@ -202,9 +202,20 @@
   }
 }
 
+/* The heart gives under a press and springs back as it turns (a like and an
+   unlike both; a card drawn already liked doesn't move). */
 .heart {
   display: inline-flex;
   color: var(--ink-3);
+  transition:
+    transform var(--dur-step) cubic-bezier(0.3, 1.9, 0.5, 1),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.act:active .heart {
+  transform: scale(calc(1 - 0.2 * var(--motion-slide)));
+  transition-duration: var(--dur-quick);
+  transition-timing-function: var(--ease-out);
 }
 
 .act[aria-pressed='true'] .heart {

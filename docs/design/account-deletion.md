@@ -1632,14 +1632,14 @@ The same contract. What is the platform's own:
 ### 15.1 The policy (`src/constants/legal.js`)
 
 The privacy policy and the terms say all of this in their own words, and
-`check-you` holds their periods to these. **The consumer's own lines aren't there
-yet: they wait for §17's step 3, and `POLICY_DATE` moves again that day.** A policy mustn't promise
+`check-you` holds their periods to these. The consumer's own lines went in on
+29 December 2026, the day it was deployed (§17's step 3). A policy mustn't promise
 what isn't there. What each promise rests on, at the longest:
 
 | It says | What keeps it |
 |---|---|
 | a record or an account deleted: "once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account" | a silent host is found within 8 days (the weekly look starts on a day's), then 30 days and a day |
-| "if your account host deletes your account, we delete what our server keeps under it, within about two weeks" | with no notice heard, found within 8 days, then 7 and one |
+| "if your account host tells us it no longer has your account, we delete what our server keeps under it, within about two weeks" | `gone` (§11.2); with no notice heard, found within 8 days, then 7 and one. A host that still lists the account, as `deleted`, is `paused`: the 90 days |
 | deactivated, suspended or taken down: "check with your host once a day, and delete the rest after 90 days" | §11.2, §11.3 |
 | "Sign-in steps in progress are deleted within about a day" | a step's hour, then the day's sweep |
 | "keep a mark that they ended for a year" | §9.3 |
@@ -1686,9 +1686,9 @@ second demo account to delete, and what is left of the risk (§19.4).
 
 ## 17. Order of deployment
 
-Steps 1, 2 and 4 were done on 27 December 2026, but for step 2's try with a
-throwaway account and step 4's policy lines that are the consumer's work alone;
-3 and 5 are still to do. The commands are in `docs/ios/README.md`,
+Steps 1, 2 and 4 were done on 27 December 2026, and 3, with step 4's policy
+lines that are the consumer's work alone, on 29 December, but for the tries with
+throwaway accounts in 2 and 3; 5 is still to do. The commands are in `docs/ios/README.md`,
 "Yours to do, in order".
 
 1. **`sql/028`**, after §10's questions to the live database. Nothing calls it

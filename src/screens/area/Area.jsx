@@ -389,7 +389,7 @@ function AreaPage({ uri, did, back }) {
                 {list}
                 {editing && (
                   <div className={s.addRow}>
-                    <Button ref={addRef} variant="text" size="sm" icon={<Icons.plus size={18} />} onClick={() => setSheet('add')}>
+                    <Button ref={addRef} variant="outline" size="sm" icon={<Icons.plus size={16} />} onClick={() => setSheet('add')}>
                       Add trackers and challenges
                     </Button>
                   </div>

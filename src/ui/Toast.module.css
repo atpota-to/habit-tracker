@@ -115,7 +115,31 @@
     0 0 0 1px var(--line),
     var(--shadow-dialog);
   pointer-events: auto;
-  animation: toastIn var(--dur-sheet) var(--ease-out) both;
+  /* No fill: once it is in, a finger's drag moves it (Toaster.jsx). */
+  animation: toastIn var(--dur-sheet) var(--ease-out);
+  /* Let go short of away, it settles back. */
+  transition:
+    transform var(--dur-sheet) var(--ease-out),
+    opacity var(--dur-sheet) var(--ease-out);
+}
+
+/* One that can be closed can be pushed away with a touch, so a drag that
+   starts on it is the toast's, not the page's scroll. */
+.toast:not([data-stays]) {
+  touch-action: none;
+}
+
+.toast[data-dragging] {
+  transition: none;
+}
+
+/* On a phone it is as wide as its words, centred (the region centres it);
+   a long one fills the row and wraps. */
+@media (max-width: 999.98px) {
+  .toast {
+    width: auto;
+    max-width: 100%;
+  }
 }
 
 /* On its way out (state/toastStore.js#dismissToast): it fades and sinks a
@@ -123,6 +147,7 @@
    it only fades (--motion-slide is 0). */
 .toast[data-leaving] {
   pointer-events: none;
+  transition: none;
   animation: toastOut var(--dur-fade) var(--ease-in-out) both;
 }
 
@@ -185,7 +210,7 @@
 }
 
 .dismiss {
-  color: var(--dim);
+  color: var(--ink-3);
 }
 
 @keyframes toastIn {
@@ -195,9 +220,10 @@
   }
 }
 
+/* --away-x, --away-y: where a finger was pushing it (Toaster.jsx). */
 @keyframes toastOut {
   to {
     opacity: 0;
-    transform: translateY(calc(var(--motion-slide) * 8px));
+    transform: translate(var(--away-x, 0px), var(--away-y, calc(var(--motion-slide) * 8px)));
   }
 }

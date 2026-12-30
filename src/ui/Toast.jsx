@@ -21,6 +21,12 @@
 // centred dialog while one is open; at the top right beside the check-in's
 // card); inline draws it in place.
 //
+// On a phone a toast is as wide as its words (a short confirmation is a
+// small thing, and covers less of the list under it); a long one fills the
+// row and wraps. One with a close button can be pushed away with a touch
+// (app/effects/Toaster.jsx: data-dragging while a finger has it, --away-x
+// and --away-y the way it then leaves).
+//
 // Toast props: children (the message), tone 'default' | 'error', icon
 // (overrides the error icon), action { label, onClick }, onDismiss
 // (shows a close button, dismissLabel names it); anything else (onFocus,
@@ -58,7 +64,7 @@ const Toast = forwardRef(function Toast({ tone = 'default', icon, action, onDism
           {action.label}
         </button>
       )}
-      {onDismiss && <IconButton variant="bare" label={dismissLabel} icon={<Icons.close size={16} />} onClick={onDismiss} className={s.dismiss} />}
+      {onDismiss && <IconButton variant="bare" label={dismissLabel} icon={<Icons.close size={18} />} onClick={onDismiss} className={s.dismiss} />}
     </div>
   )
 })

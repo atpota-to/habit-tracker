@@ -258,9 +258,10 @@ import Testing
         #expect(TimeTracking.restoreCategory(["A"], removed: "B", index: 9) == ["A", "B"])
         #expect(TimeTracking.restoreCategory(["A"], removed: "B", index: -1) == ["B", "A"])
         #expect(TimeTracking.restoreCategory(["A", ""], removed: "", index: 0) == ["", "A", ""]) // Node: a blank goes back
-        #expect(TimeTracking.moveCategory(["A", "B", "C"], at: 0, by: 1) == ["B", "A", "C"])
-        #expect(TimeTracking.moveCategory(["A", "B"], at: 0, by: -1) == ["A", "B"])
-        #expect(TimeTracking.moveCategory(["A", "B"], at: 1, by: 1) == ["A", "B"])
+        #expect(TimeTracking.moveCategory(["A", "B", "C"], at: 0, to: 1) == ["B", "A", "C"])
+        #expect(TimeTracking.moveCategory(["A", "B", "C"], at: 2, to: 0) == ["C", "A", "B"])
+        #expect(TimeTracking.moveCategory(["A", "B"], at: 0, to: -1) == ["A", "B"])
+        #expect(TimeTracking.moveCategory(["A", "B"], at: 1, to: 2) == ["A", "B"])
         #expect(TimeTracking.canAddCategory(Array(repeating: "x", count: 63)))
         #expect(!TimeTracking.canAddCategory(Array(repeating: "x", count: 64)))
         #expect(TimeTracking.categoryMaxChars == 40 && TimeTracking.maxCategories == 64)

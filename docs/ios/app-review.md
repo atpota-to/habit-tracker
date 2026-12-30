@@ -19,9 +19,9 @@ Guidelines are quoted from the version of October 16, 2026.
 ## Yours to do
 
 1. **Finish Delete account's server part before the build goes to App Review**
-   (5.1.1(v)). The backend and `sql/028` are live since 27 December 2026; the
-   consumer and the trial are left, steps 4 to 6 of the [README](README.md)'s
-   "Yours to do, in order". How it works, and what is unproven:
+   (5.1.1(v)). The backend and `sql/028` are live since 27 December 2026, the
+   consumer since the 29th; the trial is left, step 6 of the
+   [README](README.md)'s "Yours to do, in order". How it works, and what is unproven:
    `docs/design/account-deletion.md`.
 2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs)) and
    deploy them before a build goes to App Review or to testers outside your
@@ -209,8 +209,8 @@ live page, so they must be deployed before a build goes to App Review or to
 testers outside your team; move `POLICY_DATE` to that day. The App Store
 supporter lines (24 §9.5) and the Books and films lines were there already.
 
-How an account is deleted is there too, but for the five lines that wait for the
-consumer (README, "Yours to do, in order", 5).
+How an account is deleted is there too, with what the consumer does since
+29 December 2026 (README, "Yours to do, in order", 5).
 
 ## Put in on a default
 

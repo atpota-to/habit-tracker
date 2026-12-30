@@ -2,8 +2,8 @@
 // (docs/ios/port/12-screens-trackers.md §10.5.3, §13;
 // `src/screens/tracker/settings/CategoryEditor.jsx`), shared by New tracker
 // and a tracker's settings. The words are the draft's own; this holds what
-// the editor adds to them: a stable id per row, the line that says where a
-// moved row went, and where focus goes. `TimeTracking` has the list edits.
+// the editor adds to them: a stable id per row, and where focus goes.
+// `TimeTracking` has the list edits.
 
 import Foundation
 
@@ -48,8 +48,6 @@ public struct CategoryListEditor: Sendable, Hashable {
     }
 
     public private(set) var rowIDs: StableRowIDs
-    /// The live line after a move.
-    public private(set) var said = ""
 
     public init(words: [String]) { rowIDs = StableRowIDs(count: words.count) }
 
@@ -101,14 +99,12 @@ public struct CategoryListEditor: Sendable, Hashable {
         return add(to: &words)
     }
 
-    /// Up (-1) or down (+1); nothing at an end.
-    public mutating func move(_ i: Int, by dir: Int, in words: inout [String]) {
-        let to = i + dir
-        guard words.indices.contains(i), words.indices.contains(to) else { return }
-        let name = Self.name(words[i], at: i)
-        rowIDs.move(from: i, to: to)
-        words = TimeTracking.moveCategory(words, at: i, by: dir)
-        said = "\(name) moved to \(to + 1) of \(words.count)."
+    /// The row `id` (`Row.id`) to a slot, its field going with it; nothing past
+    /// an end.
+    public mutating func move(_ id: Int, to slot: Int, in words: inout [String]) {
+        guard let i = rowIDs.ids.firstIndex(of: id), words.indices.contains(i), words.indices.contains(slot) else { return }
+        rowIDs.move(from: i, to: slot)
+        words = TimeTracking.moveCategory(words, at: i, to: slot)
     }
 
     /// Takes a row out. Focus goes to `focus(after:in:)`.

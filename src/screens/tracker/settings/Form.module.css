@@ -217,21 +217,6 @@
   min-width: 0;
 }
 
-.up {
-  transform: rotate(180deg);
-}
-
-/* Move up on the first step, down on the last, Remove on the only one: they
-   do nothing (aria-disabled), so they look it. */
-.stepRow > [aria-disabled='true'] {
-  color: var(--icon-dim);
-  cursor: default;
-}
-
-.stepRow > [aria-disabled='true']::after {
-  display: none;
-}
-
 /* A read-only setting as a row: words left, value right. */
 .readRow {
   display: flex;

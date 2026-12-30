@@ -1,8 +1,8 @@
 // A project's steps as a draft (docs/ios/port/12-screens-trackers.md §10.5.4;
-// the web's `StepsEditor.jsx`): one field each, in order, with Move up, Move
-// down and a menu to link it to a tracker with a goal, unlink it or remove it.
-// New tracker's project step and a tracker's settings share it; the page's one
-// Save writes them.
+// the web's `StepsEditor.jsx`): one field each, in order, with a menu to link
+// it to a tracker with a goal, unlink it or remove it; Change the order turns
+// them into rows that move (`OrderList`). New tracker's project step and a
+// tracker's settings share it; the page's one Save writes them.
 
 import SwiftUI
 import TrackerKit
@@ -12,12 +12,12 @@ struct StepsEditor: View {
     /// Where the project is kept: a step links only to a tracker kept there.
     var space: String?
     @State private var editor = ProjectStepsEditor()
+    @State private var isOrdering = false
     @FocusState private var focused: String?
     @Environment(TrackerStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.storeClock) private var clock
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
 
     var body: some View {
@@ -25,8 +25,15 @@ struct StepsEditor: View {
             let project = projectSteps, trackers = store.trackers
             let candidates = project.linkCandidates(trackers, projectUri: nil, space: space, now: now)
             let notes = linkNotes(project, trackers, now: now)
+            let orders = isOrdering && steps.count > 1, isFull = steps.count >= ProjectSteps.maxSteps
             FormTight {
-                if !steps.isEmpty {
+                if orders {
+                    OrderList(label: "Steps", rows: steps.enumerated().map { index, step in
+                        let note = ProjectStepsEditor.note(step, linked: notes[step.id])
+                        return OrderListRow(id: step.id, title: ProjectStepsEditor.name(step, at: index), subtitle: note.isEmpty ? nil : note)
+                    }) { steps = ProjectSteps.moveStep(steps, id: $0, to: $1) }
+                        .transition(.opacity)
+                } else if !steps.isEmpty {
                     VStack(spacing: 10) {
                         ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
                             row(step, at: index, note: ProjectStepsEditor.note(step, linked: notes[step.id]))
@@ -34,18 +41,20 @@ struct StepsEditor: View {
                     }
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(Text(verbatim: "Steps"))
+                    .transition(.opacity)
                 }
-                if steps.count < ProjectSteps.maxSteps {
+                if !isFull || steps.count > 1 {
                     FlowLayout {
-                        AddRowButton(label: "Add a step") { focus(editor.add(id: generateRkey(), to: &steps)) }
-                        if !candidates.isEmpty {
-                            Button("Add a step linked to a tracker") { editor.startAdding() }
-                                .buttonStyle(.concept(.text, size: .sm, icon: .plug))
+                        if !isFull, !orders {
+                            AddRowButton(label: "Add a step") { focus(editor.add(id: generateRkey(), to: &steps)) }
+                            if !candidates.isEmpty {
+                                AddRowButton(label: "Add a step linked to a tracker", icon: .plug) { editor.startAdding() }
+                            }
                         }
+                        if steps.count > 1 { OrderButton(isOrdering: $isOrdering) }
                     }
-                } else {
-                    FormNote(ProjectStepsEditor.fullNote)
                 }
+                if isFull, !orders { FormNote(ProjectStepsEditor.fullNote) }
             }
             .sheet(item: Binding { editor.linking.map(OpenLink.init) } set: { if $0 == nil { editor.stopLinking() } }) { open in
                 LinkStepSheet(linking: open.linking, candidates: candidates, onClose: { editor.stopLinking() }) { uri in
@@ -53,7 +62,8 @@ struct StepsEditor: View {
                 }
             }
         }
-        .announces(editor.said)
+        // With one left there is no order to change.
+        .onChange(of: steps.count > 1) { if steps.count < 2 { isOrdering = false } }
     }
 
     private struct OpenLink: Identifiable, Equatable {
@@ -88,7 +98,7 @@ struct StepsEditor: View {
     // MARK: - A step
 
     private func row(_ step: StepDraft, at index: Int, note: String) -> some View {
-        let name = ProjectStepsEditor.name(step, at: index), stacks = textSize.isAccessibilitySize
+        let stacks = textSize.isAccessibilitySize
         let layout = stacks
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s1))
         return layout {
@@ -100,15 +110,8 @@ struct StepsEditor: View {
             .submitLabel(index == steps.count - 1 ? .next : .done)
             .onSubmit { focus(editor.submit(index, newID: generateRkey(), in: &steps)) }
             .submitScope()
-            HStack(spacing: Space.s1) {
-                IconButton(label: "Move \(name) up", icon: .chevronDown, variant: .bare) { move(index, by: -1) }
-                    .rotationEffect(.degrees(180))
-                    .disabled(index == 0)
-                IconButton(label: "Move \(name) down", icon: .chevronDown, variant: .bare) { move(index, by: 1) }
-                    .disabled(index == steps.count - 1)
-                MoreMenu(label: "More for \(name)", items: menu(step))
-            }
-            .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
+            MoreMenu(label: "More for \(ProjectStepsEditor.name(step, at: index))", items: menu(step))
+                .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
         }
         .accessibilityElement(children: .contain)
     }
@@ -116,7 +119,7 @@ struct StepsEditor: View {
     private func menu(_ step: StepDraft) -> [MenuItem] {
         var items = [MenuItem(title: ProjectStepsEditor.linkLabel(step)) { editor.startLinking(step) }]
         if step.link.uri != nil { items.append(MenuItem(title: "Unlink it") { editor.unlink(step.id, in: &steps) }) }
-        items.append(MenuItem(title: "Remove", separated: true) { remove(step.id) })
+        items.append(MenuItem(title: "Remove", role: .destructive, separated: true) { remove(step.id) })
         return items
     }
 
@@ -128,10 +131,6 @@ struct StepsEditor: View {
 
     private func focus(_ index: Int?) {
         if let index, steps.indices.contains(index) { focused = steps[index].id }
-    }
-
-    private func move(_ index: Int, by dir: Int) {
-        withAnimation(Motion.quick.unless(reduceMotion)) { editor.move(index, by: dir, in: &steps) }
     }
 
     private func remove(_ id: String) {

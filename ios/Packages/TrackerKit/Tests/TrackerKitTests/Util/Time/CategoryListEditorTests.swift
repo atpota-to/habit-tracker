@@ -49,19 +49,21 @@ import Testing
         #expect(CategoryListEditor.fieldMax == 60)
     }
 
-    @Test func movingSaysWhere() {
+    @Test func aMovedRowTakesItsFieldAlong() {
         var words = ["Fiction", "", "Work"]
         var editor = CategoryListEditor(words: words)
         let ids = editor.rows(words).map(\.id)
-        editor.move(0, by: -1, in: &words)
-        editor.move(2, by: 1, in: &words)
-        #expect(words == ["Fiction", "", "Work"] && editor.said.isEmpty)
-        editor.move(2, by: -1, in: &words)
-        #expect(words == ["Fiction", "Work", ""] && editor.said == "Work moved to 2 of 3.")
-        #expect(editor.rows(words).map(\.id) == [ids[0], ids[2], ids[1]])
-        // A blank one is called by where it was.
-        editor.move(2, by: -1, in: &words)
-        #expect(editor.said == "Category 3 moved to 2 of 3.")
+        editor.move(ids[0], to: -1, in: &words)
+        editor.move(ids[2], to: 3, in: &words)
+        editor.move(99, to: 0, in: &words)
+        #expect(words == ["Fiction", "", "Work"] && editor.rows(words).map(\.id) == ids)
+        editor.move(ids[2], to: 1, in: &words)
+        #expect(words == ["Fiction", "Work", ""] && editor.rows(words).map(\.id) == [ids[0], ids[2], ids[1]])
+        // Dragged past more than one.
+        editor.move(ids[1], to: 0, in: &words)
+        #expect(words == ["", "Fiction", "Work"] && editor.rows(words).map(\.id) == [ids[1], ids[0], ids[2]])
+        // A blank one is called by where it is.
+        #expect(editor.rows(words).map(\.name) == ["Category 1", "Fiction", "Work"])
     }
 
     @Test func removingAndItsUndo() throws {

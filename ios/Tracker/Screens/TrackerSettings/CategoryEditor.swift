@@ -1,7 +1,7 @@
 // A time tracker's categories, edited in place (docs/ios/port/
 // 12-screens-trackers.md §10.5.1; the web's `CategoryEditor.jsx`): one field
-// each, in order, with Move up, Move down and Remove. New tracker and a
-// tracker's settings share it.
+// each, in order, with Remove; Change the order turns them into rows that move
+// (`OrderList`). New tracker and a tracker's settings share it.
 
 import SwiftUI
 import TrackerKit
@@ -13,9 +13,9 @@ struct CategoryEditor: View {
     var sessions = 0
     @Binding var words: [String]
     @State private var editor: CategoryListEditor
+    @State private var isOrdering = false
     @FocusState private var focused: Int?
     @Environment(ToastCenter.self) private var toasts
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(hint: String?, sessions: Int = 0, words: Binding<[String]>) {
         self.hint = hint
@@ -28,14 +28,16 @@ struct CategoryEditor: View {
         FormGroup(label: "Categories") {
             let note = CategoryListEditor.note(hint: hint, sessions: sessions)
             if !note.isEmpty { FormNote(note) }
-            let rows = editor.rows(words)
-            if !rows.isEmpty {
+            let rows = editor.rows(words), orders = isOrdering && rows.count > 1, canAdd = TimeTracking.canAddCategory(words)
+            if orders {
+                OrderList(
+                    label: "Categories", rows: rows.map { OrderListRow(id: $0.id, title: $0.name, subtitle: $0.issue.isEmpty ? nil : $0.issue) }
+                ) { editor.move($0, to: $1, in: &words) }
+                    .transition(.opacity)
+            } else if !rows.isEmpty {
                 VStack(spacing: 10) {
                     ForEach(rows) { row in
-                        OrderedRow(
-                            name: row.name, isFirst: row.index == 0, isLast: row.index == rows.count - 1,
-                            move: { move(row.index, by: $0) }, remove: { remove(row.index) }
-                        ) {
+                        RemovableRow(name: row.name, remove: { remove(row.index) }) {
                             ConceptField(
                                 label: row.label, text: word(row.index), prompt: CategoryListEditor.placeholder(words),
                                 error: row.issue.isEmpty ? nil : row.issue, maxLength: CategoryListEditor.fieldMax
@@ -49,15 +51,20 @@ struct CategoryEditor: View {
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(Text(verbatim: "Categories"))
+                .transition(.opacity)
             }
-            if TimeTracking.canAddCategory(words) {
-                AddRowButton(label: "Add a category") { focus(editor.add(to: &words)) }
-            } else {
-                FormNote(CategoryListEditor.fullNote)
+            if canAdd || rows.count > 1 {
+                FlowLayout {
+                    if canAdd, !orders { AddRowButton(label: "Add a category") { focus(editor.add(to: &words)) } }
+                    if rows.count > 1 { OrderButton(isOrdering: $isOrdering) }
+                }
             }
+            if !canAdd, !orders { FormNote(CategoryListEditor.fullNote) }
         }
-        .onChange(of: words.count) { editor.fit(words) }
-        .announces(editor.said)
+        .onChange(of: words.count) {
+            editor.fit(words)
+            if words.count < 2 { isOrdering = false }
+        }
     }
 
     private func word(_ index: Int) -> Binding<String> {
@@ -71,10 +78,6 @@ struct CategoryEditor: View {
         guard let index else { return }
         let rows = editor.rows(words)
         if rows.indices.contains(index) { focused = rows[index].id }
-    }
-
-    private func move(_ index: Int, by dir: Int) {
-        withAnimation(Motion.quick.unless(reduceMotion)) { editor.move(index, by: dir, in: &words) }
     }
 
     private func remove(_ index: Int) {

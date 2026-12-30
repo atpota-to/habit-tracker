@@ -467,10 +467,13 @@ select.wInput option {
   font-weight: var(--fw-bold);
 }
 
-.wCheck input {
-  width: 22px;
-  height: 22px;
-  accent-color: var(--l-on-solid);
+/* ui/Checkbox's drawn box, in the card's colours: an outline on the solid,
+   filled with the card's text colour once checked, the check in the solid. */
+.wCheck {
+  --cb-bg: transparent;
+  --cb-ring: var(--l-on-solid-line);
+  --cb-fill: var(--l-on-solid);
+  --cb-check: var(--l-solid);
 }
 
 .wError {

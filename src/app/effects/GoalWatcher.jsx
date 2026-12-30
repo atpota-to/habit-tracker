@@ -16,13 +16,22 @@
 // (a second tap that undoes it, a write the server refused and the store
 // reverted) retracts the celebration.
 //
+// What a load brings in is never celebrated (owner, 2026-12-29): the store
+// paints from its snapshot first, so a goal met in the iOS app, in another
+// browser or by an agent arrives with the load a moment later, or with a
+// foreground resync, and "Goal reached" would be said at launch for
+// something done hours ago somewhere else. Each finished load (the store's
+// `settledAt`) moves the baseline to where the load left things
+// (utils/completions.js#rebaseOnLoad); what a connected tracker's sync
+// writes after it still counts, as that is the first anyone hears of it.
+//
 // A goal over a private column (D-26) waits for the private parts: while it
 // can't be worked out it keeps what the last snapshot said, so reading the
 // parts later never celebrates a goal met long ago.
 import { useEffect, useRef } from 'react'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { celebrate, retractCelebration, useCelebrationsHeld } from '../../state/celebrationStore.js'
-import { completionEvents, completionSnapshot, completionTitle } from '../../utils/completions.js'
+import { completionEvents, completionSnapshot, completionTitle, rebaseOnLoad } from '../../utils/completions.js'
 
 // Is a celebrated completion no longer true in `snap` (a completionSnapshot)?
 // A goal or project no longer met (or its tracker gone), a streak back under
@@ -34,15 +43,24 @@ function completionUndone(event, snap) {
 }
 
 export default function GoalWatcher() {
-  const { status, trackers, entriesByTracker } = useTrackers()
+  const { status, trackers, entriesByTracker, settledAt } = useTrackers()
   const partsState = usePartsState()
   const held = useCelebrationsHeld()
-  const prev = useRef(null)
+  const prev = useRef(null) // the baseline: what has been said, or was never news
+  const latest = useRef(null) // the snapshot at the last look, held or not
+  const settled = useRef(settledAt)
   const said = useRef(null) // { id, events }: the last celebration, while it can still be taken back
 
   useEffect(() => {
-    if (status !== 'ready' || (held && prev.current)) return
-    const next = completionSnapshot(trackers, entriesByTracker, { partsState, prev: prev.current, now: new Date() })
+    if (status !== 'ready') return
+    const next = completionSnapshot(trackers, entriesByTracker, { partsState, prev: latest.current || prev.current, now: new Date() })
+    // A load came back since the last look: what it moved is the baseline now.
+    if (settled.current !== settledAt) {
+      settled.current = settledAt
+      prev.current = rebaseOnLoad(prev.current, latest.current, next)
+    }
+    latest.current = next
+    if (held && prev.current) return
     if (said.current && said.current.events.some((ev) => completionUndone(ev, next))) {
       retractCelebration(said.current.id)
       said.current = null
@@ -54,7 +72,7 @@ export default function GoalWatcher() {
     const name = trackers.find((t) => t.uri === first.uri)?.value?.name
     const title = name ? `${completionTitle(first)} · ${name}` : completionTitle(first)
     said.current = { id: celebrate({ title: events.length > 1 ? `${title}, and ${events.length - 1} more` : title, kind: first.kind }), events }
-  }, [status, trackers, entriesByTracker, held, partsState])
+  }, [status, trackers, entriesByTracker, held, partsState, settledAt])
 
   return null
 }

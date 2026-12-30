@@ -90,7 +90,7 @@ import Testing
         #expect(G.memberRow(displayName: "Alex Rivera", handle: "alex.test", you: true) == ("You", ""))
         #expect(G.memberRow(displayName: "Mira Okafor", handle: "mira.test", you: false) == ("Mira Okafor", "@mira.test"))
         #expect(G.memberRow(displayName: "", handle: "sam.test", you: false) == ("@sam.test", "") && G.memberRow(displayName: "", handle: "", you: false) == ("A member", ""))
-        #expect(G.removeSpoken("@sam.test") == "Remove @sam.test from the group")
+        #expect(G.moreFor("@sam.test") == "More for @sam.test")
     }
 
     // MARK: Removing and deleting

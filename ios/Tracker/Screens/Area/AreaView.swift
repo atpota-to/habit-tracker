@@ -120,7 +120,7 @@ struct AreaView: View {
                     AreaEditList(model: model, name: content.area.name, rows: content.rows, focused: $focused, heard: $heard, remove: remove)
                 }
                 Button(AreaEdit.addMembers) { sheet = .add }
-                    .buttonStyle(.concept(.text, size: .sm, icon: .plus))
+                    .buttonStyle(.concept(.outline, size: .sm, icon: .plus))
                     .modifier(TakesFocus(.add, $focused, $heard))
                     .padding(.top, Space.s2)
                     .padding(.bottom, Space.s1)

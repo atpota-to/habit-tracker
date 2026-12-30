@@ -4360,7 +4360,8 @@ caller, is `''` for a day that names no date, in both apps (C-253).
   `{ list, removed: null, index: -1 }`). `restoreCategory(list, removed,
   index)`: null removed, or a same-named (non-blank) category present → the
   list unchanged; else insert at `clamp(index, 0, len)` (non-finite → end).
-  `moveCategory(list, i, dir)` swaps `i` and `i + dir` when both in range.
+  `moveCategory(list, i, dir)` swaps `i` and `i + dir` when both in range (Swift
+  takes the slot, `to:`, since a drag goes past more than one).
   `canAddCategory(list)` = `length < 64`.
 
 #### 2.16.3 `timeEntry.js`
@@ -4734,7 +4735,8 @@ guesses.
   - `restoreStep(steps, removed, index)`: no removed or the id already present
     → the same array (identity); else insert at `clamp(index, 0, len)` (a
     non-finite or negative index → the end).
-  - `moveStep(steps, id, dir)`: swap with the neighbour when in range.
+  - `moveStep(steps, id, dir)`: swap with the neighbour when in range (Swift takes
+    the slot, `to:`, since a drag goes past more than one).
   - `linkStep(steps, id, trackerUri)`: truthy uri → drop `done`/`doneAt`, set
     `trackerUri`, keep the title only when `clean(title)` is non-empty (else
     `''`); `''`/null → `{ ...m, trackerUri: null, done: false }` (an explicit
@@ -6572,7 +6574,7 @@ public struct TimeTracking: Sendable {
     public static func renameCategory(_ list: [String], at i: Int, to text: String?) -> [String]
     public static func removeCategory(_ list: [String], at i: Int) -> RemovedCategory
     public static func restoreCategory(_ list: [String], removed: String?, index: Int?) -> [String]
-    public static func moveCategory(_ list: [String], at i: Int, by dir: Int) -> [String]
+    public static func moveCategory(_ list: [String], at i: Int, to slot: Int) -> [String]
     public static func canAddCategory(_ list: [String]) -> Bool
 }
 
@@ -6711,7 +6713,7 @@ public struct ProjectSteps: Sendable {
     public static func renameStep(_ s: [StepDraft], id: String, title: String?) -> [StepDraft]
     public static func removeStep(_ s: [StepDraft], id: String) -> (steps: [StepDraft], removed: StepDraft?, index: Int)
     public static func restoreStep(_ s: [StepDraft], removed: StepDraft?, index: Int?) -> [StepDraft]
-    public static func moveStep(_ s: [StepDraft], id: String, dir: Int) -> [StepDraft]
+    public static func moveStep(_ s: [StepDraft], id: String, to slot: Int) -> [StepDraft]
     public static func linkStep(_ s: [StepDraft], id: String, trackerUri: String?) -> [StepDraft]
     public static func linkedTitle(_ c: LinkCandidate?) -> String
     public static func untitled(_ s: StepDraft) -> Bool

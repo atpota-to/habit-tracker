@@ -4459,8 +4459,9 @@ The phone's bottom bar: Home, Trackers, Friends, You (D1).
   not arise from a composed Swift string. The current place stays selected
   on its sub-pages (the web's `currentSub`, `aria-current="true"`), as
   `TabView` already does.
-- Design notes: the web draws a 60×30 `fillOn` pill behind the current icon
-  and the word at 800; iOS 26+ draws its own selected state (Liquid Glass) and
+- Design notes: the web draws the current tab, icon and word together, on
+  one `fillOn` shape with the word at 800 (since 2026-12-29; D1 and the
+  web before it drew a 60×30 pill behind the icon alone); iOS 26+ draws its own selected state (Liquid Glass) and
   that is the native idiom: do not redraw it. The web's 84pt height with the
   home indicator is the system's to decide. Label 12pt is the system's
   (Dynamic Type via the large-content viewer). The web's fix for its bar

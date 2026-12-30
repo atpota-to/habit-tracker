@@ -46,6 +46,35 @@ nonisolated final class TrackerSettingsTests: XCTestCase {
         XCTAssertEqual(name.value as? String, "Run club")
     }
 
+    /// Categories and steps are put in order in the draft, like every edit here.
+    @MainActor func testAnOrderWaitsForSave() {
+        for (route, fixture, first, second, field) in [
+            ("settings:Reading/how", "default", "Fiction", "Non-fiction", "Category"),
+            ("settings:Kitchen reno/how", "depth", "Demo", "Electrics", "Step"),
+        ] {
+            let app = open(route, "-fixture", fixture)
+            let change = app.buttons["Change the order"], down = app.buttons["Move \(first) down"], save = app.buttons["Save changes"]
+            XCTAssertTrue(app.textFields["\(field) 1"].waitForExistence(timeout: 60))
+            XCTAssertFalse(down.exists, "a field has the row")
+            reach(change, in: app)
+            change.tap()
+            XCTAssertTrue(down.waitForExistence(timeout: 10))
+            XCTAssertFalse(save.exists, "nothing has moved yet")
+            for _ in 0..<8 where !down.isHittable { app.swipeDown(velocity: .slow) }
+            down.tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 10))
+            let done = app.buttons["Done"].firstMatch
+            reach(done, in: app)
+            done.tap()
+            XCTAssertTrue(app.textFields["\(field) 1"].waitForExistence(timeout: 10))
+            XCTAssertEqual(app.textFields["\(field) 1"].value as? String, second)
+            XCTAssertEqual(app.textFields["\(field) 2"].value as? String, first)
+            save.tap()
+            XCTAssertTrue(app.staticTexts["Saved"].waitForExistence(timeout: 10))
+            XCTAssertEqual(app.textFields["\(field) 1"].value as? String, second)
+        }
+    }
+
     /// ⌘S is Save, while a field is written in too.
     @MainActor func testTheKeyboardSaves() {
         let app = open("settings:Run/details")

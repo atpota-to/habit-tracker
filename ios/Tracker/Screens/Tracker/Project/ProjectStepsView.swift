@@ -3,7 +3,8 @@
 // order. One linked to a tracker ticks itself when that tracker's goal is met,
 // so a press on it does nothing; one whose tracker has gone, or has no goal
 // now, says so with Relink. Under them the pace, and Add a step. Edit steps
-// turns the list into its editor in place, each edit written at once.
+// turns the list into its editor in place, and Change the order that into rows
+// that move (`OrderList`), each edit written at once.
 //
 // The count is the head's ("6 of 12"), so no line here repeats it.
 
@@ -20,30 +21,40 @@ struct ProjectStepsView: View {
     /// In the board's inspector.
     var compact = false
     @TrackerPageModel private var page
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isEditing = false
+    @State private var isOrdering = false
     @State private var linking: ProjectStepsEditor.Linking?
+    /// The name being typed under Add a step, which outlasts Change the order.
+    @State private var newStep = ""
 
     var body: some View {
         let model = page.steps(of: tracker, context, now: now)
         let canChange = editable && !compact && !page.isArchived(tracker)
         let candidates = canChange ? page.linkCandidates(for: tracker, context, now: now) : []
-        SectionBlock(title: "Steps", headingLevel: headingLevel, action: canChange && model.total > 0 ? editAction : nil) {
+        let edits = isEditing && canChange, orders = edits && isOrdering && model.total > 1
+        // While the order is being changed its own Done is the way out.
+        SectionBlock(title: "Steps", headingLevel: headingLevel, action: canChange && model.total > 0 && !orders ? editAction : nil) {
             VStack(alignment: .leading, spacing: Space.s3) {
                 if model.total > 0 {
-                    if isEditing, canChange {
+                    if orders {
+                        order(model.rows).transition(.opacity)
+                    } else if edits {
                         StepsEditList(rows: model.rows, actions: page.stepActions(on: tracker)) { linking = $0 }
+                            .transition(.opacity)
                     } else {
-                        checklist(model.rows, canChange: canChange)
+                        checklist(model.rows, canChange: canChange).transition(.opacity)
                     }
                 } else if !canChange {
                     // Where they can be added, the head says there are none.
                     PageNote("No steps yet.")
                 }
+                if edits, model.total > 1 { OrderButton(isOrdering: $isOrdering) }
                 let pace = compact ? "" : page.pace(of: tracker, context, now: now)
                 if !pace.isEmpty { PageNote(pace) }
-                if canChange {
+                if canChange, !orders {
                     if model.total < ProjectSteps.maxSteps {
-                        AddStepField(actions: page.stepActions(on: tracker), count: model.rows.count, onLinked: candidates.isEmpty ? nil : { linking = .adding })
+                        AddStepField(text: $newStep, actions: page.stepActions(on: tracker), count: model.rows.count, onLinked: candidates.isEmpty ? nil : { linking = .adding })
                             .padding(.top, Space.s1)
                     } else {
                         PageNote(ProjectStepsEditor.fullNote)
@@ -57,6 +68,8 @@ struct ProjectStepsView: View {
             }
         }
         .onChange(of: model.total == 0) { if model.total == 0 { isEditing = false } }
+        // Removed on another device: with one left there is no order to change.
+        .onChange(of: orders) { if !orders { isOrdering = false } }
     }
 
     private struct OpenLink: Identifiable {
@@ -65,7 +78,16 @@ struct ProjectStepsView: View {
     }
 
     private var editAction: SectionAction {
-        SectionAction(label: isEditing ? "Done" : "Edit steps", target: .perform { isEditing.toggle() })
+        SectionAction(label: isEditing ? "Done" : "Edit steps", target: .perform {
+            withAnimation(Motion.quick.unless(reduceMotion)) { isEditing.toggle() }
+        })
+    }
+
+    private func order(_ rows: [StepRow]) -> some View {
+        OrderList(
+            label: "Steps, in order",
+            rows: rows.enumerated().map { OrderListRow(id: $1.editID, title: $1.name(at: $0), subtitle: $1.note.isEmpty ? nil : $1.note) }
+        ) { page.stepActions(on: tracker).move($0, to: $1) }
     }
 
     // MARK: - The checklist
@@ -118,17 +140,17 @@ extension ProjectStepsEditor.Linking {
 // MARK: - Add a step
 
 private struct AddStepField: View {
+    @Binding var text: String
     let actions: ProjectStepActions
     /// How many steps are over it.
     let count: Int
     /// Opens the link sheet; nil with no tracker to link to.
     let onLinked: (() -> Void)?
-    @State private var text = ""
     @State private var error: String?
     @FocusState private var hasFocus: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.s1) {
+        VStack(alignment: .leading, spacing: Space.s2) {
             ConceptField(
                 label: "Add a step", text: $text, prompt: "Next step", error: error,
                 trailing: { InFieldButton(label: "Add", icon: .plus, waits: JSText.trim(text).isEmpty, action: add) },
@@ -141,7 +163,7 @@ private struct AddStepField: View {
             .keptOverKeyboard(while: hasFocus, at: count)
             if let onLinked {
                 Button("Add a step linked to a tracker", action: onLinked)
-                    .buttonStyle(.concept(.text, size: .sm, icon: .plug))
+                    .buttonStyle(.concept(.outline, size: .sm, icon: .plug))
             }
         }
     }
@@ -166,7 +188,7 @@ private struct StepsEditList: View {
     var body: some View {
         VStack(spacing: 10) {
             ForEach(Array(rows.enumerated()), id: \.element.editID) { index, row in
-                StepEditRow(row: row, index: index, isLast: index == rows.count - 1, actions: actions, focused: $focused, onLink: onLink) {
+                StepEditRow(row: row, index: index, actions: actions, focused: $focused, onLink: onLink) {
                     remove(row, at: index)
                 }
                 .accessibilityFocused($read, equals: row.editID)
@@ -194,29 +216,32 @@ private struct StepsEditList: View {
 extension StepRow {
     fileprivate var editID: String { resolved.milestone.id ?? "" }
     fileprivate var title: String { resolved.milestone.title ?? "" }
+
+    /// Its title, or "Step 2".
+    fileprivate func name(at index: Int) -> String {
+        let title = JSText.trim(title)
+        return title.isEmpty ? "Step \(index + 1)" : title
+    }
 }
 
 private struct StepEditRow: View {
     let row: StepRow
     let index: Int
-    let isLast: Bool
     let actions: ProjectStepActions
     let focused: FocusState<String?>.Binding
     let onLink: (ProjectStepsEditor.Linking) -> Void
     let onRemove: () -> Void
     @State private var text: String
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The label over the box, and the 6 between them.
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
 
     init(
-        row: StepRow, index: Int, isLast: Bool, actions: ProjectStepActions, focused: FocusState<String?>.Binding,
+        row: StepRow, index: Int, actions: ProjectStepActions, focused: FocusState<String?>.Binding,
         onLink: @escaping (ProjectStepsEditor.Linking) -> Void, onRemove: @escaping () -> Void
     ) {
         self.row = row
         self.index = index
-        self.isLast = isLast
         self.actions = actions
         self.focused = focused
         self.onLink = onLink
@@ -228,7 +253,7 @@ private struct StepEditRow: View {
     private var title: String { row.title }
 
     var body: some View {
-        let name = JSText.trim(title).isEmpty ? "Step \(index + 1)" : JSText.trim(title), stacks = textSize.isAccessibilitySize
+        let stacks = textSize.isAccessibilitySize
         let layout = stacks
             ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: Space.s1))
         layout {
@@ -241,15 +266,8 @@ private struct StepEditRow: View {
                     text = title
                     return .handled
                 }
-            HStack(spacing: Space.s1) {
-                IconButton(label: "Move \(name) up", icon: .chevronDown, variant: .bare) { move(-1) }
-                    .rotationEffect(.degrees(180))
-                    .disabled(index == 0)
-                IconButton(label: "Move \(name) down", icon: .chevronDown, variant: .bare) { move(1) }
-                    .disabled(isLast)
-                MoreMenu(label: "More for \(name)", items: menu)
-            }
-            .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
+            MoreMenu(label: "More for \(row.name(at: index))", items: menu)
+                .padding(.top, stacks ? 0 : labelHeight + 6 + (Size.fieldH - Size.target) / 2)
         }
         .accessibilityElement(children: .contain)
         .keptOverKeyboard(while: focused.wrappedValue == id)
@@ -279,9 +297,5 @@ private struct StepEditRow: View {
     private func save() {
         guard !JSText.utf8Equal(JSText.trim(text), JSText.trim(title)) else { return }
         if !actions.rename(id, text) { text = title }
-    }
-
-    private func move(_ dir: Int) {
-        withAnimation(Motion.quick.unless(reduceMotion)) { actions.move(id, by: dir) }
     }
 }

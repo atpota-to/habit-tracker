@@ -68,7 +68,7 @@ function PicturePicker({ image, name, online }) {
           {image.url ? 'Choose another picture' : 'Choose a picture'}
         </Button>
         {picked && (
-          <Button variant="text" size="sm" onClick={image.reset}>
+          <Button variant="secondary" size="sm" onClick={image.reset}>
             Remove
           </Button>
         )}

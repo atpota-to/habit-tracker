@@ -82,8 +82,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
-    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
+    list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -294,6 +294,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `area:<Name>` an area's page, as `area:Body`); steps run in order (`--click`,
   which presses a choice card such as `A workout` or `Run` by its own name
   through its label, `--type`, `--press`, `--goto <path>` without a reload,
+  `--swipe "<css>=<dx>,<dy>"`, a touch drag (a toast swiped away),
   `--absent`, `--upload <file>[,<file>…]`, which puts files on a file input,
   the import sheet's, or `fixture:<name>`, a sample from
   `scripts/preview/fixtures/` built for the run's `--now`: `run-morning.gpx`,
@@ -745,7 +746,8 @@ through `app/overlays.js`: the log sheet (`openLogSheet`), the report sheet
 Route changes move by what they are (spec §3.5): `app/pageTransition.js`
 names the kind (a page further in slides over the last, Back reverses it,
 another place crossfades, a flow rises and falls, New tracker's steps slide,
-the same screen never moves) and `app/viewTransitions.js` draws it with the
+one screen's other view, as Trackers and Board, crossfades in place, `swap`,
+and the same path never moves) and `app/viewTransitions.js` draws it with the
 View Transitions API through the router's `navigate` (the tab bar, sidebar,
 running clock and toasts hold still; a screen whose code isn't loaded yet
 changes at once; nothing under reduced motion); first run's and Start
@@ -858,8 +860,8 @@ through their rkey-addressed actions below, which the per-day paths refuse.
 **Projects** (`…project`, no entries): its `milestones[]` (see Conventions), each
 optionally linked to a goal-carrying tracker. On its page: the steps as
 checkboxes, a linked step ticking itself (read only, with Relink when the link is
-broken), the pace against the finish-by date, and Edit steps (rename, Move up and
-Move down, link, unlink, remove with Undo) (`screens/tracker/project/`,
+broken), the pace against the finish-by date, and Edit steps (rename, link, unlink,
+remove with Undo; Change the order, `screens/shared/OrderList.jsx`) (`screens/tracker/project/`,
 `hooks/useProjectSteps.js`, `utils/projectSteps.js`). Project has no goal of its own.
 
 **Auto-tracking (connections).** A **`number`** tracker (Number-only,

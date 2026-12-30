@@ -1,13 +1,15 @@
 // A project's steps as a draft (P6.5): the editor New tracker's project step
 // and a tracker's settings share, written by the page's one Save
 // (trackerForm.mergeMilestones / trackerDraft.serializeMilestones). One
-// field per step, in order, with Move up, Move down and a menu to link it to
-// a tracker with a goal (it then ticks itself when that goal is met), unlink
-// it, or remove it (with Undo); then "Add a step" and "Add a step linked to a tracker".
+// field per step, in order, with a menu to link it to a tracker with a goal
+// (it then ticks itself when that goal is met), unlink it, or remove it (with
+// Undo); then "Add a step", "Add a step linked to a tracker" and "Change the
+// order", which turns the fields into rows with Move up and Move down until
+// its Done (shared/OrderList.jsx).
 // A link names only a tracker kept where the project is kept (the leak
 // rule): `space` is the project's space, or null for the public repo.
 import { useRef, useState } from 'react'
-import { Button, Field, IconButton, Icons, Menu } from '../../../ui'
+import { Button, Field, Icons, Menu, Swap } from '../../../ui'
 import { usePartsState, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { generateRkey } from '../../../utils/tid.js'
@@ -25,6 +27,7 @@ import {
   restoreStep,
   stepNote,
 } from '../../../utils/projectSteps.js'
+import OrderList, { OrderButton } from '../../shared/OrderList.jsx'
 import LinkStepSheet from '../project/LinkStepSheet.jsx'
 import s from './Form.module.css'
 
@@ -43,8 +46,10 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
   const latest = useRef(steps)
   latest.current = steps
   const [linking, setLinking] = useState(null) // { id, title, current } | { adding: true }
-  // A move keeps focus on its button; this says where the step went.
-  const [said, setSaid] = useState('')
+  const [wantOrdering, setOrdering] = useState(false)
+  const ordering = wantOrdering && steps.length > 1
+  if (wantOrdering && !ordering) setOrdering(false)
+  const full = steps.length >= MAX_STEPS
   const candidates = linkCandidates(trackers, { space })
   // A linked row's line, worked out as the page would ("Linked to Run, 14.1 of 20 km").
   const notes = new Map(resolveMilestones({ value: { milestones: steps } }, trackers, entriesByTracker, undefined, { partsState }).map((m) => [m.id, m.linked ? stepNote(m, trackers) : '']))
@@ -72,12 +77,8 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
       onAction: () => onChange(restoreStep(latest.current, removed, index)),
     })
   }
-  const move = (m, i, dir) => {
-    const j = i + dir
-    if (j < 0 || j >= steps.length) return
-    onChange(moveStep(steps, m.id, dir))
-    setSaid(`${(m.title || '').trim() || `Step ${i + 1}`} moved to ${j + 1} of ${steps.length}.`)
-  }
+  const nameOf = (m, i) => (m.title || '').trim() || `Step ${i + 1}`
+  const noteOf = (m) => (m.trackerUri ? notes.get(m.id) || 'Linked to another tracker' : m.done ? 'Done' : '')
   const onLink = (uri) => {
     const l = linking
     setLinking(null)
@@ -97,67 +98,64 @@ export default function StepsEditor({ steps = [], onChange, space = null }) {
   return (
     <div className={s.tight} ref={boxRef}>
       {steps.length > 0 && (
-        <ol className={s.list} aria-label="Steps">
-          {steps.map((m, i) => {
-            const n = i + 1
-            const name = (m.title || '').trim() || `Step ${n}`
-            const note = m.trackerUri ? notes.get(m.id) || 'Linked to another tracker' : m.done ? 'Done' : ''
-            return (
-              <li key={m.id} className={s.stepRow}>
-                <Field
-                  label={`Step ${n}`}
-                  value={m.title || ''}
-                  maxLength={STEP_TITLE_MAX}
-                  placeholder={n === 1 ? 'Plan it' : 'Next step'}
-                  autoComplete="off"
-                  hint={note || undefined}
-                  onChange={(e) => onChange(renameStep(steps, m.id, e.target.value))}
-                  onKeyDown={(e) => {
-                    // Enter on the last step adds the next one; never submits the page.
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      if (i === steps.length - 1 && (m.title || '').trim()) add()
-                    }
-                  }}
-                />
-                <IconButton label={`Move ${name} up`} variant="bare" icon={<Icons.chevronDown size={18} className={s.up} />} aria-disabled={i === 0 || undefined} onClick={() => move(m, i, -1)} />
-                <IconButton
-                  label={`Move ${name} down`}
-                  variant="bare"
-                  icon={<Icons.chevronDown size={18} />}
-                  aria-disabled={i === steps.length - 1 || undefined}
-                  onClick={() => move(m, i, 1)}
-                />
-                <Menu
-                  label={`More for ${name}`}
-                  items={[
-                    { label: m.trackerUri ? 'Change the link' : 'Link to a tracker', onSelect: () => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null }) },
-                    ...(m.trackerUri ? [{ label: 'Unlink it', onSelect: () => onChange(linkStep(steps, m.id, '')) }] : []),
-                    { label: 'Remove', onSelect: () => remove(m.id), separated: true },
-                  ]}
-                />
-              </li>
-            )
-          })}
-        </ol>
+        <Swap view={ordering ? 'order' : 'edit'}>
+          {ordering ? (
+            <OrderList card label="Steps" rows={steps.map((m, i) => ({ id: m.id, title: nameOf(m, i), subtitle: noteOf(m) || undefined }))} onMove={(id, dir) => onChange(moveStep(steps, id, dir))} />
+          ) : (
+            <ol className={s.list} aria-label="Steps">
+              {steps.map((m, i) => {
+                const n = i + 1
+                const name = nameOf(m, i)
+                const note = noteOf(m)
+                return (
+                  <li key={m.id} className={s.stepRow}>
+                    <Field
+                      label={`Step ${n}`}
+                      value={m.title || ''}
+                      maxLength={STEP_TITLE_MAX}
+                      placeholder={n === 1 ? 'Plan it' : 'Next step'}
+                      autoComplete="off"
+                      hint={note || undefined}
+                      onChange={(e) => onChange(renameStep(steps, m.id, e.target.value))}
+                      onKeyDown={(e) => {
+                        // Enter on the last step adds the next one; never submits the page.
+                        if (e.key === 'Enter') {
+                          e.preventDefault()
+                          if (i === steps.length - 1 && (m.title || '').trim()) add()
+                        }
+                      }}
+                    />
+                    <Menu
+                      label={`More for ${name}`}
+                      items={[
+                        { label: m.trackerUri ? 'Change the link' : 'Link to a tracker', onSelect: () => setLinking({ id: m.id, title: m.title, current: m.trackerUri || null }) },
+                        ...(m.trackerUri ? [{ label: 'Unlink it', onSelect: () => onChange(linkStep(steps, m.id, '')) }] : []),
+                        { label: 'Remove', onSelect: () => remove(m.id), separated: true },
+                      ]}
+                    />
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </Swap>
       )}
-      {steps.length < MAX_STEPS ? (
+      {(!full || steps.length > 1) && (
         <div className={s.actions}>
-          <Button variant="outline" size="sm" icon={<Icons.plus size={16} />} onClick={add}>
-            Add a step
-          </Button>
-          {candidates.length > 0 && (
-            <Button variant="text" size="sm" icon={<Icons.plug size={16} />} onClick={() => setLinking({ adding: true })}>
+          {!full && !ordering && (
+            <Button variant="outline" size="sm" icon={<Icons.plus size={16} />} onClick={add}>
+              Add a step
+            </Button>
+          )}
+          {!full && !ordering && candidates.length > 0 && (
+            <Button variant="outline" size="sm" icon={<Icons.plug size={16} />} onClick={() => setLinking({ adding: true })}>
               Add a step linked to a tracker
             </Button>
           )}
+          {steps.length > 1 && <OrderButton ordering={ordering} onChange={setOrdering} />}
         </div>
-      ) : (
-        <p className={s.note}>That's 100 steps, the most a project holds.</p>
       )}
-      <p className="sr" role="status">
-        {said}
-      </p>
+      {full && !ordering && <p className={s.note}>That's 100 steps, the most a project holds.</p>}
       <LinkStepSheet
         open={!!linking}
         onClose={() => setLinking(null)}

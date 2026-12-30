@@ -375,13 +375,10 @@ public struct TimeTracking: Sendable {
         return next
     }
 
-    /// `moveCategory(list, i, dir)`: up (-1) or down (+1); unchanged at an
-    /// end.
-    public static func moveCategory(_ list: [String], at i: Int, by dir: Int) -> [String] {
-        guard list.indices.contains(i), list.indices.contains(i + dir) else { return list }
-        var next = list
-        next.swapAt(i, i + dir)
-        return next
+    /// `moveCategory(list, i, dir)`, whose one place up or down is the slot
+    /// next to it; a drag goes further. Unchanged past an end.
+    public static func moveCategory(_ list: [String], at i: Int, to slot: Int) -> [String] {
+        list.moving(from: i, to: slot)
     }
 
     /// `canAddCategory(list)`: fewer than 64.
