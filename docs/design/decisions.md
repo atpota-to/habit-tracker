@@ -48,6 +48,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
 | D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
 | D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
+| D-38 | Old check-ins follow their tracker off the profile | the feeds, profiles, a check-in's More, a tracker's settings | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -58,7 +59,7 @@ owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) wa
 decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
 and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
 (emoji and any colour) was asked for by the owner on 2026-12-27, from a
-mock-up.
+mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29.
 
 ---
 
@@ -1146,3 +1147,31 @@ differ by platform, no skin tones, readers that know only the six names).
 The iOS app has it too (plan P14.4; `docs/ios/README.md`). Where it means to
 differ is iOS spec 00's C-285 to C-289, and its one question for the owner
 I-135 (the system's colour picker, or a field like the web's).
+
+---
+
+## D-38 · Old check-ins follow their tracker off the profile
+
+A check-in is saved with its tracker's visibility of that moment, and the feeds
+and profiles went by that alone. So a tracker switched to Off your profile kept
+its old check-ins in both. Its settings said so ("What you logged before keeps
+the visibility it was logged with."), but the privacy policy says a tracker set
+that way stays out of the feeds and off your profile.
+
+Options: hide the old ones too; keep them and say so in the policy; leave both
+as they were. **Decision (2026-12-29): hide them too.** A check-in shows in the
+feeds and on a profile only while its tracker is public **and** it is itself.
+
+- No record is rewritten. The app reads the view `trackerapp_feed_entries`
+  (`sql/033`), which asks the tracker each time, so it takes effect as soon as
+  the tracker's record is indexed. Your own items ask the same of the store
+  (`utils/feedItem.js#entryOnProfile`).
+- Back to Public, the check-ins that were public return. What was logged while
+  it was off stays off: making a tracker public never publishes its history.
+- One check-in of a tracker that is off your profile can no longer be made
+  public by itself, so its More doesn't offer it. One of a public tracker can
+  still be taken off.
+- Levels, challenges and the check-in's own page don't change: they never went
+  by this, and a record that is off your profile can still be looked up.
+
+The iOS app still goes by the check-in alone (plan P15.2).

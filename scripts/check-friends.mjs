@@ -32,7 +32,7 @@ import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { entryOnProfile, myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
 import { joinPart, partRecordUri, publicValueOf } from '../src/utils/fieldPrivacy.js'
 import { buildSpaceUri } from '../src/utils/spaceUri.js'
 import { SPACE_TYPES, PERSONAL_SKEY } from '../src/constants/spaces.js'
@@ -1053,6 +1053,24 @@ check('your own items over joined rows: no heart rate, no calories; the entry ke
   eq(myFeedItems([RIDE], { [RIDE_URI]: [off] }, { did: ME, now: NOW }).length, 0, 'an entry off your profile stays out of the feed')
   const [mine] = myFeedItems([RIDE], { [RIDE_URI]: [off] }, { did: ME, now: NOW, includeUnlisted: true })
   eq(mine.fields.map((f) => f.key), ['route', 'distance'], 'and on your own page it keeps its columns off your profile out')
+})
+
+check('a check-in shows only while its tracker is public too (D-38)', () => {
+  const at = (visibility) => ({ ...RIDE, value: { ...RIDE.value, visibility } })
+  const row = (rkey, visibility) => {
+    const r = rideRow(rkey, { route: 'Canal loop', distance: 92 })
+    r.value = { ...r.value, visibility }
+    return r
+  }
+  const rows = [row('3kride0000v1', 'public'), row('3kride0000v2', 'unlisted'), row('3kride0000v3', undefined)]
+  const shows = (t) => rows.map((e) => entryOnProfile(t, e))
+  eq(shows(at('public')), [true, false, true], 'a public tracker: each entry says, else the tracker')
+  eq(shows(at('unlisted')), [false, false, false], 'off your profile: its old public ones go with it')
+  eq(shows(at(undefined)), [false, false, false], 'no visibility saved reads as off your profile')
+  eq(entryOnProfile({ ...at('public'), space: 'ats://x' }, rows[0]), false, 'in a space: never')
+  eq(entryOnProfile(null, rows[0]), false, 'no tracker')
+  const mine = (t) => myFeedItems([t], { [RIDE_URI]: rows }, { did: ME, now: NOW }).length
+  eq([mine(at('public')), mine(at('unlisted'))], [2, 0], 'your own items say the same')
 })
 
 check('a column made public after rows were written prints nothing from their parts', () => {

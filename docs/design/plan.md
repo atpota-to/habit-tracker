@@ -33,6 +33,8 @@ deployed (P13.3).
 its emoji on every screen, picked from all of them and asked for when a
 tracker is made, and its colour can be any colour. Built on the web (P14.1 to
 P14.3; what it leaves open is spec §10.39) and in the iOS app (P14.4).
+**Phase 15** (2026-12-29) is D-38: a tracker's old check-ins follow it off the
+profile. Built on the web (P15.1); the iOS app is still to do (P15.2).
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -590,6 +592,19 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   both pickers; the colour sheet is the system's picker (iOS spec 00, C-287 and
   I-135).
 
+## Phase 15 · Old check-ins follow their tracker (D-38)
+
+- [x] **P15.1** The web. The feeds and profiles read `trackerapp_feed_entries`
+  (`sql/033`) in place of the entry table; `utils/feedItem.js#entryOnProfile`
+  says the same of your own; a check-in's More offers who can see it only while
+  its tracker is public; the note in a tracker's settings.
+- [ ] **P15.2** iOS. TrackerKit's `FeedService.entries` names the view;
+  `FriendCard.ownEntry` and `ActivityPage` ask the tracker too, and the card's
+  menu leaves the choice out; `WhoWords.loggedBefore` takes the web's note;
+  `PreviewAppView` answers the view. Then run the exporters again (the fake
+  AppView gained a view) and the tests. Needs Swift, which the server this was
+  built on doesn't have.
+
 ---
 
 ## Session log
@@ -599,6 +614,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-29 | claude/feeds-follow-tracker | P15.1, D-38 | A tracker taken off its owner's profile takes its old check-ins with it, in the feeds and on the profile, as the privacy policy already said. The app reads a view that was already in the shared project; `sql/033` makes it on a fresh one. **Checked**: the web's `check-*.mjs` but two, `check-account-delete`, `sql/033`'s own group of `check-account-sql`, and the feeds' query against the live view with the app's key. **Not checked**, for want of memory where it was built: `check-sync` (the store it tests compiles to the same code as before), `check-services` but for the three tests that load what changed, and the rest of `check-account-sql`. Nor the harness's screens (no Playwright there). Next: P15.2, iOS. |
 | 2026-12-29 | claude/group-buttons | Rows that do one thing (web and iOS) | After the group's rows below the owner asked where else it helps. A project's steps (the page's Edit steps, settings, New tracker) and a time tracker's categories had two arrows and a menu or a × beside every field, so a name had half the row: a field has one control now, and Change the order (spec §6, "Putting a list in order") is a mode of its own, as on Check-ins. `screens/shared/OrderList.jsx` is Check-ins' list lifted out, with a moved row sliding to its place, and the Rules sheet's order page is it now too; iOS's `OrderList` drags too. A match's Change and Discard are in three dots. Sign out and Forget in the Accounts sheet's and Welcome back's Edit, and Remove beside a picture, are filled; Add trackers and challenges and Add a step linked to a tracker are outlined. Left as they are: an area's Edit, Arrange, metrics (no fields to crowd), and Remove on a settings card and Discard on the clock's card (a fill doesn't show on either). Checked: the pure checks of every screen touched, `check-tokens`, `check-controls`, the build, and each screen shot in both themes and sizes with `--axe` and `--focus-walk`; a row taken to each end of its list with motion on, on the project page, New tracker and Check-ins, its button never under the page's foot or a running clock's strip (the harness reduces motion unless `--motion` is given, so ordinary shots never slide a row). Not checked: Safari, a screen reader, Edit profile's and first run's Remove on screen. |
 | 2026-12-29 | claude/group-buttons | D-34, a group's actions (web and iOS) | The bare words the Rules sheet's change left, which the owner asked to have look like buttons. In either kind of group, what is done to a member (Change roles, Remove from group) is in three dots on their row, `More for {name}`: filled buttons were tried first, two to a row, and the owner found they crowded the list. Turn down (an invite, a request), Take back, Sign out as the group and Delete the group are filled buttons (`secondary`). `ui/Menu` takes `describedBy`, the line that says why its items wait offline. **Checked**: `check-atgroups`, `check-groups`, `check-spaces`, `check-shell`, `check-friends`, `check-preview-social`, `check-tokens`, `check-controls`, the build; the harness on both pages in both themes and sizes, the menu shut and open, with axe, a Tab walk, a removal read from `--writes`, and offline; iOS: `docs/ios/README.md`. **Not checked**: a real group host. |
 | 2026-12-29 | claude/policy-consumer-lines | P11.4 (part) | The privacy policy says what only the consumer does, now that it is live: a silent host (six weeks), an account that is gone (two weeks), one paused or taken down (90 days), and sign-in steps gone within a day; `POLICY_DATE` moved. "If your account host deletes your account" became "tells us it no longer has your account": a host that still lists it, as `deleted`, is `paused` to the consumer, and takes the 90 days (contract §15.1). **Checked**: `check-you`, `check-account-deletion`, `check-shell`, `check-tokens`, the build. Next: `docs/ios/README.md`, "Yours to do, in order", 6. |
