@@ -463,7 +463,7 @@ function ActionStates() {
           title="Run"
           titleSize="lg"
           size="auto"
-          note="An amount · 40 km a week"
+          note="An amount"
           byline="@jonasberg.bsky.social"
           action={{ label: 'Track this too: Run', icon: plus, text: 'Track this too', onClick: noop }}
         />
@@ -489,7 +489,7 @@ function ActionStates() {
           title="Stretch every morning before work"
           titleSize="lg"
           size="auto"
-          note="Yes or no · every day"
+          note="Yes or no"
           byline="@sam.bsky.social"
           action={{ label: 'Track this too: Stretch (your trackers are still loading)', icon: plus, text: 'Track this too', onClick: noop, busy: true }}
         />

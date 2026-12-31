@@ -1375,25 +1375,62 @@ hidden status says nothing then).
 | dark | globe | `Discover is coming online` | `Public trackers other people made will show here once the social feed is switched on, each one ready to track too.` | |
 | offline | offline | `You’re offline` (live) | `Discover loads when you’re back online.` | |
 | error | alert | `Couldn’t load Discover` (live) | `The list didn’t come back. It may be a moment’s hiccup.` | `Try again` → retry |
-| loading or searching, nothing held | | skeleton: four tiles 220 pt high (206 on an iPad, where a tile's words take one line) radius 24 in two columns, `Loading trackers to discover` | | |
+| loading or searching, nothing held | | skeleton: four tiles 202 pt high (206 on an iPad), as tall as a tile lands, radius 24 in two columns, `Loading trackers to discover` | | |
 | none, narrowed (search or kind) | search | `No trackers match` (live) | `Try another name, or any kind.` | |
 | none, live | globe | `Nothing to discover yet` | `When people make public trackers, they show here.` | |
 | none, not live | globe | `Nothing to show yet` | `Discover may still be coming online.` | |
 
-3. Items: `PublicTilesGrid` (§5.6) where each tile's notes are
-   `discoverLine(row)` ("An amount · 20 km a week", "Yes or no · every day",
-   "A project · 9 steps", "Notes"; a measured goal in the viewer's units,
-   "An amount · 12.43 mi a week" on imperial; a workout "A workout · 3
-   entries a week", §20.2), which breaks between its phrases where a tile is
-   too narrow for the line (`discoverParts(row)`, `DiscoverPage.Words.phrases`:
-   "An amount" over "20 km a week", the dot gone), and the description when
-   it has one, two lines at most; `@{handle}` is the tile's byline, at its
-   foot over Track this too (web `e49254e4`); each tile's More menu `More: report {name}` with `Report
+3. Items: `PublicTilesGrid` (§5.6) where each tile is
+   `FriendsProfile.discoverTile(row)`: the tracker's emoji and name, and as
+   its note what kind of tracker it is ("An amount", "A count", "Yes or no",
+   "A rating", "Time spent", "Notes", "A form", "A workout", "A project",
+   "A game"), and nothing more: no goal, no description, no figure of its
+   owner's and no note quoted, whatever the record holds (web spec §10.40,
+   the owner on 2026-12-31). `@{handle}` is the tile's byline
+   (`DiscoverPage.byline(row)`), at its foot over Track this too (web
+   `e49254e4`). Every tile is the same height. Each tile's More menu `More: report {name}` with `Report
    this tracker` (target `{ type: tracker, uri, did, collection, handle,
    label: title }`). Names tell same-named tiles apart (`tileNames(rows,
    ownerOf: "@handle")`: "Run by @jonasberg.bsky.social", then "(2)").
+   The tile is a button too (`Tile`'s `target`, 10 §9.9): a press anywhere
+   on it but its dots and its action opens its sheet, below. Its name is
+   `DiscoverPage.opens(name)`, "Run by @jonasberg.bsky.social. See what it
+   tracks", and its value the tile's words, "An amount,
+   @jonasberg.bsky.social" (C-303). A profile's tile (§5.6) is no button.
 4. `hasMore`: centred `Show more` (secondary sm), busy `Loading more
    trackers`.
+
+**A tile's sheet** (`DiscoverSheet`; `DiscoverSheet.jsx`; web spec §10.40,
+the owner on 2026-12-31): what Track this too would copy, said before you
+copy it, from `FriendsProfile.discoverDetails(row, now:, cal:, locale:,
+viewer:)` (06 §2.5). A `SheetScaffold` (as tall as what is in it on iPhone,
+a centred form on iPad), top to bottom:
+
+1. Head: `RowIcon(emoji:, color:)` with the tracker's emoji on its colour's
+   tint, the tracker's name as the title, the ×.
+2. The tracker's description as written (`.body`), when it has one.
+3. `ConceptList` labelled `About this tracker`: a `ListRow(size: .md)` with
+   its value beside its label for `Kind` and `Goal` (and a project's
+   `Steps`); a row with the names under its label (`subtitle`) for a wide
+   one (`Columns`, `Categories`, `Choices`); last `Whose it is`, its value
+   the tile's byline (`See their profile` for a row with no handle), which
+   opens the owner's profile.
+4. `RemoteTrackerWords.copyNote`: `Track this too makes your own copy: the
+   same setup, none of their entries.`, or why it holds; none once you have
+   your copy.
+5. Foot, by `ProfilePage.tileAction(copied:, own:, signedOut: false)`:
+   `Track this too` (primary, full, a plus); held as on a tracker's page
+   while your trackers aren't read (busy `Loading your trackers` while they
+   load, else `waits`, and a press toasts why: the sheet stays); or `Tracking
+   it` (secondary, full, a tick; named `Tracking it. Open your copy of
+   {title}`), the way to your copy.
+
+What a press in it leads to is done once the sheet has closed (C-303): the
+section keeps what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`,
+`.profile`) and does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
+(§2.12: its toast, and the sheet that asks who can see a health tracker),
+`router.openTracker`, `router.openProfile`. Nothing in it is the owner's
+entries; a private column is named (06 §2.5).
 
 ### 2.11 "You follow them on Bluesky" (`BlueskyCard.jsx`, `useFriendsBluesky`; iPad rail only)
 
@@ -2017,8 +2054,9 @@ value size `.sm`. Each tile (web `e49254e4`, web spec §10.40): the tracker's
 emoji on its chip (`TrackerTile.emoji`, the tracker's own or its stand-in,
 `TrackerGlyph.emoji(for:)`: the same as on its owner's screens), the More
 menu, when there is one, level with it; the title at `.lg`; value and unit;
-the note (Discover's lines, or a list's quote `“{text}”` clamped to three
-lines, or the tile's note); Discover's byline; and **one action**:
+the note (a list's quote `“{text}”` clamped to three lines, or the tile's
+note, which on Discover is the kind of tracker and nothing else, §2.10);
+Discover's byline; and **one action**:
 
 - not copied: `+ Track this too` (accessible `Track this too: {name}`) →
   `TrackThisToo.copy(row)` (§2.12);
@@ -2039,6 +2077,10 @@ action and 160 signed out (216 and 164 on an iPad).
 Accessibility: each tile one container labelled `tileLabel(tile)` ("Run,
 32.1 km this week") with the action and the More menu as its children; the
 emoji is not read.
+
+`PublicTile` may carry a `target` and a `linkLabel`, handed to `Tile`: where a
+press on the tile leads and what that button is called. Discover's opens its
+sheet (§2.10); a profile's has none, so its tile is no button.
 
 ### 5.7 `FollowButton` (`FollowButton.jsx`)
 
@@ -5039,12 +5081,12 @@ shipped words are in the section and the difference is said here.
     never sets): port the visible behaviour (`rest`).
 26. **Fixed on the web.** The group page's add toast names the person who
     went in (`spacesView.js#addedWords`).
-27. **Open, new in `ddecb23`.** Discover's line for a workout with a count
-    goal reads `A workout · 3 entries a week` (`friendsProfile.js`'
-    goal phrase counts a dataset's rows as entries), while the same
+27. **Gone on the web (2026-12-31).** Discover's line for a workout with a
+    count goal read `A workout · 3 entries a week` (`friendsProfile.js`'
+    goal phrase counted a dataset's rows as entries), while the same
     workout's profile tile reads `3 runs` and its challenge `Reach 12
-    runs` (node, scratch `v4.mjs`). The port follows the web until the
-    owner answers I-80 (§19.2 item 12).
+    runs` (node, scratch `v4.mjs`). A Discover tile now says only `A
+    workout` (§2.10), in both apps, so there is no line to differ.
 28. **Fixed on the web.** A Books or Films tracker (P10, D-31) can count a
     public number challenge whose template is an amount in `books` (or
     `films`) at scale 0. Its page's foot reads `Add a book: Books` (or `Log a
@@ -5082,11 +5124,10 @@ shipped words are in the section and the difference is said here.
     `AgentInstructions`, the pasteboard and a file export; nothing is sent,
     so no new privacy surface).
 12. **I-80: a workout's count goal in Discover** (§19.1 item 27).
-    Options: (a) keep the web's `A workout · 3 entries a week` (default:
-    the web's behaviour, and the port reads what the web reads); (b) the
-    sport's nouns, `A workout · 3 runs a week`, as the tile and the
-    challenge say, a change to 06's `FriendsProfile` and the web's
-    `friendsProfile.js` together.
+    **Closed on 2026-12-31**: the owner took the goal off Discover's tiles,
+    so neither wording is printed. It asked whether to keep the web's `A
+    workout · 3 entries a week` or say the sport's nouns, `A workout · 3
+    runs a week`.
 
 ---
 
@@ -5103,7 +5144,7 @@ groups and friends checks in `check-tracker-models`).
 | `FriendsOccurrences` (`localDay`, `dayAfter`, `occurrenceCursor`, `isOccurrenceOf`, `checkinIds`, `authorsToRead`, `pageFor`) + `AuthorOccurrences` cache | `utils/friendsOccurrences.js`, `hooks/useFriendsOccurrences.js` | feed, profile |
 | `FriendsGroups` (`ordinal`, `challengeEntries`, `ENDED_KEEP_DAYS`, `featuredChallenge`, `featuredFromDiscovery`, `featuredLine`, `firstName`, `featuredKicker`, `challengeFigure`, `figureText`, `membersText`, `rankOf`) | `utils/friendsGroups.js` | Friends strip, rail |
 | `FriendsBluesky` (`midSentence`, `tracksLine`, `blueskySuggestions`, `SUGGEST_MAX`) | `utils/friendsBluesky.js` | Bluesky card |
-| `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `goalPhrase`, `discoverLine`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`; since `ddecb23` the workout kind (`A workout`, `mode: workout`), the workout tile and measured amounts in the reader's units) | `utils/friendsProfile.js` | profile, Discover |
+| `FriendsProfile` (`PROFILE_TABS`, `PEOPLE_TABS`, `profileTab`, `isPeopleTab`, `countWords`, `levelChip`, `streakWords`, `bestStreak`, `latestEntry`, `trackerTile`, `kindWords`, `discoverTile`, `DISCOVER_KINDS`, `matchesKind`, `tileLabel`, `tileNames`; since `ddecb23` the workout kind (`A workout`, `mode: workout`), the workout tile and measured amounts in the reader's units) | `utils/friendsProfile.js` | profile, Discover |
 | `FeedItem` (`myFeedItems`, `feedItemFromRecords`, `entriesFromItems`, `runningItem`, `trackerFromRow`) | `utils/feedItem.js` | feed, activity, profile week |
 | `Engagement` (`ENGAGEMENT_MODES`, `ENGAGEMENT_OPTIONS`, `engagementLabel`, `effectiveEngagement`, `engagementToSave`, `engagementOptions`, `canEngage` (no viewer: false), `needsOwnerEdge`, `needsViewerEdge`, `followsUnknown` (web `FOLLOWS_UNKNOWN`), `followWaits` (web `FOLLOW_WAITS`), `engagementBlockedReason`, `likeCountWithLocal` (`known`, `unliked`)) | `utils/engagement.js` | cards, thread, Follow, settings |
 | `ThreadGate` (the reason rules and constants of `useThread`: no viewer, running, in a space, blocked, follows unknown, limited) | `hooks/useThread.js` | `ThreadModel` |
@@ -5400,8 +5441,8 @@ records read by you (`did:plc:me`), so no pin applies:
 | no row this week says how far, 1 run | `1` `run` `this week` | the same |
 | a swim workout, 1500 m | `1,500` `m` | `1,640` `yd` |
 | a measured km amount, 5.23 + 10 km, sum goal | `15.23` `km` `this week` | `9.46` `mi` `this week` |
-| `discoverLine` measured amount, goal 20 km a week | `An amount · 20 km a week` | `An amount · 12.43 mi a week` |
-| `discoverLine` run workout, count goal 3 a week | `A workout · 3 entries a week` (§19.1 item 27) | the same |
+| `discoverTile(row).note` of that measured amount, goal 20 km a week | `An amount` | the same |
+| `discoverTile(row).note` of the run workout | `A workout` | the same |
 
 `kindWords` of a workout → `A workout`. `DISCOVER_KINDS` labels: `Any
 kind`, `Yes or no`, `A count`, `An amount`, `A rating`, `Time spent`,
@@ -6223,3 +6264,33 @@ action (212 on a phone) and 54 taller signed out (160). The loading tiles and th
 boot screen's profile take the new heights. Model: `TrackerTile.emoji`,
 `FriendsProfile.discoverParts`, `DiscoverPage.Words.phrases` (`FriendsProfileTests`,
 `DiscoverPageTests`). No ruling: the two apps draw the same.
+
+## Update log (2026-12-31: a Discover tile says only its kind)
+
+§2.10, §5.6, §19.1 item 27, §19.2 item 12 and §20's rows, from the web's change
+of the same day (web spec §10.40; the owner: Discover should show a tracker's
+type, not its description or the detail of how it is set up). A Discover tile
+is its emoji, its name, what kind of tracker it is, whose it is and Track this
+too: `FriendsProfile.discoverTile` (06 §2.5) in place of `trackerTile` with no
+entries, which said the description, and of `discoverLine`, which said the goal.
+Every tile is 202 high on a phone and 206 on an iPad, and so are the blocks that
+stand for them. `DiscoverPage.Words` is gone (`DiscoverPage.byline` gives the
+foot), with `PublicTile.notes` and 10 §9.9's `TileNote`, which only Discover
+used. A profile's tiles are as they were. The change tables and log rows above
+that name `discoverLine`, `discoverParts` or `Words.phrases` are the record of
+what was read then. I-80 is closed (00 §8). No ruling: the two apps draw the
+same. Suites: `FriendsProfileTests`, `DiscoverPageTests`, `TileTests`
+(`aDiscoverTileSaysItsKind`).
+
+## Update log (2026-12-31: a Discover tile's sheet)
+
+The owner's word the same day (web spec §10.40): a press on a Discover tile
+opens the rest of what it is in a sheet. §2.10 has it: the tile as a button
+(item 3) and "A tile's sheet". New in the app: `Screens/Friends/
+DiscoverSheet.swift`; `DiscoverSection` presents it and does what was pressed
+in it once it has closed; `PublicTile` takes a `target` and a `linkLabel`,
+which `PublicTilesGrid` hands to `Tile`. A profile's tile is as it was. C-303
+(00 §7) is where it differs from the web's. Tests: `FriendsUITests`'
+`testADiscoverTilesSheet` (the tile's name and value, the rows, Whose it is to
+their profile, Track this too from the sheet, then the sheet leading to the
+copy); the model's are 06's.

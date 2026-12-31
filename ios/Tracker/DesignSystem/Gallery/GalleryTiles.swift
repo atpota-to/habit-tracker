@@ -126,8 +126,7 @@ private struct GalleryTileActions: View {
     var body: some View {
         Board(label: "Tile actions") {
             Tile(
-                color: .brick, emoji: "🏃", title: "Run", titleSize: .lg, more: dots("Run"),
-                notes: [TileNote(words: "An amount · 40 km a week", phrases: ["An amount", "40 km a week"])],
+                color: .brick, emoji: "🏃", title: "Run", titleSize: .lg, more: dots("Run"), note: "An amount",
                 byline: "@jonasberg.bsky.social",
                 action: TileAction(label: "Track this too: Run", icon: .plus, text: "Track this too") { pressed += 1 }, size: .auto)
             Tile(
@@ -139,7 +138,7 @@ private struct GalleryTileActions: View {
                 size: .auto)
             Tile(
                 color: .moss, emoji: "🤸", title: "Stretch every morning before work", titleSize: .lg, more: dots("Stretch"),
-                notes: [TileNote(words: "Yes or no · every day", phrases: ["Yes or no", "every day"])], byline: "@sam.bsky.social",
+                note: "Yes or no", byline: "@sam.bsky.social",
                 action: TileAction(
                     label: "Track this too: Stretch (your trackers are still loading)", icon: .plus, text: "Track this too",
                     busy: true) { pressed += 1 },

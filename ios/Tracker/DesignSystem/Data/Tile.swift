@@ -44,26 +44,6 @@ struct TileAction {
     }
 }
 
-/// One of several lines under a tile's figure, where they aren't alike.
-struct TileNote {
-    enum Tone {
-        /// As a tile's one note: what it tracks.
-        case note
-        /// Its description.
-        case plain
-        /// Whose it is.
-        case name
-    }
-
-    var words: String
-    var tone = Tone.note
-    /// The most lines it takes.
-    var lines: Int?
-    /// Where its line breaks when it must: between these ("An amount", "20 km
-    /// a week"), never inside one. `words` is the line they make.
-    var phrases: [String] = []
-}
-
 /// How large a tile's name is.
 enum TileTitleSize {
     /// A board's tile.
@@ -120,9 +100,9 @@ struct Tile<Chart: View>: View {
     ///   - valuePending: The figure is still on its way: a grey block in its
     ///     place, as tall, so nothing moves when it lands.
     ///   - unit: What follows the figure ("of 20 km").
-    ///   - note: The line under the figure.
+    ///   - note: The line under the figure, or under the name with no figure:
+    ///     "this week", someone's words, the kind of tracker it is ("An amount").
     ///   - noteLines: The most lines it takes; `nil` is as many as it needs.
-    ///   - notes: Several lines in its place.
     ///   - byline: Whose it is ("@jonas.bsky.social"), held at the tile's foot
     ///     over its action, so a row of tiles lines up. A `.row` tile draws none.
     ///   - caption: The line under the chart. A `.row` tile draws none.
@@ -136,7 +116,7 @@ struct Tile<Chart: View>: View {
         color: TrackerLabel?, emoji: String? = nil, title: String, titleSize: TileTitleSize = .md, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
-        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], byline: String? = nil, caption: String? = nil,
+        note: String? = nil, noteLines: Int? = nil, byline: String? = nil, caption: String? = nil,
         action: TileAction? = nil, target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false,
         size: TileSize = .md, span: Int = 1,
         layout: TileLayout = .column, @ViewBuilder chart: () -> Chart
@@ -146,7 +126,7 @@ struct Tile<Chart: View>: View {
         content = TileContent(
             emoji: emoji, title: title, titleSize: titleSize, offProfile: offProfile, offProfileText: offProfileText, meta: meta,
             more: more, value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines,
-            notes: notes, byline: byline, caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected,
+            byline: byline, caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected,
             size: size, isWide: span > 1, layout: layout, chart: chart())
     }
 
@@ -161,7 +141,7 @@ extension Tile where Chart == EmptyView {
         color: TrackerLabel?, emoji: String? = nil, title: String, titleSize: TileTitleSize = .md, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
-        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], byline: String? = nil, caption: String? = nil,
+        note: String? = nil, noteLines: Int? = nil, byline: String? = nil, caption: String? = nil,
         action: TileAction? = nil, target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false,
         size: TileSize = .md, span: Int = 1,
         layout: TileLayout = .column
@@ -169,7 +149,7 @@ extension Tile where Chart == EmptyView {
         self.init(
             color: color, emoji: emoji, title: title, titleSize: titleSize, offProfile: offProfile, offProfileText: offProfileText,
             meta: meta, more: more, value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note,
-            noteLines: noteLines, notes: notes, byline: byline, caption: caption, action: action, target: target, linkLabel: linkLabel,
+            noteLines: noteLines, byline: byline, caption: caption, action: action, target: target, linkLabel: linkLabel,
             selected: selected, size: size, span: span, layout: layout, chart: { EmptyView() })
     }
 }
@@ -189,7 +169,6 @@ private struct TileContent<Chart: View>: View {
     let valueSize: TileValueSize
     let note: String?
     let noteLines: Int?
-    let notes: [TileNote]
     let byline: String?
     let caption: String?
     let action: TileAction?
@@ -432,35 +411,11 @@ private struct TileContent<Chart: View>: View {
             noteWords(note, .semibold).lineLimit(noteLines).foregroundStyle(label.palette.inkDeep)
                 .padding(.top, 4)
         }
-        if !notes.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(notes.indices, id: \.self) { line(notes[$0]) }
-            }
-            .padding(.top, 4)
-        }
     }
 
     /// "By @jonas.bsky.social" breaks before a dot, not inside a name.
     private func noteWords(_ note: String, _ weight: ConceptWeight? = nil) -> some View {
         words(HandleBreaks.within(note), .caption, weight: weight)
-    }
-
-    @ViewBuilder private func line(_ note: TileNote) -> some View {
-        switch note.tone {
-        case .note where note.phrases.count > 1:
-            // On one line where they fit; else a phrase to a line, and no dot
-            // left at a line's end.
-            ViewThatFits(in: .horizontal) {
-                noteWords(note.words, .semibold).lineLimit(1)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(note.phrases.indices, id: \.self) { noteWords(note.phrases[$0], .semibold) }
-                }
-            }
-            .foregroundStyle(label.palette.inkDeep)
-        case .note: noteWords(note.words, .semibold).lineLimit(note.lines).foregroundStyle(label.palette.inkDeep)
-        case .plain: noteWords(note.words).lineLimit(note.lines).foregroundStyle(Palette.ink2)
-        case .name: noteWords(note.words, .bold).lineLimit(note.lines).foregroundStyle(label.palette.ink).padding(.top, 2)
-        }
     }
 
     private func words(_ words: String, _ role: TypeRole, weight: ConceptWeight? = nil) -> some View {
@@ -484,7 +439,7 @@ private struct TileContent<Chart: View>: View {
     private func spoken(_ charts: [String]) -> String {
         let figure = valuePending ? DesignStrings.loading
             : value?.isEmpty != false ? nil : A11yText.amountText(value: value ?? "", unit: unit)
-        return ([meta, figure, note] + notes.map(\.words) + [isRow ? nil : byline, layout == .row ? nil : caption] + charts)
+        return ([meta, figure, note, isRow ? nil : byline, layout == .row ? nil : caption] + charts)
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

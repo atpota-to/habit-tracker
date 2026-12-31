@@ -44,10 +44,11 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   The Friends feed's last fixes came after that run of `TrackerUITests`: `FriendsUITests`
   (9, one of them for a phone) passed again over them on both, as did the
   package's tests and `TrackerTests`.
-  Someone else's tracker's tile came on 31 December, from the web's `e49254e4`, and
-  was not followed by a whole run: the package (6,065 in 499) and `TrackerTests`
-  (1,032 in 117) passed, and of `TrackerUITests` the five classes that draw the
-  tile and the gallery's tiles audit, on both (the session log has which).
+  Someone else's tracker's tile came on 31 December, from the web's `e49254e4`,
+  and the same day a Discover tile was cut to its kind and given a sheet. None
+  was followed by a whole run: after the last `TrackerTests` (1,032 in 117)
+  passed, and of `TrackerUITests` the five classes that draw the tile and the
+  gallery's tiles audit, on both (the session log has which).
   The app compiles without a warning. The tests don't: the ones in
   `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
   `UIDevice` in their `.enabled(if:)`, and the compiler says so.
@@ -2178,8 +2179,9 @@ default until you answer. These matter most:
     after Phase 8 (I-87 to I-93), Foundation Models (I-94 to I-96), iOS's
     Measurement System setting (I-66), the share card (I-63) and the done
     check (I-73).
-  - Six are the web's questions too (I-54, I-64, I-68, I-71, I-80,
-    I-109), and two of the build's (I-119, I-127): an answer other
+  - Five are the web's questions too (I-54, I-64, I-68, I-71, I-109;
+    I-80 was a sixth, closed on 2026-12-31 when the owner took the goal off
+    Discover's tiles), and two of the build's (I-119, I-127): an answer other
     than the default changes both apps together.
   - Settled by the fixes of 25 and 26 December 2026, in both apps: I-38 (a
     challenge's days, in Groups' words everywhere), I-51 (one tagline), I-122
@@ -3092,6 +3094,62 @@ What the research could not confirm without Xcode, and what the build found:
   - Run: "Status", at the top, has the counts. Not done by anyone: a signed
     archive, an upload, a device, a real account, a real group host.
   - The next free numbers: C-303, I-136, and AW in web-faults.
+- 2026-12-31: **A Discover tile's sheet**, on `claude/discover-tiles`, with the
+  web's change of the same day (web spec §10.40), after the owner's word once a
+  tile said only its kind: let it open in a sheet, to see the details first.
+  - A press on a Discover tile opens its sheet (`Screens/Friends/
+    DiscoverSheet.swift`; 13 §2.10): the tracker's emoji and name, its
+    description, then Kind, Goal and how it is set up (a form's columns, a time
+    tracker's categories, a list's choices, a project's count of steps), Whose
+    it is, which opens their profile, what a copy takes, and Track this too, or
+    Tracking it once you have your copy. `FriendsProfile.discoverDetails` builds
+    it from the public record alone, as the web's `discoverDetails` does (06
+    §2.5); its goal is `TrackerPage.goalRowWords`, the Goal row of someone
+    else's tracker page. A private column is named: its name is public and
+    comes with the copy. A profile's tiles open nothing, as before.
+  - C-303 is new: the tile's button is named "Run by @jonasberg.bsky.social.
+    See what it tracks" with its kind and owner as its value, and what a press
+    in the sheet leads to is done once the sheet has closed. No question is new;
+    the next free numbers are 304 and 136.
+  - Run, on a Mac with Xcode 27.2. Of the package, `FriendsProfileTests`
+    and `DiscoverPageTests` (21 tests in 2 suites, two of them new); the whole
+    of it was run after `main` came in (the next entry up). `TrackerTests`:
+    1,032 in 117 on the iPad Air 11, and on the iPhone 17 all but one, a
+    keyboard test (`SheetUnderAKeyboardTests`' `aShortStepAfterALongOneIsDrawn`)
+    that failed while both simulators ran at once and passed when its suite was
+    run alone. Of `TrackerUITests`, on both: `FriendsUITests` with the new
+    `testADiscoverTilesSheet`, `PrimitivesTests`, `ProfileTests`,
+    `PublicPagesUITests`, `RemoteTrackerTests` and `GalleryAuditTests`'
+    `testTiles` (48: all passed on the iPhone, 46 on the iPad, where 2 are for
+    a phone). Looked at: the sheet on the iPhone in both themes and on the
+    iPad, Track this too from it, and Whose it is. Not done: the rest of
+    `TrackerUITests`, a device, VoiceOver heard.
+- 2026-12-31: **A Discover tile says only its kind**, on `claude/discover-tiles`,
+  with the web's change of the same day (web spec §10.40), after the owner's word
+  on Discover: a tile shouldn't show a tracker's description or the detail of how
+  it is set up, just its type.
+  - A tile on Discover is the tracker's emoji, its name, what kind of tracker it is
+    ("An amount", "A form", "Notes"), whose it is and Track this too. It said the
+    goal after the kind ("An amount · 20 km a week") and the description under it
+    (06 §2.5, 10 §9.9, 13 §2.10). `FriendsProfile.discoverTile` builds it, as the
+    web's `discoverTile` does; `DiscoverPage.byline` gives its foot. Every tile is
+    202 high on a phone and 206 on an iPad, and the loading blocks with them. A
+    profile's tiles are as they were.
+  - Gone, since nothing else used them: `FriendsProfile.goalPhrase`, `discoverLine`
+    and `discoverParts` (the web's too), `DiscoverPage.Words`, `PublicTile.notes`,
+    and `TileNote` with `Tile`'s `notes` and the line broken between phrases that
+    came this morning.
+  - Owner question I-80 (a workout's count goal on Discover: "3 entries a week" or
+    "3 runs a week") is closed: neither is printed. No ruling and no question is
+    new; the next free numbers are as they were.
+  - Run, on a Mac with Xcode 27.2. The package: 6,062 tests in 499 suites, all
+    passing on macOS (five tests of what is gone, two new). `TrackerTests`: 1,032
+    in 117, none failed, on the iPhone 17 and on the iPad Air 11. Of
+    `TrackerUITests`, on both: `FriendsUITests`, `PrimitivesTests`, `ProfileTests`,
+    `PublicPagesUITests`, `RemoteTrackerTests` and `GalleryAuditTests`' `testTiles`
+    (47: all passed on the iPhone, 45 on the iPad, where 2 are for a phone). The
+    rest of `TrackerUITests` wasn't run. Looked at: Discover on the iPhone in both
+    themes and on the iPad in light. Not done: a device, VoiceOver heard.
 - 2026-12-31: **Someone else's tracker's tile**, on `claude/discover-tiles`, from
   the web's `e49254e4` (web spec §10.40), after the owner's notes on Discover on a
   phone: no emoji, a small name, the three dots out of line.

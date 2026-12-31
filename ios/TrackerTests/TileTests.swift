@@ -129,22 +129,18 @@ import TrackerKit
         #expect(tall.lastBaseline > 300 - 16 - 18 && tall.lastBaseline < 300 - 16, "its line is the last, 16 from the foot")
     }
 
-    /// "An amount · 40 km a week" is one line where it fits; else a phrase to a
-    /// line, never broken inside one, and no dot left at a line's end.
-    @Test func aNoteBreaksBetweenItsPhrases() throws {
-        let note = TileNote(words: "An amount · 40 km a week", phrases: ["An amount", "40 km a week"])
-        func lines(_ note: TileNote, in width: CGFloat) throws -> CGFloat {
-            (try height(Tile(color: .brick, title: "Run", notes: [note], size: .auto), in: width, .desktop) - 52 - 4) / 18
-        }
-        #expect(try lines(note, in: 334) == 1)
-        #expect(try lines(note, in: 170) == 2)
-        // As narrow as "40 km a week" alone.
-        #expect(try lines(note, in: 122) == 2)
-        // A phrase to a line, not the words wrapped where they fall: three
-        // phrases take three lines where the same words unbroken take two.
-        let three = TileNote(words: "An amount · 40 km a week · since May", phrases: ["An amount", "40 km a week", "since May"])
-        #expect(try lines(three, in: 170) == 3)
-        #expect(try lines(TileNote(words: three.words), in: 170) == 2)
+    /// Discover's tile (13 §2.10): what kind of tracker it is in one line of
+    /// 18, 4 under its name, then whose it is and its action. The blocks that
+    /// stand for it while it loads are as tall (`DiscoverSection`).
+    @Test func aDiscoverTileSaysItsKind() throws {
+        let found = Tile(
+            color: .brick, emoji: "🏃", title: "Run", titleSize: .lg,
+            more: MoreMenu(label: "More: report Run", items: [MenuItem(title: "Report this tracker", icon: .flag) {}]),
+            note: "An amount", byline: "@sam.bsky.social",
+            action: TileAction(label: "Track this too: Run", icon: .plus, text: "Track this too") {}, size: .auto)
+        // 14 round it; 40, 10 and 24; 4 and 18; 8 and 18; 8 and 44.
+        #expect(try height(found) == 202)
+        #expect(try height(found, in: 334, .desktop) == 206)
     }
 
     /// Someone's words take three lines at most; a figure's note all it needs.

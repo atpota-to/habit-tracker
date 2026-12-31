@@ -1,5 +1,5 @@
 // 13-screens-social-you.md §2.10: what Discover says with nothing to show, and
-// the words on its tiles. They were taken by running Discover.jsx on Node.
+// whose each tile's tracker is. They were taken by running Discover.jsx on Node.
 
 import Foundation
 import Testing
@@ -34,17 +34,19 @@ struct DiscoverPageTests {
         #expect(!DiscoverPage.showsTools(.dark) && [.offline, .loading, .ready, .failed].allSatisfy(DiscoverPage.showsTools))
     }
 
-    @Test func aTilesWords() {
-        let viewer = UnitsViewer(system: .metric, did: "did:plc:me"), us = Locale(identifier: "en_US")
-        func words(_ record: JSONObject, _ handle: String? = "jonas.test", description: String? = nil) -> DiscoverPage.Words {
-            DiscoverPage.words(DiscoveryRow(uri: "at://a/b/c", did: "a", handle: handle, kind: "number", description: description, record: record),
-                               locale: us, viewer: viewer)
+    /// A tile's foot: the handle with its "@", and nothing for a row with none.
+    @Test func whoseATileIs() {
+        func byline(_ handle: String?) -> String? {
+            DiscoverPage.byline(DiscoveryRow(uri: "at://a/b/c", did: "a", handle: handle, kind: "number", record: ["name": "Run"]))
         }
-        let run = words(["name": "Run", "inputMethod": "toggle", "description": "  Easy miles "])
-        #expect(run == .init(tracks: "Yes or no", phrases: ["Yes or no"], description: "Easy miles", owner: "@jonas.test"))
-        #expect(run.spoken == "Yes or no, Easy miles, @jonas.test")
-        #expect(words(["inputMethod": "toggle", "description": ""], "", description: "The row’s")
-            == .init(tracks: "Yes or no", phrases: ["Yes or no"], description: "The row’s"))
+        #expect(byline("jonas.test") == "@jonas.test")
+        #expect(byline("") == nil && byline(nil) == nil)
+    }
+
+    /// The tile as a button, and its sheet's rows.
+    @Test func aTilesSheet() {
+        #expect(DiscoverPage.opens("Run by @jonas.test") == "Run by @jonas.test. See what it tracks")
+        #expect(DiscoverPage.about == "About this tracker" && DiscoverPage.whoseItIs == "Whose it is")
     }
 
     @Test func eachNameSaysWhoseItIs() {

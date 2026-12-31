@@ -3685,14 +3685,12 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   offProfile: Bool = false, offProfileText:
   ", off your profile", meta: String?, more: MoreMenu?, value: String?,
   valuePending: Bool = false, unit: String?,
-  valueSize: .xl | .lg | .md | .sm, note: String?, noteLines: Int?, notes:
-  [TileNote] = [], byline: String?, caption: String?, action:
+  valueSize: .xl | .lg | .md | .sm, note: String?, noteLines: Int?,
+  byline: String?, caption: String?, action:
   TileAction?, target: ActionTarget?, linkLabel: String?, selected: Bool =
   false, size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
   chart }`; `TileAction(label:, icon:, text:, pressed: Bool?, held: Bool = false,
   busy: Bool = false, run:)` (the web's `action.disabled` is `held`);
-  `TileNote(words:, tone: .note | .plain | .name = .note, lines: Int?,
-  phrases: [String] = [])`;
   `TileSession(when:, rows: [String])`; `TileQuote(text:, when:)`.
   `DesignSystem/Data/Tile.swift`, `TileSession.swift`, `TileQuote.swift`.
 - Geometry: `l.tint`, `ink` text. iPad: radius 24, padding 16/18, min height
@@ -3732,19 +3730,17 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   the name's line as before (a head 44 high). `titleSize: .lg`: the name in
   the display face at 19/24 at 800 (`TypeRole.section`), two lines at most,
   and all it needs at the accessibility sizes, where none of a name is cut
-  (as a tracker's row, `TrackerRow`); `.md` is the 15/20 it was. `notes`,
-  in place of `note`: lines under the name, each 13/18, `.note` at 600 `l.inkDeep` (what it tracks), `.plain`
-  regular `ink` (its description), `.name` at 700 `l.ink`. A note with
-  `phrases` ("An amount", "40 km a week") is one line, `words`, where that
-  fits, and else a phrase to a line, never broken inside one and no dot left
-  at a line's end (`ViewThatFits(in: .horizontal)`; the web clips the dot
-  away); VoiceOver reads `words` either way. `byline`: whose it is
+  (as a tracker's row, `TrackerRow`); `.md` is the 15/20 it was. `note`
+  with no figure stands 4 under the name: on Discover the kind of tracker
+  ("An amount"), one line. `byline`: whose it is
   ("@jonasberg.bsky.social"), one line 13/18 at 700 `l.ink`, 8 above, held
   at the tile's foot over the action, so it and the action line up across a
   row of tiles whatever is over them; not drawn in the row layout; read
-  after the notes. A phone's half tile with a figure and its note is 160
+  after the note. A phone's half tile with a figure and its note is 160
   high (14 round it; 40, 10 and 24; 4 and 32; 4 and 18), 212 with a worded
-  action (8 and 44); 164 and 216 on an iPad.
+  action (8 and 44); 164 and 216 on an iPad. Discover's, with its kind, its
+  byline and its action, is 202 (14 round it; 40, 10 and 24; 4 and 18; 8
+  and 18; 8 and 44), 206 on an iPad.
 - Action: one round 44pt `surface` button above the tile's own hit area,
   `l.ink` icon ("+" for a counter, named "Add 1 to Water"), or worded (wraps
   inside the tile, never overflowing: D15 "Track this too"); pressed: `l.solid`
@@ -6319,3 +6315,13 @@ drawn whole on its chip on both simulators, so `GalleryAuditTests` passes
 over the three in the tiles section, with that reason beside them, and the
 long name on an iPad, which is among the wrapped words whose frame is as
 wide as their longest line.
+
+## Update log (2026-12-31: a Discover tile says only its kind)
+
+§9.9, from the web's change of the same day (web spec §10.40; 13 §2.10). A
+Discover tile's one line under its name is the kind of tracker, the tile's
+plain `note`, so `TileNote` and `Tile`'s `notes` are gone: nothing else drew
+several unlike lines, a description or a line broken between phrases. The
+gallery's "Tile actions" tiles say "An amount" and "Yes or no". Suites:
+`TileTests` (`aDiscoverTileSaysItsKind`, a Discover tile's 202 and 206, in
+place of `aNoteBreaksBetweenItsPhrases`), `GalleryAuditTests`.

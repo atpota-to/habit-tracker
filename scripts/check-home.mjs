@@ -19,7 +19,6 @@ import { fmtFor, rankRows } from '../src/utils/groups.js'
 import * as K from '../src/utils/kept.js'
 import * as R from '../src/utils/readings.js'
 import { goalClause } from '../src/utils/goalText.js'
-import { goalPhrase } from '../src/utils/friendsProfile.js'
 import * as U from '../src/utils/units.js'
 import { weekWindow } from '../src/utils/dates.js'
 import * as BT from '../src/utils/boardTiles.js'
@@ -1246,10 +1245,6 @@ check('a thousand reads as a thousand where "." groups', () => {
     const monday = new Date('2026-10-19T08:00')
     eq(H.newWeekReadings({ trackers: [steps(weekly)], entriesByTracker: { [steps(weekly).uri]: list }, now: monday }).map((x) => x.value), ['500 of 1.000 steps · last week 1.250'])
     eq(K.weekSummary(steps(weekly), [e('2026-10-13', 1250)], { window: weekWindow(new Date('2026-10-14T12:00'), new Date('2026-10-14T12:00')), now: new Date('2026-10-14T12:00') }), '1.250 of 1.000 steps')
-    const row = (goal, scale = 0) => ({ uri: 'at://them/app.ethogram.number/s', record: { name: 'Run', unit: 'km', scale, goal } })
-    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 1000 })), '1.000 km a day')
-    eq(goalPhrase(row({ type: 'reach', aggregation: 'latest', targetValue: 100000 }, 1)), '10.000 km a day')
-    eq(goalPhrase(row({ type: 'reach', basis: 'count', aggregation: 'latest', targetValue: 2000 })), '2.000 entries a day')
   } finally {
     Number.prototype.toLocaleString = real
   }

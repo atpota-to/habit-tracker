@@ -68,6 +68,40 @@ public struct TrackerTile: Sendable, Hashable {
     }
 }
 
+/// A Discover tile's sheet: what Track this too would copy, said before you
+/// copy it (`discoverDetails`).
+public struct DiscoverDetails: Sendable, Hashable {
+    public struct Row: Sendable, Hashable, Identifiable {
+        /// `kind`, `goal`, `columns`, `categories`, `choices` or `steps`.
+        public var key: String
+        public var label: String
+        public var value: String
+        /// A list of names, which reads under its label rather than beside it.
+        public var isWide: Bool
+
+        public var id: String { key }
+
+        public init(key: String, label: String, value: String, isWide: Bool = false) {
+            self.key = key
+            self.label = label
+            self.value = value
+            self.isWide = isWide
+        }
+    }
+
+    /// Its colour, its emoji and its name, as its tile wears them.
+    public var tile: TrackerTile
+    /// The tracker's own, as written; empty with none.
+    public var description: String
+    public var rows: [Row]
+
+    public init(tile: TrackerTile, description: String, rows: [Row]) {
+        self.tile = tile
+        self.description = description
+        self.rows = rows
+    }
+}
+
 /// A kind Discover can narrow to.
 public struct DiscoverKind: Sendable, Hashable {
     public var value: String
@@ -208,14 +242,21 @@ public enum FriendsProfile {
         return tile
     }
 
-    private static func weekTile(_ row: DiscoveryRow, _ entries: [EntryRef], now: Date, dates: Dates, locale: Locale,
-                                 viewer: UnitsViewer) -> TrackerTile {
+    /// What every tile of someone's tracker starts from: its colour, its
+    /// emoji and its name, and nothing to read yet.
+    private static func tileBase(_ row: DiscoveryRow) -> TrackerTile {
         let v = row.record ?? [:]
         // The discovery row's name stands in for a record without one.
         let named = text(v["name"]) == nil ? v.merging(text(row.name).map { ["name": .string($0)] } ?? [:]) { $1 } : v
-        var tile = TrackerTile(uri: text(row.uri), color: TrackerLabels.labelOf(v["color"]?.stringValue)?.rawValue ?? "grey",
-                               emoji: TrackerGlyph.emoji(for: GlyphSubject(substrate: substrateWord(row), value: TrackerValue(raw: named))),
-                               title: text(v["name"]) ?? text(row.name) ?? "A tracker")
+        return TrackerTile(uri: text(row.uri), color: TrackerLabels.labelOf(v["color"]?.stringValue)?.rawValue ?? "grey",
+                           emoji: TrackerGlyph.emoji(for: GlyphSubject(substrate: substrateWord(row), value: TrackerValue(raw: named))),
+                           title: text(v["name"]) ?? text(row.name) ?? "A tracker")
+    }
+
+    private static func weekTile(_ row: DiscoveryRow, _ entries: [EntryRef], now: Date, dates: Dates, locale: Locale,
+                                 viewer: UnitsViewer) -> TrackerTile {
+        let v = row.record ?? [:]
+        var tile = tileBase(row)
         func described() -> TrackerTile {
             tile.note = JSText.trim(text(v["description"]) ?? row.description ?? "")
             return tile
@@ -362,87 +403,61 @@ public enum FriendsProfile {
         }
     }
 
-    /// "a day", "a week", … by a goal's period or its cadence.
-    private static func per(_ period: String?) -> String? {
-        switch period {
-        case "day", "daily": "a day"
-        case "week", "weekly": "a week"
-        case "month", "monthly": "a month"
-        case "year", "yearly": "a year"
-        default: nil
-        }
+    /// A Discover tile: the tracker's colour, emoji and name, and what kind it
+    /// is ("An amount", "A form", "Notes") as its note. Nothing of how its
+    /// owner set it up or how they are doing: no goal, no description, no
+    /// columns, no steps done. Those are on the tracker once you track it.
+    public static func discoverTile(_ row: DiscoveryRow) -> TrackerTile {
+        var tile = tileBase(row)
+        tile.note = kindWords(row)
+        return tile
     }
 
-    /// A tracker's goal as a short phrase: "20 km a week", "8 glasses a day",
-    /// "3 times a week", "under 2 coffees a day", "7h to 9h", "9 steps". ""
-    /// without one, or for one read off a form's column or total. A measured
-    /// amount reads in the viewer's units.
-    public static func goalPhrase(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String {
+    /// `discoverDetails(row)`: a Discover tile's sheet. The tile's colour,
+    /// emoji and name, the tracker's description, and its rows: the kind as
+    /// the tile says it, the goal as someone else's tracker page says it
+    /// (`TrackerPage.goalRowWords`; a project has none), then how it is set
+    /// up: a form's or a workout's columns, a clock's categories, a notes
+    /// tracker's choices, each by name, and how many steps a project has.
+    /// Everything is the public record's: nothing of its owner's entries, and
+    /// a column kept in their private space is named, as its name is in the
+    /// record and comes with the copy.
+    public static func discoverDetails(_ row: DiscoveryRow, now: Date, cal: JSCalendar, locale: Locale,
+                                       viewer: UnitsViewer) -> DiscoverDetails {
         let v = row.record ?? [:]
         let substrate = substrateWord(row)
-        if substrate == "project" {
+        var rows = [DiscoverDetails.Row(key: "kind", label: "Kind", value: kindWords(row))]
+        let tracker = TrackerRef(uri: row.uri, rkey: "", collection: Substrate(rawValue: substrate)?.collection.nsid ?? "", value: v)
+        if let goal = TrackerPage.goalRowWords(tracker, now: now, cal: cal, locale: locale, viewer: viewer) {
+            rows.append(.init(key: "goal", label: "Goal", value: goal))
+        }
+        func list(_ key: String, _ label: String, _ names: [String]) {
+            if !names.isEmpty { rows.append(.init(key: key, label: label, value: names.joined(separator: ", "), isWide: true)) }
+        }
+        switch substrate {
+        case "dataset":
+            list("columns", "Columns", names(v["fields"]) { field in
+                let column = field.objectValue
+                return jsTruthy(column?["label"]) ? column?["label"] : column?["key"]
+            })
+        case "time": list("categories", "Categories", names(v["categories"]))
+        case "list": list("choices", "Choices", names(v["vocabulary"]))
+        case "project":
             let steps = v["milestones"]?.arrayValue?.count ?? 0
-            return steps == 0 ? "" : "\(steps) \(steps == 1 ? "step" : "steps")"
+            if steps > 0 { rows.append(.init(key: "steps", label: "Steps", value: String(steps))) }
+        default: break
         }
-        guard let goal = v["goal"]?.objectValue, let type = text(goal["type"]) else { return "" }
-        let basis = Analytics.truthyString(goal["basis"])
-        if let basis, basis != "value", basis != "count" { return "" }
-        let number = substrate == "number"
-        let scale = number ? v["scale"]?.intValue ?? 0 : 0
-        let unit = number ? text(v["unit"]) ?? row.unit ?? "" : ""
-        let holder = FigureHolder(uri: row.uri, value: v)
-        func amount(_ key: String) -> String {
-            let raw = Analytics.numberOr0(goal[key])
-            if substrate == "time" { return DurationText.formatDurationPadded(max(0, jsRound(raw))) }
-            let counted = substrate == "list" || basis == "count"
-            if !counted, number,
-               let figure = Figures.isMeasured(holder)
-               ? FigureHelpers.goalFigure(holder, goal: goal, raw: raw, FigureOpts(trim: true), viewer: viewer) : nil {
-                return figure
-            }
-            let figure = short(fromStored(raw, scale: scale), scale: scale, locale: locale)
-            if counted { return "\(figure) \(raw == 1 ? "entry" : "entries")" }
-            return unit.isEmpty ? figure : "\(figure) \(unit)"
-        }
-        let cadence = goal["cadence"]?.objectValue
-        let often = per(Analytics.truthyString(cadence?["frequency"]) ?? "daily") ?? "a day"
-        switch type {
-        case "streak":
-            let times = jsNumber(cadence?["timesPerPeriod"])
-            return times > 1 ? "\(jsNumberString(times)) times \(often)" : "every \(often.dropFirst(2))"
-        case "range":
-            return "\(amount("min")) to \(amount("max"))"
-        case "limit":
-            return "under \(amount("targetValue")) \(often)"
-        default:
-            break
-        }
-        let target = amount("targetValue")
-        let period = Analytics.truthyString(goal["period"])
-        switch Analytics.truthyString(goal["aggregation"]) ?? "latest" {
-        case "latest":
-            return period == nil || period == "day" ? "\(target) a day" : target
-        case "mean":
-            return "\(target) on average"
-        default:
-            if period == "rolling" {
-                let days = Analytics.numberOr0(goal["rollingWindowDays"])
-                return "\(target) over \(jsNumberString(days == 0 ? 7 : days)) days"
-            }
-            return per(period).map { "\(target) \($0)" } ?? "\(target) in all"
-        }
+        return DiscoverDetails(tile: tileBase(row), description: JSText.trim(text(v["description"]) ?? row.description ?? ""), rows: rows)
     }
 
-    /// What a Discover tile says a tracker tracks before you copy it: "An
-    /// amount · 20 km a week", "Notes".
-    public static func discoverLine(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String {
-        discoverParts(row, locale: locale, viewer: viewer).joined(separator: " · ")
-    }
-
-    /// The same as its phrases, ["An amount", "20 km a week"]: a narrow tile
-    /// breaks the line between two, never inside one.
-    public static func discoverParts(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> [String] {
-        [kindWords(row), goalPhrase(row, locale: locale, viewer: viewer)].filter { !$0.isEmpty }
+    /// `namesOf`: the names in a list a record keeps, as written, less the
+    /// empty ones (`String(x ?? '').trim()`).
+    private static func names(_ list: JSONValue?, _ name: (JSONValue) -> JSONValue? = { $0 }) -> [String] {
+        (list?.arrayValue ?? []).compactMap { item in
+            guard let named = name(item), named != .null else { return nil }
+            let words = JSText.trim(jsString(named))
+            return words.isEmpty ? nil : words
+        }
     }
 
     /// Does a row match one of `discoverKinds` (by its value)? The AppView
@@ -514,13 +529,6 @@ public enum FriendsProfile {
     private static func rounded(_ real: Double, scale: Int) -> Double {
         let power = Scale.pow10[min(max(0, scale), 2)]
         return jsRound(real * power) / power
-    }
-
-    /// `fmt` with no decimals where they are all zeros: "20", not "20.00". A
-    /// locale's grouping keeps its own ("1.000" in German, I-28).
-    private static func short(_ real: Double, scale: Int, locale: Locale) -> String {
-        let shown = rounded(real, scale: scale)
-        return fixed(shown, scale: shown.rounded(.towardZero) == shown ? 0 : scale, locale: locale)
     }
 
     /// `x || null` for a string.

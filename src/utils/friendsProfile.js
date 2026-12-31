@@ -17,9 +17,8 @@ import { levelWords } from './levelText.js'
 import { levelingFromXp } from './leveling.js'
 import { streak as checkinStreak } from './checkin.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
-import { goalFigure } from './figureHelpers.js'
 import { fieldOnBroadcast } from './fieldPrivacy.js'
-import { workoutWeek } from './trackerPage.js'
+import { goalRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout, sportOf } from './workout.js'
 import { emojiFor } from './trackerGlyph.js'
 
@@ -162,8 +161,6 @@ function fmt(real, scale) {
   const digits = Math.min(Math.max(0, scale || 0), 2)
   return round(real, digits).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
-// A target with no decimals where they are all zeros, in any locale: "20", "20,5", "1.000".
-const fmtShort = (real, scale) => fmt(real, Number.isInteger(round(real, Math.min(Math.max(0, scale || 0), 2))) ? 0 : scale)
 
 /**
  * One of someone's public trackers as a tile (D15): `{ uri, color, title,
@@ -195,10 +192,12 @@ export function trackerTile(row, entries = [], now = new Date(), { partial = fal
   return { ...tile, note: tile.note.replace(/this week$/, 'lately') }
 }
 
-function weekTile(row, entries, now) {
+// What every tile of someone's tracker starts from: its colour, its emoji
+// and its name, and nothing to read yet.
+function tileBase(row) {
   const v = row?.record || {}
   const substrate = row?.kind || v.substrate || 'number'
-  const base = {
+  return {
     uri: row?.uri || null,
     color: labelOf(v.color) || 'grey',
     // The emoji it wears on every screen (D-37): its own, else its stand-in.
@@ -209,6 +208,12 @@ function weekTile(row, entries, now) {
     note: '',
     quote: null,
   }
+}
+
+function weekTile(row, entries, now) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  const base = tileBase(row)
   const describe = () => ({ ...base, note: String(v.description || row?.description || '').trim() })
   const wk = weekKeys(now)
   const week = inWeek(entries, wk)
@@ -326,72 +331,56 @@ export function kindWords(row) {
   return 'An amount'
 }
 
-const PER = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', month: 'a month', monthly: 'a month', year: 'a year', yearly: 'a year' }
+/**
+ * A Discover tile: the tracker's colour, emoji and name, and what kind it
+ * is ("An amount", "A form", "Notes"), as the tile's note. Nothing of how its
+ * owner set it up or how they are doing: no goal, no description, no
+ * columns, no steps done. Those are on the tracker once you track it.
+ */
+export function discoverTile(row) {
+  return { ...tileBase(row), note: kindWords(row) }
+}
+
+// The names in a list a record keeps (a form's columns, a clock's
+// categories), as written, less the empty ones.
+const namesOf = (list, nameOf = (x) => x) =>
+  (Array.isArray(list) ? list : []).map((x) => String(nameOf(x) ?? '').trim()).filter(Boolean)
 
 /**
- * A tracker's goal as a short phrase with its unit: "20 km a week",
- * "8 glasses a day", "every day", "3 times a week", "under 2 a day",
- * "7h to 9h", "9 steps"; '' without one (or one this can't say plainly).
+ * A Discover tile's sheet (spec §10.40): what Track this too would copy, said
+ * before you copy it. The tile's colour, emoji and name, the tracker's
+ * `description`, and `rows`, each `{ key, label, value, wide? }`:
+ *
+ *   kind        "An amount" (kindWords, as the tile says it)
+ *   goal        "20 km a week", "No goal" (trackerPage.js#goalRowWords, as
+ *               someone else's tracker page says it; a project has none)
+ *   columns     a form's or a workout's columns, by name
+ *   categories  what a clock's time is filed under
+ *   choices     what a notes tracker picks from
+ *   steps       how many steps a project has
+ *
+ * `wide` marks a list of names, which reads under its label rather than
+ * beside it. Everything is the public record's: nothing of the owner's
+ * entries, and a column kept in their private space is named, as its name is
+ * in the record and comes with the copy (fieldPrivacy.js#FIELD_PRIVACY_NOTES).
  */
-export function goalPhrase(row) {
+export function discoverDetails(row, { now = new Date() } = {}) {
   const v = row?.record || {}
   const substrate = row?.kind || v.substrate || 'number'
+  const rows = [{ key: 'kind', label: 'Kind', value: kindWords(row) }]
+  const goal = goalRowWords({ uri: row?.uri || null, substrate, value: v }, { now })
+  if (goal != null) rows.push({ key: 'goal', label: 'Goal', value: goal })
+  const list = (key, label, names) => {
+    if (names.length) rows.push({ key, label, value: names.join(', '), wide: true })
+  }
+  if (substrate === 'dataset') list('columns', 'Columns', namesOf(v.fields, (f) => f?.label || f?.key))
+  if (substrate === 'time') list('categories', 'Categories', namesOf(v.categories))
+  if (substrate === 'list') list('choices', 'Choices', namesOf(v.vocabulary))
   if (substrate === 'project') {
-    const n = Array.isArray(v.milestones) ? v.milestones.length : 0
-    return n ? `${n} ${n === 1 ? 'step' : 'steps'}` : ''
+    const steps = Array.isArray(v.milestones) ? v.milestones.length : 0
+    if (steps) rows.push({ key: 'steps', label: 'Steps', value: String(steps) })
   }
-  const g = v.goal
-  if (!g || !g.type) return ''
-  if (g.basis && g.basis !== 'value' && g.basis !== 'count') return ''
-  const time = substrate === 'time'
-  const scale = substrate === 'number' ? v.scale || 0 : 0
-  const unit = substrate === 'number' ? v.unit || row?.unit || '' : ''
-  // A measured amount's goal reads in the reader's units, trimmed as a target
-  // is ("20 km a week", "12.43 mi a week"); the row's uri names its owner.
-  const t = { uri: row?.uri, value: v }
-  const amount = (raw) => {
-    if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
-    if (substrate === 'list' || g.basis === 'count') {
-      const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
-      return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
-    }
-    const m = substrate === 'number' ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null
-    if (m != null) return m
-    const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
-    return unit ? `${n} ${unit}` : n
-  }
-  const freq = g.cadence?.frequency || 'daily'
-  if (g.type === 'streak') {
-    const times = Number(g.cadence?.timesPerPeriod) || 1
-    const per = PER[freq] || 'a day'
-    return times > 1 ? `${times} times ${per}` : `every ${per.replace(/^a /, '')}`
-  }
-  if (g.type === 'range') return `${amount(g.min ?? 0)} to ${amount(g.max ?? 0)}`
-  if (g.type === 'limit') return `under ${amount(g.targetValue ?? 0)} ${PER[freq] || 'a day'}`
-  // reach
-  const agg = g.aggregation || 'latest'
-  const target = amount(g.targetValue ?? 0)
-  if (agg === 'latest') return !g.period || g.period === 'day' ? `${target} a day` : target
-  if (agg === 'mean') return `${target} on average`
-  if (g.period === 'rolling') return `${target} over ${Number(g.rollingWindowDays) || 7} days`
-  return g.period && PER[g.period] ? `${target} ${PER[g.period]}` : `${target} in all`
-}
-
-/**
- * The line a Discover tile prints about what a tracker tracks before you
- * copy it (it has no public figures of yours yet): "An amount · 20 km a week",
- * "Yes or no · every day", "A project · 9 steps", "Notes".
- */
-export function discoverLine(row) {
-  return discoverParts(row).join(' · ')
-}
-
-/**
- * That line's phrases, apart: `['An amount', '20 km a week']`, `['Notes']`.
- * A narrow tile breaks the line between them, never inside one.
- */
-export function discoverParts(row) {
-  return [kindWords(row), goalPhrase(row)].filter(Boolean)
+  return { ...tileBase(row), description: String(v.description || row?.description || '').trim(), rows }
 }
 
 /**

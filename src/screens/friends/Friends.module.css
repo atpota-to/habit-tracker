@@ -319,11 +319,10 @@
 }
 
 /* Discover's tiles while they read: the Board's two columns and a landed
-   tile's height (its emoji, name, "An amount · 20 km a week", whose it is
-   and Track this too: 220px on a phone, where that line takes two, 206px on
-   desktop). */
+   tile's height (its emoji, name, what kind it is, whose it is and Track
+   this too: 202px on a phone, 206px on desktop). */
 .tileSkeletons {
-  --tile-skeleton-h: 220px;
+  --tile-skeleton-h: 202px;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -623,53 +622,32 @@
   min-width: 0;
 }
 
-/* The tile's words (in its note slot, under its name): what it tracks and
-   its description in two lines at most. Whose it is sits at the tile's
-   foot (Tile's byline). */
-.discWords {
+/* A Discover tile's sheet: the description as written, the rows, then what
+   a copy takes. */
+.discSheet {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-4);
   min-width: 0;
 }
 
-/* "An amount" and "20 km a week" each stay whole: a two-column tile
-   breaks between them, not after "a". One too long for the tile still
-   wraps inside itself. The dot between two belongs to the second, drawn
-   in its left gutter; the line is pulled left by that gutter and cut
-   there, so a phrase that starts a line shows no dot and none is left
-   hanging at a line's end. */
-.discWhat {
-  --disc-sep: 0.9em;
-  display: flex;
-  flex-wrap: wrap;
-  margin-left: calc(-1 * var(--disc-sep));
-  clip-path: inset(0 0 0 var(--disc-sep));
-  color: var(--l-ink-deep);
+/* Both lines start where the rows' words do. */
+.discAbout,
+.discNote {
+  padding: 0 6px;
 }
 
-.discPart {
-  position: relative;
-  min-width: 0;
-  padding-left: var(--disc-sep);
-}
-
-.discPart + .discPart::before {
-  content: '·';
-  position: absolute;
-  left: 0;
-  width: var(--disc-sep);
-  text-align: center;
-}
-
-.discDesc {
-  font-weight: var(--fw-medium);
-  color: var(--ink-2);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.discAbout {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
   overflow-wrap: anywhere;
+}
+
+.discNote {
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-semibold);
+  color: var(--dim);
 }
 
 /* ---- The desktop rail (DD5: 340px) ---- */

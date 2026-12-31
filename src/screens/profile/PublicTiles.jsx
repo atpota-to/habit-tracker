@@ -8,8 +8,10 @@
 // words, then whose it is (`byline`, Discover's "@handle") and the action
 // held at the foot, so a row of tiles lines up whatever each one says.
 //
-// A caller may replace the tile's words under its title (`note`, Discover's
-// "what it tracks" and its description). `name` is what the action's
+// Discover's tile says only what kind of tracker it is
+// (utils/friendsProfile.js#discoverTile), and a press on it opens the rest
+// in a sheet (`onSelect`, named by `linkLabel`; friends/DiscoverSheet.jsx).
+// A profile's tile opens nothing. `name` is what the action's
 // accessible name calls the tracker when its title alone wouldn't tell it
 // apart from the next tile's (utils/friendsProfile.js#tileNames: "Run by
 // @jonasberg.bsky.social").
@@ -30,7 +32,7 @@ import { TRACK_TOO_WAITS, trackThisToo } from '../friends/trackToo.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import s from './Profile.module.css'
 
-export function PublicTile({ row, tile, copy, menu, caption, note, byline, name }) {
+export function PublicTile({ row, tile, copy, menu, caption, byline, name, onSelect, linkLabel }) {
   const named = name || tile.title
   const own = useOwnRecords()
   const signedOut = useSignedOut()
@@ -60,12 +62,14 @@ export function PublicTile({ row, tile, copy, menu, caption, note, byline, name 
       valueSize="sm"
       // A list's last note reads under its title (D15 "Garden log"), so the
       // action keeps the foot to itself.
-      note={note !== undefined ? note : tile.quote ? `“${tile.quote.text}”` : tile.note || undefined}
+      note={tile.quote ? `“${tile.quote.text}”` : tile.note || undefined}
       caption={caption}
       byline={byline}
       action={signedOut ? undefined : action}
+      onSelect={onSelect}
+      linkLabel={onSelect ? linkLabel : undefined}
       size="auto"
-      className={tile.quote && note === undefined ? `${s.tile} ${s.quoteTile}` : s.tile}
+      className={tile.quote ? `${s.tile} ${s.quoteTile}` : s.tile}
     />
   )
 }

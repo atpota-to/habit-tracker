@@ -1718,10 +1718,12 @@ Just you).
 - **Friends.** Pull down on a phone to read the feed again. Discover lists
   other people's public trackers, searchable and narrowed by kind, each a
   Track this too away. A tile leads with the tracker's emoji and name, then
-  what it tracks ("An amount · 20 km a week", broken between its phrases on
-  a narrow tile, never inside one, the dot dropped where the line breaks)
-  and its description in two lines at most,
-  with whose it is and Track this too at the foot. DD5's "You follow them on Bluesky" card hides while
+  what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
+  and nothing more: no goal, no description, no figure of its owner's, no
+  note quoted (§10.40). Whose it is and Track this too are at the foot. A
+  press on the tile opens its sheet (a dialog on desktop): the tracker's
+  description, its kind, its goal and how it is set up, the way to its
+  owner's profile, and Track this too (§10.40). DD5's "You follow them on Bluesky" card hides while
   there is nobody to show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
@@ -2938,8 +2940,46 @@ accessibility, product and privacy, a first-time user) led to:
     on desktop). Signed out, where a tile had no menu to make room for, it
     is 54px taller (160px and 164px), so a phone shows four tiles above the
     bar where it showed six. The boot screen's profile draws the chip too.
-    The iOS app draws the same tile (iOS spec 10 §9.9, 13 §5.6). What it
-    leaves open:
+    The iOS app draws the same tile (iOS spec 10 §9.9, 13 §5.6).
+
+    **On Discover a tile says only what kind of tracker it is** (the owner,
+    2026-12-31): "An amount", "A count", "Yes or no", "A rating", "Time
+    spent", "Notes", "A form", "A workout", "A project", "A game"
+    (`friendsProfile.js#discoverTile`, over `kindWords`). It printed the
+    goal after the kind ("An amount · 20 km a week", "A project · 9 steps")
+    and the tracker's description under it; both are gone, with the goal
+    phrase's code, since they are how one person set theirs up, not what you
+    would be copying into a list of strangers' trackers. Track this too
+    still copies the goal and the description with the rest; they show on
+    your copy. A Discover tile is 202px on a phone and 206px on desktop,
+    each one the same height. A profile's tiles are unchanged: they read
+    their owner's public figures, and a tracker with none says its
+    description.
+
+    **A press on a Discover tile opens its sheet** (the owner, 2026-12-31;
+    `screens/friends/DiscoverSheet.jsx` over
+    `friendsProfile.js#discoverDetails`; a dialog on desktop): what Track
+    this too would copy, said before you copy it. Its head is the
+    tracker's emoji and name. Then its description as written, and rows:
+    Kind ("An amount", as the tile says it), Goal as someone else's tracker
+    page says it ("20 km a week", "No goal"; a project has none), and how
+    it is set up, each a list of names under its label: a form's or a
+    workout's Columns, a clock's Categories, a notes tracker's Choices; a
+    project says how many Steps it has. The last row is Whose it is, the
+    handle, which opens its owner's profile. Under the rows is the one
+    line on what a copy takes ("Track this too makes your own copy: the
+    same setup, none of their entries."), and at the foot Track this too,
+    which closes the sheet, makes the copy and says so in the toast, as
+    the tile's does; once you have your copy it is Tracking it, the way to
+    it. While your trackers haven't loaded the action holds as the tile's
+    does, the line says why, and the sheet stays. Everything in it is the
+    tracker's public record: nothing of its owner's entries, and a column
+    kept in their private space is named, since its name is in the record
+    and comes with the copy (the owner is told so where they choose it,
+    `FIELD_PRIVACY_NOTES.private`). The whole tile is the press (its name
+    is the button: "Run by @jonasberg.bsky.social, An amount. See what it
+    tracks"); the dots and Track this too keep their own. A profile's tile
+    opens nothing. What it leaves open:
     - **axe's "needs review" on a signed-out profile on a phone**
       (`color-contrast`, ten nodes) is §10.25's false positive, where a
       background overlaps: the third row now runs under the bar, so axe
@@ -2948,5 +2988,9 @@ accessibility, product and privacy, a first-time user) led to:
       desktop, where nothing covers them.
     - **The Trackers board's own tiles** (D5, DD3) still lead with their
       figure and chart and draw no emoji.
-    - **A tile is not a link.** Nothing on Discover opens the tracker's page
-      before you copy it; the tile says what it tracks instead.
+    - **The sheet doesn't reach the tracker's own page** (its metric tiles,
+      read from its owner's entries): the way there is its owner's profile.
+      It doesn't say a tracker's unit where no goal does, a rating's range,
+      a game's scorecard or a project's steps by name, and it has no Report
+      (the tile's dots have it).
+    - **A profile's tile is not a link**: its figures are already on it.

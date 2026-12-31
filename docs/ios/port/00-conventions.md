@@ -76,14 +76,28 @@ or a check-in's card changes in place.
 **From the web's polish of 2026-12-31 (`e49254e4`)** (someone else's
 tracker's tile, on Discover and a profile's Trackers; web spec §10.40),
 carried: the tracker's emoji on a surface chip at the tile's head with More
-level with it, the name at the section size (two lines at most), whose it is
-held at the foot above Track this too, and "An amount · 20 km a week" broken
-between its phrases, the dot dropped where the line breaks
-(`friendsProfile.js#discoverParts` is `FriendsProfile.discoverParts`;
-`trackerTile`'s `emoji`, `trackerGlyph.js#emojiFor`'s, is `TrackerTile.emoji`).
+level with it, the name at the section size (two lines at most), and whose it
+is held at the foot above Track this too (`trackerTile`'s `emoji`,
+`trackerGlyph.js#emojiFor`'s, is `TrackerTile.emoji`).
 10 §9.9 has the tile, 13 §2.10 and §5.6 the two screens. It needed no ruling:
 the two apps draw the same. No exporter reads `friendsProfile.js`, so no
 fixture moved.
+
+**From the web's change of 2026-12-31 to Discover** (the owner: a tile there
+should say the type of tracker, not its description or the detail of how it is
+set up; web spec §10.40), carried: a Discover tile says only what kind of
+tracker it is under its name (`friendsProfile.js#discoverTile` is
+`FriendsProfile.discoverTile`). It printed "An amount · 20 km a week" and the
+description: `goalPhrase`, `discoverLine` and `discoverParts` are gone from
+both apps (06 §2.5), with the tile's several unlike notes (10 §9.9's
+`TileNote`). 13 §2.10 has the screen. No ruling: the two apps draw the same.
+I-80 is closed by it (§8). No exporter reads `friendsProfile.js`. And, the
+same day (the owner: let a tile open in a sheet, to see the details first), a
+press on a Discover tile opens its sheet, what Track this too would copy:
+the description, the kind, the goal, how it is set up, whose it is and Track
+this too (`friendsProfile.js#discoverDetails` is
+`FriendsProfile.discoverDetails`, `DiscoverSheet.jsx` is `DiscoverSheet`; 06
+§2.5, 13 §2.10). C-303 is where the app's differs.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3082,6 +3096,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-300 | Where VoiceOver goes in a sheet, once a press has taken its own button away or the sheet has turned to another page: `.accessibilityFocused` moves it on a page and does nothing in a sheet, not even in a bare SwiftUI one of a text and a button (iOS 27.2's simulator, heard on 28 December 2026), and `AccessibilityNotification.ScreenChanged()` alone lands on the grabber | **`.takesVoiceOver(turn)`** (`DesignSystem/Foundations/VoiceOverLanding.swift`), which looks the element up by its place and asks UIKit; a sheet's title through `SheetTitleFocus`. A page keeps `RouteFocus` and `.accessibilityFocused`. New sheets use it. The sheets that run an Atmosphere Group do; the others are in README's "Known and left". Owner 10 (§9.7). | nobody who can't see the sheet should be left at its top edge |
 | C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
+| C-303 | A Discover tile's sheet (web spec §10.40; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
 
 ---
 
@@ -3117,8 +3132,9 @@ withdrawn by 04's own verification, and I-65, I-67, I-69 and I-72 name no
 question (a log's "the next would be …"); they keep their numbers so every
 reference resolves. The rest are open, each with its default, under the
 headings below; the store's questions and the workout import's have
-headings of their own. Five are the web's questions too (I-54, I-64, I-68,
-I-71, I-80; I-78 was a sixth, answered by D-35): an answer other than the default changes both apps
+headings of their own. Four are the web's questions too (I-54, I-64, I-68,
+I-71; I-78 was a fifth, answered by D-35, and I-80 a sixth, closed on
+2026-12-31): an answer other than the default changes both apps
 together.
 
 **Raised by the 2026-12-17 update (web `7ad3c23`: #177's rest and #176):
@@ -3829,13 +3845,13 @@ colour" at the end.
   `setWorkoutColumn`). Heart rate read from Apple Health is I-81's. Touches
   05, 12.
 - **I-80 A workout's count goal in Discover.** Discover's line for a
-  workout with a count goal reads `A workout · 3 entries a week` (the web's
-  goal phrase counts a dataset's rows as entries), while its profile tile
+  workout with a count goal read `A workout · 3 entries a week` (the web's
+  goal phrase counted a dataset's rows as entries), while its profile tile
   reads `3 runs` and its challenge `Reach 12 runs` (13 §19.1 item 27).
-  Options: (a) keep the web's line (the port reads what the web reads);
-  (b) the sport's nouns, `A workout · 3 runs a week`, a change to 06's
-  `FriendsProfile` and the web's `friendsProfile.js` together. **Default:
-  (a).** Touches 06, 13.
+  Options were: (a) keep the web's line; (b) the sport's nouns, `A workout ·
+  3 runs a week`. **Closed on 2026-12-31: the owner took the goal off
+  Discover's tiles**, which say only `A workout` now, on both platforms, so
+  neither wording is printed (06 §2.5's `discoverTile`). Touched 06, 13.
 - **I-109 What a goal's spec text keeps** (P9.2, D-30; 05 §2.8.4, §5.4).
   The web's `goalLine` (`goalText.js`, 04 §2.10.1) writes a reach's
   `overall` but never `current`, and none of `countFrom`, `startDate` or
@@ -4552,3 +4568,15 @@ next free numbers are still 303 and 136.
 (the front matter, "From the web's polish of 2026-12-31"; 10 §9.9, 13 §2.10 and
 §5.6). No ruling and no question is new, so the next free numbers are still 303
 and 136.
+
+**A Discover tile says only its kind (2026-12-31).** The web's change of that
+day, carried (the front matter, "From the web's change of 2026-12-31 to
+Discover"; 06 §2.5, 10 §9.9, 13 §2.10). I-80 is closed. No ruling and no
+question is new, so the next free numbers are still 303 and 136.
+
+**A Discover tile's sheet (2026-12-31).** The web's change of the same day,
+carried (the front matter, "From the web's change of 2026-12-31 to Discover";
+06 §2.5, 13 §2.10): a press on a Discover tile opens what it is in a sheet.
+C-303 is new (the tile's name as a button, and what a press in the sheet leads
+to waiting for the sheet to close). The next free numbers are 304 for a ruling
+and 136 for a question.

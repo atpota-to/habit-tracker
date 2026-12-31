@@ -326,13 +326,10 @@ import Testing
             """, did: B.MIRA)
         #expect(Self.tile(amount, [#"{"date":"2026-10-13","value":5230000}"#, #"{"date":"2026-10-15","value":10000000}"#])
             == ["15.23 km this week", "9.46 mi this week"])
-        #expect(Self.both { P.discoverLine(Self.discovered(amount), locale: B.gb, viewer: $0) }
-            == ["An amount · 20 km a week", "An amount · 12.43 mi a week"])
+        // Discover says only what kind it is, in either system.
+        #expect(P.discoverTile(Self.discovered(amount)).note == "An amount" && P.discoverTile(Self.discovered(run)).note == "A workout")
         #expect(P.discoverKinds.map(\.label) == ["Any kind", "Yes or no", "A count", "An amount", "A rating", "Time spent", "Notes",
                                                  "A form", "A workout", "A project", "A game"])
-        // A row counts as an entry here, though its tile says runs (13 §19.1 item 27).
-        let thrice = B.with(run, ["goal": ["type": "reach", "basis": "count", "aggregation": "sum", "period": "week", "targetValue": 3]])
-        #expect(Self.both { P.discoverLine(Self.discovered(thrice), locale: B.gb, viewer: $0) } == Array(repeating: "A workout · 3 entries a week", count: 2))
         let form = Self.discovered(B.lifts)
         #expect(P.matchesKind(form, kind: "dataset") && !P.matchesKind(form, kind: "workout"))
     }
