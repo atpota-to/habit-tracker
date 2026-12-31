@@ -1537,8 +1537,8 @@ queues, sends or reads anything of an account.
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
 (form POST of the plan and the session token, navigates away; throws signed
 out), `openBillingPortal(oauthClient)` (form POST of the session token),
-`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
-stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
+`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
+stripeConfigured: bool | null, limits: { trackers, boards } | null }` (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go
 on `useAuth().mayLeave()`: §2.1). `supporter` is the union of
 every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
@@ -1559,6 +1559,15 @@ to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
 toasts it, strips the params and, after a success, reads your status again a
 few times (the webhook can land after the first read).
+`limits` and `supporter.endedAt` are what the free limits go by (D-42):
+`app/effects/LimitsWatcher.jsx` asks at launch, on coming back to the front and
+after a return from Stripe, `state/limitsStore.js` keeps the answer on the
+device, and the store's `useRoom()` (also `useTrackers().room`) says what is
+left: `{ limits, trackers, boards, past }`, `trackers` and `boards` how many
+more can be made (null for no limit) and `past` how many trackers are over.
+`utils/limits.js` has the rules and the words, `screens/shared/LimitNote.jsx`
+draws one with Support the app beside it, and `app/overlays.js#openSupport`
+opens the sheet (`screens/settings/SupportSheet.jsx`).
 `readSupporterSet(dids)` → `Set<did>` \| null (from the public
 `trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
@@ -2445,7 +2454,8 @@ sessionStorage when localStorage refuses, §5.7),
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
 `tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
-`tracker-bsky-graph-<did>`, `tracker-share-<did>`,
+`tracker-bsky-graph-<did>`, `tracker-support-<did>` (whether you support the
+app and the free limits, as last answered: `state/limitsStore.js`), `tracker-share-<did>`,
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,

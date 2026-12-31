@@ -1933,6 +1933,33 @@ Just you).
   There is no field to type an address in: it is the account's, from its
   host.
 
+- **Free limits and Support the app** (D-42; not drawn; every word is
+  `utils/limits.js`'s, with the numbers the server sends). Nothing is said
+  while there is room. The sentence comes where the limit is met, always with
+  Support the app beside it (secondary, never the page's primary), and no
+  colour, lock or badge marks it.
+  - **Little room left** (3 or fewer): New tracker's first step says "You can
+    add 2 more trackers without supporting the app."
+  - **No room:** New tracker is its title, "You can keep 10 active trackers
+    without supporting the app. Archive one to make room." and the button, in
+    place of the kinds. Duplicate, Unarchive and Track this too say the
+    same in a toast, and your own challenge's sheet beside its choice of a
+    new tracker. First run and New area say how many were picked and
+    how many there is room for, and don't go on.
+  - **A tracker past the limit** is read only, as an archived one: its row and
+    tile say "read only", its foot has Support the app in place of the log
+    button, with why over it ("Read only. You can keep 10 active trackers
+    without supporting the app, the oldest first. Archive older ones to use
+    this one."). Its figures, history, settings and More stay. No check-in
+    asks about it, and a connected one stops counting.
+  - **A custom board past the limit** reads "View only." with the same button,
+    and has no Add, Arrange or Edit. New board's sheet says there is no room in
+    place of the form.
+  - **The Support sheet** says what support gives and what there is without it
+    ("Without it you can keep 10 active trackers and 1 custom board."), then
+    Monthly, Yearly and On Patreon, each where it is set up. For 30 days after
+    support ends it gives the day the limits apply from.
+
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
   signed in: what the owner's PDS and the public AppView hold, all of it
@@ -3032,3 +3059,13 @@ accessibility, product and privacy, a first-time user) led to:
     - **iOS** has neither (plan P17.3).
     - **The words** on both, and the policy's lines, have had no legal
       review.
+42. **Free limits** (§6; D-42). No artboard draws them. What they leave open:
+    - **Which trackers stay usable** is by age alone, so using a newer one
+      means archiving older ones. Nothing lets you pick, which would take a
+      record of its own.
+    - **The price isn't on the sheet.** Checkout shows it before anyone pays.
+    - **No notice when a limit starts to apply** to an account already past
+      it: its trackers say so where they are, and nothing else does.
+    - **The end of support** is said on the Support sheet alone in those 30
+      days.
+    - **Group size** (D-42, "Open").

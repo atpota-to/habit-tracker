@@ -1409,4 +1409,5 @@ three things to settle first.
 It would reach only Atmosphere Groups at `groups.ethogram.app`. A private group
 is kept on its creator's own host, and a group on another host isn't ours.
 
-Not built. The plan is Phase 18.
+Built on the server and the web the same day (Phase 18), and off until Stripe can
+take a payment and the two numbers are in the backend's environment.

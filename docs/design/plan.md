@@ -50,8 +50,9 @@ is merged and deployed, and `ENABLE_EMAIL` is on in production
 and connecting Resend are the owner's (P17.4, `docs/EMAIL.md`); a sender for
 notices to everyone and onboarding mail aren't built (P17.5).
 **Phase 18** is D-42: 10 active trackers and 1 custom board free, more for
-supporters. Decided 2026-12-31, not built; group size (P18.6) waits for the
-owner.
+supporters. Decided and built 2026-12-31 on the server and the web (P18.1 to
+P18.4). It changes nothing until Stripe is set up and the numbers are in the
+backend's environment (P18.7); group size (P18.6) waits for the owner.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -682,26 +683,26 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
 
 ## Phase 18 · Free limits, lifted by supporting (D-42)
 
-Not built. Everything stays off until P18.7 (`limits: null` limits nothing), so
+Everything stays off until P18.7 (`limits: null` limits nothing), so
 each item can merge on its own.
 
-- [ ] **P18.1** The rule and where it comes from. `utils/limits.js`, pure: which
+- [x] **P18.1** The rule and where it comes from. `utils/limits.js`, pure: which
   trackers count, which stay usable (the oldest first), the same for boards,
   the 30 days after support ends, and the words. The numbers come from
   `/api/stripe/status` as `limits: { trackers, boards } | null`, set by the
   backend's environment, with when support ended. The last answer is kept on
   the device by DID (a new key in `utils/accountDeletion.js#DEVICE_KEYS`).
   `check-limits` asserts it, unknown and offline included.
-- [ ] **P18.2** Trackers. The store refuses a new or unarchived tracker past the
+- [x] **P18.2** Trackers. The store refuses a new or unarchived tracker past the
   cap (`createTracker`, `toggleArchive`), and every write of an entry to one
   that is read only, a connection's sync and an import with them; joining a
   challenge is let through. Each screen that treats an archived tracker as read
   only does the same for these, through one predicate in place of its own
   `archivedAt` test. New tracker, Duplicate, Track this too, New area's
   templates and first run say how many are left before anything is filled in.
-- [ ] **P18.3** Boards. New board past the cap, and editing or arranging one
+- [x] **P18.3** Boards. New board past the cap, and editing or arranging one
   that is read only.
-- [ ] **P18.4** Words. The Support sheet ("Nothing you track depends on it." is
+- [x] **P18.4** Words. The Support sheet ("Nothing you track depends on it." was
   no longer true), the Terms ("Supporters get a public badge."), the privacy
   policy if the status keeps anything new, with `POLICY_DATE`,
   `docs/SUPPORTERS.md`, and spec §6.
@@ -726,6 +727,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-31 | claude/brave-darwin-nmj9pq | P18.1 to P18.4 (D-42), server and web | **The free limits.** The numbers come from the backend (`FREE_TRACKERS`, `FREE_BOARDS`, `lib/limits.js`) with the supporter status, and only while Stripe can take a payment, so nothing changes until P18.7. `utils/limits.js` (pure) has the rules and the words; the store marks what is past a limit in `set()` and refuses a log, a new tracker, an unarchive and a board's edit; `isReadOnly` took the place of `archivedAt` where a screen means "takes no log". The Support sheet became an app overlay, since every place a limit is met opens it. **A fault found on the way, before anyone had subscribed**: the Stripe account is shared with Anisota, whose webhook ends a membership on any cancelled subscription with a `user_did`, which is what this app stamped too. It stamps `ethogram_did` now, its webhook skips what isn't ours, and the billing portal takes a configuration of its own (`docs/SUPPORTERS.md`). **Checked**: `check-limits` (109, the store run over a fake host), every other check script and `check-tokens`, the build, the backend's `check-appstore`, `check-account-delete`, `check-account-terms`, `check-native-auth`, `check-spaces`, `check-push`, `check-groups` and `check-hosts`; the harness's new `--limits` at 5/1, 11/1 and 12/1 over the list, the board, tracker pages, New tracker, first run, New area, a challenge and the Support sheet, with axe and a focus walk on three. **Not checked**: a payment, a real webhook, `check-account-sql`'s SQL run (PGlite isn't installed here). |
 | 2026-12-31 | claude/brave-darwin-nmj9pq | D-42 and Phase 18, written, not built | The owner chose limits over paid features: 10 active trackers and 1 custom board free, more for supporters, held by the app on what it lets you use rather than only on what it lets you make. Group size on our own host is left open: group-host has no member limit (read at `df9a0ee`), and joins from its console or another app don't pass through our backend. Checked the same day: no Stripe, App Store or Patreon settings in production, and no supporters, so nothing can be sold yet (P18.7). |
 | 2026-12-31 | claude/elegant-pascal-m72ww3 (after #204) | P17: live | The owner asked for it all merged and turned on. **Done, in this order**: `sql/034` applied to the live project (before the merge, checked in a rolled-back transaction); #204 merged as `20e07f7` (GitHub then marked #170 merged, its commits being in main); both Vercel projects deployed it; `ENABLE_EMAIL=true` set on the backend's production environment and the backend redeployed. **Checked on production, with no account**: before the merge the new addresses answered 404; after it `/account/terms` 401 with no session and 405 to a GET, `/account/email` 401, `/email/notify` and `/email/newsletter` 401 without their secrets, the client metadata unchanged (45 scope words, no `account:email`); `ethogram.app/privacy` and `/terms` carry the December 31 lines, no page errors. After the switch: the metadata has 46 words, the one added `account:email`; a sign-in started at `bsky.social` and at `pds.atpota.to` came back with each host's authorize address, the email word in the first request (the logs show no refusal); the public database key is refused on both private tables (42501), read and write. The only errors in the backend's logs since the deploy were this session's own three test calls (a host address is not a handle, so the scope registry's lookup fails and the base scope is used, as written). **Not checked**: no sign-in was finished, so the host's page with its email line, an address reaching the table and the terms step in front of a real account have not been seen; both tables were empty after the switch. **Left**: P17.4 (the owner's: one sign-in to look, a read of the policy, Resend), P17.3 (iOS, and the App Store label before any build goes out), P17.5. |
 | 2026-12-31 | #204 (claude/elegant-pascal-m72ww3, with #170's commits) | P17.1, P17.2; D-40, D-41 | The owner asked for a step where people accept the terms, and for the account's email address at sign-in so there is a list of the people who use the app. Two questions, both answered the same day: everyone is asked once (D-40), and everyone's address is kept for notices, with anything else only for those who say yes (D-41). **A miss, found before anything was merged**: this session first built the email half a second time, not having found the owner's open draft #170 (two rows below), whose table was already in the live project. The owner chose to keep #170, so its branch was merged into this one and the duplicate removed (`account-contact.js`, the Email sheet, `useEmailSettings`). **What this adds to #170**: the `ENABLE_EMAIL` switch (the email word is an extra, never in the base scope), the ladder that asks a refusing host again without it, a four-second limit on the host read, `sql/034` (the private `trackerapp_terms_acceptances`; `withheld` with its trigger, for someone who asks that their address not be kept; the deletion functions with both tables, so 028, 031 and 032 need no re-run), `/account/terms`, the gate's `terms` phase and its page with the newsletter's tick where an address is held, `mayWrite` in `useEmailChoices`, the two email rows on Settings only, one policy from both branches (`POLICY_DATE` December 31, `TERMS_VERSION` 1). **Checked**: `cd backend && npm run check` whole (`check-account-terms` 135, `check-account-sql` 741 with 027_account_email, 028_email_sending and 034 run in PGlite); `check-oauth-scopes` 142 (#170's, moved to the switch; a failed send's reason now never repeats an address); `check-terms` 238, `check-shell`, `check-you`, `check-account-deletion`, `check-welcome`, `check-sharing`, `check-spaces`, `check-bsky-graph`, `check-social-models`, `check-tokens`, `check-preview-social`; the build; the terms page and the newsletter sheet at both sizes in both themes with axe (0 violations) and a focus walk (0 problems); `--all` with `--terms accepted --email kept`. `sql/034` was applied to the live project before the merge and checked there in a rolled-back transaction (`docs/SETUP.md`). **Not checked**: whether a host lets someone decline the email line; the words have had no legal review; no Swift ran (the iOS app is unchanged). What was applied and turned on, and what real hosts answered, is in `docs/SETUP.md`'s status. **Next**: P17.4 (the owner's: Resend, a read of the policy), P17.5 (notices to everyone, onboarding mail, bounces), P17.3 (iOS, needs a Mac; with the switch on an iOS sign-in's address is kept too, so the App Store privacy label must say so first, `docs/ios/app-review.md`). |

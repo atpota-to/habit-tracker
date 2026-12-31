@@ -91,7 +91,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     records, P10), `utils/` (pure models,
     most asserted by a check script), `state/`
     (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
+    `libraryStore.js`, `limitsStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -293,7 +293,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   where an address is held; the two email sheets' words; the gate's order;
   the client's `acceptTerms` against a fake backend; no address ever in the
   cached profile; the email rows on Settings alone, asking `mayWrite`; the
-  policy's lines);
+  policy's lines); the free limits
+  `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
+  days, unknown answers, the words; and the store over a fake host: what it
+  refuses, what it never does);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -362,7 +365,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--report`, `--terms accepted|due|fail` (the step that asks
+  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-42),
+  `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
   Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--cold`,
@@ -770,7 +774,8 @@ their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
-apps. Phase 16 is Trackers opening on the board (D-39). Phase 17 is the terms
+apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
+free limits (D-42): "Free limits", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below.
@@ -1887,7 +1892,9 @@ first run's profile step and the You were invited row.
 the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and only
 those prices count; checkout takes the session token and stamps the session's
 DID into Stripe metadata, never a DID from the form; the webhook applies nothing
-without `STRIPE_WEBHOOK_SECRET`); an **App Store** subscription from the
+without `STRIPE_WEBHOOK_SECRET`; the Stripe account is shared with Anisota, whose
+webhook acts on any subscription with a `user_did`, so ours are stamped
+`ethogram_did`, never that); an **App Store** subscription from the
 iOS app (the app and its backend are built,
 `docs/ios/port/24-supporters-storekit.md`, and nothing is set up in App
 Store Connect yet; the backend is
@@ -1918,6 +1925,27 @@ Store is told to change it in their Apple Account's settings; hidden when none
 is set up and you aren't one); Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles.
+
+**Free limits** (P18, D-42; `docs/SUPPORTERS.md`, "The free limits"). Without
+supporting the app, so many active trackers and custom boards can be used at
+once (10 and 1 as decided); no feature is paid. The numbers are the backend's
+(`FREE_TRACKERS`, `FREE_BOARDS`; `backend/lib/limits.js`), sent by
+`/api/stripe/status` as `limits`, and null, so nothing is limited, unless Stripe
+can take a payment. `utils/limits.js` holds the rules and every word (pure;
+`check-limits`): the oldest stay in use, a tracker made by joining someone
+else's challenge isn't counted while it runs, and support that ended keeps its
+effect for 30 days. `state/limitsStore.js` keeps the last answer on the device
+(`tracker-support-<did>`; none known limits nothing), and the store marks what
+is past a limit in `set()`: a tracker's `overLimit` is the limit it is past, a
+board's is `true`, beside `value` and never in the record. Such a tracker is
+read only, as an archived one: ask `isReadOnly(tracker)` where a screen means
+"takes no log", and `archivedAt` only where it means archived (architecture
+rule 19). **The app enforces it and the server refuses no write**, since the
+outbox drops a refused write for good. `createTracker`, `createDashboard` and
+`toggleArchive` can refuse (null, null, `{ ok: false }`); `useRoom()` says what
+is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
+(`openSupport`), spec §6 "Free limits". Not in the iOS app yet (P18.5); group
+size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
 
 **Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.

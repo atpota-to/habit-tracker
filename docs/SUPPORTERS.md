@@ -18,11 +18,36 @@ All are optional. If neither Stripe nor Patreon is configured (no
 `VITE_PATREON_URL` is empty) and you aren't a supporter, the web row isn't
 shown, so it's safe to ship before wiring payments.
 
-**What a supporter gets: the badge, and nothing more.** The sheet says so
-("Nothing you track depends on it."). The badge shows on You, feed cards,
-replies and the leaderboard (`screens/you/SupporterBadge.jsx`,
-`hooks/useSupporters.js`), and someone's profile carries a Supporter chip.
-Nothing else in the app reads supporter status.
+**What a supporter gets** (D-42): the badge, and no limit on how many active
+trackers and custom boards they can use. No feature is paid. The badge shows on
+You, feed cards, replies and the leaderboard (`screens/you/SupporterBadge.jsx`,
+`hooks/useSupporters.js`), and someone's profile carries a Supporter chip. The
+limits are under "The free limits", below.
+
+## The free limits (D-42)
+
+Without supporting the app, so many active trackers and custom boards can be
+used at once. The numbers are the backend's, `FREE_TRACKERS` and `FREE_BOARDS`
+(`backend/lib/limits.js`), so they can be raised or taken away without a
+release. `/api/stripe/status` answers them as `limits: { trackers, boards }`
+(either null for no limit) beside `supporter`, whose `endedAt` says when support
+ended. **They are null while Stripe can't take a payment** (`isStripeReady`: the
+key, the webhook's secret and a price), whatever the two are set to, since a
+limit nobody can lift is a wall.
+
+- **The app applies them, on use.** The web's rules are `src/utils/limits.js`
+  (pure; `scripts/check-limits.mjs`), and the store marks each tracker and board
+  past a limit (`overLimit`), refusing what D-42 says it can't do. Nothing on
+  the server refuses a write: the outbox drops one that is refused for good, so
+  a mistake there would lose what somebody logged.
+- **Which stay in use:** the oldest. The rest are read only until one is
+  archived or support starts. Nothing is deleted, moved or hidden.
+- **After support ends** there are 30 days before the limits apply again.
+- **When the app can't ask,** it goes by its last answer
+  (`state/limitsStore.js`, the device's `tracker-support-<did>`), and with none
+  it limits nothing.
+- **To turn them off:** unset both and redeploy the backend. Each app takes the
+  new answer the next time it opens or comes back to the front.
 
 ## How it fits together
 
@@ -77,7 +102,9 @@ Nothing else in the app reads supporter status.
   newest support that counts, `sources` every provider that counts now:
   `apple`, `patreon`, `stripe`), and `billing`, what an account that deletes
   its data has to be told: each subscription that may still charge, with
-  whether it renews and until when. 200 with `supporter: null` means not a
+  whether it renews and until when. `supporter` also carries `endedAt`, and the
+  answer `limits` ("The free limits"), so someone whose support ended reads
+  `{ active: false, endedAt }`. 200 with `supporter: null` means not a
   supporter; 503 means unknown: a web page already open keeps what it knew,
   but one loaded while the status answers 503 can't tell a supporter, and
   its sheet still offers checkout.
@@ -93,6 +120,16 @@ Nothing else in the app reads supporter status.
 - Price ids live **only on the backend** (`STRIPE_PRICE_MONTHLY` /
   `_YEARLY`). The frontend posts a plan name (`"monthly"`/`"yearly"`); the
   backend maps it.
+- **The Stripe account is shared with Anisota**, which sells memberships from
+  it. A Stripe event goes to every endpoint of the account, and Anisota's
+  webhook acts on any subscription whose metadata has a `user_did`: a cancelled
+  one ends that person's membership there. So this app stamps **`ethogram_did`**
+  and never `user_did` (`lib/stripe.js#DID_KEY`), and its own webhook skips a
+  subscription that names nobody under that key and that it holds no row for.
+  For the same reason the billing portal has a configuration of its own
+  (`STRIPE_PORTAL_CONFIGURATION`): the account's default one is Anisota's.
+- **Tax.** Checkout asks Stripe to work it out (`automatic_tax`), as Anisota's
+  does. It adds none until the account has a tax registration for the place.
 - **Checkout is session-bound.** The web posts the plan and its session
   token (the `session_token` form field, or `Authorization: Bearer`); the
   backend takes the DID from the session and stamps it into Stripe metadata,
@@ -243,14 +280,21 @@ whole.
    backend is up.
 
 ### 2. Stripe dashboard
-1. Create two **recurring** prices (monthly, yearly) under a "Supporter" product.
+1. Create two **recurring** prices (monthly, yearly) under a "Supporter" product,
+   with a tax code (`txcd_10103000`, software as a service for personal use, as
+   Anisota's).
 2. Add a webhook endpoint at `https://<backend-domain>/api/stripe/webhooks`
    subscribed to:
    - `customer.subscription.created`
    - `customer.subscription.updated`
    - `customer.subscription.deleted`
-3. Enable the **Customer Billing Portal** (Settings → Billing → Customer portal)
-   so supporters can manage/cancel: the sheet's **Manage your support** button
+   Set its secret on the backend before anyone can subscribe. Until then this
+   endpoint answers 503 to every event of the account, Anisota's too, and
+   Stripe retries them for days.
+3. Create a **Customer portal** configuration for this app (cancel at the end of
+   the period, switch between the two prices, the app's terms and privacy) and
+   put its id in `STRIPE_PORTAL_CONFIGURATION`. Leave the account's default one
+   alone: it is Anisota's. The sheet's **Manage your support** button
    uses it (a Patreon supporter with no Stripe plan gets **Manage on Patreon**
    instead, and an App Store one the line about the Apple Account's settings).
 
@@ -272,6 +316,9 @@ STRIPE_SECRET_KEY=sk_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_MONTHLY=price_...
 STRIPE_PRICE_YEARLY=price_...
+STRIPE_PORTAL_CONFIGURATION=bpc_...  (this app's own; unset, the account's default)
+FREE_TRACKERS=10                    (the free limits; unset, no limit)
+FREE_BOARDS=1
 
 APPSTORE_BUNDLE_ID=app.ethogram
 APPSTORE_APP_APPLE_ID=<the app's Apple ID>
@@ -281,6 +328,8 @@ APPSTORE_ISSUER_ID=                 (optional, the In-App Purchase key)
 APPSTORE_KEY_ID=
 APPSTORE_PRIVATE_KEY=               (one line, \n for newlines; a secret)
 ```
+A restricted key is enough for `STRIPE_SECRET_KEY`: write on Checkout Sessions,
+Customer portal and Subscriptions, read on Customers, Products and Prices.
 `FRONTEND_URL` (already set for OAuth) is where Stripe returns the user after
 checkout: success lands on `/settings?support=success`. Keys and secrets go in
 the Vercel project's environment variables, never in a committed file.
