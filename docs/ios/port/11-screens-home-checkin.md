@@ -431,6 +431,13 @@ without `onboardedAt` → `bare`. `flowBootShape`: a flow while resolving with
 no session before → `neutral`; with one → `flow`; ready → `flow`; offline →
 nil; not a flow → nil.
 
+(Since 2026-12-31 the web's `bootChrome` has a third answer, `'side'`, the
+sidebar from 1000px and no tab bar, where the vectors above say `bare` for
+someone signed in: ready and online with no preferences record, or one
+without `onboardedAt`; and while the session of a sign-in that has just come
+back is checked. Its `flowBootShape` reads that return as a session known.
+Not carried: 00, I-138.)
+
 `BootView` (port of `BootScreen.jsx` and `BootPlaces.jsx`): each page's own
 loading shape (#161), built from the same DesignSystem views the screen uses
 with `Skeleton` blocks where its data goes, so when the account lands the

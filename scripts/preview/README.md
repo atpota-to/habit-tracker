@@ -1325,7 +1325,8 @@ the paragraph on `-warm` below for what that shows):
   The held reads don't count for the quiet wait. The preferences `getRecord`
   isn't held, so the fixture account's `onboardedAt` lands and the boot
   screen sits in the shell (`gate.js#bootChrome`); with `--variant first-run`
-  (no preferences) it stays bare, though that run then reports that first run
+  (no preferences) it has the sidebar on desktop and no tab bar on a phone
+  (`bootChrome`'s `'side'`), though that run then reports that first run
   never opened.
 
 **What no mode reaches.** You's and Achievements' loading shapes (the level

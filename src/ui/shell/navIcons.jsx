@@ -47,10 +47,14 @@ export const NAV_ICONS = {
   ),
 }
 
-/** The four places, in order (spec 1). Screens pass their own hrefs. */
+/**
+ * The four places, in order (spec 1). Screens pass their own hrefs. Trackers
+ * opens on its board (D-39; app/nav.js#TRACKERS_PATH, which check-shell holds
+ * this to).
+ */
 export const DESTINATIONS = [
   { id: 'home', label: 'Home', href: '/' },
-  { id: 'trackers', label: 'Trackers', href: '/trackers' },
+  { id: 'trackers', label: 'Trackers', href: '/trackers/board' },
   { id: 'friends', label: 'Friends', href: '/friends' },
   { id: 'you', label: 'You', href: '/profile' },
 ]

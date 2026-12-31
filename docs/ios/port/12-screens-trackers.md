@@ -364,6 +364,11 @@ A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
 `boardKey = rkey`; `/trackers?group=folder` sets `view = .list`,
 `group = .folder`.
 
+(Since 2026-12-31 the web's Trackers tab opens the board, web D-39:
+`TRACKERS_PATH` is `/trackers/board`, and `/trackers` is still the list. The
+two addresses mean what they meant, so the links above hold; the default
+`view` here is still `.list`. Not carried: 00, I-137.)
+
 ### 1.4 Shared reading of the clock and the minute
 
 - `useMinute()` → a `TimelineView(.everyMinute)` around anything that
