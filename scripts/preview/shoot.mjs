@@ -394,11 +394,11 @@ Flags
                        | appstore-ending (cancelled, not over yet) | patreon
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
-  --terms <mode>       what the fake BFF says about the terms (D-39): accepted | due (the step
+  --terms <mode>       what the fake BFF says about the terms (D-40): accepted | due (the step
                        that asks: data-app="terms", main[data-screen="accept-terms"]; the legal
                        pages still open) | fail (due, and Agree and continue isn't kept). Without
                        it the backend keeps no acceptances and nobody is asked
-  --email <mode>       a fake BFF that keeps addresses (D-40) and what /account/email answers:
+  --email <mode>       a fake BFF that keeps addresses (D-41) and what /account/email answers:
                        kept | news (the newsletter on) | unconfirmed | none (no address kept) |
                        fail. With an address Settings gets its Email newsletter and Email
                        notifications rows; with --terms due the terms screen says so, and

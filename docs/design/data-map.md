@@ -88,9 +88,9 @@ one.
 | `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time its snapshot holds a clock only this device has. Its queued writes stay |
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
-| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-39) |
+| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
 | `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
-| `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-40); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
+| `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-41); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
 
 `hooks/useEmailChoices.js` (Settings only): `const { known, email, confirmed, news, notifications, saving, set } = useEmailChoices({ enabled })`. GET `/account/email` through `services/emailService.js` when Settings opens: the address the server keeps and the two choices; `email` null when none is kept (no rows are drawn). `set('news' \| 'notifications', on)` POSTs the one choice, shown at once and put back with a toast when it isn't saved. The address stays in the hook's memory: never stored on the device. Asks `mayWrite(did)` before each call and after each wait.
 
@@ -2171,7 +2171,7 @@ on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
   effects aren't mounted.
 - **terms**: signed in, and this launch's session check said the account has
   yet to accept this version of the terms (`utils/terms.js#termsDue` over
-  `auth.termsAccepted`; D-39): `screens/terms/AcceptTerms.jsx`, in
+  `auth.termsAccepted`; D-40): `screens/terms/AcceptTerms.jsx`, in
   FocusLayout, on every address but the legal pages, which open in
   PublicLayout with no way in and lead back. Before the store's load is
   waited for and before first run; the store loads behind it. Unknown is

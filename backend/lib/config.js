@@ -98,7 +98,7 @@ const GROUP_SESSION_SCOPE = [
 ].join(' ');
 
 // ─── The account's email address (opt-in) ───────────────────────────────────
-// D-40, docs/EMAIL.md. With ENABLE_EMAIL = 'true' every sign-in also asks to
+// D-41, docs/EMAIL.md. With ENABLE_EMAIL = 'true' every sign-in also asks to
 // read the account's email address (`account:email`, lib/scopes.js), a line of
 // its own on the host's consent page, and the callback keeps what the host
 // answers (lib/account-email.js, sql/027 and sql/034). Off by default: turn it on only

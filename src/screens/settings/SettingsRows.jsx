@@ -18,7 +18,7 @@
 //   Accounts · 2 signed in        (P9.1: switch, add, sign out of another,
 //                                 forget; the value only once there are two)
 //   Notifications · 2 new, Blocked accounts · 2
-//   Email newsletter · Off, Email notifications · Off   (Settings only, D-40:
+//   Email newsletter · Off, Email notifications · Off   (Settings only, D-41:
 //                                 only once the backend says an address is
 //                                 kept, which the account's host shares at
 //                                 sign-in; both start off, and the newsletter

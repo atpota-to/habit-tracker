@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Accepting the terms (D-39), and what the terms step and the app say about
-// the account's email address (D-40): the web's side. The server's is
+// Accepting the terms (D-40), and what the terms step and the app say about
+// the account's email address (D-41): the web's side. The server's is
 // backend/scripts/check-account-terms.mjs; the scope words, the email
 // service's answers and the sending are scripts/check-oauth-scopes.mjs's.
 //

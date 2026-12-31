@@ -513,7 +513,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   in `nav.js`; nothing imports them now.
 - Flows (a check-in and its summary, New tracker, New challenge and New
   group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run, the step that
-  asks an account to accept the terms (D-39) and a deletion that is going on
+  asks an account to accept the terms (D-40) and a deletion that is going on
   or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
   be signed in a flow's address boots in FocusLayout, never inside the tabs.
   Everything else signed in uses `Shell`. Signed out, the gate draws the

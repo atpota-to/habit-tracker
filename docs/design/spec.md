@@ -571,8 +571,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Edit profile | not drawn | `/profile/edit` | |
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
-| Terms and privacy | not drawn (§10.40) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-39) |
-| Email newsletter, Email notifications | not drawn (§10.40) | sheets over Settings | Settings only, and only where an address is kept for the account (D-40) |
+| Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
+| Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -1901,7 +1901,7 @@ Just you).
   lost and takes a second press. No colour marks any of it as a danger: the
   words do.
 
-- **Terms and privacy** (D-39; not drawn; every word is `utils/terms.js`'s).
+- **Terms and privacy** (D-40; not drawn; every word is `utils/terms.js`'s).
   The step every account passes once for each version of the terms, drawn by
   the gate (`data-app="terms"`) at every address but the legal pages. The
   sign-in pages' column: the mark, the h1 "Terms and privacy" ("Updated terms
@@ -1911,7 +1911,7 @@ Just you).
   the press means ("By choosing Agree and continue, you agree to both, and
   confirm you’re 18 or older.") over the one primary button, Agree and
   continue. Sign out is the way out, last and apart. No box has to be ticked
-  to agree. Where the backend keeps addresses (D-40) one sentence says so and
+  to agree. Where the backend keeps addresses (D-41) one sentence says so and
   what the address is for; where it holds one for this account there is also
   one checkbox, off to begin with: "Also email me the newsletter: tips and
   news about Ethogram". A link opens the page in the public layout with no
@@ -1919,7 +1919,7 @@ Just you).
   red) and stays. Offline, or with a backend that keeps no acceptances, the
   step never comes up.
 
-- **Email** (D-40; not drawn; the sheets' words are `utils/youSettings.js`'s).
+- **Email** (D-41; not drawn; the sheets' words are `utils/youSettings.js`'s).
   Two rows in Settings' Your account, after Notifications, only where the
   server holds an address for the account: "Email newsletter" and "Email
   notifications", each reading On or Off, each off until chosen. Each opens a
@@ -2993,7 +2993,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
-40. **Terms and privacy, and Email** (§6; D-39, D-40). No artboard draws the
+41. **Terms and privacy, and Email** (§6; D-40, D-41). No artboard draws the
     step or the sheets; they are made of the sign-in pages' column, a privacy
     note, a checkbox and two choice sheets. What they leave open:
     - **The step is not a lock.** It asks only on what this launch's session
@@ -3004,7 +3004,7 @@ accessibility, product and privacy, a first-time user) led to:
       (`check-terms`), its page isn't shot.
     - **The two choices have nothing behind them until Resend is connected**
       (`docs/SETUP.md` §9a): a yes is kept for when something sends.
-    - **No way in the app to have the address not kept.** That is by D-40;
+    - **No way in the app to have the address not kept.** That is by D-41;
       the policy says to ask through Contact (`docs/EMAIL.md`).
     - **People signed in before** see no email rows until they sign in
       again, and nothing tells them so.
@@ -3014,6 +3014,6 @@ accessibility, product and privacy, a first-time user) led to:
     - **What the host's page says** about the email permission, and whether
       a person can decline that one line there, has not been seen on a real
       host.
-    - **iOS** has neither (plan P16.3).
+    - **iOS** has neither (plan P17.3).
     - **The words** on both, and the policy's lines, have had no legal
       review.

@@ -1,4 +1,4 @@
-// Terms and privacy (D-39): the step every account passes once for each
+// Terms and privacy (D-40): the step every account passes once for each
 // version of the terms (constants/legal.js#TERMS_VERSION). Not a route: the
 // gate draws it in FocusLayout (app/gate.js's 'terms'), before first run and
 // before the app, at every address but the legal pages', which open beside
@@ -6,7 +6,7 @@
 //
 // One centred column, as the sign-in pages: the two pages to read, the
 // public-records sentence, what is kept to reach the account where the
-// backend keeps addresses (D-40), the newsletter's tick where it keeps one
+// backend keeps addresses (D-41), the newsletter's tick where it keeps one
 // for this account, off until ticked, and Agree and continue. Agreeing is
 // kept by the server (useAuth().acceptTerms,
 // sql/034), and the gate lets the app through once it answers; a failure

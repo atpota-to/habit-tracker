@@ -29,7 +29,7 @@
 //                   open in PublicLayout. Nothing above that reads or
 //                   writes the account runs meanwhile, and an app update
 //                   waits (docs/design/account-deletion.md §4.2)
-//      terms        Terms and privacy (D-39), in FocusLayout at every
+//      terms        Terms and privacy (D-40), in FocusLayout at every
 //                   address but the legal pages, which open in PublicLayout
 //                   so they can be read: the account has yet to accept this
 //                   version of the terms. Before first run and the app

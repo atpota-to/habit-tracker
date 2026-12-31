@@ -200,7 +200,7 @@ module.exports = async (req, res) => {
       console.warn('⚠️ [Callback] Could not record the granted collections:', e.message);
     }
 
-    // Keep the account's email address (D-40) where the deployment asks for
+    // Keep the account's email address (D-41) where the deployment asks for
     // it (ENABLE_EMAIL) and this sign-in's grant covers it
     // (lib/account-email.js): asked of the host, a few seconds at most.
     // Awaited (work after res.redirect() may never run) and never a reason

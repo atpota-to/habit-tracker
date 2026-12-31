@@ -1,5 +1,5 @@
 /**
- * That an account accepted the terms and the privacy policy (D-39; sql/034;
+ * That an account accepted the terms and the privacy policy (D-40; sql/034;
  * docs/EMAIL.md). One private table only the backend touches:
  *
  *   trackerapp_terms_acceptances  one row per account and terms version. The

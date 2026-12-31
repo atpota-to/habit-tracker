@@ -1,7 +1,7 @@
 -- ============================================================================
 -- 034_terms_and_email.sql: accepting the terms, and an address someone asked
 -- us not to keep (trackerapp schema)
--- docs/design/decisions.md D-39 and D-40, docs/EMAIL.md,
+-- docs/design/decisions.md D-40 and D-41, docs/EMAIL.md,
 -- docs/design/account-deletion.md §3.2. Run after 027_account_email,
 -- 028_email_sending and 032. Idempotent: safe to run again. After any re-run
 -- of 028_account_deletion, run 031 again, then 032, then this one: it makes

@@ -350,9 +350,9 @@ accessibility tree).
                      cancelled, not over yet) or patreon
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
---terms <mode>       what the fake BFF says about the terms (D-39, below): accepted | due |
+--terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
                      fail. Without it the backend keeps no acceptances and nobody is asked
---email <mode>       a fake BFF that keeps addresses (D-40, below): kept | news | unconfirmed |
+--email <mode>       a fake BFF that keeps addresses (D-41, below): kept | news | unconfirmed |
                      none | fail
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
 --offline            the browser goes offline once the app has booted and loaded (and the lazy
@@ -1254,7 +1254,7 @@ node scripts/preview/shoot.mjs --social --report hold /friends --click "More: re
 node scripts/preview/shoot.mjs --social "challenge:100 km in November" --click "More: Jonas Berg" --click "Report this note" --tag note   # someone else's note
 ```
 
-## `--terms <accepted|due|fail>` and `--email <kept|news|unconfirmed|none|fail>` (D-39, D-40)
+## `--terms <accepted|due|fail>` and `--email <kept|news|unconfirmed|none|fail>` (D-40, D-41)
 
 `--terms` is what `/oauth/session` says about the terms. Without it the fake
 backend keeps no acceptances (`capabilities.terms` absent), as one from before

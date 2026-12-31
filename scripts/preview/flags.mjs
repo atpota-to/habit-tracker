@@ -97,7 +97,7 @@ export const billingOf = (stripe) => BILLING_OF[stripe] || []
 export const REPORT_MODES = ['sent', 'not-set-up', 'signed-out', 'rate-limited', 'error', 'hold']
 
 /**
- * --terms <mode>: what the fake BFF says about the terms (D-39), so the step
+ * --terms <mode>: what the fake BFF says about the terms (D-40), so the step
  * that asks an account to accept them can be shot: accepted (this version is
  * kept: the app as ever, but from a backend that keeps acceptances), due
  * (none kept: the terms screen, and Agree and continue is kept), fail (due,
@@ -107,7 +107,7 @@ export const REPORT_MODES = ['sent', 'not-set-up', 'signed-out', 'rate-limited',
 export const TERMS_MODES = ['accepted', 'due', 'fail']
 
 /**
- * --email <mode>: a fake BFF that keeps addresses (D-40: capabilities.email),
+ * --email <mode>: a fake BFF that keeps addresses (D-41: capabilities.email),
  * and what /account/email answers: kept (an address, confirmed, both choices
  * off), news (kept, the newsletter on), unconfirmed, none (no address is
  * kept: the host gave none, or the sign-in is from before), fail (503).

@@ -33,7 +33,7 @@
 // through OAuth to add it (oauth-client-backend.js#requestAccess). It and
 // `login` ask first (`mayLeave`) when the trip would lose a change.
 //
-// The terms and the account's email (D-39, D-40): `termsAccepted` is the
+// The terms and the account's email (D-40, D-41): `termsAccepted` is the
 // newest terms version the account had accepted when this launch asked (null
 // when the backend didn't say, offline included), which the gate reads with
 // utils/terms.js#termsDue, and `acceptTerms({ news })` keeps an acceptance;

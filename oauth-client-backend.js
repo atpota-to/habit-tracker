@@ -211,7 +211,7 @@ export class BackendOAuthClient {
     this.issuer = null
     // The newest terms version this account accepted, `{ accepted }` (0:
     // none), and whether an email address is kept for it, `{ held }`, as the
-    // backend last said; null when it didn't (D-39, D-40). Never the address
+    // backend last said; null when it didn't (D-40, D-41). Never the address
     // itself, which only Settings reads, in memory, for the sheets that show
     // it (src/services/emailService.js).
     this.terms = null
@@ -937,7 +937,7 @@ export class BackendOAuthClient {
     }
   }
 
-  // ---- accepting the terms (D-39) ----
+  // ---- accepting the terms (D-40) ----
 
   // A JSON call to one of the backend's /account endpoints, as this session.
   // Resolves its answer; rejects with an Error carrying `status` (0 for no

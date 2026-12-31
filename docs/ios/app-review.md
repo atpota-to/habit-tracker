@@ -27,13 +27,13 @@ Guidelines are quoted from the version of October 16, 2026.
    before a build goes to App Review or to testers outside your team. They are
    live: the page the app opens said "Effective December 29, 2026" on 30 December.
    The lines of 31 December (accepting the terms, the account's email
-   address, the newsletter and email notifications, Resend: D-39, D-40) go
+   address, the newsletter and email notifications, Resend: D-40, D-41) go
    live with that deploy; the date then reads December 31.
    **Before a build goes to App Review or to outside testers**, add Email
    Address to the answers below and to `PrivacyInfo.xcprivacy`: the app signs
    in through the same backend, so with `ENABLE_EMAIL` on (`docs/EMAIL.md`;
    where it stands: `docs/SETUP.md`'s status) its accounts' addresses are kept
-   too. That is plan P16.3, and needs a Mac.
+   too. That is plan P17.3, and needs a Mac.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -134,7 +134,7 @@ follows and blocks as well, for as long as it is on.
   the service, as the policy says.
 - *Email Address*, *Payment Info*: the password and address someone signs up
   with are typed on their host's own page, and Apple takes the payment.
-  **This is not true of Email Address while `ENABLE_EMAIL` is on** (D-40):
+  **This is not true of Email Address while `ENABLE_EMAIL` is on** (D-41):
   the server then keeps the address the account's host gives at sign-in,
   linked to the account, for App Functionality (notices about the account and
   the terms, and email notifications for someone who turned them on) and, for

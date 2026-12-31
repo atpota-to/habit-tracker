@@ -103,7 +103,7 @@ const BLOB_SCOPE = 'blob:image/*';
 // and the PDS checks putRecord against both create and update.
 const BSKY_POST_SCOPE = 'repo:app.bsky.feed.post?action=create&action=update';
 
-// Reading the account's email address and whether it's confirmed (D-40,
+// Reading the account's email address and whether it's confirmed (D-41,
 // lib/account-email.js). `read` is the default action; never `manage`, which
 // would let the app change the address. It can't be part of a permission
 // set, so it is a line of its own on the account's consent page. Opt-in

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * check-account-terms — accepting the terms, and what the terms step and the
- * on/off switch add to the account's email address (D-39, D-40;
+ * on/off switch add to the account's email address (D-40, D-41;
  * lib/account-terms.js, api/account/terms.js, lib/account-email.js, sql/034).
  *
  * What it holds to: what ENABLE_EMAIL adds to a sign-in and to the client

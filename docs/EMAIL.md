@@ -1,6 +1,6 @@
 # The terms step and the account's email address
 
-Decisions D-39 and D-40 (`docs/design/decisions.md`). The email half was built
+Decisions D-40 and D-41 (`docs/design/decisions.md`). The email half was built
 first, on its own branch (#170: the address at sign-in, the two opt-ins and
 sending through Resend); the terms step, the `ENABLE_EMAIL` switch and the
 `withheld` mark were built on top of it on 2026-12-31. This page is how the
@@ -154,7 +154,7 @@ Not built:
   in. If one does, the account signs in with no address, which the code
   handles.
 - No message has been sent through Resend by this app.
-- The iOS app has neither the step nor the email rows (plan P16.3). It signs
+- The iOS app has neither the step nor the email rows (plan P17.3). It signs
   in through the same backend, so with the switch on, an account that signs in
   there is asked for the address too. The App Store privacy label has to list
   Email Address before a build goes to review (`docs/ios/app-review.md`).

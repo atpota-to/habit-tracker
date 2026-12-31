@@ -1,6 +1,6 @@
 /**
  * POST /account/terms: the signed-in account accepts the terms and the
- * privacy policy (D-39; lib/account-terms.js, sql/034, docs/EMAIL.md).
+ * privacy policy (D-40; lib/account-terms.js, sql/034, docs/EMAIL.md).
  *
  * Takes `Authorization: Bearer <session token>` (never a query, a form, a
  * body or a cookie), and acts only on that session's account: no body names

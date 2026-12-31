@@ -552,7 +552,7 @@ await group('gate · gatePhase', () => {
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
   ok(gate.GATE_PHASES.length === 7, 'seven phases')
 
-  // Accepting the terms (D-39): on what this launch's session check said.
+  // Accepting the terms (D-40): on what this launch's session check said.
   const T = (termsAccepted, o = {}) => G({ ...o, auth: { ...signedIn, termsAccepted, ...o.auth } })
   ok(T(0) === 'terms', 'never accepted: the terms')
   ok(T(TERMS_VERSION - 1) === 'terms' && T(TERMS_VERSION) === 'ready' && T(TERMS_VERSION + 1) === 'ready', 'an older version asks again; this one or a later one doesn’t')

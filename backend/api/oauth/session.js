@@ -163,8 +163,8 @@ module.exports = async (req, res) => {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
 
-    // Which terms this account accepted (D-39, sql/034) and whether an
-    // address is kept for it (D-40, lib/account-email.js). Unknown (no table,
+    // Which terms this account accepted (D-40, sql/034) and whether an
+    // address is kept for it (D-41, lib/account-email.js). Unknown (no table,
     // a failed read) is null, and the app never holds anyone at the terms on
     // an unknown.
     const db = getSupabaseClient();

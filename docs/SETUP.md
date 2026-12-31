@@ -83,7 +83,9 @@ on a server of its own) — plus **Supabase**.
   project needs 033 before the app.
 - ✅ **`sql/034_terms_and_email.sql` is applied** (2026-12-31, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_034_terms_and_email`), before the
-  backend and web that use it (#204). Checked on the live project the same
+  backend and web that use it (#204). The copy applied differs from the file
+  only in its comments, which name the decisions D-39 and D-40, their numbers
+  before the same day's #205 took D-39. Checked on the live project the same
   day, as `service_role`, with a made-up account in a transaction rolled
   back: a row marked `withheld` loses its address and both choices and keeps
   losing them when a sign-in writes it again, the account is found in
@@ -91,7 +93,7 @@ on a server of its own) — plus **Supabase**.
   `trackerapp_forget_private` leaves neither row. Both tables were empty
   after it. Neither is readable with the public key (RLS on, no policy, no
   grant to `anon` or `authenticated`).
-- ▢ **The terms step and the account's email** (D-39, D-40; `docs/EMAIL.md`):
+- ▢ **The terms step and the account's email** (D-40, D-41; `docs/EMAIL.md`):
   with #204 deployed every account is asked once to accept the terms, at its
   next launch. `ENABLE_EMAIL` is a second, separate step (`docs/EMAIL.md`,
   "Turning it on, in order"): it adds a line to the host's sign-in page and
@@ -153,7 +155,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
-| `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-39); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-40); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -303,7 +305,7 @@ import the same repo twice.
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
 | `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces, `docs/SPACES.md`) |
 | `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
-| `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-40, `docs/EMAIL.md`; needs `sql/027_account_email`, `028_email_sending` and `034`). Off, nothing is asked for or kept |
+| `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-41, `docs/EMAIL.md`; needs `sql/027_account_email`, `028_email_sending` and `034`). Off, nothing is asked for or kept |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |

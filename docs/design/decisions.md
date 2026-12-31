@@ -49,8 +49,8 @@ Status key: `open` · `decided` · `deferred`.
 | D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
 | D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 | D-38 | Old check-ins follow their tracker off the profile | the feeds, profiles, a check-in's More, a tracker's settings | decided |
-| D-39 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
-| D-40 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
+| D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
+| D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -62,9 +62,9 @@ decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
 and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
 (emoji and any colour) was asked for by the owner on 2026-12-27, from a
 mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29.
-D-39 and D-40 (the terms, and the account's email address) are the owner's of
+D-40 and D-41 (the terms, and the account's email address) are the owner's of
 2026-12-31, each to one question; their numbered details are defaults chosen
-while building. D-40 stands on the owner's earlier email branch (#170: the
+while building. D-41 stands on the owner's earlier email branch (#170: the
 address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
 
@@ -1187,7 +1187,7 @@ feeds and on a profile only while its tracker is public **and** it is itself.
 
 The iOS app does the same (plan P15.2).
 
-## D-39 · Accepting the terms
+## D-40 · Accepting the terms
 
 **Question.** The terms and the privacy policy were pages a person could read
 (the landing's foot, Settings' About, the host's sign-in page), and "By using
@@ -1230,10 +1230,10 @@ Chosen while building, and open to change:
    before is not held still the way a deletion holds it.
 7. **Delete account deletes the acceptances** with everything else the server
    keeps (`docs/design/account-deletion.md` §3.2).
-8. **iOS** has no such step yet (plan P16.3). An account that signs in there
+8. **iOS** has no such step yet (plan P17.3). An account that signs in there
    first meets the step the first time it opens the web app.
 
-## D-40 · The account's email address
+## D-41 · The account's email address
 
 **Question.** The app knew no way to reach anyone: no address, no list. The
 owner asked for the address on each account, read with the account's

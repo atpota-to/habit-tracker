@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-40, all
+- `docs/design/decisions.md`: product decisions D-1 to D-41, all
   decided (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -172,7 +172,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   design, planned, not built: D-28), `artboards/` (reference `.dc.html` +
   `png/` renders).
 - `docs/`: `SETUP.md` deploy and config; `EMAIL.md` the terms step and the
-  account's email address (D-39, D-40); `SPACES.md` atproto Spaces (private data);
+  account's email address (D-40, D-41); `SPACES.md` atproto Spaces (private data);
   `MODERATION.md` reports, who can like and reply, blocks; `SUPPORTERS.md`;
   `OG.md` share cards; `tracker-framework*.md` the data model;
   `books-and-films.md` the study behind Books and films (D-31, built as
@@ -634,11 +634,11 @@ server keeps, where data goes, or which services it uses should be carried
 into those pages, with `POLICY_DATE` moved on. That includes the group host
 (`group-host/`): how long it keeps logs and backups are periods the policy
 names (`docs/design/account-deletion.md` §15.1). `TERMS_VERSION`, beside
-`POLICY_DATE`, is the version every account is asked to accept (D-39): raise
+`POLICY_DATE`, is the version every account is asked to accept (D-40): raise
 it only for a change people must agree to again, since everyone is then asked
 at their next launch.
 
-**An account's email address** (D-40) is the one thing the server keeps about
+**An account's email address** (D-41) is the one thing the server keeps about
 a person that is not public anywhere: read from the account's host at sign-in
 when `ENABLE_EMAIL` is on, kept in a private table, never stored on the
 device (Settings holds it in memory to say where mail goes), never in a
@@ -770,8 +770,8 @@ their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
-apps. Phase 16 is the terms step and the account's email address (P16.1,
-P16.2, D-39, D-40), on the server and the web, not in the iOS app:
+apps. Phase 17 is the terms step and the account's email address (P17.1,
+P17.2, D-40, D-41), on the server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -1700,7 +1700,7 @@ itself. The backend, web and SQL are live since 2026-12-27, the consumer's part
 has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
 
-**Accepting the terms and the account's email** (P16, D-39, D-40;
+**Accepting the terms and the account's email** (P17, D-40, D-41;
 `docs/EMAIL.md`; built 2026-12-31 on top of the email branch, #170; what is
 applied and switched on is in `docs/SETUP.md`'s status). Every account is
 asked once for each `TERMS_VERSION` (`constants/legal.js`) to accept the
@@ -1740,13 +1740,13 @@ sheets' `utils/youSettings.js`. Sending is `backend/lib/email-send.js` and
 secret, `/email/notify` daily by cron, `/email/unsubscribe` signed per
 account); nothing sends until `RESEND_API_KEY` and `EMAIL_FROM` are set
 (`docs/SETUP.md` §9a), and there is no sender for a notice to everyone and no
-onboarding sequence yet (plan P16.5). Delete account takes both tables
+onboarding sequence yet (plan P17.5). Delete account takes both tables
 (`account-tables.mjs`, the contract's §3.2, `sql/034`'s
-`trackerapp_forget_private`). Not carried into the iOS app (plan P16.3),
+`trackerapp_forget_private`). Not carried into the iOS app (plan P17.3),
 whose sign-ins go through the same backend, so the App Store privacy label
 needs Email Address before a build goes to review (`docs/ios/app-review.md`).
 The words have had no legal review. Spec §6 "Terms and privacy", "Email",
-§10.40. Preview: `--terms due`, `--email kept`.
+§10.41. Preview: `--terms due`, `--email kept`.
 
 **First run and signing in.** `preferences.onboardedAt` gates first run
 (`trackerStore.completeOnboarding`, set on finish and on skip, so a second device

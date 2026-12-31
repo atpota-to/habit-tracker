@@ -1,5 +1,5 @@
 /**
- * The signing-in account's email address (D-40, docs/EMAIL.md).
+ * The signing-in account's email address (D-41, docs/EMAIL.md).
  *
  * Where the deployment asks for it (lib/config.js, ENABLE_EMAIL) a sign-in
  * asks for `account:email` (lib/scopes.js#EMAIL_SCOPE, read only). When the

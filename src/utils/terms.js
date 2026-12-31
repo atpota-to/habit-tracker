@@ -1,5 +1,5 @@
-// Accepting the terms (D-39), and what that step says about the account's
-// email address (D-40): the rules and every word the step says, pure, so
+// Accepting the terms (D-40), and what that step says about the account's
+// email address (D-41): the rules and every word the step says, pure, so
 // scripts/check-terms.mjs holds them.
 //
 // The terms. An account is asked once per TERMS_VERSION (constants/legal.js),

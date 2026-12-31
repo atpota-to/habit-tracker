@@ -18,7 +18,7 @@
 // the day they went live. Move it on with every change to their words.
 export const POLICY_DATE = 'December 31, 2026'
 
-// Which terms an account is asked to accept (D-39): the app asks once, and
+// Which terms an account is asked to accept (D-40): the app asks once, and
 // the server keeps the version and POLICY_DATE with the acceptance
 // (sql/034). Raise it only for a change people must agree to again (what
 // they owe or give up, a new use of their data): everyone is then asked at

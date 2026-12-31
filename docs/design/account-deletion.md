@@ -140,7 +140,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_supporters_016` (016's old table) | `did` | deleted |
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
 | `…_away_accounts` (§11) | `did` | deleted |
-| `…_terms_acceptances` (sql/034: that they accepted the terms, D-39), `…_account_emails` (sql/027_account_email, 028_email_sending and 034: the account's email address, its two email choices, how far the digest has got, and the mark that an address isn't to be kept, D-40) | `did` | deleted |
+| `…_terms_acceptances` (sql/034: that they accepted the terms, D-40), `…_account_emails` (sql/027_account_email, 028_email_sending and 034: the account's email address, its two email choices, how far the digest has got, and the mark that an address isn't to be kept, D-41) | `did` | deleted |
 
 A table added later and not listed here fails `check-account-delete` (§16).
 
@@ -203,7 +203,7 @@ Two new phases, in `src/app/gate.js#GATE_PHASES` and `GatePhase.swift`:
 booting → deleted → signed-out → deleting → terms → (booting) → onboarding → ready
 ```
 
-(`terms`, D-39, is the step that asks an account to accept the terms. A
+(`terms`, D-40, is the step that asks an account to accept the terms. A
 deletion comes before it, so an account on its way out is never asked, and
 `acceptTerms` asks `mayWrite(did)` first.)
 
