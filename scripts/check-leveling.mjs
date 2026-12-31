@@ -4,7 +4,7 @@
  *
  *   node scripts/check-leveling.mjs     → exits 0, prints a line per check
  *
- * What earns XP and what a level costs (D-44), the streak badges (the longest streak ever kept, on any tracker with a streak
+ * What earns XP and what a level costs (D-45), the streak badges (the longest streak ever kept, on any tracker with a streak
  * goal or a check-in), your own total against the one other people see (a log
  * counts at once; a private space counts for you alone), what the level toast
  * says and which level reaches the public progress record, and then the device's

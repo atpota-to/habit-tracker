@@ -1,7 +1,7 @@
 # Levels and XP
 
-**Decided 2026-12-31 (D-44)** and built: the score and the curve (P19.2), XP for
-goals (P19.3) and the badges (P19.4). `src/utils/leveling.js`,
+**Decided 2026-12-31 (D-45)** and built: the score and the curve (P20.2), XP for
+goals (P20.3) and the badges (P20.4). `src/utils/leveling.js`,
 `sql/035_level_scoring.sql` and the iOS app's `Leveling.swift` hold the same
 numbers and are changed together.
 
@@ -119,7 +119,7 @@ the first year, and when Legendary (level 30) comes:
 | 10 more | 25 days | 16,500 XP, 22 months |
 | **25 more** | **33 days** | **21,000 XP, 28 months** |
 | 50 more | 41 days | 28,500 XP, 39 months |
-| 100 more, as before D-44 | 54 days | 43,500 XP, 59 months |
+| 100 more, as before D-45 | 54 days | 43,500 XP, 59 months |
 
 It is one number, `LEVEL_RISE` in `leveling.js` (`rise` in `Leveling.swift`), and the
 server doesn't know it: the index keeps XP, never a level. Changing it is a web

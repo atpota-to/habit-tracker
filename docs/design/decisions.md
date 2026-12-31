@@ -54,7 +54,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
 | D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
-| D-44 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
+| D-45 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -74,7 +74,7 @@ address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
 D-43 (the free limits) is the owner's of the same day, its two boards too; ten
 trackers and the numbered details are defaults, and group size is still theirs to decide.
-D-44 (levels) is the owner's of the same day too, drafted for them and taken with
+D-45 (levels) is the owner's of the same day too, drafted for them and taken with
 one change.
 
 ---
@@ -1465,7 +1465,7 @@ take a payment and the two numbers are in the backend's environment.
 
 ---
 
-## D-44 · What earns XP, what a level costs, and the badges
+## D-45 · What earns XP, what a level costs, and the badges
 
 **Question.** The owner asked for levels to feel rich, meaningful and fun, and
 for new scoring to be drafted for approval. Which rules?
@@ -1480,8 +1480,8 @@ four days logged earns XP; what can be made in one sitting is capped; a log
 written more than a week late earns none. Check-ins themselves stay out of XP,
 as D-2 has it.
 
-Built: the score and the curve (P19.2), XP for goals, finished projects and
-checkpoints (P19.3), and the badges and the check-in summary's line (P19.4). Two
+Built: the score and the curve (P20.2), XP for goals, finished projects and
+checkpoints (P20.3), and the badges and the check-in summary's line (P20.4). Two
 rules changed while building. The draft counted the first 20 steps of each project,
 which making more projects gets round, so it is three steps a day instead. And it
 asked for a limit a day on goals besides one a month on each tracker; that is three

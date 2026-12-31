@@ -77,7 +77,7 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
-- ✅ **`sql/035_level_scoring.sql` is applied** (D-44, 2026-12-31, on
+- ✅ **`sql/035_level_scoring.sql` is applied** (D-45, 2026-12-31, on
   `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app with
   the same scoring was merged. It replaces the levels view alone and can be run
   again. The view there before it was not 023's but one
@@ -87,7 +87,7 @@ on a server of its own) — plus **Supabase**.
   indexes. To go back, drop the view (nothing else reads it), make it from that
   migration's text (in `supabase_migrations.schema_migrations`), and set
   `security_invoker = true` on it, which that text leaves out.
-- ▢ **The six trackers' lexicons aren't published with `reached`** (D-44):
+- ▢ **The six trackers' lexicons aren't published with `reached`** (D-45):
   `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
   the brand account. The web app writes the field already. Until then the
   published schemas don't describe it, and nothing refuses it: a schema lets a
@@ -184,7 +184,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
 | `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
-| `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-44's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
+| `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-45's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so

@@ -111,7 +111,7 @@ public struct LockedBadge: Sendable, Hashable, Identifiable {
 }
 
 /// `badgeGallery`'s reading. Badges come in families (a streak of 7, 30, 100
-/// and 365 days; D-44).
+/// and 365 days; D-45).
 public struct BadgeGallery: Sendable, Hashable {
     /// Every one earned, in the catalogue's order.
     public var earned: [BadgeLook]
@@ -141,7 +141,7 @@ public struct XPRow: Sendable, Hashable, Identifiable {
     public var id: String { key }
 }
 
-/// What a check-in's answers earned (D-44).
+/// What a check-in's answers earned (D-45).
 public struct EarnedWords: Sendable, Hashable {
     /// "36 XP".
     public var value: String

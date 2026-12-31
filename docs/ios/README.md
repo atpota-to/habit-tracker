@@ -3165,7 +3165,7 @@ What the research could not confirm without Xcode, and what the build found:
     its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
     sets them in a Debug build.
   - The next free numbers: C-305, I-140, and AW in web-faults.
-- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P19.1).
+- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P20.1).
   - `Leveling.own` takes the higher of this device's public count and the AppView's, and adds what private spaces
     earned; `LevelingModel` asks once more after 5 s when the server's is the higher. Streak badges count every kind of
     tracker and check-ins, for the longest streak there has been (`Metrics.longestStreak`). `LevelClaim.step` and
@@ -3177,7 +3177,7 @@ What the research could not confirm without Xcode, and what the build found:
     exporter wrote nothing new.
   - The app's five Swift files that changed (`AppWatchers`, `LevelWatcher`, `AchievementsView`, `LeaderboardView`,
     `AppEffectsTests`) parse. Not built and not run: the app and its two test targets.
-- 2026-12-31 (the same session): **The new scoring** (web D-44, plan P19.2).
+- 2026-12-31 (the same session): **The new scoring** (web D-45, plan P20.2).
   - `Leveling.swift` has the web's new score and curve (04 §2.14): `XPWeights.day`, `.Cap`, `.weekDays`, `.lateDays`,
     the levels' `rise` of 25, six new counts in `LevelStats` and `XPSource.of`. `YouSettings.xpRows` says the caps and
     what a day earns, and Achievements prints `xpDayNote` under the rows. `TrackerStore.logNumber` keeps a past day's
@@ -3187,7 +3187,7 @@ What the research could not confirm without Xcode, and what the build found:
     `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
   - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
   - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.
-- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-44, plan P19.3 and P19.4).
+- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-45, plan P20.3 and P20.4).
   - A tracker keeps what it reached (`reached`, `#reached` on the six tracker lexicons): `Reached` works out what is new
     between two looks (04 §2.22), and `ReachedRecorder` writes it, a window or none, from the stored entries only, so an
     Apple Health figure kept on the device never causes one (C-305). The model has `ReachedMark` and `ReachedKind`.

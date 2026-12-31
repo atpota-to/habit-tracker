@@ -29,7 +29,7 @@
 // can't be worked out it keeps what the last snapshot said, so reading the
 // parts later never celebrates a goal met long ago.
 //
-// It also writes down what was reached (D-44, utils/reached.js), at once and
+// It also writes down what was reached (D-45, utils/reached.js), at once and
 // whatever holds the celebration, from what changed since the last look. What a
 // load brought in is written down too, unless whoever logged it has done it: a
 // log made by an agent reaches a goal like any other.

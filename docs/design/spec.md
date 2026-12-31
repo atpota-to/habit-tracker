@@ -900,7 +900,7 @@ Just you).
     lists areas. Deleting a challenge, or leaving someone else's, takes it
     out of your areas.
   - **XP.** Every folder record scores `XP.folder`, areas first, up to the
-    first five (D-44). The
+    first five (D-45). The
     breakdown separates the areas ("Areas · 2 areas × 8 XP", group
     descriptors left out, as Trackers leaves them out) from "Groups you
     named" ("1 group named × 8 XP"), the descriptor folders naming the
@@ -2927,7 +2927,7 @@ accessibility, product and privacy, a first-time user) led to:
       added since, the row's own `backfill` and its route where it is
       (routes already saved stay, whatever the setting says now).
     - **An import scores as an automatic entry.** An imported workout is
-      `auto`, so its day earns half what a run logged by hand does (D-44).
+      `auto`, so its day earns half what a run logged by hand does (D-45).
       One that started more than 48 hours before it was imported
       (`backfill`, a watch archive) earns nothing, not even its active day,
       as a connected tracker's history doesn't (`leveling.js#deriveStats`,

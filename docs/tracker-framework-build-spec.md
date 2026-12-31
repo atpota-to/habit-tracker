@@ -1147,7 +1147,7 @@ Everything that isn't a workout with routes writes exactly what it did.
   challenges, metrics and goals read an import as any form row; a route is
   no figure.
 - **XP.** An import is `auto`, so its day is worth half what a hand-logged
-  row's is (D-44, `leveling.js#dayXp`), once per (tracker, day). A `backfill`
+  row's is (D-45, `leveling.js#dayXp`), once per (tracker, day). A `backfill`
   import (one that started more than 48 h before it was imported, as a watch
   archive's) scores nothing, not even its active day. `leveling.js` and the
   `trackerapp_levels` view (`sql/035`) apply the same split, so the parity

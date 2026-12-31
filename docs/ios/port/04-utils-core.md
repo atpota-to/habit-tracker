@@ -136,7 +136,7 @@ otherwise from 1 January 2027 (README S0.9).
     `trackerChoices` (case- and accent-insensitive primary compare, 0 on ties,
     then the URI).
 14. **Leveling XP mirrors SQL (the `trackerapp_levels` view, `sql/035` since
-    web D-44).** §2.14 has the rules: a day's first four trackers 20, 10, 6
+    web D-45).** §2.14 has the rules: a day's first four trackers 20, 10, 6
     and 4, half where only an app logged one; a week with four days 30; the
     rest up to a cap each. A tracker counts once a day however many rows it
     has; backfilled entries, linked milestones and logs written over a week
@@ -4103,7 +4103,7 @@ export const LATE_DAYS = 7
 dayXp(hand, all = hand) = (upTo(hand) + upTo(max(hand, all))) * XP.auto   // upTo(n): the first n of XP.day, 0 below 0
 ```
 
-Web D-44 (2026-12-31; `docs/design/leveling.md` says why). `XP.day` is a day's
+Web D-45 (2026-12-31; `docs/design/leveling.md` says why). `XP.day` is a day's
 first, second, third and fourth tracker, `XP.auto` what one only an app logged is
 worth beside it, `XP.week` a Monday to Sunday with `WEEK_DAYS` scored days.
 `XP_CAPS` is how many of each count earn; `milestone`'s is how many steps ticked
@@ -4152,13 +4152,13 @@ screen offers one as a reward (2.14.7). Port them for parity with their
 vectors (5.13); nothing in the app reads them.
 
 The first five levels cost 100, 200, 300, 400 and 500 XP, and each after
-that 25 more than the last: 525, 550, ... (web D-44)
+that 25 more than the last: 525, 550, ... (web D-45)
 (`Number('x') || 0` = 0 for junk input). `xp` is a Double in JS; Swift uses
 `Int` for XP (always an integer sum) and `Double` for `pct`.
 
 #### 2.14.3 Badges (verbatim)
 
-`badge(id, icon, name, desc, stat, at, family)`, 38 of them since web D-44 (P19.4),
+`badge(id, icon, name, desc, stat, at, family)`, 38 of them since web D-45 (P20.4),
 in this order; `test: (s) => s[stat] >= at`:
 
 | id | icon | name | desc | stat | at | family |
@@ -4237,7 +4237,7 @@ for [uri, list] of entriesByTracker:
       if manyPerDay: key = v.date || e.rkey
            v.auto ? (first time key in seenAuto → autoEntries++) : (first time key in seenManual → entries++)
       else v.auto ? autoEntries++ : entries++
-      // web D-44: what the day scores, apart from what the badges count
+      // web D-45: what the day scores, apart from what the badges count
       day = scoredDay(v); if day != null: mine[day] ||= !v.auto                                     // per tracker
    for [day, byHand] of mine: scored[day].all++; if byHand: scored[day].hand++
 scoredDay(v) = v.date is 'YYYY-MM-DD' and a day → its day number since 1970-01-01, else null;
@@ -4253,18 +4253,18 @@ trackerStreak = over trackers with goal type 'streak': best = max of inDays(long
 checkinsStreak = checkin.streak(c, checkinRecords, dayKey(now), { pausedUntil, pauses }), its longest and its length in days the
                  same way (a week's unit is weekly), over the check-ins set up, and over { id, schedule: { kind: 'times' } } for an id
                  only the occurrences name (a check-in since removed: never current); the last answer kept by (checkinRecords, checkins, day)
-inDays(n, period) = n > 1 ? n * ({ weekly: 7, monthly: 30 }[period] || 1) : n        // web P19.4: from the second week or month on
+inDays(n, period) = n > 1 ? n * ({ weekly: 7, monthly: 30 }[period] || 1) : n        // web P20.4: from the second week or month on
 bestStreak = the greater best; streakNow = the greater current
 → { entries, autoEntries, activeDays: days.size, bestStreak, streakNow, milestones, trackers: trackers.length,
     folders: folders.length, groupNames: folders.filter(isSpaceDescriptor).length,
     challengesCreated: challenges.length, challengesJoined: participations.length, dashboards,
     follows, likes, referrals: max(0, Number(state.referrals) || 0),
-    comebackDays, workoutDays, journalDays, clockHours, books, films,                                 // web P19.4
-    goalsReached, projectsFinished, checkpointsReached, scoredGoals, scoredProjects, scoredCheckpoints, // web P19.3
-    handDays, handXp, autoDays, autoXp, fullWeeks, scoredSteps }                                      // web D-44
+    comebackDays, workoutDays, journalDays, clockHours, books, films,                                 // web P20.4
+    goalsReached, projectsFinished, checkpointsReached, scoredGoals, scoredProjects, scoredCheckpoints, // web P20.3
+    handDays, handXp, autoDays, autoXp, fullWeeks, scoredSteps }                                      // web D-45
 ```
 
-**2.14.4a What the badges count** (web P19.3, P19.4). None of it scores but the last.
+**2.14.4a What the badges count** (web P20.3, P20.4). None of it scores but the last.
 
 - `comebackDays`: over the active days in order, a return is one more than 14 days
   after the day before it; the count is the days logged from it on that are less
@@ -4295,7 +4295,7 @@ Phase 8 (web P8.4, P8.6):
   backfill, give `entries: 2, activeDays: 2`, the same XP as a plain
   form's (`check-tracker-models`). An import (02's store,
   `trackerStore#importWorkouts`) writes `auto: true`, so its tracker's day
-  is worth half (web D-44), and nothing (not even an active day) when it
+  is worth half (web D-45), and nothing (not even an active day) when it
   is `backfill` (started more than 48 h before it was imported). A hand
   log and an import of one tracker on the same day score once, as by hand;
   `entries` and `autoEntries`, which badges read, count one of each
@@ -4322,7 +4322,7 @@ AppView's figure is the higher. Swift: `LevelingSummary.publicXp`,
 are in a space.
  The `days` set uses the raw
 `v.date` string (no validation). `seenManual`/`seenAuto` are per tracker.
-The SQL view (`sql/035` since web D-44)
+The SQL view (`sql/035` since web D-45)
 works out the same score; the AppView XP is authoritative when
 online (`02-store.md`), this is the offline fallback.
 
@@ -4348,7 +4348,7 @@ deriveLeveling(state) = { stats, xp, sources, level, progress, title, earnedIds,
 ```
 
 **2.14.5b What a check-in earned: `checkinXp(state, { uris, rkeys, since, until })`**
-(web P19.4). Your XP with the check-in's answers less your XP without, never below 0.
+(web P20.4). Your XP with the check-in's answers less your XP without, never below 0.
 `uris` are the trackers it asked and `rkeys` the entries that answered them, `since`
 and `until` when it began and ended (ISO).
 
@@ -5284,7 +5284,7 @@ readsPerDay(tracker, goal = goalOf(tracker)):
 buildsOverTime(tracker, goal = goalOf(tracker)):
   goal?.basis === 'field' && workout.isMovingField(tracker, (v.fields || []).find(f => f?.key === goal.key)) → false   // 09
   → isReachedOnce(tracker, goal)
-isReachedOnce(tracker, goal = goalOf(tracker)):                           // web P19.3: 2.22 asks this one, so a moving time is reached too
+isReachedOnce(tracker, goal = goalOf(tracker)):                           // web P20.3: 2.22 asks this one, so a moving time is reached too
   !tracker || !goal || goal.type !== 'reach' → false
   sub === 'project' → false
   agg = reachAggOf(tracker, goal)
@@ -5849,7 +5849,7 @@ challenge. This file calls it four ways only: `fig(x)` (a figure), `fig(x,
 checkpoint's value) and `fig(x, { bare: true })` (`printsSomething`).
 Swift: `GoalFigureFormatter` (3.12); its tests build their own (5.20).
 
-### 2.22 `reached.js` (what a tracker reached; web D-44, P19.3)
+### 2.22 `reached.js` (what a tracker reached; web D-45, P20.3)
 
 A goal reached, one of its checkpoints, or every step of a project is written down on
 the tracker's own record as it happens, in `reached` (the six tracker lexicons'
@@ -5930,7 +5930,7 @@ swift-foundation on Linux).
 | `Util/Readings.swift` | `readings.js` | `Readings`, `SoloFigure`, `RunningTotal`, `WeekNumberFigures`, `QuickInput` |
 | `Util/Leveling/Leveling.swift` | `leveling.js` | `XPWeights`, `LevelCurve`, `LevelProgress`, `LevelTitle`, `Badge`, `LevelStat`, `LevelStats`, `XPSource`, `LevelingInput`, `Leveling`, `LevelingSummary` |
 | `Util/Leveling/LevelText.swift` | `levelText.js` | `LevelWords` |
-| `Util/Reached.swift` | `reached.js` (P19.3, 2.22) | `Reached` (with `Change`) |
+| `Util/Reached.swift` | `reached.js` (P20.3, 2.22) | `Reached` (with `Change`) |
 | `Model/Schemes.swift` | `constants/schemes.js` | `ColorSchemeDef`, `ColorSchemes` (ids = 01-model `PaletteScheme`) |
 | `Util/Pace.swift` | `pace.js` | `Pace`, `ProjectPaceResult` |
 | `Util/Time/ClockMemory.swift` | `clock.js` | `ClockMemory` (over 02-store `KeyValueStore`), `Clocks` |
@@ -6650,10 +6650,10 @@ functions in that spec's files, not here.
 ```swift
 // Util/Leveling/Leveling.swift
 public enum XPWeights {
-    public static let day = [20, 10, 6, 4]                               // web D-44; the caps in XPWeights.Cap
+    public static let day = [20, 10, 6, 4]                               // web D-45; the caps in XPWeights.Cap
     public static let week = 30, milestone = 30, tracker = 20, folder = 8, weekDays = 4, lateDays = 7
     public static func day(byHand hand: Int, of all: Int) -> Int         // dayXp
-    public static let goal = 100, project = 100, checkpoint = 25         // web P19.3; Cap.reached 3
+    public static let goal = 100, project = 100, checkpoint = 25         // web P20.3; Cap.reached 3
     public static let challengeCreated = 50, challengeJoined = 30, follow = 6, like = 2, referral = 100
 }
 public struct LevelProgress: Sendable, Hashable { public var level: Int; public var xp: Int; public var floor: Int; public var ceil: Int; public var into: Int; public var span: Int; public var toNext: Int; public var pct: Double }
@@ -6673,11 +6673,11 @@ public struct Badge: Sendable, Hashable, Identifiable { public let id: String, i
     public func test(_ s: LevelStats) -> Bool }
 public struct LevelStats: Sendable, Hashable {
     public var entries, autoEntries, activeDays, bestStreak, streakNow, milestones, trackers, folders: Int
-    public var comebackDays, workoutDays, journalDays, clockHours, books, films: Int                 // web P19.4
-    public var goalsReached, projectsFinished, checkpointsReached, scoredGoals, scoredProjects, scoredCheckpoints: Int      // web P19.3
+    public var comebackDays, workoutDays, journalDays, clockHours, books, films: Int                 // web P20.4
+    public var goalsReached, projectsFinished, checkpointsReached, scoredGoals, scoredProjects, scoredCheckpoints: Int      // web P20.3
     public var groupNames: Int            // P8.4: the folders that are a group's descriptor (computeXp splits folders by it)
     public var challengesCreated, challengesJoined, dashboards, follows, likes, referrals: Int
-    public var handDays, handXp, autoDays, autoXp, fullWeeks, scoredSteps: Int      // web D-44
+    public var handDays, handXp, autoDays, autoXp, fullWeeks, scoredSteps: Int      // web D-45
     public func value(_ s: LevelStat) -> Int
 }
 public struct XPSource: Sendable, Hashable { public var key: String; public var label: String; public var count: Int; public var xp: Int
@@ -8784,7 +8784,7 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | an `auto` number entry | autoEntries 1 |
 | entries under an unknown tracker URI | scored per entry (number) |
 | a linked done milestone | milestones 0 |
-| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`; web P19.4) | `xp 2870`, `stats.bestStreak 42`, `streakNow 42` (a weekly goal's six weeks, in days; the evening check-in's is 31), `journalDays 15`, `clockHours 28`, earned `firstSteps, onFire, unstoppable, centurion, collector, finisher, days10, dedicated, journal10, hours10, competitor` |
+| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`; web P20.4) | `xp 2870`, `stats.bestStreak 42`, `streakNow 42` (a weekly goal's six weeks, in days; the evening check-in's is 31), `journalDays 15`, `clockHours 28`, earned `firstSteps, onFire, unstoppable, centurion, collector, finisher, days10, dedicated, journal10, hours10, competitor` |
 | the same with `now: D(2027, 2, 1, 12)` | `xp 2870` (XP never reads the clock), `bestStreak 42`, `streakNow 0` and the same badges: time takes none back |
 | the same with `now: Invalid Date` | the real clock |
 | `levelWords({9, 'Committed', {560, 900}})` | head `9 · Committed`, toNext `340 XP to 10`, left 340, pct 62 |
@@ -8802,9 +8802,9 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | check-you's fixture: `stats.groupNames` | 0; 1 once a group's descriptor folder is appended, as check-you does (XP 2878) |
 | a workout: four hand-logged rows over two days, one a backfill (`check-tracker-models.mjs`) | `entries 2, activeDays 2`; the same XP and sources as a plain form with those rows |
 | imports (P8.6; scratch, the verification's `vC.mjs`): a workout with `auto` rows `a`, `b` on 17 Oct and `c` on 18 Oct, an `auto` + `backfill` row `d` on 1 Aug, and a hand-logged `e` on 18 Oct | `entries 1, autoEntries 2, activeDays 2, handDays 1, autoDays 1`, xp 50; sources `[{day, 'Days logged', 1, 20}, {auto, 'Auto-tracked', 1, 10}, {tracker, 'Trackers', 1, 20, each 20}]` (18 Oct counts as by hand) |
-| web D-44: a day's trackers, late logs, weeks, steps, caps (`check-leveling`) | `LevelingTests`, over the same cases |
-| web P19.3: a goal alone; a checkpoint, then a goal the same month and a checkpoint the next; five trackers with a goal, a checkpoint, a goal and two checkpoints in one month | 100; 125 (`goalsReached 1, checkpointsReached 2, scoredCheckpoints 1`); 225, `{checkpoint, 1, 25, each 25, of 3}` |
-| web P19.4: a weekly streak goal kept 1, 2 and 5 weeks; a monthly one 1 and 3 months; a daily one 9 days | 1, 14, 35; 1, 90; 9 (`bestStreak`, and `streakNow` unless it is archived) |
+| web D-45: a day's trackers, late logs, weeks, steps, caps (`check-leveling`) | `LevelingTests`, over the same cases |
+| web P20.3: a goal alone; a checkpoint, then a goal the same month and a checkpoint the next; five trackers with a goal, a checkpoint, a goal and two checkpoints in one month | 100; 125 (`goalsReached 1, checkpointsReached 2, scoredCheckpoints 1`); 225, `{checkpoint, 1, 25, each 25, of 3}` |
+| web P20.4: a weekly streak goal kept 1, 2 and 5 weeks; a monthly one 1 and 3 months; a daily one 9 days | 1, 14, 35; 1, 90; 9 (`bestStreak`, and `streakNow` unless it is archived) |
 | `checkinXp`: a goal of 3 reached by the evening's answer, the day's second tracker (20 for the first) | 110; the same with the first tracker's earlier log among the answers; 30 with no `since` and both; 120 with the day's other log made after `until`, 110 with no `until`; 0 with no answers |
 
 ### 5.14 Goal form and goal words (`GoalFormTests`, `GoalTextTests`)
@@ -10621,7 +10621,7 @@ gone (§1, §2.11.5, §3.6, §5). Suites: `ReaderSignsTests`, `GoalPaceTests`,
 
 ## Update log (2026-12-31: goals, checkpoints and badges, with the web)
 
-Web D-44, P19.3 and P19.4; 00 C-305. §2.22 is new (`reached.js`). §2.14: the weights and
+Web D-45, P20.3 and P20.4; 00 C-305. §2.22 is new (`reached.js`). §2.14: the weights and
 cap for what was reached, 38 badges in families, streaks counted in days, the badges'
 own counts (2.14.4a) and `checkinXp` (2.14.5b). §2.21.2: `isReachedOnce`, which
 `buildsOverTime` now asks. Every value was printed by the web's code (Node 22,
