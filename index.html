@@ -4,11 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!--
-      The description, the title and apple-mobile-web-app-title are filled in
-      from src/constants/app.js by vite.config.js (appWords), in dev and in the
-      build. The name is decision D-14, kept there.
+      The description, the title, apple-mobile-web-app-title and the link
+      preview's defaults are filled in from src/constants/app.js by
+      vite.config.js (appWords), in dev and in the build. The name is decision
+      D-14, kept there.
     -->
     <meta name="description" content="%APP_DESCRIPTION%" />
+    <!--
+      What a pasted link shows where nothing better is known: the app's own
+      words and the home card (api/og.js). A profile, a tracker, a challenge,
+      an entry and a group get their own from api/page.js, which swaps these
+      for a link reader (vercel.json, docs/OG.md).
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="%APP_NAME%" />
+    <meta property="og:title" content="%APP_NAME%" />
+    <meta property="og:description" content="%APP_DESCRIPTION%" />
+    <meta property="og:image" content="%APP_ORIGIN%/api/og" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <!--
       The page colour per scheme (--page in src/ui/tokens.css, written as
       rgb() so hex lives only in the tokens file). The pre-paint script below
