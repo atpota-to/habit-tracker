@@ -1,4 +1,4 @@
-// Auto-refresh on new deployments — the habit-tracker port of anisota's version
+// Auto-refresh on new deployments — Ethogram's port of anisota's version
 // service.
 //
 // The PWA is built with `registerType: 'autoUpdate'` (+ `skipWaiting`), so Workbox

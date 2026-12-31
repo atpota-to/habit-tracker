@@ -10,7 +10,9 @@ general-data tracker on the **AT Protocol**. The name (decision D-14) is
 `index.html`, the share card, the share page and every screen read; the
 backend's `client_name` (`backend/lib/config.js`) and iOS's `AppInfo.swift`
 keep copies. "tracker" was the working title, and the code's own identifiers
-(`trackerapp`, package names, storage keys) still use it. The lexicons were
+(`trackerapp`, the packages under the root one, storage keys) still use it. The
+repository was `habit-tracker` before `ethogram`, and its two Vercel projects
+(`habit-tracker`, `habit-tracker-backend`) still are. The lexicons were
 `to.atpota.tracker.*` until 2026-12-27, and so were the iOS app's identities:
 its bundle id is `app.ethogram`, its App Group `group.app.ethogram`, its URL
 scheme `app.ethogram` and its products `app.ethogram.supporter.*`

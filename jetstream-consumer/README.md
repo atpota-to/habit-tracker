@@ -266,11 +266,24 @@ The unit's `ExecStart` is replaced on the droplet by a drop-in
 
 ### Setting it up
 
-Once, as root on the droplet:
+Once, as root on the droplet. First, the key it reads this repository with, which it
+needs while the repository is private:
 
 ```bash
+ssh-keygen -t ed25519 -N '' -C 'consumer droplet, reads ethogram' -f /root/.ssh/ethogram_repo
+# GitHub's host key, as GitHub publishes it: a deploy has nobody to ask whether to trust it
+echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >> /root/.ssh/known_hosts
+cat /root/.ssh/ethogram_repo.pub
+```
+
+Add the line it prints to the repository on GitHub (Settings → Deploy keys → Add deploy
+key), with "Allow write access" left off. Then:
+
+```bash
+export GIT_SSH_COMMAND='ssh -i /root/.ssh/ethogram_repo -o IdentitiesOnly=yes'
+
 # the live copy, its .env (SUPABASE_URL, and SUPABASE_KEY: the service-role key), and the unit
-git clone https://github.com/atpota-to/habit-tracker.git /tmp/ethogram && cd /tmp/ethogram
+git clone git@github.com:atpota-to/ethogram.git /tmp/ethogram && cd /tmp/ethogram
 cp -r jetstream-consumer /root/tracker-jetstream-consumer
 cd /root/tracker-jetstream-consumer && npm ci --omit=dev && install -m 600 .env.example .env && nano .env
 cp tracker-jetstream.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now tracker-jetstream
@@ -278,16 +291,31 @@ cp tracker-jetstream.service /etc/systemd/system/ && systemctl daemon-reload && 
 # deploys: the two scripts, a bare clone, and the commit that is live
 install -d /opt/ethogram-deploy && install -m 755 droplet/*.sh /opt/ethogram-deploy/
 git init --bare /opt/ethogram-deploy/repo.git
-# (an SSH address and a deploy key that can read it instead, if the repository is private)
-git -C /opt/ethogram-deploy/repo.git remote add origin https://github.com/atpota-to/habit-tracker.git
+git -C /opt/ethogram-deploy/repo.git config core.sshCommand "$GIT_SSH_COMMAND"
+git -C /opt/ethogram-deploy/repo.git remote add origin git@github.com:atpota-to/ethogram.git
 git -C /opt/ethogram-deploy/repo.git fetch origin
 git -C /tmp/ethogram rev-parse HEAD > /opt/ethogram-deploy/running
 ```
 
-Then a key for GitHub Actions: its public half in `/root/.ssh/authorized_keys`,
-after `restrict,command="/opt/ethogram-deploy/ci-deploy.sh"`, and its private half
-in the repository's `DROPLET_DEPLOY_KEY` secret and nowhere else. It can only ask
-for a commit that is on `main`; what is on `main` runs as root there.
+Then a second key, the other way round, for GitHub Actions to reach the droplet: its
+public half in `/root/.ssh/authorized_keys`, after
+`restrict,command="/opt/ethogram-deploy/ci-deploy.sh"`, and its private half in the
+repository's `DROPLET_DEPLOY_KEY` secret and nowhere else. It can only ask for a commit
+that is on `main`; what is on `main` runs as root there.
+
+A droplet set up while the repository was public fetches from an `https://` address with
+no key, which stops working the moment the repository is private. Before that, give it the
+key above (the first block, and Deploy keys on GitHub), then:
+
+```bash
+git -C /opt/ethogram-deploy/repo.git config core.sshCommand 'ssh -i /root/.ssh/ethogram_repo -o IdentitiesOnly=yes'
+git -C /opt/ethogram-deploy/repo.git remote set-url origin git@github.com:atpota-to/ethogram.git
+git -C /opt/ethogram-deploy/repo.git fetch origin && echo 'reads GitHub with its key'
+```
+
+A deploy that can't read GitHub (`could not read Username`, `Permission denied
+(publickey)`) stops there: nothing is deployed, and the consumer goes on with the code it
+has. Mend the key, then Run workflow.
 
 `/opt/ethogram-deploy` keeps its own copies of the two scripts: after changing
 `droplet/`, copy them there by hand. A deploy says so when they differ.

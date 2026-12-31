@@ -129,6 +129,12 @@ on a server of its own) — plus **Supabase**.
   repository has the `DROPLET_DEPLOY_KEY` secret (`jetstream-consumer/README.md`,
   "Deploy"). New SQL goes in before the merge: without its columns the deploy
   stops and says which are missing.
+- ▢ **The repository's name and who can see it** (2026-12-31: `habit-tracker`, public;
+  to be `ethogram`, private). In this order: rename it on GitHub (Settings → General; the
+  old address redirects while nobody reuses the name); give the consumer's server a key to
+  read it with (`jetstream-consumer/README.md`, "Setting it up"), or its deploys stop;
+  make it private; then Actions → Consumer → Run workflow, and look at one Vercel deploy
+  of each project. The Vercel projects keep their names.
 
 ## 1. Supabase — ✅ schema applied (shared `atpota.to` project)
 

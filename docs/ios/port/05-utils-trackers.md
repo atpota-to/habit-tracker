@@ -13911,8 +13911,8 @@ what this spec recommends; none blocks starting the port.
 
 ## Verification log
 
-Adversarial pass over this file against the source at
-`/home/user/habit-tracker` (2026-10-20), every claim re-derived from the JS,
+Adversarial pass over this file against the source in this
+repository (2026-10-20), every claim re-derived from the JS,
 not from this document. Throwaway scripts only under the session scratchpad;
 nothing in the repo changed except this file.
 

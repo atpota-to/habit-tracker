@@ -18,7 +18,7 @@
     "vercel"
   ],
   "author": "",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "dependencies": {
     "@apple/app-store-server-library": "^3.1.0",
     "@atproto-labs/handle-resolver": "^0.3.3",

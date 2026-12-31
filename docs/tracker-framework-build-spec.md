@@ -1,6 +1,6 @@
 # BUILD SPEC — Tracker Framework Recut (substrate × input × goal) — DEFINITIVE
 
-Single source of truth for downstream implementation agents. Supersedes all drafts and the earlier synthesis. Grounded against the tree at `/home/user/habit-tracker` (lexicons 15/15 lint green; old-kind lexicons already deleted). Design authority: `docs/tracker-framework.md`. This edition folds in every blocker/major from adversarial review (offline-first, lexicon, UX/goal-model, and file-ownership lenses).
+Single source of truth for downstream implementation agents. Supersedes all drafts and the earlier synthesis. Grounded against this repository (lexicons 15/15 lint green; old-kind lexicons already deleted). Design authority: `docs/tracker-framework.md`. This edition folds in every blocker/major from adversarial review (offline-first, lexicon, UX/goal-model, and file-ownership lenses).
 
 > **Status (2026-10-20): built; the UI it names is gone.** The data-layer
 > parts are still the reference for the rules and names the code follows: the
@@ -566,10 +566,10 @@ Each existing sheet is assigned to exactly one cluster; each cluster needing new
 
 ---
 
-### Key file references (absolute)
-- Lexicons (authoritative post-§1f): `/home/user/habit-tracker/lexicons/app.ethogram.{number,list,dataset,entry,project}.json`
-- Wave 1: `/home/user/habit-tracker/src/services/trackerService.js`, `/src/state/{trackerStore.js,outbox.js,uiStore.js}`, `/src/constants/kinds.js`, `/src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `/public/theme.css`
-- Wave 3: `/home/user/habit-tracker/jetstream-consumer/src/collections.js`, `/sql/019_substrate_recut.sql` (new), `/mcp/src/{rkey,atproto,server}.js`
+### Key file references (from the repository root)
+- Lexicons (authoritative post-§1f): `lexicons/app.ethogram.{number,list,dataset,entry,project}.json`
+- Wave 1: `src/services/trackerService.js`, `src/state/{trackerStore.js,outbox.js,uiStore.js}`, `src/constants/kinds.js`, `src/utils/{goals.js(new),metrics.js,quicklog.js,pace.js}`, `public/theme.css`
+- Wave 3: `jetstream-consumer/src/collections.js`, `sql/019_substrate_recut.sql` (new), `mcp/src/{rkey,atproto,server}.js`
 - Parity anchors: `sql/017_leveling.sql` `trackerapp_levels` weights ⇄ `src/utils/leveling.js` `XP` (now incl. per-active-day de-dupe for list/dataset); the `#goal`/`#cadence` defs byte-identical across the three tracker lexicons.
 
 ---
