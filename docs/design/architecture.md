@@ -183,11 +183,14 @@ Outside `src/`: `index.html` (the pre-paint theme script; its title,
 `apple-mobile-web-app-title` and description are `%APP_NAME%` and
 `%APP_DESCRIPTION%`, which `vite.config.js`'s `appWords` plugin fills in from
 `constants/app.js`), `vite.config.js` (also the PWA manifest),
-`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg`, the PNG
-icons that `scripts/icons/render-icons.mjs` renders from `scripts/icons/*.svg`,
-and `sw-push.js`) and two Vercel functions, `api/og.js` (the share card) and
-`api/share.js` (the `/s` page). The app's name (D-14) is in
-`constants/app.js`.
+`ui-gallery.html` (the dev-only gallery), `public/` (`favicon.svg` and the PNG
+icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
+drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
+for use outside the app: icons, profile pictures and banners, written by
+`scripts/brand/render-brand.mjs`; `brand/README.md`) and two Vercel
+functions, `api/og.js` (the share card) and `api/share.js` (the `/s` page).
+The app's name (D-14) is in `constants/app.js`; its mark (D-32) is
+`ui/BrandMark.jsx` over `ui/brandMark.js`.
 
 The legacy UI (`src/components/**`, `src/styles/main/`, `public/theme.css`,
 `chromeStore`, `useChrome`, `PageFrame`, `sheetRoutes`, `timelineStore`, the
@@ -216,9 +219,12 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#glyphNameFor`).
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
-   `api/og.js`, `api/share.js`, `public/favicon.svg` and the icon sources in
-   `scripts/icons/` (the notification badge, `badge.svg`, is an alpha mask
-   in plain white and black).
+   `api/og.js` and `api/share.js`. The scripts that draw the mark and the
+   banners read `tokens.css` itself (`scripts/icons/lib.mjs#readTokens`,
+   `markPaints`), so the icons, the favicon and `brand/` type no colour of
+   their own: the notification badge is an alpha mask, in greys that are
+   strengths, and the banners add only white and black at a strength (a
+   card's glass, a shadow).
 4. **CSS Modules.** Each primitive that draws has `Name.module.css` beside
    it (Dialog's styles live in `Sheet.module.css`); a screen folder may share
    one module (`screens/friends/Friends.module.css`). Global CSS is only

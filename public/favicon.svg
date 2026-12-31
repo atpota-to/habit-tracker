@@ -1,17 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- The favicon: the Concept D mark (src/screens/auth/Brand.jsx, artboard
-       D0a) filling the square, so it still reads at 16px: the rounded tile
-       (corner radius a third of the side), the white dot a third as wide and
-       its soft halo (outer radius 1.6 times the dot's, D0a's 3px on 10px).
-       Theme-aware, as Brand.module.css is: the tile is the check-in colour,
-       so in dark it is the lifted grey with its 1px ring, not a hole in the
-       tab strip. The token names are in the style block (an XML comment
-       can't hold a double hyphen). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The favicon: the mark (D-32) for a tab. Written by
+       scripts/icons/render-icons.mjs from src/ui/brandMark.js and the
+       tokens; edit those, not this file. -->
   <style>
-    /* src/ui/tokens.css. Light: tile --checkin #17161D, no ring.
-       Dark: tile --checkin #26252E, ring --solid-ring (white at 18%,
-       1px at 32px as the 1px ring is on the 34px mark).
-       Both: dot --checkin-on #FFFFFF, the halo is it at 22%. */
     .tile { fill: #17161D; }
     .ring { display: none; }
     @media (prefers-color-scheme: dark) {
@@ -19,8 +10,35 @@
       .ring { display: inline; }
     }
   </style>
-  <rect class="tile" width="512" height="512" rx="170.67"/>
-  <rect class="ring" x="8" y="8" width="496" height="496" rx="162.67" fill="none" stroke="#FFFFFF" stroke-opacity=".18" stroke-width="16"/>
-  <circle cx="256" cy="256" r="136.53" fill="#FFFFFF" fill-opacity=".22"/>
-  <circle cx="256" cy="256" r="85.33" fill="#FFFFFF"/>
+  <defs>
+    <filter id="mark-shadow" x="-256" y="-256" width="1536" height="1536" filterUnits="userSpaceOnUse"><feDropShadow dx="6" dy="16" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/></filter>
+    <clipPath id="mark-shadow-tile"><rect width="1024" height="1024" rx="229"/></clipPath>
+  </defs>
+  <g clip-path="url(#mark-shadow-tile)">
+  <rect class="tile" width="1024" height="1024" rx="229"/>
+  <rect class="ring" x="16" y="16" width="992" height="992" rx="213" fill="none" stroke="rgba(255, 255, 255, .18)" stroke-width="32"/>
+  <g transform="translate(512 512) scale(1.0692) translate(-474.81 -516.17)">
+    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/></g>
+    <rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/>
+    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/></g>
+    <rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/>
+    <g transform="rotate(-8 512 940)">
+      <rect x="326" y="194" width="108" height="108" rx="30" fill="#C8432B"/>
+      <rect x="458" y="194" width="108" height="108" rx="30" fill="#C8432B"/>
+      <rect x="590" y="194" width="108" height="108" rx="30" fill="#C8432B"/>
+      <rect x="326" y="326" width="108" height="108" rx="30" fill="#F2B53A"/>
+      <rect x="458" y="326" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="590" y="326" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="326" y="458" width="108" height="108" rx="30" fill="#1F7A50"/>
+      <rect x="458" y="458" width="108" height="108" rx="30" fill="#1F7A50"/>
+      <rect x="590" y="458" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="326" y="590" width="108" height="108" rx="30" fill="#2563C9"/>
+      <rect x="458" y="590" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="590" y="590" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="326" y="722" width="108" height="108" rx="30" fill="#5B47D6"/>
+      <rect x="458" y="722" width="108" height="108" rx="30" fill="#5B47D6"/>
+      <rect x="590" y="722" width="108" height="108" rx="30" fill="#5B47D6"/>
+    </g>
+  </g>
+  </g>
 </svg>

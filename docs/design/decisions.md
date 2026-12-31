@@ -42,6 +42,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-29 | Signing in: look the account up first, and several accounts on one device | P9.1 | decided |
 | D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
 | D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
+| D-32 | The mark: the app's icon and logo | P7.2 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -887,3 +888,47 @@ trackers ... with a nicely designed form for entering that data").**
    your profile, never in a space, and the sheet says where it is saved.
 
 Built as P10.1 to P10.3. What it leaves open is spec §10.34.
+
+## D-32 · The mark: the app's icon and logo
+
+**Question.** The app had a placeholder for a mark: the check-in's ink tile
+with a white dot and its halo (P7.2, artboard D0a), drawn before the app had
+a name. With the name decided (D-14), what is the mark?
+
+**Decision (2026-12-31, chosen by the owner from drawn options).** A sheet
+of days, tilted, on two sheets of paper, on the ink tile ("Paper"). Each row
+of the sheet is a tracker in one of the label colours and each cell a day; the
+filled cells spell an E. It says what an ethogram is, a record kept against a
+catalogue, in the app's own parts: the ledger's cells, the labels' colours,
+the check-in's ink.
+
+1. **One drawing.** `src/ui/brandMark.js` holds the geometry and no colour;
+   `src/ui/BrandMark.jsx` draws it in the app, and `markSvg` builds the same
+   drawing as a file for the icons (`scripts/icons/render-icons.mjs`), the
+   brand kit (`scripts/brand/render-brand.mjs`) and the share card
+   (`api/og.js`). Nothing draws the mark from numbers of its own.
+2. **A picture, not a surface.** Its colours are the `--mark-*` tokens, the
+   same in light and dark. The rows are the label solids as they were on the
+   day it was drawn, and stay if a label's colour is ever changed. Its tile
+   is `--checkin`, so in dark it lifts off the page with the ring every
+   solid gets there.
+3. **Where each form goes.** The full square for a store or a home screen
+   that rounds the icon itself (`apple-touch-icon.png`); rounded with clear
+   corners for the installed app's icon; the stack at 0.81 for a maskable
+   icon and 0.87 for a profile picture a site cuts to a circle. The tile's
+   corner radius is 22.37% of its side wherever the mark rounds itself (the
+   app drew a third before).
+4. **Small.** Under about 24px the three sheets run together, so the
+   favicon draws the two nearest sheets a little larger. The notification
+   badge, which a phone draws as a silhouette, is the sheet in white with
+   the E cut out of it and the paper fainter behind.
+5. **The name beside it.** In the app the mark never stands alone: the name
+   sits beside it in Gabarito at 800, as before. The wordmark that begins
+   with the mark's E in cells is drawn only on a banner, not in the app.
+
+The brand kit (`brand/`: icons, profile pictures, five banners, and which
+file goes where) is generated from the same drawing. Not checked: whether
+the mark resembles an existing trademark; that search is the owner's to
+make before it is registered or relied on. The artboards still draw the
+dot (spec §10.36). The iOS app's icon follows (`docs/ios/port/10-design-system.md`
+§3.6).

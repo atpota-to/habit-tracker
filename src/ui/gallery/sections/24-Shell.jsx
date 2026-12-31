@@ -1,9 +1,10 @@
-// The shell: the phone's tab bar, the desktop sidebar and the focus bar for
-// flows. D1, DD1, DD3, DD5, D2, DD2, D8, DD4.
+// The shell: the mark, the phone's tab bar, the desktop sidebar and the focus
+// bar for flows. D1, DD1, DD3, DD5, D2, DD2, D8, DD4.
 import { useState } from 'react'
 import TabBar from '../../shell/TabBar.jsx'
 import Sidebar from '../../shell/Sidebar.jsx'
 import FocusBar from '../../shell/FocusBar.jsx'
+import BrandMark from '../../BrandMark.jsx'
 import StepList from '../../StepList.jsx'
 import PageColumns, { MainColumn, PageBody, Rail } from '../../PageColumns.jsx'
 import Card from '../../Card.jsx'
@@ -142,6 +143,20 @@ function EdgesDemo({ axis }) {
 export function Section() {
   return (
     <>
+      <Group title="BrandMark" note="The app's mark (D-32): the tilted sheet on its two sheets of paper, on the ink tile. A picture, the same in both themes; in dark the tile takes the ring every solid does. Never alone: the app's name sits beside it.">
+        <div className={s.marks}>
+          <Spec caption="34px: the sidebar, the sign-in, the landing">
+            <BrandMark />
+          </Spec>
+          <Spec caption="30px: first run's top row">
+            <BrandMark size={30} />
+          </Spec>
+          <Spec caption="96px">
+            <BrandMark size={96} />
+          </Spec>
+        </div>
+      </Group>
+
       <Group title="TabBar" note="Phone only: four destinations, the current one on a pill with aria-current. A count rides on the icon and in the link's name.">
         <div className={s.phones}>
           <Spec caption="Home (D1)">

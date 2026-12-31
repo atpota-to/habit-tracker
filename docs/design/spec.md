@@ -131,6 +131,24 @@ dark. Values come from the artboards. Never hardcode a hex in a component.
 
 Focus rings and text on dark are `#FFFFFF`.
 
+### 3.2a The mark
+
+The app's mark (D-32; not on the artboards, §10.36) is a picture, so its
+colours are the same in both themes. `ui/BrandMark` draws it; its geometry
+is `ui/brandMark.js`.
+
+| Token | Value | Use |
+|---|---|---|
+| `--mark-sheet` | `#FFFFFF` | The front sheet |
+| `--mark-paper` | `#D5D3DC` | The sheet of paper behind it |
+| `--mark-paper-far` | `#A9A7B3` | The last sheet |
+| `--mark-cell` | `#E8E8E8` | A cell that isn't filled |
+| `--mark-brick`, `-mustard`, `-moss`, `-slate`, `-plum` | the label solids of §3.3 | The rows, top to bottom |
+| `--mark-shadow` | `#000000` | Under each sheet, at 50% |
+
+Its tile is `--night` (`--checkin`), with a corner radius of 22.37% of its
+side and, in dark, the ring a solid gets. The app's name sits beside it.
+
 ### 3.3 Labels
 
 A tracker's `color` field keeps the label ids it holds today (`brick`, `slate`,
@@ -2648,4 +2666,8 @@ accessibility, product and privacy, a first-time user) led to:
     and the popups that drop over the page (a search's results, the
     handle's accounts) don't fade: a mask would cut the shadow or the
     rule they draw outside themselves.
-
+36. **The mark** (§3.2a; D-32). The artboards draw the earlier mark, the
+    ink tile with a white dot and its halo (D0a's brand, the sidebars of
+    DD1, DD3 and DD5), at a corner radius of a third. The mark is D-32's
+    sheet on its paper, at 22.37%; its place, its size (34px, 30px in
+    first run's top row) and the name beside it are the artboards'.

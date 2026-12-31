@@ -32,6 +32,13 @@
   min-width: 0;
 }
 
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-6);
+}
+
 .phones {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(390px, 100%), 1fr));

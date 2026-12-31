@@ -1,4 +1,4 @@
-// Render the PWA raster icons from the SVG masters in this directory.
+// Render the app's own icons from the mark's drawing (D-32).
 //
 //   node scripts/icons/render-icons.mjs
 //
@@ -6,76 +6,96 @@
 // scripts/preview/shoot.mjs finds it) and a Chromium: its own download, or an
 // existing binary via PW_CHROMIUM=/path/to/chrome.
 //
-// Outputs into public/:
-//   pwa-512.png, pwa-192.png   icon.svg, purpose 'any': the rounded tile on a
-//                              transparent ground (RGBA)
-//   pwa-maskable-512.png       icon-maskable.svg: the full-bleed tile, the
-//                              dot sized for Android's crop
-//   apple-touch-icon.png       180, from icon-apple.svg: the opaque
-//                              full-bleed tile (iOS rounds the corners itself
-//                              and fills transparency with black) with the
-//                              dot sized for the whole square, which iOS shows
-//   pwa-badge-96.png           badge.svg: the white silhouette on transparent
-//                              that public/sw-push.js shows as BADGE
+// The drawing is src/ui/brandMark.js and its colours are the --mark-* tokens
+// (and --checkin, the tile) in src/ui/tokens.css, read here, so nothing about
+// the mark is typed twice. There are no SVG masters to edit: change the
+// drawing or a token, re-run this, commit what it writes.
 //
-// The SVGs are the source of truth (colours from src/ui/tokens.css, named in
-// each file); edit those, re-run this, commit both.
+// Outputs into public/:
+//   pwa-512.png, pwa-192.png   purpose 'any': the rounded tile on a
+//                              transparent ground (RGBA), 40px clear on each
+//                              side at 512, so it sits on a launcher, a
+//                              taskbar or an install sheet in either theme
+//                              without a square round it
+//   pwa-maskable-512.png       the full-bleed tile, the stack smaller so it
+//                              stays in the safe zone Android's masks keep
+//                              (the middle circle of radius 40%)
+//   apple-touch-icon.png       180: the opaque full-bleed tile at the stack's
+//                              full size (iOS rounds the corners itself, cuts
+//                              nothing else, and fills transparency with
+//                              black)
+//   pwa-badge-96.png           the notification badge public/sw-push.js shows
+//                              as BADGE: Android draws it from its alpha
+//                              alone, in the status bar's own colour, so it is
+//                              a silhouette (badgeSvg below)
+//   favicon.svg                the mark for a tab: one sheet of paper behind
+//                              the front sheet and the stack larger, so the E
+//                              still reads at 16px; it follows the device's
+//                              scheme (the lifted tile and its ring in dark,
+//                              so it is not a hole in a dark tab strip)
+//
+// The kit for use outside the app (profile pictures, banners, other sizes) is
+// brand/, written by scripts/brand/render-brand.mjs from the same drawing.
 
-import { readFileSync } from 'node:fs'
-import { execSync } from 'node:child_process'
-import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { MARK_CELL, MARK_CELLS, MARK_SCALE_MASKABLE, MARK_SHEET, MARK_SHEETS, MARK_SIZE, markSvg, sheetTurn, stackTransform } from '../../src/ui/brandMark.js'
+import { drawSvg, launch, markPaints, root } from './lib.mjs'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(here, '../..')
 const pub = path.join(root, 'public')
+const { paints, dark } = markPaints()
+
+// The badge: no tile, since the status bar gives it no ground. The front
+// sheet is opaque with the E's cells cut out of it, and the paper behind
+// shows fainter, sheet by sheet. Drawn as a mask in plain greys (painted back
+// to front, so each sheet is one flat level), then filled white.
+function badgeSvg() {
+  const { x, y, width, height, rx } = MARK_SHEET
+  const LEVELS = ['#595959', '#999999', '#FFFFFF']
+  const front = MARK_SHEETS[MARK_SHEETS.length - 1]
+  const sheets = MARK_SHEETS.map(({ turn }, i) => `      <rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" fill="${LEVELS[i]}" transform="${sheetTurn(turn)}"/>`)
+  const holes = MARK_CELLS.filter((c) => c.paint !== 'cell').map((c) => `        <rect x="${c.x}" y="${c.y}" width="${MARK_CELL.size}" height="${MARK_CELL.size}" rx="${MARK_CELL.rx}" fill="#000000"/>`)
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${MARK_SIZE} ${MARK_SIZE}">`,
+    `  <mask id="mark" maskUnits="userSpaceOnUse" x="0" y="0" width="${MARK_SIZE}" height="${MARK_SIZE}">`,
+    `    <g transform="${stackTransform()}">`,
+    ...sheets,
+    `      <g transform="${sheetTurn(front.turn)}">`,
+    ...holes,
+    '      </g>',
+    '    </g>',
+    '  </mask>',
+    `  <rect width="${MARK_SIZE}" height="${MARK_SIZE}" fill="#FFFFFF" mask="url(#mark)"/>`,
+    '</svg>',
+    '',
+  ].join('\n')
+}
 
 const JOBS = [
-  { svg: 'icon.svg', out: 'pwa-512.png', size: 512, transparent: true },
-  { svg: 'icon.svg', out: 'pwa-192.png', size: 192, transparent: true },
-  { svg: 'icon-maskable.svg', out: 'pwa-maskable-512.png', size: 512 },
-  { svg: 'icon-apple.svg', out: 'apple-touch-icon.png', size: 180 },
-  { svg: 'badge.svg', out: 'pwa-badge-96.png', size: 96, transparent: true },
+  { out: 'pwa-512.png', size: 512, transparent: true, svg: markSvg(paints, { tile: 'rounded', margin: 80 }) },
+  { out: 'pwa-192.png', size: 192, transparent: true, svg: markSvg(paints, { tile: 'rounded', margin: 80 }) },
+  { out: 'pwa-maskable-512.png', size: 512, svg: markSvg(paints, { tile: 'square', scale: MARK_SCALE_MASKABLE }) },
+  { out: 'apple-touch-icon.png', size: 180, svg: markSvg(paints, { tile: 'square' }) },
+  { out: 'pwa-badge-96.png', size: 96, transparent: true, svg: badgeSvg() },
 ]
 
-// Playwright may be a local dependency or only installed globally.
-function loadPlaywright() {
-  const roots = [path.join(root, 'node_modules/')]
-  try {
-    roots.push(path.join(execSync('npm root -g', { encoding: 'utf8' }).trim(), '/'))
-  } catch {}
-  roots.push('/opt/node22/lib/node_modules/', '/usr/lib/node_modules/', '/usr/local/lib/node_modules/')
-  for (const dir of roots) {
-    for (const pkg of ['playwright', 'playwright-core']) {
-      try {
-        const mod = createRequire(dir)(pkg)
-        if (mod?.chromium) return mod
-      } catch {}
-    }
-  }
-  throw new Error('render-icons: could not find playwright (npm i -D playwright-core, or npm i -g playwright)')
-}
-
-const { chromium } = loadPlaywright()
-const browser = await chromium.launch(
-  process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {},
-)
+const browser = await launch('render-icons')
 const page = await browser.newPage({ deviceScaleFactor: 1 })
-
 for (const { svg, out, size, transparent = false } of JOBS) {
-  // Drawn as an <img>, as a browser draws an .svg file: the XML parser is
-  // strict there (an inline <svg> in HTML forgives what a file can't, such as
-  // a double hyphen in a comment), so a broken master fails here.
-  const src = `data:image/svg+xml;base64,${readFileSync(path.join(here, svg)).toString('base64')}`
-  await page.setViewportSize({ width: size, height: size })
-  await page.setContent(
-    `<!doctype html><style>html,body{margin:0;padding:0;background:transparent}img{display:block;width:${size}px;height:${size}px}</style><img src="${src}" alt="">`,
-  )
-  const ok = await page.$eval('img', (img) => img.decode().then(() => img.naturalWidth > 0, () => false))
-  if (!ok) throw new Error(`render-icons: ${svg} did not load as an image (is it well-formed XML?)`)
-  await page.screenshot({ path: path.join(pub, out), omitBackground: transparent })
-  console.log(`render-icons: wrote public/${out} (${size}×${size} from ${svg}${transparent ? ', transparent' : ''})`)
+  await drawSvg(page, svg, size, path.join(pub, out), { transparent })
+  console.log(`render-icons: wrote public/${out} (${size}×${size}${transparent ? ', transparent' : ''})`)
 }
+
+// The favicon is the SVG itself. An XML comment can't hold a double hyphen,
+// so the tokens are named here: the tile is --checkin in light and in dark,
+// the ring --solid-ring (dark), the rest the --mark-* tokens.
+const FAVICON_NOTE = `  <!-- The favicon: the mark (D-32) for a tab. Written by
+       scripts/icons/render-icons.mjs from src/ui/brandMark.js and the
+       tokens; edit those, not this file. -->`
+const favicon = markSvg(paints, { tile: 'rounded', sheets: MARK_SHEETS.slice(1), scale: 1.08, dark })
+writeFileSync(path.join(pub, 'favicon.svg'), favicon.replace('\n', `\n${FAVICON_NOTE}\n`))
+// It must still load as a file does.
+await drawSvg(page, favicon, 32, null, { name: 'favicon.svg' })
+console.log('render-icons: wrote public/favicon.svg')
 
 await browser.close()

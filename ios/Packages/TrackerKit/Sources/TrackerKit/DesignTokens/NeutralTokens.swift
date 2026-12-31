@@ -186,6 +186,38 @@ public enum NeutralTokens {
     /// `--night-faint`, the same as `--checkin-faint`
     public static var nightFaint: ThemedColor { checkinFaint }
 
+    // MARK: The mark
+
+    /// `--mark-sheet`: the front sheet
+    public static let markSheet = ThemedColor(RGBA(0xFFFFFF))
+
+    /// `--mark-paper`: the sheet of paper behind it
+    public static let markPaper = ThemedColor(RGBA(0xD5D3DC))
+
+    /// `--mark-paper-far`: the last sheet
+    public static let markPaperFar = ThemedColor(RGBA(0xA9A7B3))
+
+    /// `--mark-cell`: a cell that isn't filled
+    public static let markCell = ThemedColor(RGBA(0xE8E8E8))
+
+    /// `--mark-brick`: the rows, top to bottom
+    public static let markBrick = ThemedColor(RGBA(0xC8432B))
+
+    /// `--mark-mustard`
+    public static let markMustard = ThemedColor(RGBA(0xF2B53A))
+
+    /// `--mark-moss`
+    public static let markMoss = ThemedColor(RGBA(0x1F7A50))
+
+    /// `--mark-slate`
+    public static let markSlate = ThemedColor(RGBA(0x2563C9))
+
+    /// `--mark-plum`
+    public static let markPlum = ThemedColor(RGBA(0x5B47D6))
+
+    /// `--mark-shadow`: under each sheet, drawn at half strength
+    public static let markShadow = ThemedColor(RGBA(0x000000))
+
     // MARK: On a label solid
 
     /// `--on-solid-wash`: chips, nudge buttons, unselected picks
@@ -279,6 +311,16 @@ public enum NeutralTokens {
         "--night-track": nightTrack,
         "--night-dim": nightDim,
         "--night-faint": nightFaint,
+        "--mark-sheet": markSheet,
+        "--mark-paper": markPaper,
+        "--mark-paper-far": markPaperFar,
+        "--mark-cell": markCell,
+        "--mark-brick": markBrick,
+        "--mark-mustard": markMustard,
+        "--mark-moss": markMoss,
+        "--mark-slate": markSlate,
+        "--mark-plum": markPlum,
+        "--mark-shadow": markShadow,
         "--on-solid-wash": onSolidWash,
         "--on-solid-wash-2": onSolidWash2,
         "--focus": focus,

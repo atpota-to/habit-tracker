@@ -521,8 +521,8 @@ Phase 0's other open items need a Mac.
     `Tracker/App/TrackerApp.swift` (`@main`),
     `TrackerWidgets/TrackerWidgetsBundle.swift`, and one file each in
     `TrackerTests/` and `TrackerUITests/`.
-  - Both asset catalogs: the app's `AppIcon` (rendered at 1024 from the
-    web's `scripts/icons/icon-apple.svg`, 10 §3.6), `AccentColor` and
+  - Both asset catalogs: the app's `AppIcon` (the web's
+    `brand/icon/png/icon-square-1024.png`, 10 §3.6), `AccentColor` and
     `LaunchBackground` (the page colour per appearance, I-50); the widget's
     `WidgetBackground`, `AccentColor` and `Paper` (00 §4.3–4.4).
   - Then `cd ios && xcodegen generate`, build, and commit the generated

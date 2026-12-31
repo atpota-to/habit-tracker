@@ -13,6 +13,7 @@
 
 // Foundations
 export { Icons } from './icons.jsx'
+export { default as BrandMark } from './BrandMark.jsx'
 export { LABEL_IDS, LABEL_NAMES, labelAttr } from './labels.js'
 export { default as LinkOrButton } from './LinkOrButton.jsx'
 

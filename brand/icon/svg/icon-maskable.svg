@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>Ethogram</title>
+  <defs>
+    <filter id="mark-shadow" x="-256" y="-256" width="1536" height="1536" filterUnits="userSpaceOnUse"><feDropShadow dx="6" dy="16" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/></filter>
+  </defs>
+  <rect fill="#17161D" width="1024" height="1024"/>
+  <g transform="translate(512 512) scale(0.8019) translate(-536 -521.35)">
+    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#A9A7B3" transform="rotate(12 512 940)"/></g>
+    <rect x="244" y="112" width="536" height="800" rx="100" fill="#A9A7B3" transform="rotate(12 512 940)"/>
+    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/></g>
+    <rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/>
+    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/></g>
+    <rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/>
+    <g transform="rotate(-8 512 940)">
+      <rect x="326" y="194" width="108" height="108" rx="30" fill="#C8432B"/>
+      <rect x="458" y="194" width="108" height="108" rx="30" fill="#C8432B"/>
+      <rect x="590" y="194" width="108" height="108" rx="30" fill="#C8432B"/>
+      <rect x="326" y="326" width="108" height="108" rx="30" fill="#F2B53A"/>
+      <rect x="458" y="326" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="590" y="326" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="326" y="458" width="108" height="108" rx="30" fill="#1F7A50"/>
+      <rect x="458" y="458" width="108" height="108" rx="30" fill="#1F7A50"/>
+      <rect x="590" y="458" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="326" y="590" width="108" height="108" rx="30" fill="#2563C9"/>
+      <rect x="458" y="590" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="590" y="590" width="108" height="108" rx="30" fill="#E8E8E8"/>
+      <rect x="326" y="722" width="108" height="108" rx="30" fill="#5B47D6"/>
+      <rect x="458" y="722" width="108" height="108" rx="30" fill="#5B47D6"/>
+      <rect x="590" y="722" width="108" height="108" rx="30" fill="#5B47D6"/>
+    </g>
+  </g>
+</svg>

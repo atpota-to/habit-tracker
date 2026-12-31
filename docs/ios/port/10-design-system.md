@@ -327,7 +327,7 @@ itself only.
 
 Generated from `src/ui/tokens.css` (light `:root`, dark
 `:root[data-theme="dark"]`) into TrackerKit `NeutralTokens` by
-`ios/Tools/export-tokens.mjs` (61 tokens, each a `ThemedColor`, with
+`ios/Tools/export-tokens.mjs` (71 tokens, each a `ThemedColor`, with
 tokens.css's comment; `NeutralTokens.byCSSName` holds them all by CSS name,
 `"--fill-2"`, aliases included). `@ 18%` is the alpha. Aliases (`--paper`,
 `--placeholder`, `--kbd-*`, `--night-*`, `--focus`) are listed
@@ -397,6 +397,16 @@ different token in each theme, so each is a full `ThemedColor` of its own.
 | `--night-track` | `nightTrack` | `#6B6A75` | `#6B6A75` |
 | `--night-dim` | `nightDim` | `#C4C2CF` | `#C4C2CF` |
 | `--night-faint` | `nightFaint` | `#B4B2BE` | `#B4B2BE` |
+| `--mark-sheet` | `markSheet` | `#FFFFFF` | `#FFFFFF` |
+| `--mark-paper` | `markPaper` | `#D5D3DC` | `#D5D3DC` |
+| `--mark-paper-far` | `markPaperFar` | `#A9A7B3` | `#A9A7B3` |
+| `--mark-cell` | `markCell` | `#E8E8E8` | `#E8E8E8` |
+| `--mark-brick` | `markBrick` | `#C8432B` | `#C8432B` |
+| `--mark-mustard` | `markMustard` | `#F2B53A` | `#F2B53A` |
+| `--mark-moss` | `markMoss` | `#1F7A50` | `#1F7A50` |
+| `--mark-slate` | `markSlate` | `#2563C9` | `#2563C9` |
+| `--mark-plum` | `markPlum` | `#5B47D6` | `#5B47D6` |
+| `--mark-shadow` | `markShadow` | `#000000` | `#000000` |
 | `--on-solid-wash` | `onSolidWash` | `#17161D @ 18%` | `#17161D @ 18%` |
 | `--on-solid-wash-2` | `onSolidWash2` | `#17161D @ 22%` | `#17161D @ 22%` |
 | `--focus` | `focus` | `#17161D` | `#F2F1F6` |
@@ -442,6 +452,10 @@ Swift statics):
   `onSolidWash2` the "Off your profile" pill on a card · `scrim` the sheet
   scrim (iOS draws its own dimming; use this only for a custom overlay) ·
   `solidRing` the inner ring a solid gets on a surface in dark.
+- `markSheet`, `markPaper`, `markPaperFar`, `markCell`, `markBrick`,
+  `markMustard`, `markMoss`, `markSlate`, `markPlum`, `markShadow`: the
+  app's mark and nothing else (§3.6; D-32). The same in both themes, since
+  the mark is a picture; its tile is `checkin`.
 
 ### 3.3 The label palette (seven labels × fifteen roles × two themes)
 
@@ -596,7 +610,8 @@ use):
 - DayBoxes on a solid: done `onSolid`, todo `onSolid.opacity(0.4)`, missed
   outline `onSolid.opacity(0.55)`.
 - Skeleton sweep: `ink.opacity(0.06)` moving across `fill2`.
-- Sidebar mark: the white dot with a 4pt `white.opacity(0.22)` halo.
+- Sidebar mark: none; the mark is a picture (§3.6), its sheets' shadows
+  `markShadow` at 50%.
 - Sidebar Start hover/press: `mix(checkinSidebar, checkinInk 10%)`.
 - FocusBar exit hover/press: foreground at 10%.
 - ChipRadio hover: `mix(chipFill, ink 6%)`; Stepper nudge hover
@@ -665,25 +680,41 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
   appearance (the launch screen follows the system, `preferredColorScheme`
   applies once the scene draws); the web has the same jump in one of the two
   overrides.
-- **App icon** (P7.2; the master is `scripts/icons/icon-apple.svg`, the
-  web's iOS home-screen icon, `public/apple-touch-icon.png`): an opaque
-  square, the full-bleed tile in the check-in ink `#17161D` (`--checkin`,
-  light) with no rounding of its own (iOS rounds the corners and crops
-  nothing), a white dot centred with a diameter a third of the side (radius
-  side ÷ 6: 85.33 on 512, 170.67 on 1024), and its halo, white at 22%, out to
-  1.6 times the dot's radius (136.53 on 512, 273.07 on 1024). Flat: no
-  gradient, no shadow. It is the Concept D mark (`src/screens/auth/Brand.jsx`,
-  artboard D0a: an ink tile, a white dot about a third as wide, its soft
-  halo). Ship it as
-  one 1024×1024 PNG in `Assets.xcassets/AppIcon` rendered from that SVG (the
-  web's `scripts/icons/render-icons.mjs` renders the 180px PNG the same way),
-  or as a layered icon (the tile as the background layer, the dot and halo
-  as one foreground layer) so the system can draw its dark, tinted and clear
-  looks from layers **[unverified: the 27 SDK's layered icon format and how
-  it derives those looks were not checked]**. The tile is already ink, so a
-  dark look needs no other colour. The hex values live in the asset
-  catalogue and the SVG master, not in Swift, so §1's no-hex lint is
-  unaffected.
+- **App icon and the mark** (D-32, 2026-12-31; it replaces P7.2's white dot
+  and halo). One drawing, `src/ui/brandMark.js`, on a 1024 grid: a sheet
+  (536 by 800, corner radius 100, at 244, 112) drawn three times, turned
+  about one pivot (512, 940) by 12°, 2° and −8°, back to front in
+  `markPaperFar`, `markPaper` and `markSheet`; on the front sheet, turned
+  with it, fifteen cells (108 square, radius 30, three columns at x 326,
+  458, 590 and five rows at y 194, 326, 458, 590, 722) whose filled ones
+  spell an E, each row a colour, top to bottom `markBrick` (3 cells),
+  `markMustard` (1), `markMoss` (2), `markSlate` (1), `markPlum` (3), the
+  rest `markCell`; under each sheet a soft shadow, offset (6, 16), blur 16,
+  `markShadow` at 50%. The stack is centred on the tile by the middle of
+  its own box (`stackMiddle`) and drawn at 0.99 of the grid
+  (`stackTransform`). The tile is the check-in ink (`checkin`).
+  - **The app icon**: `brand/icon/png/icon-square-1024.png`, the web's
+    render of that drawing on a full-bleed square tile with no rounding of
+    its own (iOS rounds the corners and crops nothing; `public/apple-touch-icon.png`
+    is the same at 180). Ship it as the one 1024×1024 PNG in
+    `Assets.xcassets/AppIcon`. A layered icon (the tile as the background
+    layer, the stack as the foreground) would let the system draw its dark,
+    tinted and clear looks from layers **[unverified: the 27 SDK's layered
+    icon format and how it derives those looks were not checked; nor was
+    how a tinted look reads with five row colours]**. The tile is already
+    ink, so a dark look needs no other colour.
+  - **In the app** (the sidebar's brand, the sign-in, the landing and a
+    public page's bar; §9.12, 11): the same picture on a `checkin` tile
+    whose corner radius is 22.37% of its side (229 of 1024; 7.6 at 34pt)
+    with the 1pt `solidRing` inside it. Draw it from an image asset of the
+    stack (`brand/icon/svg/icon-rounded.svg` is the web's master, rendered
+    to PNG at 1x, 2x and 3x; the shadows are an SVG filter, so don't rely
+    on Xcode's own SVG rendering for them **[unverified: whether an asset
+    catalogue's SVG import draws `feDropShadow` was not checked]**), or in
+    SwiftUI from the numbers above. Either way the colours are the `mark*`
+    tokens, so the hex values live in `tokens.css`, the generated
+    `NeutralTokens` and the rendered asset, not in hand-written Swift, and
+    §1's no-hex lint is unaffected.
 - Accent colour: the app's accent is **ink** (`AccentColor` asset
   `#17161D` / `#F2F1F6`), never a brand hue. The system uses it for toggles,
   focus, links in `Text(markdown)`.
@@ -1005,7 +1036,7 @@ that the artboards still match by eye).
 Literal radii in modules: TrackerRow icon 11 (and RowIcon 36, `ddecb23`), TrackerRow action 22, MiniBars
 bar 6 and stub 2, DayBoxes 5 (sm 4), MonthGrid day 9 (sm 8), Progress segment
 3, ProgressBar 5 (sm 4), Standings bar 3, HBar 6/5, ChoiceCard swatch 7,
-Skeleton 7, Sidebar mark 11, CheckinHero chip 16 (iPad 18), UndoStrip iPad
+Skeleton 7, the mark's tile 22.37% of its side (7.6 at 34pt; §3.6), CheckinHero chip 16 (iPad 18), UndoStrip iPad
 pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 
 ### 5.2 Space (`Space.`)
@@ -4294,8 +4325,9 @@ your account at the bottom · the sync status. DD1, DD3, DD5.
   232, max: 260)` (11's `AppSidebar`, 00 §5).
   `DesignSystem/Shell/SidebarColumn.swift`.
 - Geometry (232 wide, `surface`, a 1pt `rule` on the right; padding 28/16/24,
-  sections 24 apart): brand: a 34pt `checkin` rounded square (radius 11, a 1pt
-  `solidRing`) holding a 12pt white dot with a 4pt `white @ 22%` halo, then the
+  sections 24 apart): brand: the mark at 34pt (§3.6: the `checkin` tile, its
+  radius 22.37% of the side, a 1pt `solidRing`, holding the stack of sheets;
+  the web's `ui/BrandMark`), then the
   app name display 18/22 at 800 (`AppInfo.name`, "[App name]" until D-14; the
   web's `appName` default is that placeholder because `ui/` imports nothing,
   and the shell passes `constants/app.js#APP_NAME`; a DesignSystem file may
@@ -5993,3 +6025,24 @@ can check)
   position to the scroll range, so a pull past a box's top should show no
   start fade while it bounces, and a box whose content fits none at all;
   check that the offsets run before zero there, as DocC says.
+
+### Update (2026-12-31: the mark, D-32)
+
+The web replaced its mark (the ink tile with a white dot and its halo) with
+the tilted sheet on two sheets of paper (D-32). What this file carries:
+
+| Section | What changed | Follows |
+|---|---|---|
+| §3.2 | ten `--mark-*` tokens (71 neutral tokens now), the same in both themes; what they are for | `src/ui/tokens.css` "The mark"; `NeutralTokens.swift` regenerated by `ios/Tools/export-tokens.mjs`; `ContrastTests`' table has the ten rows and counts 71 |
+| §3.4 | the Sidebar mark's halo composite is gone | `ui/BrandMark.module.css` |
+| §3.6 | the app icon and the in-app mark: the drawing's numbers, the icon from `brand/icon/png/icon-square-1024.png`, the tile's radius 22.37% | `src/ui/brandMark.js`, `src/ui/BrandMark.jsx`, `scripts/icons/render-icons.mjs`, `scripts/brand/render-brand.mjs` |
+| §5.1 | the mark's tile radius (was "Sidebar mark 11") | `ui/BrandMark.module.css` (`border-radius: 22.37%`) |
+| §9.12 | the Sidebar's brand is the mark at 34pt | `ui/shell/Sidebar.jsx` |
+
+Earlier logs in this file that name `scripts/icons/icon-apple.svg`, the dot
+or its halo describe the web as it was then; that SVG master is gone (the
+web's icons are generated from `brandMark.js`).
+
+Not verified: the two **[unverified]** points in §3.6 (a layered icon's
+looks, an asset catalogue drawing an SVG filter). No Swift draws the mark
+yet; `ios/` has no app target.

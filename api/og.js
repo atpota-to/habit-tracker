@@ -9,9 +9,9 @@
 //
 // The look is Concept D's light page (docs/design/spec.md §3): white ground,
 // ink type, --dim for what is secondary, the display face for the title and
-// the figure. The only things that aren't ink or grey are the brand mark (the
-// ink tile with the white dot and its halo, src/screens/auth/Brand.jsx) and a
-// workout's route; any status stays off the card. No gradients, no rules.
+// the figure. The only things that aren't ink or grey are the brand mark (D-32:
+// the tilted sheet on its ink tile, src/ui/brandMark.js) and a workout's
+// route; any status stays off the card. No gradients, no rules.
 // An image can't follow the reader's theme, so it is the light one, the
 // page D0a and the landing are drawn on.
 //
@@ -37,6 +37,8 @@ import { APP_NAME, APP_TAGLINE } from '../src/constants/app.js'
 // Pure, and its only import is tid.js (which imports nothing), so the edge
 // bundler packs it with the function.
 import { decodePolyline, projectRoute } from '../src/utils/route.js'
+// The mark's drawing: pure too, no imports.
+import { markSvg } from '../src/ui/brandMark.js'
 
 export const config = { runtime: 'edge' }
 
@@ -63,9 +65,20 @@ const KIND = {
 const PAGE = '#FFFFFF' // --page
 const INK = '#17161D' // --ink
 const DIM = '#5C5A66' // --dim
-const TILE = '#17161D' // --checkin, the mark's tile
-const DOT = '#FFFFFF' // --checkin-on, the mark's dot
-const HALO = 'rgba(255, 255, 255, 0.22)' // --checkin-on at 22%, the dot's halo
+// The mark's paints (src/ui/brandMark.js), each the token beside it.
+const MARK = {
+  tile: '#17161D', // --checkin
+  sheet: '#FFFFFF', // --mark-sheet
+  paper: '#D5D3DC', // --mark-paper
+  paperFar: '#A9A7B3', // --mark-paper-far
+  cell: '#E8E8E8', // --mark-cell
+  brick: '#C8432B', // --mark-brick
+  mustard: '#F2B53A', // --mark-mustard
+  moss: '#1F7A50', // --mark-moss
+  slate: '#2563C9', // --mark-slate
+  plum: '#5B47D6', // --mark-plum
+  shadow: '#000000', // --mark-shadow
+}
 
 // A route's line, in its tracker's label colour: the light --<label>-mark
 // values (src/ui/tokens.css, copied: the card is the light page), which hold
@@ -130,18 +143,12 @@ const clamp = (s, n) => {
   return `${(space > n / 2 ? head.slice(0, space) : head).trimEnd()}…`
 }
 
-// The brand mark at 56px: D0a's 30px tile scaled (corner radius and dot a
-// third of the side, the halo's outer radius 1.6 times the dot's).
+// The brand mark at 56px: the rounded tile with the stack on it, as the app
+// icon is. Drawn as an image of its SVG, so the sheets keep their shadows
+// (the renderer draws an SVG's filters; Satori's own boxes have none).
+const MARK_SRC = `data:image/svg+xml;base64,${btoa(markSvg(MARK, { tile: 'rounded' }))}`
 function mark() {
-  return el('div', {
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    width: 56, height: 56, borderRadius: 18.67, background: TILE,
-  }, [
-    el('div', {
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      width: 29.87, height: 29.87, borderRadius: 15, background: HALO,
-    }, [el('div', { width: 18.67, height: 18.67, borderRadius: 9.34, background: DOT })]),
-  ])
+  return { type: 'img', props: { src: MARK_SRC, width: 56, height: 56, style: { width: 56, height: 56 } } }
 }
 
 // Fitting the body. The card is 1200×630 with 72px sides and 64/72px top and
