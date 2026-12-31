@@ -3212,10 +3212,15 @@ What the research could not confirm without Xcode, and what the build found:
   - `FeedItemTests` lost `detailText` and the rows that asked it. Two now ask `entryText`, as check-friends asks
     `feedEntryText`: an item with no schema is printed as it came, and a schema with no visibility reads as before.
   - `export-trackerkit-data.mjs` run: 133 files, 0 written.
-  - Run: the package's tests on Linux, 6,071 tests in 502 suites (one fewer, the test removed), 6 issues, the same
-    six as before. A first run, made while the web's build ran beside it, had two more: `FriendsFeedTests`'
-    `manyLikes` and `manyOccurrences` ran past their limit of 60 seconds. Alone they take half a second, and a second
-    whole run had the six.
+  - Run: the package's tests on Linux. Before `main` was merged in: 6,071 tests in 502 suites (one fewer, the test
+    removed), 6 issues, the same six as before. A first run, made while the web's build ran beside it, had two more:
+    `FriendsFeedTests`' `manyLikes` and `manyOccurrences` ran past their limit of 60 seconds. Alone they take half a
+    second, and a second whole run had the six.
+  - With `main` merged in (link previews, suggested trackers, the levels): 6,117 tests in 504 suites, and a seventh
+    issue that was `main`'s. `PreviewWorldTests.thereAreChecks` asked for 91 checks, and the fixtures hold 92 since
+    the web's suggested trackers added `other-apps` (D-45), in a session with no toolchain. It asks for 92 now, the
+    number of rows in the two files the exporter writes. That vector went through `PreviewWorldTests` and
+    `PreviewStoreTests` here for the first time, and passes both. Run again after that: the six.
   - Not compiled: the app, its tests and the widgets. Nothing under them changed, and none of them names
     `detailText`.
   - The next free numbers are as they were.

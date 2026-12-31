@@ -191,7 +191,10 @@ follows: `FeedWords.detailText` is gone with its tests (06 §1.2, §2.2, §3.3,
 needed no ruling. No exporter reads `feedItem.js`;
 `export-trackerkit-data.mjs` was run and wrote nothing. The session was on
 Linux: TrackerKit's tests were run there, and nothing under `ios/Tracker`
-changed or was compiled.
+changed or was compiled. That run was the first to take D-45's `other-apps`
+vector (above) through `PreviewWorldTests` and `PreviewStoreTests`: it
+passes both, and `thereAreChecks` asks for the 92 rows the two files hold,
+where it asked for 91.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
