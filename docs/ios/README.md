@@ -52,7 +52,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, and the free limits (web D-43, C-304). The package builds on Linux with them and
+  sentence, the free limits (web D-43, C-304), and `FeedWords.detailText` removed with the web's
+  `feedDetailText`, which nothing called. The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
@@ -3165,3 +3166,18 @@ What the research could not confirm without Xcode, and what the build found:
     its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
     sets them in a Debug build.
   - The next free numbers: C-305, I-140, and AW in web-faults.
+- 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **A helper nothing called, removed.** The web's
+  `feedItem.js#feedDetailText` printed a form's number column that has a `scale` and no `dimension` as the integer it
+  is stored as (`Bench · 5 · 5 · 550` for 55 kg), and `FeedWords.detailText` did the same. Neither app called either
+  (the whole of `ios/` and the web's `src/`, `api/`, `mcp/` and `backend/` were searched), so both are gone:
+  [web-faults.md](web-faults.md) §2, 00's Web baseline, 06's last update log.
+  - `FeedItemTests` lost `detailText` and the rows that asked it. Two now ask `entryText`, as check-friends asks
+    `feedEntryText`: an item with no schema is printed as it came, and a schema with no visibility reads as before.
+  - `export-trackerkit-data.mjs` run: 133 files, 0 written.
+  - Run: the package's tests on Linux, 6,071 tests in 502 suites (one fewer, the test removed), 6 issues, the same
+    six as before. A first run, made while the web's build ran beside it, had two more: `FriendsFeedTests`'
+    `manyLikes` and `manyOccurrences` ran past their limit of 60 seconds. Alone they take half a second, and a second
+    whole run had the six.
+  - Not compiled: the app, its tests and the widgets. Nothing under them changed, and none of them names
+    `detailText`.
+  - The next free numbers are as they were.

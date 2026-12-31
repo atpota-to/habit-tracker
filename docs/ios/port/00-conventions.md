@@ -143,6 +143,17 @@ and `landingSample.js` are unchanged and no exporter reads
 `landingFeatures.js`, so none was run, and no Swift changed: the session was
 on Linux and compiled nothing.
 
+**A helper nothing called, removed (2026-12-31).**
+`utils/feedItem.js#feedDetailText` printed a form's number column that has a
+`scale` and no `dimension` as the integer it is stored as (`550` for 55 kg).
+Neither app called it, only the checks, so the web removed it and the app
+follows: `FeedWords.detailText` is gone with its tests (06 §1.2, §2.2, §3.3,
+§5.7 and its last update log; [web-faults.md](../web-faults.md) §2). It
+needed no ruling. No exporter reads `feedItem.js`;
+`export-trackerkit-data.mjs` was run and wrote nothing. The session was on
+Linux: TrackerKit's tests were run there, and nothing under `ios/Tracker`
+changed or was compiled.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
