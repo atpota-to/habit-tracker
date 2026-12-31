@@ -7884,7 +7884,7 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 
 - `badgeLook(id)`: LOOK → `{ id, ...look }`; else
   `{ id, icon: 'star', color: 'grey', name: badge?.name || 'A badge', how: badge?.desc ? `${desc}.` : '' }`.
-- `badgeGallery(earnedIds = [], equipped = '', stats = null)` (web P18.4), over
+- `badgeGallery(earnedIds = [], equipped = '', stats = null)` (web P19.4), over
   `BADGES` (04 2.14.3): `earned` every badge earned and `wear` the ones to choose
   from, both in that order; `wear` has the furthest earned of each family, a badge of
   no family, and `equipped` whatever it is. `locked` has the first of each family
@@ -7902,15 +7902,15 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 ```
 SOURCE_NOUNS = { day: ['day', 'days'], auto: ['day logged for you', 'days logged for you'], week: ['week with 4 days logged', 'weeks with 4 days logged'],
   milestone: ['step finished', 'steps finished'], tracker: ['tracker', 'trackers'], folder: ['area', 'areas'],
-  goal: ['goal', 'goals'], project: ['project', 'projects'], checkpoint: ['checkpoint', 'checkpoints'],             // web P18.3
+  goal: ['goal', 'goals'], project: ['project', 'projects'], checkpoint: ['checkpoint', 'checkpoints'],             // web P19.3
   groupFolder: ['group named', 'groups named'],                                                   // ddecb23
   challengeCreated: ['challenge started', 'challenges started'], challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'], like: ['like given', 'likes given'], referral: ['friend brought in', 'friends brought in'] }
 SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Project steps', tracker: 'Trackers', folder: 'Areas',
-  goal: 'Goals reached', project: 'Projects finished', checkpoint: 'Checkpoints reached',                             // web P18.3
+  goal: 'Goals reached', project: 'Projects finished', checkpoint: 'Checkpoints reached',                             // web P19.3
   groupFolder: 'Groups you named',                                                                // ddecb23
   challengeCreated: 'Challenges you started', challengeJoined: 'Challenges you joined', follow: 'Following', like: 'Likes', referral: 'Invites' }
-XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-43)
+XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-44)
 xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']
    counted = of > count ? `${key is milestone, goal, project or checkpoint ? '' : 'The first '}${count} of ${of} ${many}` : `${count} ${count === 1 ? one : many}`      // toLocaleString
    tail = key === 'day' ? ', up to 40 XP each' : key === 'auto' ? ', at half XP' : each ? ` × ${each} XP` : ''
@@ -7919,7 +7919,7 @@ xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] ||
 xpRowsTotal(rows) = Σ Number(xp) || 0
 XP_REACHED_NOTE = `Goals, checkpoints and finished projects earn for one a month on each tracker, and ${XP_CAPS.reached} a month in all.`
 reachedCut(sources = []) = some goal, project or checkpoint source with of > count                                  // when that note is shown
-earnedWords(xp, leveling):                             // the check-in summary's line (web P18.4; 04 2.14.5b)
+earnedWords(xp, leveling):                             // the check-in summary's line (web P19.4; 04 2.14.5b)
    n = max(0, Math.round(Number(xp) || 0)); !n → null
    { value: `${n.toLocaleString()} XP`, rule: xpToNext == null ? '' : `${xpToNext.toLocaleString()} to level ${nextLevel}` }   // levelCardProps'
 xpDifferenceWords(counted, xp):                       // Achievements' note when the server's total is the higher
@@ -7934,7 +7934,7 @@ the AppView's total; Achievements asks only when the level came from the
 AppView (`leveling.source === 'appview'`, 13's `LevelingModel`), else
 shows nothing. U+2019 in `hasn’t`, `people’s`.
 
-`×` is U+00D7. Vectors (web D-43) are in 5's XP rows.
+`×` is U+00D7. Vectors (web D-44) are in 5's XP rows.
 
 #### 2.31.4 Sign out, names, data
 
@@ -13105,7 +13105,7 @@ first. `earnedWords(36, level 7 with 385 of 525)` → `36 XP`, `140 to level 8`;
 `null`. `badgesWord(7)` `'7 badges'`, `(1)`
 `'1 badge'`, `(0)` `'No badges yet'`.
 
-XP rows (web D-43): `xpRowsTotal(xpRows(sources)) === 2870`; `rows[0]` →
+XP rows (web D-44): `xpRowsTotal(xpRows(sources)) === 2870`; `rows[0]` →
 `{ key: 'day', title: 'Logging', detail: '58 days, up to 40 XP each', xp: 2186, xpText: '2,186 XP' }`;
 `{ auto, 1, 10 }` → `'1 day logged for you, at half XP'`; `{ week, 4, 120,
 each 30 }` → `'4 weeks with 4 days logged × 30 XP'`; `{ tracker, 5, 100, each
@@ -14867,7 +14867,7 @@ their score without yours, `LogSheetState.yourScoreToo` (00 C-271).
 
 ## Update log (2026-12-31: badges in families, and what was reached)
 
-Web D-43, P18.3 and P18.4. §2.31.3: 38 badge looks, two of them renamed (`A month
+Web D-44, P19.3 and P19.4. §2.31.3: 38 badge looks, two of them renamed (`A month
 straight`, `30 days in`); `badgeGallery`'s `wear`, `total` and how far along each badge
 still to earn is; the XP rows for what was reached and their note; `Projects` is
 `Project steps`; `earnedWords`. Suite: `YouSettingsTests`.

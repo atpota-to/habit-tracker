@@ -219,7 +219,7 @@ check('the pause row reads Off, Until tomorrow, or a short day', () => {
 })
 
 // ---------------------------------------------------------------- level card
-check('D16’s level card, under D-43’s scoring: Level 8 Committed, 280 XP to 9', () => {
+check('D16’s level card, under D-44’s scoring: Level 8 Committed, 280 XP to 9', () => {
   eq(leveling.xp, 2870, 'the fixture derives 2870 XP')
   const p = Y.levelCardProps(leveling)
   eq([p.level, p.title, p.xpToNext, p.nextLevel], [8, 'Committed', 280, 9], 'the XP is a number; the card prints it')

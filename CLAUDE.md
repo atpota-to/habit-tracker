@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-43, all
+- `docs/design/decisions.md`: product decisions D-1 to D-44, all
   decided (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -163,11 +163,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
   feeds read (one that adds a column to the entry table makes it again), `035`
-  the levels view under D-43's scoring. All objects live in a dedicated **`trackerapp` Postgres schema**
+  the levels view under D-44's scoring. All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
-  D-43 and today's); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
+  D-44 and today's); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
@@ -793,8 +793,8 @@ Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
-"Accepting the terms and the account's email", below. Phase 18 is levels
-(P18.1 to P18.4, D-43), built and not live yet: "Leveling", below.
+"Accepting the terms and the account's email", below. Phase 19 is levels
+(P19.1 to P19.4, D-44), built and not live yet: "Leveling", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1825,7 +1825,7 @@ replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in 
 its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
 the landing on a phone), and the bar's Sign in returning to the page.
 
-**Leveling** (D-43, `docs/design/leveling.md`: the rules and why). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
+**Leveling** (D-44, `docs/design/leveling.md`: the rules and why). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
 store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
 (`XP.day`, `dayXp`), however many rows each has, half where only an app logged
 it (`auto`); a Monday-start week with four scored days 30; a project's step
@@ -1843,7 +1843,7 @@ tracker with a streak goal, and check-ins: the longest there has been, so one
 that ends takes no badge back; counted in days, a week as 7) and dashboards feed
 `BADGES` only, never XP, which keeps the SQL and JS totals identical.
 
-**What was reached is stored** (P18.3), the one part of a goal that is: a target
+**What was reached is stored** (P19.3), the one part of a goal that is: a target
 raised or a plan begun again would take it back. A tracker's own `reached` list
 (`#reached`, the six tracker lexicons, at most 500: `kind` goal, checkpoint or
 project, `at`, `value`, `startDate`, `name`) is written by `GoalWatcher` through
@@ -1852,7 +1852,7 @@ project, `at`, `value`, `startDate`, `name`) is written by `GoalWatcher` through
 edit to the goal, by imported history or by a log over a week late, never a goal
 over a private column (the record is public), and off again when it is undone the
 same day. `copyTracker` drops it. The view reads it from the record the consumer
-keeps whole. **Badges** (P18.4) are 38, most in families (`BADGES`' `family`, in
+keeps whole. **Badges** (P19.4) are 38, most in families (`BADGES`' `family`, in
 rising order): screens show the furthest earned and the next to earn, with how far
 along it is (`youSettings.js#badgeGallery`). The check-in summary's "36 XP" is
 `checkinXp`, your XP with its answers less without them (`earnedWords`).
@@ -2200,7 +2200,7 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/034` is applied, 034 on 2026-12-31, and `sql/035` is not: it goes in
-as the web app with D-43's scoring deploys, the lexicons published a day before
+as the web app with D-44's scoring deploys, the lexicons published a day before
 (the trackers' gained `reached`); `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in

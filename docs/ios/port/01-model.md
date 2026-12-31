@@ -192,7 +192,7 @@ knownValues [`all`, `start`]. `node scripts/validate-lexicons.js` at
 | `#goal` | number, time, list, dataset, game, challenge | `Goal` |
 | `#cadence` | number, time, list, dataset, game, challenge | `Cadence` |
 | `#checkpoint` | number, time, list, dataset, game (byte-identical; not the challenge; P9.2) | `Checkpoint` |
-| `#reached` | number, time, list, dataset, game, project (byte-identical; web D-43) | `ReachedMark` |
+| `#reached` | number, time, list, dataset, game, project (byte-identical; web D-44) | `ReachedMark` |
 | `#source` | number, time, list, dataset, game, project | `TrackerSource` |
 | `#share` | time, game, project (written on all six, 2.10) | `ShareConfig` |
 | `#reminder` | number, time, game | `Reminder` |
@@ -447,7 +447,7 @@ challenge): `value` (required) integer, scaled like the goal's `targetValue`;
 `date` datetime (the app writes its noon UTC, 04 `dates.dayStamp`, with or
 without the goal's `deadline`: 2.11 item 15); `name` string(300/60).
 
-**`#reached`** (web D-43, P18.3; all six tracker lexicons, not the challenge):
+**`#reached`** (web D-44, P19.3; all six tracker lexicons, not the challenge):
 `kind` (required) string knownValues[`goal`,`checkpoint`,`project`]; `at` (required)
 datetime, when it was written down; `value` integer, the figure reached, scaled like
 the goal's `targetValue` (a project's step count); `startDate` datetime, the goal's at
@@ -1778,7 +1778,7 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/RepoRecord.swift` | `RepoRecord` (00 §3.3; replaces `RecordRef<V>` and `TrackerRef`), the 19 `*Ref` typealiases, `JoinedPart`, `CodingUserInfoKey.trackerDid` (4.4). |
 | `Model/Collections.swift` | `trackerNS`, `singletonRkey`, `TrackerCollection` (25 cases; `nsid`, `isSingleton`, `isSpaceOnly`, `substrate`, `appCollections`), `Substrate` extensions. |
 | `Model/Enums.swift` | Every string enum (section 4.5; ten added at `ddecb23`, `MeasureUnit` among them; `GoalCountFrom` at `42a9fe7`). |
-| `Model/Defs/Goal.swift` | `Goal`, `Checkpoint` (`#checkpoint`, `42a9fe7`), `ReachedMark` (`#reached`, web D-43), `Cadence`. |
+| `Model/Defs/Goal.swift` | `Goal`, `Checkpoint` (`#checkpoint`, `42a9fe7`), `ReachedMark` (`#reached`, web D-44), `Cadence`. |
 | `Model/Defs/TrackerDefs.swift` | `TrackerSource`, `ShareConfig`, `Reminder`, `RatingDef`, `Preset`, `EntryConfig`, `EntryOption`, `RouteSettings` (`#routeSettings`, `ddecb23`). |
 | `Model/Defs/Connection.swift` | `ConnectionConfig`, `ConnectionFilter`. |
 | `Model/Defs/SchemaDefs.swift` | `FieldDef` (+ `dimension`, `unitOverride`, `visibility`), `RollupDef` (+ `dimension`), `ScoringRule`. |
@@ -2254,7 +2254,7 @@ public enum GoalDirection: String, LexEnum { case increase, decrease }
 public enum GoalPeriod: String, LexEnum { case day, week, month, rolling }
 public enum GoalScope: String, LexEnum { case current, overall }
 public enum GoalCountFrom: String, LexEnum { case all, start }      // #goal.countFrom (P9.3; knownValues, open: absent or unknown = all)
-public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }      // #reached.kind (web D-43; knownValues, open)
+public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }      // #reached.kind (web D-44; knownValues, open)
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }
 public enum EntryControlMethod: String, LexEnum { case manual, slider, dropdown, cycle }
@@ -2372,7 +2372,7 @@ struct Checkpoint {     // #checkpoint (P9.2), Model/Defs/Goal.swift
     date: String?           // a datetime; the app writes its noon UTC (04 Dates.dayStamp)
     name: String?           // string(300/60)
 }
-struct ReachedMark {    // #reached (web D-43), Model/Defs/Goal.swift
+struct ReachedMark {    // #reached (web D-44), Model/Defs/Goal.swift
     kind: ReachedKind?; at: String?                                 // both required, no fallback: an unknown kind counts nowhere
     var kindRaw: String? { read("kind") }
     value: Int?; startDate: String?; name: String?
@@ -2474,7 +2474,7 @@ public struct TrackerValue: LexiconObject {      // number, time, list, dataset,
     public var icon: String?               { get { read("icon") }         set { write("icon", newValue) } }
     public var goal: Goal?                 { get { read("goal") }         set { write("goal", newValue) } }
     public var health: HealthLink?         { get { read("health") }       set { write("health", newValue) } }   // off-lexicon (00 C-8); `HealthLink` (with `directionRaw`, `aggregationRaw`) is 20's, Model/Defs/HealthLink.swift
-    public var reached: [ReachedMark]?     { get { read("reached") }      set { write("reached", newValue) } }   // web D-43
+    public var reached: [ReachedMark]?     { get { read("reached") }      set { write("reached", newValue) } }   // web D-44
     public var source: TrackerSource?      { get { read("source") }       set { write("source", newValue) } }
     public var share: ShareConfig?         { get { read("share") }        set { write("share", newValue) } }
     public var engagement: Engagement?     { get { read("engagement") }   set { write("engagement", newValue) } }
@@ -4963,7 +4963,7 @@ with new words.
 
 ## Update log (2026-12-31: what a tracker reached)
 
-Web D-43, P18.3. §1.2, §2.2, §4.5 and §4.6: `#reached`, on the six tracker lexicons, is
+Web D-44, P19.3. §1.2, §2.2, §4.5 and §4.6: `#reached`, on the six tracker lexicons, is
 `ReachedMark` and `ReachedKind`; `TrackerValue.reached`; `reached` is one of
 `Kinds.allowedKeys`' shared keys. Suites: `LexiconFixtureTests`, `LensRoundTripTests`,
 `KindsTests`.

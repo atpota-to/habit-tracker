@@ -1,6 +1,6 @@
 /**
  * check-reached: what a tracker writes down as reached (utils/reached.js,
- * D-43): goals that build over time, their checkpoints and finished projects.
+ * D-44): goals that build over time, their checkpoints and finished projects.
  *
  *   node scripts/check-reached.mjs     → exits 0, prints a line per check
  *

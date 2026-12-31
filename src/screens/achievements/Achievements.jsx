@@ -5,7 +5,7 @@
 // badges still to earn and how, and how your XP was earned. The level-up
 // toast's "See it" opens this page.
 //
-// Badges come in families (a streak of 7, 30, 100 and 365 days; D-43): the
+// Badges come in families (a streak of 7, 30, 100 and 365 days; D-44): the
 // choice offers the furthest of each, and Still to earn only the next one, the
 // nearest first with how far along it is ("24 of 30"), the first with a bar.
 //

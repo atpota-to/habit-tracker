@@ -112,16 +112,16 @@ the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
 (I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
 was run, and no Swift changed: the session was on Linux with no toolchain.
 
-**Levels (web D-43; 2026-12-31).** New scoring and a new curve, on the web
+**Levels (web D-44; 2026-12-31).** New scoring and a new curve, on the web
 (`utils/leveling.js`), in SQL (`sql/035`) and here (`Leveling.swift`), which
 change together. 04 §2.14 and its vectors, 05's XP rows and 13 §10 have the
 new rules and words. The older passes' notes in 04's and 25's logs quote the
 numbers of their day.
 
-**What was reached, and the badges (web D-43, P18.3 and P18.4; 2026-12-31).** A
+**What was reached, and the badges (web D-44, P19.3 and P19.4; 2026-12-31).** A
 tracker keeps a list of the goals, checkpoints and projects it has reached
 (`reached`, on the six tracker lexicons), written as it happens: 04 §2.22
-(`Reached`), 02 §2.24 (`ReachedRecorder`), C-304. Goals and finished projects earn
+(`Reached`), 02 §2.24 (`ReachedRecorder`), C-305. Goals and finished projects earn
 100 XP and checkpoints 25, and there are 38 badges in families (04 §2.14, 05 §2.31.3,
 13 §10.3). The check-in's summary says what it earned (11 §5).
 
@@ -1733,7 +1733,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Util/Goals/GoalPace.swift` | `GoalPace` (pace toward a goal: `maxCheckpoints`, `goalFigureKeys`; the structs `Plan`, `PlanEnd`, `PlanPoint`, `PaceAlong`, `PlanCheckpoint`, `CheckpointProbe`, `CheckpointIssue`, `PaceRow` and `CheckpointWords`, each with a public memberwise `init`, and the enums `PlanPace`, `PaceState` and `CheckpointState`; `goalPace.js`, P9.2, P9.3, D-30; a day key it can't read, C-237), `GoalFigureFormatter` (§3.16) (built, K2.2 wave 3) | 04 | added 2026-12-17 (web `7ad3c23`) |
 | `Util/Goals/GoalFormState.swift` | `GoalFormState` (useGoalForm reducer; + the plan's helpers `timeHours`, `planLook`, `currentFigure`, `checkpointNameExample`, 12 §10.6; + the Goal section's stepper helpers that 04 §2.9 leaves to 12, `fmt(_:)`, `nudges(step:unit:)`, `measuredStepper(_:)` (the three also read by the Metrics editor), `startGoal(_:_:)`, `startOn`, `readsAs` and `movingHours` (`MOVING_HOURS`), 12 §13) | 12 | 12 §13 |
 | `Util/Leveling/Leveling.swift`, `LevelText.swift` | leveling, `LevelWords` | 04 | |
-| `Util/Reached.swift` | `Reached` (`reached.js`, web P18.3) | 04 §2.22 | |
+| `Util/Reached.swift` | `Reached` (`reached.js`, web P19.3) | 04 §2.22 | |
 | `Util/Time/ClockMemory.swift` | `ClockMemory`, `Clocks` (incl. `armedClockTracker`) | 04 | 12 `Time/Clock.swift`, `LastClockStore`, `ArmedClock` |
 | `Util/Time/TimeTracking.swift`, `TimeEntry.swift` | time tracking, time entry form | 04 | 12 `Time/TimeTracking.swift` |
 | `Util/Time/ClockWords.swift` | `ClockWords.stopped/startedOver` (clock toast words) | 12 | 12 §13 |
@@ -1853,7 +1853,7 @@ extension and into the Debug app, whose `-glance` page draws them.
 | `Store/AtGroupStore.swift`, `+Reads.swift`, `+Joining.swift`, `+Running.swift`, `AtGroupEntry.swift` | `AtGroupStore` (`@MainActor @Observable`; `groupStore.js`, C-292) and `AtGroupEntry`, a group as last read (02 §2.23a, §3.8) | |
 | `Store/LibraryStore.swift` | `LibraryStatus`, `LibraryEntry`, `LibraryAccount`, `LibraryStoreEnvironment`, `LibraryStore` (`@MainActor @Observable`, §3.16; `libraryStore.js`, read each time, never persisted; owner 14, 14 §3.9) | — |
 | `Store/LevelingModel.swift` | `LevelingModel` (port of `useLeveling`; read by 11's `LevelWatcher`, the You and Achievements screens) | 13 §10.2 (owner 13); 11 §2.11 "TrackerKit `LevelingModel`" |
-| `Store/ReachedRecorder.swift` | `ReachedRecorder` (`@MainActor`; what a tracker reached, written down for as long as the app runs, C-304) | 02 §2.24 |
+| `Store/ReachedRecorder.swift` | `ReachedRecorder` (`@MainActor`; what a tracker reached, written down for as long as the app runs, C-305) | 02 §2.24 |
 | `Store/Social/AppViewTrust.swift`, `SocialCaches.swift` | `@MainActor @Observable` social state | 13 §1.3 (owner 13) |
 | `Store/Social/AtGroupsListModel.swift`, `AtGroupPageModel.swift`, `GroupNames.swift` | `AtGroupsListModel`, `AtGroupPageModel` (`@MainActor @Observable`, owner 13); `SpaceStore.groupName`, `AtGroupStore.group(ofSpace:)` | 13 §6.10, §6.2 |
 | `Store/TrackerStore+BskyGraph.swift`, `Store/Social/BskyGraphModel.swift` | the lists read from Bluesky and kept (`tracker-bsky-graph-<did>`), the setting's writes; `BskyGraphModel` (`@MainActor @Observable`), the settings sheet's and first run's | 27 |
@@ -3137,7 +3137,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
-| C-304 | What a tracker reached (web D-43, P18.3) is written into its record, which is public for a public tracker, by the watcher that celebrates (`GoalWatcher.jsx`) | `ReachedRecorder` (02 §2.24) is a class of its own in TrackerKit, followed by the app container for as long as the app runs, and it reads the stored entries only (`entriesByTracker`), never the ones Apple Health adds to a page (`effectiveEntriesByTracker`). Owner 02. | the app's own watcher runs only while there is a window, and a log made by Siri or a widget can reach a goal with none. A figure that stays on this device must not be told by saying that a goal over it was reached; a figure copied into the account is a stored entry and counts |
+| C-305 | What a tracker reached (web D-44, P19.3) is written into its record, which is public for a public tracker, by the watcher that celebrates (`GoalWatcher.jsx`) | `ReachedRecorder` (02 §2.24) is a class of its own in TrackerKit, followed by the app container for as long as the app runs, and it reads the stored entries only (`entriesByTracker`), never the ones Apple Health adds to a page (`effectiveEntriesByTracker`). Owner 02. | the app's own watcher runs only while there is a window, and a log made by Siri or a widget can reach a goal with none. A figure that stays on this device must not be told by saying that a goal over it was reached; a figure copied into the account is a stored entry and counts |
 
 ---
 
@@ -4200,10 +4200,10 @@ under "Trackers and the boot screen" at the end.
 
 ## Review notes
 
-**What was reached, and the badges (2026-12-31; web D-43, P18.3 and P18.4).** The
+**What was reached, and the badges (2026-12-31; web D-44, P19.3 and P19.4).** The
 front matter says what came. §4.1: `Util/Reached.swift` and
-`Store/ReachedRecorder.swift`. §7: C-304 new. The next free numbers are 305 for a
-ruling and 139 for an owner question.
+`Store/ReachedRecorder.swift`. §7: C-305 new. The next free numbers are 306 for a
+ruling and 140 for an owner question.
 
 **Trackers opens on the board; the boot screen's sidebar (2026-12-31; web D-39,
 P16.1).** The front matter says what the web changed and that neither change

@@ -1,5 +1,5 @@
 // Writes down what a tracker reached (docs/ios/port/02-store.md §2.24;
-// `src/app/effects/GoalWatcher.jsx`, D-43), each time the account's records
+// `src/app/effects/GoalWatcher.jsx`, D-44), each time the account's records
 // change: what is new since the last look is worked out by `Reached`. The web
 // does it in the watcher that says it; here that one runs only while there is a
 // window, and a goal can be reached by a log Siri makes with none.
@@ -9,7 +9,7 @@
 // reaches a goal like any other.
 //
 // It reads the stored entries, not what Apple Health adds to a page: the list is
-// public, and those figures stay on this device (00 C-304).
+// public, and those figures stay on this device (00 C-305).
 
 import Foundation
 

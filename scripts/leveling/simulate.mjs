@@ -1,4 +1,4 @@
-// What a year of use comes to: under the scoring the app had until D-43
+// What a year of use comes to: under the scoring the app had until D-44
 // (`before`) and under the one it has (src/utils/leveling.js, `now`), with what
 // each person reached written down as the app does (people.mjs). Nothing in the
 // app reads this file.

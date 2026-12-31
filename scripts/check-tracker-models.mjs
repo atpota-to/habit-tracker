@@ -2746,7 +2746,7 @@ export function subscribeSpaces() { return () => {} }
         const undated = await store.copyTracker('number', { ...since.value }, undefined)
         ok([before, dates.dayKey(new Date())].includes(undated.value.goal.startDate.slice(0, 10)), `with no clock given, today: ${undated.value.goal.startDate}`)
 
-        // ---- what a tracker reached (D-43): kept, not an edit, never copied
+        // ---- what a tracker reached (D-44): kept, not an edit, never copied
         const got = [{ kind: 'goal', value: 24, at: '2031-03-05T10:00:00.000Z' }]
         const held = () => S().trackers.find((x) => x.uri === copied.uri).value
         const wasAt = held().updatedAt

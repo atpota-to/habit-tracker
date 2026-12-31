@@ -3891,7 +3891,7 @@ link builds `[.achievements]`.
 
 - Local: `Leveling.derive(trackers, entriesByTracker, folders, challenges,
   participations, follows, likes, dashboards, referrals)` (TrackerKit port
-  of `utils/leveling.js`; the score is web D-43's and mirrors `sql/035`, 04
+  of `utils/leveling.js`; the score is web D-44's and mirrors `sql/035`, 04
   §2.14: a day's first four trackers 20, 10, 6 and 4, a week with four days
   30, the rest up to a cap each; backfill and logs over a week late excluded;
   streaks and dashboards feed badges only; and since `ddecb23` the stats also count `groupNames`, the folders that
@@ -3950,7 +3950,7 @@ main column and a rail.
     public `progress` record; it describes the choice group, its
     `.accessibilityHint`). Shipped words; §19.1 item 12.
   - earned: `ChoiceGroup` (legend `Wear one beside your name`, hidden):
-    `None` / `Just your name.`, then each of the gallery's `wear` (web P18.4:
+    `None` / `Just your name.`, then each of the gallery's `wear` (web P19.4:
     of a family the furthest earned, and the one worn; `BadgeIcon(24)` as
     its icon, title its name, description how it is earned). Choosing →
     `equipBadge(id)` (OFF, writes the public `progress` record). With a lost
@@ -3960,7 +3960,7 @@ main column and a rail.
   along it is (`24 of 30`) where the gallery has it; the first of them, if it has
   one, also draws a small ink `ProgressBar` under its words, and reads `{how}, {24 of
   30}` as its value. Only the next of each family is listed, the nearest first (web
-  P18.4). Or `You have every badge there is.`
+  P19.4). Or `You have every badge there is.`
 - **How you earned XP** (`Section` in the rail on iPad, last on phone):
   a list labelled `XP by where it came from` of `YouSettings.xpRows(sources)`
   (sources with `count > 0` only) as rows (lg): title (`Logging`, `From other
@@ -3980,7 +3980,7 @@ main column and a rail.
   part never counts) (§20.2). Value
   **`{1,704} XP`**; biggest first, ties by title. Under it, with any row,
   `YouSettings.xpDayNote` (`The first tracker you log in a day earns 20 XP, and
-  the next three 10, 6 and 4.`, web D-43), and `YouSettings.xpReachedNote` where
+  the next three 10, 6 and 4.`, web D-44), and `YouSettings.xpReachedNote` where
   `YouSettings.reachedCut(sources)` (a month held more goals, checkpoints and finished
   projects than earn). Then: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
@@ -3999,7 +3999,7 @@ main column and a rail.
 
 Each badge id has a look: an icon from the DesignSystem set on a label's
 tint, the icon in the label's ink, a sentence-case name and how it is earned: 05
-§2.31.3's table has all 38 (web P18.4; `unstoppable` is `A month straight` and
+§2.31.3's table has all 38 (web P19.4; `unstoppable` is `A month straight` and
 `dedicated` `30 days in` since). An unknown id
 reads `star`/`grey`, its catalog name (else `A badge`) and `{desc}.`.
 Sizes 24 (beside a name, in a choice card), 34 (the default; You's stack,
@@ -6207,6 +6207,6 @@ people, two to a row. Suites: `AtGroupsUITests`, `GroupsUITests`,
 
 ## Update log (2026-12-31: badges in families)
 
-Web D-43, P18.3 and P18.4. §10.3: the choice has the furthest badge of each family, Still
+Web D-44, P19.3 and P19.4. §10.3: the choice has the furthest badge of each family, Still
 to earn the next one with how far along it is, and the XP rows for what was reached.
 §10.4: the looks are 05's table. `LevelingModel.earned(by:locale:)` gives 11 §5 its line.

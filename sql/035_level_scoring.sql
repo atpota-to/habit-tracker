@@ -1,5 +1,5 @@
 -- ============================================================================
--- 035_level_scoring.sql: new scoring for levels (D-43, docs/design/leveling.md)
+-- 035_level_scoring.sql: new scoring for levels (D-44, docs/design/leveling.md)
 --
 -- Re-creates the trackerapp_levels view (last made in 023) with new rules. No
 -- table changes, nothing is written, and the consumer is unchanged.

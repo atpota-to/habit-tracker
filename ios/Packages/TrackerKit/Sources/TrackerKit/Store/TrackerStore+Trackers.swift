@@ -184,7 +184,7 @@ public extension TrackerStore {
         if !patch.isEmpty { updateTracker(t, patch) }
     }
 
-    /// `recordReached`: writes down what a tracker has reached (D-43: `Reached`
+    /// `recordReached`: writes down what a tracker has reached (D-44: `Reached`
     /// works it out). `updatedAt` stays as it was: the trackers load in its
     /// order, and reaching a goal isn't an edit that should move one.
     func recordReached(_ uri: String, _ reached: [JSONValue]) {

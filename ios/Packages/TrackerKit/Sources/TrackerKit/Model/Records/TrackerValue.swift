@@ -28,7 +28,7 @@ public struct TrackerValue: LexiconObject {
     public var color: String? { get { read("color") } set { write("color", newValue) } }
     public var icon: String? { get { read("icon") } set { write("icon", newValue) } }
     public var goal: Goal? { get { read("goal") } set { write("goal", newValue) } }
-    /// What it has reached, oldest first, at most 500 (web D-43).
+    /// What it has reached, oldest first, at most 500 (web D-44).
     public var reached: [ReachedMark]? { get { read("reached") } set { write("reached", newValue) } }
     public var source: TrackerSource? { get { read("source") } set { write("source", newValue) } }
     public var share: ShareConfig? { get { read("share") } set { write("share", newValue) } }

@@ -4774,7 +4774,7 @@ export async function createTracker(substrate, fields, opts = {}) {
 // stored done off LINKED milestones (their completion re-derives from the
 // linked tracker).
 export async function copyTracker(substrate, record, source, opts = {}) {
-  // What the original reached is its own (D-43): the copy starts with nothing.
+  // What the original reached is its own (D-44): the copy starts with nothing.
   const { $type, createdAt, updatedAt, archivedAt, reached, visibility: sourceVisibility, ...rest } = record || {}
   let fields = { ...rest }
   const foreign = !!source?.did && source.did !== did
@@ -4860,7 +4860,7 @@ function cleanPrompt(record) {
   else delete record.prompt
 }
 /**
- * Writes down what a tracker has reached (D-43: utils/reached.js works it out,
+ * Writes down what a tracker has reached (D-44: utils/reached.js works it out,
  * app/effects/GoalWatcher.jsx asks). `updatedAt` stays as it was: the trackers
  * load in its order, and reaching a goal isn't an edit that should move one.
  */

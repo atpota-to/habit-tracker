@@ -48,7 +48,7 @@ public enum GoalScope: String, LexEnum { case current, overall }
 /// `#goal.countFrom` (P9.3, D-30; knownValues, open): absent or unknown is
 /// `all`. The challenge's `#goal` carries none.
 public enum GoalCountFrom: String, LexEnum { case all, start }
-/// `#reached.kind` (web D-43; knownValues, open): an unknown one counts nowhere.
+/// `#reached.kind` (web D-44; knownValues, open): an unknown one counts nowhere.
 public enum ReachedKind: String, LexEnum { case goal, checkpoint, project }
 public enum CadenceFrequency: String, LexEnum { case daily, weekly, monthly, yearly }
 public enum PresetOp: String, LexEnum { case set, add }

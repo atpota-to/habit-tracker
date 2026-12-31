@@ -1,5 +1,5 @@
 // What a tracker has reached (docs/ios/port/04-utils-core.md §2.22;
-// `src/utils/reached.js`, D-43): a goal that builds over time, one of its
+// `src/utils/reached.js`, D-44): a goal that builds over time, one of its
 // checkpoints, or every step of a project, written down on the tracker as
 // `reached` when it happens. The rest of a goal is worked out and never stored;
 // this is stored because it can't be worked out later: a target raised, a plan
@@ -15,7 +15,7 @@
 // reads a value kept in your private space, or a project with a step linked to
 // one: the tracker's record is public, and that it was reached says something
 // about the value (D-26). For the same reason the snapshots and entries here
-// are the stored ones, never what Apple Health adds on this device (00 C-304).
+// are the stored ones, never what Apple Health adds on this device (00 C-305).
 //
 // Taken back the same day (an Undo, a figure mistyped), it comes off the list.
 // After that it stays.

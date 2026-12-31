@@ -1,5 +1,5 @@
 // What a tracker reached, written down in the store (docs/ios/port/02-store.md
-// §2.24; `trackerStore.js#recordReached`, `GoalWatcher.jsx`; D-43).
+// §2.24; `trackerStore.js#recordReached`, `GoalWatcher.jsx`; D-44).
 
 import Foundation
 import Testing
@@ -61,7 +61,7 @@ import Testing
     }
 
     /// The list is public, and what Apple Health shows here stays on this
-    /// device, whatever it comes to (00 C-304).
+    /// device, whatever it comes to (00 C-305).
     @Test func neverFromAppleHealthsOwnFigures() async throws {
         let w = HealthWorld()
         await w.world.signInThenOffline()

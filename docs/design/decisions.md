@@ -53,7 +53,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
-| D-43 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
+| D-44 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1383,7 +1383,7 @@ in a simulator yet.
 
 ---
 
-## D-43 · What earns XP, what a level costs, and the badges
+## D-44 · What earns XP, what a level costs, and the badges
 
 **Question.** The owner asked for levels to feel rich, meaningful and fun, and
 for new scoring to be drafted for approval. Which rules?
@@ -1398,8 +1398,8 @@ four days logged earns XP; what can be made in one sitting is capped; a log
 written more than a week late earns none. Check-ins themselves stay out of XP,
 as D-2 has it.
 
-Built: the score and the curve (P18.2), XP for goals, finished projects and
-checkpoints (P18.3), and the badges and the check-in summary's line (P18.4). Two
+Built: the score and the curve (P19.2), XP for goals, finished projects and
+checkpoints (P19.3), and the badges and the check-in summary's line (P19.4). Two
 rules changed while building. The draft counted the first 20 steps of each project,
 which making more projects gets round, so it is three steps a day instead. And it
 asked for a limit a day on goals besides one a month on each tracker; that is three
