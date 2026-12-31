@@ -204,7 +204,7 @@ async function call(handler, req, deps) {
 
 /* ── The list ────────────────────────────────────────────────────────────── */
 
-await group('every table of sql/ is in the list, and 028 (or 031, 032) names it where the list says', () => {
+await group('every table of sql/ is in the list, and 028 (or 031, 032, 034) names it where the list says', () => {
   const files = readdirSync(SQL).filter((f) => /^\d{3}_[a-z0-9_]+\.sql$/.test(f));
   const made = new Set();
   for (const f of files) {
@@ -215,7 +215,7 @@ await group('every table of sql/ is in the list, and 028 (or 031, 032) names it 
   const listed = new Map(ACCOUNT_TABLES.map((t) => [t.table, t]));
   for (const t of made) ok(listed.has(t), `${t} is in scripts/account-tables.mjs (and §3.2)`);
   for (const t of listed.keys()) ok(made.has(t), `${t} is a table of sql/`);
-  // As the last file to make each function has it: 028, or 031 and 032 after it.
+  // As the last file to make each function has it: 028, or 031, 032 and 034 after it.
   const last = files.sort().filter((f) => f >= '028').map((f) => readFileSync(join(SQL, f), 'utf8').replace(/--.*$/gm, '')).reverse();
   const body = (fn) => { const at = (t) => t.indexOf(`FUNCTION trackerapp.${fn}(`); const t = last.find((x) => at(x) >= 0); return t ? t.slice(at(t), t.indexOf('$$;', at(t))) : ''; };
   ok(/starts_with\(sub, 'group:' \|\| p_did/.test(body('trackerapp_forget_private')), 'their sessions as groups go with them');
@@ -827,7 +827,7 @@ function fakeStripe(subs, { cancel } = {}) {
   const missing = () => Object.assign(new Error('No such subscription'), { type: 'StripeInvalidRequestError', code: 'resource_missing', statusCode: 404 });
   const client = {
     webhooks: { constructEvent: (raw, sig) => { if (sig !== 'good') throw new Error('bad signature'); return JSON.parse(raw.toString()); } },
-    customers: { retrieve: async (id) => { calls.push(`customer ${id}`); return { metadata: { user_did: ANN } }; } },
+    customers: { retrieve: async (id) => { calls.push(`customer ${id}`); return { metadata: { ethogram_did: ANN } }; } },
     checkout: { sessions: { list: async () => { calls.push('sessions'); return { data: [] }; }, create: async (a) => { calls.push(a); return { url: 'https://x.test' }; } } },
     subscriptions: {
       retrieve: async (id) => { calls.push(`retrieve ${id}`); if (!subs[id]) throw missing(); return { id, status: subs[id].status, items: { data: [{ price: { id: subs[id].price || 'price_monthly' } }] } }; },
@@ -913,7 +913,7 @@ await group('the webhook, before anything is written', () => withEnv(ENV, async 
     await handler({ method: 'POST', headers: { 'stripe-signature': 'good' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ type, created: at, data: { object: sub } })); } }, res);
     return { res, db, stripe, row: db.tables.get('trackerapp_supporter_entitlements').find((r) => r.external_id === sub.id) };
   };
-  const sub = (more = {}) => ({ id: 'sub_1', status: 'active', customer: 'cus_ann', metadata: { user_did: ANN }, items: { data: [{ price: { id: 'price_monthly' } }] }, ...more });
+  const sub = (more = {}) => ({ id: 'sub_1', status: 'active', customer: 'cus_ann', metadata: { ethogram_did: ANN }, items: { data: [{ price: { id: 'price_monthly' } }] }, ...more });
 
   let r = await run([nobody('sub_1')], sub({ metadata: {} }));
   ok(r.res.statusCode === 200 && r.row.did === null && r.row.customer_ref === null, 'a row with no account: 200, and it gets none');

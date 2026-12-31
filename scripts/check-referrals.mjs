@@ -414,7 +414,7 @@ await check('the Support sheet: a Stripe plan that counts keeps Manage your supp
   const none = pick(null)
   ok(!none.manageOnPatreon && !none.appStoreOnly && none.actions, 'not a supporter: checkout and Patreon to press')
   ok(!pick(null, { showStripe: false, patreonUrl: '' }).actions, 'nothing set up: nothing to press')
-  const rows = code('src/screens/settings/SettingsRows.jsx')
+  const rows = code('src/screens/settings/SupportSheet.jsx')
   ok(/supportSheetChoice\(support\)/.test(rows) && !/source === 'patreon'/.test(rows) && /\bmanageStripe && \(/.test(rows) && !/support\.showStripe && \(\s*<div className=\{s\.actions\}>\s*<Button ref=\{supportRef\} variant="secondary" size="sm" onClick=\{support\.manage\}/.test(rows),
     'the sheet reads the choice, not its own copy of the rule (Manage your support on manageStripe)')
 })
@@ -535,12 +535,12 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
 
     client = supabaseClient(() => ({ data: [stripeRow], error: null }))
     res = await ask()
-    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }], 'a row')
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'], endedAt: null }], 'a row')
 
     // The union (docs/SUPPORTERS.md): an App Store subscription beside a lapsed Stripe one.
     client = supabaseClient(() => ({ data: [lapsedStripe, appleRow], error: null }))
     res = await ask()
-    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }], 'Apple active, Stripe lapsed')
+    eq([res.code, res.body?.supporter], [200, { active: true, tier: 'yearly', source: 'apple', sources: ['apple'], endedAt: null }], 'Apple active, Stripe lapsed')
 
     client = supabaseClient(() => ({ data: [stripeRow, appleRow], error: null }))
     res = await ask()
@@ -548,7 +548,7 @@ await check('backend status: a supporter row it couldn’t read is a 503, never 
 
     client = supabaseClient(() => ({ data: [lapsedStripe], error: null }))
     res = await ask()
-    eq([res.code, res.body?.supporter], [200, { active: false, tier: 'monthly', source: 'stripe', sources: [] }], 'only a lapsed row: not active')
+    eq([res.code, res.body?.supporter], [200, { active: false, tier: 'monthly', source: 'stripe', sources: [], endedAt: res.body?.supporter?.endedAt }], 'only a lapsed row: not active')
 
     // The billing portal: a failed read is never "no Stripe customer on file".
     const key = process.env.STRIPE_SECRET_KEY

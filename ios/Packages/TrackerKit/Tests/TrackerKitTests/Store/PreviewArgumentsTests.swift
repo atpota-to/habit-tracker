@@ -44,6 +44,9 @@ struct PreviewArgumentsTests {
         for stripe in PreviewArguments.Stripe.allCases {
             #expect(try read("-fixture default -stripe \(stripe.rawValue)") == PreviewArguments(stripe: stripe))
         }
+        #expect(try read("-fixture default -limits 5/1") == PreviewArguments(stripe: .configured, limits: FreeLimits(trackers: 5, boards: 1)))
+        #expect(try read("-fixture default -limits 5 -stripe supporter") == PreviewArguments(stripe: .supporter, limits: FreeLimits(trackers: 5, boards: nil)))
+        for bad in ["0/1", "x", "5/1/1", "/"] { #expect(throws: PreviewArgumentError.self) { try read("-fixture default -limits \(bad)") } }
         #expect(try read("-fixture default -support-state billingRetry -storekit")
             == PreviewArguments(supportState: .billingRetry, storeKit: true))
         #expect(try read("-fixture default -social -referrals 12") == PreviewArguments(social: true, referrals: 12))

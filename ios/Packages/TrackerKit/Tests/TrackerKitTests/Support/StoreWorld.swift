@@ -191,7 +191,7 @@ import Testing
     /// The per-account keys of the key-value store, by who writes them.
     static let accountKeys = ["tracker-checkin-device-", "tracker-checkin-later-", "tracker-home-letgo-", "tracker-spaces-",
                               "tracker-spaces-support-", "tracker-groups-", "tracker-share-", "tracker-notif-seen-",
-                              "tracker-bsky-graph-"]
+                              "tracker-bsky-graph-", "tracker-support-"]
 
     func seedAccount(_ did: String) {
         for key in Self.accountKeys { device.kv.setString("{}", forKey: key + did) }

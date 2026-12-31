@@ -2693,7 +2693,10 @@ name, the figure, then the bar or the note.
 mends it: "Open the app and sign in first." and "Your trackers haven’t loaded
 yet." as every widget (Home); "No trackers yet." (New tracker); and for a
 tracker that is archived, deleted or another account's, "This tracker is
-archived or gone. Edit the widget to choose another." (the list).
+archived or gone. Edit the widget to choose another." (the list). One past
+the free limit (00 C-304) is read only and isn't in the snapshot's trackers,
+so its widget says the same, and the Log widget passes it over: the words
+were written before the limits and don't name them.
 
 **Locked**, the name, the emoji and every figure are `privacySensitive`, and
 the week's days are all rings under their letters (`GlanceWeek` reads

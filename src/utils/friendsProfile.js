@@ -17,6 +17,7 @@ import { levelWords } from './levelText.js'
 import { levelingFromXp } from './leveling.js'
 import { streak as checkinStreak } from './checkin.js'
 import { figureUnit, isMeasured, measuredFigure } from './figures.js'
+import { goalFigure } from './figureHelpers.js'
 import { fieldOnBroadcast } from './fieldPrivacy.js'
 import { goalRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout, sportOf } from './workout.js'
@@ -161,6 +162,8 @@ function fmt(real, scale) {
   const digits = Math.min(Math.max(0, scale || 0), 2)
   return round(real, digits).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
+// A target with no decimals where they are all zeros, in any locale: "20", "20,5", "1.000".
+const fmtShort = (real, scale) => fmt(real, Number.isInteger(round(real, Math.min(Math.max(0, scale || 0), 2))) ? 0 : scale)
 
 /**
  * One of someone's public trackers as a tile (D15): `{ uri, color, title,
@@ -329,6 +332,59 @@ export function kindWords(row) {
   if (method === 'counter') return 'A count'
   if (method === 'rating') return 'A rating'
   return 'An amount'
+}
+
+const PER = { day: 'a day', daily: 'a day', week: 'a week', weekly: 'a week', month: 'a month', monthly: 'a month', year: 'a year', yearly: 'a year' }
+
+/**
+ * A tracker's goal as a short phrase with its unit: "20 km a week",
+ * "8 glasses a day", "every day", "3 times a week", "under 2 a day",
+ * "7h to 9h", "9 steps"; '' without one (or one this can't say plainly).
+ * A link preview's tracker card says it (pagePreview.js, D-44); a Discover
+ * tile no longer does (spec §10.46).
+ */
+export function goalPhrase(row) {
+  const v = row?.record || {}
+  const substrate = row?.kind || v.substrate || 'number'
+  if (substrate === 'project') {
+    const n = Array.isArray(v.milestones) ? v.milestones.length : 0
+    return n ? `${n} ${n === 1 ? 'step' : 'steps'}` : ''
+  }
+  const g = v.goal
+  if (!g || !g.type) return ''
+  if (g.basis && g.basis !== 'value' && g.basis !== 'count') return ''
+  const time = substrate === 'time'
+  const scale = substrate === 'number' ? v.scale || 0 : 0
+  const unit = substrate === 'number' ? v.unit || row?.unit || '' : ''
+  // A measured amount's goal reads in the reader's units, trimmed as a target
+  // is ("20 km a week", "12.43 mi a week"); the row's uri names its owner.
+  const t = { uri: row?.uri, value: v }
+  const amount = (raw) => {
+    if (time) return formatDurationPadded(Math.max(0, Math.round(Number(raw) || 0)))
+    if (substrate === 'list' || g.basis === 'count') {
+      const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
+      return `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
+    }
+    const m = substrate === 'number' ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null
+    if (m != null) return m
+    const n = fmtShort(fromStored(Number(raw) || 0, scale), scale)
+    return unit ? `${n} ${unit}` : n
+  }
+  const freq = g.cadence?.frequency || 'daily'
+  if (g.type === 'streak') {
+    const times = Number(g.cadence?.timesPerPeriod) || 1
+    const per = PER[freq] || 'a day'
+    return times > 1 ? `${times} times ${per}` : `every ${per.replace(/^a /, '')}`
+  }
+  if (g.type === 'range') return `${amount(g.min ?? 0)} to ${amount(g.max ?? 0)}`
+  if (g.type === 'limit') return `under ${amount(g.targetValue ?? 0)} ${PER[freq] || 'a day'}`
+  // reach
+  const agg = g.aggregation || 'latest'
+  const target = amount(g.targetValue ?? 0)
+  if (agg === 'latest') return !g.period || g.period === 'day' ? `${target} a day` : target
+  if (agg === 'mean') return `${target} on average`
+  if (g.period === 'rolling') return `${target} over ${Number(g.rollingWindowDays) || 7} days`
+  return g.period && PER[g.period] ? `${target} ${PER[g.period]}` : `${target} in all`
 }
 
 /**

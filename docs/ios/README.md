@@ -60,6 +60,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   real addresses, unsigned, passes `ios/Tools/check-release.mjs` (36.4 MB, and the
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
+- **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
+  sentence, and the free limits (web D-43, C-304). The package builds on Linux with them and
+  its tests pass, but for the six checks the log's last entries name; the app has
+  not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -93,6 +97,14 @@ sign-in and a redeploy, the app's ids with their Apple team, the record in App S
 Connect and the upload. When the setting is live, sign in once on a simulator
 through the app's own scheme, `app.ethogram://oauth/callback`: no build has done
 it yet.
+
+**The app's mark changed on 31 December 2026 (D-42)**, the web's and this
+app's at once: the icon, and the mark beside the name, are a tilted sheet on
+two sheets of paper where the white dot was (10 §3.6). The images and the
+Swift that draws them were written on Linux and never built. Before the
+first archive, build once and look at the icon on a home screen and at the
+mark in the sidebar, the sign-in, the landing, first run and a public page's
+bar, in light and dark.
 
 The app took its name, Ethogram, on 27 December 2026, and Apple's identities
 followed the same day (D-14): nothing says
@@ -645,7 +657,7 @@ They exist only in Debug:
 | `-social [hold\|error\|empty]`, `-spaces [off\|member\|member-closed]`, `-pds …`, `-offline [<seconds>\|told]`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces (`member`: the group is somebody else's and lists who is in it; `member-closed`: it doesn't), and what can go wrong (`-offline told`: online until `xcrun simctl spawn booted notifyutil -p app.ethogram.preview.offline`, which is how a UI test takes the network away once a page is up) |
 | `-groups [hold\|error]`, `-group-session [denied]` | the web's five Atmosphere Groups on a host kept in memory, and private spaces with them: Saturday Long Run (`longrun`, which you run), Riverside Walkers (`walkers`, which invited you), Lido Early Swimmers (`swimmers`) and Members Only Rowing (`closed`), found with `-social`, and Tuesday Track Club (`track`, which asks people in); signed in as Long Run already, or every sign-in as a group turned down; and what only its running sheets read never comes, or fails |
 | `-sheet group:<name>/<sheet>` | over `-route group:<name>`, one of a group's sheets: `details`, `visibility`, `policy`, `rules`, `roles`, `tracking`, `listing`, `invite`, `sent`, `delete`, `leave`, `ask`; the app's other sheets are at the head of `PreviewSheet.swift` |
-| `-health …`, `-stripe …`, `-support-state …`, `-intelligence …` | Apple Health, supporters and Apple Intelligence, each in a state |
+| `-health …`, `-stripe …`, `-limits 5/1`, `-support-state …`, `-intelligence …` | Apple Health, supporters, the free limits (trackers, then boards) and Apple Intelligence, each in a state |
 | `-deletes <state>`, `-deleting [<state>]`, `-keep <new\|on>` | Delete account: one begun by hand that comes to a state (`records`, `spaces`, `server`, `offline`, `limit`, `silent`, `refused`, `deactivated`, `barred`, `scope`, `signed-out`, `busy`, `no-spaces`, `no-server`, `device`, `done`, `left`); one that had begun when the app last closed; and this device's values kept from one launch to the next |
 | `-gallery <page>` | every primitive: `tokens`, `lists`, `checkin`, … |
 | `-glance` | the sample account on the simulator's own widgets, controls and Live Activity |
@@ -1062,8 +1074,9 @@ code, or seen only in a simulator, is said at the top of this file and in
     configuration, came with N6.5) and `Config/` (§1.4). `xcodegen generate`
     writes the plists, the entitlements (§2) and the project, which are
     committed; never hand-edit them.
-  - Both asset catalogs: the app's `AppIcon` (from the web's
-    `scripts/icons/icon-apple.svg`, 10 §3.6), `AccentColor` and
+  - Both asset catalogs: the app's `AppIcon` (then from the web's
+    `scripts/icons/icon-apple.svg`; since D-42 the mark, written by
+    `ios/Tools/export-mark.mjs`, 10 §3.6), `AccentColor` and
     `LaunchBackground` (the page colour per appearance, I-50); the widgets'
     `WidgetBackground`, `AccentColor` and `Paper` (00 §4.3–4.4).
   - `AppBundleTests` (7) and `PrivacyManifestTests` (5) read the built app's
@@ -3219,6 +3232,88 @@ What the research could not confirm without Xcode, and what the build found:
   - Not compiled and not run, as above. The exporter wrote nothing new.
   - The next free numbers: C-304, I-137 (I-136 is the web's pressable landing's, merged in from `main` the same day),
     and AW in web-faults.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **The app's mark** (web D-42), carried in
+  when the web's branch was merged with `main`.
+  - `ios/Tools/export-mark.mjs` (new) writes `AppIcon.png` (the full-bleed tile at 1024, no alpha channel; byte for
+    byte the brand kit's `icon-square-1024.png`) and `AppMark.imageset` (the stack alone at 34 points, 1x to 3x) from
+    `src/ui/brandMark.js` and the `--brand-*` tokens. `AppMark` (`Screens/Auth/BrandMark.swift`) draws that image on
+    its `checkin` tile in place of the dot; `Radius.sidebarMark` is 7.6 (22.37% of 34), was 11.
+  - `export-tokens.mjs` run: ten `brand*` tokens in `NeutralTokens` (71 in all). `ContrastTests`' table has their rows,
+    and `Palette` and the gallery's token lists have the ten colours, which `ColourTokenTests` asks for.
+  - Run: the package's tests on Linux, 6,051 tests in 499 suites, 6 issues. Four are the Linux-only ones in
+    `TypedNumberTests`. Two are in `DesignMetricsTests` (`everyLengthIsTheWebs`, `nothingInTheFileIsLeftOut`) and are
+    not the mark's: the web's `--tabbar-h` became `calc(60px + var(--tabbar-inset))` the same day (the tab bar in a
+    mobile browser), and `DesignMetrics` still has 84 and no number for `--tabbar-inset`. Left as found, for a session
+    that can decide what the app's tab bar should do. `NotificationStoreTests` gained `import Observation`: without
+    it the package's tests had not built on Linux since `f3291bc2`.
+  - The app's three Swift files that changed (`BrandMark.swift`, `Color+Tokens.swift`, `GalleryTokens.swift`) and the
+    package's `DesignMetrics.swift` parse (`swiftc -frontend -parse`).
+  - Not built and not run: the app and its two test targets. Before the next archive, build it, run `ColourTokenTests`,
+    and look at the icon and the mark as "Next session" says.
+  - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session, no Swift touched): **The web's landing under its board, recut**, and none of it
+  carried.
+  - On the web the headline has a second line (`You own the data. Other apps can use it too.`, the owner's pick), a
+    section follows the board (`What else it does`: trackers that log themselves, challenges and groups as cards with
+    sample rows, then four shorter items), and `How your data works` is three rows in a panel beside its heading
+    where it was three cards. The words of `How your data works` did not change.
+  - The app's landing is as it was: I-139 (00 §8; 11 §10.1 names the differences). `landingModel.js` and
+    `landingSample.js` are unchanged and no exporter reads the new `landingFeatures.js`, so none was run.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-304, I-140.
+- 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **The free limits** (web D-43, plan P18.5; C-304).
+  Without supporting the app, so many active trackers and custom boards are in use, the oldest first, and the rest are
+  read only. The numbers are the server's and it sends none yet, so nothing changes until the owner turns it on.
+  - The rules and words are `Util/Limits/`, held to `src/utils/limits.js` by the new `Fixtures/limits.json` (the
+    exporter's `freeLimits`). The store marks and refuses (`TrackerStore+Limits.swift`), `LimitsWatcher` reads the
+    status, and Siri, the widgets and Apple Health go by the same mark.
+  - The screens: `Screens/Shared/LimitNote.swift` in New tracker, the boards, New area, first run, a new challenge, Join,
+    a challenge's page, the log sheet, a tracker's foot and its More section. The Support sheet says what there is
+    without supporting (24 §8).
+  - Run: the package's tests on Linux, 6,072 tests in 502 suites, 6 issues, the same six as before this: four
+    Linux-only in `TypedNumberTests`, two in `DesignMetricsTests` from the web's `--tabbar-inset` and `--tabbar-h`.
+  - **Not compiled**: everything under `ios/Tracker` and `ios/TrackerTests`, which only parses here. Build the app, run
+    its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
+    sets them in a Debug build.
+  - The next free numbers: C-305, I-140, and AW in web-faults.
+- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P21.1).
+  - `Leveling.own` takes the higher of this device's public count and the AppView's, and adds what private spaces
+    earned; `LevelingModel` asks once more after 5 s when the server's is the higher. Streak badges count every kind of
+    tracker and check-ins, for the longest streak there has been (`Metrics.longestStreak`). `LevelClaim.step` and
+    `StoreSnapshot.levelSaid` keep the level said on this device apart from the public record's.
+  - Specs: 02 §2.7 and the snapshot, 04 §2.14.4 and §2.14.5a, 05's badges and XP note, 11 §2.11, 13 §10.2 to §10.4 and the
+    leaderboard.
+  - Run: the package's tests on Linux on the tree merged with `main`, 6,063 tests in 499 suites, 6 issues: the four
+    Linux-only ones in `TypedNumberTests`, and the two in `DesignMetricsTests` the entry above leaves as found. The
+    exporter wrote nothing new.
+  - The app's five Swift files that changed (`AppWatchers`, `LevelWatcher`, `AchievementsView`, `LeaderboardView`,
+    `AppEffectsTests`) parse. Not built and not run: the app and its two test targets.
+- 2026-12-31 (the same session): **The new scoring** (web D-46, plan P21.2).
+  - `Leveling.swift` has the web's new score and curve (04 §2.14): `XPWeights.day`, `.Cap`, `.weekDays`, `.lateDays`,
+    the levels' `rise` of 25, six new counts in `LevelStats` and `XPSource.of`. `YouSettings.xpRows` says the caps and
+    what a day earns, and Achievements prints `xpDayNote` under the rows. `TrackerStore.logNumber` keeps a past day's
+    `createdAt` when it is logged again, as the web's does now.
+  - The exporter wrote four files: the preview's people now stand at the XP their levels ask for under the new curve,
+    and Alex, the preview's own account, is Level 8 with 280 XP to go. `GroupsUITests` and `YouUITests` read that.
+    `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
+  - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
+  - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.
+- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-46, plan P21.3 and P21.4).
+  - A tracker keeps what it reached (`reached`, `#reached` on the six tracker lexicons): `Reached` works out what is new
+    between two looks (04 §2.22), and `ReachedRecorder` writes it, a window or none, from the stored entries only, so an
+    Apple Health figure kept on the device never causes one (C-305). The model has `ReachedMark` and `ReachedKind`.
+  - `Leveling` has the XP for it, 38 badges in families and `checkinXp`; `YouSettings.badgeGallery` the furthest of each
+    family to wear and the next to earn, with how far along it is. On screen: Achievements, You's stack of badges, and
+    the check-in summary's "36 XP".
+  - Specs: 01 §2.2, 02 §2.24, 04 §2.14 and §2.22, 05 §2.31.3, 11 §5, 13 §10.3, 00 C-305.
+  - Run: the package's tests on Linux, on the tree merged with `main`'s free limits, 6,118 tests in 504 suites, 6
+    issues, the same six as the entries above. The
+    device's count was also held to the web's over 22 made-up people at two dates each, in a scratch suite that isn't
+    kept. The exporter wrote four files (the preview's pace and catalogue fixtures, and the two worlds' figures).
+  - Not built and not run: the app and its two test targets. `AppContainer`, `AchievementsView`, `CheckinSummaryView`,
+    `YouView` and `YouTests` parse. Look at Achievements and a check-in's summary the first time it is built: the bar
+    under the nearest badge and the summary's line have never been drawn.
+  - The next free numbers: C-306, I-141, and AW in web-faults.
 - 2026-12-31: **The board first, the boot screen's sidebar, the tab bar's height,
   and two widgets**, on `claude/discover-tiles` with `main` merged in (`2b1fc737`:
   the board first, the tagline, the pressable landing, our group host), on a Mac

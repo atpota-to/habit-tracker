@@ -225,6 +225,7 @@ import TrackerKit
     /// see it first; any other is never more visible than this one (D-35).
     func duplicate() {
         let tracker = tracker
+        guard store.refuseFull() == nil else { return }
         guard tracker.spaceURI == nil else { return copy(nil) }
         let starts = tracker.tracker.visibility == .public ? store.defaultVisibility : .unlisted
         guard let ask = WhoCanSeeAsk(
@@ -248,7 +249,8 @@ import TrackerKit
 
     func toggleArchive() {
         let tracker = tracker, name = SettingsWords.name(tracker)
-        store.toggleArchive(tracker)
+        // No room for it past the free limit (D-43), and the store said so.
+        guard store.toggleArchive(tracker).ok else { return }
         tools.toasts.push(SettingsWords.archived(name, !jsTruthy(tracker.value["archivedAt"])))
     }
 

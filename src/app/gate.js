@@ -10,6 +10,11 @@
 //                flag), or this device still has to let go of one's copies:
 //                before the store loads, before first run, at every address
 //                (docs/design/account-deletion.md §4.2)
+//   terms        the account has yet to accept this version of the terms
+//                (utils/terms.js#termsDue over `auth.termsAccepted`, what
+//                this launch's own session check said, D-40): before the
+//                store's load is waited for and before first run. Unknown
+//                (offline, a backend that keeps no acceptances) is never due
 //   onboarding   first run: utils/onboarding.js#needsOnboarding (an empty
 //                account a complete online load just confirmed), or a replay
 //                (state/onboardingStore.js) is open
@@ -29,9 +34,10 @@
 // 'booting' a moment past the gate's (`drawnPhase`) while the boot screen
 // waits to dissolve into the app (app/useBootReveal.js).
 import { looksFirstRun, needsOnboarding } from '../utils/onboarding.js'
+import { termsDue } from '../utils/terms.js'
 import { publicPageOf } from './nav.js'
 
-export const GATE_PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'onboarding', 'ready']
+export const GATE_PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'terms', 'onboarding', 'ready']
 
 /** Is the account held still: no store, no watcher, no shortcut, no app update? */
 export const phaseHolds = (phase) => phase === 'deleting' || phase === 'deleted'
@@ -50,6 +56,7 @@ export function gatePhase({ auth, store, sync, onboardingOpen, deletion }) {
   if (deletion?.clearing) return 'deleting'
   if (!auth.isAuthenticated) return 'signed-out'
   if (deletion?.flag) return 'deleting'
+  if (termsDue(auth.termsAccepted)) return 'terms'
   if (store.status === 'idle' || store.status === 'loading') return 'booting'
   if (onboardingOpen || needsOnboarding(store, sync)) return 'onboarding'
   if (awaitingFirstLoad({ auth, store, sync })) return 'booting'

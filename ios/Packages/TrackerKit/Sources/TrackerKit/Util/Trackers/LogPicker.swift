@@ -59,7 +59,7 @@ public struct LogPicker: Sendable, Hashable {
         if !TrackerPageLog.loggableTrackers(trackers, device: { health[$0] }).isEmpty { return nil }
         if failed { return .failed }
         if unloaded { return .unloaded }
-        if trackers.contains(where: { !jsTruthy($0.value["archivedAt"]) }) { return .itself }
+        if trackers.contains(where: { !$0.isReadOnly }) { return .itself }
         return trackers.isEmpty ? .noTrackers : .archived
     }
 
@@ -73,7 +73,7 @@ public struct LogPicker: Sendable, Hashable {
         case .archived:
             return "\(trackers.count == 1 ? "Your tracker is" : "Every tracker is") archived. Unarchive one to log it here again."
         case .itself:
-            let live = trackers.filter { !jsTruthy($0.value["archivedAt"]) }
+            let live = trackers.filter { !$0.isReadOnly }
             let projects = live.count { $0.substrate == .project }, libraries = live.count { Library.libraryOf($0) != nil }
             if projects == live.count { return "Your projects are ticked step by step on their pages, so there’s nothing to log here." }
             if libraries == live.count { return "Your books and films are added on their own pages, so there’s nothing to log here." }

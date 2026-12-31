@@ -20,7 +20,7 @@ public struct LatestRoute: Sendable, Hashable {
 /// What a foot's button does.
 public enum FootActionKind: String, Sendable, Hashable, CaseIterable {
     // The main action.
-    case unarchive, start, stop, sheet, milestone, library
+    case unarchive, support, start, stop, sheet, milestone, library
     // The quick pick beside it (which may open the sheet too).
     case `repeat`, toggle, step, preset
 }
@@ -245,6 +245,14 @@ extension TrackerPage {
         let name = t.nameWord(or: "This tracker")
         if jsTruthy(t.value["archivedAt"]) {
             return PageFoot(main: FootAction(kind: .unarchive, label: "Unarchive"), reason: "Archived. Unarchive it to log again.")
+        }
+        // Past the free limit (D-43): what makes room for it. A clock already
+        // running can still be stopped.
+        if let limit = t.overLimit {
+            if t.substrate == .time, let running, JSText.utf8Equal(running.trackerUri, t.uri) {
+                return PageFoot(main: FootAction(kind: .stop, label: "Stop"))
+            }
+            return PageFoot(main: FootAction(kind: .support, label: LimitsWords.support), reason: LimitsWords.readOnly(limit))
         }
         // Books and Films are kept in their app, added from the page.
         if let library = Library.libraryOf(t) {

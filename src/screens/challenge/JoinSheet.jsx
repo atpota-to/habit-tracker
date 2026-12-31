@@ -21,18 +21,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Checkbox, ChoiceCard, ChoiceGroup, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { joinChallenge, joinChallengeByClone, spaceOf, toggleCheckinTracker, updateTracker, useCheckinConfig, useTrackers } from '../../state/trackerStore.js'
+import { useAuth } from '../../hooks/useAuth.js'
 import { pushToast } from '../../state/toastStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { checkinWords, joinModel, joinSentence, ruleLine } from '../../utils/groups.js'
+import { challengeOwner, trackersFullWords } from '../../utils/limits.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import s from './Challenge.module.css'
 
 export default function JoinSheet({ open, onClose, onJoined, challenge, displayName, color }) {
-  const { trackers } = useTrackers()
+  const { trackers, room } = useTrackers()
+  const { session } = useAuth()
   const config = useCheckinConfig()
   const v = challenge?.value || {}
   const inSpace = !!spaceOf(challenge)
+  // A copy for your own challenge needs room under the free limit; for someone
+  // else's it is outside it (D-43).
+  const full = room.trackers === 0 && challengeOwner(challenge?.uri) === session?.did
   const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
   const [choice, setChoice] = useState(model.defaultValue)
   const [ask, setAsk] = useState(true)
@@ -50,7 +56,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   }, [open])
 
   const join = async () => {
-    if (busy) return
+    if (busy || (choice === 'copy' && full)) return
     setBusy(true)
     try {
       if (choice === 'copy') {
@@ -90,7 +96,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
           <Button variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <Button full onClick={join} busy={busy} busyLabel="Joining">
+          <Button full onClick={join} busy={busy} busyLabel="Joining" disabled={choice === 'copy' && full}>
             Join
           </Button>
         </>
@@ -109,8 +115,8 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
               icon={<TrackerGlyph tracker={o.tracker} size={13} />}
             />
           ))}
-          <ChoiceCard ref={model.options.length ? undefined : firstRef} value="copy" title={model.copy.title} description={model.copy.description}>
-            {model.checkin && !inSpace && choice === 'copy' && (
+          <ChoiceCard ref={model.options.length ? undefined : firstRef} value="copy" title={model.copy.title} description={full ? trackersFullWords(room) : model.copy.description} disabled={full}>
+            {model.checkin && !full && !inSpace && choice === 'copy' && (
               <Checkbox label={checkinWords(model.checkin)} checked={ask} onChange={(e) => setAsk(e.target.checked)} />
             )}
           </ChoiceCard>

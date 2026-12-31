@@ -62,6 +62,10 @@ struct NewAreaSheet: View {
                     .disabled(model.draft.isMaking)
                 }
             }
+            // More of them than the free limit leaves room for (D-43).
+            if !model.draft.isMaking, let over = model.draft.over(store.room) {
+                FormNote(over).saysOnAppear(over).accessibilityFocused($heard, equals: .trackers)
+            }
         }
         if !model.draft.picks.isEmpty { who }
     }

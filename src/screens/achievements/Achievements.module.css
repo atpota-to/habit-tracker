@@ -46,6 +46,12 @@
   color: var(--ink-3);
 }
 
+/* How far along the nearest badge is, under what earns it. */
+.bar {
+  display: block;
+  margin: var(--s-2) 0 var(--s-1);
+}
+
 /* The shapes held before the first load: the level card, then a section. */
 .levelSkeleton {
   display: flex;

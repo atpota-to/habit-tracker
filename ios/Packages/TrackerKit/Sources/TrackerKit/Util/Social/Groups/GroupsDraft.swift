@@ -227,11 +227,11 @@ public extension Groups {
         ScratchKind(id: "notes", title: "Entries", sub: "Books finished, walks", icon: "notes", substrate: .list, inputMethod: .note),
     ]
 
-    /// Your trackers a challenge can be built from: live, a challenge's
+    /// Your trackers a challenge can be built from: in use, a challenge's
     /// substrate, and not fed by another app.
     static func sourceTrackers(_ trackers: [TrackerRef]) -> [TrackerRef] {
         trackers.filter { t in
-            guard !jsTruthy(t.value["archivedAt"]), let substrate = t.substrate, Challenge.substrates.contains(substrate) else {
+            guard !t.isReadOnly, let substrate = t.substrate, Challenge.substrates.contains(substrate) else {
                 return false
             }
             return !(substrate == .number && jsTruthy(t.value["connection"]))

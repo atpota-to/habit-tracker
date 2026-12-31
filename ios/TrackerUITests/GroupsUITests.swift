@@ -160,7 +160,7 @@ nonisolated final class GroupsUITests: XCTestCase {
             .waitForExistence(timeout: 60))
         app = open("/leaderboard", ["-spaces"])
         XCTAssertTrue(app.staticTexts["The leaderboard comes online soon"].waitForExistence(timeout: 60))
-        XCTAssertTrue(says(app, "Level 9").exists)
+        XCTAssertTrue(says(app, "Level 8").exists)
     }
 
     @MainActor func testTheyPassTheSystemsAudit() throws {

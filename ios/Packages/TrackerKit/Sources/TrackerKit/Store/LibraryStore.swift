@@ -228,9 +228,9 @@ public final class LibraryStore {
             entry.loadedAt = environment.now()
             entries[key] = entry
 
-            // Never a space's tracker or an archived one.
+            // Never a space's tracker, nor one that is read only.
             let trackers = environment.trackers().filter {
-                ($0.space ?? "").isEmpty && !jsTruthy($0.value["archivedAt"]) && Library.libraryOf($0) == id
+                ($0.space ?? "").isEmpty && !$0.isReadOnly && Library.libraryOf($0) == id
             }
             guard !trackers.isEmpty else { break }
             let rows = (entry.records(library.collection) ?? []).map(\.json)

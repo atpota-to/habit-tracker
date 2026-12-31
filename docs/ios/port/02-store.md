@@ -338,6 +338,7 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 | `timerConflicts` | `[{ trackerUri, startedAt, sessions: [{ rkey, endedAt, seconds }] }]` | from `findSessionConflicts` |
 | `pendingReferrer` | `{ did, ref } \| null` | resolved `?ref=` code awaiting the user's yes/no |
 | `checkinRecords` | `Row[]` | occurrence records, sorted `byOccurrence` |
+| `levelSaid` | `Int \| null` | the highest level this device has said, yours whole (11 §2.11); in the snapshot, never a record |
 | `loadedAt` | `ms \| null` | last load this session whose EVERY read came back (never from the snapshot) |
 | `settledAt` | `ms \| null` | last load this session that came back at all (complete, partial or failed) |
 | `error` | `string \| null` | message of a failed first load; a retry that fails again replaces it with its own message |
@@ -400,7 +401,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
 | `enqueueDelete` | `(collection, rkey, space = null)` | op `{ key: opKey(did, collection, rkey, space), did, type:'delete', collection, rkey, space, ts }` (no inference) |
 | `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `addStamped(ops)` (one transaction); failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
-| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`, then `persistHere()`: what only this device knows, `{ recount, clock }`, the trackers to count again and a clock on a space tracker, in `tracker-only-here-<did>`, writing only what this tab changed over what is there by then, since two tabs save the snapshot over each other (iOS has one page: `recount` and the clock stay in `StoreSnapshot`); errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
+| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, levelSaid, known: [...known]})`, then `persistHere()`: what only this device knows, `{ recount, clock }`, the trackers to count again and a clock on a space tracker, in `tracker-only-here-<did>`, writing only what this tab changed over what is there by then, since two tabs save the snapshot over each other (iOS has one page: `recount` and the clock stay in `StoreSnapshot`); errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
 | `readCache` | private | parse or null |
 
 ### 1.4 Load internals
@@ -500,7 +501,7 @@ columns below list what follows it.
 | `logNumber` | `async (tracker, value, opts = { op?, date?, note?, presetNote? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written. The record's note: `note`, else the day's own, else `presetNote` (00 C-257) | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, rkey, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
 | `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: the trimmed note, presetNote: preset.note })` | | |
 | `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
-| `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check | upsert | put day rkey | no auto-share |
+| `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check on a day that has an entry; a day with none is a log, refused as `logNumber` refuses it (00 C-304) | upsert | put day rkey | no auto-share |
 | `tapToggle` | `(tracker, entries, opts = { note? })` | | `today = todayValueScaled(entries) \|\| 0`; `haptic(today >= 1 ? 'light' : 'medium')`; `today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })` | | |
 | `untapToggle` | `(tracker, entries)` | | `clearDay(tracker)` | | |
 | `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 (the day keeps its note unless one is given) | put day rkey (coalesced) | auto-share on a new day only |
@@ -570,6 +571,7 @@ columns below list what follows it.
 | `copyTracker` | `async (substrate, record, source, opts = { visibility?, space? }) → tracker` | §2.15 (P8.6: a copy of someone else's tracker, Track this too, drops `routes`; P9.3: a goal with a plan restarts, its dates moved from its `startDate` (else the source's `createdAt`) to start today, and any other goal's `startDate` moves to today; a connection, a Books or Films tracker's too, is re-stamped, §2.11) |
 | `updateTracker` | `async (tracker, fields)` | §2.15 (the same three backstops; a form's `entryMode` stays as created) |
 | `cleanPrompt` | private `(record)` | `text = record.prompt == null ? '' : clampText(record.prompt, 120)`; set or delete |
+| `recordReached` | `async (uri, reached)` | the current record with `reached` replaced (no key when the list is empty), state, snapshot and one put; `updatedAt` as it was, since the trackers load in its order and reaching a goal isn't an edit (web P21.3; §2.24) |
 | `setGoal` | `(tracker, goal)` | `updateTracker(tracker, { goal })` |
 | `clearGoal` | `(tracker)` | `updateTracker(tracker, { goal: undefined })` (key removed) |
 | `toggleArchive` | `(tracker)` | `updateTracker(tracker, { archivedAt: tracker.value?.archivedAt ? undefined : nowIso() })` (reads the passed object, not current) |
@@ -631,7 +633,8 @@ columns below list what follows it.
 | `importBskyProfile` | `async () → { ok, empty?, refused? }` | a failed read throws, nothing written; none → `{ ok:false, empty:true }`; copy truthy `displayName`, `description`, `avatar`, `banner` (blob refs as is); `saveProfile`; `{ ok: res?.ok !== false, refused: res?.ok === false }` |
 | `saveProgress` | `async (fields = {})` | no did → return; not known and `confirmSingleton` false → return QUIETLY (no toast); merge like preferences |
 | `equipBadge` | `(badgeId)` | `saveProgress({ equippedBadge: badgeId \|\| '' })` |
-| `markLevelClaimed` | `(level)` | `saveProgress({ claimedLevel: Math.max(0, Math.floor(level) \|\| 0) })` |
+| `markLevelClaimed` | `(level)` | `saveProgress({ claimedLevel: Math.max(0, Math.floor(level) \|\| 0) })` (never above the level other people see: 11 §2.11) |
+| `markLevelSaid` | `(level)` | no did → nothing; `set({ levelSaid: Math.max(0, Math.floor(level) \|\| 0) })`; persist: this device's own mark, in the snapshot and never a record |
 | `recordReferral` | `async (referrerDid, via = 'link') → { ok, reason? }` | §2.20 |
 | `resolvePendingReferrer` | private async | §2.20 |
 | `acceptReferral` | `async () → { ok, reason }` | §2.20 |
@@ -2517,7 +2520,8 @@ return tracker
 ```
 
 `copyTracker(substrate, record, source, opts)`: drop `$type, createdAt,
-updatedAt, archivedAt, visibility` from the source; `opts.visibility` → set
+updatedAt, archivedAt, reached, visibility` from the source (what the original reached
+is its own, web P21.3); `opts.visibility` → set
 `'public'` or `'unlisted'`; milestones: linked rows lose `done`/`doneAt`, manual
 rows get `done: false, doneAt: undefined`; connection re-stamped (§2.11);
 then (P9.2, P9.3, D-30) the goal's plan starts when the copy does, since the
@@ -3208,6 +3212,19 @@ a host that couldn't be read is `.unread`, not `.absent`.
   deferred payload (only the last one is shown on release). `celebrate`
   returns its id; `retractCelebration(id)` drops one not yet said, or marks
   `retracted` so the toast already up comes down.
+- **What was reached** (web P21.3, D-46; `GoalWatcher.jsx`, 04 §2.22):
+  `ReachedRecorder(store)`, `follow()`ed by the app container for as long as the app
+  runs, looks at the store on every change of its trackers, entries, private parts,
+  units or account while it is ready, takes a `Completions.snapshot` with the one
+  before as `prev`, and writes what `Reached.changes` gives through
+  `TrackerStore.recordReached`. Its first look at an account writes nothing. The web
+  does this in the watcher that celebrates; that one waits for a window here, and a
+  goal can be reached by a log Siri or a widget makes with none, so it is a class of
+  its own (C-305). Unlike the watcher it doesn't take a load's changes as its
+  baseline: a goal reached by a log from elsewhere is written unless whoever logged it
+  has. It reads `store.entriesByTracker`, never `effectiveEntriesByTracker`: the list
+  is public and Apple Health's own figures stay on the device (C-305). Suite:
+  `ReachedRecorderTests`.
 - **Sync**: `waited` turns true only after `WAIT_MS` (3000 ms) of unbroken
   busy (`pending > 0 || syncing`) and false the moment it is not busy.
 - **Notifications**: `markAllRead` with an item whose date doesn't parse makes
@@ -8265,3 +8282,8 @@ read. Suites: `AtGroupMeanwhileTests` new, `AtGroupStoreTests`, `AtGroupSpacesTe
 §2.23a: `setRuleOrder` for `moveRule`, one save for as many moves as were made (13
 §6.10). What another admin does meanwhile it treats as `moveRule` did. Suites:
 `AtGroupActionsTests`, `AtGroupMeanwhileTests`, `AtGroupLeavingTests`.
+
+## Update log (2026-12-31: what a tracker reached)
+
+Web D-46, P21.3; 00 C-305. §1.11 `recordReached`; §2.15 a copy drops `reached`; §2.24
+`ReachedRecorder`. Suite: `ReachedRecorderTests`.

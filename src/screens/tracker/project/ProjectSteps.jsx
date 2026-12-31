@@ -20,6 +20,7 @@ import { useProjectSteps } from '../../../hooks/useProjectSteps.js'
 import { MAX_STEPS, STEP_TITLE_MAX, linkCandidates, linkedTitle, paceLine, stepsModel } from '../../../utils/projectSteps.js'
 import OrderList, { OrderButton } from '../../shared/OrderList.jsx'
 import LinkStepSheet from './LinkStepSheet.jsx'
+import { isReadOnly } from '../../../utils/limits.js'
 import p from './Project.module.css'
 
 const stepName = (m, i) => (m.title || '').trim() || `Step ${i + 1}`
@@ -128,7 +129,7 @@ export default function ProjectSteps({ tracker, ctx, headingLevel = 2, editable 
   const [wantOrdering, setOrdering] = useState(false)
   const [linking, setLinking] = useState(null) // { id, title, current } | { adding: true }
   const listRef = useRef(null)
-  const archived = !!tracker.value?.archivedAt
+  const archived = isReadOnly(tracker)
   const canChange = editable && !archived && !compact
   const candidates = canChange ? linkCandidates(ctx.trackers, { projectUri: tracker.uri, space: tracker.space || null }) : []
   const pace = compact ? '' : paceLine(tracker, ctx, now)

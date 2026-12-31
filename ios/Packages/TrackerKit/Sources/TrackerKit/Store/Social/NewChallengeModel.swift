@@ -110,7 +110,7 @@ import Observation
     private var atGroups: [AtGroupEntry] { cx.groups.mine.compactMap { cx.groups.groups[$0] } }
 
     public var who: NewChallengeState.Who {
-        state.who(trackers: trackers, inAtGroup: cx.groups.group(ofSpace: draft.group) != nil)
+        state.who(trackers: trackers, inAtGroup: cx.groups.group(ofSpace: draft.group) != nil, room: cx.store.room)
     }
     public var steps: [NewChallengeState.StepRow] { state.steps(trackers: trackers, words: words, cal: cal, viewer: viewer) }
     public var preview: NewChallengeState.Preview? { state.preview(trackers: trackers, words: words, cal: cal, viewer: viewer) }
@@ -208,7 +208,7 @@ import Observation
         guard store.did == did, let fields = Groups.challengeFields(asked.draft, trackers: store.trackers, myDid: did, viewer: viewer, locale: locale),
               let challenge = store.createChallenge(fields.json, space: space) else { return }
         let name = cx.me()?.displayName
-        switch asked.part(in: challenge, trackers: store.trackers) {
+        switch asked.part(in: challenge, trackers: store.trackers, room: store.room) {
         case .bind(let tracker):
             store.joinChallenge(challengeUri: challenge.uri, trackerUri: tracker, substrate: fields.substrate.rawValue, joinedVia: "bind",
                                 displayName: name)

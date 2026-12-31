@@ -140,6 +140,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_supporters_016` (016's old table) | `did` | deleted |
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
 | `…_away_accounts` (§11) | `did` | deleted |
+| `…_terms_acceptances` (sql/034: that they accepted the terms, D-40), `…_account_emails` (sql/027_account_email, 028_email_sending and 034: the account's email address, its two email choices, how far the digest has got, and the mark that an address isn't to be kept, D-41) | `did` | deleted |
 
 A table added later and not listed here fails `check-account-delete` (§16).
 
@@ -199,8 +200,12 @@ Done removes it.
 Two new phases, in `src/app/gate.js#GATE_PHASES` and `GatePhase.swift`:
 
 ```
-booting → deleted → signed-out → deleting → (booting) → onboarding → ready
+booting → deleted → signed-out → deleting → terms → (booting) → onboarding → ready
 ```
+
+(`terms`, D-40, is the step that asks an account to accept the terms. A
+deletion comes before it, so an account on its way out is never asked, and
+`acceptTerms` asks `mayWrite(did)` first.)
 
 - `deleted`: there is a `tracker-deleted` note, whoever is signed in.
 - `deleting`: signed in as a DID with a flag; or, whoever is signed in, a
@@ -529,6 +534,7 @@ again."
 | `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | the spaces, and whether they work | removed | removed |
 | `tracker-groups-<did>` | the Atmosphere Groups they are in, with each one's profile (`docs/GROUPS.md`) | removed | removed |
 | `tracker-bsky-graph-<did>` | who they follow and block on Bluesky, as last read, while that counts here (D-36) | removed | removed |
+| `tracker-support-<did>` | whether they support the app, and the free limits, as last answered (D-43) | removed | removed |
 | `tracker-push-sent-<did>` | what the server was told of reminders | removed | removed |
 | `tracker-challenge-notes-<did>`, `tracker-challenges-read-<did>` | challenges' notes and what was read | removed | removed |
 | `tracker-notif-seen-<did>`, `tracker-share-<did>` | when notifications were last read; what was shared | **stay** | removed |
@@ -777,7 +783,9 @@ project: `backend/scripts/check-account-sql.mjs`, which says so and passes
 where PGlite isn't installed.
 
 Run `027` again after it and the old `trackerapp_apply_entitlement` is back:
-run `028`, then `031`, then `032` once that is in, after it, always.
+run `028`, then `031`, then `032`, then `034` once those are in, after it,
+always (`034` makes `trackerapp_forget_private` and `trackerapp_account_dids`
+again, knowing the terms' table and the email table).
 
 **Before applying**, ask the live project what `trackerapp_025_review_fixes`
 left there (it came from a branch that was never merged; `docs/SETUP.md` §1):
@@ -853,7 +861,8 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_push_schedules
   UNION ALL SELECT reporter_did FROM trackerapp.trackerapp_reports
   UNION ALL SELECT did FROM trackerapp.trackerapp_supporter_entitlements WHERE did IS NOT NULL
-  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts;
+  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts
+  UNION ALL SELECT did FROM trackerapp.trackerapp_account_emails;
 REVOKE ALL ON trackerapp.trackerapp_account_dids FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON trackerapp.trackerapp_account_dids TO service_role;
 
@@ -968,6 +977,9 @@ BEGIN
   DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_push_subscriptions WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_reports WHERE reporter_did = p_did;
+
+  -- The account's email address and its email choices (027_account_email).
+  DELETE FROM trackerapp.trackerapp_account_emails WHERE did = p_did;
 
   -- Support: what is live is answered, then the account comes off it. A live
   -- Stripe row keeps its state: with no account on it, it is still to cancel

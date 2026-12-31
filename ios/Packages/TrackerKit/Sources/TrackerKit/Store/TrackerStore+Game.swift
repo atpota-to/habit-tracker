@@ -11,7 +11,7 @@ public extension TrackerStore {
     @discardableResult
     func startGameSession(_ tracker: RepoRecord, opponent: String? = nil, date: String? = nil) -> OkResult {
         guard did != nil else { return OkResult(ok: false) }
-        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         let rkey = ids.tid()
         var match = entryValue(tracker, .game, date: entryDay(date))
         match["startedAt"] = .string(nowIso)
@@ -92,7 +92,7 @@ public extension TrackerStore {
     func logGameSession(_ tracker: RepoRecord, rounds: [GameRound], opponent: String? = nil, result: GameResult? = nil,
                         date: String? = nil) -> OkResult {
         guard did != nil else { return OkResult(ok: false) }
-        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         let rkey = ids.tid()
         var match = entryValue(tracker, .game, date: entryDay(date))
         match["startedAt"] = .string(nowIso)

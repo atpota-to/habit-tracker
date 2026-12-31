@@ -579,9 +579,9 @@ import Testing
         await world.signIn()
         var old = run()
         store.trackers = [old]
-        #expect(!store.refuseArchived(old) && world.messages.isEmpty)
+        #expect(store.refuseReadOnly(old) == nil && world.messages.isEmpty)
         old.value["archivedAt"] = "2026-10-01T08:00:00.000Z"
         store.trackers = [old]
-        #expect(store.refuseArchived(run()) && world.messages == ["This tracker is archived. Unarchive it to log."])
+        #expect(store.refuseReadOnly(run()) == .archived && world.messages == ["This tracker is archived. Unarchive it to log."])
     }
 }

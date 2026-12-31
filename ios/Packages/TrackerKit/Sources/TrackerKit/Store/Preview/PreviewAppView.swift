@@ -398,7 +398,7 @@ struct PreviewAppView: Sendable {
     }
 
     /// `computeViews`: sql/014 discovery, sql/033's feed entries, sql/018
-    /// referrals, sql/025's challenge leaderboard and sql/023's levels.
+    /// referrals, sql/025's challenge leaderboard and sql/035's levels.
     private static func views(_ tables: [String: [JSONObject]], people: PreviewPeople, exempt: Set<String>) -> [String: [JSONObject]] {
         func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
@@ -482,29 +482,59 @@ struct PreviewAppView: Sendable {
         }
     }
 
-    /// The weights of `leveling.js`; kinds logged many times a day count once
-    /// a day, a linked step nothing.
+    /// sql/035, written out again as the web's stand-in does (`appview.mjs`)
+    /// and not read from `Leveling`, whose own count the tests hold to it: a
+    /// day's first four trackers 20, 10, 6 and 4, an app's worth half; a week
+    /// with four days; the first three steps of a day; what each tracker
+    /// reached, its best one a month and the month's best three; the caps.
     private static func levels(_ rows: (String) -> [JSONObject], handles: [String: String], referred: Tally, people: PreviewPeople,
                                exempt: Set<String>) -> [JSONObject] {
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
-        var manual = Tally(), automatic = Tally(), entered = Tally()
-        var days: [String: Set<String>] = [:]
-        var seen: Set<String> = []
+        struct Days { var byHand = 0, automatic = 0, active = 0, xp = 0, weeks = 0 }
+        let dayXp = [0, 20, 30, 36, 40]
+
+        var entered = Tally()
+        var logged: [String: [Int: [String: Bool]]] = [:] // did, day, tracker, by hand
         for e in rows("entry") where e["backfill"] != .bool(true) {
-            guard let did = did(e) else { continue }
-            let day = e["entry_date"]?.stringValue ?? "", auto = e["auto"] == .bool(true)
-            if ["time", "list", "dataset", "game"].contains(e["tracker_kind"]?.stringValue) {
-                guard seen.insert("\(did)|\(e["tracker_uri"]?.stringValue ?? "")|\(day)|\(auto)").inserted else { continue }
+            guard let did = did(e), let day = CheckinModel.number(ofDay: e["entry_date"]?.stringValue) else { continue }
+            if let written = JSDate.parseMs(e["created_at"]?.stringValue, cal: utc) {
+                let late = JSEpoch.floorDiv(Int(written), JSEpoch.msPerDay) - day
+                guard late >= -1, late <= 7 else { continue }
             }
             entered.add(did)
-            if auto { automatic.add(did) } else { manual.add(did) }
-            days[did, default: []].insert(day)
+            let tracker = e["tracker_uri"]?.stringValue ?? ""
+            let held = logged[did]?[day]?[tracker] ?? false
+            logged[did, default: [:]][day, default: [:]][tracker] = held || e["auto"] != .bool(true)
+        }
+        let logs = logged.mapValues { days in
+            var out = Days(active: days.count), weeks: [Int: Int] = [:]
+            for (day, trackers) in days {
+                let hand = trackers.values.count { $0 }
+                out.byHand += hand
+                out.automatic += trackers.count - hand
+                out.xp += (dayXp[min(hand, 4)] + dayXp[min(trackers.count, 4)]) / 2
+                weeks[CheckinModel.monday(of: day), default: 0] += 1
+            }
+            out.weeks = weeks.values.count { $0 >= 4 }
+            return out
         }
         let trackers = Tally(rows("tracker"), by: did)
-        var steps: [String: Int] = [:]
+        var steps: [String: [String: Int]] = [:] // did, the day ticked
+        for t in rows("tracker") where t["kind"]?.stringValue == "project" {
+            for step in (t["milestones"]?.arrayValue ?? []).compactMap(\.objectValue) where step["done"] == .bool(true) && (step["trackerUri"]?.stringValue ?? "").isEmpty {
+                steps[did(t) ?? "", default: [:]][String((step["doneAt"]?.stringValue ?? "").prefix(10)), default: 0] += 1
+            }
+        }
+        var reached: [String: Int] = [:], months: [String: [String: [Int]]] = [:] // did, the month, each tracker's best
         for t in rows("tracker") {
-            let done = (t["milestones"]?.arrayValue ?? []).compactMap(\.objectValue).filter { $0["done"] == .bool(true) && $0["trackerUri"]?.isNull != false }
-            steps[did(t) ?? "", default: 0] += done.count
+            var best: [String: Int] = [:]
+            for r in (t["record"]?.objectValue?["reached"]?.arrayValue ?? []).compactMap(\.objectValue) {
+                guard let xp = ["goal": 100, "project": 100, "checkpoint": 25][r["kind"]?.stringValue ?? ""] else { continue }
+                reached[did(t) ?? "", default: 0] += 1
+                let month = String((r["at"]?.stringValue ?? "").prefix(7))
+                best[month] = max(best[month] ?? 0, xp)
+            }
+            for (month, xp) in best { months[did(t) ?? "", default: [:]][month, default: []].append(xp) }
         }
         let folders = Tally(rows("folder"), by: did), made = Tally(rows("challenge"), by: did)
         let joined = Tally(rows("challenge_participant"), by: did), follows = Tally(rows("follow"), by: did)
@@ -514,15 +544,16 @@ struct PreviewAppView: Sendable {
         var known: Set<String> = []
         let everyone = [entered, trackers, folders, made, joined, follows, likes, referred].flatMap(\.keys).filter { known.insert($0).inserted }
         return everyone.map { did in
-            let active = days[did]?.count ?? 0, milestones = steps[did] ?? 0
-            var xp = manual[did] * 12 + automatic[did] * 3 + active * 4 + milestones * 30
-            xp += trackers[did] * 20 + folders[did] * 8 + made[did] * 50 + joined[did] * 30
-            xp += follows[did] * 6 + likes[did] * 2 + referred[did] * 100
+            let log = logs[did] ?? Days(), ticked = (steps[did] ?? [:]).values
+            var xp = log.xp + log.weeks * 30 + ticked.reduce(0) { $0 + min($1, 3) } * 30
+            for month in (months[did] ?? [:]).values { xp += month.sorted(by: >).prefix(3).reduce(0, +) }
+            xp += min(trackers[did], 5) * 20 + min(folders[did], 5) * 8 + min(made[did], 5) * 50 + min(joined[did], 10) * 30
+            xp += min(follows[did], 20) * 6 + min(likes[did], 100) * 2 + referred[did] * 100
             var out: JSONObject = [
                 "did": .string(did), "handle": progress[did]?["handle"] ?? handles[did].map(JSONValue.string) ?? .null,
-                "manual_entries": .int(manual[did]), "auto_entries": .int(automatic[did]), "active_days": .int(active),
+                "manual_entries": .int(log.byHand), "auto_entries": .int(log.automatic), "active_days": .int(log.active),
             ]
-            out["milestones"] = .int(milestones)
+            out["milestones"] = .int(ticked.reduce(0, +))
             out["trackers"] = .int(trackers[did])
             out["folders"] = .int(folders[did])
             out["challenges_created"] = .int(made[did])
@@ -532,6 +563,8 @@ struct PreviewAppView: Sendable {
             out["equipped_badge"] = progress[did]?["equipped_badge"] ?? .null
             out["xp"] = .int(people[did]?.xp ?? xp)
             out["referrals"] = .int(referred[did])
+            out["full_weeks"] = .int(log.weeks)
+            out["reached"] = .int(reached[did] ?? 0)
             return out
         }
     }

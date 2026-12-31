@@ -235,7 +235,7 @@ private extension TrackerStore {
     func sharing(_ tracker: RepoRecord) -> (did: String, tracker: RepoRecord, share: ShareConfig)? {
         guard let did, !links.origin.isEmpty else { return nil }
         let current = currentTracker(tracker.uri) ?? tracker
-        guard let share = current.tracker.share, share.effectiveEnabled, isAutoShareEnabled, !current.tracker.isArchived,
+        guard let share = current.tracker.share, share.effectiveEnabled, isAutoShareEnabled, !current.isReadOnly,
               !Connections.hasConnection(current), spaceOf(current) == nil else { return nil }
         return (did, current, share)
     }

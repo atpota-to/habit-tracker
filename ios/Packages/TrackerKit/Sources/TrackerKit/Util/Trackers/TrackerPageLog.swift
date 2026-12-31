@@ -212,6 +212,7 @@ public enum TrackerPageLog {
         guard let t else { return "This tracker is gone." }
         let name = t.nameWord(or: "This tracker")
         if jsTruthy(t.value["archivedAt"]) { return "\(name) is archived. Unarchive it to log again." }
+        if let limit = t.overLimit { return LimitsWords.readOnly(limit) }
         if let library = Library.libraryOf(t).map(Library.info) {
             return "\(name) is kept in \(library.app). \(library.words.add) on its page."
         }

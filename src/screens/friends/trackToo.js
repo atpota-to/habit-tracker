@@ -9,7 +9,7 @@
 // Until the store has loaded your trackers (hooks/useOwnRecords: a failed
 // first load holds none) no copy in it proves nothing, so the action holds
 // and says why (`TRACK_TOO_WAITS`) rather than make a second copy.
-import { copyTracker, getDefaultVisibility } from '../../state/trackerStore.js'
+import { copyTracker, getDefaultVisibility, refuseFull } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { openTracker } from '../../app/nav.js'
 import { askWhoCanSee } from '../../app/overlays.js'
@@ -35,6 +35,7 @@ export async function trackThisToo(row) {
     pushToast(waits.toast, 'info')
     return null
   }
+  if (refuseFull()) return null
   const record = foreignCopy(row.record)
   const who = await askWhoCanSee(record, { name: record.name || row.name, starts: getDefaultVisibility(), action: 'Track this too' })
   if (!who || busy.has(row.uri)) return null

@@ -106,11 +106,19 @@ export function readsPerDay(tracker, goal = goalOf(tracker)) {
  * that isn't a per-day benchmark.
  */
 export function buildsOverTime(tracker, goal = goalOf(tracker)) {
-  if (!tracker || !goal || goal.type !== 'reach') return false
-  if (substrateOf(tracker) === 'project') return false
   // A workout's moving time is typed in hours and minutes and stored in
   // seconds as a column; its pace would read in seconds, so it takes neither.
-  if (goal.basis === 'field' && isMovingField(tracker, (tracker?.value?.fields || []).find((f) => f?.key === goal.key))) return false
+  if (goal?.basis === 'field' && isMovingField(tracker, (tracker?.value?.fields || []).find((f) => f?.key === goal.key))) return false
+  return isReachedOnce(tracker, goal)
+}
+
+/**
+ * Is a goal reached once and for good, rather than kept each day or week? Every
+ * one that builds over time, and a workout's moving time (utils/reached.js).
+ */
+export function isReachedOnce(tracker, goal = goalOf(tracker)) {
+  if (!tracker || !goal || goal.type !== 'reach') return false
+  if (substrateOf(tracker) === 'project') return false
   const agg = reachAggOf(tracker, goal)
   if (agg === 'mean') return false
   if (agg === 'latest') return !readsPerDay(tracker, goal)
@@ -349,7 +357,7 @@ function firstAt(days, agg, value, down, from) {
 }
 
 // The day the figure last came to the target and has stayed there since.
-function reachedSince(days, agg, value, down) {
+export function reachedSince(days, agg, value, down) {
   let run = 0
   let since = null
   for (const d of days) {

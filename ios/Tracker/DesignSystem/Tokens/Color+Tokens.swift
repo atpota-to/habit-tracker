@@ -167,6 +167,29 @@ nonisolated enum Palette {
     static var nightDim: Color { checkinDim }
     static var nightFaint: Color { checkinFaint }
 
+    // MARK: The app's mark
+
+    // A picture, so each is the same in light and dark (§3.6; D-42). The app
+    // draws the mark from an image `ios/Tools/export-mark.mjs` renders in
+    // these, so no view reads them; they are here because every token of the
+    // web's has its colour.
+    /// The front sheet.
+    static let brandSheet = Color(NeutralTokens.brandSheet)
+    /// The sheet of paper behind it.
+    static let brandPaper = Color(NeutralTokens.brandPaper)
+    /// The last sheet.
+    static let brandPaperFar = Color(NeutralTokens.brandPaperFar)
+    /// A cell that isn't filled.
+    static let brandCell = Color(NeutralTokens.brandCell)
+    /// The rows, top to bottom.
+    static let brandBrick = Color(NeutralTokens.brandBrick)
+    static let brandMustard = Color(NeutralTokens.brandMustard)
+    static let brandMoss = Color(NeutralTokens.brandMoss)
+    static let brandSlate = Color(NeutralTokens.brandSlate)
+    static let brandPlum = Color(NeutralTokens.brandPlum)
+    /// Under each sheet, drawn at half strength.
+    static let brandShadow = Color(NeutralTokens.brandShadow)
+
     // MARK: On a tracker's solid
 
     /// Chips, nudge buttons and unselected picks on a solid.

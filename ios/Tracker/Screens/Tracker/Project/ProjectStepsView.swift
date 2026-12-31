@@ -30,7 +30,7 @@ struct ProjectStepsView: View {
 
     var body: some View {
         let model = page.steps(of: tracker, context, now: now)
-        let canChange = editable && !compact && !page.isArchived(tracker)
+        let canChange = editable && !compact && !tracker.isReadOnly
         let candidates = canChange ? page.linkCandidates(for: tracker, context, now: now) : []
         let edits = isEditing && canChange, orders = edits && isOrdering && model.total > 1
         // While the order is being changed its own Done is the way out.
@@ -104,8 +104,8 @@ struct ProjectStepsView: View {
                             .accessibilityLabel(Text(verbatim: "Relink \(row.title.isEmpty ? "this step" : row.title)"))
                     }
                 }
-                .disabled(!editable || page.isArchived(tracker))
-                .accessibilityHint(Text(verbatim: step.linked && !step.broken && editable && !page.isArchived(tracker)
+                .disabled(!editable || tracker.isReadOnly)
+                .accessibilityHint(Text(verbatim: step.linked && !step.broken && editable && !tracker.isReadOnly
                         ? page.whyLinked(step, context) : ""))
             }
         }

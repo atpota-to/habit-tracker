@@ -76,7 +76,7 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 }
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore', 'appstore-ending', 'patreon']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon']
 
 // What goes on billing them in each (docs/design/account-deletion.md §9.2).
 const BILLING_OF = {
@@ -95,6 +95,81 @@ export const billingOf = (stripe) => BILLING_OF[stripe] || []
  * hold (no answer before the shot: Send stays busy).
  */
 export const REPORT_MODES = ['sent', 'not-set-up', 'signed-out', 'rate-limited', 'error', 'hold']
+
+/**
+ * --terms <mode>: what the fake BFF says about the terms (D-40), so the step
+ * that asks an account to accept them can be shot: accepted (this version is
+ * kept: the app as ever, but from a backend that keeps acceptances), due
+ * (none kept: the terms screen, and Agree and continue is kept), fail (due,
+ * and the acceptance isn't kept: 503). Without the flag the backend keeps no
+ * acceptances, as one from before sql/034, and nobody is asked.
+ */
+export const TERMS_MODES = ['accepted', 'due', 'fail']
+
+/**
+ * --email <mode>: a fake BFF that keeps addresses (D-41: capabilities.email),
+ * and what /account/email answers: kept (an address, confirmed, both choices
+ * off), news (kept, the newsletter on), unconfirmed, none (no address is
+ * kept: the host gave none, or the sign-in is from before), fail (503).
+ * With an address Settings gets its Email newsletter and Email notifications
+ * rows, and with --terms due the terms screen its email line and the
+ * newsletter's tick (the line alone with none or fail).
+ */
+export const EMAIL_MODES = ['kept', 'news', 'unconfirmed', 'none', 'fail']
+/** The address the fake BFF shows. */
+export const PREVIEW_EMAIL = 'alex@example.com'
+
+const emailHeld = (email) => ['kept', 'news', 'unconfirmed'].includes(email)
+
+/** What /oauth/session adds for --terms and --email; `state` remembers an acceptance. */
+export function contactSession({ terms, email, state, version }) {
+  const out = { capabilities: {} }
+  if (terms) {
+    out.capabilities.terms = true
+    out.terms = { accepted: state.termsAccepted ?? (terms === 'accepted' ? version : 0) }
+  }
+  if (email) {
+    out.capabilities.email = true
+    out.email = { held: emailHeld(email) }
+  }
+  return out
+}
+
+/**
+ * The fake BFF's /account/terms and /account/email, or null for any other
+ * route. `state` remembers an acceptance and the two email choices.
+ */
+export function contactAnswer(route, { http, postData, terms, email, state }) {
+  if (route !== '/account/terms' && route !== '/account/email') return null
+  const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
+  let b = {}
+  try {
+    b = JSON.parse(postData || '{}')
+  } catch {}
+  const held = emailHeld(email)
+  if (route === '/account/terms') {
+    if (!terms || terms === 'fail') return json({ success: false, code: 'not_configured' }, 503)
+    state.termsAccepted = b.version
+    // The newsletter's tick takes only where an address is kept.
+    const news = b.news === true && held
+    if (news) state.emailNews = true
+    return json({ success: true, accepted: b.version, news })
+  }
+  if (!email || email === 'fail') return json({ success: false, error: 'UNAVAILABLE' }, 503)
+  const choices = () => ({
+    success: true,
+    email: held ? PREVIEW_EMAIL : null,
+    confirmed: held && email !== 'unconfirmed',
+    news: held && (state.emailNews ?? email === 'news'),
+    notifications: held && (state.emailNotify ?? false),
+  })
+  if (http === 'POST') {
+    if (!held) return json({ success: false, error: 'NO_EMAIL' }, 409)
+    if (typeof b.news === 'boolean') state.emailNews = b.news
+    if (typeof b.notifications === 'boolean') state.emailNotify = b.notifications
+  }
+  return json(choices())
+}
 
 /** --bsky-profile: the account's own Bluesky bio, on the record and the public profile. */
 export const BSKY_BIO = 'Runner, lifter, slow gardener.'
@@ -474,9 +549,24 @@ export function absentName(arg) {
 }
 
 /**
+ * --limits <trackers>[/<boards>]: what the fake BFF says the app allows without
+ * supporting it (D-43): `{ trackers, boards }`, null for no limit. "5/1" is
+ * five active trackers and one custom board, "5" five trackers alone, "-/1"
+ * one board alone.
+ */
+export function parseLimits(spec) {
+  const m = /^(\d+|-)(?:\/(\d+|-))?$/.exec(String(spec || '').trim())
+  const count = (v) => (v === undefined || v === '-' ? null : Number(v))
+  const out = m && { trackers: count(m[1]), boards: count(m[2]) }
+  if (!out || out.trackers === 0 || (out.trackers === null && out.boards === null)) throw new Error(`--limits ${spec}: want <trackers>[/<boards>], as 5/1, 5 or -/1`)
+  return out
+}
+
+/**
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
- * -unread, -referral, -referrals-<n>, -stripe-<mode>, -bsky-profile,
+ * -unread, -referral, -referrals-<n>, -stripe-<mode>,
+ * -limits-<trackers>-<boards> (`no` for no limit), -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -500,6 +590,9 @@ export function flagSuffix(sc = {}) {
     sc.referral && 'referral',
     sc.referrals && `referrals-${sc.referrals}`,
     sc.stripe && `stripe-${sc.stripe}`,
+    sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
+    sc.terms && `terms-${sc.terms}`,
+    sc.email && `email-${sc.email}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
     sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
@@ -558,7 +651,8 @@ const json = (body, status = 200, headers = {}) => ({
  * The BFF routes these flags own, or null for shoot.mjs#handleBff's own:
  *   /api/stripe/status                with --stripe: off (not configured),
  *                                     configured (no subscription),
- *                                     supporter (an active monthly one) or
+ *                                     supporter (an active monthly one),
+ *                                     ended (that one, over ten days ago) or
  *                                     appstore (an active yearly one bought
  *                                     in the iOS app, none through Stripe),
  *                                     appstore-ending (that one, cancelled)
@@ -577,7 +671,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -591,11 +685,14 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
       supporter:
         stripe === 'supporter'
           ? { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }
+          : stripe === 'ended'
+          ? { active: false, tier: 'monthly', source: 'stripe', sources: [], endedAt: new Date(now.getTime() - 10 * 86400000).toISOString() }
           : stripe.startsWith('appstore')
             ? { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }
             : stripe === 'patreon'
               ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
               : null,
+      ...(limits ? { limits } : {}),
       billing: billingOf(stripe),
     })
   }

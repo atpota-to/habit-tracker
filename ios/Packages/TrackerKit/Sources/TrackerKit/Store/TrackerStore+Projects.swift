@@ -17,7 +17,7 @@ public extension TrackerStore {
     func toggleMilestone(_ t: RepoRecord, id: String) -> OkResult {
         guard !noAccount else { return OkResult(ok: false) }
         let cur = currentTracker(t.uri) ?? t
-        if refuseArchived(cur) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(cur) { return OkResult(ok: false, refusal: refusal) }
         let steps = steps(of: cur)
         let step = steps.first { hasID($0, id) }?.objectValue
         if jsTruthy(step?["trackerUri"]) {

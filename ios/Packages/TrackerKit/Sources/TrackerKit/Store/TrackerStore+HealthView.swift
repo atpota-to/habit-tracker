@@ -117,7 +117,7 @@ extension TrackerStore {
     func healthReader(_ sport: SportID) -> RepoRecord? {
         var links: [String: HealthLink] = [:]
         let live = trackers.filter { t in
-            guard Workout.storedSportOf(t) == sport.rawValue, !t.tracker.isArchived, let linked = healthLinked(t),
+            guard Workout.storedSportOf(t) == sport.rawValue, !t.isReadOnly, let linked = healthLinked(t),
                   linked.entry?.syncHere == true else { return false }
             links[t.uri] = linked.link
             return true

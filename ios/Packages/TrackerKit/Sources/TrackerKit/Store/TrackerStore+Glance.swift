@@ -28,6 +28,6 @@ public extension TrackerStore {
     /// A tracker as an intent names it.
     func trackerSnapshot(_ tracker: RepoRecord) -> TrackerSnapshot {
         TrackerSnapshot(tracker, device: health.device.entry(tracker.uri),
-                        isMood: WidgetSnapshot.moodTracker(trackers.filter { !$0.tracker.isArchived })?.uri == tracker.uri, viewer: unitsViewer)
+                        isMood: WidgetSnapshot.moodTracker(trackers.filter { !$0.isReadOnly })?.uri == tracker.uri, viewer: unitsViewer)
     }
 }

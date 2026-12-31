@@ -75,8 +75,8 @@ struct LogSheetFace: View {
     }
 }
 
-/// An archived tracker, one that logs itself, or a project: why, and the way
-/// on where there is one.
+/// An archived tracker, one past the free limit, one that logs itself, or a
+/// project: why, and the way on where there is one.
 private struct LogRefusal: View {
     let model: LogSheetViewModel
     let close: () -> Void
@@ -104,6 +104,8 @@ private struct LogRefusal: View {
                 Button("Unarchive", action: model.unarchive)
                     .buttonStyle(.concept(.label, full: true))
                     .trackerLabel(model.color)
+            } else if state.tracker?.overLimit != nil {
+                SupportButton(size: .lg, full: true)
             }
         }
     }

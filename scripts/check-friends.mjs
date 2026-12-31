@@ -1017,21 +1017,29 @@ check('units: a measured public tile reads in the viewer\'s system', () => {
     const t = P.trackerTile(miraRow(), miraWeek, NOW)
     eq([t.value, t.unit, t.note], ['14.10', 'km', 'this week'])
     eq(P.tileLabel(t), 'Run, 14.10 km this week')
+    // The goal as a link preview says it (pagePreview.js), in the reader's units.
+    eq(P.goalPhrase(miraRow()), '20 km a week')
   })
   asViewer('imperial', ME, () => {
     const t = P.trackerTile(miraRow(), miraWeek, NOW)
     eq([t.value, t.unit, t.note], ['8.76', 'mi', 'this week'])
+    eq(P.goalPhrase(miraRow()), '12.43 mi a week')
     const latest = P.trackerTile(miraRow({}, null), miraWeek, NOW)
     eq([latest.value, latest.unit, latest.note], ['5.51', 'mi', 'last logged'], 'no goal: the latest, 8.87 km')
     const mean = P.trackerTile(miraRow({}, { type: 'reach', aggregation: 'mean', targetValue: 7000000 }), miraWeek, NOW)
     eq([mean.value, mean.unit, mean.note], ['4.38', 'mi', 'average this week'])
+    eq(P.goalPhrase(miraRow({}, { type: 'range', min: 5000000, max: 10000000 })), '3.11 mi to 6.21 mi')
+    eq(P.goalPhrase(miraRow({}, { type: 'limit', targetValue: 3000000, cadence: { frequency: 'daily' } })), 'under 1.86 mi a day')
+    eq(P.goalPhrase(miraRow({}, { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3 } })), '3 times a week', 'a streak has no figure')
   })
   // Mira pinned miles: she reads miles; a friend on metric reads km.
   asViewer('metric', mira.did, () => {
     eq(P.trackerTile(miraRow({ unitOverride: 'mi' }), miraWeek, NOW).unit, 'mi')
+    eq(P.goalPhrase(miraRow({ unitOverride: 'mi' })), '12.43 mi a week')
   })
   asViewer('metric', ME, () => {
     eq(P.trackerTile(miraRow({ unitOverride: 'mi' }), miraWeek, NOW).unit, 'km')
+    eq(P.goalPhrase(miraRow({ unitOverride: 'mi' })), '20 km a week')
   })
   // The fixture's free-text Run is untouched in either system.
   asViewer('imperial', ME, () => {

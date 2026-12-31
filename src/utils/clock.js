@@ -7,6 +7,7 @@
 // so "Start" can arm it again. That memory never leaves the browser.
 
 import { substrateOf } from '../constants/kinds.js'
+import { isReadOnly } from './limits.js'
 
 /** The localStorage key: `{ [did]: trackerUri }`. */
 export const LAST_CLOCK_KEY = 'tracker-last-clock'
@@ -59,9 +60,9 @@ export function elapsedSeconds(startedAt, now = Date.now()) {
   return Math.max(0, Math.floor((now - t) / 1000))
 }
 
-/** The live (not archived) time trackers, in store order. */
+/** The time trackers that can be logged to (not archived, nor past the free limit), in store order. */
 export function timeTrackers(trackers) {
-  return (trackers || []).filter((t) => substrateOf(t) === 'time' && !t.value?.archivedAt)
+  return (trackers || []).filter((t) => substrateOf(t) === 'time' && !isReadOnly(t))
 }
 
 /**

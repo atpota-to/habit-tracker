@@ -25,7 +25,7 @@ public extension TrackerStore {
     func logNumber(_ tracker: RepoRecord, value: Int, op: CounterOp = .set, date: String? = nil, note: String? = nil,
                    presetNote: String? = nil, at: Date? = nil) -> OkResult {
         guard did != nil, tracker.substrate?.usesDayRkey == true else { return OkResult(ok: false) }
-        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
         let date = entryDay(date, at: at)
         switch healthInput(tracker, on: date) {
@@ -39,6 +39,9 @@ public extension TrackerStore {
         var entry = entryValue(tracker, .number, date: date, at: at)
         entry["value"] = .int(next)
         let held = self.entry(on: date, of: tracker.uri)
+        // A past day logged again keeps when it was first written: written
+        // late, it would lose its XP (`XPWeights.lateDays`).
+        if date != entryDay(nil), let written = held?.value["createdAt"], jsTruthy(written) { entry["createdAt"] = written }
         let words = note.flatMap { $0.isEmpty ? nil : $0 } ?? (Self.note(of: held) == nil ? presetNote : nil)
         entry["note"] = words.flatMap { $0.isEmpty ? nil : .string($0) } ?? Self.note(of: held)
         putDay(tracker, date, entry)
@@ -83,6 +86,8 @@ public extension TrackerStore {
     func editDay(_ tracker: RepoRecord, date: String, value: Int, note: String?? = .none) -> OkResult {
         guard did != nil, tracker.substrate?.usesDayRkey == true else { return OkResult(ok: false) }
         if refuseConnected(tracker) { return OkResult(ok: false, refusal: .connected) }
+        // A day with nothing on it: a log, not an edit.
+        if entry(on: date, of: tracker.uri) == nil, let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         switch healthInput(tracker, on: date) {
         case .refused(let refusal): return OkResult(ok: false, refusal: refusal)
         case .throughHealth(let linked): return typeIntoHealth(linked, .total(value), on: date)
@@ -134,7 +139,7 @@ public extension TrackerStore {
     /// never moves up a timeline, and its note when none is given.
     @discardableResult
     func stepCounter(_ tracker: RepoRecord, delta: Int = 1, date: String? = nil, note: String? = nil) -> CounterResult {
-        guard did != nil, tracker.substrate?.usesDayRkey == true, !refuseArchived(tracker), !refuseConnected(tracker)
+        guard did != nil, tracker.substrate?.usesDayRkey == true, refuseReadOnly(tracker) == nil, !refuseConnected(tracker)
         else { return CounterResult(ok: false) }
         let date = entryDay(date)
         switch healthInput(tracker, on: date) {

@@ -26,6 +26,14 @@ Guidelines are quoted from the version of October 16, 2026.
 2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs))
    before a build goes to App Review or to testers outside your team. They are
    live: the page the app opens said "Effective December 29, 2026" on 30 December.
+   The lines of 31 December (accepting the terms, the account's email
+   address, the newsletter and email notifications, Resend: D-40, D-41) are
+   live since that day; the date reads December 31.
+   **Before a build goes to App Review or to outside testers**, add Email
+   Address to the answers below and to `PrivacyInfo.xcprivacy`: the app signs
+   in through the same backend, and `ENABLE_EMAIL` is on in production since
+   2026-12-31 (`docs/EMAIL.md`, `docs/SETUP.md`'s status), so its accounts'
+   addresses are kept too. That is plan P17.3, and needs a Mac.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -79,7 +87,7 @@ To see it, signed in with the demo account: open Trackers, tap New, choose From 
 ```text
 DELETING AN ACCOUNT (5.1.1(v)): You, then All settings, then Delete account. "Delete my Ethogram data" deletes what this app keeps in the account, on our server and on the device, in the app, and says when it is done. A subscriber is told that Apple goes on billing, with a button to manage the subscription. The account itself belongs to the person's account host (for example Bluesky) and works in other apps, so "Delete my whole account" opens that host's own account page in Safari: no app can delete it for them. To try it, use the second account in the sign-in notes.
 
-SUPPORTER (monthly or yearly) shows a supporter badge beside the subscriber's name throughout the app (the You tab, feed cards, replies, the leaderboard, profiles) and on the web app, for as long as the subscription lasts. Nothing else depends on it. To see it: open You, then All settings, then Support the app, and subscribe with a sandbox account. The badge appears on the You tab at once. A sandbox purchase does not light it for other people.
+SUPPORTER (monthly or yearly) shows a supporter badge beside the subscriber's name throughout the app (the You tab, feed cards, replies, the leaderboard, profiles) and on the web app, for as long as the subscription lasts, and lifts two limits: without it 10 trackers can be active and 2 custom boards kept at once, the oldest first, and the rest are read only, never deleted. No feature is only for subscribers. To see it: open You, then All settings, then Support the app, and subscribe with a sandbox account. The badge appears on the You tab at once. A sandbox purchase does not light it for other people.
 
 OTHER PEOPLE'S CONTENT: someone else's profile, tracker, check-in, reply or challenge, and an Atmosphere Group you do not run, can be reported from its More menu, and the person blocked from their profile, tracker, check-in or reply. Reports go privately to our moderators, and blocking hides both people from each other. Settings, Contact has our address.
 
@@ -126,6 +134,14 @@ follows and blocks as well, for as long as it is on.
   the service, as the policy says.
 - *Email Address*, *Payment Info*: the password and address someone signs up
   with are typed on their host's own page, and Apple takes the payment.
+  **This is not true of Email Address while `ENABLE_EMAIL` is on** (D-41; it
+  is, in production, since 2026-12-31):
+  the server then keeps the address the account's host gives at sign-in,
+  linked to the account, for App Functionality (notices about the account and
+  the terms, and email notifications for someone who turned them on) and, for
+  someone who turned the newsletter on, Developer's Advertising or Marketing.
+  The table above and the manifest must gain the row before a build is
+  uploaded (`PrivacyManifestTests` holds one to the other).
 
 **Required-reason APIs.** The app and the widget call one category,
 `UserDefaults`: the App Group's values (`1C8F.1`), which fall back to the
@@ -260,7 +276,15 @@ dictionary from `ios/Tracker/Resources/PrivacyInfo.xcprivacy`, its name from
   and the policy. The label stays as it is, for what people type.
 - **A subscription for a badge, 3.1.2(a).** Plan B is a non-renewing year,
   `app.ethogram.supporter.oneyear` (24 §3.4, I-47): made in App Store
-  Connect, not submitted, and not in the code.
+  Connect, not submitted, and not in the code. Since the free limits
+  (00 C-304) the subscription lifts those too, so it is no longer for a badge
+  alone.
+- **The free limits need the subscription to be there to buy, 3.1.1.** The
+  limits come from the server and reach both apps at once
+  (`docs/SUPPORTERS.md`, "The free limits"). Send both subscriptions for review
+  with the version that has them: until they can be bought, the app says what
+  the limit is with no way past it. The numbers in the notes above are the
+  server's `FREE_TRACKERS` and `FREE_BOARDS`: change them together.
 - **Other people's content, 1.2.** Report, Block and Contact are in the app,
   Report on an Atmosphere Group's page too (00 C-298; the web has none there).
   Apple also asks for "a method for filtering objectionable material from

@@ -6,7 +6,7 @@
 //    sync (theme, haptics), the toast host, the overlay host (which takes
 //    the store's Bluesky composer requests),
 //    the level, goal and double-stop watchers, the celebration, the sign-in
-//    prompt, the PWA updater, the foreground resync and the keyboard layer;
+//    prompt, the free limits' reading, the PWA updater, the foreground resync and the keyboard layer;
 //    and the init calls (useBoot).
 //
 // 2. The gate, written on <html data-app> for the preview harness:
@@ -32,6 +32,10 @@
 //                   open in PublicLayout. Nothing above that reads or
 //                   writes the account runs meanwhile, and an app update
 //                   waits (docs/design/account-deletion.md §4.2)
+//      terms        Terms and privacy (D-40), in FocusLayout at every
+//                   address but the legal pages, which open in PublicLayout
+//                   so they can be read: the account has yet to accept this
+//                   version of the terms. Before first run and the app
 //      signed-out   the landing at / (P6.1), Create an account at
 //                   /create-account, a public page (a profile, a tracker, a
 //                   challenge, a check-in: P6.19) through the routes, which
@@ -69,6 +73,7 @@ import ReconcileTimerWatcher from './effects/ReconcileTimerWatcher.jsx'
 import Celebration from './effects/Celebration.jsx'
 import SignInPrompt from './effects/SignInPrompt.jsx'
 import LoadErrorPrompt from './effects/LoadErrorPrompt.jsx'
+import LimitsWatcher from './effects/LimitsWatcher.jsx'
 import { useBoot } from './effects/useBoot.js'
 import OverlayHost from './OverlayHost.jsx'
 import Shell, { HELD } from './Shell.jsx'
@@ -89,6 +94,7 @@ const Landing = lazy(loadLanding)
 // loading frame).
 function screenCode(phase, pathname) {
   if (phase === 'onboarding') return whenScreenReady(S.FirstRun)
+  if (phase === 'terms' && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.AcceptTerms)
   if (phaseHolds(phase) && publicPageOf(pathname) !== 'legal') return whenScreenReady(S.DeletingAccount)
   if (phase === 'signed-out') {
     const view = signedOutView(pathname)
@@ -156,6 +162,15 @@ function Gate({ phase, auth, store, sync, deletion }) {
     if (view === 'public') return <Outlet />
     const screen = view === 'landing' ? Landing : view === 'create-account' ? S.CreateAccount : S.SignIn
     return <Lazy screen={screen} bootShape="neutral" />
+  }
+  if (phase === 'terms') {
+    // The pages it asks about open, so they can be read, and lead back here.
+    if (publicPageOf(pathname) === 'legal') return <Outlet context={HELD} />
+    return (
+      <FocusLayout>
+        <Lazy screen={S.AcceptTerms} bootShape="neutral" />
+      </FocusLayout>
+    )
   }
   if (phase === 'onboarding') {
     return (
@@ -232,6 +247,7 @@ export default function AppRoot() {
           <Celebration />
           <SignInPrompt />
           <LoadErrorPrompt />
+          <LimitsWatcher />
         </>
       )}
       <Gate phase={phase} auth={auth} store={store} sync={sync} deletion={deletion} />

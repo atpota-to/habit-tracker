@@ -1,7 +1,7 @@
 // What the iPhone and iPad app adds, under the landing's "Coming soon to
 // iPhone and iPad" (the owner's ask, 2026-12-31). The app is built and not
 // yet on the App Store (docs/ios/README.md), so the section says it is
-// coming and nothing here is a link. Each card says only what the app does
+// coming and nothing here is a link. Each row says only what the app does
 // today: Apple Health behind its opt-in, with its figures on the device
 // unless a tracker's are copied into the account (docs/ios/port/25); the
 // Shortcuts actions, Siri and Spotlight (21); the three widgets, the three
@@ -9,7 +9,7 @@
 //
 // The web's alone: the iOS app's own landing doesn't draw it (00 §7, C-303).
 import { Icons } from '../../ui'
-import WordCards from './WordCards.jsx'
+import WordRows from './WordRows.jsx'
 
 export const IOS_WORDS = [
   {
@@ -32,6 +32,6 @@ export const IOS_WORDS = [
   },
 ]
 
-export default function IosSoon({ layout = 'stack', className }) {
-  return <WordCards words={IOS_WORDS} layout={layout} className={className} />
+export default function IosSoon({ className }) {
+  return <WordRows words={IOS_WORDS} className={className} />
 }

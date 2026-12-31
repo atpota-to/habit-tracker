@@ -56,7 +56,8 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_push_schedules
   UNION ALL SELECT reporter_did FROM trackerapp.trackerapp_reports
   UNION ALL SELECT did FROM trackerapp.trackerapp_supporter_entitlements WHERE did IS NOT NULL
-  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts;
+  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts
+  UNION ALL SELECT did FROM trackerapp.trackerapp_account_emails;
 REVOKE ALL ON trackerapp.trackerapp_account_dids FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON trackerapp.trackerapp_account_dids TO service_role;
 
@@ -171,6 +172,9 @@ BEGIN
   DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_push_subscriptions WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_reports WHERE reporter_did = p_did;
+
+  -- The account's email address and its email choices (027_account_email).
+  DELETE FROM trackerapp.trackerapp_account_emails WHERE did = p_did;
 
   -- Support: what is live is answered, then the account comes off it. A live
   -- Stripe row keeps its state: with no account on it, it is still to cancel

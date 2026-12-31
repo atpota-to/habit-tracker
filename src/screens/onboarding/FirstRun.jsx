@@ -5,7 +5,8 @@
 // out from under the person while it seeds trackers.
 //
 // Steps, in this screen's state (Back and the count move between them):
-//   1 ideas   D0a: what to keep track of (IdeasStep)
+//   1 ideas   D0a: what to keep track of (IdeasStep), with what the
+//             account's other apps suggest (D-45: hooks/useAppSuggestions.js)
 //   2 you     how friends see you, and a pending invite (ProfileStep); left
 //             out on a replay that already has a profile and no invite
 //   3 setup   D0b: when to check in, and who sees each one (SetupStep)
@@ -20,7 +21,8 @@
 // fresh"), whether your Bluesky follows and blocks count here (setBskyGraph,
 // D-36: only what the profile step showed), the trackers (seedOnboarding, with
 // the question and the visibility chosen, through the New tracker producer:
-// utils/firstRun.js#seedItemsFor), the areas (D-27: one per area template
+// utils/firstRun.js#seedItemsFor; one suggested from another app starts with
+// some of its past, the item's `past`, brought in behind the scenes), the areas (D-27: one per area template
 // that two of the picks come from, utils/areas.js#firstRunAreas, written
 // through utils/firstRun.js#areaWrites by createArea, quietly, or the area of
 // that name extended on a replay by setAreaMembers; SetupStep says so in one
@@ -57,6 +59,7 @@ import SyncStatus from '../../app/SyncStatus.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useBskyGraph } from '../../hooks/useBskyGraph.js'
+import { useAppSuggestions } from '../../hooks/useAppSuggestions.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
 import { syncReminders } from '../../hooks/useReminders.js'
 import {
@@ -94,7 +97,9 @@ import {
   stillToPick,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
+import { pastLine } from '../../utils/appSuggestions.js'
 import { pickEachWords } from '../../utils/healthData.js'
+import { tooManyWords } from '../../utils/limits.js'
 import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
 import { graphSettings } from '../../utils/bskyGraph.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
@@ -108,6 +113,8 @@ import IdeasStep from './IdeasStep.jsx'
 import ProfileStep from './ProfileStep.jsx'
 import SetupStep from './SetupStep.jsx'
 import s from './FirstRun.module.css'
+
+const NO_IDEAS = []
 
 export default function FirstRun() {
   const titleId = useId()
@@ -220,7 +227,21 @@ export default function FirstRun() {
     if (step === 'you') setAskedYou(true)
   }, [step])
 
-  const index_ = useMemo(() => ideaIndex(custom), [custom])
+  // What the account's other apps suggest (D-45), read while the first step
+  // is up. Kept as first offered, so a pick never drops out from under
+  // Finish when its tracker lands; and placed once, when it arrives: above
+  // the ideas, or under them if picking had already begun.
+  const apps = useAppSuggestions(ready)
+  const [appIdeas, setAppIdeas] = useState(null)
+  const begun = step !== 'ideas' ? false : picked.length > 0 || typed.trim() !== ''
+  useEffect(() => {
+    if (apps.status !== 'ready' || !apps.suggestions.length) return
+    setAppIdeas((cur) => cur || { list: apps.suggestions, at: begun ? 'below' : 'top' })
+    // `begun` is read as it stands when the suggestions arrive.
+  }, [apps.status, apps.suggestions])
+  const suggested = appIdeas?.list || NO_IDEAS
+
+  const index_ = useMemo(() => ideaIndex(custom, suggested), [custom, suggested])
   const ideas = picked.map((id) => index_.get(id)).filter(Boolean)
   const have = useCallback((i) => !!alreadyTracking(i, store.trackers), [store.trackers])
   const defaultVis = useDefaultVisibility()
@@ -240,6 +261,10 @@ export default function FirstRun() {
     return m
   }, [ideas, store.trackers])
   const first = firstCheckin(plan, new Date(), { counts: plannedCounts(plan, existingUris, store.checkins) })
+
+  // More new ones than the free limit leaves room for (D-43): said when Next is pressed.
+  const fresh = ideas.filter((i) => !have(i)).length
+  const over = store.room.trackers !== null && fresh > store.room.trackers ? tooManyWords(fresh, store.room.trackers) : ''
 
   // A new step takes focus on its heading, from the top.
   const moved = useRef(false)
@@ -337,10 +362,9 @@ export default function FirstRun() {
       const items = seedItemsFor(ideas, visibility, { now, skip: skipIds })
       for (const it of items) {
         const [t] = await seedOnboarding([it], [])
-        if (t?.uri) {
-          uris.set(it.id, t.uri)
-          seeded.current.set(it.id, t.uri)
-        }
+        if (!t?.uri) break // no room for the rest (D-43), and the store said so
+        uris.set(it.id, t.uri)
+        seeded.current.set(it.id, t.uri)
       }
       // 3. The areas, each once: a new one made quietly (no toast, no icon,
       // no description), or the one a replay already has under that name
@@ -401,11 +425,15 @@ export default function FirstRun() {
     if (step === 'ideas') {
       // Words still in the field count as a pick (Enter wasn't needed).
       let n = ideas.length
+      let more = fresh
       if (typed.trim()) {
         const idea = addTyped(typed)
-        if (idea && !picked.includes(idea.id)) n += 1
+        if (idea && !picked.includes(idea.id)) {
+          n += 1
+          more += 1
+        }
       }
-      if (!n) {
+      if (!n || (store.room.trackers !== null && more > store.room.trackers)) {
         setTried(true)
         return
       }
@@ -450,6 +478,8 @@ export default function FirstRun() {
         onAdd={addTyped}
         notice={notice}
         have={have}
+        suggestions={suggested.filter((i) => !have(i))}
+        suggestionsAt={appIdeas?.at}
       />
     ) : step === 'you' ? (
       <ProfileStep
@@ -495,6 +525,7 @@ export default function FirstRun() {
         onTimes={setTimes}
         sentence={sentence}
         areaLine={firstRunAreasLine(areas, { kept: ideas })}
+        pastLine={pastLine(ideas.filter((i) => !have(i)))}
         visibilityOf={visibilityOf}
         onVisibility={(i, v) => setVis((x) => ({ ...x, [i.id]: v }))}
         missing={unpicked}
@@ -508,7 +539,7 @@ export default function FirstRun() {
       <>
         {/* Always there, so a reader hears the words when they arrive. */}
         <p className={s.footNote} role="status">
-          {tried && !ideas.length ? 'Pick one or more to go on, or skip for now.' : ''}
+          {!tried ? '' : ideas.length ? over : 'Pick one or more to go on, or skip for now.'}
         </p>
         <div className={s.footRow}>
           {!isMobile && back && (

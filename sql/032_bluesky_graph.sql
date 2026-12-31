@@ -230,7 +230,8 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_space_notify
   UNION ALL SELECT reporter_did FROM trackerapp.trackerapp_reports
   UNION ALL SELECT did FROM trackerapp.trackerapp_supporter_entitlements WHERE did IS NOT NULL
-  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts;
+  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts
+  UNION ALL SELECT did FROM trackerapp.trackerapp_account_emails;
 REVOKE ALL ON trackerapp.trackerapp_account_dids FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON trackerapp.trackerapp_account_dids TO service_role;
 

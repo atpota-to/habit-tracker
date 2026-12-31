@@ -17,15 +17,17 @@ struct BrandMark: View {
     }
 }
 
-/// The app's mark: a white dot in its halo on the check-in's ink.
+/// The app's mark (D-42): a tilted sheet on two sheets of paper, on the
+/// check-in's ink. The sheets are a picture, `AppMark` in the asset catalogue,
+/// written by `ios/Tools/export-mark.mjs` from the web's drawing
+/// (`src/ui/brandMark.js`); the tile is drawn here, so it lifts with its ring
+/// in dark as every solid does (10 §3.6).
 struct AppMark: View {
     var body: some View {
         RoundedRectangle.rounded(Radius.sidebarMark).fill(Palette.checkin)
             .innerRing(Palette.solidRing, in: .rounded(Radius.sidebarMark))
-            .overlay {
-                Circle().fill(Palette.white).frame(width: 12, height: 12)
-                    .background { Circle().fill(Palette.white.opacity(0.22)).padding(-4) }
-            }
+            .overlay { Image(decorative: "AppMark").resizable().interpolation(.high) }
+            .clipShape(RoundedRectangle.rounded(Radius.sidebarMark))
             .frame(width: 34, height: 34)
             .accessibilityHidden(true)
     }

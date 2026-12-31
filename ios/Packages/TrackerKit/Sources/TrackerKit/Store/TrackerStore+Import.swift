@@ -65,7 +65,7 @@ public extension TrackerStore {
     @discardableResult
     func importWorkouts(_ t: RepoRecord, _ workouts: [ImportWorkout], now: Date? = nil, visibility: String? = nil,
                         origin: String? = nil) -> ImportResult {
-        guard !noAccount, !t.uri.isEmpty, !refuseArchived(t) else { return ImportResult(ok: false) }
+        guard !noAccount, !t.uri.isEmpty, refuseReadOnly(t) == nil else { return ImportResult(ok: false) }
         let tracker = currentTracker(t.uri) ?? t
         guard Workout.isWorkout(tracker) else { return ImportResult(ok: false) }
         let state = routeWriteState(tracker)

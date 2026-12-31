@@ -48,8 +48,9 @@ says so.
    worker) shows "Time for your evening check-in" (the name as typed, a
    capitalised first word lowered, the app's rule); the server can't know how
    many cards are left, so it never says. One per check-in (`tag`), and a new
-   one replacing an old one still alerts (`renotify`). The badge is a white
-   mark on transparent (`public/pwa-badge-96.png`). A press opens
+   one replacing an old one still alerts (`renotify`). The badge is the
+   mark's sheet in white on transparent, the E cut out of it
+   (`public/pwa-badge-96.png`, from `scripts/icons/render-icons.mjs`). A press opens
    `/check-in/<id>`: with the app open, the page routes there itself (so an
    unsaved form still asks before it goes), else the worker opens a window.
 7. **Off and sign-out.** Turning the switch off deletes that schedule; when it

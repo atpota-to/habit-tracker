@@ -139,7 +139,8 @@ public extension TrackerStore {
         var made: [String: String] = [:]
         var created: [RepoRecord] = []
         for item in Areas.templateSeedItems(draft, now: clock.now(), system: system ?? unitsViewer.system, cal: clock.cal) {
-            guard let tracker = createTracker(item.substrate, fields: item.fields) else { continue }
+            // No room for the rest (D-43).
+            guard let tracker = createTracker(item.substrate, fields: item.fields) else { break }
             made[item.id] = tracker.uri
             created.append(tracker)
         }

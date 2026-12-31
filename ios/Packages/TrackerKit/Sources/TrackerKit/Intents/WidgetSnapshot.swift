@@ -209,7 +209,8 @@ extension WidgetSnapshot {
     }
 
     static func build(_ r: Reading, _ memory: GlanceMemory = GlanceMemory()) -> WidgetSnapshot {
-        let live = r.trackers.filter { !$0.tracker.isArchived }
+        // Those that take a log: neither archived nor past the free limit.
+        let live = r.trackers.filter { !$0.isReadOnly }
         let mood = moodTracker(live)?.uri, key = r.cal.dayKey(r.now)
         /// The first of the seven days a widget's week shows, and the first
         /// day read: that one, or an earlier one what is next goes by.
@@ -294,7 +295,7 @@ extension TrackerSnapshot {
                   summary: description.isEmpty ? nil : description, labelID: TrackerLabels.colorIdOf(t),
                   glyph: TrackerGlyph.name(for: t), emoji: TrackerGlyph.emoji(for: t), inSpace: FieldPrivacy.inSpace(t), inGroupSpace: HealthRepo(tracker: t) == .groupSpace,
                   isConnected: fillsIn && !HealthGate.takesInput(t, device: device), fillsIn: fillsIn,
-                  isArchived: tracker.isArchived, isMood: isMood,
+                  isArchived: t.isReadOnly, isMood: isMood,
                   figuresInApp: !HealthGate.onGlanceSurfaces(link: link?.link, source: link?.source))
     }
 }

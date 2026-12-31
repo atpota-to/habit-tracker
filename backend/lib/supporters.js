@@ -78,6 +78,30 @@ function billingOf(rows, nowMs) {
     .map((r) => ({ provider: r.provider, renews: r.will_renew ?? null, until: iso(r.expires_at) }));
 }
 
+/** When a row that doesn't count now stopped counting (ms), or null when it can't be told. */
+function endOf(row) {
+  const heard = ms(row.signed_at) ?? ms(row.updated_at);
+  // Taken back (a refund, a family's revoke): when that was, whatever it had paid to.
+  if (row.provider !== 'apple' || row.state === 'refunded' || row.state === 'revoked') return heard;
+  return ms(row.grace_expires_at) ?? ms(row.expires_at) ?? heard;
+}
+
+/**
+ * When this DID's support ended (ISO), the latest of its rows': null while any
+ * counts, and for a DID that never supported. The free limits wait 30 days
+ * from it (the apps' limits rule, D-43). A row that never counted (a Sandbox
+ * purchase) or was never one of our plans is no support that ended.
+ */
+function supportEndedAt(rows, nowMs) {
+  const mine = (rows || []).filter((r) => r && r.did != null && r.counts !== false);
+  if (mine.some((r) => isActiveNow(r, nowMs))) return null;
+  const ends = mine
+    .filter((r) => r.provider !== 'stripe' || r.tier)
+    .map(endOf)
+    .filter((t) => Number.isFinite(t));
+  return ends.length ? iso(Math.min(Math.max(...ends), nowMs)) : null;
+}
+
 const newestFirst = (a, b) => (ms(b.updated_at) || 0) - (ms(a.updated_at) || 0);
 
 /**
@@ -86,6 +110,7 @@ const newestFirst = (a, b) => (ms(b.updated_at) || 0) - (ms(a.updated_at) || 0);
  *   { active:false, tier, source, sources:[] }  rows, none active (latest row's tier and provider)
  *   { active:true, tier, source, sources }      the most recently updated active row's tier
  *                                               and provider; `sources` every active provider
+ * Each with `endedAt` (supportEndedAt), null while active.
  */
 function supporterUnion(rows, nowMs) {
   const list = (rows || []).filter((r) => r && r.did != null);
@@ -93,10 +118,10 @@ function supporterUnion(rows, nowMs) {
   const active = list.filter((r) => isActiveNow(r, nowMs)).sort(newestFirst);
   if (!active.length) {
     const last = [...list].sort(newestFirst)[0];
-    return { active: false, tier: last.tier || null, source: last.provider, sources: [] };
+    return { active: false, tier: last.tier || null, source: last.provider, sources: [], endedAt: supportEndedAt(list, nowMs) };
   }
   const sources = PROVIDERS.filter((p) => active.some((r) => r.provider === p));
-  return { active: true, tier: active[0].tier || null, source: active[0].provider, sources };
+  return { active: true, tier: active[0].tier || null, source: active[0].provider, sources, endedAt: null };
 }
 
 /**
@@ -275,6 +300,7 @@ module.exports = {
   SUPPORTER_WRITE_FAILED,
   isActiveNow,
   billingOf,
+  supportEndedAt,
   supporterUnion,
   stripeCustomerOf,
   mergeEntitlement,

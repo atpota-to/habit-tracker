@@ -37,6 +37,22 @@ on a server of its own) — plus **Supabase**.
   (§1, `docs/SUPPORTERS.md`). Stripe, the App Store (`APPSTORE_*`) and
   Patreon are each optional, and none was set up when 027 went in, so
   Support the app stays hidden until one is (§3).
+- ✅ **`sql/027_account_email.sql` is applied** (Dec 14, on
+  `zdzjtziydmwkxbzlkwxv`; a separate file from `027_supporters_apple.sql`,
+  the two are unrelated, like the two 025s; likewise `028_email_sending.sql` and `028_account_deletion.sql`), so sign-in keeps the account's email address and
+  its two opt-ins (§9).
+- ✅ **`sql/028_email_sending.sql` is applied** (Dec 14, on `zdzjtziydmwkxbzlkwxv`).
+- ✅ **Account deletion and the email table:** `sql/034_terms_and_email.sql`
+  (below) makes `trackerapp_account_dids` and `trackerapp_forget_private`
+  again with the email table and the terms table in them, so the copies of
+  028, 031 and 032 applied earlier need no re-run. The repository's 028, 031
+  and 032 name the email table too, for a fresh project and for any re-run
+  (after one, run 034 again).
+- ▢ **Email through Resend** (held Dec 14 for the name and domain, which came
+  Dec 27): email sends from `updates.ethogram.app` (§9a).
+  `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` and `CRON_SECRET` are set
+  on the backend; left: verify the subdomain in Resend, then `RESEND_API_KEY`
+  and `EMAIL_FROM`. Until they're set, nothing is sent.
 - ✅ **Private spaces and Atmosphere Groups are on** in production since
   2026-12-27 (#185): `ENABLE_SPACES` and `ENABLE_GROUPS` on the backend, after
   the space declarations were published (`scripts/publish-lexicons.mjs`;
@@ -61,10 +77,58 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ✅ **`sql/035_level_scoring.sql` is applied** (D-46, 2026-12-31, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app
+  with the same scoring was merged. It replaces the levels view alone and can be
+  run again. The copy applied differs from the file only in its comments, which
+  call the decision D-44, its number before `main`'s came in. The view there
+  before it was not 023's but one `trackerapp_025_review_fixes` made (§1), and
+  035 keeps what that one added: a follow or a like counts once however many
+  records name it, naming yourself as your referrer earns nothing, and one
+  account is read by the tables' `did` indexes. To go back, drop the view
+  (no other view reads it), make it from that migration's text (in
+  `supabase_migrations.schema_migrations`), and set `security_invoker = true` on
+  it, which that text leaves out.
+- ▢ **The six trackers' lexicons aren't published with `reached`** (D-46):
+  `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
+  the brand account. The web app writes the field already. Until then the
+  published schemas don't describe it, and nothing refuses it: a schema lets a
+  record hold fields it doesn't name, and no permission changes with it.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
   project needs 033 before the app.
+- ✅ **`sql/034_terms_and_email.sql` is applied** (2026-12-31, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_034_terms_and_email`), before the
+  backend and web that use it (#204). The copy applied differs from the file
+  only in its comments, which name the decisions D-39 and D-40, their numbers
+  before the same day's #205 took D-39. Checked on the live project the same
+  day, as `service_role`, with a made-up account in a transaction rolled
+  back: a row marked `withheld` loses its address and both choices and keeps
+  losing them when a sign-in writes it again, the account is found in
+  `trackerapp_account_dids` through both tables, and
+  `trackerapp_forget_private` leaves neither row. Both tables were empty
+  after it. Neither is readable with the public key (RLS on, no policy, no
+  grant to `anon` or `authenticated`).
+- ✅ **The terms step is live** (2026-12-31, #204 merged as `20e07f7`; D-40,
+  `docs/EMAIL.md`): every account is asked once to accept the terms, at its
+  next launch. Checked on production the same day without an account:
+  `/account/terms` answers 401 to a request with no session and 405 to a GET,
+  `/account/email` 401, `/email/notify` and `/email/newsletter` 401 without
+  their secrets, and `ethogram.app/privacy` and `/terms` carry the lines of
+  December 31. Not checked: nobody had accepted yet (the table was empty), so
+  the step itself has been seen only in the preview harness.
+- ✅ **`ENABLE_EMAIL` is on** in production since 2026-12-31 (D-41): set on
+  the backend and redeployed. The client metadata gained `account:email` and
+  nothing else (46 scope words, 45 before). A sign-in started at
+  `bsky.social` and at `pds.atpota.to` right after was accepted by each with
+  the email word in the first request, so neither needed the request without
+  it. Not checked: no sign-in was finished, so what the host's page says, and
+  an address arriving in the table, are still to be seen (the table was empty
+  after the switch). Someone already signed in shares their address only at
+  their next sign-in. Nothing sends mail until Resend is connected (above,
+  and §9a). To stop asking, set it to `false` and redeploy; addresses already
+  kept stay until deleted.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   and the consumer runs on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
@@ -115,10 +179,14 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/026_routes.sql` | adds `route` to `…_entry_records`: a workout entry's public route, its encoded polyline only, the ends already cut off (routes, D-28). A private route is never in an entry, so never here; also re-creates `trackerapp_feed_entries` so it carries `route` | (alters existing) |
 | `sql/027_supporters_apple.sql` | `trackerapp_supporter_entitlements` (one row per subscription: Stripe, the App Store, Patreon; 016's rows copied in), `trackerapp_appstore_accounts` (each DID's app account token), `trackerapp_appstore_notifications` (Apple's notification log), the `trackerapp_apply_entitlement` function (the ordered write path) and `trackerapp_claim_entitlement` (the only other write: fills an unclaimed purchase's DID, nothing else); 016's table becomes the private `trackerapp_supporters_016` and `trackerapp_supporters` a **view** of `did` and `status` of current supporters only (the badge; nobody who stopped, was refunded or only bought in Sandbox) | the three tables on, **no policies**, revoked from anon/authenticated → service-role only; the view SELECT for anon/authenticated; both functions EXECUTE for service_role only |
 | `sql/028_account_deletion.sql` | Delete account: `trackerapp_away_accounts` (who is paused, gone or silent at their host), the view `trackerapp_account_dids` (every DID we hold something of), `data_deleted` on `…_frontend_sessions` (a session that ended because its data was deleted); the functions `trackerapp_delete_account`, `…_forget_index`, `…_forget_private`, `…_set_away`, `…_next_dids`, `…_sweep_sessions`, `…_refresh_leaderboard`; `trackerapp_apply_entitlement` again, which no longer gives a deleted account's payment its DID back | the table on, **no policies**; the table, the view and every function for service_role only |
+| `sql/027_account_email.sql` | `trackerapp_account_emails` (the signing-in account's email address, `account:email`, §9) | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/028_email_sending.sql` | adds `notify_sent_until` to `trackerapp_account_emails` (how far the email-notification digest has got, §9a) | unchanged (service-role only) |
 | `sql/029_group_notify.sql` | `trackerapp_space_notify` (a person's inbox registration for group invites by push, `docs/GROUPS.md`) | on, **no policies**, revoked from anon/authenticated → service-role only (each row's token lets its holder trigger a push) |
 | `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
+| `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-46's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -140,7 +208,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > project also has `trackerapp_025_review_fixes`, from a branch never merged:
 > the leaderboard's newest-participant dedupe and its `score` column, the
 > `trackerapp_feed_entries` view, `trackerapp_inactive_accounts` and a purge
-> function, and supporters' column grants. `025_units.sql` and
+> function, supporters' column grants, and a levels view read one account at a
+> time (`035_level_scoring.sql` replaced it and keeps its rules). `025_units.sql` and
 > `026_routes.sql` are written over it, so they keep what it added.
 >
 > **`027_supporters_apple.sql` is ✅ applied** (2026-12-17, as
@@ -268,11 +337,14 @@ import the same repo twice.
 | `FRONTEND_URL` | `https://<frontend-domain>` (allowed redirect target) |
 | `ENABLE_SPACES` | optional, `true` for private spaces (atproto Spaces, `docs/SPACES.md`) |
 | `ENABLE_GROUPS` | optional, `true` for Atmosphere Groups (needs `ENABLE_SPACES`; `docs/GROUPS.md`) |
+| `ENABLE_EMAIL` | optional, `true` to ask each account's host for its email address at sign-in (`account:email`) and keep it (D-41, `docs/EMAIL.md`; needs `sql/027_account_email`, `028_email_sending` and `034`). Off, nothing is asked for or kept |
 | `GROUP_HOST_URL` | optional, the group host New group starts groups on; unset, groups can be joined but not started |
 | `OAUTH_GROUP_REDIRECT_URI` | optional, defaults to `/groups/callback` beside `OAUTH_REDIRECT_URI` |
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
+| `STRIPE_PORTAL_CONFIGURATION` | optional, the billing portal configuration for this app; the Stripe account is shared with Anisota, whose own is the default (`docs/SUPPORTERS.md`) |
+| `FREE_TRACKERS`, `FREE_BOARDS` | optional, the free limits (D-43): active trackers and custom boards without supporting the app. Unset, no limit; neither applies until Stripe can take a payment |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
 | `APPSTORE_ONLINE_CHECKS` | optional, `false` turns off OCSP checks on Apple's certificates (default on) |
@@ -284,6 +356,11 @@ import the same repo twice.
 > deploy — that would make `client_uri` and `jwks_uri` (derived from `BASE_URL`)
 > point at a dead URL and break OAuth. `NODE_ENV=production` is set by Vercel
 > automatically (it's also what enforces "a private key is required").
+>
+> `ENABLE_EMAIL` adds one scope too (`account:email`, its own line on the
+> host's page). People signed in before keep working without it, and bring
+> their address with their next sign-in. A host that refuses the word is asked
+> again without it.
 >
 > Turning on `ENABLE_SPACES` or `ENABLE_GROUPS` adds scopes to sign-in, so people
 > signed in before need to sign out and in again; an authorization server that
@@ -516,19 +593,21 @@ switch says so. Nothing goes to the user's PDS.
    The frontend needs nothing new: it already reaches the backend through
    `VITE_BACKEND_URL`.
 4. **The scheduler.** Something has to call `/push/send` every 5 minutes.
-   `backend/vercel.json` ships **without** a `crons` block on purpose: on the
-   Hobby plan a cron may run at most once a day and a more frequent one fails
-   the deploy, and this backend is the BFF every sign-in goes through. The
+   `backend/vercel.json` has no 5-minute cron on purpose: on the Hobby plan a
+   cron may run at most once a day and a more frequent one fails the deploy,
+   and this backend is the BFF every sign-in goes through. (Its one cron, the
+   daily email digest, is allowed on Hobby.) The
    default is an outside scheduler (a GitHub Actions `schedule`, cron-job.org,
    a VPS crontab):
    ```bash
    curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<backend-domain>/push/send
    ```
-   On a paid plan (Pro or above) you can use a Vercel cron instead: add this to
-   `backend/vercel.json`, after `rewrites` (Vercel runs crons on production
-   deployments only, and sends `CRON_SECRET` as the Bearer token itself):
+   On a paid plan (Pro or above) you can use a Vercel cron instead: add this
+   entry to the `crons` list in `backend/vercel.json`, which already holds the
+   daily email digest (§9a) (Vercel runs crons on production deployments only,
+   and sends `CRON_SECRET` as the Bearer token itself):
    ```json
-   "crons": [{ "path": "/api/push/send", "schedule": "*/5 * * * *" }]
+   { "path": "/api/push/send", "schedule": "*/5 * * * *" }
    ```
    Each run sends the reminders that are due (a reminder more than 30 minutes
    late is skipped, not sent) and answers counts only:
@@ -566,7 +645,8 @@ generated key pair.
 
 Sign-in asks only for what the app writes (`backend/lib/scopes.js`, D-33): its
 own `app.ethogram.*` records, image uploads, Bluesky posts, and Bookhive's and
-Popfeed's records for Books and Films. A tracker that needs to write any other
+Popfeed's records for Books and Films, plus reading the account's email address
+(`account:email`, read only). A tracker that needs to write any other
 app's records asks for that one collection later, and the person signs in once
 more to allow it (`POST /oauth/step-up`).
 
@@ -584,6 +664,21 @@ A host that can't look it up is asked again with the collections one by one.
    `/oauth-client-metadata.json` is now built per request from the registry.
 3. **Existing sessions** keep their old `transition:generic` grant until they
    next sign in; nothing breaks for them.
+4. **The account's email** (`docs/EMAIL.md`). With `ENABLE_EMAIL=true` the
+   sign-in asks for `account:email`, and the callback reads the address and
+   whether it's confirmed from `com.atproto.server.getSession` when the grant
+   covers it, keeping one row per account in `trackerapp_account_emails`
+   (`backend/lib/account-email.js`). Apply `sql/027_account_email.sql`,
+   `028_email_sending.sql` and `034_terms_and_email.sql` (each idempotent);
+   without them sign-in still works and the address isn't kept. A session
+   from before the switch has no address until its next sign-in. The same row
+   holds two opt-in choices, the newsletter and email notifications, both off
+   until the person turns them on, in Settings (`GET`/`POST /account/email`,
+   `backend/api/account/email.js`, `hooks/useEmailChoices.js`) or, for the
+   newsletter, by a tick on the terms step (`POST /account/terms`), with when
+   each was last set. Email goes out through Resend (§9a). The privacy policy
+   (`src/constants/legal.js`) says what the address and choices are used
+   for; change both together.
 
 Optional backend env:
 
@@ -593,6 +688,69 @@ Optional backend env:
 | `OAUTH_MAX_NEW_COLLECTIONS_PER_DAY` | `10` | New outside collections one account may register per day |
 | `OAUTH_MAX_REGISTERED_COLLECTIONS` | `400` | Outside collections the metadata may declare in all |
 | `PUBLIC_APPVIEW_URL` | `https://public.api.bsky.app` | Where `/oauth/session` reads the profile (it no longer needs an authenticated call) |
+
+## 9a. Sending email through Resend — ▢ ready to connect
+
+> **Was on hold (Dec 14, 2026)** until the app had its name and domain; it now
+> has both (Ethogram, `ethogram.app`, Dec 27). Email sends from a **separate
+> subdomain**, `updates.ethogram.app` (any subdomain works), not the domain
+> the PDS sends from, so a spam complaint about a newsletter can't hurt the
+> PDS's sign-in emails. Already set on `habit-tracker-backend` (production):
+> `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` (revealable in Vercel when
+> sending a newsletter) and `CRON_SECRET`. Left: add `updates.ethogram.app`
+> in Resend (Domains) and its DNS records at the registrar, create an API key
+> with sending access for that domain only, and add `RESEND_API_KEY`
+> (Sensitive) and `EMAIL_FROM` (e.g. `Ethogram <hello@updates.ethogram.app>`)
+> on Vercel, plus `EMAIL_REPLY_TO` if replies should reach a real inbox.
+> Until then the code is safe to have live: without `RESEND_API_KEY` and
+> `EMAIL_FROM` nothing sends, and the daily digest cron answers 503.
+
+The backend sends three kinds of email through Resend's HTTP API
+(`backend/lib/email-send.js`, no package): the **newsletter** and **email
+notifications**, each only to accounts that turned it on in Settings and whose
+account host says the address is confirmed, and **account notices** (nothing
+sends one yet). Every newsletter and notification email carries an
+unsubscribe link (`/email/unsubscribe`, signed per account and kind, with
+RFC 8058 one-click headers) and atpotato's postal address.
+
+1. **Resend.** Add `updates.ethogram.app` in Resend (Domains), put the DNS
+   records it lists on `ethogram.app` at the registrar, wait for it to show
+   Verified, and create an API key with "Sending access" for that domain only.
+2. **`sql/028_email_sending.sql`** (idempotent) is applied on
+   `zdzjtziydmwkxbzlkwxv`. Without it the digest answers 503 and sends
+   nothing; the newsletter doesn't need it.
+3. **Backend env vars:**
+
+   | Variable | What it is |
+   |---|---|
+   | `RESEND_API_KEY` | the Resend API key (secret) |
+   | `EMAIL_FROM` | the From line, e.g. `Ethogram <hello@updates.ethogram.app>`, on the verified domain |
+   | `EMAIL_UNSUBSCRIBE_SECRET` | any long random string (secret), e.g. `openssl rand -base64 32`; signs unsubscribe links, so changing it breaks the links in emails already sent |
+   | `EMAIL_ADMIN_SECRET` | another long random string (secret); the Bearer token for sending a newsletter |
+   | `CRON_SECRET` | the same one reminders use (§8); Vercel sends it to the digest cron |
+   | `EMAIL_REPLY_TO` | optional: where replies go |
+   | `EMAIL_POSTAL_ADDRESS` | optional: the footer's postal address (default: atpotato's, as in the privacy policy) |
+   | `APP_NAME` | optional: the app's name in emails (default `Ethogram`) |
+   | `EMAIL_APP_URL` | optional: the app's address for links (default `FRONTEND_URL`) |
+
+4. **Email notifications** go out once a day: `backend/vercel.json` has a
+   daily `crons` entry for `/api/email/notify` at 14:00 UTC (a daily cron is
+   allowed on the Hobby plan). Each opted-in account gets one email listing
+   the in-app notifications it hasn't been emailed yet (from people neither
+   side blocked), or nothing when there are none. To run it by hand:
+   ```bash
+   curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://<backend-domain>/email/notify
+   ```
+5. **A newsletter** is sent by hand. It is a dry run unless `dryRun` is
+   `false`, so try it first:
+   ```bash
+   curl -fsS -X POST https://<backend-domain>/email/newsletter \
+     -H "Authorization: Bearer $EMAIL_ADMIN_SECRET" -H "Content-Type: application/json" \
+     -d '{"issue":"2027-01","subject":"News from Ethogram","body":"Hello!\n\nHere is what changed.","dryRun":true}'
+   ```
+   The answer says how many accounts would get it. Send it with
+   `"dryRun": false`; the same `issue` sent again within a day doesn't send
+   twice. If the answer has `next`, repeat with `"after": "<next>"`.
 
 ## 10. Private spaces, private fields, routes and areas (optional)
 

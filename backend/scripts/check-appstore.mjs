@@ -698,7 +698,7 @@ await group("Stripe's write path: syncStripeEntitlement's exact arguments (R1)",
 
 await group('Stripe webhook: only signed events, and only the supporter prices count (SEC-3, SEC-4)', async () => {
   const subscription = (over = {}) => ({
-    id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { user_did: ALICE },
+    id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { ethogram_did: ALICE },
     items: { data: [{ price: { id: 'price_monthly' } }] }, ...over,
   });
   const event = (type, sub, created = CREATED) => ({ id: 'evt_1', type, created, data: { object: sub } });
@@ -734,6 +734,16 @@ await group('Stripe webhook: only signed events, and only the supporter prices c
 
   ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription({ metadata: {} })))));
   ok(r.statusCode === 200 && calls.length === 0, 'no DID anywhere: skipped, nothing written');
+
+  // Another app's membership, sold on the same Stripe account to someone who is here too.
+  for (const type of ['created', 'updated', 'deleted']) {
+    ({ r, calls } = await run({}, request(event(`customer.subscription.${type}`, subscription({ metadata: { user_did: ALICE }, items: { data: [{ price: { id: 'price_other_app' } }] } })))));
+    ok(r.statusCode === 200 && calls.length === 0, `another app's subscription, ${type}: skipped, nothing written of an account here`);
+  }
+  for (const status of ['incomplete', 'incomplete_expired']) {
+    ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription({ status })))));
+    ok(r.statusCode === 200 && calls.length === 0, `a first payment that never went through (${status}): no row, so no support that ended`);
+  }
 
   ({ r, calls } = await run({}, request(event('customer.subscription.updated', subscription()), 't=1,v1=forged')));
   ok(r.statusCode === 400 && calls.length === 0, 'a bad signature → 400, nothing written');
@@ -778,7 +788,9 @@ await group("Stripe checkout: the session's DID and a plan name, never the body'
   const c = created[0];
   ok(r.statusCode === 303 && r.location === 'https://checkout.stripe.test/c/1', 'a live session → 303 to Checkout');
   ok(c && c.line_items[0].price === 'price_monthly', "the plan's price, never the body's price_id");
-  ok(c && c.metadata.user_did === ALICE && c.subscription_data.metadata.user_did === ALICE, "the session's DID on the session and the subscription, never the body's");
+  ok(c && c.metadata.ethogram_did === ALICE && c.subscription_data.metadata.ethogram_did === ALICE, "the session's DID on the session and the subscription, never the body's");
+  ok(c && !('user_did' in c.metadata) && !('user_did' in c.subscription_data.metadata), "never as `user_did`: another app on the same Stripe account would take the subscription for its own member's");
+  ok(c && c.automatic_tax && c.automatic_tax.enabled === true, 'tax as the account is registered for it');
   ok(c && !('user_handle' in c.metadata) && !JSON.stringify(c).includes(BOB) && !JSON.stringify(c).includes('bob.test'), 'nothing of the body\'s account reaches Stripe');
   ok(c && c.metadata.plan === 'monthly' && c.success_url.startsWith('https://app.example/settings?support=success'), 'the plan and the return addresses');
 
@@ -798,6 +810,81 @@ await group("Stripe checkout: the session's DID and a plan name, never the body'
   }
   ({ r, created } = await run(form({ plan: 'monthly', session_token: 'good' }), { STRIPE_SECRET_KEY: undefined }));
   ok(r.statusCode === 503 && created.length === 0, 'Stripe not configured → 503');
+});
+
+await group('when support ended, the free limits and the status that says both (D-43)', async () => {
+  const day = 86400000;
+  const at = (n) => new Date(NOW + n * day).toISOString();
+  const row = (over) => ({ did: ALICE, provider: 'stripe', state: 'inactive', tier: 'monthly', counts: true, signed_at: at(-10), updated_at: at(-1), ...over });
+  const ended = (...rows) => S.supportEndedAt(rows, NOW);
+  ok(ended() === null && ended(row({ did: null })) === null, 'nobody, or a row with nobody on it: null');
+  ok(ended(row({})) === at(-10), "a Stripe plan: when Stripe said so, not when the row was last written");
+  ok(ended(row({ tier: null })) === null, 'one that was never on our prices: no support that ended');
+  ok(ended(row({ state: 'active' })) === null, 'active: null');
+  ok(ended(row({}), row({ provider: 'apple', state: 'active', expires_at: at(3) })) === null, 'any that counts now: null');
+  ok(ended(row({}), row({ signed_at: at(-40) })) === at(-10), 'the latest of several');
+  ok(ended(row({ signed_at: at(5) })) === new Date(NOW).toISOString(), 'never later than now');
+  const apple = (over) => row({ provider: 'apple', state: 'expired', expires_at: at(-20), ...over });
+  ok(ended(apple({})) === at(-20), "the App Store: the end of what was paid for");
+  ok(ended(apple({ state: 'billing_retry', grace_expires_at: at(-4) })) === at(-4), 'or the end of its grace');
+  ok(ended(apple({ state: 'refunded', expires_at: at(20) })) === at(-10), 'a refund: when it was taken back');
+  ok(ended(apple({ counts: false })) === null, 'a Sandbox purchase: none');
+  ok(S.supporterUnion([row({})], NOW).endedAt === at(-10) && S.supporterUnion([row({ state: 'active' })], NOW).endedAt === null, 'and the union says it');
+
+  const { freeLimits } = loadWith('lib/limits.js', { stripe: fakeStripe(), './supabase': { getSupabaseClient: () => null } });
+  const free = (env, payable = true) => JSON.stringify(freeLimits(env, { payable }));
+  ok(free({}) === 'null', 'nothing set: no limits');
+  ok(free({ FREE_TRACKERS: '10', FREE_BOARDS: '1' }) === '{"trackers":10,"boards":1}', '10 and 1');
+  ok(free({ FREE_TRACKERS: '10', FREE_BOARDS: '1' }, false) === 'null', 'none while nobody could pay to lift them');
+  ok(free({ FREE_TRACKERS: ' 12 ' }) === '{"trackers":12,"boards":null}' && free({ FREE_BOARDS: '0' }) === '{"trackers":null,"boards":0}', 'either alone; no custom boards at all is a limit');
+  for (const bad of ['0', '-1', '1.5', 'ten', '', '1e3']) ok(free({ FREE_TRACKERS: bad }) === 'null', `FREE_TRACKERS=${JSON.stringify(bad)} is no limit, never none allowed`);
+
+  const status = (env, rows, fail) => withEnv({ ...STRIPE_ENV, FREE_TRACKERS: '10', FREE_BOARDS: '1', ...env }, async () => {
+    const query = { select: () => query, eq: async () => (fail ? { data: null, error: { message: 'down' } } : { data: rows, error: null }) };
+    const handler = loadWith('api/stripe/status.js', {
+      stripe: fakeStripe(),
+      './supabase': { getSupabaseClient: () => ({ from: () => query }) },
+      '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
+    });
+    const r = httpRes();
+    await quiet(() => handler({ method: 'GET', headers: { authorization: 'Bearer good' } }, r));
+    return r;
+  });
+  let r = await status({}, []);
+  ok(r.statusCode === 200 && r.body.supporter === null && r.body.stripeConfigured === true && JSON.stringify(r.body.limits) === '{"trackers":10,"boards":1}', 'the status: not a supporter, and the limits');
+  r = await status({}, [row({ state: 'active' })]);
+  ok(r.body.supporter.active === true && r.body.supporter.endedAt === null && r.body.limits.trackers === 10, 'a supporter: the same limits, which the app lifts');
+  r = await status({}, [row({ signed_at: new Date(Date.now() - 5 * day).toISOString() })]);
+  ok(r.body.supporter.active === false && Math.abs(Date.parse(r.body.supporter.endedAt) - (Date.now() - 5 * day)) < 1000, 'support that ended, and when');
+  for (const gone of ['STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET']) {
+    r = await status({ [gone]: undefined }, []);
+    ok(r.body.stripeConfigured === false && r.body.limits === null, `no ${gone}: not offered, and no limits`);
+  }
+  r = await status({ STRIPE_PRICE_MONTHLY: undefined, STRIPE_PRICE_YEARLY: undefined }, []);
+  ok(r.body.stripeConfigured === false && r.body.limits === null, 'no price: not offered, and no limits');
+  r = await status({}, [], true);
+  ok(r.statusCode === 503 && !('limits' in r.body), "couldn't ask: 503, so the app keeps what it knew");
+});
+
+await group("the billing portal opens on this app's own settings", async () => {
+  const open = (env) => withEnv({ ...STRIPE_ENV, ...env }, async () => {
+    const asked = [];
+    const stripe = () => ({ billingPortal: { sessions: { create: async (a) => { asked.push(a); return { url: 'https://billing.stripe.test/p/1' }; } } } });
+    const query = { select: () => query, eq: async () => ({ data: [{ did: ALICE, provider: 'stripe', state: 'active', tier: 'monthly', customer_ref: 'cus_1', updated_at: new Date().toISOString() }], error: null }) };
+    const handler = loadWith('api/stripe/create-portal-session.js', {
+      stripe,
+      './supabase': { getSupabaseClient: () => ({ from: () => query }) },
+      '../../lib/config': { frontendUrl: 'https://app.example' },
+      '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ALICE, error: null }) } },
+    });
+    const r = httpRes();
+    await quiet(() => handler({ method: 'POST', headers: {}, body: { session_token: 'good' } }, r));
+    return { r, asked };
+  });
+  let { r, asked } = await open({ STRIPE_PORTAL_CONFIGURATION: 'bpc_ours' });
+  ok(r.statusCode === 303 && asked[0].configuration === 'bpc_ours' && asked[0].customer === 'cus_1' && asked[0].return_url === 'https://app.example/settings', 'STRIPE_PORTAL_CONFIGURATION, their customer, back to Settings');
+  ({ r, asked } = await open({ STRIPE_PORTAL_CONFIGURATION: undefined }));
+  ok(r.statusCode === 303 && !('configuration' in asked[0]), "unset: the account's default");
 });
 
 // ── The real library, when installed ───────────────────────────────────────

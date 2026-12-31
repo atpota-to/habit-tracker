@@ -32,6 +32,7 @@ const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-s
 const config = require('../../lib/config');
 const scopes = require('../../lib/scopes');
 const { rememberWanted, registeredNsids } = require('../../lib/scope-registry');
+const { recordAccountEmail } = require('../../lib/account-email');
 
 // The frontend address with `error` set as a query param (never joined as
 // text, so an address that already carries a query keeps it whole).
@@ -69,12 +70,16 @@ async function stateOfDenial(params) {
 // The sign-in asked once more, our collections one by one, for a server that
 // handed the permission set's word back unread (lib/scopes.js#setLeftUnread).
 // `plain` in the state: once, never a loop. A scheme sign-in asks for the
-// consent page again, as login.js did.
+// consent page again, as login.js did. The email word is asked for again only
+// if this server just granted it: one that refused it at login would refuse
+// the whole request here.
 async function askPlainly(userDID, granted, stateData) {
   const { scope } = scopes.requestScope({
     collections: scopes.beyondBase(scopes.describeGrant(granted).collections, { extraTokens: config.EXTRA_SCOPE_TOKENS }),
     declared: scopes.declaredScope({ registered: await registeredNsids(), extraTokens: config.DECLARED_EXTRA_TOKENS }),
-    extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN,
+    extraTokens: scopes.allowsEmail(granted)
+      ? config.EXTRA_SCOPE_TOKENS_PLAIN
+      : config.EXTRA_SCOPE_TOKENS_PLAIN.filter((t) => !config.EMAIL_SCOPE_TOKENS.includes(t)),
     plain: true,
   });
   return oauthClient.generateLoginUrl(userDID, {
@@ -180,8 +185,9 @@ module.exports = async (req, res) => {
     // This sign-in replaced the account's grant. Remember which outside
     // collections it now covers, so the next ordinary sign-in asks for them too.
     oauthClient.forgetGrant(userDID);
+    let granted = null;
     try {
-      const granted = await oauthClient.grantedScope(userDID, session);
+      granted = await oauthClient.grantedScope(userDID, session);
       if (scopes.setLeftUnread(granted) && !stateData.plain) {
         console.warn(`⚠️ [Callback] ${userDID}'s server left the permission set unread; asking word by word`);
         return res.redirect(await askPlainly(userDID, granted, stateData));
@@ -193,6 +199,16 @@ module.exports = async (req, res) => {
     } catch (e) {
       console.warn('⚠️ [Callback] Could not record the granted collections:', e.message);
     }
+
+    // Keep the account's email address (D-41) where the deployment asks for
+    // it (ENABLE_EMAIL) and this sign-in's grant covers it
+    // (lib/account-email.js): asked of the host, a few seconds at most.
+    // Awaited (work after res.redirect() may never run) and never a reason
+    // to fail the sign-in: the next one reads it again.
+    const emailKept = await recordAccountEmail(userDID, session, {
+      allowed: config.emailEnabled === true && scopes.allowsEmail(granted),
+    });
+    if (config.emailEnabled) console.log(`✉️ [Callback] Email ${emailKept}`);
 
     // Create a frontend session token
     const sessionToken = await frontendSessionStore.create(userDID);

@@ -468,16 +468,22 @@ public enum GoalPace {
         buildsOverTime(t, t?.goal)
     }
 
-    /// `buildsOverTime(tracker, goal)`: a reach (never a project's) whose
-    /// figure no period resets: a total in all, a count, a latest reading
-    /// that isn't a per-day benchmark. Not a workout's moving time.
+    /// `buildsOverTime(tracker, goal)`: may the goal take By when, checkpoints
+    /// and Counts? One that is reached once, but for a workout's moving time.
     public static func buildsOverTime(_ t: TrackerRef?, _ g: Goal?) -> Bool {
-        guard let t, let goal = g?.raw, Units.isString(goal["type"], "reach") else { return false }
-        if t.substrate == .project { return false }
-        if Units.isString(goal["basis"], "field"),
+        if let t, let goal = g?.raw, Units.isString(goal["basis"], "field"),
            Workout.isMovingField(t, field(t.value["fields"], key: goal["key"], truthyOnly: false)?.objectValue) {
             return false
         }
+        return isReachedOnce(t, g)
+    }
+
+    /// `isReachedOnce(tracker, goal)`: a reach (never a project's) whose
+    /// figure no period resets: a total in all, a count, a latest reading
+    /// that isn't a per-day benchmark. Once there it is done, so it is one a
+    /// tracker says it reached (`Reached`).
+    public static func isReachedOnce(_ t: TrackerRef?, _ g: Goal?) -> Bool {
+        guard let t, let goal = g?.raw, Units.isString(goal["type"], "reach"), t.substrate != .project else { return false }
         switch reachAgg(t, g) {
         case .mean: return false
         case .latest: return !readsPerDay(t, g)
@@ -904,7 +910,7 @@ public enum GoalPace {
 
     /// `reachedSince(days, agg, value, down)`: the first day of the last run
     /// at or past `value`.
-    private static func reachedSince(_ days: [GoalSeries.Day], sums: Bool, value: Double, down: Bool) -> String? {
+    static func reachedSince(_ days: [GoalSeries.Day], sums: Bool, value: Double, down: Bool) -> String? {
         var run = 0.0
         var since: String?
         for d in days {
