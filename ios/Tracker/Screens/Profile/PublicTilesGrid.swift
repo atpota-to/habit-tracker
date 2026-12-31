@@ -1,6 +1,6 @@
 // Someone's public trackers as tiles (docs/ios/port/13-screens-social-you.md
 // §5.6; `src/screens/profile/PublicTiles.jsx`; artboard D15, and web spec
-// §10.41 for the head): a profile's Trackers, and Discover on Friends. Each is
+// §10.46 for the head): a profile's Trackers, and Discover on Friends. Each is
 // on its tracker's colour and leads with its emoji and its name, then what
 // anyone could read of it (on Discover only what kind it is), and one action:
 // "Track this too", or, once you have your copy, "Tracking it", the way to it.

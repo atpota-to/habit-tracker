@@ -467,7 +467,7 @@ artboard.
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
   tile's heading (19px display, two lines at most); its figure or words;
-  then whose it is and Track this too at the foot, level across a row (§10.41).
+  then whose it is and Track this too at the foot, level across a row (§10.46).
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
@@ -1722,10 +1722,10 @@ Just you).
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
   and nothing more: no goal, no description, no figure of its owner's, no
-  note quoted (§10.41). Whose it is and Track this too are at the foot. A
+  note quoted (§10.46). Whose it is and Track this too are at the foot. A
   press on the tile opens its sheet (a dialog on desktop): the tracker's
   description, its kind, its goal and how it is set up, the way to its
-  owner's profile, and Track this too (§10.41). DD5's "You follow them on Bluesky" card hides while
+  owner's profile, and Track this too (§10.46). DD5's "You follow them on Bluesky" card hides while
   there is nobody to show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
@@ -2988,9 +2988,9 @@ accessibility, product and privacy, a first-time user) led to:
       archived).
     - **The iOS app** opens the board the first time too, and the view its
       scene last showed after that: there the switch is state, not an
-      address (iOS spec 00, C-305).
+      address (iOS spec 00, C-307).
 
-41. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
+46. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
     owner's review of 2026-12-31). D15 draws the name at 15px over the
     figure, with no emoji and no menu; the More menu was then put in the
     title row's text slot, where a 44px button on a baseline pushed the name

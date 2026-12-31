@@ -364,7 +364,7 @@ A deep link to `/trackers/board?board=<rkey>` sets `view = .board`,
 `boardKey = rkey`; `/trackers?group=folder` sets `view = .list`,
 `group = .folder`.
 
-**The board first (web D-39, 2026-12-31; 00 C-305).** The web's Trackers tab
+**The board first (web D-39, 2026-12-31; 00 C-307).** The web's Trackers tab
 opens the board: `TRACKERS_PATH` is `/trackers/board`, and `/trackers` is
 still the list (`LIST_PATH`). The two addresses mean what they meant, so the
 links above hold. Here:

@@ -107,14 +107,14 @@ questions I-137 and I-138). (1) The web's Trackers place opens on the board:
 and `DeepLink` hold as they are. `Paths.trackersPath` is `Paths.boardPath` and
 the list is `Paths.listPath`; `PageTransition.placePaths` and its two views of
 one screen follow the web's; `TrackersViewState()` starts on the board; and the
-router's `openTrackers()` opens the board, `openList()` the list (C-305, 12
+router's `openTrackers()` opens the board, `openList()` the list (C-307, 12
 §1.3). (2) The web's `gate.js#bootChrome` has a third answer, `'side'`: the
 sidebar and no tab bar, for someone signed in, or just back from signing in,
 before first run is known to be done, where it answered `'bare'`; and the
 render between the session's answer and the store starting keeps what the wait
 drew. `GatePhase.bootChrome` has `.side` and takes `storeIdle`, and the session
 known at launch is read once (`AuthSession.hadSessionAtLaunch`), as the web
-reads it once at page load (C-306, 11 §2.1). No exporter reads `gate.js`,
+reads it once at page load (C-308, 11 §2.1). No exporter reads `gate.js`,
 `nav.js` or `pageTransition.js`, so none was run: the expected values in
 `GatePhaseTests`, `PathsTests` and `PageTransitionTests` are `check-shell.mjs`'s
 own, and `gate.js` run in Node.
@@ -130,13 +130,13 @@ the Swift now does: `DesignMetrics.Size.tabbarRow` (60) and
 **A tracker's own widget and a Log widget (2026-12-31; the app's own, nothing
 of the web's).** Two widgets beside Today, Next check-in and Challenge: one
 tracker's figure, set up per widget, and a handful of trackers each one tap
-from logged (21 §10.4 and §10.5, C-307, I-139). The snapshot carries each
+from logged (21 §10.4 and §10.5, C-309, I-141). The snapshot carries each
 tracker's page head for today and for each day, month and year that turns in
 the coming week (§3.17's `figures`), and which of its last seven days have
 something logged (`loggedDays`), which a medium widget draws.
 
 **From the web's polish of 2026-12-31 (`e49254e4`)** (someone else's
-tracker's tile, on Discover and a profile's Trackers; web spec §10.41),
+tracker's tile, on Discover and a profile's Trackers; web spec §10.46),
 carried: the tracker's emoji on a surface chip at the tile's head with More
 level with it, the name at the section size (two lines at most), and whose it
 is held at the foot above Track this too (`trackerTile`'s `emoji`,
@@ -147,7 +147,7 @@ fixture moved.
 
 **From the web's change of 2026-12-31 to Discover** (the owner: a tile there
 should say the type of tracker, not its description or the detail of how it is
-set up; web spec §10.41), carried: a Discover tile says only what kind of
+set up; web spec §10.46), carried: a Discover tile says only what kind of
 tracker it is under its name (`friendsProfile.js#discoverTile` is
 `FriendsProfile.discoverTile`). It printed "An amount · 20 km a week" and the
 description: `goalPhrase`, `discoverLine` and `discoverParts` are gone from
@@ -159,7 +159,7 @@ press on a Discover tile opens its sheet, what Track this too would copy:
 the description, the kind, the goal, how it is set up, whose it is and Track
 this too (`friendsProfile.js#discoverDetails` is
 `FriendsProfile.discoverDetails`, `DiscoverSheet.jsx` is `DiscoverSheet`; 06
-§2.5, 13 §2.10). C-304 is where the app's differs.
+§2.5, 13 §2.10). C-306 is where the app's differs.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -1491,7 +1491,7 @@ public struct WidgetSnapshot: Sendable, Hashable, Codable {
     public var today: DayProgressSnapshot
     public var challenge: ChallengeStandingSnapshot?     // the one ending soonest (13 §18 widget)
     public var figures: [String: [GlanceFigureMoment]]?  // by tracker URI: its page's head now and at each day, month and year
-                                                         // that turns in the coming week (21 §10.4, C-307); none for a tracker
+                                                         // that turns in the coming week (21 §10.4, C-309); none for a tracker
                                                          // whose figures show only in the app (C-85); nil in a file from before
     public var loggedDays: [String: [String]]?           // by tracker URI: which of the seven days up to `day` have something
                                                          // logged (a yes or no: a yes), day keys, oldest first; none for a
@@ -3171,10 +3171,10 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
-| C-304 | A Discover tile's sheet (web spec §10.41; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
-| C-305 | Which view Trackers opens on (web D-39, 2026-12-31; I-137): on the web the tab and every plain way to Trackers is a link to `/trackers/board`, so a press of the tab always shows the board | `TrackersViewState()` starts on **the board**, at a new scene and after an account change, and `Paths.trackersPath` is `Paths.boardPath` (the list is `Paths.listPath`, `/trackers`), so what falls back to Trackers (a record with no address, a flow left, `openTrackers()`: All trackers on Home, Your trackers, a tracker deleted) lands on the board as the web's does. **The tab still shows the view its scene last showed** (12 §1.3): the switch is state here and not an address, so someone who prefers the list keeps it. What only the list does names it: a link to `/trackers`, search (Spotlight, the intent), See archived trackers (`openArchivedTrackers`), an area that can't be opened (`openAreas`), `/folder/*`. Owner 12 (§1.3). (`TrackersViewStateTests`, `PathsTests`, `PageTransitionTests`, `AppRouterTests`) | the same first sight on both apps; a native tab keeps its state |
-| C-306 | The boot screen's chrome (web P16.1, 2026-12-31; I-138): the web's `bootChrome` answers `'side'`, the sidebar from 1000px and no tab bar under it, for someone signed in before first run is known to be done, and for a sign-in that has just come back (`signingIn`, read from the address at page load) | `GatePhase.bootChrome(authReady:storeIdle:onboardedAt:offline:hadSession:signingIn:)` is the web's rule with its three answers. **`.side`** draws `BootingShell(hasTabs: false)`: where the layout has a sidebar, the sidebar beside the page's shapes; on a phone the shapes alone, as `.bare`, since a phone's only chrome is its tab bar. `hadSession` is `AuthSession.hadSessionAtLaunch`, read once in `init`, as the web reads it once at page load (it was read live, which a sign-in would have changed under the boot screen). **Nothing passes `signingIn`**: the app's sign-in comes back into the running app, whose session check is over, so there is no page load to draw a boot for. Owner 11 (§2.1). (`GatePhaseTests`, the web's `check-shell.mjs` vectors) | the page's shapes are the app's already, and would move by the sidebar's width when it landed |
-| C-307 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
+| C-306 | A Discover tile's sheet (web spec §10.46; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
+| C-307 | Which view Trackers opens on (web D-39, 2026-12-31; I-137): on the web the tab and every plain way to Trackers is a link to `/trackers/board`, so a press of the tab always shows the board | `TrackersViewState()` starts on **the board**, at a new scene and after an account change, and `Paths.trackersPath` is `Paths.boardPath` (the list is `Paths.listPath`, `/trackers`), so what falls back to Trackers (a record with no address, a flow left, `openTrackers()`: All trackers on Home, Your trackers, a tracker deleted) lands on the board as the web's does. **The tab still shows the view its scene last showed** (12 §1.3): the switch is state here and not an address, so someone who prefers the list keeps it. What only the list does names it: a link to `/trackers`, search (Spotlight, the intent), See archived trackers (`openArchivedTrackers`), an area that can't be opened (`openAreas`), `/folder/*`. Owner 12 (§1.3). (`TrackersViewStateTests`, `PathsTests`, `PageTransitionTests`, `AppRouterTests`) | the same first sight on both apps; a native tab keeps its state |
+| C-308 | The boot screen's chrome (web P16.1, 2026-12-31; I-138): the web's `bootChrome` answers `'side'`, the sidebar from 1000px and no tab bar under it, for someone signed in before first run is known to be done, and for a sign-in that has just come back (`signingIn`, read from the address at page load) | `GatePhase.bootChrome(authReady:storeIdle:onboardedAt:offline:hadSession:signingIn:)` is the web's rule with its three answers. **`.side`** draws `BootingShell(hasTabs: false)`: where the layout has a sidebar, the sidebar beside the page's shapes; on a phone the shapes alone, as `.bare`, since a phone's only chrome is its tab bar. `hadSession` is `AuthSession.hadSessionAtLaunch`, read once in `init`, as the web reads it once at page load (it was read live, which a sign-in would have changed under the boot screen). **Nothing passes `signingIn`**: the app's sign-in comes back into the running app, whose session check is over, so there is no page load to draw a boot for. Owner 11 (§2.1). (`GatePhaseTests`, the web's `check-shell.mjs` vectors) | the page's shapes are the app's already, and would move by the sidebar's width when it landed |
+| C-309 | A tracker's own widget and the Log widget (the app's own, 2026-12-31; nothing of the web's to follow) | **What a tracker's widget says is its page's head**, 12's `TrackerPage.heroModel` and nothing worked out anew (`GlanceFigure(hero)`): the label, the figure, the unit, the note and the goal's bar with its plan's mark (D-30). The app works it out when it writes the snapshot, for now and for the start of each of the next 7 days, of next month and of next year (`GlanceFigure.turns`), keeping only the ones that differ, so a widget not opened for days still says "0 of 8 glasses" on the morning and never yesterday's figure; past the last one it says what it last knew. **No figure** for a tracker whose figures show only in the app (C-85): its widget says "Its figures show in the app." **Private columns**: the head is the owner's, read whole on the owner's device, as the page is; while the parts aren't read the head is the page's waiting one. **The last seven days** on a medium widget, beside the words: which have something logged (`WidgetSnapshot.loggedDays`; for a yes or no a yes), a filled round or a ring, never a colour alone; none for a project or a tracker whose figures show only in the app, none on a small widget, and none at text sizes above `xxLarge`. **A tap**: the widget has one button, the board tile's round one (12 §1.3). A yes or no is ticked where it stands (`MarkHabitDoneIntent`); anything else has a plus that opens its log sheet (`OpenLogSheetIntent`, a foreground intent, not in Shortcuts). The actions are buttons with an intent, never a `Link`, which a small widget ignores. A press anywhere else opens the tracker's log sheet (`…/log`), or its page when the widget is set up to Open its page; a project, a connected or an archived tracker has no log sheet, no button, and opens its page. A note is drawn whole or not at all, never cut short. **The Log widget** shows the trackers chosen, in the order chosen, or with none chosen every tracker logged by hand, the ones not done today first (4 on a small widget, 8 on a medium, fewer at larger text). A widget set up with a tracker that is archived, deleted or another account's says "This tracker is archived or gone. Edit the widget to choose another." and opens the list. While the phone is locked the name, the emoji and every figure are hidden (`privacySensitive`), as on the other widgets. No metric (I-92) and no route. Owner 21 (§10.4, §10.5). (`GlanceFigureTests`, `WidgetSnapshotTests`, `WidgetGlanceTests`) | one fact, one place: the widget and the page can never disagree |
 
 ---
 
@@ -3239,7 +3239,7 @@ landing" at the end.
 **Raised by the web's D-39 and its boot screen (2026-12-31): I-137 and I-138**,
 under "Trackers and the boot screen" at the end; both settled the same day.
 
-**Raised by the tracker and Log widgets (2026-12-31): I-139**, under "Widgets"
+**Raised by the tracker and Log widgets (2026-12-31): I-141**, under "Widgets"
 at the end.
 
 **Copy, identity, accounts**
@@ -4207,7 +4207,7 @@ at the end.
 
 **Trackers and the boot screen** (web D-39 and P16.1, 2026-12-31)
 
-- **I-137 Which view Trackers opens on. SETTLED (2026-12-31): (b), C-305.**
+- **I-137 Which view Trackers opens on. SETTLED (2026-12-31): (b), C-307.**
   On the web the Trackers tab and every plain way to Trackers open the board
   since D-39; the list is one press on the switch away, at the address it
   had. Here the switch is state kept per scene (12 §1.3), so the tab shows
@@ -4217,7 +4217,7 @@ at the end.
   owner asked for the web's changes to be carried once a Mac could build and
   run them. Touches 12.
 - **I-138 The boot screen beside the sidebar. SETTLED (2026-12-31): (b),
-  C-306.** On the web, someone signed in whose first run isn't known to be
+  C-308.** On the web, someone signed in whose first run isn't known to be
   done yet sees the loading shapes beside the sidebar from 1000px, with no
   tab bar under it, where the page was bare at both sizes: bare, the shapes
   spanned the window and moved aside when the app landed.
@@ -4227,7 +4227,7 @@ at the end.
 
 **Widgets** (the app's own, 2026-12-31)
 
-- **I-139 A count logged from a widget without opening the app.** A yes or
+- **I-141 A count logged from a widget without opening the app.** A yes or
   no is ticked where it stands on every widget (`MarkHabitDoneIntent`).
   Anything else opens its log sheet: a counter's +1, a rating and an amount
   need the app. Options: (a) left so; (b) a counter adds one in place, by an
@@ -4726,17 +4726,17 @@ question is new.
 **A Discover tile's sheet (2026-12-31).** The web's change of the same day,
 carried (the front matter, "From the web's change of 2026-12-31 to Discover";
 06 §2.5, 13 §2.10): a press on a Discover tile opens what it is in a sheet.
-C-304 is new (the tile's name as a button, and what a press in the sheet leads
-to waiting for the sheet to close; it was written as C-303 and renumbered when
-`main`, which had used that number the same day, was merged in). The next free
-numbers are 305 for a ruling and 139 for a question.
+C-306 is new (the tile's name as a button, and what a press in the sheet leads
+to waiting for the sheet to close; it was written as C-303, then as C-304, and
+renumbered each time `main`, which had used that number the same day, was
+merged in).
 
 **The board first, the boot's sidebar, and two widgets (2026-12-31).** `main`
 merged in (the board first, the tagline, the pressable landing, our group
 host), and what its sessions left for a Mac carried: I-137 and I-138 settled
-as C-305 and C-306, and the tab bar's height (the front matter). The package
-ran over `main`'s Swift, edited on Linux, for the first time. §7: C-307, a
-tracker's own widget and the Log widget; §8: I-139; §2: their kinds; §3.17:
+as C-307 and C-308, and the tab bar's height (the front matter). The package
+ran over `main`'s Swift, edited on Linux, for the first time. §7: C-309, a
+tracker's own widget and the Log widget; §8: I-141; §2: their kinds; §3.17:
 `WidgetSnapshot.figures` and `loggedDays`. Both widgets were put on the
 iPhone simulator's Home Screen and corrected against what was seen there
-(21's update log). I-136, the landing that takes presses, is still open. The next free numbers are 308 for a ruling and 140 for a question.
+(21's update log). I-136, the landing that takes presses, is still open. The next free numbers are 310 for a ruling and 142 for a question (`main` took C-304, C-305, I-139 and I-140 while this was built, so what is here was renumbered before `main` was merged in again: the rulings were written as C-305 to C-307 and the question as I-139).

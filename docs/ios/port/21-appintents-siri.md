@@ -2561,7 +2561,7 @@ reader of every glance surface is the account's owner):
 a form or a workout is done on a day it has a row, whatever its columns'
 visibility, since the public `…entry` exists either way.
 
-### 10.4 A tracker's own widget (2026-12-31; 00 C-307)
+### 10.4 A tracker's own widget (2026-12-31; 00 C-309)
 
 One tracker, chosen when the widget is set up: `TrackerWidget`, kind
 `app.ethogram.widget.tracker`, an `AppIntentConfiguration` over
@@ -2704,7 +2704,7 @@ VoiceOver reads the head in one breath (`GlanceFigure.spoken`): "This week,
 14.1 of 20 km. 5.9 km to go this week." The week is one element after it
 (`GlanceDay.spoken`): "Logged on 2 of the last 7 days."
 
-### 10.5 The Log widget (2026-12-31; 00 C-307)
+### 10.5 The Log widget (2026-12-31; 00 C-309)
 
 A handful of trackers, each one tap from logged: `QuickLogWidget`, kind
 `app.ethogram.widget.log`, an `AppIntentConfiguration` over
@@ -2737,7 +2737,7 @@ widget has. The timeline is now and the next midnight, when nothing is done
 yet.
 
 Whether a count's +1 should be logged in place, without the app, is 00's
-I-139.
+I-141.
 
 ---
 
@@ -3945,7 +3945,7 @@ files differ:
 
 ## Update log (2026-12-31: a tracker's own widget and the Log widget)
 
-§10.4 and §10.5 are new, with 00's C-307 and I-139. Built and run on a Mac:
+§10.4 and §10.5 are new, with 00's C-309 and I-141. Built and run on a Mac:
 the package's `GlanceFigureTests` (the figures above, from the web's
 `heroModel`, and the weeks, from the fixture's entries),
 `WidgetSnapshotTests` and the app's `WidgetGlanceTests`, which draw both at

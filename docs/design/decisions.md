@@ -1211,4 +1211,4 @@ trackers rather than list"): the Trackers place opens on the board.**
 
 The iOS app follows since the same day: it opens Trackers on the board the
 first time, and on the view its scene last showed after that (iOS spec 00,
-C-305).
+C-307).

@@ -1385,7 +1385,7 @@ hidden status says nothing then).
    its note what kind of tracker it is ("An amount", "A count", "Yes or no",
    "A rating", "Time spent", "Notes", "A form", "A workout", "A project",
    "A game"), and nothing more: no goal, no description, no figure of its
-   owner's and no note quoted, whatever the record holds (web spec §10.41,
+   owner's and no note quoted, whatever the record holds (web spec §10.46,
    the owner on 2026-12-31). `@{handle}` is the tile's byline
    (`DiscoverPage.byline(row)`), at its foot over Track this too (web
    `e49254e4`). Every tile is the same height. Each tile's More menu `More: report {name}` with `Report
@@ -1396,11 +1396,11 @@ hidden status says nothing then).
    on it but its dots and its action opens its sheet, below. Its name is
    `DiscoverPage.opens(name)`, "Run by @jonasberg.bsky.social. See what it
    tracks", and its value the tile's words, "An amount,
-   @jonasberg.bsky.social" (C-304). A profile's tile (§5.6) is no button.
+   @jonasberg.bsky.social" (C-306). A profile's tile (§5.6) is no button.
 4. `hasMore`: centred `Show more` (secondary sm), busy `Loading more
    trackers`.
 
-**A tile's sheet** (`DiscoverSheet`; `DiscoverSheet.jsx`; web spec §10.41,
+**A tile's sheet** (`DiscoverSheet`; `DiscoverSheet.jsx`; web spec §10.46,
 the owner on 2026-12-31): what Track this too would copy, said before you
 copy it, from `FriendsProfile.discoverDetails(row, now:, cal:, locale:,
 viewer:)` (06 §2.5). A `SheetScaffold` (as tall as what is in it on iPhone,
@@ -1425,7 +1425,7 @@ a centred form on iPad), top to bottom:
    it` (secondary, full, a tick; named `Tracking it. Open your copy of
    {title}`), the way to your copy.
 
-What a press in it leads to is done once the sheet has closed (C-304): the
+What a press in it leads to is done once the sheet has closed (C-306): the
 section keeps what was asked (`DiscoverSheet.Then`: `.track`, `.openCopy`,
 `.profile`) and does it in the sheet's `onDismiss`: `trackThisToo.copy(row)`
 (§2.12: its toast, and the sheet that asks who can see a health tracker),
@@ -2050,7 +2050,7 @@ runs again) → the page's retry, focus to the title when it brings content
 
 A `Board` grid (min tile width 200, two columns on phone) of `Tile`s (file
 10 §9.9, "Someone else's tracker") on each tracker's colour, size auto,
-value size `.sm`. Each tile (web `e49254e4`, web spec §10.41): the tracker's
+value size `.sm`. Each tile (web `e49254e4`, web spec §10.46): the tracker's
 emoji on its chip (`TrackerTile.emoji`, the tracker's own or its stand-in,
 `TrackerGlyph.emoji(for:)`: the same as on its owner's screens), the More
 menu, when there is one, level with it; the title at `.lg`; value and unit;
@@ -6255,7 +6255,7 @@ people, two to a row. Suites: `AtGroupsUITests`, `GroupsUITests`,
 
 ## Update log (2026-12-31: someone else's tracker's tile)
 
-§2.10, §5.6, from the web's `e49254e4` (web spec §10.41). A tile on Discover and
+§2.10, §5.6, from the web's `e49254e4` (web spec §10.46). A tile on Discover and
 on a profile's Trackers leads with the tracker's emoji on a chip, the dots level
 with it and ending on the words' edge; the name is at a section's size; on
 Discover what it tracks breaks between its phrases, and whose it is stands at the
@@ -6268,7 +6268,7 @@ boot screen's profile take the new heights. Model: `TrackerTile.emoji`,
 ## Update log (2026-12-31: a Discover tile says only its kind)
 
 §2.10, §5.6, §19.1 item 27, §19.2 item 12 and §20's rows, from the web's change
-of the same day (web spec §10.41; the owner: Discover should show a tracker's
+of the same day (web spec §10.46; the owner: Discover should show a tracker's
 type, not its description or the detail of how it is set up). A Discover tile
 is its emoji, its name, what kind of tracker it is, whose it is and Track this
 too: `FriendsProfile.discoverTile` (06 §2.5) in place of `trackerTile` with no
@@ -6284,12 +6284,12 @@ same. Suites: `FriendsProfileTests`, `DiscoverPageTests`, `TileTests`
 
 ## Update log (2026-12-31: a Discover tile's sheet)
 
-The owner's word the same day (web spec §10.41): a press on a Discover tile
+The owner's word the same day (web spec §10.46): a press on a Discover tile
 opens the rest of what it is in a sheet. §2.10 has it: the tile as a button
 (item 3) and "A tile's sheet". New in the app: `Screens/Friends/
 DiscoverSheet.swift`; `DiscoverSection` presents it and does what was pressed
 in it once it has closed; `PublicTile` takes a `target` and a `linkLabel`,
-which `PublicTilesGrid` hands to `Tile`. A profile's tile is as it was. C-304
+which `PublicTilesGrid` hands to `Tile`. A profile's tile is as it was. C-306
 (00 §7) is where it differs from the web's. Tests: `FriendsUITests`'
 `testADiscoverTilesSheet` (the tile's name and value, the rows, Whose it is to
 their profile, Track this too from the sheet, then the sheet leading to the

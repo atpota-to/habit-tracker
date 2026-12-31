@@ -1570,11 +1570,11 @@ color: labelOf(v.color) || 'grey', emoji: emojiFor({ substrate, value: v.name ?
 v : { ...v, name: row.name } }), title: v.name || row.name || 'A tracker',
 value: null, unit: '', note: '', quote: null }`. A Discover tile says what
 kind of tracker it is and nothing of its goal, its description, its columns or
-its steps (web spec §10.41; the owner, 2026-12-31). It takes no entries, no
+its steps (web spec §10.46; the owner, 2026-12-31). It takes no entries, no
 clock, no locale and no viewer. `goalPhrase` and `discoverLine`, which printed
 "An amount · 20 km a week", are gone from the web and from here.
 
-**`discoverDetails(row, { now = new Date() })`** (web spec §10.41; the owner,
+**`discoverDetails(row, { now = new Date() })`** (web spec §10.46; the owner,
 2026-12-31): what a press on a Discover tile opens, what Track this too would
 copy, said before you copy it. `v = row.record || {}`, `substrate = row.kind ||
 v.substrate || 'number'`. It returns `{ ...tileBase(row), description, rows }`:
@@ -7337,7 +7337,7 @@ web's `utils/bskyGraph.js`, its rules and its words) and
 
 ## Update log (2026-12-31: a Discover tile says only its kind)
 
-The owner's word on Discover (web spec §10.41): a tile says what kind of
+The owner's word on Discover (web spec §10.46): a tile says what kind of
 tracker it is, with no goal and no description. Corrected in place: §1.5's
 list, §2.0's note on `undefined` and `null`, §2.5 (`discoverTile` in place of
 `goalPhrase` and `discoverLine`), §3.5, §5.10's vectors and §6 item 9. Gone from
@@ -7354,7 +7354,7 @@ in place of `discoverLines`, `discoverPhrases`, `goalPhrases` and
 
 ## Update log (2026-12-31: a Discover tile's sheet)
 
-The owner's word the same day (web spec §10.41): a press on a Discover tile
+The owner's word the same day (web spec §10.46): a press on a Discover tile
 opens the rest of what it is in a sheet, to see before copying it. New on the
 web and here: `friendsProfile.js#discoverDetails`, as
 `FriendsProfile.discoverDetails(_:now:cal:locale:viewer:)` and
@@ -7364,5 +7364,5 @@ does. `DiscoverPage` has the tile's name as a button (`opens(_:)`: "Run by
 @jonas.bsky.social. See what it tracks") and the sheet's two words of its own
 (`about`, `whoseItIs`); the rest are `RemoteTrackerWords`' (Track this too,
 Tracking it, what a copy takes) and `ProfilePage.tileAction`. 13 §2.10 has the
-screen, 00 C-304 where it differs from the web's. Suites: `FriendsProfileTests`
+screen, 00 C-306 where it differs from the web's. Suites: `FriendsProfileTests`
 (`aDiscoverTilesSheet`), `DiscoverPageTests` (`aTilesSheet`).

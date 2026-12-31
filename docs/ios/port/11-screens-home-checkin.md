@@ -341,7 +341,7 @@ data-map §5.2 fix 1):
 | `.booting`, a flow's address (`RouteParser.flowOf(path) != nil`), `GatePhase.flowBootShape(…) == .flow` (the session resolved, or `hadSession()`, and not offline) | the flow's own boot inside `FocusScreen`, never inside the tabs: `BootView(shape: .checkin / .summary / .form)` |
 | `.booting`, a flow's address, `flowBootShape == .neutral` (nobody known yet: the sign-in may be next) | bare `BootView(shape: .neutral)` |
 | `.booting`, any other address, `GatePhase.bootChrome(…) == .shell` | the shell (`AppShell`) around `BootView()` in the address's shape (`GatePhase.bootShape(path:)`), tabs inert, no running clock, unread badge 0 |
-| `.booting`, `bootChrome == .side` (someone signed in, first run not known to be done; 00 C-306) | `BootingShell(shape:, hasTabs: false)`: where the layout has a sidebar, the sidebar beside `BootView` in the address's shape, so the page doesn't move by the sidebar's width when the app lands; on a phone `BootView` alone, as `.bare`, so the tabs never flash before first run |
+| `.booting`, `bootChrome == .side` (someone signed in, first run not known to be done; 00 C-308) | `BootingShell(shape:, hasTabs: false)`: where the layout has a sidebar, the sidebar beside `BootView` in the address's shape, so the page doesn't move by the sidebar's width when the app lands; on a phone `BootView` alone, as `.bare`, so the tabs never flash before first run |
 | `.booting`, `bootChrome == .bare` | bare `BootView(offline: auth.isReady && sync.online == false)` in the address's shape: nobody is known to be signed in, or the device is offline with nothing to show |
 | `.signedOut` | by `GatePhase.signedOutView(path)` (§2.15): `.landing` → `LandingView`; `.createAccount` → `CreateAccountView`; `.publicPage` → `PublicLayout` around the route's own screen, read only; `.signIn` → `SignInView`, which opens on Welcome back when this device has accounts (§11.1) and returns to `path` after sign-in. All in one signed-out `NavigationStack` |
 | `.deleting`, `.deleted` | `DeletingAccountView` alone, for any address (13 §12.12; `docs/design/account-deletion.md` §3.3) |
@@ -444,7 +444,7 @@ resolving with no session before → `neutral`; with one → `flow`; ready →
 `.side` is the web's third answer (2026-12-31, P16.1): the sidebar from
 1000px and no tab bar under it. Nothing here passes `signingIn`, which on the
 web is a sign-in's return read from the address at page load: the app's
-sign-in comes back into the running app (00 C-306).
+sign-in comes back into the running app (00 C-308).
 
 `BootView` (port of `BootScreen.jsx` and `BootPlaces.jsx`): each page's own
 loading shape (#161), built from the same DesignSystem views the screen uses
