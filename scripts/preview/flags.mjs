@@ -108,17 +108,20 @@ export const TERMS_MODES = ['accepted', 'due', 'fail']
 
 /**
  * --email <mode>: a fake BFF that keeps addresses (D-40: capabilities.email),
- * and what /account/email answers: kept (an address, confirmed), news (kept,
- * with tips and news on), unconfirmed, none (the host gave no address), old
- * (a sign-in from before: no grant, no address), fail (503). Settings gets
- * its Email row, and with --terms due the terms screen its email line and
- * the news choice.
+ * and what /account/email answers: kept (an address, confirmed, both choices
+ * off), news (kept, the newsletter on), unconfirmed, none (no address is
+ * kept: the host gave none, or the sign-in is from before), fail (503).
+ * With an address Settings gets its Email newsletter and Email notifications
+ * rows, and with --terms due the terms screen its email line and the
+ * newsletter's tick (the line alone with none or fail).
  */
-export const EMAIL_MODES = ['kept', 'news', 'unconfirmed', 'none', 'old', 'fail']
+export const EMAIL_MODES = ['kept', 'news', 'unconfirmed', 'none', 'fail']
 /** The address the fake BFF shows. */
 export const PREVIEW_EMAIL = 'alex@example.com'
 
-/** What /oauth/session adds for --terms and --email; `state` remembers an acceptance and the news choice. */
+const emailHeld = (email) => ['kept', 'news', 'unconfirmed'].includes(email)
+
+/** What /oauth/session adds for --terms and --email; `state` remembers an acceptance. */
 export function contactSession({ terms, email, state, version }) {
   const out = { capabilities: {} }
   if (terms) {
@@ -127,13 +130,15 @@ export function contactSession({ terms, email, state, version }) {
   }
   if (email) {
     out.capabilities.email = true
-    out.capabilities.emailGrant = email !== 'old'
-    out.email = { held: ['kept', 'news', 'unconfirmed'].includes(email), news: state.emailNews ?? email === 'news' }
+    out.email = { held: emailHeld(email) }
   }
   return out
 }
 
-/** The fake BFF's /account/terms and /account/email, or null for any other route. */
+/**
+ * The fake BFF's /account/terms and /account/email, or null for any other
+ * route. `state` remembers an acceptance and the two email choices.
+ */
 export function contactAnswer(route, { http, postData, terms, email, state }) {
   if (route !== '/account/terms' && route !== '/account/email') return null
   const json = (body, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -141,25 +146,29 @@ export function contactAnswer(route, { http, postData, terms, email, state }) {
   try {
     b = JSON.parse(postData || '{}')
   } catch {}
+  const held = emailHeld(email)
   if (route === '/account/terms') {
-    if (!terms || terms === 'fail') return json({ success: false, error: 'not_configured' }, 503)
+    if (!terms || terms === 'fail') return json({ success: false, code: 'not_configured' }, 503)
     state.termsAccepted = b.version
-    if (b.news === true && email) state.emailNews = true
-    return json({ success: true, accepted: b.version })
+    // The newsletter's tick takes only where an address is kept.
+    const news = b.news === true && held
+    if (news) state.emailNews = true
+    return json({ success: true, accepted: b.version, news })
   }
-  if (!email || email === 'fail') return json({ success: false, error: 'not_configured' }, 503)
-  if (http === 'POST') {
-    state.emailNews = b.news === true
-    return json({ success: true, news: state.emailNews })
-  }
-  const held = ['kept', 'news', 'unconfirmed'].includes(email)
-  return json({
+  if (!email || email === 'fail') return json({ success: false, error: 'UNAVAILABLE' }, 503)
+  const choices = () => ({
     success: true,
-    address: held ? PREVIEW_EMAIL : null,
-    confirmed: held ? email !== 'unconfirmed' : null,
-    news: state.emailNews ?? email === 'news',
-    granted: email !== 'old',
+    email: held ? PREVIEW_EMAIL : null,
+    confirmed: held && email !== 'unconfirmed',
+    news: held && (state.emailNews ?? email === 'news'),
+    notifications: held && (state.emailNotify ?? false),
   })
+  if (http === 'POST') {
+    if (!held) return json({ success: false, error: 'NO_EMAIL' }, 409)
+    if (typeof b.news === 'boolean') state.emailNews = b.news
+    if (typeof b.notifications === 'boolean') state.emailNotify = b.notifications
+  }
+  return json(choices())
 }
 
 /** --bsky-profile: the account's own Bluesky bio, on the record and the public profile. */

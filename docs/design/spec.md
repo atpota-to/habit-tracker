@@ -572,7 +572,7 @@ the comment at the head of its file names any artboard it borrows from.
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Terms and privacy | not drawn (§10.40) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-39) |
-| Email | not drawn (§10.40) | sheet over Settings | Settings only, and only where the backend keeps addresses (D-40) |
+| Email newsletter, Email notifications | not drawn (§10.40) | sheets over Settings | Settings only, and only where an address is kept for the account (D-40) |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -1912,25 +1912,26 @@ Just you).
   confirm you’re 18 or older.") over the one primary button, Agree and
   continue. Sign out is the way out, last and apart. No box has to be ticked
   to agree. Where the backend keeps addresses (D-40) one sentence says so and
-  what the address is for, with one checkbox, off to begin with: "Also email
-  me tips and news about Ethogram". A link opens the page in the public
-  layout with no way in, and Back returns to the step with the choice as it
-  was. An acceptance that isn't kept says so in the alert box (ink, never
+  what the address is for; where it holds one for this account there is also
+  one checkbox, off to begin with: "Also email me the newsletter: tips and
+  news about Ethogram". A link opens the page in the public layout with no
+  way in, and Back returns to the step with the choice as it was. An acceptance that isn't kept says so in the alert box (ink, never
   red) and stays. Offline, or with a backend that keeps no acceptances, the
   step never comes up.
 
-- **Email** (D-40; not drawn). A row in Settings' Your account, after
-  Accounts, only where the backend keeps addresses: "Email", with "Notices
-  only", "Notices and news" or "No address yet". Its sheet reads the address
-  from the server each time it opens (a skeleton, then the address in bold;
-  "Your email settings didn’t load." with Try again; offline it says so),
-  says where it is from and that it is changed there ("From your account at
-  bsky.social. Change it there."), what it is used for, that the host hasn’t
-  confirmed it when it says so, and has the one checkbox, "Email me tips and
-  news about Ethogram", which applies at once. With no address it says why
-  (a sign-in from before: "Sign out and in again to share it."; a host that
-  gave none) and that nothing is sent until there is one. There is no field
-  to type an address in: it is the account's, from its host.
+- **Email** (D-40; not drawn; the sheets' words are `utils/youSettings.js`'s).
+  Two rows in Settings' Your account, after Notifications, only where the
+  server holds an address for the account: "Email newsletter" and "Email
+  notifications", each reading On or Off, each off until chosen. Each opens a
+  choice sheet whose description names the address and where to change it
+  ("Sent to alex@example.com, the address your account host shares with us.
+  Change it with your account host."), then On and Off with one line each
+  (the newsletter: "tips and what’s new in the app, now and then"; off still
+  says we may write about the account). A choice applies at once and goes
+  back with a toast when it isn’t saved. The address is read each time
+  Settings opens and held in memory. With no address kept there are no rows.
+  There is no field to type an address in: it is the account's, from its
+  host.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -2993,20 +2994,23 @@ accessibility, product and privacy, a first-time user) led to:
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
 40. **Terms and privacy, and Email** (§6; D-39, D-40). No artboard draws the
-    step or the sheet; they are made of the sign-in pages' column, a privacy
-    note, a checkbox and a settings sheet. What they leave open:
+    step or the sheets; they are made of the sign-in pages' column, a privacy
+    note, a checkbox and two choice sheets. What they leave open:
     - **The step is not a lock.** It asks only on what this launch's session
       check said, so offline, or when the read fails, the app opens without
       it, and asks at a later launch.
     - **"Updated terms and privacy" has never been drawn**: it needs a second
       version of the terms, and there is one. Its words are checked
       (`check-terms`), its page isn't shot.
-    - **The news choice has nothing behind it yet.** Nothing sends mail, so a
-      yes is kept for when something does.
+    - **The two choices have nothing behind them until Resend is connected**
+      (`docs/SETUP.md` §9a): a yes is kept for when something sends.
     - **No way in the app to have the address not kept.** That is by D-40;
       the policy says to ask through Contact (`docs/EMAIL.md`).
-    - **People signed in before** read "No address yet" until they sign in
-      again, which the sheet says.
+    - **People signed in before** see no email rows until they sign in
+      again, and nothing tells them so.
+    - **A failed read looks like no address.** When the address can't be
+      read (offline, the server down) Settings draws no email rows rather
+      than saying they didn't load.
     - **What the host's page says** about the email permission, and whether
       a person can decline that one line there, has not been seen on a real
       host.

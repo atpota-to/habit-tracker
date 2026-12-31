@@ -82,7 +82,7 @@ async function project() {
     ALTER DEFAULT PRIVILEGES IN SCHEMA trackerapp GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
   `);
   for (const f of OLDER) {
-    if (f.startsWith('027')) await seed016(db); // while trackerapp_supporters is still a table
+    if (f.startsWith('027_supporters')) await seed016(db); // while trackerapp_supporters is still a table (027_account_email is another file)
     try { await db.exec(readFileSync(join(SQL, f), 'utf8')); } catch (e) { throw new Error(`${f}: ${e.message}`); }
   }
   return db;
@@ -189,7 +189,7 @@ async function seed(db, did, other, tag) {
   await insert(db, 'trackerapp_away_accounts', { did, said: 'silent' });
   // sql/034: the terms they accepted, and how they can be reached.
   await insert(db, 'trackerapp_terms_acceptances', { did, version: 1, policy_date: 'December 31, 2026', client: 'web' });
-  await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, confirmed: true, news: tag === 'ann' });
+  await insert(db, 'trackerapp_account_emails', { did, email: `${tag}@example.com`, email_confirmed: true, news_opt_in: tag === 'ann', notify_opt_in: tag === 'ann' });
 }
 
 async function seeded() {
@@ -576,32 +576,37 @@ await group('who may call what', async () => {
 await group('sql/034: an address someone asked us not to keep is never kept again', async () => {
   const db = await seeded();
   const T = 'trackerapp.trackerapp_account_emails';
-  const row = async (did) => (await q(db, `SELECT email, confirmed, read_at, news, withheld FROM ${T} WHERE did = $1`, [did]))[0];
-  // The backend's upsert, as PostgREST runs it: only the columns it names.
+  const row = async (did) => (await q(db, `SELECT email, email_confirmed, news_opt_in, notify_opt_in, withheld FROM ${T} WHERE did = $1`, [did]))[0];
+  // The backend's writes, as PostgREST runs them: only the columns they name
+  // (lib/account-email.js#saveAccountEmail, setEmailChoices, forgetAccountEmail).
   const keep = (did, email) => db.query(
-    `INSERT INTO ${T} (did, email, confirmed, read_at, updated_at) VALUES ($1, $2, TRUE, NOW(), NOW())
-     ON CONFLICT (did) DO UPDATE SET email = EXCLUDED.email, confirmed = EXCLUDED.confirmed, read_at = EXCLUDED.read_at, updated_at = EXCLUDED.updated_at`, [did, email]);
-  const news = (did, yes) => db.query(
-    `INSERT INTO ${T} (did, news, news_at, updated_at) VALUES ($1, $2, NOW(), NOW())
-     ON CONFLICT (did) DO UPDATE SET news = EXCLUDED.news, news_at = EXCLUDED.news_at, updated_at = EXCLUDED.updated_at`, [did, yes]);
+    `INSERT INTO ${T} (did, email, email_confirmed, updated_at) VALUES ($1, $2, TRUE, NOW())
+     ON CONFLICT (did) DO UPDATE SET email = EXCLUDED.email, email_confirmed = EXCLUDED.email_confirmed, updated_at = EXCLUDED.updated_at`, [did, email]);
+  const choose = (did, yes) => db.query(`UPDATE ${T} SET news_opt_in = $2, news_opt_in_at = NOW(), notify_opt_in = $2, notify_opt_in_at = NOW() WHERE did = $1`, [did, yes]);
+  const forget = (did) => db.query(`DELETE FROM ${T} WHERE did = $1 AND withheld = FALSE`, [did]);
   ok((await row(ANN)).email === 'ann@example.com' && (await row(ANN)).withheld === false, 'kept, and not withheld, to begin with');
   await keep(ANN, 'ann@new.example');
-  ok((await row(ANN)).email === 'ann@new.example' && (await row(ANN)).news === true, 'a later sign-in brings a new address, and leaves the choice');
+  ok((await row(ANN)).email === 'ann@new.example' && (await row(ANN)).news_opt_in === true, 'a later sign-in brings a new address, and leaves the choices');
+  ok(/address_or_withheld/.test(await failsWith(db.query(`UPDATE ${T} SET email = NULL WHERE did = $1`, [BEN])) || ''), 'a row that is not withheld always has an address');
   await db.query(`UPDATE ${T} SET withheld = TRUE WHERE did = $1`, [ANN]);
   let r = await row(ANN);
-  ok(r.email === null && r.confirmed === null && r.read_at === null && r.withheld === true, 'withheld by hand: the address goes at once');
+  ok(r.email === null && r.email_confirmed === false && r.news_opt_in === false && r.notify_opt_in === false && r.withheld === true, 'withheld by hand: the address goes at once, and both choices with it');
   await keep(ANN, 'ann@again.example');
   r = await row(ANN);
-  ok(r.email === null && r.confirmed === null && r.read_at === null, 'a later sign-in keeps nothing');
-  await news(ANN, false);
+  ok(r.email === null && r.email_confirmed === false && r.withheld === true, 'a later sign-in keeps nothing');
+  await choose(ANN, true);
   r = await row(ANN);
-  ok(r.news === false && r.email === null && r.withheld === true, 'the choice still changes, and stays withheld');
-  ok((await row(BEN)).email === 'ben@example.com', 'the other account is as it was');
-  await db.query(`UPDATE ${T} SET withheld = FALSE WHERE did = $1`, [ANN]);
+  ok(r.news_opt_in === false && r.notify_opt_in === false && r.email === null, 'nor can a choice be turned on');
+  await forget(ANN);
+  ok((await row(ANN))?.withheld === true, 'a sign-in with no address leaves the mark where it is');
+  ok((await q(db, `SELECT count(*)::int AS n FROM ${T} WHERE news_opt_in AND email_confirmed`))[0].n === 0 && (await row(BEN)).email === 'ben@example.com', 'nobody withheld is on a mailing run, and the other account is as it was');
+  await db.query(`UPDATE ${T} SET withheld = FALSE, email = 'ann@back.example' WHERE did = $1`, [ANN]);
   await keep(ANN, 'ann@back.example');
-  ok((await row(ANN)).email === 'ann@back.example', 'put back by hand, the next sign-in keeps it again');
+  ok((await row(ANN)).email === 'ann@back.example' && (await row(ANN)).news_opt_in === false, 'put back by hand, the next sign-in keeps it again, the choices off until made again');
+  await forget(BEN);
+  ok((await row(BEN)) === undefined, 'an account with no address any more loses its row');
   await db.exec(readFileSync(join(SQL, '034_terms_and_email.sql'), 'utf8'));
-  ok((await row(ANN)).email === 'ann@back.example' && (await row(BEN)).withheld === false, 'run again: the same');
+  ok((await row(ANN)).email === 'ann@back.example' && (await row(ANN)).withheld === false, 'run again: the same');
   await db.close();
 });
 

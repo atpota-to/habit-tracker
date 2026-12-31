@@ -65,15 +65,6 @@
   padding: 0;
 }
 
-/* The account's email address in its sheet: a reading, as wide as it is. */
-.sheetAddress {
-  margin: 0;
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: var(--fw-bold);
-  overflow-wrap: anywhere;
-}
-
 /* An error in a sheet: ink words with the alert icon, never red (spec 10.5). */
 .sheetAlert {
   margin: 0;

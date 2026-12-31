@@ -6,8 +6,9 @@
 //
 // One centred column, as the sign-in pages: the two pages to read, the
 // public-records sentence, what is kept to reach the account where the
-// backend keeps addresses (D-40) with the news choice, off until ticked, and
-// Agree and continue. Agreeing is kept by the server (useAuth().acceptTerms,
+// backend keeps addresses (D-40), the newsletter's tick where it keeps one
+// for this account, off until ticked, and Agree and continue. Agreeing is
+// kept by the server (useAuth().acceptTerms,
 // sql/034), and the gate lets the app through once it answers; a failure
 // says so and stays here. Sign out is the way out.
 //
@@ -26,7 +27,7 @@ import s from './AcceptTerms.module.css'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
-// The news choice, kept while the page is away for one of the two it links
+// The newsletter's tick, kept while the page is away for one of the two it links
 // (the legal pages take its place, and Back returns here): per account.
 const ticked = new Set()
 
@@ -46,7 +47,7 @@ function Linked({ text }) {
 
 export default function AcceptTerms() {
   const { session, termsAccepted, contact, acceptTerms } = useAuth()
-  const words = termsWords({ accepted: termsAccepted ?? 0, email: contact.offered })
+  const words = termsWords({ accepted: termsAccepted ?? 0, email: contact.offered, held: contact.held })
   const titleId = useId()
   const agreeId = useId()
   const heading = useRef(null)
@@ -70,7 +71,7 @@ export default function AcceptTerms() {
     if (saving) return
     setSaving(true)
     setFailure(null)
-    const r = await acceptTerms(contact.offered ? { news } : {})
+    const r = await acceptTerms(words.news && news ? { news: true } : {})
     // Kept: the gate takes this screen away. Not kept: say so, and stay.
     if (r.ok) ticked.delete(did)
     else {

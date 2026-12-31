@@ -26,13 +26,14 @@ Guidelines are quoted from the version of October 16, 2026.
 2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs))
    before a build goes to App Review or to testers outside your team. They are
    live: the page the app opens said "Effective December 29, 2026" on 30 December.
-   The lines of 31 December (accepting the terms, the account's email address:
-   D-39, D-40) are in the repository and go live with that deploy; the date
-   then reads December 31.
-   **Before `ENABLE_EMAIL` is set on the backend** (`docs/EMAIL.md`), add
-   Email Address to the answers below and to `PrivacyInfo.xcprivacy`: the app
-   signs in through the same backend, so its accounts' addresses are kept too.
-   That is plan P16.3, and needs a Mac.
+   The lines of 31 December (accepting the terms, the account's email
+   address, the newsletter and email notifications, Resend: D-39, D-40) go
+   live with that deploy; the date then reads December 31.
+   **Before a build goes to App Review or to outside testers**, add Email
+   Address to the answers below and to `PrivacyInfo.xcprivacy`: the app signs
+   in through the same backend, so with `ENABLE_EMAIL` on (`docs/EMAIL.md`;
+   where it stands: `docs/SETUP.md`'s status) its accounts' addresses are kept
+   too. That is plan P16.3, and needs a Mac.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -133,12 +134,13 @@ follows and blocks as well, for as long as it is on.
   the service, as the policy says.
 - *Email Address*, *Payment Info*: the password and address someone signs up
   with are typed on their host's own page, and Apple takes the payment.
-  **This stops being true of Email Address the day `ENABLE_EMAIL` is on**
-  (D-40): the server then keeps the address the account's host gives at
-  sign-in, linked to the account, for App Functionality (notices about the
-  account and the terms) and, for someone who said yes to news, Developer's
-  Advertising or Marketing. The table above and the manifest must gain the
-  row first (`PrivacyManifestTests` holds one to the other).
+  **This is not true of Email Address while `ENABLE_EMAIL` is on** (D-40):
+  the server then keeps the address the account's host gives at sign-in,
+  linked to the account, for App Functionality (notices about the account and
+  the terms, and email notifications for someone who turned them on) and, for
+  someone who turned the newsletter on, Developer's Advertising or Marketing.
+  The table above and the manifest must gain the row before a build is
+  uploaded (`PrivacyManifestTests` holds one to the other).
 
 **Required-reason APIs.** The app and the widget call one category,
 `UserDefaults`: the App Group's values (`1C8F.1`), which fall back to the

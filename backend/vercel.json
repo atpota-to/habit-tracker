@@ -164,11 +164,7 @@
     },
     {
       "source": "/account/terms",
-      "destination": "/api/account/contact?what=terms"
-    },
-    {
-      "source": "/account/email",
-      "destination": "/api/account/contact?what=email"
+      "destination": "/api/account/terms"
     },
     {
       "source": "/moderation/report",
@@ -177,6 +173,22 @@
     {
       "source": "/spaces/read",
       "destination": "/api/spaces/read"
+    },
+    {
+      "source": "/account/email",
+      "destination": "/api/account/email"
+    },
+    {
+      "source": "/email/unsubscribe",
+      "destination": "/api/email/unsubscribe"
+    },
+    {
+      "source": "/email/notify",
+      "destination": "/api/email/notify"
+    },
+    {
+      "source": "/email/newsletter",
+      "destination": "/api/email/newsletter"
     },
     {
       "source": "/groups/:action",
@@ -205,6 +217,12 @@
     {
       "source": "/jwks.json",
       "destination": "/api/jwks"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/email/notify",
+      "schedule": "0 14 * * *"
     }
   ]
 }

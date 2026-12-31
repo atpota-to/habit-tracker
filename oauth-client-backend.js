@@ -76,8 +76,7 @@ const PROFILE_PREFIX = 'tracker-backend-profile-'
 const SESSION_CHECK_TIMEOUT_MS = 8000
 // The server answers `/account/delete` after about 35 seconds, 80 at most.
 const DELETE_TIMEOUT_MS = 120 * 1000
-// The terms and the email (/account/terms, /account/email): the backend may
-// ask the account's host on the way, which it gives a few seconds.
+// Accepting the terms (/account/terms): how long the backend gets to answer.
 const ACCOUNT_TIMEOUT_MS = 20 * 1000
 
 // The sign-ins this browser started and hasn't seen come back: `[{ nonce,
@@ -211,9 +210,10 @@ export class BackendOAuthClient {
     // or null when the backend didn't say.
     this.issuer = null
     // The newest terms version this account accepted, `{ accepted }` (0:
-    // none), and whether an email address is kept for it, `{ held, news }`,
-    // as the backend last said; null when it didn't (D-39, D-40). Never the
-    // address itself, which only loadEmail() reads, for the sheet that shows it.
+    // none), and whether an email address is kept for it, `{ held }`, as the
+    // backend last said; null when it didn't (D-39, D-40). Never the address
+    // itself, which only Settings reads, in memory, for the sheets that show
+    // it (src/services/emailService.js).
     this.terms = null
     this.email = null
     // `terms.accepted` as this launch's own session check gave it, or null
@@ -381,7 +381,7 @@ export class BackendOAuthClient {
     this.grants = data.grants || null
     this.issuer = typeof data.issuer === 'string' && data.issuer ? data.issuer : null
     this.terms = Number.isInteger(data.terms?.accepted) ? { accepted: data.terms.accepted } : null
-    this.email = data.email && typeof data.email === 'object' ? { held: data.email.held === true, news: data.email.news === true } : null
+    this.email = data.email && typeof data.email === 'object' ? { held: data.email.held === true } : null
     this.session = {
       did: u.did,
       sub: u.did,
@@ -937,7 +937,7 @@ export class BackendOAuthClient {
     }
   }
 
-  // ---- the terms and the account's email (D-39, D-40) ----
+  // ---- accepting the terms (D-39) ----
 
   // A JSON call to one of the backend's /account endpoints, as this session.
   // Resolves its answer; rejects with an Error carrying `status` (0 for no
@@ -968,60 +968,25 @@ export class BackendOAuthClient {
 
   /**
    * Keep that this account accepted the terms as the app showed them
-   * (backend/api/account/contact.js): `version` and `policyDate` are the
-   * app's own (constants/legal.js), `news: true` a yes to news by email.
-   * Resolves the newest version now kept, and the gate's copy moves with it;
-   * rejects as `_account` does, with nothing changed.
+   * (backend/api/account/terms.js): `version` and `policyDate` are the app's
+   * own (constants/legal.js); `news: true` is the newsletter's tick, which
+   * the backend turns on where it keeps an address for the account. Resolves
+   * the newest version now kept, and the gate's copy moves with it; rejects
+   * as `_account` does, with nothing changed.
    */
   async acceptTerms({ version, policyDate, news } = {}) {
     const did = this.userDid
     const data = await this._account('/account/terms', {
       method: 'POST',
-      body: { version, policyDate, client: 'web', ...(typeof news === 'boolean' ? { news } : {}) },
+      body: { version, policyDate, client: 'web', ...(news === true ? { news: true } : {}) },
     })
     const accepted = Number.isInteger(data.accepted) ? data.accepted : version
     if (did !== this.userDid) return accepted
     this.terms = { accepted }
     this.termsAtLaunch = accepted
-    if (news === true && this.email) this.email = { ...this.email, news: true }
     this._writeProfile(did)
     this._emit()
     return accepted
-  }
-
-  /**
-   * The email address kept for this account, read again from its host on the
-   * way: `{ address, confirmed, news, granted }` (`address` null for none;
-   * `granted` false when this sign-in can't read one, null when that couldn't
-   * be told). Only what `email` holds is kept on the device: never the address.
-   */
-  async loadEmail() {
-    const did = this.userDid
-    const data = await this._account('/account/email')
-    const out = {
-      address: typeof data.address === 'string' && data.address ? data.address : null,
-      confirmed: typeof data.confirmed === 'boolean' ? data.confirmed : null,
-      news: data.news === true,
-      granted: typeof data.granted === 'boolean' ? data.granted : null,
-    }
-    if (did === this.userDid) {
-      this.email = { held: !!out.address, news: out.news }
-      this._writeProfile(did)
-      this._emit()
-    }
-    return out
-  }
-
-  /** Say yes or no to news by email. Resolves the choice kept; rejects as `_account` does. */
-  async setEmailNews(news) {
-    const did = this.userDid
-    const data = await this._account('/account/email', { method: 'POST', body: { news: news === true } })
-    if (did === this.userDid) {
-      this.email = { held: this.email?.held === true, news: data.news === true }
-      this._writeProfile(did)
-      this._emit()
-    }
-    return data.news === true
   }
 
   /**

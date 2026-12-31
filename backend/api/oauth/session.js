@@ -10,7 +10,8 @@ const { frontendSessionStore } = require('../../lib/oauth-storage');
 const config = require('../../lib/config');
 const scopes = require('../../lib/scopes');
 const { notifyConfig: spaceNotifyConfig } = require('../../lib/space-notify');
-const { acceptedVersion, contactOf } = require('../../lib/account-contact');
+const { acceptedVersion } = require('../../lib/account-terms');
+const { emailHeld } = require('../../lib/account-email');
 const { getSupabaseClient } = require('../../lib/supabase');
 
 const PUBLIC_APPVIEW_URL = (process.env.PUBLIC_APPVIEW_URL || 'https://public.api.bsky.app').replace(/\/+$/, '');
@@ -162,14 +163,15 @@ module.exports = async (req, res) => {
       console.warn(`⚠️ [Session] No OAuth session available for ${userDid} - returning basic session info`);
     }
 
-    // Which terms this account accepted (D-39) and whether an address is kept
-    // for it (D-40): sql/034's two tables. Unknown (no table, a failed read)
-    // is null, and the app never holds anyone at the terms on an unknown.
+    // Which terms this account accepted (D-39, sql/034) and whether an
+    // address is kept for it (D-40, lib/account-email.js). Unknown (no table,
+    // a failed read) is null, and the app never holds anyone at the terms on
+    // an unknown.
     const db = getSupabaseClient();
     const [accepted, kept] = db
       ? await Promise.all([
           acceptedVersion(db, userDid).catch(() => ({ known: false })),
-          config.emailEnabled ? contactOf(db, userDid).catch(() => ({ known: false })) : { known: false },
+          config.emailEnabled ? emailHeld(userDid) : { known: false },
         ])
       : [{ known: false }, { known: false }];
 
@@ -200,19 +202,21 @@ module.exports = async (req, res) => {
         accountDeletion: validation.canDelete === true,
         // `terms`: acceptances are kept here (sql/034), so the app may ask.
         // `email`: this deployment asks for the account's address at sign-in
-        // and keeps it (ENABLE_EMAIL). `emailGrant`: THIS sign-in may read it;
-        // one from before the flag can't, and brings it at the next sign-in.
+        // and keeps it (ENABLE_EMAIL). Whether THIS sign-in may read it is
+        // `grants.email`: one from before the flag can't, and brings the
+        // address at the next sign-in.
         terms: accepted.known === true,
         email: config.emailEnabled === true && kept.known === true,
-        emailGrant: config.emailEnabled === true && !!grants && scopes.allowsEmail(grants.scope),
       },
       // The newest terms version this account accepted (0: none), or null
       // when it couldn't be read.
       terms: accepted.known ? { accepted: accepted.version } : null,
-      // Whether an address is kept and the news choice; never the address.
-      email: kept.known ? { held: !!kept.address, news: kept.news === true } : null,
+      // Whether an address is kept; never the address (GET /account/email
+      // gives that, to its own account, when Settings asks).
+      email: kept.known ? { held: kept.held === true } : null,
       // { scope, generic, anyCollection, collections, missingAppCollections,
-      // images } or null when the grant couldn't be read (treat as unknown).
+      // images, email } or null when the grant couldn't be read (treat as
+      // unknown).
       grants,
       // The server that issued the sign-in, or null when it couldn't be read.
       issuer,

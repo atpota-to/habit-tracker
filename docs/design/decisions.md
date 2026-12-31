@@ -50,7 +50,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 | D-38 | Old check-ins follow their tracker off the profile | the feeds, profiles, a check-in's More, a tracker's settings | decided |
 | D-39 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
-| D-40 | The account's email address: everyone's, for notices; news only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
+| D-40 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -64,8 +64,9 @@ and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
 mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29.
 D-39 and D-40 (the terms, and the account's email address) are the owner's of
 2026-12-31, each to one question; their numbered details are defaults chosen
-while building, and D-40's words need the owner's review before the switch
-that turns it on (`ENABLE_EMAIL`) is set.
+while building. D-40 stands on the owner's earlier email branch (#170: the
+address at sign-in, two opt-ins, sending through Resend), which the owner
+chose to keep the same day.
 
 ---
 
@@ -1257,34 +1258,41 @@ Chosen while building, and open to change:
    `sql/034` is applied and the policy's words are live. Off, sign-in asks for
    nothing new and nothing is kept.
 2. **From the host, and nowhere else.** The backend reads
-   `com.atproto.server.getSession` with the account's own sign-in, at sign-in
-   and when Settings' Email sheet opens. Nothing a browser sends is ever kept
-   as an address, and there is no field to type one in.
-3. **Never on the device, never in a record.** The session answer says only
-   whether an address is kept and whether news is on. The sheet reads the
-   address when it opens and keeps it in memory.
+   `com.atproto.server.getSession` with the account's own sign-in, at each
+   sign-in. Nothing a browser sends is ever kept as an address, and there is
+   no field to type one in. A sign-in whose host gives none removes the row.
+3. **Never stored on the device, never in a record.** The session answer says
+   only whether an address is kept. Settings reads the address when it opens,
+   to say where the two choices send to, and holds it in memory.
 4. **A host that says no still signs in.** A host that refuses the new
    permission is asked again without it (`scopes.askInTurn`), as for spaces.
    Whether a host lets a person untick that one line is the host's to decide,
    and has not been seen.
 5. **People already signed in** have no such permission on their sign-in. The
-   address comes with their next one (sessions last 30 days), and the sheet
-   says so.
-6. **News is a separate yes, off to begin with**: a box on the terms step
-   ("Also email me tips and news about Ethogram") and in Settings' Email
-   sheet, changed at any time. Kept with when it was last changed.
-7. **Nothing sends mail yet.** No mail service is chosen. Before the first
-   message: a service (and its line in the policy's Services we rely on), a
-   way to stop news from the message itself, and the company's postal address
-   in each one (`docs/EMAIL.md`).
+   address comes with their next one (sessions last 30 days); until then
+   Settings shows no email rows for them.
+6. **Two separate yeses, each off to begin with.** The newsletter (tips,
+   onboarding and news) and email notifications (at most one message a day
+   listing what the app's own notifications hold). Both are rows in Settings,
+   shown only where an address is kept; the newsletter is also a box on the
+   terms step ("Also email me the newsletter: tips and news about Ethogram"),
+   drawn only where an address is kept. Each is kept with when it was last
+   changed, and sent only to an address the host says is confirmed.
+7. **Sending is built and not connected.** Mail goes through Resend
+   (`backend/lib/email-send.js`), with an unsubscribe link signed per account
+   in every message and the company's postal address in its foot. Nothing
+   sends until `RESEND_API_KEY` and `EMAIL_FROM` are set (`docs/SETUP.md`
+   §9a). There is no sender yet for a notice to everyone, and no onboarding
+   sequence (`docs/EMAIL.md`).
 8. **Stopping.** Delete account deletes the address. Someone who only wants
    the address gone asks through Contact, and the owner sets `withheld` on
-   their row (`sql/034`): the address is cleared and no later sign-in keeps it
-   again. There is no switch for that in the app, by the decision above.
-9. **The policy** names the address, what it is for, where it comes from and
-   how long it is kept (`src/constants/legal.js`, effective 2026-12-31). It
-   was written from the code, and nobody qualified has read it against data
-   protection law.
+   their row (`sql/034`): the address and both choices are cleared and no
+   later sign-in keeps it again. There is no switch for that in the app, by
+   the decision above.
+9. **The policy** names the address, what it is for, where it comes from, who
+   sends the mail and how long it is kept (`src/constants/legal.js`, effective
+   2026-12-31). It was written from the code, and nobody qualified has read it
+   against data protection law.
 10. **iOS** signs in through the same backend, so with the switch on an
     account that signs in there is asked for the same permission and its
     address is kept. The App Store privacy label has to say so before a build

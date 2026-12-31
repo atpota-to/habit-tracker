@@ -29,8 +29,11 @@ All under the deployment origin (rewrites in `vercel.json`):
 | `/oauth/proxy` | POST (`Authorization: Bearer`, `X-XRPC-Method: <nsid>`, optional `X-Atproto-Proxy`) | Executes the XRPC method against the user's PDS; `{ success, data }`. |
 | `/oauth/upload-blob` | POST (`Authorization: Bearer`) | `{ blob:<base64>, encoding }` → uploads, returns the blob ref. |
 | `/oauth/logout` | POST (`Authorization: Bearer`) | Revokes tokens with the PDS and deletes the session(s). |
-| `/account/terms` | POST (`Authorization: Bearer`) | `{ version, policyDate, client?, news? }` → `{ success, accepted }`: keeps that the session's account accepted that version of the terms (D-39; the first acceptance of a version stands). `news: true` also says yes to news by email. 503 `not_configured` until `sql/034` is applied. |
-| `/account/email` | GET, POST (`Authorization: Bearer`) | GET reads the account's address again from its host where the sign-in allows, and answers `{ success, address, confirmed, news, granted }`; POST `{ news }` keeps the choice about news by email. 503 `not_configured` without `ENABLE_EMAIL` or `sql/034` (D-40, `../docs/EMAIL.md`). An address is never taken from a request, never logged, and never in `/oauth/session`'s answer, which says only `terms: { accepted }` and `email: { held, news }`. |
+| `/account/terms` | POST (`Authorization: Bearer`) | `{ version, policyDate, client?, news? }` → `{ success, accepted, news }`: keeps that the session's account accepted that version of the terms (D-39; the first acceptance of a version stands). `news: true` also turns the newsletter on, where an address is kept for the account and `ENABLE_EMAIL` is on; it never turns anything off. 503 `not_configured` until `sql/034` is applied. |
+| `/account/email` | GET, POST (`Authorization: Bearer`) | The address kept for the session's account and its two opt-ins: `{ success, email, confirmed, news, notifications }` (`email: null` when none is kept). POST `{ news?, notifications? }` changes a choice; 409 `NO_EMAIL` with no address kept (D-40, `../docs/EMAIL.md`). An address is never taken from a request, never logged, and never in `/oauth/session`'s answer, which says only `terms: { accepted }` and `email: { held }`. |
+| `/email/unsubscribe` | GET, POST (`?did=&kind=&token=`) | The link in every newsletter and digest: GET shows one button, POST turns that kind off (also RFC 8058 one-click). The token is an HMAC with `EMAIL_UNSUBSCRIBE_SECRET`; no sign-in. |
+| `/email/notify` (cron: `/api/email/notify`) | GET or POST (`Authorization: Bearer <CRON_SECRET>`) | The daily notification digest, to accounts that turned email notifications on. `vercel.json` runs it at 14:00 UTC. 503 until Resend is set up (`../docs/SETUP.md` §9a). |
+| `/email/newsletter` | POST (`Authorization: Bearer <EMAIL_ADMIN_SECRET>`) | Sends a newsletter issue to accounts that turned the newsletter on; a dry run unless `dryRun` is `false`. |
 | `/oauth-client-metadata.json` | GET | OAuth client metadata document. |
 | `/jwks.json` | GET | Public JWKS (verifies the `private_key_jwt` client assertions). |
 | `/push/config` | GET | Check-in reminders: `{ configured, publicKey }` (the VAPID key browsers subscribe with; `configured: false` until the reminder env is set). |
@@ -76,7 +79,8 @@ See `env.example`. Summary:
 | `OAUTH_CLIENT_ID` | `https://<backend-domain>/oauth-client-metadata.json`. |
 | `OAUTH_REDIRECT_URI` | `https://<backend-domain>/oauth/callback`. |
 | `FRONTEND_URL` | The frontend origin to redirect back to (the allowed web redirect target). |
-| `ENABLE_EMAIL` | Optional: `true` asks each account's host at sign-in for permission to read its email address (`account:email`) and keeps the address in `trackerapp_account_emails` (D-40; needs `sql/034`; `../docs/EMAIL.md`). Off, nothing is asked for or kept. A host that refuses the word is asked again without it. |
+| `ENABLE_EMAIL` | Optional: `true` asks each account's host at sign-in for permission to read its email address (`account:email`) and keeps the address in `trackerapp_account_emails` (D-40; needs `sql/027_account_email`, `028_email_sending` and `034`; `../docs/EMAIL.md`). Off, nothing is asked for or kept. A host that refuses the word is asked again without it. |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_UNSUBSCRIBE_SECRET`, `EMAIL_ADMIN_SECRET` | Optional: sending email through Resend (`../docs/SETUP.md` §9a has each, and the optional `EMAIL_REPLY_TO`, `EMAIL_POSTAL_ADDRESS`, `EMAIL_APP_URL`). Without the first three nothing sends. |
 | `NATIVE_HTTPS_REDIRECTS` | Optional: the native app's claimed https callback(s), comma-separated, e.g. `https://<frontend-domain>/oauth/native` (an associated domain of the app). The one to use. Leave unset until the iOS app ships. |
 | `NATIVE_REDIRECT_URIS` | Optional fallback: a private-use scheme callback, e.g. `app.ethogram://oauth/callback`. Any app on a device can claim a scheme: don't set it in production where the https kind works (below). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | Optional: Stripe supporters (unset, the Stripe endpoints answer 503 and the web sheet offers Patreon only). With Stripe on, the webhook secret is required: without it the webhook applies nothing. |
@@ -171,9 +175,10 @@ The optional features need their own: `024_push_reminders.sql` (reminders),
 `016_supporters.sql` then `027_supporters_apple.sql` (supporters; deploy this
 backend first, then apply 027 right after it is live, and never run a backend
 from before 027 again once it is in: `../docs/SUPPORTERS.md`),
-`021_moderation.sql` (reports), `034_terms_and_email.sql` (the terms step, and
-with `ENABLE_EMAIL` the account's address; without it nobody is asked to
-accept anything and `/account/*` answers 503).
+`021_moderation.sql` (reports), `027_account_email.sql`,
+`028_email_sending.sql` and `034_terms_and_email.sql` (the terms step, and
+with `ENABLE_EMAIL` the account's address and its email choices; without 034
+nobody is asked to accept anything and `/account/terms` answers 503).
 `../docs/SETUP.md` has the full list and what is applied where.
 
 ## Deploy

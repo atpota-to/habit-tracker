@@ -32,8 +32,7 @@ const { frontendSessionStore, callbackReplayStore } = require('../../lib/oauth-s
 const config = require('../../lib/config');
 const scopes = require('../../lib/scopes');
 const { rememberWanted, registeredNsids } = require('../../lib/scope-registry');
-const { refreshEmail } = require('../../lib/account-contact');
-const { getSupabaseClient } = require('../../lib/supabase');
+const { recordAccountEmail } = require('../../lib/account-email');
 
 // The frontend address with `error` set as a query param (never joined as
 // text, so an address that already carries a query keeps it whole).
@@ -201,14 +200,15 @@ module.exports = async (req, res) => {
       console.warn('⚠️ [Callback] Could not record the granted collections:', e.message);
     }
 
-    // The account's email address (D-40, ENABLE_EMAIL), where this sign-in
-    // may read it: asked of the host and kept, a few seconds at most. Awaited
-    // (work after res.redirect() may never run) and never a reason to fail:
-    // the next sign-in, or the Email row, reads it again.
-    if (config.emailEnabled && granted) {
-      const kept = await refreshEmail({ db: getSupabaseClient(), did: userDID, session, granted, enabled: true });
-      console.log(`✉️ [Callback] Email ${kept ? 'kept' : 'not read'}`);
-    }
+    // Keep the account's email address (D-40) where the deployment asks for
+    // it (ENABLE_EMAIL) and this sign-in's grant covers it
+    // (lib/account-email.js): asked of the host, a few seconds at most.
+    // Awaited (work after res.redirect() may never run) and never a reason
+    // to fail the sign-in: the next one reads it again.
+    const emailKept = await recordAccountEmail(userDID, session, {
+      allowed: config.emailEnabled === true && scopes.allowsEmail(granted),
+    });
+    if (config.emailEnabled) console.log(`✉️ [Callback] Email ${emailKept}`);
 
     // Create a frontend session token
     const sessionToken = await frontendSessionStore.create(userDID);

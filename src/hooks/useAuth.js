@@ -37,8 +37,9 @@
 // newest terms version the account had accepted when this launch asked (null
 // when the backend didn't say, offline included), which the gate reads with
 // utils/terms.js#termsDue, and `acceptTerms({ news })` keeps an acceptance;
-// `contact` is `{ offered, held, news }` (`offered`: this backend keeps
-// addresses), and `loadEmail()` and `setEmailNews(yes)` are the Email sheet's.
+// `contact` is `{ offered, held }` (`offered`: this backend keeps addresses;
+// `held`: it keeps one for this account). The address and the two email
+// choices are Settings' own read (hooks/useEmailChoices.js).
 import { useEffect, useState } from 'react'
 import { BackendOAuthClient } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
@@ -87,7 +88,7 @@ let _state = {
   signInReason: null,
   accounts: [],
   termsAccepted: null,
-  contact: { offered: false, held: false, news: false },
+  contact: { offered: false, held: false },
 }
 let _initPromise = null
 let _watching = false
@@ -109,7 +110,6 @@ const termsOf = (client) => ({
   contact: {
     offered: client.capabilities?.email === true,
     held: client.email?.held === true,
-    news: client.email?.news === true,
   },
 })
 
@@ -320,7 +320,7 @@ function login(handle, opts) {
 
 /**
  * Keep that the account in use accepted the terms as shown
- * (constants/legal.js's version and date), with a yes to news by email when
+ * (constants/legal.js's version and date), turning the newsletter on when
  * `news` is true. Resolves `{ ok: true }`, and the gate lets the app through;
  * `{ ok: false, reason }` ('offline' with no answer, else 'failed') with
  * nothing changed. Never for an account on its way out (deletionStore).
@@ -330,33 +330,10 @@ async function acceptTerms({ news } = {}) {
   const did = client.userDid
   if (!did || !mayWrite(did)) return { ok: false, reason: 'failed' }
   try {
-    await client.acceptTerms({ version: TERMS_VERSION, policyDate: POLICY_DATE, ...(typeof news === 'boolean' ? { news } : {}) })
+    await client.acceptTerms({ version: TERMS_VERSION, policyDate: POLICY_DATE, ...(news === true ? { news: true } : {}) })
     return { ok: true }
   } catch (e) {
     return { ok: false, reason: e?.status === 0 ? 'offline' : 'failed' }
-  }
-}
-
-/** The address kept for the account in use (the client's loadEmail), or null when it couldn't be read. */
-async function loadEmail() {
-  const client = getClient()
-  if (!client.userDid || !mayWrite(client.userDid)) return null
-  try {
-    return await client.loadEmail()
-  } catch {
-    return null
-  }
-}
-
-/** Say yes or no to news by email. Resolves whether it was kept. */
-async function setEmailNews(news) {
-  const client = getClient()
-  if (!client.userDid || !mayWrite(client.userDid)) return false
-  try {
-    await client.setEmailNews(news)
-    return true
-  } catch {
-    return false
   }
 }
 
@@ -438,7 +415,7 @@ async function forgetAccount(otherDid) {
 }
 
 // For scripts/check-account-deletion.mjs, which has pages and no React.
-export { acceptTerms, changesLeft, ensureInit as startAuth, forgetAccount, forgetCosts, loadEmail, login, mayLeave, requestAccess, setEmailNews, signOutAccount, signOutEverywhere, switchAccount, unkeptChanges }
+export { acceptTerms, changesLeft, ensureInit as startAuth, forgetAccount, forgetCosts, login, mayLeave, requestAccess, signOutAccount, signOutEverywhere, switchAccount, unkeptChanges }
 
 // Stable across renders, so an effect can depend on it.
 const checkAccounts = () => getClient().checkAccounts()
@@ -470,8 +447,6 @@ export function useAuth() {
     requestAccess,
     mayLeave,
     acceptTerms,
-    loadEmail,
-    setEmailNews,
     switchAccount,
     changesLeft,
     unkeptChanges,

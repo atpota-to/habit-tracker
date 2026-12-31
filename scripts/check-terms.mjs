@@ -1,22 +1,24 @@
 #!/usr/bin/env node
-// Accepting the terms (D-39) and the account's email address (D-40): the web's
-// side. The server's is backend/scripts/check-account-contact.mjs.
+// Accepting the terms (D-39), and what the terms step and the app say about
+// the account's email address (D-40): the web's side. The server's is
+// backend/scripts/check-account-terms.mjs; the scope words, the email
+// service's answers and the sending are scripts/check-oauth-scopes.mjs's.
 //
 //   node scripts/check-terms.mjs
 //
 //   utils/terms.js       when the terms are due, every word of the terms
-//                        screen and of Settings' Email row and sheet
+//                        screen, the newsletter's tick among them
 //   app/gate.js          where the 'terms' phase sits (its cases are in
 //                        check-shell's "gate · gatePhase")
 //   oauth-client-backend the session answer's `terms` and `email`, what this
-//                        launch was told (the gate reads only that), the
-//                        three calls, and that an address is never kept on
-//                        the device, against a fake backend
+//                        launch was told (the gate reads only that), the one
+//                        call, and that an address is never kept on the
+//                        device, against a fake backend
 //   the sources          the legal pages open under the gate and lead back,
-//                        the Email row is Settings' alone and only where the
-//                        backend keeps addresses, the screens take their
-//                        words from utils/terms.js, the policy says what is
-//                        kept
+//                        the two email rows are Settings' alone and only
+//                        where an address is kept, nothing of an account on
+//                        its way out is read or saved, the screens take their
+//                        words from the models, the policy says what is kept
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -45,6 +47,7 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const T = await load('src/utils/terms.js')
 const LG = await load('src/constants/legal.js')
 const gate = await load('src/app/gate.js')
+const Y = await load('src/utils/youSettings.js')
 const { APP_NAME } = await load('src/constants/app.js')
 
 await group('terms · when they are due', () => {
@@ -70,7 +73,10 @@ await group('terms · the screen’s words', () => {
   const withEmail = T.termsWords({ accepted: 0, email: true })
   ok(/email address/.test(withEmail.email) && /account host shares/.test(withEmail.email), 'where addresses are kept: it says so, and where the address comes from')
   ok(/account/.test(withEmail.email) && /changes to these terms/.test(withEmail.email), 'and what it is for')
-  ok(withEmail.news === `Also email me tips and news about ${APP_NAME}`, 'the one choice')
+  ok(withEmail.news === null, 'no address kept for this account: nowhere to send a newsletter, so no tick')
+  const held = T.termsWords({ accepted: 0, email: true, held: true })
+  ok(held.news === `Also email me the newsletter: tips and news about ${APP_NAME}` && held.email === withEmail.email, 'an address kept: the one choice, by the name Settings gives it')
+  ok(T.termsWords({ accepted: 0, email: false, held: true }).news === null, 'a backend that keeps no addresses offers none, whatever else it says')
   ok(eq(T.termsWords(), first), 'no arguments: the first time, no email')
   ok(eq(T.TERMS_LINKS.map((l) => [l.id, l.href]), [['terms', LG.TERMS_PATH], ['privacy', LG.PRIVACY_PATH]]), 'the two links')
   for (const l of T.TERMS_LINKS) ok(first.read.includes(`{${l.id}}`) && again.read.includes(`{${l.id}}`), `the sentence has a place for ${l.id}`)
@@ -78,49 +84,26 @@ await group('terms · the screen’s words', () => {
   ok(T.termsFailure() === T.termsFailure('failed'), 'no reason: the plain one')
 })
 
-await group('email · the row and the sheet', () => {
-  ok(T.emailRowValue({ offered: true, held: false, news: false }) === 'No address yet', 'no address kept')
-  ok(T.emailRowValue({ offered: true, held: false, news: true }) === 'No address yet', 'a choice with no address still says so')
-  ok(T.emailRowValue({ offered: true, held: true, news: false }) === 'Notices only', 'an address, no news')
-  ok(T.emailRowValue({ offered: true, held: true, news: true }) === 'Notices and news', 'an address and news')
-  ok(T.emailRowValue(null) === 'No address yet', 'nothing known')
-
-  ok(T.hostName('https://bsky.social') === 'bsky.social' && T.hostName('https://pds.example:8443/') === 'pds.example:8443', 'the host from the issuer')
-  ok(T.hostName('') === null && T.hostName(null) === null && T.hostName('not a url') === null, 'no issuer, or not one: null')
-
-  const kept = T.emailSheetWords({ address: 'a@b.example', confirmed: true, news: false, granted: true }, 'https://bsky.social')
-  ok(kept.address === 'a@b.example', 'the address as it is')
-  ok(eq(kept.lines, ['From your account at bsky.social. Change it there.', `${APP_NAME} uses it for notices about your account and about changes to its terms.`]), 'where it is from and what it is for')
-  ok(kept.newsNote === null, 'with an address the choice needs no note')
-  const unconfirmed = T.emailSheetWords({ address: 'a@b.example', confirmed: false, news: true, granted: true }, 'https://bsky.social')
-  ok(unconfirmed.lines.length === 3 && /isn’t confirmed/.test(unconfirmed.lines[1]), 'an address the host hasn’t confirmed: said')
-  ok(T.emailSheetWords({ address: 'a@b.example', confirmed: null, news: false, granted: true }, 'https://bsky.social').lines.length === 2, 'a host that didn’t say: nothing claimed')
-  ok(T.emailSheetWords({ address: 'a@b.example', confirmed: true }, null).lines[0] === 'From your account’s host. Change it there.', 'no issuer known')
-  const old = T.emailSheetWords({ address: null, confirmed: null, news: false, granted: false }, 'https://bsky.social')
-  ok(old.address === null && eq(old.lines, [`${APP_NAME} reads your address when you sign in. Sign out and in again to share it.`]), 'a sign-in from before: how to share it')
-  const none = T.emailSheetWords({ address: null, confirmed: null, news: false, granted: true }, 'https://bsky.social')
-  ok(eq(none.lines, [`bsky.social gave ${APP_NAME} no address for your account.`]), 'a host that gave none')
-  ok(eq(T.emailSheetWords({ address: null, granted: true }, null).lines, [`Your account’s host gave ${APP_NAME} no address.`]), '…with no issuer known')
-  const unknown = T.emailSheetWords({ address: null, confirmed: null, news: false, granted: null }, 'https://bsky.social')
-  ok(eq(unknown.lines, [`${APP_NAME} has no address for your account yet.`]), 'a grant that couldn’t be read: no guess about the host')
-  for (const w of [old, none, unknown]) ok(w.newsNote === `Nothing is sent until ${APP_NAME} has your address.`, 'no address: the choice says nothing is sent yet')
-  ok(kept.newsLabel === `Email me tips and news about ${APP_NAME}` && none.newsLabel === kept.newsLabel, 'the choice’s label')
-  ok(eq(T.emailSheetWords(null, null).lines, [`${APP_NAME} has no address for your account yet.`]), 'nothing loaded')
-  ok(T.EMAIL_WORDS.title === 'Email' && Object.values(T.EMAIL_WORDS).every((w) => typeof w === 'string' && w), 'the sheet’s other words')
+await group('email · the two rows’ sheets', () => {
+  const news = Y.emailNewsChoices()
+  const notify = Y.emailNotificationChoices()
+  ok(eq(news.map((c) => [c.value, c.title]), [['on', 'On'], ['off', 'Off']]) && eq(notify.map((c) => [c.value, c.title]), [['on', 'On'], ['off', 'Off']]), 'On and Off for each')
+  ok(/newsletter/.test(news[0].description) && /tips/.test(news[0].description), 'the newsletter says what it brings, tips among it')
+  ok(/about your account/.test(news[1].description), 'off still says we may write about the account')
+  ok(/as well as in the app/.test(notify[0].description) && /stay in the app/.test(notify[1].description), 'email notifications: beside the app’s own, or only there')
+  ok(Y.emailSheetWords('a@b.example') === 'Sent to a@b.example, the address your account host shares with us. Change it with your account host.', 'the sheet names the address and where to change it')
+  ok(Y.emailSheetWords(null) === '' && Y.emailSheetWords('') === '', 'no address: nothing said')
 })
 
 await group('words · none of the marks the copy rules forbid', () => {
   const all = [
-    ...Object.values(T.termsWords({ accepted: 0, email: true })),
-    ...Object.values(T.termsWords({ accepted: 1, email: true })),
+    ...Object.values(T.termsWords({ accepted: 0, email: true, held: true })),
+    ...Object.values(T.termsWords({ accepted: 1, email: true, held: true })),
     T.termsFailure('offline'),
     T.termsFailure('failed'),
-    ...Object.values(T.EMAIL_WORDS),
-    ...[true, false, null].flatMap((granted) => {
-      const w = T.emailSheetWords({ address: granted ? 'a@b.example' : null, confirmed: false, granted }, 'https://bsky.social')
-      return [...w.lines, w.newsLabel, w.newsNote]
-    }),
-    ...['a', 'b', 'c'].map((_, i) => T.emailRowValue({ held: i > 0, news: i > 1 })),
+    ...Y.emailNewsChoices().flatMap((c) => [c.title, c.description]),
+    ...Y.emailNotificationChoices().flatMap((c) => [c.title, c.description]),
+    Y.emailSheetWords('a@b.example'),
   ].filter((w) => typeof w === 'string')
   ok(all.length > 20, `words gathered (${all.length})`)
   for (const w of all) {
@@ -180,7 +163,7 @@ if (esbuild) {
   put('localStorage', local)
   put('sessionStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
 
-  // The backend: what /oauth/session says, and what the two /account calls do.
+  // The backend: what /oauth/session says, and what /account/terms does.
   let session = {}
   let account = {}
   const asked = []
@@ -252,37 +235,41 @@ if (esbuild) {
 
     await group('client · offline, the gate never asks', async () => {
       signIn()
-      session = { capabilities: { terms: true, email: true }, terms: { accepted: 0 }, email: { held: true, news: true } }
+      session = { capabilities: { terms: true, email: true }, terms: { accepted: 0 }, email: { held: true, news: true, email: ADDRESS, address: ADDRESS } }
       let c = await start()
       ok(c.termsAtLaunch === 0, 'online: told')
       const profile = JSON.parse(local.getItem(`tracker-backend-profile-${ME}`))
-      ok(eq(profile.terms, { accepted: 0 }) && eq(profile.email, { held: true, news: true }), 'the profile cache keeps what was said')
+      ok(eq(profile.terms, { accepted: 0 }) && eq(profile.email, { held: true }), 'the profile cache keeps what was said: that one is held, and nothing more')
+      ok(!onDevice().includes(ADDRESS) && !onDevice().includes('mail.example'), 'an address a backend sent by mistake is nowhere in this device’s storage')
       session = new Error('offline')
       c = await start()
-      ok(c.session?.did === ME && eq(c.terms, { accepted: 0 }) && eq(c.email, { held: true, news: true }), 'offline: the cached answer is there to read…')
+      ok(c.session?.did === ME && eq(c.terms, { accepted: 0 }) && eq(c.email, { held: true }), 'offline: the cached answer is there to read…')
       ok(c.termsAtLaunch === null && !T.termsDue(c.termsAtLaunch), '…but this launch wasn’t told, so nothing is due')
     })
 
     await group('client · accepting', async () => {
       signIn()
-      session = { capabilities: { terms: true, email: true }, terms: { accepted: 0 }, email: { held: false, news: false } }
+      session = { capabilities: { terms: true, email: true }, terms: { accepted: 0 }, email: { held: true } }
       const c = await start()
       let emitted = 0
       c.onChange(() => emitted++)
-      account = { 'POST /account/terms': { status: 200, body: { success: true, accepted: LG.TERMS_VERSION } } }
+      account = { 'POST /account/terms': { status: 200, body: { success: true, accepted: LG.TERMS_VERSION, news: true } } }
       asked.length = 0
       const got = await c.acceptTerms({ version: LG.TERMS_VERSION, policyDate: LG.POLICY_DATE, news: true })
       ok(got === LG.TERMS_VERSION, 'resolves the version kept')
       ok(eq(asked.map((a) => [a.method, a.path, a.bearer]), [['POST', '/account/terms', 'TOKEN']]), 'one call, as this session')
-      ok(eq(asked[0].body, { version: LG.TERMS_VERSION, policyDate: LG.POLICY_DATE, client: 'web', news: true }), 'the version and date the app showed, from the web, with the choice')
+      ok(eq(asked[0].body, { version: LG.TERMS_VERSION, policyDate: LG.POLICY_DATE, client: 'web', news: true }), 'the version and date the app showed, from the web, with the newsletter’s tick')
       ok(c.termsAtLaunch === LG.TERMS_VERSION && eq(c.terms, { accepted: LG.TERMS_VERSION }) && !T.termsDue(c.termsAtLaunch), 'the gate’s copy moves: no longer due')
-      ok(eq(c.email, { held: false, news: true }), 'the choice is known at once')
+      ok(eq(c.email, { held: true }) && !onDevice().includes('"news"'), 'the choice itself is the server’s to keep: nothing of it on the device')
       ok(emitted >= 1, 'and the app is told')
       ok(eq(JSON.parse(local.getItem(`tracker-backend-profile-${ME}`)).terms, { accepted: LG.TERMS_VERSION }), 'the cache has it')
 
       asked.length = 0
       await c.acceptTerms({ version: LG.TERMS_VERSION, policyDate: LG.POLICY_DATE })
-      ok(!('news' in asked[0].body), 'no choice offered: none sent')
+      ok(!('news' in asked[0].body), 'no tick: nothing sent about the newsletter')
+      asked.length = 0
+      await c.acceptTerms({ version: LG.TERMS_VERSION, policyDate: LG.POLICY_DATE, news: false })
+      ok(!('news' in asked[0].body), 'an unticked box turns nothing off: nothing sent')
 
       // Not kept: nothing changes.
       session = { capabilities: { terms: true }, terms: { accepted: 0 } }
@@ -300,38 +287,11 @@ if (esbuild) {
       }
     })
 
-    await group('client · the address is read, shown and never kept', async () => {
+    await group('client · signing out leaves nothing of the terms or the email', async () => {
       signIn()
-      session = { capabilities: { terms: true, email: true, emailGrant: true }, terms: { accepted: LG.TERMS_VERSION }, email: { held: false, news: false } }
+      session = { capabilities: { terms: true, email: true }, terms: { accepted: LG.TERMS_VERSION }, email: { held: true } }
       const c = await start()
-      ok(!onDevice().includes('@'), 'nothing like an address on the device to begin with')
-      account = { 'GET /account/email': { status: 200, body: { success: true, address: ADDRESS, confirmed: true, news: false, granted: true } } }
-      const got = await c.loadEmail()
-      ok(eq(got, { address: ADDRESS, confirmed: true, news: false, granted: true }), 'the sheet gets the address')
-      ok(eq(c.email, { held: true, news: false }), 'the client keeps only that there is one')
-      ok(!onDevice().includes(ADDRESS) && !onDevice().includes('mail.example'), 'the address is nowhere in this device’s storage')
-      ok(!JSON.stringify(c.session).includes(ADDRESS), 'nor in the session')
-
-      account = { 'GET /account/email': { status: 200, body: { success: true, address: null, confirmed: null, news: true, granted: false } } }
-      ok(eq(await c.loadEmail(), { address: null, confirmed: null, news: true, granted: false }) && eq(c.email, { held: false, news: true }), 'none kept, a sign-in that can’t read one')
-      account = { 'GET /account/email': { status: 200, body: { success: true, address: '', news: false } } }
-      ok(eq(await c.loadEmail(), { address: null, confirmed: null, news: false, granted: null }), 'an empty answer is no address, and nothing is guessed')
-
-      account = { 'POST /account/email': { status: 200, body: { success: true, news: true } } }
-      asked.length = 0
-      ok((await c.setEmailNews(true)) === true && eq(asked[0].body, { news: true }) && c.email.news === true, 'the choice: kept, and known')
-      account = { 'POST /account/email': { status: 200, body: { success: true, news: false } } }
-      ok((await c.setEmailNews(false)) === false && c.email.news === false, 'and taken back')
-      asked.length = 0
-      await c.setEmailNews('yes')
-      ok(eq(asked[0].body, { news: false }), 'only true is a yes')
-
-      account = { 'GET /account/email': { status: 503, body: { error: 'not_configured' } }, 'POST /account/email': new Error('offline') }
-      const before = JSON.stringify(c.email)
-      const e1 = await fails(c.loadEmail())
-      const e2 = await fails(c.setEmailNews(true))
-      ok(e1?.status === 503 && e2?.status === 0 && JSON.stringify(c.email) === before, 'a failure rejects, and changes nothing')
-
+      ok(eq(c.email, { held: true }) && typeof c.loadEmail === 'undefined' && typeof c.setEmailNews === 'undefined', 'the client knows one is held, and has no call that reads the address')
       await c.signOut?.().catch(() => {})
       ok(c.terms === null && c.email === null && c.termsAtLaunch === null, 'signed out: nothing of the account is left on the client')
     })
@@ -341,10 +301,8 @@ if (esbuild) {
       session = {}
       const c = await start()
       asked.length = 0
-      for (const call of [() => c.acceptTerms({ version: 1, policyDate: 'x' }), () => c.loadEmail(), () => c.setEmailNews(true)]) {
-        const e = await fails(call())
-        ok(e && e.status === 0, 'rejects')
-      }
+      const e = await fails(c.acceptTerms({ version: 1, policyDate: 'x' }))
+      ok(e && e.status === 0, 'rejects')
       ok(asked.length === 0, 'and the backend hears nothing')
     })
   } finally {
@@ -365,9 +323,9 @@ await group('sources · the gate, the pages and the row', () => {
   ok(/if \(deletion\?\.flag\) return 'deleting'\n  if \(termsDue\(auth\.termsAccepted\)\) return 'terms'\n  if \(store\.status === 'idle'/.test(g), 'the gate asks after a deletion and before the store’s load')
 
   const page = read('src/screens/terms/AcceptTerms.jsx')
-  ok(/termsWords\(\{ accepted: termsAccepted \?\? 0, email: contact\.offered \}\)/.test(page), 'the screen’s words are the model’s')
-  ok(/acceptTerms\(contact\.offered \? \{ news \} : \{\}\)/.test(page), 'the choice is sent only where it was offered')
-  ok(/useState\(\(\) => ticked\.has\(did\)\)/.test(page) && !/useState\(true\)/.test(page), 'the news choice starts off')
+  ok(/termsWords\(\{ accepted: termsAccepted \?\? 0, email: contact\.offered, held: contact\.held \}\)/.test(page), 'the screen’s words are the model’s')
+  ok(/acceptTerms\(words\.news && news \? \{ news: true \} : \{\}\)/.test(page), 'the tick is sent only where it was offered, and only as a yes')
+  ok(/useState\(\(\) => ticked\.has\(did\)\)/.test(page) && !/useState\(true\)/.test(page), 'the newsletter’s tick starts off')
   ok(/<SignOut /.test(page), 'the way out is Sign out')
   ok(/role="alert"/.test(page) && /termsFailure\(r\.reason\)/.test(page), 'a failure is said')
   ok(/name="accept-terms"/.test(page) && /<h1 /.test(page) && (page.match(/<h1 /g) || []).length === 1, 'one <main>, one h1')
@@ -377,23 +335,34 @@ await group('sources · the gate, the pages and the row', () => {
   ok(/\|\| \(isAuthenticated && termsDue\(termsAccepted\)\)/.test(legal), 'a legal page opened from the terms leads back to them')
 
   const auth = read('src/hooks/useAuth.js')
-  for (const fn of ['acceptTerms', 'loadEmail', 'setEmailNews']) {
-    const at = auth.indexOf(`\nasync function ${fn}(`)
+  {
+    const at = auth.indexOf('\nasync function acceptTerms(')
     const body = at < 0 ? '' : auth.slice(at, auth.indexOf('\n}\n', at))
-    ok(/mayWrite\(/.test(body) && body.indexOf('mayWrite(') < body.indexOf(`client.${fn}(`), `${fn} asks mayWrite first (architecture rule 17)`)
+    ok(/mayWrite\(/.test(body) && body.indexOf('mayWrite(') < body.indexOf('client.acceptTerms('), 'acceptTerms asks mayWrite first (architecture rule 17)')
   }
+  ok(!/loadEmail|setEmailNews/.test(auth), 'the auth hook reads no address')
 
   const rows = read('src/screens/settings/SettingsRows.jsx')
-  ok(/full && contact\.offered \? \{ id: 'email', group: 'account', title: EMAIL_WORDS\.title, value: emailRowValue\(contact\), \.\.\.opens\('email'\) \} : null/.test(rows), 'the Email row: Settings only, only where the backend keeps addresses')
-  ok(/\{full && <EmailSheet open=\{sheet === 'email'\} onClose=\{close\} \/>\}/.test(rows), 'and opens its sheet')
-  const sheet = read('src/screens/settings/EmailSheet.jsx')
-  ok(/emailSheetWords\(email, oauthClient\?\.issuer\)/.test(sheet) && /EMAIL_WORDS\.newsFailed/.test(sheet), 'the sheet’s words are the model’s')
-  const hook = read('src/hooks/useEmailSettings.js')
-  ok(/setState\(CHECKING\)/.test(hook) && !/localStorage|sessionStorage|indexedDB/.test(hook + sheet), 'the address is asked for each time, and stored nowhere')
+  ok(/full && email\?\.email \? \{ id: 'emailNews', group: 'account', title: 'Email newsletter', value: onOffWord\(email\.news\), \.\.\.opens\('emailNews'\) \} : null/.test(rows), 'Email newsletter: Settings only, only where an address is kept')
+  ok(/full && email\?\.email \? \{ id: 'emailNotify', group: 'account', title: 'Email notifications', value: onOffWord\(email\.notifications\), \.\.\.opens\('emailNotify'\) \} : null/.test(rows), 'Email notifications: the same')
+  ok(/useEmailChoices\(\{ enabled: full \}\)/.test(rows), 'the address is read only where the rows are shown')
+  ok(/description=\{emailSheetWords\(email\.email\)\}[\s\S]*?options=\{emailNewsChoices\(\)\}/.test(rows) && /options=\{emailNotificationChoices\(\)\}/.test(rows), 'the sheets’ words are the model’s')
+  const hook = read('src/hooks/useEmailChoices.js')
+  const service = read('src/services/emailService.js')
+  ok(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(hook + service), 'the address is held in memory only, stored nowhere')
+  ok(/if \(!enabled \|\| !isAuthenticated \|\| !did \|\| !mayWrite\(did\)\) \{/.test(hook), 'nothing is read where it isn’t shown, signed out, or for an account on its way out')
+  ok(/if \(live && r\.ok && mayWrite\(did\)\)/.test(hook), 'asked again once the read lands')
+  {
+    const at = hook.indexOf('async (key, on) => {')
+    const body = hook.slice(at, hook.indexOf('[state, oauthClient, did]', at))
+    ok(body.indexOf('mayWrite(did)') > 0 && body.indexOf('mayWrite(did)') < body.indexOf('saveEmailChoices('), 'a choice asks mayWrite before it saves (architecture rule 17)')
+    ok(body.lastIndexOf('mayWrite(did)') > body.indexOf('await saveEmailChoices('), 'and again after the wait')
+  }
 
   const client = read('oauth-client-backend.js')
   const write = client.slice(client.indexOf('_writeProfile(did'), client.indexOf('_writeProfile(did') + 900)
   ok(/terms: this\.terms, email: this\.email/.test(write) && !/address/.test(write), 'the profile cache holds the two flags, never an address')
+  ok(/this\.email = data\.email && typeof data\.email === 'object' \? \{ held: data\.email\.held === true \} : null/.test(client), 'and of the email only whether one is held')
 })
 
 await group('policy · the pages say what is kept', () => {
@@ -402,13 +371,20 @@ await group('policy · the pages say what is kept', () => {
   const terms = all(LG.TERMS)
   for (const line of [
     '**Accepting the terms:** when you accept the [[terms|/terms]] and this policy in the app, we keep your account ID, which version you accepted and its date, when you accepted it, and which app you were using.',
-    '**Email address:** if your account host gives us the email address on your account when you sign in',
-    'We read it again each time you sign in or open Email in Settings, so to change it, change it with your account host.',
-    'We send tips and news about {app} only if you ask for them, when you accept the terms or in Settings under Email, and you can stop them there at any time.',
-    'Your address isn’t public, isn’t saved in your account’s records and isn’t kept on your device.',
-    'Turn tips and news by email on or off in Settings, under Email. To have us stop keeping your address at all, ask through the [[Contact page|/contact]].',
-    '**Your email address, and that you accepted the terms:** until you delete your {app} data. Signing out doesn’t remove them.',
-    'Where we rely on your consent, such as reminders and news by email, you can withdraw it at any time.',
+    '**Email address:** when you sign in, {app} asks your account host for the email address on your account, and your account host shows that request on its sign-in screen.',
+    'If it gives us the address, we keep it with your account ID, along with whether your account host says it’s confirmed',
+    'We don’t show it to anyone, put it in your account’s records, keep it on your device or sell it.',
+    'We update it each time you sign in, and remove it if your account no longer has one. To change it, change it with your account host.',
+    '**Newsletter and email notifications:** both are off until you turn them on, in Settings or, for the newsletter, when you accept the terms.',
+    'we send you at most one email a day listing the notifications you’d otherwise see only in the app',
+    'We send either one only if your account host says your address is confirmed.',
+    'You can turn either off in Settings at any time, or with the unsubscribe link in every one of these emails.',
+    'We email you our newsletter or notifications only if you turn them on, and you can turn them off at any time.',
+    '**Resend** sends our emails. When we email you, it gets your address and the email’s contents',
+    'To have us stop keeping your address at all, ask through the [[Contact page|/contact]]: we delete it and don’t keep it again.',
+    '**That you accepted the terms:** until you delete your {app} data.',
+    '**Email address and email choices:** until you ask us to delete them, delete your {app} data, or your account no longer has an address. Signing out doesn’t remove them.',
+    'Where we rely on your consent, such as reminders, the newsletter and email notifications, you can withdraw it at any time.',
   ])
     ok(privacy.includes(line), `the policy lost “${line.slice(0, 70)}…”`)
   ok(terms.includes('By accepting them in the app, or by using {app}, you agree to these terms'), 'the terms say how they are accepted')

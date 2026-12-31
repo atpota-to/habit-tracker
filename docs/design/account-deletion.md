@@ -140,7 +140,7 @@ kept as data in `backend/scripts/account-tables.mjs`.
 | `…_supporters_016` (016's old table) | `did` | deleted |
 | `…_appstore_notifications` | none | kept: Apple's log names a purchase, never an account |
 | `…_away_accounts` (§11) | `did` | deleted |
-| `…_terms_acceptances`, `…_account_emails` (sql/034: that they accepted the terms, D-39; the account's email address and the news choice, D-40) | `did` | deleted |
+| `…_terms_acceptances` (sql/034: that they accepted the terms, D-39), `…_account_emails` (sql/027_account_email, 028_email_sending and 034: the account's email address, its two email choices, how far the digest has got, and the mark that an address isn't to be kept, D-40) | `did` | deleted |
 
 A table added later and not listed here fails `check-account-delete` (§16).
 
@@ -784,7 +784,7 @@ where PGlite isn't installed.
 Run `027` again after it and the old `trackerapp_apply_entitlement` is back:
 run `028`, then `031`, then `032`, then `034` once those are in, after it,
 always (`034` makes `trackerapp_forget_private` and `trackerapp_account_dids`
-again, knowing its own two tables).
+again, knowing the terms' table and the email table).
 
 **Before applying**, ask the live project what `trackerapp_025_review_fixes`
 left there (it came from a branch that was never merged; `docs/SETUP.md` §1):
@@ -860,7 +860,8 @@ WITH (security_invoker = true) AS
   UNION ALL SELECT did FROM trackerapp.trackerapp_push_schedules
   UNION ALL SELECT reporter_did FROM trackerapp.trackerapp_reports
   UNION ALL SELECT did FROM trackerapp.trackerapp_supporter_entitlements WHERE did IS NOT NULL
-  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts;
+  UNION ALL SELECT did FROM trackerapp.trackerapp_appstore_accounts
+  UNION ALL SELECT did FROM trackerapp.trackerapp_account_emails;
 REVOKE ALL ON trackerapp.trackerapp_account_dids FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON trackerapp.trackerapp_account_dids TO service_role;
 
@@ -975,6 +976,9 @@ BEGIN
   DELETE FROM trackerapp.trackerapp_push_schedules WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_push_subscriptions WHERE did = p_did;
   DELETE FROM trackerapp.trackerapp_reports WHERE reporter_did = p_did;
+
+  -- The account's email address and its email choices (027_account_email).
+  DELETE FROM trackerapp.trackerapp_account_emails WHERE did = p_did;
 
   -- Support: what is live is answered, then the account comes off it. A live
   -- Stripe row keeps its state: with no account on it, it is still to cancel

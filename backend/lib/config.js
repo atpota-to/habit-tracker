@@ -101,7 +101,7 @@ const GROUP_SESSION_SCOPE = [
 // D-40, docs/EMAIL.md. With ENABLE_EMAIL = 'true' every sign-in also asks to
 // read the account's email address (`account:email`, lib/scopes.js), a line of
 // its own on the host's consent page, and the callback keeps what the host
-// answers (lib/account-contact.js, sql/034). Off by default: turn it on only
+// answers (lib/account-email.js, sql/027 and sql/034). Off by default: turn it on only
 // once sql/034 is applied and the privacy policy says the address is kept.
 // A host that refuses the word is asked again without it (api/oauth/login.js),
 // so it never stands between a person and signing in.

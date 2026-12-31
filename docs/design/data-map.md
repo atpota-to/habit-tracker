@@ -67,7 +67,7 @@ one.
 
 ### 1.1 Auth: `hooks/useAuth.js`
 
-`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, accounts, termsAccepted, contact, oauthClient, login, logout, revalidate, switchAccount, changesLeft, unkeptChanges, signOutAccount, forgetAccount, checkAccounts, acceptTerms, loadEmail, setEmailNews } = useAuth()`
+`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, accounts, termsAccepted, contact, oauthClient, login, logout, revalidate, switchAccount, changesLeft, unkeptChanges, signOutAccount, forgetAccount, checkAccounts, acceptTerms } = useAuth()`
 
 | Field | Shape | Notes |
 |---|---|---|
@@ -89,10 +89,10 @@ one.
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
 | `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-39) |
-| `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` also says yes to news by email. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
-| `contact` | `{ offered, held, news }` | `offered`: this backend keeps addresses (`capabilities.email`, D-40); `held`: one is kept for the account; `news`: tips and news are on. Never the address |
-| `loadEmail()` → `{ address, confirmed, news, granted }` \| null | async, BFF, NET | GET `/account/email`, which reads the address again from the account's host; null when it couldn't be read. The address stays in memory (`hooks/useEmailSettings.js`): never stored on the device |
-| `setEmailNews(yes)` → bool | async, BFF, NET | POST `/account/email`; whether it was kept |
+| `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
+| `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-40); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
+
+`hooks/useEmailChoices.js` (Settings only): `const { known, email, confirmed, news, notifications, saving, set } = useEmailChoices({ enabled })`. GET `/account/email` through `services/emailService.js` when Settings opens: the address the server keeps and the two choices; `email` null when none is kept (no rows are drawn). `set('news' \| 'notifications', on)` POSTs the one choice, shown at once and put back with a toast when it isn't saved. The address stays in the hook's memory: never stored on the device. Asks `mayWrite(did)` before each call and after each wait.
 
 Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`),
 a boot hint for showing a skeleton instead of a splash.

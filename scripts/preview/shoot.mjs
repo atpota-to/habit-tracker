@@ -399,8 +399,10 @@ Flags
                        pages still open) | fail (due, and Agree and continue isn't kept). Without
                        it the backend keeps no acceptances and nobody is asked
   --email <mode>       a fake BFF that keeps addresses (D-40) and what /account/email answers:
-                       kept | news | unconfirmed | none | old (a sign-in from before) | fail.
-                       Settings gets its Email row; with --terms due the terms screen says so
+                       kept | news (the newsletter on) | unconfirmed | none (no address kept) |
+                       fail. With an address Settings gets its Email newsletter and Email
+                       notifications rows; with --terms due the terms screen says so, and
+                       offers the newsletter's tick where an address is kept
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
   --offline            take the browser offline once the app has booted and loaded (implies
                        --preload)
