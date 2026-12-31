@@ -74,8 +74,12 @@ const SOURCE_ICONS = {
   'app.bsky.feed.like': Icons.heart,
   'app.bsky.feed.repost': Icons.share,
   'app.bsky.graph.follow': Icons.people,
+  'fm.teal.feed.play': Icons.play,
   'fm.teal.alpha.feed.play': Icons.play,
 }
+
+// teal.fm's plays, in the collection it writes now and in the older one.
+const isPlays = (collection) => collection === 'fm.teal.feed.play' || collection === 'fm.teal.alpha.feed.play'
 
 function SourceIcon({ collection }) {
   const Icon = SOURCE_ICONS[collection] || Icons.plug
@@ -330,7 +334,7 @@ function MetricPicker({ form, connection, source, onMetric, onChange, tried, lis
             <div className={f.params}>
               <Field
                 label="The field it reads"
-                placeholder={m.value === 'sum' ? 'duration' : source.collection === 'fm.teal.alpha.feed.play' ? 'artistName' : 'langs'}
+                placeholder={m.value === 'sum' ? 'duration' : isPlays(source.collection) ? 'artists.artistName' : 'langs'}
                 value={field}
                 list={listId}
                 autoComplete="off"

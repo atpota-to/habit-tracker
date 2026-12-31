@@ -549,7 +549,7 @@ group('from another app: the rail draws the preview\'s figures (P6.18)', () => {
   const fromToday = F.autoPreviewTile({ ...facts, today: 1, last7: [1, null, 3, 2, 2, 1, 1] }, { connection: posts })
   ok(fromToday.unit === 'post' && fromToday.note === 'Today, its first day', `without one, it counts from today: ${fromToday.unit} ${fromToday.note}`)
   ok(fromToday.values.slice(0, 6).every((v) => v == null) && fromToday.values[6] === 1, 'and only today has a bar')
-  const artists = F.autoPreviewTile({ ...facts, today: 3 }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName' }, unit: 'artists', importPast: true })
+  const artists = F.autoPreviewTile({ ...facts, today: 3 }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artists.artistName' }, unit: 'artists', importPast: true })
   ok(artists.unit === 'artists' && /^Today\. 11 artists/.test(artists.note), `a distinct count in its unit: ${artists.unit} ${artists.note}`)
   ok(F.autoPreviewTile(null) === null && F.autoPreviewTile({ ...facts, records: 0 }) === null && F.autoPreviewTile({ ...facts, days: 0 }) === null, 'nothing to draw: the tile says it fills in once made')
   ok([withPast.note, fromToday.note, withPast.subtitle].every((w) => !w.includes('—')), 'no em dashes')

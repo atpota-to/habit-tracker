@@ -77,6 +77,16 @@ import Testing
         #expect(at.cards.map(\.value) == ["fm.teal.alpha.feed.play"])
     }
 
+    /// An account that holds both of teal.fm's collections: two cards by one
+    /// name, the newer first, told apart by their lines.
+    @Test func tealFmPlaysInBothCollections() {
+        let repo = Repo(status: .ready, collections: ["fm.teal.alpha.feed.play", "app.bsky.feed.post", "fm.teal.feed.play"])
+        let at = SourcePickerState(collection: "").shown(repo, collection: "", tried: false)
+        #expect(at.cards.map(\.value) == ["app.bsky.feed.post", "fm.teal.feed.play", "fm.teal.alpha.feed.play"])
+        #expect(at.cards.map(\.title) == ["Bluesky posts", "teal.fm plays", "teal.fm plays"])
+        #expect(at.cards.map(\.description) == ["Each post you write", "Each song you play", "Each song you play, in the older collection"])
+    }
+
     @Test func theChosenOneIsACardBeforeTheListAnswers() {
         let s = SourcePickerState(collection: "com.example.thing")
         let at = s.shown(Repo(), collection: "com.example.thing", tried: false)

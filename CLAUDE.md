@@ -978,9 +978,16 @@ remove with Undo; Change the order, `screens/shared/OrderList.jsx`) (`screens/tr
 **Auto-tracking (connections).** A **`number`** tracker (Number-only,
 `isConnectable`) can pull its data from another collection in the user's own PDS
 instead of manual logs, e.g. `app.bsky.feed.post` for "Social posts" or
-`fm.teal.alpha.feed.play` for "listen to 100 artists". Config is an embedded
+`fm.teal.feed.play` for "Songs played" (teal.fm's plays are known under two
+collections, that one and the older `fm.teal.alpha.feed.play`, both dated by
+`playedTime`, the only date a play carries: `utils/connection.js#KNOWN_SOURCES`,
+whose iOS copy is `Connections.knownSources`). Config is an embedded
 `connection` (`collection` NSID + `metric` count/distinct/sum + optional `field`
-dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`); the
+dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`; a
+path reads through a list, `utils/connection.js#getByPath`, so
+`artists.artistName` is each artist of a play, and a play's `artistName`,
+which trackers made before 2026-12-31 stored, is read as that path:
+`fieldPath`); the
 `number` lexicon carries `#connection`/`#connectionFilter`, a filter being
 `{ path, op, equals }` with `op` ∈ `eq`/`neq`/`contains`/`exists`/`absent` (string
 comparison, arrays element-wise; e.g. count a post only when `embed.$type` is
