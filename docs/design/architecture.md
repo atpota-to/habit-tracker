@@ -200,8 +200,10 @@ Outside `src/`: `index.html` (the pre-paint theme script; its title,
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
 drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
 for use outside the app: icons, profile pictures and banners, written by
-`scripts/brand/render-brand.mjs`; `brand/README.md`) and two Vercel
-functions, `api/og.js` (the share card) and `api/share.js` (the `/s` page).
+`scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
+functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with
+a page's tags, for link readers) and `api/share.js` (the `/s` page), with
+what the first two are made of in `og/` (`docs/OG.md`, D-44).
 The app's name (D-14) is in `constants/app.js`; its mark (D-42) is
 `ui/BrandMark.jsx` over `ui/brandMark.js`.
 
@@ -237,7 +239,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#emojiFor`).
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
-   `api/og.js` and `api/share.js`. The scripts that draw the mark and the
+   `og/board.js` (which `check-link-previews` holds to `tokens.css`) and
+   `api/share.js`. The scripts that draw the mark and the
    banners read `tokens.css` itself (`scripts/icons/lib.mjs#readTokens`,
    `markPaints`), so the icons, the favicon and `brand/` type no colour of
    their own: the notification badge is an alpha mask, in greys that are
