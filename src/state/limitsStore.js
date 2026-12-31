@@ -1,4 +1,4 @@
-// What this device knows of the free limits and of this account's support (D-40),
+// What this device knows of the free limits and of this account's support (D-42),
 // and which challenges are over. The rules are utils/limits.js's; the tracker
 // store applies them to every state it sets, and this module imports nothing of
 // that store, so it can.

@@ -139,7 +139,7 @@ export function tileModel(tracker, entries = [], opts = {}) {
   return out
 }
 
-// Past the free limit (D-40) a tile says so where its short text goes.
+// Past the free limit (D-42) a tile says so where its short text goes.
 const readOnlyTile = (tracker, m) =>
   tracker?.overLimit ? { ...m, meta: 'Read only', metaShort: 'Read only', summary: m.summary ? `${m.summary}, read only` : m.summary } : m
 

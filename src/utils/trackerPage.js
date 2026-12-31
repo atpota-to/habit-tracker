@@ -1651,7 +1651,7 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   const none = { main: null, quick: null, reason: '' }
   if (!tracker) return none
   if (v.archivedAt) return { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }
-  // Past the free limit (D-40): what makes room for it. A clock already running can still be stopped.
+  // Past the free limit (D-42): what makes room for it. A clock already running can still be stopped.
   if (tracker.overLimit) {
     if (substrate === 'time' && running && running.trackerUri === tracker.uri) return { main: { kind: 'stop', label: 'Stop' }, quick: null, reason: '' }
     return { main: { kind: 'support', label: 'Support the app' }, quick: null, reason: readOnlyWords(tracker.overLimit) }

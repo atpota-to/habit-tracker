@@ -89,7 +89,7 @@ function endOf(row) {
 /**
  * When this DID's support ended (ISO), the latest of its rows': null while any
  * counts, and for a DID that never supported. The free limits wait 30 days
- * from it (the apps' limits rule, D-40). A row that never counted (a Sandbox
+ * from it (the apps' limits rule, D-42). A row that never counted (a Sandbox
  * purchase) or was never one of our plans is no support that ended.
  */
 function supportEndedAt(rows, nowMs) {

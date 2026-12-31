@@ -1,4 +1,4 @@
-// LimitsWatcher: keeps what this device knows of the free limits (D-40) fresh,
+// LimitsWatcher: keeps what this device knows of the free limits (D-42) fresh,
 // whatever page is open. It asks the server at sign-in, and again as the app
 // comes back to the front once the last answer is RECHECK_MS old
 // (hooks/useSupportInfo.js keeps each answer, state/limitsStore.js). While

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * check-limits: what the app lets you use without supporting it (D-40): the
+ * check-limits: what the app lets you use without supporting it (D-42): the
  * rules and the words (utils/limits.js), what each surface makes of a tracker
  * past the limit, and the store refusing it end to end (state/trackerStore.js
  * bundled over a fake host, with state/limitsStore.js holding the server's

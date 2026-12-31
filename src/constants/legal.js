@@ -18,6 +18,14 @@
 // the day they went live. Move it on with every change to their words.
 export const POLICY_DATE = 'December 31, 2026'
 
+// Which terms an account is asked to accept (D-40): the app asks once, and
+// the server keeps the version and POLICY_DATE with the acceptance
+// (sql/034). Raise it only for a change people must agree to again (what
+// they owe or give up, a new use of their data): everyone is then asked at
+// their next launch. A rewording, or a change the pages only need to say,
+// moves POLICY_DATE alone.
+export const TERMS_VERSION = 1
+
 export { CONTACT_EMAIL } from './app.js'
 
 export const PRIVACY_PATH = '/privacy'
@@ -33,7 +41,8 @@ export const PRIVACY = [
     'Some records are always public, whatever you choose for your trackers: your profile, preferences, check-ins, boards, follows, likes and blocks, and the books and films you add.',
     'Workout routes are off unless you turn them on, and a public route stays public.',
     'We keep our own copy of public records, including “Off your profile” trackers and their entries, so we can show feeds, friends, challenges and levels. Nothing you keep in a private space is in that copy.',
-    'Besides that copy, our server keeps only what it needs to sign you in and run a few features: sign-in details, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay (and, in the iOS app, a random ID that links App Store purchases to your account).',
+    'Besides that copy, our server keeps only what it needs to sign you in, reach you and run a few features: sign-in details, when you accepted the terms, the email address on your account if your account host gives it to us, reports you send, reminder times if you turn reminders on, and supporter status if you choose to pay (and, in the iOS app, a random ID that links App Store purchases to your account).',
+    'We email you our newsletter or notifications only if you turn them on, and you can turn them off at any time.',
     'A group started in {app} is kept on a group host we run: the group’s own account, who is in it and who has asked to join. What members put in a group stays in their own accounts.',
     'On iPhone and iPad, Apple Health is optional. What the app reads from it stays on your device unless you choose to copy a tracker’s figures into your account.',
     'We don’t sell your data, show ads, or use analytics or advertising trackers.',
@@ -83,6 +92,9 @@ export const PRIVACY = [
   ['h', 'What our server keeps'],
   ['ul', [
     '**Sign-in:** your account ID, the access tokens your account host gives us so we can save records on your behalf, and a session token for your browser that runs out after 30 days. Sign-in steps in progress are deleted within about a day. If you help run an Atmosphere Group, we keep the access tokens its host gives us for that too. Signing out deletes your sessions.',
+    '**Accepting the terms:** when you accept the [[terms|/terms]] and this policy in the app, we keep your account ID, which version you accepted and its date, when you accepted it, and which app you were using. That’s how we know not to ask again until an important change.',
+    '**Email address:** when you sign in, {app} asks your account host for the email address on your account, and your account host shows that request on its sign-in screen. If it gives us the address, we keep it with your account ID, along with whether your account host says it’s confirmed, so we can write to you about your account and {app}: a problem with your account, a security matter, or an important change to the service, the terms or this policy. We don’t show it to anyone, put it in your account’s records, keep it on your device or sell it. We update it each time you sign in, and remove it if your account no longer has one. To change it, change it with your account host.',
+    '**Newsletter and email notifications:** both are off until you turn them on, in Settings or, for the newsletter, when you accept the terms. If you turn on the newsletter, we send you tips and news about {app} now and then. If you turn on email notifications, we send you at most one email a day listing the notifications you’d otherwise see only in the app, such as follows, likes, replies and challenge invites. We send either one only if your account host says your address is confirmed. We keep each choice and when you made it, and how far we’ve got in emailing your notifications. You can turn either off in Settings at any time, or with the unsubscribe link in every one of these emails.',
     '**Groups we host:** for a group kept at groups.ethogram.app, we keep the group’s own account: its name, address, picture, description, rules and roles, and its public listing if its admins list it. We keep who is in it and their roles, invites, and requests to join with what was written in them. For its moderators, we keep reports sent to the group and what was done about them, including who was removed and by whom. When you sign in to the group host, or let an app act for a group you help run, the host keeps that sign-in until you sign out there, or until it has gone unused for up to 90 days. Leaving a group takes you off its member list. The people who run a group can delete it, which deletes what the host keeps for it. All of this covers people who use that host from another app, too.',
     '**Access to other apps’ data:** signing in also lets {app} save Bookhive and Popfeed records in your account, which it does only when you add a book or a film. If you allow {app} to work with another app’s records in your account, we remember which kinds of records you allowed, so a later sign-in asks for them again. The kinds of records are listed publicly in the app’s sign-in details; who allowed them is not.',
     '**Reports:** when you report an account or a post, we keep your account ID, what you reported, the reason you picked and any details you wrote. Only the people who moderate {app} see reports, and the person you report isn’t told who reported them. We keep a report as long as we need it to review and act on it. Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
@@ -109,6 +121,7 @@ export const PRIVACY = [
     '**Stripe** handles payments, only if you support {app}.',
     '**Apple’s App Store** handles payments made in the iOS app, only if you support {app} there.',
     '**Patreon** handles payments if you support {app} there.',
+    '**Resend** sends our emails. When we email you, it gets your address and the email’s contents, and keeps a record of the email for a limited time.',
     '**Apple Health** on your iPhone or iPad, only if you link a tracker to it (see Apple Health). Apple’s privacy policy covers what it keeps.',
     '**Your browser’s push service** (Google, Apple or Mozilla, depending on your browser) delivers reminders, only if you turn them on. The message is encrypted for your browser.',
     '**Group hosts:** if you join, start or run an Atmosphere Group, our server passes what you do there to that group’s host. For a group at groups.ethogram.app, that host is ours.',
@@ -123,6 +136,7 @@ export const PRIVACY = [
     'Leave an Atmosphere Group on its page. Deleting your {app} data doesn’t take you out of a group or delete a group you started, so leave or delete it first.',
     'Sign out to delete your sign-in sessions and reminder subscriptions from our server.',
     'Turn reminders off for a check-in at any time.',
+    'Turn the newsletter and email notifications on or off in Settings, or with the unsubscribe link in those emails. To have us stop keeping your address at all, ask through the [[Contact page|/contact]]: we delete it and don’t keep it again.',
     'Manage or cancel support from Settings, or, for support through the App Store, in your Apple Account’s subscription settings, and for support on Patreon, on Patreon.',
     'Ask us what we hold about you, or to delete any one thing we keep, through the [[Contact page|/contact]].',
   ]],
@@ -131,7 +145,9 @@ export const PRIVACY = [
     '**Your records:** they stay in your account until you delete them. We never remove records from your account on our own, except entries a tracker filled in by itself, from Apple Health or another app’s records, which the app may change or delete when what they came from does, and anything left in your private space from a tracker or area you deleted.',
     '**Our index of public records:** we keep a copy only while the original exists. When you delete a record or your account, we remove our copy once the network tells us.',
     '**Sign-in sessions:** until you sign out, or 30 days for a session token. When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
+    '**That you accepted the terms:** until you delete your {app} data. Signing out doesn’t remove it.',
     '**Reminders:** until you turn them off or sign out.',
+    '**Email address and email choices:** until you ask us to delete them, delete your {app} data, or your account no longer has an address. Signing out doesn’t remove them.',
     '**Groups we host:** until the people who run a group delete it. Your place in a group goes when you leave it or are removed.',
     '**Supporter records:** we keep them after your support ends, marked as ended, along with the log of updates for App Store support. When you delete your {app} data we take your account ID off them. Stripe, Apple and Patreon keep their own billing records.',
     '**The App Store random ID:** until you delete your {app} data, whether or not you went on to support {app}, because a purchase made with it later must still find your account.',
@@ -142,7 +158,7 @@ export const PRIVACY = [
   ['h', 'Your rights'],
   ['p', 'Depending on where you live, you may have the right to see the personal data we hold about you, correct it, delete it, get a copy of it, or object to or limit how we use it. Since most of your {app} data is in your own account, you can already see, export and delete it with any Atmosphere app or tool. To ask us about anything on our server, email contact@atpota.to. We’ll confirm the request comes from you, usually by checking that you control the account it’s about, and reply within 30 days or sooner if the law requires.'],
   ['p', '**California and other US states:** we don’t sell your personal data, share it for targeted advertising, or use it for profiling, so there’s nothing to opt out of. We won’t treat you differently for using your rights. If we turn down a request, you can appeal by replying to our answer, and if we turn down the appeal, you can contact your state attorney general.'],
-  ['p', '**Europe, the UK and Switzerland:** atpotato, LLC is the data controller. We use your data to provide the service you ask for (signing you in, saving and showing your records), for our legitimate interest in running and securing {app}, and to meet legal duties such as tax records. Where we rely on your consent, such as reminders, you can withdraw it at any time. We haven’t appointed a representative in the EU or UK, so please contact us directly. You can also complain to your local data protection authority.'],
+  ['p', '**Europe, the UK and Switzerland:** atpotato, LLC is the data controller. We use your data to provide the service you ask for (signing you in, saving and showing your records), for our legitimate interest in running and securing {app}, which includes being able to write to you about your account, and to meet legal duties such as tax records. Where we rely on your consent, such as reminders, the newsletter and email notifications, you can withdraw it at any time. We haven’t appointed a representative in the EU or UK, so please contact us directly. You can also complain to your local data protection authority.'],
   ['h', 'Data sent to the United States'],
   ['p', 'We run {app} from the United States, and our service providers may process data in other countries. Where the law requires, we rely on safeguards such as Standard Contractual Clauses. Public records in the Atmosphere are copied across the network worldwide, independent of us.'],
   ['h', 'If there’s a breach'],
@@ -152,12 +168,12 @@ export const PRIVACY = [
   ['h', 'Children'],
   ['p', 'You must be 18 or older to use {app}. If you believe someone under 18 is using it, please contact us at contact@atpota.to.'],
   ['h', 'Changes'],
-  ['p', 'We’ll update the date at the top when this policy changes, and tell you in the app before a change that affects how we use your data.'],
+  ['p', 'We’ll update the date at the top when this policy changes, and tell you in the app or by email before a change that affects how we use your data.'],
 ]
 
 export const TERMS = [
   ['h', 'Agreement'],
-  ['p', '{app} is run by atpotato, LLC (“we” or “us”), a Delaware limited liability company. By using it, you agree to these terms and to our [[privacy policy|/privacy]], and you confirm you’re 18 or older. If you don’t agree, please don’t use the app.'],
+  ['p', '{app} is run by atpotato, LLC (“we” or “us”), a Delaware limited liability company. By accepting them in the app, or by using {app}, you agree to these terms and to our [[privacy policy|/privacy]], and you confirm you’re 18 or older. If you don’t agree, please don’t use the app.'],
   ['h', 'The service'],
   ['p', '{app} helps you track habits, goals and other data, and saves what you track in your own Atmosphere account. We may change, add or remove features, and the app may sometimes be unavailable.'],
   ['h', 'Your account'],
@@ -199,7 +215,7 @@ export const TERMS = [
     '**No class actions:** disputes are handled one person at a time, not as a class or group action.',
   ]],
   ['h', 'Changes'],
-  ['p', 'We may update these terms. We’ll change the date at the top and tell you in the app about important changes. Using {app} after a change means you accept the new terms.'],
+  ['p', 'We may update these terms, and we’ll change the date at the top when we do. For an important change, the app asks you to accept the new terms before you carry on. Using {app} after any other change means you accept it.'],
 ]
 
 export const CONTACT = [

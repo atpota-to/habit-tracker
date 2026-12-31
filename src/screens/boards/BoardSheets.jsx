@@ -35,7 +35,7 @@ export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey])
   const error = boardNameError(name, dashboards, dashboard?.uri || null)
-  // No room for another board (D-40): the sheet says so in place of the form.
+  // No room for another board (D-42): the sheet says so in place of the form.
   if (!dashboard && !busy && room.boards === 0) {
     return (
       <ResponsiveSheet

@@ -17,9 +17,9 @@ src/
     routes.jsx          the one route table (createBrowserRouter)
     AppRoot.jsx         the root route: the app-wide effects, then the gate
     gate.js             the gate's phase, pure (html[data-app] = booting |
-                        deleted | signed-out | deleting | onboarding |
-                        ready), and signedOutView: what a signed-out
-                        address draws
+                        deleted | signed-out | deleting | terms |
+                        onboarding | ready), and signedOutView: what a
+                        signed-out address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
                         wrapper (Lazy), preloadScreen, preloadScreens (all,
                         once idle after boot) and screenReady
@@ -512,8 +512,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
   in `nav.js`; nothing imports them now.
 - Flows (a check-in and its summary, New tracker, New challenge and New
-  group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run and a deletion
-  that is going on or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
+  group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run, the step that
+  asks an account to accept the terms (D-40) and a deletion that is going on
+  or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
   be signed in a flow's address boots in FocusLayout, never inside the tabs.
   Everything else signed in uses `Shell`. Signed out, the gate draws the
   landing at `/` and Create an account at `/create-account`, in neither

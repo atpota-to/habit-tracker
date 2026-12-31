@@ -52,7 +52,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   const name = boardName(dashboard)
   const charts = boardCharts(dashboard, store.widgets)
   const full = charts.length >= BOARD_MAX_CHARTS
-  // Past the free limit (D-40) it is view only: no Add, Arrange or Edit.
+  // Past the free limit (D-42) it is view only: no Add, Arrange or Edit.
   const viewOnly = !!dashboard.overLimit
   const trackerOf = (w) => store.trackers.find((t) => t.uri === w.value?.tracker) || null
   const entriesOf = (t) => (t && store.entriesByTracker[t.uri]) || []

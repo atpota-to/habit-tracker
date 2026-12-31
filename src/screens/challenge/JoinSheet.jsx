@@ -37,7 +37,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
   const v = challenge?.value || {}
   const inSpace = !!spaceOf(challenge)
   // A copy for your own challenge needs room under the free limit; for someone
-  // else's it is outside it (D-40).
+  // else's it is outside it (D-42).
   const full = room.trackers === 0 && challengeOwner(challenge?.uri) === session?.did
   const model = joinModel(challenge, trackers, { spaceOf, checkins: config?.value?.checkins || [] })
   const [choice, setChoice] = useState(model.defaultValue)

@@ -1,4 +1,4 @@
-// Where a free limit is met (D-40): its sentence, and Support the app beside
+// Where a free limit is met (D-42): its sentence, and Support the app beside
 // it. The words are utils/limits.js's. `action` is what else there is to do
 // (a link to the trackers, say).
 import { Button } from '../../ui'

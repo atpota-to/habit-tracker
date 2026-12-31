@@ -1,4 +1,4 @@
-// Support the app: what it lifts (D-40) and the ways to do it, or, once you
+// Support the app: what it lifts (D-42) and the ways to do it, or, once you
 // are a supporter, where to change it. An app overlay
 // (app/overlays.js#openSupport), since the row in Settings opens it and so does
 // every place a free limit is met.

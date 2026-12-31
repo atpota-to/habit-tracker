@@ -89,6 +89,10 @@ import {
   BSKY_BIO,
   REPORT_MODES,
   STRIPE_MODES,
+  TERMS_MODES,
+  EMAIL_MODES,
+  contactAnswer,
+  contactSession,
   absentName,
   addressProblem,
   applyShare,
@@ -171,7 +175,8 @@ const SIZE_WORDS = {
 }
 const THEMES = ['light', 'dark', 'system']
 const THEME_WORDS = { both: ['light', 'dark'], all: ['light', 'dark', 'system'] }
-const PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'onboarding', 'ready'] // src/app/gate.js GATE_PHASES
+const PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'terms', 'onboarding', 'ready'] // src/app/gate.js GATE_PHASES
+const TERMS_VERSION = 1 // src/constants/legal.js TERMS_VERSION
 // Where Delete account can leave a page: under way, done, stopped, carried on as another account, or signed out.
 const DELETION_PHASES = ['deleting', 'deleted', 'ready', 'onboarding', 'signed-out']
 const WEB_FONTS = ['Rethink Sans', 'Gabarito'] // src/ui/fonts.css
@@ -388,10 +393,19 @@ Flags
                        leaving the account's unset). The file name says -units-<s>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
                        | appstore-ending (cancelled, not over yet) | patreon | ended (ten days ago)
-  --limits <t>[/<b>]   what the app allows without supporting it (D-40): so many active trackers and
+  --limits <t>[/<b>]   what the app allows without supporting it (D-42): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)
+  --terms <mode>       what the fake BFF says about the terms (D-40): accepted | due (the step
+                       that asks: data-app="terms", main[data-screen="accept-terms"]; the legal
+                       pages still open) | fail (due, and Agree and continue isn't kept). Without
+                       it the backend keeps no acceptances and nobody is asked
+  --email <mode>       a fake BFF that keeps addresses (D-41) and what /account/email answers:
+                       kept | news (the newsletter on) | unconfirmed | none (no address kept) |
+                       fail. With an address Settings gets its Email newsletter and Email
+                       notifications rows; with --terms due the terms screen says so, and
+                       offers the newsletter's tick where an address is kept
   --bsky-profile       an app.bsky.actor.profile record in the account's own repo
   --offline            take the browser offline once the app has booted and loaded (implies
                        --preload)
@@ -509,6 +523,8 @@ function parseArgs(argv) {
     stripe: null,
     limits: null,
     report: null,
+    terms: null,
+    email: null,
     bskyProfile: false,
     accounts: false,
     offline: false,
@@ -633,6 +649,12 @@ function parseArgs(argv) {
     else if (a === '--report') {
       o.report = val()
       if (!REPORT_MODES.includes(o.report)) throw new Error(`--report must be ${REPORT_MODES.join(' | ')}`)
+    } else if (a === '--terms') {
+      o.terms = val()
+      if (!TERMS_MODES.includes(o.terms)) throw new Error(`--terms must be ${TERMS_MODES.join(' | ')}`)
+    } else if (a === '--email') {
+      o.email = val()
+      if (!EMAIL_MODES.includes(o.email)) throw new Error(`--email must be ${EMAIL_MODES.join(' | ')}`)
     } else if (a === '--bsky-profile') o.bskyProfile = true
     else if (a === '--offline') o.offline = true
     else if (a === '--preload') o.preload = true
@@ -1086,6 +1108,9 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
   // --groups: the fake group host behind /groups/* (scripts/preview/groups.mjs).
   const grp = extra?.groups ? extra.groups.handle(route, { http: method.http, postData, query: searchParams }) : null
   if (grp) return grp
+  // --terms, --email: the terms' acceptance and the account's address (flags.mjs).
+  const contact = extra ? contactAnswer(route, { http: method.http, postData, terms: extra.terms, email: extra.email, state: extra.state }) : null
+  if (contact) return contact
   if (route === '/oauth/session') {
     // --logged-out: nobody has a session until the fake /oauth/login hands
     // its token back (the sign-in round trip); without it, what the real BFF
@@ -1095,14 +1120,17 @@ function handleBff(repo, fixture, pathname, searchParams, method, postData, spac
     const other = ACCOUNT_TOKENS[method.bearer]
     if (other) return json({ authenticated: true, user: { did: other.did, handle: other.handle, displayName: other.displayName, avatar: null }, capabilities: { spaces: !!spaces } })
     if (loggedOut && method.bearer !== SESSION_TOKEN) return json({ success: false, error: 'Missing or invalid authorization header', authenticated: false }, 401)
+    const said = extra?.terms || extra?.email ? contactSession({ terms: extra.terms, email: extra.email, state: extra.state, version: TERMS_VERSION }) : { capabilities: {} }
     return json({
       authenticated: true,
       user: { did: fixture.did, handle: fixture.handle, displayName: fixture.displayName, avatar: null },
       // Gate 1 of two (docs/SPACES.md "Turning it on"): the backend has to have
       // asked for the `space:` OAuth grants. spaceService.probeSupport reads
       // exactly this before it will even try listSpaces.
-      capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}) },
+      capabilities: { spaces: !!spaces, accountDeletion: true, ...(extra?.groups ? { groups: true, groupHost: 'groups.test', groupGrant: true } : {}), ...said.capabilities },
       ...deletionSession(extra?.deletion),
+      ...(said.terms ? { terms: said.terms } : {}),
+      ...(said.email ? { email: said.email } : {}),
     })
   }
   // The one read that can't go through the XRPC proxy: another member's
@@ -1519,6 +1547,8 @@ function phaseFor(sc) {
   if (sc.updating && sc.updating !== 'reload') return 'booting'
   if (sc.loggedOut) return 'signed-out'
   if (sc.booting) return 'booting'
+  // --terms due: the step that asks comes before first run and the app.
+  if (sc.terms === 'due' || sc.terms === 'fail') return 'terms'
   if (String(sc.variant || '').split(',').includes('first-run')) return 'onboarding'
   // --first-load hold on a cold device: the gate holds the boot screen while
   // the first load is out (gate.js), or the app draws its own loading shapes.
@@ -1776,7 +1806,7 @@ async function main() {
   // --pds <mode>:<who>: whose repo fails, as a DID (and their key, for the
   // file name); said now if the fixtures name nobody so.
   const pds = opts.pds && { ...opts.pds, ...pdsWho(opts.pds.who, baseSocial) }
-  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units }
+  const runFlags = { accounts: opts.accounts, social: opts.social, appview: opts.appview, pds, unread: opts.social && opts.unread, referral: !!referrer, referrals: opts.referrals, stripe: opts.stripe, limits: opts.limits, bskyProfile: opts.bskyProfile, offline: opts.offline, updating: opts.updating, cold: opts.cold, firstLoad: opts.firstLoad, failWrites: opts.failWrites, report: opts.report, share: opts.share, units: opts.units, terms: opts.terms, email: opts.email }
   // --goto: a path or a shortcut (checkin:evening), looked up as a target is.
   for (const step of opts.steps) if (step.kind === 'goto') step.path = resolvePath(step.arg, targetFixture, opts.spaces ? baseSpaces : null, baseSocial)
   // --upload fixture:<name>: the sample built for this run's moment (and zone).
@@ -2185,7 +2215,7 @@ async function main() {
             ? refused.response
             : firstLoad === 'fail'
               ? firstLoadFailure()
-              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, now, failWrites: opts.failWrites, report: opts.report, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
+              : handleBff(repo, fixture, url.pathname, url.searchParams, { http: req.method(), header: xrpc, bearer }, req.postData(), spaces, scenario.loggedOut, { stripe: opts.stripe, limits: opts.limits, now, failWrites: opts.failWrites, report: opts.report, terms: opts.terms, email: opts.email, state: bffState, groups: groupHost, repos: social?.repos, deletion: scenario.deletion, deleting: deleting === 'hold' ? json({ success: false, error: 'held' }, 503) : deleting })
         // Every write the app makes lands in the fake PDS (and is echoed with
         // --verbose, and kept whole with --writes).
         const wrote = opts.verbose && describeWrite(url.pathname.slice(BFF_PATH.length), { http: req.method(), xrpc, postData: req.postData() })
@@ -2414,7 +2444,8 @@ async function main() {
           const want = job.expectPath || (roundTrip ? startedAt : signedOut && !opts.steps.length ? landingAddress(job.path) : null)
           // Steps that finish first run (Not now, Done, Skip) leave the gate
           // ready: a first-run scenario with steps may settle on either.
-          const settledPhase = opts.steps.length && jobPhase === 'onboarding' ? ['onboarding', 'ready'] : opts.steps.length && deletes(scenario, job) ? DELETION_PHASES : jobPhase
+          // …and one that agrees to the terms leaves them for first run or the app.
+          const settledPhase = opts.steps.length && jobPhase === 'onboarding' ? ['onboarding', 'ready'] : opts.steps.length && jobPhase === 'terms' ? ['terms', 'onboarding', 'ready'] : opts.steps.length && deletes(scenario, job) ? DELETION_PHASES : jobPhase
           for (const p of contractProblems(f, { phase: settledPhase, screen, theme: os, want, roundTrip, signedOut, steps: opts.steps.length })) {
             problems.push(tag(p))
           }
@@ -2635,7 +2666,7 @@ function contractProblems(f, { phase, screen, theme, want, roundTrip = false, si
   const mayBeOut = phaseOk('signed-out', phase)
   if (!mayBeOut && f.signin) out.push('the sign-in page is showing while signed in')
   // The legal pages open while an account is being deleted, with no shell of its.
-  const legalMeanwhile = (f.app === 'deleting' || f.app === 'deleted') && isLegalPath(f.path)
+  const legalMeanwhile = (f.app === 'deleting' || f.app === 'deleted' || f.app === 'terms') && isLegalPath(f.path)
   if (!mayBeOut && !legalMeanwhile && f.publicShells) out.push('the public layout ([data-shell="public"]) is showing while signed in')
   // Signed out, a public page reads in the public layout with its bar; every
   // other address is the sign-in's (or the landing's) frame.

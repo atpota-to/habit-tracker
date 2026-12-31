@@ -44,7 +44,7 @@
   box-shadow: inset 0 0 0 2px var(--l-ink);
 }
 
-/* Past the free limit (D-40): why it isn't logging, over the way on. */
+/* Past the free limit (D-42): why it isn't logging, over the way on. */
 .footLimit {
   flex-direction: column;
   align-items: stretch;

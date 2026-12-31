@@ -95,7 +95,7 @@ export default function NewAreaSheet({ open, onClose }) {
   const blocker = clean ? '' : 'Give the area a name'
   const picks = template ? templatePicks(draft) : []
   const unpicked = picks.filter((p) => !p.value)
-  // More to make than the free limit leaves room for (D-40).
+  // More to make than the free limit leaves room for (D-42).
   const toMake = template ? draft.filter((r) => r.checked && !r.existing).length : 0
   const over = room.trackers !== null && toMake > room.trackers ? tooManyWords(toMake, room.trackers) : ''
 

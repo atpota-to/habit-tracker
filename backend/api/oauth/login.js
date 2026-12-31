@@ -43,10 +43,16 @@ const { registeredNsids, wantedBy } = require('../../lib/scope-registry');
  * that: the same word by word (it couldn't look up a permission set), then
  * without the outside collections, the `space:` words and the groups' (it
  * doesn't know them, or holds our metadata from before them), with our set
- * and word by word.
+ * and word by word. The email word (lib/config.js, ENABLE_EMAIL) is kept one
+ * step longer than those, since a server may know it and not them, and
+ * dropped last: an account always signs in, with or without its address.
  */
 async function signInScopes(handle) {
-  const own = [scopes.baseScopeTokens().join(' '), scopes.baseScopeTokens({ plain: true }).join(' ')];
+  const lean = (extraTokens) => [
+    scopes.baseScopeTokens({ extraTokens }).join(' '),
+    scopes.baseScopeTokens({ extraTokens, plain: true }).join(' '),
+  ];
+  const own = [...lean(config.EMAIL_SCOPE_TOKENS), ...lean([])];
   const base = [
     config.OAUTH_SCOPE,
     scopes.baseScopeTokens({ extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN, plain: true }).join(' '),
@@ -178,3 +184,5 @@ module.exports = async (req, res) => {
     });
   }
 };
+
+module.exports.signInScopes = signInScopes;
