@@ -11,12 +11,15 @@
 //
 // 2. The gate, written on <html data-app> for the preview harness:
 //      booting      the session is resolving (the shell around a loading
-//                   screen for a returning user, else a bare one); or
-//                   signed in with nothing to show yet: the first load (no
-//                   snapshot, or an empty one) is in flight, the loading
-//                   screen inside the shell once the account's preferences
-//                   say it is set up, else bare (first run may be next),
-//                   and it says so when the device is offline. A
+//                   screen for a returning user; for a sign-in that has
+//                   just come back the sidebar from 1000px and no tab bar;
+//                   else a bare one); or signed in with nothing to show
+//                   yet: the first load (no snapshot, or an empty one) is
+//                   in flight, the loading screen inside the shell once
+//                   the account's preferences say it is set up, and until
+//                   then with the sidebar but no tabs (first run may be
+//                   next: gate.js#bootChrome), and it says so when the
+//                   device is offline. A
 //                   flow's address (a check-in opened from its reminder, New
 //                   tracker) boots in FocusLayout, never inside the tabs,
 //                   once someone may be signed in (a plain page before);
@@ -44,7 +47,7 @@
 //    phase drawn, and on <html data-app>, is booting until then.
 import { lazy, useEffect, useSyncExternalStore } from 'react'
 import { Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
-import { hadSession, useAuth } from '../hooks/useAuth.js'
+import { hadSession, signingIn, useAuth } from '../hooks/useAuth.js'
 import { useAppUpdater } from '../hooks/useAppUpdater.js'
 import { useAppReminders } from '../hooks/useReminders.js'
 import { useForegroundResync, useTrackers } from '../state/trackerStore.js'
@@ -109,14 +112,19 @@ function Gate({ phase, auth, store, sync, deletion }) {
     // signed in once the account is known to be set up (its preferences
     // say so, which the load publishes first: gate.js#bootChrome). Before
     // that, with no data to show (no snapshot, or an empty one waiting for
-    // its first load), it may be first run, so the screen is bare rather
-    // than flashing the tabs before first run replaces them; offline it
-    // says why nothing loads. A flow is drawn as the flow (BootScreen), but
-    // only for someone who may be signed in: with no session known on this
-    // device the sign-in may well be next, so the page stays plain until
-    // the session says.
+    // its first load), it may be first run, so the tab bar waits rather
+    // than flashing before first run replaces it; from 1000px the sidebar
+    // is there all the same ('side'), so the page's shapes sit where the
+    // app will draw them and nothing jumps when it lands. A sign-in that
+    // has just come back gets the same while its session is checked.
+    // Nobody known, the screen is bare; offline it says why nothing loads.
+    // A flow is drawn as the flow (BootScreen), but only for someone who
+    // may be signed in: with no session known on this device and none on
+    // its way back the sign-in may well be next, so the page stays plain
+    // until the session says.
     const offline = auth.isReady && sync.online === false
-    const flow = flowBootShape({ auth, isFlow: !!flowOf(pathname), offline, hadSession: hadSession() })
+    const known = hadSession()
+    const flow = flowBootShape({ auth, isFlow: !!flowOf(pathname), offline, hadSession: known || signingIn() })
     if (flow === 'neutral') return <BootScreen shape="neutral" />
     if (flow === 'flow') {
       return (
@@ -125,7 +133,8 @@ function Gate({ phase, auth, store, sync, deletion }) {
         </FocusLayout>
       )
     }
-    if (bootChrome({ auth, store, offline, hadSession: hadSession() }) === 'shell') return <Shell booting />
+    const chrome = bootChrome({ auth, store, offline, hadSession: known, signingIn: signingIn() })
+    if (chrome !== 'bare') return <Shell booting tabs={chrome === 'shell'} />
     return <BootScreen offline={offline} />
   }
   if (phaseHolds(phase)) {

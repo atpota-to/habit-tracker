@@ -98,6 +98,20 @@ public records. The Swift follows (`ShareText.yours`), edited on Linux and not
 compiled or run. The web's landing also gained a section, `Coming soon to iPhone
 and iPad` (`screens/landing/IosSoon.jsx`), which the app doesn't draw: C-303.
 
+**Trackers opens on the board, and the boot screen's sidebar (web D-39, P16.1;
+2026-12-31).** Two web changes, neither carried. (1) The web's Trackers place
+opens on the board: `app/nav.js#TRACKERS_PATH` is `BOARD_PATH`
+(`/trackers/board`) and the list is `LIST_PATH` (`/trackers`). No address
+changed what it opens, so `Paths`, `RouteParser` and `DeepLink` hold as they
+are; what differs is the view the tab starts on, which here is still the list
+(12 §1.3, I-137). (2) The web's `gate.js#bootChrome` has a third answer,
+`'side'`: the sidebar and no tab bar, for someone signed in, or just back from
+signing in, before first run is known to be done, where it answered `'bare'`;
+and the render between the session's answer and the store starting keeps what
+the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
+(I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
+was run, and no Swift changed: the session was on Linux with no toolchain.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -3156,6 +3170,9 @@ colour" at the end.
 **Raised by the web's pressable landing (2026-12-31): I-136**, under "The
 landing" at the end.
 
+**Raised by the web's D-39 and its boot screen (2026-12-31): I-137 and I-138**,
+under "Trackers and the boot screen" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4119,6 +4136,30 @@ landing" at the end.
   `TimelineView` for the clock, VoiceOver names as the web's). **Default:
   (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
 
+**Trackers and the boot screen** (web D-39 and P16.1, 2026-12-31)
+
+- **I-137 Which view Trackers opens on.** On the web the Trackers tab and
+  every plain way to Trackers open the board since D-39; the list is one
+  press on the switch away, at the address it had. Here the switch is state
+  kept per scene (12 §1.3), so the tab shows the view the scene last showed,
+  and only a new scene, or the shell starting over after an account change,
+  starts on the list (`TrackersViewState(mode: .list)`). Options: (a) left
+  so; (b) start on the board (the default in `TrackersViewState`'s `init`,
+  its reset at an account change, 12's vectors and the tests that expect
+  `.list`; a deep link to `/trackers` still names the list). **Default:
+  (a)**, until it can be built and run on a Mac. Touches 12.
+- **I-138 The boot screen beside the sidebar.** On the web, someone signed
+  in whose first run isn't known to be done yet now sees the loading shapes
+  beside the sidebar from 1000px, with no tab bar under it, where the page
+  was bare at both sizes: bare, the shapes spanned the window and moved
+  aside when the app landed. `GatePhase.bootChrome` answers `.bare` there
+  still, so on an iPad wide enough for the sidebar the boot may move the
+  same way; nobody has looked for it in a simulator. Options: (a) left so;
+  (b) a third case, `.side` (`BootingShell` with its sidebar and no bar, on
+  the layouts that have a sidebar; the port of the web's rule, 11 §2.1's
+  vectors and `GatePhaseTests` with it). **Default: (a)**, until it can be
+  seen on a Mac whether the iPad's boot moves at all. Touches 11.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4130,6 +4171,12 @@ landing" at the end.
 ---
 
 ## Review notes
+
+**Trackers opens on the board; the boot screen's sidebar (2026-12-31; web D-39,
+P16.1).** The front matter says what the web changed and that neither change
+is carried. §8: I-137 and I-138 new. 11 §2.1 and 12 §1.3 name the
+differences. No Swift changed and no exporter was run. The next free numbers
+are 304 for a ruling and 139 for an owner question.
 
 **The web's landing takes presses (2026-12-31; web P7.6).** The front matter
 says what the web changed and that it is not carried. §8: I-136 new. 11's

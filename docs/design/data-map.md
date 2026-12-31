@@ -89,8 +89,12 @@ one.
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
 
-Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`),
-a boot hint for showing a skeleton instead of a splash.
+Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`
+as the page loaded: the session check then writes the hint for whoever it
+finds), a boot hint for showing a skeleton instead of a splash, and
+`signingIn()` → bool, whether the page was opened as the way back from a
+sign-in this browser started (`oauth-client-backend.js#isSignInReturn`, which
+only looks: `initialize()` spends the nonce), read as the page loads.
 
 `oauthClient.agent` has only these methods (each resolves `{ data }`; errors
 carry `.code` and `.status`):
@@ -2143,13 +2147,19 @@ on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
   (`awaitingFirstLoad`, so Home doesn't paint and then get pulled into first
   run). The hold ends when any load comes back (`settledAt`), or at once
   offline or with the backend unreachable (`auth.offline`). Offline with no
-  snapshot it says why nothing loads. `gate.js#bootChrome` says whether the
-  loading screen sits in the shell: while the session resolves for a device
-  that had one (`hadSession()`), and signed in once the store holds a
-  preferences record with `onboardedAt` (the load publishes that record the
-  moment its one read lands, before the rest, while there is no snapshot;
-  `onboardedAt` means first run never opens); anyone else sees it bare, so
-  no tabs show before first run. The loading screen itself is the page's
+  snapshot it says why nothing loads. `gate.js#bootChrome` says what chrome
+  the loading screen sits in. `'shell'`, all of it: while the session
+  resolves for a device that had one (`hadSession()`), and signed in once
+  the store holds a preferences record with `onboardedAt` (the load
+  publishes that record the moment its one read lands, before the rest,
+  while there is no snapshot; `onboardedAt` means first run never opens).
+  `'side'`, the sidebar from 1000px and no tab bar (`<Shell booting
+  tabs={false}>`): signed in before that, or while the session of a sign-in
+  that has just come back is checked (`signingIn()`), so no tabs show before
+  first run and the page still doesn't move on desktop when the app lands.
+  `'bare'`: nobody known, or offline. The render between the session's
+  answer and `useBoot` starting the store keeps what the wait drew. The
+  loading screen itself is the page's
   own shape (`app/BootPlaces.jsx`, spec §10.5). AppRoot also holds booting
   while the launch update gate does (`utils/updateGate.js`, §5.5), whatever
   `gatePhase` says, and a moment past it while the boot screen the gate held
@@ -2204,8 +2214,8 @@ Two standing rules:
    Create an account); a reload keeps that state, a new tab doesn't.
 
 A flow's address boots by `app/gate.js#flowBootShape`: `'flow'` (BootScreen
-inside FocusLayout) once the session has resolved or `hadSession()`,
-`'neutral'` (a plain page) before that, `null` offline or for any other
+inside FocusLayout) once the session has resolved, or `hadSession()`, or
+`signingIn()`, `'neutral'` (a plain page) before that, `null` offline or for any other
 address. First run's lazy fallback is `<Lazy bootShape="first-run">`
 (spec §10.5).
 
@@ -2356,7 +2366,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/` | Home | Shell |
 | `/check-ins`, `/check-ins/:id` | check-in list and setup | Shell |
 | `/check-in/:id`, `/check-in/:id/done` | the check-in and its summary | FocusLayout |
-| `/trackers`, `/trackers/board` | Trackers list and board (a board by `?board=<rkey>`; `?group=folder` groups both by area) | Shell |
+| `/trackers`, `/trackers/board` | Trackers list and board (a board by `?board=<rkey>`; `?group=folder` groups both by area). The place's own page is the board (D-39: `nav.js#TRACKERS_PATH` is `BOARD_PATH`, and the tab bar and sidebar link there); the list is `LIST_PATH`, where `AREAS_PATH` and the links to archived trackers go | Shell |
 | `/trackers/new/*` | New tracker (`/details`, `/goal`, `/who`, `/all`) | FocusLayout |
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |

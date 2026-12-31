@@ -19,11 +19,17 @@
 //                 2026-12-29: these used to change in one frame)
 //   null          the same path: a search or a query change. No transition:
 //                 the screen moves its own parts.
-import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
+import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, LIST_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
 import { parseRecordRoute } from '../utils/permalinks.js'
 
-/** The four places' own pages (ui/shell/navIcons.jsx#DESTINATIONS). */
+/** The four places' own pages (ui/shell/navIcons.jsx#DESTINATIONS); Trackers' is its board. */
 export const PLACE_PATHS = [HOME_PATH, TRACKERS_PATH, FRIENDS_PATH, YOU_PATH]
+
+// Trackers is one screen with two views, each at its own path: both are the
+// place's page, so the list is reached as the board is (a tab change from
+// another place, back from deeper in Trackers).
+const TRACKERS_VIEWS = [LIST_PATH, BOARD_PATH]
+const isPlacePage = (p) => PLACE_PATHS.includes(p) || TRACKERS_VIEWS.includes(p)
 
 /**
  * New tracker's steps in order, by the path after /trackers/new
@@ -57,8 +63,7 @@ export function sameScreen(from, to) {
   const a = norm(from)
   const b = norm(to)
   if (a === b) return true
-  const views = [TRACKERS_PATH, BOARD_PATH]
-  if (views.includes(a) && views.includes(b)) return true
+  if (TRACKERS_VIEWS.includes(a) && TRACKERS_VIEWS.includes(b)) return true
   const pa = profileView(a)
   if (pa && pa === profileView(b)) return true
   const sa = settingsOf(a)
@@ -90,7 +95,7 @@ export function transitionFor(from, to, { action = 'PUSH', me } = {}) {
 
   // A place's own page: from another place it is a tab change; from deeper
   // in the same place it goes back up (a tab tapped twice).
-  if (PLACE_PATHS.includes(b)) {
+  if (isPlacePage(b)) {
     const here = tabForPath(a, me)
     if (here !== tabForPath(b, me)) return 'tab'
     return 'back'

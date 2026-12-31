@@ -1222,6 +1222,7 @@ await check('a clock only this device has is discarded by a second press that wa
   // Running on a tracker in a space that hasn't loaded, so its session can't be saved.
   device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at:space/${ME}/app.ethogram.personal/self/${ME}/app.ethogram.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
   const client = `
+    export const isSignInReturn = () => false
     export class BackendOAuthClient {
       userDid = '${ME}'
       onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
@@ -1354,6 +1355,7 @@ await check('Edit profile: a Bluesky profile that wasn’t read is not “none�
 /* ------------------------------- leaving with a change only the page has */
 
 const CLIENT = `
+export const isSignInReturn = () => false
 export class BackendOAuthClient {
   constructor() { Object.assign(this, globalThis.__client) }
   onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}

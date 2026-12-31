@@ -10,7 +10,7 @@
 import { forwardRef, useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Segmented } from '../../ui'
-import { BOARD_PATH, TRACKERS_PATH } from '../../app/nav.js'
+import { BOARD_PATH, LIST_PATH } from '../../app/nav.js'
 
 const ARMED_MS = 5000
 let armedAt = 0
@@ -59,7 +59,7 @@ export default function ViewSwitch({ value, stretch = false, search = '', classN
         linkAs={ViewLink}
         value={value}
         items={[
-          { value: 'list', label: 'List', href: `${TRACKERS_PATH}${q}` },
+          { value: 'list', label: 'List', href: `${LIST_PATH}${q}` },
           { value: 'board', label: 'Board', href: `${BOARD_PATH}${q}` },
         ]}
       />

@@ -38,7 +38,7 @@ import {
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
 import { openLogSheet } from '../../app/overlays.js'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, checkinSetupPath } from '../../app/nav.js'
 import { useHomeModel } from '../../hooks/useHomeModel.js'
 import { useHomeFriends } from '../../hooks/useHomeFriends.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
@@ -135,7 +135,7 @@ function AllArchived({ count }) {
       className={s.first}
       title={count === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
       action={
-        <Button variant="secondary" href={TRACKERS_PATH} linkAs={Link} state={{ openArchived: true }}>
+        <Button variant="secondary" href={LIST_PATH} linkAs={Link} state={{ openArchived: true }}>
           See archived trackers
         </Button>
       }
