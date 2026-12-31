@@ -39,9 +39,9 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-39, all
-  decided (D-36's numbered details are defaults). Ask the owner rather than
-  guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-40, all
+  decided but D-40's group size (D-36's and D-40's numbered details are
+  defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the

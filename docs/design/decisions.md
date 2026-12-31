@@ -1211,3 +1211,81 @@ trackers rather than list"): the Trackers place opens on the board.**
 
 The iOS app is not changed: it opens Trackers on the list the first time and
 on the view its scene last showed after that (iOS spec 00, I-137).
+
+---
+
+## D-40 · What is free, and what supporting unlocks
+
+Until now supporting the app gave a badge and nothing else
+(`docs/SUPPORTERS.md`), and nothing in the app was limited. The owner asked for
+something simple to charge for, then chose limits over paid features
+(2026-12-31): "Let's start by capping active trackers and custom boards. No
+charge for specific features though".
+
+**Decided by the owner.**
+
+- Active trackers and custom boards are capped, and supporting lifts both.
+- **No feature is paid.** Metrics, From another app, workout import, colours
+  and the rest work the same for everyone.
+- **The app enforces the caps on use, not only on making.** What is in your
+  repo doesn't matter: a tracker made by another app or an agent counts, and
+  past the cap this app doesn't let you use it. A cap on New tracker alone
+  would be walked around by writing the record some other way.
+
+**The numbers, as proposed to the owner and not objected to: 10 active
+trackers and 1 custom board.** One area template adds 3 to 7 trackers, so a
+cap of 3 or 4, common in habit apps, would break first run. There is no usage
+to go by yet (two accounts in the index, 4 trackers at most), so they are a
+guess, and they live in one place on the server so they can be raised without
+an app release.
+
+**Defaults, for the owner to change.**
+
+1. **What counts**: every tracker of yours that isn't archived, wherever it is
+   kept and whoever wrote it. Not one made by joining someone else's challenge
+   (`joinedVia: 'clone'`), while that challenge runs.
+2. **Past the cap, the extra ones are read only**, as an archived tracker is:
+   you see them, their history and their figures, and can export, archive or
+   delete them; you can't log to them, a check-in doesn't ask about them, and
+   a connected one stops counting. Nothing is ever deleted or hidden.
+3. **Which ones stay usable**: the oldest 10. Archiving one lets the next in,
+   so archiving is how you choose, with no new record and the same answer on
+   every device.
+4. **The same rule when support ends**, after 30 days. The other way, letting
+   everything made while supporting go on working, would make one month's
+   support a lifetime's.
+5. **Boards**: the board at `/trackers/board` is always free. Past the cap the
+   oldest custom board can be edited and the others only looked at.
+6. **When the app can't tell** whether you are a supporter (offline, the
+   status failing), it goes by the last answer this device had, and with none
+   it limits nothing.
+7. **Never limited**: logging to a tracker you can use, history, export,
+   privacy, deleting, blocking and reporting, joining a challenge or a group.
+8. **Off until it can be paid for.** The caps are switched on by the server,
+   once Stripe works on the web and the App Store products are approved.
+
+**How far it holds.** For anyone using this app, on the web or iOS, it holds
+whatever is in their repo. The rule runs on their device, since the app works
+offline, so a modified copy of the app could skip it. The server doesn't
+refuse the writes instead: the outbox drops a write that is refused for good,
+so a mistake there would lose what somebody logged.
+
+**Open: groups of more than 5 on our host.** The owner: "maybe also you can't
+have groups on our server of more than 5 people in size?" It can be done, with
+three things to settle first.
+
+- group-host has no setting for it (0.16.0; read at `df9a0ee`). People join
+  through our backend from this app, which can refuse the sixth, but the
+  host's own console and other apps ask the host directly. Holding it for them
+  takes a check in front of the host, or a change to group-host.
+- So, as with trackers, the cap would be on use: past 5 people, with nobody
+  who runs the group supporting the app, its challenges here are read only,
+  however the sixth got in.
+- Who pays is whoever runs the group, but who is turned away is the sixth
+  person, who may be new to the app. That is a reason for a higher number
+  (10), or for leaving it until groups are in use.
+
+It would reach only Atmosphere Groups at `groups.ethogram.app`. A private group
+is kept on its creator's own host, and a group on another host isn't ours.
+
+Not built. The plan is Phase 17.

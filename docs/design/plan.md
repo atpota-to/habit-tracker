@@ -39,6 +39,9 @@ profile. Built on the web (P15.1) and in the iOS app (P15.2).
 on the web (P16.1; what it leaves open is spec §10.40); the iOS app still opens
 the list first, and whether it should follow is the owner's (P16.2, iOS spec
 00's I-137).
+**Phase 17** is D-40: 10 active trackers and 1 custom board free, more for
+supporters. Decided 2026-12-31, not built; group size (P17.6) waits for the
+owner.
 Besides Phase 8, what is left is not code
 the plan can schedule:
 
@@ -627,6 +630,43 @@ your own", §6 "One emoji and colour per tracker" and "Emoji and colour",
   and on the view the scene last showed after that
   (`TrackersViewState`), and a change to it wants a Mac to build and run it on.
 
+## Phase 17 · Free limits, lifted by supporting (D-40)
+
+Not built. Everything stays off until P17.7 (`limits: null` limits nothing), so
+each item can merge on its own.
+
+- [ ] **P17.1** The rule and where it comes from. `utils/limits.js`, pure: which
+  trackers count, which stay usable (the oldest first), the same for boards,
+  the 30 days after support ends, and the words. The numbers come from
+  `/api/stripe/status` as `limits: { trackers, boards } | null`, set by the
+  backend's environment, with when support ended. The last answer is kept on
+  the device by DID (a new key in `utils/accountDeletion.js#DEVICE_KEYS`).
+  `check-limits` asserts it, unknown and offline included.
+- [ ] **P17.2** Trackers. The store refuses a new or unarchived tracker past the
+  cap (`createTracker`, `toggleArchive`), and every write of an entry to one
+  that is read only, a connection's sync and an import with them; joining a
+  challenge is let through. Each screen that treats an archived tracker as read
+  only does the same for these, through one predicate in place of its own
+  `archivedAt` test. New tracker, Duplicate, Track this too, New area's
+  templates and first run say how many are left before anything is filled in.
+- [ ] **P17.3** Boards. New board past the cap, and editing or arranging one
+  that is read only.
+- [ ] **P17.4** Words. The Support sheet ("Nothing you track depends on it." is
+  no longer true), the Terms ("Supporters get a public badge."), the privacy
+  policy if the status keeps anything new, with `POLICY_DATE`,
+  `docs/SUPPORTERS.md`, and spec §6.
+- [ ] **P17.5** iOS. The rule ported to TrackerKit against fixtures from
+  `utils/limits.js`, the store's refusals, the screens, the Support sheet, and
+  the review notes (`docs/ios/app-review.md`): more than a badge is a better
+  answer to guideline 3.1.2(a), "ongoing value". Shortcuts, widgets and Health
+  sync log too, so they ask the same rule. The app half wants a Mac.
+- [ ] **P17.6** Group size, on groups at our own host. Waits for the owner (D-40,
+  "Open"). An outsider asking to join may not be able to read `memberCount`, so
+  the backend needs a way to count that doesn't depend on who is asking.
+- [ ] **P17.7** Turning it on, the owner's: Stripe's prices, keys and webhook
+  (`docs/SUPPORTERS.md`, "Setup"), the App Store products approved, one real
+  purchase on each, then the limits in the backend's environment.
+
 ---
 
 ## Session log
@@ -636,6 +676,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-31 | claude/brave-darwin-nmj9pq | D-40 and Phase 17, written, not built | The owner chose limits over paid features: 10 active trackers and 1 custom board free, more for supporters, held by the app on what it lets you use rather than only on what it lets you make. Group size on our own host is left open: group-host has no member limit (read at `df9a0ee`), and joins from its console or another app don't pass through our backend. Checked the same day: no Stripe, App Store or Patreon settings in production, and no supporters, so nothing can be sold yet (P17.7). |
 | 2026-12-31 | claude/gallant-allen-qqi42b | P16.1 (D-39); the boot screen's sidebar | **Trackers opens on the board** (the owner's ask, D-39): the place's own page is `/trackers/board` (`nav.js#TRACKERS_PATH = BOARD_PATH`); `/trackers` is still the list (`LIST_PATH`), so no address changed what it opens. What only the list does goes to it by name: "See archived trackers" (Home, the log sheet), the board's "See them in the list", an area's Back and Open on Trackers. The switch still reads List, Board. **The boot screen on desktop** (the owner's report: a skeleton with no sidebar when the app first loads): `gate.js#bootChrome` answered `'bare'` for a signed-in account whose preferences weren't read yet and for a sign-in that had just come back, so from 1000px the loading shapes spanned the window and jumped aside when the app landed. It has a third answer, `'side'`: the sidebar from 1000px and no tab bar (`<Shell booting tabs={false}>`), so a phone still shows no tabs before first run. Two more of the same kind mended: the one render between the session's answer and the store starting drew the bare page for everyone (`store.status === 'idle'` now keeps what the wait drew, so `hadSession()` is what the device knew as the page loaded), and a sign-in's return is known before the session check (`oauth-client-backend.js#isSignInReturn`, which only looks; `useAuth.js#signingIn`). The cost: a brand-new account sees the sidebar for the moment before first run takes the page on desktop. Checks: `check-shell` 984 (the three answers, the idle render, `isSignInReturn` against a stranger's link, the board as the place's page and its transitions); every other `check-*.mjs` (`check-services`' two stubs of the client gained the new export), `check-tokens` and `npm run build`; the harness's `--all` at both sizes (160 shots), the signed-out sign-in round trip at both sizes, and `--first-load hold --variant first-run` shot at both sizes and themes, where the desktop has the sidebar and the phone no tab bar. Seen while there, and left: the list keeps a 760px measure on desktop while the board takes the content's 1120px; no artboard draws the desktop list, so the measure is the build's, and the owner asked about it. Not done: the iOS app (P16.2; no Swift toolchain in this session, and its gate has no sidebar to draw), and a sign-in against a real host. |
 | 2026-12-31 | claude/blissful-newton-2356u7 | The cards' last sentence; the landing's iPhone and iPad section | **The cards.** A card with no figure, and the invite's card, said "Your records stay in your own account, not in the app.", and the privacy page says the server keeps its own copy of public records: ", not in the app" is gone (`utils/shareText.js`, two places; the Swift's `ShareText.yours` and specs 06 and 13). **The landing** (the owner's ask): a second section of words under How your data works, "Coming soon to iPhone and iPad", in the same shape (an h2, a lede, three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, spec §6 "Landing" has the words). Each card says only what the built app does (docs/ios/port/21, 25); nothing in it is a link while the app isn't on the App Store, so when it is, this section wants a link and new words. The card list moved to `screens/landing/WordCards.jsx`, which `DataLevels` and `IosSoon` both draw with. Shot signed out, the whole page, both sizes and themes, with `--axe` (no violations). The iOS app's landing doesn't draw the section (00 §7, C-303). Nothing of the Swift was compiled or run (Linux, no toolchain). |
 | 2026-12-31 | claude/blissful-newton-2356u7 | The tagline | The owner's line, "Track anything in your life, alone or with friends.", in place of "Check in once or twice a day. Track anything." The owner also ruled out copy that explains the word ethogram or takes a naturalist's or field-notes voice (D-14). `APP_TAGLINE` (`src/constants/app.js`), so `APP_DESCRIPTION`, the manifest, `index.html`'s description, `/s` and the OG card's default line, and every card that ends on the tagline follow; the landing's h1 (typed in `Landing.jsx`) and its tab, now "Ethogram · Track anything in your life". The headline wraps to three lines at both sizes and the dark tile keeps its size (shot signed out, both sizes, both themes). `check-sharing`, `check-welcome` and `check-shell` pass. iOS: `AppInfo.tagline`, the landing's scene title, the tests and specs 00, 01, 05, 06, 11 and 13 carry the words; edited on Linux with no Swift toolchain, so nothing of the Swift was compiled or run. Open: the invite card still says "Your records stay in your own account, not in the app.", and the privacy page says the server keeps its own copy of public records. |
