@@ -15,7 +15,7 @@ commit what it writes. Don't edit the files in this folder by hand.
 
 A sheet of days, tilted, on two sheets of paper, on the app's ink tile. Each
 row is a tracker and each cell a day; the filled cells spell an E. The
-decision and its reasons are D-40 in `docs/design/decisions.md`.
+decision and its reasons are D-42 in `docs/design/decisions.md`.
 
 | File | Use it for |
 | --- | --- |

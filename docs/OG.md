@@ -35,7 +35,7 @@ white ground (`--page`), ink type (`--ink`) and `--dim` for what is secondary.
 An image can't follow the reader's theme, so the card is the light one, the
 page the welcome artboard (D0a) and the landing are drawn on.
 
-- **Top row**, as D0a's: the brand mark (D-40: the tilted sheet on its ink
+- **Top row**, as D0a's: the brand mark (D-42: the tilted sheet on its ink
   tile, `src/ui/brandMark.js#markSvg`, drawn at 56px as an image of its SVG
   so the sheets keep their shadows) and the app's name on the left, the
   `@handle` on the right, cut with an ellipsis before it reaches the name.

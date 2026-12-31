@@ -91,7 +91,7 @@
   --night-faint: var(--checkin-faint);
 
   /* @group The app's mark */
-  /* The app's mark (D-40; src/ui/BrandMark.jsx draws it from brandMark.js): a
+  /* The app's mark (D-42; src/ui/BrandMark.jsx draws it from brandMark.js): a
      picture, so the same in both themes. Its tile is --checkin. The rows are
      the label solids as they were when it was drawn, and stay if a label's
      colour is ever changed. */

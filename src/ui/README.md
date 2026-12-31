@@ -264,7 +264,7 @@ Every UI and tracker glyph the artboards draw, on one 24px grid. Primitives impo
 - Accessibility: always `aria-hidden` and `focusable="false"`; the control carries the name.
 
 #### BrandMark (`BrandMark.jsx`, `brandMark.js`)
-The app's mark (D-40): a sheet of days, tilted, on two sheets of paper, on the ink tile. Not drawn on an artboard (they show the earlier dot).
+The app's mark (D-42): a sheet of days, tilted, on two sheets of paper, on the ink tile. Not drawn on an artboard (they show the earlier dot).
 - Props: `{ size = 34, className }`. The sidebar, the sign-in, the landing and a public page's bar draw it at 34px, first run's top row at 30px (`screens/auth/Brand.jsx`'s `sm`).
 - Drawing: `brandMark.js` holds the geometry on a 1024 grid and no colour (the sheet, its three turns round one pivot, the fifteen cells and which row colours each, the shadow) and `markSvg(paints, opts)`, which builds the same drawing as an SVG file for everything that can't run a component: `scripts/icons/render-icons.mjs` (`public/`'s icons, the favicon, the badge), `scripts/brand/render-brand.mjs` (`brand/`) and `api/og.js` (the share card). Change the drawing there and all of them follow.
 - Colour: the `--brand-*` tokens, the same in both themes, since the mark is a picture; the tile is `--checkin` with `--solid-ring` inset, so in dark it lifts off the page as every solid does.

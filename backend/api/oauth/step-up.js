@@ -141,9 +141,17 @@ module.exports = async (req, res) => {
       add: missing,
     };
 
+    // Then without the email word (lib/config.js, ENABLE_EMAIL), for a server
+    // that doesn't take it: connecting a collection never waits on an address.
+    const noEmail = (tokens) => tokens.filter((t) => !config.EMAIL_SCOPE_TOKENS.includes(t));
     let authUrl;
     try {
-      authUrl = await scopes.askInTurn([scope, scopes.requestScope({ ...ask, extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN, plain: true }).scope], (words) =>
+      authUrl = await scopes.askInTurn([
+        scope,
+        scopes.requestScope({ ...ask, extraTokens: config.EXTRA_SCOPE_TOKENS_PLAIN, plain: true }).scope,
+        scopes.requestScope({ ...ask, extraTokens: noEmail(config.EXTRA_SCOPE_TOKENS) }).scope,
+        scopes.requestScope({ ...ask, extraTokens: noEmail(config.EXTRA_SCOPE_TOKENS_PLAIN), plain: true }).scope,
+      ], (words) =>
         oauthClient.generateLoginUrl(did, { scope: words, state: JSON.stringify(state) }));
     } catch (error) {
       if (error.undeclaredScope) return pending(res, registered, missing);

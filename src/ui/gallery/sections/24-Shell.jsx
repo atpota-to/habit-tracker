@@ -143,7 +143,7 @@ function EdgesDemo({ axis }) {
 export function Section() {
   return (
     <>
-      <Group title="BrandMark" note="The app's mark (D-40): the tilted sheet on its two sheets of paper, on the ink tile. A picture, the same in both themes; in dark the tile takes the ring every solid does. Never alone: the app's name sits beside it.">
+      <Group title="BrandMark" note="The app's mark (D-42): the tilted sheet on its two sheets of paper, on the ink tile. A picture, the same in both themes; in dark the tile takes the ring every solid does. Never alone: the app's name sits beside it.">
         <div className={s.marks}>
           <Spec caption="34px: the sidebar, the sign-in, the landing">
             <BrandMark />

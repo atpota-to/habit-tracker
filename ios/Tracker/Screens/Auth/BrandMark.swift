@@ -17,7 +17,7 @@ struct BrandMark: View {
     }
 }
 
-/// The app's mark (D-40): a tilted sheet on two sheets of paper, on the
+/// The app's mark (D-42): a tilted sheet on two sheets of paper, on the
 /// check-in's ink. The sheets are a picture, `AppMark` in the asset catalogue,
 /// written by `ios/Tools/export-mark.mjs` from the web's drawing
 /// (`src/ui/brandMark.js`); the tile is drawn here, so it lifts with its ring

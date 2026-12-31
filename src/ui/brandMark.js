@@ -1,4 +1,4 @@
-// The mark's drawing (D-40): a sheet set down at a tilt, its filled cells an
+// The mark's drawing (D-42): a sheet set down at a tilt, its filled cells an
 // E in five tracker colours, on two sheets of paper, each casting a soft
 // shadow. This file is the one place it is drawn, on a 1024 grid, and it
 // holds no colour: the app reads the --brand-* tokens (src/ui/tokens.css)

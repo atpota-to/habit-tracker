@@ -350,6 +350,10 @@ accessibility tree).
                      cancelled, not over yet) or patreon
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
+--terms <mode>       what the fake BFF says about the terms (D-40, below): accepted | due |
+                     fail. Without it the backend keeps no acceptances and nobody is asked
+--email <mode>       a fake BFF that keeps addresses (D-41, below): kept | news | unconfirmed |
+                     none | fail
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
 --offline            the browser goes offline once the app has booted and loaded (and the lazy
                      screens are preloaded: --preload)
@@ -1248,6 +1252,38 @@ presses it).
 node scripts/preview/shoot.mjs --social --report signed-out /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --size both --theme both
 node scripts/preview/shoot.mjs --social --report hold /friends --click "More: report or block" --click "Report Run 8.4 km" --click Spam --click "Send report" --tag busy
 node scripts/preview/shoot.mjs --social "challenge:100 km in November" --click "More: Jonas Berg" --click "Report this note" --tag note   # someone else's note
+```
+
+## `--terms <accepted|due|fail>` and `--email <kept|news|unconfirmed|none|fail>` (D-40, D-41)
+
+`--terms` is what `/oauth/session` says about the terms. Without it the fake
+backend keeps no acceptances (`capabilities.terms` absent), as one from before
+`sql/034`, so nobody is asked and every other shot is as it was. `accepted`:
+this version is kept, the app as ever. `due`: none is kept, so the gate draws
+the step that asks (`data-app="terms"`, `main[data-screen="accept-terms"]`) at
+every address but the legal pages; Agree and continue is kept, and the gate
+goes on to first run or the app. `fail`: due, and the acceptance isn't kept
+(503), so the page says so and stays.
+
+`--email` is a backend that keeps addresses (`capabilities.email`) and what
+`/account/email` answers: `kept` (alex@example.com, confirmed, both choices
+off), `news` (kept, the newsletter on), `unconfirmed`, `none` (no address is
+kept: the host gave none, or the sign-in is from before), `fail` (503). With
+an address Settings gets its Email newsletter and Email notifications rows,
+each a sheet of On and Off, and with `--terms due` the terms page its email
+line and the newsletter's tick (the line alone with `none` or `fail`). The
+choices are remembered for the run. Without the flag `/account/email` answers
+503 and Settings draws no email row.
+
+```
+node scripts/preview/shoot.mjs / --terms due --email kept --size both --theme both --axe --focus-walk
+node scripts/preview/shoot.mjs / --terms due --click "Agree and continue" --expect home
+node scripts/preview/shoot.mjs / --terms due --variant first-run --click "Agree and continue" --expect first-run
+node scripts/preview/shoot.mjs / --terms due --click "Terms of use" --expect terms
+node scripts/preview/shoot.mjs / --terms fail --click "Agree and continue"
+node scripts/preview/shoot.mjs / --terms due --email none
+node scripts/preview/shoot.mjs /settings --terms accepted --email kept --click "Email newsletter Off" --size both --theme both
+node scripts/preview/shoot.mjs /settings --terms accepted --email news --click "Email notifications Off" --click "On"
 ```
 
 ## `--bsky-profile`

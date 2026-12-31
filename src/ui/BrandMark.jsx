@@ -1,4 +1,4 @@
-// The app's mark (D-40): a sheet set down at a tilt on two sheets of paper,
+// The app's mark (D-42): a sheet set down at a tilt on two sheets of paper,
 // its filled cells an E in five tracker colours, on the check-in's tile.
 // The drawing is brandMark.js, shared with the icons, the share card and the
 // kit in brand/; this draws it with the --brand-* tokens.

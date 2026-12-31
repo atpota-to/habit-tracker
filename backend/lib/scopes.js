@@ -10,7 +10,10 @@
  *      titled line), image uploads (`blob:image/*`), creating Bluesky posts
  *      (sharing a check-in; create and update only, never delete), and
  *      Bookhive's and Popfeed's records for the Books and Films trackers.
- *      No blanket `transition:generic`.
+ *      No blanket `transition:generic`. Where the deployment asks for it
+ *      (lib/config.js, ENABLE_EMAIL), a sign-in adds reading the account's
+ *      email address (`account:email`, read only: never changing it;
+ *      lib/account-email.js), as an extra token like the `space:` grants.
  *   2. INTEGRATIONS: another app's collections the app knows it writes
  *      (Bluesky posts; Bookhive's books and Popfeed's diary, reviews and
  *      lists, D-31). Always declared in the client metadata, never
@@ -99,6 +102,14 @@ const BLOB_SCOPE = 'blob:image/*';
 // Sharing to Bluesky: postService putRecords a post under its own TID rkey,
 // and the PDS checks putRecord against both create and update.
 const BSKY_POST_SCOPE = 'repo:app.bsky.feed.post?action=create&action=update';
+
+// Reading the account's email address and whether it's confirmed (D-41,
+// lib/account-email.js). `read` is the default action; never `manage`, which
+// would let the app change the address. It can't be part of a permission
+// set, so it is a line of its own on the account's consent page. Opt-in
+// (lib/config.js, ENABLE_EMAIL): an extra token, like the `space:` grants,
+// never part of the base, so a host that refuses it can be asked without it.
+const EMAIL_SCOPE = 'account:email';
 
 // Other apps' collections the app knows it writes to. Declared in full
 // (`repo:<nsid>`) so a step-up may widen them. The base asks for less of
@@ -342,6 +353,26 @@ function allowsBlob(scope, mime) {
 }
 
 /**
+ * Does `scope` let the app read the account's email address? `account:email`
+ * in any of its forms (reading is the default action, and managing covers
+ * it), or the older `transition:email`. The blanket `transition:generic`
+ * never did.
+ */
+function allowsEmail(scope) {
+  for (const token of tokens(scope)) {
+    if (token === 'transition:email') return true;
+    const t = parseToken(token);
+    if (!t || t.resource !== 'account') continue;
+    if (t.positional != null && t.params.attr) continue; // invalid: both forms
+    const attrs = t.positional != null ? [t.positional] : t.params.attr || [];
+    if (!attrs.includes('email')) continue;
+    const actions = t.params.action || ['read'];
+    if (actions.includes('read') || actions.includes('manage')) return true;
+  }
+  return false;
+}
+
+/**
  * What a granted scope means to the frontend: whether it's the old blanket
  * grant, which outside collections it can write, and which of the app's own
  * collections it can't (a session from before a new record lexicon was added).
@@ -360,6 +391,7 @@ function describeGrant(scope) {
     collections: outside,
     missingAppCollections: APP_COLLECTIONS.filter((n) => !allowsRepo(scope, n)),
     images: allowsBlob(scope, 'image/jpeg'),
+    email: allowsEmail(scope),
   };
 }
 
@@ -404,6 +436,7 @@ module.exports = {
   APP_NAMESPACE,
   BLOB_SCOPE,
   BSKY_POST_SCOPE,
+  EMAIL_SCOPE,
   INTEGRATIONS,
   isNsid,
   isAppCollection,
@@ -420,6 +453,7 @@ module.exports = {
   parseToken,
   allowsRepo,
   allowsBlob,
+  allowsEmail,
   describeGrant,
   repoWritesOf,
   firstMissingWrite,

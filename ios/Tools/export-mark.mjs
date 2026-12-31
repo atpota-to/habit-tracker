@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The app's mark for the iOS app (D-40; docs/ios/port/10-design-system.md
+ * The app's mark for the iOS app (D-42; docs/ios/port/10-design-system.md
  * §3.6), from the web's one drawing of it.
  *
  *   node ios/Tools/export-mark.mjs

@@ -134,7 +134,7 @@ Focus rings and text on dark are `#FFFFFF`.
 
 ### 3.2a The app's mark
 
-The app's mark (D-40; not on the artboards, §10.41) is a picture, so its
+The app's mark (D-42; not on the artboards, §10.42) is a picture, so its
 colours are the same in both themes. `ui/BrandMark` draws it; its geometry
 is `ui/brandMark.js`.
 
@@ -589,6 +589,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Edit profile | not drawn | `/profile/edit` | |
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
 | Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
+| Terms and privacy | not drawn (§10.41) | no address: the gate draws it | Once per version of the terms, before first run and the app (D-40) |
+| Email newsletter, Email notifications | not drawn (§10.41) | sheets over Settings | Settings only, and only where an address is kept for the account (D-41) |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -1917,6 +1919,38 @@ Just you).
   lost and takes a second press. No colour marks any of it as a danger: the
   words do.
 
+- **Terms and privacy** (D-40; not drawn; every word is `utils/terms.js`'s).
+  The step every account passes once for each version of the terms, drawn by
+  the gate (`data-app="terms"`) at every address but the legal pages. The
+  sign-in pages' column: the mark, the h1 "Terms and privacy" ("Updated terms
+  and privacy" for someone who accepted an earlier version, with the date),
+  the handle, one sentence linking Terms of use and Privacy policy, the
+  public-records sentence as a privacy note, then a small line saying what
+  the press means ("By choosing Agree and continue, you agree to both, and
+  confirm you’re 18 or older.") over the one primary button, Agree and
+  continue. Sign out is the way out, last and apart. No box has to be ticked
+  to agree. Where the backend keeps addresses (D-41) one sentence says so and
+  what the address is for; where it holds one for this account there is also
+  one checkbox, off to begin with: "Also email me the newsletter: tips and
+  news about Ethogram". A link opens the page in the public layout with no
+  way in, and Back returns to the step with the choice as it was. An acceptance that isn't kept says so in the alert box (ink, never
+  red) and stays. Offline, or with a backend that keeps no acceptances, the
+  step never comes up.
+
+- **Email** (D-41; not drawn; the sheets' words are `utils/youSettings.js`'s).
+  Two rows in Settings' Your account, after Notifications, only where the
+  server holds an address for the account: "Email newsletter" and "Email
+  notifications", each reading On or Off, each off until chosen. Each opens a
+  choice sheet whose description names the address and where to change it
+  ("Sent to alex@example.com, the address your account host shares with us.
+  Change it with your account host."), then On and Off with one line each
+  (the newsletter: "tips and what’s new in the app, now and then"; off still
+  says we may write about the account). A choice applies at once and goes
+  back with a toast when it isn’t saved. The address is read each time
+  Settings opens and held in memory. With no address kept there are no rows.
+  There is no field to type an address in: it is the account's, from its
+  host.
+
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
   signed in: what the owner's PDS and the public AppView hold, all of it
@@ -2992,8 +3026,32 @@ accessibility, product and privacy, a first-time user) led to:
       from the board ("See them in the list" when every tracker is
       archived).
     - **The iOS app** still opens the list first (iOS spec 00, I-137).
-41. **The app's mark** (§3.2a; D-40). The artboards draw the earlier mark, the
+41. **Terms and privacy, and Email** (§6; D-40, D-41). No artboard draws the
+    step or the sheets; they are made of the sign-in pages' column, a privacy
+    note, a checkbox and two choice sheets. What they leave open:
+    - **The step is not a lock.** It asks only on what this launch's session
+      check said, so offline, or when the read fails, the app opens without
+      it, and asks at a later launch.
+    - **"Updated terms and privacy" has never been drawn**: it needs a second
+      version of the terms, and there is one. Its words are checked
+      (`check-terms`), its page isn't shot.
+    - **The two choices have nothing behind them until Resend is connected**
+      (`docs/SETUP.md` §9a): a yes is kept for when something sends.
+    - **No way in the app to have the address not kept.** That is by D-41;
+      the policy says to ask through Contact (`docs/EMAIL.md`).
+    - **People signed in before** see no email rows until they sign in
+      again, and nothing tells them so.
+    - **A failed read looks like no address.** When the address can't be
+      read (offline, the server down) Settings draws no email rows rather
+      than saying they didn't load.
+    - **What the host's page says** about the email permission, and whether
+      a person can decline that one line there, has not been seen on a real
+      host.
+    - **iOS** has neither (plan P17.3).
+    - **The words** on both, and the policy's lines, have had no legal
+      review.
+42. **The app's mark** (§3.2a; D-42). The artboards draw the earlier mark, the
     ink tile with a white dot and its halo (D0a's brand, the sidebars of
-    DD1, DD3 and DD5), at a corner radius of a third. The mark is D-40's
+    DD1, DD3 and DD5), at a corner radius of a third. The mark is D-42's
     sheet on its paper, at 22.37%; its place, its size (34px, 30px in
     first run's top row) and the name beside it are the artboards'.

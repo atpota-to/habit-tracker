@@ -112,7 +112,7 @@ the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
 (I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
 was run, and no Swift changed: the session was on Linux with no toolchain.
 
-**The app's mark (web D-40; 2026-12-31).** The web's mark is a tilted sheet
+**The app's mark (web D-42; 2026-12-31).** The web's mark is a tilted sheet
 on two sheets of paper on the ink tile, in place of the white dot and its
 halo: one drawing, `src/ui/brandMark.js`, coloured by ten `--brand-*` tokens
 (10 §3.2, §3.6, §5.1, §9.12). The app follows. `ios/Tools/export-mark.mjs`

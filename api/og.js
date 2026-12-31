@@ -9,7 +9,7 @@
 //
 // The look is Concept D's light page (docs/design/spec.md §3): white ground,
 // ink type, --dim for what is secondary, the display face for the title and
-// the figure. The only things that aren't ink or grey are the brand mark (D-40:
+// the figure. The only things that aren't ink or grey are the brand mark (D-42:
 // the tilted sheet on its ink tile, src/ui/brandMark.js) and a workout's
 // route; any status stays off the card. No gradients, no rules.
 // An image can't follow the reader's theme, so it is the light one, the

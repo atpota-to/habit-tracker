@@ -17,9 +17,9 @@ src/
     routes.jsx          the one route table (createBrowserRouter)
     AppRoot.jsx         the root route: the app-wide effects, then the gate
     gate.js             the gate's phase, pure (html[data-app] = booting |
-                        deleted | signed-out | deleting | onboarding |
-                        ready), and signedOutView: what a signed-out
-                        address draws
+                        deleted | signed-out | deleting | terms |
+                        onboarding | ready), and signedOutView: what a
+                        signed-out address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
                         wrapper (Lazy), preloadScreen, preloadScreens (all,
                         once idle after boot) and screenReady
@@ -184,7 +184,7 @@ src/
                         films) and libraryService.js (another app's
                         records read whole and written in order, P10);
                         accountDeletionService.js (Delete account's run,
-                        and an account taken off this device, D-40)
+                        and an account taken off this device, D-32)
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -201,7 +201,7 @@ drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
 for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and two Vercel
 functions, `api/og.js` (the share card) and `api/share.js` (the `/s` page).
-The app's name (D-14) is in `constants/app.js`; its mark (D-40) is
+The app's name (D-14) is in `constants/app.js`; its mark (D-42) is
 `ui/BrandMark.jsx` over `ui/brandMark.js`.
 
 The legacy UI (`src/components/**`, `src/styles/main/`, `public/theme.css`,
@@ -435,7 +435,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     book, one list item per film per list). Nothing here goes into a space
     (the records are public in their app), and writing needs the step-up
     grant (`useWriteAccess`), asked for in the sheet.
-17. **An account whose data is being deleted is the run's alone** (D-40,
+17. **An account whose data is being deleted is the run's alone** (D-32,
     `docs/design/account-deletion.md` §7). Whatever writes, queues, sends or
     reads something of an account asks `state/deletionStore.js#mayWrite(did)`
     first (`mayWriteHere` in a store), and again after an `await`. A no means
@@ -518,8 +518,9 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
   in `nav.js`; nothing imports them now.
 - Flows (a check-in and its summary, New tracker, New challenge and New
-  group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run and a deletion
-  that is going on or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
+  group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run, the step that
+  asks an account to accept the terms (D-40) and a deletion that is going on
+  or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
   be signed in a flow's address boots in FocusLayout, never inside the tabs.
   Everything else signed in uses `Shell`. Signed out, the gate draws the
   landing at `/` and Create an account at `/create-account`, in neither

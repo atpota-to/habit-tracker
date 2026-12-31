@@ -67,7 +67,7 @@ one.
 
 ### 1.1 Auth: `hooks/useAuth.js`
 
-`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, accounts, oauthClient, login, logout, revalidate, switchAccount, changesLeft, unkeptChanges, signOutAccount, forgetAccount, checkAccounts } = useAuth()`
+`const { isReady, isAuthenticated, offline, needsSignIn, signInReason, session, authError, accounts, termsAccepted, contact, oauthClient, login, logout, revalidate, switchAccount, changesLeft, unkeptChanges, signOutAccount, forgetAccount, checkAccounts, acceptTerms } = useAuth()`
 
 | Field | Shape | Notes |
 |---|---|---|
@@ -86,8 +86,13 @@ one.
 | `changesLeft()` → `{ pending, unkept }` | async | the active account's queued ops after a flush, and how many of them only this page holds (`outbox.countUnstored`): a reload loses those |
 | `unkeptChanges()` → number | async | the `unkept` of `changesLeft`, at once 0 when everything is stored |
 | `signOutAccount(did, { discardClock? })` → `{ ok, reason? }` | async | another account signed in here (never the active one): its backend session, token, snapshot, check-in device keys and spaces cache (`forgetAccountOnDevice`, `forgetSpacesCacheOf`); `reason: 'clock'` the first time its snapshot holds a clock only this device has. Its queued writes stay |
-| `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-40, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
+| `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
+| `termsAccepted` | int \| null | the newest version of the terms the account had accepted when **this launch's** session check answered (0: none); null when it wasn't told (offline, a backend with nowhere to keep acceptances). The gate reads only this, through `utils/terms.js#termsDue` (D-40) |
+| `acceptTerms({ news? })` → `{ ok }` \| `{ ok: false, reason: 'offline' \| 'failed' }` | async, BFF, NET | POST `/account/terms` with the app's `TERMS_VERSION` and `POLICY_DATE`; `news: true` (the newsletter's tick, drawn only where `contact.held`) also turns the newsletter on; an unticked box sends nothing. `termsAccepted` moves with it. Asks `mayWrite(did)` first |
+| `contact` | `{ offered, held }` | `offered`: this backend keeps addresses (`capabilities.email`, D-41); `held`: one is kept for the account. Never the address, and never the two choices: those are `hooks/useEmailChoices.js`'s |
+
+`hooks/useEmailChoices.js` (Settings only): `const { known, email, confirmed, news, notifications, saving, set } = useEmailChoices({ enabled })`. GET `/account/email` through `services/emailService.js` when Settings opens: the address the server keeps and the two choices; `email` null when none is kept (no rows are drawn). `set('news' \| 'notifications', on)` POSTs the one choice, shown at once and put back with a toast when it isn't saved. The address stays in the hook's memory: never stored on the device. Asks `mayWrite(did)` before each call and after each wait.
 
 Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`
 as the page loaded: the session check then writes the hint for whoever it
@@ -1504,7 +1509,7 @@ words). The reporter is the session's DID alone (the body names none); the same
 open report again within a day answers with it. A private table, deliberately
 not a PDS record; the reported person is never told.
 
-### 3.10a `services/accountDeletionService.js` (Delete account, D-40)
+### 3.10a `services/accountDeletionService.js` (Delete account, D-32)
 
 The contract is `docs/design/account-deletion.md`; its §9.1 has the endpoint
 and every answer. `beginDeletion({ did, client, billing, spaces, still })`
@@ -2168,12 +2173,19 @@ on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
   app is.
 - **deleted**: this device has the done note of a deletion
   (`tracker-deleted`): Done, whoever is signed in, until it is pressed away
-  (D-40).
+  (D-32).
 - **deleting**: the account in use has a deletion begun, or any account's
   copies on this device couldn't be cleared at launch:
   `screens/settings/DeletingAccount.jsx`, in FocusLayout, on every address but
   the legal pages. In both, `useBoot` starts no store and the account's
   effects aren't mounted.
+- **terms**: signed in, and this launch's session check said the account has
+  yet to accept this version of the terms (`utils/terms.js#termsDue` over
+  `auth.termsAccepted`; D-40): `screens/terms/AcceptTerms.jsx`, in
+  FocusLayout, on every address but the legal pages, which open in
+  PublicLayout with no way in and lead back. Before the store's load is
+  waited for and before first run; the store loads behind it. Unknown is
+  never due.
 - **signed-out**: nobody is signed in; `gate.js#signedOutView(pathname)` says
   what the address draws: `'landing'` at `/`, `'create-account'` at
   `/create-account`, `'public'` for a public page (`nav.js#publicPageOf`,
@@ -2280,7 +2292,7 @@ Built in P2.8 to P2.11 and finished by P7.2:
    `background_color`, the check-in ink `#17161D` (`--checkin`), so the splash
    on a dark device isn't a white glare; once the page loads, the two metas
    and `app/theme.js` paint the status bar per theme. Every icon is the
-   mark (D-40; P7.2), written by `scripts/icons/render-icons.mjs` from
+   mark (D-42; P7.2), written by `scripts/icons/render-icons.mjs` from
    `ui/brandMark.js#markSvg` and the `--brand-*` tokens: `public/pwa-192.png`
    and `pwa-512.png` (the rounded tile, clear outside it),
    `pwa-maskable-512.png` (the stack at 0.81, inside any mask),
@@ -3565,7 +3577,8 @@ warning-free under StrictMode or every shot fails.
 ### 10.2 Readiness contract
 
 A shot waits for `<html data-app>` to reach the gate phase the scenario
-expects (`ready`, or `onboarding`, `signed-out`, `booting`), exactly one
+expects (`ready`, or `onboarding`, `terms` under `--terms due`, `signed-out`,
+`booting`), exactly one
 `main#main[data-screen]` whose screen is past `loading` and `booting`, the
 fake PDS to go quiet, and no `[aria-busy="true"]` region inside `<main>` at
 the shot (noted, or a failure where the README says so). Every screen's root

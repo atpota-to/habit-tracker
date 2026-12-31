@@ -457,7 +457,7 @@ Swift statics):
   `solidRing` the inner ring a solid gets on a surface in dark.
 - `brandSheet`, `brandPaper`, `brandPaperFar`, `brandCell`, `brandBrick`,
   `brandMustard`, `brandMoss`, `brandSlate`, `brandPlum`, `brandShadow`: the
-  app's mark and nothing else (§3.6; D-40). The same in both themes, since
+  app's mark and nothing else (§3.6; D-42). The same in both themes, since
   the mark is a picture; its tile is `checkin`.
 
 ### 3.3 The label palette (seven labels × fifteen roles × two themes)
@@ -735,7 +735,7 @@ Name the shadow colours in `Palette` as themed tokens: `raisedShadow`
   appearance (the launch screen follows the system, `preferredColorScheme`
   applies once the scene draws); the web has the same jump in one of the two
   overrides.
-- **App icon and the mark** (D-40, 2026-12-31; it replaces P7.2's white dot
+- **App icon and the mark** (D-42, 2026-12-31; it replaces P7.2's white dot
   and halo). One drawing, `src/ui/brandMark.js`, on a 1024 grid: a sheet
   (536 by 800, corner radius 100, at 244, 112) drawn three times, turned
   about one pivot (512, 940) by 12°, 2° and −8°, back to front in
@@ -6305,10 +6305,10 @@ and `SheetTitleFocus`. §9.6: `ListRow` has `placed(_:)`, a place read before th
 rest of its value ("2 of 5"), and `hinted(_:)`, a hint for a row that can't be
 opened yet.
 
-## Update log (2026-12-31: the app's mark, D-40)
+## Update log (2026-12-31: the app's mark, D-42)
 
 The web replaced its mark (the ink tile with a white dot and its halo) with
-the tilted sheet on two sheets of paper (D-40). What this file carries:
+the tilted sheet on two sheets of paper (D-42). What this file carries:
 
 | Section | What changed | Follows |
 |---|---|---|

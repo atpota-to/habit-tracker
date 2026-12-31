@@ -21,6 +21,18 @@
   ],
   "images": {"default":{"type":"image/gif","base64":"R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"}},
   "columns": {
+    "trackerapp_account_emails": [
+      "did",
+      "email",
+      "email_confirmed",
+      "news_opt_in",
+      "news_opt_in_at",
+      "notify_opt_in",
+      "notify_opt_in_at",
+      "notify_sent_until",
+      "updated_at",
+      "withheld"
+    ],
     "trackerapp_appstore_accounts": ["app_account_token","created_at","did"],
     "trackerapp_appstore_notifications": [
       "environment",
@@ -371,6 +383,7 @@
       "tier",
       "updated_at"
     ],
+    "trackerapp_terms_acceptances": ["accepted_at","client","did","id","policy_date","version"],
     "trackerapp_tracker_discovery": [
       "created_at",
       "description",

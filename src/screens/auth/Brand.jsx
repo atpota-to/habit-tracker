@@ -1,5 +1,5 @@
 // The app's mark and name (first run's top row, the sign-in pages, the
-// landing, the public bar). The mark is ui/BrandMark (D-40); the name lives
+// landing, the public bar). The mark is ui/BrandMark (D-42); the name lives
 // in src/constants/app.js with the manifest's and the share cards'.
 // Decorative next to a page that names itself; `hidden={false}` where it is
 // a link's words (the public bar).

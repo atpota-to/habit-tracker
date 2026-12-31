@@ -169,7 +169,7 @@ nonisolated enum Palette {
 
     // MARK: The app's mark
 
-    // A picture, so each is the same in light and dark (§3.6; D-40). The app
+    // A picture, so each is the same in light and dark (§3.6; D-42). The app
     // draws the mark from an image `ios/Tools/export-mark.mjs` renders in
     // these, so no view reads them; they are here because every token of the
     // web's has its colour.
