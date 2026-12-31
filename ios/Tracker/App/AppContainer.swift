@@ -212,7 +212,8 @@ import TrackerKit
         badge = AppBadge(system: parts.notifications, notifications: notifications)
         let leveling = LevelingModel(social)
         self.leveling = leveling
-        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling, clock: parts.clock)
+        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling,
+                               limits: LimitsWatcher(social, support: support), clock: parts.clock)
         reached = ReachedRecorder(store)
         shortcuts = ShortcutCenter()
 
@@ -524,6 +525,7 @@ import TrackerKit
         Task { await reminderSync.sync() }
         Task { await badge.sync() }
         store.foregroundResync()
+        watchers.limits.cameBack()
         Task { await store.reconcileRecentDays() }
         Task { await groups.cameToFront() }
         let now = clock.now()

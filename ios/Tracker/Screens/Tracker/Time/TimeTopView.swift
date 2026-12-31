@@ -38,7 +38,7 @@ struct TimeTopView: View {
     /// Its own clock, or one elsewhere that a Start here would stop.
     private func shows(_ reading: ClockReading) -> Bool {
         guard let clock = page.clockModel(reading, on: tracker) else { return false }
-        return clock.mine || clock.known && !page.isArchived(tracker)
+        return clock.mine || clock.known && !tracker.isReadOnly
     }
 }
 

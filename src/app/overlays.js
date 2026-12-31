@@ -11,7 +11,9 @@
 // sheet), 'report' (openReport), 'import' (a workout's Import from a file,
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
-// Popfeed, openLibrarySheet, D-31). These six act as the account
+// Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
+// openSupport: Settings' row and every place a free limit is met, D-43).
+// These seven act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. And
 // 'leave' (a trip to another site would lose a change: leaveHandler, asked
@@ -116,6 +118,11 @@ export function openAccounts(intent = null) {
   return openOverlay('accounts', { intent })
 }
 
+/** Support the app: what it lifts and how to (D-43). Drawn by screens/settings/SupportSheet.jsx. */
+export function openSupport() {
+  return openOverlay('support')
+}
+
 /**
  * Before a tracker is copied (Track this too, Duplicate): a health one, or a
  * workout with heart rate, has no default for who can see it, so this asks
@@ -135,7 +142,7 @@ export function askWhoCanSee(record, { name, starts, action }) {
  * switch as you): signed out (a public page, D-22) OverlayHost closes one at
  * once.
  */
-export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'who'])
+export const OVERLAY_NEEDS_ACCOUNT = Object.freeze(['compose', 'log', 'report', 'import', 'accounts', 'library', 'support', 'who'])
 
 /**
  * The newest open overlay of `kind` whose payload `same(payload)` accepts

@@ -25,6 +25,7 @@ import { openArea } from '../../app/nav.js'
 import { AREA_TEMPLATES, getAreaTemplate } from '../../constants/areaTemplates.js'
 import { AREA_WORDS, areaFolders, templateDraft, templatePicks } from '../../utils/areas.js'
 import { pickEachWords } from '../../utils/healthData.js'
+import { tooManyWords } from '../../utils/limits.js'
 import { clampText } from '../../utils/trackerDraft.js'
 import { VISIBILITY_MEANS } from '../../utils/trackerForm.js'
 import { isTouchDevice } from '../../utils/device.js'
@@ -47,7 +48,7 @@ const cleanName = (name) => clampText(String(name || '').trim(), NAME_MAX, NAME_
  * @param {{ open: boolean, onClose: () => void }} props
  */
 export default function NewAreaSheet({ open, onClose }) {
-  const { trackers, folders } = useTrackers()
+  const { trackers, folders, room } = useTrackers()
   const starts = useDefaultVisibility()
   // The example name only while there is no area yet, as FolderChoice shows it.
   const hasAreas = useMemo(() => areaFolders(folders).length > 0, [folders])
@@ -94,6 +95,9 @@ export default function NewAreaSheet({ open, onClose }) {
   const blocker = clean ? '' : 'Give the area a name'
   const picks = template ? templatePicks(draft) : []
   const unpicked = picks.filter((p) => !p.value)
+  // More to make than the free limit leaves room for (D-43).
+  const toMake = template ? draft.filter((r) => r.checked && !r.existing).length : 0
+  const over = room.trackers !== null && toMake > room.trackers ? tooManyWords(toMake, room.trackers) : ''
 
   // The second step, from a choice: the template's name and checklist, made
   // afresh unless it is the choice they were last made from (Back, then Next).
@@ -133,6 +137,11 @@ export default function NewAreaSheet({ open, onClose }) {
     if (blocker) {
       setTried(true)
       nameRef.current?.focus()
+      return
+    }
+    if (over) {
+      setTried(true)
+      formRef.current?.querySelector('input[type="checkbox"]')?.focus()
       return
     }
     if (unpicked.length) {
@@ -228,6 +237,11 @@ export default function NewAreaSheet({ open, onClose }) {
                   />
                 ))}
               </CheckboxList>
+            )}
+            {template && (
+              <p role="status" className={s.areaWhoNote}>
+                {over}
+              </p>
             )}
             {picks.length > 0 && (
               <section aria-labelledby={`${formId}-who`} className={s.areaWho}>

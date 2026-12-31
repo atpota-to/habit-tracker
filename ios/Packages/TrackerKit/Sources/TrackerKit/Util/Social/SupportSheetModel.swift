@@ -45,12 +45,16 @@ public struct SupportInputs: Sendable, Equatable {
     /// The backend counts it for the active account, whichever token it still
     /// carries: a Restore has just claimed it.
     public var claimed: Bool
+    /// What this phone keeps of the server's answer, the free limits with it
+    /// (`TrackerStore.support`, D-43).
+    public var reading: SupportReading?
 
     public init(
         backendConfigured: Bool = true, signedIn: Bool = true, online: Bool = true, canMakePayments: Bool = true,
         server: SupportServerReading = .answered(nil), store: AppStoreReading = .unknown,
         offers: SupportOffersReading = .loading, activity: SupportActivity = .idle,
-        token: SupportTokenReading = .unknown, linkedElsewhere: Bool = false, unclaimed: Bool = false, claimed: Bool = false
+        token: SupportTokenReading = .unknown, linkedElsewhere: Bool = false, unclaimed: Bool = false, claimed: Bool = false,
+        reading: SupportReading? = nil
     ) {
         self.backendConfigured = backendConfigured
         self.signedIn = signedIn
@@ -64,6 +68,7 @@ public struct SupportInputs: Sendable, Equatable {
         self.linkedElsewhere = linkedElsewhere
         self.unclaimed = unclaimed
         self.claimed = claimed
+        self.reading = reading
     }
 }
 
@@ -86,6 +91,9 @@ public enum SupportAction: Sendable, Hashable {
 public struct SupportSheetContent: Sendable, Hashable {
     public var state: SupportSheetState
     public var description: String
+    /// What there is without supporting, for someone who doesn't, and from when
+    /// for support that ended lately (D-43).
+    public var without: String?
     public var reading: String?
     public var actions: [SupportAction] = []
     /// The plan whose button is busy (`SupportWords.purchasing`).
@@ -159,11 +167,20 @@ public enum SupportSheetModel {
     // MARK: The sheet
 
     /// `day` prints a date as the reading says it (`YouSettings.longDay`).
-    public static func resolve(_ i: SupportInputs, day: (Date) -> String) -> SupportSheetContent {
+    public static func resolve(_ i: SupportInputs, now: Date, day: (Date) -> String) -> SupportSheetContent {
         guard i.backendConfigured, i.signedIn else {
-            return SupportSheetContent(state: .hidden, description: SupportWords.pitch)
+            return SupportSheetContent(state: .hidden, description: LimitsWords.pitch(i.reading?.limits))
         }
         var sheet = ownSubscription(i, day: day) ?? otherSupport(i) ?? offer(i, day: day)
+        if !isSupporter(i) {
+            let without = LimitsWords.without(i.reading, now: now, day: day)
+            sheet.without = without.isEmpty ? nil : without
+            // It says that support has ended, and what follows from when.
+            if sheet.without != nil, let until = i.reading?.graceEnds, now < until, sheet.state == .offer || sheet.state == .loading,
+               sheet.reading != SupportWords.refunded {
+                sheet.reading = nil
+            }
+        }
         if !i.online, !sheet.actions.isEmpty || sheet.showsLinks {
             sheet.actionsDisabled = true
             sheet.restoreDisabled = true
@@ -182,7 +199,7 @@ public enum SupportSheetModel {
         guard s.entitles || (retrying && (elsewhere || s.revokedAt == nil)) else { return nil }
         let providers = providers(i)
         // Whose it is may not be known yet, so the thanks wait for `isSupporter`.
-        var sheet = SupportSheetContent(state: .active, description: isSupporter(i) ? SupportWords.thanks : SupportWords.pitch,
+        var sheet = SupportSheetContent(state: .active, description: isSupporter(i) ? SupportWords.thanks : LimitsWords.pitch(i.reading?.limits),
                                         actions: [.manage])
         if i.unclaimed {
             sheet.state = .unclaimed
@@ -202,7 +219,7 @@ public enum SupportSheetModel {
             sheet.reading = SupportWords.billingRetry
             // Support that counts another way is not what didn't renew.
             let another = providers.contains { $0 != "apple" }
-            sheet.description = another ? SupportWords.thanks : isMine(i, s) ? SupportWords.didNotRenew : SupportWords.pitch
+            sheet.description = another ? SupportWords.thanks : isMine(i, s) ? SupportWords.didNotRenew : LimitsWords.pitch(i.reading?.limits)
         } else if s.renewal == .inGracePeriod {
             sheet.state = .grace
             sheet.reading = (s.gracePeriodEndsAt ?? s.expiresAt).map { SupportWords.grace(until: day($0)) } ?? SupportWords.billingRetry
@@ -238,7 +255,7 @@ public enum SupportSheetModel {
     /// Not a supporter, as far as anyone has said: the plans, or why they
     /// can't be bought.
     private static func offer(_ i: SupportInputs, day: (Date) -> String) -> SupportSheetContent {
-        var sheet = SupportSheetContent(state: .offer, description: SupportWords.pitch, reading: former(i, day: day))
+        var sheet = SupportSheetContent(state: .offer, description: LimitsWords.pitch(i.reading?.limits), reading: former(i, day: day))
         if i.activity == .pending {
             sheet.state = .pending
             sheet.reading = SupportWords.pending

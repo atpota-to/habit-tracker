@@ -334,12 +334,13 @@ public struct CheckinSetup: Sendable {
     }
 
     /// Can a check-in ask it? The queue's own rule (`CheckinModel.queueFor`):
-    /// present, not archived, not in a space, and nothing else logs it here
+    /// present, not archived nor past the free limit (D-43), not in a space, and
+    /// nothing else logs it here
     /// (`Connections.logsItself`, over `device`, its Health entry on this
     /// device).
     public static func canAsk(_ t: TrackerRef?, device: HealthDeviceEntry?) -> Bool {
         guard let t else { return false }
-        return !isArchived(t) && !inSpace(t) && !Connections.logsItself(t, device: device)
+        return !t.isReadOnly && !inSpace(t) && !Connections.logsItself(t, device: device)
     }
 
     /// The trackers a check-in will actually ask, in order, once each.
@@ -624,17 +625,19 @@ public struct CheckinSetup: Sendable {
             return "Logs itself from \(TrackerPage.sourceName(jsString(collection))), so a check-in doesn’t ask it"
         }
         if Connections.logsItself(t, device: device) { return "Logs itself from Apple Health, so a check-in doesn’t ask it" }
-        return isArchived(t) ? "Archived, so it isn’t asked" : ""
+        if jsTruthy(t.value["archivedAt"]) { return "Archived, so it isn’t asked" }
+        return t.isReadOnly ? "Read only, so it isn’t asked" : ""
     }
 
     /// Every tracker the form can offer, by name, the ones that can't be added
-    /// last. An archived one is offered only while it is in the check-in, and
-    /// one in it that logs itself can still be taken out.
+    /// last. An archived one, or one past the free limit (D-43), is offered only
+    /// while it is in the check-in, and one in it that logs itself can still be
+    /// taken out.
     public static func trackerChoices(_ t: [TrackerRef], included: [String], health: [String: HealthDeviceEntry]) -> [TrackerChoice] {
         t.compactMap { t -> TrackerChoice? in
             guard !t.uri.isEmpty else { return nil }
             let on = included.contains { JSText.utf8Equal($0, t.uri) }
-            let archived = isArchived(t)
+            let archived = t.isReadOnly
             if archived, !on { return nil }
             let device = health[t.uri], connected = Connections.logsItself(t, device: device)
             return TrackerChoice(uri: t.uri, name: named(t.value["name"]), color: TrackerLabels.colorIdOf(t), included: on,
@@ -655,7 +658,7 @@ public struct CheckinSetup: Sendable {
             guard let t = byUri[uri], !inSpace(t) else { return nil }
             let device = health[uri]
             return OrderRow(uri: uri, tracker: t, name: named(t.value["name"]), color: TrackerLabels.colorIdOf(t),
-                            archived: isArchived(t), connected: Connections.logsItself(t, device: device), asked: canAsk(t, device: device),
+                            archived: t.isReadOnly, connected: Connections.logsItself(t, device: device), asked: canAsk(t, device: device),
                             why: notAskedWhy(t, device: device))
         }
     }
@@ -748,8 +751,6 @@ extension CheckinSetup {
         let count = d.timesCount.map(clamp) ?? .max
         return d.times.indices.map { $0 >= count }
     }
-
-    private static func isArchived(_ t: TrackerRef) -> Bool { jsTruthy(t.value["archivedAt"]) }
 
     private static func inSpace(_ t: TrackerRef) -> Bool { !(t.space ?? "").isEmpty || SpaceURI.isSpace(t.uri) }
 }

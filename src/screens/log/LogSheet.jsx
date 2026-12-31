@@ -90,6 +90,8 @@ import {
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { AmountBody, CountBody, FormBody, MatchBody, RatingBody, SessionBody, WorkoutBody, YesNoBody, ratingChoices } from './LogBodies.jsx'
+import { isReadOnly } from '../../utils/limits.js'
+import { openSupport } from '../../app/overlays.js'
 import s from './LogSheet.module.css'
 
 const NUMBER_KINDS = ['amount', 'count', 'rating', 'yesno']
@@ -106,7 +108,7 @@ function pickerEmpty(trackers, { failed, unloaded }) {
   if (loggableTrackers(trackers).length) return ''
   if (failed) return 'failed'
   if (unloaded) return 'unloaded'
-  const live = (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
+  const live = (trackers || []).filter((t) => t?.uri && !isReadOnly(t))
   if (live.length) return 'itself'
   return (trackers || []).some((t) => t?.uri) ? 'archived' : 'none'
 }
@@ -120,7 +122,7 @@ function emptyWords(reason, trackers, { online = true } = {}) {
     return `${one ? 'Your tracker is' : 'Every tracker is'} archived. Unarchive one to log it here again.`
   }
   if (reason === 'itself') {
-    return pickerItselfWords((trackers || []).filter((t) => t?.uri && !t.value?.archivedAt))
+    return pickerItselfWords((trackers || []).filter((t) => t?.uri && !isReadOnly(t)))
   }
   return 'No tracker takes an entry by hand yet. Make one, then log it here.'
 }
@@ -630,9 +632,16 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           </Button>
         </>
       ) : (
-        <Button variant="secondary" onClick={onClose}>
-          Close
-        </Button>
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Close
+          </Button>
+          {tracker.overLimit && (
+            <Button full onClick={() => openSupport()}>
+              Support the app
+            </Button>
+          )}
+        </>
       )
     } else {
       const pv = privacyFor(tracker, kind === 'match' ? 'match' : listKind ? (photos.total ? 'entry and its photos' : 'entry') : 'entry and its note')

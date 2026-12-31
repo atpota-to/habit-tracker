@@ -40,10 +40,10 @@ public enum AgentInstructions {
     // MARK: Which trackers
 
     /// A tracker whose entries a hand writes. A game's rounds and a project's
-    /// steps aren't covered.
+    /// steps aren't covered, nor one past the free limit (D-43).
     private static func isLoggable(_ t: TrackerRef) -> Bool {
         switch t.substrate {
-        case .number, .time, .list, .dataset: !jsTruthy(t.value["archivedAt"]) && !jsTruthy(t.value["connection"])
+        case .number, .time, .list, .dataset: !t.isReadOnly && !jsTruthy(t.value["connection"])
         case .game, .project, nil: false
         }
     }

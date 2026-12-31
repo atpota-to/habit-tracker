@@ -1540,8 +1540,8 @@ queues, sends or reads anything of an account.
 `PATREON_URL`, `stripeEnabled`, `startCheckout(oauthClient, plan: 'monthly' | 'yearly')`
 (form POST of the plan and the session token, navigates away; throws signed
 out), `openBillingPortal(oauthClient)` (form POST of the session token),
-`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources } | null,
-stripeConfigured: bool | null }` (never throws; `ok: false` with both unknown
+`fetchSupportInfo(oauthClient)` → `{ ok, supporter: { active, tier, source, sources, endedAt } | null,
+stripeConfigured: bool | null, limits: { trackers, boards } | null }` (never throws; `ok: false` with both unknown
 when it couldn't ask; `hooks/useSupportInfo.js`, whose two trips to Stripe go
 on `useAuth().mayLeave()`: §2.1). `supporter` is the union of
 every provider (`sql/027`, `docs/SUPPORTERS.md`): `source` the newest that
@@ -1562,6 +1562,15 @@ to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
 toasts it, strips the params and, after a success, reads your status again a
 few times (the webhook can land after the first read).
+`limits` and `supporter.endedAt` are what the free limits go by (D-43):
+`app/effects/LimitsWatcher.jsx` asks at launch, on coming back to the front and
+after a return from Stripe, `state/limitsStore.js` keeps the answer on the
+device, and the store's `useRoom()` (also `useTrackers().room`) says what is
+left: `{ limits, trackers, boards, past }`, `trackers` and `boards` how many
+more can be made (null for no limit) and `past` how many trackers are over.
+`utils/limits.js` has the rules and the words, `screens/shared/LimitNote.jsx`
+draws one with Support the app beside it, and `app/overlays.js#openSupport`
+opens the sheet (`screens/settings/SupportSheet.jsx`).
 `readSupporterSet(dids)` → `Set<did>` \| null (from the public
 `trackerapp_supporters` view, `did` and `status` only; null: couldn't ask; the badge
 beside names reads it through `hooks/useSupporters.js`;
@@ -2452,7 +2461,8 @@ sessionStorage when localStorage refuses, §5.7),
 for an offline launch), `tracker-pending-ref`, `ui-theme` (the theme cache),
 `tracker-cache-v2-<did>` (snapshot), `tracker-notif-seen-<did>`,
 `tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
-`tracker-bsky-graph-<did>`, `tracker-share-<did>`,
+`tracker-bsky-graph-<did>`, `tracker-support-<did>` (whether you support the
+app and the free limits, as last answered: `state/limitsStore.js`), `tracker-share-<did>`,
 `tracker-appview-url`, `tracker-plc-directory-url`, `tracker-last-clock`, the
 device check-in keys (`tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
@@ -2964,7 +2974,8 @@ never lose an answer):
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
 | Sample week (P6.1), drawn at the Sunday evening on or before the visit, as a board (P7.5): the headline's tile, the tiles in `LANDING_TILES` order (`utils/boardTiles.js#tileModel`) and the challenge's standings (`LANDING_CHALLENGE`) | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` → `{ moment, sample, tiles, challenge }` | |
 | The board takes presses (2026-12-31): six tiles (Run, Water, Stretch, Mood, Reading, Kitchen reno) log into the sample as the store would write it and are drawn again by `tileModel`; Reading's clock runs from the page's open (a 1 s tick only while it runs); the standings rank tonight's run; a status line says each change. The presses are a value the screen holds: nothing is stored, queued or sent, and a reload forgets them | `hooks/useLandingPlay.js#useLandingPlay(model)` → `{ tiles, challenge, press(key), said }` over `utils/landingPlay.js` (`playedLanding`, `pressLanding`); `ui/Tile`'s `onSelect`, `linkLabel`, `pressed` | |
-| Landing words: the headline, "Sign in with Bluesky, or any Atmosphere account.", the Sample line, How your data works (`screens/landing/DataLevels`), Coming soon to iPhone and iPad (`screens/landing/IosSoon`; both lists drawn by `WordCards`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |
+| Landing words: the headline, "Sign in with Bluesky, or any Atmosphere account.", the Sample line, How your data works (`screens/landing/DataLevels`), Coming soon to iPhone and iPad (`screens/landing/IosSoon`; both lists drawn by `WordRows`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |
+| Landing: the headline's second line and What else it does (`screens/landing/Features`: three cards with sample rows, four shorter items through `WordRows`) | `utils/landingFeatures.js`: `HERO_SUB_LINES` (and `HERO_SUB`, the two joined), `FEATURES_TITLE`, `FEATURE_CARDS`, `FEATURE_NOTES`, `sourceWords` (a source as From another app names it, `utils/connection.js#knownSource`, else its collection); the groups' words from `constants/groups.js#GROUP_COPY`. Samples, not data: nothing is read | P7.7 |
 | The public pages' bar (P6.19): Create an account and Sign in, links carrying the page (`state.from`), the foot on a phone and a banner with the brand on desktop | `app/PublicBar.jsx` in `app/PublicLayout.jsx` (§5.7); `returnPathFor` | |
 | What a signed-out address draws: the landing, Create an account, a public page, else the sign-in at that address, which returns there | `app/gate.js#signedOutView`, `app/nav.js#publicPageOf` (§5.2, §5.6) | |
 | Create an account's own Sign in: always `/sign-in`, carrying `from` (a public page draws itself at its address, not the sign-in) | `screens/auth/CreateAccount.jsx` | |

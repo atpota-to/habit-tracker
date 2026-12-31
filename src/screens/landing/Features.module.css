@@ -1,0 +1,181 @@
+/* "What else it does" (Features.jsx): three cards, each a title, a
+   sentence and a three-row sample at its foot, then the shorter items in
+   words. A phone stacks them; from 1160px they sit on the board's own four
+   columns, the first two columns wide. */
+.features {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-5) var(--s-2);
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-section);
+  line-height: 24px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: var(--ls-tight);
+}
+
+/* "Beta" beside Groups: the sample line's tag. */
+.tag {
+  padding: 2px 8px;
+  border-radius: var(--r-full);
+  background: var(--fill-on);
+  color: var(--ink-2);
+  font-family: var(--font-text);
+  font-size: var(--fs-micro);
+  line-height: var(--lh-micro);
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0;
+}
+
+.text {
+  margin: 0;
+  max-width: 52ch;
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+/* The sample: rows as Trackers draws them (ui/TrackerRow), at the card's
+   foot so the three line up. */
+.sample {
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+  box-shadow: var(--shadow-hairline-top);
+}
+
+.row {
+  min-height: 58px;
+  padding: 7px 0;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--s-3);
+  row-gap: 6px;
+  min-width: 0;
+}
+
+.row:not(:last-child) {
+  box-shadow: var(--shadow-hairline);
+}
+
+.mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--l-tint);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.words {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.name {
+  font-size: var(--fs-row-sm);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-bold);
+  overflow-wrap: anywhere;
+}
+
+.reading {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+
+/* The source a tracker counts, quieter than the tracker's own words: under
+   them on a phone (an NSID is as long as the row), at the row's end from
+   1000px. A source too long for its line is cut with an ellipsis. */
+.row .from {
+  grid-column: 2;
+  justify-self: start;
+  color: var(--ink-3);
+  font-weight: var(--fw-semibold);
+}
+
+/* The shorter items: on a phone, rows under the cards at the titles' inset. */
+.notes {
+  padding: var(--s-2) calc(var(--gutter-title) - var(--gutter)) 0;
+}
+
+@media (min-width: 1000px) {
+  .features {
+    gap: var(--s-8);
+  }
+
+  /* Up to 1160px the board's columns are too narrow for a card: the wide
+     one takes the row and the other two share the next. */
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .card[data-wide] {
+    grid-column: 1 / -1;
+  }
+
+  .card[data-wide] .text {
+    max-width: 62ch;
+  }
+
+  .row:has(.from) {
+    grid-template-columns: 36px minmax(0, 1fr) minmax(0, auto);
+  }
+
+  .row .from {
+    grid-column: 3;
+    justify-self: end;
+  }
+
+  .notes {
+    padding: 0;
+  }
+}
+
+/* The board's four columns: the wide card on two, the others one each. */
+@media (min-width: 1160px) {
+  .cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .card[data-wide] {
+    grid-column: span 2;
+  }
+}

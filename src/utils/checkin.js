@@ -28,6 +28,7 @@
 import { substrateOf, inputMethodOf, usesDayRkey } from '../constants/kinds.js'
 import { isSpaceUri } from './spaceUri.js'
 import { hasConnection } from './connection.js'
+import { isReadOnly } from './limits.js'
 
 export const SCHEDULE_KINDS = ['anytime', 'times', 'random', 'count']
 
@@ -790,7 +791,7 @@ function classify(checkin, occurrenceRecord, trackers, entriesByTracker, day) {
   for (const uri of toUris(checkin?.trackers)) {
     if (isSpaceUri(uri)) continue
     const t = byUri.get(uri)
-    if (!t || t.value?.archivedAt || hasConnection(t)) continue
+    if (!t || isReadOnly(t) || hasConnection(t)) continue
     const logged = !!date && usesDayRkey(t) && entriesOf(entriesByTracker, uri).some((e) => (e?.value?.date ?? e?.date) === date)
     let status = 'ask'
     if (answered.has(uri)) status = 'answered'

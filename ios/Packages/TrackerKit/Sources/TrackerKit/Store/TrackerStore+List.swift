@@ -20,7 +20,7 @@ public extension TrackerStore {
         guard did != nil else { return OkResult(ok: false) }
         let line = JSONValue.trimmed(text), pick = JSONValue.trimmed(choice)
         guard line != nil || pick != nil else { return OkResult(ok: false) }
-        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         let rkey = ids.tid()
         var value = entryValue(tracker, .list, date: entryDay(date, at: at), at: at)

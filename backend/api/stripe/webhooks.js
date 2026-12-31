@@ -26,9 +26,10 @@
  * deletion). Its account is never looked up again or written; it is cancelled,
  * and until that works its row is what /push/send tries again.
  *
- * The DID is carried through Stripe metadata from checkout (see
- * create-checkout-session.js) and recovered via resolveUserDid() fallbacks.
- * The handle is no longer stored (nothing read it).
+ * The DID is carried through Stripe metadata from checkout, under a name of
+ * our own (lib/stripe.js#DID_KEY), and recovered via resolveUserDid()'s
+ * fallbacks. Another app's subscription on the same Stripe account names
+ * nobody under it, and is skipped.
  */
 
 const {
@@ -49,6 +50,7 @@ async function getRawBody(req) {
 
 // A subscription is "supporting" while Stripe still considers it paying.
 const ACTIVE_STATUSES = new Set(['active', 'trialing', 'past_due']);
+const UNPAID_STATUSES = new Set(['incomplete', 'incomplete_expired']);
 
 module.exports = async (req, res) => {
   if (req.method !== 'POST') {
@@ -125,10 +127,14 @@ async function syncSubscription(stripe, subscription, eventCreated) {
   const tier = tierOf(subscription);
   const stored = await stripeRow(subscription.id);
   if (stored && !stored.did) return endUnowned(subscription, { stored, tier, eventCreated });
+  // A first payment that hasn't gone through was never support: a row for it
+  // would read as support that ended, and lift the free limits for a month
+  // (lib/supporters.js#supportEndedAt).
+  if (!stored && UNPAID_STATUSES.has(subscription.status)) return;
 
   const { did } = await resolveUserDid(stripe, subscription);
   if (!did) {
-    console.warn('⚠️ No user_did for subscription', subscription.id, '- skipping.');
+    console.log('ℹ️ Stripe subscription', subscription.id, 'names no account of ours: skipped');
     return;
   }
 
@@ -157,7 +163,7 @@ async function deactivateSubscription(stripe, subscription, eventCreated) {
 
   const { did } = await resolveUserDid(stripe, subscription);
   if (!did) {
-    console.warn('⚠️ No user_did for deleted subscription', subscription.id, '- skipping.');
+    console.log('ℹ️ Deleted Stripe subscription', subscription.id, 'names no account of ours: skipped');
     return;
   }
   // Over, of an account we hold nothing of: there is nothing to keep of it.

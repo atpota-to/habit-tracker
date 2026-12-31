@@ -14,15 +14,18 @@ public struct SupporterInfo: Sendable, Equatable, Codable {
     public var source: String?
     /// Providers with an active entitlement now: "apple", "patreon", "stripe".
     public var sources: [String]
+    /// When support that is over ended; nil while active.
+    public var endedAt: String?
 
-    public init(active: Bool, tier: String? = nil, source: String? = nil, sources: [String] = []) {
+    public init(active: Bool, tier: String? = nil, source: String? = nil, sources: [String] = [], endedAt: String? = nil) {
         self.active = active
         self.tier = tier
         self.source = source
         self.sources = sources
+        self.endedAt = endedAt
     }
 
-    private enum CodingKeys: String, CodingKey { case active, tier, source, sources }
+    private enum CodingKeys: String, CodingKey { case active, tier, source, sources, endedAt }
 
     /// Lenient: an older backend sends no `sources`, which reads as its one
     /// `source` while active.
@@ -31,6 +34,7 @@ public struct SupporterInfo: Sendable, Equatable, Codable {
         active = try c.decodeIfPresent(Bool.self, forKey: .active) ?? false
         tier = try c.decodeIfPresent(String.self, forKey: .tier)
         source = try c.decodeIfPresent(String.self, forKey: .source)
+        endedAt = try c.decodeIfPresent(String.self, forKey: .endedAt)
         if let s = try c.decodeIfPresent([String].self, forKey: .sources) {
             sources = s
         } else {
@@ -49,12 +53,17 @@ public struct SupportInfo: Sendable, Equatable {
     /// Every way this account's support is paid for that isn't over, badge or
     /// not; nil when the backend didn't say.
     public var billing: [SupportBill]?
+    /// What the app allows without supporting it (D-43), the same for everyone;
+    /// nil for no limits.
+    public var limits: FreeLimits?
 
-    public init(ok: Bool, supporter: SupporterInfo? = nil, stripeConfigured: Bool? = nil, billing: [SupportBill]? = nil) {
+    public init(ok: Bool, supporter: SupporterInfo? = nil, stripeConfigured: Bool? = nil, billing: [SupportBill]? = nil,
+                limits: FreeLimits? = nil) {
         self.ok = ok
         self.supporter = supporter
         self.stripeConfigured = stripeConfigured
         self.billing = billing
+        self.limits = limits
     }
 
     static let unknown = SupportInfo(ok: false)
@@ -99,7 +108,7 @@ public struct SupporterService: Sendable {
             supporter = info
         }
         return SupportInfo(ok: true, supporter: supporter, stripeConfigured: data["stripeConfigured"]?.boolValue,
-                           billing: SupportBill.list(json: data["billing"]))
+                           billing: SupportBill.list(json: data["billing"]), limits: FreeLimits(json: data["limits"]))
     }
 
     /// Which of `dids` support the app now, from the public list; nil when it

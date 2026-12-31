@@ -17,7 +17,7 @@ public extension TrackerStore {
     func addTimeEntry(_ tracker: RepoRecord, startedAt: String, endedAt: String, category: String? = nil,
                       note: String? = nil, durationSeconds: Double? = nil) -> OkResult {
         guard did != nil, tracker.substrate == .time else { return OkResult(ok: false) }
-        if refuseArchived(tracker) { return OkResult(ok: false, refusal: .archived) }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         return logSession(tracker, startedAt: startedAt, endedAt: endedAt, category: category, note: note,
                           durationSeconds: durationSeconds)
@@ -89,6 +89,7 @@ public extension TrackerStore {
     @discardableResult
     func startClock(_ tracker: RepoRecord, category: String? = nil, note: String? = nil, at: Date? = nil) -> OkResult? {
         guard did != nil, !tracker.uri.isEmpty else { return nil }
+        if let refusal = refuseReadOnly(tracker) { return OkResult(ok: false, refusal: refusal) }
         if let refusal = refuseFilledIn(tracker) { return OkResult(ok: false, refusal: refusal) }
         let next = RunningClock(trackerUri: tracker.uri, startedAt: ISOTime.string(at ?? clock.now()), category: category,
                                 note: note)

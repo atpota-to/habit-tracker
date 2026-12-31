@@ -40,8 +40,8 @@ Trackers · Friends · You), specified in `docs/design/`:
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
 - `docs/design/decisions.md`: product decisions D-1 to D-44, all
-  decided (D-36's numbered details are defaults). Ask the owner rather than
-  guessing an undecided one.
+  decided but D-43's group size (D-36's and D-43's numbered details are
+  defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -92,7 +92,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     records, P10), `utils/` (pure models,
     most asserted by a check script), `state/`
     (`trackerStore.js`, `outbox.js`, `checkinDevice.js`, `spaceStore.js`,
-    `libraryStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
+    `libraryStore.js`, `limitsStore.js` and small stores), `constants/` (`app.js` the name, `kinds.js`, `spaces.js`, the
     presets, `areaTemplates.js`, `emojis.js`), `config/pdsHosts.js` (Create an
     account's hosts).
 - `oauth-client-backend.js`: the frontend's BFF OAuth client (routes XRPC through `backend/`;
@@ -277,7 +277,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, first run, its areas and an emoji for every idea); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -309,7 +309,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   where an address is held; the two email sheets' words; the gate's order;
   the client's `acceptTerms` against a fake backend; no address ever in the
   cached profile; the email rows on Settings alone, asking `mayWrite`; the
-  policy's lines);
+  policy's lines); the free limits
+  `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
+  days, unknown answers, the words; and the store over a fake host: what it
+  refuses, what it never does);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -378,7 +381,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--report`, `--terms accepted|due|fail` (the step that asks
+  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43),
+  `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
   Settings' two email rows, the terms step's newsletter tick), `--offline` (implies `--preload`), `--cold`,
@@ -790,7 +794,8 @@ their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
-apps. Phase 16 is Trackers opening on the board (D-39). Phase 17 is the terms
+apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
+free limits (D-43): "Free limits", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below. Phase 19 is levels
@@ -1795,8 +1800,11 @@ the picks come from, `utils/areas.js#firstRunAreas`, through
 the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
 device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
-board, then how your data works in `DataLevels.jsx` and that the iPhone and
-iPad app is coming in `IosSoon.jsx`; six of the tiles take a
+board, then What else it does in `Features.jsx` (trackers that log
+themselves, challenges, groups and four shorter items, every sample made up:
+`utils/landingFeatures.js`, P7.7, web only, iOS spec 00's I-139), how your
+data works in `DataLevels.jsx` and that the iPhone and iPad app is coming in
+`IosSoon.jsx`, both drawn by `WordRows.jsx`; six of the tiles take a
 press, which logs into the sample and saves nothing, and Reading's clock is
 running when the page opens: `utils/landingPlay.js`, `hooks/useLandingPlay.js`,
 P7.6, web only, iOS spec 00's I-136), `/create-account` is Create an account
@@ -1934,7 +1942,9 @@ first run's profile step and the You were invited row.
 the price ids live only on the backend as `STRIPE_PRICE_MONTHLY`/`_YEARLY`, and only
 those prices count; checkout takes the session token and stamps the session's
 DID into Stripe metadata, never a DID from the form; the webhook applies nothing
-without `STRIPE_WEBHOOK_SECRET`); an **App Store** subscription from the
+without `STRIPE_WEBHOOK_SECRET`; the Stripe account is shared with Anisota, whose
+webhook acts on any subscription with a `user_did`, so ours are stamped
+`ethogram_did`, never that); an **App Store** subscription from the
 iOS app (the app and its backend are built,
 `docs/ios/port/24-supporters-storekit.md`, and nothing is set up in App
 Store Connect yet; the backend is
@@ -1965,6 +1975,29 @@ Store is told to change it in their Apple Account's settings; hidden when none
 is set up and you aren't one); Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles.
+
+**Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
+supporting the app, so many active trackers and custom boards can be used at
+once (10 and 2 as decided); no feature is paid. The numbers are the backend's
+(`FREE_TRACKERS`, `FREE_BOARDS`; `backend/lib/limits.js`), sent by
+`/api/stripe/status` as `limits`, and null, so nothing is limited, unless Stripe
+can take a payment. `utils/limits.js` holds the rules and every word (pure;
+`check-limits`): the oldest stay in use, a tracker made by joining someone
+else's challenge isn't counted while it runs, and support that ended keeps its
+effect for 30 days. `state/limitsStore.js` keeps the last answer on the device
+(`tracker-support-<did>`; none known limits nothing), and the store marks what
+is past a limit in `set()`: a tracker's `overLimit` is the limit it is past, a
+board's is `true`, beside `value` and never in the record. Such a tracker is
+read only, as an archived one: ask `isReadOnly(tracker)` where a screen means
+"takes no log", and `archivedAt` only where it means archived (architecture
+rule 19). **The app enforces it and the server refuses no write**, since the
+outbox drops a refused write for good. `createTracker`, `createDashboard` and
+`toggleArchive` can refuse (null, null, `{ ok: false }`); `useRoom()` says what
+is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
+(`openSupport`), spec §6 "Free limits". iOS has the same rules and words
+(`Util/Limits/`, held to `utils/limits.js` by `Fixtures/limits.json`; iOS spec
+00, C-304), and Siri, widgets and Apple Health go by them: change one, change
+both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
 
 **Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.
@@ -2200,7 +2233,7 @@ theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
 through `sql/034` is applied, 034 on 2026-12-31, and `sql/035` is not: it goes in
-as the web app with D-44's scoring deploys, the lexicons published a day before
+as the web app with D-44's scoring deploys, the lexicons published first
 (the trackers' gained `reached`); `ENABLE_EMAIL` is on in
 production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in

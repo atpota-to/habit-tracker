@@ -54,6 +54,7 @@ import { countWords, isWorkout, routeLabel, routesOf, rowFigure as workoutRowFig
 import { routeOf } from './fieldPrivacy.js'
 import { routeDayWords } from './dates.js'
 import { libraryOf, libraryRowWords, libraryTile } from './library.js'
+import { isReadOnly } from './limits.js'
 
 // Kept here for its callers; it lives beside workoutWeek (trackerPage.js), so
 // Home reads it without this module in the first chunk.
@@ -123,7 +124,7 @@ function axis(win) {
  * @param {{ now?: Date, weekOffset?: number, ctx?: object, liveSeconds?: number }} [opts]
  */
 export function tileModel(tracker, entries = [], opts = {}) {
-  const m = baseTile(tracker, entries, opts)
+  const m = readOnlyTile(tracker, baseTile(tracker, entries, opts))
   // A goal with a date or checkpoints (D-30) says its pace on this week's
   // tile: after what is left where the note says it ("9 books to go, on
   // pace"), as the note where there is none, else as the caption (a
@@ -137,6 +138,10 @@ export function tileModel(tracker, entries = [], opts = {}) {
   else if (!m.caption) out.caption = capWord(pace)
   return out
 }
+
+// Past the free limit (D-43) a tile says so where its short text goes.
+const readOnlyTile = (tracker, m) =>
+  tracker?.overLimit ? { ...m, meta: 'Read only', metaShort: 'Read only', summary: m.summary ? `${m.summary}, read only` : m.summary } : m
 
 function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx, liveSeconds = 0 } = {}) {
   const v = tracker?.value || {}
@@ -266,7 +271,7 @@ function baseTile(tracker, entries = [], { now = new Date(), weekOffset = 0, ctx
 
   if (input === 'counter') {
     const target = paceFor(tracker)
-    const action = !auto && thisWeek && !v.archivedAt ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
+    const action = !auto && thisWeek && !isReadOnly(tracker) ? { kind: 'step', step: stepReal, label: `Add ${formatNum(stepReal)} to ${name}` } : null
     if (thisWeek && target) {
       const n = todayReal ?? 0
       return {
@@ -549,6 +554,7 @@ export function rowReading(tracker, entries = [], { now = new Date(), ctx, runni
   const vis = visibilityOf(tracker)
   if (vis.kind === 'off-profile') bits.push('off your profile')
   else if (vis.kind === 'space') bits.push('private space')
+  if (tracker.overLimit) bits.push('read only')
   if (v.archivedAt) return `Archived ${shortDate(String(v.archivedAt).slice(0, 10)) || ''}`.trim()
   return bits.filter(Boolean).join(' · ')
 }

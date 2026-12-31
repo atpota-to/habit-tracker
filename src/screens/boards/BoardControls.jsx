@@ -70,7 +70,7 @@ export function useBoardControls({ phone, board }) {
     <Menu
       label={`More for ${boardName(dashboard)}`}
       items={[
-        { label: 'Rename the board', onSelect: () => setSheet('rename') },
+        ...(dashboard.overLimit ? [] : [{ label: 'Rename the board', onSelect: () => setSheet('rename') }]),
         ...(share
           ? [
               {

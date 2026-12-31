@@ -11,12 +11,16 @@ struct TrackerFootView: View {
     let tracker: TrackerRef
     var size: ButtonSize = .lg
     @TrackerPageModel private var page
+    @Environment(MatchActions.self) private var matches
 
     var body: some View {
-        // Archived, a timer and a game fall through to Unarchive.
-        if tracker.substrate == .time, !page.isArchived(tracker) {
+        // Archived, a timer and a game fall through to Unarchive, and past the
+        // free limit (D-43) to Support the app, but for a match in play, which
+        // can still be ended.
+        let isEnding = tracker.substrate == .game && !page.isArchived(tracker) && matches.live(tracker) != nil
+        if tracker.substrate == .time, !tracker.isReadOnly {
             TimeFootView(tracker: tracker, size: size)
-        } else if tracker.substrate == .game, !page.isArchived(tracker) {
+        } else if tracker.substrate == .game, !tracker.isReadOnly || isEnding {
             GameFootView(tracker: tracker, size: size)
         } else {
             MinuteClock { now in PageFootRow(tracker: tracker, foot: page.foot(tracker, now: now), size: size) }
@@ -33,13 +37,14 @@ private struct PageFootRow: View {
     @State private var logged = 0
 
     var body: some View {
-        if foot.main == nil, foot.quick == nil {
-            if !foot.reason.isEmpty {
-                Text(verbatim: foot.reason).type(.secondary)
-                    .foregroundStyle(Palette.dim)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        if foot.main?.kind == .support {
+            // Past the free limit (D-43): why it isn't logging, over the way on.
+            VStack(spacing: Space.s3) {
+                reason
+                SupportButton(size: size, full: true)
             }
+        } else if foot.main == nil, foot.quick == nil {
+            if !foot.reason.isEmpty { reason }
         } else {
             ButtonRow(spacing: Space.s2) {
                 if let quick = foot.quick { quickPick(quick) }
@@ -52,6 +57,13 @@ private struct PageFootRow: View {
             .frame(maxWidth: .infinity)
             .trackerLabel(TrackerLabels.colorIdOf(tracker))
         }
+    }
+
+    private var reason: some View {
+        Text(verbatim: foot.reason).type(.secondary)
+            .foregroundStyle(Palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private func quickPick(_ quick: FootAction) -> some View {

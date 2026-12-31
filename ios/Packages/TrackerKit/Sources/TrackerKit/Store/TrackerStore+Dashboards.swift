@@ -10,10 +10,11 @@
 import Foundation
 
 public extension TrackerStore {
-    /// - Returns: nil with no account.
+    /// - Returns: nil with no account, or where the free limits leave no room
+    ///   for one (D-43; said).
     @discardableResult
     func createDashboard(_ fields: JSONObject = [:]) -> RepoRecord? {
-        guard !noAccount else { return nil }
+        guard !noAccount, !refusesAnotherBoard() else { return nil }
         let collection = TrackerCollection.dashboard
         let rkey = ids.tid(), now = nowIso
         var value: JSONObject = [
@@ -29,8 +30,13 @@ public extension TrackerStore {
         return board
     }
 
+    /// Refused, and said, on a board past the free limit: it is view only.
     func updateDashboard(_ d: RepoRecord, _ patch: RecordPatch) {
-        guard !noAccount else { return }
+        guard !noAccount, !refusesBoard(d.uri) else { return }
+        writeDashboard(d, patch)
+    }
+
+    private func writeDashboard(_ d: RepoRecord, _ patch: RecordPatch) {
         let collection = TrackerCollection.dashboard
         var value = patch.applied(to: (dashboardByUri(d.uri) ?? d).value)
         value["$type"] = .string(collection.nsid)
@@ -55,10 +61,11 @@ public extension TrackerStore {
 
     /// `createWidget`: a chart, last on its board.
     ///
-    /// - Returns: nil with no account, or for a tracker kept in a space (said).
+    /// - Returns: nil with no account, on a view-only board, or for a tracker
+    ///   kept in a space (said).
     @discardableResult
     func createWidget(dashboardUri: String, fields: JSONObject = [:]) -> RepoRecord? {
-        guard !noAccount, !refusesChart(of: fields["tracker"]) else { return nil }
+        guard !noAccount, !refusesBoard(dashboardUri), !refusesChart(of: fields["tracker"]) else { return nil }
         let collection = TrackerCollection.dashboardWidget
         let rkey = ids.tid(), now = nowIso
         var value: JSONObject = ["$type": .string(collection.nsid), "dashboard": .string(dashboardUri)]
@@ -75,12 +82,13 @@ public extension TrackerStore {
         return chart
     }
 
-    /// Changes a chart; one drawn from a tracker kept in a space is refused,
-    /// and said.
+    /// Changes a chart; one on a view-only board, or drawn from a tracker kept
+    /// in a space, is refused, and said.
     func updateWidget(_ w: RepoRecord, _ patch: RecordPatch) {
-        guard !noAccount, !refusesChart(of: patch.values["tracker"]) else { return }
+        let held = widgets.first { $0.uri == w.uri } ?? w
+        guard !noAccount, !refusesBoard(held.value["dashboard"]?.stringValue), !refusesChart(of: patch.values["tracker"]) else { return }
         let collection = TrackerCollection.dashboardWidget
-        var value = patch.applied(to: (widgets.first { $0.uri == w.uri } ?? w).value)
+        var value = patch.applied(to: held.value)
         value["$type"] = .string(collection.nsid)
         value["updatedAt"] = .string(nowIso)
         if let i = widgets.firstIndex(where: { $0.uri == w.uri }) { widgets[i].value = value }
@@ -88,7 +96,7 @@ public extension TrackerStore {
         enqueuePut(collection, w.rkey, value)
     }
 
-    /// The chart, off its board too.
+    /// The chart, off its board too, a view-only one included.
     func deleteWidget(_ w: RepoRecord) {
         guard !noAccount else { return }
         let board = (widgets.first { $0.uri == w.uri } ?? w).value["dashboard"]?.stringValue.flatMap(dashboardByUri)
@@ -96,7 +104,7 @@ public extension TrackerStore {
         persist()
         enqueueDelete(.dashboardWidget, w.rkey)
         if let board {
-            updateDashboard(board, ["widgets": .set(.array(charts(on: board).filter { $0 != .string(w.uri) }))])
+            writeDashboard(board, ["widgets": .set(.array(charts(on: board).filter { $0 != .string(w.uri) }))])
         }
     }
 

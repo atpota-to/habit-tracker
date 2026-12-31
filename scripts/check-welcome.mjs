@@ -5,7 +5,9 @@
  * landing's sample week), utils/landingModel.js (what the landing draws from
  * it, through Home's and the board's own models), utils/landingPlay.js (the
  * same board pressed: what each press logs, the running clock, the standings
- * ranked again, every press back to where it began), utils/firstRunIdeas.js
+ * ranked again, every press back to where it began), utils/landingFeatures.js
+ * (the headline's second line and "What else it does": the three cards and
+ * the four shorter items, each in the app's own words), utils/firstRunIdeas.js
  * (D0a's ideas, and the chip typed words name), utils/firstRun.js (D0b:
  * which check-in asks what, the words, the seed items, the check-in writes,
  * a replay's starting boxes and this device's times, and the area writes),
@@ -32,6 +34,12 @@ if (process.env.CHECK_WELCOME_CHILD !== '1') {
 const L = await import('../src/utils/landingSample.js')
 const M = await import('../src/utils/landingModel.js')
 const PL = await import('../src/utils/landingPlay.js')
+const LF = await import('../src/utils/landingFeatures.js')
+const { KNOWN_SOURCES } = await import('../src/utils/connection.js')
+const { GROUP_COPY } = await import('../src/constants/groups.js')
+const { LABEL_IDS } = await import('../src/utils/labels.js')
+// ui/icons.jsx is JSX, which node can't import: its icon names are read from its text.
+const ICON_NAMES = new Set([...(await import('node:fs')).readFileSync(new URL('../src/ui/icons.jsx', import.meta.url), 'utf8').matchAll(/^  (\w+): makeIcon\(/gm)].map((m) => m[1]))
 const I = await import('../src/utils/firstRunIdeas.js')
 const G = await import('../src/utils/trackerGlyph.js')
 const F = await import('../src/utils/firstRun.js')
@@ -181,6 +189,62 @@ group('landing model · the board (P7.5)', () => {
   ok(!m.tiles.some((t) => t.model.href), 'no tile links anywhere (nothing to open signed out)')
   ok(m.challenge.rows.filter((r) => r.you).length === 1 && /to 2nd/.test(m.challenge.line) && !/Mira|Jonas/.test(m.challenge.line), 'standings name ranks, not people')
   ok(!EM_DASH.test(JSON.stringify(m.tiles.map((t) => t.model))) && !EM_DASH.test(JSON.stringify(m.challenge)), 'no em dash')
+})
+
+/* ---- what else it does ------------------------------------------------ */
+
+group('landing features · the headline’s second line, three cards, four shorter items', () => {
+  const cards = LF.FEATURE_CARDS
+  const notes = LF.FEATURE_NOTES
+  const words = JSON.stringify([LF.HERO_SUB, LF.FEATURES_TITLE, cards, notes])
+
+  ok(LF.HERO_SUB.length <= 48 && /\bown\b/i.test(LF.HERO_SUB) && /data/i.test(LF.HERO_SUB) && /apps?\b/i.test(LF.HERO_SUB), `the second line is short, and says whose the data is and that other apps use it (${LF.HERO_SUB})`)
+  eq(LF.HERO_SUB_LINES.join(' '), LF.HERO_SUB, 'the second line is its sentences, in order')
+  ok(LF.HERO_SUB_LINES.length === 2 && LF.HERO_SUB_LINES.every((l) => /^[A-Z].*\.$/.test(l) && l.length <= 28), 'two whole sentences, each short enough for a 320px phone’s tile, so the line breaks between them')
+  eq(cards.map((c) => c.id), ['auto', 'challenges', 'groups'], 'the cards in order, the tracker that logs itself first (the wide one)')
+  ok(cards.every((c) => c.title && c.text && c.sample && c.rows.length === 3), 'each card has a title, a sentence and a three-row sample')
+  ok(cards.every((c) => c.text.length <= 160) && notes.every((n) => n.text.length <= 100), 'a card’s sentence and a shorter item stay short')
+  eq(notes.map((n) => n.id), ['checkins', 'library', 'workouts', 'agent'], 'the four shorter items in order')
+  ok(new Set([...cards.map((c) => c.id), ...notes.map((n) => n.id), ...cards.flatMap((c) => c.rows.map((r) => `${c.id}/${r.id}`))]).size === 3 + 4 + 9, 'every id is its own')
+
+  // The copy rules (spec §7): the Atmosphere, never the protocol's name; no em dash, no exclamation mark.
+  ok(!EM_DASH.test(words) && !/!/.test(words), 'no em dash, no exclamation mark')
+  ok(!/atproto|at protocol|lexicon|\bpds\b/i.test(words.replace(/"source":"[^"]*"/g, '')), 'the Atmosphere, never the protocol’s words')
+  ok(!/encrypt|\bprivate\b|\bsecure/i.test(words), 'nothing here is called private, secure or encrypted (spec §2.4)')
+
+  // A tracker that logs itself names its source as the connection form does.
+  const auto = cards[0]
+  ok(/Atmosphere app/.test(auto.text) && /in your account/.test(auto.text), 'it counts another app’s records in your own account, and says so')
+  ok(auto.rows.every((r) => r.source && r.from === LF.sourceWords(r.source)), 'each sample tracker carries its source in the form’s words')
+  const known = new Map(KNOWN_SOURCES.map((s) => [s.collection, s.name]))
+  ok(auto.rows.filter((r) => known.has(r.source)).every((r) => r.from === known.get(r.source)), 'an app the form knows is named as it names it')
+  ok(auto.rows.filter((r) => known.has(r.source)).length >= 2, 'at least two sources the form knows by name')
+  const unknown = auto.rows.filter((r) => !known.has(r.source))
+  ok(unknown.length === 1 && unknown[0].from === unknown[0].source && /^[a-z0-9-]+(\.[a-zA-Z0-9-]+){2,}$/.test(unknown[0].source), 'and one it doesn’t, by its NSID: any app’s records count')
+  ok(!auto.rows.some((r) => r.source.startsWith('app.ethogram.')), 'never this app’s own records (the form refuses them)')
+  ok(LF.sourceWords('app.bsky.feed.post') === 'Bluesky posts' && LF.sourceWords('xyz.statusphere.status') === 'xyz.statusphere.status' && LF.sourceWords(null) === '', 'sourceWords: the form’s name, else the NSID, else nothing')
+
+  // Trackers and challenges wear a label colour and an emoji; people and groups are never coloured.
+  const marked = cards.flatMap((c) => c.rows).filter((r) => !r.avatar)
+  ok(marked.every((r) => r.emoji && LABEL_IDS.includes(r.color)), 'a sample tracker or challenge has an emoji and a label colour')
+  const people = cards.flatMap((c) => c.rows).filter((r) => r.avatar)
+  ok(people.length === 3 && people.every((r) => !r.color && !r.emoji) && cards[2].rows.every((r) => r.avatar), 'a group and its members are avatars, never coloured (spec §2.3)')
+
+  // Challenges: ranks, not people (spec §2.5).
+  ok(cards[1].rows.every((r) => /\b\d+(st|nd|rd|th) of \d+\b/.test(r.reading)), 'a challenge’s row says a rank of how many')
+  ok(!cards[1].rows.some((r) => /behind|ahead of [A-Z]/.test(r.reading)), 'never a score on a person')
+
+  // Groups: in beta, and its way in in the app's words.
+  ok(cards[2].tag === 'Beta' && /beta/i.test(GROUP_COPY.beta), 'Groups says it is in beta, as the app does')
+  ok(cards[2].rows[0].reading.endsWith(GROUP_COPY.joinPolicy.open.short), 'the sample group’s way in is the app’s own words')
+  ok(/Atmosphere Groups/.test(cards[2].text), 'and it names Atmosphere Groups')
+
+  // The shorter items say only what the app does.
+  const note = (id) => notes.find((n) => n.id === id).text
+  ok(/Bookhive/.test(note('library')) && /Popfeed/.test(note('library')), 'books are Bookhive’s, films Popfeed’s')
+  ok(/GPX/.test(note('workouts')) && /FIT/.test(note('workouts')) && /only if you turn routes on/.test(note('workouts')) && !/map|GPS|location/i.test(note('workouts')), 'a workout comes from a GPX or FIT file; a route is off until turned on, and never called a map')
+  ok(!/reminder|notif/i.test(words), 'no reminders promised (they need a scheduler the deploy doesn’t have yet)')
+  ok(ICON_NAMES.size > 40 && notes.every((n) => ICON_NAMES.has(n.icon)), 'each shorter item’s icon is one of ui/icons')
 })
 
 /* ---- the landing, pressed --------------------------------------------- */

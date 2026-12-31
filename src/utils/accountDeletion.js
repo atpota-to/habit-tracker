@@ -94,6 +94,7 @@ export const DEVICE_KEYS = [
   { key: 'tracker-checkin-device-', store: 'local', per: 'account' },
   { key: 'tracker-checkin-later-', store: 'local', per: 'account' },
   { key: 'tracker-home-letgo-', store: 'local', per: 'account' },
+  { key: 'tracker-support-', store: 'local', per: 'account' },
   { key: 'tracker-spaces-support-', store: 'local', per: 'account' },
   { key: 'tracker-spaces-', store: 'local', per: 'account' },
   { key: 'tracker-groups-', store: 'local', per: 'account' },

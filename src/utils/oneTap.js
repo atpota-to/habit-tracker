@@ -9,6 +9,7 @@ import { todayValueScaled } from './metrics.js'
 import { toStored } from './scale.js'
 import { formatNum } from './format.js'
 import { libraryOf } from './library.js'
+import { isReadOnly } from './limits.js'
 
 /**
  * @param {object} tracker   a store tracker ({ uri, value })
@@ -24,14 +25,17 @@ import { libraryOf } from './library.js'
  *   pressed: boolean|null a toggle's pressed state (aria-pressed), else null
  *   step: number|null,    a counter's step (scaled)
  * }}
- * null when the tracker takes no action from a row (archived, auto-tracked).
+ * null when the tracker takes no action from a row (archived, past the free
+ * limit, auto-tracked).
  */
 export function oneTapFor(tracker, entries = [], running = null) {
   if (!tracker?.uri) return null
   const v = tracker.value || {}
-  if (v.archivedAt) return null
   const name = v.name || 'this tracker'
   const substrate = substrateOf(tracker)
+  // Past the free limit a clock already running can still be stopped (D-43).
+  const stoppable = substrate === 'time' && !v.archivedAt && running && running.trackerUri === tracker.uri
+  if (isReadOnly(tracker) && !stoppable) return null
 
   if (substrate === 'number') {
     // Books and Films (D-31) take another app's record, through their own sheet.

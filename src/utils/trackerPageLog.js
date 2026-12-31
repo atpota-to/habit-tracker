@@ -62,6 +62,7 @@ import { inputText, pickReading, storedDelta, storedZero, typedToStored } from '
 import { fieldVisibility, hasFieldVisibility, trackerVisibility } from './fieldPrivacy.js'
 import { sportOf } from './workout.js'
 import { SPACE_COPY } from '../constants/spaces.js'
+import { readOnlyWords } from './limits.js'
 
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
 const round = (n, d = 6) => Math.round(n * 10 ** d) / 10 ** d
@@ -94,6 +95,7 @@ export function refusalFor(tracker) {
   if (!tracker) return 'This tracker is gone.'
   const name = tracker.value?.name || 'This tracker'
   if (tracker.value?.archivedAt) return `${name} is archived. Unarchive it to log again.`
+  if (tracker.overLimit) return readOnlyWords(tracker.overLimit)
   const library = libraryOf(tracker)
   if (library) return `${name} is kept in ${libraryById(library).app}. ${LIBRARY_WORDS[library].add} on its page.`
   if (substrateOf(tracker) === 'number' && hasConnection(tracker)) {

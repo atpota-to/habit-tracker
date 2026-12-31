@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { useAuth } from './useAuth.js'
+import { keepSupportReading } from '../state/limitsStore.js'
 import { pushToast } from '../state/toastStore.js'
 import {
   PATREON_URL,
@@ -22,6 +23,9 @@ import {
  * - A read that fails (supporterService#fetchSupportInfo `ok: false`) changes
  *   nothing this account already knew: a known supporter stays one until the
  *   backend answers otherwise.
+ * - Every answer is also kept on this device (state/limitsStore.js), which is
+ *   what the free limits go by (D-43); app/effects/LimitsWatcher.jsx asks at
+ *   sign-in and as the app comes back, whatever page is open.
  * - `support(plan)` ('monthly' | 'yearly') starts checkout, a full-page
  *   redirect; signed out it toasts instead. `manage()` opens the billing
  *   portal. Both ask first when the trip would lose a change (useAuth.js#
@@ -72,6 +76,7 @@ function readStatus(oauthClient, { force = false } = {}) {
   inflight = fetchSupportInfo(c)
     .then((info) => {
       const same = shared.did === did
+      if (info.ok) keepSupportReading(did, { limits: info.limits, active: !!info.supporter?.active, endedAt: info.supporter?.endedAt })
       // A failed read (offline, a 503, a thrown fetch: `ok` false) is unknown,
       // not "not a supporter": it keeps what was known for this account, so a
       // supporter is never offered checkout again on a flaky connection. Only
@@ -92,6 +97,8 @@ function readStatus(oauthClient, { force = false } = {}) {
 }
 
 export const readSupportStatus = readStatus
+/** How long ago the last read came back (ms). */
+export const supportReadAge = () => Date.now() - lastRead
 export const getSupportSnapshot = snapshot
 
 /**

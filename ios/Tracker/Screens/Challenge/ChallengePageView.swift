@@ -12,6 +12,7 @@ struct ChallengePageView: View {
     @Bindable var model: ChallengePageModel
     let challenge: ChallengeRef
     @TrackerPageModel private var trackers
+    @SupportOffered private var canSupport
     /// The invite's post, which opens once its sheet has gone.
     @State private var invite: SharePayload?
     @State private var isLinkTaken = false
@@ -76,7 +77,10 @@ struct ChallengePageView: View {
     private func read(_ now: Date) -> (facts: ChallengePage.Facts, main: FootAction?) {
         var main: FootAction?
         let facts = model.facts(challenge, now: now) { tracker in
-            let foot = trackers.foot(tracker, now: now)
+            var foot = trackers.foot(tracker, now: now)
+            // Said under the standings; the foot has it only where the app can
+            // be supported from here.
+            if foot.main?.kind == .support, !canSupport { foot = PageFoot() }
             main = foot.main
             return foot
         }
@@ -192,7 +196,9 @@ struct ChallengeFootView: View {
                 Button("Try again") { again.retry(store) }
                     .buttonStyle(.concept(.secondary, size: size, full: true, busy: again.isBusy(store), busyLabel: "Loading again"))
             }
-            if foot.main, let main, let tracker {
+            if foot.main, main?.kind == .support {
+                SupportButton(size: size, full: true)
+            } else if foot.main, let main, let tracker {
                 Button(Groups.actionWords(ActionMain(kind: main.kind.rawValue, label: main.label), name: tracker.value["name"]?.stringValue)) {
                     page.act(main, on: tracker)
                 }

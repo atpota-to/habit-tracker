@@ -126,8 +126,9 @@ public extension HomeModel {
     }
 
     /// `todayTrackers(input)`: today's trackers for Home without a check-in
-    /// due (D-15). One filled in for you, by another app or by Health, is
-    /// never "to log": it shows once it has something today.
+    /// due (D-15). One filled in for you, by another app or by Health, and one
+    /// past the free limit (D-43), is never "to log": it shows once it has
+    /// something today.
     ///
     /// - Parameter device: a tracker's entry in this device's Health links, by
     ///   its URI.
@@ -145,7 +146,7 @@ public extension HomeModel {
         var out = TodaySplit()
         for t in inCheckinOrder(trackers, config) where isLive(t) && t.substrate != .project {
             let logged = hasEntry(t.uri)
-            if !logged, Connections.logsItself(t, device: device(t.uri)) { continue }
+            if !logged, t.isReadOnly || Connections.logsItself(t, device: device(t.uri)) { continue }
             if logged { out.done.append(t) } else { out.todo.append(t) }
             out.all.append(t)
         }
@@ -240,7 +241,7 @@ public extension HomeModel {
         func keys(_ anchor: Date) -> Set<String> { Set(dates.weekWindow(anchor: anchor, now: now).cols.map(\.key)) }
         let this = keys(now), last = keys(dates.shiftWeek(now, by: -1))
         return inCheckinOrder(trackers, config).compactMap { t in
-            guard isLive(t), t.hasActiveGoal, let g = t.goal?.raw,
+            guard !t.isReadOnly, t.hasActiveGoal, let g = t.goal?.raw,
                   Units.isString(g["cadence"]?.objectValue?["frequency"], "weekly") || Units.isString(g["period"], "week") else { return nil }
             let entries = entriesByTracker[t.uri] ?? []
             let value = Workout.isWorkout(t)

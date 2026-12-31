@@ -143,8 +143,8 @@ struct TrackerHistory: Hashable {
                               liveSeconds: reading.liveFor(t.uri), viewer: viewer)
     }
 
-    /// Import's sport, for a workout that isn't archived.
-    func importSport(_ t: TrackerRef) -> Workout.Sport? { isArchived(t) ? nil : Workout.sportOf(t) }
+    /// Import's sport, for a workout that takes logs.
+    func importSport(_ t: TrackerRef) -> Workout.Sport? { t.isReadOnly ? nil : Workout.sportOf(t) }
 
     // MARK: - The body
 
@@ -441,7 +441,7 @@ struct TrackerHistory: Hashable {
         case .toggle: store.tapToggle(t, entries: entries(of: t))
         case .repeat: return logAgain(t)
         case .sheet: router.openLogSheet(trackerUri: t.uri)
-        case .unarchive, .start, .stop, .milestone, .library: break
+        case .unarchive, .support, .start, .stop, .milestone, .library: break
         }
         return false
     }
@@ -470,7 +470,8 @@ struct TrackerHistory: Hashable {
         case .milestone: if let id = main.milestoneId { store.toggleMilestone(t, id: id) }
         case .unarchive: store.toggleArchive(t)
         case .library: router.overlays.openLibrarySheet(t.uri)
-        case .repeat, .toggle, .step, .preset: break
+        // `SupportButton` opens its own sheet.
+        case .support, .repeat, .toggle, .step, .preset: break
         }
     }
 }

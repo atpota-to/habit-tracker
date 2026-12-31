@@ -202,7 +202,7 @@ public enum ChallengePage {
         }
         if wantsMain(f, now: now, cal: cal) {
             if f.mainKind == "unarchive" { return .line("\(f.trackerName) is archived. Unarchive it to log again.") }
-            if f.mainKind == nil, !f.mainReason.isEmpty { return .line(f.mainReason) }
+            if f.mainKind == nil, !f.mainReason.isEmpty, f.tracker?.overLimit == nil { return .line(f.mainReason) }
         }
         return !f.joined && open && !f.counted ? .line(inviteOnly) : nil
     }
@@ -284,9 +284,23 @@ public enum ChallengePage {
         }
     }
 
+    /// Your tracker takes no log past the free limit (D-43): said here, where
+    /// the foot offers Support the app.
+    private static func readOnly(_ f: Facts, now: Date, cal: JSCalendar) -> String? {
+        guard wantsMain(f, now: now, cal: cal), let t = f.tracker, !t.tracker.isArchived, let limit = t.overLimit else { return nil }
+        return LimitsWords.readOnly(limit, name: t.value["name"]?.stringValue)
+    }
+
     /// The Standings section. `canNote`: you can leave notes on it.
     public static func standings(_ f: Facts, canNote: Bool = false, hrefFor: ((String) -> String?)? = nil, now: Date,
                                  cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> StandingsSection {
+        var out = figures(f, canNote: canNote, hrefFor: hrefFor, now: now, cal: cal, locale: locale, viewer: viewer)
+        if !out.loading, let words = readOnly(f, now: now, cal: cal) { out.notes.insert(words, at: 0) }
+        return out
+    }
+
+    private static func figures(_ f: Facts, canNote: Bool, hrefFor: ((String) -> String?)?, now: Date,
+                                cal: JSCalendar, locale: Locale, viewer: UnitsViewer) -> StandingsSection {
         let v = f.value, board = f.board, days = board.measure == .days
         let upcoming = Groups.phaseOf(v, now: now, cal: cal) == .upcoming
         var out = StandingsSection(unit: f.countsDays ? "" : Groups.challengeUnit(v, viewer: viewer))

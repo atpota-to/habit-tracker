@@ -126,8 +126,13 @@ import Testing
         #expect(world.messages == ["This tracker is archived. Unarchive it to log."])
         #expect(store.stepCounter(run) == CounterResult(ok: false) && world.haptics.felt.isEmpty)
         #expect(store.entriesByTracker.isEmpty && world.queued.isEmpty)
+        // A day with nothing on it is a log (00 C-304).
+        #expect(store.editDay(run, date: Self.today, value: 2) == OkResult(ok: false, refusal: .archived))
+        #expect(store.entriesByTracker.isEmpty && world.queued.isEmpty)
         // What is logged already can be corrected.
-        #expect(store.editDay(run, date: Self.today, value: 2).ok)
+        let swim = await own(.number, "swim")
+        #expect(store.logNumber(swim, value: 1).ok && store.toggleArchive(swim).ok)
+        #expect(store.editDay(swim, date: Self.today, value: 2).ok)
     }
 
     /// §5.16 4.

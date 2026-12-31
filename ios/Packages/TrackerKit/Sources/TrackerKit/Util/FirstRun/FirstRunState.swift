@@ -54,10 +54,13 @@ public struct FirstRunState: Sendable {
         public var sessionHandle: String
         public var referrer: PendingReferrer?
         public var hasHealth: Bool
+        /// What the free limits leave (`TrackerStore.room`, D-43).
+        public var room: LimitsRoom
 
         public init(trackers: [TrackerRef] = [], checkins: CheckinsValue? = nil, devices: CheckinDeviceLookup = .map([:]),
                     defaultVisibility: TrackerVisibility = .public, hasProfile: Bool = false, sessionName: String = "",
-                    sessionHandle: String = "", referrer: PendingReferrer? = nil, hasHealth: Bool = false) {
+                    sessionHandle: String = "", referrer: PendingReferrer? = nil, hasHealth: Bool = false,
+                    room: LimitsRoom = LimitsRoom()) {
             self.trackers = trackers
             self.checkins = checkins
             self.devices = devices
@@ -67,6 +70,7 @@ public struct FirstRunState: Sendable {
             self.sessionHandle = sessionHandle
             self.referrer = referrer
             self.hasHealth = hasHealth
+            self.room = room
         }
     }
 
@@ -114,7 +118,7 @@ public struct FirstRunState: Sendable {
     public private(set) var busy: Way?
     /// "Skip setting up?" is up.
     public private(set) var asksToSkip = false
-    /// Next was pressed with nothing picked.
+    /// Next was pressed with nothing picked, or more than there is room for.
     private var tried = false
     /// How often a way to finish was stopped for want of an answer
     /// (`stillToPick`), so the page can go to the first each time.
@@ -169,7 +173,7 @@ public struct FirstRunState: Sendable {
         if step == .ideas {
             // Words still in the field count as a pick.
             if !JSText.trim(typed).isEmpty { add() }
-            if ideas.isEmpty {
+            if ideas.isEmpty || over != nil {
                 tried = true
                 return false
             }
@@ -199,7 +203,8 @@ public struct FirstRunState: Sendable {
     private func uri(tracking i: FirstRunIdea) -> String? { FirstRun.alreadyTracking(i, reading.trackers)?.uri }
 
     public mutating func pick(_ i: FirstRunIdea, _ on: Bool) {
-        tried = false
+        // More than there is room for stays said until enough are put back.
+        defer { if over == nil { tried = false } }
         guard on != isPicked(i) else { return }
         if on {
             picked.append(i.id)
@@ -238,8 +243,14 @@ public struct FirstRunState: Sendable {
         index = FirstRunIdeas.ideaIndex(custom)
     }
 
-    /// The status line under them, empty until Next found nothing.
-    public var pickNote: String { tried && ideas.isEmpty ? "Pick one or more to go on, or skip for now." : "" }
+    /// The status line under them, empty until Next found nothing, or more than
+    /// there is room for (D-43).
+    public var pickNote: String {
+        guard tried else { return "" }
+        return ideas.isEmpty ? "Pick one or more to go on, or skip for now." : over ?? ""
+    }
+    /// More new ones than the free limits leave room for.
+    private var over: String? { LimitsWords.over(ideas.count { !isTracked($0) }, reading.room) }
     /// "4 picked".
     public var pickedWords: String { FirstRun.pickedWords(ideas.count) }
 

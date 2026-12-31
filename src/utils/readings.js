@@ -22,6 +22,7 @@ import { paceFor, keptOnDate } from './kept.js'
 import { projectSteps } from './project.js'
 import { figureUnit, isMeasured, measuredFigure, measuredFigureStored } from './figures.js'
 import { itemTracker, measuredOf } from './figureHelpers.js'
+import { isReadOnly } from './limits.js'
 
 const scaleOf = (t) => t?.value?.scale || 0
 const unitOf = (t) => t?.value?.unit || ''
@@ -256,7 +257,7 @@ export function entryText(tracker, item) {
 export function notYetToday(trackers, entriesByTracker, now = new Date()) {
   const key = dayKey(now)
   return (trackers || [])
-    .filter((t) => !t.value?.archivedAt)
+    .filter((t) => !isReadOnly(t))
     .filter((t) => substrateOf(t) !== 'project')
     .filter((t) => !(entriesByTracker?.[t.uri] || []).some((e) => e.value?.date === key))
     .map((t) => ({ uri: t.uri, name: t.value?.name || 'Untitled', label: t.value?.color || null }))
@@ -402,7 +403,7 @@ export function weekNumberFigures(tracker, entries, win, now = new Date()) {
  * has a per-day figure). The retired 'timer' input reads as 'value'.
  */
 export function quickInputFor(tracker) {
-  if (!tracker || tracker.value?.archivedAt) return null
+  if (!tracker || isReadOnly(tracker)) return null
   if (substrateOf(tracker) !== 'number') return null
   if (hasConnection(tracker)) return null
   const input = inputMethodOf(tracker) || 'value'
