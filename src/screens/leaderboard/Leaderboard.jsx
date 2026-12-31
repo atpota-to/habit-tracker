@@ -28,6 +28,7 @@ import { useSupporterSet } from '../../hooks/useSupporters.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
 import { formatNum } from '../../utils/format.js'
 import { ordinal } from '../../utils/groups.js'
+import { PRIVATE_XP_BOARD_NOTE } from '../../utils/youSettings.js'
 import SupporterBadge from '../you/SupporterBadge.jsx'
 import s from './Leaderboard.module.css'
 
@@ -73,6 +74,7 @@ export default function Leaderboard() {
     const youShown = board.rows.some((r) => r.you)
     body = (
       <>
+        {me.privateXp > 0 && <p className={`${s.note} ${s.scope}`}>{PRIVATE_XP_BOARD_NOTE}</p>}
         <List label="Accounts by XP" className={s.board}>
           {board.rows.map((r) => (
             <ListRow
@@ -116,9 +118,9 @@ export default function Leaderboard() {
             </Button>
           </div>
         )}
-        {!youShown && me.xp > 0 && (
+        {!youShown && me.publicXp > 0 && (
           <p className={s.note}>
-            You’re not in the top {board.rows.length} yet. You have {formatNum(me.xp)} XP, level {me.level}.
+            You’re not in the top {board.rows.length} yet. You have {formatNum(me.publicXp)} XP, level {me.publicLevel}.
           </p>
         )}
       </>

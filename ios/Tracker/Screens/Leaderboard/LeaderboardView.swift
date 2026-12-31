@@ -60,6 +60,12 @@ private struct LeaderboardScreen: View {
         let rows = board.rows
         return VStack(alignment: .leading, spacing: 0) {
             if !rows.isEmpty {
+                if leveling.summary.privateXp > 0 {
+                    Text(verbatim: LeaderboardWords.privateXpNote).type(.caption).foregroundStyle(Palette.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
+                        .padding(.bottom, Space.s3)
+                }
                 LeaderboardRows(rows: rows)
                 if board.hasMore {
                     Button("Show more") { board.showMore() }
@@ -154,7 +160,7 @@ private struct NotInTop: View {
     @Environment(\.storeClock) private var clock
 
     var body: some View {
-        if let words = LeaderboardWords.notInTop(rows: rows, xp: me.xp, level: me.level, locale: clock.locale) {
+        if let words = LeaderboardWords.notInTop(rows: rows, xp: me.publicXp, level: me.publicLevel, locale: clock.locale) {
             Text(verbatim: words).type(.caption).foregroundStyle(Palette.dim)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, Space.s3)

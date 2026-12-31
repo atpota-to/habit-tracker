@@ -1,4 +1,4 @@
-// `#goal`, `#checkpoint` and `#cadence` (docs/ios/port/01-model.md §2.2,
+// `#goal`, `#checkpoint`, `#reached` and `#cadence` (docs/ios/port/01-model.md §2.2,
 // §4.6): the shared defs, byte-identical across number, time, list, dataset
 // and game. The challenge's `#cadence` is byte-identical too; its `#goal` is
 // the trackers' less `startDate`, `countFrom` and `checkpoints` (its own
@@ -69,6 +69,26 @@ public struct Checkpoint: LexiconObject {
     /// 04 `Dates.dayStamp`).
     public var date: String? { get { read("date") } set { write("date", newValue) } }
     /// Its words (`"Halfway"`), string(300/60).
+    public var name: String? { get { read("name") } set { write("name", newValue) } }
+}
+
+/// `#reached` (web D-46): something a tracker reached, and when it was written
+/// down. `Reached` (Util/) says what goes in and what comes off; `Leveling`
+/// counts them, both from the raw list, as the JS does.
+public struct ReachedMark: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var kind: ReachedKind? { get { read("kind") } set { write("kind", newValue) } }
+    public var kindRaw: String? { read("kind") }
+    /// When it was written down, a datetime.
+    public var at: String? { get { read("at") } set { write("at", newValue) } }
+    /// The figure reached, scaled like the goal's `targetValue`; for a
+    /// project, how many steps it had.
+    public var value: Int? { get { read("value") } set { write("value", newValue) } }
+    /// The goal's `startDate` at the time, if it had one.
+    public var startDate: String? { get { read("startDate") } set { write("startDate", newValue) } }
+    /// The checkpoint's name, if it had one.
     public var name: String? { get { read("name") } set { write("name", newValue) } }
 }
 

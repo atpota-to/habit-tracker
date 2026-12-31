@@ -30,6 +30,7 @@ import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
 import { isHealthRecord } from './healthData.js'
 import { isAtUri } from './spaceUri.js'
+import { pastFor, trackedSuggestion } from './appSuggestions.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -53,6 +54,10 @@ export function pickedWords(n) {
  * tracker with the idea's name and kind, or null.
  */
 export function alreadyTracking(idea, trackers) {
+  // One suggested from another app (D-45) is already tracked by whatever
+  // counts the same records, under any name.
+  const counting = trackedSuggestion(idea, trackers)
+  if (counting) return counting
   const name = norm(idea?.label)
   const substrate = idea?.preset?.substrate
   if (!name) return null
@@ -115,7 +120,8 @@ const joins = (n) => (n === 1 ? 'joins' : 'join')
 /**
  * D0b's line under the times: who joins which check-in, then what stays on
  * Trackers. "All four join the evening check-in. You can move any of them
- * later." '' with nothing picked.
+ * later." With only what no check-in can ask: "Songs played and Books stay
+ * on Trackers, with nothing for a check-in to ask." '' with nothing picked.
  */
 export function joinSentence(plan) {
   const cs = plan?.checkins || []
@@ -135,6 +141,12 @@ export function joinSentence(plan) {
     parts.push(`${e.length <= 3 ? who(e) : `The other ${numberWord(e.length)}`} ${joins(e.length)} the ${evening.name.toLowerCase()} one.`)
   } else if ((plan?.askable || []).length) {
     parts.push('No check-in for now. Each one logs in one tap from Trackers.')
+  } else if (left.length) {
+    // Only what no check-in can ask (it counts itself, a project): the times
+    // above make no check-in, and the line says so. Common once suggestions
+    // from other apps are picked alone (D-45).
+    const n = left.length
+    parts.push(`${n <= 3 ? who(left) : `All ${numberWord(n)}`} ${n === 1 ? 'stays' : 'stay'} on Trackers, with nothing for a check-in to ask.`)
   }
   if (left.length && cs.length) parts.push(`${who(left)} ${left.length === 1 ? 'stays' : 'stay'} on Trackers.`)
   if (cs.length) parts.push(cs.reduce((n, c) => n + c.ideas.length, 0) === 1 ? 'You can move it later.' : 'You can move any of them later.')
@@ -142,13 +154,14 @@ export function joinSentence(plan) {
 }
 
 /**
- * seedOnboarding's items, in pick order: `[{ id, substrate, fields }]`. The
+ * seedOnboarding's items, in pick order: `[{ id, substrate, fields, past? }]`. The
  * fields come from the same producer as New tracker (trackerDraft
  * draftFromPreset + buildFields), each with an emoji (the idea's own, else
  * the one its name points at), with the check-in question as `prompt` and
  * the visibility chosen on D0b (`visibility`: a Map or object of idea id to
  * 'public' | 'unlisted'). `skip` (a Set of idea ids) leaves out what a replay
- * already has. `now` dates goal deadlines and connections.
+ * already has. `now` dates goal deadlines and connections. `past` is how far
+ * back one suggested from another app starts (appSuggestions.js#pastFor).
  */
 export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = new Set() } = {}) {
   const visOf = (id) => (visibility instanceof Map ? visibility.get(id) : visibility?.[id])
@@ -166,7 +179,11 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
     // idea without its own takes the one its words point at ("Guitar" is the
     // guitar), else its kind's.
     if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })
-    out.push({ id: idea.id, substrate: draft.substrate, fields })
+    const item = { id: idea.id, substrate: draft.substrate, fields }
+    // One suggested from another app starts with some of its past (D-45).
+    const past = pastFor(idea, now)
+    if (past && fields.connection) item.past = past
+    out.push(item)
   }
   return out
 }

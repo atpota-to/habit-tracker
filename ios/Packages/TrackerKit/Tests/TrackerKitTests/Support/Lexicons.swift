@@ -265,6 +265,7 @@ enum LensTables {
             "color": LensProp(\TrackerValue.color),
             "icon": LensProp(\TrackerValue.icon),
             "goal": LensProp(\TrackerValue.goal),
+            "reached": LensProp(\TrackerValue.reached),
             "source": LensProp(\TrackerValue.source),
             "share": LensProp(\TrackerValue.share),
             "engagement": LensProp(\TrackerValue.engagement),
@@ -458,6 +459,11 @@ enum LensTables {
             "checkpoint": .of(Checkpoint.self, [
                 "value": LensProp(\Checkpoint.value), "date": LensProp(\Checkpoint.date),
                 "name": LensProp(\Checkpoint.name),
+            ]),
+            "reached": .of(ReachedMark.self, [
+                "kind": LensProp(\ReachedMark.kind), "at": LensProp(\ReachedMark.at),
+                "value": LensProp(\ReachedMark.value), "startDate": LensProp(\ReachedMark.startDate),
+                "name": LensProp(\ReachedMark.name),
             ]),
             "cadence": .of(Cadence.self, [
                 "frequency": LensProp(\Cadence.frequency), "timesPerPeriod": LensProp(\Cadence.timesPerPeriod),
