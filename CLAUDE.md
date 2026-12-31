@@ -268,7 +268,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, first run, its areas and an emoji for every idea); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -1786,8 +1786,11 @@ the picks come from, `utils/areas.js#firstRunAreas`, through
 the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
 device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
-board, then how your data works in `DataLevels.jsx` and that the iPhone and
-iPad app is coming in `IosSoon.jsx`; six of the tiles take a
+board, then What else it does in `Features.jsx` (trackers that log
+themselves, challenges, groups and four shorter items, every sample made up:
+`utils/landingFeatures.js`, P7.7, web only, iOS spec 00's I-139), how your
+data works in `DataLevels.jsx` and that the iPhone and iPad app is coming in
+`IosSoon.jsx`, both drawn by `WordRows.jsx`; six of the tiles take a
 press, which logs into the sample and saves nothing, and Reading's clock is
 running when the page opens: `utils/landingPlay.js`, `hooks/useLandingPlay.js`,
 P7.6, web only, iOS spec 00's I-136), `/create-account` is Create an account
