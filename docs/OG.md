@@ -73,6 +73,27 @@ An image can't follow the reader's theme, so the card is the light one.
   long word, gets smaller before it breaks. Every block has a most lines and
   ends with an ellipsis. No block is balanced: Satori (`@vercel/og` 0.6.8)
   never returns from a block that balances and breaks words at once.
+- **A word led by a mark.** Satori never starts a line with a word that
+  begins with one of `, . ! ? : - @ ) > ] } % #`. A line that comes to
+  `@alex.bsky.team`, `#running` or `- and so on` doesn't turn: it runs on
+  past its box, and a bio is full of such words (found on the first deploy,
+  where a bio ran off its tile to the card's edge). So a text with one is
+  not handed to Satori as a block. `og/board.js#flow` lays its words out
+  side by side, each its own element, and the layout turns them, so any
+  word may start a line. The ellipsis is then the card's own: the text is
+  cut by each face's real widths (`ADVANCES`, the two latin files' advances
+  for U+0020 to U+007E, which `check-link-previews` reads out of the font
+  files and holds the table to; Satori measures a word as the sum of its
+  characters', so these are the widths the layout turns on). Past ASCII a
+  width is a guess on the wide side, and should one be short, the lines
+  past the most are clipped. Such a text's size is picked by the same
+  widths (`fit` with the face named), so a handle that fits a line whole at
+  a smaller size is never broken at a larger one. A text with no such word
+  is Satori's block as before, its size by the estimate. Two things were tried first and are not the answer: an unseen
+  joiner in front of the word (neither face has one, and a character no
+  face has sends Satori to Google for a font), and tying the word to the
+  one before it with a no-break space (a row of handles becomes one word,
+  which then breaks in the middle of a name).
 - **Type**: Gabarito 800 for names, titles and figures; Rethink Sans 500 for
   the rest (spec §3.4). The `.woff` files come from the `@fontsource`
   packages (Satori reads woff, not woff2), fetched with `new
@@ -91,7 +112,14 @@ An image can't follow the reader's theme, so the card is the light one.
   again with no emoji at all, so a card never fails for want of one.
 - **A face** is the account's picture, fetched by `og/read.js` and handed
   over as a data URL; with none, or one that isn't a JPEG or a PNG, the
-  initials on a tint.
+  initials on a tint. Satori can't draw a WebP (it throws), and Bluesky's
+  picture host answers with one whatever `accept` asks for, unless the
+  address ends in a format. The address Bluesky gives for a face has no
+  format at its end (it once ended `@jpeg`), so every face on the first
+  deploy was initials. `og/read.js#drawable` asks an address of that shape
+  (`…/img/avatar/plain/<did>/<cid>`, on any host: another AppView running
+  the same code gives the same shape) for its `@jpeg`. Any other address is
+  asked as it is.
 
 ## A page's card
 
@@ -357,42 +385,71 @@ request's own origin, so a preview deployment's cards are its own.
   default one or none, composed posts go out without a thumbnail, and the
   app is untouched.
 
+## What the first deploy showed
+
+Merged to `main` and deployed on 2026-12-31. Asked from outside with `curl`
+that day, not by a real link reader:
+
+1. **The build.** Both Vercel projects built and deployed, so `api/og.js`
+   fits the size limit (Deployment notes, "Size").
+2. **The rewrite's rule.** With the `User-Agent` of Bluesky's Cardyb,
+   Slackbot, Discordbot, `facebookexternalhit`, Twitterbot, iMessage and
+   WhatsApp, a profile's address answers from `api/page.js` (`vary:
+   user-agent`, the page's own tags, `og:image` at `/api/og?path=…`); with
+   desktop Chrome's and iPhone Safari's it answers `index.html`.
+   `/friends/groups` with no group gets the default tags, and `/s` answers
+   from its own function as before.
+3. **The address the function is handed.** A group's `?group=` comes
+   through: `/friends/groups?group=<handle>` gets the group's tags and card.
+4. **The shell fetch.** A reader gets the app's shell with the tags in it.
+5. **The emoji** are drawn at the edge.
+6. **The index at the edge.** `process.env` has `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_ANON_KEY`: a real profile's card has its trackers as tiles
+   and its level, and a real tracker's card its figure.
+7. **Real records.** A profile (two real accounts here, and two Bluesky
+   accounts that don't use the app, which get their name and bio), two
+   number trackers, a form, three entries and a declared group each drew
+   their card, in one to two seconds, kept for an hour. An address that names nobody,
+   a group that isn't one and a space's address got the default tags.
+
+**Two faults it showed**, both mended after it and both now checked:
+
+- **Every face was initials.** Bluesky's picture host answers with a WebP
+  and the address has no format at its end ("A face", above). The sample
+  host in the checks answered a JPEG for any address, so nothing caught it;
+  the sample account's face is now at an address of Bluesky's shape, on a
+  host that answers as Bluesky's does.
+- **A bio with handles ran off its tile**, to the card's edge ("A word led
+  by a mark", above). No sample text had a word led by a mark at the end of
+  a line. The check now draws such a card and looks at the picture: the
+  strips beside the panel and the tiles hold only the canvas.
+
 ## What only a deployment can show
 
-These were written from Vercel's documentation and checked in Node, not on
-Vercel. After the first deploy, check each:
+Still unseen:
 
-1. **The rewrite's rule.** `has` with a `user-agent` header and a pattern is
-   documented, but not whether the pattern must match the whole header. It
-   is written `.*(…).*` to work either way. Ask for a profile with a
-   reader's `User-Agent` and with a browser's:
-   `curl -sA 'Twitterbot/1.0' https://ethogram.app/profile/<handle> | grep og:image`
-   should name `/api/og?path=…`; with no `-A` it should name `/api/og`.
-2. **The address the function is handed.** `og/tags.js#addressOf` reads the
-   rewrite's `?path=` and takes the address's own query from beside it (a
-   group's `?group=`). If Vercel doesn't pass the original query through, a
-   group's address gets the home card, which is the safe failure.
-3. **The shell fetch.** `api/page.js` fetches its own deployment's
-   `/index.html`. If that is refused, readers get the bare page (still the
-   right tags).
-4. **`redirect: 'manual'`** at the edge, which `og/read.js` relies on to
-   refuse redirects. If the runtime follows them anyway, the reads still
-   work; the redirect rule above is then not in force.
-5. **The emoji.** They were seen in a local render (Twemoji, on their
-   white tiles); at the edge they are fetched the same way, which is
-   unseen.
-6. **A real reader.** Paste a profile, a tracker and a challenge into
+1. **A real reader.** Paste a profile, a tracker and a challenge into
    Bluesky's composer, Slack, Discord and iMessage. Each keeps what it
-   fetched, so use an address not pasted there before.
-7. **A person's browser the rule catches by mistake** gets the same app, up
+   fetched, so use an address not pasted there before. `curl` with a
+   reader's `User-Agent` shows what the server answers, not what a service
+   does with it (how it crops the picture, whether it follows the canonical
+   link, how long it keeps a card).
+2. **A challenge with real records.** The index holds none yet, so its card
+   (the rule, who is in, the standings) has only been drawn from samples.
+3. **A route on a card**, a face from the app's own profile record (a blob
+   on the account's host), and a tracker in a colour of its owner's: none
+   of the real records has one.
+4. **`redirect: 'manual'`** at the edge, which `og/read.js` relies on to
+   refuse redirects. No host asked so far redirects. If the runtime follows
+   them anyway, the reads still work; the redirect rule above is then not
+   in force.
+5. **A person's browser the rule catches by mistake** gets the same app, up
    to four seconds later. If one turns up, take its word out of the rule.
-8. **The build.** That `api/og.js` still fits the plan's size limit
-   (Deployment notes, "Size"), and that `process.env` at the edge has
-   `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`: a tracker's card with a
-   figure on it shows both.
+6. **The two mends above**, deployed: they were seen in Node against the
+   real picture host and in local renders, not yet at the edge.
 
-The index has few real rows yet (`CLAUDE.md`, "The index"), so until it
-fills, real cards will mostly be the kind with no figure.
+The index has few real rows yet (`CLAUDE.md`, "The index"): two accounts and
+eight trackers on the day of the deploy.
 
 ## Checking a change locally
 
@@ -401,9 +458,12 @@ preview harness's fakes (the sample account, a fake AppView, Bluesky and
 repos), in UTC and `en-US` as an edge function runs: which address gets
 which card, the cards' words, every privacy fallback byte for byte against
 the home card, the host rule, the limits, the tags and their escaping, the
-routing rule against real `User-Agent` strings, and the colours against
-`tokens.css`. `node scripts/check-sharing.mjs` renders a share link's card
-with and without a route.
+routing rule against real `User-Agent` strings, the colours against
+`tokens.css`, a face asked for as a JPEG at an address of Bluesky's shape, a
+drawn card with no ink past a box's edge when its words are handles, tags
+and dashes, and the two faces' widths against their font files.
+`node scripts/check-sharing.mjs` renders a share link's card with and
+without a route.
 
 To look at a card, import `api/og.js`, call its default export with a
 `Request` and write the body to a PNG. Node's `fetch` can't read `file:`
@@ -411,6 +471,7 @@ URLs, which the edge bundle serves, so shim that one case (read the file) or
 the card falls back to the bundled sans; both check scripts show how. Point
 `globalThis.fetch` at fakes for a page's card, or leave it for a share
 link's. Try the longest fields (an 80-character title, a 64-character
-figure, a 40-character handle) and a run of W's; a render that never
-finishes is the Satori hang above. Vercel's `has` rules don't run under
+figure, a 40-character handle), a run of W's, and a bio of handles and
+hashtags (`@a.example @b.example #one #two - and so on`); a render that
+never finishes is the Satori hang above. Vercel's `has` rules don't run under
 `vercel dev`, so the routing can only be seen deployed.
