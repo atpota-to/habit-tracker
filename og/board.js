@@ -11,7 +11,9 @@
 // No JSX (the functions need no compile step) and nothing here reads a
 // network: api/og.js gives it the model and, for a face, the picture already
 // fetched as a data URL. Satori lays out with flexbox only, and every box
-// with more than one child says `display: flex`.
+// with more than one child says `display: flex`. A text goes to Satori as
+// one block, except one with a word Satori won't start a line with (`SHY`),
+// which is laid out word by word (`flow`).
 //
 // Colours are literals that copy src/ui/tokens.css (hex is banned in src/;
 // each names its token), the light values: an image can't follow the
@@ -106,6 +108,7 @@ const strip = (s) => String(s || '').replace(PICTO, '').replace(/\s+/g, ' ').tri
 
 const EM = 0.5 // these faces average 0.44 to 0.50 of an em a character in words
 const WIDEST = 0.9 // a run of W's
+
 const wordsOf = (text) => String(text || '').split(/\s+/).filter(Boolean)
 
 // The lines a text takes at a size, filling lines word by word.
@@ -131,9 +134,20 @@ function linesOf(text, size, width) {
 }
 
 // The first of `sizes` at which the text takes `max` lines or fewer and its
-// longest word fits a line whole; the smallest when none does.
-function fit(text, sizes, width, max) {
-  const longest = Math.max(0, ...wordsOf(text).map((w) => w.length))
+// longest word fits a line whole; the smallest when none does. A text that
+// will be laid out word by word (`flow`, below) is measured as it will be
+// drawn, by its face's own widths: say the `family`, and the `tracking` (its
+// letter spacing, in ems).
+function fit(text, sizes, width, max, { family, tracking = 0 } = {}) {
+  const words = wordsOf(text)
+  if (family && SHY.test(String(text || ''))) {
+    for (const size of sizes) {
+      const spacing = tracking * size
+      if (words.every((w) => widthOf(w, size, family, spacing) <= width) && rowsOf(words, size, width, family, spacing) <= max) return size
+    }
+    return sizes[sizes.length - 1]
+  }
+  const longest = Math.max(0, ...words.map((w) => w.length))
   for (const size of sizes) {
     if (longest * size * EM <= width && linesOf(text, size, width) <= max) return size
   }
@@ -143,15 +157,111 @@ function fit(text, sizes, width, max) {
 // A figure's size: the largest at which it reads on one line, down to
 // `floor`; below that it may take a second line (then a third, up to
 // `most`) before it gets any smaller.
-function fitFigure(value, sizes, width, most, floor = 60) {
-  const longest = Math.max(0, ...wordsOf(value).map((w) => w.length))
+function fitFigure(value, sizes, width, most, { floor = 60, family, tracking = 0 } = {}) {
+  const words = wordsOf(value)
+  const flowed = family && SHY.test(String(value || ''))
+  const longest = Math.max(0, ...words.map((w) => w.length))
+  const fits = (size, lines) =>
+    flowed
+      ? words.every((w) => widthOf(w, size, family, tracking * size) <= width) && rowsOf(words, size, width, family, tracking * size) <= lines
+      : longest * size * EM <= width && linesOf(value, size, width) <= lines
   for (let lines = 1; lines <= most; lines++) {
     for (const size of sizes) {
       if (lines < most && size < floor) break
-      if (longest * size * EM <= width && linesOf(value, size, width) <= lines) return size
+      if (fits(size, lines)) return size
     }
   }
   return sizes[sizes.length - 1]
+}
+
+// Satori (@vercel/og 0.6.8) never starts a line with a word that begins with
+// one of these marks: a line that comes to "@alex.bsky.team", "#running" or
+// "- and so on" runs on past the edge of its box instead of turning, and a
+// bio is full of them. A text with such a word is laid out by `flow`.
+// (Nothing unseen in front of the word would do: neither face has a joiner,
+// and a character no face has sends Satori to Google for a font. Tying the
+// word to the one before it with a no-break space turns a row of handles
+// into one word, which then breaks in the middle of a name.)
+export const SHY = /\s[,.!?:\-@)>\]}%#]|[^\s\w.][@#>]/
+
+// Each face's own advances for U+0020 to U+007E, in thousandths of an em:
+// the latin files' `hmtx`, which scripts/check-link-previews.mjs holds these
+// to. Satori measures a word as the sum of its characters', so a word's
+// width here is the width the layout turns it on.
+export const ADVANCES = {
+  display:
+    '260 284 419 698 565 799 644 215 352 352 436 670 293 370 286 507 570 371 524 542 596 542 568 506 556 568 286 292 670 670 670 545 865 651 586 691 655 529 511 710 671 265 557 639 493 859 698 734 577 734 593 574 580 660 644 997 682 627 585 340 507 338 670 558 568 513 572 511 572 532 347 574 555 261 269 530 278 837 554 560 572 572 375 457 410 555 526 772 542 566 488 334 258 334 670'
+      .split(' ')
+      .map(Number),
+  text: '248 267 413 837 584 823 702 227 386 386 489 600 204 473 211 406 590 590 590 590 590 590 590 590 590 590 221 245 600 600 600 522 1028 679 613 725 700 563 533 761 689 244 512 607 530 827 701 791 589 796 604 584 571 665 680 982 627 598 547 334 406 334 643 662 250 563 613 557 613 561 321 528 567 233 235 514 221 901 568 593 613 614 353 487 369 567 523 751 485 546 433 444 248 444 600'
+    .split(' ')
+    .map(Number),
+}
+const advancesOf = (family) => (family === DISPLAY ? ADVANCES.display : ADVANCES.text)
+// Past ASCII, a guess on the wide side: a letter (the faces' Latin-1 letters
+// average 0.55 of an em), and anything else: an emoji, which Satori draws an
+// em wide, an ideograph, an ellipsis, a dash.
+const A_LETTER = 0.7
+const NO_WIDTH = /[\p{M}\u{200D}\u{FE0F}\u{20E3}\u{1F3FB}-\u{1F3FF}]/u
+const LETTER = /\p{L}/u
+const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u
+
+/** A word's width at a size, as Satori measures it: each character's advance and the spacing after it. */
+export function widthOf(word, size, family, spacing = 0) {
+  const table = advancesOf(family)
+  let w = 0
+  for (const ch of String(word)) {
+    const c = ch.codePointAt(0)
+    if (c >= 0x20 && c <= 0x7e) w += (table[c - 0x20] / 1000) * size + spacing
+    else if (!NO_WIDTH.test(ch)) w += (LETTER.test(ch) && !WIDE.test(ch) ? A_LETTER : 1) * size + spacing
+  }
+  return w
+}
+
+// The rows `flow` lays words out in: every word but the last with a space
+// after it, a row turning when the next word and its space don't fit, and a
+// word too long for a row broken over as many as it takes.
+function rowsOf(words, size, width, family, spacing) {
+  const gap = size * (advancesOf(family)[0] / 1000) + spacing
+  let rows = 0
+  let x = 0
+  words.forEach((word, i) => {
+    const w = widthOf(word, size, family, spacing)
+    const outer = Math.min(w, width) + (i < words.length - 1 ? gap : 0)
+    if (!x || x + outer > width) {
+      rows += Math.max(1, Math.ceil(w / width))
+      x = outer
+    } else {
+      x += outer
+    }
+  })
+  return rows
+}
+
+// The words kept when a text is cut to `lines` lines, the last one ending in
+// an ellipsis in place of what it ended with.
+function cut(words, lines, rows) {
+  if (rows(words) <= lines) return words
+  const ended = (n) => [...words.slice(0, n - 1), `${words[n - 1].replace(/[,.;:!?\-]+$/, '')}…`]
+  let n = words.length - 1
+  while (n > 1 && rows(ended(n)) > lines) n -= 1
+  return ended(Math.max(1, n))
+}
+
+// A text as its words side by side, turned by the layout and not by Satori's
+// own line breaking, so any word may start a line. Should a width here be
+// short of the real one (a letter wider than the guess), the lines past
+// `lines` are clipped.
+function flow(said, style, { lines, width }) {
+  const { fontSize, lineHeight = 1.2, letterSpacing = 0, maxWidth, ...rest } = style
+  const family = style.fontFamily
+  const words = cut(wordsOf(said), lines, (list) => rowsOf(list, fontSize, width, family, letterSpacing))
+  const gap = fontSize * (advancesOf(family)[0] / 1000) + letterSpacing
+  return el(
+    'div',
+    { display: 'flex', flexWrap: 'wrap', alignContent: 'flex-start', maxWidth: maxWidth || width, maxHeight: Math.ceil(fontSize * lineHeight * lines), overflow: 'hidden', fontSize, lineHeight, letterSpacing, ...rest },
+    words.map((w, i) => el('div', { marginRight: i < words.length - 1 ? gap : 0, maxWidth: width, ...(widthOf(w, fontSize, family, letterSpacing) > width ? { wordBreak: 'break-word' } : {}) }, w)),
+  )
 }
 
 // A block of text that takes at most `lines` lines and ends with an
@@ -159,8 +269,11 @@ function fitFigure(value, sizes, width, most, floor = 60) {
 // breaks. Never balanced: Satori (@vercel/og 0.6.8) never returns from a
 // block that balances and breaks words at once.
 function text(children, style, { lines = 1, width = 0 } = {}) {
-  const breaks = width && wordsOf(children).some((w) => w.length * style.fontSize * WIDEST > width)
-  return el('div', { display: 'block', lineClamp: lines, ...(breaks ? { wordBreak: 'break-word' } : {}), ...style }, String(children))
+  const said = String(children ?? '')
+  const box = width || (typeof style.maxWidth === 'number' ? style.maxWidth : 0)
+  if (box && SHY.test(said)) return flow(said, style, { lines, width: box })
+  const breaks = width && wordsOf(said).some((w) => w.length * style.fontSize * WIDEST > width)
+  return el('div', { display: 'block', lineClamp: lines, ...(breaks ? { wordBreak: 'break-word' } : {}), ...style }, said)
 }
 
 /* ==========================================================================
@@ -213,15 +326,15 @@ function panel(p, ctx) {
   const body = []
   if (p.headline) {
     const words = say(p.headline)
-    const size = fit(words, [48, 42, 36], PANEL_TEXT, 5)
+    const size = fit(words, [48, 42, 36], PANEL_TEXT, 5, { family: DISPLAY, tracking: -0.02 })
     body.push(text(words, { fontFamily: DISPLAY, fontWeight: 800, fontSize: size, lineHeight: 1.08, letterSpacing: -0.02 * size, color: WHITE }, { lines: 5, width: PANEL_TEXT }))
   } else {
     if (p.person) body.push(el('div', { display: 'flex', marginBottom: 22 }, [face({ src: ctx.avatar, initials: p.person.initials })]))
     if (p.group) body.push(el('div', { display: 'flex', marginBottom: 22 }, [face({ initials: p.group.initials, square: true })]))
-    if (p.eyebrow) body.push(text(say(p.eyebrow), { fontFamily: TEXT, fontWeight: 500, fontSize: 26, lineHeight: 1.2, color: ON_INK_DIM, marginBottom: 8 }))
+    if (p.eyebrow) body.push(text(say(p.eyebrow), { fontFamily: TEXT, fontWeight: 500, fontSize: 26, lineHeight: 1.2, color: ON_INK_DIM, marginBottom: 8 }, { width: PANEL_TEXT }))
     const title = say(p.title) || APP_NAME
     // A handle is one long word: it gets smaller before it breaks.
-    const size = fit(title, [48, 42, 36, 30, 26, 22], PANEL_TEXT, 3)
+    const size = fit(title, [48, 42, 36, 30, 26, 22], PANEL_TEXT, 3, { family: DISPLAY, tracking: -0.02 })
     body.push(text(title, { fontFamily: DISPLAY, fontWeight: 800, fontSize: size, lineHeight: 1.08, letterSpacing: -0.02 * size, color: WHITE }, { lines: 3, width: PANEL_TEXT }))
     if (p.sub) body.push(text(say(p.sub), { fontFamily: TEXT, fontWeight: 500, fontSize: 26, lineHeight: 1.25, color: ON_INK_DIM, marginTop: 10 }, { lines: 2, width: PANEL_TEXT }))
     if (p.sub2) body.push(text(say(p.sub2), { fontFamily: TEXT, fontWeight: 500, fontSize: 24, lineHeight: 1.25, color: ON_INK_DIM, marginTop: 4 }, { lines: 2, width: PANEL_TEXT }))
@@ -388,7 +501,7 @@ function smallTile(t, { width, height }, ctx) {
         ...(t.unit ? [text(say(t.unit), { fontFamily: TEXT, fontWeight: 500, fontSize: 22, color: r.ink, marginLeft: 8, maxWidth: inner * 0.5 })] : []),
       ]),
     )
-    if (t.note) body.push(text(say(t.note), { fontFamily: TEXT, fontWeight: 500, fontSize: 20, lineHeight: 1.2, color: r.ink, marginTop: 2 }))
+    if (t.note) body.push(text(say(t.note), { fontFamily: TEXT, fontWeight: 500, fontSize: 20, lineHeight: 1.2, color: r.ink, marginTop: 2 }, { width: inner }))
   } else if (t.quote || t.note) {
     body.push(text(say(t.quote ? `“${t.quote}”` : t.note), { fontFamily: TEXT, fontWeight: 500, fontSize: 22, lineHeight: 1.3, color: INK_2, marginTop: 14 }, { lines: t.chart ? 3 : 5, width: inner }))
   }
@@ -424,7 +537,7 @@ function bigTile(t, ctx) {
       ? el('div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: chartless(t, ctx) ? 0 : 22 }, [
           el('div', { display: 'flex', alignItems: 'center' }, [
             ...(mark ? [mark] : []),
-            ...(title ? [text(title, { fontFamily: DISPLAY, fontWeight: 800, fontSize: fit(title, [48, 40, 34], full * 0.6, 1), lineHeight: 1.1, color: INK, marginLeft: mark ? 18 : 0, maxWidth: full * (t.meta ? 0.6 : 0.85) })] : []),
+            ...(title ? [text(title, { fontFamily: DISPLAY, fontWeight: 800, fontSize: fit(title, [48, 40, 34], full * 0.6, 1, { family: DISPLAY }), lineHeight: 1.1, color: INK, marginLeft: mark ? 18 : 0, maxWidth: full * (t.meta ? 0.6 : 0.85) })] : []),
           ]),
           ...(t.meta ? [el('div', { display: 'flex', flexShrink: 0, fontFamily: TEXT, fontWeight: 500, fontSize: 26, color: r.ink, marginLeft: 16 }, say(t.meta))] : []),
         ])
@@ -434,7 +547,7 @@ function bigTile(t, ctx) {
     const value = say(t.value)
     // Beside a route the line is short: a workout's row may take three.
     const most = art ? 3 : 2
-    const size = fitFigure(value, [150, 120, 96, 76, 60, 48, 40], inner, most)
+    const size = fitFigure(value, [150, 120, 96, 76, 60, 48, 40], inner, most, { family: DISPLAY, tracking: -0.03 })
     const unitSize = Math.max(30, Math.round(size * 0.32))
     body.push(
       el('div', { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 14 }, [
@@ -447,12 +560,12 @@ function bigTile(t, ctx) {
   if (t.quote) {
     // Someone's own words: under a figure a quiet line or three, alone the tile's reading.
     const said = `“${say(t.quote)}”`
-    const size = t.value ? 30 : fit(said, [46, 40, 34, 30], inner, 6)
+    const size = t.value ? 30 : fit(said, [46, 40, 34, 30], inner, 6, { family: TEXT })
     body.push(text(said, { fontFamily: TEXT, fontWeight: 500, fontSize: size, lineHeight: 1.3, color: t.value ? INK_2 : INK, marginTop: t.value ? 14 : 0 }, { lines: t.value ? 3 : 6, width: inner }))
   }
   if (t.words) {
     const words = say(t.words)
-    const size = fit(words, [56, 46, 38, 32], inner, 5)
+    const size = fit(words, [56, 46, 38, 32], inner, 5, { family: DISPLAY, tracking: -0.02 })
     body.push(text(words, { fontFamily: DISPLAY, fontWeight: 800, fontSize: size, lineHeight: 1.12, letterSpacing: -0.02 * size, color: INK }, { lines: 5, width: inner }))
     if (t.sub) body.push(text(say(t.sub), { fontFamily: TEXT, fontWeight: 500, fontSize: 28, lineHeight: 1.25, color: r.ink, marginTop: 12 }, { lines: 2, width: inner }))
   }

@@ -66,8 +66,10 @@ built or seen in a simulator (iOS spec 10 §3.6).
 **Phase 19** (2026-12-31) is D-44: a pasted link to a profile, a tracker, a
 challenge, an entry or a group shows a preview on the page's own address, in
 the Board look, and the share links' cards are redrawn to match (P19.1). It
-ran in Node only: what to look at after the first deploy is the owner's
-(P19.2, `docs/OG.md`, "What only a deployment can show").
+is deployed, and asked from outside it works; the deploy showed two faults
+(every face was initials, a bio of handles ran off its tile), mended since
+and not yet seen deployed. Left for the owner: a real paste into each
+service (P19.2, `docs/OG.md`, "What only a deployment can show").
 **Phase 21** (2026-12-31) is levels (D-46, `docs/design/leveling.md`): four faults
 mended (P21.1), the new scoring (P21.2), XP for goals, checkpoints and finished
 projects (P21.3) and badges in families (P21.4), on the web, in SQL and in
@@ -763,11 +765,19 @@ each item can merge on its own.
   with a page's tags, for link readers), `api/og.js` (`?path=`, and the share
   links' cards in the same look), `vercel.json` (the readers' rewrites),
   `index.html`'s default tags, `APP_ORIGIN`. `scripts/check-link-previews.mjs`.
-- [ ] **P19.2** The owner's, after the first deploy: the eight things under
-  "What only a deployment can show" in `docs/OG.md` (that the build still
-  fits the edge size limit, the routing rule with a reader's and a
-  browser's `User-Agent`, a group's address, the shell fetch, and a real
-  paste into Bluesky, Slack, Discord and iMessage).
+- [ ] **P19.2** After the first deploy. **Seen** on 2026-12-31, asked from
+  outside with `curl` (`docs/OG.md`, "What the first deploy showed"): the
+  build fits the edge size limit, the routing rule with seven readers' and
+  two browsers' `User-Agent`, a group's address, the shell fetch, the emoji
+  and the index at the edge, and cards for real profiles, trackers, entries
+  and a group. **Mended after it**: a face is asked for as a JPEG (Bluesky's
+  picture host answers a WebP, which the renderer can't draw, so every face
+  was initials), and a text with a word led by `@`, `#` or `-` is laid out
+  word by word (the renderer never starts a line with one, so a bio of
+  handles ran off its tile). **Left**, the owner's: a real paste into
+  Bluesky, Slack, Discord and iMessage; the two mends seen deployed; a
+  challenge's card, a route and a custom colour from real records, once
+  there are some.
 - [ ] **P19.3** Not built, each the owner's to ask for: a Share button on a
   tracker's page; the app's own share links pointing at real addresses
   instead of `/s`; a share link's card in its tracker's colour and emoji; a
@@ -858,6 +868,7 @@ session should know.
 | Date | PR | Items | Notes |
 |---|---|---|---|
 | 2026-12-31 | claude/wizardly-einstein-vp95oa | A fault: `feedItem.js#feedDetailText`, removed | Met while link previews were built: the helper printed a form's number column that has a `scale` and no `dimension` as the integer it is stored as, "Bench · 5 · 5 · 550" for 55 kg over the harness's Strength tracker. The Friends card was never wrong: it reads a row through `friendsFeed.js#rowWords` ("Bench · 5 × 5 · 55 kg"). Nothing in `src/`, `api/`, `mcp/` or `backend/` called the helper, and nothing in `ios/` called its port, so both are gone rather than mended, with their assertions (`check-friends`, `check-social-models`, `FeedItemTests`), the rows that named them in data-map §7.1 and iOS spec 06, and a note in `docs/ios/web-faults.md` §2. Two of `check-friends`' assertions now ask `feedEntryText` what they asked the helper (no schema, no visibility). **Checked**: `check-friends` 80, `check-social-models` 495 (three fewer), `check-private-fields`, `check-workouts`, `check-routes`, `check-units`, `check-preview-social`, `check-sharing`, `check-you`, `check-bsky-graph`, the build; every check script and the build again on the tree merged with `main` (link previews, suggested trackers, the levels, none of which calls the helper); TrackerKit's 6,117 tests on Linux on that tree with the six failures it had before and no others, once a guard `main` had left stale was mended (`PreviewWorldTests` asked for 91 checks where D-45's new `other-apps` vector makes 92; the vector itself passes); the exporter wrote nothing. **Not checked**: the iOS app, which only a Mac compiles; nothing under `ios/Tracker` changed. |
+| 2026-12-31 | claude/fervent-brown-gqqmb2 | P19.2 (D-44): the first deploy | The owner said to merge; P19.1 went to `main` and both Vercel projects deployed. **Asked from outside** with `curl` under seven link readers' and two browsers' `User-Agent`: the routing rule, a group's address, the shell, the emoji, the index at the edge, and cards for two real accounts, three of their trackers, three entries and a declared group all work (`docs/OG.md`, "What the first deploy showed"). **Two faults found there and mended.** Every face was initials: Bluesky's picture host answers a WebP whatever is accepted, the address it gives has no format at its end, and the renderer can't draw a WebP, so `og/read.js#drawable` asks such an address for its `@jpeg`. A bio of handles ran off its tile to the card's edge: Satori never starts a line with a word led by `@`, `#`, `-` and a few more, so `og/board.js#flow` lays such a text out word by word and cuts it by the two faces' real widths (`ADVANCES`). The checks missed both because the sample picture host answered a JPEG for anything and no sample text had such a word at a line's end; they now ask an address of Bluesky's shape on a host that answers as it does, draw a card of handles and look for ink past a box's edge, and hold the widths to the font files (29 checks; each mend put back fails one). **Not seen**: the mends deployed; a link pasted into any real service; a challenge, a route or a custom colour from a real record (the index has none). The session's network was moved from the Default environment to this repository's own, with the live site, the emoji host and Bluesky's two hosts allowed there. |
 | 2026-12-31 | claude/festive-cannon-jqq64j | D-46 live | "Apply and merge". **Found before applying**: the live levels view wasn't `sql/023`'s but one from `trackerapp_025_review_fixes`, a branch never merged, which counts each follow and like once, leaves out self-referrals and reads one account at a time. `sql/035` as drafted would have undone that, so it was written again to keep it: the same XP for everyone, and one account's level in about 5 ms over 160,000 made-up entries where the draft took 300. `check-leveling` asserts the first two. **Applied**, and the live definition matches the file's. **Left**: the lexicons to publish. |
 | 2026-12-31 | claude/festive-cannon-jqq64j | P21.3, P21.4 | "Build badges & goals". **Built** as `docs/design/leveling.md` had it, on the web, in `sql/035` (still not applied, so amended in place), in TrackerKit, and in the iOS app's three screens. **Changed from the draft**: what was reached scores three a month across the account, where the draft had one a tracker and nothing over all of them, which more trackers would get round. **Decided on the way**: a goal met by editing it, by imported history or by a log over a week late isn't written down; a private column's goal never is; an Apple Health figure kept on the device never causes one (iOS C-305). **To go live**: publish the lexicons, then `sql/035` with the web app. **Checked**: every `scripts/check-*.mjs`, the levels view in PGlite against the device's count over the same people, `/achievements` and both check-in summaries in the browser, TrackerKit's tests on Linux (`docs/ios/README.md`, the session log). Not checked: the iOS app, which this session can only parse, and anything against the live index. |
 | 2026-12-31 | claude/festive-cannon-jqq64j | P21.2; D-46 decided | The owner took the draft with one change, that levels go on asking for more XP over time. **Built**: a day's first four trackers 20, 10, 6 and 4, an app's worth half, full weeks, caps on what can be made in one sitting, nothing for a log over a week late, and a level that costs 25 more than the last after the fifth (`LEVEL_RISE`); in `utils/leveling.js`, `sql/035` and `Leveling.swift`, and in both previews' stand-in servers. **Changed from the draft**: steps count three a day, not 20 a project, which more projects would get round. **On the way**: a past day logged again lost its `createdAt`, so it would have read as late; it keeps it now, on the web and in TrackerKit. Replacing the levels view would have dropped the live one's `security_invoker`; 035 states it and `check-leveling` holds it. **Checked**: every `scripts/check-*.mjs` (the SQL half in PGlite), `check-tokens`, `validate-lexicons` and the build; Achievements, the leaderboard and You shot in both themes and sizes; TrackerKit's tests on Linux. **Not done**: `sql/035` isn't applied, and the iOS app was only parsed. Next: P21.3 (goals' XP) and P21.4 (badges, the summary's line) |

@@ -3248,11 +3248,15 @@ accessibility, product and privacy, a first-time user) led to:
 44. **Link previews** (§6; D-44). No artboard: the owner picked the Board
     from three drawn options, and the cards are made of the board's tiles.
     What they leave open:
-    - **Unseen where they run.** The cards and the page tags have run in
-      Node, over fakes. Vercel's routing of link readers, and what a real
-      service (Bluesky, Slack, Discord, iMessage) makes of a page, are
-      unseen until a deploy (`docs/OG.md`, "What only a deployment can
-      show"; plan P19.2).
+    - **Unseen in a real service.** Deployed, the routing of link readers
+      and the cards for real records work when asked from outside
+      (`docs/OG.md`, "What the first deploy showed"). What Bluesky, Slack,
+      Discord and iMessage make of a page is unseen until a link is pasted
+      into each ("What only a deployment can show"; plan P19.2).
+    - **A text's cut can come a word early.** A bio or a name with a word
+      led by `@`, `#` or `-` is laid out word by word and cut by the
+      faces' own widths; past ASCII a width is a guess on the wide side,
+      so such a text can lose a word it had room for.
     - **A group's card says only its handle.** The option the owner was
       shown said "24 members"; a group's name, about and members are not
       public, so it can't.
