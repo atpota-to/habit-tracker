@@ -1530,8 +1530,9 @@ trackers, entries and a group work (`docs/OG.md`, "What the first deploy
 showed"). It showed two faults, mended since: every face was initials
 (Bluesky's picture host answers a WebP, which the renderer can't draw), and
 a bio of handles ran off its tile (the renderer never starts a line with a
-word led by `@`, `#` or `-`). Not checked: the two mends deployed, and what
-a real service makes of a page, since no link has been pasted into one
+word led by `@`, `#` or `-`); a second deploy that day showed both mended.
+Not checked: what a real service makes of a page, since no link has been
+pasted into one
 (`docs/OG.md`, "What only a deployment can show"). The iOS app is
 untouched: it shares the same links.
 

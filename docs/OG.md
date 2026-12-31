@@ -412,7 +412,9 @@ that day, not by a real link reader:
    their card, in one to two seconds, kept for an hour. An address that names nobody,
    a group that isn't one and a space's address got the default tags.
 
-**Two faults it showed**, both mended after it and both now checked:
+**Two faults it showed**, both mended after it, both now checked, and both
+seen mended on the second deploy the same day (the same real profiles asked
+again: their faces drawn, the bio turning before its handles):
 
 - **Every face was initials.** Bluesky's picture host answers with a WebP
   and the address has no format at its end ("A face", above). The sample
@@ -445,8 +447,6 @@ Still unseen:
    in force.
 5. **A person's browser the rule catches by mistake** gets the same app, up
    to four seconds later. If one turns up, take its word out of the rule.
-6. **The two mends above**, deployed: they were seen in Node against the
-   real picture host and in local renders, not yet at the edge.
 
 The index has few real rows yet (`CLAUDE.md`, "The index"): two accounts and
 eight trackers on the day of the deploy.

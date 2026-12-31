@@ -2037,8 +2037,8 @@ Deployed on 2026-12-31 and asked from outside with `curl`: the build, the
 rule that tells a link reader from a browser, a group's address, the shell,
 the emoji, the index at the edge, and cards for real profiles, trackers,
 entries and a group all work (`docs/OG.md`, "What the first deploy
-showed"). It also showed the two faults above, mended since and not yet
-seen deployed. No real service has been given a link, and no challenge,
+showed"). It also showed the two faults above, mended and seen mended on a
+second deploy that day. No real service has been given a link, and no challenge,
 route or custom colour has been drawn from a real record: `docs/OG.md`,
 "What only a deployment can show" (plan P19.2). Not built (P19.3): a Share
 button on a tracker's page, the app's share links pointing at real
