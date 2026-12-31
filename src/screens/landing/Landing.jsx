@@ -5,9 +5,10 @@
 // over the store's own record shapes (utils/landingModel.js over
 // utils/landingSample.js#buildLandingWeek, run through the board's own tile
 // model), one of each way of keeping track, and a challenge's standings.
-// Under the board, the one section of words: how your data works on the AT
+// Under the board, two sections of words: how your data works on the AT
 // Protocol (your account's host, Public, Off your profile, a private space
-// with SPACE_COPY.notEncrypted). Sign in and Create an account are the way
+// with SPACE_COPY.notEncrypted), then that an app for iPhone and iPad is
+// coming and what it adds (IosSoon.jsx). Sign in and Create an account are the way
 // in: a sticky foot on a phone, the header and the headline's tile on
 // desktop.
 //
@@ -40,6 +41,7 @@ import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import DataLevels from './DataLevels.jsx'
+import IosSoon from './IosSoon.jsx'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import s from './Landing.module.css'
 
@@ -130,6 +132,7 @@ export default function Landing() {
   useDocumentTitle(`${APP_NAME} · Track anything in your life`)
   const titleId = useId()
   const dataId = useId()
+  const iosId = useId()
   const phone = useIsMobile()
   const { authError } = useAuth()
   const errorWords = signInErrorWords(authError)
@@ -201,6 +204,17 @@ export default function Landing() {
               record in that account, readable by any app in the Atmosphere, and it moves with you if you change hosts.
             </p>
             <DataLevels layout="landing" />
+          </section>
+
+          <section className={s.data} aria-labelledby={iosId}>
+            <h2 id={iosId} className={s.h2}>
+              Coming soon to iPhone and iPad
+            </h2>
+            <p className={s.dataLede}>
+              An app for iPhone and iPad is on its way to the App Store. It uses the same account and the same trackers, and adds a few things a
+              website can’t do.
+            </p>
+            <IosSoon layout="landing" />
           </section>
 
           <nav className={s.legal} aria-label="Legal">

@@ -81,6 +81,14 @@ that ends on the tagline (01 §3.16 and §4.17, 05, 06, 11 §2.3 and §10, 13). 
 needed no ruling: the two apps say the same. The Swift was edited on Linux with
 no toolchain, so it was not compiled or run there.
 
+**The cards' last sentence and the landing's iPhone section (2026-12-31).** A
+card with no figure, and the invite's card, end `Your records stay in your own
+account.`: `, not in the app` is gone from `shareText.js` (06 §2.16 and its
+vectors, 13), since the privacy page says the server keeps its own copy of
+public records. The Swift follows (`ShareText.yours`), edited on Linux and not
+compiled or run. The web's landing also gained a section, `Coming soon to iPhone
+and iPad` (`screens/landing/IosSoon.jsx`), which the app doesn't draw: C-303.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -3078,6 +3086,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-300 | Where VoiceOver goes in a sheet, once a press has taken its own button away or the sheet has turned to another page: `.accessibilityFocused` moves it on a page and does nothing in a sheet, not even in a bare SwiftUI one of a text and a button (iOS 27.2's simulator, heard on 28 December 2026), and `AccessibilityNotification.ScreenChanged()` alone lands on the grabber | **`.takesVoiceOver(turn)`** (`DesignSystem/Foundations/VoiceOverLanding.swift`), which looks the element up by its place and asks UIKit; a sheet's title through `SheetTitleFocus`. A page keeps `RouteFocus` and `.accessibilityFocused`. New sheets use it. The sheets that run an Atmosphere Group do; the others are in README's "Known and left". Owner 10 (§9.7). | nobody who can't see the sheet should be left at its top edge |
 | C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
+| C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
 
 ---
 
@@ -4544,3 +4553,9 @@ ruling and 136 for an owner question.
 and the interface's over the merged tree, on both simulators: the README's "Status"
 has the counts and its log what was mended. No ruling and no question is new, so the
 next free numbers are still 303 and 136.
+
+**The tagline, the cards and the landing (2026-12-31).** The front matter has the
+three web changes. §7: C-303 (the web landing's iPhone and iPad section, which the
+app doesn't draw) new. Nothing of the Swift was compiled or run: the session was
+on Linux with no toolchain. The next free numbers are 304 for a ruling and 136
+for an owner question.

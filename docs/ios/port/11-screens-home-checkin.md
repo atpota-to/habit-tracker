@@ -4115,6 +4115,9 @@ runs on under it:
    Bluesky runs one, so do others, and you can run your own. Every tracker
    and every entry is a record in that account, readable by any app in the
    Atmosphere, and it moves with you if you change hosts.` + `DataLevelsView`.
+   The web has one more section after it, `Coming soon to iPhone and iPad`
+   (`IosSoon.jsx`: what this app adds), which the app leaves out (00 §7,
+   C-303).
 6. **The legal links** (#168), quietly at the end of the page, above the
    foot: a container labelled `Legal` holding three text links, `Privacy
    policy` · `Terms of use` · `Contact` (the dots decorative, hidden from
