@@ -46,6 +46,10 @@ Three things, all needed:
    on, for instance your own deploy of group-host. Without it people can
    still join and run groups on any host; the app just starts none. The host
    must let your users start groups (group-host's own settings decide who may).
+   `group-host/README.md` is how to run one of our own, at
+   `groups.ethogram.app` with groups at `<name>.ethogram.app`. That host is
+   installed and answers (2026-12-31), and its first group is
+   `community.ethogram.app`; `GROUP_HOST_URL` hasn't been moved to it.
 
 Two more pieces are optional and light up on their own once their parts are
 there:
