@@ -65,10 +65,21 @@ export function recordKind(nsid) {
 const enc = encodeURIComponent
 
 export const HOME_PATH = '/'
-export const TRACKERS_PATH = '/trackers'
-/** Trackers grouped by area (D-13, D-27): where an area's page goes back to. */
-export const AREAS_PATH = `${TRACKERS_PATH}?group=folder`
+/** Trackers, the board: every tracker as a tile. */
 export const BOARD_PATH = '/trackers/board'
+/**
+ * Trackers, the list: the place's other view, and the only one that draws
+ * archived trackers and where areas are made.
+ */
+export const LIST_PATH = '/trackers'
+/**
+ * The Trackers place's own page, where its tab, the sidebar and every plain
+ * way to Trackers go: the board (D-39; it was the list). Both views keep the
+ * address they had.
+ */
+export const TRACKERS_PATH = BOARD_PATH
+/** The list grouped by area (D-13, D-27): where an area's page goes back to. */
+export const AREAS_PATH = `${LIST_PATH}?group=folder`
 export const NEW_TRACKER_PATH = '/trackers/new'
 export const FRIENDS_PATH = '/friends'
 export const GROUPS_PATH = '/friends/groups'
@@ -307,6 +318,7 @@ export function go(path, { replace = false, state } = {}) {
 export const openHome = () => go(HOME_PATH)
 export const openTrackers = () => go(TRACKERS_PATH)
 export const openBoard = () => go(BOARD_PATH)
+export const openList = () => go(LIST_PATH)
 export const openCreate = () => go(NEW_TRACKER_PATH)
 export const openFriends = () => go(FRIENDS_PATH)
 export const openGroups = () => go(GROUPS_PATH)

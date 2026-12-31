@@ -1105,7 +1105,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--checkbox` | 22 | checkbox |
 | `--avatar-size` | 40 | default avatar |
 | `--icon` | 20 | default icon |
-| `--tabbar-h` | 84 incl. home indicator | native TabView decides; for toast placement read the safe area instead |
+| `--tabbar-h` | 60 + `--tabbar-inset` (the home indicator, at least 8) | native TabView decides; for toast placement read the safe area instead |
 | `--sidebar-w` | 232 | iPad sidebar column (`navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`, 00 §5) |
 | `--rail-w` | 320 (300 to 340) | iPad rail |
 | `--inspector-w` | 340 | iPad inspector (`.inspector` width or a fixed column) |
@@ -3717,7 +3717,7 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   it when there is one (12 apart, the chart taking the rest). Caption 12/16 at
   700 `l.ink`, 6 below ("Next: splashback"). The row layout draws no caption,
   and puts the action (if any) under the chart on the right.
-- Someone else's tracker (web `e49254e4`, web spec §10.40; Discover and a
+- Someone else's tracker (web `e49254e4`, web spec §10.41; Discover and a
   profile's Trackers, 13 §2.10 and §5.6; the web's `icon`, `control`,
   `titleSize` and `byline`). `emoji`: the tracker's emoji (D-37) leads the
   tile on a chip 40 square, radius 12 (`Radius.segment`), `surface`, the
@@ -6294,7 +6294,7 @@ opened yet.
 
 ## Update log (2026-12-31: someone else's tracker's tile)
 
-§9.9, from the web's `e49254e4` (web spec §10.40). `Tile` has `emoji` (a chip
+§9.9, from the web's `e49254e4` (web spec §10.41). `Tile` has `emoji` (a chip
 of 40 at its head), `more` level with the chip and ending on the words' edge,
 `titleSize: .lg` (the name at a section's size), `byline` (whose it is, at
 the foot) and a `TileNote`'s `phrases` (where its line breaks). The signature
@@ -6318,7 +6318,7 @@ wide as their longest line.
 
 ## Update log (2026-12-31: a Discover tile says only its kind)
 
-§9.9, from the web's change of the same day (web spec §10.40; 13 §2.10). A
+§9.9, from the web's change of the same day (web spec §10.41; 13 §2.10). A
 Discover tile's one line under its name is the kind of tracker, the tile's
 plain `note`, so `TileNote` and `Tile`'s `notes` are gone: nothing else drew
 several unlike lines, a description or a line broken between phrases. The

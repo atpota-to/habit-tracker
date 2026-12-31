@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-38, all
+- `docs/design/decisions.md`: product decisions D-1 to D-39, all
   decided (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -116,6 +116,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
   `droplet/`; its `README.md`, "Deploy"): apply new SQL first, and don't edit it
   on the server.
+- `group-host/`: how to run an Atmosphere Groups host of our own (Bluesky's
+  group-host, pinned, on a droplet of its own at `groups.ethogram.app`, a
+  group's address `<name>.ethogram.app`): the settings, the proxy, and the
+  setup, upgrade and backup scripts. Installed 2026-12-31 on the droplet
+  `ethogram-groups`, and where New group starts groups since then. This folder is the
+  source: change a file here and send it, never on the droplet. Its
+  `README.md` says where it stands, and the one rule it puts on everything
+  else: nothing of ours sets a cookie for `.ethogram.app`.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -245,7 +253,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
-  the client's several accounts against a fake backend), `check-welcome` (landing, first run, its areas and an emoji for every idea); units `check-units`
+  the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, first run, its areas and an emoji for every idea); units `check-units`
   (units, figures, and their MCP, consumer and SQL copies); metrics
   `check-metrics` (a tracker's metrics: windows, targets, pace and speed, the
   lexicon's `#metric`); private fields `check-private-fields` (a form
@@ -600,7 +608,9 @@ effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
 server keeps, where data goes, or which services it uses should be carried
-into those pages, with `POLICY_DATE` moved on.
+into those pages, with `POLICY_DATE` moved on. That includes the group host
+(`group-host/`): how long it keeps logs and backups are periods the policy
+names (`docs/design/account-deletion.md` §15.1).
 
 ## Frontend state & offline
 
@@ -733,7 +743,12 @@ paragraph below gives the data-layer facts, then where the UI lives;
 **Shell.** Four places, Home · Trackers · Friends · You (`ui/shell/navIcons.jsx#DESTINATIONS`):
 a TabBar under 1000px, a Sidebar from 1000px (`app/Shell.jsx`: the places, New
 tracker with `N`, the next check-in on pages other than Home, your account, the
-sync words). The app-wide effects mount in `AppRoot`, above the gate
+sync words). Trackers opens on the board (D-39: `app/nav.js#TRACKERS_PATH` is
+`BOARD_PATH`; the list is `LIST_PATH`). While the app loads, the boot screen
+sits in that chrome as far as the account is known (`app/gate.js#bootChrome`):
+all of it once first run is known to be done, the sidebar alone (no tab bar)
+for someone signed in or just back from signing in before that, and none for
+a visitor or offline. The app-wide effects mount in `AppRoot`, above the gate
 (`app/effects/`, `app/OverlayHost.jsx` and a few hooks): the router bridge,
 preferences, toasts, the overlay host, the level, goal (and a checkpoint
 reached) and double-stop watchers, the celebration, the sign-in and
@@ -794,13 +809,15 @@ the list `/check-ins` and a setup `/check-ins/:id` (`screens/checkins/`,
 the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 `docs/design/reminders.md`).
 
-**Trackers.** The list `/trackers` (`screens/trackers/Trackers.jsx`) groups every
+**Trackers.** The place opens on the board (D-39), `/trackers/board`
+(`screens/trackers/Board.jsx`): a tile per tracker, with the inspector beside
+it from 1000px, and the custom boards (see Boards). The list `/trackers`
+(`Trackers.jsx`), one press on the switch away, groups every
 tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
 D-27: each area's heading links to its page);
 each row reads its figure and takes its one-tap action; search covers name and
-description; archived trackers wait, folded, at the foot. The board
-`/trackers/board` (`Board.jsx`) draws a tile per tracker, with the inspector beside
-it from 1000px, and holds the custom boards (see Boards). A tracker's page is its
+description; archived trackers wait, folded, at the foot, and only there, so
+a link to them names the list (`LIST_PATH`). A tracker's page is its
 public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`;
 the whole history at `…/history`, `History.jsx`; someone else's tracker is read
 only with Track this too, `RemoteTracker.jsx`). Settings at `…/edit[/:section]`
@@ -1668,7 +1685,11 @@ the picks come from, `utils/areas.js#firstRunAreas`, through
 the setup step says so in one line, `firstRunAreasLine`), the check-ins and this
 device's times, then `completeOnboarding`; Skip only completes it. Signed out, `/` is the
 landing (`screens/landing/`: the headline and a sample week's tiles as one
-board, then how your data works in `DataLevels.jsx`), `/create-account` is Create an account
+board, then how your data works in `DataLevels.jsx` and that the iPhone and
+iPad app is coming in `IosSoon.jsx`; six of the tiles take a
+press, which logs into the sample and saves nothing, and Reading's clock is
+running when the page opens: `utils/landingPlay.js`, `hooks/useLandingPlay.js`,
+P7.6, web only, iOS spec 00's I-136), `/create-account` is Create an account
 (`screens/auth/CreateAccount.jsx`: a host from `config/pdsHosts.js`, signed up
 through the same `login()`, since a PDS URL is a valid sign-in identifier), and
 the sign-in (`screens/auth/SignIn.jsx`) returns to the deep link it was opened on,
@@ -1942,8 +1963,10 @@ only guesses what to offer; a refusal is said in the host's words
 (`groupErrorWords`).
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
-the host New group starts groups on (`https://canopy.site` in production; unset,
-groups can be joined and run but not started). `/oauth/session`'s
+the host New group starts groups on (`https://groups.ethogram.app` in production
+since 2026-12-31, the host of our own in `group-host/`; `https://canopy.site`
+before it, where groups started earlier stay; unset, groups can be joined and
+run but not started). `/oauth/session`'s
 `capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
 from before groups were on: sign out and in again) and `groupNotify`. Sign-in
 adds the published set `include:org.atgrp.authParticipate`, a grant to list your

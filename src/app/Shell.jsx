@@ -16,6 +16,9 @@
 //
 // `booting` draws the same chrome around a loading screen while the session
 // or the first load resolves, so a returning user never sees a bare splash.
+// With `tabs={false}` (gate.js#bootChrome's 'side': first run may be what
+// comes next) the tab bar isn't drawn, so no tabs show before first run; the
+// sidebar still is from 1000px, so the page doesn't move when the app lands.
 //
 // Signed out (the session resolved, nobody signed in, not booting) the routes
 // under it are the public pages (P6.19: gate.js#signedOutView), and Shell
@@ -63,15 +66,19 @@ function useAccount() {
 /** The root outlet's context while the account is held still (gate.js#phaseHolds). */
 export const HELD = Object.freeze({ held: true })
 
-export default function Shell({ booting = false, children }) {
+export default function Shell({ booting = false, tabs = true, children }) {
   const signedOut = useSignedOut()
   const outlet = useOutletContext()
   if (outlet?.held && !booting) return <PublicLayout wayIn={false}>{children}</PublicLayout>
   if (signedOut && !booting) return <PublicLayout>{children}</PublicLayout>
-  return <AppShell booting={booting}>{children}</AppShell>
+  return (
+    <AppShell booting={booting} tabs={tabs || !booting}>
+      {children}
+    </AppShell>
+  )
 }
 
-function AppShell({ booting, children }) {
+function AppShell({ booting, tabs, children }) {
   const { pathname } = useLocation()
   const { session } = useAuth()
   const { running } = useClock()
@@ -101,7 +108,7 @@ function AppShell({ booting, children }) {
       : undefined
 
   return (
-    <div className={s.shell} data-shell="app">
+    <div className={s.shell} data-shell="app" data-tabs={tabs ? undefined : 'off'}>
       <SkipLink />
       <div className={s.side}>
         <Sidebar
@@ -128,9 +135,11 @@ function AppShell({ booting, children }) {
         </div>
         {!booting && <RunningClock place="bottom" />}
       </div>
-      <div className={s.tabs}>
-        <TabBar items={items4} current={current} currentSub={currentSub} linkAs={Link} fixed />
-      </div>
+      {tabs && (
+        <div className={s.tabs}>
+          <TabBar items={items4} current={current} currentSub={currentSub} linkAs={Link} fixed />
+        </div>
+      )}
     </div>
   )
 }

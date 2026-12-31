@@ -3095,7 +3095,7 @@ What the research could not confirm without Xcode, and what the build found:
     archive, an upload, a device, a real account, a real group host.
   - The next free numbers: C-303, I-136, and AW in web-faults.
 - 2026-12-31: **A Discover tile's sheet**, on `claude/discover-tiles`, with the
-  web's change of the same day (web spec §10.40), after the owner's word once a
+  web's change of the same day (web spec §10.41), after the owner's word once a
   tile said only its kind: let it open in a sheet, to see the details first.
   - A press on a Discover tile opens its sheet (`Screens/Friends/
     DiscoverSheet.swift`; 13 §2.10): the tracker's emoji and name, its
@@ -3107,10 +3107,11 @@ What the research could not confirm without Xcode, and what the build found:
     §2.5); its goal is `TrackerPage.goalRowWords`, the Goal row of someone
     else's tracker page. A private column is named: its name is public and
     comes with the copy. A profile's tiles open nothing, as before.
-  - C-303 is new: the tile's button is named "Run by @jonasberg.bsky.social.
+  - C-304 is new: the tile's button is named "Run by @jonasberg.bsky.social.
     See what it tracks" with its kind and owner as its value, and what a press
-    in the sheet leads to is done once the sheet has closed. No question is new;
-    the next free numbers are 304 and 136.
+    in the sheet leads to is done once the sheet has closed. No question is new.
+    (It was written as C-303; `main` used that number the same day, so it was
+    renumbered at the merge. The next free numbers are 305 and 139.)
   - Run, on a Mac with Xcode 27.2. Of the package, `FriendsProfileTests`
     and `DiscoverPageTests` (21 tests in 2 suites, two of them new); the whole
     of it was run after `main` came in (the next entry up). `TrackerTests`:
@@ -3125,7 +3126,7 @@ What the research could not confirm without Xcode, and what the build found:
     iPad, Track this too from it, and Whose it is. Not done: the rest of
     `TrackerUITests`, a device, VoiceOver heard.
 - 2026-12-31: **A Discover tile says only its kind**, on `claude/discover-tiles`,
-  with the web's change of the same day (web spec §10.40), after the owner's word
+  with the web's change of the same day (web spec §10.41), after the owner's word
   on Discover: a tile shouldn't show a tracker's description or the detail of how
   it is set up, just its type.
   - A tile on Discover is the tracker's emoji, its name, what kind of tracker it is
@@ -3151,7 +3152,7 @@ What the research could not confirm without Xcode, and what the build found:
     rest of `TrackerUITests` wasn't run. Looked at: Discover on the iPhone in both
     themes and on the iPad in light. Not done: a device, VoiceOver heard.
 - 2026-12-31: **Someone else's tracker's tile**, on `claude/discover-tiles`, from
-  the web's `e49254e4` (web spec §10.40), after the owner's notes on Discover on a
+  the web's `e49254e4` (web spec §10.41), after the owner's notes on Discover on a
   phone: no emoji, a small name, the three dots out of line.
   - A tile on Discover and on a profile's Trackers leads with the tracker's emoji
     on a chip, the dots level with it and ending where the tile's words do; the
@@ -3186,3 +3187,23 @@ What the research could not confirm without Xcode, and what the build found:
     text on both. The web after its boot shape: `check-tokens`, `check-shell`, the
     build, and the booting profile's picture on a phone. Not done: a device,
     VoiceOver heard.
+- 2026-12-31 (Linux cloud session, no Swift toolchain): **The tagline**, the owner's words on the web and here at once:
+  `Track anything in your life, alone or with friends.` (`APP_TAGLINE`; 00, "The tagline").
+  - `AppInfo.tagline`, so `AppInfo.description`, the landing's headline and every card that ends on the tagline; the
+    landing's scene title is `Track anything in your life` (`LandingView`).
+  - The tests that quote them were edited to the new words: `AppInfoTests` (the lengths are 51 and 88, from node),
+    `ShareTextTests` (the invite link's `subtitle`, from the web's `shareUrl`: the comma is `%2C`), `ShareBoardTests`,
+    `SharingStoreTests`, `SharingBench`, and in `TrackerUITests` `PublicPagesUITests`, `ShellTests` and `AuthScreensTests`
+    (its reading order now begins `Track anything`).
+  - Not compiled and not run: this session had no Swift, so the package's tests and the app's are as they were on
+    30 December but for these strings. Run them on a Mac before the next archive. The exporter wrote nothing new.
+- 2026-12-31 (the same session, still no Swift toolchain): **The cards' last sentence, and a section the app leaves out.**
+  - A card with no figure, and the invite's card, end `Your records stay in your own account.` on the web and here
+    (`ShareText.yours`, `SharingBench.yours`; 06 §2.16 and its vectors, 13): `, not in the app` went, since the privacy
+    page says the server keeps its own copy of public records.
+  - The web's landing has a new section, `Coming soon to iPhone and iPad`, saying what this app adds (Apple Health,
+    Shortcuts and Siri, widgets). The app's landing doesn't draw it: C-303 (00 §7, 11 §10). When the app is on the App
+    Store, the web's section wants a link and new words.
+  - Not compiled and not run, as above. The exporter wrote nothing new.
+  - The next free numbers: C-304, I-137 (I-136 is the web's pressable landing's, merged in from `main` the same day),
+    and AW in web-faults.

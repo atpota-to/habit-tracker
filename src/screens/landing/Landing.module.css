@@ -135,6 +135,44 @@
   color: var(--checkin-ink);
 }
 
+/* A tile that takes a press gives under it, as a button does (the Tile's own
+   hover and focus ring say the rest). */
+.play {
+  transition: transform var(--dur-quick) var(--ease-out);
+}
+
+.play:active {
+  transform: scale(calc(1 - 0.02 * var(--motion-slide)));
+}
+
+/* Water's ring with the board's plus beside it. The whole tile is the
+   button, so the plus is a drawing of the Tile's action (ui/Tile.module.css
+   .action), not a control of its own. */
+.counter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.plus {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  color: var(--l-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* The running clock's line: figures of one width, so it ticks in place. */
+.clock {
+  font-variant-numeric: tabular-nums;
+}
+
 .challenge {
   grid-column: span 2;
   min-width: 0;
@@ -228,7 +266,8 @@
   }
 }
 
-/* ---- how your data works (the levels: DataLevels) ---------------------- */
+/* ---- the sections of words (how your data works: DataLevels; the iPhone
+   and iPad app: IosSoon) ------------------------------------------------ */
 
 .data {
   display: flex;

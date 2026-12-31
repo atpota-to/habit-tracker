@@ -1,4 +1,4 @@
-// A Discover tile's sheet (spec §10.40; data-map §3.4): what Track this too
+// A Discover tile's sheet (spec §10.41; data-map §3.4): what Track this too
 // would copy, said before you copy it. A Discover tile says only what kind of
 // tracker it is; a press on it opens this, a sheet on a phone and a dialog
 // on desktop, with the rest of the public record

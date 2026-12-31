@@ -46,7 +46,7 @@ import {
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -584,7 +584,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           </Button>
         )}
         {empty === 'archived' && (
-          <Button full href={TRACKERS_PATH} linkAs={Link} state={{ openArchived: true }} onClick={onClose}>
+          <Button full href={LIST_PATH} linkAs={Link} state={{ openArchived: true }} onClick={onClose}>
             See archived trackers
           </Button>
         )}

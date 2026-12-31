@@ -49,6 +49,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
 | D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
 | D-38 | Old check-ins follow their tracker off the profile | the feeds, profiles, a check-in's More, a tracker's settings | decided |
+| D-39 | Trackers opens on the board | the tab bar, the sidebar, every plain way to Trackers | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -59,7 +60,8 @@ owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) wa
 decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
 and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
 (emoji and any colour) was asked for by the owner on 2026-12-27, from a
-mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29.
+mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29,
+and D-39 (Trackers opens on the board) the owner's of 2026-12-31.
 
 ---
 
@@ -270,6 +272,10 @@ The name is `src/constants/app.js#APP_NAME`, with two copies that can't import
 it: the backend's OAuth `client_name` (`backend/lib/config.js`) and the iOS
 app's `AppInfo.swift`. The code's own identifiers keep the working title
 "tracker" (the `trackerapp` schema, package names, storage keys).
+
+**Copy (2026-12-31, decided by the owner).** The app's own words don't
+explain the name or take a naturalist's or field-notes voice. The tagline
+(`APP_TAGLINE`) is "Track anything in your life, alone or with friends."
 
 **The lexicons (2026-12-27, decided by the owner)** moved from
 `to.atpota.tracker.*` to `app.ethogram.*`, before launch and with no migration:
@@ -1175,3 +1181,33 @@ feeds and on a profile only while its tracker is public **and** it is itself.
   by this, and a record that is off your profile can still be looked up.
 
 The iOS app does the same (plan P15.2).
+
+---
+
+## D-39 · Trackers opens on the board
+
+Trackers has two views, the list (D4) and the board (D5, DD3). The tab bar and
+the sidebar opened the list, and the board was one press further.
+
+**Decision (2026-12-31, the owner: "the board should be the default view of
+trackers rather than list"): the Trackers place opens on the board.**
+
+- The tab bar, the sidebar and every plain way to Trackers (Back from a
+  tracker opened cold, "Your trackers", Home's "All trackers", Cancel in New
+  tracker) go to the board: `app/nav.js#TRACKERS_PATH` is `BOARD_PATH`.
+- **Both views keep their addresses**: `/trackers/board` is the board and
+  `/trackers` the list (`LIST_PATH`), so a link made before this opens what it
+  opened, and the iOS app, which reads the same addresses, agrees with the web
+  about each. The other reading, the board at `/trackers` and the list at a new
+  address, was left: it changes what every old `/trackers` link opens and
+  needs a redirect kept for good. Say if the address should move.
+- What only the list does still goes to the list: archived trackers ("See
+  archived trackers", "See them in the list") and areas (an area's Back and
+  Open on Trackers, `AREAS_PATH`; New area).
+- The switch still reads List | Board, as drawn; only what is chosen when you
+  arrive changed.
+- D-15 stands: everything can be done from Trackers. The board's tiles take
+  the same one-tap actions, and the list is one press away.
+
+The iOS app is not changed: it opens Trackers on the list the first time and
+on the view its scene last showed after that (iOS spec 00, I-137).

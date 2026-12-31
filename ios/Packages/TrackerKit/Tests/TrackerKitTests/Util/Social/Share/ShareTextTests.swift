@@ -128,7 +128,7 @@ import Testing
         #expect(p.kind == .invite && p.message == T.referralInviteText())
         #expect(p.message == "I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.")
         #expect(p.link == "/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram"
-            + "&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social")
+            + "&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social")
         #expect(p.embed == T.inviteCardEmbed(link: p.link, handle: "alexrivera.bsky.social"))
         #expect(p.embed?.title == "Join @alexrivera.bsky.social on Ethogram")
         #expect(p.embed?.description == "\(B.tagline) \(B.yours)")

@@ -129,7 +129,7 @@ public enum ShareText {
     /// `APP_NAME` and `APP_TAGLINE`, read rather than copied (D-14).
     public static var appName: String { AppInfo.name }
     public static var tagline: String { AppInfo.tagline }
-    private static let yours = "Your records stay in your own account, not in the app."
+    private static let yours = "Your records stay in your own account."
 
     public static let groupsPath = "/friends/groups"
     public static let boardPath = "/trackers/board"

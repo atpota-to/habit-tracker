@@ -89,8 +89,12 @@ one.
 | `forgetAccount(did)` → bool | async | a signed-out account off this device whole (D-32, `accountDeletionService.eraseAccountOnDevice`): its list entry, its keys and its queued writes, read back; false when something wouldn't go. What it would lose is asked first: `forgetCosts(did)`, `screens/accounts/useForget.js` (two presses) |
 | `checkAccounts()` | Promise | asks the backend about every other saved token (`oauthClient.checkAccounts`); a refused one is listed signed out |
 
-Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`),
-a boot hint for showing a skeleton instead of a splash.
+Also exported: `hadSession()` → bool (`localStorage['tracker-had-session'] === '1'`
+as the page loaded: the session check then writes the hint for whoever it
+finds), a boot hint for showing a skeleton instead of a splash, and
+`signingIn()` → bool, whether the page was opened as the way back from a
+sign-in this browser started (`oauth-client-backend.js#isSignInReturn`, which
+only looks: `initialize()` spends the nonce), read as the page loads.
 
 `oauthClient.agent` has only these methods (each resolves `{ data }`; errors
 carry `.code` and `.status`):
@@ -1762,6 +1766,7 @@ hooks call them.
 | `utils/foreign.js` (`foreign`, `foreignFetch`) | §3.8 | What someone else wrote, held to what a record can say: 200 characters on one line, 3,000 for a note, a description or a reply, 500 in a list, 32 levels deep, 8 marks on a letter. Every read of someone else's passes it (`didResolver`, `spaceService#readAcrossMembers`, the Supabase client, Bluesky's profiles); your own records never do, since they are written back whole. iOS holds them to the same (`JSONValue+Foreign.swift`) |
 | `utils/didResolver.js`, `plcDirectoryService.js` (`getPlcDirectoryUrl`, `setPlcDirectoryUrl`, `buildPlcDirectoryUrl`, `fetchFromPlcDirectory`), `appViewService.js` (`getAppViewUrl`, `setAppViewUrl`, `buildXrpcUrl`, `getAppViewProxyHeader`) | §3.8 | `getAppViewProxyHeader()` is hardcoded to Bluesky; the two setters write `tracker-appview-url` / `tracker-plc-directory-url` and no screen calls them (no settings row exists) |
 | `utils/landingSample.js`, `utils/landingModel.js` | `buildLandingWeek(now)`, `landingMoment(now)`, `LANDING_WEEK_DID`, `LANDING_TIME`; `landingModel(now)` (`LANDING_TILES`, `LANDING_CHALLENGE`) | `dayKey` comes from `dates.js` |
+| `utils/landingPlay.js` | the landing's board, pressed (pure): `startPlay(nowMs)`, `playRoom(model)`, `pressPlay(play, key, room, nowMs)`, `clockSeconds(play, nowMs)`, `playedLanding(model, play, nowMs)` → `{ tiles: [{ tracker, model, press, clock }], challenge }`, `pressLanding(model, play, key, nowMs)` → `{ play, said }`, `playedChallenge(play, room)`, `PLAY_KEYS`, `CLOCK_HEAD_START` | over `landingModel.js` and `boardTiles.js#tileModel`; `landingModel.js` and `landingSample.js` are untouched by it (the iOS fixtures read those two) |
 | `constants/kinds.js` | `SUBSTRATES` (`NUMBER` … `PROJECT`), `SUBSTRATE_ORDER` (six, game included), `SUBSTRATE_META`, `INPUT_METHODS`, `INPUT_METHOD_META`, `GOAL_TYPES`, `GOALS_FOR_INPUT`, `REACH_AGG_FOR_INPUT`, `PRESET_CATALOG`, `substrateOf`, `inputMethodOf`, `goalOf`, `hasActiveGoal`, `usesDayRkey`, `usesTidRkey`, `isConnectable`, `isChallengeEligible`, `canAttachImages`, `goalsForInput` | `PRESET_CATALOG` has no list-note preset (it is `utils/trackerDraft.js#NOTE_PRESET`); `isChallengeEligible` admits `game`, which the challenge lexicons don't (§2.14); `goalsForInput('project')` is `[]`, and an unknown pair is `['none']` |
 | `constants/onboardingPresets.js` | `PERSONAS`, `ESSENTIALS`, `PRESETS`, `SEARCH_PRESETS` (New tracker's typed ideas: every preset but the workout templates and `cycling-maintenance`), `getPersona(id)`, `getPreset(id)`, `buildPresetFields(preset)` | `PERSONAS` and `PRESETS` feed `utils/firstRunIdeas.js`; `buildPresetFields` is superseded by `trackerDraft.js#draftFromPreset` and no longer called by the app (§2.17); check-tracker-models keeps it as the parity reference, units included |
 | `constants/app.js` | `APP_NAME` (`'Ethogram'`, D-14), `APP_SHORT_NAME`, `APP_TAGLINE`, `APP_DESCRIPTION` | no imports, plain values: the manifest (`vite.config.js`), `index.html`'s title, description and `apple-mobile-web-app-title` (the `appWords` plugin fills `%APP_NAME%` and `%APP_DESCRIPTION%`), `api/og.js` and `api/share.js` import it; `app/Shell.jsx` passes it to the sidebar; screens read the name through `screens/auth/Brand.jsx`, and `screens/auth/authWords.js` (for `app/nav.js`) and `utils/shareText.js` re-export it. Naming the app is an edit here |
@@ -1836,7 +1841,7 @@ through a hook of the same area.
 | Friends and profiles | `friendsFeed.js` (the cards), `friendsOccurrences.js`, `friendsProfile.js`, `friendsGroups.js` (the strip and the featured card, `featuredFromDiscovery`), `friendsBluesky.js`, `feedItem.js` (`myFeedItems`, `feedItemFromRecords`) |
 | Groups, challenges, spaces | `groups.js` (`gapWords`, `challengeColor`, `challengeFields`), `groupsNotes.js`, `challengeEdit.js`, `challengeView.js`, `challenge.js`, `spacesView.js`, `spacesCreate.js` |
 | You, settings, social | `youSettings.js` (`levelCardProps`, `badgeGallery`, `agentSpaceWords`), `youNotifications.js`, `notifications.js`, `levelText.js`, `referrals.js`, `moderation.js` (`reportSubject`, `reportFailure`, `personWords`, `blockWords`), `shareCompose.js`, `shareBoard.js`, `shareLog.js`, `shareTriggers.js` |
-| First run, the landing | `firstRun.js`, `firstRunIdeas.js`, `firstRunProfile.js`, `onboarding.js` (`needsOnboarding`, `looksFirstRun`), `landingModel.js`, `landingSample.js` |
+| First run, the landing | `firstRun.js`, `firstRunIdeas.js`, `firstRunProfile.js`, `onboarding.js` (`needsOnboarding`, `looksFirstRun`), `landingModel.js`, `landingSample.js`, `landingPlay.js` |
 | Every screen's emoji and colour | `trackerGlyph.js` (§1.4, `scripts/check-glyphs.mjs`) |
 
 ### 4.6 Units: the figures adapter (P8.1, D-24, D-25)
@@ -2142,13 +2147,19 @@ on `<html data-app>` by `app/AppRoot.jsx` (the preview harness waits on it):
   (`awaitingFirstLoad`, so Home doesn't paint and then get pulled into first
   run). The hold ends when any load comes back (`settledAt`), or at once
   offline or with the backend unreachable (`auth.offline`). Offline with no
-  snapshot it says why nothing loads. `gate.js#bootChrome` says whether the
-  loading screen sits in the shell: while the session resolves for a device
-  that had one (`hadSession()`), and signed in once the store holds a
-  preferences record with `onboardedAt` (the load publishes that record the
-  moment its one read lands, before the rest, while there is no snapshot;
-  `onboardedAt` means first run never opens); anyone else sees it bare, so
-  no tabs show before first run. The loading screen itself is the page's
+  snapshot it says why nothing loads. `gate.js#bootChrome` says what chrome
+  the loading screen sits in. `'shell'`, all of it: while the session
+  resolves for a device that had one (`hadSession()`), and signed in once
+  the store holds a preferences record with `onboardedAt` (the load
+  publishes that record the moment its one read lands, before the rest,
+  while there is no snapshot; `onboardedAt` means first run never opens).
+  `'side'`, the sidebar from 1000px and no tab bar (`<Shell booting
+  tabs={false}>`): signed in before that, or while the session of a sign-in
+  that has just come back is checked (`signingIn()`), so no tabs show before
+  first run and the page still doesn't move on desktop when the app lands.
+  `'bare'`: nobody known, or offline. The render between the session's
+  answer and `useBoot` starting the store keeps what the wait drew. The
+  loading screen itself is the page's
   own shape (`app/BootPlaces.jsx`, spec §10.5). AppRoot also holds booting
   while the launch update gate does (`utils/updateGate.js`, §5.5), whatever
   `gatePhase` says, and a moment past it while the boot screen the gate held
@@ -2203,8 +2214,8 @@ Two standing rules:
    Create an account); a reload keeps that state, a new tab doesn't.
 
 A flow's address boots by `app/gate.js#flowBootShape`: `'flow'` (BootScreen
-inside FocusLayout) once the session has resolved or `hadSession()`,
-`'neutral'` (a plain page) before that, `null` offline or for any other
+inside FocusLayout) once the session has resolved, or `hadSession()`, or
+`signingIn()`, `'neutral'` (a plain page) before that, `null` offline or for any other
 address. First run's lazy fallback is `<Lazy bootShape="first-run">`
 (spec §10.5).
 
@@ -2355,7 +2366,7 @@ Routes (`app/routes.jsx`, every screen lazy through `app/screens.jsx`; spec §6)
 | `/` | Home | Shell |
 | `/check-ins`, `/check-ins/:id` | check-in list and setup | Shell |
 | `/check-in/:id`, `/check-in/:id/done` | the check-in and its summary | FocusLayout |
-| `/trackers`, `/trackers/board` | Trackers list and board (a board by `?board=<rkey>`; `?group=folder` groups both by area) | Shell |
+| `/trackers`, `/trackers/board` | Trackers list and board (a board by `?board=<rkey>`; `?group=folder` groups both by area). The place's own page is the board (D-39: `nav.js#TRACKERS_PATH` is `BOARD_PATH`, and the tab bar and sidebar link there); the list is `LIST_PATH`, where `AREAS_PATH` and the links to archived trackers go | Shell |
 | `/trackers/new/*` | New tracker (`/details`, `/goal`, `/who`, `/all`) | FocusLayout |
 | `/friends` | Friends | Shell |
 | `/friends/groups` | Groups and challenges (a group's page is `?group=`) | Shell |
@@ -2932,7 +2943,8 @@ never lose an answer):
 | Accounts (signed in, from You's and Settings' Accounts row, "2 signed in"): switch, Add an account (the same lookup), Edit's Sign out or Forget, the confirm before leaving unsynced changes | `app/overlays.js#openAccounts`, `screens/accounts/AccountsSheet.jsx`; `useAuth()` as above plus `changesLeft`, `checkAccounts`; signed-out faces refreshed through `identityService.loadAccountProfiles` and `oauthClient.updateProfiles` | NET |
 | Create an account: pick a host | `PDS_HOSTS`, `login(host.host, { redirectPath })` | NET |
 | Sample week (P6.1), drawn at the Sunday evening on or before the visit, as a board (P7.5): the headline's tile, the tiles in `LANDING_TILES` order (`utils/boardTiles.js#tileModel`) and the challenge's standings (`LANDING_CHALLENGE`) | `landingModel(now)` over `buildLandingWeek(landingMoment(now))` → `{ moment, sample, tiles, challenge }` | |
-| Landing words: the headline, "Sign in with Bluesky, or any Atmosphere account.", the Sample line, How your data works (`screens/landing/DataLevels`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |
+| The board takes presses (2026-12-31): six tiles (Run, Water, Stretch, Mood, Reading, Kitchen reno) log into the sample as the store would write it and are drawn again by `tileModel`; Reading's clock runs from the page's open (a 1 s tick only while it runs); the standings rank tonight's run; a status line says each change. The presses are a value the screen holds: nothing is stored, queued or sent, and a reload forgets them | `hooks/useLandingPlay.js#useLandingPlay(model)` → `{ tiles, challenge, press(key), said }` over `utils/landingPlay.js` (`playedLanding`, `pressLanding`); `ui/Tile`'s `onSelect`, `linkLabel`, `pressed` | |
+| Landing words: the headline, "Sign in with Bluesky, or any Atmosphere account.", the Sample line, How your data works (`screens/landing/DataLevels`), Coming soon to iPhone and iPad (`screens/landing/IosSoon`; both lists drawn by `WordCards`) | copy, typed in `screens/landing/Landing.jsx`: the headline is the same words as `constants/app.js#APP_TAGLINE`, but it isn't imported, so a new tagline is two edits | |
 | The public pages' bar (P6.19): Create an account and Sign in, links carrying the page (`state.from`), the foot on a phone and a banner with the brand on desktop | `app/PublicBar.jsx` in `app/PublicLayout.jsx` (§5.7); `returnPathFor` | |
 | What a signed-out address draws: the landing, Create an account, a public page, else the sign-in at that address, which returns there | `app/gate.js#signedOutView`, `app/nav.js#publicPageOf` (§5.2, §5.6) | |
 | Create an account's own Sign in: always `/sign-in`, carrying `from` (a public page draws itself at its address, not the sign-in) | `screens/auth/CreateAccount.jsx` | |

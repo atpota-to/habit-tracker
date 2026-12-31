@@ -265,7 +265,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     nothing here reaches. The app name is never a literal: every string that
     names it reads `AppInfo.name` (`APP_NAME` in `src/constants/app.js`,
     `Ethogram`, D-14), and the share tagline reads `AppInfo.tagline`
-    (`APP_TAGLINE`, "Check in once or twice a day. Track anything."), a
+    (`APP_TAGLINE`, "Track anything in your life, alone or with friends."), a
     board's card too.
 14. **Nothing here is public that the web would keep private.**
     `shareableTracker` (public visibility AND not in a space),
@@ -1570,11 +1570,11 @@ color: labelOf(v.color) || 'grey', emoji: emojiFor({ substrate, value: v.name ?
 v : { ...v, name: row.name } }), title: v.name || row.name || 'A tracker',
 value: null, unit: '', note: '', quote: null }`. A Discover tile says what
 kind of tracker it is and nothing of its goal, its description, its columns or
-its steps (web spec §10.40; the owner, 2026-12-31). It takes no entries, no
+its steps (web spec §10.41; the owner, 2026-12-31). It takes no entries, no
 clock, no locale and no viewer. `goalPhrase` and `discoverLine`, which printed
 "An amount · 20 km a week", are gone from the web and from here.
 
-**`discoverDetails(row, { now = new Date() })`** (web spec §10.40; the owner,
+**`discoverDetails(row, { now = new Date() })`** (web spec §10.41; the owner,
 2026-12-31): what a press on a Discover tile opens, what Track this too would
 copy, said before you copy it. `v = row.record || {}`, `substrate = row.kind ||
 v.substrate || 'number'`. It returns `{ ...tileBase(row), description, rows }`:
@@ -2426,11 +2426,11 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 
 Constants: `APP_NAME` and `TAGLINE` come from `src/constants/app.js`
 (`APP_NAME = 'Ethogram'`, re-exported here; `TAGLINE = APP_TAGLINE =
-'Check in once or twice a day. Track anything.'`). In Swift they are
+'Track anything in your life, alone or with friends.'`). In Swift they are
 `AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so the name
 (D-14) is on every post and card at once. Below, `${APP_NAME}` stands for
 that name; a card title reads `Run · Ethogram`.
-`TAIL = 'Your records stay in your own account, not in the app.'` (inline in the JS).
+`TAIL = 'Your records stay in your own account.'` (inline in the JS).
 
 **`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
 
@@ -2775,8 +2775,8 @@ the figure since then, and `period` names the day:
 far"). The goal's post (2.16's `event goal`: 02's auto-share when the
 goal is met, 02 §5.15) puts the same period after the name: `Hit my
 goal on Pages since 1 Dec: 3 of 3.` (en-US `since Dec 1`), its card
-`Goal reached: Pages`, `3 of 3 since 1 Dec · Check in once or twice a
-day. Track anything.`. A goal counting every entry has no period there
+`Goal reached: Pages`, `3 of 3 since 1 Dec · Track anything in your
+life, alone or with friends.`. A goal counting every entry has no period there
 (`Hit my goal on Steps: 5 of 3.`; `event goal` never reads `total`),
 and a record (`valueScaled`) none (`New best on Run: 10.2 km.`).
 
@@ -4772,7 +4772,7 @@ public struct SummaryAnswer: Sendable, Hashable {
 }
 public enum ShareText {
     public static var appName: String { AppInfo.name }        // APP_NAME: read, never copied
-    public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Check in once or twice a day. Track anything."
+    public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Track anything in your life, alone or with friends."
     public static let groupsPath = "/friends/groups", boardPath = "/trackers/board"
     public static let summaryAnswerMax = 60
     public static func logPostText(trackerName: String?, kind: String?, valueText: String?, streak: Int?, note: String?, custom: String?,
@@ -5208,7 +5208,7 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 - What `/s` itself writes for those (web only, recorded so the port's links
   are checked against it): `?kind=challenge&title=Autumn+kilometres&…` →
   page title `Autumn kilometres · Ethogram`, `og:title` `Autumn kilometres`,
-  description `Check in once or twice a day. Track anything.`; `?title=x` →
+  description `Track anything in your life, alone or with friends.`; `?title=x` →
   `x · Ethogram`; no title → `Ethogram` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
   description `s`, `og:image` `https://app.test/api/og?kind=log&title=Run&subtitle=s`
   (`hue` dropped); the one link reads `Continue to Ethogram`.
@@ -6116,7 +6116,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 
 Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/app.ethogram.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
 with `SPACE = at:space/<PREVIEW_DID>/app.ethogram.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
-`Check in once or twice a day. Track anything.`; `Ethogram` is `AppInfo.name` (every vector that names the app was
+`Track anything in your life, alone or with friends.`; `Ethogram` is `AppInfo.name` (every vector that names the app was
 recomputed with the placeholder).
 
 - `shareableTracker(Run)` true; `(Mood)` false; `(pulse)` false; `({uri pulse.uri, public})` false; nil and `{value {}}` false.
@@ -6138,10 +6138,10 @@ recomputed with the placeholder).
 - `fitPostLines(head H, [a, b], tail T)` → `"H\na\nb\nT"`; `([200 x, 200 y, 200 z])` → `"<200 x>\nAnd 2 more."`.
 - Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
   link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle], ref)`
-  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
+  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
   message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
   embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
-  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on Ethogram` and ref the DID;
+  `<TAGLINE> Your records stay in your own account.`; no handle → `Join on Ethogram` and ref the DID;
   handle `@alex.test` → ref `alex.test`; no session → nil.
 - Challenge invite (social fixture, `CH`, value `{Autumn kilometres, 'Most km in October.', number, {reach}, template {km}}`,
   mentions `[{mira, mira.test, avatar}, {did:plc:nohandle, ""}, nil]`, session `{did:plc:alex, alex.test}`):
@@ -6178,7 +6178,7 @@ recomputed with the placeholder).
   `"Weekly review:\nRun: 163.4 km (total, the last 90 days)\nWater: 393 glasses (total, the last 90 days)\nReading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)"`;
   the board's card → `{Weekly review · Ethogram, Run, Water, Reading time, Strength volume. <TAGLINE>}`; Run's chart card → `{Run · Ethogram, 163.4 km · <TAGLINE>}`.
 - Accountability: `logShareFigure(Run, entries, now)` → `{14.1 of 20 km, this week, false, 0}`; `accountabilityPost(Run, number, f, handle, ref)` →
-  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · Ethogram`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
+  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · Ethogram`, description `14.1 of 20 km this week · Track anything in your life, alone or with friends.`,
   OG `value` param `14.1 of 20 km this week`; goal event with `20.3 of 20 km` → `Hit my goal on Run this week: 20.3 of 20 km.`;
   Run with scope and period removed → `total true`, no period, message matches `^Run so far: [\d.,]+ of 20 km$`;
   `goalPeriodWords({current month})` → `this month`; rolling 14 → `in the last 14 days`; `{period week}` → `""`.
@@ -6201,13 +6201,13 @@ recomputed with the placeholder).
   (`New entry in Garden: “` + 140 + `”`); project 50% → `Milestone done on Shed (50% complete).`; project → `Milestone done on Shed.`;
   custom `"  Honest.  "` → `"Honest.\nLogged Run: 5 km"`; custom blank → `Logged Run: 5 km`.
 - `logCardEmbed` computed: `{Run, 5 km}` → `{Run · Ethogram, 5 km · <TAGLINE>}`; goal no name `5 km this week` →
-  `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account, not in the app.}`;
+  `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account.}`;
   streak 7 → `7-day streak: Run`; streak 7 name only → `Streak: Run`.
 - `accountabilityPost(Run, number, streak event, streak 7, handle alex.test, ref @alex.test)` → message `7-day streak on Run.`, link
   `/s?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days&to=%2F&ref=alex.test`,
   OG `/api/og?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days`.
   Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · Ethogram`, card description
-  `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account, not in the app.}`.
+  `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account.}`.
 - Composer: `draftBudget("Hello", [{MIRA, mira.test}])` → `{18, 282, 300, 0}`; `budgetWords` → `282 left`; with the mention →
   `282 left, mentions included`; a handle-less mention → `282 left`; 295 × `x` + mention → over 8, `budgetWords` nil, `overWords` →
   `Too long by 8. A Bluesky post holds 300 characters, mentions included.`; 305 × `x` → `Too long by 5. A Bluesky post holds 300 characters.`;
@@ -6279,7 +6279,7 @@ recomputed with the placeholder).
   - No `countFrom`, or `countFrom 'all'` → `{163.4 of 20 km, "", true, 0}`, post `Run so far: 163.4 of 20 km`.
   - `countFrom start`, `startDate` 2026-10-12 → `{14.1 of 20 km, since 12 Oct, false, 0}`; post
     `Run since 12 Oct: 14.1 of 20 km`; link `value` `14.1 of 20 km since 12 Oct`; card description
-    `14.1 of 20 km since 12 Oct · Check in once or twice a day. Track anything.`. en-US `since Oct 12`, post
+    `14.1 of 20 km since 12 Oct · Track anything in your life, alone or with friends.`. en-US `since Oct 12`, post
     `Run since Oct 12: 14.1 of 20 km`.
   - `startDate` 2026-01-01 → `163.4 of 20 km`, `since 1 Jan` (en-US `since Jan 1`); 2025-12-01 → `since 1 Dec 2025`
     (`since Dec 1, 2025`); no `startDate` → the `createdAt` day, `since 20 Jul` (`since Jul 20`); a `startDate` written at
@@ -6311,17 +6311,17 @@ recomputed with the placeholder).
   - The goal's post (`accountabilityPost` with `event: 'goal'` over the same figure; computed, scratch Node 22,
     `reconcile/r06/goalpost.mjs`): `startDate` 2026-10-12 → post `Hit my goal on Run since 12 Oct: 14.1 of 20 km.`
     (en-US `Hit my goal on Run since Oct 12: 14.1 of 20 km.`), link `value` `14.1 of 20 km since 12 Oct`, card title
-    `Goal reached: Run`, description `14.1 of 20 km since 12 Oct · Check in once or twice a day. Track anything.`;
+    `Goal reached: Run`, description `14.1 of 20 km since 12 Oct · Track anything in your life, alone or with friends.`;
     2025-12-01 → `Hit my goal on Run since 1 Dec 2025: 163.4 of 20 km.` (`since Dec 1, 2025`); no `countFrom` →
     `Hit my goal on Run: 163.4 of 20 km.` (`total` true, and a goal's post never says "so far"); the window wins →
     `Hit my goal on Run this week: 14.1 of 20 km.`; a target of 0 → `Hit my goal on Run since 12 Oct: 14.1 km.`; a
     record (`valueScaled` 102, `event: 'record'`) → `New best on Run: 10.2 km.`, card `Personal record: Run`,
-    `10.2 km · Check in once or twice a day. Track anything.` (no period).
+    `10.2 km · Track anything in your life, alone or with friends.` (no period).
   - 02 §5.15's goal trigger, the same words (computed, the same script; the clock `2026-12-17T12:00:00Z`; each
     tracker `number`, `value`, scale 0, no unit, reach sum 3): Pages (`countFrom start`, `startDate
     2026-12-01T12:00:00.000Z`; rows 20 Nov 5, 2 Dec 1, 3 Dec 2) → `{3 of 3, since 1 Dec, false, 0}`, post `Hit my goal
     on Pages since 1 Dec: 3 of 3.` (en-US `Hit my goal on Pages since Dec 1: 3 of 3.`), description `3 of 3 since
-    1 Dec · Check in once or twice a day. Track anything.`; its `startDate` moved to `2026-12-05T12:00:00.000Z`, with
+    1 Dec · Track anything in your life, alone or with friends.`; its `startDate` moved to `2026-12-05T12:00:00.000Z`, with
     4 Dec 1, 6 Dec 1 and 7 Dec 2 → `Hit my goal on Pages since 5 Dec: 3 of 3.` (`since Dec 5`); Steps (no
     `countFrom`, `startDate 2026-12-01T12:00:00.000Z`, `deadline 2026-12-31T12:00:00.000Z`; 20 Nov 5) → `{5 of 3,
     "", true, 0}`, `Hit my goal on Steps: 5 of 3.`; Laps (`countFrom start`, no `startDate`, `createdAt
@@ -7337,7 +7337,7 @@ web's `utils/bskyGraph.js`, its rules and its words) and
 
 ## Update log (2026-12-31: a Discover tile says only its kind)
 
-The owner's word on Discover (web spec §10.40): a tile says what kind of
+The owner's word on Discover (web spec §10.41): a tile says what kind of
 tracker it is, with no goal and no description. Corrected in place: §1.5's
 list, §2.0's note on `undefined` and `null`, §2.5 (`discoverTile` in place of
 `goalPhrase` and `discoverLine`), §3.5, §5.10's vectors and §6 item 9. Gone from
@@ -7354,7 +7354,7 @@ in place of `discoverLines`, `discoverPhrases`, `goalPhrases` and
 
 ## Update log (2026-12-31: a Discover tile's sheet)
 
-The owner's word the same day (web spec §10.40): a press on a Discover tile
+The owner's word the same day (web spec §10.41): a press on a Discover tile
 opens the rest of what it is in a sheet, to see before copying it. New on the
 web and here: `friendsProfile.js#discoverDetails`, as
 `FriendsProfile.discoverDetails(_:now:cal:locale:viewer:)` and
@@ -7364,5 +7364,5 @@ does. `DiscoverPage` has the tile's name as a button (`opens(_:)`: "Run by
 @jonas.bsky.social. See what it tracks") and the sheet's two words of its own
 (`about`, `whoseItIs`); the rest are `RemoteTrackerWords`' (Track this too,
 Tracking it, what a copy takes) and `ProfilePage.tileAction`. 13 §2.10 has the
-screen, 00 C-303 where it differs from the web's. Suites: `FriendsProfileTests`
+screen, 00 C-304 where it differs from the web's. Suites: `FriendsProfileTests`
 (`aDiscoverTilesSheet`), `DiscoverPageTests` (`aTilesSheet`).

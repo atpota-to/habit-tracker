@@ -2,7 +2,7 @@
 // port/10-design-system.md §9.9; the web's `Tile.jsx`): a name, a figure, a
 // note, one chart and at most one action. Artboards D5, DD3 and D15. Someone
 // else's tracker (Discover, a profile) leads with its emoji on a chip, its
-// dots level with it, and holds whose it is at the foot (web spec §10.40).
+// dots level with it, and holds whose it is at the foot (web spec §10.41).
 
 import SwiftUI
 import TrackerKit

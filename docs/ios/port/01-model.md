@@ -1727,7 +1727,7 @@ the blob stays on the record and must be preserved).
 ```js
 export const APP_NAME = 'Ethogram'
 export const APP_SHORT_NAME = APP_NAME
-export const APP_TAGLINE = 'Check in once or twice a day. Track anything.'
+export const APP_TAGLINE = 'Track anything in your life, alone or with friends.'
 export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
 ```
 
@@ -1749,8 +1749,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
   `screens/landing/Landing.jsx` writes those words in its JSX rather than
   importing the constant (11 quotes them there). `APP_DESCRIPTION` is the
   manifest's and `index.html`'s description.
-- All four are plain ASCII (no curly quote, no dash). `APP_NAME` is 10 UTF-16
-  units, `APP_TAGLINE` 45, `APP_DESCRIPTION` 82.
+- All four are plain ASCII (no curly quote, no dash). `APP_NAME` is 8 UTF-16
+  units, `APP_TAGLINE` 51, `APP_DESCRIPTION` 88.
 
 ---
 
@@ -3247,7 +3247,7 @@ record's `rkey` is the last `/` segment of its `uri`. 6.15's vectors are
 public enum AppInfo: Sendable {
     public static let name = "Ethogram"                                        // APP_NAME
     public static let shortName = name                                           // APP_SHORT_NAME
-    public static let tagline = "Check in once or twice a day. Track anything."  // APP_TAGLINE
+    public static let tagline = "Track anything in your life, alone or with friends."  // APP_TAGLINE
     public static let description = "\(tagline) Your data lives in your own account."   // APP_DESCRIPTION
 }
 ```
@@ -4117,14 +4117,14 @@ behaviour the service must keep. K1.2 built none of them.
 
 ### 6.16 App name constants (`AppInfoTests`)
 
-Computed with node from `src/constants/app.js` (the name and its length again after D-14, at `8888166c`; the other two as at `71efad6`):
+Computed with node from `src/constants/app.js` (the name and its length again after D-14, at `8888166c`; the tagline and the description again on 31 December 2026, when the tagline changed):
 
 | Constant | Value | UTF-16 units |
 |---|---|---|
 | `AppInfo.name` (`APP_NAME`) | `Ethogram` | 8 |
 | `AppInfo.shortName` (`APP_SHORT_NAME`) | `Ethogram` (equal to `name`) | 8 |
-| `AppInfo.tagline` (`APP_TAGLINE`) | `Check in once or twice a day. Track anything.` | 45 |
-| `AppInfo.description` (`APP_DESCRIPTION`) | `Check in once or twice a day. Track anything. Your data lives in your own account.` | 82 |
+| `AppInfo.tagline` (`APP_TAGLINE`) | `Track anything in your life, alone or with friends.` | 51 |
+| `AppInfo.description` (`APP_DESCRIPTION`) | `Track anything in your life, alone or with friends. Your data lives in your own account.` | 88 |
 
 All four are ASCII only (no scalar above U+007F). `AppInfo.description ==
 AppInfo.tagline + " Your data lives in your own account."`.

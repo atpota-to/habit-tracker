@@ -347,7 +347,7 @@ const namesOf = (list, nameOf = (x) => x) =>
   (Array.isArray(list) ? list : []).map((x) => String(nameOf(x) ?? '').trim()).filter(Boolean)
 
 /**
- * A Discover tile's sheet (spec §10.40): what Track this too would copy, said
+ * A Discover tile's sheet (spec §10.41): what Track this too would copy, said
  * before you copy it. The tile's colour, emoji and name, the tracker's
  * `description`, and `rows`, each `{ key, label, value, wide? }`:
  *

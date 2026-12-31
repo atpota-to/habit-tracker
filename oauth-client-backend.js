@@ -167,6 +167,19 @@ function writePending(store, list) {
 }
 
 /**
+ * Is an address's query (`'?…'`) the way back from a sign-in this browser
+ * started, carrying its session? It only looks: nothing is taken or spent
+ * (initialize() does that), so it signs nobody in. For the boot screen,
+ * which draws the app's frame while that session is checked
+ * (hooks/useAuth.js#signingIn).
+ */
+export function isSignInReturn(search, now = Date.now()) {
+  const trip = readCallbackQuery(search)
+  if (!trip.signin || !trip.session || !trip.did) return false
+  return signInStores().some((store) => claimPendingSignIn(readPending(store), trip.signin, now).ok)
+}
+
+/**
  * Whether a session grant (the backend's `grants`) covers writing records of
  * `collection`: true, false, or null when the grant is unknown.
  */

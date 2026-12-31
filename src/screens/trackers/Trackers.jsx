@@ -1,5 +1,6 @@
-// Trackers, the list (plan P4.1; spec §6 "Trackers, list"; artboard D4): every
-// tracker grouped by the check-in that asks for it (a finished check-in folds
+// Trackers, the list (plan P4.1; spec §6 "Trackers, list"; artboard D4), the
+// place's other view since D-39 (it opens on the board; this is LIST_PATH,
+// still /trackers): every tracker grouped by the check-in that asks for it (a finished check-in folds
 // into one row, "Morning check-in · Done 07:12 · 2"), then "Not in a
 // check-in"; or by area with ?group=folder (D-13, D-27: a folder is an area
 // in the UI). Each row reads its figure and takes its one-tap action; the row

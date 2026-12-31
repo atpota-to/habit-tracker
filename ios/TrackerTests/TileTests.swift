@@ -84,7 +84,7 @@ import TrackerKit
         #expect(try Measured(tile("A tracker with a long name of its own", dots), in: CGSize(width: 170, height: 900)).size.width == 170)
     }
 
-    /// Someone else's tracker (web spec §10.40): its emoji on a chip of 40, 10
+    /// Someone else's tracker (web spec §10.41): its emoji on a chip of 40, 10
     /// over a name at a section's size (a line of 24), and the dots level with
     /// the chip, taking no room of their own.
     @Test func someoneElsesTracker() throws {

@@ -1,7 +1,8 @@
-/* TabBar (D1): 84px with the inset, a rule on top, four equal columns. */
+/* TabBar (D1): 60px and the inset under it (--tabbar-inset, ui/tokens.css), a
+   rule on top, four equal columns. */
 .bar {
-  height: calc(60px + max(24px, var(--safe-bottom)));
-  padding: 8px 8px max(24px, var(--safe-bottom));
+  height: calc(60px + var(--tabbar-inset));
+  padding: 8px 8px var(--tabbar-inset);
   background: var(--surface);
   box-shadow: var(--shadow-hairline-top);
 }

@@ -50,7 +50,7 @@ Four places, on every size:
 | Place | What it's for | Artboards |
 |---|---|---|
 | **Home** | The next check-in, what's still to come, today and this week | D1, D1b, DD1 |
-| **Trackers** | Every tracker as a list (act) or a board (see), and each tracker's page | D4, D5, D6, DD3 |
+| **Trackers** | Every tracker as a board (see), where the place opens (D-39), or a list (act), and each tracker's page | D4, D5, D6, DD3 |
 | **Friends** | Friends' check-ins, groups and challenges, profiles | D11–D15, DD5 |
 | **You** | Your profile, level, badges and settings | D16 |
 
@@ -269,8 +269,8 @@ the solid alone to be found.
 - **Spacing:** 4px base. Phone side gutter 16px (headings sit at 22px). Desktop
   main padding `clamp(16px, 4vw, 48px)`, content max 1120px.
 - **Sizes:** controls 44px minimum; primary buttons 56px (52 in a desktop
-  panel); list rows 50–64px; chips 32px; tab bar 84px including the home
-  indicator inset.
+  panel); list rows 50–64px; chips 32px; tab bar 60px and the home
+  indicator inset (`--tabbar-inset`), at least 8px.
 - **Depth:** hairlines are `box-shadow: 0 1px 0 var(--rule)`, not borders. The
   selected segment is raised: `0 1px 2px rgba(23,22,29,.14), 0 0 0 1px var(--line)`.
   The only real shadows are the check-in card on dark
@@ -342,7 +342,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 
 ### 4.1 Phone (< 1000px)
 
-- **Tab bar** at the bottom, 84px: Home, Trackers, Friends, You. Icon over a
+- **Tab bar** at the bottom, 60px and the home indicator inset, or 8px where
+  there is none (a browser showing its own toolbar; owner, 2026-12-31: D1's
+  84px left a gap over Safari's): Home, Trackers, Friends, You. Icon over a
   12px label. Active: the whole tab, icon and label together, on one
   `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
   800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which
@@ -465,7 +467,7 @@ artboard.
   the same every time: the tracker's emoji on a 40px surface chip with the
   More menu level with it, its dots on the content's edge; the name as the
   tile's heading (19px display, two lines at most); its figure or words;
-  then whose it is and Track this too at the foot, level across a row (§10.40).
+  then whose it is and Track this too at the foot, level across a row (§10.41).
 - `ProgressBar`: a bar toward a target. The label's solid on its tint (D6's
   head, DD3's inspector), ink (the level), white on a solid hero, and the
   tint tone for a bar on a tile: the label's mark on its soft track, no ring
@@ -552,8 +554,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
@@ -1720,10 +1722,10 @@ Just you).
   Track this too away. A tile leads with the tracker's emoji and name, then
   what kind of tracker it is in D7's words ("An amount", "A form", "Notes")
   and nothing more: no goal, no description, no figure of its owner's, no
-  note quoted (§10.40). Whose it is and Track this too are at the foot. A
+  note quoted (§10.41). Whose it is and Track this too are at the foot. A
   press on the tile opens its sheet (a dialog on desktop): the tracker's
   description, its kind, its goal and how it is set up, the way to its
-  owner's profile, and Track this too (§10.40). DD5's "You follow them on Bluesky" card hides while
+  owner's profile, and Track this too (§10.41). DD5's "You follow them on Bluesky" card hides while
   there is nobody to show (the AppView dark, or none of them here yet).
 - **Groups and challenges.** On desktop (D12 draws the phone) the rail puts
   Start something together above Starting soon, so Starting soon arriving
@@ -1794,9 +1796,50 @@ Just you).
   headline the whole width, six tiles (Run and Mood wide, as on the
   board), then the challenge. Each tile is a different way of keeping
   track, so "Track anything" is shown, not explained; nothing on it opens.
-  A "Sample" line under the board says whose week it is (a visually hidden
-  "A sample week" heads the tiles). The one section of words left is How
-  your data works, under the board. The landing's header keeps its quieter
+  Six of the tiles take a press (2026-12-31; `utils/landingPlay.js`,
+  `hooks/useLandingPlay.js`). The sample is its Sunday evening with
+  tonight's check-in still to come, so a press answers tonight, and each is
+  an entry run through the board's own tile model again, so what moves is
+  what the app would draw: Run logs the run its dashed bar waits for (the
+  5.9 km that reach the week's goal) and the challenge's standings rank it
+  ("Now 2nd. 4.8 km to 1st."); Water adds a glass, up to the day's goal;
+  Stretch ticks today's box; Mood rates today Good, then Great, then not
+  at all; Kitchen reno ticks its next step; and Reading's clock is running
+  when the page opens ("Running · 12:00" in place of its note, counting
+  each second, the week's time with it), a press stopping it and logging
+  the session ("1h 25m today"), another starting it again. Every press
+  comes back to where it began, so there is no reset: Run and Stretch are
+  on or off, Water, Mood and Kitchen reno go round. Weight and Garden log
+  take none (this morning's weight is in, and a note is words). The whole
+  tile is the control (Tile's `onSelect`; Water's "+" is a drawing, not a
+  second control), named from the tile's own words and what the press does
+  ("Water. Add 1", "Water. Back to 5 glasses", "Mood. Rate today Good",
+  "Kitchen reno. Tick Splashback", "Reading. Stop the clock"); Run and
+  Stretch keep one name and say on or off (`aria-pressed`: "Run, 5.9 km
+  logged today", "Stretch done today"). A polite status line says what a
+  press changed ("Water, 6 of 8 glasses today.", "Logged 19m of Reading.
+  Reading, 4h 50m this week."), and the running clock is a `timer` read as
+  "Running for 12 minutes", silent as it counts. A pressed tile dips by 2%
+  (`--dur-quick`; not under reduced motion) and a changed figure is a
+  Tick, as on the board. Nothing is written anywhere, signed out there is
+  nowhere to write it, and a reload forgets it.
+  A "Sample" line under the board says whose week it is and that a press
+  saves nothing ("Someone’s week, on a Sunday evening. Press a tile to try
+  it: nothing is saved."; a visually hidden "A sample week" heads the
+  tiles). Two sections of words follow the board.
+  The first is How your data works. The second (the owner's ask, 2026-12-31)
+  is **Coming soon to iPhone and iPad**, in the same shape, an h2, a lede
+  and three cards: "An app for iPhone and iPad is on its way to the App
+  Store. It uses the same account and the same trackers, and adds a few
+  things a website can't do.", then **Apple Health** ("Fill a tracker in
+  from Apple Health, or save what you log to it. It's off until you turn it
+  on, and figures from Health stay on your device unless you copy them into
+  your account."), **Shortcuts and Siri** ("Log a value, mark a habit done
+  or start a timer from Shortcuts, Siri or Spotlight.") and **Widgets**
+  ("Your next check-in and today's progress on the Home Screen, controls in
+  Control Center, and a Live Activity while a timer runs."). Nothing in it
+  is a link while the app isn't on the App Store, and a card says only what
+  the app does. The landing's header keeps its quieter
   pair; on a phone Create an account and Sign in share the foot in equal
   halves from 360px and stack below it. The private space adds "Spaces are
   new, so you may not be able to make one yet.", since a signed-out page
@@ -2250,8 +2293,12 @@ accessibility, product and privacy, a first-time user) led to:
      and a panel of rows in the 680px column. A title that needs no data is
      drawn as itself. The boot screen sits in the app's
      chrome once the account is known to be set up (its preferences say
-     first run is done; they are read first), and bare before that, so no
-     tabs show before first run. A tracker's or a challenge's page is its
+     first run is done; they are read first). Before that, signed in or
+     just back from signing in, the tab bar waits, so no tabs show before
+     first run; from 1000px the sidebar is drawn all the same (owner,
+     2026-12-31: the page was bare there too, so its shapes spanned the
+     window and jumped aside when the app landed). With nobody known to be
+     signed in it is bare at both sizes. A tracker's or a challenge's page is its
      hero band in the skeleton's neutrals (back row, glyph, name, figure)
      over the panel's rows; someone else's has an eyebrow line and no
      figure. A linked board loads as tiles. A thread and a
@@ -2929,7 +2976,19 @@ accessibility, product and privacy, a first-time user) led to:
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
 
-40. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
+40. **Trackers opens on the board** (D-39). The artboards draw the list as
+    the Trackers tab's page (D4) and the switch as List | Board. What it
+    leaves open:
+    - **The switch's order** is as drawn, so the view you arrive on is its
+      second word.
+    - **The addresses** didn't move: the place's own page is
+      `/trackers/board`, and `/trackers` is its other view, the list.
+    - **Archived trackers and New area** are on the list only, one press
+      from the board ("See them in the list" when every tracker is
+      archived).
+    - **The iOS app** still opens the list first (iOS spec 00, I-137).
+
+41. **Someone else's tracker's tile** (Discover, a profile's Trackers; the
     owner's review of 2026-12-31). D15 draws the name at 15px over the
     figure, with no emoji and no menu; the More menu was then put in the
     title row's text slot, where a 44px button on a baseline pushed the name

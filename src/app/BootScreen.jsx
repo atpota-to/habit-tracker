@@ -2,8 +2,9 @@
 // (html[data-app="booting"]), and a route's loading fallback. Skeleton
 // blocks in the page's own layout (BootPlaces.jsx: Home, Trackers and its
 // board, Friends, You, someone's profile, a tracker's or a challenge's page,
-// any other page), inside the shell's chrome once someone is known to be in
-// the app (gate.js#bootChrome) or alone.
+// any other page), inside as much of the shell's chrome as the account is
+// known for (gate.js#bootChrome: all of it, the sidebar without the tab bar
+// before first run is known to be done, or none for a visitor).
 //
 // A flow (nav.js#flowOf) is drawn as the flow: no tabs, inside FocusLayout
 // (the gate puts it there; a route's loading fallback is already in it). A
@@ -36,7 +37,7 @@ import { Button, Loading, Skeleton, SkeletonRow } from '../ui'
 import { useSync } from '../state/syncStore.js'
 import { isPeopleTab, profileTab } from '../utils/friendsProfile.js'
 import { isUpdateAnnounced, subscribeUpdateGate } from '../utils/updateGate.js'
-import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, recordKind, useGoBack } from './nav.js'
+import { BOARD_PATH, FRIENDS_PATH, GROUPS_PATH, HOME_PATH, LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, YOU_PATH, flowOf, publicPageOf, recordKind, useGoBack } from './nav.js'
 import { FocusScreen } from './FocusLayout.jsx'
 import { useShortcuts } from './keyboard.js'
 import { Screen, ScreenHeader } from './Screen.jsx'
@@ -50,8 +51,8 @@ const OFFLINE = {
   text: 'Your trackers load as soon as you’re back online.',
 }
 
-// The four places (and the Trackers board), each its own shape.
-const PLACES = { [HOME_PATH]: HomeBoot, [TRACKERS_PATH]: TrackersBoot, [BOARD_PATH]: BoardBoot, [FRIENDS_PATH]: FriendsBoot, [YOU_PATH]: YouBoot }
+// The four places (Trackers' board and its list), each its own shape.
+const PLACES = { [HOME_PATH]: HomeBoot, [BOARD_PATH]: BoardBoot, [LIST_PATH]: TrackersBoot, [FRIENDS_PATH]: FriendsBoot, [YOU_PATH]: YouBoot }
 
 /**
  * The address's shape: a flow's ('checkin', 'summary', 'form'), or the page

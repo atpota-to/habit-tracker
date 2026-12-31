@@ -10,7 +10,7 @@ public enum AppInfo: Sendable {
     /// `APP_SHORT_NAME`.
     public static let shortName = name
     /// `APP_TAGLINE`.
-    public static let tagline = "Check in once or twice a day. Track anything."
+    public static let tagline = "Track anything in your life, alone or with friends."
     /// `APP_DESCRIPTION`.
     public static let description = "\(tagline) Your data lives in your own account."
 }

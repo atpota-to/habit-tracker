@@ -10,9 +10,11 @@
 //
 //   <DataLevels />                    a stack of sunken cards (a phone)
 //   <DataLevels layout="landing" />   on desktop, three surface cards in a row
+//
+// Drawn by WordCards.jsx, which the iPhone and iPad section shares.
 import { Icons } from '../../ui'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import s from './DataLevels.module.css'
+import WordCards from './WordCards.jsx'
 
 export const DATA_WORDS = [
   {
@@ -37,22 +39,5 @@ export const DATA_WORDS = [
 ]
 
 export default function DataLevels({ layout = 'stack', className }) {
-  return (
-    <dl className={[s.levels, className].filter(Boolean).join(' ')} data-layout={layout}>
-      {DATA_WORDS.map((d) => (
-        <div key={d.id} className={s.level}>
-          <dt>
-            <span className={s.icon} aria-hidden="true">
-              {d.icon}
-            </span>
-            {d.word}
-          </dt>
-          <dd>
-            {d.text}
-            {d.more && <span className={s.more}>{d.more}</span>}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
+  return <WordCards words={DATA_WORDS} layout={layout} className={className} />
 }

@@ -73,8 +73,47 @@ drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad
 carried: a toast pushed away with a swipe, and the motion where a view, a figure
 or a check-in's card changes in place.
 
+**The web's landing takes presses (web P7.6; 2026-12-31).** Six of the tiles
+on the web's signed-out board log when pressed, and Reading's clock runs
+from the page's open (`src/utils/landingPlay.js`, `src/hooks/useLandingPlay.js`;
+the web's sample line now ends "Press a tile to try it: nothing is saved.").
+Not carried: the iOS landing is as 11 says, nothing on a tile opening, its
+sample line the words it had (I-136). `landingModel.js` and `landingSample.js`
+are unchanged, so `LandingModel`, `LandingSample` and their fixtures hold and
+no exporter was run.
+
+**The tagline (2026-12-31).** `APP_TAGLINE` is `Track anything in your life,
+alone or with friends.`, the owner's words, in place of `Check in once or twice a
+day. Track anything.` With it go `APP_DESCRIPTION`, the landing's headline, the
+web's tab and the scene title (`Track anything in your life`), and every card
+that ends on the tagline (01 §3.16 and §4.17, 05, 06, 11 §2.3 and §10, 13). It
+needed no ruling: the two apps say the same. The Swift was edited on Linux with
+no toolchain, so it was not compiled or run there.
+
+**The cards' last sentence and the landing's iPhone section (2026-12-31).** A
+card with no figure, and the invite's card, end `Your records stay in your own
+account.`: `, not in the app` is gone from `shareText.js` (06 §2.16 and its
+vectors, 13), since the privacy page says the server keeps its own copy of
+public records. The Swift follows (`ShareText.yours`), edited on Linux and not
+compiled or run. The web's landing also gained a section, `Coming soon to iPhone
+and iPad` (`screens/landing/IosSoon.jsx`), which the app doesn't draw: C-303.
+
+**Trackers opens on the board, and the boot screen's sidebar (web D-39, P16.1;
+2026-12-31).** Two web changes, neither carried. (1) The web's Trackers place
+opens on the board: `app/nav.js#TRACKERS_PATH` is `BOARD_PATH`
+(`/trackers/board`) and the list is `LIST_PATH` (`/trackers`). No address
+changed what it opens, so `Paths`, `RouteParser` and `DeepLink` hold as they
+are; what differs is the view the tab starts on, which here is still the list
+(12 §1.3, I-137). (2) The web's `gate.js#bootChrome` has a third answer,
+`'side'`: the sidebar and no tab bar, for someone signed in, or just back from
+signing in, before first run is known to be done, where it answered `'bare'`;
+and the render between the session's answer and the store starting keeps what
+the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
+(I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
+was run, and no Swift changed: the session was on Linux with no toolchain.
+
 **From the web's polish of 2026-12-31 (`e49254e4`)** (someone else's
-tracker's tile, on Discover and a profile's Trackers; web spec §10.40),
+tracker's tile, on Discover and a profile's Trackers; web spec §10.41),
 carried: the tracker's emoji on a surface chip at the tile's head with More
 level with it, the name at the section size (two lines at most), and whose it
 is held at the foot above Track this too (`trackerTile`'s `emoji`,
@@ -85,7 +124,7 @@ fixture moved.
 
 **From the web's change of 2026-12-31 to Discover** (the owner: a tile there
 should say the type of tracker, not its description or the detail of how it is
-set up; web spec §10.40), carried: a Discover tile says only what kind of
+set up; web spec §10.41), carried: a Discover tile says only what kind of
 tracker it is under its name (`friendsProfile.js#discoverTile` is
 `FriendsProfile.discoverTile`). It printed "An amount · 20 km a week" and the
 description: `goalPhrase`, `discoverLine` and `discoverParts` are gone from
@@ -97,7 +136,7 @@ press on a Discover tile opens its sheet, what Track this too would copy:
 the description, the kind, the goal, how it is set up, whose it is and Track
 this too (`friendsProfile.js#discoverDetails` is
 `FriendsProfile.discoverDetails`, `DiscoverSheet.jsx` is `DiscoverSheet`; 06
-§2.5, 13 §2.10). C-303 is where the app's differs.
+§2.5, 13 §2.10). C-304 is where the app's differs.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3096,7 +3135,8 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-300 | Where VoiceOver goes in a sheet, once a press has taken its own button away or the sheet has turned to another page: `.accessibilityFocused` moves it on a page and does nothing in a sheet, not even in a bare SwiftUI one of a text and a button (iOS 27.2's simulator, heard on 28 December 2026), and `AccessibilityNotification.ScreenChanged()` alone lands on the grabber | **`.takesVoiceOver(turn)`** (`DesignSystem/Foundations/VoiceOverLanding.swift`), which looks the element up by its place and asks UIKit; a sheet's title through `SheetTitleFocus`. A page keeps `RouteFocus` and `.accessibilityFocused`. New sheets use it. The sheets that run an Atmosphere Group do; the others are in README's "Known and left". Owner 10 (§9.7). | nobody who can't see the sheet should be left at its top edge |
 | C-301 | A challenge in an Atmosphere Group (D-34): the web's page says "Private group · 3 people" over a lock for a challenge in any space, a group's among them, though anyone may be able to join that group (13 §7.4, 06 §2.8) | Its page's eyebrow says **"Group · 3 people"**, with no icon, as its card has none on Friends' strip. `Groups.eyebrowFor` takes `atGroup:`, from `ChallengePage.Facts.inAtGroup`, which `AtGroupStore.group(ofSpace:)` answers. A private group's keeps the lock and its words. Owner 13. (`GroupsTests`, `AtGroupSpacesTests`) | C-294's rule, which the page missed: a space is the group's, not "a private group" |
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
-| C-303 | A Discover tile's sheet (web spec §10.40; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
+| C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
+| C-304 | A Discover tile's sheet (web spec §10.41; 13 §2.10): on the web the tile's button is named with its kind ("Run by @jonasberg.bsky.social, An amount. See what it tracks"), since a name there replaces the words under it, and a press in the sheet closes it and acts at once | The tile's button is named "Run by @jonasberg.bsky.social. See what it tracks" and its kind and whose it is are its value ("An amount, @jonasberg.bsky.social"), as every tile's words are (10 §9.9). What a press in the sheet leads to (your copy made, the copy you have, its owner's profile) is done once the sheet has closed: the copy's toast belongs on the page, the sheet that asks who can see a health tracker can't come up while this one is going, and a page can't open under a sheet. A held Track this too toasts at once and the sheet stays, as on the web. |
 
 ---
 
@@ -3154,6 +3194,12 @@ the end. I-105, which 26 answers, is decided.
 
 **Raised by emoji and any colour (2026-12-28): I-135**, under "Emoji and any
 colour" at the end.
+
+**Raised by the web's pressable landing (2026-12-31): I-136**, under "The
+landing" at the end.
+
+**Raised by the web's D-39 and its boot screen (2026-12-31): I-137 and I-138**,
+under "Trackers and the boot screen" at the end.
 
 **Copy, identity, accounts**
 
@@ -3775,8 +3821,9 @@ colour" at the end.
   check-in ink because a manifest takes one colour. **Default: the page
   colour in each appearance (iOS can follow light and dark).** Touches 10, 23.
 - **I-51 Two taglines on the web. SETTLED (25 December 2026):** a board's
-  shared card ends on `APP_TAGLINE` ("Check in once or twice a day. Track
-  anything.") as every other surface does, in both apps. `shareBoard.js`'
+  shared card ends on `APP_TAGLINE` (since 31 December 2026 "Track anything
+  in your life, alone or with friends.") as every other surface does, in
+  both apps. `shareBoard.js`'
   own line, "Track your habits and goals in the Atmosphere.", and 06's
   `ShareBoard.tagline` are gone. Touches 06.
 - **I-52 Which fields a tap opens with focus.** The web is uneven (a board's
@@ -4106,6 +4153,41 @@ colour" at the end.
   VoiceOver and keyboard work, and `hexToHsv`/`hsvToHex` ported). **Default:
   (a).** Touches 10, 12.
 
+**The landing** (web P7.6, 2026-12-31)
+
+- **I-136 A landing that takes presses.** On the web six of the sample
+  board's tiles log when pressed (Run, Water, Stretch, Mood, Kitchen reno,
+  and Reading, whose clock is running when the page opens), nothing saved.
+  The iOS landing is the board as it was, read only. Options: (a) left so;
+  (b) the same presses on iOS (`landingPlay.js` ported to TrackerKit with a
+  fixture from an exporter, `Tile` pressable on the landing, a
+  `TimelineView` for the clock, VoiceOver names as the web's). **Default:
+  (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
+
+**Trackers and the boot screen** (web D-39 and P16.1, 2026-12-31)
+
+- **I-137 Which view Trackers opens on.** On the web the Trackers tab and
+  every plain way to Trackers open the board since D-39; the list is one
+  press on the switch away, at the address it had. Here the switch is state
+  kept per scene (12 §1.3), so the tab shows the view the scene last showed,
+  and only a new scene, or the shell starting over after an account change,
+  starts on the list (`TrackersViewState(mode: .list)`). Options: (a) left
+  so; (b) start on the board (the default in `TrackersViewState`'s `init`,
+  its reset at an account change, 12's vectors and the tests that expect
+  `.list`; a deep link to `/trackers` still names the list). **Default:
+  (a)**, until it can be built and run on a Mac. Touches 12.
+- **I-138 The boot screen beside the sidebar.** On the web, someone signed
+  in whose first run isn't known to be done yet now sees the loading shapes
+  beside the sidebar from 1000px, with no tab bar under it, where the page
+  was bare at both sizes: bare, the shapes spanned the window and moved
+  aside when the app landed. `GatePhase.bootChrome` answers `.bare` there
+  still, so on an iPad wide enough for the sidebar the boot may move the
+  same way; nobody has looked for it in a simulator. Options: (a) left so;
+  (b) a third case, `.side` (`BootingShell` with its sidebar and no bar, on
+  the layouts that have a sidebar; the port of the web's rule, 11 §2.1's
+  vectors and `GatePhaseTests` with it). **Default: (a)**, until it can be
+  seen on a Mac whether the iPad's boot moves at all. Touches 11.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4117,6 +4199,18 @@ colour" at the end.
 ---
 
 ## Review notes
+
+**Trackers opens on the board; the boot screen's sidebar (2026-12-31; web D-39,
+P16.1).** The front matter says what the web changed and that neither change
+is carried. §8: I-137 and I-138 new. 11 §2.1 and 12 §1.3 name the
+differences. No Swift changed and no exporter was run. The next free numbers
+are 304 for a ruling and 139 for an owner question.
+
+**The web's landing takes presses (2026-12-31; web P7.6).** The front matter
+says what the web changed and that it is not carried. §8: I-136 new. 11's
+landing section names the difference. No Swift changed and no exporter was
+run. The next free numbers are 303 for a ruling and 137 for an owner
+question.
 
 Critic pass of 2026-10-20: 42 findings, each checked against the owning
 specs (and, where a finding rested on compiler behaviour, against Swift 6.4.1
@@ -4564,19 +4658,25 @@ and the interface's over the merged tree, on both simulators: the README's "Stat
 has the counts and its log what was mended. No ruling and no question is new, so the
 next free numbers are still 303 and 136.
 
+**The tagline, the cards and the landing (2026-12-31).** The front matter has the
+three web changes. §7: C-303 (the web landing's iPhone and iPad section, which the
+app doesn't draw) new. Nothing of the Swift was compiled or run: the session was
+on Linux with no toolchain. The next free numbers are 304 for a ruling and 137
+for an owner question (I-136 is the pressable landing's, from `main` the same day).
+
 **Someone else's tracker's tile (2026-12-31).** The web's `e49254e4`, carried
 (the front matter, "From the web's polish of 2026-12-31"; 10 §9.9, 13 §2.10 and
-§5.6). No ruling and no question is new, so the next free numbers are still 303
-and 136.
+§5.6). No ruling and no question is new.
 
 **A Discover tile says only its kind (2026-12-31).** The web's change of that
 day, carried (the front matter, "From the web's change of 2026-12-31 to
 Discover"; 06 §2.5, 10 §9.9, 13 §2.10). I-80 is closed. No ruling and no
-question is new, so the next free numbers are still 303 and 136.
+question is new.
 
 **A Discover tile's sheet (2026-12-31).** The web's change of the same day,
 carried (the front matter, "From the web's change of 2026-12-31 to Discover";
 06 §2.5, 13 §2.10): a press on a Discover tile opens what it is in a sheet.
-C-303 is new (the tile's name as a button, and what a press in the sheet leads
-to waiting for the sheet to close). The next free numbers are 304 for a ruling
-and 136 for a question.
+C-304 is new (the tile's name as a button, and what a press in the sheet leads
+to waiting for the sheet to close; it was written as C-303 and renumbered when
+`main`, which had used that number the same day, was merged in). The next free
+numbers are 305 for a ruling and 139 for a question.

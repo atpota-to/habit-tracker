@@ -1,5 +1,5 @@
 // A Discover tile's sheet (docs/ios/port/13-screens-social-you.md §2.10;
-// `src/screens/friends/DiscoverSheet.jsx`; web spec §10.40): what Track this
+// `src/screens/friends/DiscoverSheet.jsx`; web spec §10.41): what Track this
 // too would copy, said before you copy it. A Discover tile says only what kind
 // of tracker it is; a press on it opens this, with the rest of the public
 // record (`FriendsProfile.discoverDetails`): the tracker's emoji, name and
