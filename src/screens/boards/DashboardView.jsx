@@ -14,6 +14,8 @@ import ArrangeList from './ArrangeList.jsx'
 import ChartSheet from './ChartSheet.jsx'
 import WidgetTile from './WidgetTile.jsx'
 import { dropUndo, holdUndo } from './undoToast.js'
+import { boardReadOnlyWords } from '../../utils/limits.js'
+import LimitNote from '../shared/LimitNote.jsx'
 import s from './Boards.module.css'
 
 // Move focus once a closing sheet has handed it back.
@@ -50,6 +52,8 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   const name = boardName(dashboard)
   const charts = boardCharts(dashboard, store.widgets)
   const full = charts.length >= BOARD_MAX_CHARTS
+  // Past the free limit (D-40) it is view only: no Add, Arrange or Edit.
+  const viewOnly = !!dashboard.overLimit
   const trackerOf = (w) => store.trackers.find((t) => t.uri === w.value?.tracker) || null
   const entriesOf = (t) => (t && store.entriesByTracker[t.uri]) || []
   const q = query.trim().toLowerCase()
@@ -67,8 +71,8 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
   }, [dashboard.uri])
   // Nothing left to arrange, or a search under way (Arrange orders the whole board).
   useEffect(() => {
-    if (arrange && (charts.length < 2 || q)) setArrange(false)
-  }, [arrange, charts.length, q])
+    if (arrange && (charts.length < 2 || q || viewOnly)) setArrange(false)
+  }, [arrange, charts.length, q, viewOnly])
 
   // A sheet over the board takes a pending Undo away first (undoToast.js).
   // A full board says why it takes no more (the button stays focusable).
@@ -142,11 +146,11 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
       <Empty
         className={s.empty}
         title={`No charts on ${name} yet`}
-        action={
+        action={viewOnly ? null : (
           <Button ref={addRef} variant="secondary" icon={<Icons.plus size={18} />} onClick={openAdd}>
             Add a chart
           </Button>
-        }
+        )}
       />
     )
   } else if (q && !shown.length) {
@@ -190,7 +194,7 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
         <Grid label={name} className={s.grid}>
           {shown.map((w, i) => {
             const t = trackerOf(w)
-            return <WidgetTile key={w.uri} widget={w} tracker={t} entries={entriesOf(t)} phone={phone} span={spans ? spans[i] : undefined} onEdit={() => openEdit(w)} />
+            return <WidgetTile key={w.uri} widget={w} tracker={t} entries={entriesOf(t)} phone={phone} span={spans ? spans[i] : undefined} onEdit={viewOnly ? undefined : () => openEdit(w)} />
           })}
         </Grid>
       </div>
@@ -205,9 +209,9 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
     <>
       <div className={s.tools}>
         {controls.select}
-        {!phone && charts.length > 0 && addButton()}
+        {!phone && charts.length > 0 && !viewOnly && addButton()}
         <span className={s.toolsEnd}>
-          {charts.length > 1 && !q && (
+          {charts.length > 1 && !q && !viewOnly && (
             <Button ref={doneRef} variant="text" size="sm" onClick={() => setArrange((a) => !a)}>
               {arrange ? 'Done' : 'Arrange'}
             </Button>
@@ -215,8 +219,9 @@ export default function DashboardView({ dashboard, phone, controls, query = '', 
           {controls.menu}
         </span>
       </div>
+      {viewOnly && <LimitNote className={s.viewOnly}>{boardReadOnlyWords(store.room.limits?.boards ?? 0)}</LimitNote>}
       {body}
-      {phone && charts.length > 0 && !arrange && (
+      {phone && charts.length > 0 && !arrange && !viewOnly && (
         <div className={s.addBelow} data-toast={toastUp || undefined}>
           {addButton()}
         </div>

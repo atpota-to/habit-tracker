@@ -56,6 +56,7 @@ import { PRIVATE_LOCK_WORDS, privateFieldKeys, privatePartsHold, routeIsPrivate,
 import { countWords, isWorkout, routeLabel, routesOf, rowFigure, rowReading as workoutRowReading, sportOf, workoutBests } from './workout.js'
 import { routeDayWords } from './dates.js'
 import { isRecordNotFound } from './recordNotFound.js'
+import { readOnlyWords } from './limits.js'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 const withUnit = (s, unit) => `${s}${unit ? ` ${unit}` : ''}`
@@ -1636,9 +1637,10 @@ function measuredPick(tracker, p) {
  * What the page's foot offers (D6 "5 km · Log a run"): the main action, an
  * optional quick pick beside it, or why it offers nothing.
  *
- *   main:  { kind: 'sheet' | 'start' | 'stop' | 'milestone' | 'unarchive', label, milestoneId? } | null
+ *   main:  { kind: 'sheet' | 'start' | 'stop' | 'milestone' | 'unarchive' | 'support', label, milestoneId? } | null
  *   quick: { kind: 'preset' | 'step' | 'toggle' | 'repeat' | 'sheet', label, ariaLabel, preset?, step?, pressed? } | null
- *   reason: a sentence when there is no main action (connected, archived)
+ *   reason: a sentence when there is no main action (connected), or why it
+ *           isn't logging (archived, past the free limit)
  *
  * @param {object|null} running  state.runningTimer
  */
@@ -1649,6 +1651,11 @@ export function mainAction(tracker, entries = [], running = null, { ctx, now = n
   const none = { main: null, quick: null, reason: '' }
   if (!tracker) return none
   if (v.archivedAt) return { main: { kind: 'unarchive', label: 'Unarchive' }, quick: null, reason: 'Archived. Unarchive it to log again.' }
+  // Past the free limit (D-40): what makes room for it. A clock already running can still be stopped.
+  if (tracker.overLimit) {
+    if (substrate === 'time' && running && running.trackerUri === tracker.uri) return { main: { kind: 'stop', label: 'Stop' }, quick: null, reason: '' }
+    return { main: { kind: 'support', label: 'Support the app' }, quick: null, reason: readOnlyWords(tracker.overLimit) }
+  }
   // Books and Films (D-31): kept in their app, added from the page (the library sheet).
   const library = libraryOf(tracker)
   if (library) return { main: { kind: 'library', label: LIBRARY_WORDS[library].add }, quick: null, reason: '' }

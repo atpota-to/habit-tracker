@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Field, PrivacyNote, ResponsiveSheet } from '../../ui'
 import { createDashboard, deleteDashboard, updateDashboard, useTrackers } from '../../state/trackerStore.js'
 import { BOARD_NAME_MAX, boardName, boardNameError, deleteBoardWords } from '../../utils/dashboard.js'
+import { boardsFullWords } from '../../utils/limits.js'
+import LimitNote from '../shared/LimitNote.jsx'
 import s from './Boards.module.css'
 
 /**
@@ -14,7 +16,7 @@ import s from './Boards.module.css'
  * @param {{ open, onClose, dashboard?: object|null, onDone?: (dashboard) => void }} props
  */
 export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
-  const { dashboards } = useTrackers()
+  const { dashboards, room } = useTrackers()
   const [name, setName] = useState(dashboard ? boardName(dashboard) : '')
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -33,6 +35,23 @@ export function BoardNameSheet({ open, onClose, dashboard = null, onDone }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seedKey])
   const error = boardNameError(name, dashboards, dashboard?.uri || null)
+  // No room for another board (D-40): the sheet says so in place of the form.
+  if (!dashboard && !busy && room.boards === 0) {
+    return (
+      <ResponsiveSheet
+        open={open}
+        onClose={onClose}
+        title="New board"
+        footer={
+          <Button variant="secondary" full onClick={onClose}>
+            Close
+          </Button>
+        }
+      >
+        <LimitNote>{boardsFullWords(room.limits.boards)}</LimitNote>
+      </ResponsiveSheet>
+    )
+  }
   const save = async () => {
     setTried(true)
     // The field says what is wrong; focus goes to it so it is read out there.

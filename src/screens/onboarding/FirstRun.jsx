@@ -95,6 +95,7 @@ import {
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
 import { pickEachWords } from '../../utils/healthData.js'
+import { tooManyWords } from '../../utils/limits.js'
 import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
 import { graphSettings } from '../../utils/bskyGraph.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
@@ -241,6 +242,10 @@ export default function FirstRun() {
   }, [ideas, store.trackers])
   const first = firstCheckin(plan, new Date(), { counts: plannedCounts(plan, existingUris, store.checkins) })
 
+  // More new ones than the free limit leaves room for (D-40): said when Next is pressed.
+  const fresh = ideas.filter((i) => !have(i)).length
+  const over = store.room.trackers !== null && fresh > store.room.trackers ? tooManyWords(fresh, store.room.trackers) : ''
+
   // A new step takes focus on its heading, from the top.
   const moved = useRef(false)
   useEffect(() => {
@@ -337,10 +342,9 @@ export default function FirstRun() {
       const items = seedItemsFor(ideas, visibility, { now, skip: skipIds })
       for (const it of items) {
         const [t] = await seedOnboarding([it], [])
-        if (t?.uri) {
-          uris.set(it.id, t.uri)
-          seeded.current.set(it.id, t.uri)
-        }
+        if (!t?.uri) break // no room for the rest (D-40), and the store said so
+        uris.set(it.id, t.uri)
+        seeded.current.set(it.id, t.uri)
       }
       // 3. The areas, each once: a new one made quietly (no toast, no icon,
       // no description), or the one a replay already has under that name
@@ -401,11 +405,15 @@ export default function FirstRun() {
     if (step === 'ideas') {
       // Words still in the field count as a pick (Enter wasn't needed).
       let n = ideas.length
+      let more = fresh
       if (typed.trim()) {
         const idea = addTyped(typed)
-        if (idea && !picked.includes(idea.id)) n += 1
+        if (idea && !picked.includes(idea.id)) {
+          n += 1
+          more += 1
+        }
       }
-      if (!n) {
+      if (!n || (store.room.trackers !== null && more > store.room.trackers)) {
         setTried(true)
         return
       }
@@ -508,7 +516,7 @@ export default function FirstRun() {
       <>
         {/* Always there, so a reader hears the words when they arrive. */}
         <p className={s.footNote} role="status">
-          {tried && !ideas.length ? 'Pick one or more to go on, or skip for now.' : ''}
+          {!tried ? '' : ideas.length ? over : 'Pick one or more to go on, or skip for now.'}
         </p>
         <div className={s.footRow}>
           {!isMobile && back && (

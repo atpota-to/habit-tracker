@@ -56,9 +56,9 @@ import { useGraphOffered } from '../../hooks/useBskyGraph.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
-import { useSupportInfo, supportSheetChoice } from '../../hooks/useSupportInfo.js'
+import { useSupportInfo } from '../../hooks/useSupportInfo.js'
 import { useAuth } from '../../hooks/useAuth.js'
-import { openAccounts } from '../../app/overlays.js'
+import { openAccounts, openSupport } from '../../app/overlays.js'
 import { accountsRowValue } from '../../utils/accounts.js'
 import {
   applyEngagementToAll,
@@ -216,7 +216,8 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
           title: 'Support the app',
           // Where the head already wears the Supporter badge (You), the row doesn't say it again.
           value: support.isSupporter && !supporterInHead ? 'Supporter' : '',
-          ...opens('support'),
+          onClick: () => openSupport(),
+          dialog: true,
         }
       : null,
     pendingReferrer?.did ? { id: 'referral', group: 'support', title: 'You were invited', value: referrerName, ...opens('referral') } : null,
@@ -227,7 +228,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     full ? { id: 'terms', group: 'about', title: 'Terms of use', href: TERMS_PATH } : null,
     full ? { id: 'contact', group: 'about', title: 'Contact', href: CONTACT_PATH } : null,
   ].filter(Boolean)
-  return { rows, startsAs, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
+  return { rows, startsAs, pause, now, preferences: p, trackers, ready, pendingReferrer }
 }
 
 const GROUPS = [
@@ -351,15 +352,13 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const [sheet, setSheet] = useState(null)
   const close = () => setSheet(null)
   const groupId = useId()
-  const { online } = useSync()
   const { keyboardShortcuts } = useCheckinDevice()
   const [theme, chooseTheme] = useSettingsTheme()
   const store = useTrackers()
   // Who sent a pending invite, by the same lookup the prompt uses.
   const referrerName = useReferralInvite(store.pendingReferrer).name || ''
-  const { rows, startsAs, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
+  const { rows, startsAs, pause, now, preferences: p, trackers, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
   const [applying, setApplying] = useState(false)
-  const supportRef = useRef(null)
   // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
   const dataRef = useRef(null)
   const dataAgain = useLoadRetry('data', sheet === 'data' && !ready, { target: () => dataRef.current })
@@ -368,9 +367,6 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const partsState = usePartsState()
   const dataHeld = useMemo(() => accountPartsHold(store, partsState), [store.trackers, store.entriesByTracker, partsState]) // eslint-disable-line react-hooks/exhaustive-deps
   const dataWaits = dataHeld?.hold === 'loading'
-  // Patreon's own page, the Apple Account line, or Stripe's portal (a Stripe
-  // plan that counts keeps Manage your support while Stripe is offered).
-  const { manageOnPatreon, appStoreOnly, manageStripe, actions: supportActions } = supportSheetChoice(support)
 
   const grouped = useMemo(
     () => GROUPS.map((g) => ({ ...g, rows: rows.filter((r) => r.group === g.id) })).filter((g) => g.rows.length),
@@ -532,69 +528,6 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
           {!ready && <NotLoadedNote what="the file" again={dataAgain} />}
           {ready && dataHeld && <p className={s.sheetNote}>{accountExportNote(dataHeld)}</p>}
           <p className={s.sheetNote}>For one tracker as a spreadsheet, export it from that tracker’s settings.</p>
-        </div>
-      </ResponsiveSheet>
-
-      <ResponsiveSheet
-        open={sheet === 'support'}
-        onClose={close}
-        title="Support the app"
-        description={
-          support.isSupporter
-            ? 'You’re a supporter. Thank you.'
-            : 'Support pays for running the app, and a supporter badge shows beside your name. Nothing you track depends on it.'
-        }
-        // A disabled button can't take focus: offline, focus starts on the sheet itself.
-        initialFocus={online && supportActions ? supportRef : undefined}
-        // Not "Close" again: the sheet's × has that name.
-        footer={
-          <Button variant="secondary" full onClick={close}>
-            {support.isSupporter ? 'Done' : 'Not now'}
-          </Button>
-        }
-      >
-        <div className={s.sheetExtra}>
-          {support.isSupporter ? (
-            manageOnPatreon ? (
-              <div className={s.actions}>
-                <Button ref={supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
-                  Manage on Patreon
-                </Button>
-              </div>
-            ) : appStoreOnly ? (
-              <p className={s.sheetNote}>You support the app through the App Store. You can change it in your Apple Account settings.</p>
-            ) : (
-              manageStripe && (
-                <div className={s.actions}>
-                  <Button ref={supportRef} variant="secondary" size="sm" onClick={support.manage} disabled={!online}>
-                    Manage your support
-                  </Button>
-                </div>
-              )
-            )
-          ) : (
-            <>
-              <div className={s.actions}>
-                {support.showStripe && (
-                  <>
-                    <Button ref={supportRef} size="sm" onClick={() => support.support('monthly')} busy={support.starting} busyLabel="Opening checkout" disabled={!online}>
-                      Monthly
-                    </Button>
-                    <Button variant="secondary" size="sm" onClick={() => support.support('yearly')} disabled={!online || support.starting}>
-                      Yearly
-                    </Button>
-                  </>
-                )}
-                {support.patreonUrl && (
-                  <Button ref={support.showStripe ? undefined : supportRef} variant="secondary" size="sm" href={support.patreonUrl} target="_blank" rel="noopener noreferrer">
-                    On Patreon
-                  </Button>
-                )}
-              </div>
-              {support.showStripe && <p className={s.sheetNote}>Checkout shows the price before you pay, and you can stop any time.</p>}
-            </>
-          )}
-          {!online && supportActions && <p className={s.sheetNote}>You’re offline. Supporting needs a connection.</p>}
         </div>
       </ResponsiveSheet>
 

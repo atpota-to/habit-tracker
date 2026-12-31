@@ -9,6 +9,7 @@ import { isDimension, measureFields } from './units.js'
 import { figureUnit, isMeasured, measureFor } from './figures.js'
 import { challengeCountProblem, stripForTemplate } from './fieldPrivacy.js'
 import { isWorkout, storedSportOf } from './workout.js'
+import { isReadOnly } from './limits.js'
 
 // A short human label for how a challenge ranks participants, derived from its
 // substrate + goal (parallels src/utils/goals.js goal types). A measured
@@ -475,7 +476,7 @@ export function compatibleTrackers(challenge, trackers, spaceOf = defaultSpaceOf
   const tplSport = tplWorkout ? storedSportOf(tpl) : null
   return (trackers || []).filter((t) => {
     const tv = t?.value || {}
-    if (tv.archivedAt) return false
+    if (isReadOnly(t)) return false
     if (substrateOf(t) !== substrate) return false
     if (tplWorkout) {
       if (!isWorkout(t)) return false

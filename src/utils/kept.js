@@ -27,6 +27,7 @@ import { projectSteps } from './project.js'
 import { isMeasured, measuredFigure } from './figures.js'
 import { measuredChange, measuredOf } from './figureHelpers.js'
 import { countWords, isWorkout, sportOf } from './workout.js'
+import { isReadOnly } from './limits.js'
 
 const scaleOf = (t) => t?.value?.scale || 0
 
@@ -123,7 +124,7 @@ export function keptOn(trackers, entriesByTracker, date, now = new Date()) {
   let total = 0
   const ctx = { trackers, entriesByTracker }
   for (const t of trackers || []) {
-    if (t.value?.archivedAt) continue
+    if (isReadOnly(t)) continue
     if (!hasActiveGoal(t)) continue
     total += 1
     if (keptOnDate(t, entriesByTracker?.[t.uri] || [], date, now, ctx)) kept += 1

@@ -23,6 +23,7 @@ import { formatElapsed } from '../../../ui'
 import { editEntry } from '../History.jsx'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ReconcileCard from './ReconcileCard.jsx'
+import { isReadOnly } from '../../../utils/limits.js'
 import t from './Time.module.css'
 import s from '../Tracker.module.css'
 
@@ -131,7 +132,7 @@ export function TimeTop({ tracker, headingLevel = 2, compact = false, conflicts:
         <ReconcileCard key={c.startedAt} tracker={tracker} conflict={c} headingLevel={headingLevel} compact={compact} containerRef={ref} />
       ))}
       {clock?.mine && <RunningHere tracker={tracker} clock={clock} running={running} headingLevel={headingLevel} compact={compact} />}
-      {clock && !clock.mine && clock.known && !tracker.value?.archivedAt && (
+      {clock && !clock.mine && clock.known && !isReadOnly(tracker) && (
         <p className={t.elsewhere}>
           <Link to={trackerPath(clock.uri)} className={t.elsewhereLink}>
             {clock.name}

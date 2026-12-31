@@ -44,6 +44,7 @@ import { DIMENSIONS, DIMENSION_ORDER, UNITS, displayToStored, measureOfSpec, uni
 import { figureUnit, measureFor } from './figures.js'
 import { privateFieldKeys } from './fieldPrivacy.js'
 import { isWorkout, storedSportOf } from './workout.js'
+import { isReadOnly } from './limits.js'
 
 // Substrates that keep `entry` records: `number` (one per day, deterministic
 // rkey upsert), `time` (many clock sessions per day, TID rkey), `list` (many
@@ -52,14 +53,15 @@ import { isWorkout, storedSportOf } from './workout.js'
 // logging flow the agent skill covers.
 const LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 
-// Trackers an agent should be pointed at: loggable, not archived, and not
+// Trackers an agent should be pointed at: loggable, not archived nor past the
+// free limit (D-40), and not
 // auto-tracked from a connected lexicon (those entries are owned by the app's
 // sync — a hand-written entry would just get reconciled away). Connections are
 // Number-only, so only `number` trackers can carry one. Never a tracker in a
 // space: the recipe below writes public entries to the public repo, and a
 // public record naming a space record's URI publishes the space (CLAUDE.md,
 // the leak rule); the doc also calls every record world-readable.
-const loggable = (t) => LOGGABLE_SUBSTRATES.includes(substrateOf(t)) && !t.value?.archivedAt && !t.value?.connection
+const loggable = (t) => LOGGABLE_SUBSTRATES.includes(substrateOf(t)) && !isReadOnly(t) && !t.value?.connection
 const inSpace = (t) => !!t.space || isSpaceUri(t.uri)
 
 export function loggableTrackers(trackers = []) {

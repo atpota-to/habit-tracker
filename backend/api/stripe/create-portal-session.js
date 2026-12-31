@@ -60,6 +60,8 @@ module.exports = async (req, res) => {
     const portalSession = await stripe.billingPortal.sessions.create({
       customer: row.stripe_customer,
       return_url: `${config.frontendUrl}/settings`,
+      // The account's default portal may be another app's.
+      ...(process.env.STRIPE_PORTAL_CONFIGURATION ? { configuration: process.env.STRIPE_PORTAL_CONFIGURATION } : {}),
     });
 
     res.redirect(303, portalSession.url);

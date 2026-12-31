@@ -99,7 +99,7 @@ import {
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
-import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
+import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
 import {
   deleteChallenge,
   deleteTracker,
@@ -164,6 +164,7 @@ import {
   ruleSentence,
   standingFor,
 } from '../../utils/groups.js'
+import { readOnlyWords } from '../../utils/limits.js'
 import { TrackerGlyph } from '../shared/TrackerGlyph.jsx'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import JoinSheet from './JoinSheet.jsx'
@@ -195,6 +196,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
     else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
     // The current store tracker (data-map rule 2), so the guard reads what is there now.
     else if (main.kind === 'unarchive') toggleArchive(tracker)
+    else if (main.kind === 'support') openSupport()
     else openLogSheet(tracker.uri)
   }
   if (!main && !join && !canInvite && !retry) return null
@@ -212,7 +214,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
         </Button>
       )}
       {main && (
-        <Button ref={mainRef} variant="label" color={color} size={size} full onClick={onMain}>
+        <Button ref={mainRef} variant={main.kind === 'support' ? 'secondary' : 'label'} color={color} size={size} full onClick={onMain}>
           {actionWords(main, name)}
         </Button>
       )}
@@ -247,6 +249,8 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   // Your tracker stopped counting (P8.3: its column went private): why, and
   // the way forward when the foot offers Join again, as for one that is gone.
   const stoppedLine = stopped ? (again ? `${stopped} Join again to count with another.` : stopped) : ''
+  // Past the free limit (D-40) it takes no log: said here, where the foot offers Support the app.
+  const readOnly = joined && !stopped && tracker?.overLimit && !tracker.value?.archivedAt && phaseOf(v, now) !== 'ended' ? readOnlyWords(tracker.overLimit, tracker.value?.name) : ''
   let body
   // A read that failed stays on screen while Try again reads it again (busy).
   if (board.loading && !rows.length && !board.error) {
@@ -341,11 +345,13 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   return desk ? (
     <Card title="Standings" pad="lg">
       {body}
+      {readOnly && <p className={s.note}>{readOnly}</p>}
       {note}
     </Card>
   ) : (
     <Section title="Standings" className={s.standings}>
       {body}
+      {readOnly && <p className={s.note}>{readOnly}</p>}
       {note}
     </Section>
   )

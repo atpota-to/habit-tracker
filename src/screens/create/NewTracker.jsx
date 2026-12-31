@@ -13,18 +13,21 @@
 // (Back and the primary). Desktop: Cancel · New tracker · 2 of 4 on top,
 // then the steps, the form and the live preview (DD4).
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, trackerPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, TRACKERS_PATH, isPushed, trackerPath } from '../../app/nav.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useCreateTracker } from '../../hooks/useCreateTracker.js'
 import { useTrackerSettingsReveal } from '../../hooks/useTrackerSettingsReveal.js'
 import { pushToast } from '../../state/toastStore.js'
+import { useRoom } from '../../state/trackerStore.js'
 import { Button, ResponsiveSheet, ScrollFoot, StepList } from '../../ui'
 import { LIBRARY_IDS } from '../../utils/library.js'
 import { EMOJI_BLOCKER, ONE_PAGE, STEPS, autoPreviewTile, heartToPick, kindOf, madeWords, pathForStep, pickKind, reachableStep, stepBlocker, stepForPath, stepValue } from '../../utils/trackerForm.js'
 import { connectionBlocker } from '../../utils/connectionForm.js'
 import { PICK_WHO } from '../../utils/healthData.js'
+import { roomNote, trackersFullWords } from '../../utils/limits.js'
+import LimitNote from '../shared/LimitNote.jsx'
 import { DetailsStep, GoalStep, KindStep, WhoStep } from './Steps.jsx'
 import OnePage from './OnePage.jsx'
 import Preview from './Preview.jsx'
@@ -37,6 +40,7 @@ const TITLES = {
   goal: 'Want a goal?',
   who: 'When, and who sees it',
   [ONE_PAGE]: 'Everything on one page',
+  full: 'There’s no room for another',
 }
 
 const NEXT_WORDS = { kind: 'Next', details: 'Next: goal', goal: 'Next: when and who' }
@@ -53,6 +57,7 @@ export default function NewTracker() {
     return kind === 'auto' || LIBRARY_IDS.includes(kind) ? pickKind(null, kind) : undefined
   })
   const c = useCreateTracker(initial)
+  const room = useRoom()
   // ?in=personal (Settings → Private spaces, "Just you"): who can see it
   // starts on your own private space, still changeable on the who step.
   const [startIn] = useState(() => new URLSearchParams(location.search).get('in'))
@@ -133,6 +138,30 @@ export default function NewTracker() {
       return <Navigate to={p ? `${NEW_TRACKER_PATH}/${p}` : NEW_TRACKER_PATH} replace />
     }
   }
+
+  // No room for another (D-40), said before anything is chosen. A draft
+  // already under way stays; making it says so instead.
+  if (room.trackers === 0 && !hasDraft)
+    return (
+      <FocusScreen name="create" labelledBy={titleId} title="New tracker" exit={{ label: 'Cancel', ariaLabel: 'Cancel the new tracker', onClick: exit }} bodyClassName={s.body}>
+        <div className={s.full}>
+          <h1 id={titleId} className={s.title}>
+            {TITLES.full}
+          </h1>
+          <LimitNote
+            size="md"
+            className={s.fullNote}
+            action={
+              <Button variant="outline" href={LIST_PATH} linkAs={Link} replace>
+                See your trackers
+              </Button>
+            }
+          >
+            {trackersFullWords(room)}
+          </LimitNote>
+        </div>
+      </FocusScreen>
+    )
 
   const onePage = step === ONE_PAGE
   const last = step === 'who' || onePage
@@ -242,6 +271,7 @@ export default function NewTracker() {
             <h1 id={titleId} className={s.title}>
               {TITLES[step]}
             </h1>
+            {(step === 'kind' || onePage) && roomNote(room.trackers) && <p className={s.lede}>{roomNote(room.trackers)}</p>}
             {step === 'goal' && <p className={s.lede}>Optional. You can change it any time.</p>}
             {step === 'kind' && <KindStep c={c} kindProps={kindProps} sportProps={sportProps} onIdea={(d) => {
               c.setDraft(d)

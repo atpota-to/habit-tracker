@@ -44,6 +44,11 @@
   margin-top: var(--s-2);
 }
 
+/* View only, past the free limit (D-40). */
+.viewOnly {
+  margin: var(--s-2) 6px var(--s-4);
+}
+
 .empty {
   margin-top: var(--s-3);
 }

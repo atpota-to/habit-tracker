@@ -9,10 +9,12 @@
 import { Button, Pick } from '../../ui'
 import { addRow, logNumber, privatePartSpace, stepCounter, tapToggle, toggleArchive, toggleMilestone, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
+import { openLibrarySheet, openLogSheet, openSupport } from '../../app/overlays.js'
 import { startClockWithToast, stopClockWithToast, useTrackerClock } from '../../hooks/useTrackerClock.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { mainAction } from '../../utils/trackerPage.js'
+import { isReadOnly } from '../../utils/limits.js'
+import { liveMatchRkey } from '../../utils/game.js'
 import { presetWrite } from '../../utils/trackerPageLog.js'
 import { lastSession } from '../../utils/dataset.js'
 import { sportOf } from '../../utils/workout.js'
@@ -37,10 +39,12 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const color = colorIdOf(tracker)
   // A timer's foot chooses the category before Start (time/TimeFoot); a
   // game's starts, scores and ends a match (game/GameFoot). Archived, they
-  // fall through to Unarchive.
+  // fall through to Unarchive, and past the free limit (D-40) to Support the
+  // app, but for a match in play, which can still be ended.
   const substrate = substrateOf(tracker)
-  if (!tracker.value?.archivedAt && substrate === 'time') return <TimeFoot tracker={tracker} size={size} className={className} />
-  if (!tracker.value?.archivedAt && substrate === 'game') return <GameFoot tracker={tracker} size={size} className={className} />
+  const ending = !tracker.value?.archivedAt && substrate === 'game' && !!liveMatchRkey(entries)
+  if (!isReadOnly(tracker) && substrate === 'time') return <TimeFoot tracker={tracker} size={size} className={className} />
+  if ((!isReadOnly(tracker) || ending) && substrate === 'game') return <GameFoot tracker={tracker} size={size} className={className} />
 
   const onQuick = async () => {
     if (!quick) return
@@ -74,6 +78,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
     else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
     else if (main.kind === 'unarchive') toggleArchive(tracker)
     else if (main.kind === 'library') openLibrarySheet(tracker.uri)
+    else if (main.kind === 'support') openSupport()
   }
 
   if (!main && !quick) {
@@ -82,6 +87,16 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
         <p className={s.footReason}>{reason}</p>
       </div>
     ) : null
+  }
+  if (main?.kind === 'support') {
+    return (
+      <div className={[s.foot, s.footLimit, className].filter(Boolean).join(' ')}>
+        <p className={s.footReason}>{reason}</p>
+        <Button variant="secondary" size={size} onClick={onMain}>
+          {main.label}
+        </Button>
+      </div>
+    )
   }
   return (
     <div className={[s.foot, className].filter(Boolean).join(' ')} data-label={color}>

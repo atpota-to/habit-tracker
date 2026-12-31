@@ -9,6 +9,7 @@ import { resolveMilestones, stepsInOrder } from './project.js'
 import { figureUnit, isMeasured, storedToDisplayNumber } from './figures.js'
 import { privateFieldKeys, privatePartsHold, publicRow, publicValueOf, routeHold, unjoinRow } from './fieldPrivacy.js'
 import { isMovingField } from './workout.js'
+import { markOver } from './limits.js'
 
 export function downloadFile(filename, mime, content) {
   const blob = new Blob([content], { type: mime })
@@ -206,11 +207,12 @@ function publicEntries(byTracker) {
 // `entryParts` beside them, as the store reads it from the personal space.
 // `folders` are the public folder records (an area's public members), and an
 // area's private part (D-27, P8.4: its whole order, trackers kept in the
-// personal space included) is in `folderParts`, read from there too.
+// personal space included) is in `folderParts`, read from there too. What the
+// app limits (D-40) is no part of a record, so the store's marks stay out.
 export function exportDocument(state = {}, now = new Date()) {
   return {
     exportedAt: now.toISOString(),
-    trackers: state.trackers || [],
+    trackers: markOver(state.trackers || [], new Set()),
     entriesByTracker: publicEntries(state.entriesByTracker),
     entryParts: state.entryParts || [],
     folderParts: state.folderParts || [],
@@ -220,7 +222,7 @@ export function exportDocument(state = {}, now = new Date()) {
     follows: state.follows || [],
     likes: state.likes || [],
     blocks: state.blocks || [],
-    dashboards: state.dashboards || [],
+    dashboards: markOver(state.dashboards || [], new Set()),
     widgets: state.widgets || [],
     preferences: state.preferences ?? null,
     profile: state.profile ?? null,

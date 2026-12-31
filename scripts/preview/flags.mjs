@@ -76,7 +76,7 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 }
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore', 'appstore-ending', 'patreon']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'ended', 'appstore', 'appstore-ending', 'patreon']
 
 // What goes on billing them in each (docs/design/account-deletion.md §9.2).
 const BILLING_OF = {
@@ -474,9 +474,24 @@ export function absentName(arg) {
 }
 
 /**
+ * --limits <trackers>[/<boards>]: what the fake BFF says the app allows without
+ * supporting it (D-40): `{ trackers, boards }`, null for no limit. "5/1" is
+ * five active trackers and one custom board, "5" five trackers alone, "-/1"
+ * one board alone.
+ */
+export function parseLimits(spec) {
+  const m = /^(\d+|-)(?:\/(\d+|-))?$/.exec(String(spec || '').trim())
+  const count = (v) => (v === undefined || v === '-' ? null : Number(v))
+  const out = m && { trackers: count(m[1]), boards: count(m[2]) }
+  if (!out || out.trackers === 0 || (out.trackers === null && out.boards === null)) throw new Error(`--limits ${spec}: want <trackers>[/<boards>], as 5/1, 5 or -/1`)
+  return out
+}
+
+/**
  * What a run-wide flag appends to a file name, so shots with and without it
  * never overwrite each other: -accounts, -social, -appview-<mode>, -pds-<mode>[-<who>],
- * -unread, -referral, -referrals-<n>, -stripe-<mode>, -bsky-profile,
+ * -unread, -referral, -referrals-<n>, -stripe-<mode>,
+ * -limits-<trackers>-<boards> (`no` for no limit), -bsky-profile,
  * -offline, -cold (alone) or -first-load-<mode>[-warm] (-warm with
  * --no-cold), -fail-writes-<kind>[-<collection>], -report-<mode> (any but
  * the default, sent), -share-<tracker>[-<trigger>], and last
@@ -500,6 +515,7 @@ export function flagSuffix(sc = {}) {
     sc.referral && 'referral',
     sc.referrals && `referrals-${sc.referrals}`,
     sc.stripe && `stripe-${sc.stripe}`,
+    sc.limits && `limits-${sc.limits.trackers ?? 'no'}-${sc.limits.boards ?? 'no'}`,
     sc.bskyProfile && 'bsky-profile',
     sc.offline && 'offline',
     sc.updating && (sc.updating === 'reload' ? 'updating-reload' : 'updating'),
@@ -558,7 +574,8 @@ const json = (body, status = 200, headers = {}) => ({
  * The BFF routes these flags own, or null for shoot.mjs#handleBff's own:
  *   /api/stripe/status                with --stripe: off (not configured),
  *                                     configured (no subscription),
- *                                     supporter (an active monthly one) or
+ *                                     supporter (an active monthly one),
+ *                                     ended (that one, over ten days ago) or
  *                                     appstore (an active yearly one bought
  *                                     in the iOS app, none through Stripe),
  *                                     appstore-ending (that one, cancelled)
@@ -577,7 +594,7 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     shoot.mjs's: the request is held)
  * `state` is per browser context ({ blobs: 0 }).
  */
-export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites = null, report = null, state }) {
+export function bffExtra(route, { http, xrpc = '', postData, stripe, limits = null, now = new Date(), failWrites = null, report = null, state }) {
   const failed = failedWrite(route, { http, xrpc, postData, failWrites })
   if (failed) return failed
   const refused = route === '/moderation/report' && http === 'POST' ? reportAnswer(report) : null
@@ -591,11 +608,14 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
       supporter:
         stripe === 'supporter'
           ? { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }
+          : stripe === 'ended'
+          ? { active: false, tier: 'monthly', source: 'stripe', sources: [], endedAt: new Date(now.getTime() - 10 * 86400000).toISOString() }
           : stripe.startsWith('appstore')
             ? { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }
             : stripe === 'patreon'
               ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
               : null,
+      ...(limits ? { limits } : {}),
       billing: billingOf(stripe),
     })
   }

@@ -18,6 +18,7 @@ import { hasConnection } from './connection.js'
 import { isSpaceUri } from './spaceUri.js'
 import { colorIdOf } from './trackerGlyph.js'
 import { sourceName } from './trackerPage.js'
+import { isReadOnly } from './limits.js'
 
 /** Monday first (D-18). */
 export const WEEKDAYS = [
@@ -166,13 +167,13 @@ export function trackerCount(n) {
   return `${c} ${c === 1 ? 'tracker' : 'trackers'}`
 }
 
-const isLive = (t) => !!t && !t.value?.archivedAt
+const isLive = (t) => !!t && !isReadOnly(t)
 const inSpace = (t) => !!t && (!!t.space || isSpaceUri(t.uri))
 
 /**
  * Can a check-in ask this tracker? The one rule the setup shares with the
  * flow (utils/checkin.js#classify, utils/checkinFlow.js#sequenceFor):
- * present, not archived, not in a space and not auto-tracked (a connected
+ * present, not archived nor past the free limit (D-40), not in a space and not auto-tracked (a connected
  * tracker fills itself in, so no card asks it).
  */
 export const canAsk = (t) => isLive(t) && !inSpace(t) && !hasConnection(t)
@@ -552,6 +553,7 @@ export function notAskedWhy(t) {
   if (inSpace(t)) return 'In a space, so it can’t be added: anyone can look up a check-in'
   if (hasConnection(t)) return `Logs itself from ${sourceName(t.value?.connection?.collection)}, so a check-in doesn’t ask it`
   if (t.value?.archivedAt) return 'Archived, so it isn’t asked'
+  if (t.overLimit) return 'Read only, so it isn’t asked'
   return ''
 }
 
@@ -561,8 +563,9 @@ export function notAskedWhy(t) {
  *   [{ uri, name, color, included, blocked: 'space' | 'connected' | null,
  *      archived, connected, why }]
  * A space tracker is never added; an auto-tracked one isn't either, but one
- * already in the check-in can be taken out. Archived trackers appear only
- * while they are in the check-in (so you can take them out).
+ * already in the check-in can be taken out. Archived trackers, and those past
+ * the free limit (D-40), appear only while they are in the check-in (so you can
+ * take them out).
  */
 export function trackerChoices(trackers, included = []) {
   const set = new Set(included)
@@ -570,7 +573,7 @@ export function trackerChoices(trackers, included = []) {
   for (const t of trackers || []) {
     if (!t?.uri) continue
     const on = set.has(t.uri)
-    const archived = !!t.value?.archivedAt
+    const archived = isReadOnly(t)
     if (archived && !on) continue
     const connected = hasConnection(t)
     const blocked = inSpace(t) ? 'space' : connected && !on ? 'connected' : null
@@ -590,7 +593,7 @@ export function orderRows(list, trackersByUri) {
   for (const uri of list || []) {
     const t = trackersByUri?.get?.(uri)
     if (!t || inSpace(t) || out.some((r) => r.uri === uri)) continue
-    const archived = !!t.value?.archivedAt
+    const archived = isReadOnly(t)
     const connected = hasConnection(t)
     out.push({ uri, tracker: t, name: String(t.value?.name || '').trim() || 'Untitled', color: colorIdOf(t), archived, connected, asked: canAsk(t), why: notAskedWhy(t) })
   }

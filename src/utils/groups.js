@@ -45,6 +45,7 @@ import {
   recordToDisplay,
 } from './figures.js'
 import { goalFigure, goalFigureOpts, goalStoredScale } from './figureHelpers.js'
+import { isReadOnly } from './limits.js'
 
 /* ==========================================================================
    Small words
@@ -113,6 +114,10 @@ export function phaseOf(v, now = new Date()) {
   if (end && today > end) return 'ended'
   return 'active'
 }
+
+/** The uris of a challenge list's (hooks/useChallengeList.js) that are over, or gone (D-40). */
+export const challengesOver = (items, now = new Date()) =>
+  (items || []).filter((it) => it.state === 'missing' || (it.challenge && phaseOf(it.challenge.value, now) === 'ended')).map((it) => it.uri)
 
 /** A window's day as it can be said: '' for one that names no date ("2026-13-45", another app's). */
 export const saidDay = (iso) => {
@@ -796,7 +801,7 @@ export function notInvited(challenge, viewerDid) {
 export function actionWords(main, name) {
   if (!main?.label) return ''
   const n = String(name || '').trim()
-  if (!n || main.label.includes(n) || main.kind === 'milestone') return main.label
+  if (!n || main.label.includes(n) || main.kind === 'milestone' || main.kind === 'support') return main.label
   if (main.kind === 'start' || main.kind === 'stop' || main.kind === 'unarchive') return `${main.label} ${n}`
   if (main.label === 'Add a note') return `Add a note to ${n}`
   if (main.label === 'Pick one') return `Pick one for ${n}`
@@ -905,7 +910,7 @@ const KIND_BY_ID = Object.fromEntries(SCRATCH_KINDS.map((k) => [k.id, k]))
 
 /** Your trackers a challenge can be built from: live, a challenge substrate, not a game. */
 export function sourceTrackers(trackers) {
-  return (trackers || []).filter((t) => !t?.value?.archivedAt && CHALLENGE_SUBSTRATES.includes(substrateOf(t)) && !(substrateOf(t) === 'number' && t.value?.connection))
+  return (trackers || []).filter((t) => !isReadOnly(t) && CHALLENGE_SUBSTRATES.includes(substrateOf(t)) && !(substrateOf(t) === 'number' && t.value?.connection))
 }
 
 /**

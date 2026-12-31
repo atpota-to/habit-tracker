@@ -68,6 +68,7 @@ import { paceClause, workoutRowWords, workoutWeek } from './trackerPage.js'
 import { isWorkout } from './workout.js'
 import { libraryOf, libraryRowWords } from './library.js'
 import { broadcastFields, privateFieldKeys, privatePartsHold } from './fieldPrivacy.js'
+import { isReadOnly } from './limits.js'
 
 /** An upcoming check-in this close (minutes) reads as the hero's "6 to go" (D1 at 20:20, asking at 20:30). */
 export const SOON_MINUTES = 60
@@ -694,8 +695,8 @@ export function soFarToday({ trackers = [], entriesByTracker = {}, config = null
  * (no projects), split into what has nothing logged today and what has,
  * in check-in order then store order: { todo: Tracker[], done: Tracker[],
  * all: Tracker[] } (`all` is both in that order, for steadySplit). An
- * auto-tracked tracker is never "to log": it shows only once it has
- * something today.
+ * auto-tracked tracker, or one past the free limit (D-40), is never "to
+ * log": it shows only once it has something today.
  */
 export function todayTrackers({ trackers = [], entriesByTracker = {}, config = null, now }) {
   const key = validDate(now) ? dayKey(now) : null
@@ -705,7 +706,7 @@ export function todayTrackers({ trackers = [], entriesByTracker = {}, config = n
   for (const t of inCheckinOrder(trackers, config)) {
     if (!live(t) || substrateOf(t) === 'project') continue
     const logged = key && entriesOf(entriesByTracker, t.uri).some((e) => e?.value?.date === key)
-    if (!logged && hasConnection(t)) continue
+    if (!logged && (hasConnection(t) || isReadOnly(t))) continue
     ;(logged ? done : todo).push(t)
     all.push(t)
   }
@@ -815,7 +816,7 @@ export function newWeekReadings({ trackers = [], entriesByTracker = {}, config =
   const lastWeek = new Set(weekKeys(lastAnchor, now))
   const out = []
   for (const t of inCheckinOrder(trackers, config)) {
-    if (!live(t) || !hasActiveGoal(t)) continue
+    if (!t || isReadOnly(t) || !hasActiveGoal(t)) continue
     const g = goalOf(t)
     if (!isWeeklyGoal(g)) continue
     const entries = entriesOf(entriesByTracker, t.uri)
