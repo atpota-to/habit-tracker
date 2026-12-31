@@ -10,7 +10,7 @@
 // Signed out (a public page, P6.19) the kinds that need an account (the
 // composer posts, the log sheet logs, a report is sent as you, an import
 // writes workouts, Accounts switches, the library sheet keeps a book or a
-// film, a copy is made in your repo: overlays.js#OVERLAY_NEEDS_ACCOUNT) never
+// film, support is yours, a copy is made in your repo: overlays.js#OVERLAY_NEEDS_ACCOUNT) never
 // open: one asked for is closed at once, before it draws, so a stray control
 // can't put a sheet over a page that writes nothing.
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
@@ -27,6 +27,7 @@ const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
 const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.jsx'))
 const AccountsSheet = lazy(() => import('../screens/accounts/AccountsSheet.jsx'))
 const LibrarySheet = lazy(() => import('../screens/library/LibrarySheet.jsx'))
+const SupportSheet = lazy(() => import('../screens/settings/SupportSheet.jsx'))
 const WhoCanSeeSheet = lazy(() => import('../screens/shared/WhoCanSeeSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
@@ -78,6 +79,11 @@ const KINDS = {
   accounts: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <AccountsSheet open={open} intent={payload?.intent ?? null} onClose={onClose} />
+    </Suspense>
+  ),
+  support: ({ open, onClose }) => (
+    <Suspense fallback={null}>
+      <SupportSheet open={open} onClose={onClose} />
     </Suspense>
   ),
   library: ({ open, payload, onClose }) => (

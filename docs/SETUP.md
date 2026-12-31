@@ -77,6 +77,23 @@ on a server of its own) — plus **Supabase**.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ✅ **`sql/035_level_scoring.sql` is applied** (D-46, 2026-12-31, on
+  `zdzjtziydmwkxbzlkwxv`, as `trackerapp_035_level_scoring`), as the web app
+  with the same scoring was merged. It replaces the levels view alone and can be
+  run again. The copy applied differs from the file only in its comments, which
+  call the decision D-44, its number before `main`'s came in. The view there
+  before it was not 023's but one `trackerapp_025_review_fixes` made (§1), and
+  035 keeps what that one added: a follow or a like counts once however many
+  records name it, naming yourself as your referrer earns nothing, and one
+  account is read by the tables' `did` indexes. To go back, drop the view
+  (no other view reads it), make it from that migration's text (in
+  `supabase_migrations.schema_migrations`), and set `security_invoker = true` on
+  it, which that text leaves out.
+- ▢ **The six trackers' lexicons aren't published with `reached`** (D-46):
+  `node scripts/publish-lexicons.mjs --publish`, the owner's, since it signs in as
+  the brand account. The web app writes the field already. Until then the
+  published schemas don't describe it, and nothing refuses it: a schema lets a
+  record hold fields it doesn't name, and no permission changes with it.
 - ✅ **The feeds' view** (D-38): the shared project has had
   `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
   `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
@@ -169,6 +186,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
 | `sql/034_terms_and_email.sql` | `trackerapp_terms_acceptances` (who accepted which version of the terms, D-40); on `trackerapp_account_emails`, `withheld` (set by hand for someone who asked us not to keep their address; a trigger then clears the address and both choices at every write) and an address that may be empty only on such a row (D-41); 032's `trackerapp_account_dids` and 031's `trackerapp_forget_private` again, with both tables; after `027_account_email`, `028_email_sending` and 032, before the backend that reads them, and again after any re-run of 028, 031 or 032 | on, **no policies**, revoked from anon/authenticated → service-role only |
+| `sql/035_level_scoring.sql` | the `trackerapp_levels` view under D-46's scoring (`src/utils/leveling.js`); after 023, with the web app that has the same rules | (a view, `security_invoker`) |
 | `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
@@ -190,7 +208,8 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > project also has `trackerapp_025_review_fixes`, from a branch never merged:
 > the leaderboard's newest-participant dedupe and its `score` column, the
 > `trackerapp_feed_entries` view, `trackerapp_inactive_accounts` and a purge
-> function, and supporters' column grants. `025_units.sql` and
+> function, supporters' column grants, and a levels view read one account at a
+> time (`035_level_scoring.sql` replaced it and keeps its rules). `025_units.sql` and
 > `026_routes.sql` are written over it, so they keep what it added.
 >
 > **`027_supporters_apple.sql` is ✅ applied** (2026-12-17, as
@@ -324,6 +343,8 @@ import the same repo twice.
 | `NATIVE_HTTPS_REDIRECTS` | optional, the iOS app's sign-in, and signing in as a group: a claimed https callback such as `https://<frontend>/oauth/native` (exact; an associated domain of the app; leave unset until the app ships; `backend/README.md` "Native app sign-in") |
 | `NATIVE_REDIRECT_URIS` | optional fallback for the iOS app's sign-in, and signing in as a group: `app.ethogram://oauth/callback` (exact). Any app can claim a scheme, so a scheme sign-in (not a group's, which brings no session back) forces the account's consent page and is refused where the server can't show one; don't set it in production where the https kind works |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONTHLY`, `STRIPE_PRICE_YEARLY` | optional, Stripe supporters (`docs/SUPPORTERS.md`; needs `sql/016` and `sql/027`). The webhook secret is required with Stripe on: without it the webhook applies nothing |
+| `STRIPE_PORTAL_CONFIGURATION` | optional, the billing portal configuration for this app; the Stripe account is shared with Anisota, whose own is the default (`docs/SUPPORTERS.md`) |
+| `FREE_TRACKERS`, `FREE_BOARDS` | optional, the free limits (D-43): active trackers and custom boards without supporting the app. Unset, no limit; neither applies until Stripe can take a payment |
 | `APPSTORE_BUNDLE_ID`, `APPSTORE_APP_APPLE_ID` | optional, App Store supporters from the iOS app: `app.ethogram` and the app's Apple ID (App Store Connect → App Information); both, or the `/api/appstore/*` endpoints answer `503 not_configured` |
 | `APPSTORE_SANDBOX_BADGES` | `false` in production (`true` lets TestFlight and sandbox purchases light the badge, only on a backend with its own Supabase project, never one sharing production's `SUPABASE_URL`: the public view reads each row's `counts` alone, so its Sandbox rows would light production's badge, and production's session tokens work there too) |
 | `APPSTORE_ONLINE_CHECKS` | optional, `false` turns off OCSP checks on Apple's certificates (default on) |

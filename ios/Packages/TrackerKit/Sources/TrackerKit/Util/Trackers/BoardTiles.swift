@@ -193,6 +193,11 @@ public enum BoardTiles {
                                  locale: Locale) -> TileModel {
         let page = PageReader(now: now, cal: cal, locale: locale, viewer: viewer)
         var m = TileReader(t, entries, page, weekOffset, ctx, live: Double(liveSeconds ?? 0), device).model()
+        if t.overLimit != nil {
+            // Past the free limit (D-43) it says so where its short text goes.
+            (m.meta, m.metaShort) = (LimitsWords.readOnlyShort, LimitsWords.readOnlyShort)
+            if !m.summary.isEmpty { m.summary += ", read only" }
+        }
         guard weekOffset == 0, !jsTruthy(t.value["archivedAt"]) else { return m }
         let pace = TrackerPage.paceClause(t, entries, now: now, cal: cal, locale: locale, partsState: ctx?.partsState, line: m.unit,
                                           viewer: viewer)
@@ -452,7 +457,7 @@ private extension TileReader {
         let typed = jsNumber(t.value["entry"]?.objectValue?["step"])
         let step = typed > 0 ? typed : 1
         // Filled in by another app or by Health, it takes no plus.
-        let byHand = TrackerPage.filledBy(t, device: device) == nil && !jsTruthy(t.value["archivedAt"])
+        let byHand = TrackerPage.filledBy(t, device: device) == nil && !t.isReadOnly
         let action = thisWeek && byHand
             ? TileActionModel(step: step, label: "Add \(JSFormat.formatNum(step, locale: page.locale)) to \(name)") : nil
         if thisWeek, let target = Kept.paceFor(t), target != 0, !target.isNaN {

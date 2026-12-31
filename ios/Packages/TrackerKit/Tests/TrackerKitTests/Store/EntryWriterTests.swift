@@ -80,6 +80,20 @@ import Testing
         #expect(entries(run)[1].entry.value == .max)
     }
 
+    /// When a past day was first written is what XP goes by
+    /// (`XPWeights.lateDays`), so logging it again keeps that; today is written
+    /// now.
+    @Test func aPastDayKeepsWhenItWasWritten() async throws {
+        let run = await own(.number, "run"), first: JSONValue = "2020-01-01T08:00:00.000Z"
+        for date in ["2026-10-16", Self.today] {
+            store.logNumber(run, value: 1, date: date)
+            store.changeEntry(deterministicEntryRkey(trackerUri: run.uri, date: date), of: run.uri) { $0.value["createdAt"] = first }
+            store.logNumber(run, value: 3, date: date)
+        }
+        #expect(entries(run).map(\.dayValue) == [DayValue(date: "2026-10-16", value: 3), DayValue(date: Self.today, value: 3)])
+        #expect(entries(run).map { $0.value["createdAt"] } == [first, .string(Self.now)])
+    }
+
     /// Something other than a number takes none of these.
     @Test func numbersOnly() async {
         let garden = await own(.list, "garden")
@@ -112,8 +126,13 @@ import Testing
         #expect(world.messages == ["This tracker is archived. Unarchive it to log."])
         #expect(store.stepCounter(run) == CounterResult(ok: false) && world.haptics.felt.isEmpty)
         #expect(store.entriesByTracker.isEmpty && world.queued.isEmpty)
+        // A day with nothing on it is a log (00 C-304).
+        #expect(store.editDay(run, date: Self.today, value: 2) == OkResult(ok: false, refusal: .archived))
+        #expect(store.entriesByTracker.isEmpty && world.queued.isEmpty)
         // What is logged already can be corrected.
-        #expect(store.editDay(run, date: Self.today, value: 2).ok)
+        let swim = await own(.number, "swim")
+        #expect(store.logNumber(swim, value: 1).ok && store.toggleArchive(swim).ok)
+        #expect(store.editDay(swim, date: Self.today, value: 2).ok)
     }
 
     /// §5.16 4.

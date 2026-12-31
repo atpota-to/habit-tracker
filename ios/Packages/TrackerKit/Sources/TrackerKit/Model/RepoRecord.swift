@@ -50,6 +50,11 @@ public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {
     /// The private part joined into one of the owner's dataset rows; set only
     /// on a joined row.
     public var part: JoinedPart?
+    /// The free limit it is past (D-43; `Limits`), of trackers or of custom
+    /// boards; nil for one in use. The store marks the account's own as its
+    /// state changes. No part of the record: neither the snapshot nor an export
+    /// carries it.
+    public var overLimit: Int?
 
     public var id: String { uri }
 

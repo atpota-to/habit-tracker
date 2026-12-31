@@ -57,6 +57,7 @@ function checkinsBlocked(tracker) {
   if (tracker.space) return SPACE_CHECKINS
   if (hasConnection(tracker)) return 'It logs itself from another app, so a check-in has nothing to ask.'
   if (tracker.value?.archivedAt) return "It's archived, so no check-in asks about it. Unarchive it to be asked again."
+  if (tracker.overLimit) return "It's read only, so no check-in asks about it."
   return ''
 }
 

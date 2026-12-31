@@ -61,9 +61,17 @@ public extension TrackerStore {
         await saveProgress(["equippedBadge": .set(.string(id ?? ""))])
     }
 
-    /// The celebration of `level` was seen, on every device.
+    /// A level was said, on every device: in the public progress record, so
+    /// never a level private spaces lifted (`LevelClaim`).
     func markLevelClaimed(_ level: Double) async {
         await saveProgress(["claimedLevel": .set(.int(Int(exactly: max(0, level.rounded(.down))) ?? 0))])
+    }
+
+    /// The same on this device alone, where your own level counts whole.
+    func markLevelSaid(_ level: Int) {
+        guard did != nil else { return }
+        levelSaid = max(0, level)
+        persist()
     }
 }
 
@@ -89,7 +97,8 @@ public extension TrackerStore {
         for item in items {
             let id = item.id.flatMap { $0.isEmpty ? nil : $0 }
             if let id, uris[id] != nil { continue }
-            guard let tracker = createTracker(item.substrate, fields: item.fields) else { continue }
+            // No room for the rest (D-43).
+            guard let tracker = createTracker(item.substrate, fields: item.fields) else { break }
             if let id { uris[id] = tracker.uri }
             made.append(tracker)
         }

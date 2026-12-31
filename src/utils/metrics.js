@@ -138,6 +138,23 @@ export function habitStreak(entries, period = 'daily', target = 1, now = new Dat
   return streak
 }
 
+// The longest run of met periods up to `now`, the one under way or any before
+// it: what habitStreak has ever read. A break ends a run and takes nothing back.
+export function longestStreak(entries, period = 'daily', target = 1, now = new Date()) {
+  const map = periodData(entries, period)
+  const today = periodKey(momentOf(now), period)
+  const met = Object.keys(map).filter((k) => k <= today && map[k].count >= target).sort()
+  let longest = 0
+  let run = 0
+  let last = null
+  for (const k of met) {
+    run = last !== null && periodKey(prevPeriodStart(new Date(`${k}T00:00:00`), period), period) === last ? run + 1 : 1
+    longest = Math.max(longest, run)
+    last = k
+  }
+  return longest
+}
+
 // Number of met periods (target reached).
 export function successCount(entries, period = 'daily', target = 1) {
   const map = periodData(entries, period)

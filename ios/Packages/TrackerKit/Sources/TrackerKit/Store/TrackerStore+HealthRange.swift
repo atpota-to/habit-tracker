@@ -177,7 +177,7 @@ extension TrackerStore {
         let wentRows = followHealth(now)
         let keys = now.isWorkout ? ["sport", "fields", "routes"] : ["unit", "scale", "dimension"]
         guard wentRows || keys.contains(where: { before.value[$0] != now.tracker.value[$0] }) else {
-            if before.tracker.isArchived, !now.tracker.tracker.isArchived { continueHealthPast() }
+            if before.isReadOnly, !now.tracker.isReadOnly { continueHealthPast() }
             return
         }
         let generation = generation, due = healthDueAfresh(now, wentRows: wentRows)

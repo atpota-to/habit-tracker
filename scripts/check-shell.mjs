@@ -727,7 +727,7 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(isFlowPath('/profile/did:plc:me/app.ethogram.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
-  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report', 'who']), 'every kind drawn needs an account, the import sheet, Accounts, the library sheet and who can see a copy too')
+  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report', 'support', 'who']), 'every kind drawn needs an account, the import sheet, Accounts, the library sheet, who can see a copy and supporting the app too')
   const acc = overlays.openAccounts('add')
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
@@ -1358,7 +1358,7 @@ else if (bundled) {
       ['createTracker', () => store.createTracker('number', { name: 'Run', inputMethod: 'value' }), null],
       ['updateTracker', () => store.updateTracker(run, { name: 'Run far' }), undefined],
       ['setGoal', () => store.setGoal(run, { type: 'reach', target: 20 }), undefined],
-      ['toggleArchive', () => store.toggleArchive(run), undefined],
+      ['toggleArchive', () => store.toggleArchive(run), { ok: false }],
       ['deleteTracker', () => store.deleteTracker(run), undefined],
       ['createChallenge', () => store.createChallenge({ name: 'Autumn', substrate: 'number' }), null],
       ['updateChallenge', () => store.updateChallenge(challenge, { name: 'Winter' }), undefined],

@@ -94,6 +94,8 @@ import TrackerKit
         let tracker = try await tracker(id), name = tracker.tracker.name
         guard tracker.substrate == substrate else { throw IntentFailure.refused(.wrongKind(name: name, expected: kind)) }
         if tracker.tracker.isArchived { throw Self.failure(.archived) }
+        // Past the free limit (D-43).
+        if let limit = tracker.overLimit { throw Self.failure(.readOnly(limit)) }
         if store.isFilledByApp(tracker) { throw IntentFailure.connected(name) }
         if store.trackerSnapshot(tracker).isConnected { throw Self.failure(.logsItself(name)) }
         return tracker
@@ -138,7 +140,7 @@ import TrackerKit
 
     func trackers() async throws -> [TrackerSnapshot] {
         guard try await hasAccount() else { return [] }
-        return store.trackers.filter { !$0.tracker.isArchived }.map(store.trackerSnapshot)
+        return store.trackers.filter { !$0.isReadOnly }.map(store.trackerSnapshot)
     }
 
     func trackers(ids: [String]) async throws -> [TrackerSnapshot] {

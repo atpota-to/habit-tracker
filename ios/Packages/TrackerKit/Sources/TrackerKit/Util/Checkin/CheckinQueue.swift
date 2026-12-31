@@ -150,7 +150,7 @@ extension CheckinModel {
         let date = read?.date ?? (isDay(day) ? day : nil)
         func holds(_ list: [String]?, _ uri: String) -> Bool { list?.contains { JSText.utf8Equal($0, uri) } ?? false }
         return Self.unique(c?.trackers ?? []).compactMap { uri in
-            guard !SpaceURI.isSpace(uri), let t = trackers[uri], !jsTruthy(t.value["archivedAt"]),
+            guard !SpaceURI.isSpace(uri), let t = trackers[uri], !t.isReadOnly,
                   !Connections.logsItself(t, device: nil) else { return nil }
             let logged = t.substrate?.usesDayRkey == true && date.map { hasEntry(uri, $0) } ?? false
             let status: QueueStatus = if holds(read?.answered, uri) {

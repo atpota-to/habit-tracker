@@ -57,6 +57,10 @@ public struct PendingReferrer: Codable, Sendable, Hashable {
 /// toast says (§2.21). The app shows the toast; an intent speaks the message.
 public enum StoreRefusal: Sendable, Hashable {
     case archived
+    /// Past the free limit, which it carries (D-43).
+    case readOnly(Int)
+    case trackersFull(LimitsRoom)
+    case boardReadOnly(Int), boardsFull(Int)
     /// A tracker that pulls its own data takes no manual log.
     case connected
     /// So does one Apple Health fills in on some device: its name (C-8).
@@ -80,6 +84,10 @@ public enum StoreRefusal: Sendable, Hashable {
     public var message: String {
         switch self {
         case .archived: "This tracker is archived. Unarchive it to log."
+        case .readOnly(let limit): LimitsWords.readOnly(limit)
+        case .trackersFull(let room): LimitsWords.trackersFull(room)
+        case .boardReadOnly(let limit): LimitsWords.boardReadOnly(limit)
+        case .boardsFull(let limit): LimitsWords.boardsFull(limit)
         case .connected: "It logs itself from another app, so there’s nothing to log by hand."
         case .logsItself(let name): HealthWords.logsItself(name)
         case .guardrail(let words), .space(let words), .unsavedPrivate(let words): words

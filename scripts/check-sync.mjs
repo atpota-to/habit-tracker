@@ -8,7 +8,9 @@
  *                 day it stopped in alone; a distinct count doesn't grow as
  *                 old records leave the read; an import landing after
  *                 Disconnect, or after another source was connected; an
- *                 archived tracker
+ *                 archived tracker; one suggested from another app in first
+ *                 run starting with its last 30 days, or everything (D-45),
+ *                 and what the account's other apps hold read a few pages deep
  *   the outbox    a write the browser won't store goes on in memory, is sent,
  *                 and holds an app update's reload; one sent while a load
  *                 is out stays on screen; a stamp is later than every one
@@ -162,6 +164,7 @@ class Host {
     this.after = null // the same once it is applied: throws an answer lost
     this.reads = null // async (collection) => {}: may throw
     this.listed = null // async (collection) => {}: once the listing is made up, before it is answered
+    this.collections = undefined // what describeRepo lists: an array, none (undefined), or null for a repo that won't list
   }
   put(collection, rkey, value) {
     this.repo.set(`${collection}/${rkey}`, structuredClone(value))
@@ -222,7 +225,11 @@ class Host {
               if (this.empty === collection) return { data: {} }
               return { data: { uri: `at://${this.did}/${collection}/${rkey}`, cid: this.cids.get(`${collection}/${rkey}`), value: structuredClone(value) } }
             },
-            describeRepo: async () => ({ data: { collections: [] } }),
+            describeRepo: async () => {
+              await reach()
+              if (this.collections === null) throw xrpc(500, 'Internal Server Error')
+              return { data: { collections: this.collections || [] } }
+            },
             putRecord: write('put'),
             createRecord: write('put'),
             deleteRecord: write('delete'),
@@ -773,6 +780,141 @@ check('an archived tracker isn’t synced, and catches up once it is back', asyn
   await d.load()
   eq(w.host.all(TC.entry).length, 4, 'no day twice')
   d.close()
+})
+
+// ---- suggested from another app (D-45) ----------------------------------------
+// First run offers a tracker for what another app already keeps; picked, it
+// starts with some of its past (utils/appSuggestions.js#pastFor), brought in
+// quietly behind the next step.
+const suggested = (over = {}) => ({ name: 'Songs played', inputMethod: 'value', unit: 'plays', visibility: 'public', connection: connection({ connectedAt: '2026-10-18T10:00:00.000Z', ...over }) })
+/** A tracker's days on the host that are marked as from before it was connected. */
+const pastDays = (host, tracker) =>
+  host
+    .all(TC.entry)
+    .filter((e) => e.value.tracker === tracker && e.value.backfill)
+    .map((e) => e.value.date)
+    .sort()
+const rkeyOf = (uri) => uri.split('/').pop()
+/** Wait for what was started without being waited on. */
+const until = async (fn, ms = 4000) => {
+  for (let t = 0; t < ms && !fn(); t += 20) await wait(20)
+}
+
+check('a tracker suggested in first run starts with its last 30 days, each marked as past', async () => {
+  const w = world()
+  plays(w.host, range('2026-08-01', '2026-10-18'), 2)
+  const d = await w.device().open()
+  const [t] = await d.store.seedOnboarding([{ id: 'app:music', substrate: 'number', fields: suggested(), past: '2026-09-18' }])
+  await until(() => d.rows(t.uri).length > 1)
+  await d.settle()
+  const days = Object.keys(hostDays(w.host, t.uri))
+  eq([days[0], days[days.length - 1], days.length], ['2026-09-18', '2026-10-18', 31], 'the days on the host')
+  eq(new Set(Object.values(hostDays(w.host, t.uri))).size, 1, 'each whole')
+  const past = pastDays(w.host, t.uri)
+  eq([past[0], past[past.length - 1], past.length], ['2026-09-18', '2026-10-17', 30], 'every day before today is marked as past, and today isn’t')
+  eq(w.host.get(TC.number, rkeyOf(t.uri)).connection.backfilledAt, undefined, 'its whole past isn’t said to be in')
+  eq(d.said(), [], 'and nothing is said')
+  // The next load counts on from today and leaves those days be.
+  plays(w.host, ['2026-10-18'], 3)
+  await d.load()
+  eq([hostDays(w.host, t.uri)['2026-10-18'], Object.keys(hostDays(w.host, t.uri)).length, pastDays(w.host, t.uri).length], [5, 31, 30], 'after a load')
+  d.close()
+})
+
+check('…the days before that day are neither read into it nor taken away', async () => {
+  const w = world({ records: { [TC.number]: { listens: connected({ connectedAt: '2026-10-10T08:00:00.000Z' }) } } })
+  const uri = w.uri('number', 'listens')
+  plays(w.host, range('2026-09-25', '2026-10-18'), 2)
+  // A day counted long ago whose plays have since left the source.
+  await counted(w.host, uri, '2026-08-30', 7)
+  const d = await w.device().open()
+  const res = await d.store.importPastFrom(d.tracker(uri), '2026-10-01')
+  await d.settle()
+  eq([res.ok, res.capped], [true, false])
+  const days = Object.keys(hostDays(w.host, uri))
+  eq([days[0], days[1], days.length], ['2026-08-30', '2026-10-01', 19], 'from its day on, and the old day kept')
+  eq(hostDays(w.host, uri)['2026-08-30'], 7, 'as it was counted')
+  eq(pastDays(w.host, uri), range('2026-10-01', '2026-10-09'), 'the days before it was connected marked')
+  // Anything but a day is refused: it would read as the whole past.
+  for (const bad of ['last month', '', null, 30]) {
+    const odd = await d.store.importPastFrom(d.tracker(uri), bad)
+    await d.settle()
+    eq([odd.ok, Object.keys(hostDays(w.host, uri)).length], [false, 19], `not a day: ${bad}`)
+  }
+  d.close()
+})
+
+check('…Books and Films start with everything, and say so', async () => {
+  const w = world()
+  plays(w.host, range('2026-08-01', '2026-10-18'), 1)
+  const d = await w.device().open()
+  const [t] = await d.store.seedOnboarding([{ id: 'app:books', substrate: 'number', fields: suggested({}), past: 'all' }])
+  await until(() => !!w.host.get(TC.number, rkeyOf(t.uri))?.connection?.backfilledAt)
+  await d.settle()
+  const days = Object.keys(hostDays(w.host, t.uri))
+  eq([days[0], days.length, pastDays(w.host, t.uri).length], ['2026-08-01', 79, 78], 'every day there is')
+  ok(!!w.host.get(TC.number, rkeyOf(t.uri)).connection.backfilledAt, 'marked brought in')
+  eq(d.said(), [], 'quietly')
+  d.close()
+})
+
+check('…made offline, it is counted from today once back, its past left to its settings', async () => {
+  const w = world()
+  plays(w.host, range('2026-10-01', '2026-10-18'), 2)
+  const d = await w.device().open()
+  await d.go(false)
+  const [t] = await d.store.seedOnboarding([{ id: 'app:music', substrate: 'number', fields: suggested(), past: '2026-09-18' }])
+  await wait(300)
+  eq([d.rows(t.uri).length, d.said().filter((m) => /past|history|brought/i.test(m))], [0, []], 'nothing read, nothing said about it')
+  await d.go(true)
+  await d.load()
+  eq(hostDays(w.host, t.uri), { '2026-10-18': 2 }, 'today, once back')
+  eq(w.host.get(TC.number, rkeyOf(t.uri)).connection.backfilledAt, undefined)
+  d.close()
+})
+
+check('…and one with no past asked for is counted from today, as before', async () => {
+  const w = world()
+  plays(w.host, range('2026-10-01', '2026-10-18'), 2)
+  const d = await w.device().open()
+  const [t] = await d.store.seedOnboarding([{ id: 'preset:music', substrate: 'number', fields: suggested() }])
+  await until(() => d.rows(t.uri).length > 0)
+  await d.settle()
+  eq(hostDays(w.host, t.uri), { '2026-10-18': 2 })
+  d.close()
+})
+
+check('what an account’s other apps hold is read a few pages deep, and a failed read is never none', async () => {
+  const w = world()
+  plays(w.host, range('2026-10-01', '2026-10-18'), 30)
+  w.host.put('network.cosmik.card', 'c1', { $type: 'network.cosmik.card', type: 'URL', createdAt: '2026-10-17T09:00:00.000Z' })
+  w.host.put(POST, 'p1', { $type: POST, text: 'hello', createdAt: '2026-10-17T09:00:00.000Z' })
+  w.host.collections = [PLAY, 'network.cosmik.card', POST]
+  const d = await w.device().open()
+  const got = await d.store.readOtherApps()
+  eq(Object.keys(got.reads).sort(), [PLAY, 'network.cosmik.card'].sort(), 'only what can be suggested from')
+  eq([got.reads[PLAY].records.length, got.reads[PLAY].capped, got.reads['network.cosmik.card'].records.length], [300, true, 1], 'three pages of plays, the read cut short')
+  eq(got.reads[PLAY].records[0].playedTime.slice(0, 10), '2026-10-18', 'newest first')
+  eq(w.host.writes.length, 0, 'and nothing is written')
+  // One collection that won't read is left out; the rest still come.
+  w.host.reads = async (collection) => {
+    if (collection === PLAY) throw xrpc(500, 'Internal Server Error')
+  }
+  const part = await d.store.readOtherApps()
+  eq(Object.keys(part.reads), ['network.cosmik.card'], 'a collection that didn’t read isn’t an empty one')
+  w.host.reads = null
+  // The repo that won't list: nothing is known.
+  w.host.collections = null
+  eq(await d.store.readOtherApps(), null, 'a repo that didn’t list')
+  // A repo with none of them costs the one request.
+  w.host.collections = [POST]
+  let reads = 0
+  w.host.reads = async () => void reads++
+  eq([(await d.store.readOtherApps()).reads, reads], [{}, 0], 'only Bluesky: nothing read')
+  w.host.reads = null
+  const store = d.store
+  d.close()
+  eq(await store.readOtherApps(), null, 'signed out, nothing is read')
 })
 
 // ==== the outbox ================================================================

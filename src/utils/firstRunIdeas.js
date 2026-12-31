@@ -16,8 +16,10 @@
 //   findIdea()    the idea typed words already name ("water" is the Water chip)
 //
 // An idea is { id, label, note?, preset, prompt?, slot, asked }:
-//   id         'idea:<key>' (IDEAS), 'preset:<preset id>' (the catalogue) or
-//              'custom:<words>' (typed under "Something else?")
+//   id         'idea:<key>' (IDEAS), 'preset:<preset id>' (the catalogue),
+//              'custom:<words>' (typed under "Something else?") or
+//              'app:<key>' (suggested from another app's records, D-45:
+//              utils/appSuggestions.js, which makes those)
 //   label      the chip's words, and the tracker's name
 //   note       a short second word on the chip ("counts itself")
 //   preset     what draftFromPreset() takes (REAL figures), its emoji (`icon`,
@@ -258,9 +260,15 @@ export function findIdea(text, index) {
   return null
 }
 
-/** Every idea first run knows (IDEAS, then the catalogue), by id. */
-export function ideaIndex(extra = []) {
+/**
+ * Every idea first run knows, by id: what the account's other apps suggest
+ * (`lead`, utils/appSuggestions.js: first, so typed words that name one find
+ * it rather than a preset of the same name), IDEAS, the catalogue, then the
+ * typed ones (`extra`).
+ */
+export function ideaIndex(extra = [], lead = []) {
   const map = new Map()
+  for (const i of lead || []) if (i && !map.has(i.id)) map.set(i.id, i)
   for (const i of IDEAS) map.set(i.id, i)
   for (const g of ideaGroups()) for (const i of g.ideas) if (!map.has(i.id)) map.set(i.id, i)
   for (const i of extra || []) if (i && !map.has(i.id)) map.set(i.id, i)

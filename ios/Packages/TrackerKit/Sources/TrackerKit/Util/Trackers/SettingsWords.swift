@@ -66,6 +66,8 @@ public enum SettingsWords {
     public static let checkinsInSpace = "Check-ins are public records, so a tracker in a space can't be in one. Log it yourself from Trackers."
     public static let checkinsAutomatic = "It logs itself from another app, so a check-in has nothing to ask."
     public static let checkinsArchived = "It's archived, so no check-in asks about it. Unarchive it to be asked again."
+    /// Past the free limit (D-43).
+    public static let checkinsReadOnly = "It's read only, so no check-in asks about it."
 
     /// `checkinsBlocked(tracker)`: why no check-in can ask about it, or nil.
     /// `device` is its Apple Health entry on this device: one that fills in
@@ -74,7 +76,8 @@ public enum SettingsWords {
         if Drafts.nonBlank(t.space) != nil { return checkinsInSpace }
         if Connections.hasConnection(t) { return checkinsAutomatic }
         if Connections.logsItself(t, device: device) { return HealthWords.checkinBlocked }
-        return jsTruthy(t.value["archivedAt"]) ? checkinsArchived : nil
+        if jsTruthy(t.value["archivedAt"]) { return checkinsArchived }
+        return t.isReadOnly ? checkinsReadOnly : nil
     }
 
     // MARK: - The goal's note

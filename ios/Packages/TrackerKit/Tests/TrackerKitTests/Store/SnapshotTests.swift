@@ -14,7 +14,7 @@ import Testing
     static let keys: Set = [
         "trackers", "entriesByTracker", "entryParts", "folderParts", "folders", "challenges", "participations", "follows",
         "likes", "blocks", "dashboards", "widgets", "preferences", "progress", "referral", "profile", "runningTimer",
-        "checkins", "checkinRecords", "known", "recount",
+        "checkins", "checkinRecords", "levelSaid", "known", "recount",
     ]
 
     private func variants(_ file: String) throws -> [(name: String, did: String, snapshot: JSONObject)] {
@@ -104,6 +104,17 @@ import Testing
             #expect(snapshot.paints && (snapshot.recount ?? []).isEmpty)
         }
         #expect(StoreSnapshot(RecordSlices(), runningTimer: nil, known: [], recounts: ["b", "a"]).recount == ["a", "b"])
+    }
+
+    /// The level this device has said; one from before it was kept says none.
+    @Test func levelSaid() throws {
+        #expect(StoreSnapshot(json: ["trackers": [], "levelSaid": 13], did: V.me).levelSaid == 13)
+        for json in [[:], ["levelSaid": .null], ["levelSaid": "13"]] as [JSONObject] {
+            let snapshot = StoreSnapshot(json: json.merging(["trackers": []]) { _, new in new }, did: V.me)
+            #expect(snapshot.paints && snapshot.levelSaid == nil)
+        }
+        let snapshot = StoreSnapshot(RecordSlices(), runningTimer: nil, known: [], levelSaid: 4)
+        #expect(try encoded(snapshot)["levelSaid"] == 4)
     }
 
     /// One bad row costs that row.

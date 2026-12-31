@@ -71,7 +71,7 @@ import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { FRIENDS_PATH, groupPagePath, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
 import { askWhoCanSee } from '../../app/overlays.js'
-import { copyTracker, getDefaultVisibility, useTrackers } from '../../state/trackerStore.js'
+import { copyTracker, getDefaultVisibility, refuseFull, useTrackers } from '../../state/trackerStore.js'
 import { loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useRemoteRecord } from '../../hooks/useRemoteRecord.js'
@@ -281,6 +281,7 @@ export default function RemoteTracker({ uri }) {
       pushToast(waits.toast, 'info')
       return
     }
+    if (refuseFull()) return
     const record = foreignCopy(v)
     // A health tracker has no default: who can see your copy is asked (D-35).
     const who = space ? { space } : await askWhoCanSee(record, { name, starts: getDefaultVisibility(), action: 'Track this too' })

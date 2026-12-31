@@ -243,7 +243,7 @@ public struct HealthLinkFlow: Sendable, Hashable {
     public static func scopeStart(entry: HealthDeviceEntry?, link: HealthLink?, tracker: HealthTrackerFacts,
                                   request: HealthRequestStatus, flags: HealthFlags,
                                   device: DeviceWord) -> HealthLinkFlow? {
-        guard let entry, entry.syncHere, let link, tracker.scope != nil, tracker.exists, !tracker.archived,
+        guard let entry, entry.syncHere, let link, tracker.scope != nil, tracker.exists, tracker.pausedFor == nil,
               link.direction == .read || link.direction == .both, HealthGate.fillsIn(link, tracker) else { return nil }
         let hold = HealthGate.copyHold(link: link, source: .record, entry: entry, tracker: tracker, flags: flags)
         guard hold == .widened || request != .unnecessary else { return nil }

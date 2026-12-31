@@ -37,17 +37,26 @@ private struct DashboardCharts: View {
     @AccessibilityFocusState private var focus: DashboardViewModel.Focus?
     @Environment(AppRouter.self) private var router
     @Environment(AuthSession.self) private var auth
+    @Environment(TrackerStore.self) private var store
     @Environment(\.layoutMode) private var layout
+
+    /// Past the free limit (D-43): no Add, Arrange or Edit.
+    private var isViewOnly: Bool { dashboard.overLimit != nil }
 
     var body: some View {
         let charts = model.charts(on: dashboard, now: now), query = router.trackersView.query
         let shown = model.shown(charts, query: query)
         VStack(alignment: .leading, spacing: 0) {
             tools(charts, query: query)
+            if isViewOnly {
+                LimitNote(LimitsWords.boardReadOnly(store.room.limits?.boards ?? 0))
+                    .padding(EdgeInsets(top: Space.s2, leading: 6, bottom: Space.s1, trailing: 6))
+            }
             content(charts, shown, query: query)
-            if layout == .phone, !charts.isEmpty, !model.state.arranging { add(charts.count).padding(.top, Space.s4) }
+            if layout == .phone, !charts.isEmpty, !model.state.arranging, !isViewOnly { add(charts.count).padding(.top, Space.s4) }
         }
         .onChange(of: dashboard.uri) { _, uri in model.state.show(uri) }
+        .onChange(of: isViewOnly) { _, isViewOnly in if isViewOnly, model.state.arranging { model.toggleArrange(charts: charts.count) } }
         .onChange(of: charts.count) { _, count in model.state.keepArranging(charts: count, query: query) }
         .onChange(of: query) { _, query in model.state.keepArranging(charts: charts.count, query: query) }
         .sheet(isPresented: Binding { model.state.sheet.isOpen } set: { if !$0 { model.state.sheet.close() } }) {
@@ -62,9 +71,9 @@ private struct DashboardCharts: View {
     private func tools(_ charts: [DashboardViewModel.Chart], query: String) -> some View {
         BoardToolsRow {
             BoardPicker(isHeard: isAtPicker)
-            if layout == .desktop, !charts.isEmpty { add(charts.count) }
+            if layout == .desktop, !charts.isEmpty, !isViewOnly { add(charts.count) }
             HStack(spacing: Space.s2) {
-                if BoardChartsState.canArrange(charts: charts.count, query: query) {
+                if !isViewOnly, BoardChartsState.canArrange(charts: charts.count, query: query) {
                     Button(model.state.arranging ? "Done" : "Arrange") { model.toggleArrange(charts: charts.count) }
                         .buttonStyle(.concept(.text, size: .sm))
                 }
@@ -89,7 +98,7 @@ private struct DashboardCharts: View {
         _ charts: [DashboardViewModel.Chart], _ shown: [DashboardViewModel.Chart], query: String
     ) -> some View {
         if charts.isEmpty {
-            EmptyState(title: BoardChartsState.emptyTitle(dashboard)) { add(0, size: .lg) }.padding(.top, Space.s4)
+            EmptyState(title: BoardChartsState.emptyTitle(dashboard)) { if !isViewOnly { add(0, size: .lg) } }.padding(.top, Space.s4)
         } else if shown.isEmpty {
             EmptyState(
                 title: BoardChartsState.noMatchTitle, message: BoardChartsState.noMatchText(query: query, dashboard), live: true
@@ -103,7 +112,7 @@ private struct DashboardCharts: View {
             let spans = layout == .phone ? Dashboard.phoneSpans(shown.map(\.tile.wide)) : shown.map { $0.tile.deskWide ? 2 : 1 }
             Board(label: Dashboard.boardName(dashboard)) {
                 ForEach(Array(zip(shown, spans)), id: \.0.id) { chart, span in
-                    WidgetTileView(chart: chart, span: span, edit: edit(chart))
+                    WidgetTileView(chart: chart, span: span, edit: isViewOnly ? nil : edit(chart))
                 }
             }
             .padding(.top, Space.s3)

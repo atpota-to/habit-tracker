@@ -82,6 +82,7 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { groupMaker, unfinished } from '../../utils/groupMaking.js'
 import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
 import { sameRepo } from '../../utils/spaceUri.js'
+import { trackersFullWords } from '../../utils/limits.js'
 import { viewerLocale } from '../../utils/format.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
@@ -305,7 +306,7 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   )
 }
 
-function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef, inside, stopped }) {
+function WhoStep({ draft, patch, full, spaces, tracker, myGroups, problem, groupRef, inside, stopped }) {
   const group = draft.where === 'group'
   const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
   const take = takePartWords(tracker, draft, spaceOf)
@@ -377,7 +378,7 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef, i
           hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
         />
       )}
-      <Checkbox label={take.label} description={draft.takePart && take.description ? take.description : undefined} checked={draft.takePart} onChange={(e) => patch({ takePart: e.target.checked })} />
+      <Checkbox label={take.label} description={full || (draft.takePart && take.description) || undefined} checked={draft.takePart && !full} disabled={!!full} onChange={(e) => patch({ takePart: e.target.checked })} />
     </>
   )
 }
@@ -421,7 +422,7 @@ export default function NewChallenge() {
   const titleId = useId()
   const refs = { win: useRef(null), target: useRef(null), name: useRef(null), start: useRef(null), end: useRef(null), group: useRef(null) }
   const { session } = useAuth()
-  const { trackers } = useTrackers()
+  const { trackers, room } = useTrackers()
   const spaces = useSpaces()
   const { online } = useSync()
   const cameFromApp = useRef(isPushed(location))
@@ -533,6 +534,9 @@ export default function NewChallenge() {
     }
   }
 
+  // Taking part in your own needs a tracker, and there is no room for a new one (D-43).
+  const full = room.trackers === 0 && !bindsAsIs(tracker, draft, spaceOf) ? trackersFullWords(room) : ''
+
   const create = async () => {
     setBusy(true)
     try {
@@ -558,7 +562,7 @@ export default function NewChallenge() {
       }
       const fields = challengeFields(draft, { trackers, myDid: session?.did || null, locale: viewerLocale() })
       const challenge = await createChallenge(fields, { space })
-      if (draft.takePart) {
+      if (draft.takePart && !full) {
         if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo(tracker.uri, challenge.uri)) {
           await joinChallenge({ challengeUri: challenge.uri, trackerUri: tracker.uri, substrate: fields.substrate, joinedVia: 'bind', displayName })
         } else {
@@ -722,7 +726,7 @@ export default function NewChallenge() {
             </h1>
             {step === 'what' && <WhatStep draft={draft} patch={patch} trackers={trackers} />}
             {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} problem={shown} refs={refs} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} full={full} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
           </div>
           {/* On each step, while a lot is hidden under it, an arrow says so. */}
           <ScrollFoot className={s.foot} hint={step}>

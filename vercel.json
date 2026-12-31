@@ -2,7 +2,57 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "rewrites": [
-    { "source": "/s", "destination": "/api/share" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/s",
+      "destination": "/api/share"
+    },
+    {
+      "source": "/profile/:tail*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/profile/:tail*"
+    },
+    {
+      "source": "/challenge/:tail*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/challenge/:tail*"
+    },
+    {
+      "source": "/activity/:tail*",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/activity/:tail*"
+    },
+    {
+      "source": "/friends/groups",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": ".*(bot|Bot|BOT|crawler|Crawler|spider|Spider|facebookexternalhit|Facebot|meta-externalagent|WhatsApp|Cardyb|Embedly|Iframely|Mastodon|Pleroma|Akkoma|Misskey|Lemmy|Preview|vkShare|kakaotalk-scrap|Discourse|Google-InspectionTool|GoogleOther|ChatGPT-User|Claude-User|Perplexity-User).*"
+        }
+      ],
+      "destination": "/api/page?path=/friends/groups"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

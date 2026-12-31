@@ -22,7 +22,9 @@ import Observation
     /// that failed with nothing painted.
     public internal(set) var status: LoadStatus = .idle
     /// Newest first.
-    public internal(set) var trackers: [RepoRecord] = []
+    public internal(set) var trackers: [RepoRecord] = [] {
+        didSet { countLimits() }
+    }
     /// By tracker URI, each list in entry-time order. A tracker with nothing
     /// logged has no key or an empty list: read them alike. A form's rows are
     /// joined with their private parts.
@@ -40,7 +42,9 @@ import Observation
     public internal(set) var folderPartsAt: Date?
     public internal(set) var folders: [RepoRecord] = []
     public internal(set) var challenges: [RepoRecord] = []
-    public internal(set) var participations: [RepoRecord] = []
+    public internal(set) var participations: [RepoRecord] = [] {
+        didSet { if room.limits != nil { countLimits() } }
+    }
     /// This app's own records of whom you follow, and of whom you block: what
     /// XP, the export and Delete account count. A screen reads `graph`, which
     /// may count Bluesky's too.
@@ -68,7 +72,9 @@ import Observation
     /// The AppView has said it can count Bluesky's lists. Of the app, not of an
     /// account: once it can, it can.
     public internal(set) var isGraphOffered = false
-    public internal(set) var dashboards: [RepoRecord] = []
+    public internal(set) var dashboards: [RepoRecord] = [] {
+        didSet { countLimits() }
+    }
     public internal(set) var widgets: [RepoRecord] = []
     /// nil: the account has none, or it hasn't been read (`known` says which).
     public internal(set) var preferences: RepoRecord? {
@@ -109,6 +115,24 @@ import Observation
     /// Bumped when the device's region or time zone changes, for `unitsViewer`
     /// and `viewsClock`.
     var localeRevision = 0
+
+    // The free limits (D-43).
+    /// What the server last said of this account's support, kept on this
+    /// device; nil while it has said nothing, which limits nothing.
+    public internal(set) var support: SupportReading? {
+        didSet { countLimits() }
+    }
+    /// This phone holds a subscription that counts for the account.
+    @ObservationIgnored var supportsHere = false {
+        didSet { countLimits() }
+    }
+    /// The challenges known to be over, or gone.
+    @ObservationIgnored var challengesOver: Set<String> = [] {
+        didSet { countLimits() }
+    }
+    /// The limits in force, and how many more trackers and boards they leave.
+    /// Each record past one is marked (`RepoRecord.overLimit`).
+    public internal(set) var room = LimitsRoom()
 
     // MARK: What it is built from
 
@@ -232,6 +256,9 @@ import Observation
     /// snapshot too: the next launch counts them when this one ends before it
     /// could.
     @ObservationIgnored var recounts: Set<String> = []
+    /// The highest level this device has said, in the snapshot and never in a
+    /// record (`LevelClaim`); nil before the first.
+    @ObservationIgnored public internal(set) var levelSaid: Int?
     /// The posts that are due are being sent.
     @ObservationIgnored var isSharing = false
     /// A clock being stopped: `stopClock` must not start again inside itself.
@@ -385,7 +412,7 @@ import Observation
 
     /// The account's records as they are kept on this device: what a file of
     /// the whole account is made from.
-    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known, recounts: recounts) }
+    public var snapshot: StoreSnapshot { StoreSnapshot(slices, runningTimer: runningTimer, known: known, recounts: recounts, levelSaid: levelSaid) }
 
     /// Writes the snapshot, Apple Health's figures, and what the outbox's log
     /// misses, now: the app is leaving the screen.

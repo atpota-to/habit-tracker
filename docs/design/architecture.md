@@ -138,7 +138,9 @@ src/
                         locked with their reason, P8.3); useArea (an area's
                         page: the join and its edits, P8.4); useLibrarySheet
                         and useCatalogSearch (Books and Films' sheet: its
-                        access, its saves, the search, P10)
+                        access, its saves, the search, P10);
+                        useAppSuggestions (the trackers the account's other
+                        apps suggest, read once and kept in memory, D-45)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,
@@ -173,7 +175,8 @@ src/
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
                         P10), deletionStore (an account whose data is being
-                        deleted, rule 17); router.js (the
+                        deleted, rule 17), limitsStore (the free limits
+                        as last answered, rule 19); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         routeFiles.js (Import from a file's reader, P8.6)
@@ -199,8 +202,10 @@ Outside `src/`: `index.html` (the pre-paint theme script; its title,
 icons, all written by `scripts/icons/render-icons.mjs` from the mark's one
 drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
 for use outside the app: icons, profile pictures and banners, written by
-`scripts/brand/render-brand.mjs`; `brand/README.md`) and two Vercel
-functions, `api/og.js` (the share card) and `api/share.js` (the `/s` page).
+`scripts/brand/render-brand.mjs`; `brand/README.md`) and three Vercel
+functions, `api/og.js` (a link preview's card), `api/page.js` (the shell with
+a page's tags, for link readers) and `api/share.js` (the `/s` page), with
+what the first two are made of in `og/` (`docs/OG.md`, D-44).
 The app's name (D-14) is in `constants/app.js`; its mark (D-42) is
 `ui/BrandMark.jsx` over `ui/brandMark.js`.
 
@@ -236,7 +241,8 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#emojiFor`).
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
-   `api/og.js` and `api/share.js`. The scripts that draw the mark and the
+   `og/board.js` (which `check-link-previews` holds to `tokens.css`) and
+   `api/share.js`. The scripts that draw the mark and the
    banners read `tokens.css` itself (`scripts/icons/lib.mjs#readTokens`,
    `markPaints`), so the icons, the favicon and `brand/` type no colour of
    their own: the notification badge is an alpha mask, in greys that are
@@ -459,6 +465,17 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `healthData.js#startsAs` (`trackerStore#getDefaultVisibility`), never from
     the preferences record itself. A stored record with no `visibility` still
     reads as Off your profile: the default is only for what is being made.
+19. **What the free limits leave out is read only** (D-43). `utils/limits.js`
+    holds the rules and every word; the store applies them in `set()`, marking a
+    tracker or a board past a limit with `overLimit` beside its `value`, never
+    in the record (an export strips it). A screen asks
+    `limits.js#isReadOnly(tracker)` where it means "takes no log, isn't asked
+    about, doesn't sync", and tests `archivedAt` alone where it means archived.
+    Whatever makes a tracker or a board reads what room is left (`useRoom()`)
+    before anything is filled in, handles a null from `createTracker` and
+    `createDashboard` and an `{ ok: false }` from `toggleArchive`, and offers
+    `app/overlays.js#openSupport`. Archiving, deleting, exporting and joining
+    someone else's challenge are never refused.
 
 ## Theme
 

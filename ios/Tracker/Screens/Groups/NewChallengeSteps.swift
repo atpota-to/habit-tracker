@@ -197,10 +197,11 @@ private struct WhoStep: View {
         } else {
             PeoplePicker(label: who.pickerLabel, hint: who.pickerHint, model: model.picker)
         }
-        Toggle(isOn: Binding { draft.takePart } set: { model.edit(.takePart($0)) }) {
-            CheckboxLabel(who.takePart, description: draft.takePart && !who.takePartLine.isEmpty ? who.takePartLine : nil)
+        Toggle(isOn: Binding { draft.takePart && who.takePartRefusal == nil } set: { model.edit(.takePart($0)) }) {
+            CheckboxLabel(who.takePart, description: who.takePartRefusal ?? (draft.takePart && !who.takePartLine.isEmpty ? who.takePartLine : nil))
         }
         .toggleStyle(.conceptCheckbox)
+        .disabled(who.takePartRefusal != nil)
     }
 
     @ViewBuilder private func group(_ draft: ChallengeDraft) -> some View {

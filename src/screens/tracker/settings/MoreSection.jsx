@@ -19,7 +19,7 @@ import { useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
 import { TRACKERS_PATH, trackerPath, useLeaveRecord } from '../../../app/nav.js'
 import { askWhoCanSee } from '../../../app/overlays.js'
-import { copyTracker, deleteTracker, getDefaultVisibility, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
+import { copyTracker, deleteTracker, getDefaultVisibility, refuseFull, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { substrateOf } from '../../../constants/kinds.js'
 import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.js'
@@ -29,6 +29,8 @@ import { plural } from '../../../utils/trackerSettings.js'
 import { copyName } from '../../../utils/trackerForm.js'
 import { SECTION_TITLES, SectionWrap } from './Sections.jsx'
 import { madeState } from '../../shared/MissingRecord.jsx'
+import { readOnlyWords } from '../../../utils/limits.js'
+import LimitNote from '../../shared/LimitNote.jsx'
 import s from './Form.module.css'
 
 const joinNames = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
@@ -95,6 +97,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
         : 'Nothing logged yet, so nothing to export.'
 
   const duplicate = async () => {
+    if (refuseFull()) return
     const space = spaceOf(tracker)
     const record = { ...v, name: copyName(v.name) }
     // A health one asks; any other is never more visible than this one (D-35).
@@ -114,7 +117,8 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
     }
   }
   const archive = async () => {
-    await toggleArchive(tracker)
+    const { ok } = await toggleArchive(tracker)
+    if (!ok) return
     pushToast(archived ? `${name} is back in your trackers.` : `${name} is archived. Its history stays.`)
   }
   const remove = () => {
@@ -141,6 +145,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
           </Button>
         </div>
         {archived && <p className={s.note}>Archived: kept with its history, out of your lists and check-ins, and nothing can be logged until it is back.</p>}
+        {tracker.overLimit && <LimitNote>{readOnlyWords(tracker.overLimit)}</LimitNote>}
         <div className={s.tight}>
           <div className={s.actions}>
             <Button variant="secondary" size="sm" disabled={!exportable} onClick={() => exportTrackerCsv(tracker, entries, { trackers, entriesByTracker, partsState })}>

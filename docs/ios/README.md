@@ -51,6 +51,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   real addresses, unsigned, passes `ios/Tools/check-release.mjs` (36.4 MB, and the
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
+- **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
+  sentence, and the free limits (web D-43, C-304). The package builds on Linux with them and
+  its tests pass, but for the six checks the log's last entries name; the app has
+  not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
   what came after `d56a583` (#179), the commit most specs name, so the fixes of 25
   and 26 December, new trackers starting Public (web D-35, C-282), your Bluesky
@@ -131,9 +135,9 @@ What to do:
 3. Read `port/00-conventions.md` §0 to §3 and §5 to §7 before changing
    anything. It is **binding**: where any other spec disagrees, it wins. It
    holds the layout, the targets, the core types, the renames (§5), the
-   concurrency rules (§6) and 302 rulings (§7, C-1 to C-302). §4 says where
+   concurrency rules (§6) and 304 rulings (§7, C-1 to C-304). §4 says where
    every file is; §8 has the owner's questions. A new ruling takes the next
-   free number, C-303, and a new question 136.
+   free number, C-305, and a new question 137.
 4. Each spec ends with an "as built" log (2026-12-25): what the build found
    wrong in it, corrected in place, and where its code blocks and the files
    differ. Where a code block and a file disagree, read the file.
@@ -644,7 +648,7 @@ They exist only in Debug:
 | `-social [hold\|error\|empty]`, `-spaces [off\|member\|member-closed]`, `-pds …`, `-offline [<seconds>\|told]`, `-first-load hold\|fail`, `-cold`, `-booting`, `-accounts` | everyone else, private spaces (`member`: the group is somebody else's and lists who is in it; `member-closed`: it doesn't), and what can go wrong (`-offline told`: online until `xcrun simctl spawn booted notifyutil -p app.ethogram.preview.offline`, which is how a UI test takes the network away once a page is up) |
 | `-groups [hold\|error]`, `-group-session [denied]` | the web's five Atmosphere Groups on a host kept in memory, and private spaces with them: Saturday Long Run (`longrun`, which you run), Riverside Walkers (`walkers`, which invited you), Lido Early Swimmers (`swimmers`) and Members Only Rowing (`closed`), found with `-social`, and Tuesday Track Club (`track`, which asks people in); signed in as Long Run already, or every sign-in as a group turned down; and what only its running sheets read never comes, or fails |
 | `-sheet group:<name>/<sheet>` | over `-route group:<name>`, one of a group's sheets: `details`, `visibility`, `policy`, `rules`, `roles`, `tracking`, `listing`, `invite`, `sent`, `delete`, `leave`, `ask`; the app's other sheets are at the head of `PreviewSheet.swift` |
-| `-health …`, `-stripe …`, `-support-state …`, `-intelligence …` | Apple Health, supporters and Apple Intelligence, each in a state |
+| `-health …`, `-stripe …`, `-limits 5/1`, `-support-state …`, `-intelligence …` | Apple Health, supporters, the free limits (trackers, then boards) and Apple Intelligence, each in a state |
 | `-deletes <state>`, `-deleting [<state>]`, `-keep <new\|on>` | Delete account: one begun by hand that comes to a state (`records`, `spaces`, `server`, `offline`, `limit`, `silent`, `refused`, `deactivated`, `barred`, `scope`, `signed-out`, `busy`, `no-spaces`, `no-server`, `device`, `done`, `left`); one that had begun when the app last closed; and this device's values kept from one launch to the next |
 | `-gallery <page>` | every primitive: `tokens`, `lists`, `checkin`, … |
 | `-glance` | the sample account on the simulator's own widgets, controls and Live Activity |
@@ -3136,6 +3140,69 @@ What the research could not confirm without Xcode, and what the build found:
   - Not built and not run: the app and its two test targets. Before the next archive, build it, run `ColourTokenTests`,
     and look at the icon and the mark as "Next session" says.
   - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session, no Swift touched): **The web's landing under its board, recut**, and none of it
+  carried.
+  - On the web the headline has a second line (`You own the data. Other apps can use it too.`, the owner's pick), a
+    section follows the board (`What else it does`: trackers that log themselves, challenges and groups as cards with
+    sample rows, then four shorter items), and `How your data works` is three rows in a panel beside its heading
+    where it was three cards. The words of `How your data works` did not change.
+  - The app's landing is as it was: I-139 (00 §8; 11 §10.1 names the differences). `landingModel.js` and
+    `landingSample.js` are unchanged and no exporter reads the new `landingFeatures.js`, so none was run.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-304, I-140.
+- 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **The free limits** (web D-43, plan P18.5; C-304).
+  Without supporting the app, so many active trackers and custom boards are in use, the oldest first, and the rest are
+  read only. The numbers are the server's and it sends none yet, so nothing changes until the owner turns it on.
+  - The rules and words are `Util/Limits/`, held to `src/utils/limits.js` by the new `Fixtures/limits.json` (the
+    exporter's `freeLimits`). The store marks and refuses (`TrackerStore+Limits.swift`), `LimitsWatcher` reads the
+    status, and Siri, the widgets and Apple Health go by the same mark.
+  - The screens: `Screens/Shared/LimitNote.swift` in New tracker, the boards, New area, first run, a new challenge, Join,
+    a challenge's page, the log sheet, a tracker's foot and its More section. The Support sheet says what there is
+    without supporting (24 §8).
+  - Run: the package's tests on Linux, 6,072 tests in 502 suites, 6 issues, the same six as before this: four
+    Linux-only in `TypedNumberTests`, two in `DesignMetricsTests` from the web's `--tabbar-inset` and `--tabbar-h`.
+  - **Not compiled**: everything under `ios/Tracker` and `ios/TrackerTests`, which only parses here. Build the app, run
+    its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
+    sets them in a Debug build.
+  - The next free numbers: C-305, I-140, and AW in web-faults.
+- 2026-12-31 (Linux cloud session, with Swift 6.4.1): **Levels, four faults mended with the web** (web plan P21.1).
+  - `Leveling.own` takes the higher of this device's public count and the AppView's, and adds what private spaces
+    earned; `LevelingModel` asks once more after 5 s when the server's is the higher. Streak badges count every kind of
+    tracker and check-ins, for the longest streak there has been (`Metrics.longestStreak`). `LevelClaim.step` and
+    `StoreSnapshot.levelSaid` keep the level said on this device apart from the public record's.
+  - Specs: 02 §2.7 and the snapshot, 04 §2.14.4 and §2.14.5a, 05's badges and XP note, 11 §2.11, 13 §10.2 to §10.4 and the
+    leaderboard.
+  - Run: the package's tests on Linux on the tree merged with `main`, 6,063 tests in 499 suites, 6 issues: the four
+    Linux-only ones in `TypedNumberTests`, and the two in `DesignMetricsTests` the entry above leaves as found. The
+    exporter wrote nothing new.
+  - The app's five Swift files that changed (`AppWatchers`, `LevelWatcher`, `AchievementsView`, `LeaderboardView`,
+    `AppEffectsTests`) parse. Not built and not run: the app and its two test targets.
+- 2026-12-31 (the same session): **The new scoring** (web D-46, plan P21.2).
+  - `Leveling.swift` has the web's new score and curve (04 §2.14): `XPWeights.day`, `.Cap`, `.weekDays`, `.lateDays`,
+    the levels' `rise` of 25, six new counts in `LevelStats` and `XPSource.of`. `YouSettings.xpRows` says the caps and
+    what a day earns, and Achievements prints `xpDayNote` under the rows. `TrackerStore.logNumber` keeps a past day's
+    `createdAt` when it is logged again, as the web's does now.
+  - The exporter wrote four files: the preview's people now stand at the XP their levels ask for under the new curve,
+    and Alex, the preview's own account, is Level 8 with 280 XP to go. `GroupsUITests` and `YouUITests` read that.
+    `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
+  - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
+  - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.
+- 2026-12-31 (the same session): **Goals, checkpoints and badges** (web D-46, plan P21.3 and P21.4).
+  - A tracker keeps what it reached (`reached`, `#reached` on the six tracker lexicons): `Reached` works out what is new
+    between two looks (04 §2.22), and `ReachedRecorder` writes it, a window or none, from the stored entries only, so an
+    Apple Health figure kept on the device never causes one (C-305). The model has `ReachedMark` and `ReachedKind`.
+  - `Leveling` has the XP for it, 38 badges in families and `checkinXp`; `YouSettings.badgeGallery` the furthest of each
+    family to wear and the next to earn, with how far along it is. On screen: Achievements, You's stack of badges, and
+    the check-in summary's "36 XP".
+  - Specs: 01 §2.2, 02 §2.24, 04 §2.14 and §2.22, 05 §2.31.3, 11 §5, 13 §10.3, 00 C-305.
+  - Run: the package's tests on Linux, on the tree merged with `main`'s free limits, 6,118 tests in 504 suites, 6
+    issues, the same six as the entries above. The
+    device's count was also held to the web's over 22 made-up people at two dates each, in a scratch suite that isn't
+    kept. The exporter wrote four files (the preview's pace and catalogue fixtures, and the two worlds' figures).
+  - Not built and not run: the app and its two test targets. `AppContainer`, `AchievementsView`, `CheckinSummaryView`,
+    `YouView` and `YouTests` parse. Look at Achievements and a check-in's summary the first time it is built: the bar
+    under the nearest badge and the summary's line have never been drawn.
+  - The next free numbers: C-306, I-141, and AW in web-faults.
 - 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package in Docker, no Xcode): **teal.fm's plays in both
   collections, and a path through a list** (web-faults AW), with the web in one change.
   - teal.fm writes plays to `fm.teal.feed.play` now; the older `fm.teal.alpha.feed.play` stays known. Checked against
@@ -3158,10 +3225,15 @@ What the research could not confirm without Xcode, and what the build found:
   - `export-trackerkit-data.mjs` run with Node 22: four files written (`onboarding-presets.json`,
     `preset-fields-london-2026-10-18T2020.json`, `tracker-marks.json`, `fixture-connected.json`, whose plays are now
     shaped as real ones), none on a second run.
-  - Run: the package's tests on Linux, 6,062 tests in 499 suites, 6 issues, the same six as the entry above (four in
+  - Run: the package's tests on Linux, 6,062 tests in 499 suites, 6 issues, the same six as the entries above (four in
     `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connect`, 134 tests in 13 suites, all passing.
     Eleven tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
+  - Then merged with `main` (the free limits, levels, link previews, suggested trackers): 6,129 tests in 504 suites,
+    the same 6 issues, and the exporter writes nothing. The web's list of sources has ten now, the app's eight: the
+    two D-45 added are I-140's. `PreviewWorldTests.thereAreChecks` counted 91 worlds where `main`'s fixture has had 92
+    since D-45's `other-apps`, whose session ran no Swift: the count is corrected here, and that world passes
+    `PreviewWorldTests` and `PreviewStoreTests`, run for the first time.
   - `ios/Tracker/Screens/TrackerSettings/ConnectionFields.swift` parses (`swiftc -frontend -parse`). Not built and not
     run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
     `-fixture connected`.
-  - The next free numbers: C-304, I-139 (I-137 and I-138 are D-39's, in 00 §8), and AX in web-faults.
+  - The next free numbers: C-306, I-141, and AX in web-faults.

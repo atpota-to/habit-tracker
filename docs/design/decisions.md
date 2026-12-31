@@ -53,6 +53,10 @@ Status key: `open` · `decided` · `deferred`.
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
+| D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
+| D-44 | What a pasted link shows | P19.1 to P19.3, `docs/OG.md` | decided |
+| D-45 | Trackers suggested from the other apps an account already uses | first run's ideas step, New tracker's From another app | decided, from a mock-up; the numbered details are defaults |
+| D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -70,6 +74,16 @@ D-40 and D-41 (the terms, and the account's email address) are the owner's of
 while building. D-41 stands on the owner's earlier email branch (#170: the
 address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
+D-43 (the free limits) is the owner's of the same day, its two boards too; ten
+trackers and the numbered details are defaults, and group size is still theirs to decide.
+D-44 (what a pasted link shows) is the owner's of the same day: they picked
+the Board from three drawn options; its numbered details are defaults chosen
+while building.
+D-45 (trackers suggested from an account's other apps) is the owner's of the
+same day, from a mock-up; its numbered details are defaults chosen while
+building.
+D-46 (levels) is the owner's of the same day too, drafted for them and taken with
+one change.
 
 ---
 
@@ -1379,3 +1393,258 @@ mark beside its name are written from this drawing by
 `ios/Tools/export-mark.mjs` (`docs/ios/port/10-design-system.md` §3.6). That
 was done on Linux, where the app can't be built, so nobody has seen either
 in a simulator yet.
+
+## D-43 · What is free, and what supporting unlocks
+
+Until now supporting the app gave a badge and nothing else
+(`docs/SUPPORTERS.md`), and nothing in the app was limited. The owner asked for
+something simple to charge for, then chose limits over paid features
+(2026-12-31): "Let's start by capping active trackers and custom boards. No
+charge for specific features though".
+
+**Decided by the owner.**
+
+- Active trackers and custom boards are capped, and supporting lifts both.
+- **No feature is paid.** Metrics, From another app, workout import, colours
+  and the rest work the same for everyone.
+- **The app enforces the caps on use, not only on making.** What is in your
+  repo doesn't matter: a tracker made by another app or an agent counts, and
+  past the cap this app doesn't let you use it. A cap on New tracker alone
+  would be walked around by writing the record some other way.
+
+**The numbers: 10 active trackers and 2 custom boards.** Ten was proposed and
+not objected to; the owner made one board two (2026-12-31). One area template adds 3 to 7 trackers, so a
+cap of 3 or 4, common in habit apps, would break first run. There is no usage
+to go by yet (two accounts in the index, 4 trackers at most), so they are a
+guess, and they live in one place on the server so they can be raised without
+an app release.
+
+**Defaults, for the owner to change.**
+
+1. **What counts**: every tracker of yours that isn't archived, wherever it is
+   kept and whoever wrote it. Not one made by joining someone else's challenge
+   (`joinedVia: 'clone'`), while that challenge runs.
+2. **Past the cap, the extra ones are read only**, as an archived tracker is:
+   you see them, their history and their figures, and can export, archive or
+   delete them; you can't log to them, a check-in doesn't ask about them, and
+   a connected one stops counting. Nothing is ever deleted or hidden.
+3. **Which ones stay usable**: the oldest 10. Archiving one lets the next in,
+   so archiving is how you choose, with no new record and the same answer on
+   every device.
+4. **The same rule when support ends**, after 30 days. The other way, letting
+   everything made while supporting go on working, would make one month's
+   support a lifetime's.
+5. **Boards**: the board at `/trackers/board` is always free. Past the cap the
+   oldest custom board can be edited and the others only looked at.
+6. **When the app can't tell** whether you are a supporter (offline, the
+   status failing), it goes by the last answer this device had, and with none
+   it limits nothing.
+7. **Never limited**: logging to a tracker you can use, history, export,
+   privacy, deleting, blocking and reporting, joining a challenge or a group.
+8. **Off until it can be paid for.** The caps are switched on by the server,
+   once Stripe works on the web and the App Store products are approved.
+
+**How far it holds.** For anyone using this app, on the web or iOS, it holds
+whatever is in their repo. The rule runs on their device, since the app works
+offline, so a modified copy of the app could skip it. The server doesn't
+refuse the writes instead: the outbox drops a write that is refused for good,
+so a mistake there would lose what somebody logged.
+
+**Open: groups of more than 5 on our host.** The owner: "maybe also you can't
+have groups on our server of more than 5 people in size?" It can be done, with
+three things to settle first.
+
+- group-host has no setting for it (0.16.0; read at `df9a0ee`). People join
+  through our backend from this app, which can refuse the sixth, but the
+  host's own console and other apps ask the host directly. Holding it for them
+  takes a check in front of the host, or a change to group-host.
+- So, as with trackers, the cap would be on use: past 5 people, with nobody
+  who runs the group supporting the app, its challenges here are read only,
+  however the sixth got in.
+- Who pays is whoever runs the group, but who is turned away is the sixth
+  person, who may be new to the app. That is a reason for a higher number
+  (10), or for leaving it until groups are in use.
+
+It would reach only Atmosphere Groups at `groups.ethogram.app`. A private group
+is kept on its creator's own host, and a group on another host isn't ours.
+
+Built on the server and the web the same day (Phase 18), and off until Stripe can
+take a payment and the two numbers are in the backend's environment.
+
+## D-44 · What a pasted link shows
+
+**Question.** A link to the app got a preview only when the app's own share
+buttons made it (`/s?…`, P7.2's card). A page's own address, copied from the
+browser, got none: the shell has no tags of its own and link readers don't
+run the app. Which pages get a preview, what does it look like, and what may
+it say?
+
+**Decision (2026-12-31).** The owner chose the look from three drawn
+directions (a sheet, a board, a card): **the Board**. The rest follows the
+app's existing rules and is recorded here so they are not re-argued.
+
+1. **The look.** The light canvas, an ink panel on the left saying who or
+   what the link is (the mark and the name, then a face and a name, or a
+   label and a title), and on the right the record as the app's own board
+   tiles in the tracker's colour, its emoji on a white tile, the week drawn
+   under the figure. One look for every card, the share links' included, so
+   P7.2's ink-on-white card is gone.
+2. **Which pages.** The five a visitor can open signed out (D-22): a
+   profile, a tracker, a challenge, an entry and a group. Every other
+   address gets the app's own card and words.
+3. **On the page's own address.** A link reader that asks for one of those
+   pages is handed the app's shell with the page's tags; a person gets the
+   app, as before. Nothing redirects, and no address changes.
+4. **A preview is a broadcast surface**, held to what the feeds and public
+   profiles are held to. A tracker that is Off your profile, an entry moved
+   off it (D-38), anything in a space, and a form's private or off-profile
+   columns never reach a card or a page's words. Each gets the app's own
+   card, the same as an address that names nothing, so a preview never says
+   whether something private is there.
+5. **A group says its handle only**, and only when it published a
+   declaration. Its name, about and members are kept in its space and are
+   not public, so "24 members", drawn on the option the owner was shown,
+   can't be said. This is a finding, not a choice: if groups publish a
+   public profile one day, the card can carry it.
+6. **A card is a snapshot.** It says dates as dates, never time left, and
+   figures in the owner's saved units, else metric. A page's card is kept an
+   hour; services that show previews keep their own copies for longer, and
+   that can't be undone from here. Setting a tracker to Off your profile
+   stops new previews; it doesn't recall old ones, as with any public
+   record.
+7. **Stand-ins rather than failures.** No picture, or one that isn't a JPEG
+   or a PNG: initials. Emoji that can't be fetched: the card without them.
+   The index not answering: the page's card without a figure, kept a minute.
+   The account's host not answering: the app's own card, kept a minute.
+
+**Not done, and the owner's to ask for.** A Share button on a tracker's
+page; the app's own share links pointing at real addresses instead of `/s`;
+a share link's card in its tracker's colour and emoji (the link doesn't
+carry them); an area's page (someone else's opens their profile, so it gets
+the profile's card).
+
+**Not checked.** Everything about Vercel's routing (the rule that tells a
+link reader from a browser, the address the function is handed, the shell
+fetch) was written from the documentation and run in Node, not on Vercel;
+`docs/OG.md`, "What only a deployment can show", lists what to look at after
+the first deploy. No real service has fetched one of these pages yet. The
+iOS app is untouched: it shares the same links.
+
+## D-45 · Trackers suggested from your other apps
+
+An Atmosphere account's repo holds every app's records side by side, and From
+another app can already count any of them. First run offered only its fixed
+ideas, so someone who arrives with a year of teal.fm plays or a Bookhive shelf
+was shown "Bluesky posts" and nothing about the rest, unless they knew to look
+under New tracker. The owner asked (2026-12-31) whether first run could look at
+the account's collections and recent activity and suggest trackers, naming
+teal.fm, Rocksky, Popfeed and Semble.
+
+**Decided by the owner (2026-12-31), from a mock-up of first run's first
+step:** "okay yes lets build this fully, i like it". The same suggestions in
+New tracker's From another app were part of what was proposed and agreed. The
+owner added that teal.fm's current format is being mended in another session,
+and that the suggestions should support it.
+
+Built the same day on the web (Phase 20). Not in the iOS app (iOS spec 00,
+I-140).
+
+**Defaults, for the owner to change.**
+
+1. **What is suggested** (`utils/appSuggestions.js#APP_SUGGESTIONS`), six
+   trackers, each an ordinary tracker that counts itself:
+   - **Songs played**: teal.fm's plays (`fm.teal.feed.play`, what its
+     scrobblers write now, and the older `fm.teal.alpha.feed.play`) or
+     Rocksky's scrobbles (`app.rocksky.scrobble`). One suggestion for the
+     three, since Rocksky usually writes a teal.fm play beside its own
+     scrobble and two trackers counting the same listening would be noise. It
+     counts plays, one per record.
+   - **Books**: the Books tracker (D-31), over Bookhive.
+   - **Films**: the Films tracker (D-31), over Popfeed's film logs.
+   - **Episodes watched**: Popfeed's logs of a TV episode.
+   - **Links saved**: Semble's cards that are a link (`network.cosmik.card`,
+     `type` `URL`), not its notes.
+   - **Articles published**: `site.standard.document`, by `publishedAt`.
+2. **By the dates inside the records**, never by a collection being in the
+   repo or by when a record was written. Accounts try an app once, and an
+   import writes years of old records in a day. Each suggestion reads over a
+   window (plays 7 days, else 30; episodes and links 30, else 90; articles 90,
+   else a year; books and films a year) and one with nothing in its longest
+   window isn't offered.
+3. **Never ticked for you.** A suggestion is picked like any idea. The row
+   says what it found ("154 in the last 7 days · teal.fm"), so the figure is
+   the reason to pick it.
+4. **Three rows, then "Show n more".** One already ticked is always shown.
+5. **Where it goes.** Above the ideas when the read comes back before
+   anything is picked or typed; under the typed field when picking has begun,
+   so the page under a finger doesn't move. Decided once per visit.
+6. **A failed read shows nothing**, and so does being offline: no "couldn't
+   read your other apps" line. The fixed ideas are all still there.
+7. **What is already tracked isn't suggested.** A live tracker that counts
+   the same records (one of the suggestion's collections, as a count, under
+   the same conditions) takes the suggestion away; an archived one doesn't.
+8. **How far back one made in first run starts.** Songs played, Episodes
+   watched, Links saved and Articles published start with the last 30 days;
+   Books and Films with everything, as the Books tracker made by hand does
+   (D-31). Each past
+   day is a record written to the account, public like any entry, marked
+   `backfill` (no XP, off the feeds). The setup step says so in one line, and
+   the tracker's settings read "The days before · From 1 Dec", with Bring in
+   past history still there for the rest.
+9. **New tracker.** From another app's details open with the same rows, one
+   press filling in the source, its condition, a name, a unit and an emoji;
+   Books and Films turn the draft into that kind. There the past is the
+   form's own Bring in past history, off unless ticked, as for any source.
+   standard.site's documents keep their NSID as the source's name: the
+   landing's sample card shows that collection as the one the form doesn't
+   know (P7.7).
+10. **What it costs.** One `describeRepo`, then at most three pages (300
+    records) of each collection the account holds from the list, read through
+    the BFF as any connection's read is, kept in memory for five minutes and
+    nowhere else. An account with only Bluesky costs the one request.
+
+**What this doesn't settle.**
+
+- **Whether to suggest apps the account doesn't use.** It doesn't: nothing is
+  an advert for teal.fm or Bookhive.
+- **Artists, albums, genres.** The music suggestion counts plays. A tracker of
+  distinct artists reads the artist's name from a path that differs between
+  teal.fm's two formats, which is the other session's fix; once it lands a
+  second music suggestion could be added.
+- **More apps.** The list is the four the owner named plus standard.site. Each
+  new one is an entry in `APP_SUGGESTIONS` and a line in the form's known
+  sources.
+- **A heavy listener's 30 days.** The first import reads at most 40 pages
+  (about 4,000 records), so someone with more plays than that in a month
+  starts with fewer than 30 whole days. The settings' row then names the
+  first day it reached.
+
+**What was and wasn't checked.** The record shapes were read from records on
+the live network on 2026-12-31; the model, the store over a fake host and the
+screens in the preview harness were checked (plan, session log). Nothing was
+run against a real account, so no real repo's suggestions have been seen.
+
+---
+
+## D-46 · What earns XP, what a level costs, and the badges
+
+**Question.** The owner asked for levels to feel rich, meaningful and fun, and
+for new scoring to be drafted for approval. Which rules?
+
+**Decided (2026-12-31).** As drafted, with one change of the owner's: a level goes
+on asking for more over time, where the draft levelled off at 500 XP. The first
+five cost 100 to 500 and each after that 25 more. `docs/design/leveling.md` has
+the rules, a year under both sets for sixteen made-up people
+(`scripts/leveling/simulate.mjs`) and the other curves looked at. In short: the
+first tracker logged in a day earns the most and the fifth nothing; a week with
+four days logged earns XP; what can be made in one sitting is capped; a log
+written more than a week late earns none. Check-ins themselves stay out of XP,
+as D-2 has it.
+
+Built: the score and the curve (P21.2), XP for goals, finished projects and
+checkpoints (P21.3), and the badges and the check-in summary's line (P21.4). Two
+rules changed while building. The draft counted the first 20 steps of each project,
+which making more projects gets round, so it is three steps a day instead. And it
+asked for a limit a day on goals besides one a month on each tracker; that is three
+a month across the account, which holds against the same trick and is easier to
+say. Goals reached needed no change to the consumer after all, only the view.

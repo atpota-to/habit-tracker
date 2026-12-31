@@ -319,6 +319,12 @@ private typealias K = HealthCase
             notes: [HealthSectionNote("Apple Health needs to ask this iPhone again before Water can fill in here.")],
             actions: [.askAgain]))
         #expect(section(.paused(summary), water) == HealthSection(rows: [HealthRowWords("Apple Health", "Paused while archived")]))
+        // Past the free limit (00 C-304).
+        var past = water
+        past.pastLimit = true
+        #expect(section(.paused(summary), past).rows == [HealthRowWords("Apple Health", "Paused while read only")])
+        past.archived = true
+        #expect(section(.paused(summary), past).rows == [HealthRowWords("Apple Health", "Paused while archived")])
     }
 
     /// §6: what the review screen says of Apple Health's own list, word for word.

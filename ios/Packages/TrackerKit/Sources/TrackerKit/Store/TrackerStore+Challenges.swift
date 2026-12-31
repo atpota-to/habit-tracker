@@ -104,8 +104,9 @@ public extension TrackerStore {
     /// heart rate: that stays off your profile unless the challenge is about it
     /// (D-35).
     ///
-    /// - Returns: the tracker; nil with no account, or for a challenge that
-    ///   doesn't say what it counts.
+    /// - Returns: the tracker; nil with no account, for a challenge that
+    ///   doesn't say what it counts, or for one of your own with no room left
+    ///   (said).
     @discardableResult
     func joinChallengeByClone(_ c: RepoRecord, displayName: String? = nil) -> RepoRecord? {
         guard !noAccount, let kind = c.value["substrate"]?.stringValue, let substrate = Substrate(rawValue: kind) else { return nil }
@@ -114,7 +115,9 @@ public extension TrackerStore {
         if !HealthData.isHeartKey(c.value["goal"]?.objectValue?["key"]?.stringValue) {
             fields = HealthData.withHeartVisibility(fields, .unlisted)
         }
-        guard let tracker = createTracker(substrate, fields: fields, space: space) else { return nil }
+        // Someone else's challenge can always be joined; a tracker for your own
+        // counts (D-43).
+        guard let tracker = createTracker(substrate, fields: fields, space: space, free: Limits.challengeOwner(c.uri) != did) else { return nil }
         updateTracker(tracker, ["source": .set(.object(["uri": .string(c.uri)]))])
         joinChallenge(challengeUri: c.uri, trackerUri: tracker.uri, substrate: kind, joinedVia: "clone", displayName: displayName)
         return tracker

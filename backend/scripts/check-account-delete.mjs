@@ -827,7 +827,7 @@ function fakeStripe(subs, { cancel } = {}) {
   const missing = () => Object.assign(new Error('No such subscription'), { type: 'StripeInvalidRequestError', code: 'resource_missing', statusCode: 404 });
   const client = {
     webhooks: { constructEvent: (raw, sig) => { if (sig !== 'good') throw new Error('bad signature'); return JSON.parse(raw.toString()); } },
-    customers: { retrieve: async (id) => { calls.push(`customer ${id}`); return { metadata: { user_did: ANN } }; } },
+    customers: { retrieve: async (id) => { calls.push(`customer ${id}`); return { metadata: { ethogram_did: ANN } }; } },
     checkout: { sessions: { list: async () => { calls.push('sessions'); return { data: [] }; }, create: async (a) => { calls.push(a); return { url: 'https://x.test' }; } } },
     subscriptions: {
       retrieve: async (id) => { calls.push(`retrieve ${id}`); if (!subs[id]) throw missing(); return { id, status: subs[id].status, items: { data: [{ price: { id: subs[id].price || 'price_monthly' } }] } }; },
@@ -913,7 +913,7 @@ await group('the webhook, before anything is written', () => withEnv(ENV, async 
     await handler({ method: 'POST', headers: { 'stripe-signature': 'good' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify({ type, created: at, data: { object: sub } })); } }, res);
     return { res, db, stripe, row: db.tables.get('trackerapp_supporter_entitlements').find((r) => r.external_id === sub.id) };
   };
-  const sub = (more = {}) => ({ id: 'sub_1', status: 'active', customer: 'cus_ann', metadata: { user_did: ANN }, items: { data: [{ price: { id: 'price_monthly' } }] }, ...more });
+  const sub = (more = {}) => ({ id: 'sub_1', status: 'active', customer: 'cus_ann', metadata: { ethogram_did: ANN }, items: { data: [{ price: { id: 'price_monthly' } }] }, ...more });
 
   let r = await run([nobody('sub_1')], sub({ metadata: {} }));
   ok(r.res.statusCode === 200 && r.row.did === null && r.row.customer_ref === null, 'a row with no account: 200, and it gets none');

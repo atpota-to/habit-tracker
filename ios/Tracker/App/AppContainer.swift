@@ -61,6 +61,8 @@ import TrackerKit
     let leveling: LevelingModel
     /// What says a goal met, a level reached, a clock stopped twice.
     let watchers: AppWatchers
+    /// Not one of the watchers: it says nothing, and needs no window.
+    private let reached: ReachedRecorder
     /// The hardware keyboard's single keys.
     let shortcuts: ShortcutCenter
     /// Whose DID each handle a link named turned out to be.
@@ -210,7 +212,9 @@ import TrackerKit
         badge = AppBadge(system: parts.notifications, notifications: notifications)
         let leveling = LevelingModel(social)
         self.leveling = leveling
-        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling, clock: parts.clock)
+        watchers = AppWatchers(store: store, celebrations: celebrations, toasts: toasts, router: router, leveling: leveling,
+                               limits: LimitsWatcher(social, support: support), clock: parts.clock)
+        reached = ReachedRecorder(store)
         shortcuts = ShortcutCenter()
 
         // Outside the app.
@@ -380,6 +384,7 @@ import TrackerKit
         reminderSync.follow()
         badge.follow()
         focus.follow()
+        reached.follow()
         inboxWatch = InboxSignal.observe { [weak self] in Task { @MainActor in self?.drainInbox() } }
         let store = store
         watches.append(Task { [weak self] in
@@ -520,6 +525,7 @@ import TrackerKit
         Task { await reminderSync.sync() }
         Task { await badge.sync() }
         store.foregroundResync()
+        watchers.limits.cameBack()
         Task { await store.reconcileRecentDays() }
         Task { await groups.cameToFront() }
         let now = clock.now()

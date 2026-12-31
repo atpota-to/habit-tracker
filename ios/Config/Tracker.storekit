@@ -55,7 +55,7 @@
           "introductoryOffer" : null,
           "localizations" : [
             {
-              "description" : "A supporter badge beside your name.",
+              "description" : "No limit on trackers or boards, and a badge.",
               "displayName" : "Supporter, monthly",
               "locale" : "en_GB"
             }
@@ -83,7 +83,7 @@
           "introductoryOffer" : null,
           "localizations" : [
             {
-              "description" : "A supporter badge beside your name.",
+              "description" : "No limit on trackers or boards, and a badge.",
               "displayName" : "Supporter, yearly",
               "locale" : "en_GB"
             }

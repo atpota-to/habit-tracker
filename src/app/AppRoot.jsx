@@ -6,7 +6,7 @@
 //    sync (theme, haptics), the toast host, the overlay host (which takes
 //    the store's Bluesky composer requests),
 //    the level, goal and double-stop watchers, the celebration, the sign-in
-//    prompt, the PWA updater, the foreground resync and the keyboard layer;
+//    prompt, the free limits' reading, the PWA updater, the foreground resync and the keyboard layer;
 //    and the init calls (useBoot).
 //
 // 2. The gate, written on <html data-app> for the preview harness:
@@ -73,6 +73,7 @@ import ReconcileTimerWatcher from './effects/ReconcileTimerWatcher.jsx'
 import Celebration from './effects/Celebration.jsx'
 import SignInPrompt from './effects/SignInPrompt.jsx'
 import LoadErrorPrompt from './effects/LoadErrorPrompt.jsx'
+import LimitsWatcher from './effects/LimitsWatcher.jsx'
 import { useBoot } from './effects/useBoot.js'
 import OverlayHost from './OverlayHost.jsx'
 import Shell, { HELD } from './Shell.jsx'
@@ -246,6 +247,7 @@ export default function AppRoot() {
           <Celebration />
           <SignInPrompt />
           <LoadErrorPrompt />
+          <LimitsWatcher />
         </>
       )}
       <Gate phase={phase} auth={auth} store={store} sync={sync} deletion={deletion} />

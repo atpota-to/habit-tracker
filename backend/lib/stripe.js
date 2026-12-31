@@ -19,7 +19,16 @@
  *   STRIPE_WEBHOOK_SECRET           whsec_… (webhook signature verification)
  *   STRIPE_PRICE_MONTHLY            price_… for the monthly supporter plan
  *   STRIPE_PRICE_YEARLY            price_… for the yearly supporter plan
+ *   STRIPE_PORTAL_CONFIGURATION     bpc_… the billing portal's settings for this
+ *                                   app (optional; without it the account's
+ *                                   default, which another app may have branded)
  * (Any additional plans can be added to PLAN_ENV below.)
+ *
+ * The Stripe account may sell another app's memberships too, and every webhook
+ * on it hears every subscription. So the account a subscription is for is
+ * stamped as DID_KEY, a name of our own: an app that looks for `user_did` never
+ * takes ours for one of its members (and ends their membership with ours), nor
+ * do we take its.
  */
 
 const Stripe = require('stripe');
@@ -35,6 +44,9 @@ const {
 
 let stripeClient = null;
 
+/** The metadata field that says whose a subscription is. Ours alone: see above. */
+const DID_KEY = 'ethogram_did';
+
 /** Lazily construct the Stripe client. Returns null if unconfigured. */
 function getStripe() {
   if (stripeClient) return stripeClient;
@@ -49,6 +61,14 @@ function getStripe() {
 
 function isStripeConfigured() {
   return !!process.env.STRIPE_SECRET_KEY;
+}
+
+/**
+ * Can someone pay here and have it count? The key, a price to pay and the
+ * webhook that hears about it: without the last a payment would light nothing.
+ */
+function isStripeReady() {
+  return isStripeConfigured() && !!process.env.STRIPE_WEBHOOK_SECRET && Object.keys(PLAN_ENV).some((plan) => !!priceIdForPlan(plan));
 }
 
 // Plan name → env var holding its Stripe price id. Add plans here as needed.
@@ -110,7 +130,7 @@ async function syncStripeEntitlement({ did, subscription, active, tier, eventCre
 
 /**
  * A DID's support across every provider: null when it has no entitlement row,
- * else `{ active, tier, source, sources, status, billing, stripe_customer }` (the union
+ * else `{ active, tier, source, sources, endedAt, status, billing, stripe_customer }` (the union
  * rule, lib/supporters.js#supporterUnion; `stripe_customer` the customer of
  * the newest Stripe row that counts now, else of the newest Stripe row, kept
  * after the plan ends so the portal still opens). Throws
@@ -141,33 +161,31 @@ async function getSupporter(did) {
 }
 
 /**
- * Resolve the user DID for a Stripe subscription/customer. Prefers subscription
- * metadata (set at checkout), then customer metadata, then recent checkout
- * sessions — mirroring the fallbacks in Stripe's own samples.
+ * Whose a Stripe subscription is: its own metadata (set at checkout), then the
+ * customer's, then their recent checkout sessions'. null for one that names
+ * nobody under DID_KEY, such as another app's on the same Stripe account.
  */
 async function resolveUserDid(stripe, subscription) {
-  let did = subscription.metadata?.user_did;
-  if (did) return { did, handle: subscription.metadata?.user_handle };
+  const did = subscription.metadata?.[DID_KEY];
+  if (did) return { did };
 
   if (subscription.customer) {
     try {
       const customer = await stripe.customers.retrieve(subscription.customer);
-      if (customer && !customer.deleted && customer.metadata?.user_did) {
-        return { did: customer.metadata.user_did, handle: customer.metadata.user_handle };
-      }
+      if (customer && !customer.deleted && customer.metadata?.[DID_KEY]) return { did: customer.metadata[DID_KEY] };
     } catch (e) {
       console.warn('⚠️ Could not retrieve customer for DID:', e.message);
     }
     try {
       const sessions = await stripe.checkout.sessions.list({ customer: subscription.customer, limit: 10 });
       for (const s of sessions.data) {
-        if (s.metadata?.user_did) return { did: s.metadata.user_did, handle: s.metadata.user_handle };
+        if (s.metadata?.[DID_KEY]) return { did: s.metadata[DID_KEY] };
       }
     } catch (e) {
       console.warn('⚠️ Could not list checkout sessions for DID:', e.message);
     }
   }
-  return { did: null, handle: null };
+  return { did: null };
 }
 
 /** The plan a subscription is on, or null: one of ours, or something else this Stripe account sells. */
@@ -233,8 +251,10 @@ async function cancelUnowned({ ids = null, limit = 20 } = {}, { stripe = getStri
 }
 
 module.exports = {
+  DID_KEY,
   getStripe,
   isStripeConfigured,
+  isStripeReady,
   priceIdForPlan,
   planForPriceId,
   tierOf,

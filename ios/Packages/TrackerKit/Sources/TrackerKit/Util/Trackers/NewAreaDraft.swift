@@ -21,6 +21,8 @@ public struct NewAreaDraft: Sendable, Hashable {
         case back
         /// The card that was chosen.
         case choice
+        /// Its trackers, more of them than there is room for.
+        case trackers
         /// Who can see one of its trackers, still to be picked
         /// (`TemplatePick.id`).
         case pick(String)
@@ -98,6 +100,12 @@ public struct NewAreaDraft: Sendable, Hashable {
         return .choice
     }
 
+    /// More of its trackers to make than the free limits leave room for, else nil
+    /// (D-43).
+    public func over(_ room: LimitsRoom) -> String? {
+        template == nil ? nil : LimitsWords.over(rows.count { $0.checked && $0.existing == nil }, room)
+    }
+
     public enum Plan: Sendable, Hashable {
         /// `seedArea`: the trackers it hasn't one at a time, then the area in
         /// the template's order. With nothing ticked, an empty area.
@@ -116,8 +124,9 @@ public struct NewAreaDraft: Sendable, Hashable {
     }
 
     /// Next, or Make the area; Return does the same. `trackers`: yours, live;
-    /// `starts`: what an ordinary one starts as (`TrackerStore.defaultVisibility`).
-    public mutating func press(trackers: [TrackerRef], starts: TrackerVisibility = .public) -> Press {
+    /// `starts`: what an ordinary one starts as (`TrackerStore.defaultVisibility`);
+    /// `room`: what the free limits leave (`TrackerStore.room`).
+    public mutating func press(trackers: [TrackerRef], starts: TrackerVisibility = .public, room: LimitsRoom = LimitsRoom()) -> Press {
         guard !isMaking else { return .busy }
         let template = template
         if step == .from {
@@ -138,6 +147,10 @@ public struct NewAreaDraft: Sendable, Hashable {
         if let missing = picks.first(where: { $0.value == nil }) {
             tried = true
             return .stopped(.pick(missing.id))
+        }
+        if over(room) != nil {
+            tried = true
+            return .stopped(.trackers)
         }
         isMaking = true
         return .make(template == nil ? .create(name: cleanName) : .seed(name: cleanName, rows: rows))

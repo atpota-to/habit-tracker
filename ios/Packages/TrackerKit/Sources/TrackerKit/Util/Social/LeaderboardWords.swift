@@ -26,6 +26,10 @@ public enum LeaderboardWords {
         return "You’re not in the top \(rows.count) yet. You have \(self.xp(xp, locale: locale)) XP, level \(level)."
     }
 
+    /// Over the board when private spaces earned some of your XP: its figures
+    /// are the public ones.
+    public static let privateXpNote = "What you keep in private spaces doesn’t count here."
+
     /// Why there is no board, and whether asking again could help.
     public struct Empty: Sendable, Hashable {
         public var title: String

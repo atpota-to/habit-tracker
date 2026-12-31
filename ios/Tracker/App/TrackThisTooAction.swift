@@ -40,6 +40,8 @@ extension EnvironmentValues {
             toasts.push(wait.toast)
             return nil
         }
+        // No room for another past the free limit (D-43), and the store says so.
+        guard store.refuseFull() == nil else { return nil }
         let theirs = TrackerPage.foreignCopy(record), starts = store.defaultVisibility
         if answer == nil {
             let name = theirs["name"]?.stringValue ?? row.name ?? ""

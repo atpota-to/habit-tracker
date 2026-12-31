@@ -49,6 +49,9 @@
  *       src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at
  *       check-welcome.mjs' four MOMENTS, Europe/London: the expected output
  *       of LandingSample's port, not an input.
+ *   P/Tests/TrackerKitTests/Fixtures/limits.json
+ *       src/utils/limits.js (D-43): what the app lets you use without
+ *       supporting it, as rules and as words.
  *   P/Tests/TrackerKitTests/Fixtures/README.md
  *       the list of fixtures above, naming this generator.
  *   ios/Tracker/Resources/Preview/fixture-snapshot.json
@@ -324,6 +327,9 @@ async function londonPart() {
   // ---- Fixtures/tracker-marks.json (D-37: the emoji a tracker wears)
   out[`${FIXTURES}/tracker-marks.json`] = await trackerMarks({ G, M, P, presetFields, presetNow })
 
+  // ---- Fixtures/limits.json (D-43: what can be used without supporting the app)
+  out[`${FIXTURES}/limits.json`] = await freeLimits()
+
   // ---- Fixtures/preview-london-<built>.json (F-preview-london and friends)
   const F = await mod('scripts/preview/fixture.mjs')
   const deviceKeys = {
@@ -417,6 +423,101 @@ async function londonPart() {
 }
 
 // UTC, the global Date pinned to 2026-10-18T20:20:00Z: check-trackers' fixture.
+/**
+ * Fixtures/limits.json: what src/utils/limits.js answers (D-43), for
+ * LimitsTests: an oracle, each row the JS's own answer.
+ */
+async function freeLimits() {
+  const L = await mod('src/utils/limits.js')
+  const DAY = 86400000
+  const me = 'did:plc:me'
+  const mira = 'did:plc:mira'
+  const at = (rkey, coll = 'number', did = me) => `at://${did}/app.ethogram.${coll}/${rkey}`
+  const day = (n) => new Date(Date.UTC(2026, 0, 1) + n * DAY).toISOString()
+  const both = { trackers: 10, boards: 1 }
+
+  const answers = [both, { trackers: 10 }, { boards: 3 }, { trackers: 0, boards: 0 }, { trackers: 1, boards: 0 }, null, {}, 'x', { trackers: '10' }, { trackers: 1.5 }, { trackers: -1, boards: -1 }]
+
+  const now = Date.UTC(2026, 5, 1, 12)
+  const ended = (days) => new Date(now - days * DAY).toISOString()
+  const readings = [
+    null,
+    'x',
+    {},
+    { limits: both, active: 'yes', endedAt: 'soon' },
+    { limits: both, active: false, endedAt: null },
+    { limits: both, active: true, endedAt: null },
+    { limits: null, active: false, endedAt: ended(3) },
+    ...[0, 3, 29.9, 30, 31, 400].map((n) => ({ limits: both, active: false, endedAt: ended(n) })),
+    { limits: both, active: true, endedAt: ended(3) },
+    { limits: { trackers: 1, boards: 0 }, active: false, endedAt: null },
+    { limits: { trackers: 5, boards: null }, active: false, endedAt: ended(1) },
+    { limits: { trackers: null, boards: 2 }, active: false, endedAt: null },
+  ].map((raw) => {
+    const reading = L.cleanReading(raw)
+    return { raw, reading, limits: L.limitsFor(reading, now), without: L.withoutSupportWords(reading, now) }
+  })
+
+  const theirs = at('c1', 'challenge', mira)
+  const mine = at('c1', 'challenge')
+  const group = `at:space/${mira}/app.ethogram.group/3k`
+  const owners = [theirs, mine, `${group}/${mira}/app.ethogram.challenge/c`, `${group}/${me}/app.ethogram.challenge/c`, 'x', ''].map((uri) => [uri, L.challengeOwner(uri)])
+
+  const rkey = (i) => `t${String(i).padStart(2, '0')}`
+  const made = (key, n, more = {}) => ({ uri: at(key), value: { name: key, ...(n === null ? {} : { createdAt: day(n) }), ...more } })
+  const twelve = Array.from({ length: 12 }, (_, i) => made(rkey(i), i))
+  const part = (challenge, tracker, joinedVia = 'clone') => ({ uri: at(`p-${tracker.slice(-3)}`, 'challengeParticipant'), value: { challenge, tracker: at(tracker), joinedVia } })
+  const board = (key, n) => ({ uri: at(key, 'dashboard'), value: { title: key, createdAt: day(n) } })
+  const boards = [board('late', 9), board('first', 1), board('middle', 5)]
+  const cases = [
+    ['ten in use', { trackers: twelve.slice(0, 10) }],
+    ['twelve, listed in another order', { trackers: [...twelve.slice(6), ...twelve.slice(0, 6)] }],
+    ['one of them archived', { trackers: twelve.map((t, i) => (i === 3 ? made(rkey(3), 3, { archivedAt: day(100) }) : t)) }],
+    ['one with no date', { trackers: [made('a', null), ...twelve.slice(0, 10)] }],
+    ['the same moment', { trackers: Array.from({ length: 12 }, (_, i) => made(rkey(i), 5)).reverse() }],
+    ['one that joined another\u2019s challenge', { trackers: twelve, participations: [part(theirs, 't00')] }],
+    ['the newest did', { trackers: twelve, participations: [part(theirs, 't11')] }],
+    ['one made for your own challenge', { trackers: twelve, participations: [part(mine, 't00')] }],
+    ['one of yours counted with', { trackers: twelve, participations: [part(theirs, 't00', 'link')] }],
+    ['its challenge is over', { trackers: twelve, participations: [part(theirs, 't00')], over: [theirs] }],
+    ['a member\u2019s challenge in a group', { trackers: twelve, participations: [part(`${group}/${mira}/app.ethogram.challenge/c`, 't00'), part(`${group}/${me}/app.ethogram.challenge/c`, 't01')] }],
+    ['three boards', { dashboards: boards }],
+    ['no boards allowed', { dashboards: boards, limits: { trackers: null, boards: 0 } }],
+    ['trackers limited alone', { trackers: twelve, dashboards: boards, limits: { trackers: 3, boards: null } }],
+    ['no limits', { trackers: twelve, dashboards: boards, limits: null }],
+    ['some room', { trackers: twelve.slice(0, 8), dashboards: [] }],
+  ].map(([name, { trackers = [], dashboards = [], participations = [], limits = both, over = [] }]) => {
+    const state = { trackers, dashboards, participations }
+    const how = { limits, did: me, over: new Set(over) }
+    const marked = L.applyLimits(state, how)
+    const past = (list) => list.filter((r) => r.overLimit).map((r) => r.uri)
+    const room = L.roomOf(state, how)
+    return { name, trackers, dashboards, participations, limits, over, past: { trackers: past(marked.trackers), dashboards: past(marked.dashboards) }, room }
+  })
+
+  const lefts = [0, 1, 2, 3, 4, 10]
+  return {
+    generator: GENERATOR,
+    source: 'src/utils/limits.js',
+    did: me,
+    now: new Date(now).toISOString(),
+    graceDays: L.SUPPORT_GRACE_DAYS,
+    answers: answers.map((raw) => ({ raw, limits: L.cleanLimits(raw) })),
+    readings,
+    owners,
+    cases,
+    words: {
+      readOnly: [[10, ''], [1, ''], [10, 'Run'], [5, '  Run  '], [5, '   ']].map(([n, name]) => ({ n, name, words: L.readOnlyWords(n, name) })),
+      trackersFull: [[10, 0], [1, 0], [10, 2], [5, 1]].map(([n, past]) => ({ n, past, words: L.trackersFullWords({ limits: { trackers: n, boards: 1 }, past }) })),
+      room: lefts.map((n) => ({ n, words: L.roomWords(n) })),
+      roomNote: [null, ...lefts].map((n) => ({ n, words: L.roomNote(n) })),
+      tooMany: [[1, 0], [4, 1], [4, 3]].map(([picked, left]) => ({ picked, left, words: L.tooManyWords(picked, left) })),
+      boards: [0, 1, 3].map((n) => ({ n, full: L.boardsFullWords(n), readOnly: L.boardReadOnlyWords(n) })),
+      support: [null, both, { trackers: 5, boards: null }, { trackers: null, boards: 0 }].map((limits) => ({ limits, words: L.supportWords(limits) })),
+    },
+  }
+}
+
 /**
  * What trackerGlyph.js, emojiSearch.js, trackerForm.js, firstRun.js and
  * groups.js say of a tracker's emoji (D-37), for TrackerGlyphTests and the
@@ -1225,6 +1326,7 @@ const FIXTURE_NOTES = {
   'preview-worlds-london.json': 'A4.3: what the web\'s harness says of its own build at a list of variants and moments, Europe/London, as [rows, the hash of their hashes]: the snapshot slice by slice, the AppView\'s tables and views (appview.mjs), and its answers to a list of requests, socialNet.mjs\'s and the catalogues\' (ios/Tools/preview-fixtures.mjs). PreviewWorldTests holds the app\'s own fixtures to it.',
   'preview-worlds-new-york.json': 'The same built in America/New_York, where the same wall clock is another instant.',
   'tracker-marks.json': 'D-37: the emoji a tracker wears, by the web\'s own code: GLYPH_EMOJI, SPORT_EMOJI and TROPHY_EMOJI, emojiOf over what an icon field may hold, glyphNameFor and emojiFor over a grid of substrate by input method by card kind and over a list of trackers (every preset, check-tracker-models\' sixteen, names, workouts, Books and Films, connected ones), emojiForWords and suggestEmojis, New tracker\'s emoji blocker and the emoji a template brings (pickKind, pickSport), every first-run idea\'s emoji (seedItemsFor), a challenge row\'s (challengeEmoji), and the two pickers\' words (src/utils/pickers.js: the search\'s note, the group an emoji is in, the heading, the seven, a colour drawn a shade off).',
+  'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
   'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',

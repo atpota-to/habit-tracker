@@ -73,13 +73,6 @@ extension TrackerStore {
     func isArchived(_ tracker: RepoRecord) -> Bool {
         (currentTracker(tracker.uri) ?? tracker).tracker.isArchived
     }
-
-    /// `refuseArchived`: an archived tracker takes nothing new, and says so.
-    func refuseArchived(_ tracker: RepoRecord) -> Bool {
-        guard isArchived(tracker) else { return false }
-        toasts.push(StoreRefusal.archived.message)
-        return true
-    }
 }
 
 // MARK: - Check-ins

@@ -25,8 +25,12 @@
 // (hooks/useConnectionForm.js); nothing here writes. The root carries
 // `data-connection-form`, so a blocked Create can move focus into it.
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertIcon, Button, Checkbox, ChoiceCard, ChoiceGroup, Disclosure, Field, FieldLabel, Icons, Loading, MiniBars, PickGroup, SearchField, Select, Skeleton, SkeletonRow, SkeletonText } from '../../../ui'
+import { AlertIcon, Button, Checkbox, ChoiceCard, ChoiceGroup, Disclosure, Field, FieldLabel, Icons, Loading, MiniBars, PickGroup, RowIcon, SearchField, Select, Skeleton, SkeletonRow, SkeletonText } from '../../../ui'
 import { useConnectionForm } from '../../../hooks/useConnectionForm.js'
+import { useAppSuggestions } from '../../../hooks/useAppSuggestions.js'
+import { SUGGESTIONS_TITLE, draftMatchesSuggestion, draftWithSuggestion, moreSuggestionsWords, shownSuggestions } from '../../../utils/appSuggestions.js'
+import { pickKind } from '../../../utils/trackerForm.js'
+import TrackerGlyph from '../../shared/TrackerGlyph.jsx'
 import { FILTER_OPS, looksLikeNsid, usualDateField } from '../../../utils/connection.js'
 import {
   addCondition,
@@ -707,19 +711,71 @@ export default function ConnectionFields({
 export function ConnectionDraftFields({ form, tried = false, headingLevel = 2 }) {
   const { draft, setDraft } = form
   return (
-    <ConnectionFields
-      connection={draft.connection}
-      onChange={(connection) => setDraft((d) => ({ ...d, connection }))}
-      onSource={(collection) => setDraft((d) => withSource(d, collection))}
-      onMetric={(metric) => setDraft((d) => withMetric(d, metric))}
-      scale={Number(draft.config?.scale) || 0}
-      unit={draft.config?.unit || ''}
-      color={colorIdOf(draft.color)}
-      importPast={!!draft.connectionBackfill}
-      onImportPast={(on) => setDraft((d) => ({ ...d, connectionBackfill: on }))}
-      tried={tried}
-      headingLevel={headingLevel}
-      onPreview={form.onPreview}
-    />
+    <>
+      <SuggestedSources draft={draft} setDraft={setDraft} />
+      <ConnectionFields
+        connection={draft.connection}
+        onChange={(connection) => setDraft((d) => ({ ...d, connection }))}
+        onSource={(collection) => setDraft((d) => withSource(d, collection))}
+        onMetric={(metric) => setDraft((d) => withMetric(d, metric))}
+        scale={Number(draft.config?.scale) || 0}
+        unit={draft.config?.unit || ''}
+        color={colorIdOf(draft.color)}
+        importPast={!!draft.connectionBackfill}
+        onImportPast={(on) => setDraft((d) => ({ ...d, connectionBackfill: on }))}
+        tried={tried}
+        headingLevel={headingLevel}
+        onPreview={form.onPreview}
+      />
+    </>
+  )
+}
+
+/**
+ * "From your other apps" over New tracker's draft (D-45): what the account's
+ * other apps hold that is recent, each a card with its figure (the same
+ * suggestions first run offers, hooks/useAppSuggestions.js). Pressing one
+ * fills the form below with its source and conditions, and the name, the
+ * unit and the emoji where none was given (appSuggestions.draftWithSuggestion);
+ * Books and Films turn the draft to their own kind (trackerForm.pickKind),
+ * whose page and sheet they need. Nothing when nothing is suggested, or when
+ * a tracker already counts it. No line of its own: the form's first line
+ * (CONNECTION_HONESTY) says where the counts come from.
+ */
+function SuggestedSources({ draft, setDraft }) {
+  const { suggestions } = useAppSuggestions(true)
+  const [all, setAll] = useState(false)
+  const last = useRef(null)
+  if (!suggestions.length) return null
+  const current = suggestions.find((x) => draftMatchesSuggestion(draft, x)) || null
+  const { shown, hidden } = shownSuggestions(suggestions, { all, picked: current ? [current.id] : [] })
+  const pick = (id) => {
+    const next = suggestions.find((x) => x.id === id)
+    if (!next) return
+    const before = last.current
+    last.current = next
+    setDraft((d) => (next.library ? pickKind(d, next.library) : draftWithSuggestion(d, next, before) || d))
+  }
+  return (
+    <div className={s.suggested}>
+      <ChoiceGroup legend={SUGGESTIONS_TITLE} value={current?.id || ''} onChange={pick}>
+        {shown.map((x) => (
+          <ChoiceCard
+            key={x.id}
+            value={x.id}
+            layout="wide"
+            align="center"
+            title={x.label}
+            description={x.description}
+            icon={<RowIcon color={x.preset.color} icon={<TrackerGlyph emoji={x.preset.icon} />} />}
+          />
+        ))}
+      </ChoiceGroup>
+      {hidden > 0 && (
+        <Button variant="text" size="sm" className={s.moreSuggested} onClick={() => setAll(true)}>
+          {moreSuggestionsWords(hidden)}
+        </Button>
+      )}
+    </div>
   )
 }

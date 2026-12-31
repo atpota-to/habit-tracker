@@ -12,7 +12,8 @@ public enum SupportWords {
 
     // MARK: The lede
 
-    public static let pitch = "Support pays for running the app, and a supporter badge shows beside your name. Nothing you track depends on it."
+    /// With no limits to lift; `LimitsWords.pitch` says the rest.
+    public static let pitch = "Support pays for running the app, and a supporter badge shows beside your name."
     public static let thanks = "You’re a supporter. Thank you."
     public static let didNotRenew = "Your support didn’t renew."
 

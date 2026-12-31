@@ -142,7 +142,7 @@ import Testing
         world.seedAccount(Self.b)
         device.forgetAccount(Self.b)
         await world.settle()
-        #expect(world.accountKeys(Self.b) == Self.kept + ["tracker-bsky-graph-"] && removals == 0, "its Bluesky lists are the store's to forget")
+        #expect(world.accountKeys(Self.b) == Self.kept + ["tracker-bsky-graph-", "tracker-support-"] && removals == 0, "its Bluesky lists and what its support allows are the store’s to forget")
     }
 
     // MARK: Letting go of the account you're in

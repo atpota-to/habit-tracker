@@ -41,6 +41,11 @@ export const KNOWN_SOURCES = [
   // The Books and Films trackers' apps (D-31, utils/library.js), by name here too.
   { collection: 'buzz.bookhive.book', name: 'Bookhive books', one: 'book', many: 'books', about: 'Each book on your Bookhive shelf', dateField: 'finishedAt' },
   { collection: 'social.popfeed.feed.log', name: 'Popfeed diary', one: 'entry', many: 'entries', about: 'Each film, show or book in your Popfeed diary', dateField: 'experiencedOn', units: { films: 'film' } },
+  // The other apps a tracker is suggested from (D-45, utils/appSuggestions.js), by name here too.
+  // Not standard.site's documents: the landing's sample shows that one by its NSID, as the
+  // source the form doesn't know (utils/landingFeatures.js, check-welcome).
+  { collection: 'app.rocksky.scrobble', name: 'Rocksky scrobbles', one: 'scrobble', many: 'scrobbles', about: 'Each song Rocksky scrobbled', dateField: 'createdAt' },
+  { collection: 'network.cosmik.card', name: 'Semble cards', one: 'card', many: 'cards', about: 'Each link or note you save in Semble', dateField: 'createdAt' },
 ]
 
 const KNOWN_BY_ID = new Map(KNOWN_SOURCES.map((s) => [s.collection, s]))

@@ -26,6 +26,7 @@ public extension TrackerStore {
 
         let queued = outbox.ops(for: next)
         bsky = heldGraph(of: next)
+        support = heldSupport(of: next)
         if let snapshot = snapshots.snapshot(did: next) {
             paint(snapshot, queued: queued, did: next)
         } else {
@@ -66,6 +67,7 @@ public extension TrackerStore {
         }
         known = snapshot.knownSlices
         recounts = Set(snapshot.recount ?? [])
+        levelSaid = snapshot.levelSaid
         slices = painted
         runningTimer = running
         timerConflicts = Analytics.findSessionConflicts(painted.entriesByTracker)
@@ -93,8 +95,8 @@ public extension TrackerStore {
     ///
     /// - Parameter forgetSnapshot: signing out. Also deletes this device's
     ///   snapshot (it can hold space records, which are not public), its
-    ///   check-in times and Later, which show a routine, its Bluesky lists, and
-    ///   what the outbox's log still holds of the writes it sent. Without it
+    ///   check-in times and Later, which show a routine, its Bluesky lists,
+    ///   what the server said of its support, and what the outbox's log still holds of the writes it sent. Without it
     ///   (another account takes its place) the snapshot is written first.
     func reset(forgetSnapshot: Bool = false) {
         if forgetSnapshot, let did {
@@ -102,6 +104,7 @@ public extension TrackerStore {
             device.forgetAccount(did)
             outbox.forgetSent(of: did)
             forgetGraph(of: did)
+            forgetSupport(of: did)
         } else {
             snapshots.persistNow()
         }
@@ -117,6 +120,9 @@ public extension TrackerStore {
         bsky = nil
         bskyAt = nil
         bskyFailed = false
+        support = nil
+        supportsHere = false
+        challengesOver = []
         partsAt = nil
         folderPartsAt = nil
         runningTimer = nil
@@ -161,6 +167,7 @@ public extension TrackerStore {
         deletedRows = []
         syncing = []
         recounts = []
+        levelSaid = nil
         isSharing = false
         isStoppingClock = false
         heldRkeys = nil
@@ -205,6 +212,8 @@ public extension TrackerStore {
     /// after it last loaded. Reads the account again, unless anything did
     /// within `minInterval` seconds.
     func foregroundResync(minInterval: TimeInterval = 30) {
+        // Thirty days after support ended may have run out meanwhile.
+        countLimits()
         guard did != nil, isOnline else { return }
         if let lastResyncAt, timers.now - lastResyncAt < .seconds(minInterval) { return }
         startResync()
@@ -265,7 +274,8 @@ public extension TrackerStore {
 
     /// `forgetAccountOnDevice(did)`: another account was signed out of here, or
     /// taken off the list. Its snapshot goes, with its check-in times and
-    /// Later, its Bluesky lists, and what the outbox's log holds of the writes
+    /// Later, its Bluesky lists, what the server said of its support, and what the
+    /// outbox's log holds of the writes
     /// it sent. The writes it never sent stay in the outbox, for when it signs
     /// in here again. Nothing for the bound account, whose way out is `reset`.
     func forgetAccountOnDevice(_ other: String) {
@@ -274,5 +284,6 @@ public extension TrackerStore {
         device.forgetAccount(other)
         outbox.forgetSent(of: other)
         forgetGraph(of: other)
+        forgetSupport(of: other)
     }
 }
