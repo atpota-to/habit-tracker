@@ -73,6 +73,15 @@ drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad
 carried: a toast pushed away with a swipe, and the motion where a view, a figure
 or a check-in's card changes in place.
 
+**The web's landing takes presses (web P7.6; 2026-12-31).** Six of the tiles
+on the web's signed-out board log when pressed, and Reading's clock runs
+from the page's open (`src/utils/landingPlay.js`, `src/hooks/useLandingPlay.js`;
+the web's sample line now ends "Press a tile to try it: nothing is saved.").
+Not carried: the iOS landing is as 11 says, nothing on a tile opening, its
+sample line the words it had (I-136). `landingModel.js` and `landingSample.js`
+are unchanged, so `LandingModel`, `LandingSample` and their fixtures hold and
+no exporter was run.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -3127,6 +3136,9 @@ the end. I-105, which 26 answers, is decided.
 **Raised by emoji and any colour (2026-12-28): I-135**, under "Emoji and any
 colour" at the end.
 
+**Raised by the web's pressable landing (2026-12-31): I-136**, under "The
+landing" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4078,6 +4090,17 @@ colour" at the end.
   VoiceOver and keyboard work, and `hexToHsv`/`hsvToHex` ported). **Default:
   (a).** Touches 10, 12.
 
+**The landing** (web P7.6, 2026-12-31)
+
+- **I-136 A landing that takes presses.** On the web six of the sample
+  board's tiles log when pressed (Run, Water, Stretch, Mood, Kitchen reno,
+  and Reading, whose clock is running when the page opens), nothing saved.
+  The iOS landing is the board as it was, read only. Options: (a) left so;
+  (b) the same presses on iOS (`landingPlay.js` ported to TrackerKit with a
+  fixture from an exporter, `Tile` pressable on the landing, a
+  `TimelineView` for the clock, VoiceOver names as the web's). **Default:
+  (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4089,6 +4112,12 @@ colour" at the end.
 ---
 
 ## Review notes
+
+**The web's landing takes presses (2026-12-31; web P7.6).** The front matter
+says what the web changed and that it is not carried. §8: I-136 new. 11's
+landing section names the difference. No Swift changed and no exporter was
+run. The next free numbers are 303 for a ruling and 137 for an owner
+question.
 
 Critic pass of 2026-10-20: 42 findings, each checked against the owning
 specs (and, where a finding rested on compiler behaviour, against Swift 6.4.1

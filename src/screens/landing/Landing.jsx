@@ -14,7 +14,20 @@
 // The sample is drawn at the Sunday evening on or before the visit
 // (landingModel), so it is a whole week on any day. Its tiles sit under one
 // (visually hidden) "A sample week" heading, and a line under the board says
-// it is a sample. An OAuth error returns here (the backend sends every
+// it is a sample.
+//
+// Six of the tiles take a press (hooks/useLandingPlay.js over
+// utils/landingPlay.js): tonight's check-in is still to come in the sample,
+// so a press answers it. Run logs the run its dashed bar leaves room for
+// (and the challenge's standings count it), Water adds a glass, Stretch
+// fills today's box, Mood rates today, Kitchen reno ticks its next step, and
+// Reading's clock, running when the page opens, stops and starts. Each press
+// is an entry in the sample run through the board's own tile model, so what
+// moves is what the app would draw; nothing is saved, and the line under the
+// board says so. A pressed tile is one button (the Tile's title, its hit area
+// the whole tile), so Water's plus is a drawing, not a second control; what a
+// press changed is said in a polite status. Nothing on the page opens a
+// tracker. An OAuth error returns here (the backend sends every
 // failure to the bare origin), so useAuth().authError is said at the top in
 // the sign-in's words. The tab reads "Ethogram · Check in once or twice a
 // day". A visitor sent here from a shared link's sign-in ("What is
@@ -26,13 +39,14 @@
 // shell (data-shell="signin"), so the harness tells it from the sign-in page.
 import { useId, useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { AlertIcon, Button, Card, DayBoxes, HBar, MiniBars, MiniLine, Ring, ScrollFoot, Standings, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
+import { AlertIcon, Button, Card, DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, ScrollFoot, Standings, Tick, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
 import SkipLink from '../../app/SkipLink.jsx'
 import { Screen } from '../../app/Screen.jsx'
 import { useRouteFocus } from '../../app/useRouteFocus.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
+import { useLandingPlay } from '../../hooks/useLandingPlay.js'
 import { landingModel } from '../../utils/landingModel.js'
 import { landingMoment } from '../../utils/landingSample.js'
 import { dayKey } from '../../utils/dates.js'
@@ -50,15 +64,28 @@ const CREATE = '/create-account'
 // section are a short scroll away.
 const PHONE_TILES = 6
 
-function Chart({ model, phone, wide }) {
+function Chart({ model, phone, wide, plus }) {
   const c = model.chart
   if (!c) return null
   const labels = phone ? c.labels : undefined
   switch (model.kind) {
     case 'bars':
       return <MiniBars {...c} labels={labels} height={wide ? 72 : 52} />
-    case 'ring':
-      return <Ring value={c.value} max={c.max} size={phone ? 80 : 84} label={c.label} />
+    case 'ring': {
+      const ring = <Ring value={c.value} max={c.max} size={phone ? 80 : 84} label={c.label} />
+      // A counter's plus, where the board draws it. Here the whole tile is
+      // the button, so this one is a drawing of it.
+      return plus ? (
+        <span className={s.counter}>
+          {ring}
+          <span className={s.plus} aria-hidden="true">
+            <Icons.plus size={20} />
+          </span>
+        </span>
+      ) : (
+        ring
+      )
+    }
     case 'boxes':
       return <DayBoxes days={c.days} size={phone ? 'sm' : 'md'} />
     case 'steps':
@@ -78,13 +105,29 @@ function Chart({ model, phone, wide }) {
   }
 }
 
-/** One sample tile, drawn as the board draws it (screens/trackers/BoardTile), with nothing to open. */
-function SampleTile({ tracker, model, phone }) {
+/** The reading tile's line: the clock while it runs (a timer, not read out each second), else today's time. */
+function ClockLine({ clock }) {
+  if (!clock.running) return clock.text
+  return (
+    <span role="timer" className={s.clock}>
+      <span aria-hidden="true">{clock.text}</span>
+      <span className="sr">{clock.spoken}</span>
+    </span>
+  )
+}
+
+/**
+ * One sample tile, drawn as the board draws it (screens/trackers/BoardTile),
+ * with nothing to open. With `press` (utils/landingPlay.js) the tile is one
+ * button, named by it; `clock` is the reading tile's line.
+ */
+function SampleTile({ tracker, model, press, clock, onPress, phone }) {
   const wide = phone && (model.kind === 'bars' || model.kind === 'line')
   const row = phone && model.kind === 'bars'
   const half = phone && !wide
   const compact = half && model.compact
   const meta = half ? '' : phone ? model.meta : model.metaShort || model.meta
+  const note = clock ? <ClockLine clock={clock} /> : (phone ? model.note : (model.deskNote ?? model.note)) || undefined
   return (
     <Tile
       color={tracker.value.color || 'grey'}
@@ -94,13 +137,18 @@ function SampleTile({ tracker, model, phone }) {
       value={(compact ? compact.value : model.value) || undefined}
       unit={(compact ? compact.unit : model.unit) || undefined}
       valueSize={row ? 'xl' : model.kind === 'boxes' ? 'lg' : model.value && model.value.length > 6 ? 'sm' : 'md'}
-      note={(phone ? model.note : (model.deskNote ?? model.note)) || undefined}
+      note={note}
       caption={(compact ? compact.caption : model.caption) || undefined}
       size={phone ? (wide && !row ? 'auto' : 'md') : 'lg'}
       span={wide ? 2 : 1}
       layout={row ? 'row' : 'column'}
+      onSelect={press ? () => onPress(press.key) : undefined}
+      linkLabel={press?.label}
+      pressed={press?.pressed}
+      className={press ? s.play : undefined}
+      data-play={press?.key}
     >
-      {!compact && <Chart model={model} phone={phone} wide={row} />}
+      {!compact && <Chart model={model} phone={phone} wide={row} plus={!!press} />}
     </Tile>
   )
 }
@@ -140,12 +188,14 @@ export default function Landing() {
   // changes when a new week begins.
   const week = dayKey(landingMoment(now))
   const model = useMemo(() => landingModel(now), [week]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The sample as the visitor has pressed it: nothing is saved anywhere.
+  const played = useLandingPlay(model)
 
-  const tiles = phone ? model.tiles.slice(0, PHONE_TILES) : model.tiles
+  const tiles = phone ? played.tiles.slice(0, PHONE_TILES) : played.tiles
   // On desktop the challenge takes the board's last two-by-two, beside the last two tiles.
   const before = phone ? tiles : tiles.slice(0, -2)
   const after = phone ? [] : tiles.slice(-2)
-  const ch = model.challenge
+  const ch = played.challenge
 
   return (
     <div className={s.frame} data-shell="signin">
@@ -176,19 +226,25 @@ export default function Landing() {
                 </div>
               </div>
               <h2 className="sr">A sample week</h2>
-              {before.map(({ tracker, model: tm }) => (
-                <SampleTile key={tracker.uri} tracker={tracker} model={tm} phone={phone} />
+              {before.map(({ tracker, model: tm, press, clock }) => (
+                <SampleTile key={tracker.uri} tracker={tracker} model={tm} press={press} clock={clock} onPress={played.press} phone={phone} />
               ))}
               <Card title={ch.name} meta={ch.meta} headingLevel={3} className={s.challenge}>
                 <Standings rows={ch.rows} color={ch.color} unit={ch.unit} ariaLabel={`${ch.name} standings`} />
-                <p className={s.rankLine}>{ch.line}</p>
+                <Tick as="p" className={s.rankLine}>
+                  {ch.line}
+                </Tick>
               </Card>
-              {after.map(({ tracker, model: tm }) => (
-                <SampleTile key={tracker.uri} tracker={tracker} model={tm} phone={phone} />
+              {after.map(({ tracker, model: tm, press, clock }) => (
+                <SampleTile key={tracker.uri} tracker={tracker} model={tm} press={press} clock={clock} onPress={played.press} phone={phone} />
               ))}
             </div>
             <p className={s.sampleNote}>
-              <span className={s.sampleTag}>Sample</span> Someone’s week, on a Sunday evening.
+              <span className={s.sampleTag}>Sample</span> Someone’s week, on a Sunday evening. Press a tile to try it: nothing is saved.
+            </p>
+            {/* What a press changed, for a reader who can't see the tile move (WCAG 4.1.3). */}
+            <p className="sr" role="status">
+              {played.said.words && <span key={played.said.n}>{played.said.words}</span>}
             </p>
           </div>
 
