@@ -1105,7 +1105,7 @@ pill 22 and its buttons 17, CheckinCard pill 14 (iPad 15).
 | `--checkbox` | 22 | checkbox |
 | `--avatar-size` | 40 | default avatar |
 | `--icon` | 20 | default icon |
-| `--tabbar-h` | 84 incl. home indicator | native TabView decides; for toast placement read the safe area instead |
+| `--tabbar-h` | 60 + `--tabbar-inset` (the home indicator, at least 8) | native TabView decides; for toast placement read the safe area instead |
 | `--sidebar-w` | 232 | iPad sidebar column (`navigationSplitViewColumnWidth(min: 220, ideal: 232, max: 260)`, 00 §5) |
 | `--rail-w` | 320 (300 to 340) | iPad rail |
 | `--inspector-w` | 340 | iPad inspector (`.inspector` width or a fixed column) |
