@@ -124,6 +124,33 @@ colours. It needed no ruling: the two apps draw the same picture.
 TrackerKit's tests were run there, and the app's Swift was parsed, not
 built, so nobody has seen the new icon or mark in a simulator.
 
+**teal.fm's plays, in both collections (2026-12-31).** The web's
+`KNOWN_SOURCES` names teal.fm's plays under two collections: `fm.teal.feed.play`,
+which its scrobblers write now, before the older `fm.teal.alpha.feed.play`,
+whose line in the picker now reads `Each song you play, in the older
+collection`. Both are dated by `playedTime`, the only date a play carries. The
+Music lover presets name the newer one (05 §1.21, §2.21.1, §2.22, the preset
+tables, §5.15; 12 §10.9). The app follows: `Connections.knownSources`,
+`ConnectionForm`'s examples, `ConnectionWords.fieldExample` and the picker's
+icon. It needed no ruling: the two apps do the same. A tracker stored on the
+older collection is unchanged in both. `export-trackerkit-data.mjs` was run
+(the presets, their built fields, the marks and the connected preview
+fixture, whose plays are now in the newer collection and carry no
+`createdAt`, as real ones don't). The session was on Linux: TrackerKit's
+tests were run there, and the app's Swift was parsed, not built.
+
+**A path through a list (2026-12-31, the same session).** The web's
+`getByPath` reads through a list: a part of a dot path that is not the list's
+own (an index, `length`) is read from each thing the list holds, so
+`artists.artistName` is every artist of a teal.fm play (05 §2.21.2, §5.15, §6
+question 7). It mended web-faults AW: the Music lover idea `music-artists` and
+the field's placeholder named `artistName`, which no play carries, and now name
+`artists.artistName` (12 §10.9). The app follows: `Connections.getByPath`
+(its private `member`) and `ConnectionWords.fieldExample`. It needed no
+ruling: the two apps do the same. A tracker already stored with `artistName`
+is not rewritten, in either app. `export-trackerkit-data.mjs` was run again
+(the same four files).
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

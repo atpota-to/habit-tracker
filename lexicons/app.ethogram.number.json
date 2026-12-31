@@ -563,7 +563,7 @@
     },
     "connection": {
       "type": "object",
-      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.alpha.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
+      "description": "Auto-tracking source. Instead of (or alongside) manual logs, derive this tracker's datapoints from another AT Protocol collection in the user's own repo, e.g. app.bsky.feed.post → posts per day, or fm.teal.feed.play → scrobbles. The app reads the collection with com.atproto.repo.listRecords, buckets each record into a local civil day by its timestamp, and maps each day to an entry value per `metric`. Auto-tracked trackers are read-only in the UI (manual logging is disabled). Pair `metric:distinct` with a sum-aggregation reach goal for goals like 'listen to 100 artists' (cumulative unique count).",
       "required": [
         "collection"
       ],
@@ -571,7 +571,7 @@
         "collection": {
           "type": "string",
           "format": "nsid",
-          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.alpha.feed.play)"
+          "description": "NSID of the source collection in the user's repo (e.g. app.bsky.feed.post, fm.teal.feed.play)"
         },
         "metric": {
           "type": "string",
@@ -586,7 +586,7 @@
         "field": {
           "type": "string",
           "maxLength": 128,
-          "description": "dot-path into the record for distinct/sum (e.g. artistName, subject.uri). Ignored for count."
+          "description": "dot-path into the record for distinct/sum (e.g. subject.uri; a list on the way is read through, so artists.artistName is each artist's name). Ignored for count."
         },
         "dateField": {
           "type": "string",

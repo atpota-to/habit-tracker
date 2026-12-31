@@ -168,7 +168,7 @@ export function buildPresetFields(p, { system = viewerSystem() } = {}) {
     }
     if (Array.isArray(p.presets) && p.presets.length) fields.presets = p.presets
     // Auto-tracking: pull datapoints from another collection in the user's repo
-    // (e.g. fm.teal.alpha.feed.play → scrobbles). connectedAt stamps "track from
+    // (e.g. fm.teal.feed.play → scrobbles). connectedAt stamps "track from
     // now" so the first sync doesn't import history as live entries.
     if (p.connection) {
       const conn = cleanConnection(p.connection)
@@ -473,14 +473,18 @@ const RAW_PRESETS = {
   },
 
   // --- music lover (teal.fm auto-scrobbling) ---
+  // On `fm.teal.feed.play`, the collection teal.fm's scrobblers write now
+  // (utils/connection.js#KNOWN_SOURCES); an account whose scrobbler still
+  // writes only the older `fm.teal.alpha.feed.play` picks that source in
+  // From another app instead.
   'music-scrobbles': {
     substrate: 'number', inputMethod: 'value', name: 'Songs played', icon: '🎵', unit: 'plays',
-    connection: { collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: 'playedTime' },
+    connection: { collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime' },
     blurb: 'Auto-counts your teal.fm scrobbles each day',
   },
   'music-artists': {
     substrate: 'number', inputMethod: 'value', name: 'Discover 100 new artists', icon: '🎧', unit: 'artists',
-    connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName', dateField: 'playedTime' },
+    connection: { collection: 'fm.teal.feed.play', metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' },
     goal: { type: 'reach', aggregation: 'sum', targetValue: 100 },
     blurb: 'Unique artists, tallied automatically via teal.fm',
   },

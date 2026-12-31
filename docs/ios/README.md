@@ -3136,3 +3136,28 @@ What the research could not confirm without Xcode, and what the build found:
   - Not built and not run: the app and its two test targets. Before the next archive, build it, run `ColourTokenTests`,
     and look at the icon and the mark as "Next session" says.
   - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package in Docker, no Xcode): **teal.fm's plays in both
+  collections, and a path through a list** (web-faults AW), with the web in one change.
+  - teal.fm writes plays to `fm.teal.feed.play` now; the older `fm.teal.alpha.feed.play` stays known. Checked against
+    teal.fm's published lexicon and its repository before anything was changed (00, "teal.fm's plays, in both
+    collections"; `docs/design/plan.md`'s row of the same day has what was found and what was not). A play carries no
+    `createdAt`, so until now a count on the new collection counted nothing.
+  - `Connections.knownSources` has eight sources, both of teal.fm's dated by `playedTime`; `ConnectionForm.examples`,
+    `ConnectionWords.fieldExample` and the picker's play icon (`ConnectionFields.swift`, in the app) cover both. The two
+    Music lover ideas name the new collection (the exporter's `onboarding-presets.json`).
+  - `Connections.getByPath` reads through a list, as the web's does now (05 §2.21.2): a part that is not the list's own
+    is read from each object or list it holds, so `artists.artistName` is every artist of a play. The idea
+    "Discover 100 new artists" and the field's placeholder name that path. A tracker already saved with `artistName`
+    as its field is not rewritten and still counts nothing: the owner's to say whether it should be.
+  - Specs first: 00's two Web-baseline paragraphs, 05 (§1.21, §2.21.1, §2.21.2, §2.22, the preset rows, §5.15's
+    vectors, §6 question 7, two update logs), 12 §10.9. No ruling was needed: the two apps do the same.
+  - `export-trackerkit-data.mjs` run with Node 22: four files written (`onboarding-presets.json`,
+    `preset-fields-london-2026-10-18T2020.json`, `tracker-marks.json`, `fixture-connected.json`, whose plays are now
+    shaped as real ones), none on a second run.
+  - Run: the package's tests on Linux, 6,059 tests in 499 suites, 6 issues, the same six as the entry above (four in
+    `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connection`, 104 tests in 10 suites, all passing.
+    Eight tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
+  - `ios/Tracker/Screens/TrackerSettings/ConnectionFields.swift` parses (`swiftc -frontend -parse`). Not built and not
+    run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
+    `-fixture connected`.
+  - The next free numbers: C-304, I-139 (I-137 and I-138 are D-39's, in 00 §8), and AX in web-faults.

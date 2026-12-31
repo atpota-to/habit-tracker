@@ -14,6 +14,8 @@ import Testing
     static let losAngeles = JSCalendar(timeZone: TimeZone(identifier: "America/Los_Angeles")!)
     static let post = "app.bsky.feed.post"
     static let play = "fm.teal.alpha.feed.play"
+    /// The collection teal.fm's scrobblers write now; `play` is the older one.
+    static let stablePlay = "fm.teal.feed.play"
     static let bookhive = "buzz.bookhive.book"
     static let popfeed = "social.popfeed.feed.log"
 
@@ -40,14 +42,15 @@ import Testing
     // MARK: The apps we can name
 
     @Test func theKnownSources() {
-        #expect(Connections.knownSources.count == 7)
+        #expect(Connections.knownSources.count == 8)
         #expect(Connections.knownSources.map(\.collection) == [
-            "app.bsky.feed.post", "fm.teal.alpha.feed.play", "app.bsky.feed.like", "app.bsky.feed.repost",
-            "app.bsky.graph.follow", "buzz.bookhive.book", "social.popfeed.feed.log",
+            "app.bsky.feed.post", "fm.teal.feed.play", "fm.teal.alpha.feed.play", "app.bsky.feed.like",
+            "app.bsky.feed.repost", "app.bsky.graph.follow", "buzz.bookhive.book", "social.popfeed.feed.log",
         ])
         #expect(Connections.knownSources.map { "\($0.name)|\($0.one)|\($0.many)|\($0.about)|\($0.dateField)" } == [
             "Bluesky posts|post|posts|Each post you write|createdAt",
             "teal.fm plays|play|plays|Each song you play|playedTime",
+            "teal.fm plays|play|plays|Each song you play, in the older collection|playedTime",
             "Bluesky likes|like|likes|Each post you like|createdAt",
             "Bluesky reposts|repost|reposts|Each post you repost|createdAt",
             "Bluesky follows|follow|follows|Each account you follow|createdAt",
@@ -60,6 +63,8 @@ import Testing
 
     @Test func usualDateFields() {
         #expect(Connections.usualDateField(Self.play) == "playedTime")
+        #expect(Connections.usualDateField(Self.stablePlay) == "playedTime")
+        #expect(Connections.usualDateField(" fm.teal.feed.play ") == "playedTime")
         #expect(Connections.usualDateField("xyz.statusphere.status") == "createdAt")
         #expect(Connections.usualDateField(Self.bookhive) == "finishedAt")
         #expect(Connections.usualDateField(Self.popfeed) == "experiencedOn")
@@ -160,8 +165,81 @@ import Testing
         #expect(Connections.getByPath(rec, "a.z.c") == nil && Connections.getByPath(rec, "a.b.c.d") == nil)
         #expect(Connections.getByPath(rec, "") == nil && Connections.getByPath(rec, nil) == nil)
         #expect(Connections.getByPath(nil, "a") == nil)
+        // A text in a list has no parts, and an inherited JS name is nothing.
+        #expect(Connections.getByPath(rec, "langs.x") == nil && Connections.getByPath(rec, "langs.map") == nil)
         // Inherited names a JS object answers to are nil here (05 §6, question 7).
         #expect(Connections.getByPath(rec, "a.constructor") == nil)
+    }
+
+    /// A list on the way is read through: a part that is not the list's own
+    /// (an index, `length`) is read from each thing it holds (the web's
+    /// `hop`; check-connection's "a path through a list reads each thing in
+    /// it"; 05 §2.21.2, §5.15).
+    static let listed: JSONValue = [
+        "artists": [["artistName": "Blood Orange", "artistMbId": "mbid:1"], ["artistName": "Samantha Urbani"]],
+        "facets": [["index": ["byteStart": 0, "byteEnd": 5], "features": [["$type": "x"], ["$type": "y"]]], ["later": 1],
+                   ["features": [["$type": "z"]]]],
+        "pairs": [[["a": 1]], [["a": 2]], [3]],
+        "mixed": [["v": .null], ["v": ""], ["w": 1], "text", .null, ["v": 0]],
+        "empty": [],
+    ]
+
+    @Test func aPathThroughAList() {
+        let at = { (path: String) in Connections.getByPath(Self.listed, path) }
+        #expect(at("artists.artistName") == ["Blood Orange", "Samantha Urbani"])
+        #expect(at("artists.artistMbId") == ["mbid:1"])
+        #expect(at("artists.0.artistName") == "Blood Orange" && at("artists.1.artistMbId") == nil && at("artists.length") == 2)
+        #expect(at("artists.missing") == nil && at("artists.5.artistName") == nil && at("empty.x") == nil && at("empty.length") == 0)
+        #expect(at("facets.index.byteStart") == [0] && at("facets.later") == [1])
+        #expect(at("facets.features") == [["$type": "x"], ["$type": "y"], ["$type": "z"]])
+        #expect(at("facets.features.$type") == ["x", "y", "z"])
+        #expect(at("pairs.a") == [1, 2] && at("pairs.0") == [["a": 1]] && at("pairs.0.a") == [1])
+        // Nothing missing or null is kept; a blank and a zero are.
+        #expect(at("mixed.v") == ["", 0] && at("mixed.w") == [1])
+    }
+
+    /// Every path Suggest fields offers from a sample can be read.
+    @Test func whatASampleOffersReads() throws {
+        let play = #"{"$type":"fm.teal.feed.play","trackName":"Norupo","artists":[{"artistName":"Heilung","artistMbId":"mbid:2"}],"duration":307,"playedTime":"2026-12-31T20:45:18Z"}"#
+        let post = #"{"text":"x","langs":["en"],"facets":[{"index":{"byteStart":0,"byteEnd":5},"features":[{"$type":"x"},{"$type":"y"}]},{"later":1},{"features":[{"$type":"z"}]}],"embed":{"images":[{"alt":"A hill","aspectRatio":{"width":4,"height":3}},{"alt":""}]}}"#
+        let offered = Connections.flattenPaths(try OrderedJSON.parse(Data(play.utf8))).map(\.path)
+        #expect(offered == ["$type", "trackName", "artists", "artists.artistName", "artists.artistMbId", "duration", "playedTime"])
+        for json in [play, post] {
+            let record = try JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
+            for path in Connections.flattenPaths(try OrderedJSON.parse(Data(json.utf8))).map(\.path) {
+                #expect(Connections.getByPath(record, path) != nil, "\(path)")
+            }
+        }
+    }
+
+    /// A condition passes on any of them, as it does on a list.
+    @Test func conditionsThroughAList() {
+        func passes(_ path: String, _ op: String, _ equals: JSONValue? = nil) -> Bool {
+            var f: JSONObject = ["path": .string(path), "op": .string(op)]
+            if let equals { f["equals"] = equals }
+            return Connections.matchesFilters(Self.listed, [.object(f)])
+        }
+        #expect(passes("artists.artistName", "eq", "Samantha Urbani") && !passes("artists.artistName", "eq", "Heilung"))
+        #expect(passes("artists.artistName", "neq", "Heilung") && !passes("artists.artistName", "neq", "Blood Orange"))
+        #expect(passes("artists.artistName", "contains", "Orange") && passes("facets.features.$type", "eq", "z"))
+        #expect(passes("artists.artistMbId", "exists") && !passes("artists.artistMbId", "absent"))
+        #expect(passes("artists.isrc", "absent") && !passes("artists.isrc", "exists"))
+    }
+
+    /// A total and a date read one value: a list of one is it, of several is
+    /// neither.
+    @Test func aTotalAndADateThroughAList() {
+        let sets: [JSONValue] = [
+            ["parts": [["secs": 100]], "createdAt": .string(Self.iso(2026, 9, 1))],
+            ["parts": [["secs": 100], ["secs": 50]], "createdAt": .string(Self.iso(2026, 9, 2))],
+            ["parts": [], "createdAt": .string(Self.iso(2026, 9, 3))],
+        ]
+        let sum = Self.config(["collection": "a.b.c", "metric": "sum", "field": "parts.secs"])
+        #expect(Self.pairs(Connections.deriveEntries(sets, connection: sum, cal: Self.london)) == ["2026-10-01 100"])
+        #expect(Connections.recordLocalDate(["items": [["at": "2026-10-18T12:00:00Z"]]], dateField: "items.at", cal: Self.london)
+            == "2026-10-18")
+        #expect(Connections.recordLocalDate(["items": [["at": "2026-10-18T12:00:00Z"], ["at": "2026-10-19T12:00:00Z"]]],
+                                            dateField: "items.at", cal: Self.london) == nil)
     }
 
     /// 05 §5.15's table (check-library L68 to L71, and the rows past it).
@@ -309,9 +387,11 @@ import Testing
     // MARK: Records into days
 
     @Test func newOnesAreNewAcrossTheWholeCollection() {
-        let conn: JSONObject = ["collection": "fm.teal.alpha.feed.play", "metric": "distinct", "field": "artistName", "dateField": "playedTime"]
+        // A play as teal.fm writes it: its artists are a list of objects.
+        let conn: JSONObject = ["collection": "fm.teal.alpha.feed.play", "metric": "distinct", "field": "artists.artistName",
+                                "dateField": "playedTime"]
         let play = { (artist: String, m0: Int, d: Int) -> JSONValue in
-            ["artistName": .string(artist), "playedTime": .string(Self.iso(2026, m0, d))]
+            ["trackName": "A song", "artists": [["artistName": .string(artist)]], "playedTime": .string(Self.iso(2026, m0, d))]
         }
         let plays = [play("Nick Drake", 8, 1), play("Bon Iver", 9, 10), play("Nick Drake", 9, 12), play("Neil Young", 9, 12),
                      play("Bon Iver", 9, 14)]
@@ -325,6 +405,106 @@ import Testing
         // Whatever order the records come in.
         #expect(Connections.deriveEntries(plays.reversed(), connection: Self.config(conn), cal: Self.london)
             == Connections.deriveEntries(plays, connection: Self.config(conn), cal: Self.london))
+    }
+
+    /// New artists, on plays as teal.fm writes them (check-connection's "new
+    /// artists on real plays"; 05 §5.15).
+    @Test func newArtistsOnRealPlays() {
+        let at = { (d: Int) -> JSONValue in .string(Self.iso(2026, 9, d)) }
+        let conn: JSONObject = ["collection": "fm.teal.feed.play", "metric": "distinct", "field": "artists.artistName",
+                                "dateField": "playedTime"]
+        let plays: [JSONValue] = [
+            // Two artists on one play: each is new once.
+            ["trackName": "It is What It Is", "playedTime": at(1),
+             "artists": [["artistMbId": "mbid:3d254f1e", "artistName": "Blood Orange"],
+                         ["artistMbId": "mbid:258a0a6a", "artistName": "Samantha Urbani"]]],
+            // The same artist, named once with an id and once without.
+            ["trackName": "Norupo", "artists": [["artistName": "Heilung"]], "playedTime": at(2)],
+            ["trackName": "Galgaldr", "artists": [["artistName": "Heilung", "artistMbId": "mbid:6d5a0a5b"]], "playedTime": at(3)],
+            ["trackName": "Champagne Coast", "artists": [["artistName": "Blood Orange"]], "playedTime": at(3)],
+            // No artists at all: the lexicon requires only the track's name.
+            ["trackName": "River Man", "playedTime": at(4)],
+            ["trackName": "Pink Moon", "artists": [], "playedTime": at(4)],
+            ["trackName": "Hazey Jane", "artists": [["artistName": "Nick Drake"], ["artistName": ""]], "playedTime": at(5)],
+        ]
+        let days = { (c: JSONObject, since: String?) in
+            Self.pairs(Connections.deriveEntries(plays, connection: Self.config(c), since: since, cal: Self.london))
+        }
+        let with = { (changes: JSONObject) in conn.merging(changes) { $1 } }
+        #expect(days(conn, nil) == ["2026-10-01 2", "2026-10-02 1", "2026-10-05 1"])
+        // Heard before connecting, not new after.
+        #expect(days(conn, "2026-10-03") == ["2026-10-05 1"])
+        #expect(days(with(["collection": "fm.teal.alpha.feed.play"]), nil) == days(conn, nil))
+        // By the first artist only, by an index.
+        #expect(days(with(["field": "artists.0.artistName"]), nil) == ["2026-10-01 1", "2026-10-02 1", "2026-10-05 1"])
+        // A play carries no artistName of its own: a tracker stored on that path reads nothing.
+        #expect(days(with(["field": "artistName"]), nil) == [])
+        // Plays by one artist, by a condition.
+        #expect(days(with(["metric": "count", "filters": [["path": "artists.artistName", "op": "eq", "equals": "Heilung"]]]), nil)
+            == ["2026-10-02 1", "2026-10-03 1"])
+    }
+
+    /// teal.fm keeps plays in two collections, and a play carries no
+    /// `createdAt` in either: it is dated by `playedTime` alone. The records
+    /// are as the network holds them (check-connection's group "teal.fm
+    /// plays, in both collections: on the day they played"; 05 §5.15).
+    @Test func tealFmPlaysOnTheDayTheyPlayed() {
+        #expect(Connections.knownSources.filter { $0.name == "teal.fm plays" }.map(\.collection) == [Self.stablePlay, Self.play])
+        #expect(Connections.knownSource(Self.stablePlay)?.dateField == "playedTime")
+        #expect(Connections.knownSource(Self.play)?.dateField == "playedTime")
+        #expect(Connections.knownSource("fm.teal.feed") == nil)
+        let plays: [JSONValue] = [
+            // piper, as it plays: no fraction on the time, two artists.
+            ["$type": "fm.teal.feed.play", "trackName": "It is What It Is (feat. Samantha Urbani)",
+             "artists": [["artistMbId": "mbid:3d254f1e-7d18-431b-baeb-68e57695dfdb", "artistName": "Blood Orange"],
+                         ["artistMbId": "mbid:258a0a6a-0a7a-4963-a1dc-46e76686797c", "artistName": "Samantha Urbani"]],
+             "duration": 307, "isrc": "GBCEL1300471", "musicServiceUri": "https://music.apple.com",
+             "playedTime": "2026-12-31T20:45:18Z", "releaseName": "Cupid Deluxe", "submissionClientAgent": "piper/v0.3.0"],
+            // An import of old listens, written today and played years ago.
+            ["$type": "fm.teal.feed.play", "trackName": "Norupo", "artists": [["artistName": "Heilung"]],
+             "musicServiceUri": "https://www.last.fm/", "originUri": "https://www.last.fm/music/Heilung/_/Norupo",
+             "playedTime": "2019-12-12T14:04:45.000Z", "releaseName": "Futha", "submissionClientAgent": "malachite/v0.29.3"],
+            ["$type": "fm.teal.feed.play", "trackName": "Galgaldr", "artists": [["artistName": "Heilung"]],
+             "playedTime": "2019-12-12T13:23:58.000Z", "submissionClientAgent": "malachite/v0.29.3"],
+            // Half past eleven at night in UTC is the next morning in London's summer.
+            ["$type": "fm.teal.feed.play", "trackName": "Pink Moon", "artists": [["artistName": "Nick Drake"]],
+             "playedTime": "2026-07-04T23:30:00Z"],
+            // The lexicon requires only the track's name: a play with no time has no day.
+            ["$type": "fm.teal.feed.play", "trackName": "River Man"],
+        ]
+        #expect(plays.allSatisfy { $0.objectValue?["createdAt"] == nil })
+        let usual = Connections.usualDateField(Self.stablePlay)
+        #expect(Connections.recordLocalDate(plays[0], dateField: usual, cal: Self.london) == "2026-12-31")
+        #expect(Connections.recordLocalDate(plays[3], dateField: usual, cal: Self.london) == "2026-07-05")
+        #expect(Connections.recordLocalDate(plays[0], dateField: "createdAt", cal: Self.london) == nil)
+        #expect(Connections.recordLocalDate(plays[4], dateField: "playedTime", cal: Self.london) == nil)
+        // What New tracker and a tracker's settings store for it, then what it counts.
+        let stored = Connections.cleanConnection(ConnectionForm.chooseSource(nil, Self.stablePlay))
+        #expect(stored?.raw == ["collection": "fm.teal.feed.play", "metric": "count", "dateField": "playedTime"])
+        let derive = { (c: ConnectionConfig?, since: String?) in
+            Self.pairs(Connections.deriveEntries(plays, connection: c, since: since, cal: Self.london))
+        }
+        #expect(derive(stored, nil) == ["2019-12-12 2", "2026-07-05 1", "2026-12-31 1"])
+        // Read by createdAt, as a source that isn't known is, none of them count.
+        #expect(derive(Self.config(["collection": "fm.teal.feed.play", "metric": "count"]), nil) == [])
+        // An import written today but played before it was connected stays in the past.
+        #expect(derive(stored, "2026-07-05") == ["2026-07-05 1", "2026-12-31 1"])
+        #expect(derive(Self.config(["collection": "fm.teal.feed.play", "metric": "sum", "field": "duration", "dateField": "playedTime"]), nil)
+            == ["2026-12-31 307"])
+        // The older collection, unchanged: the same name, the same date, the same count.
+        let old: [JSONValue] = [
+            ["$type": "fm.teal.alpha.feed.play", "trackName": "Cellophane", "artists": [["artistName": "bootleg gizzard"]],
+             "duration": 325, "isrc": "AU2ZC2402016", "musicServiceBaseDomain": "music.apple.com",
+             "playedTime": "2026-12-31T18:17:02.409Z", "submissionClientAgent": "multi-scrobbler/0.14.2"],
+        ]
+        let before = Connections.cleanConnection(ConnectionForm.chooseSource(nil, Self.play))
+        #expect(before?.raw == ["collection": "fm.teal.alpha.feed.play", "metric": "count", "dateField": "playedTime"])
+        #expect(Self.pairs(Connections.deriveEntries(old, connection: before, cal: Self.london)) == ["2026-12-31 1"])
+        let counting = { (collection: String) in
+            Self.tracker(["unit": "plays", "connection": ["collection": .string(collection), "metric": "count"]])
+        }
+        #expect(Connections.unitFor(counting(Self.stablePlay), 1) == "play" && Connections.unitFor(counting(Self.stablePlay), 2) == "plays")
+        #expect(Connections.unitFor(counting(Self.play), 1) == "play")
     }
 
     @Test func aListCountsItsValues() {
@@ -420,6 +600,8 @@ import Testing
         let clean = { (raw: JSONObject) in Connections.cleanConnection(Self.config(raw))?.raw }
         #expect(clean(["collection": "fm.teal.alpha.feed.play", "metric": "count", "dateField": " "])
             == ["collection": "fm.teal.alpha.feed.play", "metric": "count", "dateField": "playedTime"])
+        #expect(clean(["collection": "fm.teal.feed.play", "metric": "count", "dateField": " "])
+            == ["collection": "fm.teal.feed.play", "metric": "count", "dateField": "playedTime"])
         #expect(clean(["collection": "app.bsky.feed.post", "metric": "count", "dateField": ""])
             == ["collection": "app.bsky.feed.post", "metric": "count"])
         #expect(clean(["collection": "buzz.bookhive.book",

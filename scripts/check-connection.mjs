@@ -9,7 +9,8 @@
 process.env.TZ = 'Europe/London'
 
 import * as C from '../src/utils/connectionForm.js'
-import { cleanConnection, countsRecords, deriveEntries, unitFor, usualDateField } from '../src/utils/connection.js'
+import { KNOWN_SOURCES, cleanConnection, countsRecords, deriveEntries, flattenPaths, getByPath, knownSource, matchesFilters, recordLocalDate, unitFor, usualDateField } from '../src/utils/connection.js'
+import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields, withConnection } from '../src/utils/trackerDraft.js'
 
@@ -65,6 +66,27 @@ group('sources: known apps by name, the rest by NSID, ours and singletons hidden
   ok(C.isHiddenSource('app.ethogram.entry') && C.isHiddenSource('app.ethogram') && C.isHiddenSource('app.bsky.actor.profile'), 'our records and singletons are hidden')
   ok(!C.isHiddenSource('app.bsky.feed.post'), 'posts are not hidden')
   ok(same(C.sourceChoices(repo, { query: 'teal' }).map((c) => c.value), ['fm.teal.alpha.feed.play']), 'search by name')
+  // teal.fm's plays are in two collections (the one it writes now, and the
+  // older alpha one): both by the same name, the newer first, and the older
+  // one's line says which it is, since an account can hold both.
+  const stable = C.sourceOf('fm.teal.feed.play')
+  ok(stable.known && stable.name === 'teal.fm plays' && stable.one === 'play' && stable.many === 'plays' && stable.about === 'Each song you play' && stable.dateField === 'playedTime', `the collection teal.fm writes now is known: ${JSON.stringify(stable)}`)
+  const alpha = C.sourceOf('fm.teal.alpha.feed.play')
+  ok(alpha.known && alpha.name === 'teal.fm plays' && alpha.one === 'play' && alpha.many === 'plays' && alpha.dateField === 'playedTime', 'the older one reads as it did')
+  ok(alpha.about === 'Each song you play, in the older collection' && alpha.about !== stable.about, `and its line tells the two apart: ${alpha.about}`)
+  const both = C.sourceChoices([...repo, 'fm.teal.feed.play'])
+  ok(
+    same(
+      both.map((c) => c.value),
+      ['app.bsky.feed.post', 'fm.teal.feed.play', 'fm.teal.alpha.feed.play', 'app.bsky.feed.like', 'app.bsky.graph.follow', 'xyz.statusphere.status'],
+    ),
+    `an account with both: the newer first: ${both.map((c) => c.value)}`,
+  )
+  ok(both[1].title === 'teal.fm plays' && both[2].title === 'teal.fm plays' && both[1].description !== both[2].description, 'two cards by one name, never by the same line')
+  ok(same(C.sourceChoices([...repo, 'fm.teal.feed.play'], { query: 'teal' }).map((c) => c.value), ['fm.teal.feed.play', 'fm.teal.alpha.feed.play']), 'a search for teal finds both')
+  ok(same(C.sourceChoices([...repo, 'fm.teal.feed.play'], { query: 'older' }).map((c) => c.value), ['fm.teal.alpha.feed.play']), 'and for older, the older one')
+  ok(C.namePlaceholderFor({ collection: 'fm.teal.feed.play' }) === 'teal.fm plays' && C.recordsWords(1, stable) === '1 play' && C.recordsWords(3, stable) === '3 plays', 'its name and its records in words')
+  ok(!C.isHiddenSource('fm.teal.feed.play') && C.typedError('fm.teal.feed.play') === '', 'typed by its NSID, it is taken')
   ok(same(C.sourceChoices(repo, { query: 'statusphere' }).map((c) => c.value), ['xyz.statusphere.status']), 'search by NSID or domain')
   ok(same(C.sourceChoices(repo, { query: 'like' }).map((c) => c.value), ['app.bsky.feed.like']), 'search by line')
   ok(C.sourceChoices([], {}).length === 0 && C.sourceChoices(null).length === 0, 'nothing in the repo, nothing to choose')
@@ -95,17 +117,18 @@ group('what it counts: three ways, in words', () => {
   ok(posts[2].description === 'Adds up a number in each post.', `a total of posts: ${posts[2].description}`)
   const plays = C.metricOptions(C.sourceOf('fm.teal.alpha.feed.play'))
   ok(/a new artist/.test(plays[1].description) && /seconds played/.test(plays[2].description), `plays' examples: ${plays[1].description} / ${plays[2].description}`)
+  ok(same(C.metricOptions(C.sourceOf('fm.teal.feed.play')), plays), 'the same words on the collection teal.fm writes now')
   const other = C.metricOptions(C.sourceOf('xyz.statusphere.status'))
   ok(other[1].description === 'A value counts the first time it shows up.' && other[2].description === 'Adds up a number in each record.', 'an unknown app gets no example')
   ok(C.metricTitle({ collection: 'app.bsky.feed.post', metric: 'count' }) === 'How many posts', 'the chosen card names it')
   ok(C.metricTitle({ collection: 'fm.teal.alpha.feed.play', metric: 'distinct' }) === 'How many new ones' && C.metricTitle({ metric: 'nonsense' }) === 'How many records', 'new ones; unknown is a count')
+  ok(C.metricTitle({ collection: 'fm.teal.feed.play', metric: 'count' }) === 'How many plays', 'a count of plays names them')
   for (const m of [...posts, ...plays]) ok(!EM_DASH.test(m.title + m.description), `no em dash in ${m.value}`)
 })
 
 group('fields a sample offers', () => {
   const fields = [
     { path: '$type', preview: 'fm.teal.alpha.feed.play' },
-    { path: 'artistName', preview: 'Nick Drake' },
     { path: 'artists', preview: '[1]', array: true },
     { path: 'artists.artistName', preview: 'Nick Drake' },
     { path: 'duration', preview: '245' },
@@ -117,7 +140,7 @@ group('fields a sample offers', () => {
   const sum = C.fieldChoices(fields, 'sum')
   ok(same(sum.map((f) => f.value), ['duration']), `a total reads numbers only: ${sum.map((f) => f.value)}`)
   const distinct = C.fieldChoices(fields, 'distinct')
-  ok(same(distinct.map((f) => f.value), ['artistName', 'artists.artistName', 'duration', 'trackName']), `new ones skip lists, type tags, dates and blanks: ${distinct.map((f) => f.value)}`)
+  ok(same(distinct.map((f) => f.value), ['artists.artistName', 'duration', 'trackName']), `new ones skip lists, type tags, dates and blanks: ${distinct.map((f) => f.value)}`)
   ok(distinct.find((f) => f.value === 'trackName').sub.endsWith('…') && distinct.find((f) => f.value === 'trackName').sub.length <= 24, 'long previews are cut')
   ok(C.fieldChoices(fields, 'distinct', 2).length === 2, 'capped')
   ok(same(C.dateChoices(fields).map((f) => f.value), ['createdAt', 'playedTime']), 'dates, createdAt first')
@@ -130,6 +153,9 @@ group('the draft: source, metric, conditions', () => {
   ok(C.editableConnection({ collection: 'fm.teal.alpha.feed.play', metric: 'count' }).dateField === 'playedTime', 'a stored teal.fm one spells out playedTime')
   // A date field left blank is the source's usual one, never createdAt by accident.
   ok(usualDateField('fm.teal.alpha.feed.play') === 'playedTime' && usualDateField('xyz.statusphere.status') === 'createdAt', 'usual date fields')
+  ok(usualDateField('fm.teal.feed.play') === 'playedTime' && usualDateField(' fm.teal.feed.play ') === 'playedTime', 'the collection teal.fm writes now is dated by playedTime too')
+  ok(C.editableConnection({ collection: 'fm.teal.feed.play', metric: 'count' }).dateField === 'playedTime', 'and a stored one spells it out')
+  ok(same(cleanConnection({ collection: 'fm.teal.feed.play', metric: 'count', dateField: ' ' }), { collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime' }), 'and a blank one is stored as playedTime')
   ok(same(cleanConnection({ collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: ' ' }), { collection: 'fm.teal.alpha.feed.play', metric: 'count', dateField: 'playedTime' }), 'blank on teal.fm is playedTime')
   ok(same(cleanConnection({ collection: 'app.bsky.feed.post', metric: 'count', dateField: '' }), { collection: 'app.bsky.feed.post', metric: 'count' }), 'blank on posts is createdAt (not stored)')
   const stored = { collection: 'app.bsky.feed.post', metric: 'count', filters: [{ path: 'embed.$type', op: 'eq', equals: 'app.bsky.embed.external' }], connectedAt: '2026-10-06T09:00:00.000Z' }
@@ -137,10 +163,16 @@ group('the draft: source, metric, conditions', () => {
   ok(ed.filters[0].id && ed.filters[0].path === 'embed.$type' && ed.connectedAt === stored.connectedAt && stored.filters[0].id === undefined, 'conditions get row ids, the stored one is untouched')
   ok(same(cleanConnection(ed), cleanConnection(stored)), 'row ids never reach the record')
 
+  const now = C.chooseSource(null, 'fm.teal.feed.play')
+  ok(now.collection === 'fm.teal.feed.play' && now.dateField === 'playedTime', 'teal.fm plays date by playedTime')
+  // From the older collection to the newer (and back) is another source:
+  // the date stays playedTime, the field and conditions start over.
+  const moved = C.chooseSource({ ...C.chooseMetric(now, 'distinct'), field: 'artists.artistName', filters: [{ id: 'a', path: 'trackName', op: 'contains', equals: 'Live' }] }, 'fm.teal.alpha.feed.play')
+  ok(moved.collection === 'fm.teal.alpha.feed.play' && moved.dateField === 'playedTime' && moved.field === undefined && moved.filters.length === 0, 'the older collection is another source, by the same date')
   let c = C.chooseSource(null, 'fm.teal.alpha.feed.play')
-  ok(c.collection === 'fm.teal.alpha.feed.play' && c.dateField === 'playedTime', 'teal.fm plays date by playedTime')
+  ok(c.collection === 'fm.teal.alpha.feed.play' && c.dateField === 'playedTime', 'the older collection too')
   c = C.chooseMetric(c, 'distinct')
-  c = { ...c, field: 'artistName' }
+  c = { ...c, field: 'artists.artistName' }
   c = C.addCondition(c)
   c = C.updateCondition(c, c.filters[0].id, { path: 'trackName', op: 'contains', equals: 'Live' })
   ok(c.filters.length === 1 && c.filters[0].equals === 'Live', 'a condition edits in place')
@@ -148,7 +180,7 @@ group('the draft: source, metric, conditions', () => {
   ok(back.dateField === 'createdAt' && back.field === undefined && back.filters.length === 0 && back.metric === 'distinct', 'another source drops the field and conditions, and takes its date')
   const custom = C.chooseSource({ ...c, dateField: 'endedAt' }, 'app.bsky.feed.post')
   ok(custom.dateField === 'endedAt', 'a date field changed by hand stays')
-  ok(C.chooseSource(c, 'fm.teal.alpha.feed.play').field === 'artistName', 'the same source changes nothing')
+  ok(C.chooseSource(c, 'fm.teal.alpha.feed.play').field === 'artists.artistName', 'the same source changes nothing')
   ok(C.chooseMetric(c, 'count').field === undefined && C.chooseMetric(c, 'nonsense').metric === 'count', 'counting reads no field; unknown is a count')
   const two = C.addCondition(c)
   const gone = C.removeCondition(two, two.filters[0].id)
@@ -181,7 +213,7 @@ group('what stops a save', () => {
   ok(createBlocker({ ...auto, connection: { collection: 'app.ethogram.entry', metric: 'count' } }) === 'Pick records from another app to continue', 'never our own records')
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
-  const ready = { ...teal, connection: { ...teal.connection, field: 'artistName' } }
+  const ready = { ...teal, connection: { ...teal.connection, field: 'artists.artistName' } }
   ok(createBlocker(ready) === 'Pick an emoji to continue', `then its emoji (D-37): ${createBlocker(ready)}`)
   ok(createBlocker({ ...ready, icon: '🎧' }) === '', 'and then it can be made')
 })
@@ -219,6 +251,7 @@ group('conditions and the disclosure meta in words', () => {
   ok(C.refineMeta({ collection: 'app.bsky.feed.post', filters: [{ path: 'langs' }, { path: '' }] }) === '1 condition', 'one, blank rows not counted')
   ok(C.refineMeta({ collection: 'app.bsky.feed.post', dateField: 'indexedAt', filters: [{ path: 'a' }, { path: 'b' }] }) === '2 conditions · indexedAt', 'a changed date shows')
   ok(C.refineMeta({ collection: 'fm.teal.alpha.feed.play', dateField: 'playedTime' }) === 'None', "a source's own date is not a change")
+  ok(C.refineMeta({ collection: 'fm.teal.feed.play', dateField: 'playedTime' }) === 'None' && C.refineMeta({ collection: 'fm.teal.feed.play', dateField: 'createdAt' }) === 'createdAt', 'on either teal.fm collection')
 })
 
 group('a tracker draft: name and unit follow the source until typed', () => {
@@ -227,6 +260,8 @@ group('a tracker draft: name and unit follow the source until typed', () => {
   ok(d.name === 'Bluesky posts' && d.config.unit === 'posts' && d.connection.collection === 'app.bsky.feed.post', `filled in: ${d.name} / ${d.config.unit}`)
   d = C.withSource(d, 'fm.teal.alpha.feed.play')
   ok(d.name === 'teal.fm plays' && d.config.unit === 'plays' && d.connection.dateField === 'playedTime', 'another known source replaces what it filled in')
+  const newer = C.withSource(C.withSource(auto, 'app.bsky.feed.post'), 'fm.teal.feed.play')
+  ok(newer.name === 'teal.fm plays' && newer.config.unit === 'plays' && newer.connection.collection === 'fm.teal.feed.play' && newer.connection.dateField === 'playedTime', `the collection teal.fm writes now fills in the same: ${newer.name} / ${newer.config.unit}`)
   d = C.withSource({ ...d, name: 'Songs' }, 'app.bsky.feed.like')
   ok(d.name === 'Songs' && d.config.unit === 'likes', 'a typed name stays')
   d = C.withSource(d, 'xyz.statusphere.status')
@@ -275,7 +310,7 @@ group('the preview: words', () => {
   ok(/before it was connected on /.test(w.past), `connected: ${w.past}`)
   w = C.previewWords({ ...facts, capped: true, records: 4000 }, { connection: s })
   ok(w.capped === "It read your latest 4,000 posts. Older ones aren't counted.", `capped: ${w.capped}`)
-  w = C.previewWords({ ...facts, total: 57 }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName' }, unit: 'artists' })
+  w = C.previewWords({ ...facts, total: 57 }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artists.artistName' }, unit: 'artists' })
   ok(w.headline === '57 different values over 5 days' && w.today === 'Today: 3 artists.', `distinct: ${w.headline} / ${w.today}`)
   w = C.previewWords({ ...facts, total: 1234.5 }, { connection: { collection: 'fm.teal.alpha.feed.play', metric: 'sum', field: 'duration' }, unit: 'seconds' })
   ok(w.headline === '1,234.5 seconds in all, over 5 days', `sum: ${w.headline}`)
@@ -308,14 +343,17 @@ group('connected: the settings summary', () => {
   const rows = C.summaryRows({
     collection: 'fm.teal.alpha.feed.play',
     metric: 'distinct',
-    field: 'artistName',
+    field: 'artists.artistName',
     dateField: 'playedTime',
     filters: [{ path: 'trackName', op: 'contains', equals: 'Live' }],
     connectedAt: '2026-10-06T09:00:00.000Z',
   })
   ok(same(rows.map((r) => r.id), ['source', 'metric', 'field', 'filters', 'since', 'past']), `rows (playedTime is teal.fm's own date): ${rows.map((r) => r.id)}`)
-  ok(rows[0].value === 'teal.fm plays' && rows[1].value === 'How many new ones' && rows[2].value === 'artistName' && rows[3].value === 'trackName contains Live', `in words: ${rows.map((r) => r.value)}`)
+  ok(rows[0].value === 'teal.fm plays' && rows[1].value === 'How many new ones' && rows[2].value === 'artists.artistName' && rows[3].value === 'trackName contains Live', `in words: ${rows.map((r) => r.value)}`)
   ok(rows[5].value === 'Not brought in', 'not imported yet')
+  // The collection teal.fm writes now reads the same: by name, playedTime its own date.
+  const newer = C.summaryRows({ collection: 'fm.teal.feed.play', metric: 'count', dateField: 'playedTime', connectedAt: '2026-10-06T09:00:00.000Z' })
+  ok(same(newer.map((r) => r.id), ['source', 'metric', 'since', 'past']) && newer[0].value === 'teal.fm plays' && newer[1].value === 'How many plays', `on the collection teal.fm writes now: ${newer.map((r) => r.value)}`)
   const odd = C.summaryRows({ collection: 'app.bsky.feed.post', metric: 'count', dateField: 'indexedAt', connectedAt: '2026-10-06T09:00:00.000Z' })
   ok(odd.find((r) => r.id === 'date')?.value === 'indexedAt' && odd[1].value === 'How many posts', 'a date of its own shows')
   const plain = C.summaryRows({ collection: 'app.bsky.feed.post', metric: 'count', connectedAt: '2026-10-06T09:00:00.000Z', backfilledAt: '2026-10-07T09:00:00.000Z' })
@@ -326,8 +364,10 @@ group('connected: the settings summary', () => {
 })
 
 group('new ones are new across the whole collection, before or after connecting', () => {
-  const conn = { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artistName', dateField: 'playedTime' }
-  const play = (artistName, y, m, d) => ({ artistName, playedTime: new Date(y, m, d, 12).toISOString() })
+  // A play as teal.fm writes it: its artists are a list of objects, and
+  // nothing else in it names an artist.
+  const conn = { collection: 'fm.teal.alpha.feed.play', metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }
+  const play = (artistName, y, m, d) => ({ trackName: 'A song', artists: [{ artistName }], playedTime: new Date(y, m, d, 12).toISOString() })
   const plays = [play('Nick Drake', 2026, 8, 1), play('Bon Iver', 2026, 9, 10), play('Nick Drake', 2026, 9, 12), play('Neil Young', 2026, 9, 12), play('Bon Iver', 2026, 9, 14)]
   const all = deriveEntries(plays, conn, 0)
   ok(same(all.map((e) => [e.value.date, e.value.value]), [['2026-09-01', 1], ['2026-10-10', 1], ['2026-10-12', 1]]), `first seen, all of it: ${JSON.stringify(all.map((e) => e.value))}`)
@@ -343,6 +383,142 @@ group('new ones are new across the whole collection, before or after connecting'
   // A count or a total still just drops the days before the window.
   const count = deriveEntries(plays, { ...conn, metric: 'count' }, 0, { since: '2026-10-11' })
   ok(same(count.map((e) => [e.value.date, e.value.value]), [['2026-10-12', 2], ['2026-10-14', 1]]), 'a count in the window')
+})
+
+// A dot path reads through a list: a part that is not the list's own (an
+// index, `length`) is read from each thing the list holds. It is what makes
+// `artists.artistName` every artist of a play, and what Suggest fields has
+// always offered (flattenPaths names a list's parts with no index).
+group('a path through a list reads each thing in it', () => {
+  const rec = {
+    a: { b: { c: 5 } },
+    langs: ['en', 'fr'],
+    text: 'héy🙂',
+    n: null,
+    artists: [{ artistName: 'Blood Orange', artistMbId: 'mbid:1' }, { artistName: 'Samantha Urbani' }],
+    facets: [{ index: { byteStart: 0, byteEnd: 5 }, features: [{ $type: 'x' }, { $type: 'y' }] }, { later: 1 }, { features: [{ $type: 'z' }] }],
+    pairs: [[{ a: 1 }], [{ a: 2 }], [3]],
+    mixed: [{ v: null }, { v: '' }, { w: 1 }, 'text', null, { v: 0 }],
+    empty: [],
+  }
+  const at = (path) => getByPath(rec, path)
+  // What it read before, it reads still.
+  ok(at('a.b.c') === 5 && same(at('a.b'), { c: 5 }) && at('a.z.c') === undefined && at('a.b.c.d') === undefined, 'an object, hop by hop')
+  ok(at('langs.0') === 'en' && at('langs.1') === 'fr' && at('langs.length') === 2 && at('text.length') === 5, "a list's own: an index, its length")
+  ok(at('langs.2') === undefined && at('langs.01') === undefined && at('langs.-1') === undefined && at('langs.x') === undefined, 'no such index, and a text in a list has no parts')
+  ok(at('n') === null && at('n.x') === undefined && at('') === undefined && getByPath(null, 'a') === undefined, 'null, nothing, no path')
+  // Through a list.
+  ok(same(at('artists.artistName'), ['Blood Orange', 'Samantha Urbani']), `each artist's name: ${JSON.stringify(at('artists.artistName'))}`)
+  ok(same(at('artists.artistMbId'), ['mbid:1']), 'only those that have it')
+  ok(at('artists.0.artistName') === 'Blood Orange' && at('artists.1.artistMbId') === undefined && at('artists.length') === 2, 'an index still names one of them')
+  ok(at('artists.missing') === undefined && at('artists.5.artistName') === undefined && at('empty.x') === undefined && at('empty.length') === 0, 'a list that gives nothing is a missing hop')
+  ok(same(at('facets.index.byteStart'), [0]) && same(at('facets.later'), [1]), 'from the ones that have the part')
+  ok(same(at('facets.features'), [{ $type: 'x' }, { $type: 'y' }, { $type: 'z' }]) && same(at('facets.features.$type'), ['x', 'y', 'z']), 'a list inside a list joins the answer, not nests in it')
+  ok(same(at('pairs.a'), [1, 2]) && same(at('pairs.0'), [{ a: 1 }]) && same(at('pairs.0.a'), [1]), 'a list of lists')
+  ok(same(at('mixed.v'), ['', 0]) && same(at('mixed.w'), [1]), 'nothing missing or null is kept; a blank and a zero are')
+  // Every path Suggest fields offers from a sample can be read.
+  const sample = { $type: 'fm.teal.feed.play', trackName: 'Norupo', artists: [{ artistName: 'Heilung', artistMbId: 'mbid:2' }], duration: 307, playedTime: '2026-12-31T20:45:18Z' }
+  const offered = flattenPaths(sample).map((f) => f.path)
+  ok(same(offered, ['$type', 'trackName', 'artists', 'artists.artistName', 'artists.artistMbId', 'duration', 'playedTime']), `what a play's sample offers: ${offered}`)
+  ok(offered.every((path) => getByPath(sample, path) !== undefined), 'and each of them reads')
+  const post = { text: 'x', langs: ['en'], facets: rec.facets, embed: { images: [{ alt: 'A hill', aspectRatio: { width: 4, height: 3 } }, { alt: '' }] } }
+  ok(flattenPaths(post).every((f) => getByPath(post, f.path) !== undefined), "a post's too, its facets and images included")
+  // A condition passes on any of them, as it does on a list.
+  const passes = (path, op, equals) => matchesFilters(rec, [{ path, op, equals }])
+  ok(passes('artists.artistName', 'eq', 'Samantha Urbani') && !passes('artists.artistName', 'eq', 'Heilung'), 'is: any of them')
+  ok(passes('artists.artistName', 'neq', 'Heilung') && !passes('artists.artistName', 'neq', 'Blood Orange'), 'is not: none of them')
+  ok(passes('artists.artistName', 'contains', 'Orange') && passes('facets.features.$type', 'eq', 'z'), 'contains, and two lists deep')
+  ok(passes('artists.artistMbId', 'exists') && !passes('artists.artistMbId', 'absent') && passes('artists.isrc', 'absent') && !passes('artists.isrc', 'exists'), 'exists when any has it, is empty when none does')
+  // A total and a date read one value: a list of one is it, of several is neither.
+  const day = (d) => new Date(2026, 9, d, 12).toISOString()
+  const sets = [
+    { parts: [{ secs: 100 }], createdAt: day(1) },
+    { parts: [{ secs: 100 }, { secs: 50 }], createdAt: day(2) },
+    { parts: [], createdAt: day(3) },
+  ]
+  const total = deriveEntries(sets, { collection: 'a.b.c', metric: 'sum', field: 'parts.secs' }, 0).map((e) => [e.value.date, e.value.value])
+  ok(same(total, [['2026-10-01', 100]]), `a total through a list: ${JSON.stringify(total)}`)
+  ok(recordLocalDate({ items: [{ at: '2026-10-18T12:00:00Z' }] }, 'items.at') === '2026-10-18' && recordLocalDate({ items: [{ at: '2026-10-18T12:00:00Z' }, { at: '2026-10-19T12:00:00Z' }] }, 'items.at') === null, 'a date through a list')
+})
+
+// New artists, on plays as teal.fm writes them.
+group('new artists on real plays', () => {
+  const at = (d) => new Date(2026, 9, d, 12).toISOString()
+  const conn = { collection: 'fm.teal.feed.play', metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }
+  const plays = [
+    // Two artists on one play: each is new once.
+    { trackName: 'It is What It Is', artists: [{ artistMbId: 'mbid:3d254f1e', artistName: 'Blood Orange' }, { artistMbId: 'mbid:258a0a6a', artistName: 'Samantha Urbani' }], playedTime: at(1) },
+    // The same artist, named once with an id and once without.
+    { trackName: 'Norupo', artists: [{ artistName: 'Heilung' }], playedTime: at(2) },
+    { trackName: 'Galgaldr', artists: [{ artistName: 'Heilung', artistMbId: 'mbid:6d5a0a5b' }], playedTime: at(3) },
+    { trackName: 'Champagne Coast', artists: [{ artistName: 'Blood Orange' }], playedTime: at(3) },
+    // No artists at all: the lexicon requires only the track's name.
+    { trackName: 'River Man', playedTime: at(4) },
+    { trackName: 'Pink Moon', artists: [], playedTime: at(4) },
+    { trackName: 'Hazey Jane', artists: [{ artistName: 'Nick Drake' }, { artistName: '' }], playedTime: at(5) },
+  ]
+  const days = (c, opts) => deriveEntries(plays, c, 0, opts).map((e) => [e.value.date, e.value.value])
+  ok(same(days(conn), [['2026-10-01', 2], ['2026-10-02', 1], ['2026-10-05', 1]]), `each artist the first time: ${JSON.stringify(days(conn))}`)
+  ok(same(days(conn, { since: '2026-10-03' }), [['2026-10-05', 1]]), 'heard before connecting, not new after')
+  ok(same(days({ ...conn, collection: 'fm.teal.alpha.feed.play' }), days(conn)), 'the same on the older collection')
+  // By the list itself, one artist with an id and without is two: by name, one.
+  ok(same(days({ ...conn, field: 'artists' }), [['2026-10-01', 2], ['2026-10-02', 1], ['2026-10-03', 2], ['2026-10-05', 2]]), `by the whole entry, an id makes another: ${JSON.stringify(days({ ...conn, field: 'artists' }))}`)
+  ok(same(days({ ...conn, field: 'artists.0.artistName' }), [['2026-10-01', 1], ['2026-10-02', 1], ['2026-10-05', 1]]), 'by an index, the first artist only')
+  // A play carries no artistName of its own: a tracker stored on that path reads nothing.
+  ok(days({ ...conn, field: 'artistName' }).length === 0, 'a part a play does not carry counts nothing')
+  // The idea counts them, and only where an artist is named.
+  const idea = buildPresetFields(PRESETS['music-artists']).connection
+  ok(idea.field === 'artists.artistName' && same(days(idea), days(conn)), `Discover 100 new artists reads ${idea.field}`)
+  const only = { ...conn, metric: 'count', filters: [{ path: 'artists.artistName', op: 'eq', equals: 'Heilung' }] }
+  ok(same(days(only), [['2026-10-02', 1], ['2026-10-03', 1]]), 'plays by one artist, by a condition')
+})
+
+// teal.fm keeps plays in two collections. A play carries no createdAt in
+// either: it is dated by playedTime alone, so a source that isn't known (which
+// reads createdAt) counts none of them. These records are as the network
+// holds them (the published fm.teal.feed.play schema, and plays read from
+// both collections on 2026-12-31).
+group("teal.fm plays, in both collections: on the day they played", () => {
+  const STABLE = 'fm.teal.feed.play'
+  const ALPHA = 'fm.teal.alpha.feed.play'
+  ok(same(KNOWN_SOURCES.filter((k) => k.name === 'teal.fm plays').map((k) => k.collection), [STABLE, ALPHA]), 'both collections are known, the newer first')
+  ok(knownSource(STABLE)?.dateField === 'playedTime' && knownSource(ALPHA)?.dateField === 'playedTime' && knownSource('fm.teal.feed') === null, 'each by its own NSID')
+  const plays = [
+    // piper, as it plays: no fraction on the time, two artists.
+    { $type: STABLE, trackName: 'It is What It Is (feat. Samantha Urbani)', artists: [{ artistMbId: 'mbid:3d254f1e-7d18-431b-baeb-68e57695dfdb', artistName: 'Blood Orange' }, { artistMbId: 'mbid:258a0a6a-0a7a-4963-a1dc-46e76686797c', artistName: 'Samantha Urbani' }], duration: 307, isrc: 'GBCEL1300471', musicServiceUri: 'https://music.apple.com', playedTime: '2026-12-31T20:45:18Z', releaseName: 'Cupid Deluxe', submissionClientAgent: 'piper/v0.3.0' },
+    // An import of old listens, written today and played years ago.
+    { $type: STABLE, trackName: 'Norupo', artists: [{ artistName: 'Heilung' }], musicServiceUri: 'https://www.last.fm/', originUri: 'https://www.last.fm/music/Heilung/_/Norupo', playedTime: '2019-12-12T14:04:45.000Z', releaseName: 'Futha', submissionClientAgent: 'malachite/v0.29.3' },
+    { $type: STABLE, trackName: 'Galgaldr', artists: [{ artistName: 'Heilung' }], playedTime: '2019-12-12T13:23:58.000Z', submissionClientAgent: 'malachite/v0.29.3' },
+    // Half past eleven at night in UTC is the next morning in London's summer.
+    { $type: STABLE, trackName: 'Pink Moon', artists: [{ artistName: 'Nick Drake' }], playedTime: '2026-07-04T23:30:00Z' },
+    // The lexicon requires only the track's name: a play with no time has no day.
+    { $type: STABLE, trackName: 'River Man' },
+  ]
+  ok(plays.every((p) => !('createdAt' in p)), 'a play carries no createdAt')
+  ok(recordLocalDate(plays[0], usualDateField(STABLE)) === '2026-12-31' && recordLocalDate(plays[3], usualDateField(STABLE)) === '2026-07-05', 'a play is on the local day it played')
+  ok(recordLocalDate(plays[0], 'createdAt') === null && recordLocalDate(plays[4], 'playedTime') === null, 'and on none by createdAt, or with no time at all')
+  // What New tracker and a tracker's settings store for it, then what it counts.
+  const stored = cleanConnection(C.chooseSource(null, STABLE))
+  ok(same(stored, { collection: STABLE, metric: 'count', dateField: 'playedTime' }), `the stored connection: ${JSON.stringify(stored)}`)
+  const days = deriveEntries(plays, stored, 0).map((e) => [e.value.date, e.value.value])
+  ok(same(days, [['2019-12-12', 2], ['2026-07-05', 1], ['2026-12-31', 1]]), `plays a day, by when they played: ${JSON.stringify(days)}`)
+  ok(deriveEntries(plays, { collection: STABLE, metric: 'count' }, 0).length === 0, 'read by createdAt, as a source that is not known is, none of them count')
+  const since = deriveEntries(plays, stored, 0, { since: '2026-07-05' }).map((e) => [e.value.date, e.value.value])
+  ok(same(since, [['2026-07-05', 1], ['2026-12-31', 1]]), 'an import written today but played before it was connected stays in the past')
+  const seconds = deriveEntries(plays, { ...stored, metric: 'sum', field: 'duration' }, 0).map((e) => [e.value.date, e.value.value])
+  ok(same(seconds, [['2026-12-31', 307]]), `the seconds played: ${JSON.stringify(seconds)}`)
+  // The older collection, unchanged: the same name, the same date, the same count.
+  const old = [{ $type: ALPHA, trackName: 'Cellophane', artists: [{ artistName: 'bootleg gizzard' }], duration: 325, isrc: 'AU2ZC2402016', musicServiceBaseDomain: 'music.apple.com', playedTime: '2026-12-31T18:17:02.409Z', submissionClientAgent: 'multi-scrobbler/0.16.4' }]
+  const before = cleanConnection(C.chooseSource(null, ALPHA))
+  ok(same(before, { collection: ALPHA, metric: 'count', dateField: 'playedTime' }) && same(deriveEntries(old, before, 0).map((e) => [e.value.date, e.value.value]), [['2026-12-31', 1]]), 'the older collection counts as it did')
+  const tracker = (collection, n) => unitFor({ value: { unit: 'plays', connection: { collection, metric: 'count' } } }, n)
+  ok(tracker(STABLE, 1) === 'play' && tracker(STABLE, 2) === 'plays' && tracker(ALPHA, 1) === 'play', 'one play, two plays, on either')
+  // The Music lover ideas count the collection teal.fm writes now.
+  const songs = buildPresetFields(PRESETS['music-scrobbles'])
+  const { connectedAt, ...songsConnection } = songs.connection
+  ok(same(songsConnection, { collection: STABLE, metric: 'count', dateField: 'playedTime' }) && !!connectedAt && songs.unit === 'plays', `Songs played: ${JSON.stringify(songs.connection)}`)
+  const artists = buildPresetFields(PRESETS['music-artists'])
+  ok(artists.connection.collection === STABLE && artists.connection.metric === 'distinct' && artists.connection.dateField === 'playedTime', `Discover 100 new artists: ${JSON.stringify(artists.connection)}`)
 })
 
 group('settings: where it can be connected, and what a save does', () => {

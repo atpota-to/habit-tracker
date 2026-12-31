@@ -359,10 +359,13 @@ public enum ConnectionForm {
     }
 
     /// `EXAMPLES`: what "new ones" and "a total" might read in a source we
-    /// know; nothing for the rest.
+    /// know; nothing for the rest. Both of teal.fm's collections read the
+    /// same words (`PLAY_EXAMPLES`).
+    private static let playExamples = (distinct: "a new artist", sum: "the seconds played")
     private static let examples: [String: (distinct: String, sum: String)] = [
         "app.bsky.feed.post": ("a new language", ""),
-        "fm.teal.alpha.feed.play": ("a new artist", "the seconds played"),
+        "fm.teal.feed.play": playExamples,
+        "fm.teal.alpha.feed.play": playExamples,
         "app.bsky.graph.follow": ("", ""),
     ]
 

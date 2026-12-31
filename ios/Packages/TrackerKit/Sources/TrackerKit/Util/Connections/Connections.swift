@@ -12,7 +12,8 @@
 // (`jsString`, `jsNumber`, `jsTruthy`), a missing key as `undefined` (nil),
 // text compared by its bytes (never Swift's canonical equivalence, 00 §6.4
 // pitfall 28). `getByPath` reads own keys, an array's elements by index and
-// a `length`; any other inherited JS name is nil (05 §6, question 7). The
+// a `length`, and through a list (`artists.artistName` is each artist's
+// name); any other inherited JS name is nil (05 §6, question 7). The
 // connection's keys are read raw for the same reason: a filter that isn't an
 // object, or an operator this build doesn't know, counts as it does on the
 // web (00 §6.4 pitfall 59).
@@ -172,11 +173,21 @@ public enum Connections {
 
     /// `KNOWN_SOURCES`: the apps named in plain words, in the pickers' order.
     /// The last two are the Books and Films trackers' (D-31, 14).
+    ///
+    /// teal.fm keeps plays in two collections: `fm.teal.feed.play`, the one
+    /// its scrobblers write now, and the older `fm.teal.alpha.feed.play`,
+    /// which some still write (a few write both). Both are known under one
+    /// name, the newer first, and the older one's line says which it is,
+    /// since an account can hold both. Neither record carries a `createdAt`:
+    /// a play has only its `playedTime`, so a teal.fm source that isn't
+    /// known here counts nothing until its date field is changed by hand.
     public static let knownSources: [KnownSource] = [
         KnownSource(collection: "app.bsky.feed.post", name: "Bluesky posts", one: "post", many: "posts",
                     about: "Each post you write", dateField: "createdAt"),
-        KnownSource(collection: "fm.teal.alpha.feed.play", name: "teal.fm plays", one: "play", many: "plays",
+        KnownSource(collection: "fm.teal.feed.play", name: "teal.fm plays", one: "play", many: "plays",
                     about: "Each song you play", dateField: "playedTime"),
+        KnownSource(collection: "fm.teal.alpha.feed.play", name: "teal.fm plays", one: "play", many: "plays",
+                    about: "Each song you play, in the older collection", dateField: "playedTime"),
         KnownSource(collection: "app.bsky.feed.like", name: "Bluesky likes", one: "like", many: "likes",
                     about: "Each post you like", dateField: "createdAt"),
         KnownSource(collection: "app.bsky.feed.repost", name: "Bluesky reposts", one: "repost", many: "reposts",
@@ -263,6 +274,9 @@ public enum Connections {
     /// `getByPath(obj, "a.b.c")`: the value at a dot path; nil (JS
     /// `undefined`) when a hop is missing. A segment is an object's own key,
     /// an array's index, or the `length` of an array or a text (UTF-16 units).
+    /// A list on the way is read through (`member`, the web's `hop`): any
+    /// other segment is read from each thing the list holds, so
+    /// `artists.artistName` is the list of every artist's name.
     public static func getByPath(_ obj: JSONValue?, _ path: String?) -> JSONValue? {
         guard let path, !path.isEmpty else { return nil }
         // By scalar, not `Character`: a "." before a combining mark still splits.
@@ -556,9 +570,23 @@ public enum Connections {
             return o[key]
         case .array(let a):
             if key == "length" { return .int(a.count) }
-            // Only the canonical index is one: "01" and "+1" name nothing.
-            guard let i = Int(key), a.indices.contains(i), String(i) == key else { return nil }
-            return a[i]
+            // Only the canonical index of an element it holds is the list's
+            // own: "01", "+1" and one past the end are not.
+            if let i = Int(key), a.indices.contains(i), String(i) == key { return a[i] }
+            // Not the list's own: the same hop into each object or list it
+            // holds (a text in a list has no parts). Nothing missing or null
+            // is kept, a list found inside joins the answer, and a list that
+            // gives nothing is a missing hop.
+            var out: [JSONValue] = []
+            for x in a {
+                switch x {
+                case .object, .array: break
+                default: continue
+                }
+                guard let got = member(x, key), got != .null else { continue }
+                if case .array(let inner) = got { out.append(contentsOf: inner) } else { out.append(got) }
+            }
+            return out.isEmpty ? nil : .array(out)
         case .string(let s):
             return key == "length" ? .int(JSText.utf16Count(s)) : nil
         default:

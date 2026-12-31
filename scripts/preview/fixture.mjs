@@ -1893,9 +1893,12 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   // sync after load finds nothing to change.
   if (has('connected')) {
     let seq = 0
-    const foreign = (collection, when, value, rkey) => {
+    // `undated`: a record with no createdAt, as teal.fm's plays are.
+    const foreign = (collection, when, value, rkey, { undated = false } = {}) => {
       records[collection] ||= []
-      return push(collection, rkey || tidAt(when.getTime(), 800 + (seq++ % 150)), { $type: collection, ...value, createdAt: value.createdAt || iso(when) })
+      const record = { $type: collection, ...value }
+      if (!undated) record.createdAt = value.createdAt || iso(when)
+      return push(collection, rkey || tidAt(when.getTime(), 800 + (seq++ % 150)), record)
     }
     const r = rng(69)
     const TEXTS = ['Hill repeats before work.', 'Garlic in, bed three.', 'Reading on the train again.', 'First frost on the car.', 'Long day, good dinner.', 'New shoes, same route.']
@@ -1937,14 +1940,11 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
         const played = at(now, off, 7 + Math.floor(r() * 12), Math.floor(r() * 60))
         if (played > now) continue
         const [trackName, artistName, duration] = SONGS[Math.floor(r() * SONGS.length)]
-        foreign('fm.teal.alpha.feed.play', played, {
-          trackName,
-          artistName,
-          artists: [{ artistName }],
-          duration,
-          playedTime: iso(played),
-          createdAt: iso(plusMin(played, 1)),
-        })
+        // As teal.fm writes a play: its artists a list, in the collection it
+        // writes now, dated only by playedTime:
+        // a play carries no createdAt, so it lands on its day only because
+        // the source is known (utils/connection.js#KNOWN_SOURCES).
+        foreign('fm.teal.feed.play', played, { trackName, artists: [{ artistName }], duration, playedTime: iso(played) }, undefined, { undated: true })
       }
     }
     FRIENDS.forEach((f, i) => foreign('app.bsky.graph.follow', at(now, 200 - i * 17, 21), { subject: f.did }))

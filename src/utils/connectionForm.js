@@ -135,9 +135,11 @@ export const METRICS = ['count', 'distinct', 'sum']
 export const needsField = (metric) => metric === 'distinct' || metric === 'sum'
 
 // What "new ones" and "a total" might read in a source we know; nothing for the rest.
+const PLAY_EXAMPLES = { distinct: 'a new artist', sum: 'the seconds played' }
 const EXAMPLES = {
   'app.bsky.feed.post': { distinct: 'a new language', sum: '' },
-  'fm.teal.alpha.feed.play': { distinct: 'a new artist', sum: 'the seconds played' },
+  'fm.teal.feed.play': PLAY_EXAMPLES,
+  'fm.teal.alpha.feed.play': PLAY_EXAMPLES,
   'app.bsky.graph.follow': { distinct: '', sum: '' },
 }
 
