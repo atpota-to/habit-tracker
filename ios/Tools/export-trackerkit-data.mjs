@@ -49,6 +49,10 @@
  *       src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at
  *       check-welcome.mjs' four MOMENTS, Europe/London: the expected output
  *       of LandingSample's port, not an input.
+ *   P/Tests/TrackerKitTests/Fixtures/landing-play-london.json
+ *       src/utils/landingPlay.js (web P7.6) over landingModel at the same
+ *       MOMENTS: the board as it opens and after each press of a script,
+ *       with what was said. The expected output of LandingPlayRules.
  *   P/Tests/TrackerKitTests/Fixtures/limits.json
  *       src/utils/limits.js (D-43): what the app lets you use without
  *       supporting it, as rules and as words.
@@ -414,6 +418,112 @@ async function londonPart() {
     zone: 'Europe/London',
     visits,
     weeks,
+  }
+
+  // ---- Fixtures/landing-play-london.json (check-welcome's "landing play" groups)
+  {
+    const LM = await mod('src/utils/landingModel.js')
+    const PL = await mod('src/utils/landingPlay.js')
+    // check-welcome's T0: the visitor's own clock, which only the reading clock reads.
+    const T0 = 1_800_000_000_000
+    const chartOf = (m) => {
+      const c = m.chart
+      if (!c) return null
+      switch (m.kind) {
+        case 'bars':
+          return { values: c.values, todayIndex: c.todayIndex ?? null, pending: c.pending === true ? 'half' : Number(c.pending) || 0, label: c.label }
+        case 'ring':
+          return { value: c.value, max: c.max, label: c.label }
+        case 'boxes':
+          return { days: c.days }
+        case 'steps':
+          return { days: c.days, columns: c.columns }
+        case 'line':
+          return { values: c.values, min: c.min, max: c.max, pending: !!c.pending, baseline: c.baseline ?? null, label: c.label }
+        case 'split':
+          return { segments: c.segments.map((x) => ({ title: x.label, value: x.value, display: x.display ?? null })), label: c.label }
+        case 'trend':
+          return { values: c.values, label: c.label }
+        case 'quote':
+          return { text: c.text, when: c.when }
+        default:
+          throw new Error(`landing play: a chart of kind ${m.kind} has no place in the fixture`)
+      }
+    }
+    const tileOf = (t) => ({
+      rkey: t.tracker.rkey,
+      name: t.tracker.value.name,
+      kind: t.model.kind,
+      value: t.model.value || '',
+      unit: t.model.unit || '',
+      meta: t.model.meta || '',
+      metaShort: t.model.metaShort || '',
+      note: t.model.note || '',
+      deskNote: t.model.deskNote ?? null,
+      caption: t.model.caption || '',
+      summary: t.model.summary || '',
+      chart: chartOf(t.model),
+      action: t.model.action ? { step: t.model.action.step, label: t.model.action.label } : null,
+      press: t.press ? { key: t.press.key, label: t.press.label, pressed: t.press.pressed ?? null } : null,
+      clock: t.clock ? { running: t.clock.running, text: t.clock.text, spoken: t.clock.spoken ?? null } : null,
+    })
+    const challengeOf = (c) => ({
+      name: c.name,
+      meta: c.meta,
+      unit: c.unit,
+      color: c.color,
+      rows: c.rows.map((r) => ({ id: r.id, rank: r.rank, name: r.name, initials: r.initials ?? null, value: r.value, fraction: r.fraction, you: !!r.you })),
+      line: c.line,
+    })
+    const boardOf = (b) => ({ tiles: b.tiles.map(tileOf), challenge: challengeOf(b.challenge) })
+    const playOf = (p) => ({ run: p.run, stretch: p.stretch, mood: p.mood, water: p.water, steps: p.steps, clock: { since: p.clock.since, sessions: p.clock.sessions } })
+    const MIN = 60_000
+    // The bench's script, in its order: [key, ms after T0].
+    const SCRIPT = [
+      ['run', 0], ['run', 0],
+      ['water', 0], ['water', 0], ['water', 0], ['water', 0],
+      ['stretch', 0], ['stretch', 0],
+      ['mood', 0], ['mood', 0], ['mood', 0],
+      ['kitchen', 0], ['kitchen', 0], ['kitchen', 0], ['kitchen', 0], ['kitchen', 0],
+      ['reading', 7 * MIN], ['reading', 8 * MIN], ['reading', 8 * MIN],
+      ['weight', 0], ['garden', 0],
+      // And several at once, which the bench never holds together.
+      ['run', 9 * MIN], ['water', 9 * MIN], ['stretch', 9 * MIN], ['mood', 9 * MIN], ['kitchen', 9 * MIN], ['reading', 9 * MIN + 61_000], ['reading', 10 * MIN],
+    ]
+    const opens = MOMENTS.map(([label, local]) => {
+      const m = LM.landingModel(new Date(local))
+      const play = PL.startPlay(T0)
+      return {
+        label,
+        visit: local,
+        moment: m.moment.toISOString(),
+        room: PL.playRoom(m),
+        start: playOf(play),
+        still: boardOf(PL.playedLanding(m, { ...play, clock: { since: null, sessions: [] } }, T0)),
+        open: boardOf(PL.playedLanding(m, play, T0)),
+        later: boardOf(PL.playedLanding(m, play, T0 + 64_000)),
+      }
+    })
+    const m0 = LM.landingModel(new Date(MOMENTS[0][1]))
+    let play = PL.startPlay(T0)
+    const steps = SCRIPT.map(([key, after]) => {
+      const r = PL.pressLanding(m0, play, key, T0 + after)
+      const same = r.play === play
+      play = r.play
+      return { key, after, same, said: r.said, play: playOf(play), board: boardOf(PL.playedLanding(m0, play, T0 + after)) }
+    })
+    out[`${FIXTURES}/landing-play-london.json`] = {
+      generator: GENERATOR,
+      source: 'src/utils/landingPlay.js over landingModel(new Date(visit)) at scripts/check-welcome.mjs MOMENTS; the script of presses is its "each press logs" group\'s, then several held at once',
+      zone: 'Europe/London',
+      t0: T0,
+      keys: PL.PLAY_KEYS,
+      clockHeadStart: PL.CLOCK_HEAD_START,
+      opens,
+      steps,
+      emptyRoom: PL.playRoom({ tiles: [] }),
+      challenges: [0.1, 20, 5.9, 0].map((run) => ({ run, challenge: challengeOf(PL.playedChallenge({ run: true }, { run })) })),
+    }
   }
 
   // ---- ios/Tracker/Resources/Preview/fixture-snapshot.json (exactly the snapshot)
@@ -1329,6 +1439,7 @@ const FIXTURE_NOTES = {
   'limits.json': 'D-43: what the app lets you use without supporting it, by the web\'s own code (src/utils/limits.js): cleanLimits and cleanReading over what a server may answer, the limits in force on either side of the 30 days with the Support sheet\'s line for each, whose a challenge is, applyLimits and roomOf over lists of trackers, boards and challenges joined (check-limits\' cases), and every sentence.',
   'custom-colours.json': 'D-37: src/utils/customColor.js#customRoles over the colours scripts/design/check-tokens.mjs sweeps (every colour, one line in twenty written out, one digest over all), and what normalizeHex, isCustomColor and labelOf read. Written by ios/Tools/export-tokens.mjs, not by this tool.',
   'landing-weeks-london.json': 'src/utils/landingSample.js#buildLandingWeek(landingMoment(visit)) at check-welcome\'s MOMENTS, Europe/London: the expected output of LandingSample\'s port (an oracle, not an input).',
+  'landing-play-london.json': 'Web P7.6: src/utils/landingPlay.js over the landing\'s sample week, Europe/London: at check-welcome\'s MOMENTS what each press has to work with and the board as it opens (the clock stopped, running, and 64 s on); then, at the first, a script of presses (check-welcome\'s, then several held at once) with, after each, the presses, what was said, every tile and the standings; playedChallenge at four runs. The expected output of LandingPlayRules, not an input.',
   'route-tracks.json': '09 §5.1.12: the five workouts of the samples and the 40 seeded walks of ios/Tools/route-walks.mjs (seed 42), each point [String(lat), String(lon), t], with route.js#pathDistance (a string), #storedRoute public and private and #coarseRoute of the public line, Europe/London.',
   'workout-files.json': '09 §5.2 to §5.4: for each file in WorkoutFiles/samples/ and encoded/, its size, SHA-256 and sniffFormat, the parse head (parseFit or parseGpx: each workout\'s point count, first and last three points, totals and laps) and routeFiles.js#readWorkoutFiles\' answer for routes off, public and private (the tracker\'s sport: run for the GPX samples, ride for rides.fit, none for encoded/), with coarseRoute of each public route.',
   'workout-import.json': '09 §5.6.1: check-workout-import\'s files (WorkoutFiles/import/) read by its `read` (routeParse.worker.js#previewFile) for run and ride and routes off, public and private (the first three of each are its filesFor), and its seven-file readWorkoutFiles run, through ios/Tools/workout-import-fixture.mjs, NOW 2026-10-17T18:00:00Z.',

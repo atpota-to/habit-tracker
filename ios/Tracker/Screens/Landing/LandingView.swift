@@ -5,6 +5,12 @@
 // challenge's standings. Under it the one section of words, how your data
 // works. Nothing on the board opens; the way in is at the foot of a phone, and
 // on iPad at the top and in the headline's cell.
+//
+// Six of the tiles take a press (`LandingPlayRules`, 00 C-308): tonight's
+// check-in is still to come in the sample, so a press answers it, and
+// Reading's clock is running when the page opens. The presses are this
+// view's state and nothing else: nothing is saved or sent, and the next
+// launch starts the evening again.
 
 import SwiftUI
 import TrackerKit
@@ -15,6 +21,11 @@ struct LandingView: View {
     /// False over a page a link opened: the system's Back goes to that page.
     let isRoot: Bool
     @State private var weeks = LandingWeeks()
+    /// What the visitor has pressed. The reading clock goes by the real
+    /// clock, whatever moment the sample is drawn at.
+    @State private var play = LandingPlayRules.start(Date())
+    @State private var opened = Date()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AuthSession.self) private var auth
     @Environment(\.layoutMode) private var layout
     @Environment(\.dynamicTypeSize) private var textSize
@@ -74,21 +85,36 @@ struct LandingView: View {
 
     private var sampleWeek: some View {
         VStack(alignment: .leading, spacing: Space.s3) {
-            TimelineView(.everyMinute) { _ in board(weeks.week(clock)) }
+            // Each second while the clock runs; else each minute, for the week's turn.
+            TimelineView(.periodic(from: opened, by: play.clock.since == nil ? 60 : 1)) { tick in
+                let week = weeks.week(clock)
+                board(week, LandingPlayRules.played(week, play, now: tick.date, cal: clock.cal, locale: clock.locale,
+                                                    viewer: LandingSampleTile.viewer(clock.locale)))
+            }
             sampleLine.landingInset()
         }
     }
 
-    private func board(_ week: LandingScreen) -> some View {
+    /// One press: the sample logs it and the board draws it again. What
+    /// changed is said for a reader who can't see the tile move.
+    private func press(_ key: String, in week: LandingScreen) {
+        let pressed = LandingPlayRules.pressed(week, play, key, now: Date(), cal: clock.cal, locale: clock.locale,
+                                               viewer: LandingSampleTile.viewer(clock.locale))
+        guard pressed.play != play else { return }
+        withAnimation(Motion.step.unless(reduceMotion)) { play = pressed.play }
+        if !pressed.said.isEmpty { AccessibilityNotification.Announcement(pressed.said).post() }
+    }
+
+    private func board(_ week: LandingScreen, _ played: LandingPlayed) -> some View {
         // On iPad the challenge stands beside the last two; a phone stops at six.
-        let tiles = layout == .phone ? Array(week.tiles.prefix(6)) : week.tiles
+        let tiles = layout == .phone ? Array(played.tiles.prefix(6)) : played.tiles
         let last = layout == .phone ? 0 : 2
         return LandingBoardLayout(columns: columns, leastColumn: layout == .phone ? 0 : 145, gap: layout == .phone ? 10 : 14,
                                   minRow: layout == .phone ? 0 : 164) {
             Headline().landingSpan(columns: 2, rows: layout == .phone ? 1 : 2)
-            ForEach(tiles.dropLast(last)) { LandingSampleTile(tile: $0) }
-            LandingChallengeCard(challenge: week.challenge).landingSpan(columns: 2, rows: layout == .phone ? 1 : 2)
-            ForEach(tiles.suffix(last)) { LandingSampleTile(tile: $0) }
+            ForEach(tiles.dropLast(last)) { tile in LandingSampleTile(tile: tile) { press($0, in: week) } }
+            LandingChallengeCard(challenge: played.challenge).landingSpan(columns: 2, rows: layout == .phone ? 1 : 2)
+            ForEach(tiles.suffix(last)) { tile in LandingSampleTile(tile: tile) { press($0, in: week) } }
         }
     }
 
@@ -97,7 +123,8 @@ struct LandingView: View {
             Text(verbatim: "Sample").type(.micro, weight: .heavy).foregroundStyle(Palette.ink2)
                 .padding(.vertical, 2).padding(.horizontal, Space.s2)
                 .background(Palette.fillOn, in: .capsule)
-            Text(verbatim: "Someone’s week, on a Sunday evening.").type(.caption, weight: .semibold)
+            Text(verbatim: "Someone’s week, on a Sunday evening. Press a tile to try it: nothing is saved.")
+                .type(.caption, weight: .semibold)
                 .foregroundStyle(Palette.dim)
         }
         .accessibilityElement(children: .combine)
@@ -204,6 +231,7 @@ private struct LandingChallengeCard: View {
                       label: "\(challenge.name) standings")
             Spacer(minLength: Space.s3)
             Text(verbatim: challenge.line).type(.caption, weight: .semibold).foregroundStyle(Palette.dim)
+                .contentTransition(.opacity)
                 .padding(.horizontal, 6)
         }
     }

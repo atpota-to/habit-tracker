@@ -113,22 +113,28 @@ struct Tile<Chart: View>: View {
     ///   - linkLabel: That button's name, where the title alone won't do ("Run.
     ///     Show in the panel").
     ///   - selected: The tile the inspector shows.
+    ///   - pressed: Whether it is on, for a tile whose press turns something
+    ///     on and off (the landing's Run and Stretch).
+    ///   - noteSpoken: The note is a clock that ticks: its digits keep their
+    ///     width, VoiceOver reads these words for it, and the tile says that
+    ///     it changes often rather than reading each second.
     ///   - span: How many of a `Board`'s columns it takes.
     init(
         color: TrackerLabel?, title: String, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
         note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], caption: String? = nil, action: TileAction? = nil,
-        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
-        layout: TileLayout = .column, @ViewBuilder chart: () -> Chart
+        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, pressed: Bool? = nil,
+        noteSpoken: String? = nil, size: TileSize = .md, span: Int = 1, layout: TileLayout = .column,
+        @ViewBuilder chart: () -> Chart
     ) {
         self.color = color
         self.span = span
         content = TileContent(
             title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more, value: value,
             valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, notes: notes, caption: caption,
-            action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, isWide: span > 1, layout: layout,
-            chart: chart())
+            action: action, target: target, linkLabel: linkLabel, selected: selected, pressed: pressed, noteSpoken: noteSpoken,
+            size: size, isWide: span > 1, layout: layout, chart: chart())
     }
 
     var body: some View {
@@ -143,14 +149,14 @@ extension Tile where Chart == EmptyView {
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
         note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], caption: String? = nil, action: TileAction? = nil,
-        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
-        layout: TileLayout = .column
+        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, pressed: Bool? = nil,
+        noteSpoken: String? = nil, size: TileSize = .md, span: Int = 1, layout: TileLayout = .column
     ) {
         self.init(
             color: color, title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more,
             value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, notes: notes,
-            caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, span: span,
-            layout: layout, chart: { EmptyView() })
+            caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected, pressed: pressed,
+            noteSpoken: noteSpoken, size: size, span: span, layout: layout, chart: { EmptyView() })
     }
 }
 
@@ -173,6 +179,8 @@ private struct TileContent<Chart: View>: View {
     let target: ActionTarget?
     let linkLabel: String?
     let selected: Bool
+    let pressed: Bool?
+    let noteSpoken: String?
     let size: TileSize
     let isWide: Bool
     let layout: TileLayout
@@ -197,7 +205,7 @@ private struct TileContent<Chart: View>: View {
             TilePlate(
                 target: target, name: A11yText.offProfileName(linkLabel ?? title, offProfile: offProfile, words: offProfileText),
                 value: spoken(charts.map(\.words)), graph: charts.lazy.compactMap(\.graph).first, selected: selected,
-                shape: shape)
+                pressed: pressed, ticks: noteSpoken != nil, shape: shape)
         }
         // A tile's words end at its tile: they don't reach the one round it.
         .transformPreference(SpokenChart.Key.self) { $0 = [] }
@@ -347,6 +355,8 @@ private struct TileContent<Chart: View>: View {
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .fixedSize(horizontal: false, vertical: true)
+            // A figure that changes inside an animation rolls; elsewhere it just changes.
+            .contentTransition(.numericText())
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -358,6 +368,7 @@ private struct TileContent<Chart: View>: View {
     @ViewBuilder private var noteLine: some View {
         if let note, !note.isEmpty {
             noteWords(note, .semibold).lineLimit(noteLines).foregroundStyle(label.palette.inkDeep)
+                .monospacedDigit(noteSpoken != nil)
                 .padding(.top, 4)
         }
         if !notes.isEmpty {
@@ -402,7 +413,7 @@ private struct TileContent<Chart: View>: View {
     private func spoken(_ charts: [String]) -> String {
         let figure = valuePending ? DesignStrings.loading
             : value?.isEmpty != false ? nil : A11yText.amountText(value: value ?? "", unit: unit)
-        return ([meta, figure, note] + notes.map(\.words) + [layout == .row ? nil : caption] + charts)
+        return ([meta, figure, noteSpoken ?? note] + notes.map(\.words) + [layout == .row ? nil : caption] + charts)
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -468,6 +479,9 @@ private struct TilePlate: View {
     let value: String
     let graph: ChartGraph?
     let selected: Bool
+    let pressed: Bool?
+    /// Its words change each second.
+    let ticks: Bool
     let shape: RoundedRectangle
     @Environment(\.trackerLabel) private var label
 
@@ -476,7 +490,9 @@ private struct TilePlate: View {
             if let target {
                 ActionLink(target: target) { Color.clear }
                     .buttonStyle(TilePlateStyle(shape: shape, label: label))
-                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityAddTraits(selected || pressed == true ? .isSelected : [])
+                    .accessibilityAddTraits(pressed == nil ? [] : .isToggle)
+                    .accessibilityAddTraits(ticks ? .updatesFrequently : [])
             } else {
                 shape.fill(label.palette.tint).accessibilityElement()
             }
@@ -620,4 +636,11 @@ private struct TileActionStyle: ButtonStyle {
     .background(Palette.page)
     .preferredColorScheme(.dark)
     .dynamicTypeSize(.accessibility3)
+}
+
+private extension View {
+    /// Digits that keep their width, for words that tick.
+    @ViewBuilder func monospacedDigit(_ isOn: Bool) -> some View {
+        if isOn { monospacedDigit() } else { self }
+    }
 }

@@ -1,12 +1,15 @@
 // One tile of the landing's sample week, drawn as the board draws it with
 // nothing to open (docs/ios/port/11-screens-home-checkin.md §10.1;
-// `Landing.jsx#SampleTile`).
+// `Landing.jsx#SampleTile`). One that takes a press (`LandingPlayRules`) is
+// one button, named by the press; the reading tile's note is its clock.
 
 import SwiftUI
 import TrackerKit
 
 struct LandingSampleTile: View {
-    let tile: LandingTile
+    let tile: LandingPlayedTile
+    /// A press on it, by its key. Nothing is saved.
+    let onPress: (String) -> Void
     /// Who the sample is read by. Nothing in it is measured (its kilometres
     /// are free text), so a visitor's own units would change none of it.
     nonisolated static func viewer(_ locale: Locale) -> UnitsViewer { UnitsViewer(system: .metric, did: nil, locale: locale) }
@@ -24,10 +27,14 @@ struct LandingSampleTile: View {
             color: TrackerLabels.colorIdOf(tile.tracker), title: tracker.name, offProfile: tracker.visibility != .public, meta: meta,
             value: compact?.value ?? model.value, unit: compact?.unit ?? model.unit,
             valueSize: isRow ? .xl : model.kind == .boxes ? .lg : model.value.utf16.count > 6 ? .sm : .md,
-            note: isPhone ? model.note : model.deskNote ?? model.note, caption: compact?.caption ?? model.caption,
+            note: tile.clock?.text ?? (isPhone ? model.note : model.deskNote ?? model.note),
+            caption: compact?.caption ?? model.caption, target: tile.press.map { press in .perform { onPress(press.key) } },
+            linkLabel: tile.press?.label, pressed: tile.press?.pressed, noteSpoken: tile.clock?.spoken,
             size: isPhone ? (isWide && !isRow ? .auto : .md) : .lg, span: isWide ? 2 : 1, layout: isRow ? .row : .column
         ) {
-            if compact == nil, let chart = model.chart { LandingTileChart(chart: chart, isPhone: isPhone, isRow: isRow) }
+            if compact == nil, let chart = model.chart {
+                LandingTileChart(chart: chart, isPhone: isPhone, isRow: isRow, hasPlus: tile.press != nil)
+            }
         }
         .landingSpan(columns: isWide ? 2 : 1)
     }
@@ -45,7 +52,11 @@ private struct LandingTileChart: View {
     let isPhone: Bool
     /// The figure is beside the bars, which are taller there.
     let isRow: Bool
+    /// A counter's plus beside its ring, where the board draws it. The whole
+    /// tile is the button here, so this one is a drawing of it.
+    let hasPlus: Bool
     @Environment(\.storeClock) private var clock
+    @Environment(\.trackerLabel) private var label
 
     var body: some View {
         switch chart {
@@ -55,7 +66,18 @@ private struct LandingTileChart: View {
                 todayIndex: bars.todayIndex, pending: bars.pending, height: isRow ? 72 : 52, label: bars.label,
                 format: words(bars.format))
         case .ring(let value, let max, let label):
-            Ring(value: value, max: max, size: isPhone ? 80 : 84, label: label)
+            let ring = Ring(value: value, max: max, size: isPhone ? 80 : 84, label: label)
+            if hasPlus {
+                HStack(spacing: Space.s3) {
+                    ring.frame(maxWidth: .infinity, alignment: .leading)
+                    ConceptIconView(.plus, scales: false)
+                        .foregroundStyle(self.label.palette.ink)
+                        .frame(width: Size.target, height: Size.target)
+                        .background(Palette.surface, in: .circle)
+                }
+            } else {
+                ring
+            }
         case .boxes(let days):
             DayBoxes(days: days, size: isPhone ? .sm : .md)
         case .steps(let days, let columns):

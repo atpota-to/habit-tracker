@@ -4113,15 +4113,14 @@ runs on under it:
      its name, the off-profile mark when not public, the figure and unit,
      the note or caption, and its chart (`MiniBars`, `Ring`, `DayBoxes`,
      `DayBoxes` of steps, `MiniLine`, `TrendLine`, `HBar`, `TileSession`,
-     `TileQuote` by `kind`). Nothing on a tile opens.
+     `TileQuote` by `kind`). Nothing on a tile opens; six of them take a
+     press (§10.1a).
    - The challenge card across both columns: title `Autumn kilometres`
      (heading level 3), meta `Public challenge · 13 days left`, `Standings`
      labelled `Autumn kilometres standings`, then the line `4.4 km to 2nd.
      Tonight’s run counts.`
 4. Under the board: the tag `Sample` and `Someone’s week, on a Sunday
-   evening.`
-   (Since 2026-12-31 the web's tiles take a press and its line goes on
-   "Press a tile to try it: nothing is saved." Not carried: 00, I-136.)
+   evening. Press a tile to try it: nothing is saved.` (web P7.6).
 5. `How your data works` (h2): `Your account lives on a host you choose:
    Bluesky runs one, so do others, and you can run your own. Every tracker
    and every entry is a record in that account, readable by any app in the
@@ -4155,6 +4154,63 @@ Sign in and Create an account push `SignInView` / `CreateAccountView`
 carrying `from`: the link a sign-in page sent the visitor here from (`What
 is Ethogram?`, §11.1, or a public page's brand, §2.15; `returnPathFor` of
 it, `/` with none), so OAuth still returns to that link.
+
+### 10.1a The tiles take a press (web P7.6; 00, I-136 settled as (b), C-308)
+
+Six of the sample week's tiles log when pressed: Run, Water, Stretch, Mood,
+Reading and Kitchen reno. Weight and Garden log take none. The rules are
+TrackerKit's `LandingPlayRules` (05 §2.32.3, the port of
+`utils/landingPlay.js`): a press is an entry in the sample as the store
+would write it, drawn again by the board's own tile model, so the figure,
+the note, the chart and the challenge's standings all move as the app's
+would. **Nothing is saved or sent**: the presses are `@State` of
+`LandingView` (`LandingPlay`), no store, no outbox, no defaults; leaving
+the app or signing in forgets them.
+
+| Tile | A press | Its name (`LandingPress.label`) |
+|---|---|---|
+| Run | tonight's run, the dashed bar, on or off; the standings count it (`Now 2nd. 4.8 km to 1st.`) | `Run, 5.9 km logged today`, a toggle |
+| Water | one more glass up to the day's goal, then back to where it was | `Water. Add 1`, then `Water. Back to 5 glasses` |
+| Stretch | today's box, on or off | `Stretch done today`, a toggle |
+| Mood | today's rating: the scale's top two, then none | `Mood. Rate today Good`, `Mood. Rate today Great`, `Mood. Clear today’s rating` |
+| Reading | the clock, running when the landing opens (12 minutes in, `clockHeadStart`): Stop logs the session, Start runs it again | `Reading. Stop the clock`, `Reading. Start the clock` |
+| Kitchen reno | the next step, until every step is done, then back | `Kitchen reno. Tick Splashback`, …, `Kitchen reno. Untick the last 4 steps` |
+
+- **The view.** `LandingView` holds `play = LandingPlayRules.start(Date())`
+  and draws the board inside a `TimelineView(.periodic)`, every second
+  while the clock runs and every minute while it is stopped, from
+  `LandingPlayRules.played(model, play, now: tick.date, …)`, which gives
+  `[LandingPlayedTile]` (`tracker`, `model`, `press`, `clock`) and the
+  challenge. A press calls `LandingPlayRules.pressed(model, play, key,
+  now: Date(), …)`, which answers the new `play` and what to say. The clock
+  reads the device's real clock, never the store's or `-now`'s (C-308): the
+  sample itself stays at its Sunday evening.
+- **The tile.** `LandingSampleTile(tile:, onPress:)` gives the board's
+  `Tile` a `target: .perform`, so the **whole tile** is the control and
+  lights whole while pressed (10 §9.9, `TilePlateStyle`); `linkLabel` is
+  the press's name, `pressed` its on or off for Run and Stretch. Water
+  draws a plus beside its ring (a 44 pt round of `Palette.surface`, the
+  label's ink plus; a drawing, not a second button, since the tile is the
+  button: C-308). Reading's note is the clock's line, `Running · 12:04`
+  in tabular figures while it runs and `1h 18m today` stopped (the day's sessions), its figure
+  the week's total with the running seconds in it.
+- **Motion.** The change is set inside `withAnimation(Motion.step)`: the
+  figure rolls (`.contentTransition(.numericText())`), the ring, the bars
+  and the boxes move, the challenge's rows change places and its line
+  crossfades. None under Reduce Motion (`Motion.step.unless(reduceMotion)`).
+- **VoiceOver.** Each pressable tile is one button named as the table
+  says, its value the tile's figures as 10 says. Run and Stretch carry
+  `.isToggle` and, on, `.isSelected`. Reading's running note is read as
+  `Running for 12 minutes 4 seconds` (`LandingClockLine.spoken`) and the
+  tile carries `.updatesFrequently`. After a press, what changed is posted
+  as an announcement (`said`: the tile's own sentence, the session a
+  stopped clock logged, where a run leaves you in the challenge), where
+  the web has a polite status (C-308).
+- **Tests.** `LandingPlayTests` (the fixture `landing-play-london.json`:
+  28 presses in order, the board after each) and
+  `AuthScreensTests.testTheLandingsTilesTakeAPress` (a glass added,
+  Stretch ticked, the clock stopped, and a second launch opening on the
+  same week).
 
 ### 10.2 `DataLevelsView` (the landing's)
 

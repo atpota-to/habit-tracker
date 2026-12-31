@@ -3165,3 +3165,25 @@ What the research could not confirm without Xcode, and what the build found:
     its tests, and look at each screen above with the limits on before the next archive. `-limits 5/1`
     sets them in a Debug build.
   - The next free numbers: C-305, I-140, and AW in web-faults.
+- 2026-12-31 (a Mac, Xcode 27.2; branch `claude/laughing-cori-dea4b8`): **The landing takes presses** (web P7.6; I-136
+  settled as (b), C-308). Six of the sample week's tiles log when pressed and Reading's clock runs from the landing's
+  open; nothing is saved or sent.
+  - The core: `Util/Landing/LandingPlay.swift` (`LandingPlayRules`), the port of `src/utils/landingPlay.js`, held to it by
+    the new `Fixtures/landing-play-london.json` (the exporter's "landing play" part: how it opens at four moments, 28
+    presses in order with the board after each, an empty room, the standings at four runs). `LandingPlayTests`, 5 tests.
+  - The app: `Tile` takes `pressed` and `noteSpoken` (10 §9.9); `LandingSampleTile` and `LandingView` (11 §10.1a).
+    The sample line has the web's second sentence.
+  - Run: `swift test --package-path ios/Packages/TrackerKit`, 6089 tests in 503 suites, 2 issues, both in
+    `DesignMetricsTests` and neither from this work (the web's `tokens.css` has `--tabbar-inset` and a `calc()` for
+    `--tabbar-h` that `DesignMetrics` doesn't know). `TrackerTests` on iPhone 17 and on iPad Air 11-inch (M4): 1029
+    tests in 117 suites, 1 issue on each, `DeleteAccountTests.nothingOfItIsLeftHere`, not from this work either (the
+    free limits' `tracker-support-<did>`, C-304, is not in the test's list; that work had never run on a Mac).
+    `TrackerUITests/AuthScreensTests` on both: 7 tests, 0 failures, `testTheLandingsTilesTakeAPress` among them.
+    The exporter with Node 22, twice: 2 files written, then none.
+  - Looked at, signed out, on both simulators: light and dark as it opens, all six tiles pressed on the iPad in light,
+    and the largest text size in light (the phone scrolled through, Water pressed).
+  - Not done: the rest of `TrackerUITests` was not run; Reduce Motion was not looked at and VoiceOver was not listened
+    to (the accessibility tree was read on the phone); pressed tiles were not looked at in dark; no device.
+  - Left for another session: the two failures above (`DesignMetrics` and the tab bar's tokens; Delete account and
+    `tracker-support-<did>`).
+  - The next free numbers once `claude/discover-tiles` is in too: C-309, I-140.

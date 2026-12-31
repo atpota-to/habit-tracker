@@ -78,10 +78,11 @@ or a check-in's card changes in place.
 on the web's signed-out board log when pressed, and Reading's clock runs
 from the page's open (`src/utils/landingPlay.js`, `src/hooks/useLandingPlay.js`;
 the web's sample line now ends "Press a tile to try it: nothing is saved.").
-Not carried: the iOS landing is as 11 says, nothing on a tile opening, its
-sample line the words it had (I-136). `landingModel.js` and `landingSample.js`
-are unchanged, so `LandingModel`, `LandingSample` and their fixtures hold and
-no exporter was run.
+Carried since 2026-12-31 (I-136 settled as (b), C-308; 05 §2.32.3, 10 §9.9,
+11 §10.1a): `LandingPlayRules` is the port of `landingPlay.js`, held to it by
+`Fixtures/landing-play-london.json`, which `export-trackerkit-data.mjs`
+writes. `landingModel.js` and `landingSample.js` are unchanged, so
+`LandingModel`, `LandingSample` and their fixtures hold.
 
 **The tagline (2026-12-31).** `APP_TAGLINE` is `Track anything in your life,
 alone or with friends.`, the owner's words, in place of `Check in once or twice a
@@ -3142,6 +3143,7 @@ readers of the JS; specs may keep citing the JS name ("09 `workout.rowFigure`").
 | C-302 | Delete account and Atmosphere Groups (D-32, D-34): the web says "You stay on the member list of groups you’re in until their owners remove you." to someone in one, who can leave it, and nothing of the group they started, which a deletion leaves standing (`account-deletion.md` §13.1) | That line is for someone else's **private** group alone. In an Atmosphere Group, or when their groups couldn't be read, **This stays** has one more: "Atmosphere Groups you started or joined, and your place in them. Leave or delete a group on its page first." What is deleted is the same on both apps. Owner 13. (`AccountDeletionTests`, `DeleteAccountTests`) | what a deletion leaves is said before it, and the person can still do something about this one |
 | C-303 | The web's landing has a second section of words under How your data works, `Coming soon to iPhone and iPad` (an h2, a lede and three cards: Apple Health, Shortcuts and Siri, Widgets; `screens/landing/IosSoon.jsx`, 2026-12-31) | The app's landing doesn't draw it: after `How your data works` come the legal links, as before. Owner 11 (§10). | it tells a visitor on the web that the app is coming; someone reading it in the app has it |
 | C-304 | The free limits (web D-43, plan Phase 18): without supporting the app, so many active trackers and custom boards are in use at once, the oldest first, and the rest are read only. What the web says beside each is a button that opens its Support sheet, with Stripe's prices | **The web's rules and words**, in `Util/Limits/Limits.swift` and `LimitsWords.swift`, held to `src/utils/limits.js` by `Fixtures/limits.json`. The store marks what is past a limit (`RepoRecord.overLimit`, never in the record) and refuses (`StoreRefusal.readOnly`, `.trackersFull`, `.boardReadOnly`, `.boardsFull`); a screen asks `isReadOnly` where it means "takes no log" and `isArchived` only where it means archived. The numbers and the end of support come with the status answer and are kept on the device (`tracker-support-<did>`), read at sign-in and again on coming back after ten minutes (`LimitsWatcher`). Siri, Shortcuts, the widgets, the Control Center controls and Apple Health go by the same mark: Health waits as it does for an archived tracker (`HoldReason.pastLimit`, "Paused while read only") and carries on when the limit goes. **Different here**: the button opens the App Store's sheet (24 §8), and isn't drawn where nothing can be bought or managed from this device, the sentence staying; no price and no other way to pay is named (C-91); a subscription this phone holds for the account lifts the limits at once, before the server has heard (`keepSupportHere`). `LimitNote` and `SupportButton` (`Screens/Shared/LimitNote.swift`) open the sheet from where they stand, so one works inside another sheet. | one account is under one limit on both apps, and what was paid for never waits |
+| C-308 | The web's landing takes presses (P7.6): `useLandingPlay.js` holds the presses, ticks once a second on the page's clock, and says what a press changed in a polite status; Water's tile has a plus that is the tile's own button | **The same rules and words** (`LandingPlayRules`, 05 §2.32.3), with four things the platform's way. (1) The reading clock reads the device's real clock (`Date()`, a `TimelineView`'s tick), never the store's clock or a Debug build's `-now`, which fix the sample's moment only. (2) What a press changed is posted as a VoiceOver announcement, since there is no live region. (3) The whole tile is the one button (10 §9.9), so Water's plus is a drawing beside the ring, not a second control. (4) Run and Stretch, on or off, are a toggle that is selected when on, where the web has `aria-pressed`; Reading's running note is read as `Running for …` and the tile says it updates often | I-136's option (b), the owner's. 11 §10.1a, 10 §9.9. C-305 to C-307 are another branch's (`claude/discover-tiles`), which is why this is 308 |
 
 ---
 
@@ -3200,7 +3202,7 @@ the end. I-105, which 26 answers, is decided.
 colour" at the end.
 
 **Raised by the web's pressable landing (2026-12-31): I-136**, under "The
-landing" at the end.
+landing" at the end; settled the same day as (b), C-308.
 
 **Raised by the web's D-39 and its boot screen (2026-12-31): I-137 and I-138**,
 under "Trackers and the boot screen" at the end.
@@ -4169,8 +4171,10 @@ landing" at the end.
   The iOS landing is the board as it was, read only. Options: (a) left so;
   (b) the same presses on iOS (`landingPlay.js` ported to TrackerKit with a
   fixture from an exporter, `Tile` pressable on the landing, a
-  `TimelineView` for the clock, VoiceOver names as the web's). **Default:
-  (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
+  `TimelineView` for the clock, VoiceOver names as the web's). **SETTLED
+  2026-12-31: (b)**, built and seen on a Mac (both simulators, light and
+  dark, the largest text). The ruling is C-308; 05 §2.32.3, 10 §9.9, 11
+  §10.1a.
 - **I-139 The landing's second line and What else it does** (2026-12-31).
   On the web the headline has a second line (`You own the data. Other apps
   can use it too.`), a section follows the board (`What else it does`: trackers that
@@ -4694,3 +4698,9 @@ for an owner question (I-136 is the pressable landing's, from `main` the same da
 **The free limits (2026-12-31).** §7: C-304 new; §8: I-6 amended. TrackerKit was
 built and its tests run on Linux; the app's files were only parsed. The next free
 ruling is 305, the next owner question 140.
+
+**The landing takes presses (2026-12-31).** §8: I-136 SETTLED as (b). §7:
+C-308 new (C-305 to C-307 and I-139 belong to `claude/discover-tiles`, not
+merged here). 05 §2.32.3 and §5.13.6, 10 §9.9 and 11 §10.1a have the rest.
+Built and run on a Mac (the README's log has the counts). After both
+branches are in, the next free ruling is 309, the next owner question 140.

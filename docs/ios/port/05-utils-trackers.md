@@ -8103,6 +8103,104 @@ alone or with friends.'`, the same words as `APP_TAGLINE`, 01's
 `hero`, `mood` and `ledger` members of the 80b1978 shape are removed).
 Vectors in section 5.13.
 
+#### 2.32.3 `landingPlay.js`: the sample week, pressed (web P7.6; 00 I-136 settled as (b), C-308)
+
+A visitor can press six of the landing's tiles. Each press is an entry in
+the sample as the store would write it, run through `tileModel` again, so
+what moves is what the app would draw. Nothing is written anywhere: the
+presses are a value the screen holds. Pure: no store, no clock of its own.
+Swift: `Util/Landing/LandingPlay.swift` (`LandingPlay`, the presses;
+`LandingPlayRoom`; `LandingPress`; `LandingClockLine`; `LandingPlayedTile`;
+`LandingPlayed`; the functions on `enum LandingPlayRules`).
+
+```
+PLAY_KEYS = ['run', 'water', 'stretch', 'mood', 'reading', 'kitchen']   // a tile's tracker's rkey
+CLOCK_HEAD_START = 12 * 60                                              // seconds
+STANDINGS = { jb: 58.3, mo: 52, you: 47.6 }                             // LANDING_CHALLENGE's own figures
+
+startPlay(nowMs) = { run: false, stretch: false, mood: null, water: 0, steps: 0,
+                     clock: { since: nowMs - CLOCK_HEAD_START * 1000, sessions: [] } }
+clockSeconds(play, nowMs) = since == null ? 0 : max(0, floor((nowMs - since) / 1000))
+
+tileOf(model, key) = the tile whose tracker.rkey === key
+undone(tracker) = milestones.filter(m => !m.done), sorted by Number(order) || 0 (stable)
+
+playRoom(model) = {
+  run:     Run's tile is 'bars' and Number(chart.pending) > 0 ? Number(chart.pending) : 0
+  water:   Water's tile is 'ring' ? max(0, round(chart.max - chart.value)) : 0
+  stretch: Stretch's tile is 'boxes' and chart.days includes 'pending'
+  moods:   Mood's tile is 'line' and chart.pending ? [max - 1, max] : []     // max = rating.max when finite, else 5
+  steps:   undone(Kitchen reno).length
+  reading: Reading's tracker.substrate === 'time' }
+
+pressPlay(play, key, room, nowMs):                    // the same value when the press does nothing
+  run      room.run ? run = !run
+  stretch  room.stretch ? stretch = !stretch
+  mood     room.moods.length ? mood = the one after play.mood in room.moods, null after the last
+  water    room.water ? water = (water + 1) % (room.water + 1)
+  kitchen  room.steps ? steps = (steps + 1) % (room.steps + 1)
+  reading  room.reading: stopped → clock.since = nowMs; running → since = null and, when
+           clockSeconds > 0, that many seconds appended to clock.sessions
+```
+
+`playedSample(model, play, room)` is the sample with the presses in it. An
+added entry is a copy of the tracker's first entry (so it has the store's
+shape; `{ tracker }` alone when it has none) with `date` the sample's
+`today`, `createdAt` the moment's ISO string and the fields below, its
+`uri` that entry's with the last segment replaced by the rkey:
+
+| Press | rkey | Fields |
+|---|---|---|
+| `play.run && room.run` | `play-run` | `value: toStored(room.run, scale || 0)` |
+| `play.stretch && room.stretch` | `play-stretch` | `value: 1` |
+| `play.mood != null && room.moods.length` | `play-mood` | `value: play.mood` |
+| `play.water && room.water` | `play-water`, only when today has no entry | today's entry's `value` plus `toStored(play.water, scale || 0)` (one datapoint a day) |
+| each of `clock.sessions` (k from 1), when `room.reading` | `play-reading-<k>` | `value: secs`, `startedAt: moment - secs`, `endedAt: moment`, `choice` the first category when there is one |
+| `play.steps && room.steps` | (the project's record) | the first `play.steps` of `undone` get `done: true, doneAt: moment` |
+
+`pressFor`: what a press is called, `{ key, label, pressed? }`, null when
+the room leaves nothing to press. `name` is the tile's name or `Untitled`.
+
+| Key | Label | `pressed` |
+|---|---|---|
+| run | `<name>, <chart.format(room.run)> logged today` | `play.run` |
+| stretch | `<name> done today` | `play.stretch` |
+| mood | next rating null: `<name>. Clear today’s rating`; else `<name>. Rate today <labels[next - min] or formatNum(next)>` | |
+| water | `play.water < room.water`: `<name>. Add <formatNum(action.step, 1 when not > 0)>`; else `<name>. Back to <formatNum(chart.value)>[ <unit>]` (the sample's own tile) | |
+| kitchen | a step undone after the presses: `<name>. Tick <its title or 'the next step'>`; else `<name>. Untick the last step` / `the last <n> steps` | |
+| reading | running: `<name>. Stop the clock`; else `<name>. Start the clock` | |
+
+`playedChallenge(play, room)`: with no run, `LANDING_CHALLENGE` itself.
+Else you are `round1(47.6 + room.run)`, the rows sorted by figure
+descending (stable), each `rank` its place, `value` `formatFixed(n, 1)`,
+`fraction` `n / top`; the line is `Now 1st. <gap> km ahead of 2nd.` when
+you lead, else `Now <ordinal>. <gap> km to <ordinal above>.` (ranks, never
+names; `gap` `formatFixed(|a - b|, 1)`).
+
+`playedLanding(model, play, nowMs)` → `{ tiles, challenge }`, tiles `[{
+tracker, model, press, clock }]` in the board's order. A tile with no
+press is the model's own. One with a press is `tileModel(tracker, its
+entries, { now: model.moment, ctx: the played sample, liveSeconds })`
+(`liveSeconds` `clockSeconds` for Reading, else 0; no `shortMeta`). `clock`
+is Reading's line: running, `{ running: true, text: 'Running · ' +
+formatClock(live), spoken: 'Running for ' + spoken(live) }`; stopped, `{
+running: false, text: formatDurationPadded(today's seconds) + ' today' }`.
+`spoken(s)`: `1 hour 2 minutes 5 seconds`, zero parts left out, `0
+seconds` for none.
+
+`pressLanding(model, play, key, nowMs)` → `{ play, said }`. A press that
+does nothing returns the same `play` and `''`. Else `said` is the pressed
+tile's `summary` and a full stop; for Reading, `The clock on <name> is
+running.` (started), `Logged <formatDurationPadded(secs)> of <name>.
+<summary>.` (stopped with a session) or `The clock on <name> stopped.`; a
+press on Run adds ` Now <ordinal> in <challenge name>.`
+
+Swift: `nowMs` is a `Date`; `clockSeconds` rounds both dates to whole
+milliseconds before subtracting, since a `Date` is a `Double` of seconds
+and a difference of 720 s can come out a hair under. A rating is a
+`Double`. The words take `locale` and `viewer` as `LandingModel` does.
+Vectors in section 5.13.6.
+
 ### 2.33 `constants/onboardingPresets.js` (the full catalogue)
 
 #### 2.33.1 Rules
@@ -12952,6 +13050,40 @@ The shape of every preset is the bracketed first word in section 2.33.4.
 check-welcome also pins `metrics.habitStreak(entries, 'daily', 1, Sunday 20:20)` → 5,
 a week later → 0, and the auth words (`signInErrorWords`, `returnPathFor`,
 `cleanHandle`, `handleProblem`); those belong to 04/11.
+
+- **The landing, pressed** (web P7.6; `check-welcome.mjs` "landing play",
+  `T0 = 1_800_000_000_000`; fixture `landing-play-london.json`, written by
+  `export-trackerkit-data.mjs` from `landingPlay.js` itself). At each of
+  the four moments: `playRoom` is `{ run: 5.9, water: 3, stretch: true,
+  moods: [4, 5], steps: 4, reading: true }`; with the clock stopped and
+  nothing pressed the tiles are the model's own and the challenge
+  `LANDING_CHALLENGE`; as it opens six tiles take a press, named `Run, 5.9
+  km logged today` (off), `Water. Add 1`, `Stretch done today` (off),
+  `Mood. Rate today Good`, `Reading. Stop the clock`, `Kitchen reno. Tick
+  Splashback`; Reading's value is `4h 43m` (stopped `4h 31m`) and its line
+  `Running · 12:00`, spoken `Running for 12 minutes`; 64 s on, `Running ·
+  13:04`, `Running for 13 minutes 4 seconds`. The script of presses at the
+  first moment (all at `T0` but the last three): run (`20.0` `of 20 km`,
+  note `Goal reached`, pressed; standings jb 58.3, you 53.5, mo 52.0; line
+  `Now 2nd. 4.8 km to 1st.`; said `Run, 20.0 of 20 km this week. Now 2nd
+  in Autumn kilometres.`), run again (as it opened; said ends `Now 3rd in
+  Autumn kilometres.`), water four times (ring 6, 7, 8, 5; names `Water.
+  Add 1` twice, `Water. Back to 5 glasses`, `Water. Add 1`), stretch (`6`,
+  no pending box, pressed) and again, mood three times (`Average 3.4` and
+  `Mood. Rate today Great`; `Average 3.6` and `Mood. Clear today’s
+  rating`; `Average 3.3` and `Mood. Rate today Good`), kitchen five times
+  (`6 of 9` to `9 of 9`, then `5 of 9`; `Kitchen reno. Tick Paint` first,
+  `Kitchen reno. Untick the last 4 steps` fourth), reading at `T0 + 7 min`
+  (sessions `[1140]`, line `1h 25m today`, value `4h 50m`, `Reading. Start
+  the clock`, said `Logged 19m of Reading. Reading, 4h 50m this week.`),
+  at `T0 + 8 min` (`Running · 00:00`, said `The clock on Reading is
+  running.`) and again at once (one session still, said `The clock on
+  Reading stopped.`). Weight and Garden log take no press; a board with no
+  tiles has an empty room and no press changes it. `playedChallenge` with
+  a run of 0.1: you `47.7`, still 3rd, `Now 3rd. 4.3 km to 2nd.`; of 20:
+  `Now 1st. 9.3 km ahead of 2nd.` The fixture holds, after every step of
+  that script, the presses, what was said, every tile (its words, its
+  chart's numbers, its press and its clock line) and the standings.
 
 #### 5.13.7 The presets' plan (`check-goal-pace.mjs` group "the presets: a plan from today, a month’s total", line 690; since `7ad3c23` with a pinned `now`)
 

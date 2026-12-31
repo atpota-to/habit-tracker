@@ -3724,7 +3724,8 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   false, unit: String?,
   valueSize: .xl | .lg | .md | .sm, note: String?, caption: String?, action:
   TileAction?, target: ActionTarget?, linkLabel: String?, selected: Bool =
-  false, size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
+  false, pressed: Bool? = nil, noteSpoken: String? = nil,
+  size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
   chart }`; `TileAction(label:, icon:, text:, pressed: Bool?, held: Bool = false,
   busy: Bool = false, run:)` (the web's `action.disabled` is `held`);
   `TileSession(when:, rows: [String])`; `TileQuote(text:, when:)`.
@@ -3790,6 +3791,15 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   appends ", off your profile". iOS idiom:
   `.contextMenu` on a tile (Log, Open, Edit) and `.hoverEffect(.lift)` on
   iPad.
+- A tile that is itself on or off (the landing's Run and Stretch, 11
+  §10.1a; 00, C-308): `pressed` non-nil adds `.isToggle` to the whole-tile
+  button and, true, `.isSelected`, with no ring (the ring is `selected`'s).
+  `noteSpoken` is what VoiceOver reads in the note's place when the note
+  is a running clock (`Running for 12 minutes 4 seconds` for `Running ·
+  12:04`); a tile with one draws its note in tabular figures and carries
+  `.updatesFrequently`. The figure has `.contentTransition(.numericText())`,
+  so a caller that changes it inside an animation sees it roll, and one
+  that doesn't sees no change.
 
 **Tile kinds** (`utils/boardTiles.js#tileModel` returns a `kind`; the board
 screen maps it to the chart, `BoardTile.jsx`). The board port file builds the
