@@ -263,6 +263,40 @@ import Testing
         #expect(JSFormat.orWords([]).isEmpty)
     }
 
+    /// `formatToParts` (Node 22, `{ day: 'numeric', month: 'long' }`, 20 November 2026).
+    @Test func dateWordsInTheirParts() {
+        let date = Self.london.make(2026, 10, 20, 12)
+        func parts(_ id: String, _ template: DateTemplate = .dayMonthLong) -> [DatePart] {
+            DateWords(locale: Locale(identifier: id), cal: Self.london).parts(date, template)
+        }
+        func day(_ v: String) -> DatePart { DatePart(kind: .day, value: v) }
+        func month(_ v: String) -> DatePart { DatePart(kind: .month, value: v) }
+        func text(_ v: String) -> DatePart { DatePart(kind: .literal, value: v) }
+        #expect(parts("en_GB") == [day("20"), text(" "), month("November")])
+        #expect(parts("en_US") == [month("November"), text(" "), day("20")])
+        #expect(parts("es_ES") == [day("20"), text(" de "), month("noviembre")])
+        #expect(parts("ja_JP") == [month("11"), text("月"), day("20"), text("日")])
+        #expect(parts("en_GB", .monthLong) == [month("November")])
+        // Joined, the parts are the words.
+        for id in ["en_GB", "en_US", "es_ES", "ja_JP", "de_DE", "fa_IR", "th_TH", "ko_KR", "hu_HU"] {
+            let words = DateWords(locale: Locale(identifier: id), cal: Self.london)
+            for template in DateTemplate.allCases {
+                #expect(words.parts(date, template).map(\.value).joined() == words.string(date, template), "\(id) \(template)")
+            }
+        }
+    }
+
+    @Test func patternPieces() {
+        func pieces(_ pattern: String) -> [String] { DateWords.pieces(pattern).map { ($0.field.map(String.init) ?? "-") + ":" + $0.text } }
+        #expect(pieces("d MMMM") == ["d:d", "-: ", "M:MMMM"])
+        #expect(pieces("d 'de' MMMM") == ["d:d", "-: de ", "M:MMMM"])
+        #expect(pieces("M月d日") == ["M:M", "-:月", "d:d", "-:日"])
+        #expect(pieces("MMMM d 'd'.") == ["M:MMMM", "-: ", "d:d", "-: d."])
+        #expect(pieces("h 'o''clock' a") == ["h:h", "-: o'clock ", "a:a"])
+        #expect(pieces("EEEE, d MMMM") == ["E:EEEE", "-:, ", "d:d", "-: ", "M:MMMM"])
+        #expect(pieces("") == [])
+    }
+
     @Test func numericHourKeepsOneLetter() {
         #expect(DateWords.numericHour("HH:mm") == "H:mm")
         #expect(DateWords.numericHour("hh:mm a") == "h:mm a")

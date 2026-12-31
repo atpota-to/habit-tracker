@@ -4,7 +4,8 @@ Faults in the web app, its backend, its tools and its preview harness that
 turned up while the iOS app was built, from 18 December 2026 on. Most were
 mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
-groups, on 28 December. First what is still a fault, with why it
+groups, on 28 December, and one in a challenge's rule on the 31st. First what
+is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
@@ -279,9 +280,29 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first two. *Both*: mended in both apps.
-*Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
-§7 that says what holds now.
+On 25 and 26 December 2026, but for what the first two headings hold. *Both*:
+mended in both apps. *Web*: iOS never had it. A C- number is the ruling in
+`port/00-conventions.md` §7 that says what holds now.
+
+### A challenge's window inside one month, 31 December
+
+Not on `main` yet: it is on the branch `claude/adoring-rubin-pw6frh`. *Both*,
+in `src/utils/groups.js` and `Groups.swift`:
+
+- AW. A challenge that starts and ends in one month said its rule wrongly where
+  the reader's locale writes the month first: "Reach 100 km between 1 and
+  November 20" in en-US. `ruleLine` joined the start's bare day number to the
+  end's whole date, which reads only where the day comes first ("between 1 and
+  20 November"). Run, Node 22 started in en-US. Now the month is said once on
+  the side the locale writes it, "between November 1 and 20", and the short
+  day is cut from the whole date's own parts (`dayRange`), so it is in the
+  same digits and the same calendar: in fa-IR the start was the Gregorian day
+  beside a Persian date. Where the locale's calendar puts the two days in
+  different months, both are whole. en-GB reads as it did. It showed on the
+  join sheet, a challenge's row (Groups and challenges, a group's page, an
+  area's page) and New challenge's summary; in the iOS app also where a
+  shortcut or a widget names a challenge. Checks: `check-groups.mjs` runs the
+  group again in en-US, ja-JP and fa-IR; `GroupsTests`, `JSFormatTests`.
 
 ### With the groups, 28 December
 

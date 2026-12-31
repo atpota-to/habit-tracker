@@ -18,6 +18,9 @@
 // Linux and Darwin ICU differ in punctuation (`Monday, 4 January 2027` or
 // `Monday 4 January 2027`; U+202F or a space before `PM`): assert date words
 // with the benches' tolerant patterns (00 §6.4 pitfall 12).
+//
+// `parts` is `formatToParts` for the same option sets: the words in their
+// pieces, for a caller that says only some of them (06's `Groups.dayRange`).
 
 import Foundation
 import Synchronization
@@ -52,6 +55,20 @@ public enum DateTemplate: String, Sendable, CaseIterable {
     case weekdayMonthDayYearShort = "EEEMMMdy"
     /// `toLocaleTimeString({ hour: 'numeric', minute: '2-digit' })`: "20:20" / "8:20 PM".
     case hourMinute = "jmm"
+}
+
+/// One piece of a date's words, as `Intl.DateTimeFormat.formatToParts` gives
+/// them: a field's value, or the text the locale writes between fields.
+public struct DatePart: Sendable, Hashable {
+    /// JS's `type`: `day`, `month` and `literal` by name; every other field is `other`.
+    public enum Kind: Sendable, Hashable { case day, month, literal, other }
+    public var kind: Kind
+    public var value: String
+
+    public init(kind: Kind, value: String) {
+        self.kind = kind
+        self.value = value
+    }
 }
 
 /// Localized date words in one locale and zone.
@@ -89,7 +106,55 @@ public struct DateWords: Sendable {
         }
     }
 
+    /// `new Intl.DateTimeFormat(locale, options).formatToParts(date)` for the
+    /// template's options: the words of `string(_:_:)` in their pieces, in
+    /// order ("20", " ", "November"; "November", " ", "20"; "11", "月", "20",
+    /// "日"), so joined they are that string. The pieces are the localized
+    /// pattern's: each run of one letter is a field, and the text between two
+    /// fields is one literal.
+    public func parts(_ date: Date, _ template: DateTemplate) -> [DatePart] {
+        let id = DateWords.webLocaleIdentifier(self.locale.identifier)
+        let key = "\(id)|\(template.rawValue)"
+        let fieldsKey = key + "|fields"
+        let utc = JSEpoch.ms(date)
+        let wall = JSEpoch.date(ms: utc + cal.offsetMs(atUTC: utc))
+        return DateWords.formatters.withLock { cache in
+            let whole: DateFormatter
+            if let cached = cache[key] {
+                whole = cached
+            } else {
+                whole = DateWords.makeFormatter(identifier: id, template: template)
+                cache[key] = whole
+            }
+            let pieces = DateWords.pieces(whole.dateFormat ?? "")
+            // Every field in one pass: a second formatter prints the fields
+            // alone, a separator no date holds between them.
+            let fields: DateFormatter
+            if let cached = cache[fieldsKey] {
+                fields = cached
+            } else {
+                fields = DateWords.makeFormatter(identifier: id, template: template)
+                fields.dateFormat = pieces.compactMap { $0.field == nil ? nil : $0.text }
+                    .joined(separator: "'\(DateWords.fieldBreak)'")
+                cache[fieldsKey] = fields
+            }
+            var values = fields.string(from: wall).split(separator: DateWords.fieldBreak, omittingEmptySubsequences: false)[...]
+            guard values.count == pieces.count(where: { $0.field != nil }) else {
+                return [DatePart(kind: .literal, value: whole.string(from: wall))]
+            }
+            return pieces.map { piece in
+                guard let field = piece.field else { return DatePart(kind: .literal, value: piece.text) }
+                let kind: DatePart.Kind = field == "d" ? .day : "ML".contains(field) ? .month : .other
+                return DatePart(kind: kind, value: String(values.removeFirst()))
+            }
+        }
+    }
+
     private static let formatters = Mutex<[String: DateFormatter]>([:])
+
+    /// What `parts` puts between two fields to tell them apart (U+001F, the
+    /// unit separator): no locale writes it in a date.
+    private static let fieldBreak: Character = "\u{1F}"
 
     /// Before JS's first date (-271821-04-20), so a Gregorian calendar never
     /// turns Julian: JS dates are Gregorian all the way back. It has to be this
@@ -150,6 +215,29 @@ public struct DateWords: Sendable {
         }
         if end == u + 1 { tokens.remove(at: u) } // an emptied -u- extension
         return tokens.joined(separator: "-")
+    }
+
+    /// A date pattern in its pieces, in order: a field (a run of one unquoted
+    /// letter, `text` its letters as the pattern has them) or the literal text
+    /// between two fields, read out of its quotes ('de' is de, '' one quote)
+    /// and joined into one piece, as `formatToParts` gives one literal.
+    static func pieces(_ pattern: String) -> [(field: Character?, text: String)] {
+        var out: [(field: Character?, text: String)] = []
+        func literal(_ ch: Character) {
+            if let last = out.indices.last, out[last].field == nil { out[last].text.append(ch) } else { out.append((nil, String(ch))) }
+        }
+        var quoted = false
+        var chars = Array(pattern)[...]
+        while let ch = chars.popFirst() {
+            if ch == "'" {
+                if chars.first == "'" { chars.removeFirst(); literal("'") } else { quoted.toggle() }
+            } else if !quoted, ch.isASCII, ch.isLetter {
+                if let last = out.indices.last, out[last].field == ch { out[last].text.append(ch) } else { out.append((ch, String(ch))) }
+            } else {
+                literal(ch)
+            }
+        }
+        return out
     }
 
     /// `hour: 'numeric'` is one hour letter: V8 asks ICU's pattern generator to
