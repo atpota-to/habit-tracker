@@ -4,45 +4,42 @@
 //
 // The derived level is unstable right after launch (the local derivation
 // settles first, then the AppView XP can raise it), so it waits 1.5 s for the
-// level to hold, and it never lowers `claimedLevel` from a transient reading.
-// The first time (no claimedLevel) it adopts the level silently, and only
-// after a load in this session came back complete (`loadedAt`): adopting from
-// a snapshot or a failed read could write a progress record built on nothing
-// (data-map §2.16). While a screen holds celebrations (the check-in cards,
+// level to hold. What is said, what is taken without a word and what is kept
+// of it is utils/levelClaim.js, and nothing happens until a load in this
+// session came back complete (`loadedAt`): a mark made from a snapshot or a
+// failed read could write a progress record built on nothing (data-map §2.16).
+// While a screen holds celebrations (the check-in cards,
 // state/celebrationStore.js) a rise waits, and is said when the hold ends.
 import { useEffect, useRef } from 'react'
 import { useLeveling } from '../../hooks/useLeveling.js'
-import { getTrackerState, markLevelClaimed } from '../../state/trackerStore.js'
+import { getTrackerState, markLevelClaimed, markLevelSaid } from '../../state/trackerStore.js'
 import { useCelebrationsHeld } from '../../state/celebrationStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { titleForLevel, titleUnlockedBetween } from '../../utils/leveling.js'
+import { claimStep } from '../../utils/levelClaim.js'
 import { openAchievements } from '../nav.js'
 
 export default function LevelWatcher() {
-  const { status, level, claimedLevel } = useLeveling()
+  const { status, level, publicLevel, claimedLevel, levelSaid } = useLeveling()
   const held = useCelebrationsHeld()
-  const claimedRef = useRef(claimedLevel)
-  claimedRef.current = claimedLevel
+  const marks = useRef(null)
+  marks.current = { record: claimedLevel ?? null, device: levelSaid ?? null }
 
   useEffect(() => {
     if (status !== 'ready' || typeof level !== 'number') return undefined
     // Held: wait (the first-time adoption is silent, so it needn't).
-    if (held && claimedRef.current != null) return undefined
+    if (held && (marks.current.record != null || marks.current.device != null)) return undefined
     const t = setTimeout(() => {
-      if (!getTrackerState().loadedAt) return
-      const claimed = claimedRef.current
-      if (claimed == null) {
-        markLevelClaimed(level)
-        return
-      }
-      if (level > claimed) {
-        const rank = titleUnlockedBetween(claimed, level) || titleForLevel(level)
+      const step = claimStep({ level, publicLevel, ...marks.current, loaded: !!getTrackerState().loadedAt })
+      if (step.say) {
+        const rank = titleUnlockedBetween(step.from, level) || titleForLevel(level)
         pushToast(`Level ${level} · ${rank}`, 'info', 8000, { label: 'See it', onAction: openAchievements })
-        markLevelClaimed(level)
       }
+      if (step.device != null) markLevelSaid(step.device)
+      if (step.record != null) markLevelClaimed(step.record)
     }, 1500)
     return () => clearTimeout(t)
-  }, [status, level, held])
+  }, [status, level, publicLevel, held])
 
   return null
 }

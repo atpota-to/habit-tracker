@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-45, all
+- `docs/design/decisions.md`: product decisions D-1 to D-46, all
   decided but D-43's group size (D-36's, D-43's and D-45's numbered details
   are defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -152,7 +152,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `034`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `035`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -168,10 +168,12 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   account's email row; 034 also makes 031's `trackerapp_forget_private` and
   032's `trackerapp_account_dids` again: after any re-run of `028`, `031` or
   `032`, run `034` again). `032` is Bluesky follows and blocks, `033` the view the
-  feeds read (one that adds a column to the entry table makes it again). All objects live in a dedicated **`trackerapp` Postgres schema**
+  feeds read (one that adds a column to the entry table makes it again), `035`
+  the levels view under D-46's scoring. All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
-  Commands); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
+  Commands); `leveling/` (`simulate.mjs`, a year under the scoring before
+  D-46 and today's); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
   tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
   (`render-brand.mjs`, `banners.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
@@ -271,7 +273,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   space type in the lists a deletion goes by, its words, and whole runs
   against a fake host stopped at every step), `check-health-data` (which
   trackers are about health, D-35),
-  `check-social-models`; the shell `check-shell` (nav, gate, overlays, keyboard,
+  `check-social-models`, `check-leveling` (levels and XP: every kind of
+  streak and the longest there has been, your total against the server's,
+  private spaces, the level toast, what was reached, the badges, what a
+  check-in earned, and the device's count against the real
+  SQL view over the made-up people in `scripts/leveling/people.mjs`; that
+  last needs PGlite and says when it is skipped), `check-reached` (what is
+  written down as a goal, a checkpoint or a project is reached, and what
+  isn't); the shell `check-shell` (nav, gate, overlays, keyboard,
   the update gate; a sheet's fill under the iOS keyboard; the sign-in's
   identity lookup words, the accounts model and
   the client's several accounts against a fake backend), `check-welcome` (landing and its board pressed, `utils/landingPlay.js`, the landing's second line and What else it does, `utils/landingFeatures.js`, first run, its areas and an emoji for every idea); units `check-units`
@@ -814,7 +823,8 @@ other apps", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below. Phase 19 is link
-previews (P19.1, D-44): "Link previews", below.
+previews (P19.1, D-44): "Link previews", below. Phase 21 is levels
+(P21.1 to P21.4, D-46): "Leveling", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
 (on the owner's server) and the optimistic offline-first data layer. Each
@@ -1544,8 +1554,7 @@ the consumer), the consumer's entry mapping (`route:
 record?.route?.polyline`), `feedService.enrichEntries` reading it from the
 record. A route is no figure, so XP, challenges, metrics, goals, the CSV
 and Agent access are unchanged by it; an import is `auto`, so it scores
-the automatic weight per active day (`XP.autoEntry`, 3 against a
-hand-logged row's 12) and nothing when it is `backfill` (spec §10.31);
+half of what a hand-logged row does (`leveling.js#dayXp`) and nothing when it is `backfill` (spec §10.31);
 Your data's JSON has the entries' public routes and the parts' private
 ones. A workout imported from a file answers that day's check-in card
 when the check-in is opened (D-19, `hooks/useCheckinFlow.js`: an `auto`
@@ -1886,26 +1895,53 @@ replies as figures, Back by `app/nav.js#usePublicBack` (a tracker or a check-in 
 its owner's profile; a profile or a challenge opened cold, "What is Ethogram?" to
 the landing on a phone), and the bar's Sign in returning to the page.
 
-**Leveling.** XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
-store's own records to XP with the `XP` weight table (manual and auto entries,
-active days, completed milestones, trackers, folders (areas, and the group
-descriptors as "Groups you named"; never a part), challenges made and joined,
-follows, likes, referrals), then to a level on `cumulativeXpForLevel = 50·L·(L-1)`
-(each level costs 100 XP more than the last). Backfilled entries score nothing;
-time, list, dataset and game score **per active day** (de-duped
-`(tracker,date)`, so rows can't be farmed); linked-milestone completions earn
-nothing. Habit streaks and dashboards feed `BADGES` only, never XP, which keeps the
-SQL and JS totals identical. `deriveLeveling(state)` is the entry point;
-`hooks/useLeveling.js` prefers the AppView's **`trackerapp_levels`** view
-(`sql/017`, re-cut in `018` for referrals, `019` for the substrate recut, then
-`022` and `023`; its weights mirror `XP`, a documented
-parity contract like `TRACKER_COLLECTIONS`) through `services/levelingService.js`
-(`loadLevel`/`loadLevels`/`loadLeaderboard`), and falls back to the local
-derivation offline or while the index is empty. Referral XP is the one
+**Leveling** (D-46, `docs/design/leveling.md`: the rules and why). XP is **derived, never stored**: `utils/leveling.js` (pure) maps the
+store's own records to XP. A day's first four trackers earn 20, 10, 6 and 4
+(`XP.day`, `dayXp`), however many rows each has, half where only an app logged
+it (`auto`); a Monday-start week with four scored days 30; a project's step
+ticked by hand 30, three a day by `doneAt`; and trackers, folders (areas, and the
+group descriptors as "Groups you named"; never a part), challenges made and
+joined, follows and likes up to a cap each (`XP_CAPS`); a referral 100; and what a
+tracker reached (below), a goal or a finished project 100 and a checkpoint 25, the
+best one a month on each tracker and three a month in all.
+Backfilled entries, linked steps and a log written more than seven days after its
+day (`LATE_DAYS`, by the entry's `createdAt`, which `logNumber` keeps when a past
+day is logged again) score nothing; a late log still counts for badges. A level
+costs 100 to 500 XP for the first five, then `LEVEL_RISE` (25) more each time
+(`cumulativeXpForLevel`); the server keeps XP, never a level. Streaks (any
+tracker with a streak goal, and check-ins: the longest there has been, so one
+that ends takes no badge back; counted in days, a week as 7) and dashboards feed
+`BADGES` only, never XP, which keeps the SQL and JS totals identical.
+
+**What was reached is stored** (P21.3), the one part of a goal that is: a target
+raised or a plan begun again would take it back. A tracker's own `reached` list
+(`#reached`, the six tracker lexicons, at most 500: `kind` goal, checkpoint or
+project, `at`, `value`, `startDate`, `name`) is written by `GoalWatcher` through
+`trackerStore.recordReached` as it happens; `utils/reached.js` (pure;
+`check-reached`) says what counts: never where things stood at the first look, by an
+edit to the goal, by imported history or by a log over a week late, never a goal
+over a private column (the record is public), and off again when it is undone the
+same day. `copyTracker` drops it. The view reads it from the record the consumer
+keeps whole. **Badges** (P21.4) are 38, most in families (`BADGES`' `family`, in
+rising order): screens show the furthest earned and the next to earn, with how far
+along it is (`youSettings.js#badgeGallery`). The check-in summary's "36 XP" is
+`checkinXp`, your XP with its answers less without them (`earnedWords`).
+
+`deriveLeveling(state)` is the entry point, and `ownLeveling` makes your own
+total of it: the higher of this device's public count and the server's, so
+a log counts at once, plus what private spaces earned, which only you see
+(`publicLevel` is what others do). `hooks/useLeveling.js` asks the AppView's
+**`trackerapp_levels`** view (`sql/035`, first made in `017`; its rules mirror
+`leveling.js`, a documented parity contract like `TRACKER_COLLECTIONS`, which `check-leveling`
+runs) through `services/levelingService.js`
+(`loadLevel`/`loadLevels`/`loadLeaderboard`), and once more after 5 s where the
+server's figure is the higher. Referral XP is the one
 AppView-authoritative source (the records are other people's), injected by
 `useLeveling`. The singleton **`app.ethogram.progress`** (rkey `self`) holds
 only `equippedBadge` and `claimedLevel` (`saveProgress`/`equipBadge`/
-`markLevelClaimed`); the consumer indexes it into `trackerapp_progress_records`,
+`markLevelClaimed`), never a level private spaces lifted: the level this device
+has said, yours whole, is the snapshot's `levelSaid` (`markLevelSaid`), and
+`utils/levelClaim.js` decides between the two; the consumer indexes it into `trackerapp_progress_records`,
 which the view joins. Rank titles go by level (Sprout to Legendary). The premium
 scheme ids (`constants/schemes.js`) are kept for the lexicon; nothing shows them.
 UI: `ui/LevelCard` on You (level, title, the XP bar, the check-in streak) and the
@@ -2306,8 +2342,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/034` is applied, 034 on 2026-12-31; `ENABLE_EMAIL` is on in
-production since the same day, and connecting Resend is `docs/SETUP.md`'s
+through `sql/035` is applied, 034 and 035 on 2026-12-31; the lexicons are still to
+be published with the trackers' `reached`, `docs/SETUP.md`'s status; `ENABLE_EMAIL` is on in
+production since 2026-12-31, and connecting Resend is `docs/SETUP.md`'s
 §9a; 027 went in
 on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must

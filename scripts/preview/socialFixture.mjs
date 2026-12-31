@@ -50,7 +50,7 @@
 // Alex's own repo gains three records under --social only (`own`): the like on
 // Mira's Run and Bluesky follows of Priya and Ben (DD5's "You follow them on
 // Bluesky"). A like is 2 XP; the AppView's level for Alex leaves that one like
-// out (`levelsExempt`) so D16 still reads 340 XP to 10, while the local
+// out (`levelsExempt`) so You still reads 280 XP to 9, while the local
 // derivation (shown offline) counts it. Every other figure of Alex's is the
 // default fixture's.
 //
@@ -111,23 +111,23 @@ export const SOCIAL_PDS = 'https://pds.preview.test'
 // app.ethogram.profile record when they wrote one.
 const NAMED = {
   mira: {
-    xp: 9620, // Level 14 Dedicated (D15)
+    xp: 6620, // Level 14 Dedicated (D15)
     badge: 'onFire',
     bio: 'Runner. Gardener. Reader.',
     custom: { displayName: 'Mira Okafor', description: 'Runner, slow gardener, reads on the bus.' },
   },
   jonas: {
-    xp: 12480, // Level 16 Relentless
+    xp: 8240, // Level 16 Relentless
     badge: 'centurion',
     bio: 'Long runs on Sundays.',
     custom: { displayName: 'Jonas Berg', description: 'Up before the sun. Long runs on Sundays.' },
   },
-  sam: { xp: 2450, badge: '', bio: 'Reading more, scrolling less.' }, // Level 7 Committed
-  ana: { xp: 5940, badge: 'dedicated', bio: 'Trail runs and terrible puns.' }, // Level 11 Dedicated
+  sam: { xp: 2250, badge: '', bio: 'Reading more, scrolling less.' }, // Level 7 Committed
+  ana: { xp: 4640, badge: 'dedicated', bio: 'Trail runs and terrible puns.' }, // Level 11 Dedicated
   tomas: { xp: 780, badge: '', bio: 'Couch to 5k, slowly.' }, // Level 4 Habitual
-  priya: { xp: 7100, badge: 'connected', bio: 'Bouldering three nights a week.' }, // Level 12 Dedicated
+  priya: { xp: 5300, badge: 'connected', bio: 'Bouldering three nights a week.' }, // Level 12 Dedicated
   ben: { xp: 1240, badge: '', bio: 'Learning guitar at 40.' }, // Level 5 Habitual
-  rowan: { xp: 3150, badge: '', bio: 'Morning runs with the crew.' }, // Level 8 Committed
+  rowan: { xp: 2790, badge: '', bio: 'Morning runs with the crew.' }, // Level 8 Committed
   imani: { xp: 1720, badge: '', bio: 'Yoga, mostly.' }, // Level 6 Committed
 }
 

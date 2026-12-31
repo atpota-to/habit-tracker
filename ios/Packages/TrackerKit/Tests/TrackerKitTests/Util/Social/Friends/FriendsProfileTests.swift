@@ -75,7 +75,7 @@ import Testing
     }
 
     @Test func level() {
-        for (xp, words) in [(9000, "Level 13 · Dedicated"), (9100, "Level 14 · Dedicated"), (50, "Level 1 · Sprout"),
+        for (xp, words) in [(6399, "Level 13 · Dedicated"), (6400, "Level 14 · Dedicated"), (50, "Level 1 · Sprout"),
                             (100, "Level 2 · Sprout"), (0, "")] as [(Double, String)] {
             #expect(P.levelChip(xp: xp) == words)
         }

@@ -216,7 +216,7 @@ await check('a profile: who they are, and their public trackers as tiles', async
   const got = await read(`/profile/${H}`, net)
   eq([got.settled, got.card.kind, got.card.layout], [true, 'profile', 'tiles'])
   eq(got.card.meta, { title: 'Alex Rivera (@alexrivera.bsky.social)', description: 'Runs before work, lifts after it, gardens badly at weekends.' })
-  eq([got.card.panel.title, got.card.panel.sub, got.card.panel.chip], ['Alex Rivera', '@alexrivera.bsky.social', 'Level 9 · Committed'])
+  eq([got.card.panel.title, got.card.panel.sub, got.card.panel.chip], ['Alex Rivera', '@alexrivera.bsky.social', 'Level 8 · Committed'])
   eq(got.card.tiles.length, 4, 'four tiles at most')
   ok(got.card.tiles.every((t) => t.title && t.emoji && t.color), 'each with its name, emoji and colour')
   eq(mine('number', 'Mood').value.visibility, 'unlisted', 'the fixture’s Mood is off the profile')

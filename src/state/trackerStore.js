@@ -118,7 +118,7 @@ let sessionGen = 0
 // board past them `overLimit`, beside its value and never in it, and says in
 // `room` what they are, how many more can be made (a count, or null for no
 // limit) and how many trackers are past it: { limits, trackers, boards, past }.
-const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, room: NO_LIMITS, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
+const INITIAL_STATE = { status: 'idle', trackers: [], entriesByTracker: {}, entryParts: [], partsAt: null, folderParts: [], folderPartsAt: null, folders: [], challenges: [], participations: [], follows: [], likes: [], blocks: [], dashboards: [], widgets: [], preferences: null, progress: null, referral: null, profile: null, runningTimer: null, timerConflicts: [], pendingReferrer: null, checkins: null, checkinRecords: [], levelSaid: null, bsky: null, bskyAt: null, bskyFailed: false, graph: EMPTY_GRAPH, room: NO_LIMITS, loadedAt: null, settledAt: null, error: null, retrying: false, refused: [] }
 let state = { ...INITIAL_STATE }
 // The 'self' singletons whose value the PDS confirmed (a record, or null for
 // absent): by a load this session, or by the one the snapshot was saved after.
@@ -259,6 +259,7 @@ function persist() {
         runningTimer: state.runningTimer,
         checkins: state.checkins,
         checkinRecords: state.checkinRecords,
+        levelSaid: state.levelSaid,
         known: [...known],
       }),
     )
@@ -366,6 +367,7 @@ export function initTrackers(agentArg, didArg, handleArg) {
       timerConflicts: findSessionConflicts(cached.entriesByTracker || {}),
       checkins: cached.checkins || null,
       checkinRecords: cached.checkinRecords || [],
+      levelSaid: Number.isFinite(cached.levelSaid) ? cached.levelSaid : null,
       bsky,
       bskyAt: null,
       bskyFailed: false,
@@ -3165,7 +3167,9 @@ export async function logNumber(tracker, value, opts = {}) {
     date,
     value: next,
     visibility: tracker.value?.visibility || 'unlisted',
-    createdAt: nowIso(),
+    // A past day logged again keeps when it was first written: written late, it
+    // would lose its XP (leveling.js#LATE_DAYS).
+    createdAt: (date !== svc.todayLocalDate() && existing?.value?.createdAt) || nowIso(),
   }
   const note = opts.note || existing?.value?.note || opts.presetNote
   if (note) record.note = note
@@ -4871,7 +4875,8 @@ export async function createTracker(substrate, fields, opts = {}) {
 // stored done off LINKED milestones (their completion re-derives from the
 // linked tracker).
 export async function copyTracker(substrate, record, source, opts = {}) {
-  const { $type, createdAt, updatedAt, archivedAt, visibility: sourceVisibility, ...rest } = record || {}
+  // What the original reached is its own (D-46): the copy starts with nothing.
+  const { $type, createdAt, updatedAt, archivedAt, reached, visibility: sourceVisibility, ...rest } = record || {}
   let fields = { ...rest }
   const foreign = !!source?.did && source.did !== did
   if (opts.visibility) fields.visibility = opts.visibility === 'public' ? 'public' : 'unlisted'
@@ -4954,6 +4959,20 @@ function cleanPrompt(record) {
   const text = record.prompt == null ? '' : clampText(record.prompt, PROMPT_MAX)
   if (text) record.prompt = text
   else delete record.prompt
+}
+/**
+ * Writes down what a tracker has reached (D-46: utils/reached.js works it out,
+ * app/effects/GoalWatcher.jsx asks). `updatedAt` stays as it was: the trackers
+ * load in its order, and reaching a goal isn't an edit that should move one.
+ */
+export async function recordReached(uri, reached) {
+  const cur = noAccount() ? null : currentTracker(uri)
+  if (!cur) return
+  const { reached: _was, ...rest } = cur.value
+  const record = reached.length ? { ...rest, reached } : rest
+  set({ trackers: state.trackers.map((t) => (t.uri === uri ? { ...t, value: record } : t)) })
+  persist()
+  await enqueuePut(svc.TRACKER_COLLECTIONS[substrateOf(cur)], cur.rkey, record, spaceOf(cur))
 }
 // Add or replace the tracker's embedded goal object.
 export function setGoal(tracker, goal) {
@@ -6763,10 +6782,18 @@ export async function saveProgress(fields = {}) {
 export function equipBadge(badgeId) {
   return saveProgress({ equippedBadge: badgeId || '' })
 }
-// Record that the user has seen the celebration up to `level` (so we don't replay
-// it). Also used to silently initialize claimedLevel for existing accounts.
+// Record that a level was said (so it isn't said again), in the public progress
+// record: never a level private spaces lifted (utils/levelClaim.js). Also used
+// to silently initialize claimedLevel for existing accounts.
 export function markLevelClaimed(level) {
   return saveProgress({ claimedLevel: Math.max(0, Math.floor(level) || 0) })
+}
+// The same on this device alone (`levelSaid`, in its snapshot and never a
+// record), where your own level counts whole.
+export function markLevelSaid(level) {
+  if (!did) return
+  set({ levelSaid: Math.max(0, Math.floor(level) || 0) })
+  persist()
 }
 
 // ---- referral attribution (synced singleton, rkey 'self') ------------------
