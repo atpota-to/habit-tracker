@@ -4570,7 +4570,7 @@ Settings. Native back names the screen underneath.
    Atmosphere where your data stays yours.`, the invite link card `Join
    @{handle} on Ethogram` (no handle: `Join on Ethogram`) / `Track
    anything in your life, alone or with friends. Your records stay in your
-   own account, not in the app.`, the OG image; disabled without a session).
+   own account.`, the OG image; disabled without a session).
    The name is `AppInfo.name` and the card's first sentence
    `AppInfo.tagline` (the web's `APP_NAME` and `APP_TAGLINE`, which replaced
    `shareText.js`'s own `tracker` and its old tagline; verified with node).

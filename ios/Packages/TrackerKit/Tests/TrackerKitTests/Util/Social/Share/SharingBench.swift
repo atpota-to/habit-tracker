@@ -18,7 +18,7 @@ enum SharingBench {
     static let MIRA = "did:plc:mira7okafor7fixturez"
     static let SPACE = F.PERSONAL
     static let tagline = "Track anything in your life, alone or with friends."
-    static let yours = "Your records stay in your own account, not in the app."
+    static let yours = "Your records stay in your own account."
 
     static let pulse = F.record("number", "p1", space: SPACE, ["name": "Resting pulse", "visibility": "public"])
 

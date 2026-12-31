@@ -2429,7 +2429,7 @@ Constants: `APP_NAME` and `TAGLINE` come from `src/constants/app.js`
 `AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so the name
 (D-14) is on every post and card at once. Below, `${APP_NAME}` stands for
 that name; a card title reads `Run · Ethogram`.
-`TAIL = 'Your records stay in your own account, not in the app.'` (inline in the JS).
+`TAIL = 'Your records stay in your own account.'` (inline in the JS).
 
 **`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
 
@@ -6122,7 +6122,7 @@ recomputed with the placeholder).
   (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
   message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
   embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
-  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on Ethogram` and ref the DID;
+  `<TAGLINE> Your records stay in your own account.`; no handle → `Join on Ethogram` and ref the DID;
   handle `@alex.test` → ref `alex.test`; no session → nil.
 - Challenge invite (social fixture, `CH`, value `{Autumn kilometres, 'Most km in October.', number, {reach}, template {km}}`,
   mentions `[{mira, mira.test, avatar}, {did:plc:nohandle, ""}, nil]`, session `{did:plc:alex, alex.test}`):
@@ -6182,13 +6182,13 @@ recomputed with the placeholder).
   (`New entry in Garden: “` + 140 + `”`); project 50% → `Milestone done on Shed (50% complete).`; project → `Milestone done on Shed.`;
   custom `"  Honest.  "` → `"Honest.\nLogged Run: 5 km"`; custom blank → `Logged Run: 5 km`.
 - `logCardEmbed` computed: `{Run, 5 km}` → `{Run · Ethogram, 5 km · <TAGLINE>}`; goal no name `5 km this week` →
-  `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account, not in the app.}`;
+  `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account.}`;
   streak 7 → `7-day streak: Run`; streak 7 name only → `Streak: Run`.
 - `accountabilityPost(Run, number, streak event, streak 7, handle alex.test, ref @alex.test)` → message `7-day streak on Run.`, link
   `/s?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days&to=%2F&ref=alex.test`,
   OG `/api/og?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days`.
   Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · Ethogram`, card description
-  `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account, not in the app.}`.
+  `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account.}`.
 - Composer: `draftBudget("Hello", [{MIRA, mira.test}])` → `{18, 282, 300, 0}`; `budgetWords` → `282 left`; with the mention →
   `282 left, mentions included`; a handle-less mention → `282 left`; 295 × `x` + mention → over 8, `budgetWords` nil, `overWords` →
   `Too long by 8. A Bluesky post holds 300 characters, mentions included.`; 305 × `x` → `Too long by 5. A Bluesky post holds 300 characters.`;
