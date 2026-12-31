@@ -50,7 +50,7 @@ Four places, on every size:
 | Place | What it's for | Artboards |
 |---|---|---|
 | **Home** | The next check-in, what's still to come, today and this week | D1, D1b, DD1 |
-| **Trackers** | Every tracker as a list (act) or a board (see), and each tracker's page | D4, D5, D6, DD3 |
+| **Trackers** | Every tracker as a board (see), where the place opens (D-39), or a list (act), and each tracker's page | D4, D5, D6, DD3 |
 | **Friends** | Friends' check-ins, groups and challenges, profiles | D11–D15, DD5 |
 | **You** | Your profile, level, badges and settings | D16 |
 
@@ -549,8 +549,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
@@ -2315,8 +2315,12 @@ accessibility, product and privacy, a first-time user) led to:
      and a panel of rows in the 680px column. A title that needs no data is
      drawn as itself. The boot screen sits in the app's
      chrome once the account is known to be set up (its preferences say
-     first run is done; they are read first), and bare before that, so no
-     tabs show before first run. A tracker's or a challenge's page is its
+     first run is done; they are read first). Before that, signed in or
+     just back from signing in, the tab bar waits, so no tabs show before
+     first run; from 1000px the sidebar is drawn all the same (owner,
+     2026-12-31: the page was bare there too, so its shapes spanned the
+     window and jumped aside when the app landed). With nobody known to be
+     signed in it is bare at both sizes. A tracker's or a challenge's page is its
      hero band in the skeleton's neutrals (back row, glyph, name, figure)
      over the panel's rows; someone else's has an eyebrow line and no
      figure. A linked board loads as tiles. A thread and a
@@ -2993,6 +2997,17 @@ accessibility, product and privacy, a first-time user) led to:
     - **axe's "needs review"** on the emoji sheet's nine group buttons
       (`label-content-name-mismatch`): each shows an emoji and is named by
       its group ("Smileys"), as an icon button is.
+40. **Trackers opens on the board** (D-39). The artboards draw the list as
+    the Trackers tab's page (D4) and the switch as List | Board. What it
+    leaves open:
+    - **The switch's order** is as drawn, so the view you arrive on is its
+      second word.
+    - **The addresses** didn't move: the place's own page is
+      `/trackers/board`, and `/trackers` is its other view, the list.
+    - **Archived trackers and New area** are on the list only, one press
+      from the board ("See them in the list" when every tracker is
+      archived).
+    - **The iOS app** still opens the list first (iOS spec 00, I-137).
 41. **Terms and privacy, and Email** (§6; D-40, D-41). No artboard draws the
     step or the sheets; they are made of the sign-in pages' column, a privacy
     note, a checkbox and two choice sheets. What they leave open:

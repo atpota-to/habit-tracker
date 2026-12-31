@@ -41,7 +41,7 @@
 // `held`: it keeps one for this account). The address and the two email
 // choices are Settings' own read (hooks/useEmailChoices.js).
 import { useEffect, useState } from 'react'
-import { BackendOAuthClient } from '../../oauth-client-backend.js'
+import { BackendOAuthClient, isSignInReturn } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
@@ -62,12 +62,35 @@ const SESSION_HINT = 'tracker-had-session'
 // Synchronous hint (from a prior successful auth) so the UI can boot straight
 // into the app chrome instead of a blank splash before the async session check
 // resolves. Not a security signal — purely a loading-state optimization.
-export function hadSession() {
+// Read once, as the page loads: the session check writes the hint for whoever
+// it finds, and the boot screen asks what was here before that (a sign-in
+// that has just come back had none), so its chrome doesn't change under it.
+// Whatever else writes the hint (a sign-out, a switch) reloads the page.
+const HAD_SESSION = (() => {
   try {
     return localStorage.getItem(SESSION_HINT) === '1'
   } catch {
     return false
   }
+})()
+export function hadSession() {
+  return HAD_SESSION
+}
+
+// Was this page opened as the way back from a sign-in this browser started
+// (oauth-client-backend.js#isSignInReturn)? Read as the page loads, before
+// initialize() takes the session off the address. Someone is about to be
+// signed in, so the boot screen draws the app's frame rather than a visitor's
+// plain page; like the hint above, it decides nothing but how loading looks.
+const SIGNING_IN = (() => {
+  try {
+    return typeof window !== 'undefined' && isSignInReturn(window.location.search)
+  } catch {
+    return false
+  }
+})()
+export function signingIn() {
+  return SIGNING_IN
 }
 
 function rememberSession(authed) {

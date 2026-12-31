@@ -45,7 +45,8 @@
 //   utils/permalinks  isFlowPath for the new flows; a malformed escape
 //                     parses as no record instead of throwing
 //   oauth-client-backend.js  the sign-in trip's nonce (readCallbackQuery,
-//                     addPendingSignIn, claimPendingSignIn), and initialize()
+//                     addPendingSignIn, claimPendingSignIn; isSignInReturn,
+//                     which only looks), and initialize()
 //                     against a fake window and backend: a `?session=&did=`
 //                     is taken only back from a sign-in this browser started
 //                     Several accounts (P9.1): accounts(), switchTo(),
@@ -83,6 +84,7 @@
 // Shaped like check-checkin.mjs: ok(cond, what) inside group(name, fn), a
 // final count, exit 1 on any failure. Plain Node: the modules are imported as
 // they ship (React and React Router load but nothing renders).
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -148,7 +150,13 @@ await group('nav · recordKind', () => {
 await group('nav · paths', () => {
   ok(nav.trackerPath(RUN) === `/profile/${ME}/${NS}.number/run1`, 'a tracker permalink')
   ok(nav.trackerPath(SPACE_RUN) === `/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'a space permalink')
-  ok(nav.trackerPath('nonsense') === '/trackers', 'a bad uri falls back to Trackers')
+  ok(nav.trackerPath('nonsense') === nav.TRACKERS_PATH, 'a bad uri falls back to Trackers')
+  // Trackers opens on its board (D-39): both views keep their addresses.
+  ok(nav.TRACKERS_PATH === '/trackers/board' && nav.BOARD_PATH === nav.TRACKERS_PATH, 'the Trackers place is its board')
+  ok(nav.LIST_PATH === '/trackers', 'the list keeps /trackers')
+  // ui/ imports nothing from app/, so the place's link is a copy.
+  const tab = /id: 'trackers'[^}]*href: '([^']+)'/.exec(readFileSync(path.join(ROOT, 'src/ui/shell/navIcons.jsx'), 'utf8'))?.[1]
+  ok(tab === nav.TRACKERS_PATH, 'the tab bar and the sidebar go there (ui/shell/navIcons.jsx#DESTINATIONS)')
   ok(nav.trackerHistoryPath(RUN).endsWith('/run1/history'), 'history')
   ok(nav.trackerSettingsPath(RUN).endsWith('/run1/edit'), 'settings')
   ok(nav.trackerSettingsPath(RUN, 'goal').endsWith('/run1/edit/goal'), 'a settings section')
@@ -164,6 +172,7 @@ await group('nav · paths', () => {
   ok(nav.challengePath(CH) === '/challenge/did%3Aplc%3Ajonas/c1', 'a challenge')
   ok(nav.challengePath('x') === '/friends/groups', 'a bad challenge uri falls back to Groups')
   ok(nav.AREAS_PATH === '/trackers?group=folder', 'AREAS_PATH is Trackers grouped by area')
+  ok(nav.AREAS_PATH.startsWith(`${nav.LIST_PATH}?`), 'which is the list: only it makes areas and links their pages')
 })
 
 await group('nav · openArea (an area’s page, P8.4)', () => {
@@ -384,12 +393,16 @@ await group('pageTransition · which way a route change moves', async () => {
   const area = `/profile/${ME}/${NS}.folder/f1`
   const cases = [
     // Another place: a crossfade, from its own page or from deep in another.
+    // Trackers' own page is its board (D-39); its list is reached the same way.
+    ['/', '/trackers/board', 'PUSH', 'tab'],
+    ['/trackers/board', '/friends', 'PUSH', 'tab'],
     ['/', '/trackers', 'PUSH', 'tab'],
     ['/trackers', '/friends', 'PUSH', 'tab'],
     [run, '/profile', 'PUSH', 'tab'],
     ['/feed', '/friends', 'REPLACE', 'tab'],
     // Further in, and back out: by the history, or up to a page above.
     ['/trackers', run, 'PUSH', 'forward'],
+    ['/trackers/board', run, 'PUSH', 'forward'],
     [run, `${run}/history`, 'PUSH', 'forward'],
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
@@ -401,10 +414,14 @@ await group('pageTransition · which way a route change moves', async () => {
     [run, '/trackers', 'POP', 'back'],
     // A place's own page from deeper in it: back up (a tab tapped twice).
     [run, '/trackers', 'PUSH', 'back'],
+    [run, '/trackers/board', 'PUSH', 'back'],
+    [run, '/trackers/board', 'POP', 'back'],
     ['/friends/groups', '/friends', 'PUSH', 'back'],
     // Flows rise and fall; one flow to another is further in.
     ['/', '/check-in/evening', 'PUSH', 'present'],
     ['/trackers', '/trackers/new', 'PUSH', 'present'],
+    ['/trackers/board', '/trackers/new', 'PUSH', 'present'],
+    ['/trackers/new', '/trackers/board', 'REPLACE', 'dismiss'],
     ['/friends/groups', '/friends/groups/new', 'PUSH', 'present'],
     ['/check-in/evening', '/check-in/evening/done', 'REPLACE', 'forward'],
     ['/check-in/evening/done', '/', 'PUSH', 'dismiss'],
@@ -433,6 +450,7 @@ await group('pageTransition · which way a route change moves', async () => {
   ]
   for (const [from, to, action, want] of cases) ok(transitionFor(from, to, { action, me: ME }) === want, `${from} → ${to} (${action}): ${want}`)
   ok(transitionFor(`/profile/${ME}`, '/trackers', { action: 'PUSH', me: ME }) === 'tab', 'your own profile is You: Trackers is another place')
+  ok(transitionFor(`/profile/${ME}`, nav.TRACKERS_PATH, { action: 'PUSH', me: ME }) === 'tab', 'and so is its board, where the tab goes')
   ok(transitionFor('/profile/did:plc:mira', '/friends', { action: 'PUSH', me: ME }) === 'back', 'someone else’s profile is in Friends: Friends is up')
   ok(sameScreen(`${run}/edit`, `${run}/edit/details`) && !sameScreen(`${run}/edit`, `${nav.trackerPath(`at://${ME}/${NS}.number/run2`)}/edit`), 'one tracker’s settings sections are one screen, another tracker’s are not')
   const form = await load('src/utils/trackerForm.js')
@@ -631,14 +649,28 @@ await group('gate · flowBootShape', () => {
 await group('gate · bootChrome', () => {
   const inn = { isReady: true, isAuthenticated: true }
   const setUp = { status: 'loading', preferences: { value: { onboardedAt: '2026-10-01T08:00:00Z' } } }
-  const B = (o) => gate.bootChrome({ auth: inn, store: { status: 'loading', preferences: null }, offline: false, hadSession: false, ...o })
-  ok(B({ auth: { isReady: false } }) === 'bare', 'the session resolving, none on this device: bare')
+  const B = (o) => gate.bootChrome({ auth: inn, store: { status: 'loading', preferences: null }, offline: false, hadSession: false, signingIn: false, ...o })
+  ok(B({ auth: { isReady: false } }) === 'bare', 'the session resolving, none on this device: bare (a visitor)')
   ok(B({ auth: { isReady: false }, hadSession: true }) === 'shell', 'the session resolving on a device that had one: the shell')
-  ok(B({}) === 'bare', 'signed in, the first load out, nothing known: bare (first run may be next)')
-  ok(B({ store: { status: 'loading', preferences: { value: { theme: 'dark' } } } }) === 'bare', 'preferences without onboardedAt: bare')
+  // The sidebar without the tab bar: someone is in, or about to be, and first
+  // run may be next (owner, 2026-12-31: it was bare, which jumped on desktop).
+  ok(B({ auth: { isReady: false }, signingIn: true }) === 'side', 'the session resolving, back from a sign-in: the sidebar, no tabs')
+  ok(B({ auth: { isReady: false }, signingIn: true, hadSession: true }) === 'shell', 'back from one on a device that had a session (more access asked for): the shell')
+  ok(B({}) === 'side', 'signed in, the first load out, nothing known: the sidebar, no tabs (first run may be next)')
+  ok(B({ store: { status: 'loading', preferences: { value: { theme: 'dark' } } } }) === 'side', 'preferences without onboardedAt: the same')
   ok(B({ store: setUp }) === 'shell', 'preferences say set up: the shell (first run never opens)')
   ok(B({ store: setUp, offline: true }) === 'bare', 'offline: bare, the loading screen says why')
-  ok(B({ store: { status: 'ready', preferences: null, trackers: [] } }) === 'bare', 'an empty snapshot waiting on its first load: bare')
+  ok(B({ offline: true }) === 'bare', 'offline with nothing known: bare too')
+  ok(B({ store: { status: 'ready', preferences: null, trackers: [] } }) === 'side', 'an empty snapshot waiting on its first load: the sidebar, no tabs')
+  // The render between the session's answer and the store starting: what the
+  // session's wait drew stays, so the chrome doesn't change for one frame.
+  const idle = { status: 'idle', preferences: null }
+  ok(B({ store: idle, hadSession: true }) === 'shell', 'signed in, the store not started, a session before: still the shell')
+  ok(B({ store: idle, hadSession: true, offline: true }) === 'shell', 'offline too: the snapshot is about to paint')
+  ok(B({ store: idle, signingIn: true }) === 'side' && B({ store: idle }) === 'side', 'a new sign-in: still the sidebar alone')
+  for (const o of [{}, { auth: { isReady: false } }, { store: setUp }, { store: idle }, { offline: true }, { hadSession: true }, { signingIn: true }]) {
+    ok(['shell', 'side', 'bare'].includes(B(o)), `one of the three (${JSON.stringify(o)})`)
+  }
   // The rule bootChrome stands on: onboardedAt means first run never opens.
   const ready = { ...setUp, status: 'ready', trackers: [], folders: [], loadedAt: 1, settledAt: 1 }
   ok(gate.gatePhase({ auth: inn, store: ready, sync: { online: true }, onboardingOpen: false }) === 'ready', 'set up with no trackers: ready, not onboarding')
@@ -1623,7 +1655,7 @@ async function bundleOAuthClient() {
 }
 if (esbuild) {
   await group('auth · initialize() takes a token only back from its own sign-in (A4)', async () => {
-    const { BackendOAuthClient } = await bundleOAuthClient()
+    const { BackendOAuthClient, isSignInReturn } = await bundleOAuthClient()
     const fakeStorage = () => {
       const m = new Map()
       return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), keys: () => [...m.keys()], _m: m }
@@ -1671,6 +1703,7 @@ if (esbuild) {
       at('https://app.test/profile/did:plc:mira?session=EVIL&did=did:plc:evil&x=1')
       let r = await new BackendOAuthClient().initialize()
       ok(!r.authenticated && asked.length === 0, 'a stranger’s link signs nobody in, and asks the backend nothing')
+      ok(isSignInReturn('?session=EVIL&did=did:plc:evil&x=1') === false && isSignInReturn('?session=EVIL&did=did:plc:evil&signin=made-up') === false, 'nor is it a sign-in on its way back (the boot screen stays a visitor’s)')
       ok(eq(replaced, ['/profile/did:plc:mira?x=1']), `the params come off the address (${replaced.join(', ')})`)
       ok(!local.keys().some((k) => k.startsWith('tracker-backend-session-') || k === 'tracker-backend-did'), 'no token is stored')
 
@@ -1699,8 +1732,14 @@ if (esbuild) {
       back.searchParams.set('session', 'T1')
       back.searchParams.set('did', 'did:plc:alice')
       at(back.toString())
+      // What the boot screen asks as the page loads (hooks/useAuth.js#signingIn): it only looks.
+      ok(isSignInReturn(back.search) === true, 'isSignInReturn: back from a sign-in this browser started, with its session')
+      ok(String(local.getItem('tracker-backend-signin')).includes(nonce), 'and the nonce is still there for initialize() to spend')
+      ok(isSignInReturn(`?signin=${nonce}`) === false && isSignInReturn(`?signin=${nonce}&error=access_denied`) === false, 'not one that came back with no session')
+      ok(isSignInReturn('') === false && isSignInReturn('?tab=1') === false, 'nor any other address')
       r = await new BackendOAuthClient().initialize()
       ok(r.authenticated && r.session.did === 'did:plc:alice' && asked[0]?.bearer === 'T1', 'back with its nonce: signed in')
+      ok(isSignInReturn(back.search) === false, 'isSignInReturn: not once the nonce is spent')
       ok(eq(replaced, ['/profile/did:plc:mira/check-ins?tab=1']), `the trip’s params come off (${replaced.join(', ')})`)
       ok(local.getItem('tracker-backend-signin') == null, 'the nonce is spent')
       // The browser asks for the callback again (a reload): the stored session carries it.

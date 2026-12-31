@@ -770,8 +770,9 @@ their records in Bookhive and Popfeed. Phase 11 is Delete account (D-32).
 Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
-apps. Phase 17 is the terms step and the account's email address (P17.1,
-P17.2, D-40, D-41), on the server and the web, not in the iOS app:
+apps. Phase 16 is Trackers opening on the board (D-39). Phase 17 is the terms
+step and the account's email address (P17.1, P17.2, D-40, D-41), on the
+server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below.
 The iOS app is built too: "The iOS app", below.
 Underneath: the lexicons, BFF auth, the Supabase AppView schema, the Jetstream consumer
@@ -782,7 +783,12 @@ paragraph below gives the data-layer facts, then where the UI lives;
 **Shell.** Four places, Home · Trackers · Friends · You (`ui/shell/navIcons.jsx#DESTINATIONS`):
 a TabBar under 1000px, a Sidebar from 1000px (`app/Shell.jsx`: the places, New
 tracker with `N`, the next check-in on pages other than Home, your account, the
-sync words). The app-wide effects mount in `AppRoot`, above the gate
+sync words). Trackers opens on the board (D-39: `app/nav.js#TRACKERS_PATH` is
+`BOARD_PATH`; the list is `LIST_PATH`). While the app loads, the boot screen
+sits in that chrome as far as the account is known (`app/gate.js#bootChrome`):
+all of it once first run is known to be done, the sidebar alone (no tab bar)
+for someone signed in or just back from signing in before that, and none for
+a visitor or offline. The app-wide effects mount in `AppRoot`, above the gate
 (`app/effects/`, `app/OverlayHost.jsx` and a few hooks): the router bridge,
 preferences, toasts, the overlay host, the level, goal (and a checkpoint
 reached) and double-stop watchers, the celebration, the sign-in and
@@ -843,13 +849,15 @@ the list `/check-ins` and a setup `/check-ins/:id` (`screens/checkins/`,
 the backend has its VAPID keys, `CRON_SECRET` and Supabase;
 `docs/design/reminders.md`).
 
-**Trackers.** The list `/trackers` (`screens/trackers/Trackers.jsx`) groups every
+**Trackers.** The place opens on the board (D-39), `/trackers/board`
+(`screens/trackers/Board.jsx`): a tile per tracker, with the inspector beside
+it from 1000px, and the custom boards (see Boards). The list `/trackers`
+(`Trackers.jsx`), one press on the switch away, groups every
 tracker by the check-in that asks for it, or by area (`?group=folder`, D-13,
 D-27: each area's heading links to its page);
 each row reads its figure and takes its one-tap action; search covers name and
-description; archived trackers wait, folded, at the foot. The board
-`/trackers/board` (`Board.jsx`) draws a tile per tracker, with the inspector beside
-it from 1000px, and holds the custom boards (see Boards). A tracker's page is its
+description; archived trackers wait, folded, at the foot, and only there, so
+a link to them names the list (`LIST_PATH`). A tracker's page is its
 public permalink (`screens/tracker/Tracker.jsx`, `TrackerBody.jsx`, `TrackerFoot.jsx`;
 the whole history at `…/history`, `History.jsx`; someone else's tracker is read
 only with Track this too, `RemoteTracker.jsx`). Settings at `…/edit[/:section]`

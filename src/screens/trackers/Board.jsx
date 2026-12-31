@@ -1,5 +1,6 @@
 // Trackers, the board (plan P4.2; spec §6 "Trackers, board"; artboards D5 on
-// a phone, DD3 on desktop): every tracker as a tile drawn to fit what it
+// a phone, DD3 on desktop), where the Trackers place opens (D-39;
+// nav.js#TRACKERS_PATH): every tracker as a tile drawn to fit what it
 // tracks, grouped like the list. On a phone a tile opens the tracker's page;
 // from 1000px selecting a tile opens the inspector beside the board (the
 // tracker's body, compact, with its main action at the foot) and the tile
@@ -11,7 +12,7 @@ import { Link } from 'react-router-dom'
 import { Board as Grid, Button, Empty, Inspector, Loading, PageBody, RowIcon, Select, Skeleton } from '../../ui'
 import { Screen } from '../../app/Screen.jsx'
 import { useShortcuts } from '../../app/keyboard.js'
-import { TRACKERS_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
+import { LIST_PATH, trackerSettingsPath, trackerPath } from '../../app/nav.js'
 import { usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { useLoadErrorCard } from '../../state/loadErrorStore.js'
@@ -199,7 +200,7 @@ export default function Board() {
         className={s.empty}
         title={archivedCount === 1 ? 'Your tracker is archived' : 'Every tracker is archived'}
         action={
-          <Button variant="secondary" href={`${TRACKERS_PATH}${view.search ? `?${view.search}` : ''}`} linkAs={Link} state={{ openArchived: true }}>
+          <Button variant="secondary" href={`${LIST_PATH}${view.search ? `?${view.search}` : ''}`} linkAs={Link} state={{ openArchived: true }}>
             {archivedCount === 1 ? 'See it in the list' : 'See them in the list'}
           </Button>
         }

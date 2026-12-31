@@ -30,6 +30,12 @@
    and the foot is the bottom bar (spec §4.1), as the artboards draw it.
    Toasts then clear the foot instead of the tab bar. */
 @media (max-width: 999.98px) {
+  /* Booting with no tab bar (Shell's `tabs={false}`: first run may be next):
+     no room kept for one either, so a phone's loading screen is the bare one. */
+  .shell[data-tabs='off'] .column {
+    padding-bottom: 0;
+  }
+
   .shell:has(main[data-tabbar='off']) .tabs {
     display: none;
   }
