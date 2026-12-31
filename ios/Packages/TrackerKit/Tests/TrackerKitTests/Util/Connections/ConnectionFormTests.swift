@@ -173,6 +173,32 @@ import Testing
         SamplePath(path: "empty", preview: ""),
     ]
 
+    /// A connection stored with a play's old field opens on the path it reads,
+    /// and opening it is no change (check-connection's "a play's old field is
+    /// the path it meant"; 05 §2.22, §5.15).
+    @Test func aPlaysOldFieldInTheForm() {
+        let new = "fm.teal.feed.play", older = "fm.teal.alpha.feed.play"
+        let raw: JSONObject = ["collection": .string(older), "metric": "distinct", "field": "artistName",
+                               "dateField": "playedTime", "connectedAt": "2026-10-06T09:00:00.000Z"]
+        let stored = Self.config(raw)
+        let elsewhere = Self.config(raw.merging(["collection": "app.bsky.feed.post"]) { $1 })
+        var draft = C.editableConnection(stored)
+        #expect(draft.field == "artists.artistName" && draft.collection == older && draft.connectedAt == "2026-10-06T09:00:00.000Z")
+        #expect(!C.definitionChanged(stored, draft))
+        draft.field = "trackName"
+        #expect(C.definitionChanged(stored, draft))
+        #expect(C.editableConnection(elsewhere).field == "artistName")
+        #expect(C.editableConnection(Self.config(["collection": .string(new), "metric": "count"])).field == nil)
+        // Typed by hand, it is the path too.
+        var typed = C.chooseSource(nil, new)
+        typed.field = "artistName"
+        #expect(C.chooseMetric(typed, .distinct).field == "artists.artistName")
+        // What the settings say it reads.
+        let row = C.summaryRows(stored, cal: Self.london, locale: Self.us)[2]
+        #expect(row == SummaryRow(id: "field", title: "Reads", value: "artists.artistName"))
+        #expect(C.summaryRows(elsewhere, cal: Self.london, locale: Self.us)[2].value == "artistName")
+    }
+
     @Test func fieldsASampleOffers() {
         #expect(C.fieldChoices(Self.sample, .sum) == [FieldChoice(value: "duration", label: "duration", sub: "245")])
         let distinct = C.fieldChoices(Self.sample, .distinct)

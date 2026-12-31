@@ -942,7 +942,9 @@ whose iOS copy is `Connections.knownSources`). Config is an embedded
 `connection` (`collection` NSID + `metric` count/distinct/sum + optional `field`
 dot-path, `dateField`, AND-ed `filters`, plus `connectedAt`/`backfilledAt`; a
 path reads through a list, `utils/connection.js#getByPath`, so
-`artists.artistName` is each artist of a play); the
+`artists.artistName` is each artist of a play, and a play's `artistName`,
+which trackers made before 2026-12-31 stored, is read as that path:
+`fieldPath`); the
 `number` lexicon carries `#connection`/`#connectionFilter`, a filter being
 `{ path, op, equals }` with `op` ∈ `eq`/`neq`/`contains`/`exists`/`absent` (string
 comparison, arrays element-wise; e.g. count a post only when `embed.$type` is

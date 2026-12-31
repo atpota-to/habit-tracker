@@ -7386,7 +7386,10 @@ simulator `TrackerPartsUITests` and `TrackerSettingsTests`.
 `fm.teal.feed.play` first, then the older `fm.teal.alpha.feed.play` with the
 line `Each song you play, in the older collection`. Both take the play icon and
 the `artists.artistName` placeholder (it was `artistName`, which no play
-carries: web-faults AW, mended the same day). 05's update logs of the same day
-have the rest.
+carries: web-faults AW, mended the same day). A connection stored with that
+old field opens in the editor on `artists.artistName`, and its summary's
+`Reads` row says the same, both from 05's `editableConnection` and
+`summaryRows`: no change to a screen. 05's update logs of the same day have
+the rest.
 Suites: `ConnectionTests`, `ConnectionFormTests`, `ConnectionWordsTests`,
 `SourcePickerStateTests`.

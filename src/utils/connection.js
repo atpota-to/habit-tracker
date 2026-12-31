@@ -55,6 +55,24 @@ export function usualDateField(collection) {
   return knownSource(collection)?.dateField || 'createdAt'
 }
 
+/**
+ * The path a connection's stored field reads. A play has no `artistName` of
+ * its own: its artists are a list (`artists: [{ artistName }]`). Until
+ * 2026-12-31 the idea "Discover 100 new artists" and the field's placeholder
+ * named `artistName`, so trackers were stored with it and counted nothing. On
+ * either of teal.fm's collections that field is read as the path it meant,
+ * and stored as it the next time the connection is saved (cleanConnection).
+ * Any other field, and `artistName` on any other collection, is itself.
+ */
+const OLD_FIELDS = {
+  'fm.teal.feed.play': { artistName: 'artists.artistName' },
+  'fm.teal.alpha.feed.play': { artistName: 'artists.artistName' },
+}
+export function fieldPath(collection, field) {
+  const old = OLD_FIELDS[String(collection ?? '').trim()]
+  return old && typeof field === 'string' && Object.hasOwn(old, field) ? old[field] : field
+}
+
 /** Does a connected tracker count records (how many, or how many new ones), rather than add up a number? */
 export function countsRecords(tracker) {
   if (!hasConnection(tracker)) return false
@@ -233,6 +251,9 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
   const metric = connection.metric || 'count'
   const dateField = connection.dateField || 'createdAt'
   const since = opts.since || null
+  // What the field reads: a tracker stored before a play's artists were read
+  // as a list names `artistName` (fieldPath).
+  const field = fieldPath(connection.collection, connection.field)
   const withDate = []
   for (const r of records || []) {
     if (!matchesFilters(r, connection.filters)) continue
@@ -245,7 +266,7 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
   if (metric === 'distinct') {
     const firstSeen = new Map() // field value → earliest local date seen (all records)
     for (const { r, date } of withDate) {
-      const raw = getByPath(r, connection.field)
+      const raw = getByPath(r, field)
       // A list (a post's langs) is its values, element-wise like a condition;
       // each value is keyed by its text, so a new array is not a new value.
       for (const v of Array.isArray(raw) ? raw : [raw]) {
@@ -265,7 +286,7 @@ export function deriveEntries(records, connection, scale = 0, opts = {}) {
   for (const { r, date } of withDate) {
     if (since && date < since) continue
     if (metric === 'sum') {
-      const raw = Number(getByPath(r, connection.field))
+      const raw = Number(getByPath(r, field))
       if (!Number.isFinite(raw)) continue
       perDay[date] = (perDay[date] || 0) + raw
     } else {
@@ -282,7 +303,7 @@ export function cleanConnection(draft) {
   if (!collection) return null
   const metric = draft.metric || 'count'
   const out = { collection, metric }
-  if (metric !== 'count' && draft.field) out.field = draft.field.trim()
+  if (metric !== 'count' && draft.field) out.field = fieldPath(collection, draft.field.trim())
   // A date field left blank is the source's usual one (teal.fm's playedTime),
   // which is what the form shows as its placeholder.
   const dateField = (draft.dateField || '').trim() || usualDateField(collection)

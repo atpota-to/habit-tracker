@@ -147,9 +147,19 @@ question 7). It mended web-faults AW: the Music lover idea `music-artists` and
 the field's placeholder named `artistName`, which no play carries, and now name
 `artists.artistName` (12 §10.9). The app follows: `Connections.getByPath`
 (its private `member`) and `ConnectionWords.fieldExample`. It needed no
-ruling: the two apps do the same. A tracker already stored with `artistName`
-is not rewritten, in either app. `export-trackerkit-data.mjs` was run again
+ruling: the two apps do the same. `export-trackerkit-data.mjs` was run again
 (the same four files).
+
+**A play's old field (2026-12-31, the same session).** The owner's answer on
+the trackers already stored with `artistName`: on either of teal.fm's
+collections that field is read as `artists.artistName`. The web's
+`connection.js#fieldPath` is new; `deriveEntries` reads by it,
+`cleanConnection` stores it, and `connectionForm.js`' `editableConnection`
+and `summaryRows` open and word a connection by it (05 §2.21.2, §2.22,
+§5.15). The app follows: `Connections.fieldPath`, and the same four callers.
+So such a tracker counts at once, its settings show the path it reads, and
+its record takes that path the next time its connection is saved; no record
+is rewritten by itself. No ruling, and the exporter wrote nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every

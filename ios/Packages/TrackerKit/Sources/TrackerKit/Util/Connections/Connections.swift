@@ -214,6 +214,30 @@ public enum Connections {
         knownSource(collection)?.dateField ?? "createdAt"
     }
 
+    // MARK: The field a connection reads
+
+    /// The web's `OLD_FIELDS`: on either of teal.fm's collections, the field
+    /// trackers were stored with before a play's artists were read as a list.
+    private static let oldFields: [String: [String: String]] = [
+        "fm.teal.feed.play": ["artistName": "artists.artistName"],
+        "fm.teal.alpha.feed.play": ["artistName": "artists.artistName"],
+    ]
+
+    /// `fieldPath(collection, field)`: the path a connection's stored field
+    /// reads. A play has no `artistName` of its own (its artists are a list),
+    /// yet until 2026-12-31 the idea "Discover 100 new artists" and the
+    /// field's placeholder named it, so trackers were stored with it and
+    /// counted nothing. On either of teal.fm's collections it is the path it
+    /// meant; any other field, and that one on any other collection, is
+    /// itself. `deriveEntries` reads by it, `cleanConnection` stores it, and
+    /// the form opens and words a connection by it (05 §2.21.2).
+    public static func fieldPath(_ collection: String?, _ field: String) -> String {
+        let id = JSText.trim(collection ?? "")
+        guard let old = oldFields.first(where: { JSText.utf8Equal($0.key, id) })?.value,
+              let path = old.first(where: { JSText.utf8Equal($0.key, field) })?.value else { return field }
+        return path
+    }
+
     // MARK: A connected tracker
 
     /// `hasConnection(tracker)`: it counts records from a collection, whatever
@@ -415,7 +439,9 @@ public enum Connections {
         guard let c = connection?.raw, jsTruthy(c["collection"]) else { return [] }
         let metric = metricText(c)
         let dateField = jsTruthy(c["dateField"]) ? jsString(c["dateField"]) : "createdAt"
-        let field = text(c["field"])
+        // What the field reads: a tracker stored before a play's artists were
+        // read as a list names `artistName` (`fieldPath`).
+        let field = fieldPath(text(c["collection"]), text(c["field"]))
         let since = since ?? ""
         var perDay: [String: Double] = [:]
 
@@ -465,7 +491,7 @@ public enum Connections {
         if collection.isEmpty { return nil }
         let metric = metricText(d)
         var out: JSONObject = ["collection": .string(collection), "metric": .string(metric)]
-        if metric != "count", jsTruthy(d["field"]) { out["field"] = .string(JSText.trim(text(d["field"]))) }
+        if metric != "count", jsTruthy(d["field"]) { out["field"] = .string(fieldPath(collection, JSText.trim(text(d["field"])))) }
         // Left blank, the date field is the source's usual one, which is what
         // the form shows as its placeholder.
         let typed = JSText.trim(text(d["dateField"]))

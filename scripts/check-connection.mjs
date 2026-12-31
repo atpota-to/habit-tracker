@@ -9,7 +9,7 @@
 process.env.TZ = 'Europe/London'
 
 import * as C from '../src/utils/connectionForm.js'
-import { KNOWN_SOURCES, cleanConnection, countsRecords, deriveEntries, flattenPaths, getByPath, knownSource, matchesFilters, recordLocalDate, unitFor, usualDateField } from '../src/utils/connection.js'
+import { KNOWN_SOURCES, cleanConnection, connectionDefinition, countsRecords, deriveEntries, fieldPath, flattenPaths, getByPath, knownSource, matchesFilters, recordLocalDate, unitFor, usualDateField } from '../src/utils/connection.js'
 import { PRESETS, buildPresetFields } from '../src/constants/onboardingPresets.js'
 import { createBlocker, kindOf, pickKind } from '../src/utils/trackerForm.js'
 import { EMPTY_DRAFT, buildFields, withConnection } from '../src/utils/trackerDraft.js'
@@ -464,13 +464,52 @@ group('new artists on real plays', () => {
   // By the list itself, one artist with an id and without is two: by name, one.
   ok(same(days({ ...conn, field: 'artists' }), [['2026-10-01', 2], ['2026-10-02', 1], ['2026-10-03', 2], ['2026-10-05', 2]]), `by the whole entry, an id makes another: ${JSON.stringify(days({ ...conn, field: 'artists' }))}`)
   ok(same(days({ ...conn, field: 'artists.0.artistName' }), [['2026-10-01', 1], ['2026-10-02', 1], ['2026-10-05', 1]]), 'by an index, the first artist only')
-  // A play carries no artistName of its own: a tracker stored on that path reads nothing.
-  ok(days({ ...conn, field: 'artistName' }).length === 0, 'a part a play does not carry counts nothing')
+  // A play carries no artistName of its own. A tracker stored with it, before
+  // the list was read through, is read as the path it meant, on either
+  // collection; on any other collection it is the part it names.
+  const old = { ...conn, field: 'artistName' }
+  ok(same(days(old), days(conn)) && same(days({ ...old, collection: 'fm.teal.alpha.feed.play' }), days(conn)), `a tracker stored with artistName counts the artists: ${JSON.stringify(days(old))}`)
+  ok(same(days(old, { since: '2026-10-03' }), [['2026-10-05', 1]]), 'and what was heard before connecting is not new')
+  ok(days({ ...old, collection: 'com.example.feed.play' }).length === 0, 'on another collection, a part a record does not carry counts nothing')
+  const named = [{ artistName: 'Solo', artists: [{ artistName: 'Heilung' }], playedTime: at(1) }]
+  ok(same(deriveEntries(named, old, 0).map((e) => e.value.value), [1]) && same(deriveEntries(named, { ...old, collection: 'com.example.feed.play' }, 0).map((e) => e.value.value), [1]), 'one value either way')
   // The idea counts them, and only where an artist is named.
   const idea = buildPresetFields(PRESETS['music-artists']).connection
   ok(idea.field === 'artists.artistName' && same(days(idea), days(conn)), `Discover 100 new artists reads ${idea.field}`)
   const only = { ...conn, metric: 'count', filters: [{ path: 'artists.artistName', op: 'eq', equals: 'Heilung' }] }
   ok(same(days(only), [['2026-10-02', 1], ['2026-10-03', 1]]), 'plays by one artist, by a condition')
+})
+
+// A tracker made before 2026-12-31 from "Discover 100 new artists", or by the
+// field's old placeholder, is stored with `artistName`. It is read, shown and
+// (the next time its connection is saved) stored as `artists.artistName`.
+group("a play's old field is the path it meant", () => {
+  const NEW = 'fm.teal.feed.play'
+  const OLD = 'fm.teal.alpha.feed.play'
+  ok(fieldPath(NEW, 'artistName') === 'artists.artistName' && fieldPath(OLD, 'artistName') === 'artists.artistName' && fieldPath(` ${NEW} `, 'artistName') === 'artists.artistName', "on either of teal.fm's collections")
+  ok(fieldPath('app.bsky.feed.post', 'artistName') === 'artistName' && fieldPath('', 'artistName') === 'artistName' && fieldPath(undefined, 'artistName') === 'artistName', 'on no other')
+  ok(fieldPath(NEW, 'artists.artistName') === 'artists.artistName' && fieldPath(NEW, 'trackName') === 'trackName' && fieldPath(NEW, 'artistname') === 'artistname' && fieldPath(NEW, ' artistName ') === ' artistName ', 'only that field, as written')
+  ok(fieldPath(NEW, '') === '' && fieldPath(NEW, undefined) === undefined && fieldPath(NEW, null) === null && fieldPath(NEW, 'constructor') === 'constructor' && fieldPath(NEW, 'toString') === 'toString', 'nothing, and a name every object answers to')
+  // What a save stores.
+  const stored = { collection: OLD, metric: 'distinct', field: 'artistName', dateField: 'playedTime', connectedAt: '2026-10-06T09:00:00.000Z' }
+  ok(same(cleanConnection(stored), { collection: OLD, metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }), `a save stores the path it reads: ${JSON.stringify(cleanConnection(stored))}`)
+  ok(cleanConnection({ ...stored, field: ' artistName ' }).field === 'artists.artistName' && cleanConnection({ ...stored, metric: 'sum' }).field === 'artists.artistName' && cleanConnection({ ...stored, metric: 'count' }).field === undefined, 'trimmed first; a count stores no field')
+  ok(cleanConnection({ ...stored, collection: 'app.bsky.feed.post' }).field === 'artistName', 'another collection keeps what was typed')
+  ok(connectionDefinition(stored) === connectionDefinition({ ...stored, field: 'artists.artistName' }) && connectionDefinition(stored) !== connectionDefinition({ ...stored, field: 'trackName' }), 'so it is the same connection either way, and the store counts nothing again for it')
+  // What the form opens with, and whether opening it is a change.
+  const draft = C.editableConnection(stored)
+  ok(draft.field === 'artists.artistName' && draft.collection === OLD && draft.connectedAt === stored.connectedAt, `the form opens on the path it reads: ${draft.field}`)
+  ok(!C.definitionChanged(stored, draft) && C.definitionChanged(stored, { ...draft, field: 'trackName' }), 'opening it changes nothing')
+  ok(C.editableConnection({ ...stored, collection: 'app.bsky.feed.post' }).field === 'artistName' && !('field' in C.editableConnection({ collection: NEW, metric: 'count' })), 'another collection as typed; no field, none made')
+  ok(C.chooseMetric({ ...C.chooseSource(null, NEW), field: 'artistName' }, 'distinct').field === 'artists.artistName', 'typed by hand, it is the path too')
+  // What the settings say it reads.
+  const rows = C.summaryRows(stored)
+  ok(rows[2].id === 'field' && rows[2].value === 'artists.artistName', `Reads: ${rows[2].value}`)
+  ok(C.summaryRows({ ...stored, collection: 'app.bsky.feed.post' })[2].value === 'artistName', 'and as stored anywhere else')
+  // An idea made before and one made now count the same.
+  const before = { collection: OLD, metric: 'distinct', field: 'artistName', dateField: 'playedTime' }
+  const now = buildPresetFields(PRESETS['music-artists']).connection
+  ok(now.field === 'artists.artistName' && connectionDefinition({ ...before, collection: NEW }) === connectionDefinition(now), 'the idea, then and now')
 })
 
 // teal.fm keeps plays in two collections. A play carries no createdAt in

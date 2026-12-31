@@ -3147,16 +3147,20 @@ What the research could not confirm without Xcode, and what the build found:
     Music lover ideas name the new collection (the exporter's `onboarding-presets.json`).
   - `Connections.getByPath` reads through a list, as the web's does now (05 §2.21.2): a part that is not the list's own
     is read from each object or list it holds, so `artists.artistName` is every artist of a play. The idea
-    "Discover 100 new artists" and the field's placeholder name that path. A tracker already saved with `artistName`
-    as its field is not rewritten and still counts nothing: the owner's to say whether it should be.
+    "Discover 100 new artists" and the field's placeholder name that path.
+  - A tracker already saved with `artistName` as its field (the owner said to update those): `Connections.fieldPath`
+    reads that field as `artists.artistName` on either of teal.fm's collections. `deriveEntries` reads by it,
+    `cleanConnection` stores it, and `ConnectionForm.editableConnection` and `summaryRows` open and word a connection
+    by it, so the tracker counts on its next sync and its record takes the path when its connection is next saved.
+    No record is rewritten by itself. `ConnectedSyncTests.aPlaysOldField` runs it through the store.
   - Specs first: 00's two Web-baseline paragraphs, 05 (§1.21, §2.21.1, §2.21.2, §2.22, the preset rows, §5.15's
     vectors, §6 question 7, two update logs), 12 §10.9. No ruling was needed: the two apps do the same.
   - `export-trackerkit-data.mjs` run with Node 22: four files written (`onboarding-presets.json`,
     `preset-fields-london-2026-10-18T2020.json`, `tracker-marks.json`, `fixture-connected.json`, whose plays are now
     shaped as real ones), none on a second run.
-  - Run: the package's tests on Linux, 6,059 tests in 499 suites, 6 issues, the same six as the entry above (four in
-    `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connection`, 104 tests in 10 suites, all passing.
-    Eight tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
+  - Run: the package's tests on Linux, 6,062 tests in 499 suites, 6 issues, the same six as the entry above (four in
+    `TypedNumberTests`, two in `DesignMetricsTests`); with `--filter Connect`, 134 tests in 13 suites, all passing.
+    Eleven tests are new, and `AreasStoreTests.seedAreaCounts` puts its plays in the collection the idea counts now.
   - `ios/Tracker/Screens/TrackerSettings/ConnectionFields.swift` parses (`swiftc -frontend -parse`). Not built and not
     run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
     `-fixture connected`.

@@ -308,10 +308,18 @@ the same day. Not on `main` yet.
   real ones. Run in Node on plays shaped as the published `fm.teal.feed.play`
   lexicon and as read from both collections that day; the Swift by its tests
   on Linux.
-  *Still so:* a tracker already stored with `artistName` as its field counts
-  nothing until its field is changed in its settings; nothing rewrites a
-  stored path. And a total through a list of several numbers is still no
-  number, as it is for a list stored at the path itself.
+  A tracker already stored with `artistName` as its field counts too, the
+  owner's answer the same day: on either of teal.fm's collections that field
+  is read as `artists.artistName` (`connection.js#fieldPath`,
+  `Connections.fieldPath`), its settings open on and say that path, and its
+  record takes it the next time its connection is saved. Nothing rewrites a
+  record by itself. Run through the store against a fake host
+  (`scripts/check-sync.mjs`, `ConnectedSyncTests`).
+  *Still so:* a total through a list of several numbers is no number, as it
+  is for a list stored at the path itself. A condition typed on `artistName`
+  is left as typed. And teal.fm's lexicon still allows the deprecated
+  `artistNames`, a list of texts, in place of `artists`: a play that has only
+  that names no artist here. None of 80 recent plays sampled that day did.
 
 ### With the groups, 28 December
 

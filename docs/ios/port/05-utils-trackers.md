@@ -983,6 +983,7 @@ tracker `{ substrate, uri, rkey, space?, value }`; `e` = an entry
 | `FILTER_OPS` | const (5) | condition operators |
 | `matchesFilters` | `(rec, filters) → bool` | AND of conditions |
 | `flattenPaths` | `(obj, prefix = '', out = [], seen = 0) → [{ path, preview, array? }]` | sample fields |
+| `fieldPath` | `(collection, field) → field` | the path a stored field reads: a play's old `artistName` is `artists.artistName`, anything else itself |
 | `deriveEntries` | `(records, connection, scale = 0, { since }) → syntheticEntry[]` | records → per-day entries |
 | `reachedDay` | `(records, connection) → day \| null` | the day a capped read stopped in |
 | `cleanConnection` | `(draft) → connection \| null` | a storable connection |
@@ -7100,22 +7101,51 @@ preview `''`.
   `connection.dateField || 'createdAt'`) among the last 10, null when none of
   them has a day. That day was read in part and the ones before it weren't;
   the latest of ten, since any one record may be dated back (02 §2.11).
+- `fieldPath(collection, field)` (2026-12-31, exact):
+
+```js
+const OLD_FIELDS = {
+  'fm.teal.feed.play': { artistName: 'artists.artistName' },
+  'fm.teal.alpha.feed.play': { artistName: 'artists.artistName' },
+}
+export function fieldPath(collection, field) {
+  const old = OLD_FIELDS[String(collection ?? '').trim()]
+  return old && typeof field === 'string' && Object.hasOwn(old, field) ? old[field] : field
+}
+```
+
+  A play has no `artistName` of its own (its artists are a list), yet until
+  2026-12-31 the idea "Discover 100 new artists" and the field's placeholder
+  named it, so trackers are stored with it and counted nothing. On either
+  of teal.fm's collections (the collection trimmed, the field as written:
+  not trimmed, not another case) it is the path it meant; any other field,
+  and `artistName` on any other collection, is itself. Three callers and no
+  more: `deriveEntries` reads by it, `cleanConnection` stores it, and the
+  form opens and words a connection by it (2.22's `editableConnection`,
+  `summaryRows`). So a stored tracker counts at once, the same connection
+  whichever way it is written (`connectionDefinition` is equal, so opening
+  its settings is no change and the store counts nothing again), and its
+  record takes the new path only when its connection is next saved:
+  nothing rewrites a record by itself. A condition's path is not read by it.
+  Swift: `Connections.fieldPath(_ collection: String?, _ field: String) -> String`
+  (the collection trimmed and compared by its bytes).
 - `deriveEntries(records, connection, scale = 0, { since })` (exact):
 
 ```
 !connection?.collection → []
 metric = connection.metric || 'count'; dateField = connection.dateField || 'createdAt'; since = opts.since || null
+field = fieldPath(connection.collection, connection.field)
 withDate = records passing matchesFilters(r, connection.filters) with recordLocalDate(r, dateField) → { r, date }
 distinct:
   firstSeen = Map (insertion order)
-  for { r, date }: raw = getByPath(r, connection.field)
+  for { r, date }: raw = getByPath(r, field)
      for v of (Array.isArray(raw) ? raw : [raw]): skip v == null || v === ''
         key = typeof v === 'object' ? JSON.stringify(v) : String(v)
         prev = firstSeen.get(key); prev == null || date < prev → firstSeen.set(key, date)
   for date of firstSeen.values(): since && date < since → skip; perDay[date] += 1
 count|sum (any other metric reads as count):
   for { r, date }: since && date < since → skip
-     sum → raw = Number(getByPath(r, connection.field)); finite → perDay[date] += raw     // Number('') is 0: an empty string counts as 0
+     sum → raw = Number(getByPath(r, field)); finite → perDay[date] += raw     // Number('') is 0: an empty string counts as 0
      else perDay[date] += 1
 → toEntries(perDay, scale)
 ```
@@ -7133,7 +7163,7 @@ Use `jsNumber` (01). Per-day sums are doubles; `toStored` rounds once.
 ```
 collection = (draft?.collection || '').trim(); !collection → null
 metric = draft.metric || 'count'; out = { collection, metric }
-metric !== 'count' && draft.field → out.field = draft.field.trim()
+metric !== 'count' && draft.field → out.field = fieldPath(collection, draft.field.trim())
 dateField = (draft.dateField || '').trim() || usualDateField(collection); dateField !== 'createdAt' → out.dateField
 filters: for f of draft.filters || []: path = trim; !path → skip; op = f.op || 'eq'; needsValue = FILTER_OPS lookup ?? true
    needsValue && (equals === '' || equals == null) → skip
@@ -7168,6 +7198,7 @@ public struct SyntheticEntry: Sendable, Hashable {   // JS { synthetic: true, rk
 }
 extension Connections {
     public static func getByPath(_ obj: JSONValue?, _ path: String?) -> JSONValue?          // nil = JS undefined
+    public static func fieldPath(_ collection: String?, _ field: String) -> String
     public static func recordLocalDate(_ rec: JSONValue?, dateField: String = "createdAt", cal: JSCalendar) -> String?
     public static func localDateOf(_ iso: String?, cal: JSCalendar) -> String?
     public static func reachedDay(_ records: [JSONValue], connection: ConnectionConfig?, cal: JSCalendar) -> String?
@@ -7233,8 +7264,10 @@ the JS's missing connection (`[]`). `cal` gives the local day (fact
   (module counter; only uniqueness matters; Swift: a UUID or a counter).
 - `editableConnection(connection)`: copy, or `{ metric: 'count', dateField: 'createdAt' }`;
   default `metric = 'count'`; `dateField ||= usualDateField(collection)`;
-  `filters = (filters || []).map(f => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))`.
-  Other keys (`connectedAt`, `field`, `backfilledAt`) survive.
+  `filters = (filters || []).map(f => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))`;
+  `if (c.field) c.field = fieldPath(c.collection, c.field)` (2026-12-31:
+  the form opens on the path the connection reads, 2.21.2).
+  Other keys (`connectedAt`, `backfilledAt`) survive.
 - `chooseSource(connection, collection)`:
 
 ```
@@ -7345,7 +7378,9 @@ capped → `It read your latest ${recordsWords(records, s)}. Older ones aren't c
   2 → `${a} and ${b}`; more → `a, b and c`; `The ${all} check-ins stop asking for it.`
 - `summaryRows(connection)`: `[]` without a collection; rows `source`
   (`Counts`, name), `metric` (`As`, `metricTitle`), `field` (`Reads`, when
-  needed and set), `filters` (`Only when`, conditionWords joined `'; '`),
+  needed and set; its value is
+  `fieldPath(connection.collection, String(connection.field || '').trim())`,
+  the path it reads), `filters` (`Only when`, conditionWords joined `'; '`),
   `date` (`Day from`, when `(dateField || 'createdAt') !== s.dateField`),
   `since` (`Since`, `shortDate(connectedAt) || 'It was connected'`), `past`
   (`The days before`, backfilledAt ? `Brought in ${shortDate(backfilledAt)}` : `'Not brought in'`).
@@ -13610,11 +13645,57 @@ their JSON) →
 (an id makes another artist, and so does a blank name);
 `field: 'artists.0.artistName'` →
 `[['2026-10-01', 1], ['2026-10-02', 1], ['2026-10-05', 1]]`;
-`field: 'artistName'` → `[]` (a play has no such part).
+`field: 'artistName'` (a tracker stored before 2026-12-31) → the first
+result, on either collection, and `[['2026-10-05', 1]]` with
+`{ since: '2026-10-03' }`; on `com.example.feed.play` → `[]` (a part a
+record does not carry). One play
+`{ artistName: 'Solo', artists: [{ artistName: 'Heilung' }], playedTime: d1 }`
+→ one value, `[1]`, on teal.fm's collection and on the other.
 `buildPresetFields(PRESETS['music-artists']).connection.field`
 `'artists.artistName'`, and it gives the first result. A count with the
 condition `artists.artistName` `eq` `'Heilung'` →
 `[['2026-10-02', 1], ['2026-10-03', 1]]`.
+
+A play's old field (the group "a play's old field is the path it meant";
+`NEW = 'fm.teal.feed.play'`, `OLD = 'fm.teal.alpha.feed.play'`):
+`fieldPath(NEW, 'artistName')`, `(OLD, 'artistName')` and
+`(' fm.teal.feed.play ', 'artistName')` → `'artists.artistName'`;
+`('app.bsky.feed.post', 'artistName')`, `('', 'artistName')`,
+`(undefined, 'artistName')` → `'artistName'`; on `NEW`,
+`'artists.artistName'`, `'trackName'`, `'artistname'`, `' artistName '`,
+`''`, `'constructor'`, `'toString'` → themselves (JS: `undefined` and
+`null` too).
+`stored = { collection: OLD, metric: 'distinct', field: 'artistName', dateField: 'playedTime', connectedAt: '2026-10-06T09:00:00.000Z' }`:
+`cleanConnection(stored)` →
+`{ collection: OLD, metric: 'distinct', field: 'artists.artistName', dateField: 'playedTime' }`;
+with `field: ' artistName '` or `metric: 'sum'` the same field; with
+`metric: 'count'` no field; with `collection: 'app.bsky.feed.post'` the
+field stays `'artistName'`.
+`connectionDefinition(stored)` equals that of
+`{ ...stored, field: 'artists.artistName' }` and not that of
+`{ ...stored, field: 'trackName' }`.
+`editableConnection(stored)`: `field 'artists.artistName'`, the collection
+and `connectedAt` kept; `definitionChanged(stored, thatDraft)` false, and
+true once its field is `'trackName'`; on `app.bsky.feed.post` the field
+stays `'artistName'`; `editableConnection({ collection: NEW, metric: 'count' })`
+has no `field`.
+`chooseMetric({ ...chooseSource(null, NEW), field: 'artistName' }, 'distinct').field`
+`'artists.artistName'`.
+`summaryRows(stored)[2]` → `{ id: 'field', title: 'Reads', value: 'artists.artistName' }`;
+on `app.bsky.feed.post` its value is `'artistName'`.
+`connectionDefinition({ collection: NEW, metric: 'distinct', field: 'artistName', dateField: 'playedTime' })`
+equals that of `buildPresetFields(PRESETS['music-artists']).connection`.
+
+The store, end to end (`scripts/check-sync.mjs`, "a tracker stored with a
+play's old field counts its artists, and its record is left as it was"; on
+each of the two collections): a tracker connected
+`2026-09-01T08:00:00.000Z` with
+`{ metric: 'distinct', field: 'artistName', dateField: 'playedTime' }`, and
+four plays at 10:00 UTC, `Heilung` on 2026-08-20, `Heilung` on 09-02,
+`Blood Orange` and `Samantha Urbani` on 09-03, `Nick Drake` on 10-17 →
+its days `{ '2026-09-03': 2, '2026-10-17': 1 }` on the device and on the
+host; the tracker's record still says `field: 'artistName'`, and nothing
+wrote the tracker.
 
 ### 5.16 `agentInstructions.js` (generated, byte-exact)
 
@@ -15055,6 +15136,22 @@ as a play's field type `artists.artistName` (the text of a field, nothing
 read), and two new groups of vectors, "a path through a list reads each
 thing in it" and "new artists on real plays".
 `deriveEntries`, `matchesFilters`, `recordLocalDate` and `flattenPaths`
-are unchanged: they read what `getByPath` gives. A tracker already stored
-with `field: 'artistName'` on teal.fm's plays still counts nothing (a play
-has no such part); nothing rewrites it, in either app.
+are unchanged: they read what `getByPath` gives.
+
+## Update log (2026-12-31: a play's old field)
+
+The same session, the owner's answer to what the last log left open: a
+tracker already stored with `field: 'artistName'` on teal.fm's plays is
+read as `artists.artistName`. `fieldPath` is new (§1.21's row, §2.21.2
+with its Swift signature); `deriveEntries` reads by it and
+`cleanConnection` stores it (§2.21.2); `editableConnection` and
+`summaryRows` open and word a connection by it (§2.22). §5.15: the vector
+that said such a tracker counted nothing says what it counts, and a new
+group, "a play's old field is the path it meant", with the store's check
+from `scripts/check-sync.mjs`. No record is rewritten by itself: a
+tracker's takes the new path the next time its connection is saved. A
+condition's path is left as typed. Left open, and the web's to decide
+first: teal.fm's lexicon still allows the deprecated `artistNames`, a list
+of texts, in place of `artists`, and teal.fm's own reader falls back to
+it; this reads only `artists`. None of 80 recent plays sampled that day
+(40 from each collection) had it.

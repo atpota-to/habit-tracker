@@ -437,11 +437,54 @@ import Testing
         #expect(days(with(["collection": "fm.teal.alpha.feed.play"]), nil) == days(conn, nil))
         // By the first artist only, by an index.
         #expect(days(with(["field": "artists.0.artistName"]), nil) == ["2026-10-01 1", "2026-10-02 1", "2026-10-05 1"])
-        // A play carries no artistName of its own: a tracker stored on that path reads nothing.
-        #expect(days(with(["field": "artistName"]), nil) == [])
+        // A play carries no artistName of its own. A tracker stored with it,
+        // before the list was read through, is read as the path it meant, on
+        // either collection; on any other it is the part it names.
+        let old = with(["field": "artistName"])
+        #expect(days(old, nil) == days(conn, nil) && days(old, "2026-10-03") == ["2026-10-05 1"])
+        #expect(days(old.merging(["collection": "fm.teal.alpha.feed.play"]) { $1 }, nil) == days(conn, nil))
+        let elsewhere = old.merging(["collection": "com.example.feed.play"]) { $1 }
+        #expect(days(elsewhere, nil) == [])
+        let named: [JSONValue] = [["artistName": "Solo", "artists": [["artistName": "Heilung"]], "playedTime": at(1)]]
+        for c in [old, elsewhere] {
+            #expect(Self.pairs(Connections.deriveEntries(named, connection: Self.config(c), cal: Self.london)) == ["2026-10-01 1"])
+        }
         // Plays by one artist, by a condition.
         #expect(days(with(["metric": "count", "filters": [["path": "artists.artistName", "op": "eq", "equals": "Heilung"]]]), nil)
             == ["2026-10-02 1", "2026-10-03 1"])
+    }
+
+    /// A tracker made before 2026-12-31 from "Discover 100 new artists", or by
+    /// the field's old placeholder, is stored with `artistName`. It is read
+    /// and, the next time its connection is saved, stored as
+    /// `artists.artistName` (check-connection's "a play's old field is the
+    /// path it meant"; 05 §2.21.2, §5.15). The form's half is
+    /// `ConnectionFormTests`', the store's `ConnectedSyncTests`'.
+    @Test func aPlaysOldFieldIsThePathItMeant() {
+        let new = "fm.teal.feed.play", older = "fm.teal.alpha.feed.play"
+        for collection in [new, older, " fm.teal.feed.play "] {
+            #expect(Connections.fieldPath(collection, "artistName") == "artists.artistName")
+        }
+        for collection in ["app.bsky.feed.post", "", nil] {
+            #expect(Connections.fieldPath(collection, "artistName") == "artistName")
+        }
+        // Only that field, as written; and a name every JS object answers to.
+        for field in ["artists.artistName", "trackName", "artistname", " artistName ", "", "constructor", "toString"] {
+            #expect(Connections.fieldPath(new, field) == field)
+        }
+        // What a save stores.
+        let stored: JSONObject = ["collection": .string(older), "metric": "distinct", "field": "artistName",
+                                  "dateField": "playedTime", "connectedAt": "2026-10-06T09:00:00.000Z"]
+        let clean = { (changes: JSONObject) in Connections.cleanConnection(Self.config(stored.merging(changes) { $1 }))?.raw }
+        #expect(clean([:]) == ["collection": .string(older), "metric": "distinct", "field": "artists.artistName",
+                               "dateField": "playedTime"])
+        #expect(clean(["field": " artistName "])?["field"] == "artists.artistName")
+        #expect(clean(["metric": "sum"])?["field"] == "artists.artistName" && clean(["metric": "count"])?["field"] == nil)
+        // Another collection keeps what was typed.
+        #expect(clean(["collection": "app.bsky.feed.post"])?["field"] == "artistName")
+        // The idea, then and now, is one connection.
+        #expect(clean(["collection": .string(new)]) == clean(["collection": .string(new), "field": "artists.artistName"]))
+        #expect(clean([:]) != clean(["field": "trackName"]))
     }
 
     /// teal.fm keeps plays in two collections, and a play carries no

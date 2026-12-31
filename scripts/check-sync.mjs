@@ -526,6 +526,27 @@ check('…a distinct count doesn’t count a first time again as it leaves the r
   d.close()
 })
 
+// A play keeps its artists in a list. A tracker made before that list was
+// read through was stored with `artistName`, which no play carries, and
+// counted nothing: it is read as the path it meant (connection.js#fieldPath).
+check('a tracker stored with a play’s old field counts its artists, and its record is left as it was', async () => {
+  for (const collection of [PLAY, 'fm.teal.feed.play']) {
+    const w = world({ records: { [TC.number]: { artists: connected({ collection, metric: 'distinct', field: 'artistName' }) } } })
+    const uri = w.uri('number', 'artists')
+    const play = (n, d, names) => w.host.put(collection, `p${pad(n)}`, { $type: collection, trackName: 'A song', artists: names.map((artistName) => ({ artistName })), playedTime: `${d}T10:00:00.000Z` })
+    play(0, '2026-08-20', ['Heilung']) // before it was connected
+    play(1, '2026-09-02', ['Heilung']) // heard before: not new
+    play(2, '2026-09-03', ['Blood Orange', 'Samantha Urbani'])
+    play(3, '2026-10-17', ['Nick Drake'])
+    const d = await w.device().open()
+    eq(d.days(uri), { '2026-09-03': 2, '2026-10-17': 1 }, collection)
+    eq(hostDays(w.host, uri), { '2026-09-03': 2, '2026-10-17': 1 }, 'on the host')
+    eq(w.host.get(TC.number, 'artists').connection.field, 'artistName', 'the record is not rewritten')
+    eq(w.host.writes.filter(([, c]) => c === TC.number), [], 'and nothing wrote the tracker')
+    d.close()
+  }
+})
+
 check('…and counts again when told to count another way, but for the days it didn’t reach', async () => {
   const w = world({ records: { [TC.number]: { listens: connected({ metric: 'distinct', field: 'artist' }) } } })
   const uri = w.uri('number', 'listens')

@@ -25,7 +25,7 @@
 //     the connected summary.
 
 import { NS } from '../services/trackerService.js'
-import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField } from './connection.js'
+import { FILTER_OPS, KNOWN_SOURCES, cleanConnection, connectionDefinition, fieldPath, knownSource, localDateOf, looksLikeNsid, summarizePreview, usualDateField } from './connection.js'
 import { fromStored } from './scale.js'
 import { dayKey, plusDays, shortDate } from './dates.js'
 import { formatNum } from './format.js'
@@ -198,11 +198,17 @@ export function dateChoices(fields, max = 6) {
 let rowSeq = 0
 const rowId = () => `c${Date.now().toString(36)}${(rowSeq++).toString(36)}`
 
-/** A stored connection as the form edits it: conditions get row ids, the date field is spelled out. */
+/**
+ * A stored connection as the form edits it: conditions get row ids, the date
+ * field is spelled out, and the field is the path it reads (a play's
+ * `artistName`, stored before its artists were read as a list, is
+ * `artists.artistName`: connection.js#fieldPath).
+ */
 export function editableConnection(connection) {
   const c = connection ? { ...connection } : { metric: 'count', dateField: 'createdAt' }
   if (!c.metric) c.metric = 'count'
   if (!c.dateField) c.dateField = usualDateField(c.collection)
+  if (c.field) c.field = fieldPath(c.collection, c.field)
   c.filters = (c.filters || []).map((f) => ({ id: f.id || rowId(), path: f.path || '', op: f.op || 'eq', equals: f.equals ?? '' }))
   return c
 }
@@ -547,7 +553,8 @@ export function summaryRows(connection) {
     { id: 'source', title: 'Counts', value: s.name },
     { id: 'metric', title: 'As', value: metricTitle(connection) },
   ]
-  const field = String(connection.field || '').trim()
+  // The path it reads, which for a play's old `artistName` is not the stored one.
+  const field = fieldPath(connection.collection, String(connection.field || '').trim())
   if (needsField(connection.metric) && field) rows.push({ id: 'field', title: 'Reads', value: field })
   const conds = (connection.filters || []).map(conditionWords).filter(Boolean)
   if (conds.length) rows.push({ id: 'filters', title: 'Only when', value: conds.join('; ') })
