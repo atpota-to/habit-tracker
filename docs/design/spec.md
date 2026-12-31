@@ -2937,7 +2937,9 @@ accessibility, product and privacy, a first-time user) led to:
     A tile with its action is 30px taller for it (212px on a phone, 216px
     on desktop). Signed out, where a tile had no menu to make room for, it
     is 54px taller (160px and 164px), so a phone shows four tiles above the
-    bar where it showed six. What it leaves open:
+    bar where it showed six. The boot screen's profile draws the chip too.
+    The iOS app draws the same tile (iOS spec 10 §9.9, 13 §5.6). What it
+    leaves open:
     - **axe's "needs review" on a signed-out profile on a phone**
       (`color-contrast`, ten nodes) is §10.25's false positive, where a
       background overlaps: the third row now runs under the bar, so axe
@@ -2948,5 +2950,3 @@ accessibility, product and privacy, a first-time user) led to:
       figure and chart and draw no emoji.
     - **A tile is not a link.** Nothing on Discover opens the tracker's page
       before you copy it; the tile says what it tracks instead.
-    - **The iOS app** draws the earlier tile until this is carried there
-      (iOS spec 00, "Web baseline").

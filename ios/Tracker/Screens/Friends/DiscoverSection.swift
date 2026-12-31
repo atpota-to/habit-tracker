@@ -14,6 +14,7 @@ struct DiscoverSection: View {
     @Environment(\.social) private var social
     @Environment(\.storeClock) private var clock
     @Environment(\.trackThisToo) private var trackThisToo
+    @Environment(\.layoutMode) private var layout
     @Environment(TrackerStore.self) private var store
     @Environment(AppRouter.self) private var router
 
@@ -49,7 +50,8 @@ struct DiscoverSection: View {
     private var placeholder: some View {
         LoadingRegion(label: DiscoverPage.loading) {
             Board(label: "", minColumn: PublicTilesGrid.minColumn) {
-                ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: 150, radius: Radius.card) }
+                // As tall as a tile lands: its words in two lines on a phone's half, in one on an iPad.
+                ForEach(0..<4, id: \.self) { _ in SkeletonBlock(height: layout == .desktop ? 206 : 220, radius: Radius.card) }
             }
         }
     }
@@ -74,17 +76,18 @@ struct DiscoverSection: View {
             let report = ReportItems.item(
                 target: DiscoverPage.reportTarget(row, title: tile.title), viewerDid: store.did, label: DiscoverPage.report, services: services,
                 router: router)
+            let words = DiscoverPage.words(row, locale: clock.locale, viewer: viewer)
             return PublicTile(
                 row: row, tile: tile, name: name, more: report.map { MoreMenu(label: DiscoverPage.menuLabel(name), items: [$0]) },
-                notes: notes(DiscoverPage.words(row, locale: clock.locale, viewer: viewer)))
+                notes: notes(words), byline: words.owner)
         }
     }
 
-    /// What it tracks, what its owner says of it, and whose it is.
+    /// What it tracks, and what its owner says of it. Whose it is stands at
+    /// the tile's foot.
     private func notes(_ words: DiscoverPage.Words) -> [TileNote] {
-        var notes = [TileNote(words: words.tracks)]
+        var notes = [TileNote(words: words.tracks, phrases: words.phrases)]
         if let description = words.description { notes.append(TileNote(words: description, tone: .plain, lines: 2)) }
-        if let owner = words.owner { notes.append(TileNote(words: owner, tone: .name)) }
         return notes
     }
 }

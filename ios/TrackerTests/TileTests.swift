@@ -84,6 +84,69 @@ import TrackerKit
         #expect(try Measured(tile("A tracker with a long name of its own", dots), in: CGSize(width: 170, height: 900)).size.width == 170)
     }
 
+    /// Someone else's tracker (web spec §10.40): its emoji on a chip of 40, 10
+    /// over a name at a section's size (a line of 24), and the dots level with
+    /// the chip, taking no room of their own.
+    @Test func someoneElsesTracker() throws {
+        let dots = MoreMenu(label: "More: report Run", items: [MenuItem(title: "Report this tracker", icon: .flag) {}])
+        func tile(_ title: String = "Run", _ more: MoreMenu? = nil, action: Bool = false) -> some View {
+            Tile(
+                color: .brick, emoji: "🏃", title: title, titleSize: .lg, more: more, value: "32.1", unit: "km", valueSize: .sm,
+                note: "this week", action: action ? TileAction(label: "Track this too: Run", icon: .plus, text: "Track this too") {} : nil,
+                size: .auto)
+        }
+        // 14 round it; 40, 10 and 24; the figure 4 under, in a line of 32; its note 4 under, in one of 18.
+        #expect(try height(tile()) == 160)
+        #expect(try height(tile("Run", dots)) == 160, "the dots stand beside the chip")
+        // 8 over an action of 44.
+        #expect(try height(tile("Run", dots, action: true)) == 212)
+        #expect(try height(tile(), .desktop) == 164)
+        #expect(try height(tile("Run", dots, action: true), .desktop) == 216)
+        // The dots reach into the tile's padding and never widen it.
+        #expect(try Measured(tile("Run", dots), in: CGSize(width: 170, height: 900)).size.width == 170)
+        // A long name takes two lines and no more.
+        #expect(try height(tile("Stretch every morning before I go to work, and again at night")) == 160 + 24)
+        // At the largest text it takes every line it needs: a longer name is a taller tile.
+        let long = "Stretch every morning before I go to work"
+        #expect(
+            try height(tile(long + ", and again at night").dynamicTypeSize(.accessibility5))
+                > height(tile(long).dynamicTypeSize(.accessibility5)))
+        // With no emoji the dots keep the end of the name's line, as tall as their 44.
+        let bare = Tile(color: .brick, title: "Run", titleSize: .lg, more: dots, note: "this week", size: .auto)
+        #expect(try height(bare) == 14 + 44 + 4 + 18 + 14)
+    }
+
+    /// Whose it is stands on the tile's foot whatever is over it, so a row of
+    /// tiles lines up: 8 over a line of 18, and at the foot of a taller place.
+    @Test func whoseItIsStandsAtTheFoot() throws {
+        func tile(_ byline: String?) -> some View {
+            Tile(color: .brick, emoji: "🏃", title: "Run", titleSize: .lg, note: "An amount", byline: byline, size: .auto)
+        }
+        #expect(try height(tile("@jonasberg.bsky.social"), in: 334, .desktop) == height(tile(nil), in: 334, .desktop) + 26)
+        let tall = try Measured(
+            tile("@jonasberg.bsky.social").frame(height: 300).environment(\.layoutMode, .desktop), in: CGSize(width: 334, height: 900))
+        #expect(tall.size.height == 300)
+        #expect(tall.lastBaseline > 300 - 16 - 18 && tall.lastBaseline < 300 - 16, "its line is the last, 16 from the foot")
+    }
+
+    /// "An amount · 40 km a week" is one line where it fits; else a phrase to a
+    /// line, never broken inside one, and no dot left at a line's end.
+    @Test func aNoteBreaksBetweenItsPhrases() throws {
+        let note = TileNote(words: "An amount · 40 km a week", phrases: ["An amount", "40 km a week"])
+        func lines(_ note: TileNote, in width: CGFloat) throws -> CGFloat {
+            (try height(Tile(color: .brick, title: "Run", notes: [note], size: .auto), in: width, .desktop) - 52 - 4) / 18
+        }
+        #expect(try lines(note, in: 334) == 1)
+        #expect(try lines(note, in: 170) == 2)
+        // As narrow as "40 km a week" alone.
+        #expect(try lines(note, in: 122) == 2)
+        // A phrase to a line, not the words wrapped where they fall: three
+        // phrases take three lines where the same words unbroken take two.
+        let three = TileNote(words: "An amount · 40 km a week · since May", phrases: ["An amount", "40 km a week", "since May"])
+        #expect(try lines(three, in: 170) == 3)
+        #expect(try lines(TileNote(words: three.words), in: 170) == 2)
+    }
+
     /// Someone's words take three lines at most; a figure's note all it needs.
     @Test func aNoteTakesItsLines() throws {
         let long = String(repeating: "Last tomatoes in, beans are done. ", count: 8)

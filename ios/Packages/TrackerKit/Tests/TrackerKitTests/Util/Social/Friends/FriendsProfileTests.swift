@@ -256,6 +256,40 @@ import Testing
         #expect(Self.line(try B.preview.row("Strength")).hasPrefix("A form"))
     }
 
+    /// The phrases apart (a tile breaks the line between them), the line their
+    /// join (check-friends.mjs, "Discover": `discoverParts`).
+    @Test func discoverPhrases() throws {
+        func parts(_ row: DiscoveryRow) -> [String] { P.discoverParts(row, locale: B.us, viewer: B.metric) }
+        #expect(parts(try B.preview.row("Run")) == ["An amount", "20 km a week"])
+        #expect(parts(try B.preview.row("Garden log")) == ["Notes"])
+        for t in B.preview.trackers {
+            let row = try B.preview.row(t.tracker.name)
+            #expect(parts(row).joined(separator: " · ") == Self.line(row), "\(t.tracker.name)")
+        }
+        #expect(DiscoverPage.words(try B.preview.row("Run"), locale: B.us, viewer: B.metric).phrases == ["An amount", "20 km a week"])
+    }
+
+    /// A tile wears the emoji its tracker wears everywhere (D-37): its own, else
+    /// its stand-in. check-friends.mjs's rows, and its answers.
+    @Test func aTileWearsItsTrackersEmoji() throws {
+        func emoji(_ kind: String, _ name: String, _ record: JSONObject) -> String {
+            Self.tile(DiscoveryRow(uri: "at://x/\(kind)/y", did: "x", kind: kind, name: name, record: record), []).emoji
+        }
+        // Its own, as picked (a skin tone and a ZWJ sequence kept whole).
+        #expect(emoji("number", "Steps", ["name": "Steps", "icon": "🥾", "inputMethod": "counter"]) == "🥾")
+        #expect(emoji("number", "Morning", ["name": "Morning", "icon": "🏃🏽‍♀️", "inputMethod": "value"]) == "🏃🏽‍♀️")
+        // None of its own: a word in its name, else how it is logged, else what it is.
+        #expect(emoji("number", "Evening jog", ["name": "Evening jog", "inputMethod": "value"]) == "🏃")
+        #expect(emoji("number", "Pages", ["name": "Pages", "inputMethod": "counter"]) == "🔢")
+        #expect(emoji("list", "Ideas", ["name": "Ideas"]) == "📝")
+        // The discovery row's name stands in for a record without one.
+        #expect(emoji("number", "Sleep", [:]) == "😴")
+        // The same answer the owner's own screens give.
+        for t in B.preview.trackers {
+            #expect(Self.tile(try B.preview.row(t.tracker.name), []).emoji == TrackerGlyph.emoji(for: t), "\(t.tracker.name)")
+        }
+    }
+
     @Test func kinds() throws {
         func words(_ kind: String?, _ record: JSONObject) -> String {
             P.kindWords(DiscoveryRow(uri: "at://x/y/z", did: "x", kind: kind, record: record))

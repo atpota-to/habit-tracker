@@ -3681,14 +3681,18 @@ tone (P8.2) has no artboard.
 
 #### Tile, TileSession, TileQuote (`Tile.jsx`)
 A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
-- Swift: `Tile(color:, title:, offProfile: Bool = false, offProfileText:
-  ", off your profile", meta: String?, value: String?, valuePending: Bool =
-  false, unit: String?,
-  valueSize: .xl | .lg | .md | .sm, note: String?, caption: String?, action:
+- Swift: `Tile(color:, emoji: String?, title:, titleSize: .md | .lg = .md,
+  offProfile: Bool = false, offProfileText:
+  ", off your profile", meta: String?, more: MoreMenu?, value: String?,
+  valuePending: Bool = false, unit: String?,
+  valueSize: .xl | .lg | .md | .sm, note: String?, noteLines: Int?, notes:
+  [TileNote] = [], byline: String?, caption: String?, action:
   TileAction?, target: ActionTarget?, linkLabel: String?, selected: Bool =
   false, size: .md | .lg | .auto, span: 1 | 2, layout: .column | .row) {
   chart }`; `TileAction(label:, icon:, text:, pressed: Bool?, held: Bool = false,
   busy: Bool = false, run:)` (the web's `action.disabled` is `held`);
+  `TileNote(words:, tone: .note | .plain | .name = .note, lines: Int?,
+  phrases: [String] = [])`;
   `TileSession(when:, rows: [String])`; `TileQuote(text:, when:)`.
   `DesignSystem/Data/Tile.swift`, `TileSession.swift`, `TileQuote.swift`.
 - Geometry: `l.tint`, `ink` text. iPad: radius 24, padding 16/18, min height
@@ -3715,6 +3719,32 @@ A board tile on the label's tint, drawn to fit what it tracks. D5, DD3, D15.
   it when there is one (12 apart, the chart taking the rest). Caption 12/16 at
   700 `l.ink`, 6 below ("Next: splashback"). The row layout draws no caption,
   and puts the action (if any) under the chart on the right.
+- Someone else's tracker (web `e49254e4`, web spec §10.40; Discover and a
+  profile's Trackers, 13 §2.10 and §5.6; the web's `icon`, `control`,
+  `titleSize` and `byline`). `emoji`: the tracker's emoji (D-37) leads the
+  tile on a chip 40 square, radius 12 (`Radius.segment`), `surface`, the
+  emoji at 22 and not growing with the text size, as the chip keeps its 40;
+  it hides itself from VoiceOver (`EmojiView`), as on a check-in's card. 10
+  under it, the head. `more` stands at the end of the chip's row, level with
+  the chip: its 44pt face in a frame 40 high, so the row is no taller for
+  it, and 14 past the words' edge into the tile's padding, so its dots end
+  on that edge; `l.ink`. With no emoji, or in the row layout, the dots end
+  the name's line as before (a head 44 high). `titleSize: .lg`: the name in
+  the display face at 19/24 at 800 (`TypeRole.section`), two lines at most,
+  and all it needs at the accessibility sizes, where none of a name is cut
+  (as a tracker's row, `TrackerRow`); `.md` is the 15/20 it was. `notes`,
+  in place of `note`: lines under the name, each 13/18, `.note` at 600 `l.inkDeep` (what it tracks), `.plain`
+  regular `ink` (its description), `.name` at 700 `l.ink`. A note with
+  `phrases` ("An amount", "40 km a week") is one line, `words`, where that
+  fits, and else a phrase to a line, never broken inside one and no dot left
+  at a line's end (`ViewThatFits(in: .horizontal)`; the web clips the dot
+  away); VoiceOver reads `words` either way. `byline`: whose it is
+  ("@jonasberg.bsky.social"), one line 13/18 at 700 `l.ink`, 8 above, held
+  at the tile's foot over the action, so it and the action line up across a
+  row of tiles whatever is over them; not drawn in the row layout; read
+  after the notes. A phone's half tile with a figure and its note is 160
+  high (14 round it; 40, 10 and 24; 4 and 32; 4 and 18), 212 with a worded
+  action (8 and 44); 164 and 216 on an iPad.
 - Action: one round 44pt `surface` button above the tile's own hit area,
   `l.ink` icon ("+" for a counter, named "Add 1 to Water"), or worded (wraps
   inside the tile, never overflowing: D15 "Track this too"); pressed: `l.solid`
@@ -6265,3 +6295,27 @@ up over it.
 and `SheetTitleFocus`. §9.6: `ListRow` has `placed(_:)`, a place read before the
 rest of its value ("2 of 5"), and `hinted(_:)`, a hint for a row that can't be
 opened yet.
+
+## Update log (2026-12-31: someone else's tracker's tile)
+
+§9.9, from the web's `e49254e4` (web spec §10.40). `Tile` has `emoji` (a chip
+of 40 at its head), `more` level with the chip and ending on the words' edge,
+`titleSize: .lg` (the name at a section's size), `byline` (whose it is, at
+the foot) and a `TileNote`'s `phrases` (where its line breaks). The signature
+also names `more`, `noteLines` and `notes`, which the tile had and this file
+didn't. The gallery's "Tile actions" group draws the four tiles of the web's
+"Someone else’s trackers". Suites: `TileTests` (`someoneElsesTracker`,
+`whoseItIsStandsAtTheFoot`, `aNoteBreaksBetweenItsPhrases`), `PrimitivesTests`,
+`GalleryAuditTests`.
+
+Two things the gallery's audit found at the largest text. A long name was
+cut at its two lines: at the accessibility sizes it now takes every line it
+needs. And the audit calls the chip's emoji clipped text. It is given the
+glyph's own bounds (26 by 26 at 22 points), a frame no larger than its
+words, whatever the chip's size or however the chip is marked for
+accessibility (hidden, its children ignored, the chip as the emoji's own
+box: each was tried); a check-in card's emoji, at 24, passes. The emoji is
+drawn whole on its chip on both simulators, so `GalleryAuditTests` passes
+over the three in the tiles section, with that reason beside them, and the
+long name on an iPad, which is among the wrapped words whose frame is as
+wide as their longest line.

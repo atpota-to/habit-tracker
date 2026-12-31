@@ -78,6 +78,8 @@ public enum DiscoverPage {
     public struct Words: Sendable, Hashable {
         /// What it tracks: "An amount · 20 km a week".
         public var tracks: String
+        /// The same as its phrases: where a narrow tile breaks the line.
+        public var phrases: [String]
         public var description: String?
         /// Whose it is: "@jonas.bsky.social".
         public var owner: String?
@@ -88,7 +90,8 @@ public enum DiscoverPage {
 
     public static func words(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> Words {
         let description = JSText.trim(Analytics.truthyString(row.record?["description"]) ?? row.description ?? "")
-        return Words(tracks: FriendsProfile.discoverLine(row, locale: locale, viewer: viewer),
+        let phrases = FriendsProfile.discoverParts(row, locale: locale, viewer: viewer)
+        return Words(tracks: phrases.joined(separator: " · "), phrases: phrases,
                      description: description.isEmpty ? nil : description, owner: owner(row))
     }
 

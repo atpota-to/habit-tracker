@@ -41,8 +41,10 @@ struct DiscoverPageTests {
                                locale: us, viewer: viewer)
         }
         let run = words(["name": "Run", "inputMethod": "toggle", "description": "  Easy miles "])
-        #expect(run == .init(tracks: "Yes or no", description: "Easy miles", owner: "@jonas.test") && run.spoken == "Yes or no, Easy miles, @jonas.test")
-        #expect(words(["inputMethod": "toggle", "description": ""], "", description: "The row’s") == .init(tracks: "Yes or no", description: "The row’s"))
+        #expect(run == .init(tracks: "Yes or no", phrases: ["Yes or no"], description: "Easy miles", owner: "@jonas.test"))
+        #expect(run.spoken == "Yes or no, Easy miles, @jonas.test")
+        #expect(words(["inputMethod": "toggle", "description": ""], "", description: "The row’s")
+            == .init(tracks: "Yes or no", phrases: ["Yes or no"], description: "The row’s"))
     }
 
     @Test func eachNameSaysWhoseItIs() {

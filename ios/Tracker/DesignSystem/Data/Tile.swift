@@ -1,6 +1,8 @@
 // A board tile on its tracker's tint, drawn to fit what it tracks (docs/ios/
 // port/10-design-system.md §9.9; the web's `Tile.jsx`): a name, a figure, a
-// note, one chart and at most one action. Artboards D5, DD3 and D15.
+// note, one chart and at most one action. Artboards D5, DD3 and D15. Someone
+// else's tracker (Discover, a profile) leads with its emoji on a chip, its
+// dots level with it, and holds whose it is at the foot (web spec §10.40).
 
 import SwiftUI
 import TrackerKit
@@ -57,6 +59,17 @@ struct TileNote {
     var tone = Tone.note
     /// The most lines it takes.
     var lines: Int?
+    /// Where its line breaks when it must: between these ("An amount", "20 km
+    /// a week"), never inside one. `words` is the line they make.
+    var phrases: [String] = []
+}
+
+/// How large a tile's name is.
+enum TileTitleSize {
+    /// A board's tile.
+    case md
+    /// Someone else's tracker: a section's size, two lines at most.
+    case lg
 }
 
 /// How large a tile's figure is.
@@ -97,16 +110,21 @@ struct Tile<Chart: View>: View {
 
     /// - Parameters:
     ///   - color: The tracker's; `nil` keeps the colour round the tile.
+    ///   - emoji: The tracker's, on a chip over the name, with `more` level
+    ///     with it. A `.row` tile draws none.
     ///   - offProfile: Draws the crossed eye after the name, and reads
     ///     `offProfileText` after it.
     ///   - meta: Short words at the end of the name's line.
-    ///   - more: The three dots, in the words' place: Report, on someone else's.
+    ///   - more: The three dots: Report, on someone else's. Beside the emoji
+    ///     when there is one, else at the end of the name's line.
     ///   - valuePending: The figure is still on its way: a grey block in its
     ///     place, as tall, so nothing moves when it lands.
     ///   - unit: What follows the figure ("of 20 km").
     ///   - note: The line under the figure.
     ///   - noteLines: The most lines it takes; `nil` is as many as it needs.
     ///   - notes: Several lines in its place.
+    ///   - byline: Whose it is ("@jonas.bsky.social"), held at the tile's foot
+    ///     over its action, so a row of tiles lines up. A `.row` tile draws none.
     ///   - caption: The line under the chart. A `.row` tile draws none.
     ///   - target: Where the tile leads. The whole tile is then one button, and
     ///     its action another.
@@ -115,20 +133,21 @@ struct Tile<Chart: View>: View {
     ///   - selected: The tile the inspector shows.
     ///   - span: How many of a `Board`'s columns it takes.
     init(
-        color: TrackerLabel?, title: String, offProfile: Bool = false,
+        color: TrackerLabel?, emoji: String? = nil, title: String, titleSize: TileTitleSize = .md, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
-        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], caption: String? = nil, action: TileAction? = nil,
-        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
+        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], byline: String? = nil, caption: String? = nil,
+        action: TileAction? = nil, target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false,
+        size: TileSize = .md, span: Int = 1,
         layout: TileLayout = .column, @ViewBuilder chart: () -> Chart
     ) {
         self.color = color
         self.span = span
         content = TileContent(
-            title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more, value: value,
-            valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, notes: notes, caption: caption,
-            action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, isWide: span > 1, layout: layout,
-            chart: chart())
+            emoji: emoji, title: title, titleSize: titleSize, offProfile: offProfile, offProfileText: offProfileText, meta: meta,
+            more: more, value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines,
+            notes: notes, byline: byline, caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected,
+            size: size, isWide: span > 1, layout: layout, chart: chart())
     }
 
     var body: some View {
@@ -139,24 +158,27 @@ struct Tile<Chart: View>: View {
 extension Tile where Chart == EmptyView {
     /// A tile with no chart: its figure and its note.
     init(
-        color: TrackerLabel?, title: String, offProfile: Bool = false,
+        color: TrackerLabel?, emoji: String? = nil, title: String, titleSize: TileTitleSize = .md, offProfile: Bool = false,
         offProfileText: String = DesignStrings.offProfileSuffix, meta: String? = nil, more: MoreMenu? = nil,
         value: String? = nil, valuePending: Bool = false, unit: String? = nil, valueSize: TileValueSize = .md,
-        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], caption: String? = nil, action: TileAction? = nil,
-        target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false, size: TileSize = .md, span: Int = 1,
+        note: String? = nil, noteLines: Int? = nil, notes: [TileNote] = [], byline: String? = nil, caption: String? = nil,
+        action: TileAction? = nil, target: ActionTarget? = nil, linkLabel: String? = nil, selected: Bool = false,
+        size: TileSize = .md, span: Int = 1,
         layout: TileLayout = .column
     ) {
         self.init(
-            color: color, title: title, offProfile: offProfile, offProfileText: offProfileText, meta: meta, more: more,
-            value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note, noteLines: noteLines, notes: notes,
-            caption: caption, action: action, target: target, linkLabel: linkLabel, selected: selected, size: size, span: span,
-            layout: layout, chart: { EmptyView() })
+            color: color, emoji: emoji, title: title, titleSize: titleSize, offProfile: offProfile, offProfileText: offProfileText,
+            meta: meta, more: more, value: value, valuePending: valuePending, unit: unit, valueSize: valueSize, note: note,
+            noteLines: noteLines, notes: notes, byline: byline, caption: caption, action: action, target: target, linkLabel: linkLabel,
+            selected: selected, size: size, span: span, layout: layout, chart: { EmptyView() })
     }
 }
 
 /// The tile inside its own colour.
 private struct TileContent<Chart: View>: View {
+    let emoji: String?
     let title: String
+    let titleSize: TileTitleSize
     let offProfile: Bool
     let offProfileText: String
     let meta: String?
@@ -168,6 +190,7 @@ private struct TileContent<Chart: View>: View {
     let note: String?
     let noteLines: Int?
     let notes: [TileNote]
+    let byline: String?
     let caption: String?
     let action: TileAction?
     let target: ActionTarget?
@@ -186,8 +209,7 @@ private struct TileContent<Chart: View>: View {
         // The words stand over the button that fills the tile and let a press
         // through to it; the action, over both, keeps its own.
         Group {
-            // Beside a chart the largest text would leave it no room.
-            if layout == .row, !textSize.isAccessibilitySize { row } else { column }
+            if isRow { row } else { column }
         }
         .foregroundStyle(Palette.ink)
         .padding(.vertical, isHalf ? 14 : 16)
@@ -212,6 +234,7 @@ private struct TileContent<Chart: View>: View {
 
     private var column: some View {
         VStack(alignment: .leading, spacing: 0) {
+            top
             head
             figure
             noteLine
@@ -221,6 +244,8 @@ private struct TileContent<Chart: View>: View {
                 if !hasFoot { captionLine }
                 // The last to be given room: a chart that grows takes it first.
                 Spacer(minLength: 0).layoutPriority(-1)
+                // At the foot whatever is over it, so a row of tiles lines up.
+                bylineLine
                 if hasFoot {
                     HStack(spacing: Space.s3) {
                         if !charts.isEmpty {
@@ -243,6 +268,49 @@ private struct TileContent<Chart: View>: View {
             words(caption, .micro).foregroundStyle(label.palette.ink).padding(.top, 6)
         }
     }
+
+    @ViewBuilder private var bylineLine: some View {
+        if let byline, !byline.isEmpty {
+            noteWords(byline, .bold).foregroundStyle(label.palette.ink).padding(.top, Space.s2)
+        }
+    }
+
+    /// The tracker's emoji on a chip, and the dots level with it.
+    @ViewBuilder private var top: some View {
+        if let lead {
+            HStack(spacing: Space.s2) {
+                // The emoji hides itself from VoiceOver, as on a check-in's card.
+                LeadMarkView(.emoji(lead), scales: false)
+                    .frame(width: Self.chip, height: Self.chip)
+                    .background(Palette.surface, in: .rounded(Radius.segment))
+                    .allowsHitTesting(false)
+                Spacer(minLength: 0)
+                if let more {
+                    // Its 44 are centred on the chip's 40 and reach into the tile's
+                    // padding, so the dots end where the tile's words do.
+                    more
+                        .foregroundStyle(label.palette.ink)
+                        .frame(height: Self.chip)
+                        .padding(.trailing, -Self.dotsReach)
+                }
+            }
+            .padding(.bottom, 10)
+        }
+    }
+
+    private static var chip: CGFloat { 40 }
+
+    /// From the dots' own edge to their button's.
+    private static var dotsReach: CGFloat { 14 }
+
+    /// Beside a chart the largest text would leave it no room.
+    private var isRow: Bool { layout == .row && !textSize.isAccessibilitySize }
+
+    /// The emoji a column tile leads with.
+    private var lead: String? { isRow ? nil : emoji.flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// The dots, where no emoji gives them a row of their own.
+    private var headMore: MoreMenu? { lead == nil ? more : nil }
 
     private var row: some View {
         HStack(alignment: .top, spacing: Space.s3) {
@@ -278,14 +346,14 @@ private struct TileContent<Chart: View>: View {
     // MARK: The words
 
     private var head: some View {
-        TileHead(stacks: textSize.isAccessibilitySize && more == nil) {
+        TileHead(stacks: textSize.isAccessibilitySize && headMore == nil) {
             name(title)
             if let meta, !meta.isEmpty {
                 words(meta, .caption, weight: .bold)
                     .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .trailing)
                     .foregroundStyle(label.palette.ink)
                 name(longestWord).fixedSize().hidden()
-            } else if let more {
+            } else if let more = headMore {
                 // The name's line meets the foot of the dots.
                 more
                     .foregroundStyle(label.palette.ink)
@@ -300,7 +368,11 @@ private struct TileContent<Chart: View>: View {
 
     private func name(_ title: String) -> some View {
         HStack(spacing: 6) {
-            words(title, .rowSm, weight: .heavy)
+            switch titleSize {
+            case .md: words(title, .rowSm, weight: .heavy)
+            // Two lines, and at the largest text all it needs: none of a name is cut there.
+            case .lg: words(title, .section).lineLimit(textSize.isAccessibilitySize ? nil : 2)
+            }
             if offProfile {
                 ConceptIconView(.eyeOff, size: 14, relativeTo: .subheadline).foregroundStyle(label.palette.ink)
             }
@@ -375,6 +447,16 @@ private struct TileContent<Chart: View>: View {
 
     @ViewBuilder private func line(_ note: TileNote) -> some View {
         switch note.tone {
+        case .note where note.phrases.count > 1:
+            // On one line where they fit; else a phrase to a line, and no dot
+            // left at a line's end.
+            ViewThatFits(in: .horizontal) {
+                noteWords(note.words, .semibold).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(note.phrases.indices, id: \.self) { noteWords(note.phrases[$0], .semibold) }
+                }
+            }
+            .foregroundStyle(label.palette.inkDeep)
         case .note: noteWords(note.words, .semibold).lineLimit(note.lines).foregroundStyle(label.palette.inkDeep)
         case .plain: noteWords(note.words).lineLimit(note.lines).foregroundStyle(Palette.ink2)
         case .name: noteWords(note.words, .bold).lineLimit(note.lines).foregroundStyle(label.palette.ink).padding(.top, 2)
@@ -402,7 +484,7 @@ private struct TileContent<Chart: View>: View {
     private func spoken(_ charts: [String]) -> String {
         let figure = valuePending ? DesignStrings.loading
             : value?.isEmpty != false ? nil : A11yText.amountText(value: value ?? "", unit: unit)
-        return ([meta, figure, note] + notes.map(\.words) + [layout == .row ? nil : caption] + charts)
+        return ([meta, figure, note] + notes.map(\.words) + [isRow ? nil : byline, layout == .row ? nil : caption] + charts)
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

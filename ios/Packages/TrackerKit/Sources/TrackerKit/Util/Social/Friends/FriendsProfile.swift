@@ -44,6 +44,8 @@ public struct TrackerTile: Sendable, Hashable {
     public var uri: String?
     /// A label id, or "grey".
     public var color: String
+    /// The emoji it wears on every screen (D-37): its own, else its stand-in.
+    public var emoji: String
     public var title: String
     /// nil with nothing to read: the tile then shows its note, the tracker's
     /// description.
@@ -53,10 +55,11 @@ public struct TrackerTile: Sendable, Hashable {
     public var note: String
     public var quote: TileQuoteModel?
 
-    public init(uri: String?, color: String, title: String, value: String? = nil, unit: String = "", note: String = "",
-                quote: TileQuoteModel? = nil) {
+    public init(uri: String?, color: String, emoji: String = "", title: String, value: String? = nil, unit: String = "",
+                note: String = "", quote: TileQuoteModel? = nil) {
         self.uri = uri
         self.color = color
+        self.emoji = emoji
         self.title = title
         self.value = value
         self.unit = unit
@@ -208,7 +211,10 @@ public enum FriendsProfile {
     private static func weekTile(_ row: DiscoveryRow, _ entries: [EntryRef], now: Date, dates: Dates, locale: Locale,
                                  viewer: UnitsViewer) -> TrackerTile {
         let v = row.record ?? [:]
+        // The discovery row's name stands in for a record without one.
+        let named = text(v["name"]) == nil ? v.merging(text(row.name).map { ["name": .string($0)] } ?? [:]) { $1 } : v
         var tile = TrackerTile(uri: text(row.uri), color: TrackerLabels.labelOf(v["color"]?.stringValue)?.rawValue ?? "grey",
+                               emoji: TrackerGlyph.emoji(for: GlyphSubject(substrate: substrateWord(row), value: TrackerValue(raw: named))),
                                title: text(v["name"]) ?? text(row.name) ?? "A tracker")
         func described() -> TrackerTile {
             tile.note = JSText.trim(text(v["description"]) ?? row.description ?? "")
@@ -430,8 +436,13 @@ public enum FriendsProfile {
     /// What a Discover tile says a tracker tracks before you copy it: "An
     /// amount · 20 km a week", "Notes".
     public static func discoverLine(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> String {
-        let goal = goalPhrase(row, locale: locale, viewer: viewer)
-        return goal.isEmpty ? kindWords(row) : "\(kindWords(row)) · \(goal)"
+        discoverParts(row, locale: locale, viewer: viewer).joined(separator: " · ")
+    }
+
+    /// The same as its phrases, ["An amount", "20 km a week"]: a narrow tile
+    /// breaks the line between two, never inside one.
+    public static func discoverParts(_ row: DiscoveryRow, locale: Locale, viewer: UnitsViewer) -> [String] {
+        [kindWords(row), goalPhrase(row, locale: locale, viewer: viewer)].filter { !$0.isEmpty }
     }
 
     /// Does a row match one of `discoverKinds` (by its value)? The AppView

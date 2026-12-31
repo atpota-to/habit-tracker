@@ -44,6 +44,10 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   The Friends feed's last fixes came after that run of `TrackerUITests`: `FriendsUITests`
   (9, one of them for a phone) passed again over them on both, as did the
   package's tests and `TrackerTests`.
+  Someone else's tracker's tile came on 31 December, from the web's `e49254e4`, and
+  was not followed by a whole run: the package (6,065 in 499) and `TrackerTests`
+  (1,032 in 117) passed, and of `TrackerUITests` the five classes that draw the
+  tile and the gallery's tiles audit, on both (the session log has which).
   The app compiles without a warning. The tests don't: the ones in
   `SheetDetentsTests` and `SheetRoomTests` that are for one device ask
   `UIDevice` in their `.enabled(if:)`, and the compiler says so.
@@ -3088,3 +3092,39 @@ What the research could not confirm without Xcode, and what the build found:
   - Run: "Status", at the top, has the counts. Not done by anyone: a signed
     archive, an upload, a device, a real account, a real group host.
   - The next free numbers: C-303, I-136, and AW in web-faults.
+- 2026-12-31: **Someone else's tracker's tile**, on `claude/discover-tiles`, from
+  the web's `e49254e4` (web spec §10.40), after the owner's notes on Discover on a
+  phone: no emoji, a small name, the three dots out of line.
+  - A tile on Discover and on a profile's Trackers leads with the tracker's emoji
+    on a chip, the dots level with it and ending where the tile's words do; the
+    name is at a section's size; on Discover "An amount · 40 km a week" breaks
+    between its phrases where the tile is narrow, and whose it is stands at the
+    foot over Track this too, so a row of tiles lines up (10 §9.9, 13 §2.10 and
+    §5.6). `Tile` has `emoji`, `titleSize`, `byline` and a note's `phrases`;
+    `TrackerTile.emoji`, `FriendsProfile.discoverParts` and
+    `DiscoverPage.Words.phrases` are the web's.
+  - A tile is 30 taller with its action (212 on a phone) and 54 taller signed out
+    (160): the loading tiles take those heights, and the boot screen's profile
+    draws the chip, in both apps.
+  - No ruling and no question: the two apps draw the same. The next free numbers
+    are as they were.
+  - At the largest text a long name was cut at its two lines: it takes every line
+    it needs there now. The gallery's audit also calls the chip's 22-point emoji
+    clipped text, whatever stands round it and however the chip is marked (10's
+    update log has what was tried). It is drawn whole on both simulators, so
+    `GalleryAuditTests` passes over it with that reason beside it.
+  - Run, on a Mac with Xcode 27.2. The package: 6,065 tests in 499 suites, all
+    passing on macOS. `TrackerTests`: 1,032 in 117, none failed, on the iPhone 17
+    over the final code, and on the iPad Air 11 before the tile's last two changes,
+    with `TileTests` (15) again on both after them. Of `TrackerUITests`, over the
+    final code on both: `FriendsUITests`, `PrimitivesTests`, `ProfileTests`,
+    `PublicPagesUITests` and `RemoteTrackerTests` (46: all passed on the iPhone, 44
+    on the iPad, where 2 are for a phone) and `GalleryAuditTests`' `testTiles`.
+    `testFindingPeople` failed once on the iPad in an earlier run and passed alone
+    and in the last one (letters lost while typing: "If a UI test fails once",
+    above). The rest of `TrackerUITests` wasn't run. Looked at: Discover on the
+    iPhone in both themes and on the iPad in dark, a profile on both, signed out on
+    the iPhone, the boot screen's profile, and the gallery's tiles at the largest
+    text on both. The web after its boot shape: `check-tokens`, `check-shell`, the
+    build, and the booting profile's picture on a phone. Not done: a device,
+    VoiceOver heard.

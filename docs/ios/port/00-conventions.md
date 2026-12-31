@@ -73,15 +73,17 @@ drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad
 carried: a toast pushed away with a swipe, and the motion where a view, a figure
 or a check-in's card changes in place.
 
-**From the web's polish of 2026-12-31** (someone else's tracker's tile, on
-Discover and a profile's Trackers; web spec §10.40). Not carried yet: the
-tracker's emoji on a surface chip at the tile's head with More level with it,
-the name at the section size (two lines at most), whose it is held at the foot
-above Track this too, and "An amount · 20 km a week" broken between its
-phrases, the dot dropped where the line breaks
-(`friendsProfile.js#discoverParts`; `trackerTile` now answers `emoji`,
-`trackerGlyph.js#emojiFor`'s). `PublicTilesGrid` draws the tile as 13 §5.6 has
-it until then. No exporter reads `friendsProfile.js`, so no fixture moved.
+**From the web's polish of 2026-12-31 (`e49254e4`)** (someone else's
+tracker's tile, on Discover and a profile's Trackers; web spec §10.40),
+carried: the tracker's emoji on a surface chip at the tile's head with More
+level with it, the name at the section size (two lines at most), whose it is
+held at the foot above Track this too, and "An amount · 20 km a week" broken
+between its phrases, the dot dropped where the line breaks
+(`friendsProfile.js#discoverParts` is `FriendsProfile.discoverParts`;
+`trackerTile`'s `emoji`, `trackerGlyph.js#emojiFor`'s, is `TrackerTile.emoji`).
+10 §9.9 has the tile, 13 §2.10 and §5.6 the two screens. It needed no ruling:
+the two apps draw the same. No exporter reads `friendsProfile.js`, so no
+fixture moved.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -4545,3 +4547,8 @@ ruling and 136 for an owner question.
 and the interface's over the merged tree, on both simulators: the README's "Status"
 has the counts and its log what was mended. No ruling and no question is new, so the
 next free numbers are still 303 and 136.
+
+**Someone else's tracker's tile (2026-12-31).** The web's `e49254e4`, carried
+(the front matter, "From the web's polish of 2026-12-31"; 10 §9.9, 13 §2.10 and
+§5.6). No ruling and no question is new, so the next free numbers are still 303
+and 136.

@@ -1375,17 +1375,20 @@ hidden status says nothing then).
 | dark | globe | `Discover is coming online` | `Public trackers other people made will show here once the social feed is switched on, each one ready to track too.` | |
 | offline | offline | `You’re offline` (live) | `Discover loads when you’re back online.` | |
 | error | alert | `Couldn’t load Discover` (live) | `The list didn’t come back. It may be a moment’s hiccup.` | `Try again` → retry |
-| loading or searching, nothing held | | skeleton: four 150 pt tiles radius 24 in two columns, `Loading trackers to discover` | | |
+| loading or searching, nothing held | | skeleton: four tiles 220 pt high (206 on an iPad, where a tile's words take one line) radius 24 in two columns, `Loading trackers to discover` | | |
 | none, narrowed (search or kind) | search | `No trackers match` (live) | `Try another name, or any kind.` | |
 | none, live | globe | `Nothing to discover yet` | `When people make public trackers, they show here.` | |
 | none, not live | globe | `Nothing to show yet` | `Discover may still be coming online.` | |
 
-3. Items: `PublicTilesGrid` (§5.6) where each tile's note is three lines:
+3. Items: `PublicTilesGrid` (§5.6) where each tile's notes are
    `discoverLine(row)` ("An amount · 20 km a week", "Yes or no · every day",
    "A project · 9 steps", "Notes"; a measured goal in the viewer's units,
    "An amount · 12.43 mi a week" on imperial; a workout "A workout · 3
-   entries a week", §20.2), the description when it has one, and
-   `@{handle}`; each tile's More menu `More: report {name}` with `Report
+   entries a week", §20.2), which breaks between its phrases where a tile is
+   too narrow for the line (`discoverParts(row)`, `DiscoverPage.Words.phrases`:
+   "An amount" over "20 km a week", the dot gone), and the description when
+   it has one, two lines at most; `@{handle}` is the tile's byline, at its
+   foot over Track this too (web `e49254e4`); each tile's More menu `More: report {name}` with `Report
    this tracker` (target `{ type: tracker, uri, did, collection, handle,
    label: title }`). Names tell same-named tiles apart (`tileNames(rows,
    ownerOf: "@handle")`: "Run by @jonasberg.bsky.social", then "(2)").
@@ -2009,10 +2012,13 @@ runs again) → the page's retry, focus to the title when it brings content
 ### 5.6 `PublicTilesGrid` (`PublicTiles.jsx`)
 
 A `Board` grid (min tile width 200, two columns on phone) of `Tile`s (file
-10 §9.9) on each tracker's colour, size auto, min height 150, value size
-`.sm`. Each tile: title, optional `meta` (a More menu), value and unit, the
-note (Discover's three lines, or a list's quote `“{text}”` clamped to three
-lines, or the tile's note), and **one action**:
+10 §9.9, "Someone else's tracker") on each tracker's colour, size auto,
+value size `.sm`. Each tile (web `e49254e4`, web spec §10.40): the tracker's
+emoji on its chip (`TrackerTile.emoji`, the tracker's own or its stand-in,
+`TrackerGlyph.emoji(for:)`: the same as on its owner's screens), the More
+menu, when there is one, level with it; the title at `.lg`; value and unit;
+the note (Discover's lines, or a list's quote `“{text}”` clamped to three
+lines, or the tile's note); Discover's byline; and **one action**:
 
 - not copied: `+ Track this too` (accessible `Track this too: {name}`) →
   `TrackThisToo.copy(row)` (§2.12);
@@ -2027,8 +2033,12 @@ lines, or the tile's note), and **one action**:
 - signed out (§1.5): no action at all (there is no account to copy it
   into).
 
+Loading: `PublicTilesSkeleton`, tiles as tall as one lands, 212 with its
+action and 160 signed out (216 and 164 on an iPad).
+
 Accessibility: each tile one container labelled `tileLabel(tile)` ("Run,
-32.1 km this week") with the action and the More menu as its children.
+32.1 km this week") with the action and the More menu as its children; the
+emoji is not read.
 
 ### 5.7 `FollowButton` (`FollowButton.jsx`)
 
@@ -6201,3 +6211,15 @@ were bare words; they are filled, as on the web. A member's `Roles` and `Remove`
 either kind of group, are in three dots on the row: as buttons they crowded a list of
 people, two to a row. Suites: `AtGroupsUITests`, `GroupsUITests`,
 `GroupPageTests`.
+
+## Update log (2026-12-31: someone else's tracker's tile)
+
+§2.10, §5.6, from the web's `e49254e4` (web spec §10.40). A tile on Discover and
+on a profile's Trackers leads with the tracker's emoji on a chip, the dots level
+with it and ending on the words' edge; the name is at a section's size; on
+Discover what it tracks breaks between its phrases, and whose it is stands at the
+foot over Track this too, so a row of tiles lines up. A tile is 30 taller with its
+action (212 on a phone) and 54 taller signed out (160). The loading tiles and the
+boot screen's profile take the new heights. Model: `TrackerTile.emoji`,
+`FriendsProfile.discoverParts`, `DiscoverPage.Words.phrases` (`FriendsProfileTests`,
+`DiscoverPageTests`). No ruling: the two apps draw the same.
