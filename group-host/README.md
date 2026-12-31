@@ -5,12 +5,12 @@ on a droplet, so New group in the app starts an Atmosphere Group that lives with
 an address under our domain: `runclub.ethogram.app`. `docs/GROUPS.md` says how the app uses
 a group host; this file is how to run one.
 
-**Status (2026-12-31): installed, and the app isn't pointed at it yet.** The host runs on a
-droplet of its own (`ethogram-groups`, 162.243.106.183, DigitalOcean NYC2) and answers at
-`https://groups.ethogram.app`; the `groups` and `*` records of `ethogram.app` point at it.
-Its first group, `community.ethogram.app`, was started in the console that day. The app
-still starts groups at `https://canopy.site` ("Pointing the app at it"). "What was checked"
-at the end says what has and hasn't been run.
+**Status (2026-12-31): live.** The host runs on a droplet of its own (`ethogram-groups`,
+162.243.106.183, DigitalOcean NYC2) and answers at `https://groups.ethogram.app`; the
+`groups` and `*` records of `ethogram.app` point at it. Its first group,
+`community.ethogram.app`, was started in the console that day, and the app's New group
+starts groups here since then (`GROUP_HOST_URL` on the backend). "What was checked" at the
+end says what has and hasn't been run.
 
 group-host is Bluesky's server for the Atmosphere Groups spec, in beta, pinned here at
 release 0.16.0. Nothing of it is copied into this repository: the droplet pulls its published
@@ -233,6 +233,15 @@ docker compose exec \
 group-host's `docs/reference/cli.md` has the rest. The same lines are in the machine's
 journal: `docker compose logs -f host`, or `journalctl CONTAINER_NAME=group-host-host-1`.
 
+To take a group down (the terms say we may, for one that breaks them): `atgrp admin group
+takedown <group>`, signed in as an account in `GROUP_HOST_ADMINS`; `--undo` lifts it.
+Nothing reads the group or writes as it meanwhile, and its admins can't switch it back on.
+
+The host keeps a line for 30 days at most, and `setup.sh` holds the journal to the same
+(`/etc/systemd/journald.conf.d/group-host.conf`), since the privacy page says 30 days. A
+request's line has its path, status and trace, some lines have an account's DID, and none
+has a field for the caller's address. Caddy logs no requests.
+
 Never run a second host over `/var/lib/group-host`, even for a moment: the host makes its
 writes take turns inside its one process, and two would interleave commits to the same repos.
 
@@ -261,12 +270,16 @@ Three things matter in `/var/lib/group-host`, and they are kept differently.
 - **`blobs/`**: mirrored beside the snapshots by the same run.
 
 Those snapshots are still on the droplet. What takes them off it is **DigitalOcean's
-backups** of the whole droplet, which is why step 1 turns them on. They also hold
-`host-secrets.json`, inside your DigitalOcean account. For a copy outside DigitalOcean too,
-send `/var/backups/group-host/` somewhere with `rclone` or `restic`; that isn't set up.
+backups** of the whole droplet, which is why step 1 turns them on. They are on and daily
+(the owner's word, 2026-12-31), and DigitalOcean keeps a daily backup for seven days. They
+also hold `host-secrets.json`, inside your DigitalOcean account. For a copy outside
+DigitalOcean too, send `/var/backups/group-host/` somewhere with `rclone` or `restic`;
+that isn't set up.
 
-A group that is deleted stays in the snapshots for up to 14 days, and in DigitalOcean's
-backups for as long as it keeps them. The privacy page should say so once this is live.
+A group that is deleted stays in the snapshots for up to 14 days, and each snapshot sits in
+DigitalOcean's backups for up to seven more: three weeks at most, which is what the privacy
+page says. Change `KEEP_DAYS` or the backup plan and that sentence of the policy changes
+with it (`docs/design/account-deletion.md` §15.1).
 
 ### Restoring
 
@@ -286,23 +299,25 @@ before relying on it; this one has never been run.
 
 ## Pointing the app at it
 
-Once a group started in the console resolves:
+Done on 2026-12-31, the two together:
 
-1. Set `GROUP_HOST_URL=https://groups.ethogram.app` on the backend's Vercel project
-   (Production) and redeploy it. No sign-in scope changes: the grant for the host's methods
-   is for any host (`aud=*`).
-2. In the app, New group → an Atmosphere Group. The form shows `.ethogram.app` (it reads
-   `availableUserDomains`). Start one, set up tracking, open it from a second account.
-3. `src/constants/legal.js`: the Atmosphere Groups paragraph says a group's host "has its
-   own privacy policy". For groups here that host is us. Say what it keeps (the group's
-   account and records, who is in it, who asked to join and what they wrote, invites, the
-   sessions of apps signed in as the group, request logs for up to 30 days, backups as
-   above), and move `POLICY_DATE` on.
-4. `docs/design/account-deletion.md` §6 says a group and a person's place in it stay when
-   they delete their data. That was written when every group host was someone else's. Decide
-   whether it still holds for a host of ours, and change the contract and the code together.
-5. Bring `docs/SETUP.md`'s status, `docs/GROUPS.md` and `CLAUDE.md` up to date, and this
-   file's status line.
+1. **The policy.** The privacy page and the terms say what the host keeps
+   (`src/constants/legal.js`, `POLICY_DATE` December 31, 2026): the group's account, its
+   members and their roles, invites and requests to join, reports to its moderators,
+   sign-ins, logs for 30 days and backups for three weeks. `docs/design/account-deletion.md`
+   §15.1 says what each of those periods rests on.
+2. **The setting.** `GROUP_HOST_URL=https://groups.ethogram.app` on the backend's Vercel
+   project (Production), and a redeploy. No sign-in scope changed: the grant for the host's
+   methods is for any host (`aud=*`), so nobody signs in again.
+
+Deleting your Ethogram data still leaves a person's groups and their place in them, on this
+host as on any other (`account-deletion.md` §6), and the policy says to leave or delete a
+group first. Whether a deletion should do that for them on a host of ours is the owner's
+to decide.
+
+Still to try with a real account: New group → an Atmosphere Group in the app (the form
+shows `.ethogram.app`, which it reads from `availableUserDomains`), set up tracking, open
+it from a second account.
 
 Groups started at `canopy.site` before the switch stay there and keep working; the setting
 only decides where new ones start.

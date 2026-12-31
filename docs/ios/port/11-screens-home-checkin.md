@@ -4111,6 +4111,8 @@ runs on under it:
      Tonight’s run counts.`
 4. Under the board: the tag `Sample` and `Someone’s week, on a Sunday
    evening.`
+   (Since 2026-12-31 the web's tiles take a press and its line goes on
+   "Press a tile to try it: nothing is saved." Not carried: 00, I-136.)
 5. `How your data works` (h2): `Your account lives on a host you choose:
    Bluesky runs one, so do others, and you can run your own. Every tracker
    and every entry is a record in that account, readable by any app in the
