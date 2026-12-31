@@ -271,6 +271,10 @@ it: the backend's OAuth `client_name` (`backend/lib/config.js`) and the iOS
 app's `AppInfo.swift`. The code's own identifiers keep the working title
 "tracker" (the `trackerapp` schema, package names, storage keys).
 
+**Copy (2026-12-31, decided by the owner).** The app's own words don't
+explain the name or take a naturalist's or field-notes voice. The tagline
+(`APP_TAGLINE`) is "Track anything in your life, alone or with friends."
+
 **The lexicons (2026-12-27, decided by the owner)** moved from
 `to.atpota.tracker.*` to `app.ethogram.*`, before launch and with no migration:
 records under the old names are read by nothing. The iOS app's Apple identity

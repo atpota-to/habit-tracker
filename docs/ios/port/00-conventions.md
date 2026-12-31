@@ -73,6 +73,14 @@ drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad
 carried: a toast pushed away with a swipe, and the motion where a view, a figure
 or a check-in's card changes in place.
 
+**The tagline (2026-12-31).** `APP_TAGLINE` is `Track anything in your life,
+alone or with friends.`, the owner's words, in place of `Check in once or twice a
+day. Track anything.` With it go `APP_DESCRIPTION`, the landing's headline, the
+web's tab and the scene title (`Track anything in your life`), and every card
+that ends on the tagline (01 §3.16 and §4.17, 05, 06, 11 §2.3 and §10, 13). It
+needed no ruling: the two apps say the same. The Swift was edited on Linux with
+no toolchain, so it was not compiled or run there.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -3747,8 +3755,9 @@ colour" at the end.
   check-in ink because a manifest takes one colour. **Default: the page
   colour in each appearance (iOS can follow light and dark).** Touches 10, 23.
 - **I-51 Two taglines on the web. SETTLED (25 December 2026):** a board's
-  shared card ends on `APP_TAGLINE` ("Check in once or twice a day. Track
-  anything.") as every other surface does, in both apps. `shareBoard.js`'
+  shared card ends on `APP_TAGLINE` (since 31 December 2026 "Track anything
+  in your life, alone or with friends.") as every other surface does, in
+  both apps. `shareBoard.js`'
   own line, "Track your habits and goals in the Atmosphere.", and 06's
   `ShareBoard.tagline` are gone. Touches 06.
 - **I-52 Which fields a tap opens with focus.** The web is uneven (a board's

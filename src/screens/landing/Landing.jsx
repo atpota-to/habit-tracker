@@ -16,8 +16,8 @@
 // (visually hidden) "A sample week" heading, and a line under the board says
 // it is a sample. An OAuth error returns here (the backend sends every
 // failure to the bare origin), so useAuth().authError is said at the top in
-// the sign-in's words. The tab reads "Ethogram · Check in once or twice a
-// day". A visitor sent here from a shared link's sign-in ("What is
+// the sign-in's words. The tab reads "Ethogram · Track anything in your
+// life". A visitor sent here from a shared link's sign-in ("What is
 // Ethogram?", location state `from`) keeps it: Sign in and Create an account
 // carry it on, so OAuth still returns to the link (screens/auth/SignIn.jsx).
 //
@@ -127,7 +127,7 @@ function WayIn({ size = 'lg', quiet = false, onDark = false, from = '/', classNa
 
 export default function Landing() {
   useRouteFocus()
-  useDocumentTitle(`${APP_NAME} · Check in once or twice a day`)
+  useDocumentTitle(`${APP_NAME} · Track anything in your life`)
   const titleId = useId()
   const dataId = useId()
   const phone = useIsMobile()
@@ -168,7 +168,7 @@ export default function Landing() {
             <div className={s.board}>
               <div className={s.hero} data-surface="dark">
                 <h1 id={titleId} className={s.title}>
-                  Check in once or twice a day. Track anything.
+                  Track anything in your life, alone or with friends.
                 </h1>
                 <div className={s.heroFoot}>
                   {!phone && <WayIn onDark from={from} />}

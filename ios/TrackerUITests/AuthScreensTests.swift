@@ -22,7 +22,7 @@ nonisolated final class AuthScreensTests: XCTestCase {
 
     @MainActor func testTheLandingLeadsToBothPages() {
         let app = open()
-        XCTAssertTrue(app.staticTexts["Check in once or twice a day. Track anything."].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.staticTexts["Track anything in your life, alone or with friends."].waitForExistence(timeout: 60))
         app.buttons["Create an account"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Create an account on Bluesky, United States, recommended"].waitForExistence(timeout: 10))
         app.buttons["Sign in"].firstMatch.tap()
@@ -90,8 +90,8 @@ nonisolated final class AuthScreensTests: XCTestCase {
                 // first tiles; a phone has them in the foot.
                 let isPad = UIDevice.current.userInterfaceIdiom == .pad
                 try assertReads(app, isPad
-                    ? ["Check in once", "Create an account", "Sign in", "Sign in with Bluesky", "A sample week", "Run", "Water"]
-                    : ["Check in once", "Sign in with Bluesky", "A sample week", "Run", "Water", "Create an account", "Sign in"], route)
+                    ? ["Track anything", "Create an account", "Sign in", "Sign in with Bluesky", "A sample week", "Run", "Water"]
+                    : ["Track anything", "Sign in with Bluesky", "A sample week", "Run", "Water", "Create an account", "Sign in"], route)
             case "/create-account":
                 let hosts = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'on Blacksky, United States'"))
                 XCTAssertEqual(hosts.count, 1, "a host is said once")

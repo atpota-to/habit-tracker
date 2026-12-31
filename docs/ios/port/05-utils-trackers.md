@@ -8094,8 +8094,8 @@ tiles = LANDING_TILES.map(name => the first sample tracker with that name).filte
 
 No tile carries an `href` (nothing opens signed out); Mood is the one
 tile off the profile (its `visibility` is `unlisted`), which the screen
-marks. The headline beside the board (`'Check in once or twice a day.
-Track anything.'`, the same words as `APP_TAGLINE`, 01's
+marks. The headline beside the board (`'Track anything in your life,
+alone or with friends.'`, the same words as `APP_TAGLINE`, 01's
 `AppInfo.tagline`) and the rest of the page's words are the screen's
 (11). Swift: `LandingModel.model(now:cal:) -> LandingScreen`, whose
 `LandingScreen` now carries only `moment`, `sample` (`LandingWeek`),
