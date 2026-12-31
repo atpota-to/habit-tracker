@@ -11,6 +11,9 @@
  * - A tracker's colour: put data-label="brick|slate|mustard|moss|plum|kraft|grey"
  *   on an element and read the --l-* roles inside it. An absent or unknown
  *   label is grey. Never read the raw --<label>-* palette from a component.
+ *   A colour of the owner's own (D-37) is a hex on data-label; its roles are
+ *   not in this file: src/utils/customColor.js derives them to the same
+ *   contrast pairs and src/utils/labelStyles.js writes its rule on first use.
  * - "@group" comments name the sections the gallery (src/ui/gallery) shows.
  *
  * Every text pair is checked for AA in both themes by
@@ -87,21 +90,21 @@
   --night-dim: var(--checkin-dim);
   --night-faint: var(--checkin-faint);
 
-  /* @group The mark */
-  /* The app's mark (D-32; src/ui/BrandMark.jsx draws it from brandMark.js): a
+  /* @group The app's mark */
+  /* The app's mark (D-40; src/ui/BrandMark.jsx draws it from brandMark.js): a
      picture, so the same in both themes. Its tile is --checkin. The rows are
      the label solids as they were when it was drawn, and stay if a label's
      colour is ever changed. */
-  --mark-sheet: #FFFFFF;        /* the front sheet */
-  --mark-paper: #D5D3DC;        /* the sheet of paper behind it */
-  --mark-paper-far: #A9A7B3;    /* the last sheet */
-  --mark-cell: #E8E8E8;         /* a cell that isn't filled */
-  --mark-brick: #C8432B;        /* the rows, top to bottom */
-  --mark-mustard: #F2B53A;
-  --mark-moss: #1F7A50;
-  --mark-slate: #2563C9;
-  --mark-plum: #5B47D6;
-  --mark-shadow: #000000;       /* under each sheet, drawn at half strength */
+  --brand-sheet: #FFFFFF;        /* the front sheet */
+  --brand-paper: #D5D3DC;        /* the sheet of paper behind it */
+  --brand-paper-far: #A9A7B3;    /* the last sheet */
+  --brand-cell: #E8E8E8;         /* a cell that isn't filled */
+  --brand-brick: #C8432B;        /* the rows, top to bottom */
+  --brand-mustard: #F2B53A;
+  --brand-moss: #1F7A50;
+  --brand-slate: #2563C9;
+  --brand-plum: #5B47D6;
+  --brand-shadow: #000000;       /* under each sheet, drawn at half strength */
 
   /* @group On a label solid */
   /* Overlays on a check-in card or any label solid; the same in both themes. */
@@ -128,6 +131,8 @@
   /* @group Type */
   --font-display: 'Gabarito', ui-sans-serif, system-ui, sans-serif;
   --font-text: 'Rethink Sans', ui-sans-serif, system-ui, sans-serif;
+  /* A tracker's emoji (D-37): the device's own colour emoji, never a text face's outline. */
+  --font-emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji', sans-serif;
 
   --fw-regular: 400;
   --fw-medium: 500;
@@ -205,7 +210,12 @@
   --checkbox: 22px;
   --avatar-size: 40px;
   --icon: 20px;
-  --tabbar-h: 84px;         /* includes the home indicator inset */
+  /* Under the tabs: the home indicator's inset where there is one (an app on
+     the home screen), else the 8px the bar has above them. A mobile browser
+     with its own toolbar showing reports no inset, and draws that toolbar
+     below the bar. */
+  --tabbar-inset: max(8px, var(--safe-bottom));
+  --tabbar-h: calc(60px + var(--tabbar-inset));
   --sidebar-w: 232px;
   --rail-w: 320px;          /* 300-340 */
   --inspector-w: 340px;
@@ -238,6 +248,16 @@
   --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);  /* a sheet, a page or a step settling: fast, then a long soft stop */
   --motion-slide: 1;        /* multiply a slide distance by this; 0 under reduced motion */
+
+  /* @group Any colour (D-37) */
+  /* The ring round the swatch that opens the colour sheet, the hue slider's
+     track, and the colour field's fall to black. Paint, not roles: nothing
+     reads against them (the field's thumb and the slider's carry their own
+     white and ink rings). Gradients, so the iOS token export, which reads
+     colours, leaves them out. */
+  --spectrum: conic-gradient(from 0deg, #E5484D, #F2B53A, #46A758, #12A594, #3E63DD, #8E4EC6, #D6409F, #E5484D);
+  --spectrum-track: linear-gradient(to right, #FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000);
+  --shade-fall: linear-gradient(to top, #000000, transparent);
 
   /* @group Label palette (raw, light) */
   /* Read through data-label and --l-*, never directly. Roles:
@@ -538,4 +558,11 @@
   --l-dot: var(--kraft-dot);
   --l-bright: var(--kraft-bright);
   --l-ring: var(--kraft-ring);
+}
+
+/* The colour field's own hue at full strength (D-37). ui/ColorField.jsx sets
+   --hue, a number of degrees, on the element; a token on :root could not
+   read it there. */
+[data-hue] {
+  --hue-solid: hsl(var(--hue, 0) 100% 50%);
 }

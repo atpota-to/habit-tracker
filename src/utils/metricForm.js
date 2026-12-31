@@ -53,6 +53,7 @@ import { hasFieldVisibility, metricInputs, metricReadsPrivate, metricVisibilityW
 import { figureSpec, repeatsFigure } from './trackerPage.js'
 import { clampText } from './trackerDraft.js'
 import { toStored } from './scale.js'
+import { unitFor } from './connection.js'
 
 const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x)
 const listOf = (metrics) => (Array.isArray(metrics) ? metrics : [])
@@ -232,20 +233,29 @@ const viewer = (system) => (system ? { system, owner: true } : { owner: true })
  * direction 'none' (no target), 'increase' (At least) or 'decrease' (At
  * most); display the number typed (metricTargetSpec says in what: the
  * viewer's unit, seconds, seconds per km or mi…) and text what its input
- * holds ("6.21", "5:30"), null and '' without a target; spec
- * metricTargetSpec's (unit, step, decimals, the default direction).
+ * holds ("6.21", "5:30"), null and '' without a target; unit the one beside
+ * that number ("1 post"); spec metricTargetSpec's (unit, step, decimals, the
+ * default direction).
  */
 export function targetOf(spec, metric, { system } = {}) {
   const opts = viewer(system)
   const ts = metricTargetSpec(spec, metric, opts)
   const goal = metricGoalOf(metric)
   if (!goal) return { direction: 'none', display: null, text: '', spec: ts }
+  const display = metricTargetToDisplay(spec, metric, goal.targetValue, opts)
   return {
     direction: goal.direction,
-    display: metricTargetToDisplay(spec, metric, goal.targetValue, opts),
+    display,
     text: metricTargetInputText(spec, metric, goal.targetValue, opts),
+    // What a source counts reads in one beside a 1, as the goal's stepper has it.
+    unit: (metric.basis === 'value' && spec?.value?.connection ? unitFor(spec, display) : ts?.unit) || '',
     spec: ts,
   }
+}
+
+/** A pace target's amount, named by its distance: "Pace per km", a swim's "Pace per 100 m". */
+export function paceLegend(ts) {
+  return `Pace per ${ts?.count > 1 ? `${ts.count} ` : ''}${ts?.per}`
 }
 
 const withoutGoal = (metric) => {

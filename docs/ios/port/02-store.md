@@ -8,6 +8,7 @@ Scope: everything under `src/state/`:
 | `src/state/outbox.js` | 111 | Durable write queue (IndexedDB `tracker-outbox-v2`), keyed `did::collection::rkey` (+ space); stores whole ops, so the store's `since` and `versions` stamps ride in it |
 | `src/state/syncStore.js` | 55 | `{ online, pending, syncing, waited }` for the sync words; owns the online flag, signed in or out |
 | `src/state/spaceStore.js` | 398 | atproto Spaces capability + membership (one-directional, trackerStore imports it); forgets another account's cache (P9.1) |
+| `src/state/groupStore.js` | 926 | D-34: the Atmosphere Groups the account is in, its invites and what it does in them; all over the network, never the outbox (§1.17, §2.23a) |
 | `src/state/checkinDevice.js` | 345 | Device-local check-in settings (times, window, remind), Later, Let go, keyboard-shortcut flag; forgetting an account may keep the browser's push subscription (P9.1) |
 | `src/state/shareStore.js` | 63 | Device-local auto-share bookkeeping (cadence counters, first-post flag, milestone latches) |
 | `src/state/toastStore.js` | 101 | Toast queue; per-toast timers that hold while focused or pointed at; a toast with an action lives at least 8 s; a dismissed toast is `leaving` for 160 ms (it fades out) before it is removed |
@@ -59,7 +60,10 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
    codes, `VALIDATION_TRANSIENT_ERROR`, a `SCOPE_MISSING` with `base: true`)
    stops the drain with that op and the rest
    still queued, except a space write answered 501 (`MethodNotImplemented`),
-   which is dropped like a 4xx. Any other error is *permanent*: the op is
+   which is dropped like a 4xx. An *unclear* answer (`isUnclear`, §2.4: a bare
+   404, or any other 4xx with no name that isn't about the request itself) isn't
+   the host's: that op and the parts that follow it wait, and the rest goes on,
+   until three such answers in a row end the pass. Any other error is *permanent*: the op is
    dropped. The puts a
    pass drops are said in ONE toast ("A change couldn’t be saved and was
    reverted." or "{n} changes couldn’t be saved and were reverted.", its count
@@ -83,7 +87,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
    rkey `self`) are merge-written; a merge over a value that was never confirmed
    would wipe the PDS record, so writers refuse (or read first) unless the
    singleton is *known* (`state[slice] != null || known.has(slice)`).
-7. **The running clock** is the `to.atpota.tracker.timer/self` singleton (public
+7. **The running clock** is the `app.ethogram.timer/self` singleton (public
    tracker) or device-local only (tracker in a space). One global clock; stop
    commits a time-session entry. `load()` resolves the clock against the outbox
    (`resolveClock`) so a stale PDS read can never stop/resurrect a clock.
@@ -161,7 +165,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 | `sessionGen` | `0` | Bumped by `resetTrackers` (and by binding another account via reset); every async path captures it and drops its result if it changed |
 | `INITIAL_STATE` / `state` | see 1.2 | The observed state |
 | `known` | `new Set()` | Singleton slices whose value the PDS confirmed (record or absent) this session, or as of the snapshot |
-| `_occSeen` | `new Map()` | Check-in occurrence rkey → value as this device last saw it on the PDS (merge base) |
+| `_occSeen` | `new Map()` | Check-in occurrence rkey → value as this device last saw it on the PDS, or held it in the snapshot (merge base) |
 | `stopping` | `null` | Single-flight promise for `stopClock` |
 | `timerEpoch` | `0` | Bumped on every LOCAL running-clock change; `load()` compares |
 | `listeners` | `Set` | Subscribers (React `useSyncExternalStore`) |
@@ -199,7 +203,7 @@ at the end (2026-12-17: web 7ad3c23) lists what changed from `2ac5180`.
 | `_ambiguous` | `Set<opId>` | Entry and folder ops (any repo or space, as `_sent`) whose request left and got a retryable failure (no answer that can be trusted) |
 | `_landed` | `Set<tagKey>` | `"<entry or folder opKey>#<since>"` of public writes this tab saw land |
 | `_refusedSince` | `Set<tagKey>` | The same for writes this tab saw refused for good (and that cannot have landed) |
-| `_lastSince` | `0` | The last `since` this page stamped (strictly increasing; never reset, not even by `resetTrackers`) |
+| `_lastSince` | `0` | The last `since` this page stamped, or found on an op already queued as it stamps (strictly increasing; never reset, not even by `resetTrackers`) |
 | `_outboxLock` | `Promise.resolve()` | The one outbox lock per tab (`underOutboxLock`, §2.26) |
 | `_deletedRows` | `Map<"trackerUri::rkey", row>`, at most `DELETED_ROWS_MAX = 50` (oldest out first) | Form rows deleted this session as the store held them (joined), so an Undo puts back exactly what was stored, its part too |
 | `_partsState` | frozen `{ read: false, reachable: true }` | `getPartsState()`'s cached object (same object until a field changes) |
@@ -296,10 +300,10 @@ const SINGLETON_SLICE = {
 const SINGLETON_LOADERS = { preferences, progress, referral, profile, checkins } // svc.load*
 ```
 
-`TRACKER_COLLECTIONS` (from `services/trackerService.js`, NS = `to.atpota.tracker`):
+`TRACKER_COLLECTIONS` (from `services/trackerService.js`, NS = `app.ethogram`):
 `number, time, list, dataset, game, project, entry, folder, challenge,
 challengeParticipant, comment, follow, like, block, dashboard,
-dashboardWidget = to.atpota.tracker.dashboard.widget, preferences, progress,
+dashboardWidget = app.ethogram.dashboard.widget, preferences, progress,
 referral, profile, timer, checkins (setup singleton), checkin (one occurrence),
 entryPart, folderPart` (the last two only ever in the personal space).
 The two check-in NSIDs differ by one letter: always go through the constants.
@@ -323,9 +327,9 @@ The two check-in NSIDs differ by one letter: always go through the constants.
 | `status` | `'idle'\|'loading'\|'ready'\|'error'` | `ready` from a snapshot paint OR a landed load. `error` only from a failed load with nothing painted (no snapshot); it stays `error` through every retry until one lands |
 | `trackers` | `TrackerRow[]` | `{ substrate, uri, cid, rkey, space?, value }`, sorted newest first (`byNewest`) |
 | `entriesByTracker` | `{ [trackerUri]: EntryRow[] }` | Each list sorted `byEntryTime`. After a load a tracker with no entries has NO key (the overlay also deletes a key its deletes empty, and `deleteTracker` deletes the key), but the optimistic deletes (`clearDay`, `deleteTimeEntry`, `deleteListEntry`, `deleteRow`, `deleteGameSession`, a connected sync that removes every auto day) leave an empty array `[]` under the key until the next load. Readers must treat a missing key and `[]` alike. Optimistic rows are `{ rkey, value }` (no `uri`, no `cid`); loaded rows `{ uri, cid, rkey, value }` |
-| `entryParts` | `PartRow[]` | P8.3. The private parts of this account's form rows, read from its personal space: `{ uri, cid, rkey, space, value }`, `value` a `to.atpota.tracker.entryPart` (§2.9). Joined into `entriesByTracker` by rkey on every load (08 `fieldPrivacy.joinEntryParts`); a joined row carries `part` (below). Includes orphans (a part whose entry is gone: kept, never joined, never deleted). Persisted in the snapshot on this device; dropped by a load where spaces are known not to work here (§2.10). Order: a part written here goes first (`withPartRow`), a load's are in bundle order |
+| `entryParts` | `PartRow[]` | P8.3. The private parts of this account's form rows, read from its personal space: `{ uri, cid, rkey, space, value }`, `value` a `app.ethogram.entryPart` (§2.9). Joined into `entriesByTracker` by rkey on every load (08 `fieldPrivacy.joinEntryParts`); a joined row carries `part` (below). Includes orphans (a part whose entry is gone: kept, never joined, never deleted). Persisted in the snapshot on this device; dropped by a load where spaces are known not to work here (§2.10). Order: a part written here goes first (`withPartRow`), a load's are in bundle order |
 | `partsAt` | `ms \| null` | When this session last read the personal space's row parts whole. Never from the snapshot (`initTrackers` sets `null`), and cleared by a refused public entry write (§2.4), so a cold start or a refusal never takes the held parts for the whole list |
-| `folderParts` | `PartRow[]` | P8.4. The private parts of this account's areas (`value` a `to.atpota.tracker.folderPart`: `{ $type, folder, members, createdAt, updatedAt? }`, the area's whole order). Never joined into `folders` (leveling, the gate and the export read those); 08 `areas.areaMembers` joins on demand (`areaMembersOf`). Persisted on this device; held (not dropped) where spaces are known not to work |
+| `folderParts` | `PartRow[]` | P8.4. The private parts of this account's areas (`value` a `app.ethogram.folderPart`: `{ $type, folder, members, createdAt, updatedAt? }`, the area's whole order). Never joined into `folders` (leveling, the gate and the export read those); 08 `areas.areaMembers` joins on demand (`areaMembersOf`). Persisted on this device; held (not dropped) where spaces are known not to work |
 | `folderPartsAt` | `ms \| null` | When this session last read the area parts whole (or learned there can be none: spaces work and no personal space). Never from the snapshot; cleared by a refused public folder write |
 | `folders`, `challenges`, `participations` | `Row[]` | `{ uri, cid, rkey, space?, value }`, newest first |
 | `follows`, `likes`, `blocks`, `dashboards`, `widgets` | `Row[]` | `{ uri, cid, rkey, value }`, newest first (public repo only) |
@@ -367,7 +371,7 @@ writer that re-puts a row starts from `publicValueOf`, never the joined
 `value`, and the enqueue backstop refuses a public entry that gains a
 private value (§2.26). `PartRow` is `{ uri, cid, rkey, space, value }` with
 `uri` the space-record form `partRecordUri(space, did, rkey)`
-(`at://did/space/to.atpota.tracker.personal/self/did/to.atpota.tracker.entryPart/<rkey>`)
+(`at:space/<did>/app.ethogram.personal/self/<did>/app.ethogram.entryPart/<rkey>`)
 or, for an area, `folderPartUri(space, folderUri)`.
 
 ### 1.3 Lifecycle and sync
@@ -381,7 +385,7 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `forgetAccountOnDevice` | `(did, { keepDeviceSubscription = true } = {})` | P9.1. Another account signed in here (never the bound one: empty or the bound DID → nothing): remove its snapshot `tracker-cache-v2-<did>`, `forgetCheckinDeviceAccount(did, { keepSubscription: keepDeviceSubscription })`. Its outbox ops stay, keyed by its DID (§2.30) |
 | `deviceClockOf` | `(did) → bool` | P9.1. Falsy → false; the bound DID → `isLocalClock(state.runningTimer)` (the state, not the file); another → its snapshot's `runningTimer` through `isLocalClock`; no snapshot, unparsable JSON or no clock → false |
 | `attachConnectivityListeners` | private | `online` → `if (agent && did) resync()`. Nothing else: the online flag itself is `syncStore.js`'s, whose own `online`/`offline` listeners attach at module load (signed in or out) and run first, so the flag is already true when the resync starts (§1.17) |
-| `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()` |
+| `resync` | `async ()` (private; exported as `refresh`) | `_lastResyncAt = Date.now(); await flush(); await load()`, then `sendWaitingShares()` (§2.12), not waited for |
 | `startForegroundResync` | `({ minIntervalMs = 30000 } = {}) → stop()` | On `visibilitychange` to visible (or `pageshow` with `persisted`): if agent && did && online && `Date.now() - _lastResyncAt >= minIntervalMs` → `resync()` |
 | `useForegroundResync` | hook | mounts the above once |
 | `load` | `async ()` | §2.5 |
@@ -390,13 +394,13 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `_drainOutbox` | private async | §2.4 |
 | `bumpPending` | private | `setSync({pending: await countOps(did)})`, on error `setSync({pending: getSync().pending})` |
 | `newOpId` | private | `${Date.now().toString(36)}-${(++_opSeq).toString(36)}-${Math.random().toString(36).slice(2, 8)}` |
-| `enqueue` | `async (op)` | No `op.did` → return (signed out). Assign id. `journalWrite(op)` BEFORE the first await. `await addStamped([op])` (§2.26: under the outbox lock when the op is a part op or a public entry/folder op, which it stamps); on failure `journalForget(op)`, toast `'Couldn’t queue an offline change.'` (`'error'`), return. `await bumpPending(); scheduleFlush()` |
+| `enqueue` | `async (op)` | No `op.did` → return (signed out). Assign id. `journalWrite(op)` BEFORE the first await. `await addStamped([op])` (§2.26: under the outbox lock when the op is a part op or a public entry/folder op, which it stamps); it never fails: what the browser won't store the outbox holds in memory (§1.17). Offline and not stored → toast `'Couldn’t queue an offline change.'` (`'error'`); then always `await bumpPending(); scheduleFlush()` |
 | `enqueuePut` | `(collection, rkey, record, space = null, { prior, priorRoute, after = false } = {})` | `dest = space \|\| inferSpace(collection, record)`; `refusePrivateLeak(collection, record, space, dest, prior, rkey, priorRoute)` → refused: its toast, resolved, NOTHING queued (§2.26); else op `{ key: opKey(did, collection, rkey, dest), did, type:'put', collection, rkey, record, space: dest, ts: Date.now() + (after ? 1 : 0) }` |
 | `enqueueBatch` | `async (items)` | P8.3. One write's ops in ONE outbox transaction (a row and its part, an area and its part, an import's rows, a tracker's entry and part deletes). §2.26 has the exact steps |
 | `addStamped` | private `(list) → Promise` | No op in `list` is stamped (`isPartOp`, or an entry/folder op with no space) → plain `addOp`/`addOps`. Else under the outbox lock: read what is queued (one `getOp(key)` for a single op, else `getOps(did)` by key), `stampOps(list, queued)`, then `addOp`/`addOps`. A read that fails queues nothing |
 | `enqueueDelete` | `(collection, rkey, space = null)` | op `{ key: opKey(did, collection, rkey, space), did, type:'delete', collection, rkey, space, ts }` (no inference) |
 | `enqueueDeletes` | `async (collection, rkeys, space = null)` | Empty or no did → return. Builds all ops (ids now), journals all, ONE `addStamped(ops)` (one transaction); failure → forget all + same toast. Then `bumpPending`, `scheduleFlush` |
-| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`; errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
+| `persist` | private | No did → nothing. `localStorage[tracker-cache-v2-<did>] = JSON.stringify({trackers, entriesByTracker, entryParts, folderParts, folders, challenges, participations, follows, likes, blocks, dashboards, widgets, preferences, progress, referral, profile, runningTimer, checkins, checkinRecords, known: [...known]})`, then `persistHere()`: what only this device knows, `{ recount, clock }`, the trackers to count again and a clock on a space tracker, in `tracker-only-here-<did>`, writing only what this tab changed over what is there by then, since two tabs save the snapshot over each other (iOS has one page: `recount` and the clock stay in `StoreSnapshot`); errors swallowed (a quota overflow keeps the LAST snapshot that fit: never strip parts or routes to make it fit, an edit from a cold paint re-puts the row it holds). `partsAt`/`folderPartsAt` are never written |
 | `readCache` | private | parse or null |
 
 ### 1.4 Load internals
@@ -413,13 +417,14 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `byNewest(a, b)` | | `String(b.value?.updatedAt \|\| b.value?.createdAt \|\| '').localeCompare(String(a.value?.updatedAt \|\| a.value?.createdAt \|\| ''))` |
 | `clockFrom(v)` | | `v?.tracker ? { trackerUri: v.tracker, startedAt: v.startedAt, category: v.category \|\| null, note: v.note \|\| null } : null` |
 | `sameClock(a, b)` | | same `trackerUri` and same `startedAt` |
-| `resolveClock(timerRec, timerLocal, epochAtStart)` | `→ { running, handoff?, dropSingleton? }` | §2.8 |
-| `settleClock({handoff, dropSingleton})` | | `dropSingleton` → `enqueueDelete(timer,'self')`; `handoff` → `commitClockAt(handoff.running, handoff.endedAt)` (both fire-and-forget) |
-| `commitClockAt(running, endedAt)` | async | tracker = current(running.trackerUri); none or archived → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
+| `resolveClock(timerRec, timerLocal, epochAtStart, rows)` | `→ { running, handoff?, drop? }` | §2.8 |
+| `settleClock({handoff, drop})` | async | `handoff` → tracker = `clockTracker(handoff.running)` (it throws → return, both clocks as they were; the session or `timerEpoch` changed since → return), then `endUnlessLogged(tracker, handoff.running, handoff.endedAt)`; `drop` → the timer's delete, knowing `drop` (fire-and-forget) |
+| `clockTracker(running)` | async | the tracker held here; else, when the URI is this account's own public `…time`, its record off the host; `null` when it's gone or not one; throws when that can't be told yet |
+| `endUnlessLogged(tracker, running, endedAt)` | async | none or archived → return; a session with `running.startedAt` there already → return; `Date.parse(endedAt) - Date.parse(startedAt) >= 1000` else return; `addTimeEntry(tracker, {startedAt, endedAt, category, note})` |
 | `mergeSpaceData(base, read)` | async `→ {trackers, entriesByTracker, folders, challenges, participations, entryParts, folderParts, partial, partsRead?, folderPartsRead?}` | §2.10 |
 | `withHeldSpaceRecords(base)` | | base + every space record already in state (trackers re-sorted byNewest; entries for space-URI trackers copied over; `entryParts` and `folderParts` the held ones in a space) |
 | `heldInSpaces(list)` | | `list.filter(r => spaceOf(r))` |
-| `partsOfGoneTrackers(parts, trackers)` | `→ PartRow[]` | Well-formed parts of this account (08 `fieldPrivacy.isPartRow`) in its personal space whose `value.tracker` is `at://did/to.atpota.tracker.dataset/<rkey>` and not among `trackers`' URIs. A part whose tracker stands but whose entry is gone is NOT one (kept) |
+| `partsOfGoneTrackers(parts, trackers)` | `→ PartRow[]` | Well-formed parts of this account (08 `fieldPrivacy.isPartRow`) in its personal space whose `value.tracker` is `at://did/app.ethogram.dataset/<rkey>` and not among `trackers`' URIs. A part whose tracker stands but whose entry is gone is NOT one (kept) |
 | `deleteParts(parts)` | async | Row parts of gone trackers: grouped by space, each `opKey(did, entryPart, rkey, space)` once a session (`_partsSwept`), one `enqueueDeletes(entryPart, rkeys, space)` per space |
 | `deleteFolderParts(parts)` | async | Area parts of gone folders: each once a session (`_folderPartsSwept`), `enqueueDelete(folderPart, rkey, space)` one by one |
 | `partRkey(p)` | | `p?.rkey \|\| rkeyOfUri(p?.uri)` |
@@ -435,24 +440,24 @@ or, for an area, `folderPartUri(space, folderUri)`.
 | `inferSpace(collection, record)` | private | For field in `['tracker','challenge','subject']` in that order: if the field is a string with a space: return that space iff `spaceAcceptsCollection(parseSpaceUri(space).type, collection)`, else return `null` (the FIRST space-naming parent decides; it does not keep looking). No parent names a space → `null` |
 
 `spaceAcceptsCollection(type, collection)` (constants/spaces.js):
-personal (`to.atpota.tracker.personal`) accepts `number, time, list, dataset,
+personal (`app.ethogram.personal`) accepts `number, time, list, dataset,
 game, project, entry, folder, entryPart, folderPart` (the last two since P8.3
 and P8.4, personal only; `inferSpace` never routes them: their writers pass
-`privatePartSpace()` explicitly); group (`to.atpota.tracker.group`) accepts
+`privatePartSpace()` explicitly); group (`app.ethogram.group`) accepts
 `challenge, challengeParticipant, number, time, list, dataset, game, project,
-entry, folder, comment`. Space URIs: `at://{authority}/space/{type}/{skey}` and
+entry, folder, comment`. Space URIs: `at:space/{authority}/{type}/{skey}` and
 records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
-`u.startsWith('at://') && u.slice(5).split('/')[1] === 'space'`.
+`u.startsWith('at:space/')` (01 §3.4).
 
 ### 1.6 Connected trackers (auto-tracking)
 
 | JS | Signature | Returns |
 |---|---|---|
 | `syncConnectedTracker` | `async (tracker, { history = false, records = null, capped = false } = {})` | `{ ok, capped?, changed? }` (§2.11). P10: `records`, an array of record values already read, is used in place of the read, with `!!capped` as its cap; anything not an array reads the collection as before |
-| `syncAllConnections` | private `async (trackers)` | sequentially forward-syncs every `hasConnection` tracker |
+| `syncAllConnections` | private `async (trackers)` | sequentially forward-syncs every `hasConnection` tracker that isn't archived |
 | `refreshConnection` | `(tracker)` | `syncConnectedTracker(tracker, { history: false })` |
-| `backfillConnectedTracker` | `async (tracker)` | history sync; if ok → `updateTracker(tracker, { connection: { ...(current connection \|\| tracker.value.connection), backfilledAt: nowIso() } })` |
-| `backfillWithFeedback` | `async (tracker)` | toasts the result (§2.11) |
+| `backfillConnectedTracker` | `async (tracker)` | history sync; if ok, and the tracker is still connected as it was when asked (the same definition and `connectedAt`) → `updateTracker(tracker, { connection: { ...current connection, backfilledAt: nowIso() } })` |
+| `backfillWithFeedback` | `async (tracker)` | archived → its toast, `{ ok: false }`; else toasts the result (§2.11) |
 | `previewConnection` | `(connection, scale = 0)` | no agent/did/collection → `null`; else `connSvc.previewConnection(agent, did, connection, scale)` → `{ records, entries, capped }` |
 | `fetchRepoCollections` | `()` | no agent or no did → `[]`; else `connSvc.listRepoCollections` (null when the read failed) |
 | `fetchSampleFields` | `(collection)` | no agent, did or collection → `{ sample: null, fields: [] }`; else `connSvc.fetchSampleFields(agent, did, collection)` |
@@ -466,8 +471,9 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 | JS | Signature | Purpose |
 |---|---|---|
 | `logShareContent` | private `(tracker, { note, event='log', valueScaled, share })` | `accountabilityPost({ name, substrate, event, figure: logShareFigure(cur, entries, { valueScaled: valueScaled ?? null }), note, share: share \|\| v.share \|\| null, handle: myHandle, ref: myHandle \|\| did })` → `{ message, embed, link, ogImageUrl }` |
-| `maybeAutoShare` | private async `(tracker, { isNew, note, valueScaled, prevMaxScaled })` | §2.12 |
-| `maybeAutoShareMilestone` | private async `(tracker)` | §2.12 |
+| `maybeAutoShare` | private async `(tracker, { isNew, rkey, valueScaled, prevMaxScaled })` | §2.12. Swift: `(tracker, entry: rkey)` |
+| `maybeAutoShareMilestone` | private async `(tracker, step)` | §2.12 |
+| `sendWaitingShares` | private async `()` | §2.12: sends the posts that are due |
 | `saveShareConfig` | `(tracker, cfg)` | `updateTracker(tracker, { share: cfg && cfg.enabled ? cfg : { ...(cfg \|\| {}), enabled: false } })` |
 | `markTrackerShared` | `(trackerUri)` | `shareStore.markSharedBefore(did, trackerUri)` |
 | `setAutoShareEnabled` | `(enabled)` | `savePreferences({ autoShareEnabled: !!enabled })` |
@@ -478,7 +484,7 @@ records `…/{skey}/{authorDid}/{collection}/{rkey}`; `isSpaceUri(u)` is
 
 ### 1.8 Entry actions (one row per export)
 
-Common record skeleton for every entry: `{ $type: 'to.atpota.tracker.entry',
+Common record skeleton for every entry: `{ $type: 'app.ethogram.entry',
 tracker: tracker.uri, trackerKind: <substrate>, date, …, visibility:
 tracker.value?.visibility || 'unlisted', createdAt: nowIso() }`. Every put goes
 through `enqueuePut(entry, rkey, record)` and so infers its space from
@@ -491,32 +497,32 @@ columns below list what follows it.
 
 | Export | Signature | Guards | Optimistic set | Outbox | After |
 |---|---|---|---|---|---|
-| `logNumber` | `async (tracker, value, opts = { op?, date?, note? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, note, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
-| `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: trimmed note if non-blank else preset.note })` | | |
+| `logNumber` | `async (tracker, value, opts = { op?, date?, note?, presetNote? }) → {ok}` | `!usesDayRkey` → `{ok:false}` silently; `refuseArchived`; connected → toast "It logs itself…"; then (after computing the `op: 'add'` sum) `checkGuardrail` on the final value (the passed tracker as its fifth argument since P8.1, §2.9) → toast its message, `{ok:false}`, nothing written. The record's note: `note`, else the day's own, else `presetNote` (00 C-257) | upsert by date (`upsertEntryByDate`) of `{rkey, value: record}` | put `entry/<deterministicEntryRkey(uri,date)>` | `maybeAutoShare(tracker, {isNew: no prior entry that date, rkey, valueScaled: next, prevMaxScaled: allTimeMaxScaled(priorList)})` |
+| `applyPreset` | `(tracker, preset, note) → Promise` | `!preset \|\| preset.value == null` → resolved | via `logNumber(tracker, preset.value, { op: preset.op === 'add' ? 'add' : 'set', note: the trimmed note, presetNote: preset.note })` | | |
 | `clearDay` | `async (tracker, date?)` | `!usesDayRkey` → return; connected → return (silent) | remove the date's entry; `_counterState.delete(uri::d)` | delete `entry/<dayRkey>` (space = `spaceOf(tracker)`) | |
 | `editDay` | `async (tracker, date, value, opts = { note? }) → {ok}` | `!usesDayRkey` → `{ok:false}`; connected → toast + `{ok:false}`; guardrail (with the tracker, as `logNumber`'s). NO archived check | upsert | put day rkey | no auto-share |
 | `tapToggle` | `(tracker, entries, opts = { note? })` | | `today = todayValueScaled(entries) \|\| 0`; `haptic(today >= 1 ? 'light' : 'medium')`; `today >= 1 ? clearDay(tracker) : logNumber(tracker, 1, { note })` | | |
 | `untapToggle` | `(tracker, entries)` | | `clearDay(tracker)` | | |
-| `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 | put day rkey (coalesced) | auto-share on a new day only |
-| `addTimeEntry` | `async (tracker, { startedAt, endedAt, category, note, durationSeconds }) → {ok, rkey}` | substrate !== 'time' → `{ok:false}`; archived; invalid dates → `{ok:false}` | append + sort | put `entry/<TID>` | `maybeAutoShare(tracker, { isNew: true, note: body, valueScaled: value })`. Does NOT recompute `timerConflicts` |
+| `stepCounter` | `(tracker, delta = 1, opts = { date?, note? }) → Promise<{ok, value?}>` | `!usesDayRkey`, archived, connected (toast) → `{ok:false}` | §2.13 (the day keeps its note unless one is given) | put day rkey (coalesced) | auto-share on a new day only |
+| `addTimeEntry` | `async (tracker, { startedAt, endedAt, category, note, durationSeconds }) → {ok, rkey}` | substrate !== 'time' → `{ok:false}`; archived; invalid dates → `{ok:false}` | append + sort | put `entry/<TID>` | `maybeAutoShare(tracker, { isNew: true, rkey })`. Does NOT recompute `timerConflicts` |
 | `editTimeEntry` | `async (tracker, entry, { startedAt, endedAt, category, note }) → {ok}` | no `entry.rkey` → `{ok:false}`; invalid dates → `{ok:false}`. NO archived check | replace by rkey; recompute `timerConflicts` | put same rkey | |
 | `deleteTimeEntry` | `async (tracker, entry)` | no rkey → return | filter by rkey; recompute `timerConflicts` | delete rkey (space of tracker) | |
-| `addListEntry` | `async (tracker, { text, title, choice, date, images }) → {ok, rkey}` | trimmed text and choice both empty → `{ok:false}`; archived | append + sort | put TID | `maybeAutoShare(tracker, { isNew: true, note: body })` |
+| `addListEntry` | `async (tracker, { text, title, choice, date, images }) → {ok, rkey}` | trimmed text and choice both empty → `{ok:false}`; archived | append + sort | put TID | `maybeAutoShare(tracker, { isNew: true, rkey })` |
 | `editListEntry` | `async (tracker, entry, { text, title, choice, images }) → {ok}` | no rkey; resulting body and pick both empty → `{ok:false}` | replace by rkey | put same rkey | |
 | `deleteListEntry` | `async (tracker, entry)` | no rkey → return | filter | delete rkey | |
-| `addRow` | `async (tracker, { fields, date, note, images }) → {ok, rkey}` | archived; no field with `key != null` → `{ok:false}`; 08 `fieldPrivacy.splitRow(cur, rows)` → `{ entryFields, partFields }`; private values with no part space (or `partFor` null) → `sayUnsavedPrivate(unsavedPrivateWords(cur, keys))` and, with no public field left, `{ok:false}`; `refusesPublicRow(record, undefined)` → `{ok:false}` | append the row (joined with its part row when there is one) + sort; `entryParts = withPartRow(...)` | ONE `enqueueBatch`: put `entry/<TID>` (`fields: entryFields`), then (with a part) put `entryPart/<same TID>` in `privatePartSpace()`, `after: true`, `base: null` | `maybeAutoShare(tracker, { isNew: true, note: body })`. Returns `{ ok, rkey }`, never the part |
+| `addRow` | `async (tracker, { fields, date, note, images }) → {ok, rkey}` | archived; no field with `key != null` → `{ok:false}`; 08 `fieldPrivacy.splitRow(cur, rows)` → `{ entryFields, partFields }`; private values with no part space (or `partFor` null) → `sayUnsavedPrivate(unsavedPrivateWords(cur, keys))` and, with no public field left, `{ok:false}`; `refusesPublicRow(record, undefined)` → `{ok:false}` | append the row (joined with its part row when there is one) + sort; `entryParts = withPartRow(...)` | ONE `enqueueBatch`: put `entry/<TID>` (`fields: entryFields`), then (with a part) put `entryPart/<same TID>` in `privatePartSpace()`, `after: true`, `base: null` | `maybeAutoShare(tracker, { isNew: true, rkey })`. Returns `{ ok, rkey }`, never the part |
 | `editRow` | `async (tracker, entry, { fields, note }) → {ok}` | no rkey. A row with a part (`splitBaseRow(stored, entry).part`) or a form with a private column → `editSplitRow` (§2.26). Else as before, plus: a record carrying `route` asks `refusesPublicRow(record, undefined, priorRoute)` first | replace | put same rkey (`priorRoute` passed) | |
 | `deleteRow` | `async (tracker, entry)` | no rkey | filter; `part = knownPart(...)` (from the stored row, else the passed one); a held row with a part, a private column, private routes or a public route is remembered (`rememberDeletedRow`, joined with its part); with a part, `entryParts = withoutPartRow(...)` | ONE `enqueueBatch`: delete `entry` (space of tracker), then, ONLY when the store holds the part in the personal space, delete `entryPart` (`after: true`, `base: part.value ?? null`). Never a blind part delete | |
 | `startGameSession` | `async (tracker, { opponent, date }) → {ok, rkey}` | archived | upsert by rkey (`putGameSession`) | put TID | |
 | `addGameRound` | `async (tracker, session, round) → {ok}` | session not in state → `{ok:false}` | rounds + total | put same rkey | |
 | `editGameRound` | `async (tracker, session, index, round) → {ok}` | idem | | | |
 | `deleteGameRound` | `async (tracker, session, index) → {ok}` | idem | re-index | | |
-| `endGameSession` | `async (tracker, session, { result }) → {ok}` | idem | endedAt + result | | `maybeAutoShare(tracker, { isNew: true })` |
+| `endGameSession` | `async (tracker, session, { result }) → {ok}` | idem | endedAt + result | | `maybeAutoShare(tracker, { isNew: true, rkey: session.rkey })` |
 | `setGameResult` | `async (tracker, session, result) → {ok}` | idem | result only | | |
 | `setGameOpponent` | `async (tracker, session, opponent) → {ok}` | idem | opponent only | | |
 | `deleteGameSession` / `cancelGameSession` | `async (tracker, session)` | no rkey → return | filter | delete | |
-| `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true })` |
-| `restoreEntry` | `async (tracker, entry)` → `undefined`, or `restoreSplitRow`'s `{ ok }` on the split path (no caller reads it; Swift returns `Void`) | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `return restoreSplitRow(...)` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `createdAt \|\| rkey` (NOT byEntryTime); recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
+| `logGameSession` | `async (tracker, { rounds, opponent, result, date }) → {ok, rkey}` | archived | upsert | put TID | `maybeAutoShare(tracker, { isNew: true, rkey })` |
+| `restoreEntry` | `async (tracker, entry)` → `undefined`, or `restoreSplitRow`'s `{ ok }` on the split path (no caller reads it; Swift returns `Void`) | no rkey/value, or rkey already present → return. `entry.part`, a remembered row with a part, or a dataset entry of a form with a private column → `return restoreSplitRow(...)` (§2.26). Else a record with `route` asks `refusesPublicRow(entry.value, undefined, priorRoute)` → return | append, sort by `byEntryTime`; recompute conflicts only when `entry.value.trackerKind === 'time'` | put `entry.rkey` with `entry.value` (`priorRoute`) | |
 | `setEntryVisibility` | `async (tracker, entry, visibility) → {ok}` | no rkey/value → `{ok:false}`; already that visibility → `{ok:true}` no write. A row with a part or a form with a private column: compares and puts the STORED public record (`publicValueOf(splitBaseRow(...))`) with the new visibility, after `refusesPublicRow(record, prior, priorRoute)` → `{ok:false}`; the part is untouched and the store keeps the joined row with the new visibility. Any other row: already that visibility → `{ok:true}`; a record with `route` asks `refusesPublicRow(record, undefined, priorRoute)` → `{ok:false}` (asked before anything changes) | `vis = visibility === 'public' ? 'public' : 'unlisted'` | put same rkey (`prior`, `priorRoute` on a split row; `priorRoute` alone on any other); never a part op | |
 
 ### 1.9 Running clock
@@ -544,9 +550,9 @@ columns below list what follows it.
 | `keepReachableLinks` | private `(milestones, space)` | a row whose `trackerUri` can't be referenced from `space` → `{ ...rowWithoutTrackerUri, done: false }` |
 | `putProject` | private `(tracker, milestones)` | `record = { ...tracker.value, milestones: stripLinkedDone(keepReachableLinks(ms, spaceOf(tracker))), $type: project, updatedAt: nowIso() }`; replace tracker value in state; persist; `enqueuePut(project, tracker.rkey, record, spaceOf(tracker))` |
 | `refuseLink` | private `(project, trackerUri)` | can't reference → toast `LEAK_REFUSED.milestone` (`'error'`), true |
-| `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur)` |
-| `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: ms.length }` (no trim, no archived check) |
-| `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: ms.length }` |
+| `toggleMilestone` | `(tracker, milestoneId) → Promise` | archived (`refuseArchived`, so it toasts `This tracker is archived. Unarchive it to log.`) → `{ok:false}`; an id that matches no row still rewrites the record unchanged (fresh `updatedAt`, haptic `'light'`); linked target → toast 'This milestone completes automatically from its linked tracker.' `{ok:false}`; `haptic(becomingDone ? 'medium' : 'light')`; flip `done`, `doneAt = !m.done ? nowIso() : undefined`; putProject; if becoming done → `maybeAutoShareMilestone(cur, milestoneId)` |
+| `addMilestone` | `(tracker, title)` | append `{ id: generateRkey(), title, done: false, order: nextStepOrder(ms) }`, one past the greatest `order` drawn (05; no trim, no archived check) |
+| `addLinkedMilestone` | `(tracker, { trackerUri, title })` | no trackerUri → `{ok:false}`; refuseLink → `{ok:false}`; append `{ id, title, trackerUri, order: nextStepOrder(ms) }` |
 | `relinkMilestone` | `(tracker, milestoneId, trackerUri)` | trackerUri truthy and refused → `{ok:false}`; truthy → drop done/doneAt, set trackerUri; falsy → drop trackerUri, `done: false, doneAt: undefined` |
 | `removeMilestone` | `(tracker, milestoneId)` | filter |
 | `renameMilestone` | `(tracker, milestoneId, title)` | trimmed empty → resolved; set title |
@@ -621,8 +627,8 @@ columns below list what follows it.
 | `singletonReady(slice)` | private `→ Promise<bool>` | `confirmSingleton`; false → toast `NOT_LOADED[slice]` (`'info'`, 4000) when defined |
 | `savePreferences` | `async (fields = {})` | no did → return; not known and not ready → return; `record = { ...cur, ...fields, $type, createdAt: cur.createdAt \|\| now, updatedAt: now }`; `set({ preferences: { uri, cid: state.preferences?.cid \|\| null, rkey:'self', value } })`; persist; put `preferences/self` |
 | `saveProfile` | `async (fields = {}) → {ok}` | no did → `{ok:false}`; not known/ready → `{ok:false}`; `record = { ...cur, ...fields }`; every key of `fields` whose value `== null` is DELETED; `$type`, `createdAt = cur.createdAt \|\| now`, `updatedAt`; set; persist; put; `{ok:true}` |
-| `getBskyProfileRecord` | `async () → value \| null` | `svc.loadBskyProfileRecord(agent, did)` (`app.bsky.actor.profile/self`), errors → null |
-| `importBskyProfile` | `async () → { ok, empty?, refused? }` | none → `{ ok:false, empty:true }`; copy truthy `displayName`, `description`, `avatar`, `banner` (blob refs as is); `saveProfile`; `{ ok: res?.ok !== false, refused: res?.ok === false }` |
+| `getBskyProfileRecord` | `async () → value \| null` | `svc.loadBskyProfileRecord(agent, did)` (`app.bsky.actor.profile/self`); null: there is none; a failed read throws |
+| `importBskyProfile` | `async () → { ok, empty?, refused? }` | a failed read throws, nothing written; none → `{ ok:false, empty:true }`; copy truthy `displayName`, `description`, `avatar`, `banner` (blob refs as is); `saveProfile`; `{ ok: res?.ok !== false, refused: res?.ok === false }` |
 | `saveProgress` | `async (fields = {})` | no did → return; not known and `confirmSingleton` false → return QUIETLY (no toast); merge like preferences |
 | `equipBadge` | `(badgeId)` | `saveProgress({ equippedBadge: badgeId \|\| '' })` |
 | `markLevelClaimed` | `(level)` | `saveProgress({ claimedLevel: Math.max(0, Math.floor(level) \|\| 0) })` |
@@ -637,7 +643,7 @@ columns below list what follows it.
 | `quickLogMode` | `(uri)` | `modeFor(getQuickLog(), uri)` |
 | `setQuickLogMode` | `async (uri, mode)` | not known and not ready → return; `saveQuickLog(applyMode(getQuickLog(), uri, mode))` |
 
-### 1.14 Check-in setup (`to.atpota.tracker.checkins/self`)
+### 1.14 Check-in setup (`app.ethogram.checkins/self`)
 
 | Export / private | Signature | Behaviour |
 |---|---|---|
@@ -668,7 +674,7 @@ columns below list what follows it.
 | `pauseCheckins` | `async (until) → { ok }` | §2.18 |
 | `resumeCheckins` | `async ()` | §2.18 |
 
-### 1.15 Check-in occurrences (`to.atpota.tracker.checkin/<id>-<date>-<n>`)
+### 1.15 Check-in occurrences (`app.ethogram.checkin/<id>-<date>-<n>`)
 
 | Export / private | Signature | Behaviour |
 |---|---|---|
@@ -678,7 +684,7 @@ columns below list what follows it.
 | `enqueueOccurrence(rkey, record)` | private async | §2.19 |
 | `noteOccurrencesSeen(records, local)` | private | §2.19 |
 | `isOccurrencePut(op)` | private | `op.type === 'put' && !op.space && op.collection === checkin` |
-| `isRecordNotFound(e)` | private | `e?.code === 'RecordNotFound' \|\| e?.status === 404 \|\| /could not locate record/i.test(String(e?.message \|\| ''))` |
+| `isRecordNotFound(e)` | `utils/recordNotFound.js` | `code` or `error` is `'RecordNotFound'`, or the message matches `/could not locate record\|record not found/i`; never the status alone (00 C-250); `isRecordMissing(e, rkey, list)` asks the collection's list about a 404 that doesn't say (00 C-263) |
 | `mergedOccurrence(op)` | private async | §2.19 |
 | `occurrenceFlushed(op, written)` | private | §2.19 |
 | `entriesWithout(entries, trackerUri, also = [])` | private | remove every URI that belongs to `trackerUri` (each current entry's `uri`, and `at://did/entry/<rkey>` for each rkey) or is in `also` |
@@ -696,7 +702,7 @@ columns below list what follows it.
 | `isFollowing(did)` / `isLiked(uri)` / `isBlocked(did)` | membership by `value.subject` |
 | `blockedDids()` | `blocks.map(b => b.value?.subject).filter(Boolean)` |
 | `getDefaultEngagement()` | `preferences.value.defaultEngagement \|\| 'everyone'` |
-| `getDefaultVisibility()` | `preferences.value.defaultVisibility === 'public' ? 'public' : 'unlisted'` |
+| `getDefaultVisibility()` | `healthData.startsAs(preferences?.value, { known })` (D-35): Public when never set; `unlisted` until a whole load has said whether there is a preferences record |
 | `getShowStreak()` | `preferences.value.showStreak === true` |
 | `getCheckins()` | `checkinList()` |
 | `checkinById(id)` | check-in or null |
@@ -722,17 +728,19 @@ columns below list what follows it.
 
 **`outbox.js`** (IndexedDB `tracker-outbox-v2`, store `ops`, keyPath `key`, version 1):
 
-Unchanged in behaviour since `71efad6`: only its header comment grew (the
-store stamps `since` and `versions` on its ops before `addOp`/`addOps`, and
-one write's ops go in one `addOps` transaction). It stores whole op objects,
-so every field the store adds rides in it opaquely.
+The store stamps `since` and `versions` on its ops before `addOp`/`addOps`,
+and one write's ops go in one `addOps` transaction. It stores whole op
+objects, so every field the store adds rides in it opaquely. What the browser
+won't store (a full disk, no IndexedDB, a lost connection) is held in memory,
+all of one `addOps` or none, and laid over what is stored by every read, so it
+is sent like the rest (iOS: C-241).
 
 | Export | Signature | Behaviour |
 |---|---|---|
 | `opKey` | `(did, collection, rkey, space = null) → string` | `` space ? `${did}::${space}::${collection}::${rkey}` : `${did}::${collection}::${rkey}` `` |
 | `addOp` | `async (op)` | `put` (replace by key) |
 | `addOps` | `async (ops)` | empty → return; all puts in ONE transaction |
-| `deleteOp` | `async (key)` | delete |
+| `isStored` / `store` | `() → bool` / `async () → bool` | is everything queued stored; `store` tries again |
 | `deleteOpIf` | `async (key, op)` | in one readwrite transaction: get; none → nothing; `same = (op?.id != null \|\| cur.id != null) ? cur.id === op?.id : cur.ts === op?.ts`; same → delete |
 | `getOps` | `async (did) → op[]` | all ops, filtered `o.did === did`, sorted `a.ts - b.ts` (stable over IndexedDB's key order, so ties are key-ascending) |
 | `getOp` | `async (key) → op \| undefined` | |
@@ -755,23 +763,23 @@ so every field the store adds rides in it opaquely.
   listens; signed in, the tracker store's own `online` listener adds the
   resync (§1.3).
 
-**`spaceStore.js`**: state `{ status: 'idle'|'checking'|'ready'|'unsupported', supported: false, reason: null|'backend'|'pds', personal: null, groups: [{ uri, authority, skey, mine }], membersBySpace: { uri: [{ did, read, write }] }, labelsBySpace: { uri: name|null }, busy: false, error: null, errorStatus: null }`. Private: `agent`, `did`, `oauthClient`, `loadedFor`, `gen`. Cache key `tracker-spaces-<did>` holding `{ supported, personal, groups, labelsBySpace }`.
+**`spaceStore.js`**: state `{ status: 'idle'|'checking'|'ready'|'unsupported', supported: false, reason: null|'backend'|'pds', personal: null, groups: [{ uri, authority, skey, mine }], membersBySpace: { uri: [{ did, read, write }] }, membersRead: { uri: bool }, labelsBySpace: { uri: name|null }, busy: false, error: null, errorStatus: null }`. Private: `agent`, `did`, `oauthClient`, `loadedFor`, `gen`, `nameReads` (space → the read of its name under way). Cache key `tracker-spaces-<did>` holding `{ supported, personal, groups, labelsBySpace }`, the names only of the groups that have one.
 
 | Export | Signature | Behaviour |
 |---|---|---|
 | `subscribeSpaces(l)` / `getSpaceState()` / `useSpaces()` | | |
 | `allSpaceUris()` | `→ string[]` | `[personal, ...groups.map(g => g.uri)].filter(Boolean)` (personal first) |
-| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'unsupported' })`, else `set({ status: 'checking' })`; `await refreshSpaces()` |
-| `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor; `spaces.resetSupportCache()`; reset state to idle defaults |
-| `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` (signing out of another account, §2.30) |
+| `initSpaces` | `async (client, did)` | needs `client.agent` and did; sets oauthClient/agent/did; same DID → return; `loadedFor = did`; cache → `set({ supported: !!c.supported, personal, groups, labelsBySpace, status: c.supported ? 'ready' : 'unsupported' })`, else `set({ status: 'checking' })`; `await refreshSpaces()`. An address or a name in the cache that isn't `isSpaceUri` is left out: an earlier build kept it in the alpha's form (C-290) |
+| `resetSpaces` | `({ forgetCache = false })` | forget cache when asked; `gen++`; clear agent/did/client/loadedFor and `nameReads`; `spaces.resetSupportCache(did)`; reset state to idle defaults. Swift forgets the support only with `forgetCache`: nothing on the web calls it without, and here a switch does, which there only opens the page anew |
+| `forgetSpacesCacheOf` | `(did)` | P9.1. Falsy or the bound DID → nothing; else remove `tracker-spaces-<did>` and `spaces.resetSupportCache(did)` (signing out of another account, §2.30) |
 | `refreshSpaces` | `async ({ force = false }) → { answered, listed }` | §2.23 |
 | `ensurePersonalSpace` | `async () → uri \| null` | needs supported; existing → it; `busy`; `spaces.ensurePersonalSpace(agent, did)`; success → `personal`, cache; failure → `busy:false, error`, toast 'Couldn’t create your private space.' (`'error'`), null |
-| `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
+| `createGroup` | `async ({ name, description, members = [] }) → uri \| null` | gone from both since 25 December 2026: `createGroupSteps` makes every group (update log). It was: supported; busy; `spaces.createGroupSpace`; prepend `{ uri, authority, skey, mine: true }`; label when name; failure → toast 'Couldn’t create the group space.' |
 | `createGroupSteps` | `async ({ name, description, members = [] }, resume = null) → { uri, failed, pending, named, error, unsupported?, stale? }` | §2.23 |
 | `nameGroup` | `async (space, { name, description }) → bool` | trimmed name required; `writeSpaceDescriptor`; label = trimmed; failure → toast 'Couldn’t name the group.' false |
-| `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; mark `null` in flight; read; set `name \|\| null`; cache; errors → null (the null marker stays) |
-| `loadMembers` | `async (space) → members` | read → `membersBySpace[space]`; failure → `[]` stored, no toast |
-| `addMember` | `async (space, memberDid, access = { read: true, write: true }) → bool` | `putMember`; merge into list; failure → toast `e.message \|\| 'Couldn’t add that member.'` |
+| `loadSpaceLabel` | `async (space) → name \| null` | no `space`, no `oauthClient` (not initialised), or cached (`!== undefined`) → cached `\|\| null`; a read under way → that one; read; set `name \|\| null`; cache. No name stands until the next launch; an error → null and nothing set, so whoever shows the group next asks again |
+| `loadMembers` | `async (space) → members` | your own space → `spaces.listMembers(agent, space)`, else `spaces.readPublishedMembers(client, space)` (03 §2.8.2); → `membersBySpace[space]` and `membersRead[space] = true`; none published, or a failure → `[]` and `false`, no toast |
+| `addMember` | `async (space, memberDid, access = { read: true, write: true }) → bool` | `spaces.putMember`; merge into list; failure → toast `e.message \|\| 'Couldn’t add that member.'` |
 | `removeMember` | `async (space, memberDid) → bool` | failure → toast `e.message \|\| 'Couldn’t remove that member.'` |
 | `deleteGroup` | `async (space) → bool` | busy; `deleteSpace`; remove group + its members entry; cache; failure → toast 'Couldn’t delete the space.' |
 
@@ -810,7 +818,7 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
 | `keyboardShortcutsEnabled` / `setKeyboardShortcuts` | | stored `'1'`/`'0'`; default on (anything but `'0'`) |
 | `window 'storage'` listener | | another tab wrote a key → fresh snapshot |
 
-**`shareStore.js`**: key `tracker-share-<did>`, value `{ counts: { uri: n }, posted: { uri: true }, milestones: { 'uri::event': true } }`; read failure → `{ counts: {}, posted: {} }`.
+**`shareStore.js`**: key `tracker-share-<did>`, value `{ counts: { uri: n }, posted: { uri: true }, milestones: { 'uri::event': true }, waiting: { 'uri::event': { uri, event, entry?, step?, day, post } } }`; anything that isn't a ledger, or a map that isn't one, reads as empty. `holdShare(did, uri, event, share)` holds a post that is due (one held already keeps its `post`, the Bluesky rkey), `waitingShares(did)` lists them, `dropShare(did, uri, event)` lets one go (Swift: `ShareLedger.Waiting`, `hold`, `waiting(did:)`, `drop`).
 
 | Export | Signature | Behaviour |
 |---|---|---|
@@ -856,16 +864,27 @@ Snapshot `{ did, checkins: { [id]: { times?, window?, remind? } }, later: { '<id
   (`app/effects/Celebration.jsx`). `retracted` is never cleared; it holds the
   last id taken back. Called by `app/effects/GoalWatcher.jsx` (11).
 
-**`notificationStore.js`**: state `{ items: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
+**`groupStore.js`** (D-34; `docs/GROUPS.md`): state `{ status: 'idle'|'off'|'waiting'|'loading'|'ready'|'error', reason: null|'backend'|'pds', grant, mine: [did], invites, invitesState, groups: { did: GroupEntry }, asked: { did: when }, events: [{ type: 'group_admitted', group, at }], declined: { did: when }, host: undefined|null|{…}, handles, discover: { state, list } }`. Private: `client`, `agent`, `did`, `loadedFor`, `gen`, `inboxMade`. Cache key `tracker-groups-<did>` holding `{ mine, groups: { did: { did, handle, profile, trackerSpace } }, asked, events, declined }`: only the groups in `mine`, the newest 20 events, and never a roster, a session, a request or an invite.
+
+| Exports | In Swift (`AtGroupStore`, §3.8) |
+|---|---|
+| `useGroupStore`, `getGroupState`, `subscribeGroups(l)`, `knownGroupDids()` | the observed properties, `onChange(_:)`, `isKnown(_:)` |
+| `initGroups`, `resetGroups`, `forgetGroupsCacheOf`, `refreshGroups` | `initialize(did:)` and `start(did:)`, `reset(forgetCache:)`, `forgetCache(of:)`, `refresh()`; `recheck()` and `cameToFront()` have no web counterpart |
+| `resolveGroupRef`, `loadProfile`, `loadRoster`, `loadSession`, `loadRequests`, `loadPolicy`, `loadDeclared`, `loadInvitesSent`, `loadHost`, `loadGroup`, `loadDetail`, `loadDiscover` | `resolve(_:)`, `loadListed(_:)` for `loadDeclared`, the rest by the same names |
+| `joinGroup`, `withdrawRequest`, `confirmGroup`, `leaveGroup`, `declineGroupInvite`, `startGroup`, `deleteWholeGroup`, `dismissEvent` | `join`, `withdrawRequest`, `confirm`, `leave`, `declineInvite`, `startGroup`, `deleteGroup`, `dismiss` |
+| `signInAsGroup`, `signOutOfGroup`, `saveGroupProfile`, `setJoinPolicy`, `admit`, `deny`, `setRoles`, `removeFromGroup`, `invitePeople`, `revokeInviteSent`, `setUpTracking`, `saveRole`, `removeRole`, `saveRule`, `removeRule`, `setRuleOrder`, `setProfilePublic`, `setTrackingRoles`, `setListed` | `signIn(asGroup:)`, `signOut(ofGroup:)`, `saveProfile`, `remove(_:_:)`, `invite`, `revokeInvite`, the rest by the same names |
+
+**`notificationStore.js`**: state `{ items: [], appItems: [], groupItems: [], lastSeen: 0, loading: false, failed: false }`; key `tracker-notif-seen-<did>` (stringified ms).
 
 | Export | Behaviour |
 |---|---|
 | `tsOf(n)` | `new Date(n?.indexed_at \|\| n?.created_at \|\| 0).getTime()` |
 | `initNotifications(did)` | falsy or same → no-op; set `_did`, `lastSeen = readSeen(did)`; `refreshNotifications()` |
-| `refreshNotifications()` | no did → return; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())`; DID changed → drop; ok → `{ items, loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
+| `refreshNotifications()` | no did, or no AppView → return, saying nothing; offline → `failed: true`, return (items kept); `loading: true`; `res = await loadNotificationsResult(did, 50, blockedDids())`; DID changed → drop; ok → `appItems`, `{ loading: false, failed: false }`, else `{ loading: false, failed: true }` (items kept) |
+| (`subscribeGroups`) | `groupNotifications(getGroupState())` → `groupItems`, unless every row's `key` and `group_name` are as they were. `items` is `appItems` with no group rows, else both, newest first (Swift: `setGroupRows(_:)`) |
 | `markAllRead()` | no DID bound → no-op; `newest = items.reduce((m, n) => Math.max(m, tsOf(n)), lastSeen)`; write; set |
 | `unreadCount(items, lastSeen)` | count `tsOf(n) > lastSeen` |
-| `useNotifications()` | hook: the whole `{ items, lastSeen, loading, failed }` state (Swift: the observed properties) |
+| `useNotifications()` | hook: the whole state (Swift: the observed properties) |
 
 **`onboardingStore.js`**: `{ open: false }`; `openOnboarding()`, `closeOnboarding()`, `useOnboarding()`.
 
@@ -924,7 +943,8 @@ Rules that follow (check-shell "trackerStore · refused writes", re-run in §5.2
 - Only puts to the six tracker collections are noted; a refused folder,
   entry, singleton or any other put still counts in the toast (as an
   anonymous drop) but is never in `refused`. A refused delete is neither.
-- A transient failure (retryable) is no refusal: the op stays queued.
+- A transient failure (retryable) is no refusal, nor is an unclear answer
+  (§2.4): the op stays queued.
 - A later put of the same record that lands clears it; deleting the tracker
   forgets it; `resetTrackers` forgets them all.
 - A put still in flight when its tracker is deleted, refused after, is not
@@ -1012,7 +1032,7 @@ Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
 
 | JS | Signature | Behaviour |
 |---|---|---|
-| `privatePartSpace()` | exported `→ spaceUri \| null` | No account → null. `sp = getSpaceState()`; `!sp.supported` → null; `p = parseSpaceUri(sp.personal)`; null unless `p.type === to.atpota.tracker.personal`, `p.authority === did` and `!p.collection`; then `isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null`. The store never makes the space (settings' Save and New tracker call `ensurePersonalSpace`) |
+| `privatePartSpace()` | exported `→ spaceUri \| null` | No account → null. `sp = getSpaceState()`; `!sp.supported` → null; `p = parseSpaceUri(sp.personal)`; null unless `p.type === app.ethogram.personal`, `p.authority === did` and `!p.collection`; then `isPersonalSpaceUri(p.spaceUri, did) ? p.spaceUri : null`. The store never makes the space (settings' Save and New tracker call `ensurePersonalSpace`) |
 | `partsUnreachable(sp)` | private `→ bool` | `!sp` → false; `status === 'unsupported'` → `reason != null` (a probe with no answer is not a "no"); else `status === 'ready' && supported && !personal && !error` |
 | `getPartsState()` | exported `→ frozen { read, reachable }` | `read = partsAt != null`; `reachable = !!privatePartSpace() \|\| !partsUnreachable(getSpaceState())`; the same frozen object until a field changes (`_partsState`). The options of 08 `fieldPrivacy.privatePartsHold` and of 04 `project.goalPartsHold` |
 | `usePartsState()` | hook | `useSyncExternalStore` over the store AND the space store (`subscribePartsState`) |
@@ -1043,7 +1063,7 @@ Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
 | `isPartOp(op)` | `collection` is entryPart or folderPart |
 | `stamped(op)` | `isPartOp(op) \|\| (PARENT_COLLECTIONS.has(op.collection) && !op.space)` |
 | `partCollectionOf(op)` | `op.space` → null; entry → entryPart; folder → folderPart; else null |
-| `personalSpaceOf(d)` | `buildSpaceUri(d, 'to.atpota.tracker.personal', 'self')` |
+| `personalSpaceOf(d)` | `buildSpaceUri(d, 'app.ethogram.personal', 'self')` |
 | `partOpsOf(op, ops)` | the ops of `ops` that are `op`'s part op: collection `partCollectionOf(op)`, same did and rkey, `isPersonalSpaceUri(o.space, o.did)` |
 | `sinceOf(op)` | `op.since ?? op.ts ?? 0` |
 | `tagKey(parentKey, tag)` | `` `${parentKey}#${tag}` `` |
@@ -1069,7 +1089,7 @@ Areas' own writers and selectors (§1.21, §2.28) and the import (§1.22,
 | JS | Refuses |
 |---|---|
 | `refusePrivateLeak(collection, record, space, dest, prior, rkey = null, priorRoute = null)` | entryPart: `!isPersonalSpaceUri(space, did)` (the EXPLICIT space, not the inferred one). folderPart: `!isFolderPartRecordFor(record, space, rkey)`. folder: `!dest && namesSpace(record)`. entry: `!dest && (carriesPrivateValue(record, prior) \|\| carriesRefusedRoute(record, priorRoute))`. Anything else: never |
-| `isFolderPartRecordFor(record, space, rkey)` | passes only when `did && rkey && isPersonalSpaceUri(space, did)`, `record.folder === at://did/to.atpota.tracker.folder/<rkey>`, `record.members` is an array, and every member is a string that is not a space URI or is in that same space |
+| `isFolderPartRecordFor(record, space, rkey)` | passes only when `did && rkey && isPersonalSpaceUri(space, did)`, `record.folder === at://did/app.ethogram.folder/<rkey>`, `record.members` is an array, and every member is a string that is not a space URI or is in that same space |
 | `carriesPrivateValue(record, prior)` | `record.trackerKind === 'dataset'` with a `fields` array, its tracker in the store (`currentTracker(record.tracker)`), `privateFieldKeys(tracker)` non-empty, and some field with a private key that is not JSON-equal to a field of `prior` (`prior` not an array → `[]`). An unknown tracker never refuses |
 | `carriesRefusedRoute(record, priorRoute)` | `record.route === undefined` → false; else `refusesEntryRoute(currentTracker(record.tracker), record, { prior: priorRoute ?? null })` (08 `fieldPrivacy.refusesEntryRoute`: a route only on a workout whose routes are Public, unless it is the prior one) |
 | `refusesPublicRow(record, prior, priorRoute = null)` | `refusePrivateLeak(entry, record, null, inferSpace(entry, record), prior, null, priorRoute)`: asked by every form-row writer BEFORE it changes state, so a refused write leaves the row and the snapshot as they were |
@@ -1100,7 +1120,7 @@ selectors they share.
 | `getAreaPartsState()` | `{ partSpace: privatePartSpace(), read: state.folderPartsAt != null, reachable: !!partSpace \|\| !partsUnreachable(getSpaceState()), privateRead: privateTrackersRead() }`, frozen; the SAME object until a field changes (`_areaPartsState`) |
 | `useAreaPartsState()` | `useSyncExternalStore(subscribePartsState, getAreaPartsState, getAreaPartsState)` |
 | `folderPartOf(folder)` | `partOfFolder(state.folderParts, folder)` (08 `areas.folderPartOf`, imported under that alias): the part row `{ uri, cid, rkey, space, value }`, or null |
-| `areaGateFor(folder)` | `areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder), read: state.folderPartsAt != null })` (08): `'ready'`, `'loading'` or `'unavailable'` |
+| `areaGateFor(folder)` | `areaPartGate({ partSpace: privatePartSpace(), held: !!folderPartOf(folder) \|\| _areaPartsTaken.has(rkey), read: state.folderPartsAt != null })` (08), so an Undo works before the parts were read when this device deleted the part itself (`areaPartsTaken`): `'ready'`, `'loading'` or `'unavailable'` |
 | `areaMembersOf(folder, { challenges } = {})` | `areaMembers(cur, folderPartOf(cur), { trackers: state.trackers, challenges: challenges ?? state.challenges, privateRead: privateTrackersRead() })` (08), `cur` = the store's copy of the folder, else the one given |
 | `areasContaining(uri)` | `areasWith(uri, state.folders, state.folderParts)` (08): a personal-space tracker is found through its area's part |
 
@@ -1207,7 +1227,7 @@ selectors they share.
 | `svc.byEntryTime(a, b)` | `value.date` asc, then `value.createdAt` asc (both `String(x \|\| '')`) | every entry list; loads; optimistic appends; overlay |
 | `byNewest(a, b)` | `updatedAt \|\| createdAt` DESC | trackers (after union), loads of folders/challenges/participations/follows/likes/blocks/dashboards/widgets |
 | `svc.byOccurrence(a, b)` | `value.date` asc, `value.startedAt` asc, `rkey` asc | `checkinRecords` |
-| `restoreEntry` | `String(a.value?.createdAt \|\| a.rkey).localeCompare(...)` asc | only there (differs from byEntryTime: no date key) |
+| `restoreEntry` | `svc.byEntryTime` (until 25 December 2026, `createdAt \|\| rkey`) | an Undo's list; `inEntryOrder()` in the port |
 | `findSessionConflicts` | conflicts in `entriesByTracker` key order, then first-seen startedAt; sessions within a conflict by `endedAt` asc | `timerConflicts` |
 | `stepsInOrder(ms)` | numeric `order` (finite, not null/''), else array index; ties by array index | milestone moves |
 | outbox `getOps` | `ts` asc; ties keep IndexedDB primary-key (string) order | drain, `localWritesFor` |
@@ -1292,6 +1312,7 @@ ops = await underOutboxLock(async () => {
 if gen changed: return
 setSync({ pending: ops.length, syncing: ops.length > 0, online: true })
 reload = false; leaked = false
+unclear = 0                                     // answers in a row that said nothing (isUnclear)
 dropped = []                                    // per dropped put: a refused tracker's uri, else null
 settle = () =>                                  // what this pass threw away, then the reload
   said = dropped.filter(uri => !uri || !_claimed.has(uri))     // less what a screen claimed meanwhile
@@ -1314,8 +1335,13 @@ for i in 0..<ops.length:
      continue
   if op.collection in {entry, folder}: _tried.set(op.key, op.id)   // its request leaves: may land whatever the answer
   try:
+    // the clock's (§2.8): over the one it was chosen for only, else as another device's would have it
+    clock = settleClock(op)                      // may throw: the op waits
+    if clock == waits: continue                  // left queued
+    if clock == yielded: deleteOpIf(op); journalFlushed(op, true); reload = true; continue
+    if clock == written: the put below is done already
     occurrence = isOccurrencePut(op)
-    record = occurrence ? await mergedOccurrence(op) : op.record   // may throw (retryable)
+    record = occurrence ? await putMergedOccurrence(op) : op.record   // reads, merges and puts (§2.19); may throw (retryable); nil after 5 tries: stays queued, `continue`
     if gen changed: return
     put + space   → agent.com.atproto.space.putRecord({ space, repo: did, collection, rkey, record: op.record })
     put           → agent.com.atproto.repo.putRecord({ repo: did, collection, rkey, record })
@@ -1332,7 +1358,14 @@ for i in 0..<ops.length:
     stop(from) =                                 // the pass stops; ops from `from` on were not sent by it
       for o in ops[from...]: if _sent.get(o.key) == o.id: _sent.delete(o.key)
       setSync({ online: isOnline(), syncing: false }); settle()
-    if retryable(e) && !(op.space && notImplemented(e)):
+    never = op.space && (notImplemented(e) || code == 'XRPCNotSupported')   // no SDK reads a space's answer: the name is the host's
+    if !never && isOnline() && isUnclear(e):     // nobody refused it: it waits, with the parts that follow it
+      if op.collection in {entry, folder}: _ambiguous.add(op.id)
+      _unclear.delete(op.id); _unclear.add(op.id)   // later passes send it after the rest, the last asked last
+      skip every later op whose partFollows includes op.key
+      if ++unclear < UNCLEAR_LIMIT (3): continue
+      stop(i + 1); return                        // the host is away
+    if !never && retryable(e):
       if op.collection in {entry, folder}: _ambiguous.add(op.id)
       stop(i + 1); return                        // this op (still taken) and the rest stay queued
     // permanent (a 4xx, or a space write a host without spaces answers 501)
@@ -1436,6 +1469,16 @@ and the leak toast now comes after `setSync` on a full pass. A pass whose
 session changed (`gen`) still returns without settling. `sayDropped` folds a
 second pass's drops into the toast still up from the first (§1.18).
 
+A pass starts with the ops no earlier one left for want of a clear answer
+(`_unclear`, by op id; Swift `unclearOps`, an array), then takes those, the one
+asked longest ago first, so that however many never get through, they hold up
+none; a landing or a
+refusal sets the count of such answers back and forgets the op. One that waits
+alone schedules no pass: the next one goes with the next enqueue, `online`,
+resync or pull. Nothing is said of it beyond the count of changes to sync, and
+on a full disk the pass says `Couldn’t queue an offline change.` as a stopped
+one does.
+
 Since `71efad6` (P8.3, P8.4): the snapshot is taken under the outbox lock
 in `drainOrder`'s order with `_sent` marked; a part outside the personal
 space is dropped unsent; `_tried`, `_ambiguous`, `_landed` and
@@ -1448,10 +1491,21 @@ part op before the op is deleted; a space write answered 501 is dropped;
 `retryable(e)` (verbatim logic):
 
 ```js
-const notImplemented = (e) => e?.status === 501 || e?.error === 'MethodNotImplemented' || e?.code === 'MethodNotImplemented'
+const errorName = (e) => e?.code || e?.error || ''
+const notImplemented = (e) => e?.status === 501 || errorName(e) === 'MethodNotImplemented'
+const HOST_SAYS_404 = new Set(['RepoNotFound', 'SpaceNotFound', 'AccountNotFound', 'RepoTakendown', 'RepoSuspended', 'RepoDeactivated', 'AccountTakedown', 'AccountDeactivated', 'InvalidRequest', 'InvalidSwap'])
+function isUnclear(e) {
+  if (e?.code === 'HOST_UNCLEAR') return true
+  if (e?.status === 404) return !HOST_SAYS_404.has(errorName(e)) && !isRecordNotFound(e)
+  return isNameless(e)
+}
+// utils/unclearAnswer.js
+const TAKEN_AT_THEIR_WORD = new Set([400, 408, 413, 414, 415, 422, 429, 431])
+export const isNameless = (e) => e?.status >= 400 && e.status < 500 && !TAKEN_AT_THEIR_WORD.has(e.status) && !(e.code || e.error)
 function retryable(e) {
   if (!isOnline()) return true
   if (!e) return true
+  if (isUnclear(e)) return true
   if (e.code === 'FRONTEND_SESSION_INVALID' || e.code === 'OAUTH_SESSION_MISSING' || e.code === 'VALIDATION_TRANSIENT_ERROR') return true
   // The session's grant doesn't cover one of the app's own collections (it was
   // granted before a scope change): signing in again fixes it, so keep the op.
@@ -1460,15 +1514,33 @@ function retryable(e) {
   if (e.status >= 500 || e.status === 429 || e.status === 408) return true
   return false
 }
+const worthReading = (e) => retryable(e) && !isUnclear(e)
 ```
 
+**An answer that isn't the host's (the web's entry 4, 2026-12-26; 00 C-259).** A server
+in front of a host, or of the backend, says 404 (or 401 for a sign-in of its
+own, 402 for a deployment switched off, 403, 405, 410) while what is behind it
+is away. A 404 is the host's word only by a name a host gives one
+(above) or in words (`isRecordNotFound`); `XRPCNotSupported` isn't one, since
+the backend's SDK calls a bare 404 that. Any other refusal is its word by any
+name: `backend/lib/unclear-answer.js` gives those that came without one the
+name `HOST_UNCLEAR`, whatever the SDK numbered them. One about the request
+itself (400, 413, 414, 415, 422, 431) is taken at its word whoever answers, and
+408 and 429 stop the pass as a 5xx does. `mergedOccurrence`'s read
+before its write waits only on an error `worthReading` keeps: on an unclear one
+the write, which never goes over what the read didn't show, goes and waits on
+its own answer. A clock's read waits on that one too (§2.8). Swift: `isUnclear`, `worthReading` in `Retryable.swift`,
+`UnclearAnswerTests`.
+
 `retryable` still says 501 is retryable (it is a 5xx); only the drain's
-`op.space && notImplemented(e)` turns a 501 on a SPACE write into a drop. A
+`never` turns a 501, or a method the host says it doesn't have, on a SPACE
+write into a drop. A
 public write answered 501 is retried. A `SCOPE_MISSING` without `base` (a
 collection that isn't the app's) and `SCOPE_PENDING` are permanent.
 
-So every 4xx other than 408/429 (400, 401 without a session code, 403, 404,
-409, 413, …) is permanent and dropped. A dropped DELETE is silent and does not
+So every other 4xx than 408/429 (400, 413 and the like by any name or none, and
+any other the host itself gave) is permanent and dropped. A dropped
+DELETE is silent and does not
 reload, unless its refusal decided a live part op (then it reloads, still with
 no toast). There is no retry timer or backoff: a stopped drain resumes on the next
 `online` event, foreground resync, enqueue (debounced flush) or pull to refresh.
@@ -1480,6 +1552,30 @@ store). Errors carry `status` and `code` (`oauth-client-backend.js#_failure`:
 `flush()` returns the in-flight drain to re-entrant callers. This is
 load-bearing: `resync()` awaits `flush()` so that a just-started clock's put is on
 the PDS before `load()` reads the timer back.
+
+**What `flush()` leaves out (iOS alone: 26 §5.4, C-278).** A copy of a day or a
+workout from Apple Health's past (`OutboxOp.isPastCopy`: a put of an entry with
+`origin` `health` and `backfill`) stays in the outbox with its private part:
+`DrainOrder.split` takes them out of the pass's snapshot. The Health job sends them
+(`TrackerStore+HealthPast`), only while the app is in front, one entry and its part at
+a time, each through a pass of its own with every check above (`sendPastCopy` →
+`drainOutbox(…, only:)`). It waits for a pass under way, and a `flush()` that comes
+meanwhile waits for that one entry and then makes its own pass. So a log, a refresh or
+a sign-out waits for one entry at most, however many copies there are.
+
+- **The pause.** Every put gives back where the account's limit at its host stands
+  (`RateLimit?`, §3.3). After any write that leaves under a tenth of it
+  (`AccountDeletion.roomWait`), and after a 429 to a past copy, no past copy goes
+  until the host has room again; a person's own writes go on.
+- **`pending` counts everything but them** (`Outbox.pending(for:)`): the sync words,
+  `changesLeft` and the questions before a sign-out or a switch. At a sign-out they
+  leave the outbox; at a switch they stay for their account.
+- **Only as new entries.** A past copy, and any copy of a session or a workout, is put
+  with `SwapRecord.absent`, or in a space only where `spaceGetRecord` finds nothing.
+  `InvalidSwap` drops the copy without a word and reads the account again: the entry
+  that is there stays. A copy of a day's total from the consent's day on may
+  replace the copy the host has, by its version, and never a person's entry (25 §9.5
+  step 4).
 
 ### 2.5 `load()`, step by step
 
@@ -1542,7 +1638,7 @@ try:
       ? partsOfGoneFolders(slices.folderParts, [...slices.folders, ...merged.folders], { did }).filter(p => !_areasDeletedHere.has(partRkey(p)))   // 08 areas
       : []
   if goneFolderParts.length: slices.folderParts = slices.folderParts without goneFolderParts
-  clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0)
+  clock = resolveClock(timerRec, local.get(opKey(did, timer, 'self')), epoch0, slices.entriesByTracker)
   timerConflicts = findSessionConflicts(slices.entriesByTracker)
   known ∪= confirmed
   _spaceTrackerReads = spaceReads
@@ -1598,7 +1694,7 @@ read, and `singletonKnown('preferences')` is then true through `state[slice]
 Gotchas:
 
 - The singleton loaders return `null` for an ABSENT record (`RecordNotFound`,
-  404 or message `/could not locate record/i`) and THROW on any other failure.
+  or a message that says it, never a bare 404: 00 C-250) and THROW on any other failure.
   A throw keeps the held value (never "absent"). A present record becomes the
   row `{ uri: res.data.uri, cid: res.data.cid || null, rkey: 'self', value:
   res.data.value || {} }` (a record with no value reads as `{}`).
@@ -1645,6 +1741,10 @@ Gotchas:
 
 Problem solved: a load's reads leave before a local write reaches the PDS, so
 the read result would erase the write until the next load.
+
+The queue read at `initialize` is journaled too (as built, 2026-12-25): the
+ops a last run left are marked as written before the first load's token, so
+that load's answer is laid under them and never over them.
 
 `localWritesFor(token, queuedOps)`:
 
@@ -1700,7 +1800,7 @@ Since P8.3 and P8.4 `LIST_SLICE` also maps `entryPart` → `entryParts` and
 `folderPart` → `folderParts`, so a part put or delete still queued (or
 flushed after the load began) is laid over the merged parts like any list
 record: a put replaces the part of that rkey and space in place or
-prepends `{ uri: at://did/space/…/self/did/<collection>/<rkey>, cid, rkey,
+prepends `{ uri: at:space/<did>/…/self/<did>/<collection>/<rkey>, cid, rkey,
 space, value }`; a delete removes it. A part edited again carries
 `updatedAt` (08 `fieldPrivacy.partFor` stamps it whenever it has a prior;
 every area part write stamps it), so a flushed one yields to a newer copy
@@ -1739,7 +1839,7 @@ load is active; `endLoad` prunes entries every remaining load has seen
 
 ### 2.8 The running clock
 
-**Record**: `to.atpota.tracker.timer/self` = `{ $type, tracker, startedAt,
+**Record**: `app.ethogram.timer/self` = `{ $type, tracker, startedAt,
 createdAt: startedAt, category?, note? }`. In memory: `{ trackerUri, startedAt,
 category: string|null, note: string|null }`.
 
@@ -1790,7 +1890,8 @@ still running after that (archived, not loaded) it returns the prior result
 without starting. Returns the prior stop result (or null), which the check-in
 Undo uses with `restoreClock`.
 
-**`resolveClock(timerRec, timerLocal, epochAtStart)`** (verbatim):
+**`resolveClock(timerRec, timerLocal, epochAtStart, rows)`** (verbatim; as
+mended on 26 December 2026, C-273; `rows` is the load's `entriesByTracker`):
 
 ```js
 if (timerEpoch !== epochAtStart || timerRec === undefined) return { running: state.runningTimer }
@@ -1799,15 +1900,17 @@ const op = timerLocal?.op || null
 const opClock = op?.type === 'put' ? clockFrom(op.record) : null
 const opAt = opClock ? Date.parse(opClock.startedAt) : op?.ts || 0
 const local = op && (timerLocal.queued || !read || sameClock(read, opClock) || !(Date.parse(read.startedAt) > opAt)) ? op : null
-const remote = local ? opClock : read
-const leaked = !local && isLocalClock(remote)
+const latest = local ? opClock : read
+const stopped = !!latest && isLogged(rows[latest.trackerUri], latest)   // an entry with its startedAt
+const remote = stopped ? null : latest
+const drop = stopped || (!local && isLocalClock(remote)) ? latest : null
 const mine = isLocalClock(state.runningTimer) ? state.runningTimer : null
-if (!mine) return { running: remote, dropSingleton: leaked }
-if (!remote || sameClock(remote, mine)) return { running: mine, dropSingleton: leaked }
+if (!mine) return { running: remote, drop }
+if (!remote || sameClock(remote, mine)) return { running: mine, drop }
 if (Date.parse(remote.startedAt) >= Date.parse(mine.startedAt)) {
-  return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, dropSingleton: leaked }
+  return { running: remote, handoff: { running: mine, endedAt: remote.startedAt }, drop }
 }
-return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, dropSingleton: true }
+return { running: mine, handoff: { running: remote, endedAt: mine.startedAt }, drop: remote }
 ```
 
 Meaning: the local op wins while queued, or when the read shows no clock, the
@@ -1815,9 +1918,39 @@ same clock, or one started no later than the op. A flushed op loses only to a
 DIFFERENT clock started strictly after it (another device's newer start). Two
 clocks (a device-local space clock and a PDS clock): the later start runs, the
 earlier is committed as a session ending where the later began
-(`commitClockAt`, needs ≥ 1000 ms and a live, unarchived tracker). A PDS
-singleton naming a space tracker (`leaked`) moves to this device and the public
-record is deleted.
+(`endUnlessLogged`, needs ≥ 1000 ms and a live, unarchived tracker; one not
+loaded here is read off the host first, `clockTracker`). `drop` is the clock
+whose public record goes: one naming a space tracker (it moves to this
+device), the earlier of the two, or one that has been stopped. A clock is
+known to have been stopped by its session being among the entries read: its
+start's answer was lost, another device stopped it, and sending the start
+again would run it again (C-273).
+
+**Two devices (C-242, the web too, 2026-12-25).** There is one `…timer/self`
+for every device. A clock is let go for want of a tracker only when the last
+load read that tracker's collection; until then Stop keeps it and says `This
+clock’s tracker hasn’t loaded yet. Try again in a moment.` And each write of
+the timer carries the clocks this device knew of (iOS the op's `base`,
+`{"clocks": [startedAt…]}`; the web's `op.clocks`), reads the record before
+writing it, and settles a clock it never knew as a load does: the later start
+runs, the earlier ends where that began, on a tracker this device hasn't read
+too (while its record can't be read, the write waits). One `getRecord` more a
+start or a stop (`TrackerStore+ClockWrites.swift`, `ClockTwoDevicesTests`;
+`trackerStore.js#yieldsToAnotherClock`, `check-sync`).
+
+**A category or a note (the web's entry 6, 2026-12-26; 00 C-260).** It is a put of the
+whole clock, for the clock it was chosen for only. The op says so (iOS
+`base["change"]`; the web's `op.over`), unless that clock's start is still
+queued: then it goes as that start. One chosen while the start is on its way is
+told by when the clock last put on the host started (`clockSent`; the web's
+`_clockSent`). The drain reads the record and puts over the version read
+(`swapRecord`), again up to five times while it changes in between; then the op
+waits for the next pass, as it does when the read fails, whatever the answer.
+When the host has no such clock any more (stopped elsewhere, or another
+started), nothing is written: the op goes, this device's running clock becomes
+the host's, or none, as a load that read that would have it, and the pass
+reloads, which brings its logged session. Nothing is said
+(`TrackerStore+ClockWrites.swift#settleClock`; `trackerStore.js#putClockChange`).
 
 **Conflicts** (`timerConflicts`): `findSessionConflicts(entriesByTracker)`
 groups completed sessions (both `startedAt` and `endedAt`) per tracker by exact
@@ -1832,7 +1965,7 @@ startedAt, which a load will surface).
 
 ```js
 // number (deterministic day rkey = deterministicEntryRkey(trackerUri, date))
-{ $type: 'to.atpota.tracker.entry', tracker, trackerKind: 'number', date, value /* scaled int */, visibility, createdAt, note? /* opts.note truthy */ }
+{ $type: 'app.ethogram.entry', tracker, trackerKind: 'number', date, value /* scaled int */, visibility, createdAt, note? /* opts.note truthy */ }
 // editDay: + createdAt kept from the existing entry, visibility from existing || tracker || 'unlisted', note (opts.note !== undefined ? trimmed : existing.note) if truthy, backfill: true kept; auto dropped
 // connected (sync): { $type, tracker, trackerKind: 'number', date, value, visibility: cur.value.visibility || 'unlisted', auto: true, createdAt: `${date}T12:00:00.000Z`, backfill?: true }
 // time (TID rkey)
@@ -1912,13 +2045,13 @@ Rules:
   carries its part, else the passed one when it does, else the store's),
   never the joined value, so a screen's stale copy never decides what a
   private column holds.
-- **A row's private part** (P8.3; `to.atpota.tracker.entryPart`, in the
+- **A row's private part** (P8.3; `app.ethogram.entryPart`, in the
   personal space, rkey = the entry's), as 08 `fieldPrivacy.partFor` builds
   it:
 
   ```js
-  { $type: 'to.atpota.tracker.entryPart',
-    entry: 'at://<did>/to.atpota.tracker.entry/<rkey>',   // the public entry (never a space URI)
+  { $type: 'app.ethogram.entryPart',
+    entry: 'at://<did>/app.ethogram.entry/<rkey>',   // the public entry (never a space URI)
     tracker: '<the public tracker uri>',
     fields: [ { key, value? | text? | choice? } ],         // only the private columns' values
     route?: { polyline },                                  // a workout's private route (P8.6, only an import writes one: §2.29)
@@ -1938,7 +2071,7 @@ Rules:
   `startedAt` and `endedAt` on a form row):
 
   ```js
-  { $type: 'to.atpota.tracker.entry',
+  { $type: 'app.ethogram.entry',
     tracker: '<the workout tracker uri>',
     trackerKind: 'dataset',
     date: 'YYYY-MM-DD',             // startedAt's LOCAL day (09 route.importTimes)
@@ -2013,7 +2146,8 @@ for b in bundles:
   if !failed.has(entryPart) && isPersonalSpaceUri(b.space, did): partsRead = true
   folderParts += (b.folderParts || []) + held(state.folderParts, folderPart)
   if !failed.has(folderPart) && isPersonalSpaceUri(b.space, did): folderPartsRead = true
-  if holding.has(entry): copy every state entry list whose tracker URI is in b.space
+  if failed.has(entry): copy every state entry list whose tracker URI is in b.space
+                        (accepted: only those of a tracker that read or is held)
   copy every b.entriesByTracker list (overwrites)
 trackers.sort(byNewest)
 if noPersonal: st.error ? folderParts += heldInSpaces(state.folderParts) : folderPartsRead = true
@@ -2037,6 +2171,11 @@ the "spaces work, none" one (`folderPartsRead: true`).
 A failing challenge/participant/entry read does not mark the load partial (only
 folder and tracker collections do), but still holds the old records.
 `SPACE_TRACKER_COLLECTIONS` = the six substrate NSIDs.
+
+Once a space is `accepted`, the entries of a tracker that is there stay for as
+long as they can't be read, in both apps (`Store/Pure/SpaceMerge.swift`,
+`merge`): taken as none, the next tap on a counter would write 1 over the
+figure the host has.
 
 `spaceService.loadSpaceBundle` itself never rejects: each of its reads is
 caught and named in `failed` (a failed tracker listing names all six substrate
@@ -2092,15 +2231,19 @@ load()
 if !agent || !did: { ok: false }
 cur = currentTracker(tracker.uri) || tracker
 if !isConnectable(cur) (substrate != 'number'): { ok: false }
-conn = cur.value.connection; if !conn?.collection || _syncing.has(cur.uri): { ok: false }
-_syncing.add(cur.uri)
+conn = cur.value.connection; if !conn?.collection || cur.value.archivedAt || _syncing.has(cur.uri): { ok: false }
+_syncing.add(cur.uri); changedMeanwhile = false
 try:
   scale = cur.value.scale || 0
   connectedDate = localDateOf(conn.connectedAt) || todayLocalDate()
   since = history ? null : connectedDate
   { records, capped } = Array.isArray(given) ? { records: given, capped: !!givenCapped }   // P10: read already
                        : await listForeignRecords(agent, did, conn.collection)   // values only, up to maxPages
-  if !currentTracker(cur.uri): { ok: false }       // deleted meanwhile (its entry deletes are queued)
+  now = currentTracker(cur.uri); if !now || now.value.archivedAt: { ok: false }   // deleted meanwhile (its entry deletes are queued), or archived
+  live = now.value.connection
+  if live?.collection && its definition or connectedAt isn't conn's: changedMeanwhile = true; { ok: false }
+  edge = capped ? reachedDay(records, conn) : null    // the day the read stopped in: read in part
+  recount = _recount.has(cur.uri)                     // the owner changed what is counted (connectTracker); kept on the device until then
   derived = deriveEntries(records, conn, scale, { since })   // [{ value: { date, value } }]
   derivedByDate = Map(date → value)
   existing = state.entriesByTracker[cur.uri] || []
@@ -2110,34 +2253,59 @@ try:
   for (date, value) in derivedByDate:
     if manualDates.has(date): continue             // never overwrite a manual log (same rkey)
     prev = autoByDate.get(date)
+    if isLeft(date, value, prev): continue         // a capped read only (below)
     if !prev || Number(prev.value.value) !== Number(value): puts.push({ date, value, backfill: date < connectedDate })
-  if !history || !capped:
+  if live?.collection && (!capped || (recount && edge)):   // disconnected meanwhile: nothing is taken away
     for date in autoByDate.keys():
       if !history && date < connectedDate: continue   // forward never prunes pre-connect history
+      if edge && date <= edge: continue
       if !derivedByDate.has(date): deletes.push(date)
-  if no puts and no deletes: { ok: true, capped, changed: 0 }
-  if !currentTracker(cur.uri): { ok: false }
+  recounted = _recount.delete(cur.uri)
+  if no puts and no deletes: if recounted: persist(); { ok: true, capped, changed: 0 }
   nextAuto = Map(autoByDate)
-  for d in deletes: nextAuto.delete(d); enqueueDelete(entry, deterministicEntryRkey(cur.uri, d), spaceOf(cur))
-  for p in puts: record (connected shape, §2.9); nextAuto.set(date, { rkey, value: record }); enqueuePut(entry, rkey, record)
+  for d in deletes: nextAuto.delete(d); items.push(a delete of deterministicEntryRkey(cur.uri, d) in spaceOf(now))
+  for p in puts: record (connected shape, §2.9, of `now`); nextAuto.set(date, { rkey, value: record }); items.push(its put)
   set({ entriesByTracker: { ...state.entriesByTracker, [cur.uri]: [...manual, ...nextAuto.values()].sort(byEntryTime) } })
   persist()
+  enqueueBatch(items)                                // from the read on, one step: no log by hand or delete lands in between
   { ok: true, capped, changed: puts.length + deletes.length }
 catch: { ok: false }          // transient; next resync retries
-finally: _syncing.delete(cur.uri)
+finally: _syncing.delete(cur.uri); if changedMeanwhile: syncConnectedTracker(cur)   // not waited for
 ```
 
+- **A read cut short** (`capped`) proves nothing about the day it stopped in
+  (`reachedDay`: the latest day among the last 10 records read, as any one may
+  be dated back) or the days before. `isLeft`: no such day known → every day;
+  that day itself → left; a day before it → left, but for one an import finds
+  that isn't held yet; a `distinct` count that isn't a recount → up to the last
+  day counted a day may only come down, since a value first seen before what
+  was read looks new on the next day it comes up. No counted day is taken away,
+  except one read whole when the owner has just changed what is counted
+  (settings say "Saving counts the days since … again, the new way.").
+  Swift: `AutoEntryDiff.Cut` and `Mode.leaves`, `store.recounts`. What is to
+  be counted again is kept in the snapshot (`recount`, §3.6; the web's
+  `tracker-only-here-<did>`), so a launch after
+  one that ended first, or that couldn't read the source, still does it; it
+  goes with Disconnect, with the tracker, and with the snapshot at sign-out. A
+  snapshot without it has nothing to count again.
+
 - Forward mode runs after EVERY landed load for every connected tracker,
-  sequentially (`syncAllConnections`).
-- History (backfill) mode is additive when `capped` (a paging cap); when the
+  sequentially (`syncAllConnections`), an archived one left out: it catches up
+  with the first sync after it is unarchived. An archived tracker isn't synced
+  by any other way either, and an import into one is refused with the archived
+  toast.
+- History (backfill) mode only adds when `capped` (a paging cap); when the
   whole collection was read it also deletes auto days that no longer count.
+- Disconnected while an import reads, the days it counted are kept (they are
+  the owner's logs now), none is taken away, and nothing is stamped: writing
+  `backfilledAt` would connect the tracker again.
 - Given records (P10, D-31). `given` is the source's record VALUES, already
   read by the caller (a Books or Films page reads the whole collection, so
   it isn't read twice); anything not an array reads the collection as
   before. Every other step is the same: the same guards, the same
   `_syncing` de-dupe (a second sync of the same tracker while one runs
   answers `{ ok: false }`), the same derive and diff. `givenCapped` stands
-  for the read's cap, so a capped history sync stays additive.
+  for the read's cap, so a capped history sync takes no day away.
 - `syncLibraryCount(tracker, records, { capped = false })` (P10): the count
   sync for a Books or Films tracker (14 §2.10 calls it, from the library
   store's read). `cur = currentTracker(tracker?.uri) || tracker`; no `cur`,
@@ -2171,7 +2339,8 @@ finally: _syncing.delete(cur.uri)
   prev?.collection === connection?.collection`; `connectedAt = same &&
   prev?.connectedAt ? prev.connectedAt : nowIso()`; `conn = { ...connection,
   connectedAt }`; if same and `prev.backfilledAt` and the new one has none, keep
-  it; `await updateTracker(tracker, { connection: conn })`; `await
+  it; if `prev` counted something else (another definition), `_recount.add(uri)`;
+  `await updateTracker(tracker, { connection: conn })`; `await
   refreshConnection(tracker)`.
 - Manual writers refuse connected trackers (`hasConnection(current || passed)`
   = `!!tracker?.value?.connection?.collection`): `logNumber`, `editDay`,
@@ -2188,8 +2357,9 @@ finally: _syncing.delete(cur.uri)
 
 ### 2.12 Auto-share hooks
 
-`maybeAutoShare(tracker, { isNew, note, valueScaled, prevMaxScaled })`,
-wrapped in try/catch that swallows everything:
+`maybeAutoShare(tracker, { isNew, rkey, valueScaled, prevMaxScaled })`,
+wrapped in try/catch that swallows everything, and `sendWaitingShares()`
+(below) after it whatever it decided:
 
 ```
 if !isNew || !agent || !did: return
@@ -2199,21 +2369,42 @@ if preferences.value.autoShareEnabled === false: return           // global paus
 if hasConnection(cur) || cur.value.archivedAt: return
 if spaceOf(cur): return                                           // hard stop
 entries = state.entriesByTracker[tracker.uri] || []
-trigger = share.trigger || 'cadence'; fire = false; event = 'log'; contentOpts = { note }
-cadence: every = Math.max(1, Math.floor(share.every) || 1); fire = bumpAndShouldShare(did, uri, every).fire
+trigger = share.trigger || 'cadence'; due = null
+cadence: every = Math.max(1, Math.floor(share.every) || 1); if bumpAndShouldShare(did, uri, every).fire: due = `log:${rkey}`
 goal:    g = goalOf(cur); fromStart = g?.countFrom === 'start'                    // P9.3
          reached = substrate == 'time' || fromStart ? deriveGoalStatus(cur, entries).met === true : goalReached(cur, entries)
          latch = fromStart && g.startDate ? `goal:${stampDay(g.startDate)}` : 'goal'
-         if reached && !hasFiredMilestone(did, uri, latch): markMilestone(.., latch); fire; event = 'goal'
-record:  if valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled: fire; event = 'record'; contentOpts = { note, valueScaled }
+         if goalOnBroadcast(cur) (08 §2, C-243) && reached && !hasFiredMilestone(did, uri, latch): due = latch
+record:  if valueScaled != null && prevMaxScaled > 0 && valueScaled > prevMaxScaled: due = `record:${rkey}`
 streak:  series = substrate == 'time' ? dailyItemCounts(entries) : entries
          m = streakMilestone(habitStreak(series, habitPeriod(cur), habitTarget(cur)))
-         if m && !hasFiredMilestone(did, uri, `streak-${m}`): markMilestone; fire; event = 'streak'
-if !fire: return
-content = logShareContent(cur, { ...contentOpts, event })
-if !hasSharedBefore(did, uri): openBskyCompose({ kind: 'log', trackerUri: uri, firstRun: true, message, embed, link, ogImageUrl }); return
-await sendComposedPost(agent, did, { message, embed, ogImageUrl }); pushToast('Shared to Bluesky', 'success', 2500)
+         if m && !hasFiredMilestone(did, uri, `streak-${m}`): due = `streak-${m}`
+if !due: return
+if !hasSharedBefore(did, uri):                                    // the first is only ever offered
+  if due is a milestone's: markMilestone(did, uri, due)
+  openBskyCompose({ kind: 'log', trackerUri: uri, firstRun: true, ...dueShareContent }); return
+holdShare(did, uri, due, { entry: rkey, day: todayLocalDate(), post: generateRkey() })
 ```
+
+- **Sending what is due** (`sendWaitingShares`; Swift the same): after every
+  new log and at the end of every resync (a launch, back online, on screen
+  again), one pass at a time, online only. Each waiting post, the first due
+  first: its tracker gone for good → dropped, not loaded → left. `day` isn't
+  today, the tracker no longer posts by itself (the guards above), what it
+  says isn't so any more, or this pass has posted the same words for the
+  tracker → a log's own (`log:`, `record:`) is dropped, a milestone's is left,
+  unmarked, for the next log that finds it met. Else `sendComposedPost` with
+  the words as they are now (`dueShareContent`: the entry's note and value
+  read then) at the held `post` rkey, so it can never be there twice.
+  - Posted → a milestone is marked, the post dropped, and `Shared to Bluesky`
+    (`'success'`, 2500) said once a pass.
+  - A failure worth trying again (§2.4's `retryable`) → everything stays and
+    the pass ends, without a word.
+  - The host turns it down → marked and dropped as if posted, and
+    `` `Couldn’t share ${name || 'your log'} to Bluesky.` `` (`'error'`).
+  - It goes by itself only on the local day it became due: its words are about
+    that day ("1:30 of Focus today", "this week"), and would read as news the
+    next morning.
 
 - The goal trigger and counting from a start (P9.3, D-30). A goal with
   `countFrom: 'start'` is read by `deriveGoalStatus` (04), which leaves out
@@ -2243,14 +2434,16 @@ await sendComposedPost(agent, did, { message, embed, ogImageUrl }); pushToast('S
   backfilled row never counts). `prevMaxScaled` is only passed by number writers
   (`logNumber`: `allTimeMaxScaled(priorList)`; counter: max excluding today), so
   `'record'` can only fire for number trackers.
-- `maybeAutoShareMilestone(tracker)` (called from `toggleMilestone` when a
+- `maybeAutoShareMilestone(tracker, step)` (called from `toggleMilestone` when a
   manual step becomes done): same guards minus connection/isNew; `ms =
   milestones`, `done = count(m.done)`, `total = ms.length || 1`, `pct =
   Math.round(done / total * 100)`. Trigger `goal`: `done >= total && total > 0`
-  and not latched → latch `'goal'`, event `'goal'`. Anything else → cadence
-  (every N completions). Content: ``accountabilityPost({ name: cur.value.name ||
+  and not latched → due as `'goal'`. Anything else → cadence (every N
+  completions), due as `` `log:${step}` ``, and only while that step is ticked.
+  Content: ``accountabilityPost({ name: cur.value.name ||
   'My project', substrate: 'project', event, figure: { valueText: `${pct}%
-  complete` }, share, handle, ref })``. Then the same preview/post branch. Note
+  complete` }, share, handle, ref })``. Then the same: offered the first time,
+  held and sent after. Note
   it counts STORED `done` (linked rows never store it).
 - Swift: run the decision part synchronously on the main actor right after the
   write (the JS prefix up to the first `await` runs synchronously), and only the
@@ -2272,7 +2465,7 @@ return entry.chain
 
 `_writeCounter`: record with `createdAt = existing?.value?.createdAt ||
 nowIso()` (the day's first write stamps it), `visibility` from the CURRENT
-tracker, `note` if `opts.note` truthy; upsert by date; persist; put; if it was a
+tracker, `note` if `opts.note` truthy, else the day's own; upsert by date; persist; put; if it was a
 new day → `maybeAutoShare(…, { isNew: true, valueScaled: value, prevMaxScaled:
 allTimeMaxScaled(priorList without that date) })`. Returns `{ ok: true, value }`.
 `clearDay` deletes the accumulator so a later tap after a clear starts from 0.
@@ -2291,6 +2484,9 @@ state AND exactly one coalesced outbox op whose record has `value: 10`.
   - linked: `goalStatus = deriveGoalStatus(linked, state.entriesByTracker[m.trackerUri])`
     (entries may be `undefined`); `indeterminate = !!goalStatus?.indeterminate`;
     `done = goalStatus?.met === true`; `broken = !indeterminate && goalStatus?.met == null`.
+- `reorderMilestones` writes nothing when the ids given aren't the steps' own
+  one for one, so two steps sharing an id can't be reordered (the count check
+  fails).
 - `projectPercent(project)`: no rows → `{ percent: 0, indeterminate: false, done:
   0, total: 0 }`; weight `w = Number(r.weight) > 0 ? Number(r.weight) : 1`;
   every row adds `w` to the denominator; indeterminate rows add nothing to the
@@ -2309,7 +2505,7 @@ record = cleanRoutes(substrate,                                     // 09 workou
              ...cleanFieldPrivacy(substrate, cleanMeasure(substrate, fields), { inSpace: !!space }),   // 08, 07
              createdAt: t0, updatedAt: t0 },
            { inSpace: !!space })
-if record.visibility === undefined: record.visibility = getDefaultVisibility()      // 'public' only if preferences say so
+if record.visibility === undefined: record.visibility = getDefaultVisibility()      // Public unless the account says otherwise (D-35); a health tracker's is always passed
 cleanPrompt(record)
 if space: record.visibility = 'unlisted'
 if record.source?.uri && !canReference(space, record.source.uri): delete record.source
@@ -2451,7 +2647,7 @@ if workout:                                                                 // n
   delete record.rollups
   record.metrics = defaultMetrics(record.sport ?? null)                     // 09: Workout.defaultMetrics(Workout.sportEntry(record.sport)) (C-183)
                      .filter(m => !isBrokenMetric({ substrate: 'dataset', value: record }, m))   // 07: none over a column it has off
-if record.fields !== undefined: record.fields = stripForTemplate(record.fields)    // 08: columns start public (D-26)
+if record.fields !== undefined: record.fields = stripForTemplate(record.fields)    // 08: columns start public (D-26); then a workout's heart rate is unlisted unless the challenge counts it (D-35, HealthData.withHeartVisibility)
 if substrate == 'number' && record.inputMethod == 'value' && isDimension(tpl.dimension):   // P8.1
   record.unit = DIMENSIONS[tpl.dimension].base; record.scale = DIMENSIONS[tpl.dimension].scale
 else: delete record.dimension
@@ -2608,14 +2804,14 @@ now ISO`, `end = d.toISOString()`; `pauses = cleanPauses(setup.pauses)`; `last`
 endPausesAt(cleanPauses(setup.pauses), now) })` (the `undefined` key is removed
 by `dropUndefined`).
 
-Setup record shape: `{ $type: 'to.atpota.tracker.checkins', checkins: [{ id,
+Setup record shape: `{ $type: 'app.ethogram.checkins', checkins: [{ id,
 name, trackers: [uri], schedule: { kind, count?, period?, days? }, paused?,
 pauses?: [{ start, end? }], …unknown }], pausedUntil?, pauses?, createdAt,
 updatedAt }`. Clock times, random windows, reminders and Later NEVER reach it.
 
 ### 2.19 Check-in occurrences
 
-Record `to.atpota.tracker.checkin/<checkinId>-<YYYY-MM-DD>-<n>`:
+Record `app.ethogram.checkin/<checkinId>-<YYYY-MM-DD>-<n>`:
 `{ $type, checkin, date, n, answered: [trackerUri], skipped: [trackerUri],
 entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 
@@ -2642,16 +2838,25 @@ entries?: [entryUri], startedAt, finishedAt?, createdAt, updatedAt }`.
 - `noteOccurrencesSeen(records, local)` (only when the occurrence read
   succeeded): for each loaded record whose key has no local write, `_occSeen[rkey]
   = value`; forget every `_occSeen` rkey not in the load and not pending.
-- `mergedOccurrence(op)` (in the drain, before the put):
+- `noteOccurrencesHeld(records)` (at init, with the snapshot's records): the
+  same for each with no op queued, so an edit made before the first load has
+  landed doesn't undo what another device changed since.
+- `putMergedOccurrence(op)` (the drain's put of an occurrence; I-122, settled)
+  reads, merges and writes, at most `OCCURRENCE_TRIES` = 5 times:
 
 ```
-try server = (await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })).data.value || null
-catch e: if !isRecordNotFound(e): { if retryable(e) throw e; return op.record }   // permanent read failure: write ours
-if !server: return op.record
-base = _occSeen.has(rkey) ? _occSeen.get(rkey) : (op.base ?? null)
-merged = mergeOccurrenceValues(op.record, server, base)
-return namesSpace(merged) ? op.record : merged
+held = (await agent.com.atproto.repo.getRecord({ repo: did, collection, rkey })).data
+   catch e: if !isRecordNotFound(e) && worthReading(e): throw e       // else none held (§2.4)
+if !held.value: record = op.record; swap = null                       // Swift `.absent`: only if there is still none
+else: base = _occSeen.has(rkey) ? _occSeen.get(rkey) : (op.base ?? null)
+      merged = mergeOccurrenceValues(op.record, held.value, base)
+      record = namesSpace(merged) ? op.record : merged; swap = held.cid || undefined   // `.version(cid)`; no cid: a plain put
+putRecord({ …, record, swapRecord: swap })
+   catch e: if isSwapRefused(e): again, from the read; else throw e
 ```
+
+  Refused five times, the op stays queued for the next flush and the rest of
+  the pass goes on. No other write names a version.
 
 - `occurrenceFlushed(op, written)`: `j = journal.get(op.key)`; `newer = !!j &&
   j.op.id !== op.id`; `_occSeen[rkey] = newer ? op.record : written`; if newer,
@@ -2662,7 +2867,7 @@ return namesSpace(merged) ? op.record : merged
   no server → local; no local → server; `answered`, `skipped`, `entries` are
   three-way set merges (`threeWay(local, server, base)`: local minus what the
   server removed since base, plus what the server added since base, capped at
-  64); a tracker in both answered and skipped keeps this device's own choice
+  64 for `answered` and `skipped` and 128 for `entries`); a tracker in both answered and skipped keeps this device's own choice
   (local answered → answer; local skipped → skip; else the server's);
   `entries` empty → key deleted; `startedAt`/`createdAt` → earliest parseable;
   `finishedAt`: if the server's differs from base's (`(server.finishedAt ||
@@ -2734,9 +2939,10 @@ set({ referral: { uri, cid: null, rkey: 'self', value: record } }); persist(); p
 | a private value that couldn't be saved (`addRow`, `editSplitRow`, `importWorkouts`; once while it shows) | `` `${names} wasn’t saved: it’s kept in your private space, which isn’t available here.` `` (one column) / `` `${names} weren’t saved: they’re kept in your private space, which isn’t available here.` `` (several, `a, b and c`); `which hasn’t loaded yet.` in place of `which isn’t available here.` for an edit before the parts are read (e.g. `Heart rate wasn’t saved: it’s kept in your private space, which hasn’t loaded yet.`) | error |
 | an area's private member that couldn't be saved (`sayAreaLeftOut`, `writeArea`'s stranded refusal; 08 `areas.privateUnsavedWords(names, reason)`, never deduplicated) | `` `${who} ${one ? 'wasn’t' : 'weren’t'} saved in the area: ${one ? 'it’s' : 'they’re'} kept in your private space, which ${reason === 'loading' ? 'hasn’t loaded yet' : 'isn’t available here'}.` ``; `who` the trimmed non-empty names joined `a`, `a and b`, `a, b and c`, else `A private tracker` (e.g. `Resting wasn’t saved in the area: it’s kept in your private space, which hasn’t loaded yet.`; `A private tracker wasn’t saved in the area: it’s kept in your private space, which isn’t available here.`) | error |
 | an import's private values with nowhere to go | the row words above, `which hasn’t loaded yet.` where a part can be written (a held row's part not read yet), else `which isn’t available here.` (e.g. `Average heart rate wasn’t saved: it’s kept in your private space, which isn’t available here.`) | error |
-| outbox write failed | `Couldn’t queue an offline change.` | error |
+| outbox write failed | `Couldn’t queue an offline change.` (C-241, the web too: only for a change neither stored nor on its way, and not when a sign-out's or a switch's question has just said it: `unstoredAnswered`, set by `changesLeft`, cleared by `enqueue`) | error |
 | archived tracker | `This tracker is archived. Unarchive it to log.` | info |
-| auto-share posted | `Shared to Bluesky` | success, 2500 |
+| auto-share posted (once a pass) | `Shared to Bluesky` | success, 2500 |
+| auto-share turned down by the host | `` `Couldn’t share ${name \|\| 'your log'} to Bluesky.` `` | error |
 | connected tracker | `It logs itself from another app, so there’s nothing to log by hand.` | info |
 | guardrail | `checkGuardrail(...).message` (e.g. `Below the minimum of 2 km`) | info |
 | stop, local clock orphaned | `This clock’s tracker is gone, so its session wasn’t saved.` | info, 4000 |
@@ -2784,7 +2990,8 @@ gates them on `preferences.haptics !== false` and reduced motion.
   and de-duplicated on read. Keyboard shortcuts: `localStorage[key] !== '0'`.
 
 **`shareStore`**: see §1.17. Device-local on purpose (never a PDS record): each
-device paces its own cadence; the counters are per DID.
+device paces its own cadence; the counters are per DID. A post that is due
+waits in it until it has gone (§2.12).
 
 ### 2.23 `spaceStore` rules
 
@@ -2792,17 +2999,17 @@ device paces its own cadence; the counters are per DID.
 
 ```
 if !agent || !did: { answered: false, listed: false }
-g = gen; probe = await spaces.probeSupport(oauthClient, { force }); if g != gen: { false, false }
+g = gen; probe = await spaces.probeSupport(oauthClient, did, { force }); if g != gen: { false, false }
 if !probe.supported:
   errorStatus = probe.error?.status ?? null
-  if probe.reason == null && state.supported:            // no answer, but known to work: keep saying so
+  if probe.reason == null && (state.supported || state.reason == 'pds'):   // no answer: what was known stands, a no too
      set({ error: probe.error?.message || null, errorStatus }); return { answered: false, listed: false }
   set({ status: 'unsupported', supported: false, reason: probe.reason,
         error: probe.reason == null ? probe.error?.message || null : null,
         errorStatus: probe.reason == null ? errorStatus : null }); writeCache()
   return { answered: probe.reason != null, listed: false }
-try uris = await spaces.listSpaces(agent)
-    if g != gen: return undefined         // JS quirk: Swift returns { answered: false, listed: false }
+try uris = both of: spaces.listSpaces(agent, { type: personal, authority: did }), spaces.listSpaces(agent, { type: group })
+    if g != gen: { false, false }         // one listing that fails fails both; Swift: SpaceService.ownSpaces(did:)
     personal = the uri with type personal and authority == did; groups = type group → { uri, authority, skey, mine: authority == did }
     set({ status: 'ready', supported: true, reason: null, personal, groups, error: null, errorStatus: null }); writeCache()
     { answered: true, listed: true }
@@ -2813,12 +3020,14 @@ catch e: if g != gen: { false, false }
 
   `probeSupport` → `{ supported, reason: null|'backend'|'pds', error? }`
   (backend without the spaces capability → `'backend'`; a definite "not
-  supported" from the PDS → `'pds'`, cached; anything else → `reason: null`).
+  supported" from the PDS → `'pds'`, cached for that account; anything else →
+  `reason: null`).
 - `createGroupSteps(draft, resume)`: unsupported → `{ uri: resume?.uri || null,
   failed: 'space', pending: resume?.pending || [], named: !!resume?.named, error:
   null, unsupported: true }`. Else `runGroupSteps({ owner: did, members, name },
   resume, ops)` with `createSpace = (await spaces.createSpace(agent, group, {
-  skey: TID })) || buildSpaceUri(did, group, skey)`, `putMember(uri, m) =
+  skey: TID })) || buildSpaceUri(did, group, skey)` (with `POLICY.member()`: it
+  publishes its members to those in it), `putMember(uri, m) =
   spaces.putMember(agent, uri, m, { read: true, write: true })`, `writeName(uri)
   = writeSpaceDescriptor(agent, did, uri, { name, description })`. `runGroupSteps`:
   members to add = `[owner, ...members]` de-duplicated in order; create the space
@@ -2829,6 +3038,151 @@ catch e: if g != gen: { false, false }
   already listed); label only when `named && name`; `busy: false`; `error:
   r.error?.message || null`; cache. Never toasts.
 - Every async path captures `gen` and drops results after a reset.
+
+### 2.23a `groupStore` rules (D-34, 00 C-292, C-296, C-297)
+
+**When it starts.** `initialize(did:)` paints what this device kept, then asks
+the server's `capabilities()` (03 §2.8.17). No `spaces` and `groups` there →
+`off`, `backend`, and what was painted goes from the screen but not from the
+device. Else `waiting`, until the spaces are heard of: `ready`, or
+`unsupported` with a reason or an error. A kept `unsupported` alone is not
+heard yet: its probe is still out. The host's own no → `off`, `pds`. No answer
+→ `error` (`ready` over kept groups), never `off`, and it begins again by
+itself once the spaces work.
+
+**`refresh()`**, one at a time, whoever asks meanwhile sharing its answer: the
+inbox made (best effort, once a session); `myGroups`, the inbox's invites and
+the group host's own list, together; then the profiles and rosters not read
+yet (all of them again where the app is back in front), the requests sent from
+here (`asked`: a roster with this account in it means it was let in, so its side
+is written and `events` says so), and who is waiting at the groups it runs, five
+at most, where it is signed in as the group. Profiles and rosters are read eight
+groups at a time (`readsAtOnce`; the web asks for all of them at once), each
+shown as it comes, and kept together at the end.
+
+- A list that didn't come keeps what was there. `error` is only for "no list,
+  and nothing known". An inbox read cut short keeps the invites it had too, and
+  the host's own list, where it didn't answer, the ones only it has.
+- One invite for each group, newest first, none from a group you are in or
+  whose invite you turned down here.
+- A group joined or left while the lists were out stays as the action left it.
+- Groups switched off by the server while they are being read stay off, and what
+  was kept is left as it was.
+- Being let in is said once, however many reads find it.
+
+**`loadGroup`** asks the host about a request sent from here once the roster is
+in, or closed to this account, and doesn't show it: no request any more means it
+was turned down, or let in since the roster was read, which is read once more
+to tell. Let in, its side is written and said as `refresh()` does. A roster that
+couldn't be read says nothing of it.
+
+**What is a group.** `isKnown(_:)`: one of yours, or a DID something of a group
+was read under (its details or its settings, a role, a member, a tracker space).
+Having looked is not enough: a person's handle may be typed too, and the private
+groups on their account must stay where they are.
+
+**When it is asked again**: the server says something else than before of what
+it can do, heard at a sign-in or any check of the session, or the app is back
+online (`recheck()`, which reads only where the last read got no answer); a page
+or a sheet's own reads; and the app back in front
+(`cameToFront()`), at most once in 15 minutes by the store's clock and never
+while a read is out (C-296: the web's page is loaded again far oftener than an
+app is). That last one reads the profiles and rosters again too, and its quarter
+of an hour runs from when all of them were last read: a page's own `refresh()`
+doesn't put it off.
+
+**After every wait** it asks whether this is still the account that asked and
+may still be written for (`holds`). If not: no state, no toast, nothing kept,
+no further write. One exception: an account's own side of a membership, where
+its other half has been sent. Being let in, starting a group and leaving one
+each end in a write to the account's own repo (its confirmation, or that
+gone), and `myGroups` lists by that record, so it still goes when the app is
+in another account by then. It never goes once the account's data is being
+deleted.
+
+**A read of one group** is shared by whoever asks meanwhile, and is asked again
+when something was changed there while it was out, if this is still the account
+that asked, as before each further page of the requests. It ends `ready`, `closed`
+(its members only), `refused` (this account's roles, or a host without the
+method) or `error`; the last three keep what was there, but for a roster that is
+`closed`: this account was put out, or never in, so the members and the address of
+the tracker space go, from the cache too. The group's own host silent is an
+`error`, never an empty group (`../web-faults.md` AB).
+
+**An action** that fails says the host's words where it gave a code the app
+knows (`AtGroups.errorWords`), else its own:
+
+| Action | Words |
+|---|---|
+| `join`, `withdrawRequest`, `confirm`, `leave` | Couldn’t ask to join. · Couldn’t withdraw the request. · Couldn’t confirm it. · Couldn’t leave the group. |
+| `declineInvite`, `deleteGroup` | Couldn’t turn the invite down. · Couldn’t delete the group. |
+| `startGroup` (returned, never toasted) | Couldn’t start the group. · The host didn’t say what it made. |
+| `signIn(asGroup:)`, `signOut(ofGroup:)` | Couldn’t reach the group’s host. · Couldn’t sign out of the group. |
+| `saveProfile`, `setJoinPolicy` | Couldn’t save the group’s details. · Couldn’t change who can join. |
+| `admit`, `deny`, `setRoles`, `remove` | Couldn’t let them in. · Couldn’t turn the request down. · Couldn’t change their roles. · Couldn’t remove them. |
+| `invite`, `revokeInvite` | Couldn’t send an invite. · Couldn’t take the invite back. |
+| `setUpTracking`, `setTrackingRoles` | Couldn’t set up tracking in the group. · Couldn’t change who takes part. |
+| `saveRole`, `removeRole` | Couldn’t save the role. · Couldn’t remove the role. |
+| `saveRule`, `removeRule`, `setRuleOrder` | Couldn’t save the rule. · Couldn’t remove the rule. · Couldn’t save the order. |
+| `loadPolicy` (unless `quiet`), `setProfilePublic`, `setListed` | Couldn’t read the space’s settings. · Couldn’t change who can see the group. · Couldn’t change whether the group can be found. |
+| what was to be written over is gone, or there already (nothing is sent; the app's own words) | They aren’t in the group any more. · That role is gone. · That rule is gone. · That request is gone. · The group’s details are gone. Save again to write them anew. · There’s a role with that name already. |
+| what would leave it wrong (the same) | the words of `roleDeleteProblem`, for a role someone was given meanwhile · Pick at least one role, or nobody can take part. |
+
+**A record is written whole, and several people may run a group (C-297).** So
+the one about to be written is read again first, and only what was changed here
+goes over it: each such action takes what was shown (`from:`) beside what it is
+to be.
+
+Only the group's own repo is read for it (`ownRoster`, 00 C-299), so a member
+whose host is slow holds nobody up: who has confirmed stays as last read, and the
+whole roster is read after where someone new is in it. Nothing slow stands
+between that read and the write, a picture's upload least of all. What another app
+put in the record goes back as it was.
+
+- `admit`, `setRoles`: the roles put on and taken off, over the ones they have
+  now, with the day they came in. `setRoles` writes nothing for someone who left,
+  `admit` nothing for someone whose request has gone.
+- `saveRole`: the fields changed, the permissions and roles to give ticked or
+  unticked; its unnamed permissions as they are now. A role with no name of its
+  own doesn't get its id for one. A new role goes over none made meanwhile.
+  `removeRole` leaves one that someone has by now.
+- `saveProfile`: a new picture goes up, then the record is read; the patch holds
+  only the fields typed in, the picture and the rest are the record's. Details
+  someone deleted meanwhile aren't made again from half a patch: the press after
+  that writes all the sheet shows.
+- `saveRule`: the title or the text, where the rule is now; a new one goes after
+  the highest place there is. `setRuleOrder`: the rules in the order asked for,
+  one made meanwhile after them, each written with its words of now, read again
+  before it is; one that has gone isn't put back, and nothing is written where they
+  stand in that order already (`AtGroups.stand(_:in:)`: with no two of one number,
+  which a save stopped half way can leave). Stopped half way, the roster is read
+  again.
+- `setProfilePublic`, `setTrackingRoles`: the space's policy. Of the roles only
+  the ones ticked or unticked are changed: one another app lets only read stays so.
+  Where that would leave no role there is taking part, nothing is written.
+- `setUpTracking` makes no space where the roster has one by now, and pressed
+  twice makes one.
+
+Read and then written, there is still a moment between: two admins saving the
+same record within it, the last one stands.
+
+`GROUP_SESSION_MISSING` is an `info` toast instead, "Sign in as the group
+first.", and the entry's session reads signed out, its requests gone. It never
+sets `needsSignIn` (C-291).
+
+**What a success changes** follows the web's function of the same name.
+`join` answers `admitted`, `pending` (kept in `asked`), `unknown` (the host
+said neither, which is toasted too) or `failed`. That it asked is kept on the
+device before the request goes, though no page shows it yet: an app ended before
+the answer looks for it at its next start, and writes its side where it was let
+in. Being in a group, or a space for its trackers
+made or gone, refreshes `SpaceStore`: the group's space may now be one this
+account reads.
+
+Where Swift differs on purpose: let in and then no confirmation written →
+"Couldn’t confirm it.", `.failed`, and the request stays in `asked`, so the
+next `refresh()` confirms it; what is written whole is read again first (C-297);
+a host that couldn't be read is `.unread`, not `.absent`.
 
 ### 2.24 Other small stores
 
@@ -2842,7 +3196,14 @@ catch e: if g != gen: { false, false }
   dismiss of a leaving toast, or of an unknown id, changes nothing (the same
   list); `toastShowing(id)` is false from the moment it starts leaving, so
   a caller that waits on "is it still up" (the unsaved-words dedupe, the
-  dropped-write count) sees it gone at once.
+  dropped-write count) sees it gone at once. **One confirmation at a time**
+  (web `574c75f2`): a toast is `brief` when it is timed, has no action, can be
+  closed and is no error; a new toast, brief or not, dismisses the brief ones
+  before it. The app's own: a toast that is the only word on something gone
+  (`push(tellsOfLoss: true)`) takes no other's place and gives up its own to
+  none: an account whose data was deleted elsewhere and a queue emptied for one
+  (`heard`, `emptied`, 8 s as on the web), and what was taken out of Apple Health
+  (25 §5.3).
 - **Celebration**: see §1.17. A `celebrate` during a hold replaces any earlier
   deferred payload (only the last one is shown on release). `celebrate`
   returns its id; `retractCelebration(id)` drops one not yet said, or marks
@@ -2852,29 +3213,25 @@ catch e: if g != gen: { false, false }
 - **Notifications**: `markAllRead` with an item whose date doesn't parse makes
   `Math.max` NaN and stores `'NaN'` (read back as 0). Port faithfully or skip
   unparsable items (document the choice).
+  A group's row is dated by whoever wrote the invite, so one from years ahead
+  marks nothing past now, which would hide every row until then (C-292; the
+  web's does). The AppView's rows are dated by its server.
 - **Compose registry**: queue capped at 5, oldest dropped; drained in order on
   registration; a registered handler receives payloads synchronously.
 - **Library** (P10; 14 §2.10, §3.9 own it): never persisted, so a cold start
   reads nothing from disk; the count it syncs is the store's own entries
   (§2.11), persisted as every connected tracker's are. Its reset is §3.10's.
-  The web's read has three known faults (14 says what the port does with
-  each): a forced read during one in flight joins it rather than reading
-  again; `resetLibraries` leaves a read in flight that lands afterwards,
-  writes its entry back and, in its `finally`, deletes a newer in-flight
-  read for the same key (moot on the web, where sign-out reloads; the port
-  guards it, 14 §3.9); its header names an `online` field it never returns
-  (it returns `loadedAt` and `refreshing`).
+  A forced read never joins one in flight, and a read that lands after a
+  reset, after a newer one or for another account writes nothing (14 §2.10;
+  the web's too since 25 December 2026).
 
 ### 2.25 Faithful-port quirks (keep, but know they are there)
 
-1. `MAX_OCCURRENCE_ENTRIES = 128` matches the lexicon (`to.atpota.tracker.checkin`
-   `entries` has `maxLength: 128`; `answered`/`skipped` are 64), but the drain's
-   merge (`utils/checkinFlowMerge.js`, `MAX_LIST = 64`, whose comment wrongly
-   says the lexicon caps each list at 64) caps ALL three lists at 64. So when an
-   occurrence put finds a PDS copy to merge with, an `entries` list longer than
-   64 is silently cut to its first 64 in the written record (and then shown,
-   via `occurrenceFlushed`). With no PDS copy (first write) all 128 are written.
-2. `restoreEntry` sorts by `createdAt || rkey`, not `byEntryTime`.
+1. `MAX_OCCURRENCE_ENTRIES = 128` matches the lexicon (`app.ethogram.checkin`
+   `entries` has `maxLength: 128`; `answered`/`skipped` are 64), and so does the
+   drain's merge (`utils/checkinFlowMerge.js`, `MAX_LIST`). Until 25 December
+   2026 the web's merge cut `entries` to 64 (I-41 (a)); the port never did.
+2. Gone: `restoreEntry` sorts by `byEntryTime`, as every list does.
 3. `addTimeEntry` does not recompute `timerConflicts`.
 4. `editDay`, `clearDay`, every rkey-addressed edit/delete (including the game
    round edits, `endGameSession`, `setGameResult`, `setGameOpponent`),
@@ -2930,7 +3287,8 @@ catch e: if g != gen: { false, false }
     still running under the lock for the old account returns null when
     `sessionGen` moved and writes nothing more.
 24. `retryable` says 501 is retryable; only a SPACE write answered 501 (or
-    `MethodNotImplemented`) is dropped. A public write answered 501 waits.
+    `MethodNotImplemented`, or `XRPCNotSupported`) is dropped. A public write
+    answered 501 waits, and so does one answered a bare 404 (§2.4).
 25. A part op's own put refused for good is counted by the dropped-write
     toast like any dropped put (it is not a tracker, so `refused` never
     names it). Its delete refused is silent.
@@ -2988,7 +3346,9 @@ catch e: if g != gen: { false, false }
     (`tracker-notif-seen-<did>`) stay too. Only its snapshot, its three
     check-in device keys, `pushService`'s `tracker-push-sent-<did>`
     (`forgetPushAccount`; nothing on iOS) and (through `useAuth`) its
-    spaces cache go (§2.30).
+    spaces cache go (§2.30). Since 26 December 2026 this is a sign-out's
+    alone: **Forget takes everything**, the queued ops too, after saying
+    how many there are (`eraseAccountOnDevice`, 00 C-258).
 38. P9.1: `deviceClockOf` for the bound DID reads the state, never the
     file, and for another DID any parse failure, a missing clock or a
     `trackerUri` that isn't a space URI reads false: an unreadable
@@ -3072,7 +3432,7 @@ if refusesPublicRow(publicValueOf(row), prior, priorRoute):
 { entry: publicRecord, part } = unjoinRow(row)                // 08
 partSpace = part ? spaceOf(row.part) : null
 partRow = part && isPersonalSpaceUri(partSpace, did) ? partRowFor(partSpace, rkey, part, row.part.cid ?? null) : null
-append row, sort by createdAt || rkey; entryParts = withPartRow(partRow) when there is one; persist()
+append row, sort by byEntryTime; entryParts = withPartRow(partRow) when there is one; persist()
 await enqueueBatch([put entry publicRecord (prior, priorRoute),
                     ...(part ? [put entryPart part (space partSpace, after, base: null)] : [])])
 return { ok: true }
@@ -3109,16 +3469,7 @@ async function enqueueBatch(items) {
     ops.push({ key: outbox.opKey(did, it.collection, it.rkey, dest), id: newOpId(), did, type: 'put', collection: it.collection, rkey: it.rkey, record: it.record, space: dest, ts, ...extra })
   }
   if (!ops.length) return
-  ops.forEach(journalWrite)
-  try {
-    await addStamped(ops)
-  } catch {
-    ops.forEach(journalForget)
-    pushToast('Couldn’t queue an offline change.', 'error')
-    return
-  }
-  await bumpPending()
-  scheduleFlush()
+  await enqueueOps(ops)   // journal, addStamped, the toast when offline and not stored, bumpPending, scheduleFlush
 }
 ```
 
@@ -3303,11 +3654,13 @@ viewer. Not in the no-account list: `savePreferences` refuses for it
 Swift (07 C-156): no registry. `TrackerStore.unitsViewer` is a
 computed, observation-tracked property: `UnitsViewer(system:
 Units.systemFromPreference(preferences?.value["units"]?.stringValue, locale:
-clock.locale), did: did)`. A view that reads it re-renders when the Units
+clock.locale), did: did, locale: clock.locale)` (the locale is what a figure
+is printed in, 00 C-274). A view that reads it re-renders when the Units
 setting or the account changes. A device-region change is picked up by
 `localeChanged()`, which the app calls on
-`NSLocale.currentLocaleDidChangeNotification` (§3.9): it bumps an observed
-counter that `unitsViewer` reads, so the views re-read. That re-read is a
+`NSLocale.currentLocaleDidChangeNotification` and `NSSystemTimeZoneDidChange`
+(§3.9): it bumps an observed counter that `unitsViewer` and `viewsClock`
+read, so the views re-read. That re-read is a
 difference from the JS (§2.25 quirk 36), which 07 accepts. `setUnits(_
 system: UnitSystem)` takes the enum, so the invalid case cannot be called;
 a raw string from an App Intent goes through `UnitSystem(rawValue:)` first
@@ -3347,7 +3700,7 @@ An area is a public folder of this account's (08 `areas.isAreaFolder`;
 never a group's descriptor or a folder in a space). Its members are the
 trackers and challenges in order; one kept in the personal space can't be
 named by the public folder (the leak rule), so an area holding one keeps its
-WHOLE order in a `to.atpota.tracker.folderPart` in the personal space, rkey
+WHOLE order in a `app.ethogram.folderPart` in the personal space, rkey
 = the folder's (08 `areas.folderPartFor`). The rules are 08's; the store:
 
 1. **The gate.** `areaGateFor(folder)`: `'ready'` when a part space exists
@@ -3626,29 +3979,38 @@ everything it keeps is keyed by DID, plus three helpers for the account
 you are NOT in. Per DID: the snapshot `tracker-cache-v2-<did>`, the outbox
 ops (`did::…` keys), `tracker-checkin-device-<did>`,
 `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`,
-`tracker-spaces-<did>`, `tracker-share-<did>` and
+`tracker-spaces-<did>`, `tracker-spaces-support-<did>`, `tracker-groups-<did>`,
+`tracker-bsky-graph-<did>`, `tracker-share-<did>` and
 `tracker-notif-seen-<did>`. Device-wide: `tracker-keyboard-shortcuts`,
-`tracker-spaces-support`, `tracker-pending-ref`.
+`tracker-pending-ref`.
 
 What `useAuth` (03 §2.2a) does with the store, in order:
 
-- **`unsyncedChanges()`**: `from = client.userDid`; none → 0. `await
+- **`changesLeft()`** → `{ pending, unkept }`: `from = client.userDid`; none,
+  or one being deleted → both 0. `await
   Promise.race([flush().catch(() => {}), wait(4000)])` (`SWITCH_FLUSH_MS`:
-  the race does not stop the flush), then `countOps(from)` (a failed count
-  → 0).
+  the race does not stop the flush), then the outbox is given another try at
+  storing what it holds, then `pending = countOps(from)` (a failed count
+  → 0) and `unkept = countUnstored(from)`: how many of those the device's
+  storage wouldn't take, so only memory has them. **`unkeptChanges()`** is
+  that `unkept`, 0 at once while everything is stored.
 - **`switchAccount(did, { leavePending, to })`**: empty or the active DID
-  → `{ ok: true, same: true }`. Unless `leavePending`, `pending =
-  unsyncedChanges()`; more than 0 → `{ ok: false, reason: 'pending',
-  pending }` and nothing moves (the sheet asks, then calls again with
+  → `{ ok: true, same: true }`. Unless `leavePending`, `changesLeft()`;
+  `pending` more than 0 → `{ ok: false, reason: 'pending',
+  pending, unkept }` and nothing moves (the sheet asks, then calls again with
   `leavePending`). Then `client.switchTo(did)` (the pointer only); not ok
   → its answer; else a reload to `to` when it matches `/^\/(?!\/)/`, else
   `/`. No reset first: the account left keeps its snapshot, outbox and
   device keys, and the reload paints the next from its own snapshot.
 - **Sign-out of the account you're in** (`signOutEverywhere`, §3.9 for the
-  clock): `carryOn = !!client.nextAccount()` read first; `{ next } =
+  clock): after it, `unkeptChanges()` more than the `unkept` the call accepts
+  (none by default) → `{ ok: false, reason: 'unkept', unkept }`, nothing
+  touched (13 §12.10 asks). Then `carryOn = !!client.nextAccount()` read
+  first; `{ next } =
   await client.signOut()` (the pointer moves to `next`);
   `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn
-  })`; `resetSpaces({ forgetCache: true })`; `resetLibraries()` (P10,
+  })`; `resetSpaces({ forgetCache: true })`; `resetGroups({ forgetCache: true
+  })`; `resetLibraries()` (P10,
   §1.17); `settleDeviceSignOut()`; a reload to `/`, which is the next
   account's Home when `next` is set; → `{ ok: true, next }`.
 - **`signOutAccount(did, { discardClock })`** (another account): empty or
@@ -3690,15 +4052,25 @@ holds a clock on a space tracker, which lives only in that snapshot
    `keepDeviceSubscription`: signing out of the account you're in removes
    every `checkin.*` request (`settleSignOut`) and the account change plans
    the next account's; forgetting another account removes only its keys.
-3. **A write goes out as its own account** (C-128, §3.3): the 4 s
+3. **A write or a read goes out as its own account** (C-128, §3.3): the 4 s
    race leaves the drain running across the swap, which the web's reload
    never does.
 
-`unsyncedChanges(limit: .seconds(4))` on `TrackerStore`: no bound DID →
-0; the DID is captured first; a task group races `await flush()` against
+What the storage wouldn't take is in the app's memory, which a switch or a
+sign-out leaves alone where the web's reload empties it, but iOS ending the app
+does too, and nobody is told when: so the same is asked, in the same words.
+Nothing else ends the app: an update waits for the system, and the web's hold
+on its own has no counterpart.
+
+`changesLeft(limit: .seconds(4))` on `TrackerStore`: no bound DID →
+`ChangesLeft()`; the DID is captured first; a task group races `await flush()` against
 `Task.sleep(for: limit)`, the first to end wins and `cancelAll()` stops
 only the waiting (the drain is its own `Task`, §3.7, and is never
-cancelled); then `outbox.count(for:)` of the captured DID.
+cancelled); then `outbox.store()`, and `outbox.pending(for:)` and
+`outbox.unstored(for:)` of the captured DID, neither with a past copy of Apple
+Health's (§2.4). `unstored(for:)` counts the live
+ops of that DID among the lines the log hasn't taken (`OutboxLog.unwritten`); a
+removal it hasn't taken counts as nothing, since nothing would be lost.
 `deviceClock(of:)`: empty → false; the bound DID →
 `isLocalClock(runningTimer)`; another → `snapshots.json(did:)`'s
 `runningTimer.trackerUri` (a string) through `SpaceURI.isSpace(_:)` (01), nil anywhere
@@ -3713,6 +4085,12 @@ nothing; else `snapshots.remove(did:)` and `device.forgetAccount(did)`
 ---
 
 ## 3. Swift mapping
+
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
 
 ### 3.1 File layout
 
@@ -3763,7 +4141,7 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
                                   unsavedPrivateWords, unsavedPrivateKeys, joinNames
   TrackerStore.swift              the @Observable class: state, init, reset, set/persist helpers
   TrackerStore+Lifecycle.swift    initialize(...), reset(...), resync, refresh, foregroundResync, connectivityChanged
-  TrackerStore+Load.swift         load(), settleClock, commitClockAt, spaces observer
+  TrackerStore+Load.swift         load(), settleClock, commitClock, spaces observer
   TrackerStore+Drain.swift        flush(), scheduleFlush, drain, enqueue*, enqueueBatch, addStamped, decideRefused,
                                   bumpPending, sayDropped, the refused bookkeeping + wasRefused/claimRefused (§1.18)
   TrackerStore+Parts.swift        P8.3: privatePartSpace, partsUnreachable, partsState, goalHeld, the part rows
@@ -3801,6 +4179,11 @@ ios/Packages/TrackerKit/Sources/TrackerKit/Store/
   TrackerStore+Selectors.swift    every selector in §1.16
   SyncStatus.swift                syncStore
   SpaceStore.swift                spaceStore
+  AtGroupStore.swift              groupStore (D-34; §2.23a): the account, the start, refresh, the cache
+  AtGroupStore+Reads.swift        one group's reads, the host, Find a group
+  AtGroupStore+Joining.swift      what a person does: join, confirm, leave, decline, start, delete
+  AtGroupStore+Running.swift      what they do as the group
+  AtGroupEntry.swift              AtGroupEntry, and what of it is kept (AtGroupStore.Kept)
   CheckinDeviceStore.swift        checkinDevice
   ShareLedger.swift               shareStore
   ToastCenter.swift               toastStore (+ ToastKind, ToastAction, 00 §3.12)
@@ -4011,13 +4394,16 @@ public protocol StoreServices: Sendable {
   func loadEntriesByTracker(did: String) async throws -> [String: [RepoRecord]]               // byEntryTime per tracker
   func loadOwnCollection(did: String, collection: TrackerCollection) async throws -> [RepoRecord]
       // sorted exactly as the JS loader of THAT collection sorts (byNewest; `checkin` byOccurrence)
-  func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?   // nil = absent (isRecordNotFound)
-  func loadBskyProfileRecord(did: String) async -> JSONObject?
+  func loadSingleton(did: String, collection: TrackerCollection) async throws -> RepoRecord?   // nil = absent (isRecordMissing, C-263)
+  func loadBskyProfileRecord(did: String) async throws -> JSONObject?   // nil = there is none; a failed read throws
   // raw repo I/O for the drain and confirmSingleton (oauth-client-backend.js → /oauth/proxy)
-  func getRecord(did: String, collection: String, rkey: String) async throws -> JSONObject?    // nil = not found
-  func putRecord(did: String, collection: String, rkey: String, record: JSONObject) async throws
+  func getRecord(did: String, collection: String, rkey: String) async throws -> RepoRecord?    // nil = not found; its cid is the version a put names
+  // both puts give back where the account's limit at its host stands after them, nil when nobody says
+  // (docs/design/account-deletion.md §9.2; §2.4's pause)
+  @discardableResult func putRecord(did: String, collection: String, rkey: String, record: JSONObject, swap: SwapRecord?) async throws -> RateLimit?   // swap: §2.19's occurrence put, a running clock's (C-260) and a new Health copy's (§2.4); a default without it for the rest
   func deleteRecord(did: String, collection: String, rkey: String) async throws
-  func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws
+  func spaceGetRecord(space: String, did: String, collection: String, rkey: String) async throws -> RepoRecord?   // as getRecord, of the account's own record in a space (§2.4)
+  @discardableResult func spacePutRecord(space: String, did: String, collection: String, rkey: String, record: JSONObject) async throws -> RateLimit?
   func spaceDeleteRecord(space: String, did: String, collection: String, rkey: String) async throws
   // services/connectionService.js
   func listForeignRecords(did: String, collection: String, maxPages: Int) async throws -> (records: [JSONValue], capped: Bool)
@@ -4044,8 +4430,10 @@ This block was 02's first draft, with `collection: String`, no
 no result; it now follows 00 §3.7 (C-6), as the fold ruled. The one
 addition is `SpaceBundle`'s `parts` and `folderParts`, which 00 §3.7 lacks.
 
-**A write goes out as its own account** (P9.1, C-128). Every write
-the store hands the services (`putRecord`, `deleteRecord`,
+**A write or a read goes out as its own account** (P9.1, C-128; reads since
+26 December 2026: at a switch the client points at the next account before
+the store lets go of the last one, whose load may still be going). Every read,
+and every write the store hands the services (`putRecord`, `deleteRecord`,
 `spacePutRecord`, `spaceDeleteRecord`, `sendComposedPost`) is sent as the
 `did` it names, with that account's own token (03's `SessionTokenStore`,
 one per DID), never whichever account is active by then. With no token
@@ -4148,7 +4536,8 @@ public final class TrackerStore {
   public private(set) var did: String?                             // the bound DID (the JS module `did`); observed, since
                                                                     // `unitsViewer` reads it (07 2.1.4); StoreSignOut reads it
   // ---- several accounts (P9.1, §2.30) ----
-  public func unsyncedChanges(limit: Duration = .seconds(4)) async -> Int   // useAuth.unsyncedChanges's store half
+  public func changesLeft(limit: Duration = .seconds(4)) async -> ChangesLeft   // useAuth.changesLeft's store half
+  public func unkeptChanges() async -> Int                         // its `unkept`; 0 at once while the outbox is stored
   public func deviceClock(of did: String) -> Bool                  // deviceClockOf
   public func forgetAccountOnDevice(_ did: String)                 // forgetAccountOnDevice (keys only for device settings)
   public func refresh() async                                       // resync (pull to refresh)
@@ -4204,7 +4593,7 @@ public final class TrackerStore {
   public func previewTrackerShare(_ t: RepoRecord, share: JSONObject? = nil, visibility: String? = nil)
 
   // ---- number ----
-  @discardableResult public func logNumber(_ t: RepoRecord, value: Int64, op: CounterOp = .set, date: String? = nil, note: String? = nil) -> OkResult
+  @discardableResult public func logNumber(_ t: RepoRecord, value: Int64, op: CounterOp = .set, date: String? = nil, note: String? = nil, presetNote: String? = nil, at: Date? = nil) -> OkResult
   @discardableResult public func applyPreset(_ t: RepoRecord, preset: JSONObject?, note: String? = nil) -> OkResult?
   public func clearDay(_ t: RepoRecord, date: String? = nil)
   @discardableResult public func editDay(_ t: RepoRecord, date: String, value: Int64, note: String?? = .none) -> OkResult   // .none = leave, .some("") = clear
@@ -4300,7 +4689,10 @@ public final class TrackerStore {
   // ---- units (P8.1; §2.27) ----
   public var unitsViewer: UnitsViewer { get }                        // observed: preferences.units, did, the locale counter
   public func setUnits(_ system: UnitSystem) async                   // savePreferences(["units": .set(.string(system.rawValue))])
-  public func localeChanged()                                         // NSLocale.currentLocaleDidChangeNotification (§3.9)
+  public func localeChanged()                                         // the phone's locale or time zone changed (§3.9)
+  public var viewsClock: any StoreClock { get }                       // observed: `clock`, given again after localeChanged(); what the views read
+  public var locale: Locale { get }                                   // viewsClock's
+  public var timeZone: TimeZone { get }                               // viewsClock's
 
   // ---- challenges / social / dashboards ----
   @discardableResult public func createChallenge(_ fields: JSONObject = [:], space: String? = nil) -> RepoRecord?   // nil: no account
@@ -4332,8 +4724,8 @@ public final class TrackerStore {
   // ---- singletons ----
   public func savePreferences(_ patch: RecordPatch) async
   @discardableResult public func saveProfile(_ patch: RecordPatch) async -> OkResult      // .remove (or .set(.null)) deletes the key
-  public func getBskyProfileRecord() async -> JSONObject?
-  @discardableResult public func importBskyProfile() async -> ProfileImportResult
+  public func getBskyProfileRecord() async throws -> JSONObject?                          // nil = there is none
+  @discardableResult public func importBskyProfile() async throws -> ProfileImportResult
   public func saveProgress(_ patch: RecordPatch) async
   public func equipBadge(_ id: String?) async
   public func markLevelClaimed(_ level: Double) async
@@ -4391,7 +4783,7 @@ public final class TrackerStore {
   public func isBlocked(_ did: String) -> Bool
   public var blockedDids: [String] { get }
   public var defaultEngagement: String { get }
-  public var defaultVisibility: String { get }
+  public var defaultVisibility: TrackerVisibility { get }          // HealthData.startsAs (D-35)
   public var showStreak: Bool { get }
   public var checkinList: [JSONObject] { get }                     // getCheckins
   public func checkin(byId id: String) -> JSONObject?
@@ -4468,7 +4860,9 @@ rules are 20's and 25's: in a workout tracker's view a stored row is never
 replaced, it gains only the `hr` and `hrMax` cells it lacks, and the
 overlay rows that match no stored row are added (C-209), the heart
 rate display only (C-231); the Health pass's ops carry `origin`
-(C-210, §3.5) and its import its own arguments (C-211, §2.29).
+(C-210, §3.5) and its import its own arguments (C-211, §2.29). How far back
+they reach, and the job that reads, copies and sends the past, are 26's
+(C-276 to C-279).
 P9.1 adds to both 02 files: `HealthOverlay.removeAll(did:)`, matching
 each tracker URI's record DID through `SpaceURI`, which Health's handler
 on the account-change hub (§3.10, C-129) calls at `leaving` for the
@@ -4500,7 +4894,7 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public var record: JSONObject?      // put only
   public var space: String?           // encoded as null when absent (JS writes null)
   public var ts: Int64                // ms since epoch
-  public var base: JSONObject?        // occurrence puts only; absent ≠ present (encodeIfPresent)
+  public var base: JSONObject?        // occurrence puts, the clock's, and a Health pass's deletes (25 §9.5 step 4); absent ≠ present (encodeIfPresent)
   public var since: Int64?            // P8.3: public entry and folder ops (§2.3, §2.26); encodeIfPresent
   public var versions: [PartVersion]? // P8.3, P8.4: entryPart and folderPart ops, oldest first; encodeIfPresent
   public var origin: String?          // C-210: "health" on the Health pass's ops only (25's re-check and purge); encodeIfPresent
@@ -4520,14 +4914,16 @@ public struct OutboxOp: Codable, Sendable, Hashable {
   public func ops(for did: String) -> [OutboxOp]    // filter did; stable sort ts asc, ties by key asc
   public func op(forKey key: String) -> OutboxOp?
   public func count(for did: String) -> Int
+  public func pending(for did: String) -> Int      // count less the past copies of Apple Health's and their parts (§2.4)
 }
 
-public final class OutboxLog: @unchecked Sendable {   // only touched from the main actor
+@MainActor public final class OutboxLog {   // over a small file protocol, OutboxLogFile; nothing is unchecked
   // File: <root>/outbox/outbox.jsonl. One JSON object per line:
   //   {"put": <OutboxOp>}   |   {"puts": [<OutboxOp>, ...]}   |   {"del": "<key>"}
   // `puts` is add(_ ops:): one line, so a batch is replayed whole or (torn) not at all, as
   // IndexedDB's one transaction (P8.3: a row's entry and its part, a folder and its part).
-  // Replay in order; an unparsable trailing line (torn write) is ignored.
+  // Replay in order; an unparsable trailing line (torn write) is ignored. An op for a space in the
+  // alpha's form, from an earlier build, is dropped alone, whatever batch it is in (C-290).
   // Compaction: when lineCount > 2 * live + 64, write live ops to outbox.jsonl.tmp and rename over.
 }
 ```
@@ -4536,22 +4932,35 @@ public final class OutboxLog: @unchecked Sendable {   // only touched from the m
 small append, cheap enough for the main thread; a 2000-entry tracker delete
 cascade is one batch append. A test double (`MemoryOutboxLog`) backs unit tests.
 
+**A file that can't be written (C-241, 2026-12-25).** The queue goes on in
+memory and sends as before; the log takes the lines it is owed, in order, when
+it can. A full volume refuses an append, a new file and even a cut, but takes
+bytes written over a file's own, so at the end of a pass the live ops are
+written over the lines there (`OutboxLogFile.overwrite(with:)`). A full disk
+and then a kill still loses what was never stored. An outbox that can't be
+read is set aside as `outbox.unread-<time>.jsonl` and kept; nothing reads it
+back, since its ops may be older than what was sent since, but the deletion of
+an account, which takes its changes out (`StoreFiles.eraseSetAside`,
+account-deletion §8.2; C-280). At a sign-out the
+file is rewritten to hold only what was never sent, for its own account.
+
 The drain reads `outbox.ops(for: did)` once (the snapshot), awaits each network
 write, then `deleteIf`. A newer op enqueued under the same key during the await
 replaced the map entry, so `deleteIf` leaves it (different id): the exact JS
 behaviour.
 
 `origin` (C-210) is the one op field the web has no counterpart for.
-Only 20's Health pass sets it (`"health"`, through `importWorkouts`'
-`origin:`); 25's drain re-check and purge on stop (25 §9.5 steps 4 and 5)
+Only what copies from Apple Health sets it, on any tracker (`"health"`; a
+workout's through `importWorkouts`' `origin:`); 25's drain re-check and purge on stop (25 §9.5 steps 4 and 5)
 act only on ops that carry it, and dropping or purging such an entry put
 also removes the part op queued with it (the same rkey, the personal
 space). Every other writer leaves it nil, so their ops encode as the web's.
 
 Several accounts (P9.1): the one log holds every account's ops, each with
-its `did`; the drain and `count(for:)` read only the bound DID's, so an
+its `did`; the drain, `count(for:)` and `pending(for:)` read only the bound DID's, so an
 account left (switched away from, signed out, or forgotten here) keeps
-its ops until it is bound again, as the web's IndexedDB keeps them.
+its ops until it is bound again, as the web's IndexedDB keeps them. Past copies of
+Apple Health's are the exception: a sign-out takes them out (§2.4).
 
 `journal` (§2.6) stores the same `OutboxOp` values; `localWrites(for:queued:)`
 uses `op.ts` comparisons exactly as the JS.
@@ -4644,7 +5053,9 @@ append stays synchronous for this reason too.
 |---|---|---|
 | `localStorage['tracker-cache-v2-<did>']` (whole-state snapshot) | `SnapshotCache` JSON file | `<root>/snapshots/<percent-encoded did>.json` |
 | IndexedDB `tracker-outbox-v2` | `OutboxLog` | `<root>/outbox/outbox.jsonl` |
-| `tracker-spaces-<did>` | KV | same key |
+| `tracker-spaces-<did>`, `tracker-spaces-support-<did>` | KV | same keys |
+| `tracker-groups-<did>` | KV | same key, the web's shape (§1.17), read leniently |
+| `tracker-bsky-graph-<did>` | KV | same key (27 §2) |
 | `tracker-checkin-device-<did>`, `tracker-checkin-later-<did>`, `tracker-home-letgo-<did>`, `tracker-keyboard-shortcuts` | KV | same keys (JSON strings) |
 | `tracker-share-<did>` | KV | same key |
 | `tracker-notif-seen-<did>` | KV | same key (stringified ms) |
@@ -4655,6 +5066,10 @@ snapshot read-only; only the app process writes (App Intents defined in the app
 target run in the app's process). `KeyValueStore` = `UserDefaults(suiteName:)` on
 Apple platforms (also available in swift-corelibs-foundation) or an in-memory
 store for tests.
+
+The snapshot is encoded in the writer, off the main actor (120 ms at 20,000
+entries), by `TrackerJSON.encode`, which goes round a deep record and not down
+it; `persistNow()` encodes and writes where it is called.
 
 `StoreSnapshot` (Codable) uses EXACTLY the JS `persist()` keys, so the preview
 fixture's snapshot (`scripts/preview/fixture.mjs#buildFixture().snapshot`)
@@ -4669,12 +5084,13 @@ struct StoreSnapshot: Codable {
   var dashboards: [RepoRecord]?; var widgets: [RepoRecord]?
   var preferences: RepoRecord?; var progress: RepoRecord?; var referral: RepoRecord?; var profile: RepoRecord?
   var runningTimer: RunningClock?; var checkins: RepoRecord?; var checkinRecords: [RepoRecord]?
-  var known: [String]?
+  var known: [String]?; var recount: [String]?            // the connected trackers to be counted again (§2.11)
 }
 ```
 
 Paint rule: `trackers != nil` (an empty array paints `ready`). `known` is
-filtered to `SingletonSlice` raw values. `timerConflicts` is recomputed, never
+filtered to `SingletonSlice` raw values. `recount` of any other shape, or
+none, reads as nothing to do. `timerConflicts` is recomputed, never
 stored; `status`, `loadedAt`, `settledAt`, `pendingReferrer`, `retrying` and
 `refused` are never stored (a refusal is a fact of this session only).
 `entryParts` and `folderParts` decode to `[]` when missing or not arrays;
@@ -4705,7 +5121,7 @@ show a pre-edit snapshot (open question 3, decided by 00 C-43).
 Several accounts (P9.1, §2.30). Every per-account file and key is keyed
 by DID, so accounts never share one: a snapshot file per DID, the outbox's
 ops each tagged with theirs (one log), the check-in device keys, the
-spaces cache, the share ledger and the notifications' last-seen. A plain
+spaces and groups caches, the share ledger and the notifications' last-seen. A plain
 `reset()` (a switch, or `initialize` with another DID) first writes the
 snapshot of the DID it leaves with `persistNow()`: the JS writes it
 synchronously on every change, so its file is always current when the
@@ -4724,7 +5140,7 @@ What a sign-out of another account removes and keeps: §2.30.
 ### 3.7 Concurrency model
 
 - `TrackerStore`, `Outbox`, `SyncStatus`, `ToastCenter`, `SpaceStore`,
-  `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `NotificationStore`,
+  `AtGroupStore`, `CheckinDeviceStore`, `ShareLedger`, `CelebrationCenter`, `NotificationStore`,
   `OnboardingState`, `ComposeRequests` are all `@MainActor` (Observation for the
   observed ones), as is 14's `LibraryStore` (P10, §3.8).
 - `StoreServices` is `Sendable`; its methods run off the main actor (URLSession)
@@ -4757,8 +5173,9 @@ What a sign-out of another account removes and keeps: §2.30.
   which is synchronous in Swift: call them inline after the `set`.
 - P8.1, P8.4, P8.6: `unitsViewerSig` has no Swift counterpart
   (`unitsViewer` is computed, §2.27); a `localeRevision: Int` (observed)
-  is bumped by `localeChanged()` and read by `unitsViewer`, so the views
-  re-read on a region change. The cached `AreaPartsState` of the JS
+  is bumped by `localeChanged()` and read by `unitsViewer` and
+  `viewsClock`, so the views re-read when the region or the time zone
+  changes. The cached `AreaPartsState` of the JS
   (`_areaPartsState`) needs none (a value compared with `==`).
   `heldEntryRkeys` keeps its cache (`(revision: Int, map: [String:
   String])`, `@ObservationIgnored`) keyed on an `entriesRevision` counter
@@ -4781,6 +5198,9 @@ What a sign-out of another account removes and keeps: §2.30.
   swap this changes nothing the web would show.
   `lastSince` and `unsavedToast` survive a switch as they survive a
   sign-out (quirks 22, 23).
+- A pass waits for the one a `reset` left behind for the same DID (as built):
+  signing out and in again within a request would else have two passes over
+  one queue.
 
 ### 3.8 The other stores in Swift
 
@@ -4845,7 +5265,10 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public private(set) var lastSeen: Double = 0
   public private(set) var loading = false
   public private(set) var failed = false
+  // isConfigured: this build has an AppView. Without one a refresh asks nothing and says nothing.
+  public init(kv:connectivity:clock: = SystemStoreClock(), isConfigured: Bool = true, load: @escaping Load)
   public func initialize(did: String); public func refresh() async; public func markAllRead()
+  public func setGroupRows(_ rows: [JSONObject])                    // AtGroupStore.noticeRows, at its every change (C-292)
   public func reset()                                               // P9.1, no JS: the DID nil, items [], lastSeen 0, flags false
   // initialize(did:) with ANOTHER DID than the bound one also sets items = [], loading = false, failed = false
   // before the refresh (13 §1.3: the web keeps the items, which only its reload makes safe); a refresh that
@@ -4893,6 +5316,11 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func markSharedBefore(did: String, trackerUri: String)
   public func hasFiredMilestone(did: String, trackerUri: String, event: String) -> Bool
   public func markMilestone(did: String, trackerUri: String, event: String)
+  // the posts still due (§2.12, 00 C-248)
+  public struct Waiting: Sendable, Hashable { public var uri, event, day, post: String; public var entry: String?; public var step: String? }
+  public func hold(_ share: Waiting, did: String)
+  public func waiting(did: String) -> [Waiting]
+  public func drop(_ share: Waiting, did: String)
 }
 
 @MainActor @Observable public final class SpaceStore {
@@ -4906,7 +5334,9 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public private(set) var personal: String? = nil
   public private(set) var groups: [Group] = []
   public private(set) var membersBySpace: [String: [Member]] = [:]
-  public private(set) var labelsBySpace: [String: String?] = [:]   // nil value = in flight / no name (JS null), absent key = unknown
+  public private(set) var membersUnread: Set<String> = []          // the web's membersRead, turned round: none published, or a read that failed
+  public private(set) var membersFailed: Set<String> = []          // those of them whose read failed: the web can't tell them apart
+  public private(set) var labelsBySpace: [String: String?] = [:]   // nil value = no name (JS null), absent key = unknown
   public private(set) var busy = false
   public private(set) var error: String? = nil
   public private(set) var errorStatus: Int? = nil
@@ -4917,8 +5347,7 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func forgetCache(of did: String)                         // forgetSpacesCacheOf (P9.1): empty or the bound DID → nothing
   @discardableResult public func refresh(force: Bool = false) async -> (answered: Bool, listed: Bool)
   public func ensurePersonalSpace() async -> String?
-  public func createGroup(name: String, description: String?, members: [String]) async -> String?
-  public func createGroupSteps(name: String, description: String?, members: [String], resume: GroupStepsResult?) async -> GroupStepsResult
+  public func createGroupSteps(name: String, description: String?, members: [String], resume: GroupStepsResult?) async -> GroupStepsResult?
   public func nameGroup(_ space: String, name: String, description: String?) async -> Bool
   public func loadLabel(_ space: String) async -> String?
   public func loadMembers(_ space: String) async -> [Member]
@@ -4927,6 +5356,62 @@ public struct ToastAction: Sendable { public let label: String; public let perfo
   public func deleteGroup(_ space: String) async -> Bool
 }
 ```
+
+```swift
+/// D-34 (§2.23a). `closed`: its members only. `refused`: this account's roles, or a host without the method.
+@MainActor @Observable public final class AtGroupStore {
+  public enum Status: String, Sendable { case idle, off, waiting, loading, ready, error }
+  public enum Reason: String, Sendable { case backend, pds }
+  public enum ReadState: String, Sendable, Hashable { case idle, loading, ready, closed, refused, error }
+  public enum HostRead: Sendable, Hashable { case unread, absent, at(AtGroupHost) }
+  public struct Discover: Sendable, Hashable { public enum State: String, Sendable { case idle, loading, ready, error, off }
+    public internal(set) var state: State; public internal(set) var list: [String] }
+  public internal(set) var status: Status, reason: Reason?, hasGrant: Bool, mine: [String]
+  public internal(set) var invites: [AtGroupInvite], invitesState: ReadState, groups: [String: AtGroupEntry]
+  public internal(set) var asked: [String: String], events: [AtGroupEvent], declined: [String: String]
+  public internal(set) var host: HostRead, discover: Discover
+  public var signIn: (@MainActor (_ group: String, _ did: String) async -> AtGroupSignIn)?   // AuthSession.signInAsGroup
+  public init()                                                     // no network behind it: tests
+  public init(kv:toasts:clock:spaces:mayWrite:service:)             // both closures take the DID
+  public func onChange(_ fn: @escaping @MainActor () -> Void); public func isKnown(_ did: String) -> Bool
+  public var noticeRows: [JSONObject] { get }
+  public func initialize(did: String) async; public func start(did: String)     // start: nobody waits for the network
+  public func refresh() async; public func recheck() async; public func cameToFront() async
+  public func reset(forgetCache: Bool = false); public func forgetCache(of did: String)
+  public nonisolated static func cacheKey(_ did: String) -> String
+
+  // +Reads: nil where there is no answer; the entry's own state says why
+  public func resolve(_ ref: String) async throws -> String?        // nil: no such group; throws when nobody could say
+  public func loadProfile(_:) async -> AtGroupProfile?; loadRoster(_:) -> AtGroupRoster?; loadSession(_:) -> AtGroupSession?
+  public func loadRequests(_:) async -> [AtGroupRequest]?; loadInvitesSent(_:) -> [AtGroupSentInvite]?; loadListed(_:) -> Bool?
+  public func loadPolicy(_:space:quiet: Bool = false) async -> AtGroupPolicy?; loadHost() -> AtGroupHost?
+  public func loadGroup(_:force: Bool = false) async; loadDetail(_:); loadDiscover()
+
+  // +Joining: a failure is toasted, startGroup's returned
+  public enum JoinResult: Sendable, Hashable { case admitted, pending, unknown, failed }
+  public enum StartResult: Sendable, Hashable { case made(String), failed(words: String, code: String?) }   // words "": the account went
+  public func join(_:message: String? = nil, invite: String? = nil) async -> JoinResult
+  public func withdrawRequest(_:) async -> Bool; confirm(_:); leave(_:); declineInvite(_:); deleteGroup(_:)
+  public func startGroup(address:domain:name:description:joinPolicy:isProfilePublic:) async -> StartResult
+  public func dismiss(_ event: AtGroupEvent)
+
+  // +Running: as the group, all async -> Bool but these
+  public func signIn(asGroup:) async -> AtGroupSignIn               // `.refused` is the page's to say; `.failed` is toasted
+  public func invite(_:_ people: [String], message: String?) async -> Int; setUpTracking(_:) -> String?
+  public func signOut(ofGroup:); saveProfile(_:_:picture:); setJoinPolicy(_:_:); setProfilePublic(_:_:); setListed(_:_:)
+  public func admit(_:_:roles:); deny(_:_:); setRoles(_:_:_:from:); remove(_:_:); revokeInvite(_:uri:); setTrackingRoles(_:space:_:from:)
+  public func saveRole(_:id:_:from: AtGroupRoleDraft?)              // from nil: a new one
+  public func removeRole(_:id:); saveRule(_:_:rkey:from:); removeRule(_:rkey:); setRuleOrder(_:_ rkeys: [String])
+}
+```
+
+`AtGroupStore` stands beside `SpaceStore`, which it listens to, and knows
+nothing of `TrackerStore`: `mayWrite` is its `mayWrite(_:)` (C-258), and what
+the app keeps in a group reaches it as any space's does. `AppContainer` hands
+its `noticeRows` to `NotificationStore.setGroupRows` at every change. The
+groups' pictures are 03's `AtGroupPictures` (C-293), reached as
+`SocialServices.groupPictures`; `SocialAccountHandler` (§3.10's row 8) clears
+an account's for every reason it leaves.
 
 `SpaceStore` must notify `TrackerStore` synchronously after each state change
 (an explicit observer list; `withObservationTracking` is one-shot and awkward
@@ -4980,12 +5465,12 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   true when the resync's drain reads it.
 - **Foreground**: `scenePhase == .active` → `store.foregroundResync()` (30 s
   floor shared with every other resync), plus `notifications.refresh()` at most
-  once a minute (useBoot). `.background` → `store.persistNow()`; optionally
+  once a minute (useBoot), and `groups.cameToFront()` (§2.23a, C-296). `.background` → `store.persistNow()`; optionally
   request a `BGAppRefreshTask` that calls `flush()` (an iOS addition; the JS
   has no background drain).
 - **Boot** (`useBoot`): once a session (DID) is known: `store.initialize(did:
-  handle:)`, `notifications.initialize(did:)`, `spaces.initialize(did:)` (not
-  awaited). Each is a no-op for the DID already bound (the store still
+  handle:)`, `notifications.initialize(did:)`, `spaces.start(did:)`,
+  `groups.start(did:)` (neither awaited). Back online, `groups.recheck()`. Each is a no-op for the DID already bound (the store still
   takes a handle it lacked), so the boot glue may run again for the same
   DID. P9.1: it initializes another DID only while nothing is bound (the
   first boot); with an account bound, a change of DID goes only through
@@ -4996,8 +5481,8 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   not confirmed within 60 s → toast 'The running clock is only on this device
   and can’t be saved yet. Sign out again to discard it.' (`info`, 6000) and stop;
   else BFF sign-out, `store.reset(forgetSnapshot: true)`, `spaces.reset(forgetCache:
-  true)`, `libraries.reset()` (P10: the web's `resetLibraries()`, right after
-  `resetSpaces`), `await device.settleSignOut()` (remove pending local notifications):
+  true)`, `groups.reset(forgetCache: true)`, `libraries.reset()` (P10: the web's
+  `resetLibraries()`), `await device.settleSignOut()` (remove pending local notifications):
   `StoreSignOut.resetAfterSignOut(carryOn:)` (§3.10). P9.1: when another
   account is signed in here the web reloads into it (`carryOn`); the app
   then swaps the stores to it in process (`switchStores(to: next)`).
@@ -5005,7 +5490,7 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   that carries on all end in `StoreSignOut.switchStores(to:)`; signing out
   of another account or forgetting one ends in
   `forgetAccountOnDevice(_:)`; the questions before them
-  (`unsyncedChanges`, `deviceClock(of:)`) are §2.30's. The views keep the
+  (`changesLeft`, `unkeptChanges`, `deviceClock(of:)`) are §2.30's. The views keep the
   same `AppContainer` instances throughout (C-127), and every other
   module hears of the change only through the account-change hub
   (`AccountChangeHub`, §3.10, C-129), which `AppContainer.live()`
@@ -5041,12 +5526,14 @@ already running (`_syncing`) answers `{ ok: false }` at once.
   reader (§1.17). A toast with `leaving == true` is drawn fading out (10's
   `--dur-fade`, none under Reduce Motion), takes no focus or touches
   (`.allowsHitTesting(false)`, hidden from VoiceOver) and is never held.
-- **Locale** (P8.1): `AppContainer` observes
-  `NSLocale.currentLocaleDidChangeNotification` (and the scene becoming
-  active) and calls `store.localeChanged()` on the main actor, so
-  `unitsViewer` re-reads the device's region when Units follows it (07
-  C-156). `SystemStoreClock.locale` reads `Locale.current` on each
-  call.
+- **Locale and time zone** (P8.1): `AppContainer` observes
+  `NSLocale.currentLocaleDidChangeNotification` and
+  `NSSystemTimeZoneDidChange` (and the scene becoming active) and calls
+  `store.localeChanged()` on the main actor, so `unitsViewer` re-reads the
+  device's region when Units follows it (07 C-156), and `viewsClock`, which
+  `AppRootView` hands down as `\.storeClock`, `\.locale` and `\.timeZone`,
+  gives every view the new ones (00 C-122). `SystemStoreClock.locale`
+  reads `Locale.current` on each call.
 - **Router** (`router.js`): 13's `@Observable AppRouter` (00 §3.14,
   `App/AppRouter.swift`) owning the paths and the selected tab; non-view
   code (toasts' "See it" action, deep links) calls it. Not in TrackerKit.
@@ -5066,8 +5553,8 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
 
 ```swift
 @MainActor public final class StoreSignOut: SignOutCoordinator {
-  public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten }
-  public init(store: TrackerStore, spaces: SpaceStore, device: CheckinDeviceStore, notifications: NotificationStore,
+  public enum Leaving: Sendable, Hashable { case signedOut, switched, forgotten, erased(inUse: Bool) }   // erased: 00 C-258
+  public init(store: TrackerStore, spaces: SpaceStore, groups: AtGroupStore, device: CheckinDeviceStore, notifications: NotificationStore,
               toasts: ToastCenter, compose: ComposeRequests, celebrations: CelebrationCenter, onboarding: OnboardingState,
               libraries: LibraryStore)                 // P10: 14 §3.9's store
   /// The account-change hub's two calls (C-129, below), set by AppContainer.live() to its AccountChangeHub
@@ -5079,8 +5566,9 @@ TrackerKit `Store/StoreSignOut.swift` (00 §3.16) implements 03's
   public var arrived: (@MainActor (_ did: String) async -> Void)?
   public func settleLocalClock() -> Bool                 // store.settleLocalClock()
   public func resetAfterSignOut(carryOn: Bool) async
-  public func spacesNeedRefresh()                        // Task { await spaces.refresh() }
-  public func flushPending() async -> Int                // await store.unsyncedChanges()
+  public func spacesNeedRefresh()                        // Task { await spaces.refresh(); await groups.recheck() }
+  public func flushPending() async -> ChangesLeft        // await store.changesLeft()
+  public func unkeptChanges() async -> Int               // await store.unkeptChanges()
   public func switchStores(to did: String) async
   public func deviceClock(of did: String) -> Bool        // store.deviceClock(of:)
   public func forgetAccountOnDevice(_ did: String) async
@@ -5113,7 +5601,7 @@ has signed out at the BFF and moved the pointer):
 3. `store.reset(forgetSnapshot: true)`: its snapshot file deleted,
    `device.forgetAccount(left)` (its keys, and the reminders' removal
    started), the store unbound; its outbox ops kept.
-4. `spaces.reset(forgetCache: true)`, then `libraries.reset()` (P10; the
+4. `groups.reset(forgetCache: true)`, `spaces.reset(forgetCache: true)`, then `libraries.reset()` (P10; the
    web's `useAuth` calls `resetLibraries()` right after `resetSpaces({
    forgetCache: true })`).
 5. `await device.settleSignOut()` (at most 2 s).
@@ -5132,33 +5620,46 @@ that carries on):
    (`persistNow()`, §3.6) and kept, with its outbox ops and its device
    keys; `sessionGen` moves, so its drain, loads and syncs stop at their
    next check (§3.7); the device store unbound.
-5. `spaces.reset()` (its cache kept), then `libraries.reset()` (P10). The
+5. `groups.reset()` and `spaces.reset()` (their caches kept), then `libraries.reset()` (P10). The
    web needs no such call, since its switch reloads the page; here a read
    of the left account's books or films still in flight would otherwise
    land after step 6 and count the next account's Books or Films trackers
    from the left account's records (its `syncLibraryCount` runs over
    whatever trackers the store then holds). So 14's `reset()` must drop
    the reads in flight as well as the entries, and a read landing after it
-   must neither write its entry nor count (14 §3.9; the web's fault, §2.24).
+   must neither write its entry nor count (14 §3.9, §2.24).
 6. `store.initialize(did: did, handle: nil)`: the device store bound to
    `did`, its snapshot painted (or `.loading`), its queued ops laid over
    it (C-43), its ops counted, a resync started. The boot glue passes the
    handle when the session has it (§3.9).
 7. `notifications.initialize(did: did)` (another DID: the items dropped,
    §3.8).
-8. `Task { await spaces.initialize(did: did) }`, not awaited, as at boot.
+8. `spaces.start(did: did)`, then `groups.start(did: did)`, not awaited, as at
+   boot.
 9. `await arrived?(did)`.
 
 The shell has started over at step 2 (11 §2.1, the hub's row 2), and the
 reminders, the glance surfaces, the Health pass and support follow the
 account at step 9 (the hub's rows 3, 4, 5 and 7; 11 C-197).
 
-**`forgetAccountOnDevice(_:)`** (another account signed out of, or a
-signed-out one forgotten): empty or the bound DID → nothing; `await
+**`forgetAccountOnDevice(_:)`** (another account signed out of; a
+signed-out one forgotten goes through `eraseAccountOnDevice` since 26
+December 2026, below): empty or the bound DID → nothing; `await
 leaving?(did, .forgotten)`; `store.forgetAccountOnDevice(did)`;
-`spaces.forgetCache(of: did)`. The library store needs nothing here: it
+`groups.forgetCache(of: did)`; `spaces.forgetCache(of: did)`. The library store needs nothing here: it
 holds only the bound account's reads, dropped at every switch and
 sign-out, and never persists.
+
+**`eraseAccountOnDevice(_:inUse:) -> Bool`** (00 C-258;
+`docs/design/account-deletion.md` §8): nothing of the account may stay.
+`leaving?(did, .erased(inUse:))`, which every row of the hub below answers
+as it does `.signedOut` (the account in use) or `.forgotten` (another), and
+drops what those keep (the inbox drops what waits there, never writing it);
+then the groups' and the spaces' caches, the store's own files, its queued ops and its
+values; then each part reads back (`stillHolds`), and true means all of it is
+gone. `mayWrite(did)` (`TrackerStore+Deletion.swift`, over `DeletionFlags`) is
+asked first by `enqueue`, `enqueueBatch`, `flush`, a load, a persist, a clock
+write and a Health pass.
 
 **The account-change hub** (C-129). One hub carries every account
 change to every module that keeps anything per account: the app's
@@ -5174,10 +5675,10 @@ doesn't name does nothing:
 | 2 | the shell (`AppRouter`, `OverlayCenter`, `AppEffects`) | `.switched`, `.signedOut`: the start-over: every overlay closed, held ones too (22's generation and proposals, 13's report sheet and its kept draft, 12's import sheet go with them), the cover dismissed, every tab's path emptied, Home selected, `RouteHints` and `RouteFocus` cleared, the effects' per-account state dropped, 12's `TrackersViewState` (its scene storage too) and `BoardUndo` started over | nothing (03's `switchAccount` hands the router its `to:` once the swap returns) | 11 §2.1, §2.11, C-197; 12 §1.6 |
 | 3 | the glance surfaces (`WidgetSnapshotWriter`, the Spotlight index, donations, `TimerActivityController`) | `.switched`, `.signedOut`: 21 §3.5's steps 2 to 5 (the Spotlight items and donations of `did` removed, its Live Activity ended, the clock mirror cleared, the widget snapshot rewritten with `did: nil`, every timeline and control reloaded); `.forgotten`: `end(accountDID: did)` only | the snapshot written for `did`, every timeline and control reloaded, the clock mirror set, `reconcile(with:accountDID:)`, its trackers indexed, `updateAppShortcutParameters()` | 21 §3.5, C-222 |
 | 4 | `ReminderCenter` | `.switched`: `removeAll()`, pending and delivered (`.signedOut` reaches it through C-47's device-store path, `resetAfterSignOut` step 3; `.forgotten` has none planned) | the next account's plan, `apply` | 03 §2.9, §3.9; 11 §7.4 |
-| 5 | Health (`HealthSync` with `HealthDeviceStore`, `HealthOverlay`, `HealthWorkoutLedger`) | `.signedOut`, `.forgotten`: C-216's clean-up for `did` (its device entries, overlay rows and ledger entries; the observers re-registered for what other accounts here link; anchors and hashes only when none does); `.switched`: nothing | the next account's pass (`reconcileRecentDays()`) | 20 §7.3, 25 §7, C-216, C-236 |
+| 5 | Health (`HealthSync` with `HealthDeviceStore`, `HealthOverlay`, `HealthWorkoutLedger`) | `.signedOut`, `.forgotten`: C-216's clean-up for `did` (its device entries, overlay rows, ledger entries and queued past copies, §2.4; the observers re-registered for what other accounts here link; anchors and hashes only when none does); `.switched`: nothing | the next account's pass (`reconcileRecentDays()`) | 20 §7.3, 25 §7, C-216, C-236 |
 | 6 | Foundation Models' caches | `.signedOut`, `.forgotten`: `did`'s cached text | nothing | 22 §11.0 rule 9, C-226 |
 | 7 | `SupportModel` | `.signedOut`, `.forgotten`: `forgetToken(of: did)` | `accountChanged(to: did)`, then `appStore.refresh()` | 24 §6.7, C-229 |
-| 8 | `SocialCaches`, `AppViewTrust` | `.switched`, `.signedOut`: cleared, reset | nothing | 13 §1.3 |
+| 8 | `SocialCaches`, `AppViewTrust`, `AtGroupPictures` | `.switched`, `.signedOut`: cleared, reset; the pictures `did` read, whatever the reason | nothing | 13 §1.3; C-293 |
 
 `leaving` runs first on every path, before `clearShared()` and the
 resets; `arrived` runs only at the end of `switchStores(to:)` (a switch,
@@ -5193,7 +5694,7 @@ change.
 
 **What the swap means for the composition** (C-127). 00 §3.15's
 `AppContainer` keeps every `let`: a switch rebinds the same
-`TrackerStore`, `SpaceStore`, `CheckinDeviceStore` and `NotificationStore`
+`TrackerStore`, `SpaceStore`, `AtGroupStore`, `CheckinDeviceStore` and `NotificationStore`
 to the next DID rather than building new ones. The views hold those
 instances through the environment, so nothing is left drawing a store
 that is gone, and since every per-account cache is keyed by DID a rebind
@@ -5291,7 +5792,7 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
 14. **App glue** (§3.9).
 14a. **Several accounts** (P9.1; needs 03's `AuthSession` accounts and
     `SignOutCoordinator`, and per-DID tokens for C-128 in
-    `LiveStoreServices`): `unsyncedChanges`, `deviceClock(of:)`,
+    `LiveStoreServices`): `changesLeft`, `deviceClock(of:)`,
     `forgetAccountOnDevice`, `reset()`'s `persistNow()`,
     `SnapshotCache.json(did:)`/`remove(did:)`, `SpaceStore.forgetCache(of:)`,
     `CelebrationCenter.reset()`, then `StoreSignOut` (§3.10) over them,
@@ -5308,21 +5809,21 @@ intents, 22's caches and 11's shell. 00 §3.16's `init(store:spaces:device:)` ga
 All vectors run with `TimeZone(identifier: "Europe/London")` (the check scripts
 pin `TZ=Europe/London`; BST until 2026-10-25) and a fixed clock where stated.
 Values marked "computed" were produced by running the JS functions in Node.
-`ME = "did:plc:me"`, `NS = "to.atpota.tracker"`.
+`ME = "did:plc:me"`, `NS = "app.ethogram"`.
 
 ### 5.1 Keys and deterministic rkeys
 
 | Input | Expected |
 |---|---|
-| `opKey("did:plc:me", "to.atpota.tracker.entry", "abc")` | `did:plc:me::to.atpota.tracker.entry::abc` |
-| `opKey(ME, entry, "abc", "at://did:plc:me/space/to.atpota.tracker.personal/self")` | `did:plc:me::at://did:plc:me/space/to.atpota.tracker.personal/self::to.atpota.tracker.entry::abc` |
-| `deterministicEntryRkey("at://did:plc:me/to.atpota.tracker.number/run1", "2026-10-18")` | `kgmfbjgx5aguv` (computed) |
-| `deterministicEntryRkey("at://did:plc:me/to.atpota.tracker.number/run1", "2026-10-19")` | `mdhxsybtwxgzp` (computed) |
-| `deterministicEntryRkey("at://did:plc:x/to.atpota.tracker.number/ü", "2028-02-29")` | `vdtsmhirn5bgq` (computed; UTF-8 input) |
-| `deterministicEntryRkey("at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2", "2026-01-01")` | `s6rwcftgrefxj` (computed) |
+| `opKey("did:plc:me", "app.ethogram.entry", "abc")` | `did:plc:me::app.ethogram.entry::abc` |
+| `opKey(ME, entry, "abc", "at:space/did:plc:me/app.ethogram.personal/self")` | `did:plc:me::at:space/did:plc:me/app.ethogram.personal/self::app.ethogram.entry::abc` |
+| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-18")` | `bqfqltwm5aply` (computed) |
+| `deterministicEntryRkey("at://did:plc:me/app.ethogram.number/run1", "2026-10-19")` | `b3ta4rcz5z2cx` (computed) |
+| `deterministicEntryRkey("at://did:plc:x/app.ethogram.number/ü", "2028-02-29")` | `3fxk7igiikzfk` (computed; UTF-8 input) |
+| `deterministicEntryRkey("at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2", "2026-01-01")` | `56oyrna3bxg2z` (computed) |
 | `deterministicRkey("did:plc:me\|did:plc:mira")` (follow/block rkey) | `pwa34owuukxuk` (computed) |
-| `deterministicRkey("did:plc:me\|at://did:plc:jonas/to.atpota.tracker.challenge/c1")` (participation) | `245u6jk25m7de` (computed) |
-| `deterministicRkey("did:plc:me\|at://did:plc:mira/to.atpota.tracker.entry/e1")` (like) | `xxysqsnacpkyu` (computed) |
+| `deterministicRkey("did:plc:me\|at://did:plc:jonas/app.ethogram.challenge/c1")` (participation) | `ard2voyeoiwis` (computed) |
+| `deterministicRkey("did:plc:me\|at://did:plc:mira/app.ethogram.entry/e1")` (like) | `wak4pyv6kmmti` (computed) |
 | `deterministicRkey("")` | `4oymiquy7qobj` (computed) |
 | occurrence rkey `("evening", "2026-10-18", 1)` | `evening-2026-10-18-1` |
 | every deterministic rkey | length 13, alphabet `abcdefghijklmnopqrstuvwxyz234567` |
@@ -5335,7 +5836,9 @@ Values marked "computed" were produced by running the JS functions in Node.
 | status nil (transport) | true |
 | 500, 503 | true |
 | 429, 408 | true |
-| 400, 401, 403, 404, 409 | false |
+| 400, 413, 414, 415, 422, 431 | false |
+| 401, 402, 403, 404, 405, 409, 410, 421 (any other 4xx) with no name; 404 + `XRPCNotSupported`, or any name a host doesn't give one; any status + `HOST_UNCLEAR` | true: unclear (§2.4) |
+| 404 + `RepoNotFound`, `RecordNotFound`, `InvalidRequest`, `InvalidSwap`, …; 401, 403, 405, 409, 410 + any other name | false |
 | 401 + code `FRONTEND_SESSION_INVALID` | true |
 | 401 + code `OAUTH_SESSION_MISSING` | true |
 | 400 + code `VALIDATION_TRANSIENT_ERROR` | true |
@@ -5346,7 +5849,7 @@ Values marked "computed" were produced by running the JS functions in Node.
 | anything while offline | true |
 
 The rows from 501 down were computed at `ddecb23` from the bundled store's
-`retryable` (Node v22.23.5, online): `{"none":true,"noStatus":true,
+`retryable`, when a bare 403 was still final (Node v22.23.5, online): `{"none":true,"noStatus":true,
 "s500":true,"s501":true,"s400":false,"s403":false,"s408":true,"s429":true,
 "scopeMissingBase":true,"scopeMissing":false,"scopePending":false,
 "session":true}`.
@@ -5380,7 +5883,7 @@ The rows from 501 down were computed at `ddecb23` from the bundled store's
 tok = beginLoad()            // mark 0
 journalWrite(opA)            // key entry::e1, id A, ts 100
 journalFlushed(opA)          // a load is active → done = 1
-journal                      → [["did:plc:me::to.atpota.tracker.entry::e1", 1]]
+journal                      → [["did:plc:me::app.ethogram.entry::e1", 1]]
 localWritesFor(tok, [])      → [["A", queued: false]]     // flushed after this load began: kept
 endLoad(tok)                 → journal empty               // floor = writeClock = 1, done 1 <= 1
 tok2 = beginLoad(); localWritesFor(tok2, []) → empty
@@ -5393,7 +5896,7 @@ copy is older; a journal op with a ts newer than the queued one replaces it,
 ### 5.5 `overlayLocalWrites` (computed)
 
 Base slices: trackers `t1` (number, cid `c1`, name `Run`, updatedAt 08:00) and
-`t2` (list, cid `c2`); entries of `T1 = at://did:plc:me/to.atpota.tracker.number/t1`:
+`t2` (list, cid `c2`); entries of `T1 = at://did:plc:me/app.ethogram.number/t1`:
 `[old (2026-10-17)]`; folders `[f1 "Remote newer" updatedAt 12:00, uri "f"]`;
 preferences `{uri "p", cid "cp", value {theme dark, updatedAt 06:00}}`.
 
@@ -5407,10 +5910,10 @@ Expected:
 
 ```
 trackers    → [["t1", "Run 2", "c1"]]                                   (t2 deleted; cid kept)
-entries     → { T1: [["e1", "at://did:plc:me/to.atpota.tracker.entry/e1", null]] }   (old deleted)
-folders     → [["f2", "New folder", "at://did:plc:me/to.atpota.tracker.folder/f2"], ["f1", "Remote newer", "f"]]
+entries     → { T1: [["e1", "at://did:plc:me/app.ethogram.entry/e1", null]] }   (old deleted)
+folders     → [["f2", "New folder", "at://did:plc:me/app.ethogram.folder/f2"], ["f1", "Remote newer", "f"]]
               (f2 unshifted; f1's flushed op yields to the newer PDS copy)
-preferences → { uri: "at://did:plc:me/to.atpota.tracker.preferences/self", cid: "cp", rkey: "self", value: { theme: "light", updatedAt: "…09:30…" } }
+preferences → { uri: "at://did:plc:me/app.ethogram.preferences/self", cid: "cp", rkey: "self", value: { theme: "light", updatedAt: "…09:30…" } }
 ```
 
 An entry delete that empties a tracker's list removes the key. A space op
@@ -5420,8 +5923,12 @@ ignored.
 
 ### 5.6 `resolveClock` (computed)
 
-`RUN = at://did:plc:me/to.atpota.tracker.time/t1`, `READ = …/time/t2`,
-`SP = at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.time/s1`,
+`drop` is the clock whose public record goes, or null (Swift
+`ClockResolution.drop: RunningClock?`). No session is among the rows unless a
+case says so.
+
+`RUN = at://did:plc:me/app.ethogram.time/t1`, `READ = …/time/t2`,
+`SP = at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.time/s1`,
 `T(hh:mm) = 2026-10-18Thh:mm:00.000Z`. `rec(t, s)` = a timer record value
 `{ tracker: t, startedAt: s }`. Ops: `put(t, s)` record `{ tracker, startedAt }`.
 
@@ -5429,19 +5936,22 @@ ignored.
 |---|---|---|---|---|---|
 | A | RUN@10:00 | rec(READ, 09:00) | none | changed | `{ running: RUN@10:00 }` (no drop key) |
 | B | RUN@10:00 | `undefined` (read failed) | none | same | `{ running: RUN@10:00 }` |
-| C | nil | `null` | none | same | `{ running: null, dropSingleton: false }` |
-| D | nil | rec(READ, 09:00, category "Deep") | none | same | `{ running: READ@09:00 category "Deep" note null, dropSingleton: false }` |
+| C | nil | `null` | none | same | `{ running: null, drop: null }` |
+| D | nil | rec(READ, 09:00, category "Deep") | none | same | `{ running: READ@09:00 category "Deep" note null, drop: null }` |
 | E | nil | rec(READ, 11:00) | put(RUN, 10:00) queued | same | running RUN@10:00 |
 | F | nil | rec(READ, 11:00) | delete (ts 10:30) queued | same | running null |
 | G | nil | rec(READ, 11:00) | put(RUN, 10:00) flushed | same | running READ@11:00 (newer other clock) |
 | H | nil | rec(READ, 09:00) | put(RUN, 10:00) flushed | same | running RUN@10:00 |
 | I | nil | rec(READ, 11:00) | delete ts 10:30 flushed | same | running READ@11:00 |
 | J | nil | rec(READ, 10:00) | delete ts 10:30 flushed | same | running null |
-| K | nil | rec(SP, 09:00) | none | same | running SP@09:00, `dropSingleton: true` (leaked) |
-| L | SP@10:00 | `null` | none | same | running SP@10:00, `dropSingleton: false` |
-| M | SP@10:00 | rec(READ, 11:00) | none | same | running READ@11:00, `handoff { running: SP@10:00, endedAt: 11:00 }`, `dropSingleton: false` |
-| N | SP@10:00 | rec(READ, 09:00) | none | same | running SP@10:00, `handoff { running: READ@09:00, endedAt: 10:00 }`, `dropSingleton: true` |
-| O | SP@10:00 | rec(SP, 10:00) | none | same | running SP@10:00, `dropSingleton: true` |
+| K | nil | rec(SP, 09:00) | none | same | running SP@09:00, `drop: SP@09:00` (it publishes the space's URI) |
+| L | SP@10:00 | `null` | none | same | running SP@10:00, `drop: null` |
+| M | SP@10:00 | rec(READ, 11:00) | none | same | running READ@11:00, `handoff { running: SP@10:00, endedAt: 11:00 }`, `drop: null` |
+| N | SP@10:00 | rec(READ, 09:00) | none | same | running SP@10:00, `handoff { running: READ@09:00, endedAt: 10:00 }`, `drop: READ@09:00` |
+| O | SP@10:00 | rec(SP, 10:00) | none | same | running SP@10:00, `drop: SP@10:00` |
+| P | nil | rec(RUN, 10:00), its session among the rows | none | same | running null, `drop: RUN@10:00` (C-273) |
+| Q | RUN@10:00 | as P | put(RUN, 10:00) flushed | same | running null, `drop: RUN@10:00` |
+| R | SP@09:30 | as P | none | same | running SP@09:30, no handoff, `drop: RUN@10:00` |
 
 ### 5.7 Leak rule
 
@@ -5449,13 +5959,13 @@ ignored.
 |---|---|
 | `canReference(nil, RUN)` | true |
 | `canReference(nil, SP)` | false |
-| `canReference("at://did:plc:me/space/to.atpota.tracker.personal/self", SP)` | true |
-| `canReference("at://did:plc:me/space/to.atpota.tracker.group/x", SP)` | false |
+| `canReference("at:space/did:plc:me/app.ethogram.personal/self", SP)` | true |
+| `canReference("at:space/did:plc:me/app.ethogram.group/x", SP)` | false |
 | `canReference(group x, RUN)` | true |
 | `namesSpace({ a: [{ b: SP }] })` | true |
 | `namesSpace({ a: RUN })` | false |
-| `namesSpace("at://did:plc:me/space/x/y")` | true |
-| `inferSpace(entry, { tracker: SP })` | `at://did:plc:me/space/to.atpota.tracker.personal/self` |
+| `namesSpace("at:space/did:plc:me/x/y")` | true |
+| `inferSpace(entry, { tracker: SP })` | `at:space/did:plc:me/app.ethogram.personal/self` |
 | `inferSpace(dashboard.widget, { tracker: SP })` | nil (personal space doesn't declare widgets) |
 | `inferSpace(comment, { subject: <record in personal space> })` | nil |
 | `inferSpace(comment, { subject: <record in group g> })` | the group space URI |
@@ -5548,7 +6058,7 @@ and `("evening", "0050-01-01")` → rkeys `evening-2026-02-30-1`,
 
 ### 5.10 Occurrence merge (`check-checkin-flow.mjs`, group "two devices, one occurrence")
 
-`T(k) = at://did:example/to.atpota.tracker.number/<k>`, `E(k) = at://did:example/to.atpota.tracker.entry/<k>`.
+`T(k) = at://did:example/app.ethogram.number/<k>`, `E(k) = at://did:example/app.ethogram.entry/<k>`.
 `desktop = { checkin evening, date 2026-10-18, n 1, answered [T(water), T(run), T(strength)], skipped [T(mood)], entries [E(s1), E(s2)], startedAt 19:30Z, finishedAt 19:34Z, createdAt 19:30Z }`;
 `phone = { same checkin/date/n, answered [], skipped [], startedAt 20:20Z, createdAt 20:20Z }`.
 
@@ -5600,9 +6110,11 @@ With an in-memory KV and `bind(did: DID)`:
 
 ### 5.13 SpaceStore (`check-spaces.mjs`, "the store’s group steps and listing")
 
-Fake agent: `listSpaces` returns created spaces (or throws 502 when told to);
-`createSpace` returns `at://<ME>/space/<type>/<skey>`; `putMember` throws 400 for
-a named DID; `space.putRecord` records descriptor writes. Client capability
+Fake agent: `listSpaces` returns created spaces of the `spaceType` asked for
+(or throws 502 when told to; 403 with no type, or for the personal space
+without this account's `spaceDid`); `createSpace` needs `policy.$type` and
+returns `{ space: at:space/<ME>/<type>/<skey> }`; `putMembers` throws 400 for a
+named DID; `space.putRecord` records descriptor writes. Client capability
 `spaces: true`.
 
 - After `initialize`: `supported == true`.
@@ -5613,6 +6125,67 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 - `refresh()` → `(answered: true, listed: true)`; with listing failing →
   `(answered: true, listed: false)` (lists kept).
 - `nameGroup(uri, name: "  Crew two ")` → true; label `Crew two`.
+- The group's policy is `POLICY.member()`: `publicRead` false, `publishPolicy`
+  and `publishMembers` true.
+
+From `check-services.mjs`, by the same names (`eachAccountsHost`,
+`offOnlyWhenTheHostSaysSo`, `aGroupsName`):
+
+- One account's host serving spaces says nothing of the next one's: ME (yes),
+  B (no), ME again, each at a launch → true, false, true. ME signed out with a
+  check still out → no `tracker-spaces*` key of ME's after its answer;
+  `forgetCache(of: B)` → none at all.
+- Spaces are off only when the host says it doesn't know them (501
+  `MethodNotImplemented`, 404 `XRPCNotSupported`, 400 `No service configured
+  for …`, 400 `Unknown XRPC method: …`) → `unsupported`, `pds`, kept as `v:
+  false`. Any other answer (502, none, 400 `Invalid limit`, 403
+  `ScopeMissingError`, a 501 page, 415): at first → `unsupported` with no
+  reason and nothing kept; after a yes or a no → all as before, `answered:
+  false`.
+- Two rows ask for a name together → one read; none written → it stands while
+  the app is open and is asked again at the next launch, a kept `null` too; a
+  read that failed → asked again.
+
+Swift's own (`SpaceStoreTests`):
+
+- Someone else's group: `loadMembers` reads `/spaces/read`, never
+  `listMembers`; a list → its members; none published → `[]` with the space in
+  `membersUnread`; a 502, or an answer its maker's host was missing from
+  (`partial`) → the list there was, `[]` before any, with the space in
+  `membersUnread` and `membersFailed`. Your own group's failed read the same.
+- A group's name from an answer some host was missing from: a folder's name
+  stands; without one nothing is kept, and it is asked again.
+- A cache with alpha addresses → `kept(of:)` and `initialize` leave them out,
+  and the next listing writes the cache without them.
+
+### 5.13a AtGroupStore (D-34; no web suite drives `groupStore.js`)
+
+Over `Support/GroupBackend.swift` (the server, a group host and the accounts'
+hosts in memory, 03 §5.6a); `GroupStoreRig` is one account at it, `AtGroupDeed`
+every read and write there is.
+
+- `AtGroupStoreTests`: off, waiting and error, and each way out of them; a kept
+  no of the spaces' is not an answer; what is painted and what is kept, key by
+  key; `refresh()` with each list missing; let in, and the event; five groups'
+  requests at most; `cameToFront()` at 14:59 and 15:00; each read's `closed`,
+  `refused` and `error`; a read overtaken by a change is asked again.
+- `AtGroupLeavingTests`: every deed, the account switched, signed out or being
+  deleted at each of its waits → no state, no toast, nothing kept, no further
+  write but an account's own side of a membership (§2.23a), and that not in a
+  deletion. A sign-in as a group that comes back to another account says
+  nothing.
+- `AtGroupMeanwhileTests`: what goes on around a write (C-299): a member's host
+  that never answers, another admin at the same moment, what the app doesn't know
+  in each record, a picture still going up, details, a role, a request and a rule
+  that went.
+- `AtGroupActionsTests`: every action's words, a host's own over them,
+  `GROUP_SESSION_MISSING`, what each success changes and what it keeps.
+- `AtGroupAccountsTests`: a switch, a sign-out, another account forgotten, the
+  session ended, an account deleted; a launch with no signal that then gets one.
+
+`NotificationStoreTests`: the groups' rows among the AppView's, the same rows
+again changing nothing, another account's gone, no AppView, an invite dated
+2090.
 
 ### 5.14 Referral (`check-referrals.mjs`)
 
@@ -5638,7 +6211,9 @@ a named DID; `space.putRecord` records descriptor writes. Client capability
 - Auto-share cadence integration: tracker `share { enabled true, every 3 }`;
   three new days logged → the third opens the composer with `firstRun: true`
   and posts nothing; after `markTrackerShared`, the sixth new day calls
-  `sendComposedPost` and toasts `Shared to Bluesky` (success, 2500). With
+  `sendComposedPost` and toasts `Shared to Bluesky` (success, 2500); offline,
+  or answered 5xx, it waits and goes with the next resync or log that day,
+  under the same rkey (`SharingStoreTests`, `scripts/check-sync.mjs`). With
   `preferences.autoShareEnabled == false`, a tracker in a space, a connected
   tracker or an archived tracker → no bump at all.
 - `trigger: "record"`: prior max 5, log 6 → fires with event `record`; first
@@ -5678,9 +6253,9 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
 ### 5.16 Entry writers (store integration with a fake `StoreServices`)
 
 1. **Number upsert**: `logNumber(run, 5)` on 2026-10-18 → state entry
-   `{ rkey: kgmfbjgx5aguv-style day rkey, value: { $type entry, tracker,
+   `{ rkey: bqfqltwm5aply-style day rkey, value: { $type entry, tracker,
    trackerKind "number", date "2026-10-18", value 5, visibility "unlisted",
-   createdAt now } }`; one put op `did::to.atpota.tracker.entry::<rkey>`.
+   createdAt now } }`; one put op `did::app.ethogram.entry::<rkey>`.
    `logNumber(run, 3, op: .add)` → value 8, still one op. `clearDay(run)` → no
    entry; the op is now a delete.
 2. **Guardrail**: `entry: { max: 10 }`, scale 0, unit `km`, `logNumber(t, 11)`
@@ -5730,7 +6305,9 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
 5. Clock on a space tracker: no `timer/self` op is ever enqueued (start, stop,
    cancel, category edit); `isLocalClock() == true`.
 6. Before hydration (`status != ready`) with the tracker missing: `stopClock()`
-   keeps the clock; after a load that lacks the tracker: clears it.
+   keeps the clock; after a load that lacks the tracker: clears it. After a
+   load that could not read the tracker's collection it is kept as well
+   (C-242).
 7. `restoreClock` while a clock runs → `{ ok: false }`; with an unparsable
    `startedAt` → `{ ok: false }`.
 
@@ -5765,8 +6342,9 @@ Dec 5, Steps with no period, Laps since Dec 17), computed.
    folders keep the old public ones. Entries read throws → `status` stays
    `ready` (from snapshot) or becomes `error` with `error` = message;
    `settledAt` set.
-10. **Singleton read failure**: preferences read throws (not 404) → the held
-    preferences row is kept and `known` unchanged; 404 → `preferences == nil`
+10. **Singleton read failure**: preferences read throws (a bare 404 too) → the
+    held preferences row is kept and `known` unchanged; `RecordNotFound` →
+    `preferences == nil`
     and `known.contains(.preferences)`.
 11. **Superseded load**: start load L1, start load L2, L2 lands, then L1 → L1's
     results are dropped.
@@ -5806,7 +6384,10 @@ value 3.
 - History, not capped, derived `{10-13: 1, 10-15: 2, 10-17: 7}` → puts 10-13
   (`backfill: true`) and 10-17 (7); 10-15 unchanged; deletes `[10-14]` (an auto
   day the whole-collection read no longer derives); `changed: 3`.
-- History, capped, same derived → no deletes, `changed: 2`.
+- History, capped, same derived (the read stopped in an earlier day) → no
+  deletes, `changed: 2`.
+- Forward, capped, stopped in 10-15 with 10 records there, 10-18: 1 and
+  nothing on 10-17 → puts 10-18 only: 10-15 keeps its 2, 10-17 stays.
 - Tracker deleted while the source was being read → `{ ok: false }`, no ops.
 - Non-number tracker → `{ ok: false }`.
 
@@ -5854,6 +6435,8 @@ every counted day away).
   `status ready` with the fixture's trackers, `loadedAt == nil`.
 - A snapshot with `trackers: []` paints `ready` (not `loading`).
 - `known: ["preferences", "bogus"]` restores `[.preferences]`.
+- `recount: ["at://…"]` restores the trackers to count again; none, `null`, a
+  number or `[3, null]` restores none.
 - Re-encoding the painted state produces the same keys as `persist()`
   (since P8.3 `entryParts` and `folderParts` among them, never `partsAt`;
   §5.31 world P "snapshot" and "cold start").
@@ -5903,7 +6486,7 @@ outbox in memory, toasts recorded with their ids, `toastShowing` true while a
 toast is in the list), against an in-memory fake agent whose every read
 answers empty unless a case says otherwise, `navigator.onLine = true`,
 `TZ=Europe/London`. `T1`, `T2`, … are the fresh tracker URIs
-(`at://did:plc:me/to.atpota.tracker.number/<TID>`; `T3` is a list tracker).
+(`at://did:plc:me/app.ethogram.number/<TID>`; `T3` is a list tracker).
 "Toasts" lists the messages up at that moment, all `error`.
 
 ### 5.23 Refused writes (`refused`, `wasRefused`, `claimRefused`) (computed)
@@ -5914,7 +6497,7 @@ Signed in as ME; puts answer `400` unless a step says otherwise.
 |---|---|
 | 1. `createTracker(.number, name "Run")`; flush | `refused == [T1]`; `wasRefused(T1)` true, `wasRefused(nil)` false; toasts `[A change couldn’t be saved and was reverted.]`; after the reload `trackers == []` |
 | 2. `claimRefused(T1)` | `true`; toasts `[]` (it counted only T1) |
-| 3. `claimRefused(T1)` again; `claimRefused(at://did:plc:me/to.atpota.tracker.number/nope)` | `true`, toasts `[]`; `false` |
+| 3. `claimRefused(T1)` again; `claimRefused(at://did:plc:me/app.ethogram.number/nope)` | `true`, toasts `[]`; `false` |
 | 4. `createTracker(T2)` and `createFolder("Mornings")`; flush | toasts `[2 changes couldn’t be saved and were reverted.]`; the folder is not in `refused` |
 | 5. `createTracker(.list, T3)`; flush while step 4's toast is up | toasts `[3 changes couldn’t be saved and were reverted.]` (step 4's dismissed, one new); `refused == [T1, T2, T3]` |
 | 6. `claimRefused(T2)`, then `claimRefused(T3)` | `true`, toasts `[2 changes couldn’t be saved and were reverted.]`; `true`, toasts `[A change couldn’t be saved and was reverted.]` (the folder) |
@@ -5987,7 +6570,7 @@ above for them come from the bundled store.
 
 ### 5.26 Early preferences (computed)
 
-`P` = `{ uri at://did:plc:me/to.atpota.tracker.preferences/self, cid "cp",
+`P` = `{ uri at://did:plc:me/app.ethogram.preferences/self, cid "cp",
 rkey "self", value { $type preferences, onboardedAt "2026-10-01T08:00:00.000Z",
 theme "dark" } }`.
 
@@ -6004,9 +6587,9 @@ theme "dark" } }`.
 
 Computed at `ddecb23` from the bundled store ("How the new vectors were
 computed" in the 2026-12-16 update log). `ME = did:plc:me`, `PERS =
-at://did:plc:me/space/to.atpota.tracker.personal/self`, `RIDE =
-at://did:plc:me/to.atpota.tracker.dataset/ride`; collections are written
-without the `to.atpota.tracker.` prefix; every op is a put unless said.
+at:space/did:plc:me/app.ethogram.personal/self`, `RIDE =
+at://did:plc:me/app.ethogram.dataset/ride`; collections are written
+without the `app.ethogram.` prefix; every op is a put unless said.
 
 The pass's raw order (by `ts`): `entryPart q1` (ts 1000, space PERS,
 record `{ entry: at://ME/…entry/q1, tracker: RIDE, fields: [] }`),
@@ -6016,17 +6599,17 @@ record `{ entry: at://ME/…entry/q1, tracker: RIDE, fields: [] }`),
 | Test | Expected |
 |---|---|
 | `drainOrder(raw)` | `entry q1`, `dataset ride`, `entryPart q1`, `folder home`, `folderPart home`, `entry q2` |
-| `partFollows(entryPart q1)` | `["did:plc:me::to.atpota.tracker.entry::q1", "did:plc:me::to.atpota.tracker.dataset::ride"]` (its entry, then its tracker) |
-| `partFollows(folderPart home)` | `["did:plc:me::to.atpota.tracker.folder::home"]` |
-| `partFollows(delete entryPart q1)` (no record) | `["did:plc:me::to.atpota.tracker.entry::q1"]` |
+| `partFollows(entryPart q1)` | `["did:plc:me::app.ethogram.entry::q1", "did:plc:me::app.ethogram.dataset::ride"]` (its entry, then its tracker) |
+| `partFollows(folderPart home)` | `["did:plc:me::app.ethogram.folder::home"]` |
+| `partFollows(delete entryPart q1)` (no record) | `["did:plc:me::app.ethogram.entry::q1"]` |
 | `partFollows(entry q1)` | `[]` (not a part op) |
-| `partFollows(entryPart c)` whose record names `at://did:plc:other/…dataset/x` | `["did:plc:me::to.atpota.tracker.entry::c"]` (a tracker in another repo is not followed) |
+| `partFollows(entryPart c)` whose record names `at://did:plc:other/…dataset/x` | `["did:plc:me::app.ethogram.entry::c"]` (a tracker in another repo is not followed) |
 | `drainOrder([entryPart q1, entry q2])` | unchanged: a part with nothing of its own queued keeps its place |
 | `drainOrder([entryPart a (ts 10), entryPart b (11), dataset ride (12), entry a (13)])`, both parts naming RIDE | `dataset ride`, `entryPart b`, `entry a`, `entryPart a` (each part right after the last write it follows; two parts waiting on one op keep their order) |
 
 ### 5.28 `PartVersions` (computed; `PartVersionsTests`)
 
-`P(n)` = `{ $type: to.atpota.tracker.entryPart, fields: [{ key: "hr", value: n }] }`.
+`P(n)` = `{ $type: app.ethogram.entryPart, fields: [{ key: "hr", value: n }] }`.
 A version is written `tag type record [host]`. The status function of the
 `partDecision` rows is: tag 0 → `known`; the tags listed → as listed;
 any other → `unsure`. `since` = 5 and `collection` = entryPart unless said.
@@ -6052,7 +6635,7 @@ any other → `unsure`. `since` = 5 and `collection` = entryPart unless said.
 | newer `nil` | older |
 | entryPart, older `{ fields [], route { polyline "abc" } }`, newer `{ fields [], route: null }` | `{ fields [], route: null }` (an explicit null stays) |
 
-`pruneVersions`, parent key `did:plc:me::to.atpota.tracker.entry::h`,
+`pruneVersions`, parent key `did:plc:me::app.ethogram.entry::h`,
 `refusedSince` ∋ `…entry::h#7`: input `0 put P(150) host`, `7 put P(160)`,
 `8 put P(170)`, `8 put P(171)`, `9 delete` → `0 put P(150) host`, `8 put
 P(171)`, `9 delete` (the version is kept whole, its `host` flag with
@@ -6330,7 +6913,7 @@ it") hold `restartedGoal`'s other rules (04 §5).
 | no `createdAt`; reach `mean` 80 (scale 1), `startDate day(2026-03-01)`, `deadline day(2027-03-01)` (an average never builds: no plan) | `startDate 2026-12-17T12:00:00.000Z`, `deadline 2027-03-01T12:00:00.000Z` kept |
 | no `createdAt`; reach `latest` `decrease` 750 (scale 1), no dates | as it was |
 | `.list`, `inputMethod: note`, `2026-11-01T09:00:00.000Z`; reach `basis: count` 30, `deadline day(2026-12-31)` | `deadline 2027-02-16T12:00:00.000Z` (from 1 Nov, two whole months), `startDate 2026-12-17T12:00:00.000Z` |
-| case 1 as Track this too: `source { uri: at://did:plc:mira/to.atpota.tracker.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` | case 1's goal; `source` as given; `visibility public` |
+| case 1 as Track this too: `source { uri: at://did:plc:mira/app.ethogram.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` | case 1's goal; `source` as given; `visibility public` |
 
 **A Books or Films tracker's copy** (P10, D-31; §2.11). Computed with
 Node 22 over the same bundle, `TZ=Europe/London` (scratch
@@ -6342,7 +6925,7 @@ connectedAt: "2026-01-02T10:00:00.000Z", backfilledAt:
 
 | Call | The copy's `connection` |
 |---|---|
-| Books: `copyTracker(.number, record, nil)` (Duplicate); with `source { uri: at://did:plc:mira/to.atpota.tracker.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` (Track this too) | keys `collection`, `metric`, `dateField`, `filters`, `connectedAt`; `connectedAt` the clock's now; no `backfilledAt`; 14's `libraryOf` reads `books` |
+| Books: `copyTracker(.number, record, nil)` (Duplicate); with `source { uri: at://did:plc:mira/app.ethogram.number/books, did: did:plc:mira, handle: mira.test }`, `visibility: public` (Track this too) | keys `collection`, `metric`, `dateField`, `filters`, `connectedAt`; `connectedAt` the clock's now; no `backfilledAt`; 14's `libraryOf` reads `books` |
 | Films: the same two | the same keys; `libraryOf` reads `films` |
 
 ### 5.34 The units viewer and `setUnits` (computed; `UnitsViewerTests`)
@@ -6353,7 +6936,7 @@ spaces unsupported), `navigator.language` the device locale. `viewer` is
 
 | Device | Signed out | After `initialize` | After the load | `setUnits("bogus")` | `setUnits(.imperial)` | then `setUnits(.metric)` | After `reset` |
 |---|---|---|---|---|---|---|---|
-| en-GB, no preferences | `{ metric, nil }` | `{ metric, did:plc:me }` | metric | resolves `undefined`, 0 ops | 1 op: put `to.atpota.tracker.preferences/self`, record keys `[units, $type, createdAt, updatedAt]`; viewer imperial | viewer metric, still one op (coalesced), `units: metric` | `{ metric, nil }` |
+| en-GB, no preferences | `{ metric, nil }` | `{ metric, did:plc:me }` | metric | resolves `undefined`, 0 ops | 1 op: put `app.ethogram.preferences/self`, record keys `[units, $type, createdAt, updatedAt]`; viewer imperial | viewer metric, still one op (coalesced), `units: metric` | `{ metric, nil }` |
 | en-US, no preferences | imperial | imperial | imperial | as above | as above | as above | imperial |
 | en-GB, preferences `units: imperial` | metric | metric | imperial (the record wins) | as above | record keys `[$type, units, createdAt, updatedAt]` (the loaded record's order) | as above | metric |
 
@@ -6361,7 +6944,7 @@ check-you "store · setUnits writes preferences.units, and only a system
 it knows" asserts the same write. Swift: `setUnits` takes the enum, so the
 `"bogus"` column is `UnitSystem(rawValue: "bogus") == nil` at the caller.
 Add: `FixedStoreClock(locale: en_US)`, no preferences → `unitsViewer ==
-UnitsViewer(system: .imperial, did: ME)`; swap the clock's locale to
+UnitsViewer(system: .imperial, did: ME, locale: en_US)`; swap the clock's locale to
 `en_GB` and call `localeChanged()` → `.metric` (Swift only; quirk 36).
 
 ### 5.35 Areas in the store (`check-spaces.mjs` area groups; computed; `AreasStoreTests`)
@@ -6371,7 +6954,7 @@ group space `GRP`; Run, Walk and Swim public number trackers; Resting
 (Resting pulse in some steps) and Pulse in `PERS`; a group tracker; Body
 (`rkey body`) an area whose folder lists `[RUN, WALK]` and whose part, in
 `PERS`, `[RUN, RESTING, WALK, PULSE]`, `createdAt T0`. `F` = the folder
-collection, `FP` = `to.atpota.tracker.folderPart`. Ops are `[type,
+collection, `FP` = `app.ethogram.folderPart`. Ops are `[type,
 collection, rkey, space]`. All in check-spaces at `ddecb23` (357 passed).
 
 | Step | Expected |
@@ -6476,9 +7059,9 @@ The bundled store, `checkinDevice.js` and `spaceStore.js` from the working
 tree at `2ac5180` (esbuild; outbox, toasts and `pushService` stubbed, the
 push stub counting drops and forgotten DIDs; offline; scratch `p91.mjs`,
 `p91b.mjs`). `B = did:plc:b`, `C = did:plc:c`, `BP` = B's personal space.
-A "space clock" is `{ trackerUri: BP/B/to.atpota.tracker.time/x, startedAt,
+A "space clock" is `{ trackerUri: BP/B/app.ethogram.time/x, startedAt,
 category: null, note: null }`; a "public clock" the same at
-`at://B/to.atpota.tracker.time/x`.
+`at://B/app.ethogram.time/x`.
 
 `deviceClockOf` (Swift `deviceClock(of:)`), nothing bound unless said:
 
@@ -6494,22 +7077,22 @@ category: null, note: null }`; a "public clock" the same at
 | a clock whose `trackerUri` is `not-a-uri` | false |
 | `{ runningTimer: { trackerUri: <B's space URI> } }` (nothing else) | true |
 | a space clock with `startedAt: 5` and `trackers: "nope"` | true (one field read; a typed decode would refuse the file) |
-| a clock in a group space (`at://B/space/to.atpota.tracker.group/3kabc/B/…`) | true |
+| a clock in a group space (`at:space/B/app.ethogram.group/3kabc/B/…`) | true |
 | `null` | false |
 | ME bound, painted from a snapshot holding a space clock (`runningTimer` = it) | true; the file then rewritten with a public clock → still true (the state is read) |
 
 `forgetAccountOnDevice` with B's keys present (`tracker-cache-v2-B`, the
-three check-in device keys, `tracker-spaces-B`, `tracker-share-B`,
+three check-in device keys, `tracker-spaces-B`, `tracker-spaces-support-B`, `tracker-share-B`,
 `tracker-notif-seen-B`) and one op of B's queued, ME bound:
 
 | Call | Expected |
 |---|---|
-| `forgetAccountOnDevice(B)` | B's keys left: `tracker-spaces-B`, `tracker-share-B`, `tracker-notif-seen-B`; the push stub: 0 dropped, B forgotten once; B's op still queued (1) |
+| `forgetAccountOnDevice(B)` | B's keys left: `tracker-spaces-B`, `tracker-spaces-support-B`, `tracker-share-B`, `tracker-notif-seen-B`; the push stub: 0 dropped, B forgotten once; B's op still queued (1) |
 | `forgetAccountOnDevice(C, { keepDeviceSubscription: false })` | C's keys left as B's; 1 dropped, C forgotten |
 | `forgetAccountOnDevice(ME)` (bound), `forgetAccountOnDevice("")` | nothing removed |
-| `forgetSpacesCacheOf(B)` (spaceStore unbound) | `tracker-spaces-B` gone |
+| `forgetSpacesCacheOf(B)` (spaceStore unbound) | `tracker-spaces-B` and `tracker-spaces-support-B` gone |
 | `forgetSpacesCacheOf("")` | nothing |
-| `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: true })`, ME bound | ME's keys left: `tracker-spaces-ME`, `tracker-share-ME`, `tracker-notif-seen-ME`; 0 dropped, ME forgotten; then `deviceClockOf(ME)` reads the file, now gone → false |
+| `resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: true })`, ME bound | ME's keys left: `tracker-spaces-ME`, `tracker-spaces-support-ME`, `tracker-share-ME`, `tracker-notif-seen-ME`; 0 dropped, ME forgotten; then `deviceClockOf(ME)` reads the file, now gone → false |
 | the same without `keepDeviceSubscription` | 1 dropped, ME forgotten |
 | `resetTrackers()`, nothing bound | nothing removed, nothing forgotten |
 | `forgetCheckinDeviceAccount(B, { keepSubscription: true })` | 0 dropped, B forgotten |
@@ -6526,7 +7109,8 @@ Design rows (no JS counterpart), over a fake `StoreServices`, a
 
 | Step | Expected |
 |---|---|
-| `unsyncedChanges()` with nothing bound | 0, no flush |
+| `changesLeft()` with nothing bound | none, no flush |
+| the disk full and the host down, 1 op stored before and 2 since | `pending` 3, `unkept` 2; `unkept` 0 once there is room, with no request |
 | ME bound, 2 ops queued, the fake answering every put at once | 0 |
 | the fake holding every put, `limit: .milliseconds(50)` | 2 after about 50 ms; the drain still running, and its puts land later |
 | `switchStores(to: "did:plc:b")` with ME bound, a space clock running and a toast with Undo up | `leaving(ME, .switched)` once, first; no toast; ME's snapshot file holds the space clock; `store.did == "did:plc:b"`, B's snapshot painted; `device.did == "did:plc:b"`; ME's ops still in the log, B's counted in `SyncStatus.pending`; `arrived("did:plc:b")` once, last, with B painted (C-129) |
@@ -6563,11 +7147,8 @@ reads are held until answered):
 3. **Overlay on cold start**: should `initialize` also lay queued outbox ops over
    the painted snapshot (a small improvement over JS, harmless) to cover a lost
    debounced snapshot write?
-4. **Merge cap mismatch**: the store and the lexicon allow 128 entry URIs on an
-   occurrence, but `checkinFlowMerge.js` caps every merged list (entries
-   included) at 64, so a merged write can drop entries 65 to 128 (§2.25 #1).
-   Keep parity (port `MAX_LIST = 64` for all three lists) or raise the merge's
-   `entries` cap to 128 in both apps?
+4. **Merge cap mismatch**: settled, both apps keep 128 entry URIs on an
+   occurrence (§2.25 #1, I-41 (a)).
 5. **HealthKit writes**: should Health-sourced data materialise like connected
    trackers (`auto: true`, deterministic day rkey, never overwriting manual days,
    additive history import) through a generalised `ConnectionDiff`, and how is
@@ -6650,7 +7231,7 @@ loaders and comparators, `services/connectionService.js#listForeignRecords`,
 `utils/guardrails.js`, `utils/analytics.js#findSessionConflicts`,
 `constants/spaces.js`, `constants/kinds.js`, `oauth-client-backend.js#_failure`,
 `hooks/useAuth.js`, `app/effects/useBoot.js`, `app/gate.js`, `utils/onboarding.js`,
-`lexicons/to.atpota.tracker.checkin{,s}.json`).
+`lexicons/app.ethogram.checkin{,s}.json`).
 
 **How vectors were re-run.** `trackerStore.js` was bundled with esbuild (installed
 in the scratchpad, not the repo) with its private functions re-exported, React,
@@ -7222,9 +7803,11 @@ Rulings:
 - **C-122** (part 2) The units viewer is a computed, observed
   property: `TrackerStore.unitsViewer = UnitsViewer(system:
   Units.systemFromPreference(preferences units, locale: clock.locale),
-  did: did)`, reading an observed `localeRevision` that `localeChanged()`
+  did: did, locale: clock.locale)`, reading an observed `localeRevision` that `localeChanged()`
   bumps; `AppContainer` (00 §3.15; was `StoreBootstrap`) calls `localeChanged()` on
-  `NSLocale.currentLocaleDidChangeNotification` (02 §2.27, §3.9).
+  `NSLocale.currentLocaleDidChangeNotification` and
+  `NSSystemTimeZoneDidChange` (02 §2.27, §3.9). `viewsClock`, `locale` and
+  `timeZone` read the same revision.
   `setUnits(_:)` takes `UnitSystem`. Why: 07's C-156 removes the JS
   registry; this is the store half of it, with no stored copy to go stale
   (the JS caches by `pref|did`, quirk 36, Q15).
@@ -7365,8 +7948,8 @@ Rulings:
   reaches what the web's reload reaches without rebuilding the view tree.
   Owners 02, 03 (`AuthSession`'s calls), 11 (the shell's start-over), 23
   (the App).
-- **C-128** A write goes out as its own account. `LiveStoreServices`
-  sends each write (`putRecord`, `deleteRecord`, `spacePutRecord`,
+- **C-128** A write or a read goes out as its own account.
+  `LiveStoreServices` sends every read and each write (`putRecord`, `deleteRecord`, `spacePutRecord`,
   `spaceDeleteRecord`, `sendComposedPost`) with the token of the `did` it
   is given, never the active one; with no token for that DID it throws
   `XRPCError(status: nil, code: "ACCOUNT_CHANGED")` without a request, so
@@ -7537,7 +8120,7 @@ the ones 14 §5.4 cites.
   at a sign-out and at a switch, nothing at forget (§3.10).
 - For 14: `LibraryStore.reset()` must drop the entries and every read in
   flight, and a read landing after it must neither write its entry nor
-  call `syncLibraryCount` (§3.10 step 5; the web's fault, §2.24). It
+  call `syncLibraryCount` (§3.10 step 5, §2.24). It
   reads the account from `TrackerStore.did` (no `networkAccount` in
   Swift) and counts through `syncLibraryCount(_:records:capped:)`,
   passing whole rows as JSON objects `{ uri, cid, value }` or their
@@ -7545,3 +8128,140 @@ the ones 14 §5.4 cites.
 - For 06: the posts in §5.15 (`Hit my goal on Pages since Dec 1: 3 of
   3.`) are `logShareFigure`'s words for a goal counting from a start; 06
   owns them, and 06 §2.19 and §5.17 carry them.
+
+## Update log (2026-12-25: as built)
+
+The store is built (README K3.3 to K3.7b). Corrected in place: §2.6, §2.8,
+§2.12, §2.14, §2.21, §3.5, §3.6, §3.7, §5.17. The rest, where §3 and the
+files differ:
+
+| Section | As built |
+|---|---|
+| §1.17, §3.8 | `createGroup` isn't built: it left a group on the host, unlisted, when a person or the name was refused. Start something together makes its group with `createGroupSteps`, as New group does (13 §8.5) |
+| §2.10 | a space's entries stay while its tracker does, however many loads fail to read them (the web's too since 2026-12-25) |
+| §2.24, §6 Q7 | `markAllRead` skips a NaN time (C-45), which both sections left open |
+| §2.28, §2.29, §2.30 | §2.28 item 4 needs no gate check of its own: a held part makes the area's gate `ready`; `dropPart`'s branch for a part in another personal space isn't ported, there being one an account (skey `self`); a sign-out and a switch call `libraries.reset()`, a forget of another account doesn't |
+| §1.19, §2.25 #18 | signed out, the check-in setup's actions and the quick log refuse without a word (C-97) |
+| §3.2, §3.4, §3.5 | `ts`, `since`, `tag`, `lastSince` and every scaled value are `Int` (C-2); `ConnectionDiff` is `AutoEntryDiff` (C-9); `HapticKind` is `HapticIntent`; `SeedGroup` is `FolderDef` and `QuickLogLayout` is `QuickLogState` (00 §5) |
+| §3.2, §3.3 | `MilestoneStatus` has `held`; `StoreFiles` and `StoreTimers` are in `Store/Core/`, `SamplePath` in `Util/Connections/` |
+| §3.4 | the writers take typed lenses, not `JSONObject`: `[EntryImage]`, `[FieldValue]`, `GameRound`, `GameResult?`, `Preset?`, `TrackerVisibility`, `CheckinSchedule?`; they return `CheckinDef`, `OkResult` or `CounterResult` |
+| §3.4 | the replay's times: `startClock(at:)`, `stopClock(at:)`, `addListEntry(at:)`, `tapToggle(date:at:)`, `untapToggle(date:)`, `logNumber(at:)` (00 §3.17) |
+| §3.4 | `init` takes `links: AppLinks`; `challengeSelfProgress` returns `GoalStatus?`; `previewConnection` is nil signed out; `foregroundResync` is in `TrackerStore+Lifecycle.swift` |
+| §3.8 | `createGroupSteps` is nil where spaces don't work; `SpaceStore.start(did:)`; `SpaceMember` is a struct |
+| §3.10 | the sign-out ends at `sessionEnded()`; `StoreSignOut` takes `libraries:`; only what was never sent outlives a sign-out in the outbox's file |
+| §5.9 | `n` is an `Int`, so the row with 1.9 has nothing to assert |
+| §5.24 to §5.26 | the fake host answers an absent record with `code: 'RecordNotFound'`; `check-shell.mjs` sets `error:`, which the store doesn't read, so every load in that group is partial there |
+| §5.32 | the area rows are `AreasRefusalTests` |
+
+Found by random runs of two devices and two accounts against a failing host
+(500, 502, 503, 408, 429, 401, 400, no answer, a write that landed and lost
+its answer; kills, full and shut disks, clock jumps, four time zones), and
+left: two devices answering one check-in at once (I-122, mended since, below);
+a clock from a device whose time is ahead (I-127); a kill in the middle of a
+pass on a full disk may send an older version again.
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Here: §2.11 (a read cut short, 00 C-249), §2.12
+(a post that waits, C-248), §2.8 (the host's clock and its tracker), §2.10,
+§2.19 (`swapRecord`, I-122; 128 entries, I-41 (a)), a day's note (C-257),
+"no such record" (C-250), the order of an Undo, a new step's `order`,
+`areaPartsTaken`, and no `createGroup` in either app. Suites:
+`ConnectedSyncTests`, `SharingStoreTests`, `ClockTwoDevicesTests`,
+`OccurrenceStoreTests`, over the vectors of the web's `check-sync.mjs`.
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; the contract is `docs/design/account-deletion.md`.
+Here: `Leaving.erased(inUse:)`, `eraseAccountOnDevice(_:inUse:)` and
+`stillHolds` (§3.10), Forget taking the queued ops too (§5's quirk 37),
+`mayWrite(_:)` before anything is written, queued, sent or read,
+`closeForDeletion()` (10 s at most for the write that is out), `erase(_:)`,
+`Outbox.removeQueued(where:)`, `OutboxLog.forgetSent(of:)` and
+`ClockMemory.forget(did:)`. The first drain after a sign-in asks first whether
+the account was emptied since (`tracker-first-drain-<did>`, the contract's
+§4.6). Suite: `DeletionOnADeviceTests`.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: §2.8 and §5.6 (a clock whose session is there has
+been stopped, 00 C-273; `ClockResolution.drop` in place of `dropSingleton`),
+§3.3 (a read goes out as its own account too, C-128), §2.27 (the viewer's
+locale, C-274), "Couldn’t queue an offline change." not said beside a question
+that has just said it (C-241), and the web's `tracker-only-here-<did>`. Suites:
+`ClockResolutionTests`, `ClockTwoDevicesTests`, `LiveStoreServicesTests`.
+
+## Update log (2026-12-26: Apple Health's past)
+
+`26-health-history.md` is the spec (00 C-276 to C-279). Here: what `flush()` leaves
+out and who sends it, the pause, what `pending` counts, and copies that go only as new
+entries (§2.4); `changesLeft` over `pending(for:)` (§2.30); the two puts' `RateLimit?`
+and `spaceGetRecord` (§3.3); `Outbox.pending(for:)` (§3.5); the hub's row 5 (§3.10).
+New files: `TrackerStore+HealthPast`, `+HealthPastAsked`, `+HealthPicks` and
+`+HealthRange`. Suites: `HealthPastDrainTests`, `HealthPastPassTests`,
+`HealthPastPicksTests`, `HealthPastKeptTests`, `LiveStoreServicesTests`.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` is the spec (00 C-284). Here: `graph`, `graphSettings`,
+`bsky` and what reads them (its §3); `isFollowing`, `isBlocked`, `blockedDids`
+and `ownBlockRead()` answer from both sources; `follows` and `blocks` stay this app's
+records; the four mutations go through the exceptions; the device's
+`tracker-bsky-graph-<did>`, let go of where the snapshot is. Suites:
+`BskyGraphStoreTests`, `BskyGraphModelTests`.
+
+## Update log (2026-12-27: spaces in the live form, the space store)
+
+00 C-290. §1.17, §2.23, §2.30, §3.10 and §5.13: `SpaceStore` lists by type
+(`SpaceService.ownSpaces(did:)`), keeps what each account's host serves under
+that account's own key, reads the members a group publishes where it isn't
+yours, shares one read of a group's name between the rows that ask, and asks
+again where that read failed. A switch of account keeps what its host was heard
+to serve; a sign-out forgets it (§1.17's row says why the web's can't differ).
+What an earlier build kept in the alpha's form is dropped where it is read: the
+space cache, the queue (§3.5) and a deletion's flag
+(`docs/design/account-deletion.md` §4). `spacesKnown(of:)`
+also finds a space named only by an area or an entry. The preview's `-spaces
+member` and `member-closed` (../README.md's table of arguments) are a group
+somebody else made. Suites:
+`SpaceStoreTests`, `StoreSignOutTests`, `AccountsStoreTests`, `OutboxLogTests`,
+`GroupPageModelTests`, `PreviewStoreTests`.
+
+## Update log (2026-12-28: Atmosphere Groups, the store)
+
+D-34, 00 C-292 and C-296. New: §2.23a, §5.13a, §1.17's `groupStore.js`, and
+`AtGroupStore` in §3.1 and §3.8. `tracker-groups-<did>` joins §2.30 and §3.6:
+a switch keeps it, a sign-out, a forgotten account and a deletion remove it.
+`NotificationStore` holds the groups' rows beside the AppView's (§1.17, §2.24,
+§3.8), and a build with no AppView no longer calls its silence a failure.
+`StoreSignOut`, `SocialContext` and `SocialServices` take the new parts (§3.8,
+§3.10); the hub's row 8 clears the groups' pictures. `AtGroupService` changed
+with it: `capabilities()`, a group's own host silent is an error, and
+`leave(_:mayGoOn:)` (03 §2.8.17).
+
+## Update log (2026-12-28: Atmosphere Groups, the data layer gone over again)
+
+00 C-297 new, C-296 amended. §2.23a: what is written whole is read again first,
+and `setRoles`, `saveRole`, `saveRule` and `setTrackingRoles` take what was shown
+(`from:`, §3.8); the words for what is gone; the profiles and rosters read again
+where the app is back in front; groups switched off during a read; the invites
+only the host has; a request whose roster couldn't be read; one tracker space
+however often it is asked for. 03 §3.4 tells the stores when what the server can
+do changes. Suites: `AtGroupStoreTests`, `AtGroupActionsTests`, `AtGroupLeavingTests`,
+`AtGroupAccountsTests`.
+
+## Update log (2026-12-28: Atmosphere Groups, gone over by others)
+
+00 C-299. §2.23a: only the group's own repo is read before a write, right before it,
+and what the app doesn't know in a record goes back with it; what is refused with
+nothing sent has more words; what counts as a group (`isKnown`); a closed roster is
+let go of; groups read eight at a time and kept once; that you ask to join is kept
+before the host is asked; the quarter of an hour of C-296 runs from the last whole
+read. Suites: `AtGroupMeanwhileTests` new, `AtGroupStoreTests`, `AtGroupSpacesTests`,
+`AtGroupActionsTests`, `AtGroupLeavingTests`.
+
+## Update log (2026-12-29: a group's rules, and their order)
+
+§2.23a: `setRuleOrder` for `moveRule`, one save for as many moves as were made (13
+§6.10). What another admin does meanwhile it treats as `moveRule` did. Suites:
+`AtGroupActionsTests`, `AtGroupMeanwhileTests`, `AtGroupLeavingTests`.

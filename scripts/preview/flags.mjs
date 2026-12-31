@@ -76,7 +76,16 @@ export function privateFieldsProblem({ variant, spaces, spacesOff, variantFlags 
 }
 
 /** --stripe <mode>: what the fake BFF's /api/stripe/status says. */
-export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore']
+export const STRIPE_MODES = ['off', 'configured', 'supporter', 'appstore', 'appstore-ending', 'patreon']
+
+// What goes on billing them in each (docs/design/account-deletion.md §9.2).
+const BILLING_OF = {
+  supporter: [{ provider: 'stripe', renews: true, until: null }],
+  appstore: [{ provider: 'apple', renews: true, until: '2027-03-03T12:00:00.000Z' }],
+  'appstore-ending': [{ provider: 'apple', renews: false, until: '2027-03-03T12:00:00.000Z' }],
+  patreon: [{ provider: 'patreon', renews: null, until: null }],
+}
+export const billingOf = (stripe) => BILLING_OF[stripe] || []
 
 /**
  * --report <mode>: what the fake BFF's /moderation/report answers, so every
@@ -255,12 +264,15 @@ export function signedOutName(name, path, { explicit = false } = {}) {
 /**
  * The screen key an address must land on signed out
  * (main[data-screen]): the landing, Create an account, the public page's own
- * (app/nav.js#publicPageOf: 'profile', 'tracker', 'challenge', 'activity'),
+ * (app/nav.js#publicPageOf: 'profile', 'tracker', 'challenge', 'activity';
+ * the three legal pages are screens of their own, named as their address),
  * or the sign-in.
  */
 export function signedOutScreen(path) {
   const view = signedOutView(path)
-  return view === 'public' ? publicPageOf(path) : view
+  if (view !== 'public') return view
+  const page = publicPageOf(path)
+  return page === 'legal' ? /[a-z]+/i.exec(path)[0].toLowerCase() : page
 }
 
 /** Is `path` a page a visitor reads signed out (not the landing, Create an account or the sign-in)? */
@@ -328,6 +340,19 @@ export function signedOutRefusal(route, { http = 'GET', xrpc = '' } = {}) {
   }
   if (route.startsWith('/api/stripe/')) return { response: unauthorized({ error: 'Missing session token' }), what: `${verb} ${route}` }
   return null
+}
+
+/**
+ * What your own PDS says of a repo it doesn't hold, asked through the BFF
+ * (com.atproto.repo.* with someone else's `repo`): `{ error, code }`, or null
+ * for yours, by DID or handle. Someone else's records come off their own PDS
+ * (utils/didResolver.js#getRecordFromPds), which socialNet.mjs answers.
+ */
+export function foreignRepo(method, params, me) {
+  const repo = params?.repo
+  if (!repo || !/^com\.atproto\.repo\.(getRecord|listRecords|describeRepo)$/.test(method)) return null
+  if (repo === me.did || repo.toLowerCase() === String(me.handle || '').toLowerCase()) return null
+  return { error: `Could not find repo: ${repo}`, code: 'InvalidRequest' }
 }
 
 // The params the OAuth trip itself puts on the way back
@@ -535,7 +560,9 @@ const json = (body, status = 200, headers = {}) => ({
  *                                     configured (no subscription),
  *                                     supporter (an active monthly one) or
  *                                     appstore (an active yearly one bought
- *                                     in the iOS app, none through Stripe)
+ *                                     in the iOS app, none through Stripe),
+ *                                     appstore-ending (that one, cancelled)
+ *                                     or patreon (a patron)
  *   /api/stripe/create-checkout-session, /api/stripe/create-portal-session
  *                                     a form POST the app navigates with:
  *                                     answered 204, so the page stays put
@@ -560,13 +587,16 @@ export function bffExtra(route, { http, xrpc = '', postData, stripe, failWrites 
       success: true,
       authenticated: true,
       stripeConfigured: stripe !== 'off',
-      appStoreConfigured: stripe === 'appstore',
+      appStoreConfigured: stripe.startsWith('appstore'),
       supporter:
         stripe === 'supporter'
           ? { active: true, tier: 'monthly', source: 'stripe', sources: ['stripe'] }
-          : stripe === 'appstore'
+          : stripe.startsWith('appstore')
             ? { active: true, tier: 'yearly', source: 'apple', sources: ['apple'] }
-            : null,
+            : stripe === 'patreon'
+              ? { active: true, tier: null, source: 'patreon', sources: ['patreon'] }
+              : null,
+      billing: billingOf(stripe),
     })
   }
   if ((route === '/api/stripe/create-checkout-session' || route === '/api/stripe/create-portal-session') && http === 'POST') {
@@ -638,7 +668,7 @@ export function describeWrite(route, { http, xrpc, postData }) {
     body = JSON.parse(postData || '{}')
   } catch {}
   if (route === '/oauth/proxy' && xrpc) {
-    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.simplespace\./.test(xrpc)) {
+    if (/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc) || /^com\.atproto\.(space\.(createSpace|updateSpace|deleteSpace)|memberspace\.(putMembers|removeMembers))$/.test(xrpc)) {
       const where = [body.space, body.collection && `${body.collection}/${body.rkey || '(new)'}`].filter(Boolean).join(' ')
       const keys = keyFields(body.record)
       return `${xrpc} ${where}${keys.length ? ` [${keys.join(' ')}]` : ''}${body.record ? ` ${clip(JSON.stringify(body.record))}` : ''}`
@@ -660,17 +690,21 @@ export function describeWrite(route, { http, xrpc, postData }) {
  * (com.atproto.repo.*) and false for a write into a space
  * (com.atproto.space.*, `space` the space's URI: a private part, P8.3), so a
  * privacy check can grep the public writes alone for a private value or a
- * space URI.
+ * space URI. A write made as a group (/groups/act, its method and input in
+ * the body) is a row too, with `group` the DID whose repo it is.
  */
 export function writeRow(route, { xrpc, postData }) {
-  if (route !== '/oauth/proxy' || !xrpc) return null
-  if (!/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc)) return null
   let body = {}
   try {
     body = JSON.parse(postData || '{}')
   } catch {}
+  let group = null
+  if (route === '/groups/act') ({ group, method: xrpc, input: body } = { input: {}, ...body })
+  else if (route !== '/oauth/proxy') return null
+  if (!/^com\.atproto\.(repo|space)\.(createRecord|putRecord|deleteRecord|applyWrites)$/.test(xrpc || '')) return null
   return {
     xrpc,
+    ...(group ? { group } : {}),
     public: xrpc.startsWith('com.atproto.repo.'),
     ...(body.space ? { space: body.space } : {}),
     collection: body.collection ?? null,

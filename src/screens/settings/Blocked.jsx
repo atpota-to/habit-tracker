@@ -3,7 +3,9 @@
 // (offline-first, with Undo in the toast). Names come from Bluesky when it
 // answers; otherwise the row, its button and its toast name the handle or
 // the short DID, so no two read alike. Undo puts the row back and focus on
-// its Unblock. Blocks are public records, as on Bluesky, and the page says
+// its Unblock. With your Bluesky blocks counted here (D-36) the list has the
+// ones who use this app, a line says how many more there are, and an Unblock
+// says it changed only here. Blocks are public records, as on Bluesky, and the page says
 // so once. Opened from You or from Settings, its way back names which
 // (hooks/useYouBack). An empty list is "No one is blocked" only once the
 // store's lists are the whole of them (hooks/useOwnRecords 'known'): while a
@@ -17,23 +19,28 @@ import { Avatar, Button, Empty, Icons, List, ListRow, Loading, PrivacyNote, Skel
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
 import { profilePath } from '../../app/nav.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useAuth } from '../../hooks/useAuth.js'
+import { unblockAccount } from '../../hooks/useChallengeBlocks.js'
+import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { useYouBack } from '../../hooks/useYouBack.js'
 import { useSync } from '../../state/syncStore.js'
-import { blockUser, unblockUser, useTrackers } from '../../state/trackerStore.js'
+import { blockUser, blueskyHas, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { blockedAccountWords } from '../../utils/youSettings.js'
+import { blockedElsewhere, stillOnBluesky } from '../../utils/bskyGraph.js'
 import s from './Settings.module.css'
 
 export default function Blocked() {
   const back = useYouBack('settings')
   const titleId = useId()
   const listId = useId()
-  const { blocks } = useTrackers()
+  const { session } = useAuth()
+  const { graph } = useTrackers()
   const { online } = useSync()
-  const own = useOwnRecords()
-  const dids = useMemo(() => (blocks || []).map((b) => b.value?.subject).filter(Boolean), [blocks])
+  const own = useOwnGraph('block')
+  const dids = graph.blocks
+  const elsewhere = blockedElsewhere(graph)
   const unloaded = !dids.length && (own === 'failed' || own === 'offline')
   // The toast stands aside for the card; once a Try again lands, focus waits on <main>.
   const again = useLoadRetry('blocked', unloaded)
@@ -64,8 +71,9 @@ export default function Blocked() {
 
   const unblock = (did, index, who) => {
     focusAfter.current = index
-    unblockUser(did).catch(() => pushToast('Couldn’t unblock. Try again.', 'error'))
-    pushToast(`Unblocked ${who}.`, 'info', 6000, {
+    const words = blueskyHas('block', did) ? stillOnBluesky('block', who) : `Unblocked ${who}.`
+    unblockAccount(session?.did, did).catch(() => pushToast('Couldn’t unblock. Try again.', 'error'))
+    pushToast(words, 'info', 6000, {
       label: 'Undo',
       onAction: () => {
         focusRestored.current = did
@@ -103,8 +111,8 @@ export default function Blocked() {
     )
   } else if (!dids.length) {
     body = (
-      <Empty title="No one is blocked" icon={<Icons.block size={22} />}>
-        Block someone from their profile. Neither of you then sees the other’s activity, likes or replies here.
+      <Empty title={elsewhere ? 'No one here is blocked' : 'No one is blocked'} icon={<Icons.block size={22} />}>
+        {elsewhere || 'Block someone from their profile. Neither of you then sees the other’s activity, likes or replies here.'}
       </Empty>
     )
   } else {
@@ -147,6 +155,7 @@ export default function Blocked() {
             })}
           </List>
         </div>
+        {elsewhere && <p className={s.sheetNote}>{elsewhere}</p>}
         <PrivacyNote kind="public">Blocks are public records, as on Bluesky: anyone can see who you blocked.</PrivacyNote>
       </div>
     )

@@ -1,5 +1,6 @@
-// Trackers, the list (plan P4.1; spec §6 "Trackers, list"; artboard D4): every
-// tracker grouped by the check-in that asks for it (a finished check-in folds
+// Trackers, the list (plan P4.1; spec §6 "Trackers, list"; artboard D4), the
+// place's other view since D-39 (it opens on the board; this is LIST_PATH,
+// still /trackers): every tracker grouped by the check-in that asks for it (a finished check-in folds
 // into one row, "Morning check-in · Done 07:12 · 2"), then "Not in a
 // check-in"; or by area with ?group=folder (D-13, D-27: a folder is an area
 // in the UI). Each row reads its figure and takes its one-tap action; the row
@@ -241,14 +242,17 @@ export default function Trackers() {
 
   const total = countTrackers(groups)
   const shown = filterGroups(groups, view.query)
-  const archived = useMemo(() => archivedTracks(store.trackers).filter((t) => matchesQuery(t, view.query)), [store.trackers, view.query])
+  const allArchive = useMemo(() => archivedTracks(store.trackers), [store.trackers])
+  const archived = useMemo(() => allArchive.filter((t) => matchesQuery(t, view.query)), [allArchive, view.query])
+  // Every tracker you have, whatever the search: none is "No trackers yet".
+  const have = total + allArchive.length
   // A finished check-in folds into one row at the top (D4); the rest keep
   // their order. While searching nothing folds, so every match shows.
   const searching = !!view.query.trim()
   const folds = (g) => g.state === 'done' && !searching
   const ordered = [...shown.filter(folds), ...shown.filter((g) => !folds(g))]
-  const blocked = ListState({ status: store.status, total: total + archived.length, query: '', onClear: null, online, phone })
-  const notice = blocked ? null : loadNotice({ ...store, total: total + archived.length, online })
+  const blocked = ListState({ status: store.status, total: have, query: '', onClear: null, online, phone })
+  const notice = blocked ? null : loadNotice({ ...store, total: have, online })
   // The failed first load is said by this card, so the app's toast stands aside (one fact, one place).
   useLoadErrorCard(store.status === 'error')
   const noMatch = !blocked && view.query && !shown.length && !archived.length

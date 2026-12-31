@@ -17,8 +17,9 @@
  * maths is lib/push-schedule.js; the tables are lib/push-store.js.
  */
 
-const { IdResolver } = require('@atproto/identity');
 const { TtlCache } = require('./ttl-cache');
+const { didDocument, ownHostFetch, pdsIn } = require('./hosts');
+const { saysNoRecord } = require('./record-not-found');
 const { isSupabaseAvailable } = require('./supabase');
 const store = require('./push-store');
 const {
@@ -109,14 +110,17 @@ function readSubscription(input) {
    Public reads from the user's PDS (best effort)
    ========================================================================== */
 
-const idResolver = new IdResolver({ timeout: READ_TIMEOUT_MS, plcUrl: process.env.PLC_URL || undefined });
 const pdsCache = new TtlCache({ ttlMs: 10 * 60 * 1000, max: 5000 });
 
-async function pdsFor(did) {
-  const hit = pdsCache.get(did);
+/**
+ * The account's host, from its DID document. `fresh` reads the document now
+ * instead of an answer up to 10 minutes old: before an account is deleted the
+ * one that matters is where it is, and it may have just moved.
+ */
+async function pdsFor(did, { fresh = false } = {}) {
+  const hit = fresh ? null : pdsCache.get(did);
   if (hit) return hit;
-  const data = await idResolver.did.resolveAtprotoData(did);
-  const pds = data?.pds ? String(data.pds).replace(/\/+$/, '') : null;
+  const pds = pdsIn(await didDocument(did, { signal: AbortSignal.timeout(READ_TIMEOUT_MS) }));
   if (pds) pdsCache.set(did, pds);
   return pds;
 }
@@ -133,10 +137,10 @@ async function readPublicRecord(did, collection, rkey) {
     u.searchParams.set('repo', did);
     u.searchParams.set('collection', collection);
     u.searchParams.set('rkey', rkey);
-    const res = await fetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
+    const res = await ownHostFetch(u, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     const body = await res.json().catch(() => null);
-    if (res.ok) return body && typeof body === 'object' ? { found: true, value: body.value || {} } : null;
-    if (res.status === 400 && (body?.error === 'RecordNotFound' || /not found/i.test(String(body?.message || '')))) return { found: false };
+    if (res.ok) return body?.value && typeof body.value === 'object' ? { found: true, value: body.value } : null;
+    if (res.status === 400 && saysNoRecord(body)) return { found: false };
     return null;
   } catch {
     return null;
@@ -274,9 +278,40 @@ async function runDue({ now = Date.now(), limit = RUN_LIMIT } = {}) {
   return stats;
 }
 
+/**
+ * Send one payload to every browser `did` has a push subscription on (a
+ * group invite, lib/space-notify.js). The subscriptions are the reminder
+ * ones (sql/024): a browser that turned no reminder on has none. Returns
+ * { sent, gone, failed }; a 404/410 drops that subscription, as runDue does.
+ */
+async function sendToDid(did, payload) {
+  const config = pushConfig();
+  const stats = { sent: 0, gone: 0, failed: 0 };
+  if (!config.configured || !did) return stats;
+  const subs = await store.subscriptionsForDid(did);
+  for (const sub of subs) {
+    try {
+      await send(config, sub, payload);
+      stats.sent++;
+    } catch (e) {
+      const code = e?.statusCode;
+      if (code === 404 || code === 410) {
+        stats.gone++;
+        await store.deleteSubscriptionById(sub.id).catch(() => {});
+      } else {
+        stats.failed++;
+        console.warn(`⚠️ [Push] send failed (${code || e?.message || 'error'})`);
+      }
+    }
+  }
+  return stats;
+}
+
 module.exports = {
+  pdsFor,
   pushConfig,
   isAllowedEndpoint,
   readSubscription,
   runDue,
+  sendToDid,
 };

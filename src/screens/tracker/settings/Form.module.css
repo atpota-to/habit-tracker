@@ -32,6 +32,52 @@
   min-width: 0;
 }
 
+/* D-37: the emoji beside the name, each under its own label: a button the
+   height of the field, wearing the tracker's tint once there is an emoji. */
+.nameRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.nameField {
+  flex: 1;
+  min-width: 0;
+}
+
+.emojiField {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emojiButton {
+  width: var(--field-h);
+  height: var(--field-h);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-field);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.emojiButton[data-label] {
+  background: var(--l-tint);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .emojiButton:hover {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+}
+
 /* D8 / DD4: Unit beside How precise, wrapping only when both cannot fit. */
 .pair {
   display: flex;
@@ -169,21 +215,6 @@
 .stepRow > :first-child {
   flex: 1;
   min-width: 0;
-}
-
-.up {
-  transform: rotate(180deg);
-}
-
-/* Move up on the first step, down on the last, Remove on the only one: they
-   do nothing (aria-disabled), so they look it. */
-.stepRow > [aria-disabled='true'] {
-  color: var(--icon-dim);
-  cursor: default;
-}
-
-.stepRow > [aria-disabled='true']::after {
-  display: none;
 }
 
 /* A read-only setting as a row: words left, value right. */

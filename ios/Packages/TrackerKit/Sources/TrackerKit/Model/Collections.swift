@@ -7,7 +7,7 @@
 import Foundation
 
 /// The lexicon namespace: the one place to rename.
-public let trackerNS = "to.atpota.tracker"
+public let trackerNS = "app.ethogram"
 
 /// The rkey of every singleton record.
 public let singletonRkey = "self"
@@ -28,7 +28,7 @@ public enum TrackerCollection: String, CaseIterable, Sendable, Codable {
     /// One check-in occurrence.
     case checkin
 
-    /// The full NSID, `to.atpota.tracker.<name>`.
+    /// The full NSID, `app.ethogram.<name>`.
     public var nsid: String { "\(trackerNS).\(rawValue)" }
 
     /// The case for a full NSID (compared by code units, as the JS compares

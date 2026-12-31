@@ -1,0 +1,110 @@
+// First run's last step (docs/ios/port/11-screens-home-checkin.md §9.3;
+// `src/screens/onboarding/SetupStep.jsx`; D0b): the evening and the morning
+// check-in at this device's time, who joins which, the areas they make, and who
+// can see each one. A health tracker's starts with nothing chosen, and First
+// check-in, Not now and Done wait for it (D-35).
+
+import SwiftUI
+import TrackerKit
+
+struct SetupStepView: View {
+    let model: FirstRunViewModel
+    @Environment(\.layoutMode) private var layout
+    /// Where a press that was stopped goes: the first pick still to be answered.
+    @AccessibilityFocusState private var asked: String?
+
+    var body: some View {
+        let state = model.state
+        VStack(alignment: .leading, spacing: Space.s2) {
+            CheckboxList(legend: "Check-in times", hideLegend: true, hint: state.joinSentence.isEmpty ? nil : state.joinSentence) {
+                time(.evening, "Evenings", "Evening check-in time")
+                time(.morning, "Mornings", "Morning check-in time")
+            }
+            Group {
+                if !model.areasLine.isEmpty { FirstRunNote(model.areasLine, inset: 0) }
+                // A reminder here is the device's own, so the times never leave it.
+                if state.times.evening.on || state.times.morning.on { FirstRunNote(CheckinSetup.privacyLine, inset: 0) }
+            }
+            .padding(.horizontal, Space.s1)
+        }
+        if !state.ideas.isEmpty { who(state) }
+    }
+
+    static let title = "When should we check in?"
+
+    private func time(_ slot: IdeaSlot, _ title: String, _ label: String) -> some View {
+        CheckboxRow(
+            title,
+            isOn: Binding(
+                get: { model.state.times[slot].on },
+                set: { model.state.setTime(slot, .init(on: $0, time: model.state.times[slot].time)) })
+        ) {
+            ClockTimePicker(
+                label,
+                time: Binding(
+                    get: { model.state.times[slot].time },
+                    set: { model.state.setTime(slot, .init(on: model.state.times[slot].on, time: $0)) }))
+        }
+    }
+
+    private func who(_ state: FirstRunState) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: "Who can see each one").type(.buttonSm, line: 24)
+                .padding(.horizontal, 6)
+                .heading(2)
+            Text(verbatim: TrackerVisibilityWords.means)
+                .type(.caption)
+                .foregroundStyle(Palette.ink2)
+                .padding(.horizontal, 6)
+                .padding(.bottom, Space.s1)
+            VStack(spacing: 0) {
+                let ideas = state.ideas
+                ForEach(ideas) { idea in
+                    WhoRow(idea: idea, visibility: Binding(
+                        get: { model.state.visibility(of: idea) }, set: { if let to = $0 { model.state.setVisibility(idea, to) } }),
+                        missing: state.whoNote, asked: $asked)
+                        .id(idea.id)
+                        // The iPad's panel goes on under the last one.
+                        .hairline(.bottom, layout == .phone && idea.id == ideas.last?.id ? .clear : Palette.rule)
+                }
+            }
+        }
+        .padding(.top, 2)
+        .onChange(of: state.stops) { asked = model.state.stillToPick.first?.id }
+    }
+}
+
+/// One pick, and whether it is on your profile.
+private struct WhoRow: View {
+    let idea: FirstRunIdea
+    /// Nil for a health one nobody has picked for yet.
+    @Binding var visibility: TrackerVisibility?
+    /// What is still to be picked, once a way to finish was stopped by it.
+    let missing: String
+    let asked: AccessibilityFocusState<String?>.Binding
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        let layout = textSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s2)) : AnyLayout(HStackLayout(spacing: Space.s3))
+        layout {
+            HStack(spacing: Space.s3) {
+                Swatch().trackerLabel(TrackerLabels.colorIdOf(idea.preset.color))
+                Text(verbatim: idea.label).type(.row).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityElement(children: .combine)
+            WhoSelect(name: idea.label, visibility: $visibility, missing: missing).accessibilityFocused(asked, equals: idea.id)
+        }
+        .padding(6)
+        .frame(minHeight: 52)
+    }
+}
+
+private struct Swatch: View {
+    @Environment(\.trackerLabel) private var label
+
+    var body: some View {
+        let shape: RoundedRectangle = .rounded(9)
+        shape.fill(label.palette.solid).solidRing(in: shape).frame(width: 30, height: 30).accessibilityHidden(true)
+    }
+}

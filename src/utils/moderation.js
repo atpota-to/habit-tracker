@@ -18,6 +18,8 @@
 // Never offer reporting your own things: `canReportTarget` says no when the
 // target is the viewer's.
 
+import { isAtUri } from './spaceUri.js'
+
 export const REPORT_TYPES = ['account', 'tracker', 'entry', 'comment', 'challenge']
 
 const clean = (s) =>
@@ -85,7 +87,7 @@ export function canReportTarget(target, viewerDid = null) {
   if (!target || !REPORT_TYPES.includes(target.type)) return false
   if (!target.did || typeof target.did !== 'string') return false
   if (viewerDid && target.did === viewerDid) return false
-  if (target.type !== 'account' && !(typeof target.uri === 'string' && target.uri.startsWith('at://'))) return false
+  if (target.type !== 'account' && !isAtUri(target.uri)) return false
   return true
 }
 
@@ -188,4 +190,14 @@ export const FAILURE_WORDS = {
 export function reportDraftKey(target) {
   if (!target?.type || !target?.did) return ''
   return `report-draft:${target.type}:${target.type === 'account' ? target.did : target.uri || target.did}`
+}
+
+/** The draft kept as `raw`, for the account that wrote it (`by`): null for any other one signed in here. */
+export function reportDraftOf(raw, did) {
+  try {
+    const d = JSON.parse(raw || 'null')
+    return d && typeof d === 'object' && !Array.isArray(d) && (!d.by || d.by === did) ? d : null
+  } catch {
+    return null
+  }
 }

@@ -34,7 +34,8 @@ PNG.
 | `fixtures/` | The sample workout files for `--upload` (P8.6), built by `fixtures/build.mjs` (`node scripts/preview/fixtures/build.mjs` writes them; `--check` exits 1 if a committed one differs; deterministic): `run-morning.gpx` (one run, about 36 hours before the moment: no backfill), `run-archive.gpx` (two runs, three and four weeks before: backfill), `rides.fit` (one FIT activity, two sessions: a ride, then a run) and `broken.gpx` (cut off inside a point). Every track is synthetic (`routeLoop`, from the same made-up door); the GPX by `fixture.mjs#gpxText`, the FIT bytes by `routeParse.js#encodeFitForTest`. Their times are UTC, built for the artboards' moment read as UTC (2026-10-18T20:20Z, the default here), so they read as recent only at that moment: `--upload fixture:<name>` builds them for the run's own `--now` and `--tz` instead. |
 | `a11y.mjs` | `--axe`, `--aria`, `--focus-walk`: finds axe-core (`loadAxe`), runs it on the page (`runAxe`) and shapes `<shot>.axe.json` (`axeReport`, `axeLines`); the accessibility tree with inert subtrees left out (`ariaText`); the Tab walk (`focusWalk`, `focusLines`), its ring found by comparing computed styles with the page unfocused. |
 | `a11y-report.mjs` | `node scripts/preview/a11y-report.mjs <dir> [--out <file>\|-]`: every `*.axe.json` and `*.focus.json` under `<dir>` in one markdown report (`collectA11yFiles`, `buildA11yReport`), by rule and by screen. |
-| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce. |
+| `deletion.mjs` | Delete account's states for `--variant deleting:<state>` and `deleted:<left>`: what the device holds, what the fake host and backend answer, what the page is made to do, and the words each is there on; and the fake's own answers to `com.atproto.repo.applyWrites` and `POST /account/delete`. |
+| `flags.mjs` | The run-wide flags' file-name suffix, the BFF answers they own (Stripe, blob uploads, `--fail-writes`, `--report`, `--first-load`), `--pds`'s modes, `--spaces [off]` and `--variant private-fields`'s need for one of them, the `--verbose` write log (a route's length and trim among its key fields, `route=<n> chars/trimmed=<m>`) and `--writes`'s whole one, the `choose:`, `--absent`, `--goto` and `--upload` steps (`parseUpload`, `resolveUploads`, `uploadFiles`) and the settle after each step, `--preload`'s lazy modules, the `PREVIEW_URL` server check, and signed out (`--logged-out`): the shot names, the screen key and address a page must land on (`--expect-path` compares it decoded), the BFF's 401s, and the fake `/oauth/login` with the sign-in's nonce; and the refusal your own PDS gives for someone else's repo (`foreignRepo`). |
 
 Nothing under `src/`, `backend/` or `lexicons/` is touched: the harness
 works entirely from outside the app. It imports seven framework-free app
@@ -98,7 +99,7 @@ Gabarito and Rethink Sans with no font cache to fetch.
      `/__bff/` → an empty success. With `--verbose` every write the app makes
      (create, put, delete, an upload, a report, a Stripe hand-off) is printed;
      a write to a space names the space before the collection
-     (`com.atproto.space.putRecord at://<did>/space/app.ethogram.personal/self
+     (`com.atproto.space.putRecord at:space/<did>/app.ethogram.personal/self
      app.ethogram.entryPart/<rkey> {…}`: a row's private part, P8.3), so
      a public write (`com.atproto.repo.*`) and a private one read apart.
    Every request to another host (Supabase, `public.api.bsky.app`,
@@ -251,6 +252,7 @@ accessibility tree).
                      (default 2026-10-18T20:20; `now` is the real time; a bare date is noon)
 --clock <iso|live>   the browser clock only (default: pinned to --now); `live` lets it run
 --tz <IANA>          the time zone for the fixture and the browser (default this machine's)
+--locale <tag>       the browser's language, for its figures and dates (default en-GB; de-DE, ar-EG)
 --expect <key>       fail unless every target lands on main[data-screen="<key>"]
 --expect-path <p>    fail unless every target ends at that address (pathname + query as the
                      app leaves it, so no ref; a path or a shortcut: person:Mira), the path
@@ -265,7 +267,11 @@ accessibility tree).
                      (the report sheet's Send offline) is pressed anyway, as a person can.
                      A choice card's radio (New tracker's kinds and sports, New area's
                      templates) is hidden under its label, so a press by the card's own name
-                     ("A workout", "Run") waits out the 4 seconds and then presses the label
+                     ("A workout", "Run") waits out the 4 seconds and then presses the label.
+                     twice:<text> is a double click, 120 ms apart: its second half falls
+                     where the control was, on a sheet that came up over it (--verbose
+                     says on what). A sheet's data-final button (ui/Sheet.jsx) is read
+                     for 600 ms before it is pressed, as the app asks
 --type <text>        type into the focused element
 --press <key>        press a key (Enter, Escape, Space, n, /)
 --absent <text>      a step: fail if a control (a button, link, tab, … as --click finds them,
@@ -292,6 +298,10 @@ accessibility tree).
                      run's --now and --tz (fixture:run-morning.gpx, fixture:run-archive.gpx,
                      fixture:rides.fit, fixture:broken.gpx). A buffer is capped at 50 MB
                      (pass a bigger file by its path). Not a --motion frame; not with --all
+--swipe "<css>=<dx>,<dy>"  a step: a touch drag from the middle of the element the selector
+                     finds, by dx and dy px (a real touch sequence, so pointer events fire
+                     as a finger's do): --swipe "[data-toast-region] > div=0,90" swipes a
+                     toast away. Takes --motion frames; not with --all
 --tag <suffix>       appended to the name: <name>-<tag>-<size>-<theme>.png
 --wait <ms>          extra settle time before the shot
 --motion <ms,...>    let motion run (no reduced motion: page transitions, sheets, a flow's
@@ -335,8 +345,9 @@ accessibility tree).
                      the device's language, en-GB or en-US, the account's left unset). The
                      file name ends -units-<s> (-units-imperial, -units-device-imperial)
 --stripe <mode>      what the fake BFF's /api/stripe/status says: off (not configured),
-                     configured (no subscription), supporter (an active one) or appstore
-                     (an active one through the App Store only)
+                     configured (no subscription), supporter (an active one), appstore
+                     (an active one through the App Store only), appstore-ending (that one
+                     cancelled, not over yet) or patreon
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
 --bsky-profile       an app.bsky.actor.profile record in the account's own repo
@@ -374,7 +385,8 @@ accessibility tree).
 --keep               leave the dev server running and print its URL
 --writes             write <out>/writes.jsonl: every PDS write the app made, whole, one JSON
                      line each ({ shot, status, xrpc, public, space?, collection, rkey,
-                     record }; `public` false for a write into a space, a private part's),
+                     record }; `public` false for a write into a space, a private part's;
+                     `group` the DID on a write made as an Atmosphere Group),
                      so a privacy check greps the public writes and posts:
                      `jq -c 'select(.public)' writes.jsonl | grep -E '"key":"hr"|/space/'`
 --verbose            echo every console message, page error and failed request, every write
@@ -526,7 +538,7 @@ address it must end at:
 | signed out: the public pages (P6.19), with the people's repos served and the AppView dark (as `--logged-out`) | Mira's profile and her `/followers`, Alex's own profile by handle (just a profile signed out); Mira's Run and its `/history`; `/challenge/…` (Autumn kilometres) and its record permalink; `/activity/…` (Mira's lead) and the entry permalink | `profile`, `tracker`, `challenge`, `activity`, each in the public layout with its bar (`public-…` files) |
 | signed out: the sign-in next to them | Mira's Run `/edit` and `/log`, the folder permalink, Resting pulse in the personal space (the space form needs a session), an unknown nsid, `/profile`, `/profile/edit`, `/friends` | `sign-in` (`sign-in-…` files) |
 
-`--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`,
+`--all` takes `--size`, `--theme`, `--os`, `--now`, `--clock`, `--tz`, `--locale`,
 `--out`, `--wait`, `--full`, `--jobs`, `--safe-area`, `--no-shortcuts`,
 `--tag` and the run-wide flags (`--social`, `--referral`, `--referrals`,
 `--stripe`, `--bsky-profile`, `--offline`, `--preload`, `--cold`, `--share`, which then apply to every
@@ -656,8 +668,8 @@ page opens on Welcome back with all three. The file name says `-accounts`.
 
 A press on Mira switches: the app moves the pointer to her token and reloads,
 and that document is hers (the init script leaves a pointer it didn't set).
-The fake PDS keeps one repo, so her session reads the fixture's records: her
-handle and DID are right, the name and trackers are Alex's. A switch with
+Her session reads and writes her own repo, the one `--social` gives her;
+without it that repo is empty, so the switch opens first run. A switch with
 changes still queued (`--fail-writes 5xx` and a write first) asks first.
 
 ```bash
@@ -670,6 +682,45 @@ node scripts/preview/shoot.mjs /settings --accounts --social --click "Accounts 2
   --expect-path / --tag switched                                                           # the switch
 node scripts/preview/shoot.mjs /sign-in --logged-out --accounts --size both --theme both   # Welcome back
 ```
+
+## `--variant deleting:<state>` and `deleted:<left>` (Delete account)
+
+Delete account's own pages (`docs/design/account-deletion.md` §13.3 to §13.5;
+`deletion.mjs` has every state). They are drawn at any address but the legal
+pages', so the shot is named after the state: `deleting-refused-phone-light.png`.
+The word goes with the fixture's variants (`deleting:records,routes`), with
+`--accounts`, and with steps.
+
+- `deleting:<state>`: a deletion this device began, its flag in the storage.
+  `question` ("Go on deleting?") stays there; any other state presses **Go on
+  deleting** and waits for its own words, the fake host, server or device doing
+  what brings it on: `records`, `records-past`, `spaces`, `server`, `device`,
+  `elsewhere` (another tab), `offline`, `limit`, `limit-tomorrow`, `silent`,
+  `refused`, `refused-1`, `deactivated`, `barred`, `scope`, `signin`, `busy`,
+  `spaces-unread`, `server-silent`, `device-stuck`. A held call stays held
+  until the shot. The waits between tries run forty times as fast where a
+  state is only reached after them.
+- `deleted:<left>`: the done page with that left behind: `nothing`, `refused`,
+  `refused-1`, `deactivated`, `barred`, `silent`, `signin`, `busy`, `spaces`,
+  `spaces-perhaps`, `other`, `stripe`, `stripe-pending`, `billing`,
+  `spaces-off`. Nobody is signed in; with `--accounts`, Mira is, and it says so.
+  `deleted:heard` is the other device: signed in, it hears from the fake
+  backend that the data was deleted elsewhere, and is cleared.
+
+Without the variant the fake host and backend still delete, so the real thing
+runs from its page to its end. After it this tab's storage is left as the app
+left it: nothing is seeded again.
+
+```
+node scripts/preview/shoot.mjs / --variant deleting:refused --size both --theme both
+node scripts/preview/shoot.mjs / --variant deleting:silent --click "Try again" --click "Try again" --tag thrice
+node scripts/preview/shoot.mjs / --variant deleting:records --accounts --click Accounts --tag accounts
+node scripts/preview/shoot.mjs /settings/delete-account --click "Delete my data" --click "Delete it all" --tag run
+node scripts/preview/shoot.mjs / --variant deleted:heard --size both --focus-walk   # its toast covers nothing on the landing
+```
+
+`--all` shoots the page, the question (at `/trackers`), the privacy policy
+while a deletion waits, and the done page.
 
 ## `--booting` (the boot screen)
 
@@ -723,13 +774,46 @@ both gates from `docs/SPACES.md`:
 
 - **The backend grant.** `/oauth/session` returns `capabilities: {spaces:true}`,
   which is the first thing `spaceService.probeSupport` reads.
-- **The PDS.** `com.atproto.space.*` and `com.atproto.simplespace.*` are served
-  from an in-memory permissioned repo (space → member did → collection):
-  `listSpaces`, `listRecords`, `getRecord`, `putRecord`, `deleteRecord`,
-  `createSpace`, `getSpace`, `updateSpace`, `deleteSpace`, `listMembers`,
-  `putMember`, `removeMember`. Writes land and read back, as on the public side.
+- **The PDS.** `com.atproto.space.*` and `com.atproto.memberspace.*` (the
+  Spaces beta) are served from an in-memory permissioned repo (space → member
+  did → collection): `listSpaces`, `listRecords`, `getRecord`, `putRecord`,
+  `deleteRecord`, `createSpace` (which needs a `policy`), `getSpace`,
+  `updateSpace`, `deleteSpace`, `listMembers`, `putMembers`, `removeMembers`.
+  Writes land and read back, as on the public side. A memberspace that
+  publishes its members (`publishMembers`) has them as
+  `com.atproto.memberspace.member` records in the authority's repo, the way a
+  member who isn't the authority reads the roster.
 - **The credentialed read.** `POST /spaces/read` assembles every member repo in
   a space, which is how a group's descriptor record (its name) is resolved.
+- **Atmosphere Groups** (`--groups`, which implies `--spaces`;
+  `scripts/preview/groups.mjs`). `/oauth/session` adds `capabilities.groups`
+  and a group host (`groups.test`), and `/groups/*` is answered as
+  `backend/api/groups/[action].js` would: two groups, Saturday Long Run
+  (`longrun.groups.test`: you're an admin, ask to join, roles admin / Pace
+  setter / member, Rowan and Imani confirmed, Sam let in but not confirmed,
+  Jo waiting to join, a tracker space with "Long runs this month") and
+  Riverside Walkers (`walkers.groups.test`: open, its invite in your inbox).
+  Three more have no tie to you: Lido Early Swimmers and Members Only Rowing,
+  found by their declarations with `--social`, and Tuesday Track Club, which
+  asks people in and is on no list (open `track.groups.test` by its handle).
+  Their meta, members, inbox and tracker spaces sit in the `--spaces` store,
+  and a group's members space refuses a reader who isn't a member, as a real
+  host does. Sign in as the group round-trips at once (the fake host
+  approves); `--group-session` starts signed in as Long Run. `requestJoin`,
+  `leaveGroup`, `createGroup` and the writes as a group land in the store,
+  and so do Run the group's sheets: roles, rules, both spaces' policies (Who
+  can see it, Who takes part in tracking), the declaration (Who can find it:
+  Long Run starts unlisted), Invites waiting (Long Run's invite to Kai) and
+  Delete. Two more groups exist only to be found: Lido Early Swimmers
+  (`swim.groups.test`, open, public profile) and Members Only Rowing
+  (`closed.groups.test`, whose meta space refuses strangers). A fifth, Tuesday
+  Track Club (`track.groups.test`, ask to join), is there to be asked: nothing
+  lists it, so open it by its handle (`/friends/groups?group=track.groups.test`).
+  With `--social` too, the fake AppView indexes the declarations of Swimmers,
+  Walkers and Rowing (sql/030), so Groups and challenges shows Find a group
+  with Swimmers alone (Walkers invited you; Rowing's profile can't be read).
+  The Notifications page lists the Walkers invite and, with `--group-session`,
+  Jo waiting to join Long Run. Shortcuts: `group:longrun`, `group:walkers`.
 - **Profiles.** `app.bsky.actor.getProfiles` answers for the fixture account and
   the two group members, so the member list reads as people, not DIDs.
 
@@ -1126,14 +1210,17 @@ its 4 seconds and then presses the card's label, as `--click "A workout"`
 and `--click Run` do. After a `--type` the harness waits two frames, so what
 the typing shows (the offer) is in the shot.
 
-## `--stripe <off|configured|supporter|appstore>`
+## `--stripe <off|configured|supporter|appstore|appstore-ending|patreon>`
 
 What `/api/stripe/status` says (without the flag it answers an empty success,
 which the app reads as "unknown", as before): `off` (Stripe isn't set up: the
 Support row goes), `configured` (no subscription: Monthly and Yearly),
 `supporter` (an active monthly one: "Supporter", Manage), `appstore` (an
 active yearly one bought in the iOS app and none through Stripe: no Manage,
-the line that says it is changed in the Apple Account's settings). Checkout and the
+the line that says it is changed in the Apple Account's settings),
+`appstore-ending` (that one cancelled, with weeks left) and `patreon`. Each
+answers `billing` as the server does, which Delete account's page reads
+(without the flag that page says what it says when it can't tell). Checkout and the
 billing portal are form POSTs; the fake BFF answers them 204, so the page
 stays put, and `--verbose` prints the Stripe URL it would have opened.
 
@@ -1238,7 +1325,8 @@ the paragraph on `-warm` below for what that shows):
   The held reads don't count for the quiet wait. The preferences `getRecord`
   isn't held, so the fixture account's `onboardedAt` lands and the boot
   screen sits in the shell (`gate.js#bootChrome`); with `--variant first-run`
-  (no preferences) it stays bare, though that run then reports that first run
+  (no preferences) it has the sidebar on desktop and no tab bar on a phone
+  (`bootChrome`'s `'side'`), though that run then reports that first run
   never opened.
 
 **What no mode reaches.** You's and Achievements' loading shapes (the level
@@ -1628,7 +1716,7 @@ states the artboards draw; comma-separate to combine.
 | `no-checkins` | no check-ins record, no occurrences, no device keys | Home without check-ins (P3.2) |
 | `random-due` | the Mood check-in is not paused | P3.2 |
 | `count` | plus "Weigh in", twice a week, done once this week | P3.2 |
-| `first-run` | only `preferences` (no `onboardedAt`) and `progress`; the gate settles on `onboarding` | D0a, D0b |
+| `first-run` | only `preferences` (no `onboardedAt`, no `defaultVisibility`: new trackers start Public, health ones on nothing, D-35) and `progress`; the gate settles on `onboarding` | D0a, D0b |
 | `legacy-extra` | plus the Cribbage scorecard and a running clock on Reading (Fiction, 42 minutes) | P6.4, P6.6 |
 | `depth` | plus **Game night** (points, against Sam, a match in play) and **Darts** (cricket, against Jonas, a match in play), and three linked steps on Kitchen reno (to Run, to Meditate, and one whose tracker is gone). Combine with `legacy-extra` for the running clock | P6.5, P6.6 |
 | `double-stop` | plus a double stop on today's Reading (one clock from 19:05, stopped on two devices at 19:40 and 19:52): the card on its page and the "stopped on two devices" toast | P6.4 |
@@ -1639,6 +1727,7 @@ states the artboards draw; comma-separate to combine.
 | `all-archived` | every tracker archived (`archivedAt`, and `updatedAt` with it) a minute apart from 10 minutes before `now`, after their last entry at the default `--now` (the base fixture dates today's entries at set times whatever `--now` says, so at a morning `--now` some trackers are archived before entries later that day); the check-ins still name them, so none has anything to ask | P6.18: Home's "Every tracker is archived", the log sheet's empty picker, Trackers' archived section |
 | `reminders-off` | this device's check-in settings say `remind: false` for every check-in (the app reads it as it reads the key absent); the records are the default ones | P6.18: no "This device will remind you" (the setup's privacy line reads "the times stay on this device") |
 | `metrics` | metrics on three trackers (P8.2, D-26), each a `#metric` in the record after its `goal`: **Run** "This month" (the amount, total, this month: 47.6 km) and "Longest day" (the amount, most, all time, at least 10 km: `targetValue` 100 at Run's scale 1; 10.0 km, met); **Strength** "This week’s volume" (its volume total, this week: 6,625 kg) and "Heaviest" (the weight column, most, all time: 107.5 kg); **Reading** "Fiction this week" (time in the Fiction category, this week: 2h 37m). Plus **Ride**, a dataset (`slate`, 🚴, in no check-in, folder, board or challenge) written in base units: a Distance column measuring distance (metres at scale 3) and a Moving time duration column in whole minutes, 2 to 4 rides a week on different days over the five weeks to today (16 rows, 12 to 48 km at 18 to 27 km/h, none after `now`), with four metrics: "This week’s distance" (at least 60 km, `targetValue` 60000000: 57.50 km, the bar nearly full), "Longest ride" (44.30 km), "Speed" (a ratio, distance over moving time, all time, at least 25 km/h: 6944444, m/s × 10^6; 22.5 km/h) and "Pace" (moving time over distance, this month, at most 2:30 /km: 150000, s/m × 10^6; 2:35 /km, an at-most draws no bar). Four makes Ride's list row fold "and 1 more". Reach it with `--variant metrics detail:Ride` and `settings:Ride/metrics` (named `tracker-ride-metrics`, `tracker-ride-edit-metrics-metrics`). With `measured` too the metric targets convert as the goal does (Longest day 100 → 10000000; a column's target by that column's factor, a total's by the unit's size alone, a count never; Ride is already in base) and with `--units imperial` read in miles, mph and /mi; with `legacy-extra` the running clock on Reading counts toward Fiction this week. With `--social` Mira's Run carries two (see `--social`), with `--spaces` Alex's and Rowan's Crew km one each (see `--spaces`). XP 4372 (Ride adds 212: 20 for the tracker, 12 for each of its 16 days of rows) | P8.2 |
+| `bluesky` | the account counts its Bluesky follows and blocks here (`preferences.bskyGraph`, D-36). Needs `--social` to have any: Priya and Ben, whom it follows on Bluesky, are in Following; it blocks Tomas on Bluesky; and one of each isn't here. With `first-run` it is not on yet, and the profile step offers it. `--appview empty` is a server that can't count them, which is offered nowhere | P13.2 |
 | `areas` | Body, an area (P8.4, D-27), also holds **Resting pulse**, the personal space's tracker, after Weight. The public folder can't name it (the leak rule), so Body's whole order is its **private part**, an `app.ethogram.folderPart` with Body's rkey in the personal space (`fixture.mjs#areaParts`; see `--spaces`). No public record changes. With `--spaces` the part is served and the snapshot holds it (`folderParts`, the owner's cold paint); with `--spaces off` only the snapshot holds it (read on an earlier session) and no space is served, so the area page shows Body's public members and says its private trackers aren't available here; with neither the variant changes nothing. A no-op where there is no Body (`first-run`, `no-trackers`). Reach it with `--spaces --variant areas area:Body` (`folder-body-areas-with-spaces`). Combines with the rest (`areas,private-fields`) | P8.4 |
 | `private-fields` | brings `metrics` (P8.3, D-26), and needs `--spaces` (or `--spaces off`). **Ride** gains **Heart rate** (number, bpm, `visibility: 'private'`: its values never in a public entry, each row's private part a `…entryPart` in the personal space with the entry's rkey; see `--spaces`) and **Calories** (number, kcal, `'unlisted'`: in the entries, off the broadcast surfaces), and two metrics after its four: "Average heart rate" (Heart rate, the mean, this week: reads a private column) and "Calories this week" (Calories, total, this week: reads an off-your-profile one). Nothing is logged on Ride today, and it joins the **evening** check-in last (seven to ask; `evening:6` leaves its workout card to do, `evening:done` answers it at 21:14: 18.40 km, 47 min, Heart rate 136 in its part, Calories 410). **Strength** gains **RPE** (number, `'unlisted'`) with a value on every row (Squat 8, Bench 7, Row 7, Deadlift 9, Press 8, Chin-up 8). **Easy rides** (`challenge:"Easy rides"`), a public challenge of Alex's that Ride joined, reads Heart rate (`goal`: reach, `basis` field `hr`, the mean at most 140; its template Ride's columns without their visibility), so Ride has stopped counting there. The snapshot holds the parts (`entryParts`) and Ride's rows joined with them in the store's shape; `--spaces off` holds none. With `--social` Mira has **Swim** (see `--social`) | P8.3 |
 | `measured` | Run and Weight measure (`dimension` distance, metres at scale 3; mass, grams at scale 1), Strength's weight column and its volume rollup measure mass, and Autumn kilometres' template distance (no `unitOverride` anywhere), with every figure converted to base units: entries (Saturday's 6.1 km is 6100000, today's 71.4 kg 714000, Thursday's 80 kg squat 800000), picks (5000000, 10000000), the goal (20000000). Names, descriptions, notes and pick labels ("5 km") stay as written. After every other variant's builder, so `evening:*`, `depth` and the rest convert too. With `--social` the people's runs, Cycling, Night walks, the crowd's copies and the km challenges too; with `--spaces` Crew km. XP stays 4160 | P8.1, with `--units` |
@@ -1646,6 +1735,7 @@ states the artboards draw; comma-separate to combine.
 | `routes` | brings `workouts` (P8.6, D-28). **Running**'s routes are Public (`routes: { visibility: 'public' }`) and **Cycling**'s in A private space (`'private'`); Pool swims keeps none (`updatedAt` unchanged on both). Their newest rows before today become **imports** (`fixture.mjs#RUN_ROUTES`: Running's five, Saturday's, Thursday's two, Tuesday's and the Saturday before; `RIDE_ROUTES`: Cycling's three, Friday's, Monday's and the Friday before), each from a synthetic GPX track (`routeLoop`, a closed loop from a made-up door in the North Atlantic, the row's distance within 0.1 %) read back by the app's own readers (`routeParse.js`, `route.js`): rkey `importRkey(sourceIdOf(parseGpx(…)), startedAt)`, a TID from the start and the source's hash, and the store's own keys in its order, `{ $type, tracker, trackerKind, date, startedAt, endedAt, fields, route (Running only), visibility, auto: true, createdAt }`, `createdAt` the start, imported minutes after each ended (no `backfill`). The same columns and figures, so this week still reads "27.5 km", "4 runs" and 83.6 km. A Running import's entry carries its route trimmed (`storedRoute(…, 'public')`: `{ polyline, trimmed: 500 }`, no point within 500 m of the start or the end, along the path or as the crow flies); a Cycling import's entry carries none: its route is its private part in the personal space with `--spaces` (see `--spaces`), and with `--spaces off` or neither flag there is no route anywhere. History reads the imports "Imported"; every other row, `evening:done`'s 21:14 run too, is the workouts variant's own. Yesterday's evening check-in also answers Running with that day's routed run, so `done:evening` draws the route on its summary and its post's card carries the coarse line; it is the one occurrence that names an import. XP 4457, Level 9 Committed: an import is automatic, so its seven days score 3 rather than 12 (63 less than `workouts`). Reach them with `detail:Running`, `history:Running`, `settings:Running/input` (named `tracker-running-routes`…) and `--spaces --variant routes detail:Cycling`; Import from a file with `--upload` (below). With `--social` Mira has a public **Running** of her own with three imported runs (see `--social`) | P8.6 |
 | `pace` | goals with a date to reach them by (P9.2 and P9.3, D-30), each with `startDate` and `checkpoints`. **Books** (number · value, `books`, scale 0, `mustard`, public): 24 in all by 70 days from `--now` (27 Dec at the artboards' moment), started 120 days back; checkpoints 8 (60 days ago), 12 "Halfway" (20 days ago) and 18 (30 days ahead); 15 books, one every eight days from 115 days ago, so its head reads "9 books to go, on pace for 27 Dec." with the bar's mark, Pace (To get there; At this rate left out, as its 23 would disagree) and Checkpoints (Reached, Reached, "3 books to go"). **Sketchbook** (list · note, `plum`, off your profile): 40 notes by 40 days from `--now`, started 30 days back; checkpoints 10 (15 days ago) and 20 "Half the book" (10 days ahead); 8 notes, so Pace's meta reads "8 of 40 notes", its line "4 notes behind the pace for 27 Nov." (the line bent through the 6 it had on the missed checkpoint's day) and the first checkpoint "Missed by 6 notes". Both are asked last in the evening check-in (Books' card: "15 of 24 books, on pace"), and Trackers' rows say their pace ("15 of 24 books · on pace"). **Films** (number · value, `films`, `slate`, public): 12 counting from its start (`countFrom: 'start'`) 100 days back, by 10 days ago, a checkpoint 6 (55 days ago); 9 since the start and 4 before it, so its head reads "Since 10 Jul", "9 of 12 films", "3 films to go, past 8 Oct.", and Pace offers Start again ("Started again, it would run from 9 Oct to 7 Jan 2027."). **Autumn kilometres** counts up to a target (1000 at scale 1, 100 km), so the challenge's page says its pace under your figure ("… gets you there.") and Home's card "Behind the pace, 3.7 km a day reaches 100 km.". None is in a folder or a board. Reach them with `detail:Books`, `detail:Sketchbook`, `detail:Films`, `settings:Books/goal` (named `tracker-books-pace`…) and `checkin:evening` | P9.2, P9.3 |
 | `library` | Books and Films (P10, D-31), their records in Alex's repo as Bookhive and Popfeed write them. A Bookhive shelf (`buzz.bookhive.book`, `hiveId`s `bk_preview0001` on): Reading Piranesi (page 120 of 272) and The Left Hand of Darkness (started 3 days ago), three Want to read, six Finished (five this year, the newest 11 days back, with stars and one review) and Infinite Jest, Didn’t finish. A Popfeed diary: nine films over three months (`social.popfeed.feed.log` with `experiencedOn`), eight with stars and a review record (two in words), three rewatches, the Watched Movies list and an item for each, and a Movie Watchlist of three (Tokyo Story, Stalker, Close-Up). **Books** (kraft) and **Films** (plum), public, count them by the library's own connection with history brought in, and their entries are what the sync writes (so a read changes nothing): "This year", "5 books", "1 this month." and "9 films", "3 this month." at the harness's default `--now`. Reach them with `detail:Books`, `detail:Films`, `settings:Books` (named `tracker-books-library`, `tracker-films-library`…); the sheets with `--click "Add a book"` or `--click "Log a film"` (`sel:input[type=search]`, then `--type`), a row by its title (`sel:[role=dialog] button:has-text("Tokyo Story")` inside the sheet, since the page's own rows share the name). Bookhive's search (`/xrpc/buzz.bookhive.searchBooks`) and Wikidata's SPARQL are answered by fakes in `shoot.mjs` (`FAKE_BOOKS`, `FAKE_FILMS`), covers as a 1px image; `--writes` shows what a save sends. Not with `pace`, whose Books and Films share the names | P10 |
+| `colours` | Seven of the artboards' trackers in a colour of Alex's own (D-37), a hex in `color`: Water `#12A594`, Run `#C2267A` and Reading `#3E63DD` (drawn as picked, white words on them), Stretch `#FF66AA` (drawn a little lighter, ink words), Mood `#F7E36B` (pale: it wears a ring), Strength `#15161A` (near black) and Garden log `#EAF4EC` (near white), the two whose tint is held off the page. Kitchen reno has no emoji of its own, so it wears a project's. Nothing else changes: the trackers keep their rkeys, so its shots pair with the default's (`trackers-colours-…`, `tracker-mood-colours-…`). Shoot it in both themes: the roles are derived per theme (`src/utils/customColor.js`) | D-37 |
 
 `no-trackers` refuses `first-run`, `all-archived`, `evening:*`, `count`,
 `legacy-extra`, `depth`, `double-stop`, `journal`, `dashboards`, `metrics`,
@@ -1676,6 +1766,8 @@ it early". `reminders-off` is for the copy that reads the device flag alone.
 node scripts/preview/shoot.mjs / --variant evening:2 --size both
 node scripts/preview/shoot.mjs / --variant evening:done --now 2026-10-18T21:14 --clock 2026-10-19T07:30
 node scripts/preview/shoot.mjs / --variant first-run --theme both
+node scripts/preview/shoot.mjs --social --variant first-run,bluesky / --click Running --click Next   # Bluesky's follows and blocks offered
+node scripts/preview/shoot.mjs --social --variant bluesky /settings --click "Bluesky follows and blocks" --tag sheet
 node scripts/preview/shoot.mjs --variant no-trackers / /trackers /trackers/board /check-in/evening --size both --theme both
 node scripts/preview/shoot.mjs --variant no-trackers / --click Log --tag log          # the log sheet's empty picker
 node scripts/preview/shoot.mjs --variant all-archived / /trackers --size both --theme both

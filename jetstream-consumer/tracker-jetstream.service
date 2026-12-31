@@ -14,7 +14,7 @@ Restart=always
 RestartSec=10
 
 # Secrets / config live in an env file (SUPABASE_URL, SUPABASE_KEY, etc.).
-# Copy .env.template -> .env in WorkingDirectory and fill it in.
+# Copy .env.example -> .env in WorkingDirectory and fill it in.
 EnvironmentFile=/root/tracker-jetstream-consumer/.env
 
 # Keep logs sane: a consumer that logs every event can fill the disk. We default

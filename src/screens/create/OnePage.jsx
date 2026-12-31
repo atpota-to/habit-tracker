@@ -11,10 +11,11 @@ import { Body, CheckinsSection, DetailsSection, GoalSection, InputSection } from
 import { ENGAGEMENT_SPACE_REASON, EngagementChoice, VisibilityChoice } from '../tracker/settings/WhoFields.jsx'
 import s from './Create.module.css'
 
-export default function OnePage({ c, isMobile, tried = false, onPreview, kindProps, sportProps }) {
+export default function OnePage({ c, isMobile, tried = false, onPreview, kindProps, sportProps, whoProps }) {
   // `tried`: Create was pressed while blocked, so the connection form shows its
   // errors; `onPreview` takes its preview's figures to "How it will look";
-  // `kindProps` go to the kinds (what describes them while none is chosen).
+  // `kindProps` go to the kinds (what describes them while none is chosen),
+  // `whoProps` to Who can see it.
   const form = { ...c.form, surface: isMobile ? 'page' : 'canvas', tried, onPreview }
   const kind = kindOf(c.draft)
   const { seedGoal } = c
@@ -35,7 +36,7 @@ export default function OnePage({ c, isMobile, tried = false, onPreview, kindPro
       </Section>
       {ready && (
         <>
-          <DetailsSection form={form} withEmoji folders={folderProps(c)} />
+          <DetailsSection form={form} folders={folderProps(c)} />
           <InputSection form={form} showHow={false} />
           {c.draft.substrate !== 'project' && <GoalSection draft={c.draft} goal={c.draft.goal} onChange={(goal) => c.patch({ goal })} />}
           <CheckinsSection checkins={c.checkins} device={c.device} value={c.checkinIds} onChange={c.setCheckinIds} blocked={c.checkinsBlocked} />
@@ -46,10 +47,11 @@ export default function OnePage({ c, isMobile, tried = false, onPreview, kindPro
                 hideLegend
                 value={c.visibility}
                 onChange={c.setVisibility}
-                fallback={c.defaultVisibility}
+                fallback={c.isHealth ? null : c.defaultVisibility}
                 spaces={c.spaces}
                 spaceUri={c.spaceUri}
                 onSpace={c.setSpaceUri}
+                {...whoProps}
               />
               <EngagementChoice value={c.draft.engagement} onChange={(engagement) => c.patch({ engagement })} defaultEngagement={c.defaultEngagement} blocked={c.inSpace ? ENGAGEMENT_SPACE_REASON : ''} />
             </Body>

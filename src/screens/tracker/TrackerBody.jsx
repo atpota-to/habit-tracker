@@ -39,7 +39,6 @@ import {
 import { SPACE_COPY } from '../../constants/spaces.js'
 import { setGoal, trackerByUri, useCheckinConfig, usePartsState, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { startAgainGoal } from '../../utils/goalPace.js'
 import { CHECKINS_PATH, checkinSetupPath, trackerSettingsPath } from '../../app/nav.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { useTrackerClock } from '../../hooks/useTrackerClock.js'
@@ -58,6 +57,7 @@ import {
   monthModel,
   rowWords,
   shiftMonth,
+  startAgainWrite,
   visibilityOf,
   weekStats,
 } from '../../utils/trackerPage.js'
@@ -180,11 +180,10 @@ function GoalPlan({ tracker, entries, now, headingLevel, compact, partsState, ed
   const add = `${trackerSettingsPath(tracker.uri, 'goal')}?add=checkpoint`
   const startAgain = () => {
     const before = tracker.value?.goal
-    const goal = startAgainGoal(tracker, new Date())
-    if (!goal || goal === before) return
-    const after = { ...tracker, value: { ...tracker.value, goal } }
-    setGoal(tracker, goal)
-    pushToast(`Started again: ${goalRowWords(after)}.`, 'info', 6000, {
+    const next = startAgainWrite(tracker, now)
+    if (!next) return
+    setGoal(tracker, next.goal)
+    pushToast(next.said, 'info', 6000, {
       label: 'Undo',
       onAction: () => setGoal(currentTrackerOf(tracker), before),
     })
@@ -403,12 +402,12 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
   )
   const yields = metricYields(tracker, tiles)
   return (
-    <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')}>
+    <div className={[s.mainCol, compact && s.compact].filter(Boolean).join(' ')} data-sections={compact ? 'quiet' : undefined}>
       {compact && <TrackerFigure tracker={tracker} entries={entries} now={now} ctx={ctx} liveSeconds={liveSeconds} />}
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
-      {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
+      {substrate === 'project' && <ProjectSteps key={tracker.uri} tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
       {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} editable={editable} />}

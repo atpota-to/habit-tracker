@@ -55,7 +55,6 @@ import { itemTracker } from './figureHelpers.js'
 import { broadcastFields, broadcastRoute, broadcastValue } from './fieldPrivacy.js'
 import { isWorkout, rowFigure, sportOf } from './workout.js'
 
-const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const pad2 = (n) => String(n).padStart(2, '0')
 const hhmm = (d) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 const dayKeyOf = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -175,21 +174,6 @@ export function whoOf(item, myDid) {
 export function trackOf(item) {
   const cat = item?.substrate === 'time' ? item.choice : ''
   return `${item?.name || 'a tracker'}${cat ? ` · ${cat}` : ''}`
-}
-
-/** "08:20": the clock an item happened at (a session's start), or ''. */
-export function clockOf(item) {
-  const at = timeOf(item?.startedAt) || timeOf(item?.createdAt)
-  if (!at) return ''
-  return hhmm(at)
-}
-
-/** "Sat 08:20": an item's weekday and clock, from an ISO stamp, or ''. */
-export function stampOf(iso) {
-  const t = Date.parse(iso)
-  if (!Number.isFinite(t)) return ''
-  const d = new Date(t)
-  return `${DAY_SHORT[d.getDay()]} ${hhmm(d)}`
 }
 
 /** "2 likes · 1 reply": an item's engagement, or '' when nobody answered. */
@@ -326,6 +310,16 @@ const isPublic = (v) => v?.visibility === 'public'
 const inSpace = (t) => !!(t?.space || spaceOfUri(t?.uri))
 
 /**
+ * Whether one of a tracker's entries shows on its owner's profile and in the
+ * feeds: the tracker is public now, and so is the entry (its own visibility,
+ * else the tracker's). As sql/033's trackerapp_feed_entries has it (D-38).
+ */
+export function entryOnProfile(tracker, entry) {
+  if (!isPublic(tracker?.value) || inSpace(tracker)) return false
+  return !entry?.value?.visibility || isPublic(entry.value)
+}
+
+/**
  * Your own entries (and finished project steps) as feed items, newest first,
  * shaped exactly like `feedService.enrichEntries` rows plus `type`, `rkey`,
  * `result`, `total`, `mine: true` and the `tracker` / `entry` records. Imports
@@ -366,7 +360,7 @@ export function myFeedItems(
       const ev = entry?.value || {}
       // A form's row as anyone else may read it here: its public values only.
       const rowFields = entry ? broadcastValue(t, entry)?.fields : undefined
-      if (!includeUnlisted && entry && !isPublic(ev.visibility ? ev : t.value)) continue
+      if (!includeUnlisted && entry && !entryOnProfile(t, entry)) continue
       out.push({
         id: it.id,
         uri: entry?.uri || it.uri,

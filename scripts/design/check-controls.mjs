@@ -6,6 +6,8 @@
 // native radios and toggles; names and descriptions resolve; every target is
 // at least 44px (measured by hit-testing, so a pseudo-element that extends a
 // link's hit area counts); no focus ring is cut off by an overflow ancestor;
+// a data-final answer is not pressed by the double click that opened its sheet;
+// a bottom sheet's fill covers the page under a simulated iOS keyboard;
 // and the check-in inputs: a digit typed on the amount slider starts the
 // value, arrows on a rating never mark an answer that was not logged, and a
 // nudge that reaches its limit keeps focus.
@@ -91,13 +93,14 @@ function check(name, ok, detail = '') {
   else failures.push(`${name}${detail ? `: ${detail}` : ''}`)
 }
 
-async function open(section, { phone = false, theme = 'light' } = {}) {
+async function open(section, { phone = false, theme = 'light', init = null } = {}) {
   const ctx = await browser.newContext(
     phone
       ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: theme }
       : { viewport: { width: 1280, height: 900 }, colorScheme: theme },
   )
   const page = await ctx.newPage()
+  if (init) await page.addInitScript(...init)
   const errors = []
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
   page.on('pageerror', (e) => errors.push(e.message))
@@ -134,7 +137,6 @@ async function focusRings(page) {
     document.querySelector('[data-section]')?.setAttribute('tabindex', '-1')
     document.querySelector('[data-section]')?.focus()
   })
-  const seen = new Set()
   const clipped = []
   const missing = []
   for (let i = 0; i < 400; i++) {
@@ -143,7 +145,7 @@ async function focusRings(page) {
       const el = document.activeElement
       const root = document.querySelector('[data-section]')
       if (!el || !root || !root.contains(el) || el === root) return { out: true }
-      const id = el.outerHTML.slice(0, 140)
+      const id = el.outerHTML.slice(0, 140) // to say which: the rows of a list all start alike
       const css = (n) => getComputedStyle(n)
       const visible = (n) => {
         const s = css(n)
@@ -186,8 +188,6 @@ async function focusRings(page) {
       return { id }
     })
     if (r.out) break
-    if (seen.has(r.id)) continue
-    seen.add(r.id)
     if (r.clipped) clipped.push(`${r.clipped}: ${r.id}`)
     if (r.missing) missing.push(r.id)
   }
@@ -369,6 +369,43 @@ async function overlays(phone) {
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
 
+  // A data-final answer: the end of the double click that opened the sheet is
+  // not one. In the page, so a slow machine can't stretch the double click.
+  const said = page.locator('[data-testid="delete-said"]')
+  const pressed = (presses) =>
+    page.evaluate(async (presses) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+      const button = (name) => [...document.querySelectorAll('[role="dialog"][aria-modal="true"] button')].find((b) => b.textContent.trim() === name)
+      document.querySelector('[data-testid="open-delete"]').click()
+      while (!button('Delete')) await wait(5)
+      for (const [name, after, detail, late] of presses) {
+        await wait(after)
+        const press = new MouseEvent('click', { bubbles: true, cancelable: true, detail })
+        if (late) await wait(late)
+        button(name)?.dispatchEvent(press)
+      }
+      await wait(50)
+    }, presses)
+  await pressed([['Delete', 60, 2]])
+  check(`${tag} data-final: the second half of a double click doesn't answer`, (await said.textContent()) === 'Nothing deleted yet.' && (await dialog.count()) === 1, await said.textContent())
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await pressed([['Cancel', 60, 2]])
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(`${tag} data-final: Cancel answers at once`, (await dialog.count()) === 0)
+  await pressed([['Delete', 60, 2, 700]])
+  check(`${tag} data-final: opened again, on a busy page that heard it 0.7 s late, nor does it`, (await said.textContent()) === 'Nothing deleted yet.' && (await dialog.count()) === 1, await said.textContent())
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await pressed([['Delete', 700, 1]])
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(`${tag} data-final: a press after 0.6 s answers`, (await said.textContent()) === 'Deleted.', await said.textContent())
+  await page.reload({ waitUntil: 'load' })
+  await page.waitForFunction(() => document.documentElement.dataset.galleryReady === '1', null, { timeout: 60000 })
+  await pressed([['Delete', 60, 0]])
+  await dialog.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {})
+  check(`${tag} data-final: a key's press answers at once`, (await said.textContent()) === 'Deleted.', await said.textContent())
+
   // Menu button.
   const trigger = page.getByRole('button', { name: 'More: block or report' })
   await trigger.focus()
@@ -394,9 +431,9 @@ async function overlays(phone) {
   await page.keyboard.press('ArrowUp')
   check(`${tag} menu: ArrowUp opens on the last item`, (await active(page)).name === 'Leave group')
   await page.keyboard.press('Enter')
-  const said = await page.locator('[data-testid="menu-said"]').textContent()
+  const chose = await page.locator('[data-testid="menu-said"]').textContent()
   a = await active(page)
-  check(`${tag} menu: choosing calls onSelect and returns focus`, said === 'Chose Leave group.' && a.name === 'More: block or report', `${said} ${JSON.stringify(a)}`)
+  check(`${tag} menu: choosing calls onSelect and returns focus`, chose === 'Chose Leave group.' && a.name === 'More: block or report', `${chose} ${JSON.stringify(a)}`)
   await trigger.click()
   await page.mouse.click(5, 5)
   check(`${tag} menu: a press outside closes it`, (await trigger.getAttribute('aria-expanded')) === 'false')
@@ -406,6 +443,157 @@ async function overlays(phone) {
   check(`${tag} toasts: a polite live region holds them`, region >= 1)
 
   check(`${tag} overlays: no console errors`, errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
+// ------------------------------------------------------------ under the keyboard
+
+// A bottom sheet's fill under the iOS keyboard (ui/useKeyboardFill.js). No
+// Chromium has that keyboard, so this is its geometry, simulated: the
+// visual viewport is faked a keyboard short, the sheet's fixed layer is
+// pushed up by the keyboard's height and clipped at its own edges (as WebKit
+// clips it from iOS 26), and the rules iOS alone reads, inside @supports
+// (-webkit-touch-callout: none), are copied out of it. What it shows is that
+// the fill, page content, sits where the layer ends and covers what is
+// below; what iOS paints there is for an iPhone to say.
+const KEYBOARD = 340
+
+function fakeKeyboard({ ios }) {
+  const real = window.visualViewport
+  const events = new EventTarget()
+  window.__keyboard = 0
+  const fake = {
+    get height() { return real.height - window.__keyboard },
+    get width() { return real.width },
+    get scale() { return 1 },
+    get offsetTop() { return window.__keyboard },
+    get offsetLeft() { return 0 },
+    addEventListener: (...a) => events.addEventListener(...a),
+    removeEventListener: (...a) => events.removeEventListener(...a),
+    dispatchEvent: (e) => events.dispatchEvent(e),
+  }
+  Object.defineProperty(window, 'visualViewport', { configurable: true, get: () => fake })
+  if (!ios) return
+  const supports = CSS.supports.bind(CSS)
+  CSS.supports = (...a) => (String(a[0]).includes('-webkit-touch-callout') ? true : supports(...a))
+}
+
+async function keyboardFill({ phone = true, ios = true } = {}) {
+  const tag = `${ios ? 'iOS' : 'not iOS'}${phone ? '' : ' desktop'} keyboard`
+  const { ctx, page, errors } = await open('14-Overlays', { phone, init: [fakeKeyboard, { ios }] })
+  const height = phone ? 844 : 900
+  const rules = await page.evaluate(() => {
+    const out = []
+    const walk = (list) => {
+      for (const rule of list) {
+        if (rule instanceof CSSSupportsRule && rule.conditionText.includes('-webkit-touch-callout')) out.push(...[...rule.cssRules].map((r) => r.cssText))
+        else if (rule.cssRules && !(rule instanceof CSSStyleRule)) walk(rule.cssRules)
+      }
+    }
+    for (const sheet of document.styleSheets) walk(sheet.cssRules)
+    const style = document.createElement('style')
+    style.textContent = out.join('\n')
+    document.head.appendChild(style)
+    return out.length
+  })
+  check(`${tag}: the sheet has rules for iOS alone`, rules >= 3, `${rules}`)
+
+  // up: the keyboard's height, 0 for down. The layer moves as iOS moves it.
+  const keyboard = (up) =>
+    page.evaluate((h) => {
+      let style = document.getElementById('fake-keyboard')
+      if (!style) {
+        style = document.head.appendChild(document.createElement('style'))
+        style.id = 'fake-keyboard'
+      }
+      style.textContent = h ? `[data-overlay] > [class*="layer"] { top: -${h}px !important; bottom: ${h}px !important; overflow: clip !important; }` : ''
+      window.__keyboard = h
+      window.visualViewport.dispatchEvent(new Event('resize'))
+    }, up)
+  const read = () =>
+    page.evaluate(() => {
+      const host = [...document.querySelectorAll('[data-overlay]')].pop()
+      const box = (el) => el.getBoundingClientRect()
+      const fill = host?.querySelector('[class*="fill"]')
+      if (!fill) return { fill: false, overlays: document.querySelectorAll('[data-overlay]').length, page: document.documentElement.scrollHeight }
+      const surface = getComputedStyle(fill, '::before')
+      return {
+        fill: true,
+        on: fill.hasAttribute('data-on'),
+        drawn: getComputedStyle(fill).display !== 'none',
+        top: Math.round(box(fill).top),
+        bottom: Math.round(box(fill).bottom),
+        layer: Math.round(box(host.querySelector('[class*="layer"]')).bottom),
+        panel: [Math.round(box(host.querySelector('[role="dialog"]')).left), Math.round(box(host.querySelector('[role="dialog"]')).width)],
+        surface: [parseFloat(surface.left), parseFloat(surface.width), parseFloat(surface.top)],
+        fading: getComputedStyle(fill).animationName !== 'none',
+        page: document.documentElement.scrollHeight,
+      }
+    })
+  const settle = () => page.waitForTimeout(150)
+
+  const opener = phone ? page.locator('[data-testid="open-sheet"]') : page.getByRole('button', { name: 'Join', exact: true }).last()
+  await opener.scrollIntoViewIfNeeded()
+  const pageBefore = await page.evaluate(() => document.documentElement.scrollHeight)
+  await opener.click()
+  await page.waitForTimeout(900)
+  let g = await read()
+  check(`${tag}: a sheet has a fill, off while no field has focus`, g.fill && !g.on && !g.drawn && g.page === pageBefore, JSON.stringify(g))
+
+  const field = page.locator('[data-overlay] input[type="text"], [data-overlay] textarea, [data-overlay] input:not([type])').first()
+  if (phone && ios) {
+    await field.focus()
+    await settle()
+    g = await read()
+    check(`${tag}: a field takes focus and the fill is on, where the layer ends`, g.on && g.drawn && Math.abs(g.top - g.layer) <= 1, JSON.stringify(g))
+    check(`${tag}: the page is no longer for it`, g.page === pageBefore, `${g.page} vs ${pageBefore}`)
+
+    await keyboard(KEYBOARD)
+    await settle()
+    g = await read()
+    check(`${tag}: the keyboard is up: the fill starts where the layer ends`, g.layer === height - KEYBOARD && Math.abs(g.top - g.layer) <= 1, JSON.stringify(g))
+    check(`${tag}: and covers the page to the screen's bottom`, g.bottom >= height, `${g.bottom}`)
+    check(`${tag}: the sheet's surface spans the sheet and reaches up behind it`, g.surface[0] === g.panel[0] && g.surface[1] === g.panel[1] && g.surface[2] === -64, JSON.stringify(g))
+
+    await page.evaluate(() => window.scrollBy(0, 140))
+    await settle()
+    g = await read()
+    check(`${tag}: the page moves under the layer and the fill follows`, Math.abs(g.top - g.layer) <= 1, JSON.stringify(g))
+
+    for (let i = 0; i < 5; i++) {
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await settle()
+    }
+    g = await read()
+    check(`${tag}: at the page's end it still covers the screen`, Math.abs(g.top - g.layer) <= 1 && g.bottom >= height, JSON.stringify(g))
+    check(`${tag}: and has made the page a screen longer at the most`, g.page > pageBefore && g.page <= pageBefore + height + 1, `${g.page - pageBefore}px`)
+
+    await page.evaluate(() => document.activeElement.blur())
+    await keyboard(0)
+    await settle()
+    g = await read()
+    check(`${tag}: the keyboard is down: off, and the page is as long as it was`, !g.on && !g.drawn && g.page === pageBefore, JSON.stringify(g))
+
+    await field.focus()
+    await keyboard(KEYBOARD)
+    await settle()
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(80)
+    g = await read()
+    check(`${tag}: closing with the keyboard up, the fill goes with the sheet`, g.fill && g.fading, JSON.stringify(g))
+    await keyboard(0)
+    await page.waitForTimeout(600)
+    g = await read()
+    check(`${tag}: closed: nothing is left on the page`, !g.fill && g.overlays === 0 && g.page === pageBefore, JSON.stringify(g))
+  } else {
+    if (await field.count()) await field.focus()
+    await keyboard(KEYBOARD)
+    await settle()
+    g = await read()
+    check(`${tag}: ${ios ? 'a dialog has' : 'there is'} no fill drawn`, g.fill && !g.drawn, JSON.stringify(g))
+  }
+
+  check(`${tag}: no console errors`, errors.length === 0, errors.join(' | '))
   await ctx.close()
 }
 
@@ -524,6 +712,25 @@ async function actions() {
   await like.click()
   check('icon button: pressed toggles aria-pressed', (await like.getAttribute('aria-pressed')) === 'false')
   check('actions: no console errors', errors.length === 0, errors.join(' | '))
+  await ctx.close()
+}
+
+// ------------------------------------------------------------ the back row
+
+// Its words give way before the buttons beside them do: a window 320 wide
+// loses 15 to a scroll bar, and a fallback font is wider.
+async function backRows() {
+  const { ctx, page } = await open('13-Lists', { phone: true })
+  const rows = await page.evaluate(() =>
+    [...document.querySelectorAll('[class*="_backRow_"]')].map((row) => {
+      row.style.width = '240px'
+      const edge = row.getBoundingClientRect().right
+      const out = [...row.querySelectorAll('*')].filter((el) => !el.closest('.sr') && el.getBoundingClientRect().right > edge + 0.5)
+      return { text: row.textContent.trim(), out: out.map((el) => `${el.tagName} ${Math.round(el.getBoundingClientRect().right - edge)}px`) }
+    }),
+  )
+  check('the gallery has back rows with buttons beside them', rows.some((r) => r.text.includes('Groups and challenges')), JSON.stringify(rows))
+  for (const r of rows) check(`the back row fits: ${r.text}`, !r.out.length, r.out.join(', '))
   await ctx.close()
 }
 
@@ -668,6 +875,24 @@ async function choosingMore() {
   const goal = page.getByRole('spinbutton', { name: 'Weekly goal in km' })
   await page.getByRole('button', { name: '0.5 km more' }).click()
   check('stepper: a decimal step adds 0.5', (await goal.getAttribute('aria-valuetext')) === '6.0 km', await goal.getAttribute('aria-valuetext'))
+  // A grouped figure: plain while it is typed over, and read back as the language groups (the context is en-US).
+  const steps = page.getByRole('spinbutton', { name: 'Steps a day' })
+  const figure = () => steps.inputValue()
+  check('stepper: a grouped figure at rest', (await figure()) === '12,500', await figure())
+  await steps.click()
+  check('stepper: plain, and all of it selected, once it has focus', (await figure()) === '12500' && (await steps.evaluate((el) => [el.selectionStart, el.selectionEnd].join())) === '0,5', await figure())
+  await page.keyboard.press('Tab')
+  check('stepper: left as it was, it is as it was', (await figure()) === '12,500', await figure())
+  for (const [typed, want] of [
+    ['1,500', '1,500'],
+    ['8000', '8,000'],
+  ]) {
+    await steps.click()
+    await page.keyboard.type(typed)
+    await page.keyboard.press('Enter')
+    check(`stepper: ${typed} typed is ${want}`, (await steps.getAttribute('aria-valuetext')) === `${want} steps`, await steps.getAttribute('aria-valuetext'))
+    await page.keyboard.press('Tab')
+  }
   // StarRating (D-31): one slider in halves, read as words.
   const stars = page.getByRole('slider', { name: 'Your stars' })
   const said = () => stars.getAttribute('aria-valuetext')
@@ -703,10 +928,14 @@ try {
   for (const section of SECTIONS) for (const phone of [false, true]) await audit(section, phone)
   await overlays(false)
   await overlays(true)
+  await keyboardFill()
+  await keyboardFill({ ios: false })
+  await keyboardFill({ phone: false })
   await choosing()
   await choosingMore()
   await fields()
   await actions()
+  await backRows()
   await checkin(false)
   await checkin(true)
   await tiles()

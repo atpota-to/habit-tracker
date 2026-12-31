@@ -11,7 +11,10 @@ form columns, workouts and routes, and the web's privacy page), and
 2026-12-17 for the web at `2ac5180` (P9.1, several accounts on one device,
 and the Atmosphere wording), then for the web at `7ad3c23` (main after
 #177, P9.2 and P9.3, and #176, P10 Books and Films); the update log at the
-end lists what changed.
+end lists what changed. **How far back a tracker is filled in, and which past
+workouts come in, are `26-health-history.md`'s** (2026-12-26, I-105), which is
+binding over this file: the step, its words, the consent for the past and the job
+that reads and copies it. The sentences below say where it comes in.
 
 Tags: **[27]** new in the iOS 27 SDK; **[unverified]** not confirmed in a
 primary source, check on a device.
@@ -62,9 +65,11 @@ proposals in 12 §12.2 (Health), 13 §7.9 (Apple Health) and 13 §18
    *Stop* confirmations for anything turned off (with counts) → *Copy*
    confirmation before the first copy (with an opt-in to copy the days
    already shown, off) → the **explainer** (one button, `Continue`, as the
-   HIG asks of a screen before a system request) → **Apple's sheet** → the
-   **outcome**, which says honestly that a refused read looks the same as no
-   data and, on iOS 27, how far back Apple Health shares.
+   HIG asks of a screen before a system request) → **Apple's sheet** → **How
+   far back?** when Apple Health shares anything earlier (26 §1.1), its own
+   opt-in to copy off too → the **outcome**, which says honestly that a
+   refused read looks the same as no data and, on iOS 27, how far back Apple
+   Health shares.
 5. **Stopping is always one step away** and defaults to keeping data:
    copied entries are kept unless the person picks *Delete them*, samples
    saved to Apple Health stay unless they tick *Also remove* (consistent with
@@ -77,7 +82,8 @@ proposals in 12 §12.2 (Health), 13 §7.9 (Apple Health) and 13 §18
    record's `health.publish`, a **consent receipt on this device** given
    since copying was last turned on (`publishFrom`), an everyday type, a
    matching repo, and a day on or after this device's consent day (earlier
-   days only as history the person agreed to copy, `backfill: true`).
+   days only as history the person agreed to copy, and an earlier workout also
+   when its key is one they ticked and agreed to, `backfill: true`: 26 §4).
    Receipts and device-only links live in one file outside every backup.
 7. **App Review** (§10): the flow is built for 5.1.1(ii)–(iv), 5.1.2(i),
    (ii), (vi), 5.1.3(i)–(ii) and 2.5.1, and for Apple's "express permission"
@@ -181,9 +187,11 @@ Rules that keep them separate:
 
 A tracker's repo is fixed at create, so one tracker only ever offers two of
 the three: *Only on this iPhone* and the *Copied into the tracker* that
-matches its repo. New tracker offers whichever matches the step-4 choice
-(§3.2). For event presets (workouts, mindful sessions) the description says
-`Each {workout} becomes an entry…` instead of `Each day’s {…}`.
+matches its repo. How far back the figures go, and which past workouts are
+brought in, is kept on this device alone and never leaves it (26 §2.1). New
+tracker offers whichever matches the step-4 choice (§3.2). For event presets
+(workouts, mindful sessions) the description says `Each {workout} becomes an
+entry…` instead of `Each day’s {…}`.
 
 Why copied entries are always written Off your profile: the feed and
 profiles filter the **entry's** `visibility = 'public'` (CLAUDE.md;
@@ -272,8 +280,9 @@ Why these:
   set-up (substrate, input, unit, a choice tracker's words, a form's
   columns), and 20 §9's shapes for sensitive types can say what they are
   (menopause stages as choice words, `systolic`/`diastolic` columns). So
-  New tracker seeds no name for a sensitive preset, starts it Off your
-  profile, and says that its name and set-up are public data (§3.2); in a
+  New tracker seeds no name for a sensitive preset, starts with nothing
+  chosen for who can see it, as every tracker from Apple Health does (D-35),
+  and says that its name and set-up are public data (§3.2); in a
   private space the record is off the firehose. I-46 asks whether to go
   further.
 
@@ -484,6 +493,8 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   `statusForAuthorizationRequest` says `.shouldRequest` (or `.unknown`), the
   explainer (§4.5, multi-tracker words) then Apple's sheet; then the next
   step, with no outcome screen (the trackers do not exist yet).
+- No question of how far back either: each ticked tracker takes the last 12
+  months, changed in its settings (26 §1.8).
 - No destination question in first run: figures are *Only on this iPhone*.
   Copying is chosen later, per tracker, in its settings.
 - Weight (`sensitive: 'weight'` in `firstRunIdeas.js`) still starts Off your
@@ -512,14 +523,18 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   §11.5; never the Apple Health icon). `KindID.health`; deep link
   `/trackers/new?kind=health`.
 - **Step 2 (Details)**, first: `What it reads` (radio `ChoiceGroup`, legend
-  visible) with §2.5's groups and cards. Choosing seeds name, unit, colour,
-  substrate and input from `HealthMapping` (§2.5, §11.2). A sensitive
+  visible) with §2.5's groups and cards. Choosing seeds name, unit,
+  substrate and input from `HealthMapping` (§2.5, §11.2); the colour is New
+  tracker's own (no list was ever drawn up; I-125). A sensitive
   preset seeds **no name** (the field shows the preset's title as its
   placeholder only, so nothing is stored unless the person types it) and
   adds one note under `Name`: `Its name and how it’s set up are public
   data. Only what Apple Health fills in stays on this iPhone.` (not in a
-  space, whose own note covers it); it also starts Off your profile at step
-  4, like first run's sensitive ideas (11 §9.3). Then, only for a preset the
+  space, whose own note covers it). **Every** preset, sensitive or not, has
+  nothing chosen under `Who can see it` at step 4, and Create waits for a
+  choice (D-35; 12 §11.5). That is who sees the tracker: where its figures go
+  is its own question below, Only on this iPhone until changed, and copied
+  figures are Off your profile whatever is chosen here (I-44). Then, only for a preset the
   person may save: `Save what you log here to Apple Health` (checkbox, off)
   with the preset's save line. Then the measure (web P8.1, D-24, D-25;
   C-212): for a preset of a dimension (weight: mass; walking and
@@ -535,11 +550,17 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   base unit at 07's fixed scale, so no unit is chosen at link time and
   `preferredUnits(for:)` is never read for it. A free-text preset
   (caffeine `mg`, steps, minutes, hours) keeps a read row `Unit` ·
-  `{steps}` with the same lock. Then `Name`, `Colour`. Blockers: `Pick
-  what it reads to continue`; a sensitive preset left unnamed takes 12
-  §11.4's `Name it to continue`.
+  `{steps}` with the same lock. Then the emoji beside `Name`, and `Colour`
+  (12 §10.4). **The emoji (web D-37, 00 C-286):** a Health type brings
+  none, so the person is asked, as for any new tracker (the primary reads
+  `Pick an emoji` and opens the sheet); only a workout type starts with
+  one, its sport's. One the person picked stays when the type is changed.
+  Blockers: `Pick what it reads to continue`; a sensitive preset left
+  unnamed takes 12 §11.4's `Name it to continue`; then `Pick an emoji to
+  continue`.
 - **A workout preset** (§2.5) seeds the web's `workout-<sport>` template:
-  the name, the sport (a read row `Sport` · `{Running}` with the lock
+  the name, the sport's emoji (🏃 for a run, 🚴 a ride: 05 2.7.5
+  `SPORT_EMOJI`), the sport (a read row `Sport` · `{Running}` with the lock
   `Fixed while it fills in from Apple Health.`, I-103), the default
   columns and metrics; the columns are changed in the tracker's settings
   afterwards, as on the web. Its card is disabled while another workout
@@ -563,7 +584,9 @@ first-run Health preset (`steps`, `sleep`, `meditated` for Meditation,
   1. Copying chosen: the copy confirmation (§4.4); *Keep on this iPhone*
      switches the choice to device and goes on.
   2. `statusForAuthorizationRequest` ≠ `.unnecessary`: the explainer (§4.5),
-     then Apple's sheet (§4.6).
+     then Apple's sheet (§4.6). Then *How far back?*, when Apple Health
+     shares anything from before today (26 §1.1), whether or not Apple's
+     sheet was needed. Put away on any of these, no tracker is made.
   3. `store.createTracker(…)` with `health` in the record (everyday) or with
      none and a device-local link (sensitive); the device entry and receipt
      (§9.2, with a workout preset's copy scope worked out from the record
@@ -645,7 +668,7 @@ compatible tracker card, from its `HealthLinkState`:
   days from then to yesterday count on the board, as `backfill: true`
   entries, so they earn no XP: the levels view and `leveling.js` skip
   `backfill`); then `updateTracker` with `health.publish = true`,
-  `health.publishFrom = from`, and, with `copyPast`, the copy-past job
+  `health.publishFrom = from`, and, with `copyPast`, 26's job
   (§9.5 step 7). No Apple Health request happens here: the tracker already
   reads on this device.
 - The copy card (a new tracker logged by hand) needs no consent.
@@ -661,8 +684,9 @@ No intent, widget, control or extension reads HealthKit (only the app
 target has the HealthKit entitlement, 00 §2), and none ever triggers
 Apple's sheet: a request needs the person's context (HIG). What they do:
 
-- Mutating intents on a tracker that fills in from Apple Health are refused
-  with the store's words: `{Steps} logs itself from Apple Health, so
+- Mutating intents on a tracker that only fills in from Apple Health are
+  refused with the store's words (one linked both ways types through where
+  §9.5 step 8 lets it, `HealthGate.takesInput`): `{Steps} logs itself from Apple Health, so
   there’s nothing to log by hand.` (12 §12.2's `refusalFor` sentence, `{name}
   logs itself from {source}, so there’s nothing to log by hand.`, with
   source `Apple Health`; one sentence for the log sheet, intents and Siri).
@@ -694,7 +718,7 @@ Apple Health permission is per device; the link (everyday) is in the record;
 
 | This device | What the tracker shows (page and section) | Action |
 |---|---|---|
-| Has Apple Health, does not sync this tracker | `Apple Health` · `On another device`; device-only: `Its figures from Apple Health show only on that device.`; copying: `Its figures are copied in from another device.`; saving: `What you log here goes into Apple Health from that device.` | `Use Apple Health on this iPhone` → the link sheet (take-over, §4) |
+| Has Apple Health, does not sync this tracker | `Apple Health` · `On another device`; device-only: `Its figures from Apple Health show only on that device.`; copying: `Its figures are copied in from another device.`; saving: `What you log here goes into Apple Health from that device.` | `Use Apple Health on this iPhone` → the link sheet (take-over, §4), with *How far back?*: the range and the ticked workouts are each device's own |
 | No Apple Health (a Mac running the iPad app) | `Apple Health` · `On an iPhone or iPad`, with the same notes | none |
 | The web | read-only display, I-13 follow-up | |
 
@@ -752,9 +776,15 @@ by the pure `HealthLinkFlow` (§9.4).
  Explainer ── Continue (the only button) ──▶ Apple's sheet ──▶ apply ──▶ Outcome ── Done ──▶ closed
 ```
 
+**How far back?** stands before `apply` on both ways to it, after Apple's sheet or
+after Next where Apple has nothing to ask: when reading is newly on, or on for
+another type, and Apple Health shares something from before the start (26 §1.1).
+*Cancel* there writes nothing, as on every step. The section opens the sheet on this
+step alone, and then `apply` toasts `Saved.` with no outcome (26 §1.4).
+
 `apply` writes in one go (§9.5): the record patch, the device entry and
-receipt, the queued-op purge and deletes for anything stopped, the
-copy-past job, then starts or stops the sync for that tracker.
+receipt, the range or the ticks, the queued-op purge and deletes for anything
+stopped, then starts or stops the sync and 26's job for that tracker.
 
 Origin `.scope` (a workout tracker's settings Save, §3.3, or the section's
 `Review what’s copied`, §5.2) has no Choose and no Stop: it starts at the
@@ -849,7 +879,8 @@ Body, each only when it applies:
 - **Samples saved to Apple Health** (stopping saving or stopping all, count
   from a query on the tracker key, 20 §6.7): checkbox, **off**, `Also remove
   the {58} entries this app saved to Apple Health` / `Left off, they stay in
-  Apple Health.` When saving is no longer allowed: disabled, description
+  Apple Health.` (as built one entry reads `Left off, it stays in Apple
+  Health.`, `change it`, `remove it`). When saving is no longer allowed: disabled, description
   `Apple Health no longer lets this app change them. You can remove them in
   Apple Health.` (Apple: "If the user revokes sharing permission for an
   object type, you can no longer delete those objects.") When the count
@@ -872,7 +903,7 @@ record's `publishFrom` (copying was turned off and on again since, §9.4).
 | Privacy note | (the message is the sentence) | `PrivacyNote(kind: .space(notEncrypted: SpaceCopy.notEncrypted))`: `Only you can ask for it.` / `Only the group’s members can ask for it.`, then the not-encrypted sentence |
 | Metrics line (only when the tracker carries a metric others see, 08 `fieldPrivacy.metricShownToOthers`) | after the message: `Anyone who opens {Water} sees the metrics worked out from them.` (§2.2, I-104) | none (a space's tracker page is for its members) |
 | Take-over message | `{Water}’s figures are copied into your account from another device. From now on this iPhone copies them too.` + the public sentence | the same with the space sentence |
-| Body (only when this device shows earlier days) | checkbox, **off**: `Also copy the {214} days already here` / `From {12 Mar}. Left off, copying starts today.` (ticked: the consent's `copyPast: true`, `pastFrom` = that first day) | same |
+| Body (only when this device shows earlier days) | checkbox, **off**: `Also copy the {214} days already here` / `From {12 Mar}. Left off, copying starts today. They’re copied while the app is open.` (one: `It’s copied`; the date has its year when that isn't this one; ticked: the consent's `copyPast: true`, `pastFrom` = that first day) | same |
 | Foot | `Keep on this iPhone` (secondary) / `Copy them` (primary) | same |
 
 Event presets read `each {workout}` for `each day’s {water}` and `{n}
@@ -903,24 +934,25 @@ case (`distance`, `moving time`, `elevation gain`, `cadence`,
 | Metrics line | as above, `Anyone who opens {Running} sees the metrics worked out from them.` | none |
 | Privacy note | the message's public sentence; then, when a part or route line names your private space, `PrivacyNote(kind: .space(…))`: `Only you can ask for it.` and `SpaceCopy.notEncrypted` | as the main table |
 | Take-over message | `{Running}’s {runs} are copied into your account from another device. From now on this iPhone copies them too.` + the lines above | the same with the space sentence |
-| Body (only when this device shows earlier rows) | checkbox, **off**: `Also copy the {5 runs} already here` / `From {12 Mar}. Left off, copying starts today.`, adding ` They’re copied while the app is open.` when that reaches back more than 30 days (20 §7.6, "Waking") | same |
+| Body (only when this device shows earlier rows) | checkbox, **off**: `Also copy the {5 runs} already here` / `From {12 Mar}. Left off, copying starts today. They’re copied while the app is open.` | same |
 | Foot | `Keep on this iPhone` / `Copy them` | same |
 
 Counts use 09 `workout.countWords` (`{5 runs}`, `{1 ride}`). The earlier
 rows are the overlay's: a workout tracker shows workouts from the day it
-was linked on this device (20 §7.6 plan step 3), so the box copies only
-those (`pastFrom` = that day). How far back a workout tracker can show
-and copy is I-105.
+was linked on this device (20 §7.6 plan step 3) and the earlier ones that
+were ticked, so the box agrees to those since that day (`pastFrom`) and to
+the earlier ones shown, by key (`picked`, 26 §4).
 
 **Origin `.scope`** (§3.3, §4.1): title `Copy more of each {run} into
 {Running}?`; message `{Running} now keeps more of each {run}. {Runs} from
-Apple Health that aren’t copied yet are copied this way.` (public repo:
-then the public sentence); then the lines above, worked out from the
-scope as it is now; no body. Foot: `Not now` (secondary; copying keeps
-waiting on this device, §5.2) / `Copy them` (primary), which writes a new
-receipt with the current scope and the same `from`, `copyPast` and
-`pastFrom` (§9.2). A row already copied keeps what it has, where it is
-(02 `importWorkouts` never moves a stored route or value).
+Apple Health that aren’t copied yet are copied this way.` (public repo: then
+the public sentence); then the lines above, worked out from the scope as it
+is now; no body. Foot: `Not now` (secondary; copying keeps waiting on this
+device, §5.2) / `Copy them` (primary), which writes a new receipt with the
+current scope and the same `from`, `copyPast`, `pastFrom`, `picked`,
+`pastDone`, `pastDeleted` and `pastCopiedAt` (§9.2). A row already copied
+keeps what it has, where it is (02 `importWorkouts` never moves a stored
+route or value).
 
 ### 4.5 The explainer (before Apple's sheet)
 
@@ -982,12 +1014,12 @@ announcement of it. Rows and notes, each only when it applies:
 
 | Case | Shown |
 |---|---|
-| Reads, figures already there (the first read after the sheet) | `Today` · `{1,250 ml}` (07 `units.formatStoredMeasure` in the viewer's units: imperial `{42.3 fl oz}`); `Last 7 days` `MiniBars` (labelled as 12 §10.9's preview). A workout tracker: `Latest {run}` · its row's figure (09 `workout.rowFigure`, `{10.2 km · 52:10 · 5:07 /km}`), no bars |
-| Reads, nothing yet (refused, or genuinely empty: indistinguishable) | note: `Nothing from Apple Health yet. If you expected some, check that this app may read {water} in Settings › Privacy & Security › Health.` A workout tracker (it shows workouts from today, 20 §7.6): `No {runs} from Apple Health yet. If one from today is missing, check that this app may read workouts in Settings › Privacy & Security › Health.` |
-| Reads, limited window **[27]** | note: `Apple Health shares your {water} from {21 Sep}, so earlier days stay blank. To share more, change it in Settings › Privacy & Security › Health.` (a limited window means read was granted, so the nothing-yet note never shows with it) |
+| Reads, once Apple Health has given a figure (as built: never the tracker's own hand-logged days) | `Today` · `{1,250 ml}` (07 `units.formatStoredMeasure` in the viewer's units: imperial `{42.3 fl oz}`); `Last 7 days` `MiniBars` (labelled as 12 §10.9's preview; the days before the tracker's range have no bar and no word, 26 §1.5). A workout tracker: `Latest {run}` · its row's figure (09 `workout.rowFigure`, `{10.2 km · 52:10 · 5:07 /km}`), no bars |
+| Reads, nothing yet (refused, or genuinely empty: indistinguishable) | note: `Nothing from Apple Health yet. If you expected some, check that this app may read {water} in Settings › Privacy & Security › Health.` Never after *How far back?*, whose first day proves that Apple Health shares. A workout tracker (it shows workouts from today, 20 §7.6, or the past ones ticked): `No {runs} from Apple Health yet. If one from today is missing, check that this app may read workouts in Settings › Privacy & Security › Health.` |
+| Reads, limited window **[27]** | note: `Apple Health shares your {water} from {21 Sep}, so earlier days stay blank. To share more, change it in Settings › Privacy & Security › Health.` (a limited window means read was granted, so the nothing-yet note never shows with it); not after *How far back?*, which says it itself |
 | Saving allowed | row `Saves to Apple Health` · `On` |
 | Saving refused | row `Saves to Apple Health` · `Not allowed`, note `Apple Health doesn’t allow saving {water}. To allow it, go to Settings › Privacy & Security › Health.` + save only: ` What you log stays in the tracker.`; both: ` It only fills in from there for now.` |
-| Copying | row `Its figures` · `Copied in from today` (a workout tracker: `Its {runs}` · `Copied in from today`) |
+| Copying | row `Its figures` · `Copied in from today` (a workout tracker: `Its {runs}` · `Copied in from today`); with the step's box ticked, `Copied in from {3 Feb 2019}` (`Copied in from today, and {214 earlier runs}`) |
 | Restricted | title `Apple Health isn’t available`, message `Apple Health is restricted on this iPhone, so {Water} can’t use it.` Nothing is written |
 | Unavailable | title `Apple Health isn’t available`, message `This iPhone can’t use Apple Health.` Nothing is written |
 | Failed | title `Apple Health didn’t answer`, message `Nothing changed. Try again.`, plus `Try again` (secondary; re-triggers the request without the explainer, which was already shown) |
@@ -1034,14 +1066,15 @@ only copying) skips the outcome and toasts `Saved.` or the stop toast.
 |---|---|---|---|
 | Not linked, can link | `Apple Health` · `Not used` | | `Use Apple Health` → the sheet |
 | Not linked, unit cannot map (a free-text unit such as water in glasses or coffee in cups: caffeine is mg; a tracker that measures volume maps) | `Apple Health` · `Not used` | `Apple Health counts {water} in ml or fl oz, not {glasses}. A new tracker from Apple Health can use it.` | `New tracker from Apple Health` → New tracker, `kind: .health` |
-| Active here | `Fills in from Apple Health` · `{Water}` / `Off`; `Saves to Apple Health` · `On` / `Off` / `Not allowed`; reading: `Its figures` · `Only on this iPhone` / `Copied in since {12 Oct}`; limited: `History` · `From {21 Sep}` | sensitive locks as §4.2; `Not allowed`: `Apple Health doesn’t allow saving {water}. To allow it, go to Settings › Privacy & Security › Health.`; limited: `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.`; nothing yet: the §4.7 note; copied, public: `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an unlisted link.`; copied, space: `PrivacyNote(kind: .space(notEncrypted:))` `Only members can ask for them.` + `notEncrypted` | `Change it` → the sheet with the current choice; `Stop using Apple Health` → §4.3 |
+| Active here | `Fills in from Apple Health` · `{Water}` / `Off`; `Saves to Apple Health` · `On` / `Off` / `Not allowed`; reading: `Its figures` · `Only on this iPhone` / `Copied in since {12 Oct}`, with the older copies once there are any (`Copied in from {3 Feb 2019}`, `Copied in since {12 Oct}, and {47 earlier runs}`); reading: `History` · `From {27 Dec 2025}` / `Everything it shares`, a workout tracker `From {5 Dec}, and {214 earlier runs}` (26 §1.4) | sensitive locks as §4.2; `Not allowed`: `Apple Health doesn’t allow saving {water}. To allow it, go to Settings › Privacy & Security › Health.`; limited, where the range begins before it: `Earlier days stay blank. To share more, go to Settings › Privacy & Security › Health.`; nothing yet: the §4.7 note; while some of the past is still to come, what is left of it (26 §1.4); copied, public: `PrivacyNote(kind: .offProfile)` `Copied figures are public data, like an unlisted link.`; copied, space: `PrivacyNote(kind: .space(notEncrypted:))` `Only members can ask for them.` + `notEncrypted` | `Change it` → the sheet with the current choice; `Change how far back` (a workout tracker: `Choose earlier {runs}`) → the sheet on that step; while earlier ones are still to copy, `Stop copying earlier {days}`; `Stop using Apple Health` → §4.3 |
 | Active here, copying held (the record copies, this device has no receipt or an older one) | as active, `Its figures` · `Copied in from another device` | `On this iPhone they show here only.` | `Copy from this iPhone too` → §4.4 (take-over words); `Change it`; `Stop using Apple Health` |
 | Active here, copying waits for a new agreement (`widened`, §2.6) | as active, `Its {runs}` · `Waiting on this iPhone` | `{Running} now keeps more of each {run} than when you agreed, so new {runs} show on this iPhone only until you agree again.` | `Review what’s copied` → §4.4 (origin `.scope`); `Change it`; `Stop using Apple Health` |
+| Not read here (`.notRead`, as built: this version of the app has no way to read what the link names) | `Apple Health` · `Not read here` | `This version of the app can’t fill it in from Apple Health.` | `Stop using Apple Health` |
 | Another tracker reads this sport here (`notReader`, §2.6) | `Apple Health` · `Read by {Long runs}` | `Your {runs} from Apple Health fill in {Long runs} on this iPhone, so they don’t fill in here.` | `Stop using Apple Health` |
 | Needs access here (reinstall, a new type, Apple Health would ask) | `Apple Health` · `Needs to ask again` | `Apple Health needs to ask this iPhone again before {Water} can fill in here.` | `Use Apple Health again` → explainer → sheet → outcome |
 | Linked elsewhere | §3.7 | §3.7 | `Use Apple Health on this iPhone` |
 | No Apple Health here | §3.7 | §3.7 | none |
-| Archived | `Apple Health` · `Paused while archived` | | none (Unarchive resumes it; the forward reconcile catches up its 7-day window, 20 §7.3, and older days fill in only on this device) |
+| Archived | `Apple Health` · `Paused while archived` | | none (Unarchive resumes it; the forward reconcile catches up its 7-day window, 20 §7.3, and 26's job goes on with the past while the app is open) |
 
 ### 5.3 Stopping, and its toasts
 
@@ -1053,9 +1086,11 @@ Through §4.3. After apply:
 | Stop filling in | `{Water} no longer fills in from Apple Health.` |
 | Stop saving | `{Water} no longer saves to Apple Health.` |
 | Stop copying | `Its figures stay on this iPhone from now on.` |
+| Stop copying earlier {days} (at once, with no sheet; the range stays) | `Earlier {days} are no longer copied in. Those already copied stay.` (26 §1.4) |
 | + deleted copied entries | ` Deleted {214} entries.` appended (a workout tracker: ` Deleted {12 runs}.`, 09 `workout.countWords`) |
-| + removed samples | ` Removed {58} from Apple Health.` appended |
+| + removed samples | `Removed {58} from Apple Health.`, a toast of its own once they are gone, beside the first |
 | Removing samples failed | separate error toast `Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health.` |
+| Some went, some couldn't (Stop everything) | one error toast `Removed {58} from Apple Health, but couldn’t remove the rest. You can remove it in Apple Health.` |
 
 Stopping never changes Apple Health's permission. The section's notes do
 not repeat that; the review screen says it once (§6).
@@ -1099,7 +1134,7 @@ the screen itself stays to what changes what you do):
 1. `It reads only the types you link to a tracker, and only to fill that tracker in.`
 2. `What it reads stays on this iPhone unless you copy a tracker’s figures in. Copied figures are public data, or are kept in a private space where the tracker, a column or its routes say so.` + `SpaceCopy.notEncrypted` (where spaces are supported; without spaces the sentence ends at `public data.`)
 3. `Reproductive health, state of mind, heart and blood pressure readings (heart rate during workouts too) and alcohol never leave this iPhone.`
-4. `It saves to Apple Health only what you log, never a figure it worked out.`
+4. `It saves to Apple Health only what you log, never a figure it read there.`
 5. `It never uses Apple Health data for ads or marketing, never sells it, and shares it only as you choose here.`
 6. `It keeps nothing from Apple Health in iCloud.`
 7. `It reads a workout’s route only when you turn routes on for that tracker, and keeps only a simplified line, never the full track. A public route is public for good once saved.`
@@ -1112,7 +1147,7 @@ the screen itself stays to what changes what you do):
 | Message | `All {3} trackers stop using Apple Health. Those that filled in from it are logged by hand from now on. What Apple Health allows this app stays as it is until you change it in Settings › Privacy & Security › Health.` (Apple: the app "appears in the Health app's Sources tab, even if the person didn't allow permission", so the app never says Apple Health will stop listing it) |
 | Body | the copied-entries radio (`The {214} entries copied into {2} trackers`), the samples checkbox (§4.3), and the line `Anything linked only on another device stays linked there.` |
 | Foot | `Keep using it` / `Stop everything` (not `Keep them`, which is the radio's first choice in the body) |
-| After | every link of this account removed (record patches and device entries) and this account's overlay deleted; observers rebuilt from what other accounts on this device still link: none → observers stopped, `disableAllBackgroundDelivery()` (async throws), anchors and hashes deleted; else `disableBackgroundDelivery(for:)` for each type no one links any more (as sign-out, §7); toast `None of your trackers use Apple Health now.` (I-108: it stops only this account's, so `Nothing uses Apple Health now.` would be false while another account here still links) |
+| After | every link of this account removed (record patches, and every device entry and overlay row of the account, whether its tracker is loaded or not) and this account's overlay deleted; observers rebuilt from what other accounts on this device still link: none → observers stopped, `disableAllBackgroundDelivery()` (async throws), anchors and hashes deleted; else `disableBackgroundDelivery(for:)` for each type no one links any more (as sign-out, §7); toast `None of your trackers use Apple Health now.` (I-108: it stops only this account's, so `Nothing uses Apple Health now.` would be false while another account here still links) |
 
 ---
 
@@ -1154,6 +1189,7 @@ every path that could carry a figure off the device asks `HealthGate`
 | Stop | title → message → the entries radio group → the samples checkbox → `Keep using it` → the primary |
 | Copy | title → message → (a workout tracker: the entry, part, heart-rate, route and metrics lines in §4.4's order) → space note and not-encrypted sentence → the copy-past checkbox → `Keep on this iPhone` (origin `.scope`: `Not now`) → `Copy them` |
 | Explainer | title → each line in order → `Continue` (hint `Opens Apple Health’s request`). No way out before Apple's sheet, as the HIG asks of a pre-alert screen: the view adds `.accessibilityAction(.escape) {}` so the two-finger scrub does nothing (whether `interactiveDismissDisabled(true)` alone blocks it is **[unverified]**, §12 item 7); Apple's sheet that follows carries *Don't Allow* |
+| How far back? | title → the group (legend, cards, the date row in `From a day you pick`) → notes → a workout tracker's list (its count, `Tick all`, each row a checkbox by its day, time and figure, or why it can't be ticked) → the copy box → `Cancel`, then `Next`, `Save` or its own words. The count found and the count ticked are announced (26 §1.2, §1.3) |
 | Outcome | title (announced) → rows → notes → `Done` |
 | Section | each read row is one element (`Saves to Apple Health, Not allowed`); its lock or note is the next element, kept visible, never moved into a hint (10 §9.6 PrivacyNote rule) |
 | Review | h1 → `On this iPhone` header → rows (`{Water}, Reads water, saves what you log · Only on this iPhone`; custom action `Stop using Apple Health`) → `On other devices` → `What Apple Health allows` → disclosure → `Stop everything` |
@@ -1199,7 +1235,8 @@ every path that could carry a figure off the device asks `HealthGate`
 | Everyday link config (`health` key: `metric`, `direction`, `aggregation`, `unit`, `publish`, **`publishFrom`**, `categoryMap`, `linkedAt`, `backfilledAt`) | the tracker record (C-8), off-lexicon | yes, as part of the tracker record: it says "fed from Apple Health" and whether figures are copied, never a figure |
 | Sensitive link config | `health-device.json`, this device | no |
 | `syncHere`, each link's `metric` (mirrored for the launch read, §9.2), consent receipts, `limitedFrom` | `health-device.json`, this device | no |
-| Device-only figures | `HealthOverlay` cache `health-overlay.json` (C-81) | no |
+| How far back (`history`), and the past workouts ticked, by rkey (`picked`), 26 §2.1 | `health-device.json`, this device | no |
+| Device-only figures, down to which day each tracker's past has been read (`readFrom`) and what its rows were read for (`readFor`), 26 §2.1 | `HealthOverlay` cache `health-overlay.json` (C-81) | no |
 | Copied figures | `auto: true` entries (`backfill: true` for days before `publishFrom`), `visibility: "unlisted"`, in the tracker's repo or space; a workout row's private columns and private route in its `…entryPart` in the personal space (§2.2) | yes, by consent only |
 | A workout's heart rate from Apple Health | `HealthOverlay` only (20 §7.6's view) | no |
 | A workout's full route (every point) | memory, only while 20's `route(of:visibility:)` runs | no; only 09 `route.storedRoute`'s simplified line is kept, and only as the routes setting says |
@@ -1224,7 +1261,7 @@ the file: `UserDefaults` is backed up.
 {
   "version": 1,
   "trackers": {
-    "at://did:plc:abc/to.atpota.tracker.number/3l2x": {
+    "at://did:plc:abc/app.ethogram.number/3l2x": {
       "syncHere": true,
       "metric": "steps",
       "localLink": null,
@@ -1247,7 +1284,7 @@ the file: `UserDefaults` is backed up.
         }
       }
     },
-    "at://did:plc:abc/to.atpota.tracker.dataset/3l2z": {
+    "at://did:plc:abc/app.ethogram.dataset/3l2z": {
       "syncHere": true,
       "metric": "workout",
       "localLink": null,
@@ -1270,7 +1307,7 @@ the file: `UserDefaults` is backed up.
         }
       }
     },
-    "at://did:plc:abc/to.atpota.tracker.list/3l2y": {
+    "at://did:plc:abc/app.ethogram.list/3l2y": {
       "syncHere": true,
       "metric": "menstrualFlow",
       "localLink": { "metric": "menstrualFlow", "direction": "read", "linkedAt": "2026-10-20T09:20:00.000Z" },
@@ -1285,7 +1322,7 @@ the file: `UserDefaults` is backed up.
   Sign-out removes the keys whose **record DID** is the signed-out DID,
   read with `SpaceURI` (01): a tracker in a group space has the space
   owner as the URI's authority and the member's DID in its `{did}` segment
-  (`at://{owner}/space/{type}/{skey}/{did}/{collection}/{rkey}`), so
+  (`at:space/{owner}/{type}/{skey}/{did}/{collection}/{rkey}`), so
   matching the authority would drop another account's links and keep this
   one's.
 - **One file per device, not per account** (P9.1; C-88's question). The
@@ -1297,7 +1334,12 @@ the file: `UserDefaults` is backed up.
   `.signedOut` (the account you're in, whether or not the sign-out carries
   on) and `.forgotten` (another account signed out of from Accounts, or a
   signed-out one forgotten) run `removeAll(did:)` for that DID, then the
-  observers re-register for the types still linked.
+  observers re-register for the types still linked. `.erased(inUse:)` (00
+  C-258: its data was deleted, or it was forgotten here) runs
+  `TrackerStore.eraseHealth(did:isAlone:)` and
+  `HealthSync.forgetSaved(ofAccount:isAlone:)`, which also take a file here
+  that can't be read, but only when no other account is on this device. What
+  was saved to Apple Health stays there, and Delete account's page says so.
 - Written through on every change (small file; consent must be durable
   before a publish), atomically, by the app's `HealthDeviceFileStore`.
   Read synchronously at launch, because `startObservers()` runs in
@@ -1319,10 +1361,16 @@ the file: `UserDefaults` is backed up.
   or has another version, is moved aside (`health-device.unreadable.json`)
   before the first write. So a downgrade, a damaged file or an early
   background launch never erases sensitive links or receipts.
+- An entry also holds `history` (a day, or `all`) and `picked` (rkeys), and a copy
+  consent `pastCopiedAt`, `picked`, `pastDone` and `pastDeleted`: each is in the file
+  only once it has been chosen or has happened, so the example above is what a link
+  made with nothing changed writes. 26 §2.1 has each, and §2.2 what a file without
+  them means.
 - A receipt is evidence of what this device showed and when: `explainedAt`
   and `requestedAt` record the explainer and the request; `copy` records the
   copy consent, its words version, the consent day (`from`), how far back
-  it agreed to copy history (`copyPast`, `pastFrom`), the repo it was
+  it agreed to copy history (`copyPast`, `pastFrom`; past workouts by key, `picked`;
+  what of it is done, `pastDone`, `pastDeleted`, `pastCopiedAt`), the repo it was
   given for, and, for a workout tracker, the copy scope it showed
   (`scope`: `entry` and `part` in 09 `workout.WORKOUT_KEYS` order, `route`
   one of `off`, `part`, `entry`; null for every other tracker, §2.6). A file written before
@@ -1428,6 +1476,7 @@ public struct CopyConsent: Sendable, Hashable, Codable {
     public var pastFrom: String?             // with copyPast: the first such day (§4.4's `From {12 Mar}`, a challenge's start)
     public var repo: HealthRepo; public var origin: ConsentOrigin
     public var scope: HealthCopyScope?       // a workout tracker's, as the confirmation showed it (§2.6); nil for the rest
+    // 26 §2.1: pastCopiedAt, picked, pastDone, pastDeleted
     public init(…)
 }
 public struct HealthReceipt: Sendable, Hashable, Codable {
@@ -1441,6 +1490,7 @@ public struct HealthDeviceEntry: Sendable, Hashable, Codable {
     public var metric: String?                // the effective link's metric, mirrored for the launch read (§9.2)
     public var localLink: JSONObject?         // read through the HealthLink lens
     public var limitedFrom: String?; public var receipt: HealthReceipt?
+    public var history: HealthHistory?; public var picked: Set<String>?   // 26 §2.1
     public init(…)
 }
 public struct HealthDeviceState: Sendable, Hashable, Codable {
@@ -1506,7 +1556,8 @@ public struct HealthLinkSummary: Sendable, Hashable {
     public var preset: String; public var read: Bool; public var save: Bool; public var figures: FiguresWhere }
 public struct HealthActiveLink: Sendable, Hashable {
     public var summary: HealthLinkSummary; public var saving: SavingState
-    public var limitedFrom: String?; public var nothingYet: Bool }
+    public var limitedFrom: String?; public var nothingYet: Bool
+    public var past: HealthPastStanding?; public var pastCopies: HealthPastCopies? }   // 26 §1.4
 public enum HealthOffer: Sendable, Hashable { case noOffer, link([String]), newTrackerOnly(unit: String), otherReader(name: String) }   // not `none` (00 §6.4 pitfall 2)
 public enum HealthLinkState: Sendable, Hashable {
     case notLinked(HealthOffer), unavailableHere(HealthLinkSummary), elsewhere(HealthLinkSummary)
@@ -1519,22 +1570,22 @@ public enum HealthGate {
     public static func save(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
                             tracker: HealthTrackerFacts, isAuto: Bool, status: HealthSaveStatus) -> SaveDecision
     public static func publish(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
-                               tracker: HealthTrackerFacts, day: String, mode: PublishMode, flags: HealthFlags) -> PublishDecision
+                               tracker: HealthTrackerFacts, day: String, mode: PublishMode, rkey: String? = nil, flags: HealthFlags) -> PublishDecision
     public static func state(link: HealthLink?, source: HealthLinkSource?, entry: HealthDeviceEntry?,
                              tracker: HealthTrackerFacts, facts: HealthDeviceFacts, offer: HealthOffer, flags: HealthFlags) -> HealthLinkState
     public static func mayLeaveDevice(link: HealthLink?, source: HealthLinkSource?, flags: HealthFlags) -> Bool  // posts, exports
     public static func onGlanceSurfaces(link: HealthLink?, source: HealthLinkSource?) -> Bool                   // widgets, Siri, Spotlight
 }
 
-// Util/Health/HealthLinkFlow.swift (owner 25)
+// Util/Health/HealthLinkFlow.swift (owner 25; the `.history` step and all it needs: 26 §6.1)
 public struct HealthLinkFlow: Sendable, Hashable {
     public enum Origin: String, Sendable, Hashable { case newTracker, settings, takeOver, firstRun, scope }   // scope: §3.3, §4.1
-    public enum Step: String, Sendable, Hashable { case choose, confirmStop, confirmCopy, explain, waiting, outcome, closed }
+    public enum Step: String, Sendable, Hashable { case choose, confirmStop, confirmCopy, explain, waiting, history, outcome, closed }
     public var origin: Origin; public var step: Step
     public var original: HealthChoice?; public var choice: HealthChoice
     public var blocker: String?; public var outcome: HealthOutcome?
     public init(origin: Origin, original: HealthChoice?, choice: HealthChoice)
-    public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar,
+    public mutating func send(_ event: HealthFlowEvent, now: Date, cal: JSCalendar, locale: Locale,   // how a count is written
                               tracker: HealthTrackerFacts, flags: HealthFlags) -> [HealthFlowEffect]
     /// Origin .scope (§3.3, §4.1): starts at confirmCopy when this device copies and its receipt's scope
     /// doesn't cover tracker.scope, else at explain when `request` would ask; nil when neither applies.
@@ -1543,11 +1594,12 @@ public struct HealthLinkFlow: Sendable, Hashable {
 }
 public enum HealthFlowEvent: Sendable, Hashable {
     case setPreset(String), setRead(Bool), setSave(Bool), setDestination(HealthWhere), setCopyPast(Bool)
-    case next(request: HealthRequestStatus)
+    case next(request: HealthRequestStatus, save: HealthSaveStatus, limitedFrom: String?, past: HealthPastStep?)   // past: 26 §1.1, when Apple has nothing to ask
+    case setRange(HealthPastRange), setDay(String), tick(String, Bool), tickAll(Bool), pastRead([HealthPastWorkout]?), choosePast   // 26 §1.2
     case confirmStop(keepCopied: Bool, removeSaved: Bool), cancelStop
     case confirmCopy, keepOnDevice, notNow, continueToSystem, systemFinished(HealthSystemResult), retry, done, cancel }   // notNow: origin .scope
 public enum HealthSystemResult: Sendable, Hashable {
-    case completed(save: HealthSaveStatus, limitedFrom: String?), restricted, unavailable, failed }
+    case completed(save: HealthSaveStatus, limitedFrom: String?, past: HealthPastStep?), restricted, unavailable, failed }
 public enum HealthOutcome: Sendable, Hashable {
     case linked(save: HealthSaveStatus, limitedFrom: String?), restricted, unavailable, failed }
 public struct HealthApply: Sendable, Hashable {
@@ -1557,6 +1609,7 @@ public struct HealthApply: Sendable, Hashable {
     public var stopCopying: Bool; public var deleteCopied: Bool; public var removeSaved: Bool
     public var receiptRequest: HealthReceipt? // explainedAt/requested… when Apple Health was asked
     public var limitedFrom: String?
+    public var past: HealthPastChoice?        // the range or the ticks chosen (26 §3.1)
 }
 public enum HealthFlowEffect: Sendable, Hashable {
     case requestAccess(read: Set<String>, save: Set<String>, workouts: [HealthWorkoutReads])   // metric ids; the app maps them to HK types
@@ -1584,9 +1637,9 @@ public enum HealthReview {
     public static func settingsValue(linkedCount: Int?) -> String?     // nil while loading
 }
 
-// Util/Health/HealthWords.swift (owner 25): every string of §2–§8
+// Util/Health/HealthWords.swift (owner 25): every string of §2–§8; HealthWords+Past.swift has 26 §1's
 public enum HealthWords {
-    public struct Context: Sendable { public var device: DeviceWord; public var dates: DateWords; public var spaces: Bool }  // not Hashable: DateWords isn't
+    public struct Context: Sendable { public var device: DeviceWord; public var dates: DateWords; public var spaces: Bool; public var today: String }  // not Hashable: DateWords isn't; today: a date of another year has its year
     public static let consentVersion = 1
     // one function per table row of §2–§8, e.g.
     public static func copyCard(_ p: HealthPreset, repo: HealthRepo) -> String
@@ -1621,7 +1674,8 @@ turned off and on again after this device agreed, §9.3) → `staleConsent`;
 (`copy.scope == nil` or `!copy.scope!.covers(tracker.scope!)`) → `widened`
 (§2.6); `day >= copy.from` →
 `publish(backfill: false)`; an earlier day: in `.copyPast` with
-`copy.copyPast` and `copy.pastFrom != nil` and `day >= copy.pastFrom` →
+`copy.copyPast` and `copy.pastFrom != nil` and `day >= copy.pastFrom`, or
+with the entry's `rkey` in `copy.picked` (past workouts, 26 §4) →
 `publish(backfill: true)`, else `beforeFrom`. (The record's `publishFrom`
 is only ever the consent day of the device that turned copying on, so a
 take-over device copies from its own consent day; the days between were
@@ -1653,22 +1707,29 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
 1. **Reading.** For each tracker, `HealthGate.read`. `skip` → no figure
    query for it (a `write` link's own-deletion feed still runs, §9.4).
    `read` → 20's queries, then the derived set goes **always** into
-   `HealthOverlay` (this device's view).
+   `HealthOverlay` (this device's view). From which day is the range's (26
+   §3.2); what is older than the last days is read by 26's job.
 2. **Publishing.** Each derived entry is checked with `HealthGate.publish(…,
    day: entry.date, mode:)`; only `.publish` entries go into
    `AutoEntryDiff.diff(…, mode: .health(deletableDays:))`, with
    `deletableDays` limited to published days the window vouches for. Puts are
    stamped `auto: true`, `backfill` from the decision, `visibility:
    "unlisted"`. A held entry is never enqueued; it stays in the overlay.
+   A copied session is never put again: Apple Health doesn't change one, so
+   other times, another category or a note are its owner's; and one with a
+   note stays when it is deleted there, as a workout does (I-85).
    A workout tracker takes 20 §7.6's path instead (`HealthWorkouts.plan`,
    then each copy checked with `HealthGate.publish`, then one 02
    `importWorkouts` call with `visibility: "unlisted"` and `origin:
-   "health"`, C-210, C-211); its gate decisions are the same,
+   "health"`, C-210, C-211); a day before the consent's is copied by 26's job
+   alone, in `.copyPast` and with the entry's `rkey`; its gate decisions are the same,
    `widened` included, and its row split (entry, part, route) is 08
    `fieldPrivacy.splitRow`'s, as §2.2 shows.
 3. **The view.** `effectiveEntriesByTracker`: for a tracker this device
-   reads, its stored entries with each stored `auto` entry replaced by the
-   overlay entry of the same rkey, plus the overlay entries that match no
+   reads, its stored entries with each stored `auto` entry of a day replaced by
+   the overlay entry of the same rkey (a stored session stands: it may carry a
+   note or its owner's times; one that starts at the same moment under another
+   key is the same, and isn't added), plus the overlay entries that match no
    stored entry; an overlay entry whose rkey matches a stored **manual**
    entry is dropped (a hand-logged number day keeps its entry, as C-9's
    diff skips it). For every other tracker, stored entries only. This
@@ -1678,20 +1739,32 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    record says `publish`. A workout tracker's view is 20's (C-209): a
    stored row is never replaced, and gains on this device only the `hr`
    and `hrMax` cells it lacks (display only, C-231).
-4. **The drain re-checks** at flush: a put of an entry record with `auto ==
-   true` whose tracker has an effective Health link is sent only if
+4. **The drain re-checks** at flush: a put of an entry record marked `origin:
+   "health"` is sent only if its tracker has an effective Health link and
    `HealthGate.publish` still says `.publish` (mode from the op's `backfill`);
    otherwise it is dropped with a log line (reason only). Deletes always go.
-   On a workout tracker only ops marked `origin: "health"` are re-checked
-   (C-210: a hand edit and a file import are `auto` there too), and
-   dropping an entry put also drops the part op queued with it (same rkey,
-   the personal space), so no private part lands for an entry that didn't.
+   Only marked ops, on every tracker (C-210: a session with a note, a copy put
+   back with Undo, a hand edit of a row and a file import are `auto` too, and the
+   person's own), and dropping an entry put also drops the part op queued with it (same rkey,
+   the personal space), so no private part lands for an entry that didn't. Copies
+   of the past aren't sent by `flush()`: 26's job sends each through a pass of its
+   own, with these same checks (02 §2.4). As
+   built a queued copy is dropped too when it holds a column or a route that
+   the tracker's settings no longer allow there.
+   **Never over the person's own.** A phone that Apple Health wakes may have
+   read the account hours ago. A copy of a session, a workout or the past is
+   put with `swapRecord: null`. For a day's figure, and for a delete by a pass
+   (its op has a `base`), the drain first asks the host for the entry: a put
+   names the version it read, or null where that isn't `auto`, and a delete goes
+   only while it is `auto` and without a note. What is refused leaves the queue
+   without a word, and the account is read again. A space's `putRecord` has no
+   swap, so there every copy asks first (`StoreServices.spaceGetRecord`).
 5. **Stopping purges** the outbox: stop copying, stop reading, unlink and
-   stop everything remove queued puts of that tracker's `auto` entries
+   stop everything remove that tracker's queued `origin: "health"` puts and
+   their part ops
    (`Outbox.removeQueued(where:) throws`, new beside 02's `delete(key:)`:
    one `{"del": key}` log line per op; §11.5), then enqueue the chosen
-   deletes. On a workout tracker, only the `origin: "health"` puts and
-   their part ops, and *Delete them* deletes the rows in `ledger.copied`
+   deletes. On a workout tracker *Delete them* deletes the rows in `ledger.copied`
    (02 `deleteRow`, which deletes a row's part only when the store holds
    it, never blind). A put the drain already sent cannot be recalled: it lands as
    one more copied entry, which *Delete them* also removes.
@@ -1699,8 +1772,9 @@ In `Store/TrackerStore+Health.swift` (02 file, 20 engine, this gate):
    leaves the entry unsaved (the mirror pass saves it later if the hold
    clears, 20 §6.1's hash map makes that idempotent).
 7. **Consent order.** `apply` writes the device receipt first (synchronous,
-   durable), then the record patch (optimistic, outbox), then starts the
-   copy-past job (`.copyPast` mode) if chosen, so the gate already passes
+   durable; the range and the ticks with it), then the record patch
+   (optimistic, outbox), then starts 26's job, which copies the past
+   (`.copyPast` mode) if that was agreed, so the gate already passes
    when the first derived op is built. If the receipt didn't reach the file
    (writes held after a failed read, §9.2, or the write threw), `apply`
    turns nothing on and the sheet toasts `Couldn’t save that on this
@@ -1779,7 +1853,7 @@ publish: true, publishFrom: "2026-10-20"}`, source `record`, tracker
 | P20 | join consent `{from: "2026-10-20", copyPast: true, pastFrom: "2026-10-01"}`, day `2026-10-05`, copyPast | `.publish(backfill: true)` |
 
 Workout base **WB** (§2.6): as B with link metric `workout`, tracker
-`at://did:plc:abc/to.atpota.tracker.dataset/3l2w` with `sport: "run"`,
+`at://did:plc:abc/app.ethogram.dataset/3l2w` with `sport: "run"`,
 `reader` its own URI and `scope` **A**, and the receipt's `copy.scope` A.
 The scopes are D8's: **A** `{entry: [distance, moving, elevation], part: [],
 route: off}`, **B** `{entry: [distance, moving, elevation], part: [calories],
@@ -1907,7 +1981,7 @@ filters: [{ path: status, op: eq, equals: buzz.bookhive.defs#finished }]
 | D2 | `decode(nil)`, `decode("{")`, `decode({"version": 2})` | empty state, `version 1` |
 | D3 | `linkedMetrics()` of D1 (no store, no record links) | `["menstrualFlow", "steps"]` |
 | D4 | `removeAll(did: "did:plc:abc")` | no trackers left |
-| D5 | D1 plus `at://did:plc:abc/space/to.atpota.tracker.group/3k1/did:plc:bob/to.atpota.tracker.number/3l2z`, then `removeAll(did: "did:plc:bob")` | only the `3l2z` key goes; `removeAll(did: "did:plc:abc")` keeps it |
+| D5 | D1 plus `at:space/did:plc:abc/app.ethogram.group/3k1/did:plc:bob/app.ethogram.number/3l2z`, then `removeAll(did: "did:plc:bob")` | only the `3l2z` key goes; `removeAll(did: "did:plc:abc")` keeps it |
 | D6 (`HealthDeviceStoreTests`) | a file whose `read()` throws, then `update(…)` | state changes in memory, nothing written; after `reload()` reads it, writes resume; a file of another version is moved aside before the first write |
 | D7 | the `3l2z` workout entry of §9.2's example | round-trips equal, `scope` keys in `WORKOUT_KEYS` order; the same receipt with `scope` removed decodes `scope: nil` |
 | D8 (`HealthCopyScope.of`) | A: Running, Public, columns distance, moving, elevation, hr, routes Off. B: A plus calories as A private space, routes Public. C: Cycling, Off your profile, distance, moving, elevation, hr as A private space, cadence, routes A private space. D: a swim tracker in the personal space, distance, moving, calories, routes Public in the record. E: Running, Public, distance Off your profile, moving, elevation as A private space, routes A private space. And a steps number tracker | A `{entry: [distance, moving, elevation], part: [], route: off}`; B `{entry: [distance, moving, elevation], part: [calories], route: entry}`; C `{entry: [distance, moving, elevation, cadence], part: [], route: part}` (hr never); D `{entry: [distance, moving, calories], part: [], route: off}`; E `{entry: [distance, moving], part: [elevation], route: part}`; steps `nil` |
@@ -1985,6 +2059,12 @@ HealthKit changes (limited history, menopause types), covered above.
 
 ### 10.3 Review notes to submit (App Store Connect, App Review Information)
 
+**The text to paste is in `docs/ios/app-review.md`,** written from the finished app.
+It takes the place of the draft below, which says nothing of how far back a person
+chooses to fill a tracker in or of the past workouts they tick, and is wrong on three points: the screen
+that explains comes after Create, not before the choice of Steps; a workout's
+cadence is copied too; and "daily figures" leaves workouts out.
+
 > This app is a tracker for habits and health, built on the AT Protocol
 > (the open network behind Bluesky, which the app calls the Atmosphere): a
 > person's trackers are records in their own account. Apple Health is
@@ -2007,7 +2087,7 @@ HealthKit changes (limited history, menopause types), covered above.
 > first and last 500 m cut off, or in the person's private space, as they
 > chose. The copy confirmation names each of these, and a later setting
 > that would copy more waits until the person agrees again.
-> The app never saves a figure it worked out into Apple Health, never uses
+> The app never saves back to Apple Health a figure it read there, never uses
 > Apple Health data for advertising, marketing or analytics, and keeps
 > nothing from Apple Health in iCloud.
 >
@@ -2034,16 +2114,20 @@ medical data"; **Fitness** is "Fitness and exercise data".
 |---|---|
 | Device-only figures and saving into Apple Health | not collected (processed on the device) |
 | A build that offers copying (even off by default: the label describes the app, and optional disclosure needs collection "only in infrequent cases", which a daily copy is not; Apple adds "data collected on an ongoing basis after an initial request for permission must be disclosed") | **Health** and **Fitness**: Data Linked to You (the DID), purpose App Functionality, not used for tracking |
-| Independently of Apple Health: what people type into health trackers (weight, mood, runs) is indexed by the AppView, which this app's developer runs | already "user provided health … data": **Health** and **Fitness**, declared from the first release (00 C-80), and with them **User ID**, **Name**, **Photos or Videos** and **Other User Content**, each Linked, App Functionality. The four others are I-12's first confirmation (default: declare them), which the owner (or counsel) confirms; until then their dictionaries wait in the manifest's XML comment, and with no answer by F7.3 they go in on their defaults (00 C-80) |
+| Independently of Apple Health: what people type into health trackers (weight, mood, runs) is indexed by the AppView, which this app's developer runs | already "user provided health … data": **Health** and **Fitness**, declared from the first release (00 C-80), and with them **User ID**, **Name**, **Photos or Videos** and **Other User Content**, each Linked, App Functionality. The four others are I-12's first confirmation (default: declare them), which the owner (or counsel) confirms; as built they are declared, and Contacts with them (I-112) |
 | Sensitive Info ("pregnancy or childbirth information", …) | not declared: sensitive types never leave the device |
-| A build that can write workout routes: Import from a file (12 §7.13, README A5.8), which ships first, or copying (§2.2); routes Public or A private space | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which is Apple's Precise Location ("the same or greater resolution as a latitude and longitude with three or more decimal places", App privacy details and the manifest reference, read 2026-12-18). A private route reaches only the person's host, which this app's developer doesn't run. Until such a build its dictionary waits in the manifest's XML comment; I-106 is not one of I-12's confirmations, so F7.3's fallback (00 C-80) does not cover it. The web's file import already publishes routes, as the app's writes them (02 `importWorkouts`) |
-| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item: declared once the owner confirms it (default: declare it, not linked; §12); until then its dictionary waits in an XML comment of its own in the manifest, and with no answer by F7.3 it goes in on its default (00 C-80). The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
+| A build that can write workout routes: Import from a file (12 §7.13, README A5.8), which ships first, or copying (§2.2); routes Public or A private space | **Precise Location**: Data Linked to You, App Functionality, not used for tracking (I-106). A public route reaches the developer's AppView (`sql/026_routes.sql` keeps the polyline), and its points are latitude and longitude at five decimal places (09 `route`, precision 5), which is Apple's Precise Location ("the same or greater resolution as a latitude and longitude with three or more decimal places", App privacy details and the manifest reference, read 2026-12-18). A private route reaches only the person's host, which this app's developer doesn't run. The app is such a build, so it is declared. The web's file import already publishes routes, as the app's writes them (02 `importWorkouts`) |
+| A build that offers 14's book and film search (`Find a book`, `Title, author or ISBN`; `Find a film`, `A film’s title`): the words typed go from the device to Bookhive's `buzz.bookhive.searchBooks` or Wikidata's SPARQL endpoint with no account and no key, never through the backend (14 §0 item 7, §2.8) | **Search History** (Apple: "Information about searches performed in the app"): Data Not Linked to You, App Functionality, not used for tracking. This is I-12's third item, declared as built on its default (not linked; §12), the owner's to confirm. The case against declaring it: Apple's third-party partners are those "whose code you’ve added to your app", and Bookhive and Wikidata are services the app calls, not code in it. Not linked: the request carries no account, DID or handle. The policy's *Services we rely on* already says the words go to Bookhive's or Wikidata's search (24 §9.5) |
 
 `Tracker/Resources/PrivacyInfo.xcprivacy`, `NSPrivacyCollectedDataTypes`
-(keys verified against Apple's manifest reference). It is the app's whole
-list: Health and Fitness from the first release, then XML comments holding
-the dictionaries that wait, each saying what puts them in (Purchase
-History's row on the label is 24 §9.5's):
+(keys verified against Apple's manifest reference). **As built (2026-12-25) all
+ten are declared and none waits in a comment**, so an archive can't go out
+short of one: Health, Fitness, Purchase History (24 §9.5), User ID, Name,
+Contacts (I-112), Photos or Videos, Other User Content and Precise Location,
+each Linked, and Search History, which isn't. None is used for tracking; each
+purpose is App Functionality. I-12, I-106 and I-112 stay the owner's to
+confirm, and an answer against a default takes its dictionary out again. Each
+has this shape:
 
 ```xml
 <dict>
@@ -2053,76 +2137,6 @@ History's row on the label is 24 §9.5's):
   <key>NSPrivacyCollectedDataTypePurposes</key>
   <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
 </dict>
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeFitness</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
-<!-- from N6.5, Purchase History, as 24 §9.5 gives it (Linked, not Tracking,
-     AppFunctionality):
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePurchaseHistory</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
--->
-<!-- once the owner confirms I-12's first item (the four others in the table's third
-     row), or on its default at F7.3 with no answer (00 C-80), so the manifest and the
-     App Store Connect answers match:
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeUserID</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeName</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePhotosorVideos</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeOtherUserContent</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
--->
-<!-- once the owner confirms I-12's third item (default: declare it), or on that default
-     at F7.3 with no answer (00 C-80), Search History (the table's last row), the one
-     entry here that is not Linked:
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypeSearchHistory</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><false/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
--->
-<!-- once a build can write a workout's route (the table's fifth row), on I-106's
-     default; F7.3's fallback for I-12 does not cover it:
-<dict>
-  <key>NSPrivacyCollectedDataType</key><string>NSPrivacyCollectedDataTypePreciseLocation</string>
-  <key>NSPrivacyCollectedDataTypeLinked</key><true/>
-  <key>NSPrivacyCollectedDataTypeTracking</key><false/>
-  <key>NSPrivacyCollectedDataTypePurposes</key>
-  <array><string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string></array>
-</dict>
--->
 ```
 
 The widget's manifest is unchanged (the widget reads a local snapshot and
@@ -2130,6 +2144,11 @@ sends nothing). No new required-reason API: `health-device.json` is read
 and written without reading its timestamps.
 
 ### 10.5 The privacy policy's Apple Health section (5.1.1(i), Apple's "Provide a privacy policy")
+
+**The section is in `src/constants/legal.js` since 27 December 2026.** The page's
+words win over the draft below: several of its sentences were wrong about the
+app as built, and `docs/ios/app-review.md` ("Lines the privacy policy needs")
+says which and why.
 
 It must say, in the policy linked from App Store Connect and from Settings
 (13): which Apple Health types the app can read and save; that figures stay
@@ -2146,19 +2165,24 @@ ONC's Personal Health Record model notice as a plain-language template.
 Since Phase 8 it must also say how workouts and routes from Apple Health
 are handled (§2.2, §2.6).
 
-**What the web's page says today** (#168: `src/constants/legal.js`'s
+**What the web's page said before that section** (#168: `src/constants/legal.js`'s
 `PRIVACY`, drawn at `/privacy` by `src/screens/legal/LegalPage.jsx`, public
 signed out; quoted at `ddecb23`, and every quoted sentence is the same at
-`2ac5180` and at `7ad3c23`, main, checked 2026-12-17). It names neither Apple
-Health nor HealthKit. What it already says
+`2ac5180` and at `7ad3c23`, main, checked 2026-12-17; the short version,
+*Keeping data out of public view* and *Index* items below re-quoted from the
+2026-12-27 rewrite). It named neither Apple
+Health nor HealthKit. What it already said
 that an Apple Health section builds on:
 
-- The short version: `You can keep trackers, columns and routes in a
-  private space instead. Workout routes are off unless you turn them on,
-  and a public route stays public.`
+- The short version: `**A private space** keeps a tracker off the public
+  network. Only the people in the space can ask for it. You can keep single
+  columns and workout routes there too. It isn’t encrypted: …`, and
+  `Workout routes are off unless you turn them on, and a public route stays
+  public.`
 - *Keeping data out of public view*: `… Only a space’s members can read
-  what’s in it. **It isn’t encrypted.** Your account host, each member’s
-  account host, and any app a member signs in to can read it. …`, and the
+  what’s in it, and none of it goes into our index of public records. **It
+  isn’t encrypted.** Your account host, each member’s account host, and any
+  app a member signs in to can read it. …`, and the
   *Columns* item: `… A private column’s values are saved in a separate
   record in your personal space, and the public entry leaves them out. Off
   your profile values stay in the public record but are kept out of feeds,
@@ -2179,7 +2203,7 @@ that an Apple Health section builds on:
   people who can see them, and we never sell them.`
 - *What our server keeps*, *Index of public records*: `… we keep a copy of
   the public {app} records published on the network, including ones set to
-  “Off your profile”. …`
+  “Off your profile”. … Nothing kept in a private space is in the index. …`
 - *On your device*: only the browser's storage, and since `2ac5180` (P9.1)
   the accounts it has signed in with: `**Accounts on this device.** The
   browser also lists the accounts you’ve signed in with on it (each one’s
@@ -2188,10 +2212,7 @@ that an Apple Health section builds on:
   Store`, for support in the iOS app, 24, and Bookhive and Wikidata, for
   Books' and Films' searches, 14).
 
-**What F7.3 must add** (a web change, for the owner: it goes into
-`legal.js` in its own block format, with `POLICY_DATE` moved on, before an
-iOS build with Apple Health goes to review). A draft in that format, every
-sentence matching this file's rules:
+**The first draft**, kept for its reasons. The page's words win:
 
 ```js
 // PRIVACY, the short version: one more item
@@ -2218,7 +2239,7 @@ sentence matching this file's rules:
 '**Apple Health** on your iPhone or iPad, only if you link a tracker to it. It stays on your device, and Apple’s privacy policy covers it.',
 ```
 
-Every fact there is this file's: §2.2 and §2.6 (where figures, columns
+Where its facts came from: §2.2 and §2.6 (where figures, columns
 and routes go, heart rate), §2.3 (the sensitive types), §6's facts, §9.1
 (storage outside backups; sign-out clears it, C-47). The owner reviews it
 as the page's own comment asks. The `Settings ›` path is
@@ -2410,7 +2431,7 @@ leaving two binding texts that disagree.)
 - §7: every read, save and publish passes `HealthGate` (§9.5); copied
   entries are written `visibility: "unlisted"`; forward copies start at
   each device's consent day (`publishFrom` on the device that turned
-  copying on); the copy-past job is `.copyPast` mode; `limitedFrom` is the
+  copying on); 26's job copies the past in `.copyPast` mode; `limitedFrom` is the
   first whole known day (§9.7).
 - §7.4: unlink and delete offer §4.3's choices; "keep the tracker entry"
   (I-15) also governs copied entries.
@@ -2428,7 +2449,7 @@ logged* and unit locks of §5.1), §10.8 (the Bluesky reason lines of §7),
 .health`, `?kind=health`), §11.3 (the *From Apple Health* card), §11.4
 (the *What it reads* form, the unit default, a sensitive preset's unnamed
 start and its note), §11.5 (step 4's *Where its figures go*, the blocked
-check-in sentence, and a sensitive preset starting Off your profile), §11.6 (the preview line), §11.7 (the create
+check-in sentence, and nothing chosen for who can see it, D-35), §11.6 (the preview line), §11.7 (the create
 order of §3.2), §7.3.2 (the *Its figures* about row), §12.2 and §12.4
 (superseded).
 
@@ -2539,7 +2560,7 @@ and the README* lists the rulings and owner questions.
 - **20**: `HealthAccess.requestStatus` and the flow's `requestAccess` carry
   `HealthWorkoutReads`, which the app maps to 20 §4's workout read types
   (C-235); the gate's facts take `HealthWorkouts.reader`; I-105
-  may change §7.6 plan step 3's window.
+  is settled in 26, whose §3.6 adds to §7.6 plan step 3.
 - **21**: widgets, controls and intents read `glanceEntriesByTracker`, so
   no Health heart rate and no overlay route reach them (§3.6).
 - **docs/ios/README.md**: K2.10 adds `HealthCopyScope` and §9.6's new
@@ -2553,7 +2574,18 @@ and the README* lists the rulings and owner questions.
 
 ## 12. Device checks and open questions
 
-Check on a device in N6.3b (log each in the README session log):
+**Answered on iOS 27.2 simulators, 2026-12-23 to 24:** 1 `Settings › Privacy &
+Security › Health` is right, and lists the app · 2 no Health row in the app's own
+page in Settings, so no button · 3 and 8 the words are `Past 30 Days and Future
+Data` and `All Recorded Data and Future Data`, and the boundary is the moment of the
+grant less 30 days, so `limitedFrom` is the next day · 5 yes, an app asked to save
+and never to read reads its own samples · 6 yes on both, as a sheet over ours · 7
+Apple's sheet still offers Don't Allow after the explainer · 9 the route type has a
+row of its own and needs no location permission · 10 Apple's sheet comes for the new
+type alone · 11 yes, so a column needs no request for its figure (I-123). **Left:**
+4, which needs two devices, and the scrub gesture of 7 under VoiceOver itself.
+
+The checks as they were set (N6.3b):
 
 1. The exact Settings path words on iOS 27 (`Settings › Privacy & Security ›
    Health › {app}`; Apple's security guide of January 2026 says `Settings >
@@ -2617,16 +2649,15 @@ Owner questions (the build uses each default until answered):
 - **I-46 A sensitive tracker's public shape.** Its link and figures stay on
   the device, but its record (name, unit, choice words, columns) is public
   data unless it is in a space, and 20 §9's shapes can name what it is.
-  Options: §3.2's default (no seeded name, one note, starts Off your
-  profile); offer sensitive presets only as A private space where Spaces
+  Options: §3.2's default (no seeded name, one note, and who can see it
+  picked by its owner, D-35); offer sensitive presets only as A private space where Spaces
   work; generic shapes (no words or columns in the record, the device
   supplying them). **Default: §3.2's.**
 - **Privacy label now** (I-12's first item). Whether User ID, Name, Photos
   or Videos and Other User Content are declared from the first release
   beside Health and Fitness (which 00 C-80 declares from the first
   release), as §10.4 reads Apple's definitions. **Default: declare them.**
-  Until the owner confirms, their dictionaries wait in §10.4's XML comment;
-  with no answer by F7.3 they go in on their defaults (00 C-80).
+  As built they are in the manifest, on that default.
 - **App Review fallback** (I-12's second item). If review objects to
   copying, ship with `FeatureFlags.healthCopying = false`. **Default: submit
   with copying on and §10.3's notes.**
@@ -2634,9 +2665,7 @@ Owner questions (the build uses each default until answered):
   and film searches, the words sent from the device to Bookhive's or
   Wikidata's search with no account, count as Search History on the label
   and in the manifest (§10.4). **Default: declare it, not linked, App
-  Functionality, not tracking.** Until the owner confirms, its dictionary
-  waits in §10.4's XML comment; with no answer by F7.3 it goes in on its
-  default (00 C-80).
+  Functionality, not tracking.** As built it is in the manifest, on that default.
 - **I-101 What a copy consent covers on a workout tracker** (§2.6).
   (a) The receipt records the copy scope, and a setting that would put
   more into the account holds copying on that device (`widened`) until the
@@ -2659,18 +2688,18 @@ Owner questions (the build uses each default until answered):
   read only `visibility: public` entries (it would also hide Off your
   profile entries logged by hand); (c) copy a workout tracker's figures
   only into a private space. **Default (a).**
-- **I-105 How far back a workout tracker shows and copies.** (a) From
+- **I-105 How far back a workout tracker shows and copies.** **Decided
+  2026-12-26 (owner): (b), for every tracker that reads, and a list of past
+  workouts to tick; `26-health-history.md`.** It was: (a) From
   the day it was linked on this device (20 §7.6 plan step 3), and the copy
   confirmation's box copies only those; (b) a history choice when linking
   (`From today`, `The last 12 months`, `Everything Apple Health shares`)
   kept per device as the window's start (a new `HealthDeviceEntry` field,
   and a change to 20's step 3), with copying history in the foreground.
-  **Default (a).**
 - **I-106 Precise Location on the privacy label** once a build can
   write a workout's route: Import from a file (12 §7.13, README A5.8),
-  which ships first, or copying from Apple Health (§2.2). Until then its
-  dictionary waits in §10.4's XML comment; F7.3's fallback for I-12 (00
-  C-80) does not cover it. (a) Declare it, Linked, App Functionality;
+  which ships first, or copying from Apple Health (§2.2). As built both are
+  here, so it is in the manifest. (a) Declare it, Linked, App Functionality;
   (b) not declared, reading a five-decimal polyline as less than precise.
   **Default (a).**
 - **I-107 Signing another account out from Accounts when it uses
@@ -2723,7 +2752,7 @@ WWDC26 207 for workout zones only).
 Repo context: `docs/design/spec.md` §1, §2 (principles 4, 9), §7;
 `docs/SPACES.md`; `src/constants/spaces.js` (`SPACE_COPY.notEncrypted`);
 `src/utils/firstRunIdeas.js` and `src/constants/onboardingPresets.js` (the
-first-run presets' shapes and units); `lexicons/to.atpota.tracker.entry.json`
+first-run presets' shapes and units); `lexicons/app.ethogram.entry.json`
 (`visibility` enum, default `unlisted`; `auto`, `backfill`);
 `sql/014_social_graph_engagement.sql` (indexes the entry `visibility` the
 feeds filter on); `src/services/feedService.js` and
@@ -3198,7 +3227,7 @@ are all carried (§2.5, §2.6, §3.2, §3.6, §4.2 to §4.5, §4.3's count by `l
 (default: hold until agreed again); I-102 where workouts link (default: per-sport presets
 and every workout tracker's section); I-103 the sport while linked (default: locked);
 I-104 metric tiles showing copied figures to visitors (default: accept and say so);
-I-105 how far back a workout tracker shows and copies (default: from the link day);
+I-105 how far back a workout tracker shows and copies (decided 2026-12-26: 26);
 I-106 Precise Location on the label (default: declare). Full text in §12.
 
 **Build-plan items.**
@@ -3376,7 +3405,7 @@ twelve kinds, checked with Node 22) and `TrackerSettings.jsx` (#176: Books' and 
 draw `LibrarySection` in From another app's place) reach §3.2 and §5.1. `legal.js` (#176's Books
 and films, and Bookhive and Wikidata lines) reaches §10.5's services line; every sentence §10.5
 quotes is still in `legal.js` at `7ad3c23` (12 of 12,
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/q25.mjs`). The rest need nothing:
+`<scratch>/s09p10/small-w/q25.mjs`). The rest need nothing:
 `Tracker.jsx` (#176: the sticky foot is a `ScrollFoot`, 10's), `challenge.js` (#177: a joined
 tracker's own goal counts over the challenge's days, not from its own start; `TEMPLATE_KEYS`
 unchanged, still without `health`), `checkinFlow.js` (#177's pace words; `importedRowsOn`
@@ -3440,3 +3469,49 @@ app; §3.6's glance entries on glance surfaces, where 21 prints no pace) with no
   manifest reference (fetched 2026-12-18), so its "(key name unverified)" can go.
 - README: "Search History on the App Privacy label", I-12's third confirmation, and F7.3 can
   cite 25 §10.4 and §12 (the row and the question) beside C-80 and 14 §2.8.
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.10, K3.7, N6.3a to N6.3c) and tried with the real Apple Health
+on iOS 27.2 simulators, two accounts among it. Corrected in place: §3.2, §3.6,
+§4.3, §4.7, §5.2, §6, §9.5 step 4, §10.3 to §10.5, §12. The rest, where this spec and
+the files differ:
+
+| Section | As built |
+|---|---|
+| §3.5 | a challenge's start is the record's datetime, read as its day here; the day has its year when it isn't this year's |
+| §3.7, §4.2 | Next has a third reason to wait, in a take-over too: another tracker reads the sport here |
+| §5.1 | with no preset that fits, the section isn't drawn (`.noOffer`); with one whose unit can't map, §5.2's row (`.newTrackerOnly`) |
+| §9.2, §9.4 | a copy consent holds the `metric` it was given for and, for a workout, its `sport` (C-244): a link moved to another asks again (`.noConsentHere`). The device entry has `savesHere`, written only when true |
+| §9.4 | `HealthPresets.offer(for:readerName:)` makes a `HealthOffer`; `HealthGate.read` takes `today`; `HealthTrackerFacts` has `name` and `reads`; the flow's words take the device's own ("iPhone", "iPad") |
+| §9.5 | the gate is asked again right before each save, so a figure typed while saving was turned off is not saved |
+| §9.6 D3 | the answer is `["menstrualFlow","steps","workout"]`, since §9.2's example has the workout entry too |
+| §9.6 F8 | every step that ends in `.closed` also sends `.close`; F5 and F6 send the outcome's haptic and announcement |
+
+A line only Apple Health's, shown on this device, is never written, edited or
+deleted by the store's row actions, and has no Edit or Delete (`heldEntry`).
+
+## Update log (2026-12-26: Delete account)
+
+00 I-110 settled, C-258; `docs/design/account-deletion.md` §8, §14. Here: what
+`.erased(inUse:)` clears (§9.2). A pass and a save to Apple Health ask
+`mayWrite(did)` first and do nothing for an account that is being deleted.
+Forget goes by `.erased` too, where it went by `.forgotten`.
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: the copy confirmation (§4.4) is a `ConfirmSheet`,
+with the same words and places, so no press counts until it has been up for
+0.6 s (13 §1.4, 00 C-275): it opens where Next was, and the end of a double tap
+on Next agreed to copy. A count in this file's sentences is in the reader's
+signs ("1.214 runs" in German, 00 C-274): `HealthLinkFlow.send` and the
+`HealthWords` that hold one take the locale (§9.4).
+
+## Update log (2026-12-26: Apple Health's past)
+
+00 I-105 settled, C-276 to C-279; `26-health-history.md` is the spec. Here: the
+head, §0, §2.2, §3.1, §3.2, §3.5, §3.7, §4.1, the copy box's words (§4.4), the
+outcome (§4.7), *Active here* and its toast (§5.2, §5.3), the VoiceOver order (§8),
+what is kept (§9.1, §9.2), the types and `publish`'s last lines (§9.4), §9.5 steps
+1, 2, 4 and 7, §10.3, §11 and §12. §9.6's vectors stand; W6's date gains its year
+when it isn't this one. §10.5's policy text names no period and stands.

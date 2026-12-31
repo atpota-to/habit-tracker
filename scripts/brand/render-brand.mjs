@@ -9,7 +9,7 @@
 // Needs playwright and a Chromium, found as render-icons.mjs finds them, and
 // the installed fonts (node_modules/@fontsource, as the app's own).
 //
-// The mark is src/ui/brandMark.js with the --mark-* tokens; the banners are
+// The mark is src/ui/brandMark.js with the --brand-* tokens; the banners are
 // banners.mjs with the tokens. So a change to the drawing, a token or a
 // banner is: edit it, re-run this, commit what it writes. A PNG's bytes can
 // differ between Chromium versions without the picture changing.

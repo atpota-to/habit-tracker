@@ -32,6 +32,7 @@ import { useAuth } from './useAuth.js'
 import { postComment, spaceOf, useTrackers } from '../state/trackerStore.js'
 import { pushToast } from '../state/toastStore.js'
 import { useSync } from '../state/syncStore.js'
+import { keepChallenges, keptChallenges } from '../state/challengeDevice.js'
 import { ownBlockRead } from './useOwnRecords.js'
 import { loadEngagement } from '../services/feedService.js'
 import { readAcrossMembers } from '../services/spaceService.js'
@@ -41,36 +42,20 @@ import { mergeNotes, NOTE_MAX } from '../utils/groupsNotes.js'
 
 export { NOTE_MAX }
 
-const KEY = 'tracker-challenge-notes-'
 const KEEP = 30 // your own unsent or unread notes kept per challenge
 const PAGES = 3 // pages of your own comments read (100 each, newest first)
 
 /* ---- your notes posted on this device, per account, until a read returns them ---- */
 
-function readKept(did) {
-  if (!did) return {}
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY + did) || '{}')
-    return raw && typeof raw === 'object' ? raw : {}
-  } catch {
-    return {}
-  }
-}
-function writeKept(did, all) {
-  if (!did) return
-  try {
-    localStorage.setItem(KEY + did, JSON.stringify(all))
-  } catch {}
-}
 function keptFor(did, uri) {
-  const list = readKept(did)[uri]
+  const list = keptChallenges('notes', did)[uri]
   return Array.isArray(list) ? list : []
 }
 function setKept(did, uri, list) {
-  const all = readKept(did)
+  const all = keptChallenges('notes', did)
   if (list.length) all[uri] = list.slice(-KEEP)
   else delete all[uri]
-  writeKept(did, all)
+  keepChallenges('notes', did, all)
 }
 
 /* ---- reads ---- */
@@ -194,12 +179,12 @@ export function useChallengeNotes(challenge) {
   )
 
   // Someone you block from a note's More menu goes at once, before any read again.
-  const { blocks } = useTrackers()
+  const { graph } = useTrackers()
   const notes = useMemo(() => {
-    const blocked = new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean))
+    const blocked = graph.allBlocks
     const fromRead = read.uri === uri ? read.notes.filter((n) => n.did === myDid || !blocked.has(n.did)) : []
     return mergeNotes(fromRead, kept, myDid)
-  }, [read, uri, kept, myDid, blocks])
+  }, [read, uri, kept, myDid, graph])
   const mineRead = read.uri === uri
   return {
     notes,

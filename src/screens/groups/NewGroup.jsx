@@ -9,9 +9,11 @@
 // Making a group is NET, not queued: it is a space on the server that hosts
 // your account, made now. Offline, Create is off and the foot says why from
 // the start. It is several writes (spaceStore#createGroupSteps: the space,
-// each person, then its name), and the result says where it stopped:
+// each person, then its name), run by utils/groupMaking.js, which says where
+// it stopped and carries on from there:
 //
-//   - all done: it lands on the new group's page;
+//   - all done: it lands on the new group's page, someone picked while it
+//     was made waiting in its Add people sheet;
 //   - made but not finished (a person or the name didn't go through): the
 //     page says exactly what is missing, Finish it runs the rest
 //     again with the same draft (its name, the people still to add), and
@@ -27,12 +29,15 @@
 // leaving asks first. Where spaces don't work it says so and points at
 // Settings → Private spaces, which says which gate failed; where the check
 // had no answer (not a no) it says that, and offers Check again here.
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useBlocker, useLocation, useNavigate } from 'react-router-dom'
-import { Button, Card, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
+import { Button, Card, ChoiceCard, ChoiceGroup, Field, Icons, List, ListRow, Loading, PrivacyNote, ResponsiveSheet, RowIcon, SkeletonText } from '../../ui'
 import { FocusScreen } from '../../app/FocusLayout.jsx'
-import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed } from '../../app/nav.js'
+import { GROUPS_PATH, SPACES_PATH, groupPagePath, isPushed, pageHere } from '../../app/nav.js'
 import { createGroupSteps, getSpaceState, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
+import { loadHost, useGroupStore } from '../../state/groupStore.js'
+import { GROUP_COPY } from '../../constants/groups.js'
+import NewAtGroupForm from './NewAtGroupForm.jsx'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
@@ -40,16 +45,15 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import {
   GROUP_NAME_MAX,
-  afterFailedCreate,
   cleanGroupDraft,
   groupDraftHasContent,
   groupRowWords,
-  halfMadeWords,
   newGroupProblem,
   newGroupWhy,
   spaceGate,
+  stoppedGroup,
 } from '../../utils/spacesView.js'
-import { groupMembersToAdd } from '../../utils/spacesCreate.js'
+import { groupMaker } from '../../utils/groupMaking.js'
 import PeoplePicker from './PeoplePicker.jsx'
 import c from './NewChallenge.module.css'
 import s from './NewGroup.module.css'
@@ -90,24 +94,47 @@ export default function NewGroup() {
   const { online } = useSync()
   const cameFromApp = useRef(isPushed(location))
   const [draft, setDraft] = useState({ name: '', members: [] })
+  // The draft and account as they are when an answer lands.
+  const latest = useRef({})
+  latest.current = { draft, myDid }
+  const [maker] = useState(() =>
+    groupMaker({
+      owner: () => latest.current.myDid,
+      draft: () => latest.current.draft,
+      groups: () => getSpaceState().groups,
+      steps: createGroupSteps,
+      relist: refreshSpaces,
+    }),
+  )
+  const making = useSyncExternalStore(maker.subscribe, maker.read)
+  const { outcome, half } = making
   const [tried, setTried] = useState(false)
-  const [busy, setBusy] = useState(false)
-  // What a failed create found: 'none' (nothing made: the form, to try
-  // again) or 'unsure' (couldn't tell: Check again first).
-  const [outcome, setOutcome] = useState(null)
-  // Made but not finished: createGroupSteps' result, to carry on from.
-  const [half, setHalf] = useState(null)
-  const [retried, setRetried] = useState(false)
-  const [checkedAgain, setCheckedAgain] = useState(false)
-  const before = useRef([])
+  // Whether spaces work at all, being asked again.
+  const [checking, setChecking] = useState(false)
+  const [noAnswer, setNoAnswer] = useState(false)
+  const busy = making.busy || checking
   const done = useRef(false)
-  const patch = useCallback((p) => {
-    setOutcome(null)
-    setDraft((d) => ({ ...d, ...p }))
-  }, [])
+  // Which kind (docs/GROUPS.md): a group of its own (an Atmosphere Group on
+  // the app's group host), offered where groups work and a host is set, or a
+  // private group on your account (a space with a member list).
+  const atg = useGroupStore()
+  const [kind, setKind] = useState(() => (new URLSearchParams(location.search).get('kind') === 'own' ? 'own' : 'private'))
+  const [ownDraft, setOwnDraft] = useState(false)
+  useEffect(() => {
+    if (atg.status !== 'off' && atg.status !== 'idle') loadHost()
+  }, [atg.status])
+  const canOwn = atg.status !== 'off' && atg.status !== 'idle' && !!atg.host?.url && (atg.host.domains || []).length > 0
+  const own = canOwn && kind === 'own'
+  const patch = useCallback(
+    (p) => {
+      maker.edited()
+      setDraft((d) => ({ ...d, ...p }))
+    },
+    [maker],
+  )
 
   // Leaving with something typed or chosen asks first; making it never does.
-  const hasDraft = groupDraftHasContent(draft) && !half
+  const hasDraft = (own ? ownDraft : groupDraftHasContent(draft)) && !half
   const guard = useBlocker(useCallback(() => hasDraft && !done.current, [hasDraft]))
   useEffect(() => {
     if (!hasDraft) return undefined
@@ -129,24 +156,15 @@ export default function NewGroup() {
   const name = String(draft.name || '').trim()
   const clean = cleanGroupDraft(draft, myDid)
 
-  const finished = (uri) => {
+  // Made and finished: on to it, whoever was picked meanwhile still to add.
+  // Left while it was made, it only says so.
+  const go = (uri, here) => {
+    if (!uri) return
     done.current = true
     pushToast(`${clean.name} is ready.`)
-    navigate(groupPagePath(uri), { replace: true })
-  }
-  // A space that exists without everything in it: say what's missing.
-  const madeButNot = (r) => {
-    done.current = true
-    setHalf(r)
-  }
-  // The spaces listed again after the space step failed: was it made?
-  const tell = (listed) => {
-    const found = afterFailedCreate(before.current, getSpaceState().groups, { listed })
-    if (found.state === 'made') {
-      setOutcome(null)
-      madeButNot({ uri: found.uri, failed: 'members', pending: groupMembersToAdd(myDid, clean.members), named: false })
-    } else setOutcome(found.state)
-    return found.state
+    if (!here()) return
+    const add = maker.late()
+    navigate(groupPagePath(uri), { replace: true, ...(add.length ? { state: { add } } : {}) })
   }
 
   const create = async () => {
@@ -156,21 +174,8 @@ export default function NewGroup() {
       if (problem.field === 'name') nameRef.current?.focus()
       return
     }
-    setBusy(true)
-    setOutcome(null)
-    before.current = (getSpaceState().groups || []).map((g) => g.uri)
-    try {
-      const r = await createGroupSteps(clean)
-      if (r.stale || r.unsupported) return
-      if (!r.failed) return finished(r.uri)
-      if (r.uri) return madeButNot(r)
-      // The space step failed, but its answer may only have been lost on
-      // the way back: list the spaces again before saying nothing was made.
-      const listing = await refreshSpaces().catch(() => null)
-      tell(!!listing?.listed)
-    } finally {
-      setBusy(false)
-    }
+    const here = pageHere()
+    go(await maker.create(), here)
   }
   const onSubmit = (e) => {
     e.preventDefault()
@@ -178,39 +183,19 @@ export default function NewGroup() {
   }
 
   const finish = async () => {
-    if (busy || !half) return
-    setBusy(true)
-    try {
-      const r = await createGroupSteps(clean, half)
-      if (r.stale || r.unsupported) return
-      if (!r.failed) return finished(r.uri)
-      setHalf({ ...r, uri: r.uri || half.uri })
-      setRetried(true)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const checkAgain = async () => {
-    if (busy) return
-    setBusy(true)
-    try {
-      const listing = await refreshSpaces().catch(() => null)
-      setCheckedAgain(tell(!!listing?.listed) === 'unsure')
-    } finally {
-      setBusy(false)
-    }
+    const here = pageHere()
+    go(await maker.finish(), here)
   }
 
   // Whether spaces work at all, asked again (the check had no answer).
   const recheck = async () => {
     if (busy) return
-    setBusy(true)
+    setChecking(true)
     try {
       const r = await refreshSpaces({ force: true }).catch(() => null)
-      setCheckedAgain(!r?.answered)
+      setNoAnswer(!r?.answered)
     } finally {
-      setBusy(false)
+      setChecking(false)
     }
   }
 
@@ -256,38 +241,33 @@ export default function NewGroup() {
       { exitLabel },
     )
 
-  // Made, but not finished: what's missing, and the rest again.
-  if (half) {
-    const status = !online ? 'You’re offline. Finishing it needs a connection.' : retried ? 'It still didn’t finish. Try again in a moment.' : ''
+  // Made, but not finished: what's missing, and the rest again. Or it couldn't
+  // tell whether it was made: look again before another try.
+  const stopped = stoppedGroup(making, { owner: myDid, online })
+  if (stopped) {
     return statePage({
-      title: 'The group is made, but not finished',
-      lede: halfMadeWords({ failed: half.failed, pending: half.pending, owner: myDid, picked: clean.members.length }),
-      status,
+      title: stopped.title,
+      lede: stopped.line,
+      status: stopped.status,
+      ...(half ? {} : { exitLabel: 'Cancel' }),
       actions: (
         <>
-          <Button variant="secondary" onClick={openAsIs} disabled={busy}>
-            Open it as it is
-          </Button>
-          <Button full onClick={finish} busy={busy} busyLabel="Finishing" disabled={!online} aria-describedby={status ? whyId : undefined}>
-            Finish it
+          {half && (
+            <Button variant="secondary" onClick={openAsIs} disabled={busy}>
+              Open it as it is
+            </Button>
+          )}
+          <Button
+            full
+            onClick={half ? finish : maker.checkAgain}
+            busy={busy}
+            busyLabel={stopped.busyLabel}
+            disabled={!online}
+            aria-describedby={stopped.status ? whyId : undefined}
+          >
+            {stopped.action}
           </Button>
         </>
-      ),
-    })
-  }
-
-  // Couldn't tell whether the space was made: look again before another try.
-  if (outcome === 'unsure') {
-    const status = !online ? 'You’re offline. Checking needs a connection.' : checkedAgain ? 'Still couldn’t tell. Try again in a moment.' : ''
-    return statePage({
-      title: 'Couldn’t tell whether it was made',
-      lede: 'The answer didn’t come back. Check again before trying once more, so you don’t end up with two groups.',
-      status,
-      exitLabel: 'Cancel',
-      actions: (
-        <Button full onClick={checkAgain} busy={busy} busyLabel="Checking" disabled={!online} aria-describedby={status ? whyId : undefined}>
-          Check again
-        </Button>
       ),
     })
   }
@@ -312,7 +292,7 @@ export default function NewGroup() {
 
   // The check had no answer (not a no): its own words, and Check again here.
   if (gate.state === 'off' && gate.reason == null) {
-    const status = online && checkedAgain ? 'Still no answer. Try again in a moment.' : ''
+    const status = online && noAnswer ? 'Still no answer. Try again in a moment.' : ''
     return statePage({
       title: 'Couldn’t check whether groups work here',
       lede: gate.after ? `${gate.line} ${gate.after}` : gate.line,
@@ -339,6 +319,60 @@ export default function NewGroup() {
   }
 
   const why = newGroupWhy(draft, { online, supported: !!sp.supported, tried, outcome })
+  const kindPicker = canOwn ? (
+    <ChoiceGroup legend="What kind of group" value={kind} onChange={setKind}>
+      <ChoiceCard value="own" title={GROUP_COPY.kindGroup} description={GROUP_COPY.kindGroupSub} />
+      <ChoiceCard value="private" title={GROUP_COPY.kindPrivate} description={GROUP_COPY.kindPrivateSub} />
+    </ChoiceGroup>
+  ) : null
+  const leaveSheet = (
+    <ResponsiveSheet
+      open={guard.state === 'blocked'}
+      onClose={() => guard.state === 'blocked' && guard.reset()}
+      closeLabel="Keep setting it up"
+      title={name ? `Leave without making ${name}?` : 'Leave without making it?'}
+      description="What you’ve set up so far isn’t kept."
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => guard.state === 'blocked' && guard.reset()}>
+            Keep going
+          </Button>
+          <Button
+            full
+            data-final=""
+            onClick={() => {
+              done.current = true
+              if (guard.state === 'blocked') guard.proceed()
+            }}
+          >
+            Leave
+          </Button>
+        </>
+      }
+    />
+  )
+  if (own) {
+    return frame(
+      <>
+        <div className={`${c.columns} ${s.centred}`}>
+          <NewAtGroupForm
+            titleId={titleId}
+            kindPicker={kindPicker}
+            host={atg.host}
+            online={online}
+            phone={phone}
+            onDraft={setOwnDraft}
+            onMade={({ handle, name: made }) => {
+              done.current = true
+              pushToast(`${made} is made.`)
+              navigate(groupPagePath(handle), { replace: true })
+            }}
+          />
+        </div>
+        {leaveSheet}
+      </>,
+    )
+  }
   return frame(
     <>
       <div className={`${c.columns} ${s.centred}`}>
@@ -347,6 +381,7 @@ export default function NewGroup() {
             <h1 id={titleId} className={c.title}>
               Make a private group
             </h1>
+            {kindPicker}
             <Field
               ref={nameRef}
               label="Name"
@@ -388,29 +423,7 @@ export default function NewGroup() {
         </form>
         {!phone && <Preview draft={draft} />}
       </div>
-      <ResponsiveSheet
-        open={guard.state === 'blocked'}
-        onClose={() => guard.state === 'blocked' && guard.reset()}
-        closeLabel="Keep setting it up"
-        title={name ? `Leave without making ${name}?` : 'Leave without making it?'}
-        description="What you’ve set up so far isn’t kept."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => guard.state === 'blocked' && guard.reset()}>
-              Keep going
-            </Button>
-            <Button
-              full
-              onClick={() => {
-                done.current = true
-                if (guard.state === 'blocked') guard.proceed()
-              }}
-            >
-              Leave
-            </Button>
-          </>
-        }
-      />
+      {leaveSheet}
     </>,
   )
 }

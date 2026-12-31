@@ -17,8 +17,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, ResponsiveSheet } from '../../../ui'
-import { TRACKERS_PATH, trackerPath } from '../../../app/nav.js'
-import { copyTracker, deleteTracker, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
+import { TRACKERS_PATH, trackerPath, useLeaveRecord } from '../../../app/nav.js'
+import { askWhoCanSee } from '../../../app/overlays.js'
+import { copyTracker, deleteTracker, getDefaultVisibility, spaceOf, toggleArchive, usePartsState, useTrackers } from '../../../state/trackerStore.js'
 import { pushToast } from '../../../state/toastStore.js'
 import { substrateOf } from '../../../constants/kinds.js'
 import { exportTrackerCsv, exportTrackerJson } from '../../../utils/exportData.js'
@@ -56,6 +57,7 @@ function privateExportNote(hold, names, files, lead = 'Export') {
  */
 export default function MoreSection({ tracker, entries = [], onLeave, headingLevel = 2, bare = false }) {
   const navigate = useNavigate()
+  const leave = useLeaveRecord(tracker.uri, TRACKERS_PATH)
   // A project's linked steps are done when their tracker's goal is (derived, never stored).
   const { trackers, entriesByTracker } = useTrackers()
   // A linked step whose goal reads a private column waits for the parts too (utils/project.js#goalPartsHold).
@@ -93,9 +95,15 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
         : 'Nothing logged yet, so nothing to export.'
 
   const duplicate = async () => {
+    const space = spaceOf(tracker)
+    const record = { ...v, name: copyName(v.name) }
+    // A health one asks; any other is never more visible than this one (D-35).
+    const starts = v.visibility === 'public' ? getDefaultVisibility() : 'unlisted'
+    const who = space ? { space } : await askWhoCanSee(record, { name: record.name, starts, action: 'Duplicate' })
+    if (!who) return
     setBusy(true)
     try {
-      const copy = await copyTracker(substrateOf(tracker), { ...v, name: copyName(v.name) }, undefined, { space: spaceOf(tracker) })
+      const copy = await copyTracker(substrateOf(tracker), record, undefined, who)
       if (copy) {
         const toast = pushToast(`Made ${copy.value?.name || 'a copy'}.`)
         // Unsaved edits here still ask before the page goes (the copy is of the saved tracker).
@@ -113,10 +121,11 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
     // Leave first: the store drops the tracker at once, and this page would
     // otherwise swap to "not here" under its own dialog.
     onLeave?.()
-    navigate(TRACKERS_PATH, { replace: true })
-    deleteTracker(tracker).then(
-      () => pushToast(`Deleted ${name}.`),
-      () => pushToast(`Couldn't delete ${name}. Try again.`, 'error'),
+    leave(() =>
+      deleteTracker(tracker).then(
+        () => pushToast(`Deleted ${name}.`),
+        () => pushToast(`Couldn't delete ${name}. Try again.`, 'error'),
+      ),
     )
   }
 
@@ -159,7 +168,7 @@ export default function MoreSection({ tracker, entries = [], onLeave, headingLev
             <Button variant="secondary" onClick={() => setConfirm(false)} disabled={busy}>
               Keep it
             </Button>
-            <Button full onClick={remove}>
+            <Button full data-final="" onClick={remove}>
               Delete
             </Button>
           </>

@@ -12,8 +12,11 @@
 // per row) so a run is deterministic, and someone else's row whose
 // `indexed_at` would be after the fixture's `now` isn't indexed yet, so it
 // isn't there (Alex's own rows are indexed as the store holds them). The views
-// are worked out the way the SQL defines them (sql/014 discovery, sql/018
-// referrals, sql/022 challenge leaderboard: number, time and list, as sql/025
+// are worked out the way the SQL defines them (sql/014 discovery, sql/033
+// the feeds' entries, sql/018 referrals, sql/032 follow and block edges, where an account that counts its
+// Bluesky follows and blocks here has them; those people get no follow
+// notification for it, which production's trackerapp_settle_graph would write;
+// sql/022 challenge leaderboard: number, time and list, as sql/025
 // re-creates it, a tracker of another dimension left out; sql/023 levels);
 // the named people's XP is their artboard level (their history
 // reaches back further than the fixture), everyone else's is the SQL's sum
@@ -35,7 +38,8 @@
 // answers 400 (42703, "column … does not exist"), as production would. A bad
 // pattern or anything else that throws answers 500. Both are always reported
 // (`warn`), not only with --verbose. An unknown table or view answers [] and
-// an rpc too (logged once with --verbose). The other way round too: a column
+// an rpc too (logged once with --verbose), but for trackerapp_accounts_here
+// (sql/032), which answers from the tables. The other way round too: a column
 // the consumer writes that no migration adds would fail every upsert of that
 // table in production (PGRST204), so it is reported (missingColumns), and
 // sql/026_routes.sql's `route` on trackerapp_entry_records (P8.6: a
@@ -49,7 +53,7 @@
 // the answer go before the shot).
 //
 //   const av = buildAppView(social, { log, warn, mode })
-//   av.handle({ method, url, headers }) -> { status, contentType, headers, body }
+//   av.handle({ method, url, headers, postData }) -> { status, contentType, headers, body }
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -87,19 +91,20 @@ export function indexRepos(social) {
   }
   const singletons = new Map() // `${table}|${did}` -> index, for conflictKey 'did'
   let seq = 0
+  let settingsSeq = 0 // counted apart, so sql/032's table moves no other row's moment
   let notifId = 0
   const nowMs = Date.parse(social.now)
   for (const [did, collections] of Object.entries(social.repos)) {
     const handle = social.directory.get(did)?.handle || 'unknown'
     for (const [nsid, rows] of Object.entries(collections)) {
       const def = BY_NSID.get(nsid)
-      if (!def) continue // consumer-ignored (preferences, profile, check-ins, boards …)
+      if (!def) continue // consumer-ignored (profile, check-ins, boards …)
       for (const r of rows) {
         const rkey = r.uri.split('/').pop()
         const record = r.value
         if (def.filter && !def.filter(record)) continue
         const at = Date.parse(record?.updatedAt || record?.createdAt || social.now)
-        const indexed = at + INDEX_LAG_MS + seq++
+        const indexed = at + INDEX_LAG_MS + (def.table === 'trackerapp_graph_settings' ? settingsSeq++ : seq++)
         // Someone else's record the consumer hasn't reached by the fixture's
         // moment isn't there yet. Alex's own rows are the base fixture's,
         // which keeps the artboard day whole at any --now; they are indexed
@@ -127,7 +132,47 @@ export function indexRepos(social) {
       }
     }
   }
+  // The consumer's index of the Bluesky lists of those who count them here
+  // (graph.js; sql/032).
+  for (const s of tables.get('trackerapp_graph_settings') || []) {
+    for (const [on, nsid, table] of [
+      [s.follows, 'app.bsky.graph.follow', 'trackerapp_bsky_follow_records'],
+      [s.blocks, 'app.bsky.graph.block', 'trackerapp_bsky_block_records'],
+    ]) {
+      if (!on) continue
+      for (const r of social.repos[s.did]?.[nsid] || []) {
+        const at = new Date(Date.parse(r.value.createdAt) + INDEX_LAG_MS + seq++).toISOString()
+        rowsOf(table).push({ uri: r.uri, did: s.did, subject_did: r.value.subject, seen_at: at, indexed_at: at })
+      }
+    }
+  }
   return tables
+}
+
+/** trackerapp_accounts_here(p_dids): who is here, or null before the consumer wrote a settings row. */
+export function accountsHere(tables, dids) {
+  const settings = tables.get('trackerapp_graph_settings') || []
+  if (!settings.length) return null
+  const here = new Set([...settings, ...(tables.get('trackerapp_tracker_records') || [])].map((r) => r.did))
+  return [...new Set((dids || []).slice(0, 1000))].filter((d) => here.has(d)).sort()
+}
+
+/** sql/032's trackerapp_follow_edges and trackerapp_block_edges. */
+function computeEdges(T, tables) {
+  const settings = new Map(T('trackerapp_graph_settings').map((s) => [s.did, s]))
+  const pair = (r) => `${r.did} ${r.subject_did}`
+  const edge = ({ did, subject_did, indexed_at }) => ({ did, subject_did, indexed_at })
+  const both = (native, bsky, counts) => {
+    const seen = new Set(native.map(pair))
+    const more = bsky.filter((r) => r.did !== r.subject_did && counts(r, settings.get(r.did)) && !seen.has(pair(r)) && seen.add(pair(r)))
+    return [...native, ...more].map(edge)
+  }
+  const blocks = both(T('trackerapp_block_records'), T('trackerapp_bsky_block_records'), (r, s) => s.blocks && !s.unblocked.includes(r.subject_did))
+  const blocked = new Set(blocks.map(pair))
+  const bsky = T('trackerapp_bsky_follow_records')
+  const here = new Set(accountsHere(tables, [...new Set(bsky.map((r) => r.subject_did))]))
+  const follows = both(T('trackerapp_follow_records'), bsky, (r, s) => s.follows && !s.unfollowed.includes(r.subject_did) && here.has(r.subject_did))
+  return { trackerapp_follow_edges: follows.filter((r) => !blocked.has(pair(r))), trackerapp_block_edges: blocks }
 }
 
 // --------------------------------------------------------------------- views
@@ -142,7 +187,7 @@ const groupCount = (rows, keyOf) => {
 }
 const dateOnly = (ts) => (ts ? new Date(ts).toISOString().slice(0, 10) : null) // timestamptz::date, UTC session
 
-/** The four views the app reads, from the tables (and the named people's XP). */
+/** The views the app reads, from the tables (and the named people's XP). */
 export function computeViews(tables, social) {
   const T = (name) => tables.get(name) || []
   const trackers = T('trackerapp_tracker_records')
@@ -175,6 +220,11 @@ export function computeViews(tables, social) {
       record: t.record,
       save_count: saves.get(t.uri) || 0,
     }))
+
+  // ---- trackerapp_feed_entries (sql/033): a public entry whose tracker is
+  // public now, or isn't indexed
+  const trackerVis = new Map(trackers.map((t) => [t.uri, t.visibility]))
+  const feedEntries = entries.filter((e) => e.visibility === 'public' && (!trackerVis.has(e.tracker_uri) || trackerVis.get(e.tracker_uri) === 'public'))
 
   // ---- trackerapp_referrals (sql/018)
   const refCounts = groupCount(T('trackerapp_referral_records'), (r) => r.referrer_did)
@@ -308,9 +358,11 @@ export function computeViews(tables, social) {
 
   return {
     trackerapp_tracker_discovery: discovery,
+    trackerapp_feed_entries: feedEntries,
     trackerapp_referrals: referrals,
     trackerapp_challenge_leaderboard: leaderboard,
     trackerapp_levels: levels,
+    ...computeEdges(T, tables),
   }
 }
 
@@ -358,6 +410,9 @@ export const VIEW_COLUMNS = {
   trackerapp_challenge_leaderboard: ['challenge_uri', 'participant_did', 'participant_handle', 'total', 'days_logged', 'rank_by', 'score'],
   // sql/023_game_substrate.sql
   trackerapp_levels: ['did', 'handle', 'manual_entries', 'auto_entries', 'active_days', 'milestones', 'trackers', 'folders', 'challenges_created', 'challenges_joined', 'follows', 'likes', 'equipped_badge', 'xp', 'referrals'],
+  // sql/032_bluesky_graph.sql
+  trackerapp_follow_edges: ['did', 'subject_did', 'indexed_at'],
+  trackerapp_block_edges: ['did', 'subject_did', 'indexed_at'],
 }
 
 /** Every column one query names (select, filters, order), with where it was named. */
@@ -769,6 +824,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     columns.set(t, set)
   }
   for (const [v, list] of Object.entries(VIEW_COLUMNS)) columns.set(v, new Set(list))
+  columns.set('trackerapp_feed_entries', new Set(columns.get('trackerapp_entry_records'))) // sql/033: `e.*`
   const said = new Set()
   const note = (msg) => {
     if (!log || said.has(msg)) return
@@ -792,7 +848,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
     body: body === undefined ? '' : JSON.stringify(body),
   })
 
-  function answer({ method, url, headers = {} }) {
+  function answer({ method, url, headers = {}, postData = null }) {
     const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const path = url.pathname.slice(APPVIEW_PATH.length)
     if (!path.startsWith('/rest/v1/')) {
@@ -805,6 +861,7 @@ export function buildAppView(social, { log = null, warn = null, mode = null } = 
       note(`${method} ${name} answered 500 (--appview error)`)
       return reply(500, { code: 'XX000', details: null, hint: null, message: 'The AppView is not answering (preview --appview error)' })
     }
+    if (name === 'rpc/trackerapp_accounts_here') return reply(200, mode === 'empty' ? null : accountsHere(tables, JSON.parse(postData || '{}').p_dids))
     if (name.startsWith('rpc/')) {
       note(`rpc ${name.slice(4)} answered []`)
       return reply(200, [])

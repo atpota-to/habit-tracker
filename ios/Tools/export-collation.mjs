@@ -64,6 +64,14 @@ const ACC = new Intl.Collator('en', { sensitivity: 'accent' })
 const BASE = new Intl.Collator('en', { sensitivity: 'base' })
 const ICU = process.versions.icu
 
+// An older ICU sorts newer characters otherwise, or not at all: never write
+// its tables over a newer one's.
+const committed = /From Intl\.Collator\('en'\) in Node \(ICU (\d+(?:\.\d+)?)/.exec(readFileSync(TARGET, 'utf8'))?.[1]
+if (Number(committed) > Number.parseFloat(ICU)) {
+  console.error(`export-collation: this Node has ICU ${ICU}, and the tables are from ICU ${committed}. Run it with a newer Node; nothing was written.`)
+  process.exit(1)
+}
+
 const chr = (c) => String.fromCodePoint(c)
 const cpOf = (s) => s.codePointAt(0)
 const H = (c) => c.toString(16).toUpperCase()

@@ -1,10 +1,11 @@
 // Sign out (You and Settings). It asks first whenever signing out would lose
 // or hold back something, and says what: changes still queued stay in this
 // device's outbox, keyed by the account, and sync the next time you sign in
-// here (hooks/useAuth.js#signOutEverywhere); this device's check-in times,
-// windows, reminders and Later are deleted (trackerStore.resetTrackers ->
-// checkinDevice.forgetCheckinDeviceAccount) and, being off the PDS (D-1),
-// don't come back. With another account signed in on this device it asks
+// here (hooks/useAuth.js#signOutEverywhere), but any the browser wouldn't
+// store are sent first and, when they can't be, said to be lost; this
+// device's check-in times, windows, reminders and Later are deleted
+// (trackerStore.resetTrackers -> checkinDevice.forgetCheckinDeviceAccount)
+// and, being off the PDS (D-1), don't come back. With another account signed in on this device it asks
 // too, saying who you carry on as (the reload lands as that account,
 // useAuth's accounts). With none of these it signs out at once. Signing out
 // resets the stores and reloads to the sign-in page, or to Home as the next
@@ -14,32 +15,49 @@ import { useState } from 'react'
 import { Button, ResponsiveSheet } from '../../ui'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useCheckinDevice } from '../../state/checkinDevice.js'
-import { useSync } from '../../state/syncStore.js'
+import { getSync, useSync } from '../../state/syncStore.js'
+import { isStored } from '../../state/outbox.js'
 import { hasDeviceCheckinSettings, signOutMessage } from '../../utils/youSettings.js'
 import s from './Settings.module.css'
 
 export default function SignOut({ handleInHead = false }) {
-  const { session, logout, accounts } = useAuth()
+  const { session, logout, accounts, unkeptChanges } = useAuth()
   const { pending } = useSync()
   const device = useCheckinDevice()
   const [asking, setAsking] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [unkept, setUnkept] = useState(0)
   const next = (accounts || []).find((a) => a.signedIn && !a.active) || null
-  const warning = signOutMessage(pending, hasDeviceCheckinSettings(device), next)
+  const warningFor = (n, lost) => signOutMessage(n, hasDeviceCheckinSettings(device), next, lost)
+  const warning = warningFor(pending, unkept)
 
   const signOut = async () => {
     setLeaving(true)
-    const res = await logout()
-    // A refused sign-out (a clock only this device holds) says why in a toast.
+    const res = await logout({ unkept: asking ? unkept : 0 })
+    // A refused sign-out (a clock only this device holds) says why in a toast,
+    // but for a change that would be lost and wasn't in the question: it asks.
     if (!res?.ok) {
       setLeaving(false)
-      setAsking(false)
+      setUnkept(res?.unkept || 0)
+      setAsking(res?.reason === 'unkept')
     }
+  }
+
+  const press = async () => {
+    let lost = 0
+    if (!isStored()) {
+      setLeaving(true)
+      lost = await unkeptChanges()
+      setLeaving(false)
+    }
+    setUnkept(lost)
+    if (warningFor(getSync().pending, lost)) setAsking(true)
+    else signOut()
   }
 
   return (
     <div className={s.signOut}>
-      <Button variant="secondary" size="sm" busy={leaving && !asking} busyLabel="Signing out" onClick={() => (warning ? setAsking(true) : signOut())}>
+      <Button variant="secondary" size="sm" busy={leaving && !asking} busyLabel="Signing out" onClick={press}>
         Sign out
       </Button>
       {session?.handle && !handleInHead && <p className={s.signedIn}>Signed in as @{session.handle}</p>}
@@ -53,7 +71,7 @@ export default function SignOut({ handleInHead = false }) {
             <Button variant="secondary" onClick={() => setAsking(false)} disabled={leaving}>
               Stay signed in
             </Button>
-            <Button full onClick={signOut} busy={leaving} busyLabel="Signing out">
+            <Button full data-final="" onClick={signOut} busy={leaving} busyLabel="Signing out">
               Sign out
             </Button>
           </>

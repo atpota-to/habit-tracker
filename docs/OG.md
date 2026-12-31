@@ -35,7 +35,7 @@ white ground (`--page`), ink type (`--ink`) and `--dim` for what is secondary.
 An image can't follow the reader's theme, so the card is the light one, the
 page the welcome artboard (D0a) and the landing are drawn on.
 
-- **Top row**, as D0a's: the brand mark (D-32: the tilted sheet on its ink
+- **Top row**, as D0a's: the brand mark (D-40: the tilted sheet on its ink
   tile, `src/ui/brandMark.js#markSvg`, drawn at 56px as an image of its SVG
   so the sheets keep their shadows) and the app's name on the left, the
   `@handle` on the right, cut with an ellipsis before it reaches the name.
@@ -71,7 +71,7 @@ page the welcome artboard (D0a) and the landing are drawn on.
 - **Colour**: ink and grey only, plus the mark and a route's line (below).
   Any status stays off the card; no gradients. The colours are literals that
   copy `src/ui/tokens.css`, each commented with its token (the mark's are
-  the `MARK` table, the `--mark-*` tokens).
+  the `MARK` table, the `--brand-*` tokens).
 
 ## The route
 
@@ -83,8 +83,11 @@ card when the check-in is opened (D-19), since the log sheet, the card and
 a manual log never carry a route.
 
 - **Params**: `route`, an encoded polyline (Google's algorithm) at precision
-  4, and `color`, the route's tracker's label id (`brick`, `slate`,
-  `mustard`, `moss`, `plum`, `kraft`; anything else reads `grey`).
+  4, and `color`, the route's tracker's colour: a label id (`brick`, `slate`,
+  `mustard`, `moss`, `plum`, `kraft`) or, for a colour of the owner's own
+  (D-37), its hex (`#C2267A`), drawn in the light mark
+  `src/utils/customColor.js` derives for it, which holds 3:1 on the white
+  card as the labels' do. Anything else reads `grey`.
 - **Public only**: the summary's payload puts them in only when exactly one
   shared answer (a public tracker outside any space, no entry moved off your
   profile) carries a route, and that route is its PUBLIC entry's own

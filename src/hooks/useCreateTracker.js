@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { createFolder, privatePartSpace, toggleCheckinTracker, toggleFolderMember, useCheckinConfig, useTrackers } from '../state/trackerStore.js'
+import { createFolder, privatePartSpace, useDefaultVisibility, toggleCheckinTracker, toggleFolderMember, useCheckinConfig, useTrackers } from '../state/trackerStore.js'
 import { ensurePersonalSpace, useSpaces } from '../state/spaceStore.js'
 import { useSync } from '../state/syncStore.js'
 import { pushToast } from '../state/toastStore.js'
@@ -7,12 +7,13 @@ import { useCheckinDevice } from '../state/checkinDevice.js'
 import { useTrackerDraft } from './useTrackerDraft.js'
 import { readyPrivateSpace } from './useTrackerSettings.js'
 import { createBlocker, folderChoices, kindOf, logsItself, privateColumns } from '../utils/trackerForm.js'
-import { LIBRARY_IDS } from '../utils/library.js'
+import { libraryOf } from '../utils/library.js'
 import { canJoinArea } from '../utils/areas.js'
 import { buildSpaceUri } from '../utils/spaceUri.js'
 import { PERSONAL_SKEY, SPACE_TYPES } from '../constants/spaces.js'
 import { useAuth } from './useAuth.js'
 import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
+import { PICK_WHO, isHealthDraft } from '../utils/healthData.js'
 
 /**
  * useCreateTracker() → New tracker's whole state: the draft (useTrackerDraft),
@@ -29,7 +30,10 @@ import { clampText, withDefaultGoal } from '../utils/trackerDraft.js'
  *               tracker in a space (check-ins are public records), or one
  *               that logs itself from another app (a check-in skips those)
  *   visibility  'public' | 'unlisted' | 'space': the choice, else the account
- *               default (D-6); setVisibility(v)
+ *               default; null for a health tracker nobody has picked for
+ *               yet, which stops Create (D-35); setVisibility(v)
+ *   isHealth    is it a health one, as named now (utils/healthData.js)?
+ *   drawnAs     what a form column's choice was drawn against before that
  *   defaultVisibility, defaultEngagement, spaces ([{ value, label }] when
  *               Spaces work, else null), spaceUri, setSpaceUri, online
  *   folders     the areas it can be in (D-27; the records are folders):
@@ -73,10 +77,12 @@ export function useCreateTracker(initial) {
   const [busy, setBusy] = useState(false)
   const seededFor = useRef(null)
 
-  const defaultVisibility = preferences?.value?.defaultVisibility === 'public' ? 'public' : 'unlisted'
+  const defaultVisibility = useDefaultVisibility()
+  // A health tracker starts on nothing: who can see it is picked (D-35).
+  const isHealth = isHealthDraft(draft)
   // Books and Films (D-31) are never in a space: the records they keep are
   // their app's, public, and a space tracker could never name them.
-  const library = LIBRARY_IDS.includes(kindOf(draft))
+  const library = !!libraryOf(draft)
   const spaces = useMemo(() => {
     if (!sp.supported || library) return null
     return [
@@ -84,7 +90,9 @@ export function useCreateTracker(initial) {
       ...(sp.groups || []).map((g) => ({ value: g.uri, label: sp.labelsBySpace?.[g.uri] || 'A group' })),
     ]
   }, [sp.supported, sp.groups, sp.labelsBySpace, library])
-  const visibility = choice === 'space' && !spaces ? defaultVisibility : choice || defaultVisibility
+  const picked = choice === 'space' && !spaces ? null : choice
+  const visibility = picked || (isHealth ? null : defaultVisibility)
+  const drawnAs = isHealth ? 'public' : defaultVisibility
   const inSpace = visibility === 'space'
   const defaultEngagement = preferences?.value?.defaultEngagement || 'everyone'
   const auto = logsItself(kindOf(draft))
@@ -115,9 +123,12 @@ export function useCreateTracker(initial) {
   }, [setDraft])
 
   // A form column's Who can see it (P8.3) reads the choice above, whether it
-  // goes to a space, and whether A private space can be offered here.
+  // goes to a space, and whether A private space can be offered here. `open`:
+  // it isn't picked yet, so a heart rate column is asked as for a Public one
+  // (trackerForm.columnPrivacy).
   const privateOffered = !!sp.supported
-  const privacy = useMemo(() => ({ visibility, inSpace, privateOffered }), [visibility, inSpace, privateOffered])
+  const privacy = useMemo(() => ({ visibility: visibility || drawnAs, inSpace, privateOffered, open: !picked }), [visibility, drawnAs, inSpace, privateOffered, picked])
+  const blocker = createBlocker(draft, { privacy }) || (visibility ? '' : PICK_WHO)
   const form = useMemo(
     () => ({ draft, setDraft, patch, patchConfig, locks: null, mode: 'create', storedKeys: new Set(), storedRollupKeys: new Set(), online, privacy }),
     [draft, setDraft, patch, patchConfig, online, privacy],
@@ -125,7 +136,6 @@ export function useCreateTracker(initial) {
 
   const create = useCallback(async () => {
     if (busy || submitting) return null
-    const blocker = createBlocker(draft)
     if (blocker) {
       pushToast(blocker)
       return null
@@ -151,7 +161,7 @@ export function useCreateTracker(initial) {
       // An untouched choice leaves visibility to the account default (D-6).
       // Offline, the history import can't run: it waits for its settings.
       const deferredImport = !!draft.connectionBackfill && !!draft.connection && !online
-      const d = { ...draft, visibility: choice === 'public' || choice === 'unlisted' ? choice : undefined, space, connectionBackfill: deferredImport ? false : draft.connectionBackfill }
+      const d = { ...draft, visibility: picked === 'public' || picked === 'unlisted' ? picked : undefined, space, connectionBackfill: deferredImport ? false : draft.connectionBackfill }
       const t = await submit(d)
       if (!t) return null
       // Its areas: a public one, or one made in your private space where an
@@ -178,12 +188,12 @@ export function useCreateTracker(initial) {
     } finally {
       setBusy(false)
     }
-  }, [busy, submitting, draft, inSpace, spaceUri, sp.personal, online, choice, submit, checkinIds, folderIds, folders, newFolder])
+  }, [busy, submitting, draft, blocker, inSpace, spaceUri, sp.personal, online, picked, submit, checkinIds, folderIds, folders, newFolder])
 
   return {
     ...td,
     form,
-    blocker: createBlocker(draft),
+    blocker,
     checkins,
     device,
     checkinIds,
@@ -198,6 +208,8 @@ export function useCreateTracker(initial) {
     partWritable,
     seedGoal,
     visibility,
+    isHealth,
+    drawnAs,
     setVisibility: setChoice,
     defaultVisibility,
     defaultEngagement,

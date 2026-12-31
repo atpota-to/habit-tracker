@@ -1,6 +1,6 @@
 {
   "generator": "ios/Tools/export-trackerkit-data.mjs",
-  "source": "scripts/preview/fixtures/build.mjs (the samples); src/utils/routeParse.js#encodeFitForTest over 09 §5.2's specs and scripts/check-routes.mjs lines 67–254 and scripts/check-routes.mjs lines 904–932 (copied verbatim to ios/Tools/routes-fixture.mjs); the parse head from routeParse.js#parseFit or #parseGpx (as parseWorkoutFile picks, before its empty check); results from src/services/routeFiles.js#readWorkoutFiles (one file, its main-thread path) for routes off, public and private; coarse from route.js#coarseRoute of each public route",
+  "source": "scripts/preview/fixtures/build.mjs (the samples); src/utils/routeParse.js#encodeFitForTest over 09 §5.2's specs and scripts/check-routes.mjs lines 67–254 and scripts/check-routes.mjs lines 934–962 (copied verbatim to ios/Tools/routes-fixture.mjs); the parse head from routeParse.js#parseFit or #parseGpx (as parseWorkoutFile picks, before its empty check); results from src/services/routeFiles.js#readWorkoutFiles (one file, its main-thread path) for routes off, public and private; coarse from route.js#coarseRoute of each public route",
   "zone": "Europe/London",
   "order": [
     "samples/run-morning.gpx",

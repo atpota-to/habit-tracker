@@ -267,7 +267,7 @@ public enum WorkoutFile {
     /// `unknown`'s words.
     public static func problemLine(name: String?, problem: FileProblem?) -> String {
         let why = (problem ?? .unknown).words
-        let trimmed = JSText.trim(name ?? "")
+        let trimmed = JSText.trim(JSONValue.foreignLine(name ?? ""))
         let who = trimmed.isEmpty ? "this file" : trimmed
         return "Couldn’t read \(who): \(why)."
     }

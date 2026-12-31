@@ -1,6 +1,6 @@
 // cursor.js
-// Persists the firehose position (time_us) so restarts resume where we left off.
-// Writes are throttled to avoid hammering the disk on every event.
+// Persists the firehose position (time_us) so restarts resume where we left off:
+// at the oldest event that isn't in the database yet.
 
 import fs from 'fs';
 import path from 'path';
@@ -9,8 +9,14 @@ import { logger } from './logger.js';
 
 const cursorPath = path.resolve(process.cwd(), config.cursorFile);
 
-let pending = null;
-let lastSave = 0;
+/** Whole or not at all: a stop half way through leaves the file as it was, not empty. */
+export function saveFile(file, text) {
+  fs.writeFileSync(`${file}.new`, text);
+  fs.renameSync(`${file}.new`, file);
+}
+
+let latest = null;
+const underWay = new Set(); // events still being dealt with, in the order they came
 
 export function loadCursor() {
   try {
@@ -28,21 +34,28 @@ export function loadCursor() {
   return null;
 }
 
-/** Record the latest cursor; flushed to disk at most every cursorSaveIntervalMs. */
-export function recordCursor(cursor) {
-  pending = cursor;
-  const now = Date.now();
-  if (now - lastSave >= config.cursorSaveIntervalMs) {
-    flushCursor();
-    lastSave = now;
-  }
+/**
+ * An event came. `work`: the promise of one that isn't done with: it waits for a
+ * handle, for a host, or for the account's other events.
+ */
+export function recordCursor(cursor, work) {
+  latest = cursor;
+  if (!work) return;
+  const event = { cursor };
+  const done = () => underWay.delete(event);
+  underWay.add(event);
+  work.then(done, done);
 }
 
-export function flushCursor() {
-  if (pending == null) return;
+/** Save where a restart has to begin, once what is done with is written: `flush` is the writer's. */
+export async function saveCursor(flush) {
+  const [oldest] = underWay;
+  const cursor = oldest ? Math.min(oldest.cursor, latest) : latest;
+  if (cursor == null) return;
+  await flush();
   try {
-    fs.writeFileSync(cursorPath, String(pending));
-    logger.debug('Saved cursor', { cursor: pending });
+    saveFile(cursorPath, String(cursor));
+    logger.debug('Saved cursor', { cursor });
   } catch (err) {
     logger.error('Failed to save cursor', { err });
   }

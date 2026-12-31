@@ -327,3 +327,35 @@ export function importRows(tracker, picked) {
   }
   return out
 }
+
+/* ---- the files being read --------------------------------------------------- */
+
+/**
+ * The sheet's reads: `reads`, the files' answers in the order read, and one
+ * ticket per read in flight, so a read of every file again (the routes
+ * setting changed) neither hides one of more files still running nor drops
+ * one that answered before it. Pure: each step gives a new state.
+ */
+export const EMPTY_READS = Object.freeze({ reads: [], outstanding: [], generation: 0, last: 0, fresh: 0 })
+
+/** Begins a read of `count` files: more of them, or with `replace` every file held, which drops the answers still to come. */
+export function beginRead(state, count, { replace = false } = {}) {
+  const generation = state.generation + (replace ? 1 : 0)
+  const ticket = { id: state.last + 1, generation, count, replace }
+  return { state: { ...state, generation, last: ticket.id, outstanding: [...state.outstanding, ticket], fresh: replace ? 0 : state.fresh }, ticket }
+}
+
+/** Takes a read's answers; the same reads when it is stale (every file was read again since). */
+export function finishRead(state, ticket, results) {
+  if (!state.outstanding.some((t) => t.id === ticket.id)) return state
+  const next = { ...state, outstanding: state.outstanding.filter((t) => t.id !== ticket.id) }
+  if (ticket.generation !== state.generation) return next
+  // Files chosen since a read again began may have answered first: they stay, after its own.
+  const kept = ticket.replace ? state.reads.slice(state.reads.length - state.fresh) : state.reads
+  return { ...next, reads: ticket.replace ? [...results, ...kept] : [...kept, ...results], fresh: state.fresh + results.length }
+}
+
+/** How many files are being read. */
+export function readsPending(state) {
+  return state.outstanding.reduce((n, t) => (t.generation === state.generation ? n + t.count : n), 0)
+}

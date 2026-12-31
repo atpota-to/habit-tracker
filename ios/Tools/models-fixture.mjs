@@ -36,17 +36,17 @@ const rk = () => `tid${String(++tid).padStart(4, '0')}`
 
 const tracker = (substrate, rkey, value, extra = {}) => ({
   substrate,
-  uri: `at://did:plc:test/to.atpota.tracker.${substrate}/${rkey}`,
+  uri: `at://did:plc:test/app.ethogram.${substrate}/${rkey}`,
   cid: null,
   rkey,
   ...extra,
-  value: { $type: `to.atpota.tracker.${substrate}`, visibility: 'public', createdAt: at(-90, 9), ...value },
+  value: { $type: `app.ethogram.${substrate}`, visibility: 'public', createdAt: at(-90, 9), ...value },
 })
 
 const entry = (t, v) => ({
   rkey: v.rkey || rk(),
   value: {
-    $type: 'to.atpota.tracker.entry',
+    $type: 'app.ethogram.entry',
     tracker: t.uri,
     trackerKind: t.substrate,
     visibility: 'public',

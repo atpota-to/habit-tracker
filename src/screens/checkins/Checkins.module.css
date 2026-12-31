@@ -297,7 +297,7 @@
    on desktop) while there is something to save. */
 .save {
   position: sticky;
-  bottom: calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px));
+  bottom: calc(60px + var(--tabbar-inset) + var(--clock-h, 0px));
   z-index: var(--z-bar);
   display: flex;
   flex-direction: column;
@@ -354,13 +354,13 @@
  */
 @media (max-width: 999.98px) {
   :global(html):has(.save) {
-    --tabbar-h: calc(60px + max(24px, var(--safe-bottom)) + 80px);
-    scroll-padding-bottom: max(calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + 80px + var(--s-4)), var(--toast-room, 0px));
+    --tabbar-h: calc(60px + var(--tabbar-inset) + 80px);
+    scroll-padding-bottom: max(calc(60px + var(--tabbar-inset) + var(--clock-h, 0px) + 80px + var(--s-4)), var(--toast-room, 0px));
   }
 
   :global(html):has(.saveError) {
-    --tabbar-h: calc(60px + max(24px, var(--safe-bottom)) + 106px);
-    scroll-padding-bottom: max(calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + 106px + var(--s-4)), var(--toast-room, 0px));
+    --tabbar-h: calc(60px + var(--tabbar-inset) + 106px);
+    scroll-padding-bottom: max(calc(60px + var(--tabbar-inset) + var(--clock-h, 0px) + 106px + var(--s-4)), var(--toast-room, 0px));
   }
 }
 

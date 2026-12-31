@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.folder` (an area in the UI, D-27). `members` holds
+/// `app.ethogram.folder` (an area in the UI, D-27). `members` holds
 /// public URIs only (§3.4); an area's personal-space members are in its
 /// `…folderPart`.
 public struct FolderValue: LexiconRecord {
@@ -23,7 +23,7 @@ public struct FolderValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.challenge`. `substrate`'s lexicon enum omits `game`
+/// `app.ethogram.challenge`. `substrate`'s lexicon enum omits `game`
 /// (§2.11 item 2): decoded leniently, never written there.
 public struct ChallengeValue: LexiconRecord {
     public static let collection = TrackerCollection.challenge
@@ -83,7 +83,7 @@ public struct ChallengeTemplate: LexiconObject {
                                       "categories", "fields", "rollups", "milestones"]
 }
 
-/// `to.atpota.tracker.challengeParticipant`: joining a challenge.
+/// `app.ethogram.challengeParticipant`: joining a challenge.
 public struct ChallengeParticipantValue: LexiconRecord {
     public static let collection = TrackerCollection.challengeParticipant
     public var raw: JSONObject
@@ -97,7 +97,7 @@ public struct ChallengeParticipantValue: LexiconRecord {
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
 }
 
-/// `to.atpota.tracker.comment`: a reply on an entry, or a note on a challenge.
+/// `app.ethogram.comment`: a reply on an entry, or a note on a challenge.
 public struct CommentValue: LexiconRecord {
     public static let collection = TrackerCollection.comment
     public var raw: JSONObject
@@ -113,7 +113,7 @@ public struct CommentValue: LexiconRecord {
     public var effectiveVisibility: TrackerVisibility { visibility ?? .public }
 }
 
-/// `to.atpota.tracker.follow` (`subject` is a DID).
+/// `app.ethogram.follow` (`subject` is a DID).
 public struct FollowValue: LexiconRecord {
     public static let collection = TrackerCollection.follow
     public var raw: JSONObject
@@ -123,7 +123,7 @@ public struct FollowValue: LexiconRecord {
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
 }
 
-/// `to.atpota.tracker.like` (`subject` is an AT-URI).
+/// `app.ethogram.like` (`subject` is an AT-URI).
 public struct LikeValue: LexiconRecord {
     public static let collection = TrackerCollection.like
     public var raw: JSONObject
@@ -135,7 +135,7 @@ public struct LikeValue: LexiconRecord {
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
 }
 
-/// `to.atpota.tracker.block` (`subject` is a DID).
+/// `app.ethogram.block` (`subject` is a DID).
 public struct BlockValue: LexiconRecord {
     public static let collection = TrackerCollection.block
     public var raw: JSONObject

@@ -13,7 +13,8 @@ import s from './Standings.module.css'
  * Props
  *   rows      [{ id, rank, name, initials?, value: "47.6", fraction: 0..1,
  *             you?: true, href? }]; fraction is the bar's length (the
- *             leader is 1). A row with href is a link to that person: its
+ *             leader is 1), null for no bar (a figure that couldn't be
+ *             read, its value ''). A row with href is a link to that person: its
  *             hit area is the whole row (44px or more) and the focus ring is
  *             drawn round the row.
  *   color     the challenge's label id
@@ -41,7 +42,7 @@ export default function Standings({
       aria-label={ariaLabel}
     >
       {rows.map((r) => {
-        const pct = Math.max(0, Math.min(1, r.fraction ?? 0)) * 100
+        const pct = Math.max(0, Math.min(1, r.fraction)) * 100
         const nameEl =
           r.href !== undefined ? (
             <LinkOrButton className={s.nameLink} href={r.href} linkAs={LinkAs}>
@@ -64,7 +65,7 @@ export default function Standings({
               ))}
             <span className={s.who}>
               <span className={s.name}>{nameEl}</span>
-              {!compact && (
+              {!compact && r.fraction != null && (
                 <span className={s.track} aria-hidden="true">
                   <span className={s.fill} style={{ width: `${pct}%` }} />
                 </span>
@@ -72,7 +73,7 @@ export default function Standings({
             </span>
             <span className={s.value}>
               {r.value}
-              {unit && <span className="sr"> {unit}</span>}
+              {unit && r.value !== '' && <span className="sr"> {unit}</span>}
             </span>
           </li>
         )

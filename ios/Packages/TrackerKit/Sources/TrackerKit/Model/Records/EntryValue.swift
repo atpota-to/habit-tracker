@@ -1,4 +1,4 @@
-// `to.atpota.tracker.entry` (docs/ios/port/01-model.md §2.4, §3.7, §4.7):
+// `app.ethogram.entry` (docs/ios/port/01-model.md §2.4, §3.7, §4.7):
 // one datapoint, session, journal entry, form row or match, whatever the
 // substrate. `value` is substrate-conditional (R15): a number entry's scaled
 // figure, a time session's whole seconds, a list entry's `1`, a game's
@@ -7,7 +7,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.entry`.
+/// `app.ethogram.entry`.
 public struct EntryValue: LexiconRecord {
     public static let collection = TrackerCollection.entry
     public var raw: JSONObject

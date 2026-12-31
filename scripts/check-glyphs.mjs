@@ -22,7 +22,7 @@ import { buildSocialFixture } from './preview/socialFixture.mjs'
 import * as G from '../src/utils/trackerGlyph.js'
 import * as H from '../src/utils/homeModel.js'
 import { cardKindFor } from '../src/utils/checkinFlow.js'
-import { challengeGlyph } from '../src/utils/groups.js'
+import { challengeEmoji } from '../src/utils/groups.js'
 import { LABEL_IDS, labelOf } from '../src/utils/labels.js'
 import { EMPTY_DRAFT, buildFields, presetFields } from '../src/utils/trackerDraft.js'
 import { draftFromIdea, draftFromTracker, pickKind, pickSport, previewTracker, setSport } from '../src/utils/trackerForm.js'
@@ -30,6 +30,12 @@ import { PRESETS } from '../src/constants/onboardingPresets.js'
 import { SPORT_IDS } from '../src/utils/workout.js'
 import { IDEAS } from '../src/utils/firstRunIdeas.js'
 import { setUnitsViewer } from '../src/utils/units.js'
+import * as P from '../src/utils/pickers.js'
+import { searchEmojis } from '../src/utils/emojiSearch.js'
+import { EMOJI_CATEGORIES } from '../src/constants/emojis.js'
+
+// The emoji each glyph stands in as (D-37): what a tracker with none of its own wears.
+const EM = G.GLYPH_EMOJI
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 let passed = 0
@@ -190,8 +196,8 @@ check('the same tracker, the same glyph, whichever screen asks', () => {
   }
 })
 
-// Home's model lists carry the glyph name they worked out (D1 "So far today",
-// D1b "A new week"): it must be the one TrackerGlyph would draw.
+// Home's model lists carry the emoji they worked out (D1 "So far today",
+// D1b "A new week"; D-37): it must be the one TrackerGlyph would draw.
 function homeState(variant, built, at) {
   const f = buildFixture(PREVIEW_DID, new Date(built), { variant })
   const s = f.snapshot
@@ -212,7 +218,7 @@ function homeState(variant, built, at) {
   }
 }
 
-check("Home's lists wear the glyph every other screen draws", () => {
+check("Home's lists wear the emoji every other screen draws", () => {
   const scenes = [
     homeState('artboard', ARTBOARD_NOW, ARTBOARD_NOW), // D1
     homeState('evening:done', '2026-10-18T21:14', '2026-10-19T07:30'), // D1b, a Monday
@@ -225,53 +231,55 @@ check("Home's lists wear the glyph every other screen draws", () => {
     for (const it of items) {
       const t = st.trackers.find((x) => x.uri === it.uri)
       assert.ok(t, `${it.name}: a tracker`)
-      eq(it.glyph, G.glyphNameFor(t), `${it.name} on Home`)
+      eq(it.emoji, G.emojiFor(t), `${it.name} on Home`)
       eq(it.color, G.colorIdOf(t), `${it.name}'s colour on Home`)
       seen++
     }
   }
   assert.ok(seen >= 5, `${seen} Home rows`)
   const D1 = scenes[0]
-  eq(H.soFarToday({ ...D1, pending: H.homeCheckins(D1).pending }).map((x) => x.glyph), ['meditate', 'weight', 'book'], 'D1 "So far today"')
+  // Reading has an emoji of its own; Meditate and Weight wear the one their name stands in as.
+  eq(H.soFarToday({ ...D1, pending: H.homeCheckins(D1).pending }).map((x) => x.emoji), [EM.meditate, EM.weight, '📖'], 'D1 "So far today"')
 })
 
 // groups/ChallengeIcon.jsx: the tracker you count it with, else the one the
 // challenge's own setup makes (what joining it by clone writes).
 const challengeIcon = (c, tracker = null) => {
   const counted = tracker || G.challengeAsTracker(c?.value)
-  return challengeGlyph(c?.value, counted ? G.glyphNameFor(counted) : null)
+  return challengeEmoji(c?.value, counted ? G.emojiFor(counted) : null)
 }
 
-check("a challenge's row: a trophy for a race, the counted tracker's glyph for a streak (D12)", () => {
+check("a challenge's row: the trophy for a race, the counted tracker's emoji for a streak (D12, D-37)", () => {
   const s = base.snapshot
   const challengeNamed = (name) => s.challenges.find((c) => c.value?.name === name)
   const counted = (c) => s.trackers.find((t) => t.uri === s.participations.find((p) => p.value?.challenge === c.uri)?.value?.tracker)
   const autumn = challengeNamed('Autumn kilometres')
   const reading = challengeNamed('Read every day')
   assert.ok(autumn && reading, 'the two fixture challenges')
-  eq(challengeIcon(autumn, counted(autumn)), 'trophy', 'Autumn kilometres (D12, D13, DD1, D3)')
-  eq(challengeIcon(autumn), 'trophy', 'a race is a trophy, joined or not')
-  eq(challengeIcon(reading, counted(reading)), 'book', 'Read every day wears Reading’s book (D12, DD5)')
-  eq(challengeIcon(reading, counted(reading)), G.glyphNameFor(counted(reading)), 'the streak’s glyph is the tracker’s own')
-  // groups.js#challengeGlyph alone: a streak with no glyph given is a trophy.
-  eq(challengeGlyph(reading.value, null), 'trophy')
+  eq(challengeIcon(autumn, counted(autumn)), EM.trophy, 'Autumn kilometres (D12, D13, DD1, D3)')
+  eq(challengeIcon(autumn), EM.trophy, 'a race is a trophy, joined or not')
+  eq(challengeIcon(reading, counted(reading)), '📖', 'Read every day wears Reading’s own emoji (D12, DD5)')
+  eq(challengeIcon(reading, counted(reading)), G.emojiFor(counted(reading)), 'the streak’s emoji is the tracker’s own')
+  // groups.js#challengeEmoji alone: a streak with no emoji given is the trophy.
+  eq(challengeEmoji(reading.value, null), EM.trophy)
+  eq(G.TROPHY_EMOJI, EM.trophy)
 })
 
-check("a streak you don't count yet wears what its own setup makes, the glyph its clone will", () => {
+check("a streak you don't count yet wears what its own setup makes, the emoji its clone will", () => {
   const streak = (value) => ({ uri: 'at://did:plc:x/app.ethogram.challenge/1', value: { goal: { type: 'streak' }, ...value } })
   // Not joined (Groups' "Not joined", a group's page), or New challenge's preview.
-  eq(challengeIcon(streak({ name: 'Meditate daily', substrate: 'number', template: { inputMethod: 'toggle' } })), 'meditate')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: { inputMethod: 'toggle' } })), 'yesNo', 'the template’s input method')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', icon: '💧', template: { inputMethod: 'counter' } })), 'water', 'the challenge’s icon')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: { icon: '🏃', inputMethod: 'value' } })), 'run', 'the template’s icon')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: {} })), 'amount', 'a number clone logs a value')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'time' })), 'time')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'dataset' })), 'form')
-  eq(challengeIcon(streak({ name: 'Every day', substrate: 'list', template: { inputMethod: 'note' } })), 'notes')
-  eq(challengeIcon(streak({ substrate: 'number' })), 'amount', 'no name: "Challenge"')
-  eq(challengeIcon(streak({ name: 'Read every day' })), 'trophy', 'no substrate: no setup, the trophy')
-  eq(challengeIcon({ value: null }), 'trophy')
-  eq(challengeIcon(null), 'trophy')
+  eq(challengeIcon(streak({ name: 'Meditate daily', substrate: 'number', template: { inputMethod: 'toggle' } })), EM.meditate)
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: { inputMethod: 'toggle' } })), EM.yesNo, 'the template’s input method')
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', icon: '💧', template: { inputMethod: 'counter' } })), '💧', 'the challenge’s icon')
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: { icon: '🏃', inputMethod: 'value' } })), '🏃', 'the template’s icon')
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'number', template: {} })), EM.amount, 'a number clone logs a value')
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'time' })), EM.time)
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'dataset' })), EM.form)
+  eq(challengeIcon(streak({ name: 'Every day', substrate: 'list', template: { inputMethod: 'note' } })), EM.notes)
+  eq(challengeIcon(streak({ substrate: 'number' })), EM.amount, 'no name: "Challenge"')
+  eq(challengeIcon(streak({ name: 'Read every day' })), EM.trophy, 'no substrate: no setup, the trophy')
+  eq(challengeIcon({ value: null }), EM.trophy)
+  eq(challengeIcon(null), EM.trophy)
   // The shape joinChallengeByClone writes (state/trackerStore.js).
   eq(G.challengeAsTracker({ name: 'Pages', substrate: 'number', icon: '📖', template: { icon: '🏃', inputMethod: 'counter', unit: 'pages' } }), {
     substrate: 'number',
@@ -286,9 +294,9 @@ check("a streak you don't count yet wears what its own setup makes, the glyph it
   // A group's streak: the row on the group's page and on Groups both pass the
   // tracker you count it with, so both wear it (GroupPage.jsx, Groups.jsx).
   const mine = { uri: 'at://did:plc:x/app.ethogram.number/2', substrate: 'number', value: { name: 'Morning stretch', icon: '🤸', inputMethod: 'toggle' } }
-  const group = { uri: 'at://did:plc:x/space/app.ethogram.group/3k/did:plc:x/app.ethogram.challenge/1', value: { ...v, name: 'Crew streak' } }
-  eq(challengeIcon(group, mine), 'stretch')
-  eq(challengeIcon(group), 'yesNo', 'before you count it: its setup’s glyph, never a different tracker’s')
+  const group = { uri: 'at:space/did:plc:x/app.ethogram.group/3k/did:plc:x/app.ethogram.challenge/1', value: { ...v, name: 'Crew streak' } }
+  eq(challengeIcon(group, mine), '🤸')
+  eq(challengeIcon(group), EM.yesNo, 'before you count it: its setup’s emoji, never a different tracker’s')
 })
 
 check('every fixture challenge resolves to an icon, joined or not', () => {
@@ -304,8 +312,8 @@ check('every fixture challenge resolves to an icon, joined or not', () => {
   assert.ok(challenges.length >= 2, `${challenges.length} challenges`)
   for (const c of challenges) {
     const g = challengeIcon(c)
-    assert.ok(ICONS.has(g), `${c.value?.name}: ${g}`)
-    if (c.value?.goal?.type !== 'streak') eq(g, 'trophy', `${c.value?.name} (a race)`)
+    assert.ok(g && G.emojiOf(g) === g, `${c.value?.name}: ${g}`)
+    if (c.value?.goal?.type !== 'streak') eq(g, EM.trophy, `${c.value?.name} (a race)`)
   }
 })
 
@@ -367,10 +375,10 @@ const PRESET_GLYPHS = {
   mood: 'gen-mood idea:mood',
   meditate: 'gen-meditate idea:meditation',
   // A workout wears its sport's glyph (SPORT_GLYPH, after the name): Rowing's 🚣 and its name pick none.
-  run: 'gen-steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
+  run: 'gen-steps idea:steps athlete-run idea:running workout-run workout-ride workout-swim workout-walk workout-hike workout-row',
   yesNo: 'farmer-chores writer-daily engineer-ship parent-dinner musician-practice cook-home',
   amount:
-    'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages idea:steps',
+    'farmer-harvest farmer-rain writer-wpd artist-hours engineer-problems engineer-focus parent-outings athlete-rhr musician-minutes musician-songs cook-recipes cook-grocery reader-pages',
   garden: 'farmer-planting gardener-log gardener-seedlings gardener-harvest idea:gardening',
   project: 'gardener-beds artist-series engineer-log engineer-side parent-party student-paper musician-ep cook-preserve',
   notes: 'writer-log writer-words artist-sketch artist-sketchbook idea:journal cycling-maintenance',
@@ -503,8 +511,8 @@ check("New tracker's workout: the preview, its settings and a challenge's clone 
     const v = { name: 'November', substrate: 'dataset', goal: { type: 'streak', cadence: { frequency: 'weekly' } }, template: tpl }
     eq(G.challengeAsTracker(v), { substrate: 'dataset', value: { name: 'November', inputMethod: 'form', entryMode: 'workout', sport } }, `${sport}: the clone's shape`)
     const clone = { substrate: 'dataset', value: { name: 'November', visibility: 'public', inputMethod: 'form', entryMode: 'workout', sport, fields: tpl.fields } }
-    eq(challengeIcon({ value: v }), G.glyphNameFor(clone), `${sport}: before you join, the glyph its clone will wear`)
-    eq(challengeIcon({ value: v }), 'run', `${sport}: a streak on a workout`)
+    eq(challengeIcon({ value: v }), G.emojiFor(clone), `${sport}: before you join, the emoji its clone will wear`)
+    eq(challengeIcon({ value: v }), G.SPORT_EMOJI[sport], `${sport}: a streak on a workout wears its sport`)
   }
   eq(G.challengeAsTracker({ name: 'November', substrate: 'dataset', template: { inputMethod: 'form', sport: 'run' } }), { substrate: 'dataset', value: { name: 'November', inputMethod: 'form' } }, 'a plain form template carries no sport')
   // As joinChallengeByClone gates it: a sport this app doesn't know is left off.
@@ -657,13 +665,64 @@ check('spaces, several emoji, keycaps, flags and plain text', () => {
   eq(G.emojiParts('🙂🏃'), ['🙂'])
 })
 
+/* ---- the emoji (D-37) ---- */
+
+check('every glyph stands in as an emoji, and no two kinds as the same one', () => {
+  for (const g of G.TRACKER_GLYPHS) assert.ok(G.emojiOf(G.GLYPH_EMOJI[g]) === G.GLYPH_EMOJI[g], `${g}: ${G.GLYPH_EMOJI[g]}`)
+  eq(Object.keys(G.GLYPH_EMOJI).sort(), [...G.TRACKER_GLYPHS].sort(), 'one for each glyph, no more')
+  eq(new Set(Object.values(G.GLYPH_EMOJI)).size, G.TRACKER_GLYPHS.length, 'each its own')
+  // A workout's stand-in is its template's own emoji.
+  for (const sport of SPORT_IDS) eq(G.SPORT_EMOJI[sport], PRESETS[`workout-${sport}`]?.icon, `workout-${sport}`)
+  eq(Object.keys(G.SPORT_EMOJI).sort(), [...SPORT_IDS].sort())
+  eq(G.SPORT_EMOJI.run, G.GLYPH_EMOJI.run)
+})
+
+check('emojiOf: the first emoji a field holds, whole', () => {
+  eq(G.emojiOf('🎸'), '🎸')
+  eq(G.emojiOf(' 🎸 '), '🎸')
+  eq(G.emojiOf('🏃🏽‍♀️'), '🏃🏽‍♀️', 'a skin tone and a ZWJ sequence stay whole')
+  eq(G.emojiOf('🏋️'), '🏋️', 'the variation selector stays')
+  eq(G.emojiOf('🇯🇵'), '🇯🇵', 'a flag')
+  eq(G.emojiOf('1️⃣'), '1️⃣', 'a keycap')
+  eq(G.emojiOf('🙂🏃'), '🙂', 'the first of two')
+  eq(G.emojiOf('PenLine'), '', 'a legacy icon name')
+  eq(G.emojiOf('12'), '', 'digits alone')
+  eq(G.emojiOf(''), '')
+  eq(G.emojiOf(null), '')
+  eq(G.emojiOf(undefined), '')
+})
+
+check('emojiFor: its own emoji, else the one its kind stands in as', () => {
+  eq(G.emojiFor(T({ name: 'Guitar', icon: '🎸', inputMethod: 'value' })), '🎸', 'its own')
+  eq(G.emojiFor(T({ name: 'Evening jog', icon: '🎸', inputMethod: 'value' })), '🎸', 'its own, whatever its name')
+  eq(G.emojiFor(T({ name: 'Evening jog', inputMethod: 'value' })), EM.run, 'a word in its name')
+  eq(G.emojiFor(T({ name: 'Thing', inputMethod: 'toggle' })), EM.yesNo, 'how it is logged')
+  eq(G.emojiFor(T({ name: 'Thing', icon: 'PenLine', inputMethod: 'counter' })), EM.count, 'a legacy icon name is none')
+  eq(G.emojiFor({ substrate: 'time', value: { name: 'Thing' } }), EM.time, 'what it is')
+  eq(G.emojiFor({ substrate: 'dataset', value: { name: 'Laps', entryMode: 'workout', sport: 'swim' } }), G.SPORT_EMOJI.swim, 'a workout wears its sport')
+  eq(G.emojiFor({ substrate: 'dataset', value: { name: 'Laps', entryMode: 'workout', sport: 'curling' } }), G.SPORT_EMOJI.run, 'a sport the app doesn’t know')
+  eq(G.emojiFor(null), EM[G.FALLBACK_GLYPH])
+  eq(G.emojiFor({}), EM[G.FALLBACK_GLYPH])
+  // Never empty, and the same on every call, for every fixture tracker.
+  for (const t of all) {
+    const e = G.emojiFor(t)
+    assert.ok(e && G.emojiOf(e) === e, `${t.value?.name}: ${e}`)
+    eq(G.emojiFor(JSON.parse(JSON.stringify(t))), e, `${t.value?.name}: a copy`)
+    if (G.emojiOf(t.value?.icon)) eq(e, G.emojiOf(t.value.icon), `${t.value.name}: its own`)
+    // A caller's kind changes nothing, for one with no emoji too (the
+    // colours variant's Kitchen reno, a project).
+    for (const kind of ['rating', 'amount', 'workout']) eq(G.emojiFor(t, { kind }), e, `${t.value?.name} with kind ${kind}`)
+  }
+})
+
 /* ---- the colour ---- */
 
-check('colorIdOf: the label, else grey', () => {
+check('colorIdOf: the label or the hex, else grey', () => {
   eq(G.colorIdOf({ value: { color: 'brick' } }), 'brick')
   eq(G.colorIdOf({ value: { color: ' Slate ' } }), 'slate', 'case and spaces are forgiven')
-  eq(G.colorIdOf({ value: { color: '#3E6CA0' } }), 'slate', 'a legacy hex maps by hue')
-  eq(G.colorIdOf({ value: { color: '#888888' } }), 'grey', 'a grey hex')
+  eq(G.colorIdOf({ value: { color: '#3E6CA0' } }), '#3E6CA0', 'a hex is a colour of its owner’s own (D-37)')
+  eq(G.colorIdOf({ value: { color: ' #3e6ca0 ' } }), '#3E6CA0', 'in one spelling')
+  eq(G.colorIdOf({ value: { color: '#3E6CA' } }), 'grey', 'half a hex is no colour')
   eq(G.colorIdOf({ value: { color: 'grey' } }), 'grey')
   eq(G.colorIdOf({ value: { color: 'teal' } }), 'grey', 'an unknown id')
   eq(G.colorIdOf({ value: { color: '' } }), 'grey')
@@ -675,14 +734,61 @@ check('colorIdOf: the label, else grey', () => {
   for (const id of LABEL_IDS) eq(G.colorIdOf({ value: { color: id } }), id)
 })
 
-check('every fixture tracker paints with a label id or grey, as labelOf says', () => {
+check('every fixture tracker paints with a label id, a colour of its own or grey, as labelOf says', () => {
   for (const t of all) {
     const c = G.colorIdOf(t)
-    assert.ok(c === 'grey' || LABEL_IDS.includes(c), `${t.value.name}: ${c}`)
+    assert.ok(c === 'grey' || LABEL_IDS.includes(c) || /^#[0-9A-F]{6}$/.test(c), `${t.value.name}: ${c}`)
     eq(c, labelOf(t) || 'grey', t.value.name)
   }
   eq(G.colorIdOf(byName.get('Weight')[0]), 'grey', 'Weight has no colour (D5, DD3)')
   eq(G.colorIdOf(byName.get('Run')[0]), 'brick')
+})
+
+/* ---- the two pickers' words ---- */
+
+check('Pick an emoji: the note under the search, the group it opens on, its words', () => {
+  eq(P.searchNote('', searchEmojis('')), '', 'nothing typed, nothing said')
+  eq(P.searchNote('   ', searchEmojis('   ')), '')
+  eq(P.searchNote('guitar', searchEmojis('guitar')), '', 'a search that fits says nothing')
+  eq(P.searchNote(' qqzz ', searchEmojis(' qqzz ')), 'No emoji for “qqzz”. Try another word.', 'the word as typed, less its spaces')
+  eq(P.searchNote('a', { emojis: Array(300).fill('x'), total: 412 }), 'The first 300 of 412. Add a word to narrow it.')
+  const wide = searchEmojis('face', 20)
+  assert.ok(wide.total > wide.emojis.length, 'more faces than twenty')
+  eq(P.searchNote('face', wide), `The first 20 of ${wide.total}. Add a word to narrow it.`)
+
+  eq(P.emojiGroupOf(''), EMOJI_CATEGORIES[0].id, 'none held: the first group')
+  eq(P.emojiGroupOf(null), EMOJI_CATEGORIES[0].id)
+  eq(P.emojiGroupOf('PenLine'), EMOJI_CATEGORIES[0].id, 'a word an old client stored')
+  eq(P.emojiGroupOf('🎸'), 'objects')
+  eq(P.emojiGroupOf('⏰'), 'travel')
+  eq(P.emojiGroupOf('🇯🇵'), 'flags')
+  eq(P.emojiGroupOf('🏃'), 'people')
+  eq(P.emojiGroupOf('🥦'), 'food')
+  for (const c of EMOJI_CATEGORIES) eq(P.emojiGroupOf(c.emojis[0][0]), EMOJI_CATEGORIES.find((x) => x.emojis.some(([e]) => e === c.emojis[0][0])).id)
+
+  eq(P.EMOJI_SUGGESTIONS, 8)
+  eq(P.suggestedHeading('Guitar'), 'Suggested for Guitar')
+  eq(P.suggestedHeading('  Morning run '), 'Suggested for Morning run')
+  eq(P.suggestedHeading(''), 'Suggested')
+  eq(P.suggestedHeading('   '), 'Suggested')
+  eq(P.suggestedHeading(undefined), 'Suggested')
+  eq(P.useEmojiWords('🎸'), 'Use 🎸')
+  eq(P.useEmojiWords(''), 'Pick an emoji')
+})
+
+check('Pick a colour: the seven with grey last, the line for a colour drawn a shade off, the hex error', () => {
+  eq(P.PRESET_COLOURS, ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft', 'grey'])
+  eq(P.adjustedNote('#C2267A'), '', 'drawn as picked')
+  eq(P.adjustedNote('#FFFFFF'), '', 'white and black are drawn as picked')
+  eq(P.adjustedNote('#000000'), '')
+  eq(P.adjustedNote('#FF0000'), 'Drawn a little darker, so the words on it stay readable.')
+  eq(P.adjustedNote('#808080'), 'Drawn a little darker, so the words on it stay readable.')
+  eq(P.adjustedNote('#909090'), 'Drawn a little lighter, so the words on it stay readable.')
+  eq(P.adjustedNote('#D98A00'), 'Drawn a little lighter, so the words on it stay readable.')
+  eq(P.adjustedNote('#d98a00'), 'Drawn a little lighter, so the words on it stay readable.', 'in any spelling')
+  eq(P.adjustedNote('brick'), '', 'a label is no hex')
+  eq(P.adjustedNote(''), '')
+  eq(P.HEX_ERROR, 'Use six letters or digits: 0 to 9 and A to F.')
 })
 
 /* ---- one source of truth ---- */

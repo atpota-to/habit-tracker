@@ -3,7 +3,9 @@
  * check-welcome — asserts the pure models behind the signed-out pages and
  * first run (plan P6.1, P6.2): utils/landingSample.js#buildLandingWeek (the
  * landing's sample week), utils/landingModel.js (what the landing draws from
- * it, through Home's and the board's own models), utils/firstRunIdeas.js
+ * it, through Home's and the board's own models), utils/landingPlay.js (the
+ * same board pressed: what each press logs, the running clock, the standings
+ * ranked again, every press back to where it began), utils/firstRunIdeas.js
  * (D0a's ideas, and the chip typed words name), utils/firstRun.js (D0b:
  * which check-in asks what, the words, the seed items, the check-in writes,
  * a replay's starting boxes and this device's times, and the area writes),
@@ -29,8 +31,11 @@ if (process.env.CHECK_WELCOME_CHILD !== '1') {
 
 const L = await import('../src/utils/landingSample.js')
 const M = await import('../src/utils/landingModel.js')
+const PL = await import('../src/utils/landingPlay.js')
 const I = await import('../src/utils/firstRunIdeas.js')
+const G = await import('../src/utils/trackerGlyph.js')
 const F = await import('../src/utils/firstRun.js')
+const H = await import('../src/utils/healthData.js')
 const A = await import('../src/screens/auth/authWords.js')
 const P = await import('../src/utils/firstRunProfile.js')
 const { habitStreak, periodProgress } = await import('../src/utils/metrics.js')
@@ -178,13 +183,152 @@ group('landing model · the board (P7.5)', () => {
   ok(!EM_DASH.test(JSON.stringify(m.tiles.map((t) => t.model))) && !EM_DASH.test(JSON.stringify(m.challenge)), 'no em dash')
 })
 
+/* ---- the landing, pressed --------------------------------------------- */
+
+// A fixed instant for the visitor's own clock, which only the reading clock reads.
+const T0 = 1_800_000_000_000
+const tileModels = (tiles) => JSON.stringify(tiles.map((t) => t.model))
+const playedTile = (b, key) => b.tiles.find((t) => t.tracker.rkey === key)
+
+group('landing play · as it opens: the sample’s own tiles, the clock running', () => {
+  for (const [label, now] of MOMENTS) {
+    const m = M.landingModel(now)
+    const before = JSON.stringify(m.sample)
+    const play = PL.startPlay(T0)
+    eq(PL.playRoom(m), { run: 5.9, water: 3, stretch: true, moods: [4, 5], steps: 4, reading: true }, `${label}: what each press has to work with, read off the tiles`)
+
+    // With the clock stopped and nothing logged, the tiles are the model's own.
+    const still = PL.playedLanding(m, { ...play, clock: { since: null, sessions: [] } }, T0)
+    ok(tileModels(still.tiles) === tileModels(m.tiles), `${label}: nothing pressed, the clock stopped: the landing model's own tiles`)
+    ok(still.challenge === M.LANDING_CHALLENGE, `${label}: and its own standings`)
+
+    const open = PL.playedLanding(m, play, T0)
+    eq(open.tiles.map((t) => t.tracker.value.name), M.LANDING_TILES, `${label}: the board's order`)
+    eq(open.tiles.filter((t) => t.press).map((t) => t.press.key), PL.PLAY_KEYS, `${label}: six tiles take a press`)
+    eq(open.tiles.filter((t) => !t.press).map((t) => t.tracker.value.name), ['Weight', 'Garden log'], `${label}: Weight and Garden log take none`)
+    ok(open.tiles.every((t) => !t.press || t.press.label.startsWith(t.tracker.value.name)), `${label}: a press is named from the tile's own name (spec §8)`)
+    eq(open.tiles.filter((t) => t.press && t.press.pressed !== undefined).map((t) => [t.press.key, t.press.pressed]), [['run', false], ['stretch', false]], `${label}: Run and Stretch are on or off, both off`)
+    eq(open.tiles.filter((t) => t.press).map((t) => t.press.label), ['Run, 5.9 km logged today', 'Water. Add 1', 'Stretch done today', 'Mood. Rate today Good', 'Reading. Stop the clock', 'Kitchen reno. Tick Splashback'], `${label}: what each press is called`)
+    const others = (b) => JSON.stringify(b.tiles.filter((t) => t.tracker.rkey !== 'reading').map((t) => t.model))
+    ok(others(open) === others(still), `${label}: only Reading differs while its clock runs`)
+
+    const reading = playedTile(open, 'reading')
+    ok(playedTile(still, 'reading').model.value === '4h 31m' && reading.model.value === '4h 43m', `${label}: Reading's week counts the running clock (${reading.model.value})`)
+    eq(reading.clock, { running: true, text: 'Running · 12:00', spoken: 'Running for 12 minutes' }, `${label}: the clock opens 12 minutes in`)
+    eq(PL.playedLanding(m, play, T0 + 64_000).tiles.find((t) => t.clock).clock, { running: true, text: 'Running · 13:04', spoken: 'Running for 13 minutes 4 seconds' }, `${label}: and counts on`)
+    ok(PL.clockSeconds(play, T0) === PL.CLOCK_HEAD_START && PL.clockSeconds(play, T0 - 3_600_000) === 0, `${label}: clock seconds, never negative`)
+    ok(JSON.stringify(m.sample) === before, `${label}: the sample is not changed`)
+  }
+})
+
+group('landing play · each press logs, adds up, and comes back', () => {
+  const m = M.landingModel(MOMENTS[0][1])
+  const sampleBefore = JSON.stringify(m.sample)
+  const tilesBefore = tileModels(m.tiles)
+  const start = PL.startPlay(T0)
+  const opened = tileModels(PL.playedLanding(m, start, T0).tiles)
+  const said = []
+  let play = start
+  const press = (key, at = T0) => {
+    const r = PL.pressLanding(m, play, key, at)
+    play = r.play
+    said.push(r.said)
+    return { said: r.said, board: PL.playedLanding(m, play, at) }
+  }
+
+  // Run: the dashed bar, on then off; the standings count it.
+  let r = press('run')
+  let t = playedTile(r.board, 'run')
+  ok(`${t.model.value} ${t.model.unit}` === '20.0 of 20 km' && t.model.note === 'Goal reached' && !t.model.chart.pending, `Run logs the 5.9 km that reach the goal (${t.model.value} ${t.model.unit})`)
+  eq(t.press, { key: 'run', label: 'Run, 5.9 km logged today', pressed: true }, 'Run keeps its name and says it is on')
+  eq(r.board.challenge.rows.map((x) => [x.id, x.rank, x.value]), [['jb', 1, '58.3'], ['you', 2, '53.5'], ['mo', 3, '52.0']], 'the standings rank it')
+  ok(r.board.challenge.line === 'Now 2nd. 4.8 km to 1st.' && !/Mira|Jonas/.test(r.board.challenge.line), `the line is in ranks (${r.board.challenge.line})`)
+  ok(r.said === 'Run, 20.0 of 20 km this week. Now 2nd in Autumn kilometres.', `Run says what changed (${r.said})`)
+  r = press('run')
+  ok(tileModels(r.board.tiles) === opened && r.board.challenge === M.LANDING_CHALLENGE, 'Run pressed again is as it opened')
+  ok(/Now 3rd in Autumn kilometres\.$/.test(r.said), `and says so (${r.said})`)
+
+  // Water: a glass at a time to the goal, then back.
+  const glasses = []
+  const waterNames = []
+  for (let i = 0; i < 4; i++) {
+    r = press('water')
+    t = playedTile(r.board, 'water')
+    glasses.push(t.model.chart.value)
+    waterNames.push(t.press.label)
+  }
+  eq(glasses, [6, 7, 8, 5], 'Water adds a glass to the day’s goal, then goes back')
+  eq(waterNames, ['Water. Add 1', 'Water. Add 1', 'Water. Back to 5 glasses', 'Water. Add 1'], 'and names what the next press does')
+  ok(tileModels(r.board.tiles) === opened, 'Water is back where it was')
+
+  // Stretch: today's box.
+  r = press('stretch')
+  t = playedTile(r.board, 'stretch')
+  ok(t.model.value === '6' && !t.model.chart.days.includes('pending') && t.press.pressed === true, `Stretch ticks today (${t.model.value} days running)`)
+  r = press('stretch')
+  ok(tileModels(r.board.tiles) === opened, 'Stretch pressed again is as it opened')
+
+  // Mood: the scale's top two, then none.
+  const moods = []
+  for (let i = 0; i < 3; i++) {
+    r = press('mood')
+    t = playedTile(r.board, 'mood')
+    moods.push([t.model.metaShort, t.press.label])
+  }
+  eq(moods, [['Average 3.4', 'Mood. Rate today Great'], ['Average 3.6', 'Mood. Clear today’s rating'], ['Average 3.3', 'Mood. Rate today Good']], 'Mood rates today Good, Great, then clears it')
+  ok(tileModels(r.board.tiles) === opened, 'Mood is back where it was')
+
+  // Kitchen reno: the next step until all are done, then back.
+  const steps = []
+  for (let i = 0; i < 5; i++) {
+    r = press('kitchen')
+    t = playedTile(r.board, 'kitchen')
+    steps.push([t.model.value, t.press.label])
+  }
+  eq(steps.map((x) => x[0]), ['6 of 9', '7 of 9', '8 of 9', '9 of 9', '5 of 9'], 'Kitchen reno ticks a step at a time, then goes back')
+  ok(steps[0][1] === 'Kitchen reno. Tick Paint' && steps[3][1] === 'Kitchen reno. Untick the last 4 steps' && steps[4][1] === 'Kitchen reno. Tick Splashback', `and names the step (${steps.map((x) => x[1]).join(' | ')})`)
+  ok(tileModels(r.board.tiles) === opened, 'Kitchen reno is back where it was')
+
+  // Reading: Stop logs the session, Start runs it again.
+  r = press('reading', T0 + 7 * 60_000)
+  t = playedTile(r.board, 'reading')
+  eq(play.clock, { since: null, sessions: [19 * 60] }, 'Stop logs the 19 minutes the clock ran')
+  eq(t.clock, { running: false, text: '1h 25m today' }, 'the tile says today’s time')
+  ok(t.model.value === '4h 50m' && t.press.label === 'Reading. Start the clock', `the week counts the session (${t.model.value})`)
+  ok(r.said === 'Logged 19m of Reading. Reading, 4h 50m this week.', `Stop says what it logged (${r.said})`)
+  r = press('reading', T0 + 8 * 60_000)
+  t = playedTile(r.board, 'reading')
+  ok(play.clock.since === T0 + 8 * 60_000 && t.clock.text === 'Running · 00:00' && t.press.label === 'Reading. Stop the clock', 'Start runs it from nothing')
+  ok(r.said === 'The clock on Reading is running.', `Start says so (${r.said})`)
+  r = press('reading', T0 + 8 * 60_000)
+  ok(play.clock.sessions.length === 1 && r.said === 'The clock on Reading stopped.', 'a clock stopped at once logs nothing')
+
+  // A press with nothing to do is the same value, and says nothing.
+  const idle = PL.pressLanding(m, play, 'weight', T0)
+  ok(idle.play === play && idle.said === '' && PL.pressPlay(play, 'garden', PL.playRoom(m), T0) === play, 'Weight and Garden log take no press')
+  const none = PL.playRoom({ tiles: [] })
+  eq(none, { run: 0, water: 0, stretch: false, moods: [], steps: 0, reading: false }, 'a board with no tiles has nothing to press')
+  ok(PL.PLAY_KEYS.every((k) => PL.pressPlay(start, k, none, T0) === start), 'and no press changes it')
+
+  // The standings' figures are LANDING_CHALLENGE's own (a copy: held together here).
+  const nudge = PL.playedChallenge({ run: true }, { run: 0.1 })
+  const base = M.LANDING_CHALLENGE.rows
+  eq(nudge.rows.map((x) => [x.id, x.rank, x.value]), [['jb', 1, base[0].value], ['mo', 2, base[1].value], ['you', 3, '47.7']], 'the standings start from the challenge’s own figures')
+  ok(nudge.rows[1].fraction === base[1].fraction && nudge.line === 'Now 3rd. 4.3 km to 2nd.', `and its fractions (${nudge.line})`)
+  ok(PL.playedChallenge({ run: true }, { run: 20 }).line === 'Now 1st. 9.3 km ahead of 2nd.', 'first place reads ahead of 2nd')
+  ok(PL.playedChallenge({ run: false }, { run: 5.9 }) === M.LANDING_CHALLENGE && PL.playedChallenge({ run: true }, { run: 0 }) === M.LANDING_CHALLENGE, 'no run, the challenge itself')
+
+  ok(JSON.stringify(m.sample) === sampleBefore && tileModels(m.tiles) === tilesBefore, 'the sample and the landing model are never changed')
+  ok(said.every((x) => typeof x === 'string' && x && !EM_DASH.test(x)) && !EM_DASH.test(JSON.stringify(PL.playedLanding(m, play, T0))), 'every press says something, no em dash')
+})
+
 /* ---- D0a's ideas ------------------------------------------------------ */
 
 group('ideas · D0a in its order, each a tracker', () => {
   eq(I.IDEAS.map((i) => i.label), ['Running', 'Water', 'Mood', 'Reading', 'Sleep', 'Meditation', 'Workouts', 'Steps', 'Weight', 'Journal', 'Stretching', 'Gardening', 'Guitar practice', 'Coffee', 'Bluesky posts'], 'the artboard’s chips')
   ok(I.IDEAS.every((i) => i.id === `idea:${i.key}` && i.preset?.substrate), 'every idea has an id and a preset')
   ok(I.IDEAS.find((i) => i.key === 'bluesky').note === 'counts itself' && I.IDEAS.find((i) => i.key === 'bluesky').asked === false, 'Bluesky posts counts itself, so no check-in asks it')
-  eq(I.IDEAS.filter((i) => i.sensitive).map((i) => i.key), ['mood', 'weight'], 'mood and weight are personal')
+  eq(I.IDEAS.filter((i) => F.startVisibility(i, 'public') === null).map((i) => i.key), ['mood', 'sleep', 'weight'], 'mood, sleep and weight are health (D-35)')
   eq(I.IDEAS.filter((i) => i.slot === 'morning').map((i) => i.key), ['sleep', 'meditation', 'weight'], 'the morning ones')
   ok(I.IDEAS.filter((i) => i.asked !== false).every((i) => i.prompt && i.prompt.length <= 120 && /\?$/.test(i.prompt)), 'every asked idea carries its question')
   const groups = I.ideaGroups()
@@ -241,13 +385,33 @@ group('plan · First check-in and the count', () => {
 })
 
 group('plan · who sees each one', () => {
-  ok(F.startVisibility(by.running, undefined) === 'unlisted', 'absent default: off your profile (D-6)')
-  ok(F.startVisibility(by.running, 'public') === 'public', 'a public default is kept')
-  ok(F.startVisibility(by.mood, 'public') === 'unlisted' && F.startVisibility(by.weight, 'public') === 'unlisted', 'mood and weight start off your profile anyway')
+  ok(F.startVisibility(by.running, 'public') === 'public' && F.startVisibility(by.running, 'unlisted') === 'unlisted', 'an ordinary one starts as the account says (D-6)')
+  for (const def of ['public', 'unlisted']) ok([by.mood, by.weight, by.sleep, I.customIdea('migraines')].every((i) => F.startVisibility(i, def) === null), `a health one starts on nothing, whatever the default (${def}, D-35)`)
+  const rhr = I.ideaIndex().get('preset:athlete-rhr')
+  ok(F.startVisibility(rhr, 'public') === null, 'More ideas’ Resting heart rate too')
+  const picks = [by.sleep, by.running, by.mood]
+  const said = { 'idea:mood': 'unlisted' }
+  const visOf = (i) => said[i.id] || F.startVisibility(i, 'public')
+  eq(F.stillToPick(picks, visOf).map((i) => i.key), ['sleep'], 'finishing waits for the ones nobody has answered')
+  eq(F.stillToPick(picks, visOf, (i) => i === by.sleep), [], 'never for one a replay already tracks')
+  ok(![...I.ideaIndex().values()].some((i) => H.hasOpenHeart(i.preset)), 'no idea is a workout with heart rate, which this step couldn’t ask about')
 })
 
 group('plan · seed items through the New tracker producer', () => {
   const now = new Date(2026, 9, 18, 20, 20)
+  // Every tracker first run makes has an emoji (D-37): the idea's own, a
+  // typed idea's from its words, else its kind's.
+  {
+    const everything = [...I.ideaIndex().values()]
+    const made = F.seedItemsFor(everything, {}, { now })
+    eq(made.length, everything.length, 'every idea seeds a tracker')
+    eq(made.filter((x) => !G.emojiOf(x.fields.icon)).map((x) => x.fields.name), [], 'every idea has an emoji')
+    eq(made.filter((x) => G.emojiOf(x.fields.icon) !== x.fields.icon).map((x) => x.fields.name), [], 'and it is one emoji, whole')
+    const iconOf = (id) => made.find((x) => x.id === id)?.fields.icon
+    eq([iconOf('idea:running'), iconOf('idea:water'), iconOf('idea:guitar'), iconOf('idea:bluesky')], ['🏃', '💧', '🎸', '🦋'], 'an idea keeps its own emoji')
+    const typed = F.seedItemsFor([I.customIdea('guitar'), I.customIdea('zzqx'), I.customIdea('the of and')], {}, { now })
+    eq(typed.map((x) => x.fields.icon), ['🎸', G.GLYPH_EMOJI.yesNo, G.GLYPH_EMOJI.yesNo], 'a typed idea takes the emoji its words point at, else its kind’s')
+  }
   const items = F.seedItemsFor([...four, by.bluesky, by.weight, by.running], { 'idea:running': 'public', 'idea:mood': 'unlisted' }, { now, skip: new Set(['idea:reading']) })
   eq(items.map((x) => x.id), ['idea:running', 'idea:water', 'idea:mood', 'idea:bluesky', 'idea:weight'], 'in pick order, each once, skipping what exists')
   const get = (id) => items.find((x) => x.id === id).fields
@@ -353,13 +517,14 @@ group('plan · this device’s times only when they change', () => {
     P.probeBskyProfile(agent(async () => ({ data: { value: { displayName: 'Alex' } } })), 'did:plc:a'),
     P.probeBskyProfile(agent(async () => { throw err({ code: 'RecordNotFound', status: 400, message: 'Could not locate record' }) }), 'did:plc:a'),
     P.probeBskyProfile(agent(async () => { throw err({ status: 502, message: 'Proxy call failed (502)' }) }), 'did:plc:a'),
+    P.probeBskyProfile(agent(async () => ({ data: {} })), 'did:plc:a'),
     P.probeBskyProfile(agent(async () => { throw new TypeError('Failed to fetch') }), 'did:plc:a'),
     P.probeBskyProfile(null, 'did:plc:a'),
   ])
   group('profile · the probe tells absent from failed', () => {
     ok(results[0].status === 'found' && results[0].record.displayName === 'Alex', 'a profile is found')
     ok(results[1].status === 'absent', 'RecordNotFound is "no profile"')
-    ok(results[2].status === 'failed' && results[3].status === 'failed' && results[4].status === 'failed', 'a 5xx, a network error or no agent is "couldn’t check", never "no profile"')
+    ok(results.slice(2).every((r) => r.status === 'failed'), 'a 5xx, an answer with no record in it, a network error or no agent is "couldn’t check", never "no profile"')
   })
 }
 
@@ -468,7 +633,7 @@ group('auth words', () => {
   ok(A.signInErrorWords('') === '' && A.signInErrorWords(null) === '', 'no error, no words')
   ok(A.returnPathFor('/sign-in') === '/' && A.returnPathFor('//evil.example') === '/' && A.returnPathFor('/friends') === '/friends', 'return paths stay on this app')
   {
-    const group = 'at://did:plc:j/space/app.ethogram.group/3k'
+    const group = 'at:space/did:plc:j/app.ethogram.group/3k'
     const back = A.returnPathFor(`/friends/groups?group=${encodeURIComponent(group)}&ref=mira.test&session=s1&did=did:plc:me`)
     ok(back.startsWith('/friends/groups?') && new URLSearchParams(back.split('?')[1]).get('group') === group && !/ref=|session=|did=/.test(back), 'a deep link keeps its query, less the referral code and the callback’s own')
     ok(A.returnPathFor('/sign-in?x=1') === '/' && A.returnPathFor('/friends?ref=mira.test') === '/friends' && A.returnPathFor('/\\evil.example/x') === '/x', 'the sign-in pages go Home with a query too; a backslash never names another host')

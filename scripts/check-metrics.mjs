@@ -619,6 +619,8 @@ group('the names offered', () => {
   eq(L(work, { period: 'week' }), 'This week’s time', 'time')
   eq(L(work, { choice: 'Deep work', period: 'week' }), 'This week’s deep work', 'a category')
   eq(L(work, { aggregation: 'max', period: 'all' }), 'Longest session', 'the longest session')
+  eq(L(work, { basis: 'field', aggregation: 'max', period: 'all' }), 'Session', 'a session has no columns: no word for its most')
+  eq(L(work, { basis: 'field', aggregation: 'min', choice: 'Deep work', period: 'week' }), 'Deep work session this week', '…nor its least')
   eq(L(work, { basis: 'count', aggregation: 'count', period: 'week' }), 'Sessions this week', 'sessions')
   eq(L(ride(), { basis: 'count', aggregation: 'count', period: 'all' }), 'Rows', 'rows')
   for (const t of [run(), runM(), work, gym(), gymFree, ride()]) {
@@ -835,7 +837,7 @@ group('tiles someone else sees (P8.3): a metric reading a private column is left
     ok(!JSON.stringify(theirs).includes('145'), 'no heart rate figure anywhere in their tiles')
     // Off your profile is shown on the tracker's page; in a group's space every column is.
     eq(keys(metricTiles(withVis('unlisted'), rows, { now: NOW, hide: hide(withVis('unlisted')) })), 'week-km,avg-hr,pace', 'an off-your-profile column’s metric stays')
-    const GROUP = `at://${ME}/space/app.ethogram.group/3kg`
+    const GROUP = `at:space/${ME}/app.ethogram.group/3kg`
     const grp = { ...priv, uri: `${GROUP}/${ME}/app.ethogram.dataset/3kride`, space: GROUP }
     eq(keys(metricTiles(grp, viewerRows(grp, rows), { now: NOW, hide: hide(grp) })), 'week-km,avg-hr,pace', 'a tracker in a group space shows everything')
   } finally {

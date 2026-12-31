@@ -24,6 +24,7 @@
 // (utils/units.js#setUnitsViewer), which the store keeps current.
 
 import { fromStored, toStored } from './scale.js'
+import { formatPlaces } from './format.js'
 import * as U from './units.js'
 
 function holderOf(tracker, field) {
@@ -158,8 +159,5 @@ export function displayNumberText(tracker, display, opts = {}) {
   if (display == null || !Number.isFinite(n)) return ''
   const m = measureFor(tracker, opts)
   if (m) return U.formatNumberIn(n, U.displayUnit(m, opts), m.trim && opts.trim == null ? { ...opts, trim: true } : opts)
-  const d = figureDecimals(tracker, opts)
-  let s = n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
-  if (opts.trim && s.includes('.')) s = s.replace(/\.?0+$/, '')
-  return s
+  return formatPlaces(n, figureDecimals(tracker, opts), { trim: opts.trim })
 }

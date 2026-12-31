@@ -15,7 +15,7 @@ Scope of this file, every one read in full:
   `scripts/check-referrals.mjs`, `scripts/check-sharing.mjs`; and the in-scope
   groups of `check-tracker-models.mjs` (permalinks), `check-shell.mjs`
   (isFlowPath), `check-preview-social.mjs` (featured card words, Sleep tile),
-  `check-glyphs.mjs` (challengeGlyph).
+  `check-glyphs.mjs` (challengeEmoji).
 - Read for exact semantics of what these call (ported by other specs, quoted
   here only where a rule leaks into this scope): `services/postService.js`
   (how mentions become facets), `services/referralService.js` (`REFERRAL_TIERS`,
@@ -101,7 +101,7 @@ This spec builds on:
   `SpaceURI` (`isSpaceUri`, `parse`, `spaceOf`, `rkeyOf`, `buildSpaceUri`,
   `buildSpaceRecordUri`, `sameRepo`), `buildAtUri`, `TrackerCollection` /
   `TRACKER_COLLECTIONS`, `SpaceCopy`, `AppInfo` (`Model/AppInfo.swift`: `name`,
-  `tagline`; the port of `constants/app.js`, `[App name]` until D-14).
+  `tagline`; the port of `constants/app.js`, `Ethogram`, D-14).
 - `04-utils-core.md`: `JSCalendar` (local time, `dayKey`, `parseLocal`,
   `startOfDay`, `addingDays`), `JSFormat.formatNum` / `formatReading` /
   `pluralize`, `DateWords` (+ `DateTemplate`), `DurationText.formatDuration` /
@@ -200,22 +200,18 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
    unescaped and writes `%20`).
 4. **Date-only ISO strings parse as UTC midnight; date-times without an offset
    parse as local.** `new Date('2026-10-18')` is `2026-10-18T00:00:00Z`;
-   `new Date('2026-10-18T12:00:00')` is local noon. `challenge.challengeLifecycle`,
-   `challengeView.fmtDate`, `friendsGroups` sort keys and `Date.parse` calls go
+   `new Date('2026-10-18T12:00:00')` is local noon. `friendsGroups` sort keys and `Date.parse` calls go
    through `JSDate.parse` (01-model), which must implement exactly this. In New
-   York, `fmtDate('2026-10-01')` prints `Sep 30`.
-5. **There are two challenge lifecycles and both are used.**
-   `Challenge.lifecycle` (`challenge.js`) compares **instants** (`now < start`,
-   `now > end`, the stored datetimes as written). `Groups.phaseOf` compares
-   **local day keys** against the **date part** of the stored datetime
-   (`dayOf`), so a challenge runs all of its last day. `friendsGroups`
-   (`challengeEntries`, which hands its lifecycle to `challengeView.whenText`)
-   uses the first (`shareText` uses neither: it only calls `rankDescriptor`);
-   every `groups.js` and `challengeEdit.js` function uses the second.
-   Home's challenge card passes the second to `challengeView.js`'s
-   `whenText` and `paceLine`, and the challenge page to `paceLine`, where
-   they name a lifecycle (Swift: `ChallengeLifecycle(phase)`, 3.7). Do not
-   unify them.
+   York, the day `'2026-10-01'` names that way is September 30.
+5. **A challenge has one lifecycle: `Groups.phaseOf`.** It compares **local
+   day keys** against the **date part** of the stored datetime (`dayOf`), so a
+   challenge runs all of its first and last day, on every screen: Groups' rows,
+   Friends' strip (`friendsGroups.challengeEntries`), Home's card and the
+   challenge page. Its words are `Groups.whenWords`. Where `challengeView.js`
+   names a lifecycle (`paceLine`), the phase is passed as one (Swift:
+   `ChallengeLifecycle(phase)`, 3.7). `challenge.js` once compared the stored
+   instants (noon UTC, so a challenge ended at noon on its last day); nothing
+   does now.
 6. **A challenge's window is the date part as written.** `dayOf(iso)` is
    `/^(\d{4}-\d{2}-\d{2})/` on the string, never a time-zone conversion;
    `dayIso(key)` writes `"<key>T12:00:00.000Z"` (noon UTC) and rejects keys that
@@ -268,20 +264,20 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     No em dash (U+2014) anywhere except `formatReading`'s default dash, which
     nothing here reaches. The app name is never a literal: every string that
     names it reads `AppInfo.name` (`APP_NAME` in `src/constants/app.js`,
-    `[App name]` until D-14), and the share tagline reads `AppInfo.tagline`
-    (`APP_TAGLINE`, "Check in once or twice a day. Track anything."). The
-    one exception is `shareBoard.js`, which still carries its own old tagline
-    literal (2.18).
+    `Ethogram`, D-14), and the share tagline reads `AppInfo.tagline`
+    (`APP_TAGLINE`, "Track anything in your life, alone or with friends."), a
+    board's card too.
 14. **Nothing here is public that the web would keep private.**
     `shareableTracker` (public visibility AND not in a space),
     `myFeedItems` (public tracker outside any space, and an entry whose own
-    visibility, else its tracker's, is public), `challengeInvitePayload` and
+    visibility, else its tracker's, is public: `entryOnProfile`, which the
+    entry's page and its More ask too, web D-38), `challengeInvitePayload` and
     `boardSharePayload` (nil for anything in a space), `composeBlocker` (a
     payload whose `subject` or `trackerUri` is a space URI is refused first).
     These are the privacy gates of the social port; port them first and test
     them hardest.
 15. **Ranks, never names.** Board words (`gapWords`, `standingFor`,
-    `groupPlace`) name ranks ("4.4 km to 2nd"); `groupBoardRows` names only
+    `groupPlace`) name ranks ("4.4 km to 2nd"); `boardRows` names only
     "You" and members' display names, never a figure beside a name in copy.
 16. **`now`, `locale`, `timeZone` are parameters.** Every function that reads
     the clock or formats a date or number takes them; JS defaults
@@ -290,7 +286,7 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
     TrackerKit they are parameters without defaults, as `viewer:` is, fact 19;
     the `= Date()` and `= .current` defaults once written in section 3 were
     dropped by the fold.) `notifications.groupByDay`'s
-    "Today/Yesterday", `friendsFeed.whenWords`, `feedItem.stampOf` and `clockOf`
+    "Today/Yesterday" and `friendsFeed.whenWords`
     use English month/weekday tables, not the locale (2.0.3).
 17. **Origins are injected.** `appOrigin()` is `window.location.origin` on the
     web; on iOS it is `AppConfig.webAppURL` (03, `URL?`; the deployed web app,
@@ -378,8 +374,6 @@ One line per export: `name(signature)`: purpose. "→" is the return.
   `feedItemFromRecords` call it).
 - `whoOf(item, myDid)` → string: "you", "@handle", the name, a cut DID, or "someone".
 - `trackOf(item)` → string: "Reading · Papers" (time category) or the name.
-- `clockOf(item)` → string: "08:20" of `startedAt`, else `createdAt`, else ''.
-- `stampOf(iso)` → string: "Sat 08:20" or ''.
 - `engagementWord(item)` → string: "2 likes · 1 reply" or ''.
 - `feedItemFor(tracker, entry)` → item | null: one of your entries as a `buildFeed` row.
 - `feedItemFromRecords(entry, tracker, profile, { did, rkey })` → item | null:
@@ -493,7 +487,7 @@ Rule: `fmtFor(v, kind)` → formatter, `hasTarget(v)`, `whatWords(v)`,
 `ruleLine(v)`, `ruleSentence(v, now)`, `rowLine(v, now)` → `{ rule, when, words }`
 (was `rowSubtitle(v, now)`, which returned only `words`).
 Colour: `challengeColor(challenge, tracker)`, `colorTrackerFor(challenge, tracker, trackers, spaceOf)`,
-`challengeGlyph(v, trackerGlyph)`.
+`challengeEmoji(v, trackerEmoji)` (`challengeGlyph` until D-37).
 Ranks: `rankOrder(v)`, `rankRows(rows, v)`, `gapWords(ranked, v, fmt, unit)`.
 Standing: `daysLogged(entries, v, now, { misses })`, `standingFor({ v, status, board, entries, now })`,
 `boardMeasure(v)`, `boardSelfValue(v, { status, entries, now })`,
@@ -537,15 +531,13 @@ from `utils/format.js`, 04), `groupRowWords({ mine, members })`,
 `afterFailedCreate(beforeUris, groupsAfter, { listed })`,
 `halfMadeGroup(beforeUris, groupsAfter)`,
 `halfMadeWords({ failed, pending, owner, picked })`,
-`deleteGroupWords({ trackers })`, `groupBoardRows(ranked, v, { hrefFor })`,
+`deleteGroupWords({ trackers })`, `groups.js#boardRows(ranked, v, { hrefFor, days })`,
 `groupPlace(ranked)`, `boardLine(ranked, v)`, `remoteSpaceWhy(reason)`,
 `spaceReadReason(e)`.
 
 ### 1.12 `challenge.js`
 
 - `rankDescriptor(value)` → "Most km", "Longest streak", ….
-- `challengeLifecycle(value, now)` → 'upcoming' | 'active' | 'ended' (instants).
-- `LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }`.
 - `challengeProgressFor(challengeValue, tracker, entries, { substrateOf, deriveGoalStatus })` → status | null
   (the stopped status when the tracker's goal input is private; with no
   goal of the challenge's own, the tracker's goal less its `countFrom` and
@@ -573,13 +565,11 @@ no goal; 2.24),
 
 ### 1.14 `challengeView.js`
 
-`clamp01(n)`, `fmtDate(iso, withYear)`, `windowText(v, withYear)`,
-`challengeWindow(v, now)` → `{ totalDays, daysElapsed, daysLeft, startsInDays }`,
-`heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
+`clamp01(n)`, `heroReading(status, fmt, { target, unit })`, `readingText(status, fmt, opts)`,
 `paceLine(v, status, lifecycle, now, { withTarget })` (P9.2, 2.25),
 `valueFormatter(substrate, status, template, goal)`,
 `readingFormat(v, status)` → `{ fmt, target, unit }` (new; `AMOUNT_GOALS` beside it is private, 2.25),
-`challengeCount(total, active, joined)`, `whenText(lifecycle, win)`.
+`challengeCount(total, active, joined)`.
 
 ### 1.15 `engagement.js`
 
@@ -816,8 +806,11 @@ Where each length is used (exhaustive for this scope):
   (`MMMdy`; en-US "Oct 1, 2026", en-GB "1 Oct 2026").
 - **`toLocaleDateString` of an Invalid Date returns the string
   `"Invalid Date"`; it does not throw.** `groups.fmtDay`'s `try/catch` never
-  fires for that; `challengeView.fmtDate('nope')` returns `"Invalid Date"`.
-  Swift: return `"Invalid Date"` when the parse fails, to match.
+  fires for that.
+  Swift: return `"Invalid Date"` when the parse fails, to match. What a
+  challenge says of its window never reaches it: `ruleLine`, `ruleSentence`
+  and the "Starts" line leave out a day that names no date (2.8 `saidDay`,
+  00 C-253).
 - English-only tables (never localized): `feedItem.DAY_SHORT`
   `['Sun','Mon','Tue','Wed','Thu','Fri','Sat']`; `friendsFeed.WEEKDAY` (same) and
   `MONTH` `['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']`;
@@ -1006,9 +999,6 @@ public; `''` when no public column reads).
 **`trackOf(item)`**: `${name || 'a tracker'}${cat ? ` · ${cat}` : ''}` where
 `cat = substrate === 'time' ? choice : ''`.
 
-**`clockOf(item)`**: `timeOf(startedAt) || timeOf(createdAt)` (a parsed Date is
-always truthy, even the epoch) → local `HH:MM`; neither parses → `''`.
-**`stampOf(iso)`**: parse fails → `''`; else `"${DAY_SHORT[getDay()]} HH:MM"` local.
 **`engagementWord(item)`**: `likes = Number(likeCount) || 0`,
 `replies = Number(commentCount) || 0`; parts `"N like"/"N likes"`,
 `"N reply"/"N replies"` for those `> 0`, joined `' · '`.
@@ -1070,7 +1060,8 @@ for g in buildFeed(shown, entriesByTracker):
         t = shown tracker for it.uri
         entry = it.rkey ? entriesByTracker[it.uri].find(e => e.rkey === it.rkey) : null
         ev = entry?.value || {}
-        if !includeUnlisted && entry && !isPublic(ev.visibility ? ev : t.value): skip
+        if !includeUnlisted && entry && !entryOnProfile(t, entry): skip
+        // entryOnProfile (D-38) = isPublic(t.value) && !inSpace(t) && (!ev.visibility || isPublic(ev))
         push {
           id: it.id, uri: entry?.uri || it.uri, actorDid: did, actorHandle: handle, actorName: null, actorAvatar: '',
           trackerUri: it.uri, substrate: it.substrate, inputMethod: it.inputMethod || null,
@@ -1277,7 +1268,7 @@ for r in rows:
 for c in cards:
     c.lead = (leads non-empty ? c.items.find(i => i.uri && leads.has(i.uri)) : null) || c.items[0]
     c.id = `${c.actorDid || ''}|${c.occ ? c.occ.key : c.lead.id || c.lead.uri}`
-    c.at = c.occ?.at ? parse(c.occ.at) ?? c.newest : c.newest      // cardTime
+    c.at = cardTime(c)      // occ.at read, else the newest item with a time of its own (not `isDayOnly`), else c.newest
 stable sort cards by at desc, then newest desc
 ```
 
@@ -1359,7 +1350,8 @@ for it in card.items (oldest first):
     text = itemNote(it); text → notes.push({ id: `${it.id || it.uri}-note`, tracker: name, color, text })
 chips out: reading = chip.item.substrate === 'time' ? formatDurationPadded(seconds) : chip.reading (the FIRST item's)
            text: reading ? `${name} ${reading}` : name
-when = whenWords(cardTime(card), now)
+when = card.occ?.at, no items, or an item with a time of its own → whenWords(cardTime(card), now)
+       else the day alone: dayBefore(noon of the newest item's `date`, now) || 'Today'
 meta = card.occ ? `${occ.name} · ${when}` : (one chip ? `${chips[0].name} · ${when}` : when)
 shown = chips.length > 0 || notes.length > 0
 route = cardRoute(card, now)                                    // new
@@ -1582,6 +1574,7 @@ t = { uri: row.uri, value: v }                                                  
 amount(raw):
     time → formatDurationPadded(max(0, jsRound(Number(raw) || 0)))
     n = fmt(fromStored(Number(raw) || 0, scale), scale).replace(/\.0+$/, '')   // "12.0" → "12", "10.50" stays
+                                                                          // iOS (I-28): only on toFixed's own text; the JS turns de-DE's "1.000" into "1"
     substrate === 'list' || basis === 'count' → `${n} ${Number(raw) === 1 ? 'entry' : 'entries'}`
     m = number ? goalFigure(t, g, Number(raw) || 0, { trim: true }) : null; m != null → m   // new (07)
     unit ? `${n} ${unit}` : n
@@ -1656,12 +1649,12 @@ prints `0th`, `-1th`.)
 ```
 joinedBy = Map(p.value.challenge → p) for participations with a challenge (last wins)
 for c in challenges (dedupe by uri, first wins; skip without uri or value):
-    lifecycle = Challenge.lifecycle(v, now)                       // instants (fact 5)
+    lifecycle = phaseOf(v, now)                                   // by the reader's days (fact 5)
     if ended: end = Date.parse(`${String(v.endDate).slice(0, 10)}T23:59:59`) (LOCAL); no endDate → NaN
               drop if !isFinite(end) || now - end > 7 * DAY
     space = c.space || spaceOfUri(c.uri) || null
     entry = { uri, challenge: c, joined: joinedBy.has(uri), participation: joinedBy.get(uri) || null, space, lifecycle,
-              when: whenText(lifecycle, challengeWindow(v, now)) || (ended ? 'Ended' : ''),
+              when: whenWords(v, now),
               kind: space ? 'Group challenge' : 'Challenge', name: v.name || 'Challenge' }
 key(e): active → Date.parse(endDate || '') || Infinity; upcoming → Date.parse(startDate || '') || Infinity;
         ended → -(Date.parse(endDate || '') || 0)
@@ -1744,7 +1737,7 @@ by the second line.
   printed with `jsNumberString`).
 - `peopleWords(n)` (`person`/`people`), `memberWords(n)` (`member`/`members`).
 - `joinedCount(n)`: `x = max(0, trunc(Number(n) || 0))`; `< 1000` → `String(x)`;
-  `k = x / 1000`; `k >= 10 ? jsRound(k) : jsRound(k * 10) / 10` + `"k"`
+  `k = x / 1000`; `formatFixed(k >= 10 ? jsRound(k) : jsRound(k * 10) / 10, 1, { trim })` + `"k"` ("1,1k" in German)
   (`1050` → `1.1k`, `9950` → `10k`, `15500` → `16k`, `999999` → `1000k`).
 
 **When it runs.**
@@ -1769,7 +1762,8 @@ by the second line.
   ended → `'Ended'`; `left == null` → `''`; `left === 0` → `'Ends today'`;
   else `${plural(left, 'day')} left`.
 - `fmtDay(key, opts)`: `''` for no key; `parseLocal(key)` formatted (invalid →
-  `"Invalid Date"`). `longDay` = weekday long + day + month long
+  `"Invalid Date"`). `saidDay(iso)` = `dayOf(iso)`, or `''` for one that
+  names no date (`2026-13-45`). `longDay` = weekday long + day + month long
   ("Saturday 31 October" en-GB); `dayMonth` = day + month long ("31 October");
   `monthOf` = month long ("October").
 - `wholeMonth(v)`: both dates, same `YYYY-MM`, start ends `-01`, and the local
@@ -1878,7 +1872,8 @@ fact 19).
 | range | `Stay in range` |
 | otherwise | `Track together` |
 
-- `ruleLine(v)`: both dates → `wholeMonth && !hasTarget` →
+- `ruleLine(v)` (each date by `saidDay`, here and in `ruleSentence`): both
+  dates → `wholeMonth && !hasTarget` →
   `${what} in ${monthOf(start)}`; else `from = same YYYY-MM ? String(local getDate of start) : dayMonth(start)`,
   `${what} between ${from} and ${dayMonth(end)}`; only end →
   `${what} until ${dayMonth(end)}`; only start → `${what} from ${dayMonth(start)}`; neither → `what`.
@@ -1900,7 +1895,8 @@ fact 19).
   `labelOf(v.color) || labelOf(tpl.color) || (tracker ? labelOf(tracker) || 'grey' : hashLabel(challenge?.uri || v.name))`.
 - `colorTrackerFor(challenge, tracker, trackers, spaceOf)`: tracker; else no
   substrate → null; else `compatibleTrackers(challenge, trackers, spaceOf)[0] || null`.
-- `challengeGlyph(v, trackerGlyph = null)` = `goal.type === 'streak' && trackerGlyph ? trackerGlyph : 'trophy'`.
+- `challengeEmoji(v, trackerEmoji = null)` = `goal.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI`
+  (🏆, 05 2.7.5). It was `challengeGlyph(v, trackerGlyph)`, answering a glyph name and `'trophy'`, until D-37.
 
 **Ranks.**
 - `rankOrder(v)`: no goal type or project → `desc`; limit → `hasTarget ? asc : desc`;
@@ -1911,16 +1907,17 @@ fact 19).
 - `gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v))`:
 
 ```
-i = index of you; none → ''; mine = num(rows[i].current); null → ''
+rows = the ranked rows whose current reads as a figure
+i = index of you; none → ''; mine = num(rows[i].current)
 u = unit && substrate !== 'time' ? ` ${unit}` : ''
 o = u && !daysClean(v) ? measure(v) : null
 gapText(a, b) = !o ? fmt(|a - b|)
               : displayNumberText(tpl, |(recordToDisplay(tpl, a, o) ?? 0) - (recordToDisplay(tpl, b, o) ?? 0)|, o)
 rank 1: next = rows.find(j ≠ i && rank > 1) || rows.find(j ≠ i); none → ''
-        other = num(next.current) ?? 0; gap = |mine - other|
+        other = num(next.current); gap = |mine - other|
         gap > 0 && next.rank > 1 ? `${gapText(mine, other)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
 else:   above = last row before i with rank < rows[i].rank; none → ''
-        other = num(above.current) ?? 0; gap = |other - mine|
+        other = num(above.current); gap = |other - mine|
         gap > 0 ? `${gapText(other, mine)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 ```
 
@@ -1975,7 +1972,7 @@ board must never rely on it.
   `fmtFor(v, measure(v) && status.unit === 'days' ? 'days' : status.type)(cur)`.
 - `eyebrowFor({ space = false, visibility, count = null })`: `space ? 'Private group' :
   visibility === 'unlisted' ? 'Challenge by link' : 'Public challenge'`, then
-  `count` truthy → ` · ${peopleWords(count)}`.
+  `count` truthy → ` · ${peopleWords(count)}`. Swift takes `atGroup:` too: `Group`, before the others (00 C-301).
 - `boardNote(v, { days = false })`: `what` = project `Steps done`; streak →
   `days ? 'Days logged' : 'Streaks in days'`; time or `movingGoal` `Totals in hours and minutes`;
   countsEntries `Entries`; `challengeUnit` `Totals in ${unit}` (`Totals in mi`
@@ -2104,7 +2101,11 @@ board must never rely on it.
     metric → `Pick one of your trackers.` (tracker); scratch and no metric →
     `Pick what it counts.` (kind);
   - rules: wins non-empty and `win` not among them → `Pick how it’s won.` (win);
-    `win === 'reach' && !(Number(target) > 0)` → `Set a target above 0.` (target);
+    `win === 'reach'` → `targetProblem(m, target)` (target): the typed figure
+    (`typedNumber`, 04 §2.12.1, at the figure's places) not above 0 → `Set a target
+    above 0.`; one counted in entries, or a number with no decimals and no
+    measure, not whole → `The target is a whole number, 1 or more.`
+    (`WHOLE_TARGET`); one that would be stored as 0 → `Set a target above 0.`;
     `!jsTrim(name)` → `Give it a name.` (name); start not a day → `Pick a start and an end.` (start);
     end not a day → `Pick a start and an end.` (end); `end < start` →
     `The end is before the start.` (end); `end < dayKey(now)` →
@@ -2246,7 +2247,8 @@ function is what it was, and `unliked` is ignored.
   removed, then `…`.
 - `labelOf(t)` (private) = `clean(t.label || (t.type === 'tracker' ? t.trackerName : ''))`.
 - `canReportTarget(t, viewerDid)`: known type; string `did`; not the viewer's;
-  non-account needs `uri` starting `at://`.
+  non-account needs a `uri` that is an address, public or in a space
+  (`isAtUri`, 01 §3.4).
 - `reportSubject(t)`: not reportable (no viewer check) → nil; account →
   `{ type, did }`; else `{ type, uri, did, collection: collection || null }`.
 - `reportTitle(t)`: account `Report ${personWords(t)}`; tracker
@@ -2275,9 +2277,9 @@ error:          'Couldn’t send the report. Try again.'
 
 ### 2.12 `notifications.js`
 
-- `NS_CHALLENGE = 'to.atpota.tracker.challenge'`, `NS_ENTRY = 'to.atpota.tracker.entry'`
+- `NS_CHALLENGE = 'app.ethogram.challenge'`, `NS_ENTRY = 'app.ethogram.entry'`
   (literal; mirror `TRACKER_COLLECTIONS`).
-- `TYPE_WORD = { challenge_invite: 'Invite', challenge_join: 'Join', follow: 'Follow', like: 'Like', comment: 'Reply', referral: 'Referral' }`.
+- `TYPE_WORD = { challenge_invite: 'Invite', challenge_join: 'Join', follow: 'Follow', like: 'Like', comment: 'Reply', referral: 'Referral', group_invite: 'Invite', group_admitted: 'Group', group_requests: 'Group' }`.
 - `notificationTime(n)` = `new Date(n?.indexed_at || n?.created_at || 0).getTime()`:
   ms, `0` when both are falsy, `NaN` when the string does not parse.
 - `textFor(n)`: `who = actor_handle ? '@' + handle : 'Someone'`; invite →
@@ -2285,7 +2287,15 @@ error:          'Couldn’t send the report. Try again.'
   `${who} joined your challenge`; follow → `${who} followed you`; like →
   `${who} liked your entry`; comment → `${who} replied: ${record.text || ''}`;
   referral → `${who} joined through your invite`; else `${who} sent you a notification`.
-- `targetFor(n)`: follow/referral → `{ kind: 'profile', did, handle: || null }`
+- The rows the app makes itself about an Atmosphere Group
+  (`atgroups.js#groupNotifications`, Swift `AtGroups.notificationRows`): the
+  actor is the group, and `group_name` its name. `group_invite` →
+  `${group_name || 'A group'} invited you to join`; `group_admitted` →
+  `You’re in ${group_name || 'the group'}`; `group_requests` →
+  `${waitingWords(record.count)} to join ${group_name || 'your group'}`, with
+  `waitingWords` `One person is waiting` or `${n} people are waiting`.
+- `targetFor(n)`: one of those three → `{ kind: 'group', ref }`, the group's
+  handle, else its DID, or null with neither. Follow/referral → `{ kind: 'profile', did, handle: || null }`
   or null without `actor_did`; no `subject_uri` → null; invite, join, or
   collection challenge → `{ kind: 'challenge', uri }`; like or collection entry →
   `{ kind: 'activity', uri }`; else `{ kind: 'record', uri }`. A comment on an
@@ -2414,12 +2424,12 @@ lastSpace = utf16LastIndex(of: ' ', in: cut)           // UTF-16 offset!
 ### 2.16 `shareText.js`
 
 Constants: `APP_NAME` and `TAGLINE` come from `src/constants/app.js`
-(`APP_NAME = '[App name]'`, re-exported here; `TAGLINE = APP_TAGLINE =
-'Check in once or twice a day. Track anything.'`). In Swift they are
-`AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so naming the
-app (D-14) changes every post and card at once. Below, `${APP_NAME}` stands
-for that name; with the placeholder a card title reads `Run · [App name]`.
-`TAIL = 'Your records stay in your own account, not in the app.'` (inline in the JS).
+(`APP_NAME = 'Ethogram'`, re-exported here; `TAGLINE = APP_TAGLINE =
+'Track anything in your life, alone or with friends.'`). In Swift they are
+`AppInfo.name` and `AppInfo.tagline` (01), read, never copied, so the name
+(D-14) is on every post and card at once. Below, `${APP_NAME}` stands for
+that name; a card title reads `Run · Ethogram`.
+`TAIL = 'Your records stay in your own account.'` (inline in the JS).
 
 **`logPostText({ trackerName, kind, valueText, streak, note, custom, includeStreak = true, event = 'log', period = '', total = false })`**:
 
@@ -2474,9 +2484,9 @@ identical with `challenge` for `league` (`“a challenge”`, `Challenge · ${AP
 `Join this challenge and track together in the Atmosphere.`).
 
 - `referralInviteText()` = `I’m tracking my habits and goals on ${APP_NAME}, an open app in the Atmosphere where your data stays yours.`
-  (with the placeholder: `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`).
+  (with the placeholder: `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`).
 - `inviteCardEmbed({ link, handle })`: `who = handle ? '@' + handle minus leading @ : ''`;
-  title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on [App name]` without a handle);
+  title `collapseWS(`Join ${who} on ${APP_NAME}`)` trimmed (`Join on Ethogram` without a handle);
   description `${TAGLINE} ${TAIL}`.
 - `widgetPostText({ title, valueText, sublabel })` =
   `${title || 'My progress'}${valueText ? `: ${valueText}` : ''}${sublabel ? ` (${sublabel})` : ''}`.
@@ -2657,13 +2667,8 @@ workoutShareLine(tracker, list):
 
 ### 2.18 `shareBoard.js`
 
-- `clip` as 2.16. **`TAGLINE` is not 2.16's**: `shareBoard.js` keeps its own
-  literal, `const TAGLINE = 'Track your habits and goals in the Atmosphere.'`,
-  which #159 did not move to `constants/app.js`. So a board's card ends with
-  the old sentence while a chart's card (built by `widgetCardEmbed`, 2.16)
-  ends with `APP_TAGLINE`. The port follows the web as it is (`ShareBoard.tagline`,
-  3.10); section 6 item 11 asks the owner. `APP_NAME` is 2.16's (imported
-  from `shareText.js`).
+- `clip`, `APP_NAME` and `APP_TAGLINE` are 2.16's: a board's card ends with the
+  sentence every card ends with.
 - Every `widgetTile` call takes the `now` the tile drew with (a new trailing
   `now = new Date()` on all four functions), so the post says what the
   person was looking at. In Swift every `ShareBoard` function that draws a
@@ -2700,7 +2705,8 @@ reads empty → false
   (new) Every `widgetTile` call in this file passes `broadcastRows(tracker,
   entries)` (08: each row's public values, never the joined row), not
   `entries`; `chartHeldBack` itself reads the raw `entries` (it needs their
-  parts).
+  parts). And every one builds its tile for others (`forOthers`; Swift
+  `viewer.forOthers`), so a chart's post is in American English (00 C-274).
 - `chartLine(widget, tracker, entries, now)` =
   `${clip(m.heading, 40)}: ${clip(value, 30)}${m.note ? ` (${clip(m.note, 40)})` : ''}`
   with `value = jsTrim(`${m.value}${m.unit ? ' ' + m.unit : ''}`)`.
@@ -2717,8 +2723,7 @@ reads empty → false
   `headings` = unique tile headings of `shown` (tiles over `broadcastRows`); og
   `[kind: 'log', title: name, subtitle: clip(headings.join(' · '), 120), handle]`;
   link `shareUrl(og + [ref: handle || did, to: profileSharePath(session)])`;
-  embed title `${name} · ${APP_NAME}`, description `${clip(headings.join(', '), 200)}. ${TAGLINE}`
-  (this file's own `TAGLINE`, above);
+  embed title `${name} · ${APP_NAME}`, description `${clip(headings.join(', '), 200)}. ${APP_TAGLINE}`;
   `{ kind: 'log', message, embed, link, ogImageUrl, subject: dashboard.uri || nil, omitted: nil when empty }`.
 
 ### 2.19 `shareLog.js`
@@ -2726,6 +2731,10 @@ reads empty → false
 - `goalPeriodWords(goal)`: needs `scope === 'current'`; day `today`, week
   `this week`, month `this month`, rolling `in the last ${Number(rollingWindowDays) || 7} days`; else `''`.
 - `withUnit(n, unit) = formatNum(n) + (unit ? ' ' + unit : '')`.
+- **A post's figures are in American English** (2026-12-26, 00 C-274): the
+  whole of `logShareFigure` runs inside `format.js#forOthers`, and in Swift
+  every figure below, `withUnit`'s and "x of y"'s too, prints in
+  `viewer.forOthers.locale`. Its dates ("since 1 Jan") stay the writer's.
 - **`logShareFigure(tracker, entries, { valueScaled = null, now })`**
   → `{ valueText: '', period: '', total: false, streak: 0 }` by default:
 
@@ -2765,8 +2774,8 @@ the figure since then, and `period` names the day:
 far"). The goal's post (2.16's `event goal`: 02's auto-share when the
 goal is met, 02 §5.15) puts the same period after the name: `Hit my
 goal on Pages since 1 Dec: 3 of 3.` (en-US `since Dec 1`), its card
-`Goal reached: Pages`, `3 of 3 since 1 Dec · Check in once or twice a
-day. Track anything.`. A goal counting every entry has no period there
+`Goal reached: Pages`, `3 of 3 since 1 Dec · Track anything in your
+life, alone or with friends.`. A goal counting every entry has no period there
 (`Hit my goal on Steps: 5 of 3.`; `event goal` never reads `total`),
 and a record (`valueScaled`) none (`New best on Run: 10.2 km.`).
 
@@ -2879,7 +2888,7 @@ the URLs, and `PostService` uploads the `/api/og` PNG as a card's thumb, 03):
 - `/api/og` draws a 1200×630 PNG in Concept D's light colours (P7.2): the
   brand mark and `APP_NAME` top left; `@handle` top right unless the title
   already contains `@handle` (case-insensitive, so a referral's `Join @handle
-  on [App name]` names it once); then the kind's label in the caption voice,
+  on Ethogram` names it once); then the kind's label in the caption voice,
   the title, the figure (`value`, with `unit` after or under it) and the
   `subtitle`. Labels: `challenge` Challenge, `invite` Invitation, `log`
   Progress, `goal` Goal reached, `record` Personal record, `streak` Streak,
@@ -2915,7 +2924,7 @@ the URLs, and `PostService` uploads the `/api/og` PNG as a card's thumb, 03):
   of the eight display fields that are set, in the order `kind, title,
   subtitle, value, unit, handle, route, color` (`route` and `color` new).
   Someone who sees the page itself (scripts and meta refresh
-  off) sees the mark and one link, `Continue to [App name]`.
+  off) sees the mark and one link, `Continue to Ethogram`.
 
 **Where a `/s` link lands: `AppLinks.shareDestination(query:)`.** `api/share.js`
 computes the in-app address inside its handler; the port needs the same
@@ -3035,10 +3044,6 @@ else { kind: 'record', actor, nsid, rkey, space: null, suffix }       // any suf
   `Longest streak`; reach → decrease `trim(`Lowest ${unit}`)` else
   `trim(`Most ${unit || 'progress'}`)`; range → `Best adherence`; limit →
   `trim(`Least ${unit || 'usage'}`)`; else `Ranked by goal`.
-- **`challengeLifecycle(value, now)`**: `start = startDate ? new Date(startDate) : null`
-  (date-only = UTC midnight); `now < start` → upcoming; `now > end` → ended;
-  else active. An invalid date compares false both ways (active).
-- `LIFECYCLE_LABEL = { upcoming: 'Upcoming', active: 'Active', ended: 'Ended' }`.
 - **`challengeProgressFor(cv, tracker, entries, { substrateOf, deriveGoalStatus })`**:
   nil without cv or tracker; then (new) `problem = challengeCountProblem(tracker,
   cv.goal)` (08: the column or total the goal is bound to is private on this
@@ -3276,22 +3281,25 @@ end editable && end !== curEnd:
     !DAY → end 'Pick an end.'; start && end < start → end 'The end is before the start.'
     min && end < min → end (reason is laterOnly or laterUnknown ? that reason : 'It can’t end in the past.'); fields.endDate = dayIso(end)
 else if start && curEnd && end < start → start 'The start is after the end.'
-untouched = !!measuredOpts(v) && model.target && Number(draft.target) === Number(model.target.value)
+untouched = !!measuredOpts(v) && model.target && typedNumber(draft.target) === Number(model.target.value)
 target editable && !untouched && draft.target not undefined/null/'':
-    stored = targetToStored(v, draft.target); nil → target 'Give it a target above 0.'
+    stored = targetToStored(v, draft.target)
+    a count, or a free amount whose step is 1, and the typed figure not whole → target 'The target is a whole number, 1 or more.'
+    !(stored > 0) → target 'Give it a target above 0.'      // nil, and one too small to be stored as anything but 0
     stored !== Number(goal.targetValue) → fields.goal = { ...goal, targetValue: stored }
 ```
 
   `untouched` (new): a measured target left as it was shown writes nothing,
   because read back from the viewer's unit it would not be the stored figure
-  (62.14 mi is not 100 km to the metre). `Number(draft.target)` is JS
-  `Number` (`jsNumber`, `" 62.14 "` → 62.14); a draft target of `''` or
+  (62.14 mi is not 100 km to the metre). The draft's target is read by
+  `typedNumber` (04 §2.12.1: `" 62.14 "` and `"62,14"` → 62.14, `"1,500"` →
+  1500 in English); one of `''` or
   `null` is `0` there and `undefined` is NaN, and neither equals a target
   above 0 (Swift's nil takes either reading: the outcome is the same).
 
   Swift: `ChallengeEditDraft.target` is the field's `String?` and
   `targetToStored` takes a `Double?`, so `editFields` converts with
-  `jsNumber(draft.target)` (01-model) after the nil/empty test: `"abc"` →
+  `typedNumber(draft.target)` after the nil/empty test: `"abc"` →
   NaN → nil → `Give it a target above 0.`; `" 12 "` → 12 (JS `Number` trims).
 
   `description: undefined` means "remove the key" (store `updateChallenge`).
@@ -3324,24 +3332,9 @@ also   = others.length
 ### 2.25 `challengeView.js`
 
 - `clamp01(n)`: finite → clamp to 0...1; else 0.
-- `fmtDate(iso, withYear = false)`: `''` without; `new Date(iso)` (date-only =
-  UTC midnight) formatted `{ month: 'short', day: 'numeric' }` (+ year);
-  invalid → `"Invalid Date"`.
-- `windowText(v, withYear)`: `[fmtDate(start), fmtDate(end)].filter(Boolean).join(' – ')` (U+2013).
-- `parseDay(iso)`: local noon of `iso.slice(0, 10)` or nil.
-- **`challengeWindow(v, now)`** (ms arithmetic, keep it). `start =
-  parseDay(v.startDate)`, `end = parseDay(v.endDate)` (local noon of the date
-  part, so `'2026-11-01T00:00:00.000Z'` and `'2026-11-01'` give the same
-  `start`); `now` is the real instant (not a noon):
-
-```
-startsInDays = start && now < start ? max(0, ceil((start - now) / 86400000)) : null
-!start || !end || end < start → { null, null, null, startsInDays }
-totalDays   = max(1, jsRound((end - start) / DAY) + 1)
-daysElapsed = min(totalDays, max(1, floor((now - start) / DAY) + 1))
-daysLeft    = max(0, jsRound((end - now) / DAY))
-```
-
+- `fmtDate`, `windowText`, `whenText` and `challengeWindow` had no caller but
+  the checks (every screen says `Groups.whenWords`, fact 5) and are gone from
+  both apps (2026-12-26).
 - `heroReading(status, fmt = formatNum, { target = fmt, unit } = {})`: (new)
   `status?.stopped` → `{ big: nil, unit: '', paired: false }`; `u = unit ??
   (status.unit || '')` (`??`: a caller's `unit: ''` stays `''`); `cur`, `tgt`
@@ -3437,11 +3430,6 @@ daysLeft    = max(0, jsRound((end - now) / DAY))
   `measuredFigure(...) ?? ""` stands in for the JS `null`.
 - `challengeCount(total, active, joined)` = `${total} challenge(s)` +
   ` · ${active} running` + ` · ${joined} joined` (each when truthy).
-- `whenText(lifecycle, win)`: upcoming with `startsInDays != null` →
-  `Starts in ${n} day(s)`; active with `daysLeft != null` → `Ends today` (0) /
-  `${n} day(s) left`; else nil. `friendsGroups.js#challengeEntries` passes
-  `challengeLifecycle`'s lifecycle, Home's challenge card `phaseOf`'s phase
-  (fact 5).
 
 ### 2.26 `spacesCreate.js`
 
@@ -3560,32 +3548,27 @@ for t in trackers (skip without uri, skip when spaceOf(t)):      // archived inc
   `Your ${n} trackers in it (${named}) go too${withEntries}.`; then
   ` Everyone else loses access to the group, its challenges and what they keep in it. What their apps have already synced can’t be recalled.`;
   button `Delete it and ${plural(n, 'tracker')}`.
-- `groupBoardRows(ranked, v, { hrefFor })`: `order = rankOrder(v)`; `days =
-  streak`; `vals = rows.map(r => Number(r.current)).filter(isFinite)`:
-  **`Number(null)` is 0, so a row whose `current` is `null` is in `vals` as
-  0** (only an absent/`undefined` current, `NaN`, is left out). The JS caller
-  (`hooks/useGroups.js`) always writes `current: r.status?.current ?? null`,
-  so in Swift a `nil` `current` counts as **0** in `vals` (an `asc` board
-  with an unread member then has `top = 0`), while `known` below still treats
-  it as unknown. `top = vals ? (asc ? min : max) : 0`;
-  `fmt = fmtFor(v, days ? 'streak' : 'reach')`; per row: `known = current != null && finite`;
-  `fraction = !known ? 0 : asc ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0`,
-  clamped 0...1; `{ id: r.id || r.did, rank, name: you ? 'You' : name || 'A member', value: known ? fmt(cur) : '', fraction, you, href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`.
-  (With `asc` and a leader at 0, or any member with a `null` current, everyone
-  else's bar is 0 and a 0 row's is 1: keep. Re-run: `[a 1, b 4 you, c null]`
-  on `{number s1, limit 5}` → fractions `[0, 0, 0]`; with c's `current`
-  absent (`undefined`) → `[1, 0.25, 0]`. Swift reproduces the first.)
+- `boardRows(ranked, v, { hrefFor, days = false })` (`groups.js`; one for a
+  challenge's page, a group's board and the featured challenge): `order =
+  rankOrder(v)`; `vals` = the currents that read as a figure (`num`, so not
+  `null`); `top = vals ? (asc ? min : max) : 0`; `fmt = fmtFor(v, days || goal
+  is a streak ? 'streak' : 'reach')`; per row: `cur = num(current)`;
+  `fraction = cur == null ? null : asc ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0`,
+  clamped 0...1; `{ id: r.id || r.did, rank, name: you ? 'You' : name || 'A member', value: cur == null ? '' : fmt(cur), fraction, you, href: you || !did || !hrefFor ? nil : hrefFor(did, r) }`.
+  A figure that couldn't be read has no value and no bar, and never counts as
+  the leader's (00 C-252): `[a 1, b 4 you, c null]` on `{number s1, limit 5}`
+  → fractions `[1, 0.25, nil]`.
 - `groupPlace(ranked)`: you on it, at least 2 rows, your current non-null →
   `{ strong: ordinal(rank), rest: `of ${n}` }`.
 - `boardLine(ranked, v)`: `together = togetherWords(ranked, v)`;
   `what = boardNote(v, { days: streak })`; `together ? `${together}. ${what}` : what`.
-- (since `ddecb23`, no code change here) `groupBoardRows`, `groupPlace` and
+- (since `ddecb23`, no code change here) `boardRows`, `groupPlace` and
   `boardLine` read through 2.8's `fmtFor`, `togetherWords` and `boardNote`,
   so a measured challenge's group board prints in the viewer's units
   (`"14.10"`, `"214 km together. Totals in km, …"`) and a moving-time one as
   durations; each Swift function takes `viewer:` for that (fact 19). A
   member whose tracker stopped counting (fact 20) has `current: null`, so
-  their row reads `''` and is unknown to `known` (the rows come from
+  their row reads `''` with no bar (the rows come from
   `useSpaceLeaderboard.js`, which scores members with `challengeProgressFor`,
   through `useGroups.js#useGroupBoard`, `current: r.status?.current ?? null`).
   `challengeCountProblem` is nil for a tracker in a space (08), so a group
@@ -3620,6 +3603,12 @@ default:     'It’s kept in a private space, and it couldn’t be read just now
 ---
 ## 3. Swift mapping
 
+**As built (2026-12-25).** The code blocks below were written before the
+files. Where a name, a type or a parameter differs from the Swift file, the
+file is right; the differences the build noted are in this spec's log
+("As built", at the end). The behaviour in §1 and §2, as corrected there, is
+binding on both.
+
 ### 3.1 Files
 
 All under `ios/Packages/TrackerKit/Sources/TrackerKit/`. Foundation only.
@@ -3640,7 +3629,7 @@ the folder of its source file (00 §4.6): `Util/Core/` for 5.1 (built),
 | `Util/Social/Friends/FriendsBluesky.swift` | `friendsBluesky.js` | `FriendsBluesky`, `BlueskySuggestion` |
 | `Util/Social/Challenges/Challenge.swift` | `challenge.js` | `Challenge` (namespace), `ChallengeLifecycle`, `ChallengeMetric`, `ParticipantRow` |
 | `Util/Social/Challenges/ChallengeEdit.swift` | `challengeEdit.js` | `ChallengeEdit`, `EditLock`, `TargetField`, `EditModel`, `EditFieldState`, `ChallengeEditDraft`, `ChallengeEditFields`, `FieldChange`, `EditProblem`, `LeaveModel` |
-| `Util/Social/Challenges/ChallengeReadings.swift` | `challengeView.js` | `ChallengeReadings` (13-screens calls it `ChallengeView`; renamed, section 6), `ChallengeWindow`, `HeroReading`, `ReadingFormat` (new) |
+| `Util/Social/Challenges/ChallengeReadings.swift` | `challengeView.js` | `ChallengeReadings` (13-screens calls it `ChallengeView`; renamed, section 6), `HeroReading`, `ReadingFormat` (new) |
 | `Util/Social/Groups/Groups.swift` | `groups.js` (words, window, measure, rule, colour, ranks, standing) | `Groups`, `WindowDays`, `Phase`, `RankOrder`, `RankedRow`, `Standing`, `BoardMeasure`, `GroupChoice`, `RowLine` |
 | `Util/Social/Groups/GroupsJoin.swift` | `groups.js` (joining) | `JoinModel`, `JoinOption`, `JoinCheckin`, `ActionMain` |
 | `Util/Social/Groups/GroupsDraft.swift` | `groups.js` (starting one) | `ScratchKind`, `ChallengeDraft`, `DraftMetric`, `MetricTarget` (new), `WinOption`, `DraftProblem`, `DraftStep`, `TakePart`, `ChallengeFields` |
@@ -3846,7 +3835,6 @@ public extension FeedItem {
 }
 
 public enum FeedWords {
-    public static let dayShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     public static func words(_ s: String?, max: Int = 22) -> String
     public static func isTextPayload(_ item: FeedItem?) -> Bool
     public static func isNotes(_ item: FeedItem?) -> Bool
@@ -3855,8 +3843,6 @@ public enum FeedWords {
     public static func detailText(_ item: FeedItem?, viewer: UnitsViewer) -> String          // feedDetailText
     public static func who(_ item: FeedItem?, myDid: String?) -> String                        // whoOf
     public static func track(_ item: FeedItem?) -> String                                      // trackOf
-    public static func clock(_ item: FeedItem?, cal: JSCalendar) -> String          // clockOf
-    public static func stamp(_ iso: String?, cal: JSCalendar) -> String             // stampOf
     public static func engagementWord(_ item: FeedItem?) -> String
 }
 ```
@@ -4131,7 +4117,6 @@ public enum Challenge {
     public static let templateKeys = ChallengeTemplate.templateKeys
     public static let substrates: [Substrate] = [.number, .time, .list, .dataset, .project]     // CHALLENGE_SUBSTRATES
     public static func rankDescriptor(_ v: ChallengeValue?, viewer: UnitsViewer) -> String     // "Most km" / "Most mi"
-    public static func lifecycle(_ v: ChallengeValue?, now: Date) -> ChallengeLifecycle           // instants (fact 5)
     /// challengeProgressFor: the goal engine is injected (04's GoalEngine). The stopped status
     /// (stopped = FieldPrivacy.challengeCountProblem) comes back before any entry is read.
     /// With no challenge goal, the tracker's own goal is read without countFrom and startDate (P9.3, 2.23):
@@ -4236,7 +4221,6 @@ public enum ChallengeEdit {
 }
 
 // Util/Social/Challenges/ChallengeReadings.swift
-public struct ChallengeWindow: Sendable, Hashable { public var totalDays: Int?; public var daysElapsed: Int?; public var daysLeft: Int?; public var startsInDays: Int? }
 public struct HeroReading: Sendable, Hashable { public var big: String?; public var unit: String; public var paired: Bool }
 /// readingFormat (new): `unit` nil = the status's own (JS undefined).
 public struct ReadingFormat: Sendable {
@@ -4246,9 +4230,6 @@ public struct ReadingFormat: Sendable {
 }
 public enum ChallengeReadings {
     public static func clamp01(_ n: Double) -> Double
-    public static func fmtDate(_ iso: String?, withYear: Bool = false, words: DateWords) -> String
-    public static func windowText(_ v: ChallengeValue?, withYear: Bool = false, words: DateWords) -> String
-    public static func challengeWindow(_ v: ChallengeValue?, now: Date, cal: JSCalendar) -> ChallengeWindow
     /// `target` nil = `fmt`; `unit` nil = the status's (`??`: "" stays ""). Stopped → big nil.
     public static func heroReading(_ s: GoalStatus?, fmt: (Double) -> String, target: ((Double) -> String)? = nil,
                                    unit: String? = nil) -> HeroReading
@@ -4268,8 +4249,6 @@ public enum ChallengeReadings {
     public static func readingFormat(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale,
                                      viewer: UnitsViewer) -> ReadingFormat
     public static func challengeCount(total: Int, active: Int, joined: Int) -> String
-    /// FriendsGroups passes Challenge.lifecycle's; Home's card ChallengeLifecycle(Groups.phaseOf(…)) (3.7; fact 5).
-    public static func whenText(_ lifecycle: ChallengeLifecycle, _ w: ChallengeWindow?) -> String?
 }
 ```
 
@@ -4292,7 +4271,7 @@ public enum Groups {
     public static func ordinal(_ n: Double?) -> String
     public static func peopleWords(_ n: Int) -> String
     public static func memberWords(_ n: Int) -> String
-    public static func joinedCount(_ n: Double?) -> String
+    public static func joinedCount(_ n: Double?, locale: Locale) -> String
     // window
     public static func dayOf(_ iso: String?) -> String
     public static func dayIso(_ key: String?) -> String?
@@ -4327,7 +4306,7 @@ public enum Groups {
     public static func challengeColor(_ c: ChallengeRef?, tracker: TrackerRef? = nil) -> String          // label id or "grey"
     public static func colorTrackerFor(_ c: ChallengeRef?, tracker: TrackerRef?, trackers: [TrackerRef],
                                        spaceOf: ((String?, String?) -> String?)? = nil) -> TrackerRef?
-    public static func challengeGlyph(_ v: ChallengeValue?, trackerGlyph: String? = nil) -> String
+    public static func challengeEmoji(_ v: ChallengeValue?, trackerEmoji: String? = nil) -> String   // challengeGlyph until D-37
     // ranks
     public static func rankOrder(_ v: ChallengeValue?) -> RankOrder
     public static func rankRows(_ rows: [RankedRow], _ v: ChallengeValue?) -> [RankedRow]
@@ -4347,7 +4326,7 @@ public enum Groups {
     public static func boardSelfValue(_ v: ChallengeValue?, status: GoalStatus? = nil, entries: [EntryRef]? = nil, now: Date,
                                       cal: JSCalendar) -> Double?
     public static func boardValue(_ v: ChallengeValue?, status: GoalStatus?, locale: Locale, viewer: UnitsViewer) -> String
-    public static func eyebrowFor(space: Bool = false, visibility: String?, count: Int? = nil) -> String
+    public static func eyebrowFor(space: Bool = false, atGroup: Bool = false, visibility: String?, count: Int? = nil) -> String
     public static func boardNote(_ v: ChallengeValue?, days: Bool = false, viewer: UnitsViewer) -> String
     public static func togetherWords(_ rows: [RankedRow], _ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     // groups
@@ -4365,8 +4344,7 @@ public struct RankedRow: Sendable, Hashable {
     public var rank: Int = 0
 }
 
-/// A phase where a lifecycle is read (ChallengeReadings.paceLine, whenText): case for case, never fails.
-/// The value only: Challenge.lifecycle and Groups.phaseOf stay two readings (fact 5).
+/// A phase where a lifecycle is read (ChallengeReadings.paceLine): case for case, never fails.
 public extension ChallengeLifecycle {
     init(_ phase: Groups.Phase)      // .upcoming → .upcoming, .active → .active, .ended → .ended
 }
@@ -4374,21 +4352,18 @@ public extension ChallengeLifecycle {
 
 **A phase passed as a lifecycle.** Home's challenge card and the
 challenge page pass `phaseOf`'s phase where `challengeView.js` names a
-lifecycle: `whenText(phaseOf(v, now), challengeWindow(v, now))` and
-`paceLine(v, status, phaseOf(v, now), now, { withTarget: true })`
+lifecycle: `paceLine(v, status, phaseOf(v, now), now, { withTarget: true })`
 (`HomeChallenge.jsx` lines 90 and 153), and `paceLine(v, status, phase,
 now)` with `phase = phaseOf(v, now)` (`Challenge.jsx` lines 582 and
 756). `Groups.Phase` and `ChallengeLifecycle` hold the same three
 values, so Swift converts with `ChallengeLifecycle(phase)`, which never
 fails (no `rawValue` lookup, no force unwrap). One initializer, not
-overloads of `paceLine` and `whenText` taking `Groups.Phase`: each
+an overload of `paceLine` taking `Groups.Phase`: each
 reader of a lifecycle keeps one signature, and a later one takes a phase
 the same way. It is declared in `Groups.swift` (section 4's step 7),
 which already reads `Challenge.swift` (step 6), so `Challenge.swift`
-names nothing of `Groups`. It converts the value only: which reading a
-screen passes is the web's (fact 5), `Groups.phaseOf`'s local days for
-Home's card and the challenge page, `Challenge.lifecycle`'s instants for
-`FriendsGroups.challengeEntries`.
+names nothing of `Groups`. `FriendsGroups.challengeEntries` converts the
+same way.
 
 ```swift
 // Util/Social/Groups/GroupsJoin.swift
@@ -4511,7 +4486,8 @@ workout, the fallback for an unknown sport), and that `Sport` is what
 (`scale: '1'` in check-groups) and `clamp6` coerces it with `Number`, so the
 screen converts the text with `jsNumber` (NaN → 0) before storing it;
 `emptyDraft` holds `0`, as the JS. `target` stays a `String` (the JS keeps
-`''` and tests `Number(target) > 0`). `goalForWin` returns a `JSONObject`,
+`''` and tests `typedNumber(target) > 0`, so `"2,5"` is 2.5 and `"1,500"` 1500
+in English; every reader of a draft takes the viewer's `locale:`). `goalForWin` returns a `JSONObject`,
 which is unordered (C-33): a test against the JS output compares semantically
 (`JSONValue ==`), never the serialized key order.
 
@@ -4549,7 +4525,7 @@ public struct CleanGroupDraft: Sendable, Hashable { public var name: String; pub
 public struct NewGroupProblem: Sendable, Hashable { public var field: String?; public var message: String }
 public enum FailedCreate: Sendable, Hashable { case made(String), none, unsure }
 public struct DeleteGroupWords: Sendable, Hashable { public var description: String; public var button: String }
-public struct GroupBoardRow: Sendable, Hashable { public var id: String; public var rank: Int; public var name: String; public var value: String; public var fraction: Double; public var you: Bool; public var href: String? }
+public struct GroupBoardRow: Sendable, Hashable { public var id: String; public var rank: Int; public var name: String; public var value: String; public var fraction: Double; public var you: Bool; public var href: String?; public var trackerURI: String? { get } /* href when it is an address (01 isAtURI): the tracker a press opens; nil: a profile */ }
 /// formsWithPrivateColumns' row (new): Just you's row for a form outside a space that keeps
 /// private columns, or a workout's routes, in the personal space.
 public struct PrivateFormRow: Sendable, Hashable, Identifiable {
@@ -4581,8 +4557,8 @@ public enum SpacesView {
     public static func halfMadeGroup(before: [String], after: [(uri: String, mine: Bool)]) -> String?
     public static func halfMadeWords(failed: GroupStepFailure?, pending: [String], owner: String?, picked: Int) -> String
     public static func deleteGroupWords(trackers: [(name: String?, entries: Int)]) -> DeleteGroupWords
-    public static func groupBoardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, hrefFor: ((String, RankedRow) -> String?)? = nil,
-                                      locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow]
+    // in Groups: public static func boardRows(_ ranked: [RankedRow], _ v: ChallengeValue?, days: Bool = false,
+    //     hrefFor: ((String, RankedRow) -> String?)? = nil, locale: Locale, viewer: UnitsViewer) -> [GroupBoardRow]
     public static func groupPlace(_ ranked: [RankedRow]) -> Groups.Standing?          // kind unused ("")
     public static func boardLine(_ ranked: [RankedRow], _ v: ChallengeValue?, locale: Locale, viewer: UnitsViewer) -> String
     public static func remoteSpaceWhy(_ reason: RemoteSpaceReason?) -> String
@@ -4655,12 +4631,12 @@ public enum Moderation {
 // Util/Social/Notifications.swift
 public struct NotificationRow: Sendable, Hashable, Codable {     // a trackerapp_notifications row (snake_case keys)
     public var id: JSONValue?; public var key: String?; public var type: String?
-    public var actorDid: String?; public var actorHandle: String?
+    public var actorDid: String?; public var actorHandle: String?; public var groupName: String?
     public var subjectUri: String?; public var subjectCollection: String?
     public var record: JSONObject?; public var indexedAt: String?; public var createdAt: String?
-    // CodingKeys: actor_did, actor_handle, subject_uri, subject_collection, indexed_at, created_at
+    // CodingKeys: actor_did, actor_handle, group_name, subject_uri, subject_collection, indexed_at, created_at
 }
-public enum NotificationTarget: Sendable, Hashable { case profile(did: String, handle: String?), challenge(String), activity(String), record(String) }
+public enum NotificationTarget: Sendable, Hashable { case profile(did: String, handle: String?), challenge(String), activity(String), group(ref: String), record(String) }
 public struct NotificationDay: Sendable, Hashable { public var key: String; public var label: String; public var today: Bool; public var count: Int; public var countText: String; public var rows: [(n: NotificationRow, at: Date?)] }
 public enum Notifications {
     public static let typeWord: [String: String]      // TYPE_WORD
@@ -4708,7 +4684,7 @@ public enum Referrals {
     public static let invitePublic = "Saying yes writes a public record that names who invited you."
     public static let invitesPublic = "Who joined through your link is public: each yes is a record that names you."
     public static func badgeThreshold(_ badge: Badge?, limit: Int = 1000) -> Int?
-    public static func referralSteps(badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers) -> [ReferralStep]
+    public static func referralSteps(badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralLadder.tiers) -> [ReferralStep]
     public static func stepWords(_ s: ReferralStep?) -> String
     public static func peopleWords(_ n: Int) -> String
     public static func nextStep(_ count: Double?, steps: [ReferralStep]) -> NextStep?
@@ -4716,7 +4692,7 @@ public enum Referrals {
     public static func countWords(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
                                   locale: Locale) -> ReferralCount
     public static func invitesModel(count: Double? = 0, state: AppViewState = .dark, online: Bool = true, loading: Bool = false, failed: Bool = false,
-                                    badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralService.tiers,
+                                    badges: [Badge] = Leveling.badges, tiers: [(min: Int, name: String)] = ReferralLadder.tiers,
                                     locale: Locale) -> InvitesModel
     public static func answerWords(_ a: InviteAnswer?, name: String?, offline: Bool = false, followed: Bool = false) -> String
     public static func inviteQuestion(_ name: String?) -> String
@@ -4792,8 +4768,8 @@ public struct SummaryAnswer: Sendable, Hashable {
     public var route: String? = nil      // new: a workout's stored PUBLIC polyline (the entry's), never a part's
 }
 public enum ShareText {
-    public static var appName: String { AppInfo.name }        // APP_NAME, "[App name]" until D-14: read, never copied
-    public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Check in once or twice a day. Track anything."
+    public static var appName: String { AppInfo.name }        // APP_NAME: read, never copied
+    public static var tagline: String { AppInfo.tagline }     // APP_TAGLINE, "Track anything in your life, alone or with friends."
     public static let groupsPath = "/friends/groups", boardPath = "/trackers/board"
     public static let summaryAnswerMax = 60
     public static func logPostText(trackerName: String?, kind: String?, valueText: String?, streak: Int?, note: String?, custom: String?,
@@ -4866,8 +4842,6 @@ public enum ShareCompose {
 
 // Util/Social/Share/ShareBoard.swift
 public enum ShareBoard {
-    /// shareBoard.js's own TAGLINE (not APP_TAGLINE; 2.18, section 6 item 11).
-    public static let tagline = "Track your habits and goals in the Atmosphere."
     // Static functions (00 §5): each but chartHeldBack takes the `now`, `cal`, `locale` and `viewer` the tiles drew with (2.18)
     // and hands them to 05's `Dashboard` functions (`widgetTile`, `boardCharts`, `boardName`).
     /// chartHeldBack (new): the chart reads a column, total or count whose input isn't public (2.18).
@@ -5057,20 +5031,20 @@ answers; Foundation Models (22) must route any generated share text through
   The values the vectors below lean on, restated so most tests need no fixture:
 
 ```
-autumn  = at://did:plc:preview7harness7fixturez/to.atpota.tracker.challenge/3mwkx7bkl22k2
+autumn  = at://did:plc:preview7harness7fixturez/app.ethogram.challenge/3mwkx7bkl22k2
           { name: 'Autumn kilometres', description: 'Most km in October.', substrate: 'number',
             goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' },
             template: { inputMethod: 'value', unit: 'km', scale: 1 },
             startDate: '2026-10-01T11:00:00.000Z', endDate: '2026-10-31T12:00:00.000Z', visibility: 'public' }
-reading = …/to.atpota.tracker.challenge/3mwigqe3t22k2
+reading = …/app.ethogram.challenge/3mwigqe3t22k2
           { name: 'Read every day', description: '20 minutes a day in October.', substrate: 'time',
             goal: { type: 'streak', cadence: { frequency: 'daily' } },
             template: { inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'] },
             startDate: '2026-10-01T11:00:00.000Z', endDate: '2026-10-31T12:00:00.000Z', visibility: 'public' }
-november = at://did:plc:someone/to.atpota.tracker.challenge/3nov
+november = at://did:plc:someone/app.ethogram.challenge/3nov
           { ...autumn.value, name: '100 km in November', goal: { ...autumn.goal, targetValue: 1000 },
             startDate: '2026-11-01T12:00:00.000Z', endDate: '2026-11-30T12:00:00.000Z' }
-Run     = at://did:plc:preview7harness7fixturez/to.atpota.tracker.number/3mr2t7k2s22k2
+Run     = at://did:plc:preview7harness7fixturez/app.ethogram.number/3mr2t7k2s22k2
           { name: 'Run', inputMethod: 'value', unit: 'km', scale: 1, color: 'brick', icon: '🏃',
             goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 200,
                     period: 'week', scope: 'current', cadence: { frequency: 'weekly' } }, visibility: 'public' }
@@ -5081,9 +5055,9 @@ colours/visibility: Meditate moss, Stretch moss, Strength kraft (dataset), Readi
                     Garden log mustard (list), Run brick, Mood plum UNLISTED, Water slate, Kitchen reno kraft (project, 9 steps, 5 manual done)
 ```
 
-- **Social fixture** (`check-social-models.mjs`, inline, `NS = to.atpota.tracker`,
-  `DID = did:plc:alex`, `MIRA = did:plc:mira`, `SPACE = at://did:plc:alex/space/to.atpota.tracker.personal/self`,
-  `GROUP = at://did:plc:alex/space/to.atpota.tracker.group/3kgroup`):
+- **Social fixture** (`check-social-models.mjs`, inline, `NS = app.ethogram`,
+  `DID = did:plc:alex`, `MIRA = did:plc:mira`, `SPACE = at:space/did:plc:alex/app.ethogram.personal/self`,
+  `GROUP = at:space/did:plc:alex/app.ethogram.group/3kgroup`):
   tracker `T(substrate, rkey, value, { space })` → `{ substrate, uri: at://did:plc:alex/<NS>.<substrate>/<rkey>`
   (space form `<space>/did:plc:alex/<NS>.<substrate>/<rkey>`), `rkey`, `space?`,
   `value: { $type, visibility: 'public', createdAt: '2026-09-01T08:00:00.000Z', ...value } }`;
@@ -5200,8 +5174,8 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 ### 5.3 Links (`OGTests`)
 
-- `links.shareURL([("kind","challenge"),("title","Autumn kilometres"),("to","/profile/did:plc:mira/to.atpota.tracker.challenge/c1")], ref: "@alex.test")`
-  → `"/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fto.atpota.tracker.challenge%2Fc1&ref=alex.test"`.
+- `links.shareURL([("kind","challenge"),("title","Autumn kilometres"),("to","/profile/did:plc:mira/app.ethogram.challenge/c1")], ref: "@alex.test")`
+  → `"/s?kind=challenge&title=Autumn+kilometres&to=%2Fprofile%2Fdid%3Aplc%3Amira%2Fapp.ethogram.challenge%2Fc1&ref=alex.test"`.
 - `links.ogImageURL([("kind","log"),("title","B"),("subtitle","1 chart"),("handle",nil)])` → `"/api/og?kind=log&title=B&subtitle=1+chart"`.
 - `AppLinks(origin: "https://app.test/").shareURL([("title","x")], ref: nil)` → `"https://app.test/s?title=x"`.
 - `buildAppLink(ref: "@alex", path: "invite", params: [("c","at://x"),("e","")])` → `"/invite?ref=alex&c=at%3A%2F%2Fx"`.
@@ -5210,7 +5184,7 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 | `to` | `ref` | Destination |
 |---|---|---|
-| `/profile/did:plc:mira/to.atpota.tracker.challenge/c1` | `alex.test` | `/profile/did:plc:mira/to.atpota.tracker.challenge/c1?ref=alex.test` |
+| `/profile/did:plc:mira/app.ethogram.challenge/c1` | `alex.test` | `/profile/did:plc:mira/app.ethogram.challenge/c1?ref=alex.test` |
 | (none) | (none) | `/` |
 | `/profile/did:plc:me?session=abc&did=did:plc:evil&signin=n&error=e&tab=1` | `@alex.test` | `/profile/did:plc:me?tab=1&ref=alex.test` |
 | `/profile/x?session=1&did=2` | (none) | `/profile/x` |
@@ -5226,15 +5200,15 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 | `/profile/x?tab=a\b` | (none) | `/profile/x?tab=a%5Cb` |
 | `/profile/a b` | (none) | `/profile/a%20b` |
 | `/profile/x/../y` | (none) | `/profile/y` |
-| `/profile/did:plc:mira/to.atpota.tracker.number/run/history` | `@alex.test` | `/profile/did:plc:mira/to.atpota.tracker.number/run/history?ref=alex.test` |
+| `/profile/did:plc:mira/app.ethogram.number/run/history` | `@alex.test` | `/profile/did:plc:mira/app.ethogram.number/run/history?ref=alex.test` |
 
 - What `/s` itself writes for those (web only, recorded so the port's links
   are checked against it): `?kind=challenge&title=Autumn+kilometres&…` →
-  page title `Autumn kilometres · [App name]`, `og:title` `Autumn kilometres`,
-  description `Check in once or twice a day. Track anything.`; `?title=x` →
-  `x · [App name]`; no title → `[App name]` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
+  page title `Autumn kilometres · Ethogram`, `og:title` `Autumn kilometres`,
+  description `Track anything in your life, alone or with friends.`; `?title=x` →
+  `x · Ethogram`; no title → `Ethogram` for both; `?kind=log&title=Run&hue=200&subtitle=s` →
   description `s`, `og:image` `https://app.test/api/og?kind=log&title=Run&subtitle=s`
-  (`hue` dropped); the one link reads `Continue to [App name]`.
+  (`hue` dropped); the one link reads `Continue to Ethogram`.
 
 - Since `ddecb23` (`OGTests`; check-sharing "routes", and scratch Node over `og.js`):
   `ogRouteParam(nil)`, `("")`, `("not a polyline!")` → nil (no `route` key); a two-point line → nil; the stored public route of a
@@ -5269,7 +5243,7 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 - `pickerOptions(default: "followers")` labels → `["Everyone", "Followers · your default", "People you follow", "Mutuals", "No one"]`;
   `default: nil` → first is `"Everyone · your default"`; `"bogus"` → exactly one label carries `your default`.
 - No option label or help contains "comment"; the everyone help contains "reply"; the nobody help contains "new" and not "entirely".
-- `likeCountWithLocal` (`ENTRY = at://did:plc:alex/to.atpota.tracker.entry/r2`, local likes `[subject ENTRY]`):
+- `likeCountWithLocal` (`ENTRY = at://did:plc:alex/app.ethogram.entry/r2`, local likes `[subject ENTRY]`):
   `{likeCount 2, likedByMe false}` → `{true, 3}`; `{3, true}` → `{true, 3}`; `{3, true}` with no local likes → `{false, 2}`;
   `{0, true}` no likes → `{false, 0}`; `{likeCount 1}`, uri ENTRY passed separately → `{true, 2}`; all nil → `{false, 0}`.
 - Not known yet (`known: false`), item `{uri ENTRY, likeCount 3, likedByMe true}`: no local likes → `{true, 3}`;
@@ -5281,10 +5255,10 @@ ride (stopped) = check-groups: a public form, columns distance (km, 1) and hr (H
 
 Fixtures: `MIRA = did:plc:miraokafor`, `ME = did:plc:alexrivera`; account
 `{ account, MIRA, handle 'miraokafor.bsky.social', name 'Mira Okafor' }`; tracker
-`{ tracker, MIRA, uri at://MIRA/to.atpota.tracker.number/3ktrk, collection, handle, name, label 'Morning run' }`;
-entry `{ entry, MIRA, uri …/to.atpota.tracker.entry/3kabc, collection, name 'Mira Okafor', label 'Run 8.4 km' }`;
-reply `{ comment, MIRA, uri …/to.atpota.tracker.comment/3kcom, collection, name 'Sam Lee', label 'Dry at last. Same loop tomorrow?' }`;
-note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/to.atpota.tracker.challenge/3kchl, collection, label 'Autumn kilometres' }`.
+`{ tracker, MIRA, uri at://MIRA/app.ethogram.number/3ktrk, collection, handle, name, label 'Morning run' }`;
+entry `{ entry, MIRA, uri …/app.ethogram.entry/3kabc, collection, name 'Mira Okafor', label 'Run 8.4 km' }`;
+reply `{ comment, MIRA, uri …/app.ethogram.comment/3kcom, collection, name 'Sam Lee', label 'Dry at last. Same loop tomorrow?' }`;
+note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/app.ethogram.challenge/3kchl, collection, label 'Autumn kilometres' }`.
 
 - `whoWords({handle '@miraokafor.bsky.social'})` → `@miraokafor.bsky.social`; `{name 'Mira Okafor'}` → `Mira Okafor`; `{}`/nil → `this account`.
 - `personWords({name 'Mira Okafor', handle})` → `Mira Okafor`; `{handle '@miraokafor.bsky.social'}` → `@miraokafor.bsky.social`;
@@ -5293,8 +5267,9 @@ note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/to.atpota.t
   `You won’t see each other’s check-ins, likes or replies here, and you’ll stop following them. They aren’t told, but blocks are public records, as on Bluesky.`;
   `following: false` (and the default) → without `, and you’ll stop following them`.
 - `canReportTarget` true for each of the five by MIRA with viewer ME; false with `did: ME`; false for entry without uri,
-  with `https://example.com`, type `post`, account without did; account with viewer nil → true.
-- `reportSubject(account)` → `{account, MIRA}`; `(reply)` → `{comment, uri, MIRA, 'to.atpota.tracker.comment'}`;
+  with `https://example.com`, type `post`, account without did; account with viewer nil → true; an entry at
+  `at:space/did:plc:me/app.ethogram.group/3kgrp/<MIRA>/app.ethogram.entry/3kabc` → true.
+- `reportSubject(account)` → `{account, MIRA}`; `(reply)` → `{comment, uri, MIRA, 'app.ethogram.comment'}`;
   entry without collection → `collection: nil`; entry with `uri: nil` → nil.
 - `reportTitle`: account → `Report Mira Okafor`; `{account, MIRA, handle}` → `Report @miraokafor.bsky.social`;
   `{account, MIRA}` → `Report this account`; tracker → `Report “Morning run”`; tracker without label, trackerName `Garden log` →
@@ -5312,12 +5287,12 @@ note = reply + `noun: 'note'`; challenge `{ challenge, MIRA, uri …/to.atpota.t
   429 + `rate_limited` → rate-limited; a thrown fetch → error. `FAILURE_WORDS.unavailable` has no "server";
   `signed-out` contains "kept".
 - `reportDraftKey(account)` → `report-draft:account:did:plc:miraokafor`; `(entry)` →
-  `report-draft:entry:at://did:plc:miraokafor/to.atpota.tracker.entry/3kabc`; `{tracker, did 'd'}` → `report-draft:tracker:d`; nil → `""`.
+  `report-draft:entry:at://did:plc:miraokafor/app.ethogram.entry/3kabc`; `{tracker, did 'd'}` → `report-draft:tracker:d`; nil → `""`.
 - Every title, detail, failure word and block line: no U+2014, no `!`, first character in `[A-Z“@]`.
 
 ### 5.6 Notifications (`NotificationsTests`; check-social-models, NOW_SOCIAL)
 
-Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
+Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
 `1 invite mira @mira.test CH record {name 'Autumn kilometres'} at(18,9,0)`; `2 join mira CH coll challenge at(18,8,30)`;
 `3 follow mira @mira.test at(17,22,0)`; `4 like mira @mira.test ENTRY at(17,21,0)`;
 `5 comment mira @mira.test ENTRY coll entry record {text 'Dry at last'} created_at at(15,10,0)`;
@@ -5329,9 +5304,11 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
   `@mira.test replied: Dry at last`; `text(7)` → `@sam.test sent you a notification`; `text(nil)` →
   `Someone sent you a notification`; `{comment}` → `Someone replied: `; `{referral, a}` → `@a joined through your invite`.
 - `typeWord["like"]` → `Like`; `["comment"]` → `Reply`.
+- `{group_invite, group_name 'Thursday crew'}` → `Thursday crew invited you to join`, target its handle, else its DID;
+  `{group_requests, record {count 3}, group_name}` → `3 people are waiting to join Thursday crew`; no handle and no DID → nil.
 - `target(3)` → `.profile(did: MIRA, handle: "mira.test")`; `target(10)` → nil; `target(1)` → `.challenge(CH)`;
   `target(4)` → `.activity(ENTRY)`; `target(7)` → `.record(run.uri)`; `target(8)` → nil; `target(nil)` → nil;
-  `{comment, subject at://x/to.atpota.tracker.entry/1}` (no collection) → `.record`; `{comment, at://x/y/1, coll entry}` →
+  `{comment, subject at://x/app.ethogram.entry/1}` (no collection) → `.record`; `{comment, at://x/y/1, coll entry}` →
   `.activity`; `{challenge_join, 'u'}` → `.challenge("u")`; `{referral, actor did:s}` → `.profile(did:s, nil)`.
 - `clock(1)` → `09:00`; `clock(9)` → `""`; `time({})` → 0; `time({indexed_at: 'garbage'})` → NaN; `clock(garbage)` → `""`;
   `time(5)` → `Date.parse(at(15,10,0))`.
@@ -5353,7 +5330,6 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 - `detailText`: g1 → `Beds · Canal loop, finally dry`; l1 → `Felt good · Squat · 5`; t1 → `Papers`; r2 → `Canal loop`.
 - `who({actorDid DID}, DID)` → `you`; `{actorHandle 'mira.test'}` → `@mira.test`; `{actorName 'Mira'}` → `Mira`; `{}` → `someone`.
 - `track(t1)` → `Reading · Papers`; `track(g1)` → `Garden log`; `track({})` → `a tracker`.
-- `clock(t1)` → `18:00`; `clock(r2)` → `07:40`; `clock({})` → `""`; `stamp(at(17,7,40))` → `Sat 07:40`; `stamp("nope")` → `""`.
 - `engagementWord({2, 1})` → `2 likes · 1 reply`; `{1, 3}` → `1 like · 3 replies`; `{}` → `""`.
 - `isTextPayload(g1)`, `(l1)` true, `(r2)` false; `isNotes(g1)`, `(milestone)`, `({game})` true, `(t1)`, `(r2)` false.
 - `mine(…, includeUnlisted: true)` never contains `r4` (backfill), contains `r3`, `m1`, `x1`.
@@ -5364,13 +5340,13 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 - `running(RunningClock(trackerUri: read.uri, startedAt: at(18,19,30), category: "Novel"), trackers, now: NOW_SOCIAL, did: DID)` →
   `live`, `value 2520`, `total "42m today"`, `date "2026-10-18"`, `id "<read.uri>:live"`; nil clock → nil;
   unknown tracker → nil.
-- `fromRecords(entryURI: at://did:plc:mira/to.atpota.tracker.entry/3kabc, entry {tracker at://did:plc:mira/to.atpota.tracker.number/run, trackerKind number, date 2026-10-18, value 84, note 'Canal loop', createdAt at(18,20,12)}, tracker {name Run, inputMethod value, unit km, scale 1, color moss, engagement followers}, profile {handle mira.test, displayName 'Mira Okafor', avatar https://x/a.jpg})` →
+- `fromRecords(entryURI: at://did:plc:mira/app.ethogram.entry/3kabc, entry {tracker at://did:plc:mira/app.ethogram.number/run, trackerKind number, date 2026-10-18, value 84, note 'Canal loop', createdAt at(18,20,12)}, tracker {name Run, inputMethod value, unit km, scale 1, color moss, engagement followers}, profile {handle mira.test, displayName 'Mira Okafor', avatar https://x/a.jpg})` →
   `actorDid MIRA, rkey "3kabc", id == uri == entryURI, actorName "Mira Okafor", actorHandle "mira.test", actorAvatar "https://x/a.jpg",
   name Run, unit km, scale 1, color moss, engagement followers, inputMethod value`, `entryText` → `8.4 km`, `type entry`, `substrate number`.
   With no tracker and no profile, `did: "did:plc:other", rkey: "r"` → `name "a tracker"`, handle/name nil, inputMethod nil,
   actorDid `did:plc:other`, rkey `r`. No entry → nil.
 - `entries(from: [it (fields nil), {uri …/3kdef, trackerUri: track.uri (nil), date 2026-10-17, value 50}, {uri at://x/y/z}])` →
-  one key `at://did:plc:mira/to.atpota.tracker.number/run` with one entry
+  one key `at://did:plc:mira/app.ethogram.number/run` with one entry
   `{ rkey "3kabc", value { date "2026-10-18", value 84, createdAt at(18,20,12), note "Canal loop", title "", choice "" } }` (no `fields` key).
 - `tracker(fromRow: {uri at://a/b/c, kind time, record {name R}})` → `{uri, substrate time, value {name R}}`; `{}` → nil.
 - `buildFeed` (one tracker, entries with createdAt `…T07:40:00.000Z` and one without): the one without sorts by its
@@ -5398,9 +5374,9 @@ Rows (CH = at://did:plc:mira/to.atpota.tracker.challenge/c1, ENTRY as 5.4):
 ### 5.8 Friends feed (`FriendsFeedTests`; check-friends, NOW_FRIENDS)
 
 Row builder (AppView row as `enrichEntries` shapes it): `row(person, name, color, substrate = number, inputMethod = value, value, unit = "", scale = 0, note = "", at, engagement = nil, choice, title, fields, fieldSchema, trackerUri)`
-with `uri = at://<did>/to.atpota.tracker.entry/3k<seq padded to 11>`, `trackerUri` default
+with `uri = at://<did>/app.ethogram.entry/3k<seq padded to 11>`, `trackerUri` default
 `at://<did>/<collection>/<name lowercased, non-word removed>`, `date = at.prefix(10)`, `createdAt = indexedAt = at`
-(local strings like `2026-10-18T20:05:00`), counts 0/false/0. People: `mira` (`did:plc:mira7okafor7fixturez`), `jonas`.
+(local strings like `2026-10-18T20:05:00`), counts 0/false/0. People: `mira` (`did:plc:preview7friend7mira`), `jonas`.
 
 ```
 miraEvening = [Run brick 84 scale 1 km note 'Canal loop, finally dry.' 20:05,
@@ -5548,7 +5524,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `(-3, true, "followers")` → `{0, followers}`; `(1, true, "following")` → `{1, following}`; `(0, false, "following")` → `{"", Following}`.
 - `levelChip(xp: 9000)` matches `^Level \d+ · \w+` (`Level 13 · Dedicated`); `xp 50` → `Level 1 · Sprout`; `100` → `Level 2 · Sprout`;
   `0`, nil, `"x"` → `""`. Mira's AppView XP reads `Level 14 · Dedicated` (check-preview-social).
-- `streakWords({23, day})` → `23-day streak`; `{6, week}` → `6-week streak`; `{1, day}` → `1-day streak`; `{2, month}` → `2-day streak`; nil → `""`.
+- `streakWords({23, day})` → `23-day streak`; `{6, week}` → `6-week streak`; `{1, day}` → `1-day streak`; (`{2, month}` → `2-day streak` in the JS: a schedule has no month, so no Swift form); nil → `""`.
 - `bestStreak(false | nil, fixture.checkins.value, records, NOW_FRIENDS)` → nil; `(true, …)` → length ≥ 23, unit day.
 - Tiles (artboard fixture rows `{uri, did, handle, kind: substrate, name, record: value}`): Run → `["Run", "14.1", "km", "this week", "brick"]`;
   Reading → `("4h 31m", "this week")`; Garden log quote matches `Garlic in`; Stretch → `("5", "days")`; Kitchen reno with no entries →
@@ -5608,7 +5584,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `0` → `""`; `111` → `111th`; `2.4` → `2nd`; `2.5` → `3rd`; `-1` → `""`; `"x"` → `""`.
 - `challengeEntries(fixture.challenges, fixture.participations, NOW_FRIENDS)`: names `{Autumn kilometres, Read every day}`, all joined
   and active, `list[0].when == "13 days left"`, `kind "Challenge"`.
-- `mk(name, start, end)` with `uri at://x/to.atpota.tracker.challenge/<name>`, public: `[Old 08-01…08-31, Just ended 10-01…10-15,
+- `mk(name, start, end)` with `uri at://x/app.ethogram.challenge/<name>`, public: `[Old 08-01…08-31, Just ended 10-01…10-15,
   November 11-01…11-30, Soon 10-25…11-25]` → names `["Soon", "November", "Just ended"]`; `featuredChallenge` → Soon;
   `featuredKicker(Soon, en_GB)` → `Public challenge · starts Sunday 25 October`.
 - Computed (NOW = 2026-10-18 20:20): `[a B 10-01…10-20, b A 10-01…10-20, c 'Ended long' 09-01…10-11, d 'Ended week' 09-01…10-12,
@@ -5660,7 +5636,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `dayIso("2026-11-01")` → `2026-11-01T12:00:00.000Z`; `dayOf` of it → `2026-11-01`; `dayIso("nope")` → nil; `("2026-02-30")` → nil;
   `("2026-02-29")` → nil; `("2028-02-29")` → `2028-02-29T12:00:00.000Z`; `(" 2026-10-01")` → nil; `dayOf("2026-09-30T23:00:00.000Z")` →
   `2026-09-30`; `dayOf("2026-10-01T00:00:00+13:00")` → `2026-10-01`; `dayOf("")` → `""`.
-- `Challenge.progress({start dayIso(10-01), end dayIso(10-31), goal reach sum}, {uri at://x/to.atpota.tracker.number/t, value {value, scale 0}, number},
+- `Challenge.progress({start dayIso(10-01), end dayIso(10-31), goal reach sum}, {uri at://x/app.ethogram.number/t, value {value, scale 0}, number},
   [{09-30, 5}, {10-01, 1}, {10-31, 2}])` → `current 3`.
 - `wholeMonth(autumn)`, `(november)` true; `({start dayIso(10-03), end dayIso(10-31)})` false.
 - Rules: `ruleLine(autumn)` → `Most km in October`; `rowLine(autumn)` →
@@ -5686,9 +5662,9 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `Get down to 75 kg`; `{type other}` → `Track together`; `{coffees, limit 2 daily}` → `Under 2 coffees a day`.
 - Colour: `challengeColor(autumn, Run)` → `brick`; `(reading, Reading tracker)` → `mustard`; `({uri x, color slate}, Run)` → `slate`;
   `({uri x, template {color moss}})` → `moss`; `({uri at://a/b/c})` twice → the same label, one of the six. Computed hash labels:
-  `at://a/b/c` → moss; `at://did:plc:mira/to.atpota.tracker.challenge/c1` → slate; `x` → brick; no uri with name `Named` → kraft;
-  `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeGlyph(autumn, "run")` → `trophy`; `(reading, "book")` → `book`;
-  `({streak}, nil)` → `trophy`.
+  `at://a/b/c` → moss; `at://did:plc:mira/app.ethogram.challenge/c1` → moss; `x` → brick; no uri with name `Named` → kraft;
+  `Autumn kilometres` (as a name) → moss; `🏃` → brick. `challengeEmoji(autumn, "🏃")` → 🏆; `(reading, "📚")` → 📚;
+  `({streak}, nil)` → 🏆 (Node 2026-12-28; `challengeGlyph` answered `trophy`, `book`, `trophy` before D-37).
 - D13 board `[jb 58.3, mo 52.0, you 47.6 (you), ar 31.0, sl 22.4, tk 9.8]` shuffled `[sl, you, jb, tk, mo, ar]` →
   `rankRows` ids `[jb, mo, you, ar, sl, tk]`, ranks `1…6`; `gapWords` → `4.4 km to 2nd`; `standingFor(board)` → `{3rd, of 6, rank}`.
 - Ties `[a 10, b 8, c 8 (you), d nil]` → ranks `[1, 2, 2, 4]`, `d` last; gap → `2.0 km to 1st`. `[y 12 (you), z 5.7]` →
@@ -5710,7 +5686,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `{done 2, of 7}`.
 - `boardValue(autumn, {reach 52})` → `52.0`; time `{reach 3960}` → `1h 06m`; `(reading, {streak 4})` → `4`; `(autumn, nil)` → `""`.
 - `eyebrowFor(public, 6)` → `Public challenge · 6 people`; `(public)` → `Public challenge`; `(space, 3)` → `Private group · 3 people`;
-  computed `(unlisted, 1)` → `Challenge by link · 1 person`; `()` → `Public challenge`.
+  computed `(unlisted, 1)` → `Challenge by link · 1 person`; `()` → `Public challenge`; on iOS `(space, atGroup, 3)` → `Group · 3 people`.
 - `boardNote(autumn)` → `Totals in km, from each person’s tracker for this challenge.`; `(reading)` →
   `Streaks in days, from each person’s tracker for this challenge.`; `(reading, days: true)` → `Days logged, …`; project →
   `Steps done, …`; time reach → `Totals in hours and minutes, …`; list → `Entries, …`; number no unit → `Totals, …`.
@@ -5735,7 +5711,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `checkin {evening, Evening}`; `checkinWords` → `Add it to the Evening check-in`; `joinSentence(november)` →
   `Joining is public: your name and November km show on the board. Leave any time; what you log stays yours.`
 - A miles template: options `[]`, default `copy`, copy description `Starts empty, set up exactly like everyone else’s.`, checkin `morning`.
-- In a group space (`at://did:plc:preview7harness7fixturez/space/to.atpota.tracker.group/3grp/<did>/to.atpota.tracker.challenge/3c`):
+- In a group space (`at:space/did:plc:preview7harness7fixturez/app.ethogram.group/3grp/<did>/app.ethogram.challenge/3c`):
   options `[]`, checkin nil, sentence `Joining shows your name and November km to the group’s members. Leave any time; what you log stays yours.`;
   `joinable` before it starts; not at `2026-11-05` for autumn. Computed `joinable`: game → false; no substrate → false; ending today → true;
   ended yesterday → false.
@@ -5866,11 +5842,11 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   locked target 500 and start 11-05 → no problem, no goal, no startDate.
 - `targetField(time 36000).value` → 10; `targetToStored(time, 12.5)` → 45000; list count 30 → `(count, entries)`;
   `targetToStored(list, 31.7)` → 31.
-- `leaveModel(november, clone participation, copy tracker {uri at://me/to.atpota.tracker.number/c, source.uri november.uri}, 12 entries)` →
+- `leaveModel(november, clone participation, copy tracker {uri at://me/app.ethogram.number/c, source.uri november.uri}, 12 entries)` →
   `{true, 12, Also delete my copy (12 entries), also 0, note ""}`; 1 → `(1 entry)`; 0 → `(nothing logged yet)`; autumn with `bind` and Run → copy false;
   a copy of something else → copy false. Computed: 1500 entries → `Also delete my copy (1,500 entries)`.
-- The copy counting elsewhere (D-3): participations `[{challenge november, tracker copy.uri, clone}, {challenge at://ana/to.atpota.tracker.challenge/dec, tracker copy.uri},
-  {challenge at://x/c/y, tracker at://me/to.atpota.tracker.number/else}]`, `nameOf` naming `dec` `December climb` →
+- The copy counting elsewhere (D-3): participations `[{challenge november, tracker copy.uri, clone}, {challenge at://ana/app.ethogram.challenge/dec, tracker copy.uri},
+  {challenge at://x/c/y, tracker at://me/app.ethogram.number/else}]`, `nameOf` naming `dec` `December climb` →
   `{also 1, note "It also counts for December climb."}`, label `Also delete my copy (nothing logged yet)`; no `nameOf` →
   `It also counts for another challenge.`; `nameOf` returning `"   "` → the same; one more `{challenge at://b/c/z, tracker copy.uri}` →
   `{also 2, note "It also counts for 2 other challenges."}`; the `dec` participation listed twice → `also 1`; only this challenge's own
@@ -5889,9 +5865,6 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 ### 5.15 Challenge readings and model (`ChallengeReadingsTests`, `ChallengeTests`; check-social-models, NOW_SOCIAL)
 
 - `clamp01(1.4)` 1, `(-2)` 0, `(.nan)` 0, `(0.25)` 0.25.
-- `challengeWindow({10-01, 10-31})` → `{31, 18, 13, nil}`; `({start 2026-11-01T00:00:00.000Z, end 11-30})` → `startsInDays 14, total 30`;
-  inverted → total nil. Computed (NOW_SOCIAL): `{10-18, 10-18}` → `{1, 1, 0, nil}`; `{10-19, 10-25}` → `{7, 1, 7, 1}`;
-  `{10-01, 10-10}` → `{10, 10, 0, nil}`; `{start 10-19}` → `{nil, nil, nil, 1}`.
 - Status vectors: `S1 = {reach increase 268/400 km}`, `S2 = {reach decrease 80/75 kg}`, `S3 = {reach 420/400 met}`, `S5 = {streak 6}`, `S6 = {limit 3600/7200 unit ""}`,
   `S7 = {reach 42750/0 ml}`. `readingText(S1)` → `268 of 400 km`; `(S7)` → `42,750 ml`; `heroReading(nil).big` nil, `readingText(nil)` `""`.
 - `paceLine` (P9.2; `scripts/check-social-models.mjs` holds the vectors):
@@ -5960,21 +5933,12 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 - `valueFormatter(time, S6)` is the duration formatter, `(time, S5)` formatNum; `readingText(S6, duration)` → `1h of 2h`;
   `formatDurationPadded(3960)` → `1h 06m`.
 - `challengeCount(1, 0, 0)` → `1 challenge`; `(3, 2, 1)` → `3 challenges · 2 running · 1 joined`.
-- `whenText(active, w)` → `13 days left`; `(upcoming, up)` → `Starts in 14 days`; `(upcoming, {startsIn 1})` → `Starts in 1 day`;
-  `(active, {daysLeft 0})` → `Ends today`; `(ended, w)` → nil; `(active, {daysLeft nil})` → nil.
 - A phase passed as a lifecycle (3.7; computed, scratch Node 22, NOW_SOCIAL, en-US, `reconcile/r06/phase.mjs`):
   `ChallengeLifecycle(phase)` gives each of the three cases its own. On a window's last day, `{10-01, 10-18}`,
-  `phaseOf` is active and `Challenge.lifecycle` ended (the end read as UTC midnight): `whenText` with the phase →
-  `Ends today`, with the lifecycle → nil; `paceLine(…, withTarget: true)` at `{reach increase 390/400}` (the 400 km
-  template) → `On pace, 10 km today reaches 400 km.` with the phase, `''` with the lifecycle. `{10-01, 10-31}`,
-  `{11-01, 11-30}`, `{09-01, 09-30}` and `{10-19, 10-25}` read the same from both: `13 days left`, `Starts in 14 days`,
-  nil, `Starts in 1 day`.
-- `windowText(nil)` and `({})` → `""`; `windowText({10-01, 10-31})` contains ` – ` and no U+2014. **en-GB**:
-  `fmtDate("2026-10-01T12:00:00.000Z")` → `1 Oct`; with year → `1 Oct 2026`; `windowText({…T12:00Z, …})` → `1 Oct – 31 Oct`.
-  en-US: `fmtDate("2026-10-01")` → `Oct 1`; with year `"2026-10-01T12:00:00.000Z"` → `Oct 1, 2026`; `fmtDate("")` → `""`;
-  `fmtDate("nope")` → `Invalid Date`. New York zone: `fmtDate("2026-10-01")` → `Sep 30`.
-- `lifecycle` (NOW_SOCIAL): `{start 10-19}` upcoming; `{end 10-18}` ended (UTC midnight); `{end 2026-10-18T23:59:59}` active;
-  `{start 10-18}` active; `{}` active. New York: `{end 10-18}` at Oct 18 10:00 → ended, at Oct 17 19:00 → active.
+  `phaseOf` is active and `paceLine(…, withTarget: true)` at `{reach increase 390/400}` (the
+  400 km template) is `On pace, 10 km today reaches 400 km.`.
+- `phaseOf` (NOW_SOCIAL): `{start 10-19}` upcoming; `{end 10-18}` active, its last day; `{end 10-17}` ended;
+  `{start 10-18}` active; `{}` active. New York: `{end 10-18}` at Oct 18 10:00 → active, at Oct 19 00:00 → ended.
 - `Challenge.templateKeys` equals the 10 keys `[inputMethod, unit, scale, dimension, rating, vocabulary, categories, fields,
   rollups, milestones]` (since `ddecb23`, `dimension` added; never `entryMode` or `sport`); `substrates` → `[number, time, list,
   dataset, project]`.
@@ -6017,7 +5981,7 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   → `readingText` `14.10 of 100 km`, `heroReading` `{big "14.10 of 100", unit km, paired true}`; `valueFormatter(number, st,
   template)(14100)` → `14.10`; free km → `unit` nil, `target` = `fmt`, the same text as before; a streak and days clean → `unit`
   nil. `rankDescriptor(km)` → `Most km` (and free km `Most km`); imperial → `Most mi` (free km stays `Most km`),
-  `8.76 of 62.14 mi`; `challengeInvitePayload` of "100 mile November", imperial → message `I started a challenge on [App name]:
+  `8.76 of 62.14 mi`; `challengeInvitePayload` of "100 mile November", imperial → message `I started a challenge on Ethogram:
   “100 mile November”. Come compete for the most mi.`
 - Since `ddecb23`, private columns (check-social-models "challenge · private columns"; columns distance km 1, hr, cal; rollups
   effort `hr * 2`, burn `cal + distance`): a template carries no `visibility`; a plain form's `fields` is the same array;
@@ -6089,13 +6053,13 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `[me]` owner me picked 0 → `Setting it up stopped part way, so it has no name yet.`; computed `[me, a]` picked 3 →
   `… so 1 of the 3 people you picked isn’t in it yet, …`; `[a, b]` picked 2 → `… so the 2 people you picked aren’t …`.
 - `runGroupSteps` (plan `{owner me, members [a, b, me, a], name Crew}`; fakes that log and fail on cue):
-  `groupMembersToAdd(me, [a, b, me, a, nil])` → `[me, a, b]`; success → `(nil, at://me/space/g/1, named, [])`; fail space →
+  `groupMembersToAdd(me, [a, b, me, a, nil])` → `[me, a, b]`; success → `(nil, at:space/me/g/1, named, [])`; fail space →
   `(space, nil, [me, a, b])`; fail b → `(members, uri, [b], not named)`; fail name → `(name, [], not named)`; resuming the members
   failure logs `[b, name]` and ends `(nil, named)`; resuming the name failure logs `[name]`; failing b again from the members
   result → `(members, same uri, [b])`.
 - Board (space fixture Crew 400 km, `hrefFor = /profile/<did>`): rows `[(1, Rowan, 48.6), (2, You, 37.9), (3, Imani, 16.3)]`;
   yours has no href; Rowan's → `/profile/did:plc:preview7member7rowan`; with `trackerUri` hrefs a member row starts `/space/` and ends
-  `/did:plc:preview7member7rowan/to.atpota.tracker.number/t1`; fractions: leader 1, Imani in (0.3, 0.35); `groupPlace` → `{2nd, of 3}`;
+  `/did:plc:preview7member7rowan/app.ethogram.number/t1`; fractions: leader 1, Imani in (0.3, 0.35); `groupPlace` → `{2nd, of 3}`;
   alone → nil; `boardLine` → `103 km together. Totals in km, from each person’s tracker for this challenge.`; a streak goal → no `together`.
   Computed asc (`{number s1, limit 5}`, `[a 1, b 4 you, c nil did:c, d 0 Dee]`) → values `[1.0, 4.0, "", 0.0]`, fractions `[0, 0, 0, 1]`,
   names `[A member, You, A member, Dee]`, hrefs `[nil, nil, /p/did:c, /p/did:d]`; streak `[3, 1]` → values `[3, 1]`, fractions `[1, 0.333…]`.
@@ -6131,15 +6095,15 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
 
 ### 5.17 Sharing (`ShareTextTests`, `ShareComposeTests`, `ShareBoardTests`, `ShareLogTests`, `ShareTriggersTests`; check-sharing **en-GB** with NOW_FRIENDS, check-social-models)
 
-Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/to.atpota.tracker.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
-with `SPACE = at://<PREVIEW_DID>/space/to.atpota.tracker.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
-`Check in once or twice a day. Track anything.`; `[App name]` is `AppInfo.name` (every vector that names the app was
+Session `{did PREVIEW_DID, handle alexrivera.bsky.social}`; `pulse = {uri <SPACE>/<did>/app.ethogram.number/p1, space SPACE, value {name 'Resting pulse', visibility public}}`
+with `SPACE = at:space/<PREVIEW_DID>/app.ethogram.personal/self`. `<TAGLINE>` below is `AppInfo.tagline`,
+`Track anything in your life, alone or with friends.`; `Ethogram` is `AppInfo.name` (every vector that names the app was
 recomputed with the placeholder).
 
 - `shareableTracker(Run)` true; `(Mood)` false; `(pulse)` false; `({uri pulse.uri, public})` false; nil and `{value {}}` false.
 - Summary with answers `[Water '8 of 8', Stretch 'Done', Mood 'Good', Run '5.9 km', pulse '52 bpm']`, name `Evening check-in`:
   message `"Evening check-in done.\nWater: 8 of 8\nStretch: Done\nRun: 5.9 km"`; nothing of Mood or pulse in the message or card;
-  `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · [App name]`; description starts
+  `omitted ["Mood", "Resting pulse"]`; kind log; `embed.uri == link`; card title `Evening check-in · Ethogram`; description starts
   `Water, Stretch, Run. `. Link path `/s`; params `ref alexrivera.bsky.social`, `to /profile/alexrivera.bsky.social`,
   `title Evening check-in`, `subtitle Water · Stretch · Run`; `ogImageUrl == ogImageURL([kind log, title, subtitle, handle])`.
   Session without handle → `ref` and `to` use the DID.
@@ -6154,24 +6118,24 @@ recomputed with the placeholder).
   reading ≤ 60 scalars, ends `Check-in streak: 24 days.`
 - `fitPostLines(head H, [a, b], tail T)` → `"H\na\nb\nT"`; `([200 x, 200 y, 200 z])` → `"<200 x>\nAnd 2 more."`.
 - Invite: `referralInvitePayload(session)` → kind invite, message `referralInviteText()` (no em dash), params ref, `to /`, `kind referral`;
-  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on [App name], subtitle <TAGLINE>, handle], ref)`
-  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+%5BApp+name%5D&subtitle=Check+in+once+or+twice+a+day.+Track+anything.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
-  message `I’m tracking my habits and goals on [App name], an open app in the Atmosphere where your data stays yours.`;
-  embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on [App name]`, description
-  `<TAGLINE> Your records stay in your own account, not in the app.`; no handle → `Join on [App name]` and ref the DID;
+  link equals `shareURL([kind referral, title Join @alexrivera.bsky.social on Ethogram, subtitle <TAGLINE>, handle], ref)`
+  (`/s?kind=referral&title=Join+%40alexrivera.bsky.social+on+Ethogram&subtitle=Track+anything+in+your+life%2C+alone+or+with+friends.&handle=alexrivera.bsky.social&to=%2F&ref=alexrivera.bsky.social`);
+  message `I’m tracking my habits and goals on Ethogram, an open app in the Atmosphere where your data stays yours.`;
+  embed `inviteCardEmbed(link, handle)`, title `Join @alexrivera.bsky.social on Ethogram`, description
+  `<TAGLINE> Your records stay in your own account.`; no handle → `Join on Ethogram` and ref the DID;
   handle `@alex.test` → ref `alex.test`; no session → nil.
 - Challenge invite (social fixture, `CH`, value `{Autumn kilometres, 'Most km in October.', number, {reach}, template {km}}`,
   mentions `[{mira, mira.test, avatar}, {did:plc:nohandle, ""}, nil]`, session `{did:plc:alex, alex.test}`):
-  message `I started a challenge on [App name]: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
-  card title `Autumn kilometres · [App name]`, description `Most km in October.`, `uri == link`; link ==
-  `shareURL([kind challenge, title Autumn kilometres, subtitle Most km in October., handle alex.test, to /profile/did:plc:mira/to.atpota.tracker.challenge/c1], ref alex.test)`;
-  `challengeSharePath(CH)` → `/profile/did:plc:mira/to.atpota.tracker.challenge/c1`; no uri → `/friends/groups`; a space URI →
+  message `I started a challenge on Ethogram: “Autumn kilometres”. Come compete for the most km.`; mentions `[{mira, mira.test}]`;
+  card title `Autumn kilometres · Ethogram`, description `Most km in October.`, `uri == link`; link ==
+  `shareURL([kind challenge, title Autumn kilometres, subtitle Most km in October., handle alex.test, to /profile/did:plc:mira/app.ethogram.challenge/c1], ref alex.test)`;
+  `challengeSharePath(CH)` → `/profile/did:plc:mira/app.ethogram.challenge/c1`; no uri → `/friends/groups`; a space URI →
   `/friends/groups`; a legacy `to: "/challenges"` lands in the link as `to=%2Fchallenges`; no `to=%2Fchallenges|%2Finsights` otherwise;
   OG image `ogImageURL([kind challenge, title, subtitle, handle alex.test])`. A bare value `{number, streak}` with no session →
-  message contains `“a challenge”` and `the longest streak`, card `Challenge · [App name]` / `Join this challenge and track together in the Atmosphere.`;
+  message contains `“a challenge”` and `the longest streak`, card `Challenge · Ethogram` / `Join this challenge and track together in the Atmosphere.`;
   nothing contains `league`. The legacy `challengeInviteText` equals the new message with `a league` for `a challenge`; the legacy card
-  equals the new one when there is a description; `challengeInviteText({})` → `I started a league on [App name]: “a league”. Come compete for the top spot.`;
-  the legacy bare card → `{League · [App name], Join this league and track together in the Atmosphere.}`.
+  equals the new one when there is a description; `challengeInviteText({})` → `I started a league on Ethogram: “a league”. Come compete for the top spot.`;
+  the legacy bare card → `{League · Ethogram, Join this league and track together in the Atmosphere.}`.
   Mentions `[{MIRA, @mira.test}, {MIRA, mira.test}, {did:plc:x, ""}, nil]` → `[{MIRA, mira.test}]`; `subject == autumn.uri`; a space-form
   uri or a record with `space` → nil. `cleanMentions` computed: `[{a, " @x "}, {a, y}, {b, "@"}, {c, z}]` → `[{a, "@x"}, {c, z}]`
   (one leading `@` then trim: `" @x "` keeps its `@`).
@@ -6182,9 +6146,9 @@ recomputed with the placeholder).
   `shareURL([kind log, title Run, value 22.6 km, subtitle this week, handle nil, to /profile/did:plc:alex], ref did:plc:alex)`;
   no headline → nil; `(Mood, {3.3, sublabel})` → nil; pulse → nil; `(Run, {14.1, km}, tracker Run)` → message `Run: 14.1 km`,
   `subject run.uri`. Computed: `widgetPostText()` → `My progress`; `(Run, 5 km)` → `Run: 5 km`; `(Run, sublabel s)` → `Run (s)`;
-  `widgetCardEmbed(L)` → `{My progress · [App name], <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · [App name], 5 km · <TAGLINE>}`;
-  `reportSharePayload(B, 1)` card → `{B · [App name], 1 chart · <TAGLINE>}`.
-- Paths: `recordSharePath(at://did:plc:a/to.atpota.tracker.number/r)` → `/profile/did:plc:a/to.atpota.tracker.number/r`; a space URI → nil;
+  `widgetCardEmbed(L)` → `{My progress · Ethogram, <TAGLINE>}`; `widgetCardEmbed(L, Run, 5 km)` → `{Run · Ethogram, 5 km · <TAGLINE>}`;
+  `reportSharePayload(B, 1)` card → `{B · Ethogram, 1 chart · <TAGLINE>}`.
+- Paths: `recordSharePath(at://did:plc:a/app.ethogram.number/r)` → `/profile/did:plc:a/app.ethogram.number/r`; a space URI → nil;
   `profileSharePath({handle @a.b})` → `/profile/a.b`; `({did did:x})` → `/profile/did:x`; nil → `/`.
 - Boards (dashboards fixture, board `Weekly review`): the Run chart's message starts `<heading>: <value>`, its link `to` is
   Run's `/profile/<did>/<nsid>/<rkey>`; Run's chart shareable; Mood's chart nil and not shareable; a chart with no tracker → nil;
@@ -6193,10 +6157,9 @@ recomputed with the placeholder).
   no board → nil; only Mood's chart → nil; a board in a space → nil. Computed with the tiles' `now` = `NOW_FRIENDS`:
   Run's `chartLine` → `Run: 163.4 km (total, the last 90 days)`; the board's message →
   `"Weekly review:\nRun: 163.4 km (total, the last 90 days)\nWater: 393 glasses (total, the last 90 days)\nReading time: 28h 28m (total, all time)\nStrength volume: 47,287.5 kg (total, the last 90 days)"`;
-  the board's card → `{Weekly review · [App name], Run, Water, Reading time, Strength volume. Track your habits and goals in the Atmosphere.}`
-  (`ShareBoard.tagline`, not `<TAGLINE>`); Run's chart card → `{Run · [App name], 163.4 km · <TAGLINE>}`.
+  the board's card → `{Weekly review · Ethogram, Run, Water, Reading time, Strength volume. <TAGLINE>}`; Run's chart card → `{Run · Ethogram, 163.4 km · <TAGLINE>}`.
 - Accountability: `logShareFigure(Run, entries, now)` → `{14.1 of 20 km, this week, false, 0}`; `accountabilityPost(Run, number, f, handle, ref)` →
-  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · [App name]`, description `14.1 of 20 km this week · Check in once or twice a day. Track anything.`,
+  message `Run this week: 14.1 of 20 km` (no `163`), card title `Run · Ethogram`, description `14.1 of 20 km this week · Track anything in your life, alone or with friends.`,
   OG `value` param `14.1 of 20 km this week`; goal event with `20.3 of 20 km` → `Hit my goal on Run this week: 20.3 of 20 km.`;
   Run with scope and period removed → `total true`, no period, message matches `^Run so far: [\d.,]+ of 20 km$`;
   `goalPeriodWords({current month})` → `this month`; rolling 14 → `in the last 14 days`; `{period week}` → `""`.
@@ -6218,14 +6181,14 @@ recomputed with the placeholder).
   `"  Garlic\n in  "` → `New entry in Garden: “Garlic in”`; list none → `New entry in Garden`; list 150 × `x` → length 163
   (`New entry in Garden: “` + 140 + `”`); project 50% → `Milestone done on Shed (50% complete).`; project → `Milestone done on Shed.`;
   custom `"  Honest.  "` → `"Honest.\nLogged Run: 5 km"`; custom blank → `Logged Run: 5 km`.
-- `logCardEmbed` computed: `{Run, 5 km}` → `{Run · [App name], 5 km · <TAGLINE>}`; goal no name `5 km this week` →
-  `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account, not in the app.}`;
+- `logCardEmbed` computed: `{Run, 5 km}` → `{Run · Ethogram, 5 km · <TAGLINE>}`; goal no name `5 km this week` →
+  `{Goal reached: My tracker, 5 km this week · <TAGLINE>}`; record Run → `{Personal record: Run, <TAGLINE> Your records stay in your own account.}`;
   streak 7 → `7-day streak: Run`; streak 7 name only → `Streak: Run`.
 - `accountabilityPost(Run, number, streak event, streak 7, handle alex.test, ref @alex.test)` → message `7-day streak on Run.`, link
   `/s?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days&to=%2F&ref=alex.test`,
   OG `/api/og?kind=streak&title=Run&handle=alex.test&subtitle=Public+accountability+on+the+AT+Protocol&value=7&unit=days`.
-  Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · [App name]`, card description
-  `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account, not in the app.}`.
+  Name `"  "`, time, `1h 30m`, streak 3 → message `1h 30m of    today · 3-day streak`, card title `   · Ethogram`, card description
+  `1h 30m · <TAGLINE>`, OG title `My tracker`. The streak post's card → `{7-day streak: Run, <TAGLINE> Your records stay in your own account.}`.
 - Composer: `draftBudget("Hello", [{MIRA, mira.test}])` → `{18, 282, 300, 0}`; `budgetWords` → `282 left`; with the mention →
   `282 left, mentions included`; a handle-less mention → `282 left`; 295 × `x` + mention → over 8, `budgetWords` nil, `overWords` →
   `Too long by 8. A Bluesky post holds 300 characters, mentions included.`; 305 × `x` → `Too long by 5. A Bluesky post holds 300 characters.`;
@@ -6297,7 +6260,7 @@ recomputed with the placeholder).
   - No `countFrom`, or `countFrom 'all'` → `{163.4 of 20 km, "", true, 0}`, post `Run so far: 163.4 of 20 km`.
   - `countFrom start`, `startDate` 2026-10-12 → `{14.1 of 20 km, since 12 Oct, false, 0}`; post
     `Run since 12 Oct: 14.1 of 20 km`; link `value` `14.1 of 20 km since 12 Oct`; card description
-    `14.1 of 20 km since 12 Oct · Check in once or twice a day. Track anything.`. en-US `since Oct 12`, post
+    `14.1 of 20 km since 12 Oct · Track anything in your life, alone or with friends.`. en-US `since Oct 12`, post
     `Run since Oct 12: 14.1 of 20 km`.
   - `startDate` 2026-01-01 → `163.4 of 20 km`, `since 1 Jan` (en-US `since Jan 1`); 2025-12-01 → `since 1 Dec 2025`
     (`since Dec 1, 2025`); no `startDate` → the `createdAt` day, `since 20 Jul` (`since Jul 20`); a `startDate` written at
@@ -6329,17 +6292,17 @@ recomputed with the placeholder).
   - The goal's post (`accountabilityPost` with `event: 'goal'` over the same figure; computed, scratch Node 22,
     `reconcile/r06/goalpost.mjs`): `startDate` 2026-10-12 → post `Hit my goal on Run since 12 Oct: 14.1 of 20 km.`
     (en-US `Hit my goal on Run since Oct 12: 14.1 of 20 km.`), link `value` `14.1 of 20 km since 12 Oct`, card title
-    `Goal reached: Run`, description `14.1 of 20 km since 12 Oct · Check in once or twice a day. Track anything.`;
+    `Goal reached: Run`, description `14.1 of 20 km since 12 Oct · Track anything in your life, alone or with friends.`;
     2025-12-01 → `Hit my goal on Run since 1 Dec 2025: 163.4 of 20 km.` (`since Dec 1, 2025`); no `countFrom` →
     `Hit my goal on Run: 163.4 of 20 km.` (`total` true, and a goal's post never says "so far"); the window wins →
     `Hit my goal on Run this week: 14.1 of 20 km.`; a target of 0 → `Hit my goal on Run since 12 Oct: 14.1 km.`; a
     record (`valueScaled` 102, `event: 'record'`) → `New best on Run: 10.2 km.`, card `Personal record: Run`,
-    `10.2 km · Check in once or twice a day. Track anything.` (no period).
+    `10.2 km · Track anything in your life, alone or with friends.` (no period).
   - 02 §5.15's goal trigger, the same words (computed, the same script; the clock `2026-12-17T12:00:00Z`; each
     tracker `number`, `value`, scale 0, no unit, reach sum 3): Pages (`countFrom start`, `startDate
     2026-12-01T12:00:00.000Z`; rows 20 Nov 5, 2 Dec 1, 3 Dec 2) → `{3 of 3, since 1 Dec, false, 0}`, post `Hit my goal
     on Pages since 1 Dec: 3 of 3.` (en-US `Hit my goal on Pages since Dec 1: 3 of 3.`), description `3 of 3 since
-    1 Dec · Check in once or twice a day. Track anything.`; its `startDate` moved to `2026-12-05T12:00:00.000Z`, with
+    1 Dec · Track anything in your life, alone or with friends.`; its `startDate` moved to `2026-12-05T12:00:00.000Z`, with
     4 Dec 1, 6 Dec 1 and 7 Dec 2 → `Hit my goal on Pages since 5 Dec: 3 of 3.` (`since Dec 5`); Steps (no
     `countFrom`, `startDate 2026-12-01T12:00:00.000Z`, `deadline 2026-12-31T12:00:00.000Z`; 20 Nov 5) → `{5 of 3,
     "", true, 0}`, `Hit my goal on Steps: 5 of 3.`; Laps (`countFrom start`, no `startDate`, `createdAt
@@ -6347,13 +6310,13 @@ recomputed with the placeholder).
 
 ### 5.18 Permalinks (`PermalinksTests`; check-tracker-models, check-shell, check-friends, computed)
 
-`run.uri = at://did:plc:test/to.atpota.tracker.number/run`; `uris[2] = at://did:plc:auth/space/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky`.
+`run.uri = at://did:plc:test/app.ethogram.number/run`; `uris[2] = at:space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`.
 
-- `recordPath(forUri: run.uri)` → `/profile/did:plc:test/to.atpota.tracker.number/run`; `(uris[2])` →
-  `/space/did:plc:auth/to.atpota.tracker.space.group/3kx/did:plc:me/to.atpota.tracker.time/3ky`;
-  `recordUri(did:plc:me, time NSID, 3ky, {did:plc:auth, to.atpota.tracker.space.group, 3kx})` → `uris[2]`. Computed: with suffix
+- `recordPath(forUri: run.uri)` → `/profile/did:plc:test/app.ethogram.number/run`; `(uris[2])` →
+  `/space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky`;
+  `recordUri(did:plc:me, time NSID, 3ky, {did:plc:auth, app.ethogram.space.group, 3kx})` → `uris[2]`. Computed: with suffix
   `edit/goal` → `…/run/edit/goal`; empty suffix → no trailing part; a bare space URI → nil; `recordUri(did:a, n, r)` → `at://did:a/n/r`;
-  with space `{did:b, t, k}` → `at://did:b/space/t/k/did:a/n/r`.
+  with space `{did:b, t, k}` → `at:space/did:b/t/k/did:a/n/r`.
 - `parseRecordRoute`:
 
 | Path | Result |
@@ -6361,43 +6324,43 @@ recomputed with the placeholder).
 | `/profile/did:plc:me` | `.profile(did:plc:me, nil)` |
 | `/profile/alice.bsky.social/activity` | `.profile(alice.bsky.social, "activity")` |
 | `/profile/did:plc:me/nsid` | `.profile(did:plc:me, nil)` |
-| `/profile/did:plc:me/to.atpota.tracker.number/run` | `.record(did:plc:me, number NSID, run, nil, nil)` |
+| `/profile/did:plc:me/app.ethogram.number/run` | `.record(did:plc:me, number NSID, run, nil, nil)` |
 | `…/run/history` | `.record(…, suffix "history")` |
-| `/profile/did:plc:me/to.atpota.tracker.list/x/log` | `.record(…, list NSID, x, nil, "log")` |
+| `/profile/did:plc:me/app.ethogram.list/x/log` | `.record(…, list NSID, x, nil, "log")` |
 | `…/number/run/edit/goal` | `.recordEdit(did:plc:me, number NSID, run, nil, "goal")` |
-| `/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit/categories` | `.recordEdit(did:plc:me, time NSID, 3ky, {did:plc:auth, t, 3kx}, "categories")` |
+| `/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time/3ky/edit/categories` | `.recordEdit(did:plc:me, time NSID, 3ky, {did:plc:auth, t, 3kx}, "categories")` |
 | `/space/a%3Ab/t/k/d/n/r/log` | `.record(d, n, r, {a:b, t, k}, "log")` |
-| `/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time` | nil |
+| `/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time` | nil |
 | `/profile/edit`, `/trackers`, `""`, nil | nil |
 | `/profile/a%40b/trackers` | `.profile(a@b, "trackers")` |
 | `/profile/did:plc:me/followers/` | `.profile(did:plc:me, "followers")` |
 | `//profile//did:plc:me//` | `.profile(did:plc:me, nil)` |
-| `/profile/did:plc:me/to.atpota.tracker.number/run/weird` | `.record(…, suffix "weird")` |
-| `/profile/did:plc:me/to.atpota.tracker.number/run/edit` | `.recordEdit(…, section nil)` |
+| `/profile/did:plc:me/app.ethogram.number/run/weird` | `.record(…, suffix "weird")` |
+| `/profile/did:plc:me/app.ethogram.number/run/edit` | `.recordEdit(…, section nil)` |
 | `/space/a/t/k/d/n/r/history` | `.record(d, n, r, {a, t, k}, "history")` |
 | `/space/a/t/k/d/n/r/edit` | `.recordEdit(d, n, r, {a, t, k}, nil)` |
 | `/profile` | nil |
 | `/profile/did:x/Trackers` | `.profile(did:x, nil)` (tabs are case-sensitive) |
 | `/profile/Edit`, `/profile/EDIT/`, `/profile/%45dit`, `/profile/%65dit` | nil (your profile's editor in any case) |
 | `/profile/edit/followers` | nil (the actor test comes first) |
-| `/profile/%E0%A4%A`, `/profile/%E0%A4%A/to.atpota.tracker.number/r1`, `…/r1/edit` | nil (malformed escape, no throw) |
-| `/space/%E0%A4%A/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2` | nil |
-| `/space/did:plc:me/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/r2/%E0%A4%A` | nil (a malformed suffix too) |
-| `/profile/did:plc:me/to.atpota.tracker.number/r%E0%A4%A` | `.record(did:plc:me, number NSID, "r%E0%A4%A", nil, nil)` (the rkey is not decoded) |
+| `/profile/%E0%A4%A`, `/profile/%E0%A4%A/app.ethogram.number/r1`, `…/r1/edit` | nil (malformed escape, no throw) |
+| `/space/%E0%A4%A/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2` | nil |
+| `/space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/r2/%E0%A4%A` | nil (a malformed suffix too) |
+| `/profile/did:plc:me/app.ethogram.number/r%E0%A4%A` | `.record(did:plc:me, number NSID, "r%E0%A4%A", nil, nil)` (the rkey is not decoded) |
 
-- `splitAtUri(run.uri)` → `{did:plc:test, number NSID, run, nil}`; `(uris[2])` → `{did:plc:me, time NSID, 3ky, {did:plc:auth, to.atpota.tracker.space.group, 3kx}}`;
+- `splitAtUri(run.uri)` → `{did:plc:test, number NSID, run, nil}`; `(uris[2])` → `{did:plc:me, time NSID, 3ky, {did:plc:auth, app.ethogram.space.group, 3kx}}`;
   `not-a-uri`, `""`, nil, `at://did:plc:x/only-two` → nil.
 - `composer(forCollection:)` for `[dataset, time, game, list, number, project, "x"]` → `[formComposer, timeEntry, scorecard, logComposer, nil, nil, nil]`.
 - `isFlowPath` true: `/check-in/evening`, `/check-in/evening/`, `/check-in/evening/done`, `/check-ins/morning`, `/check-ins/new`,
   `/trackers/new`, `/trackers/new/`, `/trackers/new/goal`, `/trackers/new/2`, `/profile/edit`, `/friends/groups/new`,
-  `/friends/groups/new-group`, `/profile/<did>/to.atpota.tracker.number/run/edit`, `…/edit/goal`,
-  `/space/did:plc:auth/t/3kx/did:plc:me/to.atpota.tracker.time/3ky/edit`. False: `/check-in/evening/other`, `/check-in`, `/check-ins`,
-  `/trackers`, `/trackers/board`, `/`, `/friends`, `/profile`, `/profile/<did>/to.atpota.tracker.number/run`,
-  `/profile/<did>/to.atpota.tracker.list/x/log`, `/quick-log`, `/compose`, `/settings`, nil. `firstRun: true` on `/` and `/friends` → true;
+  `/friends/groups/new-group`, `/profile/<did>/app.ethogram.number/run/edit`, `…/edit/goal`,
+  `/space/did:plc:auth/t/3kx/did:plc:me/app.ethogram.time/3ky/edit`. False: `/check-in/evening/other`, `/check-in`, `/check-ins`,
+  `/trackers`, `/trackers/board`, `/`, `/friends`, `/profile`, `/profile/<did>/app.ethogram.number/run`,
+  `/profile/<did>/app.ethogram.list/x/log`, `/quick-log`, `/compose`, `/settings`, nil. `firstRun: true` on `/` and `/friends` → true;
   `busy: true` on `/friends/groups` → true; `/friends/groups` alone → false.
   Also true: `/profile/edit/`, `//profile/edit`, `/profile/Edit`, `/profile/EDIT/`, `/profile/%45dit`, `/profile/%65DIT`.
   Also false: `/profile/edit/followers` (a profile tab, not the editor), `/profile/did:plc:me/edit`, `/profile/%E0%A4%A`,
-  `/profile/%E0%A4%A/to.atpota.tracker.number/r1/edit` (a malformed actor parses as no record, so not its settings either).
+  `/profile/%E0%A4%A/app.ethogram.number/r1/edit` (a malformed actor parses as no record, so not its settings either).
 
 ### 5.19 Referrals and profile (`ReferralsTests`, `EffectiveProfileTests`; check-referrals)
 
@@ -6495,9 +6458,8 @@ recomputed with the placeholder).
    English-only tables is a product decision, not a port task.
 9. **`dayAfter('2026-13-01')` rolls to `2027-01-02`**, `goalPhrase` reads a
    count-basis list reach as "a day", `trackerTile` writes "of 1 steps",
-   `groupBoardRows` gives every non-zero row a 0 bar on an `asc` board led by
-   0 (and on any `asc` board where a member's `current` is `null`, which
-   `Number(null)` reads as 0). All are JS behaviours the port reproduces;
+   `boardRows` gives every non-zero row a 0 bar on an `asc` board led by a
+   0 that was read. All are JS behaviours the port reproduces;
    listed so nobody "fixes" one without the web.
 10. **Foundation Models and App Intents** (22, 21) that compose or speak social
     text must call these functions (`ShareText` payload builders,
@@ -6506,14 +6468,8 @@ recomputed with the placeholder).
     tracker in a space or off the profile must be refused by the same gates.
     **Settled by C-61**, which adds 02's `LeakRule` and 25's
     `HealthGate.mayLeaveDevice` to the list.
-11. **Two taglines in the share cards.** `shareText.js` now reads
-    `APP_TAGLINE` ("Check in once or twice a day. Track anything."), but
-    `shareBoard.js` kept its own literal ("Track your habits and goals in the
-    Atmosphere."), so a board's link card ends with the old sentence and a
-    chart's card with the new one. It looks like a step #159 missed. **Default:
-    the port matches the web (`ShareBoard.tagline`, 2.18) and changes when the
-    web does.** If the owner wants one sentence, the change is one line in
-    `shareBoard.js` and one in `ShareBoard.swift`.
+11. **Two taglines in the share cards.** Settled 2026-12-26: `shareBoard.js`
+    reads `APP_TAGLINE` as every card does, and `ShareBoard.tagline` is gone.
 12. **A form bound to a column no longer counts rows** (since `ddecb23`,
     2.8 `countsEntries`): a dataset challenge whose goal names a `field` or
     `rollup` reads that column ("Reach 5,000.5 kcal", "Get down to 140
@@ -6753,12 +6709,12 @@ objects. Scratch harness only; nothing in the repo but this file was edited.
 - **2.14 `referrals.js`.** `countWords`' figure in the device locale.
 - **2.16 `shareText.js`.** `APP_NAME` and `TAGLINE` from `constants/app.js`;
   every string that said `tracker` as the app's name now reads
-  `${APP_NAME}` (`[App name]`), and the tagline is `APP_TAGLINE`.
+  `${APP_NAME}` (`Ethogram`), and the tagline is `APP_TAGLINE`.
 - **2.18 `shareBoard.js`.** `now` threaded to every `widgetTile` call; its
   own `TAGLINE` literal kept as the web has it (section 6 item 11).
 - **2.21 `og.js`, `api/og.js`, `api/share.js`.** `hue` dropped; what the card
   (P7.2's look: labels per kind, clamps, the handle rule, the plain app card)
-  and the `/s` page (title, `og:*`, `Continue to [App name]`) do with the
+  and the `/s` page (title, `og:*`, `Continue to Ethogram`) do with the
   parameters, as reference; the `/s` landing rule (same origin only, leading
   slashes collapsed, `session`, `did`, `signin`, `error` dropped, `ref` set)
   as `AppLinks.shareDestination(query:)`, with the iOS universal-link order
@@ -7315,3 +7271,48 @@ a string, so a non-string aggregation is no sum in either runtime
   (08's `ChallengeCountProblem`) or K2.8 (`Challenge.progress`, C-153).
   No new files, suites, rulings or owner questions; the new 5.15 and
   5.17 rows go in `ChallengeTests` and `ShareLogTests`.
+
+## Update log (2026-12-25: as built)
+
+Built (README K2.8, K2.9). Corrected in place: §2.5's `goalPhrase`, §3.9's
+tiers, §5.8, §5.10. The rest, where §3 and the files differ:
+
+| Section | As built |
+|---|---|
+| §3.3 | `FeedItem.fromRecords` takes `trackerURI:` and `trackerSpace:` too: the route rule asks whether the tracker is in a space |
+| §3.4, §3.5 | `FriendsFeed.itemTime`, `FriendsOccurrences.authorsToRead` and `FriendsProfile.latestEntry` take `cal:`; a workout's tile reads `TrackerMetrics.deriveMetric`, not the tracker page |
+| §3.6, §3.7 | `Challenge.lifecycle` and `draftBlocker` take `cal:`; `gapWords` takes `locale:`; `buildTemplate` is generic over `TemplateDraft`; `TargetKind` is in `GroupsDraft.swift` |
+| §3.10 | `datasetShareLine` takes no `locale`; `challengeCardEmbed` is built; `SharePayload` has `firstRun: Bool?` |
+| §5.10 | the "count" rows' goal carries `basis: count`, not `aggregation: count`; "rolling" is `period: rolling` with `rollingWindowDays` |
+| §5.16 | the workout's column reads "Average heart rate and routes" |
+| §5.19 | a `Badge` is data, so "a test that throws gives nil" has no form |
+
+## Update log (2026-12-26: the web's faults, mended in both)
+
+`../web-faults.md` §2 has each. Corrected in place: §2.0.3 and §2.8 (a window's
+day that names no date, 00 C-253), §2.5 (a card's time: a day's stamp is no
+time), §2.8 (`gapWords` over the figures that were read, C-252; a target in
+whole things, 04 §2.12.1 for how it is typed), §2.18 (one tagline), §2.24's edit of a
+target, §2.27 and §3.7 (`Groups.boardRows`, one for every board, no bar without
+a figure), §5.13, §6 items 9 and 11. The tables and log rows above that name
+`groupBoardRows` or `ShareBoard.tagline` are the record of what was read then.
+Not changed, and the same in both: `goalPhrase`'s and `trackerTile`'s words of
+item 9. The second round: one lifecycle for a challenge, by the reader's days
+(fact 5, §2.6, §3.6, §5.15; `Challenge.lifecycle` is gone),
+figures typed as the viewer's locale writes them (04 §2.12.1), and
+`clockOf` and `stampOf`, which nothing called, are gone (§2.2).
+
+## Update log (2026-12-26: the web's last round)
+
+`../web-faults.md` §2. Here: `fmtDate`, `windowText`, `whenText` and
+`challengeWindow` are gone (§1.14, §2.25, §3.6, §5.15; the logs above still
+name them), a figure is in the reader's signs and a post's in American English
+(00 C-274: §2.8's `joinedCount`, §2.18 to §2.20, whose tiles are built with
+`viewer.forOthers`, §5.17), and a handle of "unknown" from the index is none
+(00 C-240), so a name falls to the profile's handle or the DID.
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`27-bluesky-graph.md` §1 is the spec (00 C-284). Here: `BskyGraph` (new; the
+web's `utils/bskyGraph.js`, its rules and its words) and
+`ProfilePage.unblockedToast(_:onBluesky:)`. Suite: `BskyGraphTests`.

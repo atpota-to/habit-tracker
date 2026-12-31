@@ -16,6 +16,8 @@
  *     the legacy copies side by side, and what they agreed on is written
  *     down here, with the spec §7 rewrites (challenge for league, no em
  *     dashes) and the named fixes;
+ *   - what someone else wrote, held to what a record can say (utils/foreign,
+ *     C-240), and each read that passes it;
  *   - the import rules (data-map §7): the pure modules reach only src/utils
  *     and src/constants (and services/trackerService.js, the collections'
  *     home, as a leaf), and nothing salvaged reaches src/ui or src/app;
@@ -37,16 +39,12 @@ import { fileURLToPath } from 'node:url'
 
 import {
   clamp01,
-  fmtDate,
-  windowText,
-  challengeWindow,
   heroReading,
   readingText,
   paceLine,
   valueFormatter,
   readingFormat,
   challengeCount,
-  whenText,
 } from '../src/utils/challengeView.js'
 import {
   TEMPLATE_KEYS,
@@ -70,8 +68,6 @@ import {
   feedDetailText,
   whoOf,
   trackOf,
-  clockOf,
-  stampOf,
   engagementWord,
   feedItemFor,
   feedItemFromRecords,
@@ -118,7 +114,12 @@ import { pluralize } from '../src/utils/format.js'
 import { formatDuration, formatDurationPadded } from '../src/utils/duration.js'
 import { formatNum } from '../src/utils/format.js'
 import { ownRecordsState } from '../src/utils/ownRecords.js'
+import { foreign, foreignFetch } from '../src/utils/foreign.js'
+import { getRecordFromPds, listRecordsFromPds } from '../src/utils/didResolver.js'
+import { getProfiles } from '../src/services/bskyService.js'
+import { readAcrossMembers } from '../src/services/spaceService.js'
 import * as U from '../src/utils/units.js'
+import { graphOf } from '../src/utils/bskyGraph.js'
 import { figureUnit } from '../src/utils/figures.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 
@@ -255,8 +256,8 @@ const NOW = new Date(2026, 9, 18, 20, 12, 0, 0) // Sunday 18 October 2026, 20:12
 const NS = 'app.ethogram'
 const DID = 'did:plc:alex'
 const MIRA = 'did:plc:mira'
-const SPACE = `at://${DID}/space/${NS}.personal/self`
-const GROUP = `at://${DID}/space/${NS}.group/3kgroup`
+const SPACE = `at:space/${DID}/${NS}.personal/self`
+const GROUP = `at:space/${DID}/${NS}.group/3kgroup`
 
 const T = (substrate, rkey, value, { did = DID, space = null } = {}) => ({
   substrate,
@@ -353,27 +354,15 @@ const statuses = [
   { type: 'reach', indeterminate: true },
   { type: 'reach', current: 'x', target: 4 },
 ]
-const windows = [
-  { startDate: '2026-10-01', endDate: '2026-10-31' },
-  { startDate: '2026-11-01T00:00:00.000Z', endDate: '2026-11-30' },
-  { startDate: '2026-09-01', endDate: '2026-09-30' },
-  { startDate: '2026-10-31', endDate: '2026-10-01' },
-  { startDate: '2026-10-18' },
-  {},
-  null,
-]
 group('challengeView · pinned', () => {
   ok(clamp01(1.4) === 1 && clamp01(-2) === 0 && clamp01(NaN) === 0 && clamp01(0.25) === 0.25, 'clamp01')
-  const w = challengeWindow(windows[0], NOW)
-  ok(w.totalDays === 31 && w.daysElapsed === 18 && w.daysLeft === 13 && w.startsInDays === null, `the October window ${show(w)}`)
-  const up = challengeWindow(windows[1], NOW)
-  ok(up.startsInDays === 14 && up.totalDays === 30, `a window two weeks out ${show(up)}`)
-  ok(challengeWindow(windows[3], NOW).totalDays === null, 'an inverted window has no days')
   ok(readingText(statuses[1]) === '268 of 400 km', 'a paired reading')
   ok(readingText(statuses[7]) === '42,750 ml', 'a 0 target is not a target')
   ok(heroReading(null).big === null && readingText(null) === '', 'no status reads nothing')
+  ok(readingText({ type: 'range', current: null, target: null, unit: 'km' }) === '' && readingText({ type: 'reach', current: null, target: 20, unit: 'km' }) === '', 'nothing to read is no figure, not a 0')
+  ok(readingText({ type: 'reach', current: 0, target: 20, unit: 'km' }) === '0 of 20 km', 'a read 0 is a 0')
   // The pace (D-30 §6): from nothing on the first day to the target at the end of the last.
-  const km = { ...windows[0], substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Autumn km', unit: 'km', scale: 1 } }
+  const km = { startDate: '2026-10-01', endDate: '2026-10-31', substrate: 'number', goal: { type: 'reach', aggregation: 'sum', targetValue: 400 }, template: { name: 'Autumn km', unit: 'km', scale: 1 } }
   ok(paceLine(km, statuses[1], 'active', NOW) === 'On pace, 462 km at this rate.', `the pace line ${paceLine(km, statuses[1], 'active', NOW)}`)
   const slow = { ...statuses[1], current: 150 }
   ok(paceLine(km, slow, 'active', NOW) === 'Behind the pace, 17.9 km a day gets you there.', `behind ${paceLine(km, slow, 'active', NOW)}`)
@@ -387,13 +376,6 @@ group('challengeView · pinned', () => {
   ok(readingText(statuses[6], valueFormatter('time', statuses[6])) === '1h of 2h' && formatDurationPadded(3960) === '1h 06m', 'a time reading')
   ok(challengeCount(1, 0, 0) === '1 challenge', 'one challenge')
   ok(challengeCount(3, 2, 1) === '3 challenges · 2 running · 1 joined', 'the count line')
-  ok(whenText('active', w) === '13 days left', 'days left')
-  ok(whenText('upcoming', up) === 'Starts in 14 days', 'starts in')
-  ok(whenText('upcoming', { startsInDays: 1 }) === 'Starts in 1 day', 'one day')
-  ok(whenText('active', { daysLeft: 0 }) === 'Ends today', 'the last day')
-  ok(whenText('ended', w) === null && whenText('active', { daysLeft: null }) === null, 'nothing to say')
-  ok(windowText(null) === '' && windowText({}) === '', 'no window, no text')
-  ok(!/—/.test(windowText(windows[0])) && windowText(windows[0]).includes(' – '), 'a range is an en dash, never an em dash')
 })
 
 /* ==========================================================================
@@ -875,8 +857,6 @@ group('feedItem · readings, pinned', () => {
   ok(feedDetailText(byId.t1) === 'Papers' && feedDetailText(byId.r2) === 'Canal loop', 'a category; a note')
   ok(whoOf({ actorDid: DID }, DID) === 'you' && whoOf({ actorHandle: 'mira.test' }) === '@mira.test' && whoOf({ actorName: 'Mira' }) === 'Mira' && whoOf({}) === 'someone', 'whoOf')
   ok(trackOf(byId.t1) === 'Reading · Papers' && trackOf(byId.g1) === 'Garden log' && trackOf({}) === 'a tracker', 'trackOf')
-  ok(clockOf(byId.t1) === '18:00' && clockOf(byId.r2) === '07:40' && clockOf({}) === '', 'clockOf: the start of a session, else when it was written')
-  ok(stampOf(at(17, 7, 40)) === 'Sat 07:40' && stampOf('nope') === '', 'stampOf')
   ok(engagementWord({ likeCount: 2, commentCount: 1 }) === '2 likes · 1 reply' && engagementWord({ likeCount: 1, commentCount: 3 }) === '1 like · 3 replies' && engagementWord({}) === '', 'engagementWord says likes')
   ok(isTextPayload(byId.g1) && isTextPayload(byId.l1) && !isTextPayload(byId.r2), 'isTextPayload')
   ok(isNotes(byId.g1) && isNotes(ms) && isNotes({ substrate: 'game' }) && !isNotes(byId.t1) && !isNotes(byId.r2), 'isNotes')
@@ -1069,6 +1049,12 @@ group('engagement · likeCountWithLocal', () => {
   ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false }), { liked: true, count: 3 }), 'not known: the AppView\'s like is yours')
   ok(same(likeCountWithLocal(indexed, [], ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: false, count: 2 }), 'not known: an unlike this session lets go')
   ok(same(likeCountWithLocal(indexed, likes, ENTRY, { known: false, unliked: new Set([ENTRY]) }), { liked: true, count: 3 }), 'not known: liked again after it')
+  // Your likes are gone through once, however many entries ask.
+  let looked = 0
+  const many = Array.from({ length: 300 }, (_, i) => ({ get value() { looked++; return { subject: `${ENTRY}${i}` } } }))
+  const counts = Array.from({ length: 200 }, (_, i) => likeCountWithLocal({ uri: `${ENTRY}${i * 2}`, likeCount: 0, likedByMe: false }, many).count)
+  ok(counts.filter(Boolean).length === 150 && looked <= many.length, `300 likes and 200 entries: every like looked at once (${looked})`)
+  ok(likeCountWithLocal({ uri: ENTRY, likeCount: 0 }, [...likes, { value: { subject: 'at://x/y/z' } }], 'at://x/y/z').liked, 'a new list of likes is looked through afresh')
 })
 
 group('connection · the preview', () => {
@@ -1144,6 +1130,68 @@ group('presetShape · pinned', () => {
   ok(personaShape({ presetIds: [] }) === 'bars' && personaShape(null) === 'bars', 'an empty persona')
   ok(personaShape({ presetIds: ['a', 'b'] }, (id) => (id === 'a' ? { substrate: 'number', inputMethod: 'toggle' } : { substrate: 'time' })) === 'clips', 'the first shape that isn’t yes/no')
   ok(personaShape({ presetIds: ['a'] }, () => ({ substrate: 'number', inputMethod: 'toggle' })) === 'yesno', 'all yes/no reads yes/no')
+})
+
+await group('foreign · what someone else wrote is held to what a record can say (C-240)', async () => {
+  const held = (key, text) => foreign({ [key]: text })[key]
+  // Within the limits a record comes back as it was, the same object.
+  const record = {
+    name: 'Läufe um 6 — früh 🏃🏽‍♀️', description: 'Two lines.\n\nAnd a third.', unit: 'km', targetValue: 5, title: 'مرحبا بالعالم',
+    note: 'é'.repeat(3000), polyline: '_p~iF~ps|U'.repeat(720), allowlist: Array.from({ length: 500 }, (_, i) => `did:plc:p${i}`),
+    avatar: 'https://cdn.example.com/a?x=1&y=2', goal: { type: 'reach', met: null, pinned: true },
+  }
+  ok(foreign(record) === record, 'a record within the limits is not touched')
+  for (const v of [null, undefined, '', 0, 1.5, false]) ok(foreign(v) === v, `${show(v)} stays`)
+  const long = 'lorem ipsum '.repeat(90000)
+  ok(held('name', long).length === 200 && held('name', `http://${long}`).length === 200, 'a name: 200 characters')
+  ok(held('note', long).length === 3000 && held('description', long).length === 3000 && held('text', long).length === 3000, 'a note, a description, a reply: 3,000')
+  ok(held('expr', 'a + '.repeat(128)).length === 512 && held('handle', 'a.'.repeat(126)).length === 252, 'a total’s sum and a handle keep their own length')
+  ok(held('polyline', '_p'.repeat(90000)).length === 7200 && held('uri', `at://${'a'.repeat(90000)}`).length === 3000, 'a route, an address')
+  ok(held('uri', `at:space/did:web:${'a'.repeat(400)}/x/y`).length === 421, 'an address in a private space is one too')
+  const allows = `space:x?${'collection=app.ethogram.number&'.repeat(12)}action=read`
+  ok(foreign({ permissions: [allows] }).permissions[0] === allows, 'what a role allows comes whole: cut, it would allow more')
+  ok([...held('name', `a${'\u0301'.repeat(400000)}`)].length === 9, '8 marks on a letter')
+  ok(foreign({ allowlist: Array.from({ length: 10000 }, (_, i) => `did:plc:p${i}`) }).allowlist.length === 500, 'a list: 500, so an allowlist asks Bluesky 20 times at most')
+  ok(foreign(Array.from({ length: 2000 }, () => ({ a: 1 }))).length === 2000, 'an answer’s rows are not a record’s list')
+  let deep = 'in here'
+  for (let i = 0; i < 400; i++) deep = [deep]
+  let levels = 0
+  for (let at = foreign({ goal: deep }).goal; Array.isArray(at); at = at[0]) levels++
+  ok(levels > 0 && levels < 32, `32 levels (${levels})`)
+  ok(held('name', 'Tom\n\n\n\n Vega\t ') === 'Tom Vega ' && held('vocabulary', ['One\r\nword'])[0] === 'One word', 'a name is one line')
+  ok(held('note', 'Dry.\n\n\n\n\n\n\nAt last.\n\nYes.') === 'Dry.\n\n\nAt last.\n\nYes.', 'two blank lines in a row at most')
+  for (const n of ['\u200B', '\u202E\u2060', ' \u3164\n', '\u2800\u2800', '   ']) ok(held('name', n) === '', 'a name with nothing to see is none')
+  ok(held('name', 'Mira \u202E') === 'Mira \u202E\u202C' && held('name', '\u2067a\u202Eb') === '\u2067a\u202Eb\u202C\u2069', 'a turned direction ends with its name')
+  ok(held('name', '\u2067a\u202Eb\u2069c') === '\u2067a\u202Eb\u2069c', 'one already closed is left')
+
+  // The index keeps `unknown` for an account whose handle it can't confirm.
+  for (const key of ['handle', 'actor_handle', 'participant_handle']) ok(held(key, 'unknown') === '' && held(key, 'unknown.test') === 'unknown.test', `${key}: unknown is none`)
+  ok(held('name', 'unknown') === 'unknown', 'a name of it stays')
+
+  // Every read of someone else's passes it; your own record comes whole.
+  const name = 'W'.repeat(900000)
+  const answers = (body) => async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json; charset=utf-8' } })
+  const real = globalThis.fetch
+  const doc = { id: 'did:plc:x', service: [{ id: '#atproto_pds', serviceEndpoint: 'https://pds.test' }] }
+  try {
+    globalThis.fetch = async (url) => (String(url).includes('/xrpc/') ? answers({ uri: 'at://did:plc:x/n/r', value: { name } })() : answers(doc)())
+    ok((await getRecordFromPds('did:plc:x', 'n', 'r')).value.name.length === 200, 'one record off someone’s host')
+    ok((await getRecordFromPds('did:plc:x', 'n', 'r', { own: true })).value.name.length === 900000, 'your own is never cut')
+    globalThis.fetch = answers({ records: [{ uri: 'at://did:plc:x/n/r', value: { name } }], cursor: 'c' })
+    const page = await listRecordsFromPds('https://pds.test', 'did:plc:x', 'n')
+    ok(page.records[0].value.name.length === 200 && page.cursor === 'c', 'a page of them')
+    globalThis.fetch = answers([{ name, extra: 1 }])
+    const res = await foreignFetch('https://appview.test/rest/v1/x')
+    const rows = await res.json()
+    ok(res.status === 200 && rows[0].name.length === 200 && rows[0].extra === 1, 'the AppView’s rows')
+    globalThis.fetch = answers({ profiles: [{ did: 'did:plc:x', handle: 'x.test', displayName: name }] })
+    ok((await getProfiles(['did:plc:x'])).get('did:plc:x').displayName.length === 200, 'Bluesky’s profiles')
+  } finally {
+    globalThis.fetch = real
+  }
+  const group = { session: { did: 'did:plc:me' }, readSpace: async () => ({ partial: false, records: ['did:plc:me', 'did:plc:x'].map((did) => ({ did, value: { name } })) }) }
+  const read = await readAcrossMembers(group, 'at:space/did:plc:me/x/y', ['n'])
+  ok(read.records[0].value.name.length === 900000 && read.records[1].value.name.length === 200 && read.partial === false, 'a group’s records: the others’ held, yours whole')
 })
 
 group('ownRecords · an empty list is none only once the store has read it', () => {
@@ -1279,8 +1327,9 @@ export const useTrackers = () => S().state
 export const likeSubject = (...a) => { called('likeSubject', a) }
 export const unlikeSubject = (...a) => { called('unlikeSubject', a) }
 export const postComment = async (...a) => { called('postComment', a); return null }
-export const isFollowing = (did) => (S().state.follows || []).some((f) => f.value?.subject === did)
+export const isFollowing = (did) => S().state.graph.allFollows.has(did)
 export const blockedDids = () => []
+export const blueskyHas = () => false
 export const getTrackerState = () => S().state
 export const unblockUser = async () => {}
 export const markTrackerShared = () => {}
@@ -1309,7 +1358,7 @@ export { React, renderToString }
       'src/services/supabase.js': SUPABASE_STUB,
     }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const realAbs = new Set(['src/state/toastStore.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
+    const realAbs = new Set(['src/state/toastStore.js', 'src/state/challengeDevice.js', 'src/services/trackerService.js'].map((r) => path.join(ROOT, r)))
     const keepDirs = keep.map((d) => path.join(ROOT, d) + path.sep)
     const nm = `${path.sep}node_modules${path.sep}`
     const out = await esbuild.build({
@@ -1346,13 +1395,14 @@ export { React, renderToString }
 
   if (H) {
     const challenge = { uri: CH, value: { name: 'Autumn kilometres', substrate: 'number' } }
+    const people = { follows: [{ value: { subject: MIRA } }], blocks: [{ value: { subject: 'did:plc:blocked' } }] }
     globalThis.__store = {
       state: {
         status: 'ready',
+        graph: graphOf(people),
+        ...people,
         trackers,
         entriesByTracker,
-        follows: [{ value: { subject: MIRA } }],
-        blocks: [{ value: { subject: 'did:plc:blocked' } }],
         likes: [{ value: { subject: `at://${MIRA}/${NS}.entry/3kabc` } }],
         challenges: [challenge],
         profile: { value: { displayName: 'Alex R', description: 'Runs slowly.' } },

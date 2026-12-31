@@ -55,3 +55,31 @@
     text-underline-offset: 0.2em;
   }
 }
+
+/* DD3's inspector: "October · 47.6 km", "Recent" at 14/700 --dim, 6px over
+   their rows. A button keeps its 44px and reaches over the line's edges. */
+[data-sections='quiet'] .head {
+  min-height: 0;
+  margin-bottom: 6px;
+  padding-left: 0;
+}
+
+[data-sections='quiet'] .head > :not(.title) {
+  margin-block: calc((var(--lh-secondary) - var(--target)) / 2);
+}
+
+[data-sections='quiet'] :is(.title, .meta) {
+  font-family: var(--font-text);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-bold);
+  color: var(--dim);
+}
+
+[data-sections='quiet'] .title {
+  column-gap: 0;
+}
+
+[data-sections='quiet'] .meta::before {
+  content: '\00a0·\00a0';
+}

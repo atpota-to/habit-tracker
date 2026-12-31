@@ -275,7 +275,8 @@ Not supported on iOS 27. The adapter-toolkit page: "Version 26.0.0 is the
 last release of this toolkit and is not compatible with macOS, iOS, iPadOS,
 or visionOS 27 and later." A forum reply says "we're no longer supporting
 adapters as of OS 27". The iOS 27 `SystemLanguageModel` page lists no
-`Adapter` and no `init(adapter:)`. No entitlement
+`Adapter` and no `init(adapter:)`, though both are still in the 27.2 SDK's
+interface (2026-12-24). Not used here. No entitlement
 (`com.apple.developer.foundation-model-adapter`) is needed.
 
 ### 2.7 Private Cloud Compute (later, maybe)
@@ -878,6 +879,11 @@ the on-device unavailable states. That the same items remain in 27 is
 
 ## 11. Features for this app [design]
 
+**Built (2026-12-24, README N6.4): I-17's default set and no more.** `Shape it` in
+New tracker and first run (§11.2), and `Suggest` beside a check-in's question
+(§11.4's last paragraphs). §11.1, §11.3, §11.4's note starters, §11.5 to §11.8 and
+§13, and the parts of §12, §14 and §16 that serve them, are designs for later.
+
 ### 11.0 Rules every feature follows
 
 1. **Suggestion, never write.** Output fills a field or a proposal list the
@@ -1274,7 +1280,7 @@ refusal line:
   ("use `1` to mark done today").
 
 Phase 8 vectors for `LogValidationTests` (from
-`/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v4.mjs`, Node 22,
+`<scratch>/spec21-23-write/v4.mjs`, Node 22,
 `TZ=Europe/London`, over `ddecb23`'s `units.js`, `figures.js`,
 `guardrails.js` and `workout.js`; Run measures distance, base m at scale
 3, with a daily cap of 50 km; Weight measures mass, g at 1; Coffee is free
@@ -1458,7 +1464,8 @@ UTC, a web fault S0.9 lists (`spec.js` line 406, `dateToIso`).
 Then drop any goal that `goalsForInput(substrate, inputMethod)` and
 `REACH_AGG_FOR_INPUT` don't allow, for example a range on a toggle. The
 model never sets `visibility`, `engagement`, `label` or a connection. Those
-stay at the account defaults (D-6) and are the person's choice in the flow.
+stay at the account defaults (D-6), or on nothing for a health tracker
+(D-35), and are the person's choice in the flow.
 `question` fills the draft's `prompt` (max 120 graphemes, sentence case,
 must end with "?", else dropped).
 
@@ -1503,10 +1510,10 @@ settings, a column's Who can see it, areas and a workout's routes.
 Vectors (Node 22, `TZ=Europe/London`, `en-US`, a metric account, now
 2026-12-17T12:00:00Z; web `7ad3c23`'s `spec.js`, `trackerDraft.js`,
 `trackerForm.js`, `goals.js`, `goalForm.js` and `goalPace.js`; scripts
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/v22b.mjs`,
+`<scratch>/s09p10/small-w/v22b.mjs`,
 `v22c.mjs` and `gl2.mjs`, which also re-ran `ddecb23`'s rows unchanged,
 and every row recomputed by
-`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-v/r22.mjs`, which
+`<scratch>/s09p10/small-v/r22.mjs`, which
 passes `deriveGoalStatus(t, entries, { now })`), for `IdeaSpecTests`:
 
 | Spec text (after `name: Run`, `substrate: number`) | `parseSpec` | Then `setMeasure(d, "distance", "km")` |
@@ -2385,7 +2392,7 @@ file this spec cites: `src/utils/spec.js`, `trackerDraft.js`,
 `workout.js`, `dataset.js`, `fieldPrivacy.js`, `rowLocks.js`, and
 `mcp/src/atproto.js`. Apple's APIs were not re-researched; the one new
 API use (a `.pattern` guide on a dynamic schema) is §18 item 14. Vectors
-from `/tmp/claude-0/s/917178381920/scratchpad/spec21-23-write/v3.mjs`
+from `<scratch>/spec21-23-write/v3.mjs`
 and `v4.mjs` (Node 22, `TZ=Europe/London`, importing a `git archive` of
 `ddecb23`'s `src/`).
 
@@ -2472,7 +2479,7 @@ it named: a shaped total's line wrote no `current`, so its goal stored `period` 
 all-time total that `buildsOverTime` reads as building while the form reads a week. §11.2 follows
 the code: the line ends `current`, which `parseSpec` already reads (lines 435-437). Every vector was
 computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one imperial row), now
-2026-12-17T12:00:00Z (`/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-w/v22b.mjs`,
+2026-12-17T12:00:00Z (`<scratch>/s09p10/small-w/v22b.mjs`,
 `v22c.mjs`, `gl2.mjs`); `check-goal-pace.mjs` passes, 405 checks.
 
 | Section | Change | Rests on |
@@ -2485,7 +2492,7 @@ computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one im
 | §11.2 *Phase 8* | Update (2026-12-17, web `7ad3c23`): "No workout, Books or Films": Books and Films are step 1's kinds (05 `pickLibrary`), with a connection the model never writes; A workout named as the kind after A form, not "the tenth" (it is the eighth of twelve) | `trackerForm.js#KINDS` (Node 22: 12 kinds, `workout` eighth), `pickLibrary` |
 | §11.2 vectors | Update (2026-12-17, web `7ad3c23`): the first row is what `IdeaSpec` writes now (`… per week current`, `scope` kept by `setMeasure`); a row without `current`; a goal-line table (8 rows: stored goal, `buildsOverTime`, status); a checkpoint table (metric and imperial); the bench's row cited. `ddecb23`'s other rows re-run, unchanged | `v22b.mjs`, `v22c.mjs`; `check-goal-pace.mjs` line 363 |
 | §16 | Update (2026-12-17, web `7ad3c23`): `IdeaSpecTests` checks a total's `current`, no `by` or `from`, and §11.2's three tables | §11.2 |
-| §11.2 vectors | Update (2026-12-17, web `7ad3c23`), at verification: every row recomputed (6 spec-text rows, 8 goal lines, the checkpoint row in both systems, the bench row, the `by` date), none differed; the preamble names the verifying script, since `v22b.mjs` passed `now` to `deriveGoalStatus` positionally (its options take `{ now }`), so its labels came from the clock, the same day | `/tmp/claude-0/s/917178381920/scratchpad/s09p10/small-v/r22.mjs` (Node 22, `TZ=Europe/London`, `en-US`) |
+| §11.2 vectors | Update (2026-12-17, web `7ad3c23`), at verification: every row recomputed (6 spec-text rows, 8 goal lines, the checkpoint row in both systems, the bench row, the `by` date), none differed; the preamble names the verifying script, since `v22b.mjs` passed `now` to `deriveGoalStatus` positionally (its options take `{ now }`), so its labels came from the clock, the same day | `<scratch>/s09p10/small-v/r22.mjs` (Node 22, `TZ=Europe/London`, `en-US`) |
 
 ### For 00 and the README
 
@@ -2502,3 +2509,22 @@ computed with Node 22, `TZ=Europe/London`, `en-US`, a metric account (and one im
   current }` total, and `parseSpec` reads that back with no `scope`, so the goal engine counts
   every entry. `current` is accepted but missing from `spec.js`' header grammar (lines 39-41). No
   web screen calls `parseSpec` or `serializeSpec` today, so nothing on the web shows it.
+
+## Update log (2026-12-25: as built)
+
+Built (README N6.4) and tried with the real model in the iOS 27.2 simulator, which
+borrows the Mac's. Corrected in place: §2.6, §11. The rest, where this spec and
+the files differ:
+
+| Section | As built |
+|---|---|
+| §8 | the misuse cases return `.other` with no `assertionFailure`, so a test can reach them; `.tooLong` in a check-in reads "Couldn’t suggest a question." |
+| §10.2 | `TrackerIdea.goal` isn't optional but has a `none` (the model filled in an optional one every time); its properties are in the order name, kind, unit, goal, then the rest; an answer stops at 400 tokens |
+| §11.2 | sixteen worked examples are in the instructions (`IdeaExamples`), none of them one of the evaluation's; `StatedGoal` keeps a goal only when its figure or period was typed, and reads English words; `own(among:for:)` drops what an answer took from the examples |
+| §11.4 | `Suggest` is told the tracker's usual question and the last four, so none comes back as new; a choice list over five is shortened; a suggestion is brought into sight |
+| §16 | `IdeaEvaluationTests` asks the real model, so it runs only with `TEST_RUNNER_TRACKER_EVALS=1` and a model that is ready. Of its 48 sentences 40 came out right in every part, on the Mac and in the simulator; the kind was right in about nine of ten, the goal in every one it answered |
+| §16.5 | in a Debug build a long press on "Suggested by…" writes a `.feedback` file to the app's Documents |
+
+Not seen: how fast a phone is, a phone with a 4,096-token context, and the states
+"turned off", "still downloading" and "not this device" on a real device (a
+stand-in showed them).

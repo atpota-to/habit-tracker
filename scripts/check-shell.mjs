@@ -29,6 +29,13 @@
 //   utils/mobileAutofocus.js  autoFocusedField over fake elements: what a
 //                     touch device blurs (a field that mounted focused) and
 //                     keeps (data-tap-focus, a time or date picker, a radio)
+//   utils/keyboardFill.js  what covers the page under a bottom sheet on an
+//                     iPhone while the keyboard is up: when the keyboard is
+//                     up (not a toolbar, not a pinch), where the fill goes
+//                     and how far the sheet's colour reaches behind the
+//                     sheet, and its height (a screen past the page's end at
+//                     the most, and not past it while the keyboard is only
+//                     expected)
 //   state/toastStore.js  holdToast (a held toast waits, let go it runs on),
 //                     ACTION_TTL (a toast with an action lives at least 8s)
 //   hooks/useDocumentTitle.js  headingWords and titleFor: the tab reads
@@ -38,7 +45,8 @@
 //   utils/permalinks  isFlowPath for the new flows; a malformed escape
 //                     parses as no record instead of throwing
 //   oauth-client-backend.js  the sign-in trip's nonce (readCallbackQuery,
-//                     addPendingSignIn, claimPendingSignIn), and initialize()
+//                     addPendingSignIn, claimPendingSignIn; isSignInReturn,
+//                     which only looks), and initialize()
 //                     against a fake window and backend: a `?session=&did=`
 //                     is taken only back from a sign-in this browser started
 //                     Several accounts (P9.1): accounts(), switchTo(),
@@ -76,6 +84,7 @@
 // Shaped like check-checkin.mjs: ok(cond, what) inside group(name, fn), a
 // final count, exit 1 on any failure. Plain Node: the modules are imported as
 // they ship (React and React Router load but nothing renders).
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -122,7 +131,7 @@ const updateGate = await load('src/utils/updateGate.js')
 const ME = 'did:plc:me'
 const NS = 'app.ethogram'
 const RUN = `at://${ME}/${NS}.number/run1`
-const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.number/r2`
+const SPACE_RUN = `at:space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`
 const CH = `at://did:plc:jonas/${NS}.challenge/c1`
 const ENTRY = `at://did:plc:mira/${NS}.entry/e1`
 const enc = encodeURIComponent
@@ -140,7 +149,13 @@ await group('nav · recordKind', () => {
 await group('nav · paths', () => {
   ok(nav.trackerPath(RUN) === `/profile/${ME}/${NS}.number/run1`, 'a tracker permalink')
   ok(nav.trackerPath(SPACE_RUN) === `/space/${ME}/${NS}.personal/self/${ME}/${NS}.number/r2`, 'a space permalink')
-  ok(nav.trackerPath('nonsense') === '/trackers', 'a bad uri falls back to Trackers')
+  ok(nav.trackerPath('nonsense') === nav.TRACKERS_PATH, 'a bad uri falls back to Trackers')
+  // Trackers opens on its board (D-39): both views keep their addresses.
+  ok(nav.TRACKERS_PATH === '/trackers/board' && nav.BOARD_PATH === nav.TRACKERS_PATH, 'the Trackers place is its board')
+  ok(nav.LIST_PATH === '/trackers', 'the list keeps /trackers')
+  // ui/ imports nothing from app/, so the place's link is a copy.
+  const tab = /id: 'trackers'[^}]*href: '([^']+)'/.exec(readFileSync(path.join(ROOT, 'src/ui/shell/navIcons.jsx'), 'utf8'))?.[1]
+  ok(tab === nav.TRACKERS_PATH, 'the tab bar and the sidebar go there (ui/shell/navIcons.jsx#DESTINATIONS)')
   ok(nav.trackerHistoryPath(RUN).endsWith('/run1/history'), 'history')
   ok(nav.trackerSettingsPath(RUN).endsWith('/run1/edit'), 'settings')
   ok(nav.trackerSettingsPath(RUN, 'goal').endsWith('/run1/edit/goal'), 'a settings section')
@@ -156,6 +171,7 @@ await group('nav · paths', () => {
   ok(nav.challengePath(CH) === '/challenge/did%3Aplc%3Ajonas/c1', 'a challenge')
   ok(nav.challengePath('x') === '/friends/groups', 'a bad challenge uri falls back to Groups')
   ok(nav.AREAS_PATH === '/trackers?group=folder', 'AREAS_PATH is Trackers grouped by area')
+  ok(nav.AREAS_PATH.startsWith(`${nav.LIST_PATH}?`), 'which is the list: only it makes areas and links their pages')
 })
 
 await group('nav · openArea (an area’s page, P8.4)', () => {
@@ -166,7 +182,7 @@ await group('nav · openArea (an area’s page, P8.4)', () => {
     ok(nav.openArea(F) === true && eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: false, state: undefined }]), 'from the at-uri: its permalink')
     nav.openArea({ uri: F, rkey: 'f1', value: { name: 'Body', members: [] } }, { replace: true })
     ok(eq(calls.pop(), [`/profile/${ME}/${NS}.folder/f1`, { replace: true, state: undefined }]), 'from the folder, replacing the page')
-    nav.openArea(`at://${ME}/space/${NS}.group/g1/${ME}/${NS}.folder/f2`)
+    nav.openArea(`at:space/${ME}/${NS}.group/g1/${ME}/${NS}.folder/f2`)
     ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a folder in a space is no area: Trackers grouped by area')
     nav.openArea(RUN)
     ok(eq(calls.pop(), ['/trackers?group=folder', { replace: false, state: undefined }]), 'a tracker is no area: Trackers grouped by area')
@@ -331,6 +347,7 @@ await group('nav · tabForPath', () => {
     ['/settings/blocked', 'you'],
     ['/settings/spaces', 'you'],
     ['/settings/invites', 'you'],
+    [nav.DELETE_ACCOUNT_PATH, 'you'],
     ['/friends/groups/new-group', 'friends'],
     ['/notifications', 'you'],
     ['/achievements', 'you'],
@@ -375,26 +392,35 @@ await group('pageTransition · which way a route change moves', async () => {
   const area = `/profile/${ME}/${NS}.folder/f1`
   const cases = [
     // Another place: a crossfade, from its own page or from deep in another.
+    // Trackers' own page is its board (D-39); its list is reached the same way.
+    ['/', '/trackers/board', 'PUSH', 'tab'],
+    ['/trackers/board', '/friends', 'PUSH', 'tab'],
     ['/', '/trackers', 'PUSH', 'tab'],
     ['/trackers', '/friends', 'PUSH', 'tab'],
     [run, '/profile', 'PUSH', 'tab'],
     ['/feed', '/friends', 'REPLACE', 'tab'],
     // Further in, and back out: by the history, or up to a page above.
     ['/trackers', run, 'PUSH', 'forward'],
+    ['/trackers/board', run, 'PUSH', 'forward'],
     [run, `${run}/history`, 'PUSH', 'forward'],
     ['/profile', '/settings', 'PUSH', 'forward'],
     ['/settings', '/settings/blocked', 'PUSH', 'forward'],
     ['/friends', mira, 'PUSH', 'forward'],
+    ['/settings', nav.DELETE_ACCOUNT_PATH, 'PUSH', 'forward'],
     ['/profile/did:plc:mira', '/profile/did:plc:mira/followers', 'PUSH', 'forward'],
     [`${run}/history`, run, 'PUSH', 'back'],
     ['/settings', '/profile', 'POP', 'back'],
     [run, '/trackers', 'POP', 'back'],
     // A place's own page from deeper in it: back up (a tab tapped twice).
     [run, '/trackers', 'PUSH', 'back'],
+    [run, '/trackers/board', 'PUSH', 'back'],
+    [run, '/trackers/board', 'POP', 'back'],
     ['/friends/groups', '/friends', 'PUSH', 'back'],
     // Flows rise and fall; one flow to another is further in.
     ['/', '/check-in/evening', 'PUSH', 'present'],
     ['/trackers', '/trackers/new', 'PUSH', 'present'],
+    ['/trackers/board', '/trackers/new', 'PUSH', 'present'],
+    ['/trackers/new', '/trackers/board', 'REPLACE', 'dismiss'],
     ['/friends/groups', '/friends/groups/new', 'PUSH', 'present'],
     ['/check-in/evening', '/check-in/evening/done', 'REPLACE', 'forward'],
     ['/check-in/evening/done', '/', 'PUSH', 'dismiss'],
@@ -405,14 +431,15 @@ await group('pageTransition · which way a route change moves', async () => {
     ['/trackers/new/goal', '/trackers/new/details', 'REPLACE', 'step-back'],
     ['/trackers/new/who', '/trackers/new/all', 'REPLACE', 'step-forward'],
     ['/trackers/new/all', '/trackers/new', 'REPLACE', 'step-back'],
-    // One screen: nothing moves.
+    // The same path: nothing moves.
     ['/trackers', '/trackers', 'PUSH', null],
     ['/trackers?group=folder', '/trackers', 'REPLACE', null],
-    ['/trackers', '/trackers/board', 'PUSH', null],
-    ['/trackers/board', '/trackers', 'POP', null],
-    ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', null],
-    ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', null],
-    [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', null],
+    // One screen's other view: a crossfade in place, never a slide.
+    ['/trackers', '/trackers/board', 'PUSH', 'swap'],
+    ['/trackers/board', '/trackers', 'POP', 'swap'],
+    ['/profile/did:plc:mira', '/profile/did:plc:mira/badges', 'PUSH', 'swap'],
+    ['/profile/did:plc:mira/check-ins', '/profile/did:plc:mira', 'POP', 'swap'],
+    [`${run}/edit`, `${run}/edit/goal`, 'REPLACE', 'swap'],
     // An area's page is a page further in from Trackers grouped by area (P8.4).
     ['/trackers?group=folder', area, 'PUSH', 'forward'],
     [area, '/trackers?group=folder', 'POP', 'back'],
@@ -422,13 +449,14 @@ await group('pageTransition · which way a route change moves', async () => {
   ]
   for (const [from, to, action, want] of cases) ok(transitionFor(from, to, { action, me: ME }) === want, `${from} → ${to} (${action}): ${want}`)
   ok(transitionFor(`/profile/${ME}`, '/trackers', { action: 'PUSH', me: ME }) === 'tab', 'your own profile is You: Trackers is another place')
+  ok(transitionFor(`/profile/${ME}`, nav.TRACKERS_PATH, { action: 'PUSH', me: ME }) === 'tab', 'and so is its board, where the tab goes')
   ok(transitionFor('/profile/did:plc:mira', '/friends', { action: 'PUSH', me: ME }) === 'back', 'someone else’s profile is in Friends: Friends is up')
   ok(sameScreen(`${run}/edit`, `${run}/edit/details`) && !sameScreen(`${run}/edit`, `${nav.trackerPath(`at://${ME}/${NS}.number/run2`)}/edit`), 'one tracker’s settings sections are one screen, another tracker’s are not')
   const form = await load('src/utils/trackerForm.js')
   ok(eq(NEW_TRACKER_STEPS, [...form.STEPS.map((s) => s.path), form.ONE_PAGE]), 'New tracker’s steps in order agree with utils/trackerForm.js')
 })
 
-await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
+await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', async () => {
   ok(!nav.isPushed(null) && !nav.isPushed(undefined), 'no location')
   ok(!nav.isPushed({ key: 'default', state: null }), 'the first entry of a visit')
   ok(nav.isPushed({ key: 'k1', state: null }), 'a page the app pushed')
@@ -450,10 +478,68 @@ await group('nav · isPushed, canGoBack and goBack (a cold Back, F1)', () => {
     routerBridge.setLocation({ key: 'k4', state: null })
     nav.goBack('/')
     ok(eq(calls.pop(), [-1, undefined]), 'pushed: back in history')
+    // A write that takes a while moves on only from the page it was pressed on.
+    const here = nav.pageHere()
+    ok(here() && here(), 'pageHere: nothing moved')
+    routerBridge.setLocation({ key: 'k5', state: null })
+    ok(!here(), 'pageHere: somewhere else by the time it answered')
+    routerBridge.setLocation({ key: 'k6', state: null })
+    ok(!here(), 'pageHere: the same address opened again is another page')
   } finally {
     routerBridge.setNavigator(null)
     routerBridge.setLocation(null)
   }
+  // A deleted tracker's page and a deleted area's: Back never opens one of its pages again.
+  const T = `at://${ME}/${NS}.number/run`
+  const page = nav.trackerPath(T)
+  const visit = (...paths) => {
+    globalThis.window = { history: { state: null } }
+    paths.forEach((pathname, idx) => {
+      window.history.state = { idx, ...(idx ? { key: `k${idx}` } : {}) }
+      routerBridge.setLocation({ pathname, key: idx ? `k${idx}` : 'default', state: null })
+    })
+  }
+  routerBridge.setNavigator((to, o) => calls.push([to, o]))
+  try {
+    for (const [paths, back] of [
+      [['/trackers', page], -1],
+      [['/', '/trackers', page, `${page}/edit`, `${page}/edit/more`], -3],
+      [['/', nav.trackerPath(`at://${ME}/${NS}.number/walk`), `${page}/edit`], -1],
+      [[page, '/friends', page, `${page}/history`, `${page}/edit`], -3],
+    ]) {
+      visit(...paths)
+      ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [[back, undefined]]), `leaveRecord: ${paths.join(' ')} goes ${back}`)
+    }
+    const place = ['/trackers', { replace: true, state: { firstOfVisit: true } }]
+    visit(page)
+    ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [place]), 'leaveRecord: opened cold, the fallback in its place')
+    visit(page, `${page}/edit`)
+    const rest = nav.leaveRecord(T, '/trackers')
+    ok(eq(calls.splice(0), [[-1, undefined]]), 'leaveRecord: its settings, opened cold: to its first page')
+    rest()
+    ok(eq(calls.splice(0), [place]), 'and the fallback in that one’s place')
+    // A page reloaded further in knows of nothing before it.
+    window.history.state = { idx: 9, key: 'k9' }
+    routerBridge.setLocation({ pathname: page, key: 'k9', state: null })
+    ok(nav.leaveRecord(T, '/trackers') === null && eq(calls.splice(0), [['/trackers', { replace: true }]]), 'leaveRecord: after a reload, the fallback in its place')
+  } finally {
+    delete globalThis.window
+    routerBridge.setNavigator(null)
+    routerBridge.setLocation(null)
+  }
+  // A deleted challenge's page and a deleted group's go back the same way: put
+  // in their place, Groups would be there twice.
+  const { readFileSync } = await import('node:fs')
+  for (const f of ['challenge/Challenge.jsx', 'groups/GroupPage.jsx']) {
+    const text = readFileSync(path.join(ROOT, 'src/screens', f), 'utf8')
+    ok(/useGoBack\(GROUPS_PATH\)/.test(text) && !/navigate\(GROUPS_PATH, \{ replace/.test(text), `${f}: gone, it goes back`)
+  }
+  // Asked before the write is waited for, and what it answers is what opens the page.
+  const made = readFileSync(path.join(ROOT, 'src/screens/groups/NewGroup.jsx'), 'utf8')
+  for (const w of ['create', 'finish'])
+    ok(new RegExp(`const here = pageHere\\(\\)\\s+go\\(await maker\\.${w}\\(\\), here\\)`).test(made), `New group, ${w}: only from the page it was pressed on`)
+  ok(/if \(!here\(\)\) return[^}]*navigate\(groupPagePath/.test(made), 'New group: one left while it was made is not opened over where you went')
+  ok(/const here = pageHere\(\)\s+if \(await deleteGroup\(uri\)\) \{[\s\S]{0,120}?if \(here\(\)\) leave\(\)/.test(readFileSync(path.join(ROOT, 'src/screens/groups/GroupPage.jsx'), 'utf8')), 'a deleted group’s page is left only while it is up')
   // A page under You reads the same rule (hooks/useYouBack.js).
   ok(youBack.backParent({ key: 'k5', state: { from: 'you' } }, 'settings').pushed, 'opened from You: pushed')
   ok(!youBack.backParent({ key: 'k6', state: { from: 'you', firstOfVisit: true } }, 'settings').pushed, 'a first page is not pushed under You either')
@@ -481,7 +567,21 @@ await group('gate · gatePhase', () => {
   ok(G({ store: empty, sync: { online: false } }) === 'ready', 'empty while offline: not first run')
   ok(G({ store: { ...empty, preferences: { value: { onboardedAt: 'x' } } } }) === 'ready', 'onboarded already')
   ok(G({ onboardingOpen: true }) === 'onboarding', 'a replay')
-  ok(gate.GATE_PHASES.length === 4, 'four phases')
+  ok(gate.GATE_PHASES.length === 6, 'six phases')
+
+  // Delete account (docs/design/account-deletion.md §4.2).
+  const D = (deletion, o) => G({ deletion: { note: null, clearing: null, flag: null, ...deletion }, ...o })
+  const out = { isReady: true, isAuthenticated: false }
+  ok(D({}) === 'ready' && D({}, { auth: out }) === 'signed-out', 'nothing deleted: as before')
+  ok(D({ flag: {} }) === 'deleting', 'a deletion begun: its page')
+  for (const store of [{ status: 'idle' }, { status: 'loading' }, empty, { ...empty, loadedAt: null }]) ok(D({ flag: {} }, { store }) === 'deleting', 'before the store loads, and never first run')
+  ok(D({ flag: {} }, { onboardingOpen: true, sync: { online: false } }) === 'deleting', 'offline, or with a replay asked for')
+  ok(D({ flag: {} }, { auth: { ...signedIn, needsSignIn: true, offline: true } }) === 'deleting', 'with the sign-in ended, or our server unreachable')
+  ok(D({ flag: {} }, { auth: out }) === 'signed-out', 'signed out it waits: the sign-in says so')
+  ok(D({ clearing: ME }) === 'deleting' && D({ clearing: ME }, { auth: out }) === 'deleting', 'a device that hasn’t let go of everything, whoever is in')
+  for (const o of [{}, { auth: out }, { store: empty }, { store: { status: 'idle' } }]) ok(D({ note: {}, flag: {}, clearing: ME }, o) === 'deleted', 'Done until it is read, whoever is in')
+  ok(D({ note: {}, flag: {}, clearing: ME }, { auth: { isReady: false } }) === 'booting', 'and nothing before the session is known')
+  for (const p of gate.GATE_PHASES) ok(gate.phaseHolds(p) === (p === 'deleting' || p === 'deleted'), `${p}: the app ${p.startsWith('delet') ? 'holds still' : 'goes on'}`)
 })
 
 await group('gate · signedOutView (what a signed-out address draws)', () => {
@@ -505,6 +605,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
     [nav.trackerPath(SPACE_RUN), 'sign-in'],
     ['/profile', 'sign-in'],
     ['/profile/edit', 'sign-in'],
+    [nav.DELETE_ACCOUNT_PATH, 'sign-in'],
     ['/profile/Edit', 'sign-in'],
     ['/profile/%45dit', 'sign-in'],
     ['//profile/did:plc:mira', 'sign-in'],
@@ -520,7 +621,7 @@ await group('gate · signedOutView (what a signed-out address draws)', () => {
   const out = { isReady: true, isAuthenticated: false }
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: true }, onboardingOpen: false }) === 'signed-out', 'signed out, the store never started: signed-out')
   ok(gate.gatePhase({ auth: out, store: { status: 'idle' }, sync: { online: false }, onboardingOpen: true }) === 'signed-out', 'offline or with a replay asked for: still signed-out')
-  ok(gate.GATE_PHASES.length === 4 && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
+  ok(!gate.GATE_PHASES.includes('public') && gate.GATE_PHASES.includes('signed-out'), 'no phase of its own for a public page')
 })
 
 await group('gate · flowBootShape', () => {
@@ -535,14 +636,28 @@ await group('gate · flowBootShape', () => {
 await group('gate · bootChrome', () => {
   const inn = { isReady: true, isAuthenticated: true }
   const setUp = { status: 'loading', preferences: { value: { onboardedAt: '2026-10-01T08:00:00Z' } } }
-  const B = (o) => gate.bootChrome({ auth: inn, store: { status: 'loading', preferences: null }, offline: false, hadSession: false, ...o })
-  ok(B({ auth: { isReady: false } }) === 'bare', 'the session resolving, none on this device: bare')
+  const B = (o) => gate.bootChrome({ auth: inn, store: { status: 'loading', preferences: null }, offline: false, hadSession: false, signingIn: false, ...o })
+  ok(B({ auth: { isReady: false } }) === 'bare', 'the session resolving, none on this device: bare (a visitor)')
   ok(B({ auth: { isReady: false }, hadSession: true }) === 'shell', 'the session resolving on a device that had one: the shell')
-  ok(B({}) === 'bare', 'signed in, the first load out, nothing known: bare (first run may be next)')
-  ok(B({ store: { status: 'loading', preferences: { value: { theme: 'dark' } } } }) === 'bare', 'preferences without onboardedAt: bare')
+  // The sidebar without the tab bar: someone is in, or about to be, and first
+  // run may be next (owner, 2026-12-31: it was bare, which jumped on desktop).
+  ok(B({ auth: { isReady: false }, signingIn: true }) === 'side', 'the session resolving, back from a sign-in: the sidebar, no tabs')
+  ok(B({ auth: { isReady: false }, signingIn: true, hadSession: true }) === 'shell', 'back from one on a device that had a session (more access asked for): the shell')
+  ok(B({}) === 'side', 'signed in, the first load out, nothing known: the sidebar, no tabs (first run may be next)')
+  ok(B({ store: { status: 'loading', preferences: { value: { theme: 'dark' } } } }) === 'side', 'preferences without onboardedAt: the same')
   ok(B({ store: setUp }) === 'shell', 'preferences say set up: the shell (first run never opens)')
   ok(B({ store: setUp, offline: true }) === 'bare', 'offline: bare, the loading screen says why')
-  ok(B({ store: { status: 'ready', preferences: null, trackers: [] } }) === 'bare', 'an empty snapshot waiting on its first load: bare')
+  ok(B({ offline: true }) === 'bare', 'offline with nothing known: bare too')
+  ok(B({ store: { status: 'ready', preferences: null, trackers: [] } }) === 'side', 'an empty snapshot waiting on its first load: the sidebar, no tabs')
+  // The render between the session's answer and the store starting: what the
+  // session's wait drew stays, so the chrome doesn't change for one frame.
+  const idle = { status: 'idle', preferences: null }
+  ok(B({ store: idle, hadSession: true }) === 'shell', 'signed in, the store not started, a session before: still the shell')
+  ok(B({ store: idle, hadSession: true, offline: true }) === 'shell', 'offline too: the snapshot is about to paint')
+  ok(B({ store: idle, signingIn: true }) === 'side' && B({ store: idle }) === 'side', 'a new sign-in: still the sidebar alone')
+  for (const o of [{}, { auth: { isReady: false } }, { store: setUp }, { store: idle }, { offline: true }, { hadSession: true }, { signingIn: true }]) {
+    ok(['shell', 'side', 'bare'].includes(B(o)), `one of the three (${JSON.stringify(o)})`)
+  }
   // The rule bootChrome stands on: onboardedAt means first run never opens.
   const ready = { ...setUp, status: 'ready', trackers: [], folders: [], loadedAt: 1, settledAt: 1 }
   ok(gate.gatePhase({ auth: inn, store: ready, sync: { online: true }, onboardingOpen: false }) === 'ready', 'set up with no trackers: ready, not onboarding')
@@ -599,10 +714,18 @@ await group('overlays · the import sheet (P8.6)', async () => {
   ok(isFlowPath('/profile/did:plc:me/app.ethogram.dataset/running', { busy: overlays.overlaysBusy() }), 'the updater reads it as a flow (isFlowPath with busy)')
   overlays.setOverlayBusy(a, false)
   ok(!overlays.overlaysBusy(), 'and lets it go')
-  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report']), 'every kind drawn needs an account, the import sheet, Accounts and the library sheet too')
+  ok(eq([...overlays.OVERLAY_NEEDS_ACCOUNT].sort(), ['accounts', 'compose', 'import', 'library', 'log', 'report', 'who']), 'every kind drawn needs an account, the import sheet, Accounts, the library sheet and who can see a copy too')
   const acc = overlays.openAccounts('add')
   ok(overlays.findOverlay('accounts', (p) => p.intent === 'add') === acc, 'Accounts opens as an overlay, with its intent (Add an account)')
   overlays.closeOverlay(acc)
+  // Who can see a health tracker about to be copied (D-35).
+  ok(eq(await overlays.askWhoCanSee({ name: 'Water' }, { name: 'Water', starts: 'public', action: 'Track this too' }), { visibility: 'public' }) && !overlays.getOverlays().open.some((x) => x.kind === 'who'), 'an ordinary tracker is copied with the default, unasked')
+  const asked = overlays.askWhoCanSee({ name: 'Sleep' }, { name: 'Sleep', starts: 'public', action: 'Track this too' })
+  const who = overlays.getOverlays().open.at(-1)
+  ok(who?.kind === 'who' && eq(who.payload.asks, { tracker: true, heart: false }) && who.payload.name === 'Sleep', 'a health tracker asks first')
+  who.payload.answer({ visibility: 'unlisted' })
+  overlays.closeOverlay(who.id)
+  ok(eq(await asked, { visibility: 'unlisted' }), 'and copies with the answer')
   const lib = overlays.openLibrarySheet(RUNS, { uri: 'at://did:plc:me/buzz.bookhive.book/3k' })
   ok(eq(overlays.findOverlay('library', (p) => p.trackerUri === RUNS) && overlays.getOverlays().open.find((o) => o.id === lib)?.payload, { trackerUri: RUNS, uri: 'at://did:plc:me/buzz.bookhive.book/3k', film: null }), 'openLibrarySheet opens the library sheet for the tracker and the record (D-31)')
   overlays.closeOverlay(lib)
@@ -1014,6 +1137,43 @@ await group('mobileAutofocus · autoFocusedField (what a touch device blurs)', a
   ok(opensKeyboard(el('input', { type: 'email' })) && !opensKeyboard(el('select')), 'opensKeyboard: an email field yes, a select no')
 })
 
+await group('keyboardFill · what covers the page under a sheet while the keyboard is up', async () => {
+  const { keyboardUp, fillBox, fillHeight, KEYBOARD_MIN, FILL_OVERLAP } = await load('src/utils/keyboardFill.js')
+  // An iPhone 17 Pro Max in Safari: an 874px layout viewport, 440px left above the keyboard.
+  ok(keyboardUp(874, { height: 440, scale: 1 }), 'the visual viewport a keyboard short of the layout one: up')
+  ok(!keyboardUp(874, { height: 874, scale: 1 }) && !keyboardUp(874, { height: 880, scale: 1 }), 'as tall, or taller (a toolbar gone): down')
+  ok(!keyboardUp(874, { height: 850, scale: 1 }), 'iOS 26 leaves 24px out after a keyboard: not a keyboard')
+  ok(!keyboardUp(874, { height: 874 - KEYBOARD_MIN, scale: 1 }) && keyboardUp(874, { height: 874 - KEYBOARD_MIN - 1, scale: 1 }), `the line is ${KEYBOARD_MIN}px`)
+  ok(!keyboardUp(874, { height: 437, scale: 2 }), 'a pinch halves the height and nothing else: down')
+  ok(keyboardUp(874, { height: 220, scale: 2 }), 'a pinch with the keyboard up: up')
+  ok(keyboardUp(874, { height: 440 }), 'no scale reads as 1')
+  ok(!keyboardUp(874, null) && !keyboardUp(0, { height: 440, scale: 1 }) && !keyboardUp(874, { height: 0, scale: 1 }), 'no viewport, or a layer not on the page yet: down')
+
+  // The layer pushed up by the keyboard: it ends at 501 on the screen.
+  const layer = { top: -373, bottom: 501, left: 0, width: 440, height: 874 }
+  const landed = { top: 206, bottom: 501, left: 0, width: 440, height: 295 }
+  const box = fillBox(layer, landed, { top: 0, left: 0 }, 32)
+  ok(box.dy === 501, 'a fill at the top of the page moves to where the layer ends')
+  ok(fillBox(layer, landed, { top: 501, left: 0 }, 32).dy === 0, 'one already there stays')
+  ok(fillBox(layer, landed, { top: 321, left: 0 }, 32).dy === 180, 'the page moved up 180px under the layer: it follows')
+  ok(box.overlap === FILL_OVERLAP, `under a sheet that has landed the surface reaches up ${FILL_OVERLAP}px`)
+  ok(fillBox(layer, { ...landed, top: 501 }, { top: 501, left: 0 }, 32).overlap === 0, 'a sheet still below the edge: none')
+  ok(fillBox(layer, { ...landed, top: 481 }, { top: 501, left: 0 }, 32).overlap === 0, 'only its round corners up: none')
+  ok(fillBox(layer, { ...landed, top: 449 }, { top: 501, left: 0 }, 32).overlap === 20, 'rising: as far as its square part')
+  const wide = fillBox({ ...layer, width: 820 }, { ...landed, left: 130, width: 560 }, { top: 501, left: 0 }, 32)
+  ok(wide.x === 130 && wide.width === 560, 'on a wide screen the surface spans the sheet, not the page')
+
+  ok(fillHeight(2000, 5000, 956) === 956, 'mid-page: a screen tall')
+  ok(fillHeight(5000, 5000, 956) === 956, 'at the page\'s end: a screen past it')
+  ok(fillHeight(5300, 5000, 956) === 656, 'dragged 300px past the end: it ends where it did')
+  ok(fillHeight(5956, 5000, 956) === 0 && fillHeight(7000, 5000, 956) === 0, 'a screen past the end: nothing more')
+  ok(fillHeight(2000, 5000, 0) === 0, 'no screen height: nothing')
+  ok(fillHeight(2000, 5000, 956, 0) === 956, 'the keyboard only expected, mid-page: a screen tall')
+  ok(fillHeight(4700, 5000, 956, 0) === 300, 'expected, 300px of page left below the sheet: those, and no more')
+  ok(fillHeight(5000, 5000, 956, 0) === 0, 'expected, at the page\'s end: the page gets no longer')
+  ok(fillHeight(5000, 5000, 956, 2000) === 956, 'never more than a screen past the end')
+})
+
 await group('toastStore · a toast waits while held, and an action buys time', async () => {
   const toasts = await load('src/state/toastStore.js')
   const { pushToast, holdToast, dismissToast, toastShowing, ACTION_TTL } = toasts
@@ -1042,7 +1202,18 @@ await group('toastStore · a toast waits while held, and an action buys time', a
   holdToast(c, false)
   await sleep(20)
   ok(toastShowing(c), 'ttl 0 (a toast that stands for a state) has no timer to run')
-  dismissToast(c)
+  // One confirmation at a time: a new toast takes the place of an earlier
+  // one that only confirmed. What asks something of you stays.
+  const d = pushToast('Logged 2 glasses of Water', 'success', 2500)
+  const undo = pushToast('Deleted the entry', 'info', 2500, { label: 'Undo', onAction() {} })
+  const err = pushToast('Couldn’t save', 'error', 2500)
+  const stays = pushToast('Offline', 'info', 2500, null, { dismissible: false })
+  const e = pushToast('Logged 3 glasses of Water', 'success', 2500)
+  ok(!toastShowing(d) && toastShowing(e), 'a second confirmation replaces the first')
+  ok(toastShowing(undo) && toastShowing(err) && toastShowing(stays) && toastShowing(c), 'an Undo, an error, one that can’t be closed and one with no timer all stay')
+  const g = pushToast('Goal reached · Water', 'success', 4000)
+  ok(!toastShowing(e) && toastShowing(g), 'and so on: only the newest confirmation shows')
+  for (const id of [c, undo, err, stays, g]) dismissToast(id)
 })
 
 await group('useDocumentTitle · the tab from the screen’s h1', async () => {
@@ -1067,7 +1238,9 @@ const ops = (globalThis.__checkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const letGo = () => {}
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { return ops.get(key) }
@@ -1424,6 +1597,9 @@ await group('auth · the accounts on this device, pure (P9.1)', () => {
   ok(A.accountsRowValue(1) === '' && A.accountsRowValue(2) === '2 signed in', 'the Accounts row counts only when there is more than one')
   ok(A.switchPendingWords(0, a) === '' && A.switchPendingWords(1, a) === 'One change hasn’t synced yet. It stays on this device and syncs when you’re back as @a.test.', 'one change left behind')
   ok(A.switchPendingWords(3, a) === '3 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test.', 'several')
+  ok(A.switchPendingWords(1, a, 1) === 'One change hasn’t synced yet. This device can’t keep it, and coming back as @a.test won’t bring it back.', 'one the browser wouldn’t store')
+  ok(A.switchPendingWords(3, a, 1) === '2 changes haven’t synced yet. They stay on this device and sync when you’re back as @a.test. This device can’t keep one more, and coming back as @a.test won’t bring it back.', 'and one of several')
+  ok(A.pendingWords(2, 2, { back: 'reloading' }) === '2 changes haven’t synced yet. This device can’t keep them, and reloading won’t bring them back.', 'a page that has to be opened again')
   ok(A.carryOnWords(b) === 'You’ll carry on as @b.test.' && A.carryOnWords(null) === '', 'signing out with another here')
 })
 
@@ -1466,7 +1642,7 @@ async function bundleOAuthClient() {
 }
 if (esbuild) {
   await group('auth · initialize() takes a token only back from its own sign-in (A4)', async () => {
-    const { BackendOAuthClient } = await bundleOAuthClient()
+    const { BackendOAuthClient, isSignInReturn } = await bundleOAuthClient()
     const fakeStorage = () => {
       const m = new Map()
       return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), keys: () => [...m.keys()], _m: m }
@@ -1514,6 +1690,7 @@ if (esbuild) {
       at('https://app.test/profile/did:plc:mira?session=EVIL&did=did:plc:evil&x=1')
       let r = await new BackendOAuthClient().initialize()
       ok(!r.authenticated && asked.length === 0, 'a stranger’s link signs nobody in, and asks the backend nothing')
+      ok(isSignInReturn('?session=EVIL&did=did:plc:evil&x=1') === false && isSignInReturn('?session=EVIL&did=did:plc:evil&signin=made-up') === false, 'nor is it a sign-in on its way back (the boot screen stays a visitor’s)')
       ok(eq(replaced, ['/profile/did:plc:mira?x=1']), `the params come off the address (${replaced.join(', ')})`)
       ok(!local.keys().some((k) => k.startsWith('tracker-backend-session-') || k === 'tracker-backend-did'), 'no token is stored')
 
@@ -1542,8 +1719,14 @@ if (esbuild) {
       back.searchParams.set('session', 'T1')
       back.searchParams.set('did', 'did:plc:alice')
       at(back.toString())
+      // What the boot screen asks as the page loads (hooks/useAuth.js#signingIn): it only looks.
+      ok(isSignInReturn(back.search) === true, 'isSignInReturn: back from a sign-in this browser started, with its session')
+      ok(String(local.getItem('tracker-backend-signin')).includes(nonce), 'and the nonce is still there for initialize() to spend')
+      ok(isSignInReturn(`?signin=${nonce}`) === false && isSignInReturn(`?signin=${nonce}&error=access_denied`) === false, 'not one that came back with no session')
+      ok(isSignInReturn('') === false && isSignInReturn('?tab=1') === false, 'nor any other address')
       r = await new BackendOAuthClient().initialize()
       ok(r.authenticated && r.session.did === 'did:plc:alice' && asked[0]?.bearer === 'T1', 'back with its nonce: signed in')
+      ok(isSignInReturn(back.search) === false, 'isSignInReturn: not once the nonce is spent')
       ok(eq(replaced, ['/profile/did:plc:mira/check-ins?tab=1']), `the trip’s params come off (${replaced.join(', ')})`)
       ok(local.getItem('tracker-backend-signin') == null, 'the nonce is spent')
       // The browser asks for the callback again (a reload): the stored session carries it.
@@ -2170,6 +2353,46 @@ await group('share · /s never forwards the OAuth trip’s params (A4)', async (
         else delete globalThis[k]
       }
     }
+  })
+}
+
+// The boot screen's shape by the address, rendered: an area's is the Trackers
+// list's (760px, from the left), not the 680px column other sub-pages share.
+if (!esbuild) console.log('skip  the boot screen’s shapes  (esbuild is not installed)')
+else {
+  const out = await esbuild.build({
+    stdin: {
+      // A server render asks each store for its server snapshot: its own does.
+      contents: "import React, { createElement as h } from 'react'; const live = React.useSyncExternalStore; React.useSyncExternalStore = (sub, get, server) => live(sub, get, server || get); import { renderToStaticMarkup } from 'react-dom/server'; import { MemoryRouter } from 'react-router-dom'; import BootScreen from './src/app/BootScreen.jsx'; export const boot = (path) => renderToStaticMarkup(h(MemoryRouter, { initialEntries: [path] }, h(BootScreen)));",
+      loader: 'jsx',
+      resolveDir: ROOT,
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    jsx: 'automatic',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
+    banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
+    plugins: [
+      {
+        name: 'css',
+        setup(build) {
+          build.onResolve({ filter: /\.css$/ }, (args) => ({ path: args.path, namespace: 'css' }))
+          build.onLoad({ filter: /.*/, namespace: 'css' }, () => ({ contents: 'export default new Proxy({}, { get: (_, k) => String(k) })', loader: 'js' }))
+        },
+      },
+    ],
+  })
+  const { boot } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  await group('the boot screen takes the shape of the page at its address', () => {
+    const shape = (path) => ['listCol', 'subColumn', 'recordPanel', 'homeBody'].filter((c) => new RegExp(`class="[^"]*\\b${c}\\b`).test(boot(path))).join(' ')
+    const record = (kind) => `/profile/did:plc:me/app.ethogram.${kind}/3mtgvcvay22k2`
+    ok(shape(record('folder')) === 'listCol', `an area: ${shape(record('folder'))}`)
+    ok(shape(`${record('folder')}/`) === 'listCol', 'with a slash after it')
+    ok(shape('/trackers') === 'listCol' && shape('/settings') === 'subColumn' && shape(`${record('number')}/history`) === 'subColumn', 'Trackers, Settings, a history')
+    ok(shape(record('number')) === 'recordPanel', `a tracker: ${shape(record('number'))}`)
   })
 }
 

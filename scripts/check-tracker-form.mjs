@@ -100,7 +100,7 @@ group('Books and Films (D-31): the library connection, fixed, named, the past br
   ok(F.kindOf(amount) === 'amount' && !amount.connection, 'An amount after Books has no connection')
   ok(F.logsItself('books') && F.logsItself('films') && F.logsItself('auto') && !F.logsItself('amount'), 'all three log themselves')
   ok(F.inputWords(books) === 'Kept in Bookhive' && F.inputWords(films) === 'Kept in Popfeed', 'how it is logged, in words')
-  ok(F.createBlocker({ ...books, space: 'at://did:plc:x/space/app.ethogram.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
+  ok(F.createBlocker({ ...books, space: 'at:space/did:plc:x/app.ethogram.personal/self' }) === 'Books and films can’t go in a private space', 'never in a space')
   ok(F.createBlocker(books) === null || F.createBlocker(books) === '', 'ready to make as it is')
   ok(F.kindById('books').icon === 'book' && F.kindById('films').icon === 'film', 'a book and a film')
 })
@@ -146,19 +146,24 @@ group('what stops Next', () => {
   ok(F.stepBlocker('kind', EMPTY_DRAFT) === 'Pick a kind to continue', 'no kind')
   ok(F.stepBlocker('kind', amount) === '', 'a kind')
   ok(F.stepBlocker('details', amount) === 'Name it to continue', 'no name')
-  ok(F.stepBlocker('details', { ...amount, name: 'Run' }) === '', 'named')
+  // Every new tracker has an emoji of its own (D-37), asked after its name.
+  ok(F.stepBlocker('details', { ...amount, name: 'Run' }) === F.EMOJI_BLOCKER && F.EMOJI_BLOCKER === 'Pick an emoji to continue', 'named, no emoji yet')
+  ok(F.stepBlocker('details', { ...amount, name: 'Run', icon: 'PenLine' }) === F.EMOJI_BLOCKER, 'a legacy icon name is no emoji')
+  ok(F.stepBlocker('details', { ...amount, name: 'Run', icon: '🏃' }) === '', 'named, with its emoji')
+  ok(F.createBlocker({ ...amount, name: 'Run' }, { emoji: false }) === '' && F.settingsBlocker({ ...amount, name: 'Run' }) === '', 'a tracker made before it saves without one')
   ok(F.stepBlocker('goal', amount) === '' && F.stepBlocker('who', amount) === '', 'goal and who never block')
   const form = { ...F.pickKind(EMPTY_DRAFT, 'form'), name: 'Strength' }
   ok(F.stepBlocker('details', form) === 'Name your column to continue', 'a form needs a named column')
-  const rating = { ...F.pickKind(EMPTY_DRAFT, 'rating'), name: 'Mood' }
+  const rating = { ...F.pickKind(EMPTY_DRAFT, 'rating'), name: 'Mood', icon: '🙂' }
   ok(F.stepBlocker('details', { ...rating, config: { rating: { min: 5, max: 1 } } }).startsWith('Make the top'), 'a rating range upside down')
-  const auto = { ...F.pickKind(EMPTY_DRAFT, 'auto'), name: 'Posts' }
+  const auto = { ...F.pickKind(EMPTY_DRAFT, 'auto'), name: 'Posts', icon: '💬' }
   ok(F.stepBlocker('details', auto) === 'Pick where it counts from to continue', 'auto needs a source')
   ok(F.stepBlocker('details', { ...auto, connection: { ...auto.connection, collection: 'posts' } }).startsWith('Name the records'), 'and a real NSID')
   ok(F.stepBlocker('details', { ...auto, connection: { ...auto.connection, collection: 'app.bsky.feed.post' } }) === '', 'a source is enough')
   ok(F.reachableStep('goal', EMPTY_DRAFT) === 'kind', 'a cold link to the goal step starts at the beginning')
   ok(F.reachableStep('goal', amount) === 'details', 'or at the first step still blocked')
-  ok(F.reachableStep('who', { ...amount, name: 'Run' }) === 'who', 'a ready draft opens where asked')
+  ok(F.reachableStep('who', { ...amount, name: 'Run', icon: '🏃' }) === 'who', 'a ready draft opens where asked')
+  ok(F.reachableStep('who', { ...amount, name: 'Run' }) === 'details', 'one with no emoji goes back for it')
   ok(F.stepForPath('') === 'kind' && F.stepForPath('details') === 'details' && F.stepForPath('/who/') === 'who' && F.stepForPath('all') === 'all', 'paths')
   ok(F.stepForPath('nope') === null, 'an unknown path is null')
   ok(F.pathForStep('kind') === '' && F.pathForStep('goal') === 'goal' && F.pathForStep('all') === 'all', 'and back')
@@ -193,6 +198,12 @@ group('goal lines', () => {
   const ds = { substrate: 'dataset', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 1 }] }
   ok(F.goalLineFor({ type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 1000 }, ds) === '100 kg, the latest one', 'a dataset field reads its own unit and decimals')
   ok(F.goalLineFor(null, run) === '', 'no goal')
+  // One of what a source counts reads singular, as on the tracker's page.
+  const posts = { substrate: 'number', inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } }
+  const cap = (n) => ({ type: 'limit', targetValue: n, cadence: { frequency: 'daily' } })
+  ok(F.goalLineFor(cap(1), posts) === 'Under 1 post a day' && F.goalLineFor(cap(2), posts) === 'Under 2 posts a day', `one post (${F.goalLineFor(cap(1), posts)})`)
+  ok(F.goalLineFor({ type: 'reach', aggregation: 'sum', period: 'week', targetValue: 1 }, posts) === '1 post a week, in total', 'one post a week')
+  ok(F.goalLineFor(cap(1), { ...posts, connection: undefined }) === 'Under 1 posts a day', 'a unit typed by hand stays as typed')
 })
 
 group('default goals start on something real', () => {
@@ -235,6 +246,8 @@ group('the preview', () => {
   ok(same(m.card.picks, ['5 km', '10 km']), 'the quick picks')
   const named = F.previewModel({ ...d, config: { ...d.config, presets: [{ ...d.config.presets[0], label: 'Short loop' }, d.config.presets[1]] } })
   ok(same(named.card.picks, ['Short loop', '10 km']), 'a named pick reads its name, as the real card does')
+  const bath = F.previewModel({ ...d, name: 'Bath', config: { dimension: 'temperature', unitPick: '°F', presets: [{ id: 'a', value: '1', op: 'add' }, { id: 'b', value: '68', op: 'set' }] } })
+  ok(same(bath.card.picks, ['1 °F', '68 °F']), `a degree more and a temperature: ${JSON.stringify(bath.card.picks)}`)
   ok(m.tile.unit === 'km this week' && m.row.action === 'Log', 'tile and row')
   ok(m.row.subtitle === 'No goal yet', 'DD4 "No goal yet"')
   const blank = F.previewModel({ ...d, prompt: '' })
@@ -383,7 +396,7 @@ group('settings: Save checks, removals, renamed keys (review fixes)', () => {
     { id: 'r3', key: 'reps', label: 'Reps', type: 'number', scale: 0 },
   ]
   const totals = [{ id: 't1', key: 'volume', label: 'Volume', expr: 'sets * reps', unit: 'kg', scale: 0 }]
-  const d = { ...EMPTY_DRAFT, substrate: 'dataset', inputMethod: 'form', name: 'Strength', config: { fields: rows, rollups: totals } }
+  const d = { ...EMPTY_DRAFT, substrate: 'dataset', inputMethod: 'form', name: 'Strength', icon: '🏋️', config: { fields: rows, rollups: totals } }
   const stored = { substrate: 'dataset', value: { name: 'Strength', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number' }, { key: 'reps', label: 'Reps', type: 'number' }], rollups: [{ key: 'volume', label: 'Volume', expr: 'sets * reps', unit: 'kg', scale: 0 }] } }
   ok(F.settingsBlocker(d, { storedKeys: new Set(['exercise', 'sets', 'reps']) }) === '', 'an intact form saves')
   const blank = { ...d, config: { ...d.config, fields: rows.map((r) => (r.key === 'sets' ? { ...r, label: '' } : r)) } }
@@ -418,14 +431,14 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(F.copyName('Run') === 'Run copy', 'Run copy')
   const long = F.copyName('x'.repeat(100))
   ok([...long].length === 100 && long.endsWith(' copy'), 'a copy of a 100-character name stays at 100')
-  const folders = [{ uri: 'at://me/app.ethogram.folder/a', value: { name: 'Body' } }, { uri: 'at://me/space/app.ethogram.group/x/me/app.ethogram.folder/d', space: 'at://me/space/app.ethogram.group/x', value: { name: 'Crew' } }]
+  const folders = [{ uri: 'at://did:plc:me/app.ethogram.folder/a', value: { name: 'Body' } }, { uri: 'at:space/did:plc:me/app.ethogram.group/x/did:plc:me/app.ethogram.folder/d', space: 'at:space/did:plc:me/app.ethogram.group/x', value: { name: 'Crew' } }]
   ok(same(F.folderChoices(folders, {}).map((f) => f.value.name), ['Body']), 'a group descriptor is never a folder choice')
   // Areas (D-27, P8.4): a tracker in a space by the kind of space.
-  const PERSONAL = 'at://me/space/app.ethogram.personal/self'
-  const GROUP = 'at://me/space/app.ethogram.group/x'
+  const PERSONAL = 'at:space/did:plc:me/app.ethogram.personal/self'
+  const GROUP = 'at:space/did:plc:me/app.ethogram.group/x'
   const pulse = { uri: `${PERSONAL}/me/app.ethogram.number/p`, space: PERSONAL, value: { name: 'Resting pulse' } }
   const crewKm = { uri: `${GROUP}/me/app.ethogram.number/k`, space: GROUP, value: { name: 'Crew km' } }
-  const run = { uri: 'at://me/app.ethogram.number/r', space: null, value: { name: 'Run' } }
+  const run = { uri: 'at://did:plc:me/app.ethogram.number/r', space: null, value: { name: 'Run' } }
   ok(same(F.folderChoices(folders, { tracker: run }).map((f) => f.value.name), ['Body']), 'a public tracker gets the public areas')
   ok(same(F.folderChoices(folders, { tracker: run, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a public tracker gets them with a part space too')
   ok(F.folderChoices(folders, { tracker: crewKm }).length === 0, 'a group-space tracker gets no areas')
@@ -433,7 +446,7 @@ group('yes or no polarity, copies, folders, projects (review fixes)', () => {
   ok(same(F.folderChoices(folders, { tracker: pulse, partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a personal-space tracker with a part space gets the public areas')
   ok(F.folderChoices(folders, { tracker: pulse }).length === 0, 'a personal-space tracker without a part space gets no areas')
   ok(F.folderChoices(folders, { tracker: pulse, partSpace: GROUP }).length === 0, 'a group space is never a part space')
-  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at://you/space/app.ethogram.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
+  ok(F.folderChoices(folders, { tracker: pulse, partSpace: 'at:space/did:plc:you/app.ethogram.personal/self' }).length === 0, 'someone else’s personal space is not this tracker’s')
   // New tracker: its destination's kind.
   ok(same(F.folderChoices(folders, { inSpace: 'personal', partSpace: PERSONAL }).map((f) => f.value.name), ['Body']), 'a new tracker headed for your private space gets the public areas where a part can be written')
   ok(F.folderChoices(folders, { inSpace: 'personal' }).length === 0, 'a new tracker headed for your private space without a part space gets none')
@@ -464,9 +477,9 @@ const daysAgo = (k) => {
   d.setDate(d.getDate() - k)
   return dayKey(d)
 }
-const numEntry = (k, value) => ({ uri: `at://me/app.ethogram.entry/e${k}`, value: { date: daysAgo(k), value, trackerKind: 'number' } })
+const numEntry = (k, value) => ({ uri: `at://did:plc:me/app.ethogram.entry/e${k}`, value: { date: daysAgo(k), value, trackerKind: 'number' } })
 const water = (goal, extra = {}) => ({
-  uri: 'at://me/app.ethogram.number/water',
+  uri: 'at://did:plc:me/app.ethogram.number/water',
   substrate: 'number',
   value: { name: 'Water', inputMethod: 'counter', unit: 'glasses', scale: 0, createdAt: new Date(Date.now() - 60 * 864e5).toISOString(), goal, ...extra },
 })
@@ -512,15 +525,15 @@ group('the preview tile and row (second review)', () => {
   const noGoal = F.previewTracker(stored, { ...draft, goal: null }, {})
   ok(noGoal.value.goal === undefined && tileModel(noGoal, entries).kind === 'bars', 'No goal: the week as bars')
   ok(F.previewTracker(stored, { ...draft, visibility: 'public' }, {}).value.visibility === 'public', 'who sees it follows the draft')
-  const sp = { ...stored, space: 'at://me/space/app.ethogram.personal/self' }
+  const sp = { ...stored, space: 'at:space/did:plc:me/app.ethogram.personal/self' }
   ok(F.previewTracker(sp, { ...draft, visibility: 'public' }, {}).value.visibility === undefined, 'a space tracker keeps its space')
   // A workout with rows reads its last session, not "No rows yet".
   const strength = {
-    uri: 'at://me/app.ethogram.dataset/s',
+    uri: 'at://did:plc:me/app.ethogram.dataset/s',
     substrate: 'dataset',
     value: { name: 'Strength', fields: [{ key: 'exercise', label: 'Exercise', type: 'text' }, { key: 'sets', label: 'Sets', type: 'number' }] },
   }
-  const rows = [{ uri: 'at://me/app.ethogram.entry/r1', value: { date: daysAgo(0), trackerKind: 'dataset', createdAt: new Date().toISOString(), fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }] } }]
+  const rows = [{ uri: 'at://did:plc:me/app.ethogram.entry/r1', value: { date: daysAgo(0), trackerKind: 'dataset', createdAt: new Date().toISOString(), fields: [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }] } }]
   const sd = F.draftFromTracker(strength)
   const st = tileModel(F.previewTracker(strength, sd, {}), rows)
   ok(st.kind === 'session' && st.chart.rows.length === 1, `a workout with rows shows its last session (${st.kind})`)
@@ -876,6 +889,29 @@ group('units: the goal form types in the owner\'s unit and never rewrites a targ
   })
 })
 
+group('a goal\'s unit goes in one beside a 1', () => {
+  const at = (shape, extra = {}) => G.goalContext({ type: 'reach', substrate: shape.substrate, inputMethod: shape.inputMethod, scale: shape.scale || 0, unit: shape.unit || '', spec: shape, ...extra })
+  const said = (ctx, isCount = false) => [0, 1, 2].map((n) => G.goalUnit(ctx, n, { isCount })).join(' ')
+  const from = (collection, unit, metric = 'count') => at({ substrate: 'number', inputMethod: 'value', unit, connection: { collection, metric } })
+  ok(said(from('app.bsky.feed.post', 'posts')) === 'posts post posts', 'what a source counts')
+  ok(said(from('social.popfeed.feed.log', 'films')) === 'films film films', 'a unit the app writes on it')
+  ok(said(from('app.bsky.feed.post', 'posts', 'sum')) === 'posts posts posts', 'one it adds up stays as it is')
+  ok(said(at({ substrate: 'number', inputMethod: 'counter', unit: 'glasses' })) === 'glasses glasses glasses', 'a unit someone typed stays as they typed it')
+  ok(said(at({ substrate: 'number', inputMethod: 'value' })).trim() === '', 'none stays none')
+  const counts = [
+    [{ substrate: 'list', inputMethod: 'note' }, 'notes note notes'],
+    [{ substrate: 'list', inputMethod: 'choice' }, 'picks pick picks'],
+    [{ substrate: 'game', inputMethod: 'scorecard' }, 'matches match matches'],
+    [{ substrate: 'dataset', inputMethod: 'form', fields: [] }, 'rows row rows'],
+    [{ substrate: 'dataset', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: [] }, 'runs run runs'],
+  ]
+  for (const [shape, words] of counts) ok(said(at(shape), true) === words, `a count: ${words} (${said(at(shape), true)})`)
+  // A metric's target, which looks the same.
+  const posts = { substrate: 'number', value: { inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const most = (n) => MF.targetOf(posts, { key: 'm', basis: 'value', aggregation: 'max', period: 'week', goal: { type: 'reach', direction: 'decrease', targetValue: n } })
+  ok(most(1).unit === 'post' && most(2).unit === 'posts', `a metric\'s target too (${most(1).unit}, ${most(2).unit})`)
+})
+
 group('units: the settings readers say the reader\'s unit', () => {
   asViewer('imperial', () => {
     const t = measuredRun()
@@ -949,8 +985,8 @@ const metricRide = () => ({
   },
 })
 const RIDE_ROWS = [
-  { uri: 'at://me/app.ethogram.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
-  { uri: 'at://me/app.ethogram.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
+  { uri: 'at://did:plc:me/app.ethogram.entry/r1', value: { date: '2026-10-13', trackerKind: 'dataset', createdAt: '2026-10-13T08:00:00.000Z', fields: [{ key: 'distance', value: km(30) }, { key: 'moving', value: 70 }] } },
+  { uri: 'at://did:plc:me/app.ethogram.entry/r2', value: { date: '2026-10-16', trackerKind: 'dataset', createdAt: '2026-10-16T08:00:00.000Z', fields: [{ key: 'distance', value: km(20) }, { key: 'moving', value: 50 }] } },
 ]
 const byKey = (list, key) => (list || []).find((m) => m.key === key)
 const targetOfKey = (d, key) => byKey(d.metrics, key)?.goal?.targetValue
@@ -1333,7 +1369,7 @@ group('metrics: the editor model (metricForm)', () => {
     const src = readFileSync(new URL('../src/utils/metricForm.js', import.meta.url), 'utf8')
     const imports = [...src.matchAll(/from '([^']+)'/g)].map((x) => x[1])
     ok(imports.every((i) => /^\.\/[A-Za-z]+\.js$/.test(i)) && !imports.some((i) => /state|hooks|ui|app/.test(i)), `metricForm imports only pure utils (${imports.join(', ')})`)
-    ok(same(imports.sort(), ['./fieldPrivacy.js', './scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale, the figures a page prints and what a column shows (P8.3)')
+    ok(same(imports.sort(), ['./connection.js', './fieldPrivacy.js', './scale.js', './trackerDraft.js', './trackerMetrics.js', './trackerPage.js']), 'the core, clampText, scale, a source’s unit, the figures a page prints and what a column shows (P8.3)')
   })
 })
 
@@ -1373,7 +1409,7 @@ group('private fields: buildFields writes a column\'s visibility on a form outsi
   ok(same(built.fields, ride.value.fields), `draftFromTracker → buildFields round-trips exactly (${JSON.stringify(built.fields)})`)
   ok(same(F.settingsPatch(d, d, ride, F.locksFor(ride, 5)), {}), 'nothing changed, nothing to save')
   // In a space every column is private already: nothing is written.
-  ok(buildFields({ ...d, space: 'at://did:plc:me/space/app.ethogram.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
+  ok(buildFields({ ...d, space: 'at:space/did:plc:me/app.ethogram.personal/self' }).fields.every((f) => !('visibility' in f)), 'with draft.space set no column carries it')
   // A game's round fields never do.
   const game = { substrate: 'game', inputMethod: 'scorecard', name: 'Darts', config: { format: 'versus', roundFields: [{ id: 'g', key: '', label: 'Score', type: 'number', visibility: 'private' }] } }
   ok(!('visibility' in buildFields(game).roundFields[0]), 'never on a game\'s round fields')
@@ -1487,7 +1523,7 @@ group('private fields: a choice made, and the draft\'s private columns (P8.3)', 
   // privateColumns.
   const d = F.draftFromTracker(rideOf())
   ok(same(F.privateColumns(d).map((f) => f.key), ['hr']), 'a form\'s private columns, serialized')
-  ok(F.privateColumns({ ...d, space: 'at://did:plc:me/space/app.ethogram.personal/self' }).length === 0, 'none in a space')
+  ok(F.privateColumns({ ...d, space: 'at:space/did:plc:me/app.ethogram.personal/self' }).length === 0, 'none in a space')
   ok(F.privateColumns({ ...d, visibility: 'space' }).length === 0, 'none when New tracker goes to a space')
   ok(F.privateColumns(F.draftFromTracker(rideOf({}))).length === 0, 'none without one')
   ok(F.privateColumns({ ...F.pickKind(EMPTY_DRAFT, 'game'), config: { roundFields: [{ id: 'x', label: 'S', type: 'number', visibility: 'private' }] } }).length === 0 && F.privateColumns(null).length === 0, 'none for a game, or nothing')
@@ -1508,7 +1544,7 @@ group('private fields: the metric\'s reading line (metricPrivacyLine, P8.3)', ()
   ok(MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' })) === 'Beats uses Moving time and Heart rate, and Heart rate is private, so it is too. Its name and target stay in the public record.', `a total's inputs (${MF.metricPrivacyLine(withTotal, m({ key: 'b', label: 'Beats', basis: 'rollup', field: 'beats' }))})`)
   ok(MF.metricPrivacyLine(ride, pace, 'My pace').startsWith('My pace uses'), 'the row\'s name')
   ok(MF.metricPrivacyLine(rideOf({}), pace) === '', 'no column visibility: no line (every other form draws as it did)')
-  ok(MF.metricPrivacyLine({ ...ride, space: 'at://did:plc:me/space/app.ethogram.personal/self' }, pace) === '', 'in a space: no line')
+  ok(MF.metricPrivacyLine({ ...ride, space: 'at:space/did:plc:me/app.ethogram.personal/self' }, pace) === '', 'in a space: no line')
   ok(MF.metricPrivacyLine(ride, m({ field: 'gone' })) === '', 'a broken metric: no line')
   const unlisted = { ...ride, value: { ...ride.value, visibility: 'unlisted' } }
   ok(MF.metricPrivacyLine(unlisted, pace) === 'Pace uses Distance and Moving time, and both are off your profile.', 'an unlisted tracker reads off your profile')
@@ -1598,6 +1634,9 @@ wgroup('workouts: A workout asks its sport first, in step 1 (D-28, P8.5)', () =>
   ok(F.pickSport(w, 'ski') === w && F.pickSport(w, '') === w, 'a sport the app does not know is refused')
 })
 
+// A workout draft whose heart rate has been answered.
+const pickHeart = (d, v) => F.setColumns(d, d.config.fields.map((r) => (r.key === 'hr' ? F.withColumnVisibility(r, v) : r)))
+
 wgroup('workouts: each sport seeds its template, on either system', () => {
   for (const system of ['metric', 'imperial']) {
     for (const sp of W.SPORTS) {
@@ -1610,7 +1649,9 @@ wgroup('workouts: each sport seeds its template, on either system', () => {
       ok(F.stepBlocker('kind', d) === '' && F.stepValue('kind', d) === `A workout · ${sp.label}`, `${sp.id}: Next goes on; the step list says "A workout · ${sp.label}"`)
       const b = buildFields(d, { system })
       ok(b.entryMode === 'workout' && b.sport === sp.id && b.inputMethod === 'form', `${sp.id}: buildFields writes its mode and sport`)
-      ok(same(b.fields, W.workoutColumns(sp.id)), `${system} ${sp.id}: its columns are workoutColumns (${JSON.stringify(b.fields)})`)
+      // Its heart rate waits to be picked, and unpicked is never written public (D-35).
+      ok(same(b.fields, W.workoutColumns(sp.id).map((f) => (f.key === 'hr' ? { ...f, visibility: 'unlisted' } : f))), `${system} ${sp.id}: its columns are workoutColumns (${JSON.stringify(b.fields)})`)
+      ok(same(buildFields(pickHeart(d, 'public'), { system }).fields, W.workoutColumns(sp.id)), `${system} ${sp.id}: and exactly those once heart rate is Public`)
       ok(!('rollups' in b) && b.fields.every((f) => !('unitOverride' in f)), `${system} ${sp.id}: no totals and no pin`)
       ok(same(b.metrics, W.defaultMetrics(sp.id)), `${system} ${sp.id}: its sport's default metrics`)
       const keys = Object.keys(b)
@@ -1620,9 +1661,15 @@ wgroup('workouts: each sport seeds its template, on either system', () => {
     }
   }
   const run = F.pickSport(F.pickKind(EMPTY_DRAFT, 'workout'), 'run', { system: 'metric' })
-  const typed = { ...run, name: 'Lunch loops', color: 'moss', prompt: 'How far today?', icon: '🏃', description: 'At lunch' }
+  const typed = { ...run, name: 'Lunch loops', color: 'moss', prompt: 'How far today?', icon: '🌤️', description: 'At lunch' }
   const ride = F.pickSport(typed, 'ride', { system: 'metric' })
-  ok(ride.name === 'Lunch loops' && ride.color === 'moss' && ride.prompt === 'How far today?' && ride.icon === '🏃' && ride.description === 'At lunch', 'a typed name, colour, question, emoji and description survive a sport switch')
+  ok(ride.name === 'Lunch loops' && ride.color === 'moss' && ride.prompt === 'How far today?' && ride.icon === '🌤️' && ride.description === 'At lunch', 'a typed name, colour, question, emoji and description survive a sport switch')
+  // The sport's own emoji follows the sport (D-37); one the person picked stays (above).
+  ok(run.icon === '🏃' && F.pickSport(run, 'ride', { system: 'metric' }).icon === '🚴' && F.pickSport(run, 'swim', { system: 'metric' }).icon === '🏊', 'a sport starts on its emoji, and a switch takes the new one')
+  ok(F.pickKind(run, 'count').icon === '' && F.pickKind(typed, 'count').icon === '🌤️', 'leaving A workout drops the sport’s emoji, never a picked one')
+  const books = F.pickKind(EMPTY_DRAFT, 'books')
+  ok(books.icon === '📚' && F.pickKind(books, 'films').icon === '🎬' && F.pickKind(books, 'amount').icon === '', 'Books and Films start on theirs')
+  ok(F.createBlocker(books) === '', 'so Books can be made as it starts')
   ok(same(keysOf(ride.config.fields), ['distance', 'moving', 'elevation', 'hr', 'cadence']) && ride.config.fields.find((r) => r.key === 'cadence').unit === 'rpm', 'and the columns are the new sport\'s (a ride\'s cadence in rpm)')
   ok(F.pickSport(run, 'swim').name === 'Swimming' && F.pickSport({ ...run, name: '  ' }, 'swim').name === 'Swimming', 'a template name, or none, follows the sport')
   ok(F.pickSport({ ...run, color: '' }, 'swim').color === 'slate', 'no colour: the template\'s')
@@ -1736,10 +1783,24 @@ wgroup('workouts: the columns turn on and off, never retyped (setWorkoutColumn)'
   // Who can see a column (P8.3) rides along.
   const privacy = { visibility: 'public', inSpace: false, privateOffered: true }
   const hrRow = run.config.fields.find((r) => r.key === 'hr')
-  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === 'public', 'heart rate starts Public, like every column')
+  ok(F.columnVisibilityChoice(hrRow, privacy)?.value === null, 'heart rate starts with nothing chosen (D-35)')
+  ok(F.columnVisibilityChoice(run.config.fields.find((r) => r.key === 'moving'), privacy)?.value === 'public', 'the other columns start Public')
+  ok(F.stepBlocker('details', run, { privacy }) === 'Pick who can see average heart rate to continue' && F.reachableStep('goal', run, { privacy }) === 'details', 'Details waits for it')
+  ok(F.settingsBlocker(run, { privacy }) === 'Pick who can see average heart rate to save', 'and Save, when it is turned on there')
+  ok(F.stepBlocker('details', run, { privacy: { ...privacy, visibility: 'unlisted', privateOffered: false } }) === '', 'not where there is nothing to choose between')
+  const open = { visibility: 'unlisted', inSpace: false, privateOffered: false, open: true }
+  ok(F.heartToPick(run, open)?.key === 'hr' && F.heartToPick(run, { ...open, open: false }) === null, 'asked while who can see the tracker is still open, whatever the default')
+  for (const v of ['public', 'unlisted', 'private']) {
+    const said = pickHeart(run, v)
+    const row = said.config.fields.find((r) => r.key === 'hr')
+    ok(!('undecided' in row) && F.columnVisibilityChoice(row, privacy).value === v && F.stepBlocker('details', said, { privacy }) === '', `picked ${v}: it goes on`)
+  }
+  const again = F.setWorkoutColumn(F.setWorkoutColumn(pickHeart(run, 'public'), 'hr', false, { create: true }), 'hr', true, { create: true })
+  ok(F.heartToPick(again, privacy)?.key === 'hr', 'turned off and on again it asks again')
+  ok(F.heartToPick(F.setWorkoutColumn(pickHeart(run, 'public'), 'hrMax', true, { create: true }), privacy)?.key === 'hrMax', 'Max heart rate asks for itself')
   const priv = F.setColumns(run, run.config.fields.map((r) => (r.key === 'hr' ? F.withColumnVisibility(r, 'private') : r)))
   ok(same(F.privateColumns(priv).map((f) => f.key), ['hr']), 'a workout\'s private column is kept in the personal space')
-  ok(same(F.columnsFollowingTracker(run.config.fields, { visibility: 'unlisted', inSpace: false, privateOffered: true }), ['Distance', 'Moving time', 'Elevation gain', 'Average heart rate']), 'a workout\'s columns follow its tracker as a form\'s do')
+  ok(same(F.columnsFollowingTracker(run.config.fields, { visibility: 'unlisted', inSpace: false, privateOffered: true }), ['Distance', 'Moving time', 'Elevation gain']), 'a workout\'s columns follow its tracker as a form\'s do, heart rate never unasked')
 })
 
 wgroup('workouts: settings read a workout back, keep its mode, and switch its sport (setSport)', () => {
@@ -1858,7 +1919,7 @@ wgroup('routes: draftFromTracker reads them on a workout only, buildFields write
   // Never for a space draft: a settings draft in a space, New tracker's 'space'.
   const on = F.setRoutes(F.draftFromTracker(run), 'public')
   ok(same(buildFields(on).routes, { visibility: 'public' }), 'on: written')
-  ok(!('routes' in buildFields({ ...on, space: 'at://did:plc:workout/space/app.ethogram.personal/self' })), 'never for a draft in a space')
+  ok(!('routes' in buildFields({ ...on, space: 'at:space/did:plc:workout/app.ethogram.personal/self' })), 'never for a draft in a space')
   ok(!('routes' in buildFields({ ...on, visibility: 'space' })), 'nor for one headed for a space')
   ok(!('routes' in buildFields(F.setRoutes(F.draftFromTracker(run), 'off'))), 'off: no key')
 })
@@ -1905,7 +1966,7 @@ wgroup('routes: Save patches them, never fixed once you log (settingsPatch, P8.6
   const lk = F.locksFor(pub, 5)
   ok(!Object.values(lk).some((x) => x === 'routes') && !('routes' in lk), 'locksFor holds nothing about routes')
   // In a space no routes are offered, so a draft there patches none.
-  const inSpace = { ...pub, space: 'at://did:plc:workout/space/app.ethogram.personal/self', uri: 'at://did:plc:workout/space/app.ethogram.personal/self/did:plc:workout/app.ethogram.dataset/w9', value: { ...pub.value, routes: undefined } }
+  const inSpace = { ...pub, space: 'at:space/did:plc:workout/app.ethogram.personal/self', uri: 'at:space/did:plc:workout/app.ethogram.personal/self/did:plc:workout/app.ethogram.dataset/w9', value: { ...pub.value, routes: undefined } }
   const sd = F.draftFromTracker(inSpace)
   ok(same(F.settingsPatch(sd, F.setRoutes(sd, 'public'), inSpace, F.locksFor(inSpace, 0)), {}), 'a tracker in a space: Public patches nothing')
 })
@@ -1963,7 +2024,7 @@ wgroup('routes: what Routes offers, by privacy (routeChoice, P8.6)', () => {
   // Not offered: not a workout, or in a space.
   ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/app.ethogram.dataset/s', substrate: 'dataset', value: { name: 'S', inputMethod: 'form', fields: [] } }), spaces) === null, 'a plain form: null')
   ok(F.routeChoice(F.draftFromTracker({ uri: 'at://x/app.ethogram.number/n', substrate: 'number', value: { name: 'N', inputMethod: 'toggle' } }), spaces) === null, 'a number tracker: null')
-  ok(F.routeChoice({ ...d, space: 'at://did:plc:workout/space/app.ethogram.personal/self' }, spaces) === null, 'a tracker in a space: null')
+  ok(F.routeChoice({ ...d, space: 'at:space/did:plc:workout/app.ethogram.personal/self' }, spaces) === null, 'a tracker in a space: null')
   ok(F.routeChoice(d, { ...spaces, inSpace: true }) === null && F.routeChoice({ ...d, visibility: 'space' }, spaces) === null, 'privacy in a space, or a draft headed for one: null')
   ok(F.routeChoice(null, spaces) === null && F.routeChoice(EMPTY_DRAFT, spaces) === null, 'no draft: null')
   ok(same(F.routeChoice(d, null).options.map((o) => o.id), ['off', 'public']), 'no privacy read: as where spaces don\'t work')
@@ -2128,6 +2189,158 @@ group('Save’s blocker counts the marked checkpoints (checkpointBlocker)', () =
   ok(F.checkpointBlocker(g([{ value: 30 }, { value: 40 }])) === 'Fix the 2 marked checkpoints to continue', 'two: says how many')
   ok(F.checkpointBlocker(g([{ value: 3 }])) === '' && F.checkpointBlocker(null) === '', 'none: nothing')
   ok(F.stepBlocker('goal', { goal: g([{ value: 30 }, { value: 40 }]) }) === 'Fix the 2 marked checkpoints to continue', 'the goal step says it')
+})
+
+// ---- a Save over a record that moved on meanwhile ------------------------------
+
+const numberOf = (value) => ({ uri: 'at://did:plc:me/app.ethogram.number/n', rkey: 'n', substrate: 'number', value: { name: 'Distance', inputMethod: 'value', scale: 0, unit: 'km', visibility: 'public', ...value } })
+// The record a Save leaves, as useTrackerSettings writes it.
+function saved(initial, draft, tracker, count, goalBase = initial.goal) {
+  const locks = F.locksFor(tracker, count)
+  const value = { ...tracker.value, ...F.settingsPatch(initial, draft, tracker, locks) }
+  const g = F.settingsGoal(initial, draft, tracker, locks, { goalBase })
+  if (g.changed) value.goal = g.goal || undefined
+  return value
+}
+
+group('Save: picks, the goal, targets and bounds are written at the precision that is saved', () => {
+  const metric = { key: 'week', label: 'This week', basis: 'value', aggregation: 'sum', period: 'week', goal: { direction: 'increase', targetValue: 20 } }
+  const count = { key: 'days', label: 'Days', basis: 'count', aggregation: 'count', period: 'week', goal: { direction: 'increase', targetValue: 3 } }
+  const t = numberOf({ presets: [{ id: 'a', value: 5, op: 'add' }], entry: { method: 'manual', min: 1, max: 40, step: 2 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 20, checkpoints: [{ value: 10 }] }, metrics: [metric, count] })
+  const opened = F.draftFromTracker(t)
+  const tenths = F.setPrecision(opened, 1)
+  ok(tenths.config.presets[0].value === '5' && tenths.goal.targetValue === 200, 'the draft at one decimal place')
+  const free = saved(opened, tenths, t, 0)
+  ok(free.scale === 1 && free.presets[0].value === 50 && free.goal.targetValue === 200 && free.goal.checkpoints[0].value === 100, 'nothing logged: all of it at one place')
+  ok(free.metrics[0].goal.targetValue === 200 && free.metrics[1].goal.targetValue === 3, 'a metric’s target too, a count’s left')
+  ok(same(free.entry, { method: 'manual', min: 10, max: 400, step: 20 }), `and the bounds stored beside them (${JSON.stringify(free.entry)})`)
+  const held = saved(opened, tenths, t, 1)
+  ok(same(held, t.value), `a first entry meanwhile holds the precision, so nothing moves (${JSON.stringify(held)})`)
+  // Figures typed at the unsaved precision are the figures they read.
+  const typed = { ...tenths, config: { ...tenths.config, presets: [{ ...tenths.config.presets[0], value: '7' }] }, goal: { ...tenths.goal, targetValue: 250 }, metrics: [{ ...metric, goal: { ...metric.goal, targetValue: 300 } }, count] }
+  const h2 = saved(opened, typed, t, 1)
+  ok(h2.scale === 0 && h2.presets[0].value === 7 && h2.goal.targetValue === 25 && h2.goal.checkpoints[0].value === 10 && h2.metrics[0].goal.targetValue === 30, 'edited ones are written at the stored precision')
+  // Another device changed the precision while this form was open.
+  const now = { ...t, value: { ...t.value, scale: 1, presets: [{ id: 'a', value: 50, op: 'add' }], goal: { ...t.value.goal, targetValue: 200, checkpoints: [{ value: 100 }] }, metrics: [{ ...metric, goal: { ...metric.goal, targetValue: 200 } }, count], entry: { method: 'manual', min: 10, max: 400, step: 20 } } }
+  ok(same(saved(opened, { ...opened, name: 'Miles' }, now, 0), { ...now.value, name: 'Miles' }), 'changed elsewhere: another edit leaves it')
+  const more = saved(opened, { ...opened, config: { ...opened.config, presets: [{ ...opened.config.presets[0], value: '8' }] }, goal: { ...opened.goal, targetValue: 30 } }, now, 0)
+  ok(more.scale === 1 && more.presets[0].value === 80 && more.goal.targetValue === 300 && more.goal.checkpoints[0].value === 100, 'and what is edited is written at it')
+})
+
+group('Save: what it measures arriving locked leaves the figures in the record’s unit', () => {
+  const t = numberOf({ presets: [{ id: 'a', value: 5, op: 'set' }], goal: { type: 'reach', aggregation: 'sum', targetValue: 20 } })
+  const opened = F.draftFromTracker(t)
+  const metres = F.setMeasure(opened, 'distance', 'km', { system: 'metric' })
+  ok(metres.goal.targetValue === 20000000, 'the draft in metres')
+  ok(same(saved(opened, metres, t, 1), t.value), 'locked as a plain amount: 5 km and 20 km stay 5 and 20')
+  const typed = { ...metres, goal: { ...metres.goal, targetValue: 25000000 } }
+  ok(saved(opened, typed, t, 1).goal.targetValue === 25, 'a target typed meanwhile reads the same')
+  const free = saved(opened, metres, t, 0)
+  ok(free.dimension === 'distance' && free.scale === 3 && free.presets[0].value === 5000000 && free.goal.targetValue === 20000000, 'nothing logged: all of it measured')
+  // And a record made to measure elsewhere.
+  const m = { ...t, value: free }
+  const back = saved(opened, { ...opened, goal: { ...opened.goal, targetValue: 30 } }, m, 3)
+  ok(back.scale === 3 && back.goal.targetValue === 30000000 && back.presets[0].value === 5000000, 'measured elsewhere: 30 km is written in metres')
+  const other = F.setMeasure(F.draftFromTracker(m), '', null, { system: 'metric' })
+  ok(same(saved(F.draftFromTracker(m), other, m, 2), m.value), 'and one that measures stays so once logged')
+})
+
+group('Save: a form’s column keeps its precision and what is set on it', () => {
+  const f = { uri: 'at://did:plc:me/app.ethogram.dataset/d', rkey: 'd', substrate: 'dataset', value: { name: 'Lifts', inputMethod: 'form', visibility: 'public', fields: [{ key: 'weight', label: 'Weight', type: 'number', unit: 'kg', scale: 0 }, { key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], goal: { type: 'reach', basis: 'field', key: 'weight', aggregation: 'latest', targetValue: 90 }, metrics: [{ key: 'best', label: 'Best', basis: 'field', field: 'weight', aggregation: 'max', period: 'all', goal: { direction: 'increase', targetValue: 100 } }] } }
+  const opened = F.draftFromTracker(f)
+  const col = (d, p) => F.setColumns(d, d.config.fields.map((r) => (r.key === 'weight' ? { ...r, ...p } : r)))
+  const tenths = col(opened, { scale: 1 })
+  ok(tenths.goal.targetValue === 900 && tenths.metrics[0].goal.targetValue === 1000, 'a column’s precision takes the goal and targets on it along')
+  const free = saved(opened, tenths, f, 0)
+  ok(free.fields[0].scale === 1 && free.goal.targetValue === 900 && free.metrics[0].goal.targetValue === 1000, 'nothing logged: saved so')
+  ok(same(saved(opened, tenths, f, 1), f.value), `logged: all of it stays (${JSON.stringify(saved(opened, tenths, f, 1))})`)
+  const lb = F.setColumnMeasure(opened, opened.config.fields[0].id, 'mass', 'kg', { system: 'metric' })
+  ok(lb.goal.targetValue === 900000 && same(saved(opened, lb, f, 1), f.value), 'and one made to measure')
+  // 3.22: a rating column's range is part of its answers.
+  const wide = F.setColumns(opened, opened.config.fields.map((r) => (r.key === 'feel' ? { ...r, rating: { ...r.rating, min: 0, max: 10 } } : r)))
+  const feel = (v) => v.fields.find((x) => x.key === 'feel')
+  ok(feel(saved(opened, wide, f, 0)).max === 10, 'a rating column’s range is open until something is logged')
+  ok(feel(saved(opened, wide, f, 1)).min === 1 && feel(saved(opened, wide, f, 1)).max === 5, 'then it is fixed with its type')
+})
+
+group('a lock that arrives while the form is open (lockedDraft)', () => {
+  const t = numberOf({ presets: [{ id: 'a', value: 5, op: 'set' }], goal: { type: 'reach', aggregation: 'sum', targetValue: 20 } })
+  const opened = F.draftFromTracker(t)
+  const tenths = { ...F.setPrecision(opened, 1), name: 'Far' }
+  ok(F.lockedDraft(opened, tenths, t, F.locksFor(t, 0)) === tenths, 'nothing logged: the same draft')
+  ok(F.lockedDraft(opened, opened, t, F.locksFor(t, 1)) === opened, 'nothing astray: the same draft')
+  const h = F.lockedDraft(opened, tenths, t, F.locksFor(t, 1))
+  ok(h.config.scale === 0 && h.config.presets[0].value === '5' && h.goal.targetValue === 20 && h.name === 'Far', 'the precision goes back, its figures with it, the name stays')
+  ok(F.lockedDraft(opened, h, t, F.locksFor(t, 1)) === h, 'and it settles there')
+  const counter = { ...opened, inputMethod: 'counter' }
+  ok(F.lockedDraft(opened, counter, t, F.locksFor(t, 1)).inputMethod === 'value', 'how you log it goes back too')
+  const g = { uri: 'at://x/app.ethogram.game/g', rkey: 'g', substrate: 'game', value: { name: 'Darts', format: 'solo', roundFields: [{ key: 'feel', label: 'Feel', type: 'rating', min: 1, max: 5 }], scoring: { basis: 'rounds' }, visibility: 'public' } }
+  const gd = F.draftFromTracker(g)
+  const gw = { ...gd, config: { ...gd.config, roundFields: gd.config.roundFields.map((r) => ({ ...r, rating: { ...r.rating, max: 10 } })) } }
+  ok(F.lockedDraft(gd, gw, g, F.locksFor(g, 1)).config.roundFields[0].rating.max === 5, 'and a scorecard’s rating column')
+})
+
+group('Save: a figure reads the same whatever the precision or measure it lands in', () => {
+  const read = (v, stored) => {
+    if (!U.isDimension(v.dimension)) return stored / 10 ** (v.scale || 0)
+    return U.toDisplay(U.fromStored ? U.fromStored(v.dimension, stored) : stored / 10 ** U.DIMENSIONS[v.dimension].scale, v.dimension, 'km')
+  }
+  let bad = 0
+  for (const from of [0, 1, 2]) for (const to of [0, 1, 2]) for (const other of [0, 1, 2]) for (const n of [0, 1]) {
+    const at = (x, p) => x * 10 ** p
+    const t0 = numberOf({ scale: from, presets: [{ id: 'a', value: at(5, from), op: 'add' }], goal: { type: 'limit', aggregation: 'sum', targetValue: at(20, from) } })
+    const opened = F.draftFromTracker(t0)
+    const mine = F.setPrecision(opened, to)
+    const now = numberOf({ ...t0.value, scale: other, presets: [{ id: 'a', value: at(5, other), op: 'add' }], goal: { type: 'limit', aggregation: 'sum', targetValue: at(20, other) } })
+    const v = saved(opened, { ...mine, goal: { ...mine.goal, targetValue: at(30, to) } }, now, n)
+    if (read(v, v.presets[0].value) !== 5 || read(v, v.goal.targetValue) !== 30) bad++
+    if (n && v.scale !== other) bad++
+  }
+  ok(bad === 0, `5 and 30 read 5 and 30 (${bad} wrong)`)
+})
+
+group('a free amount connected at another precision (rescaleAmount)', () => {
+  const v = { goal: { type: 'reach', targetValue: 20 }, presets: [{ id: 'a', value: 5, op: 'add' }], entry: { min: 1, max: 40 }, metrics: [{ key: 'm', basis: 'value', aggregation: 'sum', period: 'week', goal: { direction: 'increase', targetValue: 'soon' } }] }
+  const out = F.rescaleAmount(v, 0, 2)
+  ok(out.goal.targetValue === 2000 && out.presets[0].value === 500 && same(out.entry, { min: 100, max: 4000 }), 'the goal, the picks and the daily bounds move')
+  ok(!('metrics' in out), 'a target that isn’t a number is left, never written as 0')
+  ok(same(F.rescaleAmount(v, 1, 1), {}), 'the same precision: nothing')
+  ok(!('goal' in F.rescaleAmount({ goal: { type: 'reach', basis: 'count', targetValue: 12 } }, 0, 2)), 'a count is no amount')
+  const d = F.setPrecision({ ...F.draftFromTracker(numberOf({ goal: { type: 'reach', basis: 'count', targetValue: 12 } })) }, 1)
+  ok(d.goal.targetValue === 12, 'nor in the form (setPrecision)')
+})
+
+group('a pace target names its distance whole (paceLegend)', () => {
+  const pace = { key: 'pace', label: 'Pace', basis: 'ratio', field: 'moving', over: 'distance', aggregation: 'sum', period: 'month' }
+  const legend = (sport, system) => MF.paceLegend(TM.metricTargetSpec(madeWorkout(sport), pace, { system, owner: true }))
+  ok(legend('swim', 'metric') === 'Pace per 100 m' && legend('swim', 'imperial') === 'Pace per 100 yd', `a swim’s (${legend('swim', 'metric')})`)
+  ok(legend('row', 'metric') === 'Pace per 500 m', 'a row’s')
+  ok(legend('run', 'metric') === 'Pace per km' && legend('run', 'imperial') === 'Pace per mi', 'a run’s')
+})
+
+group('Save: a project’s steps, only what was changed of each (mergeMilestones)', () => {
+  const uri = 'at://did:plc:me/app.ethogram.number/run'
+  const rows = [{ id: 'a', title: 'Plan' }, { id: 'b', title: 'Tiles' }, { id: 'c', title: 'Paint' }].map((r) => ({ ...r, trackerUri: undefined }))
+  const stored = [{ id: 'a', title: 'Plan', order: 0, trackerUri: uri }, { id: 'b', title: 'Tiles', done: true, doneAt: 'x', order: 1 }, { id: 'c', title: 'Paint', done: false, order: 2 }]
+  const rename = rows.map((r) => (r.id === 'b' ? { ...r, title: 'Lay tiles' } : r))
+  const out = F.mergeMilestones(stored, rename, rows)
+  ok(out[0].trackerUri === uri && !('done' in out[0]), 'a step linked meanwhile stays linked')
+  ok(out[1].title === 'Lay tiles' && out[1].done === true && out[1].doneAt === 'x', 'the one renamed is renamed, still done')
+  const elsewhere = [{ id: 'a', title: 'Plan it', order: 0, done: false }, { id: 'n', title: 'Grout', order: 1, done: false }, { id: 'c', title: 'Paint', order: 2, done: false }]
+  const m = F.mergeMilestones(elsewhere, [...rename, { id: 'z', title: 'Clean up' }], rows)
+  ok(same(m.map((x) => [x.id, x.title, x.order]), [['a', 'Plan it', 0], ['b', 'Lay tiles', 1], ['n', 'Grout', 2], ['c', 'Paint', 3], ['z', 'Clean up', 4]]), `renamed, added and removed elsewhere (${JSON.stringify(m.map((x) => x.id))})`)
+  ok(same(F.mergeMilestones(elsewhere, [...rows, { id: 'z', title: 'Z' }], rows).map((x) => x.id), ['a', 'n', 'c', 'z']), 'one removed elsewhere and untouched here stays gone')
+  ok(same(F.mergeMilestones(stored, rows.filter((r) => r.id !== 'b'), rows).map((x) => x.id), ['a', 'c']), 'one removed here goes')
+  ok(same(F.mergeMilestones(elsewhere, [rows[2], rows[0], rows[1]], rows).map((x) => x.id), ['c', 'a', 'n']), 'moved here: this order, one added elsewhere after the step it follows')
+  const swapped = [{ ...stored[2], order: 0 }, { ...stored[0], order: 1 }, { ...stored[1], order: 2 }]
+  ok(same(F.mergeMilestones(swapped, rename, rows).map((x) => [x.id, x.order]), [['c', 0], ['a', 1], ['b', 2]]), 'moved elsewhere: that order stays')
+  const un = F.mergeMilestones(stored, rows.map((r) => (r.id === 'a' ? { ...r, trackerUri: null } : r)), [{ ...rows[0], trackerUri: uri }, rows[1], rows[2]])
+  ok(!('trackerUri' in un[0]) && un[0].done === false, 'unlinked here: a step you tick')
+  const re = F.mergeMilestones(stored, rows.map((r) => (r.id === 'c' ? { ...r, trackerUri: uri } : r)), rows)
+  ok(re[2].trackerUri === uri && !('done' in re[2]), 'linked here')
+  // The rows open in the order they are drawn in.
+  const p = { uri: 'at://x/app.ethogram.project/p', substrate: 'project', value: { name: 'Kitchen', milestones: [{ id: 'q', title: 'Second', order: 1 }, { id: 'p', title: 'First', order: 0 }] } }
+  ok(same(F.draftFromTracker(p).config.milestones.map((r) => r.id), ['p', 'q']), 'as drawn, not as stored')
 })
 
 console.log(`\n${checks - failures} of ${checks} checks passed`)

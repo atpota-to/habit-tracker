@@ -42,14 +42,27 @@ Status key: `open` · `decided` · `deferred`.
 | D-29 | Signing in: look the account up first, and several accounts on one device | P9.1 | decided |
 | D-30 | Pace toward a goal: a date to reach it by, checkpoints, and challenges | P9.2 | decided |
 | D-31 | Books and films kept in Bookhive and Popfeed | P10.1 to P10.3 | decided |
-| D-32 | The mark: the app's icon and logo | P7.2 | decided |
+| D-32 | Deleting an account | P11.1 to P11.4 | decided |
+| D-33 | What a sign-in asks for | the backend's scopes | decided |
+| D-34 | Atmosphere Groups: how they relate to private groups, and what they do here | Groups, New group, a group's page | decided |
+| D-35 | New trackers start Public, and health ones ask | P12.1 to P12.3 | decided |
+| D-36 | Your Bluesky follows and blocks here | P13.1, P13.2, P13.4 | decided; the details are defaults |
+| D-37 | A tracker's mark is an emoji, and its colour can be any colour | every screen that draws a tracker, New tracker, a tracker's settings | decided |
+| D-38 | Old check-ins follow their tracker off the profile | the feeds, profiles, a check-in's More, a tracker's settings | decided |
+| D-39 | Trackers opens on the board | the tab bar, the sidebar, every plain way to Trackers | decided |
+| D-40 | The app's mark: its icon and logo | P7.2 | decided |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
 to its recommendation). On 2026-11-02 the owner decided D-24 to D-28: D-24,
 D-25 and D-26 to their recommendations, D-27 named Areas, and D-28 with the
 four answers recorded there; D-27 supersedes part of D-13. On 2026-12-16 the
-owner asked for D-29 (anisota's sign-in and account switching).
+owner asked for D-29 (anisota's sign-in and account switching). D-34 (groups) was
+decided on 2026-12-01, on a branch merged on 2026-12-27. D-36 (Bluesky's follows
+and blocks) is the owner's of 2026-12-27; its numbered details aren't. D-37
+(emoji and any colour) was asked for by the owner on 2026-12-27, from a
+mock-up. D-38 (old check-ins follow their tracker) is the owner's of 2026-12-29,
+and D-39 (Trackers opens on the board) the owner's of 2026-12-31.
 
 ---
 
@@ -171,6 +184,9 @@ one raised surface instead of the one dark surface.
 trackers like `defaultEngagement`. A space is chosen per tracker, never as a
 default.
 
+**Changed by D-35 (2026-12-27):** absent now means `public`, and a health
+tracker takes no default at all.
+
 ## D-7 · Cutover: parallel switch or hard swap
 
 **Decision (2026-10-19, decided).** Hard swap. There are no users yet, so the
@@ -258,12 +274,20 @@ it: the backend's OAuth `client_name` (`backend/lib/config.js`) and the iOS
 app's `AppInfo.swift`. The code's own identifiers keep the working title
 "tracker" (the `trackerapp` schema, package names, storage keys).
 
+**Copy (2026-12-31, decided by the owner).** The app's own words don't
+explain the name or take a naturalist's or field-notes voice. The tagline
+(`APP_TAGLINE`) is "Track anything in your life, alone or with friends."
+
 **The lexicons (2026-12-27, decided by the owner)** moved from
 `to.atpota.tracker.*` to `app.ethogram.*`, before launch and with no migration:
 records under the old names are read by nothing. The iOS app's Apple identity
-(its bundle id, App Group, URL scheme and App Store product ids) is not a
-lexicon and still says `to.atpota.tracker`; it can't change once the app is on
-the App Store, so whether it follows is the owner's to settle before then.
+followed the same day, also the owner's decision, before anything was
+registered with Apple: the bundle id is `app.ethogram`, the App Group
+`group.app.ethogram`, the URL scheme `app.ethogram`, the App Store products
+`app.ethogram.supporter.monthly` and `.yearly`. They can't change once a build
+is uploaded. They are not lexicons, though they begin the same way: a Handoff
+type is `app.ethogram.activity.…` and a Health key `app.ethogram.health.…`, so
+none is ever the name of a record.
 
 ## D-15 · Is the check-in required?
 
@@ -317,6 +341,10 @@ asked again and the summary draws the import's route.
 **Decision:** yes. "Track this too" and Duplicate create the copy with
 `preferences.defaultVisibility` (absent means off your profile), the same as a
 new tracker.
+
+**Changed by D-35 (2026-12-27):** absent means Public. Copying a health tracker
+asks who can see it; any other duplicate is never more visible than its
+original.
 
 ## D-21 · What "No" on a yes/no card writes
 
@@ -889,7 +917,303 @@ trackers ... with a nicely designed form for entering that data").**
 
 Built as P10.1 to P10.3. What it leaves open is spec §10.34.
 
-## D-32 · The mark: the app's icon and logo
+## D-32 · Deleting an account
+
+**Question.** The iOS app offers Create an account, so Apple asks that an
+account can be deleted in it (5.1.1(v)), and nothing on either platform did.
+The account belongs to the person's host and works in every other Atmosphere
+app: no permission we ask for lets us delete it. What can Delete account be?
+
+**Decision (2026-12-25, chosen by the owner).** Of the three choices put to
+him (a page in the app, no Create an account on iOS, or submitting as it was
+and arguing), the first: one Delete account page in Settings, on the web and
+on iOS. The rest was settled in the design, and §19 of the contract lists what
+is still his to change.
+
+1. **Two things, each said for what it is.** *Delete my [App name] data*: every
+   `app.ethogram.*` record in the repo and in the private spaces, all that
+   our server keeps, and this device's copies. *Delete my whole account*: the
+   host's own page, in the browser.
+2. **Told first, asked once.** The page counts what goes and says what stays:
+   posts and photos that are other apps' too, copies elsewhere, comments by
+   other people. The confirmation names the groups that go for everybody.
+3. **The app does it, with the person watching.** No server deletes in the
+   background. Closed half way it asks at the next launch, never by itself, and
+   Stop keeps what is left.
+4. **It never says more than it did.** "Your data is deleted" stands only when
+   nothing is left; else each thing that is left is named, with why.
+5. **Nothing comes back.** While it goes on nothing of the account is written
+   from this device; another device hears it from the server and empties itself.
+6. **The network's own word counts too.** The consumer deletes an account's
+   copy when its host says it is gone, and after 90 days when it is only paused.
+
+The whole contract is `docs/design/account-deletion.md`: built as P11.1 to
+P11.3, on in the web app since 2026-12-27; the consumer's part and the iOS
+build are left (P11.4). What it leaves for the owner is its §19.
+
+## D-33 · What a sign-in asks for
+**Question.** The consent page listed 24 record types by their technical
+names, and a first book or film still needed a second trip to the account's
+host ("Let Ethogram save to Bookhive"). What should signing in ask for?
+
+**Decision (2026-12-27, the owner's ask).**
+
+1. **Ethogram's own records as one line.** The published permission set
+   `app.ethogram.authFull` ("Full Ethogram access"), in place of the 23. If
+   the host can't look it up, the sign-in asks again with the list.
+2. **Bookhive's and Popfeed's records too**, so Books and Films save at once.
+   The cost: everyone's consent page names them, whether or not they track
+   books or films. A session from before still gets them through the step-up.
+3. Any other app's records are asked for when they are connected, as before.
+
+## D-34 · Atmosphere Groups
+
+[Atmosphere Groups](https://www.atmospheregroups.org/) (the `org.atgrp.*`
+spec, beta) makes a group an account of its own (a DID) on a group host, with
+roles, a join policy and its own spaces, the same in every app that supports
+the spec. The app already had private groups: a space anchored on its
+creator's account with a member list, its name in a folder record. Four
+questions, asked of the owner with the spec, its lexicons and group-host read
+(`docs/GROUPS.md`).
+
+**How the two relate.** Options: replace private groups with Atmosphere
+Groups; keep both; join only. **Decision: keep both** (owner, 2026-12-01). New
+group asks which kind; a group of its own and a private group on your account
+sit in their own sections on Groups and challenges.
+
+**Where new groups start.** Options: a host set in config; opensocial.fyi (the
+reference host, whose `fyi.opensocial.*` names differ from the spec's); no
+creating. **Decision: set in config** (`GROUP_HOST_URL`, e.g. your own deploy of
+group-host). Groups on any host that speaks `org.atgrp.*` can be joined and run.
+
+**What a group does here.** Of challenges and trackers, join/invite/leave,
+admin in the app, and moderation: **the first three** (owner, 2026-12-01).
+Moderation (reports to a group, a queue, labels) is left to the host's own
+tools; the app does respect a group's `!takedown` labels when it reads.
+
+**Acting as the group.** Options: a per-person session (each admin signs the
+app in as the group; the host narrows it to their roles); one shared session
+an admin authorizes, with the app checking roles itself; console only.
+**Decision: per-person** (owner, 2026-12-01).
+
+Built as `docs/GROUPS.md` describes. Where the work met something the spec
+doesn't settle, it says so there: group-host starts groups through its own
+`org.atgrp.internal.createGroup`, not the spec's `prompt=create`, and the app
+asks its `getJoinRequest` for a waiting request.
+
+**Later the same day, the rest of admin, finding and notifications** (owner,
+2026-12-01: "editing roles and groups and discovering groups and
+notifications, or at least getting things ready"). Admin in the app now
+covers making, changing and removing roles, rules, who can see the group, who
+takes part in tracking, listing it for finding, invites sent, and deleting the
+group. Groups that publish a declaration show in Find a group once the
+consumer indexes them. Notifications: in-app rows for an invite, being let in
+and people waiting, and invites by push through the spaces beta's notify
+registration (ready, untested against a real PDS). Moderation stays out, as
+decided above.
+
+## D-35 · New trackers start Public, and health ones ask
+
+**Question.** Every new tracker started Off your profile (D-6), so most of
+what people track would never reach a friend unless they changed it. Should
+trackers start Public, and what about the ones that say something about
+someone's health?
+
+**Decision (2026-12-27, the owner's).** New trackers start Public. A health
+tracker has no default: it can't be made until who can see it is picked. Both
+apps do the same.
+
+1. **What counts as health.** Anything linked to Apple Health; and, logged by
+   hand, weight, sleep, mood, heart rate, blood pressure, cycle, symptoms,
+   medication and alcohol. Water, steps and workouts logged by hand are
+   ordinary trackers.
+2. **A name is matched by words.** `utils/healthData.js` reads a tracker's name
+   (and a unit of bpm or mmHg) against an English list. It will miss some: a
+   name in another language, or a word that isn't in the list ("Fibro"). Those
+   start Public like any other tracker. It asks about a few that aren't health
+   ("Cycle to work"), since asking costs a press and a miss can publish
+   something. A form's own columns aren't read.
+3. **Nothing is chosen for you.** New tracker and first run show Public and Off
+   your profile with neither picked, and Create, Done and First check-in wait.
+   "New trackers start as" still sets the start of every other tracker, and
+   never a health one's. New area asks for each health tracker it would make.
+4. **Copies ask too.** Track this too and Duplicate were one press. For a health
+   tracker they ask who can see the copy first, and the answer is what it gets.
+   Any other duplicate of a tracker that is off your profile stays off it.
+5. **A workout's heart rate** was Public with its workout (spec §10.30 left it
+   open). That column now has no default either, wherever a workout is made. A
+   challenge's clone has nobody to ask, so its heart rate starts Off your
+   profile, unless heart rate is what the challenge counts.
+6. **What exists stays as it is.** No tracker already made changes, on either
+   app, and neither does an account that chose what its trackers start as. An
+   account that never chose now starts them Public.
+7. **On iOS**, where a figure from Apple Health is kept is a separate question
+   with its own default, Only on this iPhone, and copied figures are still
+   written Off your profile, even into a Public tracker (I-44).
+8. **Not known, so not Public.** Until the account's preferences have been read,
+   a new tracker starts Off your profile: it can be made Public later, and a
+   record on the firehose can't be taken back.
+
+**The words stay honest.** Off your profile is still a public record, and the
+question says so wherever it is asked (`trackerForm.js#VISIBILITY_MEANS`). Only
+a private space keeps a tracker off the firehose, and an unanswered question
+never offers more than that.
+
+**For someone qualified to check.** Article 25(2) of the GDPR asks that, by
+default, personal data isn't made accessible to an indefinite number of people
+without the person's intervention. A Public start for ordinary trackers may sit
+badly with that, and data about health has rules of its own (Article 9). This
+decision was not reviewed by a lawyer, and nothing here is legal advice.
+
+## D-36 · Your Bluesky follows and blocks here
+
+**Question.** First run offers your Bluesky profile. Most people arriving also
+have follows and blocks on Bluesky, and start here following nobody and with
+nobody blocked. Should they be offered those too, and how?
+
+**Options.** Copy them once into this app's own follows and blocks; or read
+them live, the way Use Bluesky reads the profile.
+
+**Decision: live, from the records that are already there** (the owner,
+2026-12-27: "Live from Bluesky", and "just support and use the existing
+follower records"). `app.bsky.graph.follow` and `app.bsky.graph.block` count
+here for an account that says so. Nothing is copied into this app's records,
+and this app never writes or deletes a Bluesky one.
+
+What follows from that, chosen while building it and open to change:
+
+1. **The setting** is `bskyGraph` in the preferences record:
+   `{ follows, blocks, unfollowed?, unblocked? }`. Follows and blocks are
+   separate. First run asks in the profile step, both on at the start, and
+   only Finish writes it; Settings has it as Bluesky follows and blocks.
+2. **Undoing one here** can't touch Bluesky's record, so it is an exception,
+   kept in the same public record (at most 2,000 of each), and the toast says
+   Bluesky still has it. Following them again here takes the exception away.
+3. **A block wins over a follow**, wherever each came from.
+4. **Who is here.** Most people on such a list don't use this app. Counts,
+   lists and the feed have only those who do; a button on someone's page
+   knows them all.
+5. **Both ways.** Other people's follows and blocks have to count too, or a
+   Bluesky block would hide you from nobody. So the consumer keeps an index of
+   the two lists for the accounts that turned this on, for as long as it is
+   on, and the app offers nothing until that index is there.
+6. **Being followed** this way is told once, as any follow is, when the
+   person followed is here. A block never is.
+7. **No XP** for a Bluesky follow: it was made elsewhere, and a list of
+   thousands would be a level for nothing. Your data's file and Delete
+   account have this app's own records only.
+8. **Left out**: mutes, which Bluesky keeps private; blocks through a
+   moderation list; and past the newest 10,000 of either list.
+9. **iOS** has the same, over the same setting
+   (`docs/ios/port/27-bluesky-graph.md`).
+
+## D-37 · A tracker's mark is an emoji, and its colour can be any colour
+
+Until now a tracker had one of seven colours, and its emoji (`icon`, offered
+only as suggestions from its name) was never drawn: it and the name picked
+one of 21 line glyphs. The owner asked what choosing an emoji and a colour
+would be like, then for a mock-up that puts emoji first, and then, from the
+mock-up, to build it (2026-12-27).
+
+**The mark.** Options: keep the line glyphs; emoji beside the glyphs; emoji
+as the mark. **Decision: the emoji is the mark**, on every screen that draws
+a tracker. The line glyphs stay for what is not a tracker (New tracker's
+kinds, navigation, actions).
+
+**Which emoji.** Options: a short suggested list; a full search. **Decision:
+every emoji, searched**, with suggestions from the tracker's name first.
+
+**Required.** **Decision: an emoji is picked when a tracker is made** (the
+owner: "you have to pick an emoji"). How that was built, and where it is
+looser than the words:
+
+- New tracker asks after the name; the step's button reads "Pick an emoji".
+- A workout, Books and Films start with their own, replaceable.
+- First run, where nobody is asked field by field, writes one for each idea.
+- A tracker made before this is not asked and nothing is written for it: it
+  wears a stand-in from its name or kind until its owner picks. Saving its
+  settings never requires one. This is the builder's reading of "when
+  making", so existing trackers are never blocked; say if every tracker
+  should be asked.
+
+**The colour.** Options: more swatches; a hue slider over fixed lightness; any
+colour. **Decision: any colour**, kept as a hex in the existing `color` field
+(the lexicons already allow one, so there is no lexicon change and no SQL),
+with the six named colours still one tap away. Every colour has to stay
+readable in both themes, so about one in four is drawn a shade darker or
+lighter than picked (spec §3.3); the record keeps what was picked and the
+sheet says when it happens.
+
+**Where an emoji sits.** On the colour's tint in lists and tiles, on a white
+tile on a solid (a check-in card, a tracker's head): an emoji carries its own
+colours, so it is never drawn white on the solid as the glyphs were.
+
+Built as spec §3.3 "A colour of your own", §6 "One emoji and colour per
+tracker" and "Emoji and colour", and §10.39 (what it leaves open: emoji
+differ by platform, no skin tones, readers that know only the six names).
+The iOS app has it too (plan P14.4; `docs/ios/README.md`). Where it means to
+differ is iOS spec 00's C-285 to C-289, and its one question for the owner
+I-135 (the system's colour picker, or a field like the web's).
+
+---
+
+## D-38 · Old check-ins follow their tracker off the profile
+
+A check-in is saved with its tracker's visibility of that moment, and the feeds
+and profiles went by that alone. So a tracker switched to Off your profile kept
+its old check-ins in both. Its settings said so ("What you logged before keeps
+the visibility it was logged with."), but the privacy policy says a tracker set
+that way stays out of the feeds and off your profile.
+
+Options: hide the old ones too; keep them and say so in the policy; leave both
+as they were. **Decision (2026-12-29): hide them too.** A check-in shows in the
+feeds and on a profile only while its tracker is public **and** it is itself.
+
+- No record is rewritten. The app reads the view `trackerapp_feed_entries`
+  (`sql/033`), which asks the tracker each time, so it takes effect as soon as
+  the tracker's record is indexed. Your own items ask the same of the store
+  (`utils/feedItem.js#entryOnProfile`).
+- Back to Public, the check-ins that were public return. What was logged while
+  it was off stays off: making a tracker public never publishes its history.
+- One check-in of a tracker that is off your profile can no longer be made
+  public by itself, so its More doesn't offer it. One of a public tracker can
+  still be taken off.
+- Levels, challenges and the check-in's own page don't change: they never went
+  by this, and a record that is off your profile can still be looked up.
+
+The iOS app does the same (plan P15.2).
+
+---
+
+## D-39 · Trackers opens on the board
+
+Trackers has two views, the list (D4) and the board (D5, DD3). The tab bar and
+the sidebar opened the list, and the board was one press further.
+
+**Decision (2026-12-31, the owner: "the board should be the default view of
+trackers rather than list"): the Trackers place opens on the board.**
+
+- The tab bar, the sidebar and every plain way to Trackers (Back from a
+  tracker opened cold, "Your trackers", Home's "All trackers", Cancel in New
+  tracker) go to the board: `app/nav.js#TRACKERS_PATH` is `BOARD_PATH`.
+- **Both views keep their addresses**: `/trackers/board` is the board and
+  `/trackers` the list (`LIST_PATH`), so a link made before this opens what it
+  opened, and the iOS app, which reads the same addresses, agrees with the web
+  about each. The other reading, the board at `/trackers` and the list at a new
+  address, was left: it changes what every old `/trackers` link opens and
+  needs a redirect kept for good. Say if the address should move.
+- What only the list does still goes to the list: archived trackers ("See
+  archived trackers", "See them in the list") and areas (an area's Back and
+  Open on Trackers, `AREAS_PATH`; New area).
+- The switch still reads List | Board, as drawn; only what is chosen when you
+  arrive changed.
+- D-15 stands: everything can be done from Trackers. The board's tiles take
+  the same one-tap actions, and the list is one press away.
+
+The iOS app is not changed: it opens Trackers on the list the first time and
+on the view its scene last showed after that (iOS spec 00, I-137).
+
+## D-40 · The app's mark: its icon and logo
 
 **Question.** The app had a placeholder for a mark: the check-in's ink tile
 with a white dot and its halo (P7.2, artboard D0a), drawn before the app had
@@ -907,7 +1231,7 @@ the check-in's ink.
    drawing as a file for the icons (`scripts/icons/render-icons.mjs`), the
    brand kit (`scripts/brand/render-brand.mjs`) and the share card
    (`api/og.js`). Nothing draws the mark from numbers of its own.
-2. **A picture, not a surface.** Its colours are the `--mark-*` tokens, the
+2. **A picture, not a surface.** Its colours are the `--brand-*` tokens, the
    same in light and dark. The rows are the label solids as they were on the
    day it was drawn, and stay if a label's colour is ever changed. Its tile
    is `--checkin`, so in dark it lifts off the page with the ring every
@@ -930,5 +1254,8 @@ The brand kit (`brand/`: icons, profile pictures, five banners, and which
 file goes where) is generated from the same drawing. Not checked: whether
 the mark resembles an existing trademark; that search is the owner's to
 make before it is registered or relied on. The artboards still draw the
-dot (spec §10.36). The iOS app's icon follows (`docs/ios/port/10-design-system.md`
-§3.6).
+dot (spec §10.41). The iOS app draws the same picture: its icon and the
+mark beside its name are written from this drawing by
+`ios/Tools/export-mark.mjs` (`docs/ios/port/10-design-system.md` §3.6). That
+was done on Linux, where the app can't be built, so nobody has seen either
+in a simulator yet.

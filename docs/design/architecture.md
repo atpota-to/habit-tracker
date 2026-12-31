@@ -17,8 +17,9 @@ src/
     routes.jsx          the one route table (createBrowserRouter)
     AppRoot.jsx         the root route: the app-wide effects, then the gate
     gate.js             the gate's phase, pure (html[data-app] = booting |
-                        signed-out | onboarding | ready), and signedOutView:
-                        what a signed-out address draws
+                        deleted | signed-out | deleting | onboarding |
+                        ready), and signedOutView: what a signed-out
+                        address draws
     screens.jsx         every screen as a React.lazy chunk (S), the Suspense
                         wrapper (Lazy), preloadScreen, preloadScreens (all,
                         once idle after boot) and screenReady
@@ -34,8 +35,9 @@ src/
     RecordRoute.jsx     the record permalinks: a tracker, a challenge, an entry
                         or an area (a folder)
     OverlayHost.jsx     draws app/overlays.js: the composer, the log sheet,
-                        the report sheet, the import sheet and Accounts,
-                        each in an error boundary
+                        the report sheet, the import sheet, Accounts, who can
+                        see a copy (D-35) and Leave the app?, each in an
+                        error boundary
     Composer.jsx        the Bluesky composer, drawn by OverlayHost
     SyncStatus.jsx      the offline and syncing words; syncWords.js picks them, pure
     RunningClock.jsx    the strip for the one running clock
@@ -62,7 +64,8 @@ src/
     overlays.js         app-wide sheet and dialog state: the composer (held
                         during a check-in), the log sheet, the report sheet,
                         the import sheet (openImportSheet, P8.6), Accounts
-                        (openAccounts, P9.1)
+                        (openAccounts, P9.1), who can see a health tracker's
+                        copy (askWhoCanSee, a promise of the answer, D-35)
     keyboard.js         the shortcut layer (its on/off setting is state/checkinDevice.js)
     useRouteFocus.js    focus <main> after a route change; on a POP (Back, Esc
                         out of a flow) the control that opened the page left
@@ -82,6 +85,9 @@ src/
     icons.jsx  labels.js  useIsoLayoutEffect.js  useJustDone.js
     scrollEdges.js      what is hidden at an edge, measured (ScrollFoot's
                         fade and arrow, TabBar's fade, a box's mask)
+    useKeyboardFill.js  a bottom sheet's fill under the iOS keyboard: page
+                        content kept where the sheet's fixed layer ends, since
+                        iOS clips fixed layers there (utils/keyboardFill.js)
     charts/             the chart primitives (MiniBars, Ring, MonthGrid, ...;
                         RouteLine, a workout's route as a line with no map,
                         P8.6)
@@ -116,7 +122,10 @@ src/
                         MetricsEditor.jsx, the Metrics section)
     shared/             pieces several areas draw: MissingRecord, LoadNotice,
                         TrackerGlyph, RouteFigure (a stored route decoded and
-                        projected for RouteLine, in the tracker's colour)
+                        projected for RouteLine, in the tracker's colour),
+                        OrderList (a list while its order is changed),
+                        WhoCanSeeSheet (asked before a health tracker is
+                        copied, D-35)
   hooks/                kept hooks plus new view hooks (useHomeModel,
                         useCheckinFlow, useNextCheckin, useOwnRecords,
                         useLoadRetry, ...); useSignedOut (the one signed-out
@@ -163,7 +172,8 @@ src/
                         celebrationStore, loadErrorStore, notificationStore,
                         onboardingStore, shareStore, spaceStore,
                         libraryStore (Books and Films' records as read,
-                        P10); router.js (the
+                        P10), deletionStore (an account whose data is being
+                        deleted, rule 17); router.js (the
                         navigate bridge) and uiStore.js (the composer hand-off)
   services/             the PDS, AppView and backend calls (data-map §3);
                         routeFiles.js (Import from a file's reader, P8.6)
@@ -172,7 +182,9 @@ src/
                         Worker: the worker wraps the pure utils/routeParse.js;
                         catalogService.js (Bookhive's search, Wikidata's
                         films) and libraryService.js (another app's
-                        records read whole and written in order, P10)
+                        records read whole and written in order, P10);
+                        accountDeletionService.js (Delete account's run,
+                        and an account taken off this device, D-40)
   constants/            the kept vocabulary and presets (kinds.js, schemes.js,
                         spaces.js, ...) and app.js: the app's name, short
                         name, tagline and description (D-14)
@@ -189,7 +201,7 @@ drawing, `src/ui/brandMark.js`, and `sw-push.js`), `brand/` (the brand kit
 for use outside the app: icons, profile pictures and banners, written by
 `scripts/brand/render-brand.mjs`; `brand/README.md`) and two Vercel
 functions, `api/og.js` (the share card) and `api/share.js` (the `/s` page).
-The app's name (D-14) is in `constants/app.js`; its mark (D-32) is
+The app's name (D-14) is in `constants/app.js`; its mark (D-40) is
 `ui/BrandMark.jsx` over `ui/brandMark.js`.
 
 The legacy UI (`src/components/**`, `src/styles/main/`, `public/theme.css`,
@@ -209,14 +221,19 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
    derivations that are more than a few lines go in `src/utils/<name>.js`
    (testable with a check script) or a hook in `src/hooks/`.
 3. **No hex in `src/` outside `tokens.css`.** Components use `var(--token)`.
-   A tracker's colour comes from its label id via
+   A tracker's colour comes from its colour id via
    `utils/trackerGlyph.js#colorIdOf` (`utils/labels.js#labelOf`, else
-   `'grey'`, so a tracker with no label never takes an ancestor's colour).
-   Pass it to a primitive as `color`, which puts it on `data-label`
-   (`ui/labels.js#labelAttr`); `tokens.css` maps `[data-label=…]` to the
-   `--l-*` roles (`src/ui/README.md`, "Label colours"), so components write
-   `background: var(--l-tint)`. A tracker's glyph is
-   `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#glyphNameFor`).
+   `'grey'`, so a tracker with no label never takes an ancestor's colour):
+   a label id, or a hex of the owner's own (D-37), the one hex a screen
+   ever handles, and only as data. Pass it to a primitive as `color`, which
+   puts it on `data-label` (`ui/labels.js#labelAttr`); `tokens.css` maps
+   `[data-label=…]` to the `--l-*` roles for a label, and
+   `utils/labelStyles.js` writes the same roles for a hex, worked out by
+   `utils/customColor.js` (`src/ui/README.md`, "Label colours"), so
+   components write `background: var(--l-tint)` and never know which it is.
+   Never set a `--l-*` role inline and never read a hex's roles in a
+   component. A tracker's mark is its emoji, drawn by
+   `screens/shared/TrackerGlyph.jsx` (`utils/trackerGlyph.js#emojiFor`).
    Outside `src/`, where no token can be read, a value is copied with its
    token named beside it: the manifest colour in `vite.config.js`,
    `api/og.js` and `api/share.js`. The scripts that draw the mark and the
@@ -418,6 +435,30 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     book, one list item per film per list). Nothing here goes into a space
     (the records are public in their app), and writing needs the step-up
     grant (`useWriteAccess`), asked for in the sheet.
+17. **An account whose data is being deleted is the run's alone** (D-40,
+    `docs/design/account-deletion.md` §7). Whatever writes, queues, sends or
+    reads something of an account asks `state/deletionStore.js#mayWrite(did)`
+    first (`mayWriteHere` in a store), and again after an `await`. A no means
+    do nothing, and say nothing. And whoever adds
+    - **a collection** gives it a place in
+      `utils/accountDeletion.js#DELETION_STEPS`: what names another record
+      goes before it;
+    - **a storage key** (local, session or a database) puts it in
+      `accountDeletion.js#DEVICE_KEYS`, with whose it is;
+    - **a space type** gives it a rule in `SPACE_RULES`;
+    - **a table** puts it in `backend/scripts/account-tables.mjs`, in the
+      contract's §3.2, and in the function that deletes an account (the newest
+      migration that has it).
+
+    `check-account-deletion` and the backend's `npm run check` fail until it
+    is done.
+18. **A health tracker is never given a visibility nobody picked** (D-35).
+    Whatever makes a tracker asks `utils/healthData.js` first
+    (`isHealthDraft`, `isHealthRecord`, `healthAsks`), and where nobody can be
+    asked it is Off your profile. The account's default is read through
+    `healthData.js#startsAs` (`trackerStore#getDefaultVisibility`), never from
+    the preferences record itself. A stored record with no `visibility` still
+    reads as Off your profile: the default is only for what is being made.
 
 ## Theme
 
@@ -468,14 +509,17 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
   `state/router.js`, so a store callback or a toast's action can move.
   `goBack` and `useBack` are the way out of a sub-page: back in history when
   the app pushed the page, else replace it with the parent, so a page opened
-  cold from a shared link still leads into the app. The one legacy opener
+  cold from a shared link still leads into the app. A page that deletes its
+  own record leaves by `useLeaveRecord(uri, fallback)`: back past every page
+  of that record (`state/router.js#getTrail`), so Back never opens one that is
+  gone, and the delete runs once the page has gone. The one legacy opener
   the store still calls, `openBskyCompose`, stays in `state/uiStore.js`
   (rule 10). The other legacy names (`openDetail`, `openHistory`,
   `openChallengeDetail`, `openUserProfile`, `closeSheet`) are kept as aliases
   in `nav.js`; nothing imports them now.
 - Flows (a check-in and its summary, New tracker, New challenge and New
-  group: `FOCUS_ROUTES`) use `FocusLayout`, and so does first run, which the
-  gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
+  group: `FOCUS_ROUTES`) use `FocusLayout`, and so do first run and a deletion
+  that is going on or done, which the gate draws. `nav.js#flowOf` names the flow routes, so for someone who may
   be signed in a flow's address boots in FocusLayout, never inside the tabs.
   Everything else signed in uses `Shell`. Signed out, the gate draws the
   landing at `/` and Create an account at `/create-account`, in neither
@@ -554,7 +598,12 @@ by `app/OverlayHost.jsx`, which the root mounts above the gate: the log sheet
 (`openLogSheet`, `screens/log/LogSheet.jsx`), the report sheet (`openReport`,
 `screens/moderation/ReportSheet.jsx`), a workout's import sheet
 (`openImportSheet`, `screens/tracker/workout/ImportSheet.jsx`, P8.6), the
-Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1)
+Accounts sheet (`openAccounts`, `screens/accounts/AccountsSheet.jsx`, P9.1),
+who can see a health tracker about to be copied (`askWhoCanSee`,
+`screens/shared/WhoCanSeeSheet.jsx`, D-35),
+the question before a trip to another site would lose a change (`leave`,
+`screens/accounts/LeaveSheet.jsx`, asked for through
+`state/uiStore.js#askToLeave`, since a hook never imports the app)
 and the Bluesky composer (`app/Composer.jsx`). The store asks for the composer through
 `state/uiStore.js#openBskyCompose` (rule 10); one that arrives during a
 check-in or over another overlay is held until nothing holds it

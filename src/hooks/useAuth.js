@@ -15,23 +15,36 @@
 // `accounts` lists the ones this device has signed in with (signed out ones
 // too), `switchAccount(did)` moves to another signed in here (the page
 // reloads as it), `signOutAccount(did)` ends another one's session here,
-// `forgetAccount(did)` takes a signed-out one off the list and
-// `checkAccounts()` asks the backend which saved sessions still stand.
+// `forgetAccount(did)` takes a signed-out one off this device with everything
+// it left here (`forgetCosts(did)` says what would be lost) and
+// `checkAccounts()` asks the backend which saved sessions still stand, once
+// at each launch online too.
 // Signing out of the account you're in carries on as the next one signed in
 // here, when there is one.
+//
+// Delete account (docs/design/account-deletion.md): this is where the client
+// hears that an account's data was deleted (`onDataDeleted`), where a page
+// learns which account it started with (deletionStore#pageStartsWith), and
+// where leaving the account stops its runner (`pauseDeletion`).
 //
 // Write access beyond the app's own lexicons is asked for when it's needed:
 // `hasWriteAccess(nsid)` (true / false / null when unknown) and
 // `requestAccess([nsid], { returnPath })`, which sends the account back
-// through OAuth to add it (oauth-client-backend.js#requestAccess).
+// through OAuth to add it (oauth-client-backend.js#requestAccess). It and
+// `login` ask first (`mayLeave`) when the trip would lose a change.
 import { useEffect, useState } from 'react'
-import { BackendOAuthClient } from '../../oauth-client-backend.js'
+import { BackendOAuthClient, isSignInReturn } from '../../oauth-client-backend.js'
 import { resetTrackers, settleLocalClock, flush, forgetAccountOnDevice, deviceClockOf } from '../state/trackerStore.js'
 import { resetSpaces, refreshSpaces, forgetSpacesCacheOf } from '../state/spaceStore.js'
 import { resetLibraries } from '../state/libraryStore.js'
+import { forgetGroupsCacheOf, resetGroups } from '../state/groupStore.js'
 import { settleDeviceSignOut } from '../state/checkinDevice.js'
-import { countOps } from '../state/outbox.js'
+import { countOps, countUnstored, isStored, letGo, losesUntold, store as storeQueue } from '../state/outbox.js'
 import { pushToast } from '../state/toastStore.js'
+import { askToLeave } from '../state/uiStore.js'
+import { pressOnNotice } from '../utils/readFirst.js'
+import { pageLeaves, pageSignedIn, pageStartsWith, readFlag, removeFlag, sayAfterReload, watchDeletion } from '../state/deletionStore.js'
+import { eraseAccountOnDevice, heardDeleted, pauseDeletion } from '../services/accountDeletionService.js'
 
 const useBackend = import.meta.env.VITE_USE_BACKEND_OAUTH !== 'false'
 
@@ -40,12 +53,35 @@ const SESSION_HINT = 'tracker-had-session'
 // Synchronous hint (from a prior successful auth) so the UI can boot straight
 // into the app chrome instead of a blank splash before the async session check
 // resolves. Not a security signal — purely a loading-state optimization.
-export function hadSession() {
+// Read once, as the page loads: the session check writes the hint for whoever
+// it finds, and the boot screen asks what was here before that (a sign-in
+// that has just come back had none), so its chrome doesn't change under it.
+// Whatever else writes the hint (a sign-out, a switch) reloads the page.
+const HAD_SESSION = (() => {
   try {
     return localStorage.getItem(SESSION_HINT) === '1'
   } catch {
     return false
   }
+})()
+export function hadSession() {
+  return HAD_SESSION
+}
+
+// Was this page opened as the way back from a sign-in this browser started
+// (oauth-client-backend.js#isSignInReturn)? Read as the page loads, before
+// initialize() takes the session off the address. Someone is about to be
+// signed in, so the boot screen draws the app's frame rather than a visitor's
+// plain page; like the hint above, it decides nothing but how loading looks.
+const SIGNING_IN = (() => {
+  try {
+    return typeof window !== 'undefined' && isSignInReturn(window.location.search)
+  } catch {
+    return false
+  }
+})()
+export function signingIn() {
+  return SIGNING_IN
 }
 
 function rememberSession(authed) {
@@ -75,6 +111,11 @@ function setState(patch) {
   _subs.forEach((fn) => fn(_state))
 }
 
+/** The one client, for what runs before React does (main.jsx). */
+export function getOAuthClient() {
+  return getClient()
+}
+
 function getClient() {
   if (!_client) {
     if (!useBackend) {
@@ -91,13 +132,32 @@ function watchClient(client) {
   if (_watching) return
   _watching = true
   client.onAccountsChange((accounts) => setState({ accounts }))
+  // The account's data was deleted, on another device or by a call of this
+  // one's whose answer was lost: gone from here too, then said.
+  client.onDataDeleted(async (did) => {
+    const r = await heardDeleted(did, client)
+    if (r.running) return
+    if (r.inUse && typeof window !== 'undefined') {
+      if (r.words) sayAfterReload(r.words)
+      rememberSession(!!client.nextAccount())
+      pageLeaves()
+      window.location.replace('/')
+      return
+    }
+    setState({ accounts: client.accounts() })
+    if (r.words) pushToast(r.words, 'info', 8000)
+  })
+  watchDeletion(() => (_state.isAuthenticated ? client.userDid : null))
   client.onChange((s) => {
     if (!_state.isAuthenticated) return
     const wasOffline = _state.offline
     setState({ offline: s.offline, needsSignIn: s.needsSignIn, signInReason: s.signInReason, session: s.session || _state.session })
     // Back from an offline launch: the spaces probe ran without the backend
     // (or on cached capabilities), so ask again now that it can answer.
-    if (wasOffline && !s.offline) refreshSpaces().catch(() => {})
+    if (wasOffline && !s.offline) {
+      refreshSpaces().catch(() => {})
+      askAboutOthers(client)
+    }
   })
   if (typeof window === 'undefined') return
   const recheck = () => {
@@ -111,14 +171,28 @@ function watchClient(client) {
   }
 }
 
+// Which of the other accounts' sessions still stand, once a visit: one of
+// them may have been deleted on another device.
+let _askedAboutOthers = false
+function askAboutOthers(client) {
+  if (_askedAboutOthers || client.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+  _askedAboutOthers = true
+  client.checkAccounts().catch(() => {})
+}
+
 async function ensureInit() {
   if (_initPromise) return _initPromise
   _initPromise = (async () => {
     const client = getClient()
     watchClient(client)
     try {
-      const { authenticated, session } = await client.initialize()
+      const { authenticated, session, deleted } = await client.initialize()
+      if (deleted) return // the page is on its way to whoever is next (onDataDeleted)
       rememberSession(authenticated)
+      if (authenticated) {
+        pageStartsWith(client.userDid)
+        if (client.signedInNow) pageSignedIn(client.signedInNow)
+      }
       setState({
         isReady: true,
         isAuthenticated: authenticated,
@@ -129,6 +203,7 @@ async function ensureInit() {
         signInReason: authenticated ? client.signInReason : null,
         accounts: client.accounts(),
       })
+      askAboutOthers(client)
     } catch (e) {
       rememberSession(false)
       setState({ isReady: true, isAuthenticated: false, session: null, authError: e.message, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
@@ -151,33 +226,43 @@ async function ensureInit() {
  * A clock running on a space tracker exists only in this device's store, so
  * its session is committed first. When it can't be (its tracker hasn't
  * loaded, or is archived), the first call refuses and says so, and a second
- * within a minute (or `{ discardClock: true }`) signs out and loses it.
+ * within a minute, once that was up long enough to read (utils/readFirst.js),
+ * signs out and loses it, as `{ discardClock: true }` does.
  * `{ reload: false }` skips the reload (tests; nothing in the app needs it).
+ *
+ * A change the browser wouldn't store goes with the page. It is sent first;
+ * when it can't be, the call refuses with `reason: 'unkept'` and how many
+ * (`unkept`), unless as many were accepted: `{ unkept }`.
  *
  * When another account is signed in on this device the reload carries on as
  * it (the client moved the active pointer), and the browser's push
  * subscription stays, since it may be that account's reminders.
  * Resolves { ok, next }: the DID carried on as, or null.
  */
-const DISCARD_CLOCK_WINDOW_MS = 60 * 1000
-let _clockWarnedAt = 0
+let _clockWarnedAt = -Infinity
 async function signOutEverywhere(opts) {
   const reload = opts?.reload !== false
+  const pressed = performance.now()
   if (!(await settleLocalClock())) {
-    const confirmed = opts?.discardClock === true || Date.now() - _clockWarnedAt < DISCARD_CLOCK_WINDOW_MS
-    if (!confirmed) {
-      _clockWarnedAt = Date.now()
+    const press = opts?.discardClock === true ? 'answer' : pressOnNotice(pressed, _clockWarnedAt)
+    if (press === 'ask') {
+      _clockWarnedAt = performance.now()
       pushToast('The running clock is only on this device and can’t be saved yet. Sign out again to discard it.', 'info', 6000)
-      return { ok: false, reason: 'clock' }
     }
+    if (press !== 'answer') return { ok: false, reason: 'clock' }
   }
-  _clockWarnedAt = 0
+  _clockWarnedAt = -Infinity
+  const unkept = await unkeptChanges()
+  if (unkept > (Number(opts?.unkept) || 0)) return { ok: false, reason: 'unkept', unkept }
   const client = getClient()
   const carryOn = !!client.nextAccount()
+  letGo()
+  pageLeaves()
   const { next } = await client.signOut()
   resetTrackers({ forgetSnapshot: true, keepDeviceSubscription: carryOn })
   resetSpaces({ forgetCache: true })
   resetLibraries()
+  resetGroups({ forgetCache: true })
   rememberSession(!!next)
   setState({ isAuthenticated: false, session: null, offline: false, needsSignIn: false, signInReason: null, accounts: client.accounts() })
   // Reminders (P6.3): the browser's push subscription is dropped before the
@@ -192,15 +277,52 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const SWITCH_FLUSH_MS = 4000
 
 /**
- * How many changes the account you're in still has queued, after trying to
- * send them (at most SWITCH_FLUSH_MS): what leaving it for another account
- * would hold back until it is back. 0 signed out.
+ * What the account you're in still has queued, after trying to send it (at
+ * most SWITCH_FLUSH_MS): `pending`, how many changes leaving it for another
+ * account would hold back until it is back, and `unkept`, how many of them
+ * only this page has, which leaving it loses (state/outbox.js#countUnstored).
+ * None signed out.
  */
-async function unsyncedChanges() {
+async function changesLeft() {
   const from = getClient().userDid
-  if (!from) return 0
-  await Promise.race([flush().catch(() => {}), wait(SWITCH_FLUSH_MS)])
-  return countOps(from).catch(() => 0)
+  if (!from || readFlag(from)) return { pending: 0, unkept: 0 } // being deleted: nothing of it will sync
+  await Promise.race([flush({ asks: true }).catch(() => {}), wait(SWITCH_FLUSH_MS)])
+  await storeQueue()
+  return { pending: await countOps(from).catch(() => 0), unkept: countUnstored(from) }
+}
+
+/** The `unkept` of changesLeft, at once when everything is stored. */
+const unkeptChanges = async () => (isStored() ? 0 : (await changesLeft()).unkept)
+
+/**
+ * May the page go to another site, to come back as a new one? Resolves true
+ * at once unless it holds a change nobody else has: that is sent first, and
+ * when it can't be the person is asked (screens/accounts/LeaveSheet.jsx).
+ */
+let _asking = null
+async function mayLeave() {
+  if (!losesUntold()) return true
+  _asking ||= (async () => {
+    const unkept = await unkeptChanges()
+    const yes = !unkept || (await askToLeave(unkept))
+    if (yes) letGo()
+    return yes
+  })().finally(() => (_asking = null))
+  return _asking
+}
+
+/** Sign in, or again. `opts.redirectPath`: where OAuth returns (default: this page's path). */
+function login(handle, opts) {
+  const go = () => {
+    pauseDeletion()
+    return getClient().signIn(handle, opts)
+  }
+  return losesUntold() ? mayLeave().then((yes) => (yes ? go() : undefined)) : go()
+}
+
+/** oauth-client-backend.js#requestAccess; resolves `{ stayed: true }` when the person would rather not leave. */
+async function requestAccess(collections, opts) {
+  return (await mayLeave()) ? getClient().requestAccess(collections, opts) : { stayed: true }
 }
 
 /**
@@ -208,7 +330,7 @@ async function unsyncedChanges() {
  * (every per-account cache is keyed by DID, the snapshot and a clock running
  * only here included, so nothing needs settling). What the account you're in
  * still has queued is sent first; when some of it can't be, it resolves
- * `{ ok: false, reason: 'pending', pending }` and `{ leavePending: true }`
+ * `{ ok: false, reason: 'pending', pending, unkept }` and `{ leavePending: true }`
  * switches anyway (the ops stay in the outbox, keyed by DID, and drain when
  * that account is back). Otherwise the client's answer (switchTo):
  * `reason` 'signed-out' or 'reauth' when it didn't move. `{ to }` is where
@@ -219,12 +341,15 @@ async function switchAccount(toDid, opts = {}) {
   const from = client.userDid
   if (!toDid || toDid === from) return { ok: true, same: true }
   if (from && !opts.leavePending) {
-    const pending = await unsyncedChanges()
-    if (pending) return { ok: false, reason: 'pending', pending }
+    const { pending, unkept } = await changesLeft()
+    if (pending) return { ok: false, reason: 'pending', pending, unkept }
   }
   const r = await client.switchTo(toDid)
   setState({ accounts: client.accounts() })
   if (!r.ok) return r
+  pauseDeletion()
+  letGo()
+  pageLeaves()
   rememberSession(true)
   // `to`: a same-origin path to land on (the sign-in page's deep link), else Home.
   const to = typeof opts.to === 'string' && /^\/(?!\/)/.test(opts.to) ? opts.to : '/'
@@ -246,19 +371,34 @@ async function signOutAccount(otherDid, opts = {}) {
   await client.signOutAccount(otherDid)
   forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
   forgetSpacesCacheOf(otherDid)
+  forgetGroupsCacheOf(otherDid)
   setState({ accounts: client.accounts() })
   return { ok: true }
 }
 
-/** Take a signed-out account off this device, with what it left here. */
-function forgetAccount(otherDid) {
-  const client = getClient()
-  if (!client.forgetAccount(otherDid)) return false
-  forgetAccountOnDevice(otherDid, { keepDeviceSubscription: true })
-  forgetSpacesCacheOf(otherDid)
-  setState({ accounts: client.accounts() })
-  return true
+/** What forgetting an account would lose: `{ unsent, flagged }`, its changes never sent and a deletion begun. */
+async function forgetCosts(otherDid) {
+  return { unsent: await countOps(otherDid).catch(() => 0), flagged: !!readFlag(otherDid) }
 }
+
+/**
+ * Take a signed-out account off this device, with everything it left here
+ * (accountDeletionService#eraseAccountOnDevice: its queue too). Resolves
+ * false for the account in use or one still signed in, and when the device
+ * wouldn't let go of all of it: then it is still listed.
+ */
+async function forgetAccount(otherDid) {
+  const client = getClient()
+  const entry = client.accounts().find((a) => a.did === otherDid)
+  if (!entry || entry.signedIn || entry.active) return false
+  const { ok } = await eraseAccountOnDevice(otherDid, { client })
+  if (ok) removeFlag(otherDid)
+  setState({ accounts: client.accounts() })
+  return ok
+}
+
+// For scripts/check-account-deletion.mjs, which has pages and no React.
+export { changesLeft, ensureInit as startAuth, forgetAccount, forgetCosts, login, mayLeave, requestAccess, signOutAccount, signOutEverywhere, switchAccount, unkeptChanges }
 
 // Stable across renders, so an effect can depend on it.
 const checkAccounts = () => getClient().checkAccounts()
@@ -273,15 +413,12 @@ export function useAuth() {
     }
   }, [])
 
-  // `opts.redirectPath`: where OAuth returns (default: this page's path).
-  const login = (handle, opts) => getClient().signIn(handle, opts)
   // Legacy callers pass the click event (onClick={logout}); it has no
   // `reload` or `discardClock`, so it behaves like the default.
   const logout = (opts) => signOutEverywhere(opts)
   // Ask the backend about the session now (the shell's Retry, or a resync).
   const revalidate = () => getClient().revalidate()
   const hasWriteAccess = (collection) => getClient().hasWriteAccess(collection)
-  const requestAccess = (collections, opts) => getClient().requestAccess(collections, opts)
 
   return {
     ..._state,
@@ -291,10 +428,13 @@ export function useAuth() {
     revalidate,
     hasWriteAccess,
     requestAccess,
+    mayLeave,
     switchAccount,
-    unsyncedChanges,
+    changesLeft,
+    unkeptChanges,
     signOutAccount,
     forgetAccount,
+    forgetCosts,
     checkAccounts,
   }
 }

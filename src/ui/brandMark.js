@@ -1,7 +1,7 @@
-// The mark's drawing (D-32): a sheet set down at a tilt, its filled cells an
+// The mark's drawing (D-40): a sheet set down at a tilt, its filled cells an
 // E in five tracker colours, on two sheets of paper, each casting a soft
 // shadow. This file is the one place it is drawn, on a 1024 grid, and it
-// holds no colour: the app reads the --mark-* tokens (src/ui/tokens.css)
+// holds no colour: the app reads the --brand-* tokens (src/ui/tokens.css)
 // through BrandMark.jsx, and a file outside src/ passes its own copy of them
 // to markSvg() with the token named beside each.
 //
@@ -116,7 +116,7 @@ export const MARK_SCALE_MASKABLE = 0.81
  *   id        the shadow filter's id (unique where two marks share a page)
  *   title     an accessible name; none makes a picture with no name
  */
-export function markSvg(paints, { tile = 'square', scale = 1, margin = 0, sheets = MARK_SHEETS, dark = null, id = 'mark-shadow', title = '' } = {}) {
+export function markSvg(paints, { tile = 'square', scale = 1, margin = 0, sheets = MARK_SHEETS, dark = null, id = 'brand-shadow', title = '' } = {}) {
   const S = MARK_SIZE
   const { x, y, width, height, rx } = MARK_SHEET
   const rect = (fill, extra = '') => `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${rx}" fill="${fill}"${extra}/>`

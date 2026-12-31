@@ -6,7 +6,7 @@
  * utils/exportData.js (Download my data and one tracker's CSV, P6.17),
  * utils/agentInstructions.js#loggableTrackers (which trackers Agent access
  * names) and hooks/useYouBack.js#backParent (where a page under You says
- * Back goes). Units (D-24, D-25, P8.1): the Units row's words and choices,
+ * Back goes). Delete account: its row and the policy's lines. Units (D-24, D-25, P8.1): the Units row's words and choices,
  * utils/measureRecord.js#cleanMeasure (a measure only where it measures),
  * a measured guardrail's message, a measured tracker's CSV and its Agent
  * access guidance, and the store's units actions (setUnits, a create, a
@@ -67,17 +67,24 @@ const Y = await import('../src/utils/youSettings.js')
 const { deriveLeveling, deriveStats, levelingFromXp, BADGES } = await import('../src/utils/leveling.js')
 const { accountExportNote, accountPartsHold, exportDocument, trackerCsv, trackerJsonDocument } = await import('../src/utils/exportData.js')
 const N = await import('../src/utils/youNotifications.js')
+const NT = await import('../src/utils/notifications.js')
 const B = await import('../src/hooks/useYouBack.js')
 const AI = await import('../src/utils/agentInstructions.js')
 const U = await import('../src/utils/units.js')
 const M = await import('../src/utils/measureRecord.js')
 const G = await import('../src/utils/guardrails.js')
+const { starWords } = await import('../src/utils/format.js')
 const { copyName } = await import('../src/utils/trackerForm.js')
 const FP = await import('../src/utils/fieldPrivacy.js')
 const MP = await import('../mcp/src/privacy.js')
 const { FIXTURE_VARIANTS } = await import('./preview/fixture.mjs')
 const { foreignCopy } = await import('../src/utils/trackerPage.js')
 const W = await import('../src/utils/workout.js')
+const AD = await import('../src/utils/accountDeletion.js')
+const AD_NAV = await import('../src/app/nav.js')
+const LG = await import('../src/constants/legal.js')
+const { startsAs } = await import('../src/utils/healthData.js')
+const APP = await import('../src/constants/app.js')
 
 let failed = 0
 let passed = 0
@@ -109,7 +116,7 @@ const leveling = deriveLeveling({ ...state, now })
 
 // ---------------------------------------------------------------- D16 rows
 check('D16 rows read the fixture as the artboard prints them', () => {
-  eq(Y.visibilityWord(Y.defaultVisibilityOf(prefs)), 'Off your profile')
+  eq(Y.visibilityWord(startsAs(prefs)), 'Off your profile')
   eq(Y.engagementWord(Y.engagementOf(prefs)), 'People you follow')
   eq(Y.blockedWord(state.blocks.length), '2')
   eq(Y.checkinsWord(state.checkins.value.checkins.length), '3')
@@ -118,9 +125,6 @@ check('D16 rows read the fixture as the artboard prints them', () => {
 })
 
 check('row values: the defaults and edge cases', () => {
-  eq(Y.defaultVisibilityOf(null), 'unlisted', 'absent means off your profile (D-6)')
-  eq(Y.defaultVisibilityOf({ defaultVisibility: 'public' }), 'public')
-  eq(Y.defaultVisibilityOf({ defaultVisibility: 'weird' }), 'unlisted')
   eq(Y.visibilityWord('public'), 'Public')
   eq(Y.engagementOf({}), 'everyone')
   eq(Y.engagementOf({ defaultEngagement: 'nope' }), 'everyone')
@@ -137,7 +141,7 @@ check('row values: the defaults and edge cases', () => {
 
 check('the choices use the three visibility words and plain engagement lines', () => {
   eq(Y.visibilityChoices().map((c) => c.title), ['Public', 'Off your profile'])
-  eq(Y.visibilityChoices().map((c) => c.badge), [undefined, 'Default'], 'D10 marks the app default')
+  eq(Y.visibilityChoices().map((c) => c.badge), ['Default', undefined], 'Public is the app default (D-35)')
   ok(Y.visibilityChoices()[1].description.includes('Still public data'), 'Off your profile says the record can still be looked up')
   eq(Y.engagementChoices().map((c) => c.value), ['everyone', 'followers', 'following', 'mutuals', 'nobody'])
   eq(Y.themeChoices().map((c) => c.title), ['System', 'Light', 'Dark'])
@@ -160,6 +164,8 @@ check('no em dashes and no exclamation marks in any copy', () => {
     Y.ENGAGEMENT_SHEET_WORDS,
     Y.signOutWarning(1),
     Y.signOutWarning(3),
+    Y.signOutWarning(1, 1),
+    Y.signOutWarning(3, 2),
     Y.signOutMessage(2, true),
     Y.YOUR_DATA_WORDS,
     Y.updateCheckWords(true),
@@ -249,7 +255,7 @@ check('level card from XP alone, and at zero', () => {
         build.onLoad({ filter: /.*/, namespace: 'css' }, () => ({ contents: 'export default new Proxy({}, { get: (_, k) => String(k) })', loader: 'js' }))
       },
     }
-    const entry = "import { createElement as h } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import LevelCard from './src/ui/LevelCard.jsx'; export const render = (p) => renderToStaticMarkup(h(LevelCard, p));"
+    const entry = "import { createElement as h } from 'react'; import { renderToStaticMarkup } from 'react-dom/server'; import LevelCard from './src/ui/LevelCard.jsx'; import HBar from './src/ui/charts/HBar.jsx'; import { starText } from './src/ui/StarRating.jsx'; export const render = (p) => renderToStaticMarkup(h(LevelCard, p)); export const renderBar = (p) => renderToStaticMarkup(h(HBar, p)); export { starText };"
     const out = await esbuild.build({
       stdin: { contents: entry, resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'jsx' },
       bundle: true,
@@ -263,7 +269,7 @@ check('level card from XP alone, and at zero', () => {
       banner: { js: `import { createRequire as __cr } from 'node:module'; const require = __cr(${JSON.stringify(fileURLToPath(import.meta.url))});` },
       plugins: [css],
     })
-    const { render } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+    const { render, renderBar, starText } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
     const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     check('the level card prints the XP it is given, at 1,000 and more to go', () => {
       const big = levelingFromXp(14160)
@@ -277,6 +283,17 @@ check('level card from XP alone, and at zero', () => {
       const plain = render({ level: 9, title: 'Committed', xpToNext: 340, nextLevel: 10 })
       eq(words(plain), 'Level 9 Committed 340 XP to 10', 'a static card from numbers')
       eq(words(render({ level: 14, title: 'Dedicated', xpToNext: '1,240', nextLevel: 15 })), 'Level 14 Dedicated 1,240 XP to 15', 'words a caller formatted are printed as given')
+    })
+    check('a split bar is full however small its values', () => {
+      // A row whose flex-grow adds up to less than 1 leaves the rest empty.
+      const grows = (values) => [...renderBar({ segments: values.map((value, i) => ({ label: `${i}`, value })) }).matchAll(/flex-grow:([\d.]+)/g)].map((m) => Number(m[1]))
+      eq(grows([0.2, 0.3]).map(Math.round), [40, 60], '0.2 and 0.3')
+      eq(grows([3, 1, 0]).map(Math.round), [75, 25, 0], '3, 1 and none')
+      eq(grows([0, 0]), [0, 0], 'nothing yet')
+    })
+    check('the stars read the same from the primitive and the shelf', () => {
+      for (let v = 1; v <= 10; v++) eq(starText(v), starWords(v))
+      eq([starText(9), starText(null), starWords(null)], ['4½ stars', 'No stars', ''])
     })
   }
 }
@@ -334,6 +351,8 @@ check('every badge has a look: an icon, a label colour, a name and how to earn i
     ok(l.name[0] === l.name[0].toUpperCase() && l.name.slice(1) === l.name.slice(1).toLowerCase(), `sentence case: ${l.name}`)
   }
   eq(Y.badgeLook('nope').color, 'grey')
+  eq(Y.wornBadge('firstSteps'), Y.badgeLook('firstSteps'), 'someone else’s reads as yours does')
+  eq([Y.wornBadge('nope'), Y.wornBadge('toString'), Y.wornBadge(''), Y.wornBadge(null)], [null, null, null, null], 'an id the app doesn’t know is no badge')
 })
 
 check('the gallery splits earned and locked, and wears only an earned badge', () => {
@@ -383,7 +402,7 @@ check('the XP line for areas says area, never folder (D-27); the key stays folde
 })
 
 check('XP never counts an area’s private part (space activity earns none)', () => {
-  const PERSONAL = `at://${PREVIEW_DID}/space/app.ethogram.personal/self`
+  const PERSONAL = `at:space/${PREVIEW_DID}/app.ethogram.personal/self`
   const folder = state.folders[0]
   const part = {
     uri: `${PERSONAL}/${PREVIEW_DID}/app.ethogram.folderPart/${folder.rkey}`,
@@ -396,7 +415,7 @@ check('XP never counts an area’s private part (space activity earns none)', ()
   eq(deriveStats(withPart).folders, state.folders.length)
   eq(deriveLeveling(withPart).xp, leveling.xp, 'the same XP with a part held')
   // A group owner's descriptor folder still counts, as it always did.
-  const descriptor = { uri: `at://${PREVIEW_DID}/space/app.ethogram.group/3crew/${PREVIEW_DID}/app.ethogram.folder/3crew`, rkey: '3crew', space: `at://${PREVIEW_DID}/space/app.ethogram.group/3crew`, value: { name: 'Crew', members: [] } }
+  const descriptor = { uri: `at:space/${PREVIEW_DID}/app.ethogram.group/3crew/${PREVIEW_DID}/app.ethogram.folder/3crew`, rkey: '3crew', space: `at:space/${PREVIEW_DID}/app.ethogram.group/3crew`, value: { name: 'Crew', members: [] } }
   eq(deriveStats({ ...state, folders: [...state.folders, descriptor], now }).folders, state.folders.length + 1, 'every folder record counts, a descriptor too')
   // With the descriptor: its own line, "Groups you named", and the Areas line counts only areas.
   const withDescriptor = { ...state, folders: [...state.folders, descriptor], now }
@@ -417,6 +436,16 @@ check('sign-out warns about changes still to sync', () => {
   eq(Y.signOutWarning(0), '')
   eq(Y.signOutWarning(1), 'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here.')
   eq(Y.signOutWarning(3), '3 changes haven’t synced yet. They stay on this device and sync the next time you sign in here.')
+})
+
+check('…and says which of them this device can’t keep', () => {
+  eq(Y.signOutWarning(1, 1), 'One change hasn’t synced yet. This device can’t keep it, and signing back in won’t bring it back.')
+  eq(Y.signOutWarning(3, 3), '3 changes haven’t synced yet. This device can’t keep them, and signing back in won’t bring them back.')
+  eq(Y.signOutWarning(3, 1), '2 changes haven’t synced yet. They stay on this device and sync the next time you sign in here. This device can’t keep one more, and signing back in won’t bring it back.')
+  eq(Y.signOutWarning(3, 2), 'One change hasn’t synced yet. It stays on this device and syncs the next time you sign in here. This device can’t keep 2 more, and signing back in won’t bring them back.')
+  eq(Y.signOutWarning(0, 2), '', 'synced since')
+  eq(Y.signOutWarning(1, 2), Y.signOutWarning(1, 1))
+  eq(Y.signOutMessage(1, true, null, 1), `${Y.signOutWarning(1, 1)} ${Y.SIGN_OUT_DEVICE_LINE}`)
 })
 
 check('sign-out asks when it would lose this device\'s check-in settings', () => {
@@ -477,7 +506,7 @@ check('agent access names how many trackers the instructions cover', () => {
 })
 
 check('agent access never names a tracker in a space (its recipe writes public entries)', () => {
-  const space = 'at://did:plc:x/space/app.ethogram.personal/self'
+  const space = 'at:space/did:plc:x/app.ethogram.personal/self'
   const ts = [
     { substrate: 'number', uri: 'at://did:plc:x/app.ethogram.number/a', value: { name: 'Water' } },
     { substrate: 'number', uri: `${space}/did:plc:x/app.ethogram.number/b`, value: { name: 'Resting pulse' } },
@@ -487,12 +516,12 @@ check('agent access never names a tracker in a space (its recipe writes public e
   eq(AI.spaceTrackersLeftOut(ts).map((t) => t.value.name).join(','), 'Resting pulse,Group notes', 'the two left out for their space, so the sheet can say so')
   eq(AI.spaceTrackersLeftOut([{ ...ts[1], value: { ...ts[1].value, archivedAt: '2026-10-01' } }]).length, 0, 'an archived one would be left out anyway')
   const doc = AI.buildSkillFile({ handle: 'x.test', did: 'did:plc:x', trackers: ts })
-  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('/space/'), 'the file names neither of them nor any space URI')
+  ok(doc.includes('Water') && !doc.includes('Resting pulse') && !doc.includes('Group notes') && !doc.includes('at:space/'), 'the file names neither of them nor any space URI')
 })
 
 check('"Use it for all" leaves trackers in a space out', () => {
-  const ts = [{ uri: 'at://did:plc:x/app.ethogram.number/a' }, { uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b' }]
-  eq(Y.engagementTargets(ts, (t) => t.uri.includes('/space/')).length, 1)
+  const ts = [{ uri: 'at://did:plc:x/app.ethogram.number/a' }, { uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/b' }]
+  eq(Y.engagementTargets(ts, (t) => t.uri.startsWith('at:space/')).length, 1)
   eq(Y.engagementTargets(null).length, 0)
 })
 
@@ -542,6 +571,52 @@ check('the Units row sits after Theme on You and Settings; its sheet writes thro
   ok(/<UnitsSheet open=\{sheet === 'units'\} onClose=\{close\} preferences=\{p\} \/>/.test(src), 'the Units row opens its sheet')
   ok(/function UnitsSheet\(/.test(src) && /title="Units"\s+footer=/.test(src) && /<ChoiceGroup legend="Units" hideLegend value=\{shown\} onChange=\{\(v\) => setUnits\(v\)\}>/.test(src), 'the sheet: no description, no note; a choice writes')
   ok(/const chosen = options\.some\(\(o\) => o\.value === preferences\?\.units\)/.test(src) && /const pick = !chosen && o\.value === shown \? \(\) => setUnits\(o\.value\) : undefined/.test(src) && /onKeyUp=\{pick && \(\(e\) => e\.key === ' ' && pick\(\)\)\}/.test(src), 'until chosen, a press (a click or Space) on the shown default writes it; nothing else does')
+})
+
+check('Delete account is the last row of Your account, and on Settings alone', () => {
+  const src = readFileSync(new URL('../src/screens/settings/SettingsRows.jsx', import.meta.url), 'utf8')
+  const rows = [...src.matchAll(/^    (.*?)\{ id: '(\w+)', group: 'account', title: ([^,]+),(.*)$/gm)].map(([, before, id, title, rest]) => ({ before, id, title, rest }))
+  eq(rows.map((r) => r.id), ['accounts', 'notifications', 'blocked', 'bskyGraph', 'data', 'agent', 'deleteAccount'], 'Your account')
+  const row = rows.at(-1)
+  eq([row.before, row.title], ['full ? ', 'DELETE_WORDS.row'], 'only on the full list')
+  ok(/href: DELETE_ACCOUNT_PATH \} : null/.test(row.rest) && !/value|dialog/.test(row.rest), 'it opens its page, and says nothing more')
+  const file = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
+  ok(!/<SettingsList[^>]*\bfull\b/.test(file('screens/you/You.jsx')) && /\bfull\b/.test(file('screens/settings/Settings.jsx')), 'Settings is the full list, You isn’t')
+  const { DELETE_ACCOUNT_PATH } = AD_NAV
+  eq([AD.DELETE_WORDS.row, DELETE_ACCOUNT_PATH, B.backParent('settings', '/settings')?.path ?? '/settings'], ['Delete account', '/settings/delete-account', '/settings'], 'its name, its address, and the way back')
+})
+
+check('the policy says what deleting does (account-deletion.md §15.1), and links the page', () => {
+  const all = (doc) => doc.flatMap(([, x]) => x).join('\n')
+  const privacy = all(LG.PRIVACY)
+  const terms = all(LG.TERMS)
+  eq(LG.CONTACT_EMAIL, APP.CONTACT_EMAIL, 'one address')
+  // What the app, the backend and sql/028 do: live since 2026-12-27.
+  const kept = [
+    'you can delete a tracker, an entry, or your {app} data as a whole (Settings, under [[Delete account|/settings/delete-account]]). Copies other services already made may remain.',
+    'Deleting your {app} data deletes the reports you sent, but not those others sent about you.',
+    'Deleting your {app} data clears that account from the device you do it on, and from your other devices the next time they connect while signed in. On a device you’ve signed out of, forget the account in Accounts.',
+    'Delete your {app} data in Settings, under [[Delete account|/settings/delete-account]]: your records, what our server keeps under your account, and the copy on your device. The same page opens your account host’s own, where you can delete the whole account.',
+    'Ask us what we hold about you, or to delete any one thing we keep, through the [[Contact page|/contact]].',
+    'When you delete your {app} data we take your account ID off them, and keep a mark that they ended for a year, so your other devices can clear themselves.',
+    'Those you sent go when you delete your {app} data.',
+  ]
+  // What only the consumer does, at its longest (account-deletion.md §15.1):
+  // these go out with it, so all of them are there or none is.
+  const consumers = [
+    // a step's hour, then the day's sweep (trackerapp_sweep_sessions)
+    'Sign-in steps in progress are deleted within about a day.',
+    'or the account itself is deleted, deactivated, suspended or taken down, we remove our copy once the network tells us, or within about six weeks if your account host stops answering us and the network has nothing new from your account.',
+    'When you delete a record or your account, we remove our copy once the network tells us.',
+    'we delete what our server keeps under it, within about two weeks.',
+    'and delete the rest after 90 days.',
+  ]
+  const said = /within about a day|six weeks|two weeks|90 days|taken down|a record or your account/.test(privacy)
+  for (const line of said ? [...kept, ...consumers] : kept)
+    ok(privacy.includes(line), `the policy lost “${line.slice(0, 60)}…”`)
+  ok(terms.includes('sign out, or delete your data in Settings under Delete account. Support bought through the App Store or Patreon goes on until you cancel it there.'), 'the terms')
+  eq((privacy.match(/\/settings\/delete-account/g) || []).length, 2, 'the page is linked twice')
+  ok(!/you can ask us to delete one you sent/.test(privacy), 'nothing it does itself is still by asking')
 })
 
 check('cleanMeasure: a measure only where it measures (P8.1 rule 3)', () => {
@@ -651,6 +726,13 @@ check('a measured tracker’s CSV is in the exporter’s units, the unit in each
     eq(lines[1], '2026-10-15,5719.59755031,yd,"easy, 5k",,')
     // Free text: as stored, the head as it was.
     eq(trackerCsv({ substrate: 'number', uri: `${NUM}/w`, value: { name: 'Run', scale: 1, unit: 'km' } }, [{ value: { date: '2026-10-15', value: 80 } }]), 'date,value,unit,note,auto,backfill\n2026-10-15,8,km,,,')
+    // A note stays text: nothing a spreadsheet would run, no row cut short.
+    const cell = (note, value = 1) => trackerCsv({ substrate: 'number', uri: `${NUM}/w`, value: { name: 'Mood', scale: 0 } }, [{ value: { date: '2026-10-15', value, note } }]).slice('date,value,unit,note,auto,backfill\n2026-10-15,'.length)
+    eq(cell('=1+1'), "1,,'=1+1,,", 'a formula is made text')
+    eq(['+1 to that', '-ish', '@home', '\ttab', '＝1'].map((s) => cell(s)), ["1,,'+1 to that,,", "1,,'-ish,,", "1,,'@home,,", "1,,'\ttab,,", "1,,'＝1,,"], 'whatever would open one')
+    eq(cell('=HYPERLINK("http://x","y")'), `1,,"'=HYPERLINK(""http://x"",""y"")",,`, 'and quoted as any cell is')
+    eq([cell('-5'), cell('+4.5'), cell('fine', -3)], ['1,,-5,,', '1,,+4.5,,', '-3,,fine,,'], 'a number is left alone')
+    eq(cell('one\rtwo'), '1,,"one\rtwo",,', 'a lone carriage return is quoted')
 
     const lift = {
       substrate: 'dataset',
@@ -723,11 +805,17 @@ check('agent access says what a measured tracker or column stores, from utils/un
   }
 })
 
+check('agent access: a day written again keeps its note, and a photo goes up without its place', () => {
+  const doc = AI.buildAgentInstructions({ did: 'did:plc:x', trackers: [] }).replace(/\s+/g, ' ')
+  ok(doc.includes('Writing a day again replaces its **whole record**: `getRecord` it first, and keep its `note` unless I give you a new one. Pass the `cid` you read as `swapRecord`: a write refused with `InvalidSwap` met a change made since, so read the day again.'), 'the day’s note')
+  ok(doc.includes('Before you upload a picture, here or on a dataset row, take out of the file where it was taken (its EXIF location): anyone can download it.'), 'where a picture was taken')
+})
+
 // ---------------------------------------------------------------- private fields (D-26, P8.3)
 // Ride, a public form with a private Heart rate (its values in the personal
 // space's part) and an off-your-profile Calories (still in the public entry).
 const PDID = 'did:plc:x'
-const PERSONAL = `at://${PDID}/space/app.ethogram.personal/self`
+const PERSONAL = `at:space/${PDID}/app.ethogram.personal/self`
 const rideOf = (vis = true) => ({
   substrate: 'dataset',
   uri: `at://${PDID}/app.ethogram.dataset/ride`,
@@ -808,7 +896,7 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
     ok(doc.includes('- `choice` columns → `choice` (one of the field\'s `vocabulary`).\n- A column whose `visibility` is `private` keeps its values in my private\n  space, apart from the entry: **never write it into an entry** (entries are\n  public). Leave it out of `fields`. On Ride, `hr` is private.\n  An `unlisted` column is written as usual (its values are still public data).\n'), 'the dataset section names Ride’s hr, and an unlisted column is written as usual')
     ok(doc.includes('- **A private column** (one whose `visibility` is `private`, like\n  `hr` on Ride): its values aren\'t in `value.fields`. The app\n  keeps them in my private space'), 'Reading my data says its values aren’t in the entry')
     const skill = AI.buildSkillFile({ handle: 'x.test', did: PDID, trackers: ts })
-    for (const d of [doc, skill]) ok(!d.includes('/space/') && !d.includes('entryPart') && !d.includes('app.ethogram.personal'), 'no space URI, no part, no part collection: an agent never writes one')
+    for (const d of [doc, skill]) ok(!d.includes('space/did:') && !d.includes('entryPart') && !d.includes('app.ethogram.personal'), 'no space URI, no part, no part collection: an agent never writes one')
     // An account with no private column: today's document, byte for byte.
     const before = AI.buildAgentInstructions({ handle: 'x.test', did: PDID, trackers: plain })
     ok(!/private/i.test(before), 'without a private column the document never says private')
@@ -834,7 +922,7 @@ check('agent access leaves a private column out, and says so (D-26)', () => {
     const forms = AI.loggableTrackers(fx2.snapshot.trackers).filter((t) => AI.privateColumns(t).length)
     ok(forms.length > 0, 'the variant has a form with a private column')
     for (const t of forms) ok(row(doc, t.value.name).includes(`\`${AI.privateColumns(t)[0]}\``) && row(doc, t.value.name).includes('private: leave'), `${t.value.name}’s row names its private column`)
-    ok(!doc.includes('/space/'), 'the fixture’s document has no space URI')
+    ok(!doc.includes('space/did:'), 'the fixture’s document has no space URI')
   }
 })
 
@@ -1168,6 +1256,120 @@ check('mcp/src/privacy.js: a private column is marked, and log_row refuses it wi
       ok(server.includes('A workout row with a public route carries it as route: Google’s encoded polyline (precision 5) with its first and last 500 m already cut off; a route kept in the user’s private space is never returned.'), 'get_entries’ description')
       ok(/\| `get_entries` \|[^\n]*public route carries it as `route`[^\n]*never returned\./.test(readme), 'the README’s get_entries row')
     })
+    const cups = { uri: `at://${PDID}/app.ethogram.number/cups`, value: { name: 'Cups', inputMethod: 'counter', visibility: 'public' } }
+    // The day log writes, held already (`held`) or read as `getRecord` answers.
+    const logging = (getRecord, entries = []) => {
+      const wrote = []
+      const own = { listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.number' ? [cups] : collection === 'app.ethogram.entry' ? entries : [] } }), getRecord, putRecord: async (a) => (wrote.push(a), { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }) }
+      return { wrote, repo: new TrackerRepo({ com: { atproto: { repo: own } } }, PDID, { timezone: 'Europe/London' }) }
+    }
+    const says = (status, error, message) => async () => {
+      throw Object.assign(new Error(message), { status, error })
+    }
+    await run('log keeps the day’s note unless it is given one, as the app does', async () => {
+      const held = { tracker: cups.uri, value: 2, note: 'Two before the run', createdAt: '2026-10-18T07:00:00.000Z' }
+      const asked = []
+      const again = logging(async (a) => (asked.push(a), { data: { value: held } }))
+      const r = await again.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      eq([again.wrote[0].record.value, again.wrote[0].record.note], [3, held.note], 'the value is new, the note is the day’s')
+      eq([asked.length, asked[0].rkey], [1, again.wrote[0].rkey], 'the record read is the one written')
+      eq(r.note, held.note, 'and the agent is told what the day says')
+      await again.repo.log({ tracker: 'Cups', value: 4, date: '2026-10-18', note: 'Four' })
+      eq([again.wrote[1].record.note, asked.length], ['Four', 1], 'one given replaces it, with nothing to read')
+      const fresh = logging(says(400, 'RecordNotFound', 'Could not locate record: at://x'))
+      await fresh.repo.log({ tracker: 'Cups', value: 1, date: '2026-10-18' })
+      ok(fresh.wrote.length === 1 && !('note' in fresh.wrote[0].record), 'a day with nothing on it is written without one')
+    })
+    await run('log writes nothing over a day it couldn’t read', async () => {
+      for (const [what, getRecord] of Object.entries({ 'an error': says(502, 'UpstreamFailure', 'Upstream Failure'), 'no answer': says(1, undefined, 'fetch failed'), 'an answer with no record': async () => ({ data: {} }) })) {
+        const { repo: away, wrote } = logging(getRecord)
+        let msg = ''
+        await away.log({ tracker: 'Cups', value: 3, date: '2026-10-18' }).catch((e) => (msg = e.message))
+        ok(msg.startsWith('Couldn\'t read what "Cups" has for 2026-10-18, so nothing was logged'), `${what}: ${msg}`)
+        eq(wrote.length, 0, what)
+      }
+    })
+    // A host that holds the day and refuses a write over another version of it (`meanwhile` changes it between the read and the write).
+    const holding = (entry, meanwhile) => {
+      const host = { entry, version: 1, puts: 0 }
+      const repo = logging(async () => {
+        if (!host.entry) return says(400, 'RecordNotFound', 'Could not locate record: at://x')()
+        return { data: { value: host.entry, cid: `v${host.version}` } }
+      })
+      const own = repo.repo.agent.com.atproto.repo
+      own.putRecord = async (a) => {
+        host.puts++
+        meanwhile(host)
+        const held = host.entry ? `v${host.version}` : null
+        if ('swapRecord' in a && a.swapRecord !== held) await says(400, 'InvalidSwap', `Record was at ${held}`)()
+        host.entry = a.record
+        host.version++
+        return { data: { uri: `at://${PDID}/${a.collection}/${a.rkey}` } }
+      }
+      return { host, log: () => repo.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' }) }
+    }
+    await run('log keeps a note written between its read and its write', async () => {
+      const noted = (note) => ({ tracker: cups.uri, value: 2, ...(note ? { note } : {}) })
+      const once = (change) => (host) => host.puts === 1 && change(host)
+      for (const [what, before, after] of [
+        ['a day that had none', null, 'Two before the run'],
+        ['a note changed', 'Two', 'Two before the run'],
+        ['a note taken off', 'Two', null],
+      ]) {
+        const { host, log } = holding(before && noted(before), once((h) => ((h.entry = noted(after)), h.version++)))
+        const r = await log()
+        eq([host.entry.value, host.entry.note ?? null, host.puts, r.note ?? null], [3, after, 2, after], what)
+      }
+      const cleared = holding(noted('Two'), once((h) => (h.entry = null)))
+      await cleared.log()
+      eq([cleared.host.entry.value, 'note' in cleared.host.entry], [3, false], 'a day cleared')
+      const busy = holding(noted('Two'), (h) => h.version++)
+      let msg = ''
+      await busy.log().catch((e) => (msg = e.message))
+      eq([msg, busy.host.puts, busy.host.entry.value], ['What "Cups" has for 2026-10-18 kept changing, so nothing was logged. Try again.', 3, 2], 'one that goes on changing')
+    })
+    await run('a kind of tracker that didn’t load is never one you have none of', async () => {
+      const times = { uri: `at://${PDID}/app.ethogram.time/focus`, value: { name: 'Focus', inputMethod: 'clock' } }
+      const { repo: one, wrote } = logging(says(400, 'RecordNotFound', 'Could not locate record: at://x'))
+      const own = one.agent.com.atproto.repo
+      const list = own.listRecords
+      own.listRecords = async (a) => (a.collection === 'app.ethogram.time' ? says(502, 'UpstreamFailure', 'Upstream Failure')() : list(a))
+      for (const ask of [() => one.listTrackers(), () => one.logSession({ tracker: 'Focus', minutes: 25 }), () => one.log({ tracker: 'Cups', value: 1 })]) {
+        let msg = ''
+        await ask().catch((e) => (msg = e.message))
+        eq(msg, 'Couldn\'t read your time trackers. Try again: Upstream Failure')
+      }
+      eq(wrote.length, 0, 'nothing written')
+      // Its address says which kind it is: the others needn't have loaded.
+      await one.log({ tracker: cups.uri, value: 1 })
+      eq(wrote.length, 1, 'logged by its AT-URI')
+      own.listRecords = async (a) => (a.collection === 'app.ethogram.time' ? { data: { records: [times] } } : list(a))
+      eq((await one.listTrackers()).map((t) => t.name), ['Cups', 'Focus'])
+    })
+    await run('log: a 404 that names no record is settled by the list', async () => {
+      const bare = says(404, undefined, 'Not Found')
+      const first = logging(bare)
+      await first.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      ok(!('note' in first.wrote[0].record), 'not in the list: the day is new')
+      const uri = `at://${PDID}/app.ethogram.entry/${first.wrote[0].rkey}`
+      const listed = logging(bare, [{ uri, value: { tracker: cups.uri, value: 2, note: 'Kept' } }])
+      await listed.repo.log({ tracker: 'Cups', value: 3, date: '2026-10-18' })
+      eq(listed.wrote[0].record.note, 'Kept', 'in the list: its note is kept')
+    })
+    await run('a list whose cursors go in a circle fails instead of going on for ever', async () => {
+      // An object is a new one in every answer: they are told apart by their words.
+      for (const cursors of [['a', 'b'], [{ at: 1 }, { at: 1 }]]) {
+        let n = 0
+        const round = new TrackerRepo({ com: { atproto: { repo: { listRecords: async ({ collection }) => {
+          if (collection !== 'app.ethogram.entry') return { data: { records: collection === 'app.ethogram.number' ? [cups] : [] } }
+          if (++n > 50) throw new Error('still asking')
+          return { data: { records: [], cursor: structuredClone(cursors[n % 2]) } }
+        } } } } }, PDID)
+        let msg = ''
+        await round.getEntries({ tracker: 'Cups' }).catch((e) => (msg = e.message))
+        ok(msg.endsWith('goes in a circle'), `it says so: ${msg}`)
+      }
+    })
     for (const [name, err] of results)
       check(`mcp · ${name}`, () => {
         if (err) throw err
@@ -1194,7 +1396,9 @@ const ops = (globalThis.__youOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const letGo = () => {}
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { return ops.get(key) }
@@ -1432,6 +1636,18 @@ check('a notification row: short title, the reply\'s words under it, then when',
   eq(N.actorInitials({}), '?')
 })
 
+check('a group’s notification row: named by the group, an invite quoting its message, leading to the group', () => {
+  const invite = { type: 'group_invite', actor_did: 'did:plc:walk', actor_handle: 'walk.groups.test', group_name: 'Riverside Walkers', record: { message: ' We walk\n at noon. ' } }
+  eq(N.notificationTitle(invite, 'Someone Else'), 'Riverside Walkers invited you to join', 'the group, not a person’s name')
+  eq(N.notificationQuote(invite), 'We walk at noon.')
+  eq(N.notificationTitle({ type: 'group_admitted', group_name: 'Crew' }), 'You’re in Crew')
+  eq(N.notificationTitle({ type: 'group_requests', group_name: 'Crew', record: { count: 1 } }), 'One person is waiting to join Crew')
+  eq(N.notificationTitle({ type: 'group_requests', group_name: 'Crew', record: { count: 3 } }), '3 people are waiting to join Crew')
+  eq(NT.textFor({ type: 'group_requests', group_name: 'Crew', record: { count: 2 } }), '2 people are waiting to join Crew')
+  eq(NT.targetFor(invite), { kind: 'group', ref: 'walk.groups.test' })
+  eq(NT.targetFor({ type: 'group_admitted', actor_did: 'did:plc:crew' }), { kind: 'group', ref: 'did:plc:crew' })
+})
+
 // ---------------------------------------------------------------- export
 check('Download my data holds every record kind the store loads', () => {
   const doc = exportDocument(state, now)
@@ -1447,7 +1663,7 @@ check('Download my data holds every record kind the store loads', () => {
 })
 
 check('a joined form row’s CSV has every column, a private one included (D-26)', () => {
-  ok(ridePartValue && ridePartValue.entry === rideEntry.uri && !JSON.stringify(ridePartValue).includes('/space/'), 'the part names its public entry, and no space record')
+  ok(ridePartValue && ridePartValue.entry === rideEntry.uri && !JSON.stringify(ridePartValue).includes('space/did:'), 'the part names its public entry, and no space record')
   ok(rideJoined.part && rideJoined.value.fields.some((f) => f.key === 'hr'), 'the joined row holds hr')
   try {
     pinUnits('metric', PDID)
@@ -1470,7 +1686,7 @@ check('a tracker’s JSON lists the public entries without hr, and the parts apa
   ok(!JSON.stringify(doc.entries).includes('"hr"'), 'no hr among the entries')
   eq(doc.parts, [{ rkey: RIDE_RKEY, value: ridePartValue }], 'the part, by the same rkey')
   eq(doc.parts[0].value.fields, [{ key: 'hr', value: 148 }])
-  ok(!JSON.stringify(doc).includes('/space/'), 'neither names a space record')
+  ok(!JSON.stringify(doc).includes('space/did:'), 'neither names a space record')
   // Any other tracker's file is as it was: no parts key.
   const plain = trackerJsonDocument(rideOf(false), [rideEntry], at)
   eq(plain, { exportedAt: at.toISOString(), tracker: { uri: rideOf().uri, value: rideOf(false).value }, entries: [{ rkey: RIDE_RKEY, value: rideEntry.value }] })
@@ -1491,7 +1707,7 @@ check('Your data holds the private parts beside the public entries (D-26)', () =
   ok(run && doc.entriesByTracker[run] === state.entriesByTracker[run], 'every other list as the store holds it')
   eq(exportDocument({}, now).entryParts, [], 'none: an empty list')
   // An area's private part (D-27) rides the file the same way, from the store's folderParts.
-  const areaPart = { uri: `at://${PREVIEW_DID}/space/app.ethogram.personal/self/${PREVIEW_DID}/app.ethogram.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at://${PREVIEW_DID}/space/app.ethogram.personal/self`, value: { $type: 'app.ethogram.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
+  const areaPart = { uri: `at:space/${PREVIEW_DID}/app.ethogram.personal/self/${PREVIEW_DID}/app.ethogram.folderPart/${state.folders[0].rkey}`, rkey: state.folders[0].rkey, space: `at:space/${PREVIEW_DID}/app.ethogram.personal/self`, value: { $type: 'app.ethogram.folderPart', folder: state.folders[0].uri, members: state.folders[0].value.members, createdAt: '2026-10-01T09:00:00.000Z' } }
   eq(exportDocument({ ...state, folderParts: [areaPart] }, now).folderParts, [areaPart], 'an area’s parts, as the store read them')
   eq(exportDocument({}, now).folderParts, [], 'no area part: an empty list')
   // The harness's areas variant, once it exists: whatever parts its snapshot

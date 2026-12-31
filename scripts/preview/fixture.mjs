@@ -251,7 +251,17 @@ export const CHECKIN_DEVICE_KEYS = {
 //                 three. "Books" (kraft) and "Films" (plum) count them by
 //                 the library's connection, history brought in; not with
 //                 pace, whose Books and Films share the names: P10
-export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library']
+//   bluesky       the account counts its Bluesky follows and blocks here
+//                 (preferences.bskyGraph, D-36), and with --social has some:
+//                 the follows of Priya and Ben that --social always gives it,
+//                 one of someone who isn't here, and blocks of Tomas and of
+//                 someone who isn't here (socialFixture.mjs). With first-run
+//                 the records are there and the setting isn't: what a new
+//                 account finds in its profile step
+//   colours       seven trackers in colours of their own, a near-white and
+//                 a near-black among them, and one with no emoji, which
+//                 wears its stand-in (D-37, P14)
+export const FIXTURE_VARIANTS = ['artboard', 'evening:<0-6>', 'evening:done', 'no-checkins', 'random-due', 'count', 'first-run', 'legacy-extra', 'depth', 'double-stop', 'journal', 'dashboards', 'connected', 'no-trackers', 'all-archived', 'reminders-off', 'measured', 'metrics', 'private-fields', 'areas', 'workouts', 'routes', 'pace', 'library', 'bluesky', 'colours']
 
 // The plain flags parseVariant accepts: every listed variant but the
 // evening ones (read by their own pattern).
@@ -338,6 +348,9 @@ function at(now, off, hour, minute) {
   const m = minute ?? Math.round((hour - h) * 60)
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() - off, h, m)
 }
+// The day `off` days back as a challenge stores one: noon UTC on it
+// (src/utils/groups.js#dayIso), so it is that day in every zone.
+export const challengeDay = (now, off) => `${dateKey(dayOf(now, off))}T12:00:00.000Z`
 const plusMin = (d, min) => new Date(d.getTime() + min * 60 * 1000)
 
 // Small LCG so the older filler history is varied but identical run to run
@@ -703,7 +716,7 @@ function rideRows(now, { privateFields = false, evening = null } = {}) {
 export function rideParts(did, now, variant) {
   const { flags, evening } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
   if (!flags.has('private-fields')) return []
-  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const space = `at:space/${did}/${SPACE_NS.personal}/self`
   const tracker = rideUri(did, now)
   const out = []
   for (const row of rideRows(now, { privateFields: true, evening })) {
@@ -1057,7 +1070,7 @@ export function cyclingUri(did, now) {
 export function cyclingRouteParts(did, now, variant) {
   const { flags } = typeof variant === 'string' || variant == null ? parseVariant(variant) : variant
   if (!flags.has('routes')) return []
-  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const space = `at:space/${did}/${SPACE_NS.personal}/self`
   const tracker = cyclingUri(did, now)
   const out = []
   for (const imp of routedImports('ride', now).values()) {
@@ -1089,7 +1102,7 @@ const BODY_PART_OFF = 25
 
 /** Resting pulse's space URI for `did` at `now`: what buildSpaceFixture's put() gives it. */
 export function pulseUri(did, now) {
-  return `at://${did}/space/${SPACE_NS.personal}/self/${did}/${C.number}/${tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())}`
+  return `at:space/${did}/${SPACE_NS.personal}/self/${did}/${C.number}/${tidAt(at(now, PULSE_CREATED_OFF, 8).getTime())}`
 }
 
 // Body's part, in the store's shape, from the folders and trackers a
@@ -1097,7 +1110,7 @@ export function pulseUri(did, now) {
 function bodyParts(did, now, folders, trackers) {
   const body = folders.find((f) => f.value?.name === 'Body')
   if (!body) return []
-  const space = `at://${did}/space/${SPACE_NS.personal}/self`
+  const space = `at:space/${did}/${SPACE_NS.personal}/self`
   const weight = trackers.find((t) => t.value?.name === 'Weight')
   const members = [...body.value.members]
   const after = weight ? members.indexOf(weight.uri) : -1
@@ -2499,6 +2512,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     showStreak: false,
     haptics: false, // no vibration API noise in headless Chromium
     autoShareEnabled: false, // never open the Bluesky composer from a preview
+    ...(has('bluesky') && !has('first-run') ? { bskyGraph: { follows: true, blocks: true } } : {}),
     onboardedAt: iso(prefsCreated),
     createdAt: iso(prefsCreated),
   }
@@ -2549,9 +2563,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     const row = push(C.challengeParticipant, rkey, record)
     participations.push({ uri: row.uri, cid: row.cid, rkey, value: record })
   }
-  // Local noon, so the date part reads as the same local day in any time zone
-  // (utils/challenge.js slices the first ten characters).
-  const noonOff = (off) => iso(at(now, off, 12))
+  const noonOff = (off) => challengeDay(now, off)
   // The 1st of the month is 17 days back and the 31st 13 ahead: "13 days left".
   const autumnKm = challenge(20, {
     name: 'Autumn kilometres',
@@ -2614,6 +2626,21 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
     blocks.push({ uri: row.uri, cid: row.cid, rkey, value })
   })
 
+  // ======================================================== colours only
+  // D-37: seven of the artboards' trackers in a colour of Alex's own (a hex
+  // in `color`), picked to press on what utils/customColor.js derives: one
+  // drawn as picked under white words (Run, Water, Reading), one drawn a
+  // little lighter under ink words (Stretch), a pale one that needs its ring
+  // (Mood), one near black and one near white (Strength, Garden log). And
+  // Kitchen reno with no emoji of its own, so it wears its kind's.
+  if (has('colours')) {
+    const OWN = { Water: '#12A594', Stretch: '#FF66AA', Mood: '#F7E36B', Run: '#C2267A', Strength: '#15161A', 'Garden log': '#EAF4EC', Reading: '#3E63DD' }
+    for (const t of trackers) {
+      if (OWN[t.value?.name]) t.value.color = OWN[t.value.name]
+      if (t.value?.name === 'Kitchen reno') delete t.value.icon
+    }
+  }
+
   // ======================================================= measured only
   // P8.1: Run and Weight, Strength's weight column and volume rollup, and
   // Autumn kilometres' template measured, every figure in base units (see
@@ -2633,8 +2660,10 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
   }
   if (has('first-run')) {
     // Only the preferences (without onboardedAt) and the progress singleton:
-    // what a brand new account has once the app has stamped its defaults.
+    // what a brand new account has once the app has stamped its defaults. It
+    // has chosen nothing, so New trackers start as is the app's own, Public.
     delete preferencesValue.onboardedAt
+    delete preferencesValue.defaultVisibility
     for (const nsid of Object.keys(records)) if (nsid !== C.preferences && nsid !== C.progress) records[nsid] = []
     for (const list of [trackers, folders, challenges, participations, follows, blocks, occurrences, dashboards, widgets]) list.length = 0
     for (const uri of Object.keys(entriesByTracker)) delete entriesByTracker[uri]
@@ -2784,8 +2813,8 @@ export { tidAt, fakeCid, dateKey, dayOf, at, plusMin, rng }
 // has to show.
 //
 // Two spaces, both anchored on the preview account:
-//   personal  at://<did>/space/app.ethogram.personal/self   (one track in it)
-//   group     at://<did>/space/app.ethogram.group/<tid>     (three members,
+//   personal  at:space/<did>/app.ethogram.personal/self   (one track in it)
+//   group     at:space/<did>/app.ethogram.group/<tid>     (three members,
 //             named by a `folder` DESCRIPTOR record, as spaceService writes it)
 //
 // A record inside a space lives in the writer's own repo for that space, so
@@ -2822,8 +2851,8 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
   const variant = parseVariant(opts.variant)
   const flags = [...variant.flags]
   const groupSkey = tidAt(at(now, 30, 9).getTime())
-  const personalUri = `at://${did}/space/${SPACE_NS.personal}/self`
-  const groupUri = `at://${did}/space/${SPACE_NS.group}/${groupSkey}`
+  const personalUri = `at:space/${did}/${SPACE_NS.personal}/self`
+  const groupUri = `at:space/${did}/${SPACE_NS.group}/${groupSkey}`
 
   // space → repo → collection → [{ rkey, cid, value }]
   const repos = {}
@@ -2930,8 +2959,8 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
     name: 'Crew 400 km',
     description: 'Four weeks, one route, nobody outside the group sees it.',
     substrate: 'number',
-    startDate: iso(at(now, 28, 7)),
-    endDate: iso(at(now, -2, 7)),
+    startDate: challengeDay(now, 28),
+    endDate: challengeDay(now, -2),
     visibility: 'unlisted',
     goal: { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase', targetValue: 4000 },
     template: { inputMethod: 'value', unit: 'km', scale: 1, color: 'moss' },
@@ -2996,7 +3025,7 @@ export function buildSpaceFixture(did = PREVIEW_DID, now = new Date(), opts = {}
       { uri: personalUri, type: SPACE_NS.personal, skey: 'self' },
       { uri: groupUri, type: SPACE_NS.group, skey: groupSkey },
     ],
-    // What com.atproto.simplespace.listMembers answers, per space.
+    // What com.atproto.memberspace.listMembers answers, per space.
     members: {
       [personalUri]: [{ did, read: true, write: true }],
       [groupUri]: [

@@ -1,0 +1,1531 @@
+#!/usr/bin/env node
+/**
+ * check-services — what the services, their hooks and the backend make of a
+ * host's answers, against stand-ins for the host (nothing here reaches a
+ * network).
+ *
+ *   utils/recordNotFound.js, api/oauth/proxy.js   only a host that says there
+ *     is no such record is believed: the words real hosts use for it, through
+ *     the real proxy, and never a 404 from in front of the host, which would
+ *     have the next save rebuild a singleton from nothing
+ *   backend/lib/spaces.js   a host's 200 that isn't an answer fails the read
+ *     (your own records in a space, a member's in a group: `partial`) and the
+ *     write; it never reads as an empty space. A member whose host is no
+ *     public https one (backend/lib/hosts.js) is never asked and couldn't be
+ *     read either, and a group's read ends in time whoever hangs
+ *   backend/lib/push.js   a reminder goes only when the host says its check-in
+ *     isn't there
+ *   api/oauth/proxy.js   an AppView of the account's own that doesn't answer
+ *     falls back to Bluesky's, and the app gets a status that is one, from
+ *     api/oauth/upload-blob.js too
+ *   utils/eachCursor.js   a listing whose cursors go in a circle fails, in
+ *     every reader of one; Bluesky follows stop with what came; a member's
+ *     host that never finishes is a member who couldn't be read
+ *   state/challengeDevice.js   signing out, or taking an account off the
+ *     device, takes its challenge notes and the challenges it read along, and
+ *     nothing still on its way puts them back
+ *   hooks/useChallengeRecord.js   a group's challenge has one copy, the
+ *     group's own read: its page says what its lists say
+ *   state/spaceStore.js, services/spaceService.js   what one account's host
+ *     serves is not another's answer, and a group with no name, or one whose
+ *     name couldn't be read, is asked again
+ *   services/feedService.js   a follow that couldn't be looked up is not
+ *     known, never no
+ *   hooks/useHomeFriends.js, useChallengeBlocks.js   someone you blocked is
+ *     left out and named as blocked, whoever said so, until you unblock them
+ *   hooks/useResolvedDid.js, services/identityService.js   a handle whose
+ *     lookup got no answer is not an account that is gone
+ *   oauth-client-backend.js   asking for access given elsewhere learns of it
+ *   hooks/useAuth.js, screens/accounts/useSignOutOther.js   "Sign out again to
+ *     discard it." is answered once it could be read (utils/readFirst.js), and
+ *     the end of a double press signs nobody else out. A trip to another site,
+ *     or closing the tab, asks first while a change is kept nowhere else
+ *     (state/outbox.js#losesUntold)
+ *   utils/images.js   no picked file goes up as it is: every one is drawn
+ *     again, in the format that keeps it, under the cap
+ *
+ *   node scripts/check-services.mjs     → exits 0, prints a line per check
+ */
+import fs from 'node:fs'
+import Module, { createRequire } from 'node:module'
+import http from 'node:http'
+import net from 'node:net'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { MINI_REACT } from './mini-react.mjs'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const esbuild = await import('esbuild').catch(() => null)
+
+let failed = 0
+let passed = 0
+async function check(name, fn) {
+  try {
+    await fn()
+    passed++
+    console.log(`ok    ${name}`)
+  } catch (e) {
+    failed++
+    console.log(`FAIL  ${name}\n      ${e.message}`)
+  }
+}
+function eq(a, b, msg = '') {
+  const A = JSON.stringify(a)
+  const B = JSON.stringify(b)
+  if (A !== B) throw new Error(`${msg ? `${msg}: ` : ''}expected ${B}, got ${A}`)
+}
+function ok(cond, msg) {
+  if (!cond) throw new Error(msg)
+}
+/** What `fn` throws, or null. */
+async function thrown(fn) {
+  try {
+    await fn()
+    return null
+  } catch (e) {
+    return e
+  }
+}
+/** `ms` for something that must end, so a loop that never does is a failure and not a hang. */
+const ends = (p, what, ms = 2000) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(`${what}: never ended`)), ms).unref())])
+
+/**
+ * Bundle `rel` with esbuild and import it, a fresh copy each time; `{ Name:
+ * rel }` for several that share their modules, each under its name. `stubs`
+ * maps a path suffix ("services/feedService.js", "react") to a module's source.
+ */
+async function load(rel, stubs = {}) {
+  if (!esbuild) throw new Error('esbuild is not installed (npm install)')
+  const entry =
+    typeof rel === 'string'
+      ? { entryPoints: [path.join(ROOT, rel)] }
+      : { stdin: { contents: Object.entries(rel).map(([name, at]) => `export * as ${name} from ${JSON.stringify(`./${at}`)}`).join('\n'), resolveDir: ROOT } }
+  const out = await esbuild.build({
+    ...entry,
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    define: { 'import.meta.env': '{"VITE_OAUTH_BACKEND_URL":"https://backend.test"}', 'process.env.NODE_ENV': '"production"' },
+    plugins: [
+      {
+        name: 'stubs',
+        setup(build) {
+          build.onResolve({ filter: /.*/ }, (args) => {
+            const hit = Object.keys(stubs).find((k) => args.path === k || args.path.endsWith(`/${k}`))
+            return hit ? { path: hit, namespace: 'stub' } : undefined
+          })
+          build.onLoad({ filter: /.*/, namespace: 'stub' }, (args) => ({ contents: stubs[args.path], loader: 'js' }))
+        },
+      },
+    ],
+  })
+  return import(`data:text/javascript;base64,${Buffer.from(`${out.outputFiles[0].text}\n//${Math.random()}`).toString('base64')}`)
+}
+
+/** Require a backend (CommonJS) file fresh, `stubs` standing in for the modules named exactly. */
+const requireCjs = createRequire(import.meta.url)
+function loadBackend(rel, stubs = {}) {
+  const backend = path.join(ROOT, 'backend') + path.sep
+  for (const k of Object.keys(requireCjs.cache)) if (k.startsWith(backend)) delete requireCjs.cache[k]
+  const original = Module._load
+  Module._load = function (request, ...rest) {
+    if (Object.prototype.hasOwnProperty.call(stubs, request)) return stubs[request]
+    return original.call(this, request, ...rest)
+  }
+  // Its modules say on load what the environment lacks.
+  const saved = { log: console.log, warn: console.warn }
+  Object.assign(console, { log() {}, warn() {} })
+  try {
+    return requireCjs(path.join(ROOT, rel))
+  } finally {
+    Module._load = original
+    Object.assign(console, saved)
+  }
+}
+
+/** The backend's functions log each refusal; these are asked for, several at once. */
+const spoken = { log: console.log, warn: console.warn, error: console.error }
+let quiet = 0
+async function quietly(fn) {
+  if (!quiet++) Object.assign(console, { log() {}, warn() {}, error() {} })
+  try {
+    return await fn()
+  } finally {
+    if (!--quiet) Object.assign(console, spoken)
+  }
+}
+
+const ME = 'did:plc:me'
+const MIRA = 'did:plc:mira'
+const SAM = 'did:plc:sam'
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms))
+const HOST = 'https://pds.test'
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+const page = (body, status = 200, type = 'text/html') => new Response(body, { status, headers: { 'content-type': type } })
+
+/**
+ * A call through the real api/oauth/proxy.js to a stand-in host, and the
+ * `{ status, body }` the app gets: `host(url, init)` answers with a Response.
+ */
+function proxyTo(host) {
+  const session = { did: ME, fetchHandler: async (p, init) => host(new URL(p, HOST), init) }
+  const proxy = loadBackend('backend/api/oauth/proxy.js', {
+    '../../lib/oauth-client': { restoreSession: async () => session, grantedScope: async () => null, forgetGrant() {}, evictSession() {} },
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ME }) } },
+  })
+  return async (method, nsid, params, headers = {}) => {
+    const answer = { status: 200, body: null }
+    const res = {
+      setHeader() {},
+      status: (c) => ((answer.status = c), res),
+      json: (b) => {
+        // As a server writes one.
+        if (answer.status < 100 || answer.status > 999) throw new RangeError(`Invalid status code: ${answer.status}`)
+        answer.body = JSON.parse(JSON.stringify(b))
+        return res
+      },
+      end: () => res,
+    }
+    const query = method === 'GET' ? Object.fromEntries(Object.entries(params).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)])) : {}
+    await quietly(() => proxy({ method, headers: { authorization: 'Bearer t', 'x-xrpc-method': nsid, ...headers }, query, body: method === 'POST' ? params : undefined }, res))
+    return answer
+  }
+}
+
+/** An agent whose calls go that way. A refusal is thrown as oauth-client-backend.js#_failure words it. */
+function agentThrough(host) {
+  const ask = proxyTo(host)
+  const call = (method, nsid) => async (params) => {
+    const answer = await ask(method, nsid, params)
+    if (answer.status >= 400 || answer.body?.success === false) throw Object.assign(new Error(answer.body?.error || 'failed'), { status: answer.status, code: answer.body?.code })
+    return { data: answer.body.data }
+  }
+  return {
+    com: {
+      atproto: {
+        repo: { getRecord: call('GET', 'com.atproto.repo.getRecord'), listRecords: call('GET', 'com.atproto.repo.listRecords'), putRecord: call('POST', 'com.atproto.repo.putRecord') },
+        space: { listSpaces: call('GET', 'com.atproto.space.listSpaces'), getRecord: call('GET', 'com.atproto.space.getRecord'), listRecords: call('GET', 'com.atproto.space.listRecords'), deleteRecord: call('POST', 'com.atproto.space.deleteRecord') },
+      },
+    },
+  }
+}
+
+/* ------------------------------------------------------- no such record */
+
+// What a host says of a record it doesn't have.
+const NO_RECORD = {
+  'the reference PDS': () => json({ error: 'RecordNotFound', message: 'Could not locate record: at://x' }, 400),
+  'an older one': () => json({ error: 'InvalidRequest', message: 'Could not locate record: at://x' }, 400),
+  'one that answers 404': () => json({ error: 'RecordNotFound', message: 'Record not found' }, 404),
+  'one with its own name for it': () => json({ error: 'NotFound', message: 'record not found' }, 404),
+  'one that answers in plain text': () => page('record not found', 404, 'text/plain; charset=utf-8'),
+}
+// What stands in front of a host says when the host is away, and a host's own refusals.
+const NO_ANSWER = {
+  'a front server’s page': () => page('<html><body><h1>404 Not Found</h1></body></html>', 404),
+  'a router’s plain text': () => page('404 page not found\n', 404, 'text/plain; charset=utf-8'),
+  'an empty 404': () => new Response(null, { status: 404 }),
+  'a gateway’s JSON': () => json({ message: 'no Route matched with those values' }, 404),
+  'a method it doesn’t have': () => json({ error: 'XRPCNotSupported', message: 'Not Found' }, 404),
+  'a server error': () => json({ error: 'InternalServerError', message: 'Internal Server Error' }, 500),
+  'a repo it refuses': () => json({ error: 'RepoTakendown', message: 'Repo is unavailable' }, 400),
+}
+
+await check('a singleton reads as none only when the host says there is no such record', async () => {
+  const svc = await load('src/services/trackerService.js')
+  for (const [who, answer] of Object.entries(NO_RECORD)) eq(await svc.loadPreferences(agentThrough(answer), ME), null, who)
+  for (const [who, answer] of Object.entries(NO_ANSWER)) ok(await thrown(() => svc.loadPreferences(agentThrough(answer), ME)), `${who}: a failed read, or the next save writes a record of nothing over the one there`)
+  const held = await svc.loadPreferences(agentThrough(() => json({ uri: `at://${ME}/app.ethogram.preferences/self`, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae', value: { theme: 'dark' } })), ME)
+  eq(held.value, { theme: 'dark' }, 'and one that is there is read')
+})
+
+await check('first run’s profile step: “no Bluesky profile” is never a host that is away', async () => {
+  const P = await load('src/utils/firstRunProfile.js')
+  for (const [who, answer] of Object.entries(NO_RECORD)) eq((await P.probeBskyProfile(agentThrough(answer), ME)).status, 'absent', who)
+  for (const [who, answer] of Object.entries(NO_ANSWER)) eq((await P.probeBskyProfile(agentThrough(answer), ME)).status, 'failed', who)
+})
+
+await check('someone else’s record, and a challenge you joined, the same way off their host', async () => {
+  const saved = globalThis.fetch
+  const doc = { service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOST }] }
+  let answer = null
+  globalThis.fetch = async (url) => (String(url).startsWith(HOST) ? answer() : json(doc))
+  try {
+    const R = await load('src/utils/didResolver.js')
+    const T = await load('src/utils/trackerPage.js')
+    const why = async (a) => ((answer = a), T.remoteReadFailure(await thrown(() => R.getRecordFromPds('did:plc:mira', 'a.b.c', 'x'))))
+    for (const [who, a] of Object.entries(NO_RECORD)) eq(await why(a), 'missing', who)
+    for (const who of ['a front server’s page', 'a router’s plain text', 'an empty 404', 'a gateway’s JSON', 'a server error']) eq(await why(NO_ANSWER[who]), 'failed', who)
+    eq(await why(NO_ANSWER['a repo it refuses']), 'missing', 'a refusal is an answer')
+    eq(await why(() => page('<p>DNS record not found</p>', 404)), 'failed', 'a page is never the host’s word')
+    for (const said of ['record not found', ['record not found']]) eq(await why(() => json(said, 404)), 'missing', 'bare words, in JSON’s quotes')
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+// A 404 in words of a host's own: what its list says settles it.
+const OWN_WORDS = { ...NO_ANSWER, 'its own words': () => json({ error: 'NotFound', message: 'Not found' }, 404) }
+for (const who of ['a server error', 'a repo it refuses']) delete OWN_WORDS[who]
+const BLOCK = 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae'
+const row = (rkey) => ({ uri: `at://${ME}/a.b.c/${rkey}`, cid: BLOCK, value: {} })
+const LISTS = {
+  'a whole list without it': [() => json({ records: [] }), true],
+  'one with others in it': [() => json({ records: [row('other')] }), true],
+  'the list has it': [() => json({ records: [row('self')] }), false],
+  'there is more of the list': [() => json({ records: [row('other')], cursor: 'other' }), false],
+  'the list isn’t answered': [() => page('404 page not found', 404, 'text/plain'), false],
+  'a page in its place': [() => page('<html>', 200), false],
+  'a repo it doesn’t have': [() => json({ error: 'InvalidRequest', message: 'Could not find repo' }, 400), false],
+}
+await check('a 404 that doesn’t say is settled by the host’s own list, with one more request; nothing else asks for one', async () => {
+  const T = await load('src/services/trackerService.js')
+  const P = await load('src/utils/firstRunProfile.js')
+  const R = await load('src/utils/didResolver.js')
+  let asked = []
+  const host = (record, list) => (url) => {
+    const nsid = url.pathname.split('.').pop()
+    asked.push([nsid, url.searchParams.get('repo')])
+    return nsid === 'getRecord' ? record() : list()
+  }
+  const saved = globalThis.fetch
+  const doc = { service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: HOST }] }
+  const readers = {
+    'a singleton': (h) => T.loadPreferences(agentThrough(h), ME).then((r) => r === null),
+    'your Bluesky profile': (h) => T.loadBskyProfileRecord(agentThrough(h), ME).then((r) => r === null),
+    'first run’s look for it': async (h) => {
+      const { status } = await P.probeBskyProfile(agentThrough(h), ME)
+      if (status === 'failed') throw new Error('failed')
+      return status === 'absent'
+    },
+    'someone’s record': async (h) => {
+      globalThis.fetch = async (url) => (String(url).startsWith(HOST) ? h(new URL(url)) : json(doc))
+      const e = await thrown(() => R.getRecordFromPds(ME, 'a.b.c', 'self'))
+      if (e && e.code !== 'RecordNotFound') throw e
+      return !!e
+    },
+  }
+  try {
+    for (const [who, read] of Object.entries(readers)) {
+      for (const [how, record] of Object.entries(OWN_WORDS))
+        for (const [what, [list, gone]] of Object.entries(LISTS)) {
+          asked = []
+          const e = await thrown(async () => ok(await read(host(record, list)), 'read as something'))
+          eq([e === null, asked], [gone, [['getRecord', ME], ['listRecords', ME]]], `${who}, ${how}, ${what}`)
+        }
+      for (const [how, record] of Object.entries({ ...NO_RECORD, 'a server error': NO_ANSWER['a server error'], 'a refusal': NO_ANSWER['a repo it refuses'], 'the record': () => json({ uri: `at://${ME}/a.b.c/self`, cid: BLOCK, value: { a: 1 } }) })) {
+        asked = []
+        await thrown(() => read(host(record, () => json({ records: [] }))))
+        eq(asked.length, 1, `${who}: one request after ${how}`)
+      }
+    }
+    ok(await readers['someone’s record'](host(OWN_WORDS['its own words'], () => json({ records: null }))), 'null is some hosts’ empty list')
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+/* ------------------------------------------- a write the host didn't refuse */
+
+const PERSONAL = `at:space/${ME}/app.ethogram.personal/self`
+
+await check('a write turned back by a server in front of the host isn’t named as the host’s refusal', async () => {
+  const put = (host) => thrown(() => agentThrough(host).com.atproto.repo.putRecord({ repo: ME, collection: 'app.ethogram.entry', rkey: 'x', record: { $type: 'app.ethogram.entry' } }))
+  // The SDK numbers a bare 402, 405, 408, 410 or 421 a 400 of its own.
+  for (const status of [401, 402, 403, 404, 405, 408, 410, 421]) {
+    for (const [who, answer] of Object.entries({
+      'a page': () => page('<h1>Not here</h1>', status),
+      'nothing': () => new Response(null, { status }),
+      'plain text': () => page('no available server\n', status, 'text/plain; charset=utf-8'),
+      'a gateway’s JSON': () => json({ message: 'no Route matched with those values' }, status),
+      'JSON that is no object': () => json(null, status),
+    })) eq((await put(answer))?.code, 'HOST_UNCLEAR', `${status}, ${who}`)
+  }
+  eq((await put(() => page('<h1>Not here</h1>', 404))).status, 404)
+  // What the host says of it goes on as it was, and so does a failure the app tries again on by its status.
+  for (const [body, status] of [
+    [{ error: 'RepoNotFound', message: 'Could not find repo' }, 404],
+    [{ error: 'Forbidden', message: 'Not yours' }, 403],
+    [{ error: 'InvalidSwap', message: 'Record was at bafy' }, 400],
+    [{ error: 'AccountTakedown', message: 'Taken down' }, 401],
+  ]) {
+    const e = await put(() => json(body, status))
+    eq([e.status, e.code, e.message], [status, body.error, body.message])
+  }
+  eq((await put(() => page('<h1>Bad gateway</h1>', 502))).status, 502)
+  // And one about the request itself, or its limit, whoever says it.
+  for (const status of [400, 413, 429]) {
+    const e = await put(() => page('<h1>No</h1>', status))
+    ok(e.status === status && e.code !== 'HOST_UNCLEAR', `${status}: ${e.status} ${e.code}`)
+  }
+  // Into a space the name is the host's own, or there is none.
+  const gone = (host) => thrown(() => agentThrough(host).com.atproto.space.deleteRecord({ space: PERSONAL, repo: ME, collection: 'a.b.c', rkey: 'x' }))
+  for (const [body, code] of [[{ error: 'XRPCNotSupported' }, 'XRPCNotSupported'], [{ message: 'no Route matched' }, undefined]]) eq((await gone(() => json(body, 404))).code, code)
+})
+
+/* ------------------------------------------------- a 200 that is no answer */
+
+const GROUP = `at:space/${ME}/app.ethogram.group/3kg`
+const CHECKIN_PAGE = () => page('<html><body>Sign in to the network</body></html>')
+
+await check('your own records in a space: a page in place of an answer is a failed read, never an empty space', async () => {
+  const svc = await load('src/services/spaceService.js')
+  const list = (host) => svc.listSpaceRecords(agentThrough(host), PERSONAL, ME, 'app.ethogram.number')
+  for (const [what, host] of Object.entries({
+    'a page': CHECKIN_PAGE,
+    'an answer cut short': () => page('{"records":[{"rk', 200, 'application/json'),
+    'an empty body': () => page('', 200, 'application/json'),
+    'null': () => json(null),
+    'a list of its own': () => json([]),
+    'no list in it': () => json({}),
+  })) ok(await thrown(() => list(host)), what)
+  eq(await list(() => json({ records: [] })), [], 'an empty list is one')
+  eq(await list(() => json({ records: null })), [], 'and so is null, as some hosts say it')
+  eq((await list(() => json({ records: [{ rkey: 'a', cid: 'c', value: { name: 'Run' } }] }))).map((r) => r.value.name), ['Run'])
+  const out = await svc.loadSpaceBundle(agentThrough(CHECKIN_PAGE), ME, PERSONAL)
+  ok(out.failed.includes('app.ethogram.number') && out.failed.includes('app.ethogram.entryPart'), 'the store is told which reads failed, and keeps what it has')
+})
+
+await check('a write answered with a page was not saved: it waits in the queue', async () => {
+  const gone = (host) => agentThrough(host).com.atproto.space.deleteRecord({ space: PERSONAL, repo: ME, collection: 'a.b.c', rkey: 'x' })
+  eq((await thrown(() => gone(CHECKIN_PAGE)))?.status, 502, 'a status the outbox tries again on')
+  eq(await thrown(() => gone(() => page('', 200))), null, 'no body at all is how a write may answer')
+})
+
+// The space's own host, and two members' hosts; `jose` signs nothing here.
+const JOSE = `data:text/javascript,${encodeURIComponent('export const generateKeyPair = async () => ({}); export const exportJWK = async () => ({}); export class SignJWT { setProtectedHeader() { return this } setIssuedAt() { return this } async sign() { return "proof" } }')}`
+const signingNothing = () => Module.registerHooks({ resolve: (name, ctx, next) => (name === 'jose' ? { url: JOSE, shortCircuit: true } : next(name, ctx)) })
+const hosted = (did, serviceEndpoint) => ({ id: did, service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint }] })
+/** What `answer()` gives, unless `signal` ends it first. */
+async function until(signal, answer) {
+  signal?.throwIfAborted()
+  return Promise.race([answer(), new Promise((_, no) => signal?.addEventListener('abort', () => no(signal.reason)))])
+}
+/** The backend's hosts.js, its requests answered by `answers`, and the session that asks for a delegation. */
+function groupWorld({ repos = () => json({ repos: [{ repo: ME }, { repo: MIRA }] }), mine, mira, credential = () => json({ credential: 'c' }), delegation = () => json({ token: 't' }), document = (did) => hosted(did, did === ME ? HOST : 'https://mira.test') }) {
+  const asking = (url, { signal } = {}) => {
+    const at = new URL(url)
+    return until(signal, () => (at.pathname.endsWith('authorizeSpaceSync') ? credential() : at.pathname.endsWith('listWriters') ? repos(at) : at.origin === HOST ? mine(at) : mira(at)))
+  }
+  return {
+    hosts: { ...requireCjs(path.join(ROOT, 'backend/lib/hosts.js')), publicFetch: asking, ownHostFetch: asking, didDocument: (did, { signal } = {}) => until(signal, () => document(did)) },
+    session: { fetchHandler: (_, { signal } = {}) => until(signal, delegation) },
+  }
+}
+async function readGroup(answers) {
+  const hooks = signingNothing()
+  const { hosts, session } = groupWorld(answers)
+  try {
+    return await loadBackend('backend/lib/spaces.js', { './hosts': hosts }).readSpaceCollection(session, ME, GROUP, 'app.ethogram.entry')
+  } finally {
+    hooks.deregister()
+  }
+}
+const entries = (...rkeys) => () => json({ records: rkeys.map((rkey) => ({ rkey, value: { value: 1 } })) })
+
+await check('a group: a member whose host answers with a page is one who couldn’t be read, not one with nothing', async () => {
+  const out = await readGroup({ mine: entries('a'), mira: CHECKIN_PAGE })
+  eq([out.records.map((r) => r.rkey), out.partial, out.failures.map((f) => f.did)], [['a'], true, ['did:plc:mira']])
+  const none = await readGroup({ mine: entries('a'), mira: () => json({ message: 'hello' }) })
+  eq(none.partial, true, 'nor is an answer with no list in it')
+  const whole = await readGroup({ mine: entries('a'), mira: entries() })
+  eq([whole.records.length, whole.partial], [1, false], 'one with nothing is')
+  ok(await thrown(() => readGroup({ repos: CHECKIN_PAGE, mine: entries('a'), mira: entries() })), 'and a group whose members can’t be listed is not an empty one')
+})
+
+/* ------------------------------------------------- a cursor that goes round */
+
+await check('a listing whose cursors go in a circle fails instead of going on for ever', async () => {
+  const T = await load('src/services/trackerService.js')
+  const Sp = await load('src/services/spaceService.js')
+  const Co = await load('src/services/connectionService.js')
+  let asked = 0
+  // A new object from each answer, as JSON makes them.
+  const CURSORS = { words: () => (asked % 2 ? 'a' : 'b'), 'an object': () => ({ after: 3 }), 'a list': () => ['a'] }
+  let next = null
+  // A host that never says no: past 200 pages the reader isn't going to stop.
+  const round = (key, row) => async () => {
+    if (++asked > 200) throw new Error('still asking')
+    return { data: { [key]: [row], cursor: next() } }
+  }
+  const record = { uri: `at://${ME}/a.b.c/x`, rkey: 'x', value: { tracker: 't' } }
+  const agent = { com: { atproto: { repo: { listRecords: round('records', record) }, space: { listRecords: round('records', record), listSpaces: round('spaces', { space: PERSONAL }) }, memberspace: { listMembers: round('members', { did: ME }) } } } }
+  for (const [what, read] of Object.entries({
+    'the trackers': () => T.loadTrackersOfKind(agent, ME, 'number'),
+    'the folders': () => T.loadFolders(agent, ME),
+    'a collection': () => T.loadFollows(agent, ME),
+    'one tracker’s entries': () => T.loadEntries(agent, ME, 't'),
+    'every entry': () => T.loadEntriesByTracker(agent, ME),
+    'the spaces': () => Sp.listSpaces(agent),
+    'a group’s members': () => Sp.listMembers(agent, GROUP),
+    'a space’s records': () => Sp.listSpaceRecords(agent, PERSONAL, ME, 'a.b.c'),
+    'another app’s records': () => Co.listForeignRecords(agent, ME, 'a.b.c'),
+  })) {
+    for (const [kind, cursor] of Object.entries(CURSORS)) {
+      asked = 0
+      next = cursor
+      const e = await thrown(() => ends(read(), what))
+      ok(e && e.message !== 'still asking' && asked <= 4, `${what}, by ${kind}: ${e ? e.message : 'read as whole'}, after ${asked} pages`)
+    }
+  }
+  for (const cursor of ['a', { after: 3 }, []]) {
+    let mine = 0
+    const out = await readGroup({ mine: (at) => (at.searchParams.get('collection') === 'com.atproto.label.record' ? entries()() : json({ records: [{ rkey: `r${++mine}`, value: {} }], ...(mine < 60 ? { cursor } : {}) })), mira: entries() })
+    eq([out.partial, mine], [true, 2], `a member’s host, ${JSON.stringify(cursor)}: that member couldn’t be read`)
+  }
+})
+
+await check('a group: a member whose host never finishes is one who couldn’t be read, and holds nobody else up', async () => {
+  const timeout = AbortSignal.timeout
+  const alive = setInterval(() => {}, 1000)
+  let allowed = null
+  AbortSignal.timeout = (ms) => {
+    allowed = ms
+    const c = new AbortController()
+    setTimeout(() => c.abort(), 60)
+    return c.signal
+  }
+  try {
+    let pages = 0
+    for (const [who, mira] of Object.entries({
+      'one that never answers': () => new Promise(() => {}),
+      // It ends by itself long after the reader should have.
+      'one with always another page': async () => (await tick(1), json({ records: [], ...(++pages < 400 ? { cursor: `c${pages}` } : {}) })),
+    })) {
+      const out = await ends(readGroup({ mine: entries('a'), mira }), who)
+      eq([out.records.map((r) => r.rkey), out.partial, out.failures.map((f) => f.did)], [['a'], true, ['did:plc:mira']], who)
+    }
+    ok(allowed * 3 < 30_000, 'a challenge’s board reads three collections in the one request the server allows 30 s')
+    const never = () => new Promise(() => {})
+    for (const [who, hangs] of Object.entries({
+      'whose members never come': { repos: never },
+      'whose credential never comes': { credential: never },
+      'your own host never asks for': { delegation: never },
+      'whose host can’t be looked up': { document: never },
+    })) eq((await thrown(() => ends(readGroup({ mine: entries('a'), mira: entries(), ...hangs }), who)))?.status, 504, `and a group ${who} is not an empty one`)
+    const lost = await ends(readGroup({ mine: entries('a'), mira: entries('b'), document: (did) => (did === ME ? hosted(did, HOST) : never()) }), 'her document')
+    eq([lost.records.map((r) => r.rkey), lost.partial], [['a'], true], 'one whose document never comes couldn’t be read')
+  } finally {
+    AbortSignal.timeout = timeout
+    clearInterval(alive)
+  }
+})
+
+/** The real api/spaces/read.js, answering `body` for ME. */
+async function readThrough(body, { hosts, session }) {
+  const read = loadBackend('backend/api/spaces/read.js', {
+    '../../lib/oauth-client': { restoreSession: async () => session },
+    '../../lib/oauth-storage': { frontendSessionStore: { validateWithDetails: async () => ({ userDid: ME }) } },
+    ...(hosts ? { './hosts': hosts } : {}),
+  })
+  const answer = { status: 200, body: null }
+  const res = { setHeader() {}, status: (c) => ((answer.status = c), res), json: (b) => ((answer.body = b), res), end: () => res }
+  const hooks = signingNothing()
+  try {
+    await quietly(() => read({ method: 'POST', headers: { authorization: 'Bearer t' }, body }, res))
+  } finally {
+    hooks.deregister()
+  }
+  return answer
+}
+
+await check('a group: however many hosts hang, its read ends in the time a function has, with what came', async () => {
+  const saved = { timeout: AbortSignal.timeout, now: Date.now }
+  const begun = saved.now()
+  let now = begun
+  let due = []
+  let lists = 0
+  Date.now = () => now
+  AbortSignal.timeout = (ms) => {
+    const c = new AbortController()
+    due.push({ at: now + ms, c })
+    return c.signal
+  }
+  // Time passes only while nothing else does.
+  const clock = setInterval(() => {
+    if (!due.length) return
+    now = Math.max(now, Math.min(...due.map((d) => d.at)))
+    for (const d of due.filter((x) => x.at <= now)) d.c.abort(new DOMException('late', 'TimeoutError'))
+    due = due.filter((d) => d.at > now)
+  }, 5)
+  try {
+    const dids = Array.from({ length: 20 }, (_, i) => ({ repo: `did:plc:m${i}` }))
+    const world = groupWorld({ repos: () => (lists++, json({ repos: [{ repo: ME }, ...dids] })), mine: entries('a'), mira: () => new Promise(() => {}) })
+    const collections = ['app.ethogram.challenge', 'app.ethogram.challengeParticipant', 'app.ethogram.entry']
+    const out = await ends(readThrough({ space: GROUP, collections }, world), 'the read')
+    eq([out.status, out.body.data?.partial, out.body.data?.records[0]?.rkey, out.body.data?.members.length], [200, true, 'a', 21])
+    ok(now - begun < 28_000, `it took ${(now - begun) / 1000} s of the 30`)
+    eq(lists, 1, 'its members are listed once')
+  } finally {
+    clearInterval(clock)
+    AbortSignal.timeout = saved.timeout
+    Date.now = saved.now
+  }
+})
+
+await check('a group: a member whose host is no public https one is never asked, and couldn’t be read', async () => {
+  let met = 0
+  const inside = net.createServer((s) => (met++, s.destroy()))
+  const mine = http.createServer((req, res) => {
+    const { pathname } = new URL(req.url, 'http://x')
+    res.setHeader('content-type', 'application/json')
+    if (pathname === '/away') return res.writeHead(302, { location: `http://127.0.0.1:${inside.address().port}/` }).end()
+    res.end(JSON.stringify(pathname.endsWith('authorizeSpaceSync') ? { credential: 'c' } : pathname.endsWith('listWriters') ? { repos: [{ repo: ME }, { repo: MIRA }] } : { records: [{ rkey: 'a', value: {} }] }))
+  })
+  const listening = (s) => new Promise((done) => s.listen(0, '127.0.0.1', () => done(s.address().port)))
+  const [port, own] = [await listening(inside), await listening(mine)]
+  const here = `http://127.0.0.1:${own}`
+  const saved = { fetch: globalThis.fetch, env: process.env.PRIVATE_HOST_ORIGINS }
+  let theirs
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith('https://plc.directory/')) return saved.fetch(url, init)
+    const did = decodeURIComponent(String(url).split('/').pop())
+    return json(hosted(did, did === ME ? here : theirs))
+  }
+  process.env.PRIVATE_HOST_ORIGINS = here
+  try {
+    for (theirs of [`http://127.0.0.1:${port}`, `https://127.0.0.1:${port}`, `https://localhost:${port}`, `http://localhost:${port}`, `https://a:b@127.0.0.1:${port}`, `http://[::1]:${port}`, `http://[::ffff:127.0.0.1]:${port}`, `http://2130706433:${port}`]) {
+      const out = await ends(readThrough({ space: GROUP, collections: ['app.ethogram.entry'] }, { session: { fetchHandler: async () => json({ token: 't' }) } }), theirs)
+      eq([out.status, out.body.data?.records.map((r) => r.did), out.body.data?.partial, out.body.data?.failures.map((f) => f.did), met], [200, [ME], true, [MIRA], 0], theirs)
+    }
+  } finally {
+    globalThis.fetch = saved.fetch
+    if (saved.env === undefined) delete process.env.PRIVATE_HOST_ORIGINS
+    else process.env.PRIVATE_HOST_ORIGINS = saved.env
+    mine.closeAllConnections()
+    mine.close()
+    inside.close()
+  }
+})
+
+await check('a reminder is dropped when the host says its check-in is gone, never when it couldn’t be read', async () => {
+  const NOW = Date.parse('2026-12-26T08:01:00Z')
+  const ENV = { VAPID_PUBLIC_KEY: 'p', VAPID_PRIVATE_KEY: 'k', VAPID_SUBJECT: 'mailto:a@a.test', CRON_SECRET: 's' }
+  const saved = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]))
+  Object.assign(process.env, ENV)
+  const run = async (answer) => {
+    const done = []
+    const row = { id: 7, did: ME, checkin_id: 'morning', name: 'Morning', kind: 'times', count: 1, days: [], times: ['08:00'], timezone: 'UTC', created_at: '2026-12-01T00:00:00Z', next_due_at: '2026-12-26T08:00:00Z', next_due_date: '2026-12-26', next_due_n: 1, subscription: { id: 1, endpoint: 'https://push.test/x', p256dh: 'x', auth: 'x' } }
+    const push = loadBackend('backend/lib/push.js', {
+      './push-store': { dueSchedules: async () => [row], claimSchedule: async () => true, deleteScheduleById: async () => done.push('deleted'), markSent: async () => {}, deleteSubscriptionById: async () => {}, markFailure: async () => {} },
+      './supabase': { isSupabaseAvailable: () => true },
+      './hosts': { ...requireCjs(path.join(ROOT, 'backend/lib/hosts.js')), didDocument: async (did) => hosted(did, HOST), ownHostFetch: async () => answer() },
+    })
+    // It asks for the push library only as it runs.
+    const original = Module._load
+    Module._load = function (request, ...rest) {
+      return request === 'web-push' ? { sendNotification: async () => done.push('sent') } : original.call(this, request, ...rest)
+    }
+    try {
+      await quietly(() => push.runDue({ now: NOW }))
+    } finally {
+      Module._load = original
+    }
+    return done
+  }
+  try {
+    eq(await run(NO_RECORD['the reference PDS']), ['deleted'], 'no record of any')
+    eq(await run(() => json({ uri: 'at://x', value: { checkins: [] } })), ['deleted'], 'a record that doesn’t list it')
+    for (const [who, answer] of Object.entries({
+      ...NO_ANSWER,
+      'an account it doesn’t find': () => json({ error: 'RepoNotFound', message: 'Repo not found' }, 400),
+      'an answer with no record in it': () => json({}),
+      'a page in its place': () => page('<html>'),
+    })) eq(await run(answer), ['sent'], who)
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v
+  }
+})
+
+/* ------------------------------------------------------ the chosen AppView */
+
+await check('an AppView that doesn’t answer falls back to Bluesky’s, and no answer is a status that is one', async () => {
+  const CHOSEN = 'did:web:appview.test#bsky_appview'
+  const BLUESKY = 'did:web:api.bsky.app#bsky_appview'
+  const profile = () => json({ did: MIRA, handle: 'mira.test' })
+  const down = () => { throw new TypeError('fetch failed') }
+  const DOWN = {
+    'no answer at all': down,
+    'an answer that can’t be read': () => json({ nobody: true }),
+    'its host’s 502': () => json({ error: 'UpstreamFailure', message: 'pipethrough network error' }, 502),
+    'a server error': () => json({ error: 'InternalServerError' }, 500),
+  }
+  let asked = []
+  const ask = (answers, method = 'GET', headers = { 'x-atproto-proxy': CHOSEN }, nsid = 'app.bsky.actor.getProfile') => {
+    asked = []
+    return proxyTo((url, init) => {
+      const to = new Headers(init.headers).get('atproto-proxy')
+      asked.push(to)
+      return (answers[to] || answers.host)()
+    })(method, nsid, method === 'GET' ? { actor: MIRA } : { repo: ME, collection: 'app.bsky.feed.post', rkey: 'x', record: { $type: 'app.bsky.feed.post', text: '', createdAt: '2026-01-01T00:00:00Z' } }, headers)
+  }
+  for (const [what, answer] of Object.entries(DOWN)) {
+    const out = await ask({ [CHOSEN]: answer, [BLUESKY]: profile })
+    eq([out.status, out.body?.data?.handle, asked], [200, 'mira.test', [CHOSEN, BLUESKY]], what)
+    const neither = await ask({ [CHOSEN]: answer, [BLUESKY]: down })
+    eq([neither.status, neither.body.success, asked.length], [502, false, 2], `${what}, and Bluesky’s down too`)
+    // Nobody chose one, or it is Bluesky's already: a failure the app tries again on.
+    for (const headers of [{}, { 'x-atproto-proxy': BLUESKY }]) {
+      const plain = await ask({ [BLUESKY]: answer, host: answer }, 'GET', headers)
+      ok(plain.status >= 500 && plain.status <= 599 && plain.body.success === false && asked.length === 1, `${what}, with none chosen: ${plain.status}`)
+    }
+    const write = await ask({ [CHOSEN]: answer }, 'POST', undefined, 'com.atproto.repo.putRecord')
+    ok(write.status >= 500 && write.status <= 599 && asked.length === 1, `${what}, to a write, which is not made twice: ${write.status}`)
+  }
+  for (const [status, error] of [[400, 'InvalidRequest'], [404, 'NotFound'], [429, 'RateLimitExceeded']]) {
+    const out = await ask({ [CHOSEN]: () => json({ error, message: 'no' }, status), [BLUESKY]: profile })
+    eq([out.status, asked.length], [status, 1], `its own ${status} is an answer`)
+  }
+})
+
+await check('a picture whose host doesn’t answer is sent again, and never signs anyone out', async () => {
+  let answers
+  const session = { did: ME, fetchHandler: async () => answers.shift()() }
+  const upload = loadBackend('backend/api/oauth/upload-blob.js', {
+    '../../lib/oauth-client': { restoreSession: async () => session, grantedScope: async () => null },
+    '../../lib/oauth-storage': { frontendSessionStore: { validate: async () => ME } },
+  })
+  const put = async (...given) => {
+    answers = given
+    const answer = { status: 200, body: null }
+    const res = { setHeader() {}, status: (c) => ((answer.status = c), res), json: (b) => ((answer.body = b), res), end: () => res }
+    await quietly(() => upload({ method: 'POST', headers: { authorization: 'Bearer t' }, body: { blob: 'aGk=', encoding: 'image/jpeg' } }, res))
+    return [answer.status, answer.body.success, answer.body.code, answers.length]
+  }
+  const down = () => { throw new TypeError('fetch failed') }
+  const unread = () => json({ nothing: true })
+  const stored = () => json({ blob: { $type: 'blob', ref: { $link: BLOCK }, mimeType: 'image/jpeg', size: 2 } })
+  const wait = globalThis.setTimeout
+  globalThis.setTimeout = (fn, _, ...rest) => wait(fn, 0, ...rest)
+  try {
+    eq(await put(down, unread, stored), [200, true, undefined, 0], 'the third time')
+    eq(await put(down, down, down, stored), [502, false, undefined, 1], 'no answer, three times')
+    eq(await put(unread, unread, unread, stored), [502, false, undefined, 1], 'nothing that can be read, three times')
+    eq(await put(() => json({ error: 'InvalidToken', message: 'Token has expired' }, 401), stored), [401, false, 'SESSION_EXPIRED', 1], 'a session that is over is')
+  } finally {
+    globalThis.setTimeout = wait
+  }
+})
+
+await check('a listing of several pages is read to its end, and another app’s stops where it is capped', async () => {
+  const T = await load('src/services/trackerService.js')
+  const Co = await load('src/services/connectionService.js')
+  const agent = { com: { atproto: { repo: { listRecords: async ({ cursor }) => { const n = Number(cursor || 0); return { data: { records: [{ uri: `at://${ME}/a.b.c/${n}`, value: { tracker: 't', n } }], ...(n < 4 ? { cursor: String(n + 1) } : { cursor: '' }) } } } } } } }
+  eq((await T.loadEntries(agent, ME, 't')).length, 5)
+  eq([(await Co.listForeignRecords(agent, ME, 'a.b.c')).records.length, (await Co.listForeignRecords(agent, ME, 'a.b.c')).capped], [5, false])
+  const capped = await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 2 })
+  eq([capped.records.length, capped.capped], [2, true])
+  eq((await Co.listForeignRecords(agent, ME, 'a.b.c', { maxPages: 5 })).capped, false, 'nothing left past the cap')
+})
+
+await check('Bluesky follows stop with what came', async () => {
+  const saved = globalThis.fetch
+  let asked = 0
+  let cursor = null
+  globalThis.fetch = async () => (++asked > 50 ? page('stop', 500) : json({ follows: [{ handle: 'nobody.test' }], cursor }))
+  try {
+    const F = await load('src/services/friendsService.js', { 'services/supabase.js': 'export const supabase = null', './supabase.js': 'export const supabase = null' })
+    for (cursor of ['a', { after: 3 }]) {
+      asked = 0
+      eq([await ends(F.loadBskyFollows(ME), 'the follows'), asked], [{ follows: [], answered: true }, 2], 'a page naming nobody with a DID, its cursor its own')
+    }
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+/* --------------------------------------------- a picture, before it goes up */
+
+/**
+ * A page that can draw: `pictures` names what each file decodes to (its size,
+ * and whether it can be seen through), `bytes(type, canvas, quality)` how big
+ * an encoding comes out. Nothing here can carry a file's own bytes along.
+ */
+async function withCanvas({ pictures, bytes = () => 1000, writes = ['image/png', 'image/webp', 'image/jpeg'] }, fn) {
+  const saved = { createImageBitmap: globalThis.createImageBitmap, document: globalThis.document, Image: globalThis.Image }
+  const seen = []
+  globalThis.createImageBitmap = async (file, options) => {
+    const picture = pictures[file.name]
+    if (!picture || picture.vector) throw new Error('InvalidStateError')
+    seen.push(options)
+    return { ...picture, close() {} }
+  }
+  globalThis.Image = class {
+    async decode() {
+      if (!this.src?.startsWith('blob:') || !Object.values(pictures).some((p) => p.vector)) throw new Error('EncodingError')
+      Object.assign(this, { naturalWidth: 100, naturalHeight: 80, seeThrough: true })
+    }
+  }
+  const canvas = () => ({
+    getContext() {
+      const self = this
+      return (self.ctx ||= {
+        drawImage: (source) => (self.drawn = source),
+        fillRect: () => (self.filled = true),
+        getImageData: () => ({ data: self.drawn.seeThrough ? [0, 0, 0, 255, 0, 0, 0, 120] : [0, 0, 0, 255, 0, 0, 0, 255] }),
+      })
+    },
+    toBlob(done, type, quality) {
+      const as = writes.includes(type) ? type : 'image/png'
+      const size = bytes(as, this, quality)
+      done({ type: as, size, drawn: this.drawn, white: !!this.filled, edge: Math.max(this.width, this.height), quality, arrayBuffer: async () => new TextEncoder().encode(`drawn again as ${as}`).buffer })
+    },
+  })
+  globalThis.document = { createElement: canvas }
+  try {
+    return await fn(seen)
+  } finally {
+    Object.assign(globalThis, saved)
+  }
+}
+const CAMERA = 'Exif 52.5200 13.4050'
+const picked = (name, type, size = 0) => new File([CAMERA, new Uint8Array(size)], name, { type })
+
+await check('a small photo is drawn again before it goes up, as every picture is: nothing its file says goes with it', async () => {
+  const I = await load('src/utils/images.js')
+  const pictures = { 'walk.jpg': { width: 1200, height: 900 }, 'me.png': { width: 400, height: 400 }, 'phone.heic': { width: 4032, height: 3024 }, 'pic.webp': { width: 640, height: 480 } }
+  await withCanvas({ pictures }, async (seen) => {
+    const sent = []
+    const client = { agent: { uploadBlob: async (body, { encoding }) => (sent.push([encoding, new TextDecoder().decode(body)]), { data: { blob: { $type: 'blob' } } }) } }
+    await I.uploadEntryImages(client, [{ file: picked('walk.jpg', 'image/jpeg', 900_000), alt: ' The river ' }, { file: picked('phone.heic', 'image/heic', 3_000_000) }])
+    await I.uploadBlobImage(client, picked('me.png', 'image/png'))
+    await I.uploadBlobImage(client, picked('pic.webp', 'image/webp'))
+    eq(sent, [['image/jpeg', 'drawn again as image/jpeg'], ['image/jpeg', 'drawn again as image/jpeg'], ['image/png', 'drawn again as image/png'], ['image/jpeg', 'drawn again as image/jpeg']])
+    ok(seen.every((o) => o?.imageOrientation === 'from-image'), 'each the right way up')
+  })
+})
+
+await check('one you can see through stays see-through, and every one under the cap', async () => {
+  const I = await load('src/utils/images.js')
+  const pictures = { 'cut.png': { width: 3000, height: 2000, seeThrough: true }, 'cut.webp': { width: 800, height: 800, seeThrough: true }, 'shot.png': { width: 3000, height: 2000 }, 'dance.gif': { width: 300, height: 200 }, 'logo.svg': { vector: true } }
+  const big = (type, c, q) => (type === 'image/png' ? Math.max(c.width, c.height) * 900 : type === 'image/webp' ? 1_000_000 * (q || 1) * 1.2 : 900_000)
+  const of = (b) => [b.type, b.edge, b.white]
+  await withCanvas({ pictures }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/png', 2048, false])
+    eq(of(await I.prepareImage(picked('cut.webp', 'image/webp'))), ['image/png', 800, false])
+    eq(of(await I.prepareImage(picked('dance.gif', 'image/gif'))), ['image/png', 300, false], 'an animation is its first frame')
+    eq(of(await I.prepareImage(picked('logo.svg', 'image/svg+xml'))), ['image/png', 100, false], 'a drawing createImageBitmap won’t read')
+  })
+  await withCanvas({ pictures, bytes: big }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/webp', 2048, false], 'too big for a PNG')
+    eq(of(await I.prepareImage(picked('shot.png', 'image/png'))), ['image/jpeg', 2048, false], 'nothing shows through this one')
+  })
+  await withCanvas({ pictures, bytes: big, writes: ['image/png', 'image/jpeg'] }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/png', 1024, false], 'a browser that writes no WebP: smaller, until it fits')
+  })
+  await withCanvas({ pictures, bytes: (type) => (type === 'image/jpeg' ? 900_000 : 2_000_000) }, async () => {
+    eq(of(await I.prepareImage(picked('cut.png', 'image/png'))), ['image/jpeg', 2048, true], 'last, on white')
+  })
+  await withCanvas({ pictures, bytes: () => 2_000_000 }, async () => {
+    eq((await thrown(() => I.prepareImage(picked('shot.png', 'image/png'))))?.message, 'That image is too large even after resizing.')
+  })
+  await withCanvas({ pictures: {} }, async () => {
+    eq((await thrown(() => I.prepareImage(picked('notes.jpg', 'image/jpeg'))))?.message, 'That image couldn’t be read. Try another.', 'never sent as it is')
+  })
+})
+
+/* ------------------------------------------- what an account leaves behind */
+
+/** This device's storage, `kept` in it. */
+function device(kept = {}) {
+  const all = new Map(Object.entries(kept))
+  globalThis.localStorage = {
+    getItem: (k) => all.get(k) ?? null,
+    setItem: (k, v) => void all.set(k, String(v)),
+    removeItem: (k) => void all.delete(k),
+    key: (i) => [...all.keys()][i] ?? null,
+    get length() {
+      return all.size
+    },
+  }
+  return all
+}
+
+await check('signing out takes the challenge notes and the challenges read along; another account’s stay its own', async () => {
+  const theirs = `at://${MIRA}/app.ethogram.challenge/3kc1`
+  const keys = (did) => [`tracker-challenge-notes-${did}`, `tracker-challenges-read-${did}`]
+  const kept = {}
+  for (const did of [ME, MIRA, 'did:plc:sam']) {
+    for (const k of keys(did)) kept[k] = JSON.stringify({ [theirs]: k.includes('notes') ? [{ text: 'Rowan' }] : { name: 'October' } })
+    kept[`tracker-share-${did}`] = '{"counts":{},"posted":{},"milestones":{"x::goal":true}}'
+  }
+  const all = device(kept)
+  const saved = globalThis.fetch
+  let answer
+  const held = new Promise((r) => (answer = r))
+  globalThis.fetch = async (url) => (String(url).includes('getRecord') ? (await held, json({ uri: theirs, value: { name: 'November' } })) : json({ id: MIRA, service: [{ id: '#atproto_pds', serviceEndpoint: 'https://mira.test' }] }))
+  try {
+    const { Store, Read } = await load({ Store: 'src/state/trackerStore.js', Read: 'src/hooks/useChallengeRecord.js' })
+    const client = { agent: agentThrough(() => json({ records: [] })), addEventListener() {} }
+    Store.initTrackers(client.agent, ME, 'me.test')
+    eq(Read.cachedChallenge(theirs, ME)?.value.name, 'October', 'kept from an earlier visit')
+    const reading = Read.readChallenge(theirs, { did: ME, force: true })
+    await new Promise((r) => setTimeout(r, 5))
+    Store.resetTrackers({ forgetSnapshot: true })
+    answer()
+    await reading
+    const left = (did) => keys(did).filter((k) => all.has(k))
+    eq([left(ME), left(MIRA).length], [[], 2], 'the account you were in, a read of its landing after it')
+    Store.forgetAccountOnDevice(MIRA)
+    eq([left(MIRA), left('did:plc:sam').length], [[], 2], 'and another one taken off the device')
+    eq([...all.keys()].filter((k) => k.startsWith('tracker-share-')).length, 3, 'which milestones were posted stays, or the next sign-in would post them again')
+  } finally {
+    globalThis.fetch = saved
+    delete globalThis.localStorage
+  }
+})
+
+/* ----------------------------------------------- a challenge in a group */
+
+await check('a group’s challenge is what the group’s last read says, on its page as in the lists', async () => {
+  const { Read, Groups } = await load({ Read: 'src/hooks/useChallengeRecord.js', Groups: 'src/hooks/useGroupsChallenges.js' })
+  const uri = `${GROUP}/did:plc:mira/app.ethogram.challenge/3kc1`
+  let name = 'October'
+  let answer = () => ({ records: name ? [{ uri, rkey: '3kc1', did: 'did:plc:mira', collection: 'app.ethogram.challenge', value: { name } }] : [], members: [], partial: false })
+  let asked = 0
+  const oauthClient = { readSpace: async () => (asked++, answer()) }
+  const shown = () => [Read.readState(uri), Read.cachedChallenge(uri, ME)?.value.name ?? null]
+  eq(shown(), ['unread', null])
+  await Read.readChallenge(uri, { oauthClient, did: ME })
+  eq([shown(), asked], [['ready', 'October'], 1])
+  await Read.readChallenge(uri, { oauthClient, did: ME })
+  eq(asked, 1, 'read once a session')
+  // Its owner renames it, and the group is read again by its own page.
+  name = 'November'
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['ready', 'November'])
+  eq((await Read.readChallenge(uri, { oauthClient, did: ME }))?.value.name, 'November')
+  // A read that fails keeps it; one that isn't whole can't say it is gone.
+  answer = () => {
+    throw new Error('502')
+  }
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['ready', 'November'])
+  const again = async () => (await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })).challenges.map((c) => c.value.name)
+  const jonas = { uri: `${GROUP}/did:plc:jonas/app.ethogram.challenge/3kc2`, rkey: '3kc2', did: 'did:plc:jonas', collection: 'app.ethogram.challenge', value: { name: 'Swim' } }
+  answer = () => ({ records: [jonas], members: [], partial: true })
+  eq([await again(), shown()], [['Swim', 'November'], ['ready', 'November']], 'one member’s host silent: theirs stays, beside what was read')
+  answer = () => ({ records: [{ ...jonas, value: { name: 'Long swim' } }], members: [], partial: true })
+  eq(await again(), ['Long swim', 'November'], 'and what was read is the new one, once')
+  Groups.forgetGroupChallenge(jonas.uri)
+  answer = () => ({ records: [], members: [], partial: true })
+  eq(await again(), ['November'], 'one deleted here doesn’t come back')
+  eq(Read.readState(jonas.uri), 'unreachable', 'and of one it never had, a partial read says nothing')
+  answer = () => ({ records: [], members: [], partial: false })
+  await Groups.loadGroupChallenges(oauthClient, GROUP, { force: true })
+  eq(shown(), ['gone', null], 'deleted')
+  // Nothing here can read a space: that is no answer, not a wait for ever.
+  const other = `at:space/${ME}/app.ethogram.group/3kh/${ME}/app.ethogram.challenge/3kc2`
+  await Read.readChallenge(other, { oauthClient: null, did: ME })
+  eq(Read.readState(other), 'unreachable')
+})
+
+/* ------------------------------------------------- spaces on this device */
+
+const LISTED = { listSpaces: () => json({ spaces: [{ space: GROUP }] }) }
+const spacesClient = (answer, readSpace = async () => ({ records: [], members: [], partial: false })) => ({ agent: agentThrough(answer), capabilities: { spaces: true }, readSpace })
+
+await check('one account’s host serving spaces says nothing of the next one’s', async () => {
+  // The device-wide answer an earlier build kept.
+  const all = device({ 'tracker-spaces-support': JSON.stringify({ v: true, at: Date.now() }) })
+  const yes = spacesClient(LISTED.listSpaces)
+  const no = spacesClient(() => json({ error: 'MethodNotImplemented' }, 501))
+  try {
+    const signIn = async (client, did) => {
+      const S = await load('src/state/spaceStore.js')
+      await S.initSpaces(client, did)
+      return S
+    }
+    eq((await signIn(yes, ME)).getSpaceState().supported, true)
+    // A switch opens the page anew as the other account; then back.
+    eq((await signIn(no, MIRA)).getSpaceState().supported, false, 'after a switch')
+    const back = await signIn(yes, ME)
+    eq(back.getSpaceState().supported, true, 'and back')
+    // Signing out with a check still out: its answer isn't kept.
+    let answer
+    const slow = spacesClient(() => new Promise((r) => (answer = () => r(LISTED.listSpaces()))))
+    const S = await signIn(yes, ME)
+    const S2 = await load('src/state/spaceStore.js')
+    all.delete(`tracker-spaces-support-${ME}`)
+    const waiting = S2.initSpaces(slow, ME)
+    await tick()
+    S2.resetSpaces({ forgetCache: true })
+    answer()
+    await waiting
+    eq([...all.keys()].filter((k) => k.startsWith('tracker-spaces') && !k.includes(MIRA)), [], 'nothing of the one signed out')
+    S.forgetSpacesCacheOf(MIRA)
+    eq([...all.keys()].filter((k) => k.startsWith('tracker-spaces')), [], 'nor of one taken off the device')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('spaces are off only when the host says it doesn’t know them; anything else leaves what was known', async () => {
+  const all = device()
+  const NO = {
+    'the reference PDS’s AppView': () => json({ error: 'MethodNotImplemented', message: 'Method Not Implemented' }, 501),
+    'Bluesky’s': () => json({ error: 'XRPCNotSupported', message: 'XRPCNotSupported' }, 404),
+    'a PDS with no AppView': () => json({ error: 'InvalidRequest', message: 'No service configured for com.atproto.space.listSpaces' }, 400),
+    'in words': () => json({ message: 'Unknown XRPC method: com.atproto.space.listSpaces' }, 400),
+  }
+  const UNTOLD = {
+    ...NO_ANSWER,
+    'a refusal of this request': () => json({ error: 'InvalidRequest', message: 'Invalid limit' }, 400),
+    'a grant without them': () => json({ error: 'ScopeMissingError', message: 'Missing required scope' }, 403),
+    'a page in its place': () => page('<html>'),
+    'a 501 that is a page': () => page('<html><h1>501 Not Implemented</h1></html>', 501),
+    'a media type': () => json({ error: 'InvalidRequest', message: 'Unsupported media type' }, 415),
+  }
+  delete UNTOLD['a method it doesn’t have']
+  const said = (sp) => [sp.status, sp.supported, sp.reason]
+  const kept = () => JSON.parse(all.get(`tracker-spaces-support-${ME}`) || 'null')?.v ?? null
+  let answer
+  const client = spacesClient(() => answer())
+  const start = async (first) => {
+    all.clear()
+    answer = first
+    const S = await load('src/state/spaceStore.js')
+    await S.initSpaces(client, ME)
+    return S
+  }
+  try {
+    for (const [who, no] of Object.entries(NO)) {
+      eq([said((await start(no)).getSpaceState()), kept()], [['unsupported', false, 'pds'], false], who)
+      const S = await start(LISTED.listSpaces)
+      answer = no
+      await S.refreshSpaces({ force: true })
+      eq([said(S.getSpaceState()), kept()], [['unsupported', false, 'pds'], false], `${who}, once it did`)
+    }
+    for (const [who, untold] of Object.entries(UNTOLD)) {
+      eq([said((await start(untold)).getSpaceState()), kept()], [['unsupported', false, null], null], who)
+      for (const [was, first] of [['they work', LISTED.listSpaces], ['they don’t', NO['Bluesky’s']]]) {
+        const S = await start(first)
+        const before = [said(S.getSpaceState()), S.getSpaceState().groups.length, kept()]
+        answer = untold
+        eq((await S.refreshSpaces({ force: true })).answered, false, who)
+        eq([said(S.getSpaceState()), S.getSpaceState().groups.length, kept()], before, `${who}, where ${was}`)
+      }
+    }
+    const S = await start(NO['Bluesky’s'])
+    answer = UNTOLD['a page in its place']
+    await S.initSpaces(client, MIRA)
+    eq(said(S.getSpaceState()), ['unsupported', false, null], 'one host’s no isn’t another account’s')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+await check('a group named later shows its name, and one whose name couldn’t be read is asked again', async () => {
+  const all = device()
+  let name = null
+  let failing = false
+  let asked = 0
+  const client = spacesClient(LISTED.listSpaces, async () => {
+    asked++
+    await tick(2)
+    if (failing) throw new Error('502')
+    return { records: name ? [{ collection: 'app.ethogram.folder', value: { name } }] : [], members: [], partial: false }
+  })
+  const open = async () => {
+    const S = await load('src/state/spaceStore.js')
+    await S.initSpaces(client, ME)
+    return S
+  }
+  try {
+    let S = await open()
+    eq([await Promise.all([S.loadSpaceLabel(GROUP), S.loadSpaceLabel(GROUP)]), asked], [[null, null], 1], 'no name yet: one read for every row')
+    eq([await S.loadSpaceLabel(GROUP), asked], [null, 1], 'which stands while the app is open')
+    S = await open()
+    failing = true
+    eq(await S.loadSpaceLabel(GROUP), null)
+    failing = false
+    name = 'Crew km'
+    eq(await S.loadSpaceLabel(GROUP), 'Crew km', 'a failure is no answer')
+    const before = asked
+    S = await open()
+    eq([await S.loadSpaceLabel(GROUP), asked], ['Crew km', before], 'a name is kept')
+    // A device that kept "no name", as builds before this did.
+    all.set(`tracker-spaces-${ME}`, JSON.stringify({ supported: true, personal: null, groups: [], labelsBySpace: { [GROUP]: null } }))
+    S = await open()
+    eq(await S.loadSpaceLabel(GROUP), 'Crew km')
+  } finally {
+    delete globalThis.localStorage
+  }
+})
+
+/* ------------------------------------------------------ people and blocks */
+
+// The hooks run in a small React over a store and an AppView made here, on a
+// device that is online (node's navigator doesn't say).
+if (typeof navigator !== 'undefined') Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+// Whom a store follows and blocks (`graph`) is built as the store builds it.
+const { graphOf } = await load('src/utils/bskyGraph.js')
+const people = (store) => ({ ...store, graph: graphOf(store) })
+const HOOKED = {
+  react: `${MINI_REACT}\nexport const createContext = () => ({})\nexport const useContext = () => null\n`,
+  'state/trackerStore.js': `
+    const w = globalThis.__world
+    export const useTrackers = () => w.store
+    export const getTrackerState = () => w.store
+    export const blockedDids = () => w.store.graph.blocks
+    export const blueskyHas = () => false
+    export const unblockUser = async (did) => { w.store = w.people({ ...w.store, blocks: w.store.blocks.filter((b) => b.value.subject !== did) }) }`,
+  'hooks/useAuth.js': `export const useAuth = () => ({ session: { did: '${ME}' } })`,
+  'useAuth.js': `export const useAuth = () => ({ session: { did: '${ME}' } })`,
+  'supabase.js': 'export const supabase = globalThis.__world.supabase',
+}
+/** An AppView whose every read is `answer(table, filters)`. */
+const appView = (answer) => ({
+  from(table) {
+    const filters = {}
+    const q = new Proxy(
+      {},
+      {
+        get(_, name) {
+          if (name === 'then') return (yes, no) => Promise.resolve(answer(table, filters)).then(yes, no)
+          return (...args) => ((filters[name] = [...(filters[name] || []), args]), q)
+        },
+      },
+    )
+    return q
+  },
+})
+const block = (did) => ({ value: { subject: did } })
+
+await check('a follow that couldn’t be looked up is not known, and is asked again', async () => {
+  let failing = true
+  globalThis.__world = { store: {}, supabase: appView((table, f) => (f.eq[0][1] === MIRA && failing ? { count: null, error: { message: '503' } } : { count: 1, error: null })) }
+  const F = await load('src/services/feedService.js', { 'supabase.js': HOOKED['supabase.js'] })
+  eq(await F.loadRelationship(ME, MIRA), { viewerFollowsOwner: true, ownerFollowsViewer: null })
+  failing = false
+  eq(await F.loadRelationship(ME, MIRA), { viewerFollowsOwner: true, ownerFollowsViewer: true })
+})
+
+await check('Home’s friends leave out someone you blocked, though the feed didn’t load again', async () => {
+  const world = (globalThis.__world = { store: people({ follows: [block(MIRA), block(SAM)], blocks: [] }), supabase: {}, sync: { online: true } })
+  const now = new Date(2026, 9, 19, 9, 41)
+  const item = (did) => ({ actorDid: did, actorName: did.slice(-4), name: 'Run', substrate: 'number', createdAt: new Date(2026, 9, 19, 8, 0).toISOString(), date: '2026-10-19' })
+  const items = [item(MIRA), item(SAM)]
+  world.items = items
+  const M = await load({ Home: 'src/hooks/useHomeFriends.js', React: 'react' }, { ...HOOKED, 'useFeed.js': 'export const useFeed = () => ({ items: globalThis.__world.items, loading: false, failed: true, refresh() {} })' })
+  const h = M.React.renderHook(() => M.Home.useHomeFriends(now, ME))
+  h.render()
+  eq(h.result.people.map((p) => p.did).sort(), [MIRA, SAM])
+  world.store = people({ ...world.store, blocks: [block(MIRA)] })
+  h.render()
+  eq(h.result.people.map((p) => p.did), [SAM])
+})
+
+await check('someone you blocked is named as blocked before your own records load, and an unblock takes at once', async () => {
+  const world = (globalThis.__world = { people, store: people({ status: 'error', blocks: [] }), supabase: appView(() => ({ data: [{ did: ME, subject_did: MIRA }, { did: SAM, subject_did: ME }], error: null })) })
+  const M = await load({ Blocks: 'src/hooks/useChallengeBlocks.js', React: 'react' }, HOOKED)
+  const seen = (did) => {
+    const h = M.React.renderHook(() => M.Blocks.useBlockedBy(ME, did))
+    h.render()
+    return h
+  }
+  const mira = seen(MIRA)
+  await tick()
+  eq([mira.result.known, mira.result.iBlocked, mira.result.blocked], [true, true, false], 'the AppView says so')
+  await M.Blocks.unblockAccount(ME, MIRA)
+  eq(seen(MIRA).result.iBlocked, false, 'and is behind once you unblock them')
+  const sam = seen(SAM).result
+  eq([sam.iBlocked, sam.blocked], [false, true], 'they blocked you')
+  // The store's own block counts whatever the AppView has.
+  world.store = people({ status: 'ready', loadedAt: 1, blocks: [block(SAM)] })
+  eq(seen(SAM).result.iBlocked, true)
+  // Every screen's Unblock goes this way, or the AppView's row would stand.
+  const screens = fs.readdirSync(path.join(ROOT, 'src/screens'), { recursive: true }).filter((f) => /^(?!.* \d\.).*\.jsx$/.test(f))
+  eq(screens.filter((f) => /\bunblockUser\b/.test(fs.readFileSync(path.join(ROOT, 'src/screens', f), 'utf8'))), [])
+})
+
+await check('a profile whose handle got no answer says so and asks again; an account nobody has is gone', async () => {
+  globalThis.__world = { store: {}, supabase: null }
+  const saved = globalThis.fetch
+  let status = 503
+  let asked = 0
+  globalThis.fetch = async () => (asked++, status === 200 ? json({ did: MIRA }) : json({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, status))
+  try {
+    const M = await load({ Who: 'src/hooks/useResolvedDid.js', React: 'react' }, HOOKED)
+    const h = M.React.renderHook(() => M.Who.useResolvedActor('mira.test'))
+    h.render()
+    eq(h.result.status, 'resolving')
+    await tick()
+    eq(h.result.status, 'failed')
+    status = 200
+    h.result.retry()
+    await tick()
+    eq([h.result.status, h.result.did, asked], ['ready', MIRA, 2])
+    status = 400
+    const nobody = M.React.renderHook(() => M.Who.useResolvedActor('@nobody.test'))
+    nobody.render()
+    await tick()
+    eq(nobody.result.status, 'missing')
+    // The profile page has no lookup of its own, which took every failure as gone.
+    const page = fs.readFileSync(path.join(ROOT, 'src/screens/profile/Profile.jsx'), 'utf8')
+    if (!/useResolvedActor\(/.test(page) || !/status === 'failed' \? \(\s*<MissingRecord/.test(page)) throw new Error('the profile page doesn’t say a lookup failed')
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+await check('signing in: only an answer that says no account has the handle reads so', async () => {
+  const saved = globalThis.fetch
+  let answer
+  globalThis.fetch = async () => answer()
+  try {
+    const I = await load('src/services/identityService.js')
+    const asked = async (a) => {
+      answer = a
+      return I.resolveSignInIdentity('mira.test').then(
+        () => 'found',
+        (e) => e.name,
+      )
+    }
+    const NOBODY = {
+      'the AppView and the reference PDS': () => json({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, 400),
+      'by the lexicon’s name': () => json({ error: 'HandleNotFound', message: 'x' }, 400),
+      'with a 404': () => json({ error: 'HandleNotFound', message: 'Handle not found' }, 404),
+      'no handle is written so': () => json({ error: 'InvalidRequest', message: 'Error: Params/handle must be a valid handle' }, 400),
+    }
+    const UNASKED = {
+      ...NO_ANSWER,
+      'a 403': () => json({ error: 'Forbidden', message: 'Forbidden' }, 403),
+      'a firewall’s page': () => page('<html>Unable to resolve handle</html>', 403),
+      'a firewall in its words': () => json({ message: 'Handle not found' }, 403),
+      'a refusal of something else': () => json({ error: 'InvalidRequest' }, 400),
+      'a timeout': () => json({ error: 'RequestTimeout' }, 408),
+      'too many requests': () => json({ error: 'RateLimitExceeded' }, 429),
+      'an answer with no account in it': () => json({}),
+      'a page in its place': () => page('<html>'),
+      'an array': () => json(['Unable to resolve handle'], 400),
+    }
+    for (const [who, a] of Object.entries(NOBODY)) eq(await asked(a), 'IdentityNotFoundError', who)
+    for (const [who, a] of Object.entries(UNASKED)) eq(await asked(a), 'IdentityLookupError', who)
+  } finally {
+    globalThis.fetch = saved
+  }
+})
+
+/* ------------------------- "Sign out again to discard it.", a double press */
+
+/** The page's clock, in the check's hands: `at(ms)` moves it on. */
+function pressClock() {
+  let t = 5000
+  performance.now = () => t
+  return { at: (ms) => void (t += ms), done: () => void delete performance.now }
+}
+
+await check('a clock only this device has is discarded by a second press that was read, not by a double one', async () => {
+  // Running on a tracker in a space that hasn't loaded, so its session can't be saved.
+  device({ [`tracker-cache-v2-${ME}`]: JSON.stringify({ trackers: [], runningTimer: { trackerUri: `at:space/${ME}/app.ethogram.personal/self/${ME}/app.ethogram.time/reading`, startedAt: '2026-10-05T10:00:00.000Z' } }) })
+  const client = `
+    export const isSignInReturn = () => false
+    export class BackendOAuthClient {
+      userDid = '${ME}'
+      onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
+      accounts() { return [] }
+      nextAccount() { return null }
+      async signOut() { return { next: null } }
+    }`
+  const down = async () => {
+    throw Object.assign(new Error('down'), { status: 503 })
+  }
+  const clock = pressClock()
+  try {
+    const { Auth, Store, Toasts } = await load({ Auth: 'src/hooks/useAuth.js', Store: 'src/state/trackerStore.js', Toasts: 'src/state/toastStore.js' }, { 'oauth-client-backend.js': client })
+    Store.initTrackers({ com: { atproto: { repo: { listRecords: down, getRecord: down, describeRepo: down }, space: {} } } }, ME, 'me.test')
+    const press = async (after) => {
+      clock.at(after)
+      return (await Auth.signOutEverywhere({ reload: false })).ok
+    }
+    eq(Store.isLocalClock(), true)
+    eq([await press(0), await press(120), await press(400)], [false, false, false], 'a double press, and a hasty third')
+    eq([await press(61000), await press(300)], [false, false], 'a minute on it is asked again')
+    eq([await press(300), Store.isLocalClock()], [true, false], 'the words were up 0.6 s: out, the clock with it')
+  } finally {
+    clock.done()
+    delete globalThis.localStorage
+  }
+})
+
+await check('Accounts, Edit: a clock is asked for the same way, and a double press takes one account, out or forgotten', async () => {
+  const world = (globalThis.__world = { clocks: [MIRA], out: [], gone: [] })
+  const useAuth = `
+    const w = globalThis.__world
+    export const useAuth = () => ({
+      signOutAccount: async (did, o) => {
+        if (!o.discardClock && w.clocks.includes(did)) return { ok: false, reason: 'clock' }
+        w.out.push(did)
+        return { ok: true }
+      },
+      forgetCosts: async () => ({ unsent: 0, flagged: false }),
+      forgetAccount: async (did) => !!w.gone.push(did),
+    })`
+  const clock = pressClock()
+  try {
+    const M = await load({ Out: 'src/screens/accounts/useSignOutOther.js', Gone: 'src/screens/accounts/useForget.js', React: 'react' }, { react: MINI_REACT, 'useAuth.js': useAuth })
+    const said = []
+    const say = (words) => said.push(words)
+    const h = M.React.renderHook(() => ({ signOut: M.Out.useSignOutOther(say), forget: M.Gone.useForget(say) }))
+    h.render()
+    const [mira, sam] = [MIRA, SAM].map((did) => ({ did, handle: `${did.slice(8)}.test` }))
+    const press = async (after, what, account) => {
+      clock.at(after)
+      await h.result[what](account)
+      return [world.out.length, world.gone.length]
+    }
+    eq([await press(0, 'signOut', mira), await press(120, 'signOut', mira), said.length], [[0, 0], [0, 0], 1], 'asked once, a double press or not')
+    eq([await press(600, 'signOut', mira), said.at(-1)], [[1, 0], null], 'read, and pressed again')
+    world.clocks = []
+    eq([await press(120, 'signOut', sam), await press(600, 'signOut', sam)], [[1, 0], [2, 0]], 'the row that came up under the finger')
+    eq([await press(120, 'forget', sam), await press(600, 'forget', sam)], [[2, 0], [2, 1]], 'its button is Forget now: the end of a double press on Sign out forgets nobody')
+    eq([await press(120, 'signOut', mira), await press(600, 'signOut', mira)], [[2, 1], [3, 1]], 'and the end of one on Forget signs nobody out')
+    eq([world.out, world.gone], [[MIRA, SAM, MIRA], [SAM]])
+  } finally {
+    clock.done()
+  }
+})
+
+await check('access given in another tab: asking for it learns it is there', async () => {
+  const saved = { fetch: globalThis.fetch, window: globalThis.window }
+  device()
+  globalThis.window = { location: { origin: 'https://app.test', pathname: '/trackers', search: '', href: '' } }
+  const NSID = 'buzz.bookhive.book'
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/oauth/step-up')) return json({ success: true, already: true })
+    if (String(url).includes('/oauth/session')) return json({ authenticated: true, did: ME, handle: 'me.test', grants: { repo: true, collections: [NSID] } })
+    throw new Error(`unexpected ${url}`)
+  }
+  try {
+    const { BackendOAuthClient } = await load('oauth-client-backend.js')
+    const c = new BackendOAuthClient()
+    Object.assign(c, { backendUrl: 'https://backend.test', sessionToken: 't', session: { did: ME }, grants: { repo: true, collections: [] } })
+    eq(c.hasWriteAccess(NSID), false)
+    eq(await c.requestAccess([NSID]), { already: true })
+    eq(c.hasWriteAccess(NSID), true)
+  } finally {
+    Object.assign(globalThis, saved)
+    delete globalThis.localStorage
+  }
+})
+
+/* ------------------------------------------------- your Bluesky profile */
+
+await check('Edit profile: a Bluesky profile that wasn’t read is not “none”, and asked again', async () => {
+  let answer = NO_ANSWER['a server error']
+  const { H, Sync, Store, React } = await load(
+    { H: 'src/hooks/useProfileDraft.js', Sync: 'src/state/syncStore.js', Store: 'src/state/trackerStore.js', React: 'react' },
+    { react: HOOKED.react, 'useAuth.js': HOOKED['useAuth.js'], 'useAvatarUrl.js': 'export const useAvatarUrl = () => null' },
+  )
+  device()
+  const profile = () => json({ uri: `at://${ME}/app.bsky.actor.profile/self`, cid: BLOCK, value: { displayName: 'Alex' } })
+  const client = agentThrough((url) => (url.searchParams.get('collection') === 'app.bsky.actor.profile' ? answer() : url.pathname.endsWith('getRecord') ? NO_RECORD['the reference PDS']() : json({ records: [] })))
+  const form = React.renderHook(() => H.useProfileDraft())
+  form.render()
+  const said = async () => {
+    await tick(60)
+    return [form.result.hasBsky, form.result.bskyFailed, form.result.lookingForBsky]
+  }
+  try {
+    Store.initTrackers(client, ME, 'me.test')
+    eq(await said(), [false, true, false], 'it didn’t load, which is not that there is none')
+    answer = profile
+    form.result.lookForBsky()
+    eq(await said(), [true, false, false], 'Try again finds it')
+    answer = NO_ANSWER['a front server’s page']
+    eq(await thrown(() => Store.importBskyProfile()).then((e) => !!e), true, 'nor is importing one that can’t be read “none to import”')
+    form.result.lookForBsky()
+    eq(await said(), [false, true, false])
+    Sync.setSync({ online: false })
+    answer = NO_RECORD['the reference PDS']
+    eq(await said(), [false, true, false], 'offline, nothing is asked')
+    Sync.setSync({ online: true })
+    eq(await said(), [false, false, false], 'the connection back, it is asked again: there is none')
+    eq(await Store.importBskyProfile(), { ok: false, empty: true })
+  } finally {
+    form.unmount()
+    Store.resetTrackers()
+    delete globalThis.localStorage
+  }
+})
+
+/* ------------------------------- leaving with a change only the page has */
+
+const CLIENT = `
+export const isSignInReturn = () => false
+export class BackendOAuthClient {
+  constructor() { Object.assign(this, globalThis.__client) }
+  onAccountsChange() {} onDataDeleted() {} onChange() {} refreshAgents() {}
+  accounts() { return [{ did: this.userDid, active: true, signedIn: true }] }
+  nextAccount() { return null }
+  async initialize() { return { authenticated: true, session: { did: this.userDid } } }
+  async signOut() { this.left.push('signed out'); return { next: null } }
+  async switchTo(did) { this.left.push(did); return { ok: true } }
+  signIn(handle) { this.left.push('to sign in as ' + handle) }
+  async requestAccess() { this.left.push('to give access'); return { redirecting: true } }
+}`
+/** The app signed in as ME in a browser with no database, one drink logged. */
+async function unstoredLog() {
+  device()
+  const saw = { left: [], said: [], puts: 0, down: true }
+  const gone = () => {
+    throw Object.assign(new Error('down'), { status: 503 })
+  }
+  const water = { uri: `at://${ME}/app.ethogram.number/water`, cid: 'c', value: { $type: 'app.ethogram.number', name: 'Water', inputMethod: 'counter', visibility: 'public', createdAt: '2026-10-01T10:00:00.000Z' } }
+  const repo = {
+    listRecords: async ({ collection }) => ({ data: { records: collection === 'app.ethogram.number' ? [water] : [] } }),
+    getRecord: async () => {
+      throw Object.assign(new Error('Could not locate record'), { status: 400, code: 'RecordNotFound' })
+    },
+    describeRepo: async () => ({ data: { collections: [] } }),
+    putRecord: async () => (saw.down ? gone() : ((saw.puts += 1), { data: {} })),
+    deleteRecord: async () => (saw.down ? gone() : { data: {} }),
+  }
+  globalThis.__client = { userDid: ME, left: saw.left, said: saw.said }
+  // The browser's own question, asked by whoever listens for the page closing.
+  const closing = new Set()
+  globalThis.window = { addEventListener: (type, fn) => type === 'beforeunload' && closing.add(fn), removeEventListener: () => {}, location: { search: '' } }
+  globalThis.document = { addEventListener: () => {}, removeEventListener: () => {}, visibilityState: 'visible' }
+  saw.asksToClose = () => {
+    const e = { preventDefault: () => (e.asked = true), asked: false }
+    closing.forEach((fn) => fn(e))
+    return e.asked
+  }
+  const app = await load({ Auth: 'src/hooks/useAuth.js', Store: 'src/state/trackerStore.js', Sync: 'src/state/syncStore.js', Overlays: 'src/app/overlays.js', Ui: 'src/state/uiStore.js' }, {
+    'oauth-client-backend.js': CLIENT,
+    'toastStore.js': 'export const pushToast = (message) => globalThis.__client.said.push(message); export const dismissToast = () => {}; export const toastShowing = () => false',
+  })
+  app.Ui.setLeaveHandler(app.Overlays.leaveHandler) // as the root does
+  await app.Auth.startAuth()
+  app.Store.initTrackers({ com: { atproto: { repo, space: {} } } }, ME, 'me.test')
+  for (let i = 0; i < 200 && app.Store.getTrackerState().status !== 'ready'; i++) await tick()
+  await app.Store.logNumber(app.Store.getTrackerState().trackers[0], 3)
+  return { ...app, saw }
+}
+const nothingLeft = () => {
+  delete globalThis.localStorage
+  delete globalThis.__client
+  delete globalThis.window
+  delete globalThis.document
+}
+
+await check('leaving an account: a change the browser wouldn’t store is sent first', async () => {
+  for (const leave of [(a) => a.signOutEverywhere({ reload: false }), (a) => a.switchAccount(MIRA, { reload: false })]) {
+    const { Auth, saw } = await unstoredLog()
+    try {
+      saw.down = false
+      eq([(await leave(Auth)).ok, saw.puts > 0, saw.left.length], [true, true, 1])
+    } finally {
+      nothingLeft()
+    }
+  }
+})
+
+await check('…and what the question says isn’t said beside it', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(await Auth.unkeptChanges(), 1)
+    await Store.flush()
+    await tick(20)
+    eq(saw.said, [], 'nor by a later pass')
+    await Store.logNumber(Store.getTrackerState().trackers[0], 4)
+    await Store.flush()
+    await tick(20)
+    eq(saw.said, ['Couldn’t queue an offline change.'], 'another change is')
+  } finally {
+    nothingLeft()
+  }
+})
+
+await check('…and when it can’t be, nobody leaves before they were told it is lost', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(await Auth.changesLeft(), { pending: 1, unkept: 1 })
+    eq(await Auth.switchAccount(MIRA, { reload: false }), { ok: false, reason: 'pending', pending: 1, unkept: 1 }, 'a switch')
+    eq(await Auth.signOutEverywhere({ reload: false }), { ok: false, reason: 'unkept', unkept: 1 }, 'a sign-out')
+    eq([saw.left, Object.values(Store.getTrackerState().entriesByTracker).flat().length], [[], 1], 'still here, the drink with it')
+    eq((await Auth.signOutEverywhere({ reload: false, unkept: 1 })).ok, true, 'and told, they may')
+    eq(saw.left, ['signed out'])
+  } finally {
+    nothingLeft()
+  }
+})
+
+// Off to another site and back: signing in again, write access, Stripe (whose
+// two forms go on mayLeave's word, hooks/useSupportInfo.js).
+const TRIPS = {
+  'signing in again': (a) => a.login('me.test'),
+  'write access': (a) => a.requestAccess(['fm.teal.alpha.feed.play']),
+  Stripe: async (a) => (await a.mayLeave()) && globalThis.__client.left.push('to Stripe'),
+}
+
+await check('a trip to another site: a change the browser wouldn’t store is sent first', async () => {
+  for (const [what, go] of Object.entries(TRIPS)) {
+    const { Auth, Overlays, saw } = await unstoredLog()
+    try {
+      saw.down = false
+      await go(Auth)
+      eq([saw.puts > 0, saw.left.length, Overlays.getOverlays().open.length, saw.asksToClose()], [true, 1, 0, false], what)
+    } finally {
+      nothingLeft()
+    }
+  }
+})
+
+await check('…and when it can’t be, the person is asked, and may stay', async () => {
+  for (const [what, go] of Object.entries(TRIPS)) {
+    const { Auth, Overlays, Ui, saw } = await unstoredLog()
+    const asked = async () => {
+      for (let i = 0; i < 200 && !Overlays.getOverlays().open.length; i++) await tick()
+      const [o] = Overlays.getOverlays().open
+      eq([o?.kind, o?.payload.unkept], ['leave', 1], `${what}: asked`)
+      Overlays.closeOverlay(o.id)
+      return o.payload.answer
+    }
+    try {
+      let trip = go(Auth)
+      const twice = go(Auth)
+      ;(await asked())(false)
+      await Promise.all([trip, twice])
+      eq([saw.left, Overlays.getOverlays().open.length, saw.asksToClose()], [[], 0, true], `${what}: stayed, asked once for a double press`)
+      Ui.setLeaveHandler(null)
+      await go(Auth)
+      eq(saw.left, [], `${what}: nobody to ask, and it stays`)
+      Ui.setLeaveHandler(Overlays.leaveHandler)
+      trip = go(Auth)
+      ;(await asked())(true)
+      await trip
+      eq([saw.left.length, saw.asksToClose()], [1, false], `${what}: left, and the browser doesn’t ask again`)
+    } finally {
+      nothingLeft()
+    }
+  }
+})
+
+await check('closing the tab: the browser asks only while a change is kept nowhere else', async () => {
+  const { Auth, Store, saw } = await unstoredLog()
+  try {
+    eq(saw.asksToClose(), true, 'not stored, and not sent')
+    saw.down = false
+    await Store.flush()
+    eq([saw.puts > 0, saw.asksToClose()], [true, false], 'sent')
+    const at = saw.left.length
+    Auth.login('me.test')
+    eq(saw.left.length, at + 1, 'with nothing to lose a sign-in starts at once')
+    saw.down = true
+    await Store.logNumber(Store.getTrackerState().trackers[0], 4)
+    eq(saw.asksToClose(), true, 'another')
+    eq((await Auth.signOutEverywhere({ reload: false, unkept: 1 })).ok, true)
+    eq(saw.asksToClose(), false, 'a sign-out that said it is lost is not asked about again')
+  } finally {
+    nothingLeft()
+  }
+})
+
+/* ---------------------------------------------------------------- result */
+
+console.log(`\n${passed} passed, ${failed} failed`)
+process.exit(failed ? 1 : 0)

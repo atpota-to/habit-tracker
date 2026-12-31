@@ -17,8 +17,8 @@ import Testing
         (String(repeating: "a", count: 56), "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"),
         (String(repeating: "a", count: 64), "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"),
         (String(repeating: "a", count: 1000), "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3"),
-        ("at://did:plc:abc/to.atpota.tracker.number/3kabc|2026-10-20",
-         "7ebbbbaa99dd049c300f2549af54a74070fac53f3fcbf0635b8d23a8ebdb31ca"),
+        ("at://did:plc:abc/app.ethogram.number/3kabc|2026-10-20",
+         "d4eebfed78a8aaaeed1e26ad9ea1db437df7e7e4da9a6f2eee207323689aaa1c"),
         ("did:plc:me|did:plc:you", "2aa527c531c1a91a80ec207a526e7deb13febc5e8c8a405fa0aef8d7b7622be9"),
         // Node: the two-block tail (119, 120) and two whole blocks (128); non-ASCII
         (String(repeating: "a", count: 119), "31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb"),

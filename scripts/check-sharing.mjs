@@ -116,7 +116,7 @@ const mood = tracker('Mood')
 const water = tracker('Water')
 const stretch = tracker('Stretch')
 const session = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
-const SPACE = `at://${PREVIEW_DID}/space/app.ethogram.personal/self`
+const SPACE = `at:space/${PREVIEW_DID}/app.ethogram.personal/self`
 const pulse = { uri: `${SPACE}/${PREVIEW_DID}/app.ethogram.number/p1`, space: SPACE, value: { name: 'Resting pulse', visibility: 'public' } }
 const MIRA = 'did:plc:mira7okafor7fixturez'
 
@@ -220,7 +220,7 @@ await check('referralInvitePayload: the invite, the card and the ?ref link', () 
   eq(q.get('ref'), 'alexrivera.bsky.social', 'the referral code')
   eq(q.get('to'), '/', 'lands on Home')
   eq(q.get('kind'), 'referral', 'the referral OG card')
-  ok(p.link === shareUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Check in once or twice a day. Track anything.', handle: 'alexrivera.bsky.social', ref: 'alexrivera.bsky.social', to: '/' }), 'shareUrl, built from the session')
+  ok(p.link === shareUrl({ kind: 'referral', title: 'Join @alexrivera.bsky.social on Ethogram', subtitle: 'Track anything in your life, alone or with friends.', handle: 'alexrivera.bsky.social', ref: 'alexrivera.bsky.social', to: '/' }), 'shareUrl, built from the session')
   ok(JSON.stringify(p.embed) === JSON.stringify(T.inviteCardEmbed({ link: p.link, handle: 'alexrivera.bsky.social' })), 'inviteCardEmbed')
   eq(p.embed.external.title, 'Join @alexrivera.bsky.social on Ethogram', 'the card title')
   eq(T.referralInvitePayload({ session: { did: PREVIEW_DID } }).embed.external.title, 'Join on Ethogram', 'no handle: no stray space')
@@ -276,6 +276,7 @@ await check('shareBoard: a chart’s post is its tile’s figure, linking to its
   eq(lines[0], 'Weekly review:', 'the board’s name heads it')
   ok(lines.includes(B.chartLine(runChart, run, entries(run))), `Run’s figure as its tile shows it (${b.message})`)
   ok(!/Mood/.test(words(b)), 'nothing of Mood in the post or the card')
+  ok(b.embed.external.description.endsWith('. Track anything in your life, alone or with friends.'), `the card ends on the app’s one line (${b.embed.external.description})`)
   eq(b.omitted, ['Mood'], 'Mood named as left out')
   eq(C.composerPrivacy({ payload: b }), 'Bluesky posts are public, so Mood is left out.', 'and the composer says so')
   eq(b.subject, weekly.uri, 'names the board')
@@ -295,7 +296,7 @@ await check('shareLog: a weekly summed goal posts its week, never the all-time t
   const post = T.accountabilityPost({ name: 'Run', substrate: 'number', figure: f, share: run.value.share || null, handle: session.handle, ref: session.handle })
   eq(post.message, 'Run this week: 14.1 of 20 km', 'worded as a total')
   ok(!/163/.test(words(post)), 'the all-time sum appears nowhere')
-  eq(post.embed.external.description, '14.1 of 20 km this week · Check in once or twice a day. Track anything.', 'the card')
+  eq(post.embed.external.description, '14.1 of 20 km this week · Track anything in your life, alone or with friends.', 'the card')
   eq(params(post.link).get('value'), '14.1 of 20 km this week', 'the OG value')
   const goal = T.accountabilityPost({ name: 'Run', substrate: 'number', event: 'goal', figure: { ...f, valueText: '20.3 of 20 km' } })
   eq(goal.message, 'Hit my goal on Run this week: 20.3 of 20 km.', 'a goal reached, in its week')
@@ -873,7 +874,7 @@ await check('shareCompose: a settings preview reads the visibility on screen', (
   eq(C.offProfileName(run('public'), { visibility: 'bogus' }), null, 'an unknown word falls back to the saved one')
   eq(C.offProfileName(run(undefined)), 'Run', 'no visibility saved reads as off your profile (the store’s default)')
   eq(C.offProfileName({ uri: run().uri, value: { visibility: 'unlisted' } }), '', 'unnamed: the sentence says This tracker')
-  eq(C.offProfileName({ ...run('unlisted'), space: 'at://did:plc:x/space/app.ethogram.personal/self' }), null, 'in a space: refused outright, not this sentence')
+  eq(C.offProfileName({ ...run('unlisted'), space: 'at:space/did:plc:x/app.ethogram.personal/self' }), null, 'in a space: refused outright, not this sentence')
   eq(C.offProfileName(null), null, 'nothing named')
   eq(
     C.composerPrivacy({ payload: { message: 'x', visibility: 'unlisted' }, offProfile: C.offProfileName(run('public'), { visibility: 'unlisted' }) }),
@@ -966,6 +967,19 @@ await check('postService: a message the composer’s budget accepts is posted wh
   const agent2 = fakeAgent()
   await sendComposedPost(agent2, PREVIEW_DID, { message: 'z'.repeat(400) })
   ok(points(agent2.calls.put[0].record.text) <= POST_MAX_GRAPHEMES, 'an over-long message is still clamped by the service')
+})
+
+/* --------------------------------------------------------- where /s lands */
+
+await check('/s lands on a path of this site, whatever `to` says', async () => {
+  const { default: share } = await import('../api/share.js')
+  const lands = async (to) => {
+    const res = share(new Request(`https://app.test/s?${new URLSearchParams({ title: 'Run', ref: 'mira.test', to })}`))
+    return [res.status, /<a href="([^"]*)">/.exec(await res.text())?.[1]]
+  }
+  for (const to of ['//', '///', '//a b/x', '/\\', '//evil.test/x', '/\\evil.test', 'https://evil.test', '']) eq(await lands(to), [200, '/?ref=mira.test'], `to=${to}`)
+  eq(await lands('/profile/mira.test'), [200, '/profile/mira.test?ref=mira.test'])
+  eq(await lands('/x/..//evil.test'), [200, '/evil.test?ref=mira.test'], 'never another site')
 })
 
 /* ----------------------------------------------------------------- copy */

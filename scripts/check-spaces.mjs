@@ -10,11 +10,13 @@
  *   - the personal space and group rows, and Just you's forms: their
  *     private columns and a workout's private routes (D-28, P8.6);
  *   - a new group's draft: what stops Create, what the foot says, what
- *     createGroup is given, whether a failed create made it, and what a
+ *     createGroupSteps is given, whether a failed create made it, and what a
  *     half-made group is missing;
  *   - making a group step by step (utils/spacesCreate.js#runGroupSteps)
  *     with writes that fail on cue, and the store's createGroupSteps and
- *     refreshSpaces against a fake agent;
+ *     refreshSpaces against a fake agent; and press by press
+ *     (utils/groupMaking.js): one that stopped is gone on with, never made
+ *     twice, and whoever is picked meanwhile is added or still to add;
  *   - what deleting a group takes with it;
  *   - a group board as Standings rows, your place, the line under it
  *     (the combined total, decision D-9), against the preview fixture's
@@ -97,7 +99,7 @@ const { buildFixture, buildSpaceFixture, PREVIEW_DID, ARTBOARD_NOW } = await imp
 const { challengeProgressFor, rankParticipants } = await import('../src/utils/challenge.js')
 const { deriveGoalStatus } = await import('../src/utils/goals.js')
 const { substrateOf } = await import('../src/constants/kinds.js')
-const { rankRows } = await import('../src/utils/groups.js')
+const { boardRows, rankRows } = await import('../src/utils/groups.js')
 const U = await import('../src/utils/units.js')
 
 let failed = 0
@@ -208,7 +210,7 @@ group('the Settings row', () => {
 })
 
 group('your space and your groups', () => {
-  const sp = 'at://did:x/space/app.ethogram.personal/self'
+  const sp = 'at:space/did:plc:x/app.ethogram.personal/self'
   const spaceOf = (t) => t.space || null
   const ts = [{ uri: 'a', space: sp }, { uri: 'b', space: null }, { uri: 'c', space: sp, value: { archivedAt: 'x' } }, { uri: 'd', space: 'other' }]
   check('trackers in a space, archived ones too', () => eq(V.trackersInSpace(ts, sp, spaceOf).map((t) => t.uri), ['a', 'c']))
@@ -241,7 +243,7 @@ group('a new group', () => {
     ok(/private spaces/.test(keep(V.newGroupProblem({ name: 'Crew' }, { supported: false })).message))
     eq(V.newGroupProblem({ name: 'Crew' }), null)
   })
-  check('what createGroup is given: trimmed, clamped, each DID once, never yours', () => {
+  check('what createGroupSteps is given: trimmed, clamped, each DID once, never yours', () => {
     const long = 'x'.repeat(150)
     const d = V.cleanGroupDraft({ name: `  ${long}  `, description: '  ', members: [{ did: 'did:a' }, 'did:b', { did: 'did:a' }, { did: 'did:me' }, { did: 'nope' }, null] }, 'did:me')
     eq(d.name.length, V.GROUP_NAME_MAX)
@@ -287,7 +289,7 @@ const stepOps = (fail = null, log = []) => ({
   createSpace: async () => {
     log.push('space')
     if (fail === 'space') throw new Error('net')
-    return 'at://me/space/g/1'
+    return 'at:space/did:plc:me/g/1'
   },
   putMember: async (uri, d) => {
     log.push(d)
@@ -313,17 +315,17 @@ R.again = await runSteps('b', R.member)
 
 group('making a group, step by step', () => {
   check('everyone once, you first', () => eq(C.groupMembersToAdd('me', ['a', 'b', 'me', 'a', null]), ['me', 'a', 'b']))
-  check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at://me/space/g/1', true, []]))
+  check('all done: no failure, named', () => eq([R.done.failed, R.done.uri, R.done.named, R.done.pending], [null, 'at:space/did:plc:me/g/1', true, []]))
   check('the space step: no uri, everyone still to add', () => eq([R.space.failed, R.space.uri, R.space.pending], ['space', null, ['me', 'a', 'b']]))
   check('a person: the uri, who is left (from them on), no name', () =>
-    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at://me/space/g/1', ['b'], false]))
+    eq([R.member.failed, R.member.uri, R.member.pending, R.member.named], ['members', 'at:space/did:plc:me/g/1', ['b'], false]))
   check('the name: everyone in, not named', () => eq([R.name.failed, R.name.pending, R.name.named], ['name', [], false]))
   check('carrying on adds only who is left, then names it', () => {
     eq(R.resumeLog, ['b', 'name'], 'no second space, nobody twice')
     eq([R.resumed.failed, R.resumed.named], [null, true])
   })
   check('carrying on after the name only names it', () => eq(R.renameLog, ['name']))
-  check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at://me/space/g/1', ['b']]))
+  check('a second stop keeps the same group and who is left', () => eq([R.again.failed, R.again.uri, R.again.pending], ['members', 'at:space/did:plc:me/g/1', ['b']]))
 })
 
 group('a group board (the fixture’s Crew 400 km)', () => {
@@ -344,11 +346,11 @@ group('a group board (the fixture’s Crew 400 km)', () => {
     rankParticipants(rows).map((r) => ({ id: r.did, did: r.did, name: r.displayName, current: r.status?.current ?? null, progress: r.status?.progress ?? null, you: r.did === PREVIEW_DID })),
     v,
   )
-  const board = V.groupBoardRows(ranked, v, { hrefFor: (did) => `/profile/${did}` })
-  const linked = V.groupBoardRows(
+  const board = boardRows(ranked, v, { hrefFor: (did) => `/profile/${did}` })
+  const linked = boardRows(
     ranked.map((r) => ({ ...r, trackerUri: r.you ? null : `${sf.groupUri}/${r.did}/app.ethogram.number/t1` })),
     v,
-    { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice(5)}` : `/profile/${did}`) },
+    { hrefFor: (did, r) => (r.trackerUri ? `/space/${r.trackerUri.slice('at:space/'.length)}` : `/profile/${did}`) },
   )
   check('ranked by km, yours named You and not linked', () => {
     eq(board.map((r) => [r.rank, r.name, r.value]), [
@@ -367,6 +369,11 @@ group('a group board (the fixture’s Crew 400 km)', () => {
   check('bars are a fraction of the leader', () => {
     eq(board[0].fraction, 1)
     ok(board[2].fraction > 0.3 && board[2].fraction < 0.35, String(board[2].fraction))
+  })
+  check('who went in is named, never one who was refused', () => {
+    eq(V.addedWords(['Sam Lee'], 'Crew km'), 'Sam Lee is in Crew km now.')
+    eq(V.addedWords(['Sam Lee', 'Ana Ruiz'], 'Crew km'), '2 people are in Crew km now.')
+    eq([V.addedWords([], 'Crew km'), V.addedWords([''], '')], ['', 'A member is in the group now.'])
   })
   check('your place, in ranks', () => {
     eq(V.groupPlace(ranked), { strong: '2nd', rest: 'of 3' })
@@ -421,7 +428,7 @@ group('a measured group board, in each reader’s units (D-25)', () => {
   const read = (system) => {
     U.setUnitsViewer({ system, did: PREVIEW_DID })
     try {
-      return { rows: V.groupBoardRows(ranked, v).map((r) => [r.rank, r.name, r.value]), line: V.boardLine(ranked, v) }
+      return { rows: boardRows(ranked, v).map((r) => [r.rank, r.name, r.value]), line: V.boardLine(ranked, v) }
     } finally {
       U.setUnitsViewer({ system: null, did: null })
     }
@@ -498,30 +505,39 @@ group('deleting a group', () => {
 // naming it, then names it on the carry-on.
 const store = await import('../src/state/spaceStore.js')
 const ME = 'did:plc:me'
-const fake = { spaces: [], members: [], records: [], failMember: null, failList: false }
+const fake = { spaces: [], members: [], policies: [], records: [], failMember: null, failList: false }
 const xrpcError = (status, message) => Object.assign(new Error(message), { status })
 const agent = {
   com: {
     atproto: {
       space: {
-        listSpaces: async () => {
-          if (fake.failList) throw xrpcError(502, 'Bad gateway')
-          return { data: { spaces: fake.spaces.map((uri) => ({ uri })) } }
+        // As the reference host: a listing needs a type (and, for the personal
+        // space, its authority), or the sign-in's grants don't cover it.
+        listSpaces: async ({ limit, spaceType, spaceDid } = {}) => {
+          if (fake.failList === true || (fake.failList === 'pages' && limit !== 1)) throw xrpcError(502, 'Bad gateway')
+          if (!spaceType || (spaceType.endsWith('.personal') && spaceDid !== ME)) throw xrpcError(403, 'Missing required scope')
+          return { data: { spaces: fake.spaces.filter((uri) => uri.split('/')[2] === spaceType).map((space) => ({ space })) } }
         },
         putRecord: async (p) => {
+          if (fake.failName) throw xrpcError(502, 'Bad gateway')
           fake.records.push(p)
           return { data: {} }
         },
-      },
-      simplespace: {
         createSpace: async (p) => {
-          const uri = `at://${ME}/space/${p.type}/${p.skey}`
-          fake.spaces.push(uri)
-          return { data: { uri } }
+          if (!p.policy?.$type) throw xrpcError(400, 'policy is required')
+          fake.beforeCreate?.()
+          const space = `at:space/${ME}/${p.spaceType}/${p.skey}`
+          fake.spaces.push(space)
+          fake.policies.push(p.policy)
+          fake.onCreate?.()
+          return { data: { space } }
         },
-        putMember: async (p) => {
-          if (p.did === fake.failMember) throw xrpcError(400, 'No such account')
-          fake.members.push(p.did)
+      },
+      memberspace: {
+        putMembers: async (p) => {
+          await fake.onMember?.()
+          if (p.members.some((m) => m.did === fake.failMember)) throw xrpcError(400, 'No such account')
+          for (const m of p.members) fake.members.push(m.did)
           return { data: {} }
         },
       },
@@ -546,11 +562,127 @@ fake.failList = false
 S.named = await store.nameGroup(S.half.uri, { name: '  Crew two ' })
 S.renamedLabel = store.getSpaceState().labelsBySpace[S.half.uri]
 
+// Delete account's words and its plan, from this same store.
+const AD = await import('../src/utils/accountDeletion.js')
+const DW = {}
+{
+  const words = () => AD.spacesForWords(store.getSpaceState(), { did: ME })
+  const theirs = 'at:space/did:plc:else/app.ethogram.group/g9'
+  const plan = async (known) => AD.spacesPlan({ ...(await store.refreshSpaces({ force: true })), reason: store.getSpaceState().reason, known })
+  fake.spaces.push(theirs)
+  DW.listed = [await plan(true), words()]
+  fake.failList = true
+  DW.unread = [await plan(true), await plan(false)]
+  fake.failList = 'pages' // it says it has spaces, and doesn't list them
+  DW.unread.push(await plan(false))
+  fake.failList = false
+  fake.spaces.pop()
+  DW.left = [await plan(true), words().theirs]
+}
+
+// Making a group press by press (utils/groupMaking.js), over the same store
+// and host: New group's and Start something together's one way to make one.
+const { groupMaker, unfinished } = await import('../src/utils/groupMaking.js')
+const G = {}
+{
+  const person = (did) => ({ did, handle: did.slice(8), displayName: '' })
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((x) => person(`did:plc:${x}`))
+  const start = () => {
+    Object.assign(fake, { spaces: [], members: [], records: [], failMember: null, failList: false, onMember: null, onCreate: null })
+    const form = { name: 'Crew', members: [a, b] }
+    const maker = groupMaker({ owner: () => ME, draft: () => form, groups: () => store.getSpaceState().groups, steps: store.createGroupSteps, relist: store.refreshSpaces })
+    return { form, maker }
+  }
+  const listed = () => store.getSpaceState().groups.filter((g) => fake.spaces.includes(g.uri)).map((g) => g.uri)
+  const words = (maker, online = true) => V.stoppedGroup(maker.read(), { owner: ME, online })
+
+  // A person the host won't add, and the button pressed twice.
+  let { form, maker } = start()
+  fake.failMember = 'did:plc:b'
+  G.first = await maker.press()
+  G.line = words(maker)
+  G.held = unfinished(maker.read())
+  G.second = await maker.press()
+  G.retried = words(maker)
+  G.offline = words(maker, false).status
+  fake.failMember = null
+  G.third = await maker.press()
+  G.oneGroup = [fake.spaces.length, listed().length, G.third === fake.spaces[0], store.getSpaceState().labelsBySpace[G.third]]
+  G.once = [...fake.members].sort()
+  G.after = unfinished(maker.read())
+
+  // Someone left out of the draft after it stopped is not waited for; someone new is added.
+  ;({ form, maker } = start())
+  fake.failMember = 'did:plc:b'
+  await maker.press()
+  form.members = [a, c]
+  G.swapped = [!!(await maker.press()), [...fake.members], maker.late().length]
+
+  // Picked while it was being made.
+  ;({ form, maker } = start())
+  fake.onMember = () => (form.members = [a, b, c])
+  G.late = [!!(await maker.press()), [...fake.members], maker.late().map((p) => p.did)]
+  ;({ form, maker } = start())
+  fake.failMember = 'did:plc:b'
+  fake.onMember = () => (form.members = [a, b, c])
+  await maker.press()
+  G.lateHalf = [unfinished(maker.read()).pending, words(maker).line]
+  fake.failMember = null
+  G.lateDone = [!!(await maker.press()), fake.members.slice(2), maker.late()]
+  // Everyone was in it and only the name stopped, but for someone picked since.
+  ;({ form, maker } = start())
+  fake.failName = true
+  fake.onMember = () => (form.members = [a, b, d])
+  await maker.press()
+  fake.failName = false
+  G.nameStop = [unfinished(maker.read()).failed, unfinished(maker.read()).pending]
+
+  // The answer to making the space was lost on the way back.
+  ;({ form, maker } = start())
+  fake.onCreate = () => {
+    throw xrpcError(502, 'Bad gateway')
+  }
+  await maker.press()
+  fake.onCreate = null
+  G.lost = [unfinished(maker.read())?.uri === fake.spaces[0], unfinished(maker.read())?.pending]
+  G.lostDone = [!!(await maker.press()), fake.spaces.length]
+  // Lost, and the listing failed too: it looks again before it makes another.
+  ;({ form, maker } = start())
+  fake.onCreate = () => {
+    fake.failList = true
+    throw xrpcError(502, 'Bad gateway')
+  }
+  await maker.press()
+  fake.onCreate = null
+  G.unsure = [maker.read().outcome, words(maker).action, (await maker.press(), words(maker).status)]
+  fake.failList = false
+  await maker.press()
+  G.unsureFound = [unfinished(maker.read())?.uri === fake.spaces[0], fake.spaces.length]
+  // Nothing was made.
+  ;({ form, maker } = start())
+  fake.beforeCreate = () => {
+    throw xrpcError(400, 'No')
+  }
+  await maker.press()
+  fake.beforeCreate = null
+  G.none = [maker.read().outcome, words(maker), V.newGroupWhy({ name: 'Crew' }, { outcome: maker.read().outcome })]
+  maker.edited()
+  G.edited = maker.read().outcome
+  // The spaces read again while it is made: one row.
+  ;({ form, maker } = start())
+  fake.onMember = async () => {
+    fake.onMember = null
+    await store.refreshSpaces()
+  }
+  await maker.press()
+  G.rows = listed().length
+}
+
 // The shared field read: boards that mount together make one request.
 const { loadSpaceFieldShared } = await import('../src/hooks/useSpaceField.js')
 let reads = 0
 const counting = { readSpace: async () => (reads++, { records: [], members: [], partial: false }) }
-const sp1 = 'at://did:plc:me/space/app.ethogram.group/x1'
+const sp1 = 'at:space/did:plc:me/app.ethogram.group/x1'
 const shared = [loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'number'), loadSpaceFieldShared(counting, sp1, 'time')]
 await Promise.all(shared)
 const readsTogether = reads
@@ -563,6 +695,10 @@ const { tabForPath } = await import('../src/app/nav.js')
 
 group('the store’s group steps and listing', () => {
   check('the fake agent passes both gates', () => eq(S.ready, true))
+  check('a friends group is a memberspace that publishes its policy and members to readers', () => {
+    const p = fake.policies[0] || {}
+    eq([p.$type, p.publicRead, p.publishPolicy, p.publishMembers], ['com.atproto.memberspace.policy', false, true, true])
+  })
   check('a stop at a person: the group is in the list, not named, no toast needed', () => {
     eq([S.half.failed, S.half.pending], ['members', ['did:plc:b']])
     eq(S.halfListed, true, 'it can be opened')
@@ -581,13 +717,47 @@ group('the store’s group steps and listing', () => {
   check('nameGroup writes the trimmed name and caches it', () => eq([S.named, S.renamedLabel], [true, 'Crew two']))
 })
 
+group('making a group, press by press', () => {
+  const [A, B, C, D] = ['did:plc:a', 'did:plc:b', 'did:plc:c', 'did:plc:d']
+  check('someone the host won’t add: the group is kept, and what is missing is said', () => {
+    eq([G.first, G.held.pending], [null, [B]])
+    eq(G.line, { title: 'The group is made, but not finished', line: 'Adding people stopped part way, so 1 of the 2 people you picked isn’t in it yet, and it has no name yet.', status: '', action: 'Finish it', busyLabel: 'Finishing' })
+  })
+  check('the next press goes on with that one: one group on the host, one in the list, nobody added twice', () => {
+    eq(G.second, null)
+    eq(G.retried.status, 'It still didn’t finish. Try again in a moment.')
+    eq(G.offline, 'You’re offline. Finishing it needs a connection.')
+    eq(G.oneGroup, [1, 1, true, 'Crew'])
+    eq(G.once, [A, B, ME].sort())
+    eq(G.after, null)
+  })
+  check('someone taken out of the draft isn’t waited for, someone put in is added', () => eq(G.swapped, [true, [ME, A, C], 0]))
+  check('someone picked while it is made is still to add, never left out unsaid', () => {
+    eq(G.late, [true, [ME, A, B], [C]])
+    eq(G.lateHalf, [[B, C], 'Adding people stopped part way, so 2 of the 3 people you picked aren’t in it yet, and it has no name yet.'])
+    eq(G.lateDone, [true, [B, C], []])
+    eq(G.nameStop, ['members', [D]])
+  })
+  check('an answer lost on the way back: the spaces are listed before another is made', () => {
+    eq(G.lost, [true, [ME, A, B]])
+    eq(G.lostDone, [true, 1])
+    eq(G.unsure, ['unsure', 'Check again', 'Still couldn’t tell. Try again in a moment.'])
+    eq(G.unsureFound, [true, 1])
+  })
+  check('nothing was made: said until the draft changes', () => {
+    eq(G.none, ['none', null, 'Nothing was made. Try again.'])
+    eq(G.edited, null)
+  })
+  check('the spaces read again while it is made: it is listed once', () => eq(G.rows, 1))
+})
+
 group('one read for boards that mount together', () => {
   check('the same space and substrate share a read; another substrate has its own', () => eq(readsTogether, 2))
   check('a later ask reads afresh (never a stale field)', () => eq(readsLater, 3))
 })
 
 group('a member’s tracker in a group', () => {
-  const crew = { uri: 'at://did:plc:rowan/space/app.ethogram.group/x1/did:plc:rowan/app.ethogram.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
+  const crew = { uri: 'at:space/did:plc:rowan/app.ethogram.group/x1/did:plc:rowan/app.ethogram.number/t1', substrate: 'number', value: { name: 'Crew km', inputMethod: 'value', unit: 'km', scale: 1, goal: { type: 'reach', aggregation: 'sum', targetValue: 4000 } } }
   check('a cloned challenge goal (a sum, no cadence) reads as a total, not a day', () => eq(goalRowWords(crew), '400 km in all'))
   check('a sum per week still reads a week; one with a cadence keeps it', () => {
     eq(goalRowWords({ ...crew, value: { ...crew.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, period: 'week', scope: 'current' } } }), '20 km a week')
@@ -610,8 +780,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const { SPACE_COLLECTIONS, SPACE_TYPES } = await import('../src/constants/spaces.js')
 const { TRACKER_COLLECTIONS: TC } = await import('../src/services/trackerService.js')
 const spaceSvc = await import('../src/services/spaceService.js')
-const PERS = `at://${ME}/space/${SPACE_TYPES.personal}/self`
-const GRP = `at://${ME}/space/${SPACE_TYPES.group}/g1`
+const PERS = `at:space/${ME}/${SPACE_TYPES.personal}/self`
+const GRP = `at:space/${ME}/${SPACE_TYPES.group}/g1`
 const RIDE = `at://${ME}/${TC.dataset}/ride`
 const T0 = '2026-10-01T08:00:00.000Z'
 const partRec = (rkey, fields, tracker = RIDE) => ({ $type: TC.entryPart, entry: `at://${ME}/${TC.entry}/${rkey}`, tracker, fields, createdAt: T0 })
@@ -743,7 +913,7 @@ group('Just you counts the forms whose private columns it keeps', () => {
     eq(V.namesWords([]), '')
   })
   check('the forms whose private columns it keeps (formsWithPrivateColumns)', () => {
-    const sp = 'at://did:x/space/app.ethogram.personal/self'
+    const sp = 'at:space/did:x/app.ethogram.personal/self'
     const form = (uri, name, fields, space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', visibility: 'public', fields } })
     const ts = [
       form('z', 'Zen', [{ key: 'calm', label: 'Calm', type: 'number', visibility: 'private' }]),
@@ -765,7 +935,7 @@ group('Just you counts the forms whose private columns it keeps', () => {
   })
   check('a workout’s private routes: listed, even with no private column (D-28, P8.6)', () => {
     const { workoutColumns } = WKs
-    const sp = 'at://did:x/space/app.ethogram.personal/self'
+    const sp = 'at:space/did:x/app.ethogram.personal/self'
     const workout = (uri, name, routes, fields = workoutColumns('ride'), space = null) => ({ uri, substrate: 'dataset', space, value: { name, inputMethod: 'form', entryMode: 'workout', sport: 'ride', visibility: 'public', fields, ...(routes ? { routes: { visibility: routes } } : {}) } })
     const hrPrivate = workoutColumns('ride').map((f) => (f.key === 'hr' ? { ...f, visibility: 'private' } : f))
     const hr = hrPrivate.find((f) => f.key === 'hr').label
@@ -807,7 +977,9 @@ const ops = (globalThis.__checkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { if (globalThis.__onAddOps) await globalThis.__onAddOps([op]); ops.set(op.key, op) }
 export async function addOps(list) { if (globalThis.__onAddOps) await globalThis.__onAddOps(list); for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const letGo = () => {}
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (globalThis.__onDeleteOpIf) await globalThis.__onDeleteOpIf(key); if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { if (globalThis.__onGetOps) await globalThis.__onGetOps(did); return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { if (globalThis.__onGetOp) await globalThis.__onGetOp(key); return ops.get(key) }
@@ -958,17 +1130,24 @@ async function runSweepCases(store) {
   // `failSpace` fails every space write the same way (a 502: retried), and
   // `onPut` runs while a public put is in flight (before its answer),
   // `afterPut` once the host has applied it (it may throw: an answer lost),
-  // `onSpacePut` while a space put is in flight.
+  // `onSpacePut` while a space put is in flight. A failure the store retries
+  // takes the connection with it: an edit's own flush comes 200 ms after it,
+  // and on a slow machine it would send the op again before the case looks.
+  const failRetried = (status = 502) => {
+    net.onLine = false
+    throw xrpcError(status, 'Bad gateway')
+  }
   const refuse = (kind, a) => {
     const status = pds.fail[a.collection]
     if (!status) return
     pds.tried.push([kind, a.collection, a.rkey, status])
-    throw xrpcError(status, status >= 500 ? 'Bad gateway' : 'InvalidRecord')
+    if (status >= 500) failRetried(status)
+    throw xrpcError(status, 'InvalidRecord')
   }
   const refuseSpace = (kind, a) => {
     if (!pds.failSpace) return
     pds.tried.push([`space.${kind}`, a.collection, a.rkey, pds.failSpace])
-    throw xrpcError(pds.failSpace, 'Bad gateway')
+    failRetried(pds.failSpace)
   }
   const agent = {
     com: {
@@ -1747,7 +1926,7 @@ async function runSweepCases(store) {
     pds.afterPut = async (a) => {
       if (!lost9 || a.collection !== TC.entry || a.rkey !== rk) return
       lost9 = false
-      throw xrpcError(502, 'Bad gateway')
+      failRetried()
     }
     await drain()
     net.onLine = false
@@ -1781,7 +1960,7 @@ async function runSweepCases(store) {
       pds.afterPut = async (a) => {
         if (!once || a.collection !== collection || a.rkey !== rkey) return
         once = false
-        throw xrpcError(502, 'Bad gateway')
+        failRetried()
       }
     }
     // A new row (Heart rate 150, private) whose entry put lands with its answer lost; left offline.
@@ -1954,7 +2133,7 @@ async function runSweepCases(store) {
       if (!holding || a.collection !== TC.entry || a.rkey !== rk) return
       holding = false
       await answer
-      throw xrpcError(502, 'Bad gateway')
+      failRetried()
     }
     net.onLine = true
     const outPass = store.flush()
@@ -2467,11 +2646,14 @@ async function runPartCases(store) {
     Q.sweepUnread = partOps()
     pds.failParts = false
     ops.clear()
+    pds.writes.length = 0
     await signIn()
-    // g1's delete is queued with the load; r9 (its entry gone) is kept.
-    await until(() => partOps().length >= 1, 1000)
+    // g1's delete is queued with the load, and may be sent already (its flush
+    // comes 200 ms later); r9 (its entry gone) is kept.
+    const partDeletes = () => [...partOps(), ...pds.writes.filter((w) => w.collection === TC.entryPart).map((w) => [w.kind, w.rkey, w.space])]
+    await until(() => partDeletes().length >= 1, 1000)
     await tick()
-    Q.sweepWhole = partOps()
+    Q.sweepWhole = partDeletes()
     Q.sweepHeld = S().entryParts.map((p) => p.rkey).sort()
     net.onLine = true
     await store.flush()
@@ -2848,7 +3030,7 @@ async function runStoreCases(store) {
     P.off = await run(() => store.addRow(trackerOf(RIDE), { fields: [{ key: 'km', value: 30 }, { key: 'hr', value: 165 }, { key: 'kcal', value: 200 }] }))
     P.offOnly = await run(() => store.addRow(trackerOf(RIDE), { fields: [{ key: 'hr', value: 166 }] }))
     P.otherPersonal = (() => {
-      globalThis.__checkSpaces = { ...READY, personal: `at://did:plc:other/space/${SPACE_TYPES.personal}/self` }
+      globalThis.__checkSpaces = { ...READY, personal: `at:space/did:plc:other/${SPACE_TYPES.personal}/self` }
       return store.privatePartSpace()
     })()
   } catch (e) {
@@ -3188,6 +3370,37 @@ async function runAreaCases(store) {
     A.loadDel = await run(() => store.deleteFolder(folderOf(BODY)))
     A.loadUndo = await run(() => store.restoreArea(A.loadDel.got))
     A.loadPartLeft = (spaces[PERS][TC.folderPart] || []).map(([k, v]) => [k, v.members])
+    pds.failFolderParts = false
+
+    // ---- the last private tracker taken out before the parts are read, and its Undo
+    const snapshotOnly = async () => {
+      world()
+      mem.clear()
+      pds.failFolderParts = false
+      await signIn()
+      await run(() => store.setAreaMembers(body(), [RUN, RESTING]))
+      pds.failFolderParts = true
+      await signIn()
+    }
+    await snapshotOnly()
+    A.takeOut = { read: S().folderPartsAt != null, order: store.areaMembersOf(body()).order, prior: store.folderPartOf(body())?.value }
+    A.takeOutRun = await run(() => store.setAreaMembers(body(), [RUN]))
+    A.takeOutGate = [store.areaGateFor(body()), store.areaGateFor(home())]
+    A.takeOutUndo = await run(() => store.setAreaMembers(body(), A.takeOut.order))
+    A.takeOutAfter = { members: store.areaMembersOf(body()).order, part: store.folderPartOf(body())?.value, host: (spaces[PERS][TC.folderPart] || []).find(([k]) => k === 'body')?.[1] }
+    await snapshotOnly()
+    A.takeOutBoth = await run(async () => {
+      await store.setAreaMembers(body(), [RUN])
+      return store.setAreaMembers(body(), A.takeOut.order)
+    })
+    await snapshotOnly()
+    await run(() => store.setAreaMembers(body(), [RUN]))
+    A.takeOutDel = await run(() => store.deleteFolder(body()))
+    // Another session never knows it: it waits for the parts again.
+    await snapshotOnly()
+    await run(() => store.setAreaMembers(body(), [RUN]))
+    await signIn()
+    A.takeOutLater = store.areaGateFor(body())
     pds.failFolderParts = false
 
     // ---- spaces off with a part held: the copy here follows a move; delete and Undo never queue it
@@ -3644,7 +3857,7 @@ else {
   const isEntry = (o) => o.collection === TC.entry
   const isPart = (o) => o.collection === TC.entryPart
   const noHr = (list) => !JSON.stringify(list.filter((o) => !isPart(o) && !o.space)).includes('"hr"')
-  const noSpaceUri = (list) => list.filter((o) => !o.space && !isPart(o)).every((o) => !JSON.stringify(o.record || {}).includes('/space/'))
+  const noSpaceUri = (list) => list.filter((o) => !o.space && !isPart(o)).every((o) => !JSON.stringify(o.record || {}).includes('space/did:'))
 
   group('the store: a load joins each part to its entry by rkey', () => {
     check('it ran', () => eq(P.threw, undefined))
@@ -3934,7 +4147,7 @@ if (!storeSkipped) {
   const GROUP_WORDS = 'A tracker in a group’s space can’t be in an area.'
   const ops = (r) => (r?.queued || []).map((o) => [o.type, o.collection, o.rkey, o.space || null])
   const at = (r, collection) => (r?.queued || []).find((o) => o.collection === collection) || null
-  const noSpaceInPublic = (r) => [...(r?.queued || []), ...(r?.sent || [])].filter((o) => !o.space).every((o) => !JSON.stringify(o.record || {}).includes('/space/'))
+  const noSpaceInPublic = (r) => [...(r?.queued || []), ...(r?.sent || [])].filter((o) => !o.space).every((o) => !JSON.stringify(o.record || {}).includes('space/did:'))
   const partKey = (rkey) => `${ME}::${PERS}::${TC.folderPart}::${rkey}`
   const FP = TC.folderPart
   const F = TC.folder
@@ -4163,6 +4376,27 @@ if (!storeSkipped) {
       eq(A.noPersLoaded, true)
       eq(A.noPers, { read: true, parts: 0, gate: 'unavailable', privateRead: true })
     })
+  })
+
+  group('the store: the last private tracker taken out before the parts are read', () => {
+    check('the part held goes, as before', () => {
+      eq([A.takeOut.read, A.takeOut.order], [false, [RUN, RESTING]])
+      eq(ops(A.takeOutRun), [['delete', FP, 'body', PERS]])
+    })
+    check('its Undo is not refused: the part comes back whole, with when it was made', () => {
+      eq(A.takeOutGate, ['ready', 'loading'], 'this area’s part is known gone; another’s still waits to be read')
+      eq([A.takeOutUndo.got, A.takeOutUndo.said], [{ ok: true, refused: [] }, []])
+      eq(ops(A.takeOutUndo), [['put', FP, 'body', PERS]])
+      eq(A.takeOutAfter.members, [RUN, RESTING])
+      eq([A.takeOutAfter.part?.members, A.takeOutAfter.part?.createdAt], [[RUN, RESTING], A.takeOut.prior.createdAt])
+      eq(A.takeOutAfter.host?.members, [RUN, RESTING], 'and on the host')
+    })
+    check('the same with the delete not sent yet', () => {
+      eq([A.takeOutBoth.got, A.takeOutBoth.said], [{ ok: true, refused: [] }, []])
+      eq(ops(A.takeOutBoth), [['put', FP, 'body', PERS]])
+    })
+    check('the area deleted then: only the folder, no part delete sent blind', () => eq(ops(A.takeOutDel), [['delete', F, 'body', null]]))
+    check('the next session waits for the parts again', () => eq(A.takeOutLater, 'loading'))
   })
 
   group('the store: deleting an area where its part can’t be written (docs/SPACES.md “Areas”)', () => {
@@ -4880,6 +5114,37 @@ if (!storeSkipped) {
       eq(SW.u2_later, bodyWhole()))
   })
 }
+group('delete account: whose groups, and a list that wasn’t read', () => {
+  const g = (uri, mine) => ({ uri, mine })
+  const words = (state, opts) => AD.spacesForWords(state, { did: 'did:me', ...opts })
+  const lines = (spaces) => AD.goesLines({ spaces }).filter((t) => /group|space/.test(t))
+  check('theirs and others’ told apart, and a list that failed is “unread”, never none', () => {
+    ok(DW.listed[0] === 'delete' && DW.listed[1].theirs && DW.listed[1].mine.length === 1 && DW.listed[1].mine[0].name === 'Crew two', JSON.stringify(DW.listed))
+    eq(DW.unread, ['unread', 'unread', 'unread'])
+    eq(DW.left, ['delete', false])
+  })
+  check('none at all: nothing is said of them', () => {
+    eq(words({}), { any: false, theirs: false, mine: [] })
+    eq(lines(words({})), [])
+    eq(lines(words({}, { named: ['at://x'] })), ['Your private space, and what you added to groups'])
+  })
+  check('a group of theirs: its people counted once with the owner, unreadable said, unread waited for', () => {
+    const state = { groups: [g('a', true), g('b', true), g('c', true), g('d', false)], labelsBySpace: { a: 'Crew km', b: 'Swims' }, membersRead: { a: true, b: false }, membersBySpace: { a: [{ did: 'did:me' }, { did: 'did:x' }], b: [] } }
+    eq(words(state).mine, [
+      { name: 'Crew km', read: true, people: 2 },
+      { name: 'Swims', read: true, people: null },
+      { name: '', read: false, people: null },
+    ])
+    eq(lines(words(state)), [
+      'Your private space, and what you added to groups',
+      '3 groups you made, for everyone in them: Crew km (2 people), Swims (we couldn’t see who’s in it), A private group (we couldn’t see who’s in it).',
+      'You stay on the member list of groups you’re in until their owners remove you.',
+    ])
+  })
+  check('only another person’s: no group is said to go', () => {
+    eq(lines(words({ groups: [g('d', false)] })), ['Your private space, and what you added to groups', 'You stay on the member list of groups you’re in until their owners remove you.'])
+  })
+})
 group('copy (spec §7, the honesty rule)', () => {
   check('no em dash, no PDS, never encrypted', () => {
     for (const t of said) {

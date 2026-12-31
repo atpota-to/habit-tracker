@@ -11,8 +11,10 @@
 // signal: Home's Following read marks it, and so do the Friends screens');
 // until then an empty day is "coming online", never "no one checked in".
 // Offline it says so, and coming back online reads again. `failed`: the read
-// didn't come back; `retry` reads again.
-import { useEffect, useRef } from 'react'
+// didn't come back; `retry` reads again. Someone you blocked is left out by
+// the store's own blocks, as Friends does: a read that fails keeps the last
+// one's people.
+import { useEffect, useMemo, useRef } from 'react'
 import { useFeed } from './useFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useTrackers } from '../state/trackerStore.js'
@@ -20,9 +22,9 @@ import { useSync } from '../state/syncStore.js'
 import { friendsToday } from '../utils/homeModel.js'
 
 export function useHomeFriends(now, did) {
-  const { follows } = useTrackers()
+  const { graph } = useTrackers()
   const { online } = useSync()
-  const following = (follows || []).length
+  const following = graph.follows.length
   const { configured, live } = useFriendsAppView()
   const feed = useFeed(configured && following ? 'following' : 'none')
   const read = (feed.items || []).length > 0
@@ -36,8 +38,9 @@ export function useHomeFriends(now, did) {
     if (wasOnline.current === false && online !== false && configured && following) refresh()
     wasOnline.current = online
   }, [online, configured, following, refresh])
+  const items = useMemo(() => (feed.items || []).filter((i) => !graph.allBlocks.has(i.actorDid)), [feed.items, graph])
   return {
-    people: friendsToday(feed.items, now, did),
+    people: friendsToday(items, now, did),
     configured,
     following,
     loading: feed.loading,

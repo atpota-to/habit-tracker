@@ -19,11 +19,11 @@
 // stores whole seconds); a time that doesn't read stops the log with its
 // reason. Lifts and plain forms are drawn as they were.
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertIcon, Button, IconButton, Icons } from '../../ui'
-import { blankDraft, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft } from '../../utils/dataset.js'
+import { AlertIcon, Button, Checkbox, IconButton, Icons } from '../../ui'
+import { blankDraft, draftInSystem, draftToFields, missingRequired, movingError, namingField, ratingOptions, rowToDraft, unheldFigures, unheldWords } from '../../utils/dataset.js'
 import { countWords, isMovingField, orderedColumns, sportOf } from '../../utils/workout.js'
-import { figureUnit, isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
-import { inputText, typedToStored } from '../../utils/figureHelpers.js'
+import { figureUnit } from '../../utils/figures.js'
+import { viewerLocale } from '../../utils/format.js'
 import { viewerSystem } from '../../utils/units.js'
 import { heldDraft, lockedKeys, unlockedDefs } from '../../utils/rowLocks.js'
 import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
@@ -96,20 +96,8 @@ export default function WorkoutForm({
     if (!tracker || was === system) return
     setRows((list) =>
       list.map((r) => {
-        let next = null
-        for (const f of fields) {
-          const field = { field: f.key }
-          if (!isMeasured(tracker, field)) continue
-          const val = r.draft[f.key]
-          if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
-          const seedFv = (r.seed?.value?.fields || []).find((x) => x && x.key === f.key)
-          const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-          const stored = typedToStored(tracker, Number(val), { ...field, system: was, seeds })
-          if (stored == null) continue
-          next = next || { ...r.draft }
-          next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, system }), { ...field, system })
-        }
-        return next ? { ...r, draft: next } : r
+        const next = draftInSystem(tracker, fields, r.draft, r.seed, { system: was, locale: viewerLocale() }, { system })
+        return next === r.draft ? r : { ...r, draft: next }
       }),
     )
     // Only when the system changes.
@@ -175,7 +163,8 @@ export default function WorkoutForm({
   const rowName = (r, i) => String((namer && r.draft[namer.key]) || '').trim() || (sport ? (i ? `${sport.label} ${i + 1}` : sport.label) : `Row ${i + 1}`)
   // A locked column is skipped: never written, never required.
   const openDefs = unlockedDefs(fields, locks)
-  const fieldsOf = (r) => draftToFields(openDefs, r.draft, { tracker, seed: r.seed })
+  const optsOf = (r) => ({ tracker, seed: r.seed, locale: viewerLocale() })
+  const fieldsOf = (r) => draftToFields(openDefs, r.draft, optsOf(r))
   const filled = rows.filter((r) => fieldsOf(r).length > 0)
 
   const submit = (e) => {
@@ -184,7 +173,7 @@ export default function WorkoutForm({
     // A moving time that doesn't read (a workout's): nothing is logged until it does.
     for (let i = 0; sport && i < rows.length; i++) {
       const r = rows[i]
-      const bad = movingError(openDefs, r.draft, { tracker })
+      const bad = movingError(openDefs, r.draft, optsOf(r))
       if (!bad) continue
       setError(rows.length > 1 ? `${rowName(r, i)}: ${bad}` : bad)
       setBadMoving(r.id)
@@ -193,11 +182,15 @@ export default function WorkoutForm({
     }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
-      if (!fieldsOf(r).length) continue
-      const missing = missingRequired(openDefs, r.draft, { tracker, seed: r.seed })
-      if (missing.length) {
-        setError(`${rowName(r, i)} needs ${missing.map((m) => m.label.toLowerCase()).join(' and ')}.`)
-        formRef.current?.querySelector(`[data-row="${r.id}"] [name="${missing[0].key}"]`)?.focus()
+      const opts = optsOf(r)
+      const unheld = unheldFigures(openDefs, r.draft, opts)
+      if (!fieldsOf(r).length && !unheld.length) continue
+      // What is empty first, then what is there and can't be read.
+      const empty = missingRequired(openDefs, r.draft, opts).filter((f) => !unheld.some((u) => u.key === f.key))
+      const first = empty[0] || unheld[0]
+      if (first) {
+        setError(empty.length ? `${rowName(r, i)} needs ${empty.map((m) => m.label.toLowerCase()).join(' and ')}.` : `${rowName(r, i)}: ${unheldWords(unheld)}`)
+        formRef.current?.querySelector(`[data-row="${r.id}"] [name="${first.key}"]`)?.focus()
         return
       }
     }
@@ -255,7 +248,7 @@ export default function WorkoutForm({
                 if (f.type === 'toggle') {
                   return (
                     <label key={f.key} className={s.wCheck} htmlFor={fid}>
-                      <input id={fid} name={f.key} type="checkbox" checked={!!v} onChange={(e) => setValue(r.id, f.key, e.target.checked)} />
+                      <Checkbox id={fid} name={f.key} checked={!!v} onChange={(e) => setValue(r.id, f.key, e.target.checked)} />
                       {label}
                     </label>
                   )

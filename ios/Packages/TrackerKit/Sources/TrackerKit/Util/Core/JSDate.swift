@@ -58,7 +58,8 @@ public enum ISOTime {
 public enum JSDate {
     /// Which strings a parse takes (C-116). `.model` is the record
     /// subset (01 §3.6); `.gpx` adds the two forms GPX writers emit. No
-    /// record read passes `.gpx`; 09's `GpxReader.timeOf` does.
+    /// record of this app's own is read with `.gpx`; a GPX file's times and
+    /// other apps' records are.
     public enum Forms: Sendable { case model, gpx }
 
     /// `Date.parse(s)` as epoch milliseconds (a whole number), nil where the

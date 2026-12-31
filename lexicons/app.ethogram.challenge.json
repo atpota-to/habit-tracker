@@ -4,7 +4,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "A shared, goal-driven accountability challenge others can join and compete in. A challenge is built around one `substrate` and an embedded `goal` (the same #goal shape trackers use); the leaderboard ranks participants by their progress toward that goal, derived by the AppView from their public entries. An embedded `template` captures the metric config so joiners can one-tap clone an identical tracker (everyone competes on the same thing); joiners may also bind a compatible existing tracker. An optional allowlist restricts who is scored/shown. IMPORTANT: the allowlist is advisory — all PDS records are world-writable by their owner, so anyone can author a participant record; the AppView enforces the allowlist by only scoring listed DIDs. Cross-user standings light up when the consumer/AppView is deployed; each participant's own progress is derived on-device today.",
+      "description": "A shared, goal-driven accountability challenge others can join and compete in. A challenge is built around one `substrate` and an embedded `goal` (the same #goal shape trackers use); the leaderboard ranks participants by their progress toward that goal, derived by the AppView from their public entries. An embedded `template` captures the metric config so joiners can one-tap clone an identical tracker (everyone competes on the same thing); joiners may also bind a compatible existing tracker. An optional allowlist restricts who is scored/shown. IMPORTANT: the allowlist is advisory: all PDS records are world-writable by their owner, so anyone can author a participant record; the AppView enforces the allowlist by only scoring listed DIDs. Cross-user standings light up when the consumer/AppView is deployed; each participant's own progress is derived on-device today.",
       "key": "tid",
       "record": {
         "type": "object",
@@ -142,7 +142,7 @@
         "vocabulary": {
           "type": "array",
           "maxLength": 64,
-          "description": "for list:choice — the fixed set of allowed labels",
+          "description": "for list:choice, the fixed set of allowed labels",
           "items": {
             "type": "string",
             "maxLength": 80,
@@ -152,7 +152,7 @@
         "categories": {
           "type": "array",
           "maxLength": 64,
-          "description": "for time — the fixed set of category buckets a session may be filed under",
+          "description": "for time, the fixed set of category buckets a session may be filed under",
           "items": {
             "type": "string",
             "maxLength": 80,
@@ -162,7 +162,7 @@
         "fields": {
           "type": "array",
           "maxLength": 64,
-          "description": "for dataset — the ordered column schema",
+          "description": "for dataset, the ordered column schema",
           "items": {
             "type": "ref",
             "ref": "#field"
@@ -171,7 +171,7 @@
         "rollups": {
           "type": "array",
           "maxLength": 32,
-          "description": "for dataset — computed per-row values",
+          "description": "for dataset, computed per-row values",
           "items": {
             "type": "ref",
             "ref": "#rollup"
@@ -180,7 +180,7 @@
         "milestones": {
           "type": "array",
           "maxLength": 200,
-          "description": "for project — the milestone list",
+          "description": "for project, the milestone list",
           "items": {
             "type": "ref",
             "ref": "#milestone"

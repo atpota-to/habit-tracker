@@ -186,37 +186,37 @@ public enum NeutralTokens {
     /// `--night-faint`, the same as `--checkin-faint`
     public static var nightFaint: ThemedColor { checkinFaint }
 
-    // MARK: The mark
+    // MARK: The app's mark
 
-    /// `--mark-sheet`: the front sheet
-    public static let markSheet = ThemedColor(RGBA(0xFFFFFF))
+    /// `--brand-sheet`: the front sheet
+    public static let brandSheet = ThemedColor(RGBA(0xFFFFFF))
 
-    /// `--mark-paper`: the sheet of paper behind it
-    public static let markPaper = ThemedColor(RGBA(0xD5D3DC))
+    /// `--brand-paper`: the sheet of paper behind it
+    public static let brandPaper = ThemedColor(RGBA(0xD5D3DC))
 
-    /// `--mark-paper-far`: the last sheet
-    public static let markPaperFar = ThemedColor(RGBA(0xA9A7B3))
+    /// `--brand-paper-far`: the last sheet
+    public static let brandPaperFar = ThemedColor(RGBA(0xA9A7B3))
 
-    /// `--mark-cell`: a cell that isn't filled
-    public static let markCell = ThemedColor(RGBA(0xE8E8E8))
+    /// `--brand-cell`: a cell that isn't filled
+    public static let brandCell = ThemedColor(RGBA(0xE8E8E8))
 
-    /// `--mark-brick`: the rows, top to bottom
-    public static let markBrick = ThemedColor(RGBA(0xC8432B))
+    /// `--brand-brick`: the rows, top to bottom
+    public static let brandBrick = ThemedColor(RGBA(0xC8432B))
 
-    /// `--mark-mustard`
-    public static let markMustard = ThemedColor(RGBA(0xF2B53A))
+    /// `--brand-mustard`
+    public static let brandMustard = ThemedColor(RGBA(0xF2B53A))
 
-    /// `--mark-moss`
-    public static let markMoss = ThemedColor(RGBA(0x1F7A50))
+    /// `--brand-moss`
+    public static let brandMoss = ThemedColor(RGBA(0x1F7A50))
 
-    /// `--mark-slate`
-    public static let markSlate = ThemedColor(RGBA(0x2563C9))
+    /// `--brand-slate`
+    public static let brandSlate = ThemedColor(RGBA(0x2563C9))
 
-    /// `--mark-plum`
-    public static let markPlum = ThemedColor(RGBA(0x5B47D6))
+    /// `--brand-plum`
+    public static let brandPlum = ThemedColor(RGBA(0x5B47D6))
 
-    /// `--mark-shadow`: under each sheet, drawn at half strength
-    public static let markShadow = ThemedColor(RGBA(0x000000))
+    /// `--brand-shadow`: under each sheet, drawn at half strength
+    public static let brandShadow = ThemedColor(RGBA(0x000000))
 
     // MARK: On a label solid
 
@@ -252,6 +252,21 @@ public enum NeutralTokens {
 
     /// The colour of `--shadow-card`'s first shadow.
     public static let cardShadow = ThemedColor(RGBA(0x000000, a: 0.35))
+
+    // MARK: The spectrum (web D-37)
+
+    /// `--spectrum`'s stops, in order: a conic gradient from the top, clockwise,
+    /// the ring of Any colour. The same in both themes; paint, not a role.
+    public static let spectrum: [RGBA] = [
+        RGBA(0xE5484D),
+        RGBA(0xF2B53A),
+        RGBA(0x46A758),
+        RGBA(0x12A594),
+        RGBA(0x3E63DD),
+        RGBA(0x8E4EC6),
+        RGBA(0xD6409F),
+        RGBA(0xE5484D),
+    ]
 
     /// Every colour token above by its CSS name (`"--fill-2"`), aliases included.
     public static let byCSSName: [String: ThemedColor] = [
@@ -311,16 +326,16 @@ public enum NeutralTokens {
         "--night-track": nightTrack,
         "--night-dim": nightDim,
         "--night-faint": nightFaint,
-        "--mark-sheet": markSheet,
-        "--mark-paper": markPaper,
-        "--mark-paper-far": markPaperFar,
-        "--mark-cell": markCell,
-        "--mark-brick": markBrick,
-        "--mark-mustard": markMustard,
-        "--mark-moss": markMoss,
-        "--mark-slate": markSlate,
-        "--mark-plum": markPlum,
-        "--mark-shadow": markShadow,
+        "--brand-sheet": brandSheet,
+        "--brand-paper": brandPaper,
+        "--brand-paper-far": brandPaperFar,
+        "--brand-cell": brandCell,
+        "--brand-brick": brandBrick,
+        "--brand-mustard": brandMustard,
+        "--brand-moss": brandMoss,
+        "--brand-slate": brandSlate,
+        "--brand-plum": brandPlum,
+        "--brand-shadow": brandShadow,
         "--on-solid-wash": onSolidWash,
         "--on-solid-wash-2": onSolidWash2,
         "--focus": focus,

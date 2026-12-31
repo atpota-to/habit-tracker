@@ -8,6 +8,12 @@
 // takes that for "no profile". Nothing is written until Finish
 // (FirstRun → hooks/useProfileDraft#commitOnboardingProfile).
 //
+// Your Bluesky follows and blocks (D-36) ask under it, once hooks/useBskyGraph
+// has found some and the AppView can count them: a switch each, on at first
+// as "Use Bluesky" is, and written only by Finish. While it reads, one line
+// says so; with nobody there, or no answer, the step says nothing of it
+// (Settings has the same switches).
+//
 // A pending ?ref= invite (state.pendingReferrer, latched by FirstRun) asks
 // after the editor: "Did Mira Okafor invite you?" It is the same prompt the
 // Settings row opens (settings/ReferralSheet#ReferralPrompt over
@@ -22,6 +28,8 @@ import { Avatar, Button, ChoiceCard, ChoiceGroup, Field, PrivacyNote, TextArea }
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { BIO_MAX, DISPLAY_NAME_MAX } from '../../utils/profile.js'
 import { INVITE_PUBLIC } from '../../utils/referrals.js'
+import { GRAPH_TITLE } from '../../utils/bskyGraph.js'
+import BskyGraphChoice from '../shared/BskyGraphChoice.jsx'
 import { ReferralPrompt } from '../settings/ReferralSheet.jsx'
 import s from './FirstRun.module.css'
 
@@ -60,7 +68,7 @@ function PicturePicker({ image, name, online }) {
           {image.url ? 'Choose another picture' : 'Choose a picture'}
         </Button>
         {picked && (
-          <Button variant="text" size="sm" onClick={image.reset}>
+          <Button variant="secondary" size="sm" onClick={image.reset}>
             Remove
           </Button>
         )}
@@ -107,8 +115,13 @@ export default function ProfileStep({
   session,
   referrer,
   online,
+  graph,
+  graphSettings,
+  graphValue,
+  onGraph,
 }) {
   const noteId = useId()
+  const graphId = useId()
   // The invite clause stays while the question is open or answered yes (the
   // record it names is then written); after a no it says nothing you can act on.
   const invite = useReferralInvite(referrer)
@@ -167,6 +180,21 @@ export default function ProfileStep({
       )}
 
       {showProfile && known && editing && <Editor draft={draft} online={online} namePlaceholder={namePlaceholder} />}
+
+      {graph.status === 'checking' && !checking && (
+        <p className={s.note} role="status">
+          Checking who you follow and block on Bluesky
+        </p>
+      )}
+
+      {graph.status === 'found' && (
+        <section aria-labelledby={graphId} className={s.who}>
+          <h2 id={graphId} className={s.h2}>
+            {GRAPH_TITLE}
+          </h2>
+          <BskyGraphChoice read={graph.read} settings={graphSettings} value={graphValue} onChange={onGraph} legend={GRAPH_TITLE} />
+        </section>
+      )}
 
       {referrer?.did && <ReferralPrompt referrer={referrer} describedBy={noteId} />}
 

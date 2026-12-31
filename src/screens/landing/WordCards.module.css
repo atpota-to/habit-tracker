@@ -1,0 +1,59 @@
+/* A short list of words as cards (the three visibility words, what the
+   iPhone and iPad app adds): --sunken on the page; on the landing's desktop
+   canvas, three --surface cards with DD1's ring. */
+.cards {
+  margin: 0;
+  display: grid;
+  gap: var(--s-3);
+}
+
+.card {
+  padding: var(--s-4) var(--s-5);
+  border-radius: var(--r-card);
+  background: var(--sunken);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+}
+
+.card dt {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-family: var(--font-display);
+  font-size: var(--fs-row);
+  line-height: var(--lh-row);
+  font-weight: var(--fw-heavy);
+}
+
+.icon {
+  display: inline-flex;
+  color: var(--ink-3);
+}
+
+.card dd {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  font-size: var(--fs-secondary);
+  line-height: var(--lh-secondary);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+.more {
+  color: var(--dim);
+}
+
+@media (min-width: 1000px) {
+  .cards[data-layout='landing'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--s-4);
+  }
+
+  .cards[data-layout='landing'] .card {
+    background: var(--surface);
+    box-shadow: 0 0 0 1px var(--fill-2);
+  }
+}

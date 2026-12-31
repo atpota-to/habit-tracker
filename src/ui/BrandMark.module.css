@@ -17,17 +17,17 @@
   height: 100%;
 }
 
-.sheet { fill: var(--mark-sheet); }
-.paper { fill: var(--mark-paper); }
-.paperFar { fill: var(--mark-paper-far); }
-.cell { fill: var(--mark-cell); }
-.brick { fill: var(--mark-brick); }
-.mustard { fill: var(--mark-mustard); }
-.moss { fill: var(--mark-moss); }
-.slate { fill: var(--mark-slate); }
-.plum { fill: var(--mark-plum); }
+.sheet { fill: var(--brand-sheet); }
+.paper { fill: var(--brand-paper); }
+.paperFar { fill: var(--brand-paper-far); }
+.cell { fill: var(--brand-cell); }
+.brick { fill: var(--brand-brick); }
+.mustard { fill: var(--brand-mustard); }
+.moss { fill: var(--brand-moss); }
+.slate { fill: var(--brand-slate); }
+.plum { fill: var(--brand-plum); }
 
 .shadow {
-  flood-color: var(--mark-shadow);
+  flood-color: var(--brand-shadow);
   flood-opacity: .5;
 }

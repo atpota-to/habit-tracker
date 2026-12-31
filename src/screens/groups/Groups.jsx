@@ -44,11 +44,11 @@ import { useOwnRecords } from '../../hooks/useOwnRecords.js'
 import {
   challengeColor,
   colorTrackerFor,
-  dayOf,
   groupLine,
   joinedCount,
   longDay,
   phaseOf,
+  saidDay,
   standingFor,
   togetherWords,
   whenWords,
@@ -56,6 +56,9 @@ import {
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
 import GroupPage from './GroupPage.jsx'
+import AtGroupPage from './AtGroupPage.jsx'
+import AtGroupsSection from './AtGroupsSection.jsx'
+import { isSpaceUri } from '../../utils/spaceUri.js'
 import OwnUnknown from './OwnUnknown.jsx'
 import s from './Groups.module.css'
 
@@ -206,7 +209,7 @@ function PrivateGroups({ groups, myDid, now, desk }) {
 function soonMeta(item, now) {
   const v = item.value || {}
   const joined = item.joined ? `${joinedCount(item.joined)} joined` : ''
-  const when = phaseOf(v, now) === 'upcoming' && dayOf(v.startDate) ? `Starts ${longDay(dayOf(v.startDate))}` : whenWords(v, now)
+  const when = phaseOf(v, now) === 'upcoming' && saidDay(v.startDate) ? `Starts ${longDay(saidDay(v.startDate))}` : whenWords(v, now)
   return [when, joined].filter(Boolean).join(' · ')
 }
 
@@ -243,7 +246,9 @@ function StartingSoon({ items, now, desk }) {
 export default function Groups() {
   const [params] = useSearchParams()
   const group = params.get('group')
-  if (group) return <GroupPage key={group} uri={group} />
+  // A friends group is a space URI; an Atmosphere Group is named by its
+  // handle or DID (docs/GROUPS.md).
+  if (group) return isSpaceUri(group) ? <GroupPage key={group} uri={group} /> : <AtGroupPage key={group} groupRef={group} />
   return <GroupsList />
 }
 
@@ -279,6 +284,7 @@ function GroupsList() {
         <PageColumns>
           <MainColumn className={s.main}>
             <YourChallenges items={listed} now={now} myDid={myDid} online={online} own={own} desk={desk} />
+            <AtGroupsSection desk={desk} />
             {showGroups && <PrivateGroups groups={groupState.groups} myDid={myDid} now={now} desk={desk} />}
             {phone && discovery.items.length > 0 && <StartingSoon items={discovery.items} now={now} />}
           </MainColumn>

@@ -14,6 +14,12 @@
 // with an action lives at least 8s (state/toastStore.js#ACTION_TTL). None
 // waits for ever.
 //
+// A touch can push a toast away (owner, 2026-12-29: the close button alone
+// was easy to miss): sideways, or toward the edge it sits at (down at the
+// foot of the window, up at the top). Past 48px, or a quick flick, it goes
+// the way it was going; short of that it settles back. Only a toast with a
+// close button; the button stays the named way to close it.
+//
 // On desktop a toast keeps to the band right of the page's main column (a
 // MainColumn, or any column marked data-column="main"), as it keeps beside
 // a dialog, so it never covers the column's end (a row's Log, a chevron):
@@ -37,7 +43,7 @@
 // (app/useFocusClear.js). On desktop it counts only while the toast reaches
 // over the main column (none marked, or the band under 280px); while a sheet
 // puts the toasts at the top for a moment, the room stays as it was.
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { dismissToast, holdToast, useToasts } from '../../state/toastStore.js'
 import { Toast, ToastRegion } from '../../ui'
 import { useFocusClear } from '../useFocusClear.js'
@@ -145,6 +151,88 @@ function keepFocus(had = !!document.activeElement?.closest?.('[data-toast-region
   })
 }
 
+const SWIPE_SLOP = 8 // px before a touch counts as a drag
+const SWIPE_AWAY = 48 // px past which letting go sends it away
+const FLICK = 0.4 // px/ms: a quick flick goes from 16px
+
+/**
+ * Push a toast away with a touch (above). `away` runs once it is let go far
+ * enough; the toast leaves from where the finger left it (--away-x and
+ * --away-y, ui/Toast.module.css#toastOut). The press that ends a drag is not
+ * a click on the close button or the action under it.
+ */
+function useSwipeAway(ref, away, on) {
+  const awayRef = useRef(away)
+  awayRef.current = away
+  useEffect(() => {
+    const el = ref.current
+    if (!el || !on) return undefined
+    let drag = null
+    let noClickUntil = 0
+    const down = (e) => {
+      if (e.pointerType === 'mouse' || !e.isPrimary) return
+      const r = el.getBoundingClientRect()
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, axis: null, dx: 0, dy: 0, top: r.top + r.height / 2 < window.innerHeight / 2 }
+    }
+    const move = (e) => {
+      if (!drag || e.pointerId !== drag.id) return
+      const dx = e.clientX - drag.x
+      const dy = e.clientY - drag.y
+      if (!drag.axis) {
+        if (Math.hypot(dx, dy) < SWIPE_SLOP) return
+        drag.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+        try {
+          el.setPointerCapture(drag.id)
+        } catch {
+          // The pointer has already gone: the drag ends at the next event.
+        }
+        el.setAttribute('data-dragging', '')
+      }
+      // Up or down it follows only toward its edge; the other way it resists.
+      const out = drag.top ? Math.min(0, dy) : Math.max(0, dy)
+      drag.dx = drag.axis === 'x' ? dx : 0
+      drag.dy = drag.axis === 'y' ? out || dy * 0.2 : 0
+      el.style.transform = `translate(${drag.dx}px, ${drag.dy}px)`
+      el.style.opacity = String(Math.max(0.35, 1 - Math.hypot(drag.dx, drag.dy) / 180))
+    }
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return
+      const d = drag
+      drag = null
+      if (!d.axis) return
+      el.removeAttribute('data-dragging')
+      noClickUntil = e.timeStamp + 400
+      const far = d.axis === 'x' ? Math.abs(d.dx) : d.top ? -d.dy : d.dy
+      const quick = far / Math.max(1, e.timeStamp - d.t) > FLICK
+      if (e.type === 'pointerup' && (far > SWIPE_AWAY || (far > 16 && quick))) {
+        el.style.setProperty('--away-x', `${d.dx * 2}px`)
+        el.style.setProperty('--away-y', `${d.dy * 2}px`)
+        awayRef.current?.()
+        return
+      }
+      el.style.transform = ''
+      el.style.opacity = ''
+    }
+    const click = (e) => {
+      if (e.timeStamp > noClickUntil) return
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', end)
+    el.addEventListener('pointercancel', end)
+    el.addEventListener('click', click, true)
+    return () => {
+      el.removeEventListener('pointerdown', down)
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', end)
+      el.removeEventListener('pointercancel', end)
+      el.removeEventListener('click', click, true)
+    }
+  }, [ref, on])
+}
+
 /**
  * One toast: holds its timer while focus or the pointer is inside it, and
  * when it goes with focus inside, hands focus on first. Its layout cleanup
@@ -154,7 +242,17 @@ function keepFocus(had = !!document.activeElement?.closest?.('[data-toast-region
 function ToastItem({ t }) {
   const focusIn = useRef(false)
   const pointerIn = useRef(false)
+  const root = useRef(null)
   const hold = () => holdToast(t.id, focusIn.current || pointerIn.current)
+  const closes = t.dismissible !== false
+  useSwipeAway(
+    root,
+    () => {
+      keepFocus(focusIn.current)
+      dismissToast(t.id)
+    },
+    closes && !t.leaving,
+  )
   useLayoutEffect(() => () => keepFocus(focusIn.current), [])
   // On its way out (state/toastStore.js#dismissToast) it fades for a moment:
   // inert, so focus inside it moves on now rather than when it is gone.
@@ -163,6 +261,7 @@ function ToastItem({ t }) {
   }, [t.leaving])
   return (
     <Toast
+      ref={root}
       tone={t.type === 'error' ? 'error' : 'default'}
       data-leaving={t.leaving ? '' : undefined}
       inert={t.leaving ? '' : undefined}
@@ -200,7 +299,7 @@ function ToastItem({ t }) {
           : undefined
       }
       onDismiss={
-        t.dismissible === false
+        !closes
           ? undefined
           : () => {
               keepFocus()

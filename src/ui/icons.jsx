@@ -11,8 +11,8 @@
 // glyph has the artboards' weight as its default), className.
 //
 // Tracker glyphs: run, water, mood, stretch, strength, garden, book, meditate,
-// weight, sleep, plus the kind icons (yesNo, count, amount, rating, time,
-// notes, form, project, plug). UI glyphs: the rest.
+// weight, sleep, trophy, plus the kind icons (yesNo, count, amount, rating,
+// time, notes, form, project, film, plug). UI glyphs: the rest.
 import { forwardRef } from 'react'
 
 function makeIcon(name, body, { sw = 2, fill = false, cap = 'round', join = 'round' } = {}) {

@@ -17,11 +17,30 @@ import Foundation
 /// A picked file read whole. nil bytes: it couldn't be read.
 public struct WorkoutFileBytes: Sendable {
     public let name: String
-    public let bytes: Data?
+    private let kept: Data?
+    private let isPacked: Bool
 
+    /// Packed where that is smaller: the sheet holds every file it was given
+    /// until it closes, and an archive picked whole is gigabytes of GPX.
     public init(name: String, bytes: Data?) {
         self.name = name
-        self.bytes = bytes
+        #if canImport(Darwin)
+        if let bytes, let packed = try? (bytes as NSData).compressed(using: .lz4), packed.length < bytes.count {
+            kept = packed as Data
+            isPacked = true
+            return
+        }
+        #endif
+        kept = bytes
+        isPacked = false
+    }
+
+    /// Unpacked anew each time.
+    public var bytes: Data? {
+        #if canImport(Darwin)
+        if isPacked { return kept.flatMap { try? ($0 as NSData).decompressed(using: .lz4) as Data } }
+        #endif
+        return kept
     }
 }
 

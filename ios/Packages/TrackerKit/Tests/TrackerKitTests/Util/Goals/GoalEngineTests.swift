@@ -28,8 +28,8 @@ import Testing
 
     /// A tracker of this substrate (`substrateOf` reads the collection).
     static func t(_ substrate: String, _ value: JSONObject, did: String = me, rkey: String = "t") -> TrackerRef {
-        TrackerRef(uri: "at://\(did)/to.atpota.tracker.\(substrate)/\(rkey)", rkey: rkey,
-                   collection: "to.atpota.tracker.\(substrate)", value: value)
+        TrackerRef(uri: "at://\(did)/app.ethogram.\(substrate)/\(rkey)", rkey: rkey,
+                   collection: "app.ethogram.\(substrate)", value: value)
     }
 
     /// `e(date, value, extra)`: an entry with a day and a figure.
@@ -37,7 +37,7 @@ import Testing
         var v = extra
         if let date { v["date"] = .string(date) }
         if let value { v["value"] = value }
-        return EntryRef(uri: "at://\(me)/to.atpota.tracker.entry/e", rkey: "e", collection: "to.atpota.tracker.entry",
+        return EntryRef(uri: "at://\(me)/app.ethogram.entry/e", rkey: "e", collection: "app.ethogram.entry",
                         value: v)
     }
 

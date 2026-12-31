@@ -193,6 +193,7 @@
 }
 
 .chip {
+  max-width: 100%;
   height: var(--chip-h);
   padding: 0 12px 0 9px;
   border-radius: 16px;
@@ -204,6 +205,16 @@
   line-height: 1;
   font-weight: var(--fw-bold);
   white-space: nowrap;
+}
+
+/* A name longer than the hero ends in an ellipsis, with room for the tail of
+   a "g" (as Chip.module.css). */
+.chipName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-block: 3px;
+  margin-block: -3px;
 }
 
 .hero[data-layout='wide'] .chip {

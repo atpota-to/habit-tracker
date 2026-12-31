@@ -32,7 +32,7 @@ import Foundation
 public extension CodingUserInfoKey {
     /// The signed-in account's DID, for rebuilding the URI of a snapshot
     /// record that has none (a JS optimistic entry). A `String`.
-    static let trackerDid = CodingUserInfoKey(rawValue: "to.atpota.tracker.did")!
+    static let trackerDid = CodingUserInfoKey(rawValue: "app.ethogram.did")!
 }
 
 public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {
@@ -74,26 +74,24 @@ public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {
 
     // MARK: Codable
 
-    private enum CodingKeys: String, CodingKey {
-        case uri, cid, rkey, collection, space, value, part, substrate
-    }
-
     public init(from decoder: any Decoder) throws {
         let object = try JSONObject(from: decoder)
         let did = decoder.userInfo[.trackerDid] as? String
         self = try RepoRecord.make(object, defaultCollection: nil, did: did, codingPath: decoder.codingPath)
     }
 
+    /// What the snapshot keeps of it.
+    public var persisted: JSONObject {
+        var o: JSONObject = ["uri": .string(uri), "rkey": .string(rkey), "collection": .string(collection), "value": .object(value)]
+        o["cid"] = cid.map(JSONValue.string)
+        o["space"] = space.map(JSONValue.string)
+        o["part"] = part.map { .object($0.persisted) }
+        o["substrate"] = substrate.map { .string($0.rawValue) }
+        return o
+    }
+
     public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(uri, forKey: .uri)
-        try c.encodeIfPresent(cid, forKey: .cid)
-        try c.encode(rkey, forKey: .rkey)
-        try c.encode(collection, forKey: .collection)
-        try c.encodeIfPresent(space, forKey: .space)
-        try c.encode(value, forKey: .value)
-        try c.encodeIfPresent(part, forKey: .part)
-        try c.encodeIfPresent(substrate, forKey: .substrate)
+        try persisted.encode(to: encoder)
     }
 
     /// The one decoding path (plain `Codable` and the persisted shape).
@@ -240,7 +238,7 @@ public struct JoinedPart: Sendable, Hashable, Codable {
     public var rkey: String
     /// The personal space URI (always set by the store).
     public var space: String?
-    /// The `to.atpota.tracker.entryPart` record.
+    /// The `app.ethogram.entryPart` record.
     public var value: JSONObject
     /// The public entry's own `fields` as stored; nil = it had no `fields` key.
     public var entryFields: [JSONValue]?
@@ -263,22 +261,22 @@ public struct JoinedPart: Sendable, Hashable, Codable {
         self.entryFields = entryFields
     }
 
-    private enum CodingKeys: String, CodingKey { case uri, cid, rkey, space, value, entryFields }
-
     public init(from decoder: any Decoder) throws {
         let object = try JSONObject(from: decoder)
         self = try JoinedPart(persisted: object, did: decoder.userInfo[.trackerDid] as? String,
                               codingPath: decoder.codingPath)
     }
 
+    var persisted: JSONObject {
+        var o: JSONObject = ["uri": .string(uri), "rkey": .string(rkey), "value": .object(value),
+                             "entryFields": entryFields.map(JSONValue.array) ?? .null]
+        o["cid"] = cid.map(JSONValue.string)
+        o["space"] = space.map(JSONValue.string)
+        return o
+    }
+
     public func encode(to encoder: any Encoder) throws {
-        var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(uri, forKey: .uri)
-        try c.encodeIfPresent(cid, forKey: .cid)
-        try c.encode(rkey, forKey: .rkey)
-        try c.encodeIfPresent(space, forKey: .space)
-        try c.encode(value, forKey: .value)
-        try c.encode(entryFields.map(JSONValue.array) ?? .null, forKey: .entryFields)
+        try persisted.encode(to: encoder)
     }
 
     init(persisted o: JSONObject, did: String?, codingPath: [any CodingKey]) throws {

@@ -15,6 +15,7 @@
 
 import { buildLandingWeek, landingMoment } from './landingSample.js'
 import { tileModel } from './boardTiles.js'
+import { formatFixed } from './format.js'
 
 /**
  * The trackers the landing's board draws, in order: one of each way of
@@ -31,11 +32,11 @@ export const LANDING_CHALLENGE = {
   unit: 'km',
   color: 'brick',
   rows: [
-    { id: 'jb', rank: 1, name: 'Jonas Berg', initials: 'JB', value: '58.3', fraction: 1 },
-    { id: 'mo', rank: 2, name: 'Mira Okafor', initials: 'MO', value: '52.0', fraction: 52 / 58.3 },
-    { id: 'you', rank: 3, name: 'You', value: '47.6', fraction: 47.6 / 58.3, you: true },
+    { id: 'jb', rank: 1, name: 'Jonas Berg', initials: 'JB', value: formatFixed(58.3, 1), fraction: 1 },
+    { id: 'mo', rank: 2, name: 'Mira Okafor', initials: 'MO', value: formatFixed(52, 1), fraction: 52 / 58.3 },
+    { id: 'you', rank: 3, name: 'You', value: formatFixed(47.6, 1), fraction: 47.6 / 58.3, you: true },
   ],
-  line: '4.4 km to 2nd. Tonight’s run counts.',
+  line: `${formatFixed(4.4, 1)} km to 2nd. Tonight’s run counts.`,
 }
 
 const byName = (trackers, name) => trackers.find((t) => t.value?.name === name)

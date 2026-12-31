@@ -55,11 +55,11 @@ import { useActivityItem } from '../../hooks/useActivityItem.js'
 import { useFriendsCounts } from '../../hooks/useFriendsCounts.js'
 import { useSync } from '../../state/syncStore.js'
 import { getDefaultEngagement, isFollowing, spaceOf, useTrackers } from '../../state/trackerStore.js'
-import { unblockAccount, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { unblockAccountHere, useBlockedBy } from '../../hooks/useChallengeBlocks.js'
+import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../../services/trackerService.js'
 import { splitAtUri } from '../../utils/permalinks.js'
-import { myFeedItems } from '../../utils/feedItem.js'
+import { entryOnProfile, myFeedItems } from '../../utils/feedItem.js'
 import { cardGate, clusterItems, decorateAppItem, decorateOwnItem, occurrenceIndex, withCounts } from '../../utils/friendsFeed.js'
 import { effectiveProfile } from '../../utils/profile.js'
 import { useModeration, personWords } from '../profile/Moderation.jsx'
@@ -76,7 +76,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const { session } = useAuth()
   const signedOut = useSignedOut()
   const { online } = useSync()
-  const { trackers, entriesByTracker, checkins, checkinRecords, profile, blocks } = useTrackers()
+  const { trackers, entriesByTracker, checkins, checkinRecords, profile, graph } = useTrackers()
   const desktop = !useIsMobile()
   const now = useMinute()
   const mod = useModeration()
@@ -99,9 +99,10 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
   const ownerRef = noAccount ? null : owner || params.actor || null
   const publicBack = usePublicBack(ownerRef ? { href: profilePath(ownerRef), label: 'Profile' } : null)
   const back = signedOut ? publicBack : friendsBack
-  const own = useOwnRecords()
+  const own = useOwnGraph('follow')
+  const blocksRead = useOwnGraph('block', { fresh: true })
   const by = useBlockedBy(mine ? null : viewer, owner)
-  const blockedByMe = !!viewer && !mine && !!owner && ((blocks || []).some((b) => b.value?.subject === owner) || (own !== 'known' && by.iBlocked))
+  const blockedByMe = !!viewer && !mine && !!owner && (graph.allBlocks.has(owner) || (blocksRead !== 'known' && by.iBlocked))
   const blockedByThem = !mine && !blockedByMe && by.blocked
   // Until the block read can say, nothing of theirs is shown.
   const blockHeld = !mine && !blockedByMe && !by.known && !by.failed
@@ -143,8 +144,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
       // The rest of its check-in, as the feed shows it: the public entries
       // (an off-profile one of yours shows only on its own page).
       const occ = occurrenceOf(shown)
-      const isPublic = (i) => (i.entry?.value?.visibility || i.tracker?.value?.visibility) === 'public'
-      if (occ) items = [shown, ...ownItems.filter((i) => i.uri !== shown.uri && isPublic(i) && occurrenceOf(i)?.key === occ.key)]
+      if (occ) items = [shown, ...ownItems.filter((i) => i.uri !== shown.uri && entryOnProfile(i.tracker, i.entry) && occurrenceOf(i)?.key === occ.key)]
     }
     const cards = clusterItems(items, { occurrenceOf: mine ? occurrenceOf : () => null })
     const c = cards.find((x) => x.items.some((i) => i.uri === shown.uri)) || clusterItems([shown])[0]
@@ -204,7 +204,7 @@ export default function Activity({ uri: routeUri = null, uriStatus, retryUri }) 
         icon={<Icons.block size={22} />}
         title={`You blocked ${who}`}
         action={
-          <Button variant="secondary" size="sm" onClick={() => unblockAccount(viewer, owner)}>
+          <Button variant="secondary" size="sm" onClick={() => unblockAccountHere(viewer, owner, who)}>
             Unblock
           </Button>
         }

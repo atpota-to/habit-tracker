@@ -27,7 +27,7 @@
 import { forwardRef, useId, useMemo, useRef } from 'react'
 import { Button, Checkbox, Field, FieldLabel, Icons, Segmented, Select, Stepper } from '../../../ui'
 import { FIELD_TYPES, isValidExpr, numericFieldKeys, serializeFields, slug } from '../../../utils/dataset.js'
-import { columnMeasure, columnVisibilityChoice, pickColumnVisibility, precisionOptions } from '../../../utils/trackerForm.js'
+import { columnMeasure, columnPrivacy, columnVisibilityChoice, pickColumnVisibility, precisionOptions } from '../../../utils/trackerForm.js'
 import { ownFieldVisibility } from '../../../utils/fieldPrivacy.js'
 import { DIMENSIONS, DIMENSION_ORDER, recogniseUnit, unitsForDimension } from '../../../utils/units.js'
 import { durationUnitSeconds } from '../../../utils/trackerMetrics.js'
@@ -237,7 +237,13 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
                 <span className={s.readValue}>{durationUnit}</span>
               </div>
             )}
-            {/* One lock line for the column: its type, and its precision, unit or what it measures where it has one. */}
+            {row.type === 'rating' && (
+              <div className={s.readRow}>
+                <span className={s.readTitle}>From</span>
+                <span className={s.readValue}>{`${Number(row.rating?.min ?? 1)} to ${Number(row.rating?.max ?? 5)}`}</span>
+              </div>
+            )}
+            {/* One lock line for the column: its type, and its range, precision, unit or what it measures where it has one. */}
             <p className={s.lock}>
               <Icons.lock size={14} />
               <span>
@@ -279,7 +285,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
           </div>
         )}
         {canMeasure && !cm && <MeasureOffer offer={recogniseUnit(row.unit)} onMeasure={measure} focusRef={measuresRef} />}
-        {row.type === 'rating' && (
+        {row.type === 'rating' && !locked && (
           <div className={s.stepperPair}>
             <div>
               <span className={s.miniLabel}>From</span>
@@ -311,7 +317,7 @@ function Column({ row, index, onChange, onRemove, canRemove, locked, keepKey, no
  */
 export function ColumnWho({ row, privacy = null, stored, locked = false, rows = 0, onChange }) {
   // Who can see its values (a form's; `stored`: what the column holds now, in settings).
-  const seen = privacy ? { ...privacy, stored } : null
+  const seen = privacy ? { ...columnPrivacy(privacy, row.key), stored } : null
   const who = seen ? columnVisibilityChoice(row, seen) : null
   if (!who) return null
   const moved = locked && stored !== undefined && ownFieldVisibility(row) !== stored

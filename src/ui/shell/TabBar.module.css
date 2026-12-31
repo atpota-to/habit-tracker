@@ -1,7 +1,8 @@
-/* TabBar (D1): 84px with the inset, a rule on top, four equal columns. */
+/* TabBar (D1): 60px and the inset under it (--tabbar-inset, ui/tokens.css), a
+   rule on top, four equal columns. */
 .bar {
-  height: calc(60px + max(24px, var(--safe-bottom)));
-  padding: 8px 8px max(24px, var(--safe-bottom));
+  height: calc(60px + var(--tabbar-inset));
+  padding: 8px 8px var(--tabbar-inset);
   background: var(--surface);
   box-shadow: var(--shadow-hairline-top);
 }
@@ -57,16 +58,15 @@
   min-width: 0;
 }
 
+/* The link is its whole column (the target); what is drawn is the shape
+   inside it. */
 .tab {
   flex: 1;
   min-width: 0;
   min-height: var(--target);
-  border-radius: var(--r-chip);
+  border-radius: var(--r-pick);
   display: flex;
-  flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 3px;
   color: var(--dim);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -76,25 +76,49 @@
   color: var(--ink);
 }
 
-.pill {
-  position: relative;
-  width: 60px;
-  height: 30px;
-  border-radius: 15px;
+/* The current place sits whole on the shape, icon and word together, as the
+   sidebar's item does. At most 84px wide and 50px tall, so it stays a tab's
+   shape, clear of the bar's rule and its neighbours, on a wide phone or a
+   tablet. */
+.shape {
+  --badge-ring: var(--surface);
+  flex: 1;
+  min-width: 0;
+  max-width: 84px;
+  align-self: center;
+  height: 50px;
+  padding: 0 var(--s-1);
+  border-radius: var(--r-field);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  transition: background-color var(--dur-quick) var(--ease-out);
+  gap: 2px;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
 }
 
-.tab[aria-current] .pill {
+.tab[aria-current] .shape {
+  --badge-ring: var(--fill-on);
   background: var(--fill-on);
 }
 
 @media (hover: hover) {
-  .tab:not([aria-current]):hover .pill {
+  .tab:not([aria-current]):hover .shape {
+    --badge-ring: var(--fill);
     background: var(--fill);
   }
+}
+
+/* A press is felt at once, before the page changes. */
+.tab:active .shape {
+  transform: scale(calc(1 - 0.04 * var(--motion-slide)));
+}
+
+.icon {
+  position: relative;
+  display: flex;
 }
 
 .word {
@@ -113,7 +137,7 @@
 
 .badge {
   position: absolute;
-  top: -2px;
+  top: -5px;
   left: calc(50% + 4px);
   min-width: 18px;
   height: 18px;
@@ -121,7 +145,7 @@
   border-radius: 9px;
   background: var(--ink);
   color: var(--on-ink);
-  box-shadow: 0 0 0 2px var(--surface);
+  box-shadow: 0 0 0 2px var(--badge-ring);
   display: flex;
   align-items: center;
   justify-content: center;

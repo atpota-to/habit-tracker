@@ -41,8 +41,12 @@ export function splitAtUri(uri) {
   return m ? { did: m[1], collection: m[2], rkey: m[3], space: null } : null
 }
 
-/** The at-uri of a record: public, or in a space when `space` names one. */
+/**
+ * The at-uri of a record: public, or in a space when `space` names one. null
+ * for a part holding a slash (an address's `%2F`), which names no record.
+ */
 export function recordUri(actor, nsid, rkey, space = null) {
+  if ([actor, nsid, rkey, ...Object.values(space || {})].some((part) => String(part).includes('/'))) return null
   if (space) return buildSpaceRecordUri(buildSpaceUri(space.authority, space.type, space.skey), actor, nsid, rkey)
   return `at://${actor}/${nsid}/${rkey}`
 }

@@ -59,13 +59,13 @@
 // for every column that isn't a workout's moving time (a plain form's 's'
 // duration included), they read exactly as before.
 
-import { fromStored, toStored } from './scale.js'
-import { formatNum } from './format.js'
+import { fromStored, latinDigits, toStored, typedNumber } from './scale.js'
+import { formatFixed, formatNum } from './format.js'
 import { parseRollupExpr, evalRollup } from './analytics.js'
 import { dayKey, shortDate } from './dates.js'
 import { generateRkey } from './tid.js'
 import { DIMENSIONS, decimalsFor, isDimension, isUnitOf, measureFields, pickedUnit, viewerSystem } from './units.js'
-import { figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
+import { figureDecimals, figureUnit, isMeasured, measuredFigure, measuredFigureStored, storedToDisplayNumber } from './figures.js'
 import { inputText, typedToStored } from './figureHelpers.js'
 import { isMovingField, movingText, movingUnitSeconds, parseMoving } from './workout.js'
 
@@ -131,7 +131,10 @@ export function newField(id = generateRkey()) {
   }
 }
 
-const stepWord = (scale) => String(1 / 10 ** Math.max(0, Math.min(6, Number(scale) || 0)))
+const stepWord = (scale) => {
+  const places = Math.max(0, Math.min(6, Number(scale) || 0))
+  return formatFixed(1 / 10 ** places, places)
+}
 
 /** What a draft field row holds, in words: "kg · step 0.5 · required", "3 choices · optional". */
 export function detailOf(f) {
@@ -197,6 +200,8 @@ export function serializeFields(rows, { system = viewerSystem(), withVisibility 
       if (vocab.length) field.vocabulary = vocab
     }
     if (withVisibility && HIDDEN_VISIBILITIES.has(f.visibility)) field.visibility = f.visibility
+    // Nobody has picked yet (a workout's heart rate, D-35): never public unasked.
+    else if (withVisibility && f.undecided) field.visibility = 'unlisted'
     out.push(field)
   }
   return out
@@ -404,14 +409,17 @@ export function rowToDraft(fields = [], entry, { tracker = null } = {}) {
  * base unit (`tracker` holds the column); `seed` is the entry the draft came
  * from, so a figure left as it read keeps its exact stored value. A
  * workout's moving time is read with workout.parseMoving ("52:10" → 3130
- * seconds) and left out when it doesn't read (movingError says so).
+ * seconds) and left out when it doesn't read (movingError says so). A figure
+ * that doesn't read, or is too large for a record to hold, is left out too
+ * (unheldFigures names it).
+ * `locale` is the viewer's, which a typed figure is read by (typedNumber).
  */
-export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null } = {}) {
+export function draftToFields(fields = [], draft = {}, { tracker = null, seed = null, locale } = {}) {
   const out = []
   for (const f of fields) {
     const val = draft[f.key]
     if (isMovingField(tracker, f)) {
-      const secs = parseMoving(val)
+      const secs = parseMoving(latinDigits(val, locale))
       if (secs == null) continue
       const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
       // A time left as it read keeps its exact stored figure (another client's minutes).
@@ -422,40 +430,107 @@ export function draftToFields(fields = [], draft = {}, { tracker = null, seed = 
       if (String(val ?? '').trim()) out.push({ key: f.key, text: String(val).trim() })
     } else if (f.type === 'choice') {
       if (val) out.push({ key: f.key, choice: val })
-    } else if (String(val ?? '').trim() !== '' && !Number.isNaN(Number(val))) {
+    } else {
+      const n = typedFigure(tracker, f, val, { locale })
+      if (n == null) continue
+      let stored = null
       if (isMeasured(tracker, { field: f.key })) {
         const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
         const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-        const stored = typedToStored(tracker, Number(val), { field: f.key, seeds })
-        if (stored != null) out.push({ key: f.key, value: stored })
-      } else out.push({ key: f.key, value: toStored(Number(val), f.scale || 0) })
+        stored = typedToStored(tracker, n, { field: f.key, seeds })
+      } else stored = toStored(n, f.scale || 0)
+      if (Number.isSafeInteger(stored)) out.push({ key: f.key, value: stored })
     }
   }
   return out
 }
 
+// What is typed in a column, as a number of any size; null where it is none.
+function typedFigure(tracker, f, val, { locale, system } = {}) {
+  if (String(val ?? '').trim() === '') return null
+  const field = { field: f.key }
+  const places = isMeasured(tracker, field) ? figureDecimals(tracker, system === undefined ? field : { ...field, system }) : f.scale || 0
+  const n = typedNumber(val, { locale, places })
+  return Number.isNaN(n) ? null : n
+}
+
 /**
- * The required fields a draft leaves empty, as `[{ key, label }]` (empty when
- * the row can be saved). A yes/no always has an answer. `opts` as
- * `draftToFields`.
+ * A draft whose reader changed units while it was open: each measured cell
+ * `from` one system (`{ system }`) `to` the other, one left as it was filled
+ * going through the stored figure it came from (`seed`, as draftToFields).
+ * `from` carries the viewer's `locale` too. The same draft when nothing moves.
+ */
+export function draftInSystem(tracker, defs, draft, seed, { locale, ...from } = {}, to) {
+  let next = null
+  for (const f of defs || []) {
+    const field = { field: f.key }
+    if (!isMeasured(tracker, field)) continue
+    const n = typedFigure(tracker, f, draft?.[f.key], { locale, ...from })
+    if (n == null) continue
+    const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
+    const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
+    const stored = typedToStored(tracker, n, { ...field, ...from, seeds })
+    if (stored == null) continue
+    next = next || { ...draft }
+    next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
+  }
+  return next || draft
+}
+
+/**
+ * The columns typed with what no record can hold, as `[{ key, label }]`: words
+ * no figure is read from ("5 km"), or one too large ("1e400", past 2^53 once
+ * stored). `opts` as `draftToFields`, which leaves them out: a row holding
+ * only one isn't a blank row.
+ */
+export function unheldFigures(fields = [], draft = {}, opts = {}) {
+  const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
+  return (fields || [])
+    .filter((f) => !['toggle', 'text', 'choice'].includes(f.type) && !isMovingField(opts.tracker, f) && String(draft[f.key] ?? '').trim() !== '' && !written.has(f.key))
+    .map((f) => ({ key: f.key, label: f.label || f.key }))
+}
+
+/**
+ * The columns to fill in before the row can be saved, as `[{ key, label }]`
+ * (empty when it can): the required ones a draft leaves empty, and any
+ * typed with what can't be kept (unheldFigures). A yes/no always has an answer. `opts`
+ * as `draftToFields`.
  */
 export function missingRequired(fields = [], draft = {}, opts = {}) {
   const written = new Set(draftToFields(fields, draft, opts).map((fv) => fv.key))
+  const unheld = new Set(unheldFigures(fields, draft, opts).map((f) => f.key))
   return (fields || [])
-    .filter((f) => f.required && f.type !== 'toggle' && !written.has(f.key))
+    .filter((f) => (f.required && f.type !== 'toggle' && !written.has(f.key)) || unheld.has(f.key))
     .map((f) => ({ key: f.key, label: f.label || f.key }))
+}
+
+/** "Weight and Load need a number, like 12 or 7.5.": what `unheldFigures`' columns, filled in already, are asked for; '' for none. */
+export function unheldWords(unheld = []) {
+  return unheld.length ? `${unheld.map((f) => f.label).join(' and ')} ${unheld.length === 1 ? 'needs' : 'need'} a number, like 12 or ${formatNum(7.5)}.` : ''
+}
+
+/**
+ * Why a row can't be logged yet, for the log sheet: "Fill in Reps to log this
+ * row." of what is empty, unheldWords of what is there and can't be read, or
+ * both; '' when it can. `missing` is missingRequired's list, `unheld`
+ * unheldFigures', `noun` what the row is called ("run").
+ */
+export function rowNeeds(missing = [], unheld = [], noun = 'row') {
+  const empty = missing.filter((f) => !unheld.some((u) => u.key === f.key))
+  const fill = empty.length ? `Fill in ${empty.map((f) => f.label).join(' and ')} to log this ${noun}.` : ''
+  return [fill, unheldWords(unheld)].filter(Boolean).join(' ')
 }
 
 /**
  * A workout's moving time typed so it doesn't read ("5:75", "fast"):
  * MOVING_ERROR; '' when it reads, is blank, or the tracker isn't a workout
- * (`tracker` holds the column, as draftToFields).
+ * (`tracker` holds the column and `locale` is the viewer's, as draftToFields).
  */
-export function movingError(fields = [], draft = {}, { tracker = null } = {}) {
+export function movingError(fields = [], draft = {}, { tracker = null, locale } = {}) {
   for (const f of fields || []) {
     if (!isMovingField(tracker, f)) continue
     const text = String(draft?.[f.key] ?? '').trim()
-    if (text && parseMoving(text) == null) return MOVING_ERROR
+    if (text && parseMoving(latinDigits(text, locale)) == null) return MOVING_ERROR
   }
   return ''
 }
@@ -642,7 +717,7 @@ export function newestFirst(entries = []) {
 /** `{ [fieldKey]: scale }` for a schema, what `rowRollup` and `rollupSeries` read. */
 export function fieldScalesOf(fields = []) {
   const m = {}
-  for (const f of fields || []) m[f.key] = f.scale || 0
+  for (const f of fields || []) if (f) m[f.key] = f.scale || 0
   return m
 }
 

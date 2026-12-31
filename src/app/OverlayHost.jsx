@@ -9,22 +9,25 @@
 //
 // Signed out (a public page, P6.19) the kinds that need an account (the
 // composer posts, the log sheet logs, a report is sent as you, an import
-// writes workouts, Accounts switches, the library sheet keeps a book or a film: overlays.js#OVERLAY_NEEDS_ACCOUNT) never open:
-// one asked for is closed at once, before it draws, so a stray control can't
-// put a sheet over a page that writes nothing.
+// writes workouts, Accounts switches, the library sheet keeps a book or a
+// film, a copy is made in your repo: overlays.js#OVERLAY_NEEDS_ACCOUNT) never
+// open: one asked for is closed at once, before it draws, so a stray control
+// can't put a sheet over a page that writes nothing.
 import { Component, Suspense, lazy, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useSignedOut } from '../hooks/useSignedOut.js'
-import { setBskyComposeHandler } from '../state/uiStore.js'
+import { setBskyComposeHandler, setLeaveHandler } from '../state/uiStore.js'
 import { pushToast } from '../state/toastStore.js'
-import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, releaseHeld, useOverlays } from './overlays.js'
+import { OVERLAY_NEEDS_ACCOUNT, closeOverlay, composeHandler, getOverlays, holdsCompose, leaveHandler, releaseHeld, useOverlays } from './overlays.js'
 import Composer from './Composer.jsx'
+import LeaveSheet from '../screens/accounts/LeaveSheet.jsx'
 
 const LogSheet = lazy(() => import('../screens/log/LogSheet.jsx'))
 const ReportSheet = lazy(() => import('../screens/moderation/ReportSheet.jsx'))
 const ImportSheet = lazy(() => import('../screens/tracker/workout/ImportSheet.jsx'))
 const AccountsSheet = lazy(() => import('../screens/accounts/AccountsSheet.jsx'))
 const LibrarySheet = lazy(() => import('../screens/library/LibrarySheet.jsx'))
+const WhoCanSeeSheet = lazy(() => import('../screens/shared/WhoCanSeeSheet.jsx'))
 
 // Long enough for the sheet's exit (--dur-sink, 280ms) before it unmounts.
 const EXIT_MS = 320
@@ -51,6 +54,12 @@ class OverlayBoundary extends Component {
 // What each overlay kind draws: ({ open, payload, onClose }) => node.
 const KINDS = {
   compose: ({ open, payload, onClose }) => <Composer open={open} payload={payload} onClose={onClose} />,
+  leave: ({ open, payload, onClose }) => <LeaveSheet open={open} {...payload} onClose={onClose} />,
+  who: ({ open, payload, onClose }) => (
+    <Suspense fallback={null}>
+      <WhoCanSeeSheet open={open} {...payload} onClose={onClose} />
+    </Suspense>
+  ),
   log: ({ open, payload, onClose }) => (
     <Suspense fallback={null}>
       <LogSheet open={open} {...payload} onClose={onClose} />
@@ -78,7 +87,6 @@ const KINDS = {
   ),
 }
 
-// Every kind drawn today writes or acts as the account.
 const NEEDS_ACCOUNT = new Set(OVERLAY_NEEDS_ACCOUNT)
 
 function Overlay({ overlay }) {
@@ -109,7 +117,11 @@ export default function OverlayHost() {
 
   useEffect(() => {
     setBskyComposeHandler(composeHandler)
-    return () => setBskyComposeHandler(null)
+    setLeaveHandler(leaveHandler)
+    return () => {
+      setBskyComposeHandler(null)
+      setLeaveHandler(null)
+    }
   }, [])
 
   useEffect(() => {

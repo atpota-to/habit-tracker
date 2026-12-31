@@ -467,6 +467,33 @@ await check("HIDDEN: All, Following and Mira's profile never show her unlisted M
   eq([...new Set(data.map((e) => `${e.did === MIRA ? 'mira' : e.did === BLOCKER ? 'blocker' : 'blocked-one'} ${e.visibility}`))].sort(), ['blocked-one public', 'blocker public', 'mira unlisted'])
 })
 
+// D-38 (sql/033): Mira takes Run off her profile. Its public check-ins are
+// still in the index as they were written, and none shows anywhere.
+await check("a tracker taken off its owner's profile takes its old check-ins out of the feeds and the profile; put back, they return", async () => {
+  const run = trackerOf('mira', 'Run')
+  const row = av.tables.get('trackerapp_tracker_records').find((r) => r.uri === run.uri)
+  ok(row && row.visibility === 'public', 'Run is public in the fixture')
+  const seen = async () => {
+    const got = [
+      await feed.loadGlobalFeed({ viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 }),
+      (await feed.loadFollowingFeed({ did: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 })).items,
+      await feed.loadUserFeed({ did: MIRA, viewerDid: PREVIEW_DID, blockedDids: BLOCKED_DIDS, limit: 60 }),
+    ]
+    return got.map((items) => [items.filter((i) => i.trackerUri === run.uri).length > 0, items.some((i) => i.actorDid === MIRA)])
+  }
+  eq(await seen(), [[true, true], [true, true], [true, true]], 'before')
+  const off = { ...social, repos: { ...social.repos, [MIRA]: Object.fromEntries(Object.entries(social.repos[MIRA]).map(([nsid, rows]) => [nsid, rows.map((r) => (r.uri === run.uri ? { ...r, value: { ...r.value, visibility: 'unlisted' } } : r))])) } }
+  const offAv = A.buildAppView(off, { warn: (m) => warnings.push(m) })
+  ok(offAv.tables.get('trackerapp_entry_records').some((e) => e.tracker_uri === run.uri && e.visibility === 'public'), 'its check-ins still say public')
+  fakesOverride = { av: offAv, net }
+  try {
+    eq(await seen(), [[false, true], [false, true], [false, true]], 'off her profile: Run is gone, the rest of hers stays')
+  } finally {
+    fakesOverride = null
+  }
+  eq(await seen(), [[true, true], [true, true], [true, true]], 'and back')
+})
+
 // A stranger (signed out, P6.19): no viewer, so nobody's blocks are theirs.
 // What a public page reads, through the app's own services: Mira's
 // check-ins without her unlisted Mood, and her lead's every like and reply
@@ -678,6 +705,7 @@ await check('signed out (P6.19): names, screens, the addresses a page stays at, 
     [`/profile/${MIRA}`, `/profile/miraokafor.bsky.social/check-ins?ref=x`, run, `${run}/history`, `${run}/log`, `${run}/edit`, lead, `/challenge/${PREVIEW_DID}/${autumn.rkey}`, `/profile/${PREVIEW_DID}/app.ethogram.challenge/${autumn.rkey}`, '/', '/create-account', '/friends', '/profile/edit'].map(F.signedOutScreen),
     ['profile', 'profile', 'tracker', 'tracker', 'sign-in', 'sign-in', 'activity', 'challenge', 'challenge', 'landing', 'create-account', 'sign-in', 'sign-in'],
   )
+  eq(['/privacy', '/terms/', '/Contact?x=1'].map(F.signedOutScreen), ['privacy', 'terms', 'contact'], 'the legal pages are three screens')
   eq([F.landingAddress('/profile/x?ref=mira&tab=1'), F.landingAddress('/profile/x?ref=mira'), F.landingAddress('/profile/did%3Aplc%3Ax'), F.landingAddress('/?error=access_denied')], ['/profile/x?tab=1', '/profile/x', '/profile/did%3Aplc%3Ax', '/'], 'less what the app takes off at boot')
   // H2: a path that starts '//' is a path, not a host; the sign-in's nonce and a link's stray session come off too.
   eq([F.landingAddress(`//profile/${MIRA}`), F.landingAddress(`/profile//${MIRA}?ref=a`), F.landingAddress('/x?signin=n1&tab=2'), F.landingAddress('/x?session=t&did=d'), F.landingAddress('/x?ref='), F.landingAddress('/x?signin=n1?error=e')], [`//profile/${MIRA}`, `/profile//${MIRA}`, '/x?tab=2', '/x', '/x?ref=', '/x'], "'//', the nonce, a stray session, an empty ref (kept, as the app keeps it), the backend's second '?'")
@@ -858,6 +886,7 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   const status = (mode) => JSON.parse(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: mode, state: { blobs: 0 } }).body)
   eq([status('off').stripeConfigured, status('configured').supporter, status('supporter').supporter.active], [false, null, true])
   eq([status('appstore').supporter.sources, status('appstore').appStoreConfigured, status('supporter').supporter.sources], [['apple'], true, ['stripe']], '--stripe appstore: an App Store supporter')
+  eq(['off', 'supporter', 'appstore-ending', 'patreon'].map((m) => status(m).billing.map((b) => [b.provider, b.renews])), [[], [['stripe', true]], [['apple', false]], [['patreon', null]]], '--stripe: what goes on billing them')
   eq(F.bffExtra('/api/stripe/status', { http: 'GET', stripe: null, state: { blobs: 0 } }), null, 'without --stripe: the old answer')
   eq(F.bffExtra('/api/stripe/create-checkout-session', { http: 'POST', postData: 'plan=yearly', state: { blobs: 0 } }).status, 204)
   const st = { blobs: 0 }
@@ -865,6 +894,11 @@ await check('flags: file suffixes, the Stripe answers, unique blob refs, the wri
   ok(blob().ref.$link !== blob().ref.$link, 'two uploads, two CIDs')
   ok(/^com\.atproto\.repo\.putRecord app\.ethogram\.like\/abc /.test(F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'app.ethogram.like', rkey: 'abc', record: {} }) })), 'write line')
   eq(F.describeWrite('/oauth/proxy', { http: 'GET', xrpc: 'com.atproto.repo.listRecords', postData: '' }), null, 'reads are not writes')
+  // Your own PDS holds your repo and no one else's.
+  const me = { did: PREVIEW_DID, handle: 'alexrivera.bsky.social' }
+  const asked = (repo, method = 'listRecords') => F.foreignRepo(`com.atproto.repo.${method}`, { repo, collection: 'app.ethogram.number' }, me)
+  eq([asked(PREVIEW_DID), asked('AlexRivera.bsky.social'), asked(undefined), asked(MIRA, 'putRecord')], [null, null, null, null], 'yours, by DID or handle')
+  eq(['getRecord', 'listRecords', 'describeRepo'].map((m) => asked(MIRA, m)?.code), ['InvalidRequest', 'InvalidRequest', 'InvalidRequest'], 'someone else’s is not in it')
   // A long copy still shows who sees it and where it came from, whole.
   const copy = { $type: 'app.ethogram.number', name: 'Run', notes: 'x'.repeat(2000), visibility: 'unlisted', source: { uri: 'at://did:plc:mira/app.ethogram.number/3abc', did: 'did:plc:mira' } }
   const line = F.describeWrite('/oauth/proxy', { http: 'POST', xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ collection: 'app.ethogram.number', rkey: 'r1', record: copy }) })
@@ -1287,13 +1321,13 @@ await check('private-fields: no public record (Alex’s PDS, Mira’s PDS, the f
   const leaks = rows.filter((x) => x.collection === ENTRY && priv.has(x.row.value?.tracker) && (x.row.value.fields || []).some((f) => priv.get(x.row.value.tracker).has(f.key)))
   eq(leaks.map((x) => x.row.uri), [], 'entries')
   const text = JSON.stringify(rows.map((x) => x.row))
-  ok(!text.includes('/space/') && !text.includes(PART), 'no space URI and no part anywhere public')
+  ok(!text.includes('space/did:') && !text.includes(PART), 'no space URI and no part anywhere public')
   // The fake AppView, indexed from those repos: its entry rows and records.
   const pav = A.buildAppView(pfSocial, { warn: () => {} })
   const avEntries = pav.tables.get('trackerapp_entry_records')
   const avLeaks = avEntries.filter((r) => priv.has(r.tracker_uri) && [...(r.fields || []), ...(r.record?.fields || [])].some((f) => priv.get(r.tracker_uri).has(f.key)))
   eq(avLeaks.map((r) => r.uri), [], 'the AppView’s entry rows')
-  ok(!JSON.stringify([...pav.tables]).includes('/space/') && !JSON.stringify([...pav.tables]).includes(PART), 'no space URI and no part in any table')
+  ok(!JSON.stringify([...pav.tables]).includes('space/did:') && !JSON.stringify([...pav.tables]).includes(PART), 'no space URI and no part in any table')
   // The AppView's tracker rows carry every column with its visibility.
   const swimRow = pav.tables.get('trackerapp_tracker_records').find((r) => r.name === 'Swim')
   eq(swimRow.fields.map((f) => [f.key, f.visibility || 'public']), [['distance', 'public'], ['time', 'public'], ['hr', 'private'], ['calories', 'unlisted']], 'Swim’s tracker row')
@@ -1365,6 +1399,11 @@ await check('private-fields: a part’s write line names its space and collectio
   eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.putRecord', postData: JSON.stringify({ repo: PREVIEW_DID, collection: ENTRY, rkey: 'r1', record: long }) }), { xrpc: 'com.atproto.repo.putRecord', public: true, collection: ENTRY, rkey: 'r1', record: long }, 'a public write, never clipped')
   eq(F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.space.deleteRecord', postData: JSON.stringify({ space: sp, repo: PREVIEW_DID, collection: PART, rkey: 'abc' }) }), { xrpc: 'com.atproto.space.deleteRecord', public: false, space: sp, collection: PART, rkey: 'abc' }, 'a part’s delete, with its space')
   eq([F.writeRow('/oauth/proxy', { xrpc: 'com.atproto.repo.listRecords', postData: '' }), F.writeRow('/oauth/upload-blob', { xrpc: null, postData: '{}' })], [null, null], 'reads and uploads are not writes')
+  // As a group (/groups/act), the method and its input come in the body.
+  const asGroup = (method, input) => F.writeRow('/groups/act', { postData: JSON.stringify({ group: 'did:plc:crew', method, input }) })
+  const rule = { collection: 'org.atgrp.rule', rkey: 'r1', record: { $type: 'org.atgrp.rule', title: 'Be kind', text: '', order: 0 } }
+  eq(asGroup('com.atproto.space.putRecord', { space: sp, repo: 'did:plc:crew', ...rule }), { xrpc: 'com.atproto.space.putRecord', group: 'did:plc:crew', public: false, space: sp, ...rule }, 'a write made as a group, with whose it is')
+  eq([asGroup('org.atgrp.listJoinRequests'), F.writeRow('/groups/rpc', { postData: JSON.stringify({ method: 'org.atgrp.requestJoin' }) })], [null, null], 'a group’s reads and what a person asks of its host are not')
 })
 
 // ------------------------------------------------------- areas (P8.4): areas
@@ -1443,7 +1482,7 @@ await check('areas with --spaces: exactly one part, in the personal space at Bod
   eq(JSON.stringify(arSocial.repos), JSON.stringify(social.repos), 'the social repos are the default’s')
   const text = JSON.stringify(Object.values(arSocial.repos))
   ok(!text.includes(FOLDER_PART) && !text.includes(arPulse), 'no part and no Resting pulse in any public repo')
-  ok(!JSON.stringify(arBody.value).includes('/space/'), 'Body names no space URI')
+  ok(!JSON.stringify(arBody.value).includes('space/did:'), 'Body names no space URI')
   const arAv = A.buildAppView(arSocial, { warn: () => {} })
   ok(!JSON.stringify([...arAv.tables]).includes(FOLDER_PART) && !JSON.stringify([...arAv.tables]).includes(arPulse), 'no part and no Resting pulse in any AppView table')
   eq(plainSpaces.repos[plainSpaces.personalUri][PREVIEW_DID][FOLDER_PART], undefined, 'without the variant the personal space has none (its listRecords answers [])')
@@ -1943,10 +1982,10 @@ await check('routes: Cycling’s routes are parts only (fields: [], the route st
   const holds = (text, pl) => text.includes(JSON.stringify(pl).slice(1, -1))
   const rtSocial = S.buildSocialFixture(rtOn, now)
   const pubText = JSON.stringify(rtSocial.repos)
-  ok(polylines.every((pl) => !holds(pubText, pl)) && !pubText.includes(PART_C) && !pubText.includes('/space/'), 'no private route, no part and no space URI in any public repo')
+  ok(polylines.every((pl) => !holds(pubText, pl)) && !pubText.includes(PART_C) && !pubText.includes('space/did:'), 'no private route, no part and no space URI in any public repo')
   const rav = A.buildAppView(rtSocial, { warn: () => {} })
   const avText = JSON.stringify([...rav.tables, rav.views])
-  ok(polylines.every((pl) => !holds(avText, pl)) && !avText.includes('/space/'), 'none in any AppView table or view')
+  ok(polylines.every((pl) => !holds(avText, pl)) && !avText.includes('space/did:'), 'none in any AppView table or view')
   const rnet = makeSocialNet({ directory: rtSocial.directory, repos: rtSocial.repos, did: PREVIEW_DID })
   fakesOverride = { av: rav, net: rnet }
   try {
@@ -1954,7 +1993,7 @@ await check('routes: Cycling’s routes are parts only (fields: [], the route st
     const items = lists.flatMap((l) => (Array.isArray(l) ? l : l?.items || []))
     ok(items.length > 0, `the feeds answer (${items.length} items)`)
     const itemText = JSON.stringify(items)
-    ok(polylines.every((pl) => !holds(itemText, pl)) && !itemText.includes('/space/'), 'no private route and no space URI in a feed item')
+    ok(polylines.every((pl) => !holds(itemText, pl)) && !itemText.includes('space/did:'), 'no private route and no space URI in a feed item')
     ok(rtImports(rtOn, 'Running').every((e) => holds(itemText, e.value.route.polyline)), 'Running’s public routes are in Alex’s feed items (the search finds what is there)')
   } finally {
     fakesOverride = null
@@ -2079,7 +2118,7 @@ await check('--upload (P8.6): parseUpload checks each file before the run (a mis
   const missing = spawnSync(process.execPath, [fileURLToPath(new URL('./preview/shoot.mjs', import.meta.url)), '--upload', 'nope.gpx', '/'], { encoding: 'utf8' })
   ok(missing.status === 1 && missing.stderr.includes('--upload nope.gpx: no such file') && !missing.stdout.includes('Shooting'), `refused before the run: ${missing.stderr.trim()}`)
   const all = shootList('--all', '--upload', 'scripts/preview/fixtures/run-morning.gpx')
-  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
+  ok(all.status === 1 && all.stderr.includes('--click/--type/--press/--swipe/--goto/--absent/--upload'), `--all refuses it: ${all.stderr.trim()}`)
   const res = F.resolveUploads(F.parseUpload('fixture:run-morning.gpx,scripts/preview/fixtures/rides.fit'), new Date(SB.SAMPLE_NOW))
   ok(Buffer.isBuffer(res[0].buffer) && res[0].mimeType === 'application/gpx+xml' && res[1].path, 'a sample built as a buffer, a path kept as a path')
   eq(Buffer.compare(res[0].buffer, readFileSync(fileURLToPath(new URL('./preview/fixtures/run-morning.gpx', import.meta.url)))), 0, 'fixture:<name> at the samples’ moment is the committed file')
@@ -2158,19 +2197,39 @@ await check('pace: the shot names (tracker-books-pace…), the clashes refused; 
   ok(help.includes('pace (Books and Sketchbook, goals with a date and checkpoints, asked last in the evening check-in: detail:Books, settings:Books/goal; Films, counting from its start'), '--help has the variant')
 })
 
+// D-36: with the account counting its Bluesky follows and blocks, both edge
+// views carry them, and the rpc says who is here.
+await check('bluesky: the edge views over both sources, who is here, an AppView that has indexed nobody', async () => {
+  const f = buildFixture(PREVIEW_DID, now, { variant: 'bluesky' })
+  const sf = S.buildSocialFixture(f, now)
+  const { tables, views } = A.buildAppView(sf, { warn: () => {} })
+  const mine = (rows) => rows.filter((r) => r.did === PREVIEW_DID).map((r) => r.subject_did).sort()
+  const [own, bsky, all] = ['trackerapp_follow_records', 'trackerapp_bsky_follow_records', null].map((t) => mine(t ? tables.get(t) : views.trackerapp_follow_edges))
+  const blocks = mine(views.trackerapp_block_edges)
+  ok(bsky.length > 0 && bsky.some((d) => !own.includes(d)), 'Bluesky has you following someone you don’t follow here')
+  const asked = [...new Set([...bsky, ...blocks])]
+  const here = A.accountsHere(tables, asked)
+  eq(all, [...new Set([...own, ...bsky.filter((d) => here.includes(d))])].filter((d) => !blocks.includes(d)).sort(), 'follows: your own, and Bluesky’s who are here, less whom you block')
+  ok(blocks.length > mine(tables.get('trackerapp_block_records')).length, 'blocks: both')
+  ok(here.length > 0 && here.length < asked.length, 'some are here, some aren’t')
+  ok(!here.some((d) => d.includes('elsewhere')), 'nobody made up as elsewhere is')
+  eq(A.accountsHere(new Map(), asked), null, 'no settings row yet: it can’t say')
+})
+
 // The default fakes as they were before P8.3 (the digests of their JSON, at
 // the artboards' moment in Europe/London): the snapshot gained only
 // `entryParts: []`, (P8.6) every AppView entry row `route: null`, and each
 // leaderboard row its `score` (sql/025), which the digests leave out. Taken
 // again when the lexicons became app.ethogram.*: only the names, the hashes of
-// an address (rkeys, cids) and the order those sort in had changed. A
+// an address (rkeys, cids) and the order those sort in had changed, and
+// `spaces` again for the at:space/ form (only the addresses and their hashes). A
 // deliberate change to the default fixture updates these.
 await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot (but its empty entryParts), storage, spaces, the social repos, the AppView tables (but each entry row’s null route) and views (but each leaderboard row’s score)', async () => {
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: '7d157a67d8de61ee', snapshot: '4965fb601a128aed', storage: 'fd75489b21ebe083', spaces: 'b62f6861b81b5734', social: '3bd6492b9e6335ac', socialSnap: 'e486fecb3d74c1ab', tables: '725ca0a900c3758f', views: 'a4aa91da42ee25e0' },
-    metrics: { records: 'b42cb7752bed65e9', snapshot: 'bc342c7db9395882', storage: 'fd75489b21ebe083', spaces: 'ade6283a9f64e732', social: 'aea45525c0056d86', socialSnap: '091775f225e41241', tables: '067868fef7e79a1d', views: '8fb0a7b7687dd534' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'a4aa91da42ee25e0' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '8fb0a7b7687dd534' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })
@@ -2183,12 +2242,27 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
     // these: the tables are digested without it, and it is checked null.
     const entryRows = av2.tables.get('trackerapp_entry_records')
     ok(entryRows.length > 0 && entryRows.every((r) => 'route' in r && r.route === null), `${v}: every entry row's route is null`)
-    const tables = [...av2.tables].map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
+    // sql/032 (D-36) added three tables, for accounts that count their Bluesky
+    // follows and blocks here, and a view of each over both sources: nobody
+    // does by default, so each view is this app's own records, and all five
+    // are left out of the digests.
+    const GRAPH_TABLES = ['trackerapp_graph_settings', 'trackerapp_bsky_follow_records', 'trackerapp_bsky_block_records']
+    ok(av2.tables.get(GRAPH_TABLES[0]).every((r) => !r.follows && !r.blocks), `${v}: nobody counts Bluesky's`)
+    for (const t of GRAPH_TABLES.slice(1)) eq(av2.tables.get(t) || [], [], `${v}: ${t}`)
+    for (const [edges, own] of [['trackerapp_follow_edges', 'trackerapp_follow_records'], ['trackerapp_block_edges', 'trackerapp_block_records']]) {
+      const pairs = (rows) => rows.map((r) => `${r.did} ${r.subject_did}`).sort()
+      eq(pairs(av2.views[edges]), pairs(av2.tables.get(own)), `${v}: ${edges}`)
+    }
+    const tables = [...av2.tables].filter(([t]) => !GRAPH_TABLES.includes(t)).map(([t, rows]) => [t, t === 'trackerapp_entry_records' ? rows.map(({ route: _r, ...rest }) => rest) : rows])
     // sql/025 gave each leaderboard row `score`, the measure it ranks by: the
     // views are digested without it, and it is checked to be that measure.
     const board = av2.views.trackerapp_challenge_leaderboard
     ok(board.length > 0 && board.every((r) => r.score === (r.rank_by === 'days_logged' ? r.days_logged : r.total)), `${v}: every leaderboard row's score is its rank_by measure`)
-    const views = { ...av2.views, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
+    // sql/033 (D-38) gave the feeds a view: the public entries, whose trackers
+    // are all public here, so it is digested as nothing but checked to be those.
+    eq(av2.views.trackerapp_feed_entries.map((r) => r.uri), entryRows.filter((r) => r.visibility === 'public').map((r) => r.uri), `${v}: the feeds' entries`)
+    const { trackerapp_follow_edges: _fe, trackerapp_block_edges: _be, trackerapp_feed_entries: _en, ...olderViews } = av2.views
+    const views = { ...olderViews, trackerapp_challenge_leaderboard: board.map(({ score: _s, ...rest }) => rest) }
     const got = { records: h(f.records), snapshot: h(snap), storage: h(f.storage), spaces: h(buildSpaceFixture(PREVIEW_DID, now, { variant: v })), social: h(sf.repos), socialSnap: h(ssnap), tables: h(tables), views: h(views) }
     eq(got, want, `${v} (if the change to the default fixture is deliberate, update these digests)`)
   }
@@ -2218,8 +2292,8 @@ await check('--first-load, --cold, --preload: each collection’s first read fai
   const root = fileURLToPath(new URL('..', import.meta.url))
   const urls = F.lazyModuleUrls(root)
   const loaders = (readFileSync(`${root}/src/app/screens.jsx`, 'utf8').match(/import\('\.\.\/screens\//g) || []).length
-  ok(loaders > 20 && urls.length === loaders + 6, `every LOADERS screen and the six other lazies (${urls.length} of ${loaders} + 6)`)
-  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), the landing')
+  ok(loaders > 20 && urls.length === loaders + 7, `every LOADERS screen and the seven other lazies (${urls.length} of ${loaders} + 7)`)
+  ok(['/src/screens/create/NewTracker.jsx', '/src/screens/log/LogSheet.jsx', '/src/screens/moderation/ReportSheet.jsx', '/src/screens/tracker/workout/ImportSheet.jsx', '/src/screens/accounts/AccountsSheet.jsx', '/src/screens/library/LibrarySheet.jsx', '/src/screens/shared/WhoCanSeeSheet.jsx', '/src/screens/landing/Landing.jsx'].every((u) => urls.includes(u)), 'NewTracker, the log sheet, the report sheet, the import sheet (P8.6), Accounts (P9.1), the library sheet (P10), who can see a copy (D-35), the landing')
   ok(urls.every((u) => existsSync(`${root}${u}`)), 'each one exists')
 })
 

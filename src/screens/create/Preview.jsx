@@ -120,7 +120,7 @@ function TileChart({ tile }) {
     case 'bars':
       return <MiniBars values={EMPTY7} height={36} label="No entries yet" />
     case 'ring':
-      return <Ring value={0} max={tile.max} size={64} label={`0 of ${tile.max} today`} />
+      return <Ring value={0} max={tile.max} size={64} />
     case 'boxes':
       return <DayBoxes days={['future', 'future', 'future', 'future', 'future', 'future', 'future']} label="No days yet" />
     case 'line':

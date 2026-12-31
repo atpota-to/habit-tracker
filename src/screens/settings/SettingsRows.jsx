@@ -6,7 +6,7 @@
 //
 //   Check-ins · 3                 the list of check-ins (spec §10.9)
 //   Pause check-ins · Off         until when (D-1 pausedUntil)
-//   New trackers start as · Off your profile        (D-6, D-20)
+//   New trackers start as · Public                  (D-6, D-20, D-35)
 //   Who can like and reply · People you follow      "For new trackers" under it: the
 //                                 default only stamps new trackers (docs/MODERATION.md
 //                                 §2); its sheet says so and offers "Use it for all"
@@ -18,9 +18,13 @@
 //   Accounts · 2 signed in        (P9.1: switch, add, sign out of another,
 //                                 forget; the value only once there are two)
 //   Notifications · 2 new, Blocked accounts · 2
+//   Bluesky follows and blocks · On   (Settings only, D-36: whether they count
+//                                 here, BskyGraphSheet; once the AppView can)
 //   Your data · Download          (P6.17: the account as one JSON file)
 //   Agent access                  (Settings only: the instructions for an AI
 //                                 agent and SKILL.md, AgentSheet)
+//   Delete account                (Settings only, last in Your account: its
+//                                 page, DeleteAccount.jsx)
 //   Support the app · Supporter   (P6.15: Monthly, Yearly, Patreon; Manage
 //                                 once you are one; hidden when none of
 //                                 them is set up and you aren't one; no
@@ -43,11 +47,12 @@
 // app's version.
 import { useId, useMemo, useRef, useState } from 'react'
 import { Button, ChoiceCard, ChoiceGroup, List, ListRow, ResponsiveSheet, Section } from '../../ui'
-import { CHECKINS_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
+import { CHECKINS_PATH, DELETE_ACCOUNT_PATH, INVITES_PATH, SPACES_PATH } from '../../app/nav.js'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useOwnGraph } from '../../hooks/useOwnRecords.js'
+import { useGraphOffered } from '../../hooks/useBskyGraph.js'
 import { useReferralInvite } from '../../hooks/useReferralInvite.js'
 import { FromSettingsLink, FromYouLink } from '../../hooks/useYouBack.js'
 import { useSettingsTheme } from '../../hooks/useSettingsTheme.js'
@@ -65,6 +70,7 @@ import {
   setUnits,
   useCheckinConfig,
   useCheckinsKnown,
+  useDefaultVisibility,
   usePartsState,
   useTrackers,
 } from '../../state/trackerStore.js'
@@ -75,6 +81,7 @@ import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { accountExportNote, accountPartsHold, exportAllJson } from '../../utils/exportData.js'
 import { effectiveEngagement } from '../../utils/engagement.js'
+import { DELETE_WORDS } from '../../utils/accountDeletion.js'
 import { isHapticsSupported } from '../../utils/haptics.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { spacesRowValue } from '../../utils/spacesView.js'
@@ -89,7 +96,6 @@ import {
   autoShareChoices,
   blockedWord,
   checkinsWord,
-  defaultVisibilityOf,
   engagementAppliedWords,
   engagementChoices,
   engagementOf,
@@ -111,7 +117,9 @@ import {
   visibilityChoices,
   visibilityWord,
 } from '../../utils/youSettings.js'
+import { GRAPH_ROW, graphSettings, graphWord } from '../../utils/bskyGraph.js'
 import AgentSheet from './AgentSheet.jsx'
+import BskyGraphSheet from './BskyGraphSheet.jsx'
 import ChoiceSheet from './ChoiceSheet.jsx'
 import NotLoadedNote from './NotLoadedNote.jsx'
 import PauseSheet from './PauseSheet.jsx'
@@ -135,17 +143,20 @@ function canVibrate() {
 
 /** The rows as data: [{ id, group, title, subtitle?, value?, href?, onClick?, dialog? }]. */
 function useRows({ full, open, theme, referrerName, supporterInHead }) {
-  const { preferences, trackers, blocks, status, pendingReferrer } = useTrackers()
+  const { preferences, trackers, graph, status, pendingReferrer } = useTrackers()
   const config = useCheckinConfig()
   const known = useCheckinsKnown()
+  const startsAs = useDefaultVisibility()
   const { keyboardShortcuts } = useCheckinDevice()
   const spaces = useSpaces()
   const { items, lastSeen } = useNotifications()
   const support = useSupportInfo()
   const now = useMinute()
-  const own = useOwnRecords()
+  const own = useOwnGraph('block')
   const { accounts } = useAuth()
   const p = preferences?.value
+  const bsky = graphSettings(p)
+  const graphOffered = useGraphOffered(full) || bsky.follows || bsky.blocks
   // A first load with no snapshot: the account's own values aren't in yet.
   const ready = status === 'ready'
   const checkinsKnown = known || !!config
@@ -159,7 +170,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'checkins', group: 'checkins', title: 'Check-ins', value: checkinsWord(count, checkinsKnown), href: CHECKINS_PATH },
     // Pausing with nothing to pause means nothing; the row comes with the first check-in.
     count || pause.paused ? { id: 'pause', group: 'checkins', title: 'Pause check-ins', value: pauseWord(pause, now), ...opens('pause') } : null,
-    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(defaultVisibilityOf(p))), ...opens('visibility') },
+    { id: 'visibility', group: 'sharing', title: 'New trackers start as', value: when(visibilityWord(startsAs)), ...opens('visibility') },
     // The default reaches new trackers only (docs/MODERATION.md §2), so the row says its scope.
     {
       id: 'engagement',
@@ -193,9 +204,11 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     { id: 'accounts', group: 'account', title: 'Accounts', value: accountsRowValue((accounts || []).filter((a) => a.signedIn).length), onClick: () => openAccounts(), dialog: true },
     { id: 'notifications', group: 'account', title: 'Notifications', value: notificationsWord(unreadCount(items, lastSeen)), href: '/notifications' },
     // "None" only once the blocks are known to be all of them (hooks/useOwnRecords).
-    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || blocks?.length ? blockedWord(blocks?.length) : '', href: '/settings/blocked' },
+    { id: 'blocked', group: 'account', title: 'Blocked accounts', value: own === 'known' || graph.blocks.length ? blockedWord(graph.blocks.length) : '', href: '/settings/blocked' },
+    full && graphOffered ? { id: 'bskyGraph', group: 'account', title: GRAPH_ROW, value: when(graphWord(bsky)), ...opens('bskyGraph') } : null,
     { id: 'data', group: 'account', title: 'Your data', value: when('Download'), ...opens('data') },
     full ? { id: 'agent', group: 'account', title: 'Agent access', ...opens('agent') } : null,
+    full ? { id: 'deleteAccount', group: 'account', title: DELETE_WORDS.row, href: DELETE_ACCOUNT_PATH } : null,
     support.showStripe || support.patreonUrl || support.isSupporter
       ? {
           id: 'support',
@@ -214,7 +227,7 @@ function useRows({ full, open, theme, referrerName, supporterInHead }) {
     full ? { id: 'terms', group: 'about', title: 'Terms of use', href: TERMS_PATH } : null,
     full ? { id: 'contact', group: 'about', title: 'Contact', href: CONTACT_PATH } : null,
   ].filter(Boolean)
-  return { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
+  return { rows, startsAs, pause, now, preferences: p, trackers, support, ready, pendingReferrer }
 }
 
 const GROUPS = [
@@ -344,7 +357,7 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
   const store = useTrackers()
   // Who sent a pending invite, by the same lookup the prompt uses.
   const referrerName = useReferralInvite(store.pendingReferrer).name || ''
-  const { rows, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
+  const { rows, startsAs, pause, now, preferences: p, trackers, support, ready, pendingReferrer } = useRows({ full, open: setSheet, theme, referrerName, supporterInHead })
   const [applying, setApplying] = useState(false)
   const supportRef = useRef(null)
   // Your data's Try again (NotLoadedNote): once the trackers land, focus goes to Download.
@@ -419,9 +432,9 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         open={sheet === 'visibility'}
         onClose={close}
         title="New trackers start as"
-        description="Each tracker can change it later, in its own settings. Copies you make start this way too."
+        description="Each tracker can change it later, in its own settings. Copies start this way too, unless your original is off your profile. Health trackers always ask."
         options={visibilityChoices()}
-        value={defaultVisibilityOf(p)}
+        value={startsAs}
         onChange={(v) => setDefaultVisibility(v)}
       />
 
@@ -467,6 +480,8 @@ export default function SettingsRows({ layout = 'list', full = false, labelledBy
         value={p?.autoShareEnabled === false ? 'off' : 'on'}
         onChange={(v) => setAutoShareEnabled(v === 'on')}
       />
+
+      {full && <BskyGraphSheet open={sheet === 'bskyGraph'} onClose={close} />}
 
       {full && <AgentSheet open={sheet === 'agent'} onClose={close} />}
 

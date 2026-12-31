@@ -181,7 +181,9 @@ group('what stops a save', () => {
   ok(createBlocker({ ...auto, connection: { collection: 'app.ethogram.entry', metric: 'count' } }) === 'Pick records from another app to continue', 'never our own records')
   const teal = { ...auto, connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } }
   ok(createBlocker(teal) === 'Choose the field it reads to continue', `create needs the field too: ${createBlocker(teal)}`)
-  ok(createBlocker({ ...teal, connection: { ...teal.connection, field: 'artistName' } }) === '', 'and then it can be made')
+  const ready = { ...teal, connection: { ...teal.connection, field: 'artistName' } }
+  ok(createBlocker(ready) === 'Pick an emoji to continue', `then its emoji (D-37): ${createBlocker(ready)}`)
+  ok(createBlocker({ ...ready, icon: '🎧' }) === '', 'and then it can be made')
 })
 
 // Units (P8.1, rule 3): a connected tracker never measures (its figures are
@@ -387,6 +389,11 @@ group('the unit follows the source until typed', () => {
 group('a connected count reads in its own words', () => {
   const posts = { value: { unit: 'posts', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
   ok(unitFor(posts, 1) === 'post' && unitFor(posts, 2) === 'posts' && unitFor(posts, 0) === 'posts', '1 post, 2 posts, 0 posts')
+  const films = { value: { unit: 'films', connection: { collection: 'social.popfeed.feed.log', metric: 'count' } } }
+  const books = { value: { unit: 'books', connection: { collection: 'buzz.bookhive.book', metric: 'count' } } }
+  ok(unitFor(films, 1) === 'film' && unitFor(films, 2) === 'films', '1 film, 2 films')
+  ok(unitFor(books, 1) === 'book' && unitFor({ value: { ...films.value, unit: 'entries' } }, 1) === 'entry', '1 book, 1 entry')
+  ok(unitFor({ value: { ...films.value, unit: 'shows' } }, 1) === 'shows' && unitFor({ value: { ...films.value, unit: 'constructor' } }, 1) === 'constructor', 'a unit of your own is your word')
   ok(unitFor({ value: { unit: 'kg' } }, 1) === 'kg' && unitFor({ value: { unit: 'artists', connection: { collection: 'fm.teal.alpha.feed.play', metric: 'distinct' } } }, 1) === 'artists', 'anything else as stored')
   ok(countsRecords(posts) && countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'distinct' } } }) && !countsRecords({ value: { connection: { collection: 'a.b.c', metric: 'sum' } } }) && !countsRecords({ value: {} }), 'counts records: how many and new ones, not a total')
 })

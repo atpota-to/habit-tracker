@@ -154,4 +154,34 @@ import Testing
                            "þorri", "Ζωή", "Ґанок", "Дім", "Жизнь", "أحمد", "أَحْمَد", "احمد", "नीद", "नींद", "ไก่", "ขา",
                            "コーヒー", "コアラ", "ラーメン"])
     }
+
+    /// Every ordered pair of 50 names, as `a.localeCompare(b, 'en', {
+    /// sensitivity: 'base' })` answers them in Node 22 (a digest of the 2,500).
+    @Test func comparesTheLettersAloneAsTheWebDoes() {
+        let names = ["", "Água", "agua", "AGUA", "Água fria", "agua fria", "résumé", "Resume", "resumes", "Run", "run 10", "Run 9",
+                     "Æon", "aeon", "ß", "ss", "Straße", "strasse", "naïve", "Naive", "über", "uber", "Zoo", "zoo", "日記", "にっき",
+                     "ノート", "のーと", "- list", "list", "😀 mood", "mood", "Œuvre", "oeuvre", "İstanbul", "istanbul", "Øl", "ol",
+                     "Ñu", "nu", "a-b", "ab", "a b", "l’eau", "leau", "  x", "x", "1", "２", "2"]
+        let line = names.map { a in names.map { b in ["<", "=", ">"][jsLocaleCompareBase(a, b) + 1] }.joined() }.joined()
+        #expect(SHA256.hash(Array(line.utf8)).map { String(format: "%02x", $0) }.joined()
+            == "a539c0a2b832e14f96254f4f237ae86c4d0f6ee0a983f4f2575904791e22ef8e")
+        #expect(jsLocaleCompareBase("Água", "agua") == 0 && jsLocaleCompare("Água", "agua") != 0)
+        #expect(jsLocaleCompareBase("Run 9", "run 10") == 1 && jsLocaleCompareBase("agua", "Água fria") == -1)
+    }
+
+    /// Two days or timestamps that first differ in a digit skip their keys;
+    /// the answer is the keys' own.
+    @Test func daysAreComparedByTheirDigits() {
+        let texts = ["", "2026-10-18", "2026-10-19", "2026-1-8", "2026-10-18T08:00:00.000Z", "2026-10-18T08:00:00Z", "2026-10-18T10:00:00.000Z",
+                     "2025-12-31T23:59:59.999+01:00", "20261018", "1é", "2é", "é1", "é2", "1\u{301}", "2\u{20E3}", "3\u{E40}\u{E01}", "a1", "a2", "1", "2", "10", "２"]
+        for a in texts {
+            for b in texts {
+                let keys = JSCollation.key(a).compare(JSCollation.key(b))
+                #expect(jsLocaleCompare(a, b) == keys, "\(a) \(b)")
+                if let quick = JSCollation.digits(a, b) { #expect(quick == keys, "\(a) \(b)") }
+            }
+        }
+        #expect(JSCollation.digits("2026-10-18", "2026-10-19") == -1)
+        #expect(JSCollation.digits("é1", "é2") == nil && JSCollation.digits("2026-10-18", "2026-10-18T") == nil)
+    }
 }

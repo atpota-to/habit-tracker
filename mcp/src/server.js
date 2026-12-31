@@ -92,7 +92,7 @@ export function buildServer(getRepo) {
         `timestamped text entries), and DATASET (structured multi-field rows). Use ` +
         `list_trackers to discover what exists, then: log a NUMBER datapoint (toggles ` +
         `default to 1 = done; other inputs take a real number — one per day, ` +
-        `re-logging overwrites); log_session to APPEND a timed session to a TIME ` +
+        `logging it again replaces the value and keeps the note); log_session to APPEND a timed session to a TIME ` +
         `tracker (minutes or startedAt/endedAt, many per day); log_note to APPEND a ` +
         `text entry to a LIST (many per day, nothing overwritten); log_row to APPEND ` +
         `a structured row to a DATASET (per-field values, many per day). A NUMBER ` +
@@ -158,7 +158,7 @@ export function buildServer(getRepo) {
     {
       title: 'Log a datapoint',
       description:
-        'Record (upsert) one datapoint for a NUMBER tracker on a date. Toggle trackers default to value 1 ("done"); counter/value/rating/timer trackers require a real number (e.g. 2.5). A tracker that measures (list_trackers shows its dimension) also needs unit, any of its units, and the server converts to the stored base unit. Omit date to use today. Re-logging the same day overwrites it. Use log_session for time trackers, log_note for list trackers, and log_row for dataset trackers.',
+        'Record (upsert) one datapoint for a NUMBER tracker on a date. Toggle trackers default to value 1 ("done"); counter/value/rating/timer trackers require a real number (e.g. 2.5). A tracker that measures (list_trackers shows its dimension) also needs unit, any of its units, and the server converts to the stored base unit. Omit date to use today. Logging the same day again replaces its value and keeps its note unless you give one. Use log_session for time trackers, log_note for list trackers, and log_row for dataset trackers.',
       inputSchema: {
         tracker: z.string().describe('The number tracker name or AT-URI (from list_trackers).'),
         value: z.number().optional().describe('The value. Toggle: 1 = done (default), 0 = clear. Other inputs: the real value, e.g. 2.5.'),
@@ -168,7 +168,7 @@ export function buildServer(getRepo) {
           .optional()
           .describe('The unit value is in (e.g. km, mi, kg, lb), required for a tracker that measures (one of its units from list_trackers); converted to its stored base unit. A free-text tracker never converts: leave it out.'),
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Local civil date YYYY-MM-DD; defaults to today.'),
-        note: z.string().max(3000).optional().describe('Optional short note attached to the datapoint.'),
+        note: z.string().max(3000).optional().describe('Optional short note attached to the datapoint, in place of the one the day has. Without it the day keeps its own.'),
       },
     },
     tool(getRepo, async (repo, a) => repo.log(a)),

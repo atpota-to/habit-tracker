@@ -14,7 +14,8 @@
  * account's server (its metadata's prompt_values_supported included) and
  * handle resolution are stubbed: no network. A custom-scheme sign-in forces
  * the consent page and is refused when the account's server can't show one;
- * a claimed https one needs neither.
+ * a claimed https one needs neither. Last, the real library over lib/hosts.js:
+ * no host inside is asked, and an account's own is, as it asks it.
  *
  * It pins the web's answers first (what the backend gave before native
  * sign-in), then the native ones, and checks that no session token ever
@@ -24,8 +25,10 @@
  *   → exits 0 when every check passes
  */
 
+import http from 'node:http';
 import { createRequire } from 'node:module';
-import { randomBytes } from 'node:crypto';
+import net from 'node:net';
+import { createHash, randomBytes } from 'node:crypto';
 import { inspect } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -33,7 +36,9 @@ import { dirname, join } from 'node:path';
 const require = createRequire(import.meta.url);
 const BACKEND = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { NodeOAuthClient } = require('@atproto/oauth-client-node');
-const { OAuthCallbackError } = require('@atproto/oauth-client');
+const { OAuthCallbackError, OAuthSession } = require('@atproto/oauth-client');
+const { Agent } = require('@atproto/api');
+const dns = require('dns');
 const { JoseKey } = require('@atproto/jwk-jose');
 
 // The modules log freely; keep every line (the token check reads them) and
@@ -69,7 +74,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // C-15: the app's callback. 03 writes it `tracker://oauth/callback`. The
 // custom scheme is the fallback (any app can claim it); the claimed https
 // address is the one to use, here on the frontend's own domain and on another.
-const NATIVE = 'to.atpota.tracker://oauth/callback';
+const NATIVE = 'app.ethogram://oauth/callback';
 const WEB = 'https://app.example';
 const NATIVE_HTTPS = `${WEB}/oauth/native`;
 const NATIVE_HTTPS_OTHER = 'https://login.example/oauth/native';
@@ -150,6 +155,7 @@ async function load(env = {}) {
 
   const h = {
     config, oauthClient, storage, mem, library,
+    built: oauthClient.client, // what the wrapper made, before it is stood in for
     tokens: [], // every session token minted
     authorizeCalls: [], // every generateLoginUrl(handle, options)
     recalls: 0,
@@ -284,17 +290,17 @@ await group('isAllowedNativeRedirect: the one listed URI, character for characte
     `${NATIVE}?x=1`,
     `${NATIVE}?signin=n1`, // no nonce can ride it
     `${NATIVE}#f`,
-    'to.atpota.tracker://evil/callback',
-    'to.atpota.tracker://oauth/other',
+    'app.ethogram://evil/callback',
+    'app.ethogram://oauth/other',
     'other.app://oauth/callback',
     'tracker://oauth/callback', // 03's old scheme (C-15)
     `${WEB}/`,
     // forms a URL parser would read as the same address
-    'TO.ATPOTA.TRACKER://oauth/callback',
-    'to.atpota.tracker://OAUTH/callback',
-    'to.atpota.tracker://oauth/./callback',
-    'to.atpota.tracker://oauth/x/../callback',
-    'to.atpota.tracker://oauth/call%62ack',
+    'APP.ETHOGRAM://oauth/callback',
+    'app.ethogram://OAUTH/callback',
+    'app.ethogram://oauth/./callback',
+    'app.ethogram://oauth/x/../callback',
+    'app.ethogram://oauth/call%62ack',
     `${NATIVE}/`,
     `${NATIVE}?`,
     `${NATIVE}#`,
@@ -302,9 +308,9 @@ await group('isAllowedNativeRedirect: the one listed URI, character for characte
     `${NATIVE} `,
     `${NATIVE}\n`,
     `${NATIVE}\t`,
-    'to.atpota.tracker://user@oauth/callback',
-    'to.atpota.tracker://oauth:443/callback',
-    'to.atpota.tracker://oauth/callback/../callback',
+    'app.ethogram://user@oauth/callback',
+    'app.ethogram://oauth:443/callback',
+    'app.ethogram://oauth/callback/../callback',
   ]) {
     ok(config.isAllowedNativeRedirect(bad) === false, `refuses ${JSON.stringify(bad)}`);
   }
@@ -320,19 +326,19 @@ await group('NATIVE_REDIRECT_URIS entries: only a canonical reverse-DNS private-
   const parse = (text) => parseNativeRedirects(text).uris;
   ok(same(parse(undefined), []) && same(parse(''), []) && same(parse(' , ,'), []), 'unset or blank: none');
   ok(same(parse(` ${NATIVE} , ${NATIVE}`), [NATIVE]), 'trimmed, a repeat kept once');
-  ok(same(parse(`${NATIVE},to.atpota.tracker.dev://oauth/callback`), [NATIVE, 'to.atpota.tracker.dev://oauth/callback']), 'two entries');
-  ok(same(parse('to.atpota.tracker:/callback'), ['to.atpota.tracker:/callback']), 'RFC 8252\'s single-slash form is a URI too');
+  ok(same(parse(`${NATIVE},app.ethogram.dev://oauth/callback`), [NATIVE, 'app.ethogram.dev://oauth/callback']), 'two entries');
+  ok(same(parse('app.ethogram:/callback'), ['app.ethogram:/callback']), 'RFC 8252\'s single-slash form is a URI too');
   for (const bad of [
     'https://app.example/cb', 'http://localhost:5173', 'tracker://oauth/callback', 'myapp://cb',
     'javascript://oauth/callback', 'data:text/html,x', 'file:///x', 'blob:https://app.example/x',
-    `${NATIVE}?x=1`, `${NATIVE}?`, `${NATIVE}#f`, `${NATIVE}#`, 'to.atpota.tracker://u:p@oauth/callback',
-    'to.atpota.tracker://u@oauth/callback', 'To.Atpota.Tracker://oauth/callback', 'to.atpota.tracker://oauth/./callback',
-    '*', 'not a url', `to.atpota.tracker://oauth/${'x'.repeat(520)}`,
+    `${NATIVE}?x=1`, `${NATIVE}?`, `${NATIVE}#f`, `${NATIVE}#`, 'app.ethogram://u:p@oauth/callback',
+    'app.ethogram://u@oauth/callback', 'App.Ethogram://oauth/callback', 'app.ethogram://oauth/./callback',
+    '*', 'not a url', `app.ethogram://oauth/${'x'.repeat(520)}`,
   ]) {
     ok(same(parse(bad), []), `ignores ${JSON.stringify(bad.length > 60 ? `${bad.slice(0, 60)}…` : bad)}`);
   }
-  const refused = parseNativeRedirects('To.Atpota.Tracker://oauth/callback').refused;
-  ok(refused.length === 1 && /canonical form \(write it as to\.atpota\.tracker:\/\/oauth\/callback\)/.test(refused[0].problem), 'a non-canonical entry says how to write it');
+  const refused = parseNativeRedirects('App.Ethogram://oauth/callback').refused;
+  ok(refused.length === 1 && /canonical form \(write it as app\.ethogram:\/\/oauth\/callback\)/.test(refused[0].problem), 'a non-canonical entry says how to write it');
 });
 
 await group('NATIVE_HTTPS_REDIRECTS entries: only a canonical https address on a public domain, with a path', () => {
@@ -367,7 +373,7 @@ await group('nativeRedirectKind: each list\'s own addresses, exactly', async () 
   ok(config.isAllowedRedirect(`${NATIVE_HTTPS_OTHER}?x=1`) === false, 'and nothing else on that host is');
   const swapped = await load({ NATIVE_REDIRECT_URIS: NATIVE_HTTPS_OTHER, NATIVE_HTTPS_REDIRECTS: NATIVE });
   ok(same(swapped.config.allowedNativeRedirects, []), 'each kind listed in the other\'s env: neither is used');
-  ok(logs.some((l) => l.includes('NATIVE_HTTPS_REDIRECTS: ignoring "to.atpota.tracker://oauth/callback"')) && logs.some((l) => l.includes(`NATIVE_REDIRECT_URIS: ignoring "${NATIVE_HTTPS_OTHER}"`)), 'and both are warned about, by their env');
+  ok(logs.some((l) => l.includes('NATIVE_HTTPS_REDIRECTS: ignoring "app.ethogram://oauth/callback"')) && logs.some((l) => l.includes(`NATIVE_REDIRECT_URIS: ignoring "${NATIVE_HTTPS_OTHER}"`)), 'and both are warned about, by their env');
   const httpsOnly = await load({ NATIVE_HTTPS_REDIRECTS: NATIVE_HTTPS_OTHER });
   ok(same(httpsOnly.config.allowedNativeRedirects, [NATIVE_HTTPS_OTHER]) && httpsOnly.config.isAllowedNativeRedirect(NATIVE) === false, 'the https kind alone: no custom scheme at all');
   const before = logs.length;
@@ -390,7 +396,7 @@ await group('the client metadata is unchanged: the account\'s server only ever r
   const m = native.config.clientMetadataWith([]);
   ok(same(m.redirect_uris, ['https://backend.example/oauth/callback']), 'redirect_uris is the https callback alone');
   ok(m.application_type === 'web', 'still a web (confidential) client');
-  ok(!JSON.stringify(m).includes('to.atpota.tracker://') && !JSON.stringify(m).includes('/oauth/native'), 'no native address anywhere in it');
+  ok(!JSON.stringify(m).includes('app.ethogram://') && !JSON.stringify(m).includes('/oauth/native'), 'no native address anywhere in it');
 });
 
 /* ==========================================================================
@@ -518,7 +524,7 @@ await group('login, a custom scheme: refused unless the account\'s server can sh
 await group('login: anything but an exact allowed address is a 400, before the account\'s server is asked', async () => {
   const h = native;
   const before = h.authorizeCalls.length;
-  for (const bad of ['evil://x', `${NATIVE}?signin=n1`, `${NATIVE}#f`, 'tracker://oauth/callback', 'TO.ATPOTA.TRACKER://oauth/callback', 'data:text/html,x', `blob:${WEB}/x`, 'https://evil.test/']) {
+  for (const bad of ['evil://x', `${NATIVE}?signin=n1`, `${NATIVE}#f`, 'tracker://oauth/callback', 'APP.ETHOGRAM://oauth/callback', 'data:text/html,x', `blob:${WEB}/x`, 'https://evil.test/']) {
     const res = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(bad)}`, JSON_ACCEPT);
     ok(res.statusCode === 400 && same(res.body, { success: false, error: INVALID_REDIRECT }), `redirect_uri=${bad} → 400`);
   }
@@ -559,6 +565,53 @@ await group('callback, NATIVE_REDIRECT_URIS unset: the web\'s answers as before 
   await h.mem.set(k3, { iss: ISS, dpopJwk: DPOP, authMethod: { method: 'none' }, verifier: 'v', appState: JSON.stringify({ redirect_uri: NATIVE, timestamp: 1 }) });
   res = await get(h.callback, callbackPath(k3), UA);
   ok(new RegExp(`^${WEB}/\\?session=[0-9a-f]{64}&did=${DID_Q}$`).test(res.headers.location), `a native appState → ${res.headers.location?.replace(/session=[0-9a-f]+/, 'session=…')}`);
+});
+
+/* ==========================================================================
+   4b. The permission set (D-33): refused, or left unread, asked word by word
+   ========================================================================== */
+
+await group('the permission set: a server that refuses it, or hands it back unread, is asked word by word', async () => {
+  const h = await load({ NATIVE_REDIRECT_URIS: NATIVE });
+  const S = require(join(BACKEND, 'lib/scopes.js'));
+  const plain = S.baseScopeTokens({ plain: true }).join(' ');
+  const ask = h.oauthClient.generateLoginUrl;
+  const last = () => h.authorizeCalls.at(-1);
+
+  await startSignIn(h, `${WEB}/`);
+  ok(last().options.scope === h.config.OAUTH_SCOPE && last().options.scope.includes(S.APP_SET_SCOPE), 'asked with the set first');
+
+  const tried = [];
+  h.oauthClient.generateLoginUrl = async (handle, options) => {
+    tried.push(options.scope);
+    if (options.scope.includes('include:')) throw Object.assign(new Error('Could not resolve Lexicon'), { refused: true });
+    return ask(handle, options);
+  };
+  await startSignIn(h, `${WEB}/`);
+  ok(same(tried, [h.config.OAUTH_SCOPE, plain]), 'refused: asked again, our collections one by one');
+  h.oauthClient.generateLoginUrl = async () => { throw new Error('Failed to resolve identity'); };
+  const down = await get(h.login, `/api/oauth/login?handle=alice.test&redirect_uri=${enc(`${WEB}/`)}`, JSON_ACCEPT);
+  ok(down.statusCode >= 400, 'any other failure is still a failure');
+  h.oauthClient.generateLoginUrl = ask;
+
+  // Left unread: the token holds the word, and no collection of ours.
+  h.oauthClient.grantedScope = async () => h.config.OAUTH_SCOPE;
+  const web = `${WEB}/profile/x?signin=n1`;
+  const minted = h.tokens.length;
+  let res = await get(h.callback, callbackPath(await startSignIn(h, web)), UA);
+  ok(res.headers.location.startsWith(`${ISS}/oauth/authorize?`) && h.tokens.length === minted, 'back to the server, with no session made');
+  ok(last().handle === ALICE && last().options.scope === plain && !('prompt' in last().options), 'by its DID, in the plain form');
+  ok(JSON.parse(last().options.state).redirect_uri === web && JSON.parse(last().options.state).plain === true, 'the way back kept');
+  res = await get(h.callback, callbackPath(`state-${h.keys}`), UA);
+  ok(res.headers.location === `${web}&session=${h.tokens.at(-1)}&did=${DID_Q}`, 'once: unread again, it signs in all the same');
+
+  res = await get(h.callback, callbackPath(await startSignIn(h, NATIVE)), UA);
+  ok(res.headers.location.startsWith(ISS) && last().options.prompt === 'consent', 'a scheme sign-in asks for the consent page again');
+
+  h.oauthClient.grantedScope = async () => plain;
+  const calls = h.authorizeCalls.length;
+  res = await get(h.callback, callbackPath(await startSignIn(h, web)), UA);
+  ok(h.authorizeCalls.length === calls + 1 && res.headers.location.startsWith(`${web}&session=`), 'spelled out in the token: signed in at once');
 });
 
 /* ==========================================================================
@@ -616,7 +669,7 @@ await group('callback denial: a native sign-in\'s error goes back to the app, at
   res = await get(h.callback, callbackPath('expired-or-spent', 'error=access_denied&error_description=Denied'), UA);
   ok(res.headers.location === `${WEB}/?error=Denied`, 'a denial whose state is gone → the root: nothing says it was native');
 
-  res = await get(h.callback, '/api/oauth/callback?error=access_denied&error_description=Denied&state=%7B%22redirect_uri%22%3A%22to.atpota.tracker%3A%2F%2Foauth%2Fcallback%22%7D', UA);
+  res = await get(h.callback, '/api/oauth/callback?error=access_denied&error_description=Denied&state=%7B%22redirect_uri%22%3A%22app.ethogram%3A%2F%2Foauth%2Fcallback%22%7D', UA);
   ok(res.headers.location === `${WEB}/?error=Denied`, 'a state param written as our JSON is not our state: the root');
   ok(h.recalls === recalls, 'no denial waited');
 });
@@ -763,6 +816,73 @@ await group('every Location: a session only at an allowed address, never beside 
     } else {
       ok(u.searchParams.has('error'), `${bare}: no session means an error`);
     }
+  }
+});
+
+// The library reaches the hosts an account names through lib/hosts.js.
+await group('@atproto/oauth-client: an account\'s host and its server, by lib/hosts.js alone', async () => {
+  const key = { ...(await JoseKey.generate(['ES256'], 'k1')).privateJwk, kid: 'k1' };
+  const h = await load({ OAUTH_PRIVATE_KEY_1: JSON.stringify(key) });
+  ok(h.built instanceof NodeOAuthClient, 'the wrapper builds the real client');
+
+  let met = 0;
+  const inside = net.createServer((s) => { met++; s.destroy(); });
+  await new Promise((done) => { inside.listen(0, '127.0.0.1', done); });
+  const { port } = inside.address();
+  const real = { lookup: dns.lookup, fetch: globalThis.fetch };
+  const names = [];
+  // No name is found, but one that leads here.
+  dns.lookup = (name, options, done) => { names.push(name); setImmediate(() => (name === 'inside.example' ? done(null, [{ address: '127.0.0.1', family: 4 }]) : done(new Error('ENOTFOUND')))); };
+  globalThis.fetch = async () => { throw new TypeError('fetch failed'); };
+  try {
+    for (const input of [`https://127.0.0.1:${port}`, `https://localhost:${port}`, `https://inside.example:${port}`, `did:web:127.0.0.1%3A${port}`, `did:web:localhost%3A${port}`, 'did:web:inside.example', 'inside.example']) {
+      let err = null;
+      try { await h.built.authorize(input, { scope: 'atproto', signal: AbortSignal.timeout(5000) }); } catch (e) { err = e; }
+      ok(err && err.name !== 'TimeoutError', `${input}: no sign-in`);
+    }
+    ok(met === 0, `none of them was asked (${met})`);
+    ok(names.includes('dns.google') && names.includes('inside.example'), `a handle's domain is looked up (${[...new Set(names)]})`);
+  } finally {
+    dns.lookup = real.lookup;
+    globalThis.fetch = real.fetch;
+    inside.close();
+  }
+
+  // Signed in: the library's own requests, over it.
+  const seen = [];
+  const pds = http.createServer(async (req, res) => {
+    const parts = [];
+    for await (const p of req) parts.push(p);
+    const proof = JSON.parse(Buffer.from(String(req.headers.dpop).split('.')[1] || '', 'base64url').toString() || '{}');
+    seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, nonce: proof.nonce, htm: proof.htm, bytes: Buffer.concat(parts).length, type: req.headers['content-type'] });
+    res.setHeader('content-type', 'application/json');
+    res.setHeader('dpop-nonce', 'n1');
+    if (!proof.nonce) return res.writeHead(401, { 'www-authenticate': 'DPoP error="use_dpop_nonce"' }).end('{"error":"use_dpop_nonce"}');
+    if (req.url.endsWith('uploadBlob')) return res.end(JSON.stringify({ blob: { $type: 'blob', ref: { $link: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' }, mimeType: 'image/jpeg', size: 3 } }));
+    return res.end(req.method === 'GET' ? '{"records":[]}' : JSON.stringify({ uri: `at://${ALICE}/a.b.c/x`, cid: 'bafyreib2rxk3rybk3aobmv5cjuql3bm2twh4jo5uxgf5kpqcsgz7soitae' }));
+  });
+  await new Promise((done) => { pds.listen(0, '127.0.0.1', done); });
+  const origin = `http://127.0.0.1:${pds.address().port}`;
+  process.env.PRIVATE_HOST_ORIGINS = origin;
+  try {
+    const nonces = new Map();
+    const server = {
+      dpopKey: await JoseKey.generate(['ES256']),
+      serverMetadata: { dpop_signing_alg_values_supported: ['ES256'] },
+      dpopNonces: { get: async (k) => nonces.get(k), set: async (k, v) => { nonces.set(k, v); } },
+      runtime: { sha256: async (v) => createHash('sha256').update(v).digest('base64url') },
+    };
+    const session = new OAuthSession(server, ALICE, { getSession: async () => ({ tokenSet: { aud: origin, token_type: 'DPoP', access_token: 'at' } }) }, h.built.fetch);
+    const agent = new Agent(session);
+    ok(same((await agent.com.atproto.repo.listRecords({ repo: ALICE, collection: 'a.b.c' })).data, { records: [] }), 'a read');
+    ok((await agent.com.atproto.repo.putRecord({ repo: ALICE, collection: 'a.b.c', rkey: 'x', record: { text: 'día' } })).data.uri === `at://${ALICE}/a.b.c/x`, 'a write');
+    ok((await agent.uploadBlob(new Uint8Array(900_000), { encoding: 'image/jpeg' })).data.blob.size === 3, 'a picture');
+    ok(seen.length === 4 && !seen[0].nonce && seen.slice(1).every((r) => r.nonce === 'n1' && r.auth === 'DPoP at' && r.htm === r.method), `its proof, asked again with the host's nonce (${seen.length})`);
+    ok(seen[3].bytes === 900_000 && seen[3].type === 'image/jpeg', 'the picture whole');
+  } finally {
+    delete process.env.PRIVATE_HOST_ORIGINS;
+    pds.closeAllConnections();
+    pds.close();
   }
 });
 

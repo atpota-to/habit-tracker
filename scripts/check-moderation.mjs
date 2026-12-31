@@ -65,7 +65,7 @@ const ENTRY = `at://${MIRA}/app.ethogram.entry/3kabc`
 const TRACKER = `at://${MIRA}/app.ethogram.number/3ktrk`
 const COMMENT = `at://${MIRA}/app.ethogram.comment/3kcom`
 const CHALLENGE = `at://${MIRA}/app.ethogram.challenge/3kchl`
-const SPACE_COMMENT = `at://${MIRA}/space/app.ethogram.group/3kgrp/${MIRA}/app.ethogram.comment/3kcom`
+const SPACE_COMMENT = `at:space/${MIRA}/app.ethogram.group/3kgrp/${MIRA}/app.ethogram.comment/3kcom`
 
 const account = { type: 'account', did: MIRA, handle: 'miraokafor.bsky.social', name: 'Mira Okafor' }
 const tracker = { type: 'tracker', did: MIRA, uri: TRACKER, collection: 'app.ethogram.number', handle: 'miraokafor.bsky.social', name: 'Mira Okafor', label: 'Morning run' }
@@ -173,6 +173,10 @@ check('an unsent report waits under one key per thing reported', () => {
   eq(M.reportDraftKey(entry), `report-draft:entry:${ENTRY}`)
   ok(M.reportDraftKey(entry) !== M.reportDraftKey(reply), 'different things, different keys')
   eq(M.reportDraftKey(null), '')
+  const kept = { by: MIRA, reason: 'spam', details: 'Links' }
+  eq(M.reportDraftOf(JSON.stringify(kept), MIRA), kept)
+  eq(M.reportDraftOf(JSON.stringify(kept), 'did:plc:someoneelse'), null)
+  for (const raw of [null, '', '{', '[]', '4']) eq(M.reportDraftOf(raw, MIRA), null)
 })
 
 check('report copy: sentence case, no em dash, no exclamation mark', () => {

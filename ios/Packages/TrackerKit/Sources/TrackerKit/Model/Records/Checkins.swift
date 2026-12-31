@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.checkins` (rkey "self"): every check-in's shape.
+/// `app.ethogram.checkins` (rkey "self"): every check-in's shape.
 public struct CheckinsValue: LexiconRecord {
     public static let collection = TrackerCollection.checkins
     public var raw: JSONObject
@@ -60,7 +60,7 @@ public struct CheckinSchedule: LexiconObject {
     public var effectivePeriod: SchedulePeriod { period ?? .day }
 }
 
-/// `to.atpota.tracker.checkin`: one occurrence, rkey `<checkin>-<date>-<n>`.
+/// `app.ethogram.checkin`: one occurrence, rkey `<checkin>-<date>-<n>`.
 /// `checkin` is a `#checkin.id`, not a URI.
 public struct CheckinOccurrenceValue: LexiconRecord {
     public static let collection = TrackerCollection.checkin

@@ -2,16 +2,21 @@
 /**
  * check-units — the units model's test bench (src/utils/units.js, D-24 and
  * D-25: base units on the way in and out, each viewer's own system, the
- * owner's pin, pace and speed, the device default, the record fields), and
- * the copies that must match it (mcp/src/units.js, the consumer, sql/025).
+ * owner's pin, pace and speed, the device default, the record fields), the
+ * signs its figures print in, and the copies that must match it
+ * (mcp/src/units.js, the consumer, sql/025).
  *
  *   node scripts/check-units.mjs     → exits 0, prints a line per group
  */
 process.env.TZ = 'Europe/London'
 
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import * as U from '../src/utils/units.js'
 import * as F from '../src/utils/figures.js'
+import { plainFigure, typedDigits, typedNumber } from '../src/utils/scale.js'
+import { inputText } from '../src/utils/figureHelpers.js'
 import * as MCP from '../mcp/src/units.js'
 import { buildSpaceUri, buildSpaceRecordUri } from '../src/utils/spaceUri.js'
 
@@ -326,6 +331,154 @@ group('a quick pick: a name is kept, a figure written as text converts', () => {
   ok(F.pickName(r, { label: 'Short loop' }) === 'Short loop' && F.pickName(r, { label: '10 km loop' }) === '10 km loop', 'a name is never rewritten (D-25)')
   ok(F.pickName(r, { label: '' }) === null && F.pickName(r, {}) === null, 'no label: the figure')
   ok(F.pickName(sleep, { label: '8 hrs' }) === '8 hrs', 'free text keeps any label, as before')
+})
+
+// Seeded random numbers (mulberry32), the same on every run.
+function random(seed) {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+group('a typed figure: grouped as its locale groups, else a comma is a decimal comma', () => {
+  const reads = (locale, places, cases) => {
+    for (const [text, n] of cases) ok(Object.is(typedNumber(text, { locale, places }), n), `${locale || 'no locale'}, ${places ?? 'any'} places: ${JSON.stringify(text)} is ${n}, not ${typedNumber(text, { locale, places })}`)
+  }
+  const same = [['1500', 1500], ['71.4', 71.4], ['7,5', 7.5], ['10,25', 10.25], ['0,500', 0.5], [' 12 ', 12], ['-4', -4], ['', 0], ['lots', NaN], ['1,2,3', NaN], ['1e400', Infinity]]
+  for (const l of ['en-US', 'en-GB', 'de-DE', 'fr-FR', 'hi-IN', undefined]) reads(l, 1, same)
+  for (const l of ['en-US', 'en-GB', 'hi-IN']) reads(l, 3, [['1,500', 1500], ['12,000', 12000], ['1,234.5', 1234.5], ['1,234,567', 1234567], ['-1,500', -1500], ['1,500.', 1500], ['1.500', 1.5]])
+  reads('en-US', 0, [['12,34,567', NaN], ['01,500', 1.5], ['1,50', 1.5]])
+  reads('hi-IN', 2, [['12,34,567', 1234567], ['12,34,567.25', 1234567.25], ['1,00,000', 100000]])
+  // German: a comma is the decimal sign, a point the thousands where it can only be.
+  reads('de-DE', 2, [['1,500', 1.5], ['1.500', 1500], ['12.000', 12000], ['1.234,5', 1234.5], ['1.234.567', 1234567], ['71.4', 71.4], ['0.500', 0.5]])
+  for (const places of [3, 6, undefined]) reads('de-DE', places, [['1.500', 1.5], ['1.500,5', 1500.5], ['1.234.567', 1234567]])
+  for (const space of [' ', '\u00a0', '\u202f', '\u2009']) reads('fr-FR', 2, [[`1${space}500`, 1500], [`1${space}234${space}567,5`, 1234567.5], [`12${space}000.5`, 12000.5]])
+  reads('fr-FR', 2, [['1,500', 1.5]])
+  reads('de-CH', 2, [["1'500.5", 1500.5], ['1’500', 1500]])
+  reads('sv-SE', 0, [['\u22121 500', -1500]])
+  reads('ar-EG', 2, [['١٬٥٠٠٫٥', 1500.5], ['٧٫٥', 7.5]])
+  reads('mr-IN', 2, [['१,५००', 1500]])
+  reads(undefined, 2, [['1,500', 1.5]])
+  reads('not a locale', 2, [['1,500', 1.5]])
+  ok(typedNumber(5.5) === 5.5 && typedNumber(null) === 0 && Number.isNaN(typedNumber(undefined)), 'what isn’t text is what Number() has it as')
+  ok(typedDigits('1.250 km', { locale: 'de-DE', places: 0 }) === '1250' && typedDigits('1,5a', { places: 1 }) === '1,5' && typedDigits('٢٥', { locale: 'ar-EG' }) === '25', 'a stepper takes digits, and a sign where it has places')
+})
+
+group('a typed figure: what a field is filled with reads back, whoever reads it', () => {
+  const next = random(17)
+  const bad = []
+  let n = 0
+  for (const locale of ['en-US', 'en-GB', 'de-DE', 'fr-FR', 'hi-IN', 'de-CH', 'sv-SE', 'ar-EG']) {
+    const printed = (v, places) => v.toLocaleString(locale, { maximumFractionDigits: places })
+    for (let i = 0; i < 2000; i++) {
+      const places = Math.floor(next() * 7)
+      const v = Number(((next() < 0.2 ? -1 : 1) * next() * 10 ** Math.floor(next() * 8)).toFixed(places))
+      const fills = [plainFigure(v, places), v.toFixed(places)]
+      // And as the language writes it, but for the one text German has two ways ("1.500").
+      if (!(locale === 'de-DE' && places >= 3 && /^-?\d+\.\d{3}$/.test(printed(v, places)))) fills.push(printed(v, places))
+      if (/^(en|hi)/.test(locale)) fills.push(v.toLocaleString('en-US', { maximumFractionDigits: places }))
+      for (const text of fills) {
+        n++
+        if (typedNumber(text, { locale, places }) !== v) bad.push(`${locale} ${places}: ${text} for ${v}`)
+      }
+    }
+    for (const id of U.DIMENSION_ORDER) {
+      for (const unit of U.DIMENSIONS[id].units) {
+        const t = { uri: `at://${ME}/app.ethogram.number/3kd`, value: { inputMethod: 'value', dimension: id, unitOverride: unit } }
+        U.setUnitsViewer({ did: ME })
+        for (let i = 0; i < 40; i++) {
+          const text = inputText(t, next() * 10 ** Math.floor(next() * 7))
+          n++
+          if (typedNumber(text, { locale, places: F.figureDecimals(t) }) !== Number(text)) bad.push(`${locale} ${unit}: ${text}`)
+        }
+      }
+    }
+  }
+  U.setUnitsViewer({ did: null })
+  ok(!bad.length, `${bad.length} of ${n} read as another number: ${bad.slice(0, 5).join('; ')}`)
+})
+
+group('every number field goes through utils/scale.js#typedNumber', () => {
+  const root = new URL('../src/', import.meta.url)
+  const own = readdirSync(root, { recursive: true })
+    .filter((f) => /\.jsx?$/.test(f) && f !== 'utils/scale.js')
+    .filter((f) => /\.replace\((?:',', ?'\.'|\/,\/g?, ?'\.')\)/.test(readFileSync(new URL(f, root), 'utf8')))
+  ok(!own.length, `a decimal comma is read by hand in ${own.join(', ')}`)
+  // A figure at more places than its control's own is filled in at its own:
+  // read at fewer, German's "1.126" would be 1126.
+  for (const [f, places] of [['ui/Stepper.jsx', /places = Math\.max\(decimals, decimalsOf\(plain\)\)/], ['ui/AmountInput.jsx', /setDraft\(seed \?\? current\.toFixed\(decimals\)\)[\s\S]* places: decimals \}/]])
+    ok(places.test(readFileSync(new URL(f, root), 'utf8')), `${f}: what is typed is read at the places its field was filled with`)
+})
+
+group('a reader’s figures are in the reader’s signs on every screen, and a post, a shared chart and a CSV read the same from everywhere', () => {
+  // Each in a process of its own: the device's language is read once.
+  const code = `
+    const { buildFixture, ARTBOARD_NOW, PREVIEW_DID } = await import('./scripts/preview/fixture.mjs')
+    const [B, P, H, G, L, S, X, U, F, R, D, T, O, J, A] = await Promise.all(['boardTiles', 'trackerPage', 'homeModel', 'goalText', 'shareLog', 'shareBoard', 'exportData', 'units', 'format', 'figureHelpers', 'readings', 'goals', 'oneTap', 'groups', 'goalPace'].map((f) => import('./src/utils/' + f + '.js')))
+    const now = new Date(ARTBOARD_NOW)
+    const texts = (x) => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, y]) => (k === 'entry' || k === 'tracker' ? [] : texts(y))) : [])
+    const screens = [], others = []
+    for (const variant of ['measured,metrics', 'workouts', 'dashboards']) {
+      const { trackers, entriesByTracker, widgets } = buildFixture(PREVIEW_DID, now, { variant }).snapshot
+      U.setUnitsViewer({ did: PREVIEW_DID, system: 'metric' })
+      const ctx = { trackers, entriesByTracker }
+      for (const t of trackers) {
+        const e = entriesByTracker[t.uri] || []
+        screens.push(...texts([B.tileModel(t, e, { now, ctx }), B.rowReading(t, e, { now, ctx }), P.heroModel(t, e, { now, ctx }), P.metricTiles(t, e, { now }), P.monthModel(t, e, now, now, { ctx }), P.historyItems(t, e, { now }), G.goalClause(t, { now }), G.specLine(t, { now })]))
+        others.push(L.logShareFigure(t, e, { now }).valueText, X.trackerCsv(t, e))
+      }
+      screens.push(...texts([H.newWeekReadings({ ...ctx, now }), H.weekLedger({ ...ctx, now })]))
+      for (const w of widgets || []) {
+        const t = trackers.find((x) => x.uri === w.value.tracker)
+        if (t) others.push(S.chartLine(w, t, entriesByTracker[t.uri] || [], now))
+      }
+    }
+    const km = { uri: 'at://x/app.ethogram.number/a', value: { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 } }
+    const m = U.measureOfSpec(km.value)
+    const some = [U.formatMeasure(5230, m), U.formatMeasure(1234560, m), U.formatMeasure(20000, m, { trim: true }), U.formatMeasure(-1, m), D.fmtReal(1500.25, 2), D.fmtShort(20, 1), F.formatCompact(1500), F.forOthers(() => U.formatMeasure(5230, m)), R.measuredChange(km, 1000, 1001).zero, R.measuredChange(km, 1000, 2000).zero, U.formatPace(3130, 10200, { system: 'metric' })]
+    const run = { uri: 'at://x/app.ethogram.number/b', substrate: 'number', value: { name: 'Run', inputMethod: 'counter', unit: 'km', scale: 1, entry: { step: 0.5 }, goal: { type: 'reach', aggregation: 'sum', targetValue: 205, cadence: { frequency: 'weekly' } } } }
+    const pace = (behindBy) => A.paceShort({ pace: { state: 'behind', behindBy }, t: 5, whole: false, direction: 'increase', end: { day: '2026-12-31', value: 20.5, checkpoint: null } }, P.goalFigureWords(run), now)
+    const week = (targetValue) => H.newWeekReadings({ trackers: [{ ...run, value: { ...run.value, goal: { ...run.value.goal, targetValue } } }], entriesByTracker: { [run.uri]: [{ value: { date: '2026-10-19', value: 50 } }] }, now: new Date('2026-10-19T08:00') })[0].value
+    others.push(L.logShareFigure({ ...run, value: { ...run.value, unit: 'steps', scale: 0 } }, [], { valueScaled: 1250 }).valueText)
+    const steps = [T.deriveGoalStatus(run, [{ value: { date: '2026-10-18', value: 141 } }], new Date('2026-10-18T20:20')).label, O.oneTapFor(run, []).label, J.joinedCount(1250), J.joinedCount(1000), pace(3.5), pace(0.01), week(200), week(205)]
+    console.log(JSON.stringify({ screens, others, some, steps }))
+  `
+  const read = (l) => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: fileURLToPath(new URL('..', import.meta.url)), env: { ...process.env, LC_ALL: `${l}.UTF-8` }, encoding: 'utf8', timeout: 60000, maxBuffer: 1 << 26 })
+    if (r.status !== 0) throw new Error(r.stderr || String(r.error))
+    return JSON.parse(r.stdout)
+  }
+  const [en, de, ar] = ['en_US', 'de_DE', 'ar_EG'].map(read)
+  const same = (a, b, what) => ok(JSON.stringify(a) === JSON.stringify(b), `${what}: ${JSON.stringify(a)}`)
+  same(en.some, ['5.23 km', '1,234.56 km', '20 km', '0.00 km', '1500.25', '20', '1.5k', '5.23 km', true, false, '5:07 /km'], 'English')
+  same(de.some, ['5,23 km', '1.234,56 km', '20 km', '0,00 km', '1500,25', '20', '1,5k', '5.23 km', true, false, '5:07 /km'], 'German')
+  same(ar.some, ['٥٫٢٣ km', '١٬٢٣٤٫٥٦ km', '٢٠ km', '٠٫٠٠ km', '١٥٠٠٫٢٥', '٢٠', '١٫٥k', '5.23 km', true, false, '5:07 /km'], 'Arabic')
+  // A linked step's goal, a button's step, how many joined, behind the pace and by less than prints, a new week's line.
+  const steps = [
+    ['14.1 / 20.5 km', '+0.5', '1.3k', '1k', '3.5 km behind the pace', 'on pace', '5.0 of 20 km · last week 0.0', '5.0 of 20.5 km · last week 0.0'],
+    ['14,1 / 20,5 km', '+0,5', '1,3k', '1k', '3,5 km behind the pace', 'on pace', '5,0 of 20 km · last week 0,0', '5,0 of 20,5 km · last week 0,0'],
+    ['١٤٫١ / ٢٠٫٥ km', '+٠٫٥', '١٫٣k', '١k', '٣٫٥ km behind the pace', 'on pace', '٥٫٠ of ٢٠ km · last week ٠٫٠', '٥٫٠ of ٢٠٫٥ km · last week ٠٫٠'],
+  ]
+  same([en, de, ar].map((x) => x.steps), steps, 'a step')
+  // A point before anything but three digits is a decimal one; a stamp ("T20:20:00.000Z") has three.
+  const points = de.screens.filter((x) => /\d\.(?!\d{3}(?!\d))\d/.test(x))
+  ok(de.screens.length > 5000 && de.screens.some((x) => /\d,\d/.test(x)) && !points.length, `${points.length} of ${de.screens.length} German texts have a decimal point: ${points.slice(0, 5).join('; ')}`)
+  const latin = ar.screens.filter((x) => /[0-9][.,][0-9]/.test(x) && !/T\d\d:/.test(x))
+  ok(!latin.length, `${latin.length} Arabic texts have an American figure: ${latin.slice(0, 5).join('; ')}`)
+  // Numbers in those digits with no word between them are drawn from the right:
+  // "51:50 · 5:08 /km" would read as 5:08 at 51:50 /km.
+  const clocks = ar.screens.filter((x) => /[٠-٩]:[٠-٩]/.test(x))
+  ok(ar.screens.some((x) => /[٠-٩] km · \d+:\d\d · \d+:\d\d \/km/.test(x)) && !clocks.length, `${clocks.length} Arabic clocks aren’t in 0 to 9: ${clocks.slice(0, 5).join('; ')}`)
+  // A post, a chart shared and a CSV read the same wherever they are written.
+  ok(['14.10 of 20 km', '71.4 kg', '1,250 steps'].every((x) => en.others.includes(x)), 'measured, free text and a thousand among them')
+  for (const [from, x] of [['Germany', de], ['Egypt', ar]]) {
+    const strays = x.others.filter((text, i) => text !== en.others[i])
+    ok(x.others.length === en.others.length && !strays.length, `written for others, from ${from}: ${strays.slice(0, 5).join('; ')}`)
+  }
 })
 
 // The parity copies (CLAUDE.md Conventions): the MCP server's conversion

@@ -1,0 +1,409 @@
+{
+ "source": "scripts/preview/shoot.mjs --writes --tz Europe/London, Import from a file pressed through on the web over scripts/preview/fixtures; \"the tracker\" stands for the tracker's address",
+ "zone": "Europe/London",
+ "now": "2026-10-18T20:20",
+ "runs": [
+  {
+   "name": "Three runs, their routes public",
+   "fixture": "routes",
+   "tracker": "Running",
+   "files": [
+    "run-morning.gpx",
+    "run-archive.gpx"
+   ],
+   "ticks": [],
+   "writes": [
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3mvrnj545k2nb",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-09-18",
+      "startedAt": "2026-09-18T07:30:00.000Z",
+      "endedAt": "2026-09-18T08:04:00.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 6400051
+       },
+       {
+        "key": "moving",
+        "value": 2040
+       },
+       {
+        "key": "elevation",
+        "value": 53600
+       },
+       {
+        "key": "hr",
+        "value": 149
+       }
+      ],
+      "route": {
+       "polyline": "ml_yGnl{_EqCtBuBlBiBvB_BbCqAjC_@`Ac@rAw@zCg@zCQdBQvBMzBIxBG~CAlC?pCDxBDbBJdBL`BNjAXdBTlA^rA\\`A`AzBnArB|AjBv@t@x@p@zBxAlCrAxCdA~Cv@lDl@tD`@|DPlD@tDK|CY|Cg@|Cy@lCaAbCmArBqAtBcBhBgBjB_C`BcC`ByCnBkE|BcGlDkKnBwG`A_Et@}DT_BPeBTmDFkDEgDGoAKyA_@uCi@mCYgAe@sAc@iAc@{@gAkByAiBaB{AeBmA{BeA{Bu@iCe@gCUgCG",
+       "trimmed": 500
+      },
+      "visibility": "public",
+      "auto": true,
+      "backfill": true,
+      "createdAt": "2026-09-18T07:30:00.000Z"
+     }
+    },
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3mwdarldfk2mh",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-09-25",
+      "startedAt": "2026-09-25T07:30:00.000Z",
+      "endedAt": "2026-09-25T08:18:00.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 9000539
+       },
+       {
+        "key": "moving",
+        "value": 2880
+       },
+       {
+        "key": "elevation",
+        "value": 89900
+       },
+       {
+        "key": "hr",
+        "value": 151
+       }
+      ],
+      "route": {
+       "polyline": "ca_yGbb|_EyCvH_ApC{@lCs@jCk@|Bc@vBc@bC]~BYdCQrBMbCGbCCrB@pBDfCNzCRtC\\jDl@rE|A~KlAvHv@nEx@vDp@bCj@fBt@fBz@`B|@vAdAlAhAbAfAr@fAh@hA^nAXfANxAFrA@vAGtAMxAS`B_@bBc@dBm@nBw@lB}@`FoClCeBpCkB~GmFlC}BnCcCzByB~BcCpB{BjB_CbByBbBcCxA_CpA}BxAoCjAeC|BsFtBeGlBsG`B}GzAwHpAgIbAeIt@}H^yGPsF@cFCyBGcBKqBOcBSaBWaB[aB[kAa@uAg@sAq@_B}@gBoAqBmAeB}BsC_EwEoDaEyB}BqAkAoAeAmA}@eAo@qAo@eAa@iA]qAYwAQ}AGuA?_BH_BTsAVyAb@yAj@sAp@aB`AyAbA}ApAuApAwA|AuA`B{ArB",
+       "trimmed": 500
+      },
+      "visibility": "public",
+      "auto": true,
+      "backfill": true,
+      "createdAt": "2026-09-25T07:30:00.000Z"
+     }
+    },
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my2ntain22b5",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T08:20:00.000Z",
+      "endedAt": "2026-10-17T09:02:30.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 8399871
+       },
+       {
+        "key": "moving",
+        "value": 2550
+       },
+       {
+        "key": "elevation",
+        "value": 68700
+       },
+       {
+        "key": "hr",
+        "value": 153
+       }
+      ],
+      "route": {
+       "polyline": "an_yGhpz_EaBEeB?aBBgBJyAN}AT_BZ{A^sDlAcBt@{At@aB~@iBhAgEzCwDfDsAtAoAvAeArAy@jA{@zAk@fAo@xAi@|A_@pA[|AWzAOxAIrAE|A?dBBpAH|AL~AR`BXdBZxAd@fBpA`EhBpEbC`FzClFjExGjEdGhEhFtDzD~AxAvAlA`BlAvA`AxDtBfBx@~Al@dBl@fBd@nBb@tB\\tBXlBP|BL~BFhCB`D?tJSxJc@bDUxCYpEo@zD{@vAa@|Ak@pAk@jAm@bAo@lA}@~@{@z@{@x@cAr@cAj@cAh@iAl@wAl@oBd@iBZkBXoBPsBJqBDcC?eCCoBMkCQeCWeC]}Bc@{Bg@wBk@sBq@sBu@mBu@cBaAoB_AaBkAgBmAaBqA_BwA}AyAyAeB{AkB{AmBwAmFkD",
+       "trimmed": 500
+      },
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T08:20:00.000Z"
+     }
+    }
+   ]
+  },
+  {
+   "name": "A ride among them, ticked, and a file that can’t be read",
+   "fixture": "routes",
+   "tracker": "Running",
+   "files": [
+    "run-morning.gpx",
+    "rides.fit",
+    "broken.gpx"
+   ],
+   "ticks": [
+    "This is a ride."
+   ],
+   "writes": [
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my2ntain22b5",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T08:20:00.000Z",
+      "endedAt": "2026-10-17T09:02:30.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 8399871
+       },
+       {
+        "key": "moving",
+        "value": 2550
+       },
+       {
+        "key": "elevation",
+        "value": 68700
+       },
+       {
+        "key": "hr",
+        "value": 153
+       }
+      ],
+      "route": {
+       "polyline": "an_yGhpz_EaBEeB?aBBgBJyAN}AT_BZ{A^sDlAcBt@{At@aB~@iBhAgEzCwDfDsAtAoAvAeArAy@jA{@zAk@fAo@xAi@|A_@pA[|AWzAOxAIrAE|A?dBBpAH|AL~AR`BXdBZxAd@fBpA`EhBpEbC`FzClFjExGjEdGhEhFtDzD~AxAvAlA`BlAvA`AxDtBfBx@~Al@dBl@fBd@nBb@tB\\tBXlBP|BL~BFhCB`D?tJSxJc@bDUxCYpEo@zD{@vAa@|Ak@pAk@jAm@bAo@lA}@~@{@z@{@x@cAr@cAj@cAh@iAl@wAl@oBd@iBZkBXoBPsBJqBDcC?eCCoBMkCQeCWeC]}Bc@{Bg@wBk@sBq@sBu@mBu@cBaAoB_AaBkAgBmAaBqA_BwA}AyAyAeB{AkB{AmBwAmFkD",
+       "trimmed": 500
+      },
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T08:20:00.000Z"
+     }
+    },
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my3at7ha226x",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T14:00:00.000Z",
+      "endedAt": "2026-10-17T14:55:00.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 24603410
+       },
+       {
+        "key": "moving",
+        "value": 3300
+       },
+       {
+        "key": "elevation",
+        "value": 180000
+       },
+       {
+        "key": "hr",
+        "value": 139
+       }
+      ],
+      "route": {
+       "polyline": "cj_yGhd|_EkFlKwFxLsFpMwFtNgGpPqG`R}GtSqGxSmElOeEjOcDtMsChMaCvLkB|K{AlKiA|Jw@lJi@~IMpDKrDGbDAlD?rDB`DFpCJbDN|CTdDXbDVfC`@zCb@rCf@lCl@tCp@pCn@~Br@zB|@hC|@~BdA`CbAxBnA`CrA~BjAjBxAvBxAlBvBjC|BfCdCdC`CxBnC|B|C`CvCtB`DrBlDvBxDtBzDpBbElBjEjBvDxA~DvAzDnAtDfAbDx@lDx@fDn@lDl@nDf@xD`@fDXtDTnDLrDHhD@tDCjDGnDMvDUtD[dEc@`Ei@xDo@zDs@dE}@|DaAfEiAhEqAjEyAbEyA`E_BhEiBbEmBhEsBdEyBxDuBlEkC`EgCfEqC~DsC|DuCbEcDrD{CxDgDvDkDbDaDhDkD`DiDdDuDxCoDdDcEzF{HpFeIhFoIxEqIvEeJzDsIvDeJjDmJzCiJtCwJbCsJ|BmKhByJ|AaKnA}JdAeKv@oKj@sK\\}KFgEDuEBmEAuEEmEGmEKaEOwEi@_K[kE]aE_@_Ee@{Di@eEg@aDm@uDq@kDq@gDy@kD_AoD{@wC{@oCgA_DeAqCiAoCsAuCmAeCyAkCyAcCwAyBeBaC}AsBmB}BoBsBoBoByBoBoBaBwBaB_CcBeGwD{CcB}C}A}C{AuD_BkJqD_KeDkKyCsEgAgEaAyJiBiJsAqHs@gHa@yGQaH?eHNsG`@sGp@wGdAoGtAsGfBsGzBwGpCgGzCoGtDcG|DaGrE",
+       "trimmed": 500
+      },
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T14:00:00.000Z"
+     }
+    },
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my3e6ioj226x",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T15:00:00.000Z",
+      "endedAt": "2026-10-17T15:26:00.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 5100310
+       },
+       {
+        "key": "moving",
+        "value": 1560
+       },
+       {
+        "key": "elevation",
+        "value": 25000
+       },
+       {
+        "key": "hr",
+        "value": 158
+       }
+      ],
+      "route": {
+       "polyline": "ul~xGnk|_EZxE\\vD\\xC`@jCd@rBn@vBr@fB~@`BnA~AlAdAzAbAfBv@bBd@lBZhBHhBExAUnA_@nAk@lAw@hAaAnAuAdAuAjAoBdAqBjAiChA{CnAsDnAeEdAyD`AgEv@wDn@sDf@sD^oDTeDLcDFcD?iDGcDOwD[cEa@aEm@eEo@aDo@aCq@oB{@iBo@}@q@s@m@e@}@a@{@Qu@Gy@@eAL_Bd@oBbAwA~@{ErDoBlAgBx@iExA",
+       "trimmed": 500
+      },
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T15:00:00.000Z"
+     }
+    }
+   ]
+  },
+  {
+   "name": "A ride, its route in the private space",
+   "fixture": "routes",
+   "spaces": "on",
+   "tracker": "Cycling",
+   "files": [
+    "rides.fit"
+   ],
+   "ticks": [],
+   "writes": [
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my3at7ha226x",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T14:00:00.000Z",
+      "endedAt": "2026-10-17T14:55:00.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 24603410
+       },
+       {
+        "key": "moving",
+        "value": 3300
+       },
+       {
+        "key": "elevation",
+        "value": 180000
+       },
+       {
+        "key": "hr",
+        "value": 139
+       },
+       {
+        "key": "cadence",
+        "value": 86
+       }
+      ],
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T14:00:00.000Z"
+     }
+    },
+    {
+     "collection": "app.ethogram.entryPart",
+     "rkey": "3my3at7ha226x",
+     "space": "at:space/did:plc:preview7harness7fixturez/app.ethogram.personal/self",
+     "record": {
+      "$type": "app.ethogram.entryPart",
+      "entry": "at://did:plc:preview7harness7fixturez/app.ethogram.entry/3my3at7ha226x",
+      "tracker": "the tracker",
+      "fields": [],
+      "route": {
+       "polyline": "_m~xG~zz_EiCjDsC`EiCzDqCpEiClEiCtEmCdFkCjFeCfFcCnFiGxNiG|OkH~RiIfVoDxK_DbK{C|JgCxI}BlI}BvIiBhHeBpHyAzGoAjGmA|GcAdGw@jFu@`Gi@rEc@nE]jE[zESbEOdEKpEE~D?dEBpDFjDLvDPlDXtDZfD`@jDf@hDj@`Dl@tCv@fDv@pC`AzCfAxCjAtChAdCvAnCrA~B|AdCbBbCjBbCpB`CrBzBzCvCzCnCfDlCjDdC|DjC~DbCnEbCpE|BvEtBvEnBpEbBnEzApErAxElAtEbAjEx@|Dl@fEf@fE^`EV|DNdEHxD@hEE`EKrEUpE[bEc@pEk@lEq@dEw@rEaAdFqAhFyAfFaBlFkBlFsBpF_CpFgCdFiClFuClF_DnFiDvE}CdFsDpEkD|E}DrE}DhE}DpEoE|DcE`EoExDqErDsErD}EnDeFhDgFdDmFvCcFxCsFtCyF`CeFjCcG~B{FdD}IrCsIfCwI`CgJtBaJhBmJ~AqJpAmJfAoJz@_Kl@eJb@_KVoJJwJ?uJKqJY_Ka@yIo@qJ{@}IiAiJqAeI}AcIgBsHoB}G}B{GgCmGmCuFoA_CqAyBeDcFqDwE}DmEoBoBmBeB{BkBwBaB_CcBgCaByGyDmHoDiImDaJeD{J}CmJiCsJwBcJcBmIkAcIu@aIc@sHO{C?_DByGToGf@}Gx@sGhAqGzAqGjB}GfCkGpCoGdDaGpDkGlEcGxEaGlF}F`GgFzFqF|G"
+      },
+      "createdAt": "2026-10-17T14:00:00.000Z"
+     }
+    }
+   ]
+  },
+  {
+   "name": "A ride where the private space isn’t here",
+   "fixture": "routes",
+   "spaces": "off",
+   "tracker": "Cycling",
+   "files": [
+    "rides.fit"
+   ],
+   "ticks": [],
+   "writes": [
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my3at7ha226x",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T14:00:00.000Z",
+      "endedAt": "2026-10-17T14:55:00.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 24603410
+       },
+       {
+        "key": "moving",
+        "value": 3300
+       },
+       {
+        "key": "elevation",
+        "value": 180000
+       },
+       {
+        "key": "hr",
+        "value": 139
+       },
+       {
+        "key": "cadence",
+        "value": 86
+       }
+      ],
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T14:00:00.000Z"
+     }
+    }
+   ]
+  },
+  {
+   "name": "A run on Pool swims, which keeps no routes",
+   "fixture": "workouts",
+   "tracker": "Pool swims",
+   "files": [
+    "run-morning.gpx"
+   ],
+   "ticks": [
+    "This is a run."
+   ],
+   "writes": [
+    {
+     "collection": "app.ethogram.entry",
+     "rkey": "3my2ntain22b5",
+     "record": {
+      "$type": "app.ethogram.entry",
+      "tracker": "the tracker",
+      "trackerKind": "dataset",
+      "date": "2026-10-17",
+      "startedAt": "2026-10-17T08:20:00.000Z",
+      "endedAt": "2026-10-17T09:02:30.000Z",
+      "fields": [
+       {
+        "key": "distance",
+        "value": 8399871
+       },
+       {
+        "key": "moving",
+        "value": 2550
+       }
+      ],
+      "visibility": "public",
+      "auto": true,
+      "createdAt": "2026-10-17T08:20:00.000Z"
+     }
+    }
+   ]
+  }
+ ]
+}

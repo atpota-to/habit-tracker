@@ -46,7 +46,7 @@ import {
 } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
-import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath } from '../../app/nav.js'
+import { LIST_PATH, NEW_TRACKER_PATH, trackerPath } from '../../app/nav.js'
 import { useImageDrafts } from '../../hooks/useImageDrafts.js'
 import { useJournalPhotos } from '../../hooks/useJournalPhotos.js'
 import { splitAtUri } from '../../utils/permalinks.js'
@@ -57,28 +57,32 @@ import { useLoadRetry } from '../../hooks/useLoadRetry.js'
 import { usePrivateInputLocks } from '../../hooks/usePrivateInputLocks.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { SPACE_COPY } from '../../constants/spaces.js'
-import { substrateOf } from '../../constants/kinds.js'
-import { fromStored, toStored } from '../../utils/scale.js'
+import { fromStored } from '../../utils/scale.js'
+import { viewerLocale } from '../../utils/format.js'
 import { isMeasured, storedToDisplayNumber } from '../../utils/figures.js'
 import { inputText, storedDelta, typedToStored } from '../../utils/figureHelpers.js'
 import { viewerSystem } from '../../utils/units.js'
 import { dayKey } from '../../utils/dates.js'
 import { valuesByDate } from '../../utils/metrics.js'
-import { blankDraft, draftToFields, lastSession, missingRequired, movingError, namingField, rowToDraft } from '../../utils/dataset.js'
+import { blankDraft, draftInSystem, draftToFields, lastSession, missingRequired, movingError, namingField, rowNeeds, rowToDraft, unheldFigures } from '../../utils/dataset.js'
 import { sportOf } from '../../utils/workout.js'
 import { heldDraft, lockedKeys, seedWith, unlockedDefs, withoutLocked } from '../../utils/rowLocks.js'
 import { seedFor, sessionTimes, spanMinutes, timeLocked } from '../../utils/timeEntry.js'
 import { rowReading } from '../../utils/boardTiles.js'
+import { pastErrors, pastRounds } from '../../utils/gameScorecard.js'
 import { weekdayName } from '../../utils/dates.js'
 import {
   amountPlan,
   dayChoiceFor,
+  keptDay,
   logDateFor,
   logKindOf,
   logLabel,
   longDay,
   loggableTrackers,
+  numberSavedWords,
   numberWrite,
+  pickerItselfWords,
   privacyFor,
   refusalFor,
   sheetHeading,
@@ -95,7 +99,7 @@ const STORE = { logNumber, editDay }
  * Why the picker has nothing to offer, when it hasn't: 'failed' (the first
  * load failed), 'unloaded' (offline, and this device has never read the
  * account), 'archived' (every tracker is put away), 'itself' (the live ones
- * log themselves or are projects), 'none' (no trackers at all); '' when
+ * log themselves, are projects or are added on their pages), 'none' (no trackers at all); '' when
  * there is something to pick.
  */
 function pickerEmpty(trackers, { failed, unloaded }) {
@@ -116,11 +120,7 @@ function emptyWords(reason, trackers, { online = true } = {}) {
     return `${one ? 'Your tracker is' : 'Every tracker is'} archived. Unarchive one to log it here again.`
   }
   if (reason === 'itself') {
-    const live = (trackers || []).filter((t) => t?.uri && !t.value?.archivedAt)
-    const projects = live.filter((t) => substrateOf(t) === 'project').length
-    if (!projects) return 'Your trackers log themselves, so there’s nothing to log by hand.'
-    if (projects === live.length) return 'Your projects are ticked step by step on their pages, so there’s nothing to log here.'
-    return 'Your trackers log themselves, or are projects ticked on their pages, so there’s nothing to log by hand.'
+    return pickerItselfWords((trackers || []).filter((t) => t?.uri && !t.value?.archivedAt))
   }
   return 'No tracker takes an entry by hand yet. Make one, then log it here.'
 }
@@ -228,23 +228,6 @@ function amountInSystem(tracker, amount, oldPlan, from, to) {
   return Number(inputText(tracker, storedToDisplayNumber(tracker, stored, to), to))
 }
 
-function draftInSystem(tracker, defs, draft, seed, from, to) {
-  let next = null
-  for (const f of defs || []) {
-    const field = { field: f.key }
-    if (!isMeasured(tracker, field)) continue
-    const val = draft?.[f.key]
-    if (String(val ?? '').trim() === '' || Number.isNaN(Number(val))) continue
-    const seedFv = (seed?.value?.fields || []).find((x) => x && x.key === f.key)
-    const seeds = seedFv && seedFv.value != null ? [{ stored: Number(seedFv.value) }] : []
-    const stored = typedToStored(tracker, Number(val), { ...field, ...from, seeds })
-    if (stored == null) continue
-    next = next || { ...draft }
-    next[f.key] = inputText(tracker, storedToDisplayNumber(tracker, stored, { ...field, ...to }), { ...field, ...to })
-  }
-  return next || draft
-}
-
 export default function LogSheet({ open, onClose, trackerUri = null, date: initialDate = null, rkey = null, edit = false }) {
   const store = useTrackers()
   const checkinsKnown = useCheckinsKnown()
@@ -275,7 +258,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const today = dayKey(now)
   const [day, setDay] = useState(() => dayChoiceFor(initialDate, now))
   const [picked, setPicked] = useState(() => (initialDate && dayChoiceFor(initialDate, now) === 'pick' ? initialDate : logDateFor('yesterday', null, now)))
-  const date = entry ? entry.value?.date : logDateFor(day, picked, now)
+  // The date the inputs are for: History's edit keeps its own, whatever the clock does.
+  const chosen = edit && initialDate ? initialDate : logDateFor(day, picked, now)
+  const [typedFor, setTypedFor] = useState(chosen)
+  const date = entry ? entry.value?.date : chosen
 
   // ---- the inputs (one set of state; each kind reads its own)
   // A measured amount's plan reads in the reader's system (the store keeps the
@@ -317,16 +303,38 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const inSpace = !!spaceOf(tracker)
   const images = useImageDrafts({ noun: kind === 'form' ? `a ${sport?.noun || 'row'}` : 'an entry', disabled: edit || listKind || inSpace })
   const photos = useJournalPhotos({ entry: listKind ? entry : null, disabled: !listKind || inSpace })
-  useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && (touched || images.drafts.length > 0 || photos.changed))
+  const typed = touched || images.drafts.length > 0 || photos.changed
+  useLogSheetBusy({ trackerUri, date: initialDate, rkey, edit }, open && typed)
   const touch = (set) => (...args) => {
     setTouched(true)
     set(...args)
+  }
+
+  // Midnight passing under the sheet moves Today and Yesterday on: with
+  // something typed the sheet stays on its date, under the choice that names
+  // it now; with nothing typed it goes along.
+  const keepInputs = useRef('')
+  if (typedFor !== chosen) {
+    const kept = typed ? keptDay({ day, picked, date: typedFor }, now) : null
+    if (kept) {
+      setDay(kept.day)
+      setPicked(kept.picked)
+      if (kept.date !== typedFor) keepInputs.current = `${uri}|${kept.date}|${rkey}`
+    }
+    setTypedFor(kept ? kept.date : chosen)
+  }
+  const chooseDay = (set) => (v) => {
+    set(v)
+    setTypedFor(null)
   }
 
   // Seed the inputs when the tracker, the day or the entry changes.
   const seedKey = `${uri}|${date}|${rkey}`
   useEffect(() => {
     if (!tracker) return
+    const keep = keepInputs.current === seedKey
+    keepInputs.current = ''
+    if (keep) return
     held.current = { system, plan }
     setError('')
     setTried(false)
@@ -364,7 +372,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
     const was = held.current
     held.current = { system, plan }
     if (!tracker || was.system === system) return
-    const from = { system: was.system }
+    const from = { system: was.system, locale: viewerLocale() }
     const to = { system }
     if (kind === 'amount' && isMeasured(tracker)) setAmount((a) => amountInSystem(tracker, a, was.plan, from, to))
     if (kind === 'form') setDraft((d) => draftInSystem(tracker, tracker.value?.fields || [], d, draftSeed, from, to))
@@ -417,9 +425,14 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   const defs = tracker?.value?.fields || []
   // The required check and "anything to save" skip a locked column.
   const openDefs = unlockedDefs(defs, locks)
-  const missing = kind === 'form' ? missingRequired(openDefs, draft, { tracker, seed: draftSeed }) : []
+  const rowOpts = { tracker, seed: draftSeed, locale: viewerLocale() }
+  const missing = kind === 'form' ? missingRequired(openDefs, draft, rowOpts) : []
+  const unheld = kind === 'form' ? unheldFigures(openDefs, draft, rowOpts) : []
+  const needs = tried ? rowNeeds(missing, unheld, sport?.noun) : ''
   // A workout's moving time that doesn't read refuses the save, with its reason.
-  const movingErr = sport ? movingError(openDefs, draft, { tracker }) : ''
+  const movingErr = sport ? movingError(openDefs, draft, rowOpts) : ''
+  // So does a past match's score.
+  const scoreErrs = kind === 'match' ? pastErrors(tracker.value, match, { locale: viewerLocale() }) : null
   const sessionSecs = spanMinutes(session.startMin, session.endMin) * 60
   let canSave = !!tracker && !refusal && !!date && !busy
   if (kind === 'rating') canSave = canSave && rating != null
@@ -429,9 +442,10 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
   // (composerBlocker under the words); more than four photos can't save.
   const blocker = listKind ? composerBlocker(kind, { text, choice }) : ''
   if (listKind) canSave = canSave && photos.total <= JOURNAL_LIMITS.photos
-  // A moving time typed so it doesn't read keeps the button live, so pressing it says why.
-  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, { tracker, seed: draftSeed }).length > 0 || !!movingErr)
-  if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '')
+  // A moving time or a figure that doesn't read, or one too large to keep,
+  // keeps the button live, so pressing it says why.
+  if (kind === 'form') canSave = canSave && (draftToFields(openDefs, draft, rowOpts).length > 0 || !!movingErr || unheld.length > 0)
+  if (kind === 'match') canSave = canSave && (!!match.result || String(match.mine).trim() !== '' || String(match.theirs).trim() !== '')
   if (kind === 'session') canSave = canSave && (timeLocked(!!entry, session.touched) || sessionSecs > 0)
 
   const label = logLabel(kind, {
@@ -459,6 +473,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
       return
     }
     if (kind === 'form' && missing.length) return
+    if (scoreErrs?.mine || scoreErrs?.theirs) return
     if (blocker) {
       noteRef.current?.focus()
       return
@@ -480,11 +495,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
         const w = numberWrite(tracker, p, date, real, note, { seededNote: edit })
         const res = w.call === 'editDay' ? await STORE.editDay(tracker, w.date, w.value, w.opts) : await STORE.logNumber(tracker, w.value, w.opts)
         const when = date !== today ? `, ${longDay(date)}` : ''
-        let words
-        if (kind === 'rating') words = `${edit ? 'Saved' : 'Logged'} ${label.replace(/^(Log|Save) /, '')} for ${name}`
-        else if (kind === 'yesno') words = yes ? `${name} done` : `${name} logged as not done`
-        else words = `${edit ? 'Saved' : 'Logged'} ${label.replace(/^(Log|Save|Set to) /, '')} of ${name}`
-        if (res?.ok) done(`${words}${when}`)
+        if (res?.ok) done(`${numberSavedWords(kind, label, name, { edit, yes })}${when}`)
       } else if (listKind) {
         // New photos go up first (they need a connection); the entry itself rides the outbox.
         const uploaded = await photos.upload()
@@ -497,7 +508,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           done(savedWords(name, { edit: !!entry }))
         }
       } else if (kind === 'form') {
-        const fields = draftToFields(defs, draft, { tracker, seed: draftSeed })
+        const fields = draftToFields(defs, draft, rowOpts)
         if (entry) {
           const res = await editRow(tracker, entry, { fields, note })
           if (res?.ok) done(sport ? `Saved the ${sport.noun}` : 'Saved the row')
@@ -523,16 +534,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           if (res?.ok) done(`Logged ${label.replace(/^Log /, '')} of ${name}`)
         }
       } else if (kind === 'match') {
-        const v = tracker.value || {}
-        const key = v.scoring?.key
-        const scale = (v.roundFields || []).find((f) => f.key === key)?.scale || 0
-        const rounds = []
-        if (key && String(match.mine).trim() !== '') {
-          const round = { fields: [{ key, value: toStored(Number(match.mine) || 0, scale) }] }
-          if (String(match.theirs).trim() !== '') round.oppFields = [{ key, value: toStored(Number(match.theirs) || 0, scale) }]
-          rounds.push(round)
-        }
-        const res = await logGameSession(tracker, { rounds, opponent: match.opponent, result: match.result || undefined, date })
+        const res = await logGameSession(tracker, { rounds: pastRounds(tracker.value, match, { locale: viewerLocale() }), opponent: match.opponent, result: match.result || undefined, date })
         if (res?.ok) done(`Logged a match of ${name}`)
       }
     } catch (e) {
@@ -582,7 +584,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           </Button>
         )}
         {empty === 'archived' && (
-          <Button full href={TRACKERS_PATH} linkAs={Link} state={{ openArchived: true }} onClick={onClose}>
+          <Button full href={LIST_PATH} linkAs={Link} state={{ openArchived: true }} onClick={onClose}>
             See archived trackers
           </Button>
         )}
@@ -644,7 +646,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
             // Editing one entry keeps its day: a different day would be a new entry, not this one.
             <p className={s.line}>{longDay(entry ? entry.value?.date : date)}</p>
           ) : (
-            <DayPicker day={day} onDay={setDay} date={picked} onDate={setPicked} max={today} dateHint={day === 'pick' && !date ? 'Pick a day up to today.' : undefined} />
+            <DayPicker day={day} onDay={chooseDay(setDay)} date={picked} onDate={chooseDay(setPicked)} max={today} dateHint={day === 'pick' && !date ? 'Pick a day up to today.' : undefined} />
           )}
           {kind === 'amount' && plan && <AmountBody tracker={tracker} plan={plan} value={amount} onChange={touch(setAmount)} color={color} inputRef={inputRef} />}
           {kind === 'count' && plan && <CountBody tracker={tracker} plan={plan} value={amount} onChange={touch(setAmount)} color={color} inputRef={inputRef} />}
@@ -679,7 +681,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               setDraft={touch(setDraft)}
               images={images}
               edit={!!entry}
-              missing={tried ? missing : []}
+              needs={needs}
               error={movingErr}
               tried={tried}
               movingRef={movingRef}
@@ -704,7 +706,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
               setDraft={touch(setDraft)}
               images={images}
               edit={!!entry}
-              missing={tried ? missing : []}
+              needs={needs}
               locks={locks}
               onRepeat={
                 !entry && lastSession(entries).rows.length
@@ -721,7 +723,7 @@ export default function LogSheet({ open, onClose, trackerUri = null, date: initi
           )}
           {kind === 'form' && inSpace && !entry && <p className={s.line}>{SPACE_PHOTOS}</p>}
           {kind === 'session' && <SessionBody tracker={tracker} session={session} setSession={touch(setSession)} />}
-          {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} />}
+          {kind === 'match' && <MatchBody tracker={tracker} match={match} setMatch={touch(setMatch)} errors={tried ? scoreErrs : null} />}
           <div>
             {showNote && (
               <Field ref={noteRef} label="Note" placeholder={notePlace} value={note} onChange={(e) => touch(setNote)(e.target.value)} maxLength={3000} aria-describedby={privacyId} />

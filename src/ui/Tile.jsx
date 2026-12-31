@@ -2,6 +2,7 @@ import { Icons } from './icons.jsx'
 import { labelAttr } from './labels.js'
 import s from './Tile.module.css'
 import useJustDone from './useJustDone.js'
+import Tick from './Tick.jsx'
 
 const cx = (...a) => a.filter(Boolean).join(' ')
 
@@ -37,6 +38,9 @@ const cx = (...a) => a.filter(Boolean).join(' ')
  *   href / linkAs / onSelect   make the tile open something. The title
  *                becomes the link (or button) and its hit area covers the
  *                whole tile, so the action stays a separate control.
+ *   pressed      with `onSelect` alone, the tile is a toggle: aria-pressed on
+ *                its button, which keeps one name (`linkLabel`) and says
+ *                whether it is on (the landing's sample tiles)
  *   linkLabel    the link's accessible name ("Run, 14.1 of 20 km this week.
  *                Open in the panel"); defaults to the title
  *   selected     the tile shown in the desktop inspector: a 2px ink ring
@@ -67,6 +71,7 @@ export default function Tile({
   linkAs: LinkAs,
   onSelect,
   linkLabel,
+  pressed,
   selected = false,
   size = 'md',
   span = 1,
@@ -93,7 +98,7 @@ export default function Tile({
     )
   } else if (onSelect) {
     titleEl = (
-      <button {...titleProps} type="button" onClick={onSelect}>
+      <button {...titleProps} type="button" aria-pressed={pressed === undefined ? undefined : !!pressed} onClick={onSelect}>
         {title}
       </button>
     )
@@ -119,7 +124,7 @@ export default function Tile({
   const figure =
     value != null && value !== '' ? (
       <div className={s.value} data-size={valueSize}>
-        <span className={s.num}>{value}</span>
+        <Tick className={s.num}>{value}</Tick>
         {unit && <span className={s.unit}>{unit}</span>}
       </div>
     ) : null

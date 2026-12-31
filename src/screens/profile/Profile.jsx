@@ -61,7 +61,6 @@ import {
   ListRow,
   Loading,
   Menu,
-  RowIcon,
   Section,
   Segmented,
   Skeleton,
@@ -76,33 +75,37 @@ import { useSignedOut } from '../../hooks/useSignedOut.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
-import { usePeopleActor } from '../../hooks/usePeopleActor.js'
 import { usePeopleStreak } from '../../hooks/usePeopleStreak.js'
 import { usePeopleWeek } from '../../hooks/usePeopleWeek.js'
+import { useResolvedActor } from '../../hooks/useResolvedDid.js'
 import { markAppViewLive, useFriendsAppView } from '../../hooks/useFriendsAppView.js'
 import { useFriendsOccurrences } from '../../hooks/useFriendsOccurrences.js'
 import { useUserProfile } from '../../hooks/useUserProfile.js'
 import { useUserLevel } from '../../hooks/useUserLevel.js'
 import { useProfiles } from '../../hooks/useProfiles.js'
 import { unblockAccount, useBlockedBy, useChallengeBlocks } from '../../hooks/useChallengeBlocks.js'
-import { useOwnRecords } from '../../hooks/useOwnRecords.js'
+import { useOwnGraph } from '../../hooks/useOwnRecords.js'
 import { useRetryFocus } from '../../hooks/useRetryFocus.js'
-import { blockUser, isFollowing, useTrackers } from '../../state/trackerStore.js'
+import { blockUser, blueskyHas, isFollowing, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
 import { loadRelationship } from '../../services/feedService.js'
-import { BADGES_BY_ID, levelingFromXp } from '../../utils/leveling.js'
+import { levelingFromXp } from '../../utils/leveling.js'
+import { wornBadge } from '../../utils/youSettings.js'
 import { levelWords } from '../../utils/levelText.js'
 import { entriesFromItems } from '../../utils/feedItem.js'
+import { stillOnBluesky } from '../../utils/bskyGraph.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem } from '../../utils/friendsFeed.js'
 import { PROFILE_TABS, countWords, isPeopleTab, levelChip, profileTab, streakWords, tileNames, trackerTile } from '../../utils/friendsProfile.js'
 import FriendCard from '../friends/FriendCard.jsx'
+import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import FeedSkeleton from '../friends/FeedSkeleton.jsx'
 import { useOlder } from '../friends/useOlder.js'
 import { profileLink, shareLink } from '../friends/share.js'
 import PublicTiles from './PublicTiles.jsx'
 import FollowButton from './FollowButton.jsx'
 import { useModeration, personWords } from './Moderation.jsx'
+import MissingRecord from '../shared/MissingRecord.jsx'
 import { reportItem } from '../moderation/items.jsx'
 import { splitAtUri } from '../../utils/permalinks.js'
 import { APP_NAME } from '../auth/Brand.jsx'
@@ -124,7 +127,7 @@ export default function Profile() {
   const me = isMe(actor, { did: session?.did, handle: session?.handle })
   // Your own handle needs no resolving (a link to your own followers by
   // handle never reads "Can't find this account"): the session has your DID.
-  const { did, status } = usePeopleActor(me && session?.did ? session.did : actor)
+  const { did, status, retry } = useResolvedActor(me && session?.did ? session.did : actor)
   const hint = location.state?.hint || null
   // The URL's handle is the best name we have until their profile lands.
   const urlHandle = actor && !actor.startsWith('did:') ? actor.replace(/^@/, '') : ''
@@ -137,7 +140,7 @@ export default function Profile() {
 
   if (me && !isPeopleTab(tab)) return <Navigate to={YOU_PATH} replace />
   if (tab === null) return <NoSuchPage actor={actor} />
-  if (status !== 'ready' || !did) return <Missing actor={actor} resolving={status === 'resolving'} />
+  if (status !== 'ready' || !did) return <Missing actor={actor} status={status} retry={retry} />
   if (isPeopleTab(tab)) return <PeopleList key={`${did}-${tab}`} did={did} actor={actor} tab={tab} hint={actorHint} />
   return <ProfileView key={did} did={did} actor={actor} tab={tab} hint={actorHint} />
 }
@@ -157,7 +160,8 @@ function NoSuchPage({ actor }) {
   )
 }
 
-function Missing({ actor, resolving }) {
+/** Still being looked up, not on the network ('offline'), an account nobody has ('missing'), or nothing answered ('failed'). */
+function Missing({ actor, status, retry }) {
   const titleId = useId()
   const signedOut = useSignedOut()
   const appBack = useBack(FRIENDS_PATH, 'Friends')
@@ -165,7 +169,8 @@ function Missing({ actor, resolving }) {
   const back = signedOut ? publicBack : appBack
   const { online } = useSync()
   const who = actor ? `@${String(actor).replace(/^@/, '')}` : 'This account'
-  const title = resolving ? who : 'Can’t find this account'
+  const resolving = status === 'resolving'
+  const title = resolving || status === 'failed' ? who : 'Can’t find this account'
   useDocumentTitle(signedOut ? `${title} · ${APP_NAME}` : null)
   return (
     <Screen name="profile" labelledBy={titleId}>
@@ -175,6 +180,8 @@ function Missing({ actor, resolving }) {
           <Loading label="Finding the account">
             <SkeletonText lines={3} />
           </Loading>
+        ) : status === 'failed' ? (
+          <MissingRecord why="failed" title="This profile didn’t load" onRetry={retry} />
         ) : (
           <Empty icon={<Icons.people size={22} />} title={`${who} can’t be found`} live>
             {online === false ? 'Finding someone needs a connection. Try again once you’re back online.' : 'The handle may have changed, or the account may be gone.'}
@@ -251,10 +258,11 @@ const HEDGE = 'The social feed may still be coming online.'
  * `on.undo` as Undo blocks them again (the page moves focus for each).
  */
 function unblockWithUndo(viewerDid, person, on = {}) {
+  const words = blueskyHas('block', person.did) ? stillOnBluesky('block', personWords(person)) : `Unblocked ${personWords(person)}.`
   const done = unblockAccount(viewerDid, person.did)
   done?.catch?.(() => pushToast('Couldn’t unblock. Try again.', 'error'))
   on.done?.()
-  pushToast(`Unblocked ${personWords(person)}.`, 'info', 6000, {
+  pushToast(words, 'info', 6000, {
     label: 'Undo',
     onAction: () => {
       on.undo?.()
@@ -564,8 +572,8 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
   const signedOut = useSignedOut()
   const { online } = useSync()
   const viewer = session?.did || null
-  const { follows } = useTrackers()
-  const own = useOwnRecords()
+  const { graph } = useTrackers()
+  const own = useOwnGraph('follow')
   const headId = useId()
   const [edge, setEdge] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -589,9 +597,9 @@ function CheckinsTab({ did, p, now, desktop, mod, avState, held = false, blockFa
       clusterItems(p.feed.map(decorateAppItem), { leads: leads.current, occurrenceOf })
         .filter((c) => cardWords(c, now).shown)
         .map((c) => ({ ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge, own }) })),
-    // follows re-runs the local half of the gate
+    // graph re-runs the local half of the gate
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [p.feed, viewer, edge, follows, own, occurrenceOf],
+    [p.feed, viewer, edge, graph, own, occurrenceOf],
   )
   useEffect(() => {
     for (const c of cards) if (c.lead?.uri) leads.current.add(c.lead.uri)
@@ -713,14 +721,14 @@ function BadgesTab({ lv, who, avState, held = false, blockFailed = false, blockB
   }
   const l = levelingFromXp(level.xp)
   const w = levelWords(l)
-  const badge = level.equippedBadge ? BADGES_BY_ID[level.equippedBadge] : null
+  const badge = wornBadge(level.equippedBadge)
   return (
     <div className={s.badges}>
       <LevelCard level={l.level} title={l.title} xpToNext={w.left || undefined} nextLevel={w.left ? l.level + 1 : undefined} progress={w.pct / 100} note="From their public activity" />
       <Section title="The badge they wear" headingLevel={2}>
         {badge ? (
           <List label="Badge">
-            <ListRow title={badge.name} subtitle={badge.desc} leading={<RowIcon tone="neutral" icon={<span className={s.badgeGlyph}>{badge.icon}</span>} />} />
+            <ListRow title={badge.name} subtitle={badge.how} leading={<BadgeIcon id={badge.id} size={44} />} />
           </List>
         ) : (
           <p className={s.quiet}>{who ? `${who} hasn’t chosen a badge to wear.` : 'They haven’t chosen a badge to wear.'}</p>
@@ -743,7 +751,7 @@ function ProfileView({ did, actor, tab, hint }) {
   // Someone who blocked you shows only that the profile isn't there, and
   // nothing of theirs is read until the block read can say. Until the store
   // has loaded your own blocks, the AppView's row of yours counts too.
-  const own = useOwnRecords()
+  const own = useOwnGraph('block', { fresh: true })
   const by = useBlockedBy(session?.did || null, did)
   const iBlocked = p.blocked || (own !== 'known' && by.iBlocked)
   const theyBlocked = !iBlocked && by.blocked
@@ -833,7 +841,7 @@ function PeopleList({ did, actor, tab, hint }) {
   const { session } = useAuth()
   // Signed out the rows have no Follow. Back already goes to the profile, a public page.
   const signedOut = useSignedOut()
-  const { follows } = useTrackers()
+  const { graph } = useTrackers()
   const viewer = session?.did || null
   const mine = !!viewer && did === viewer
   const p = useUserProfile(did, { actor: hint })
@@ -845,7 +853,7 @@ function PeopleList({ did, actor, tab, hint }) {
   // (once the AppView answers) theirs, and yours by the AppView until the
   // store has loaded its own.
   const exclude = useChallengeBlocks(viewer)
-  const own = useOwnRecords()
+  const own = useOwnGraph('block', { fresh: true })
   const by = useBlockedBy(mine ? null : viewer, did)
   // Either side of a block, their lists aren't shown (their profile says why).
   const iBlocked = !mine && (p.blocked || (own !== 'known' && by.iBlocked))
@@ -859,7 +867,7 @@ function PeopleList({ did, actor, tab, hint }) {
   // flips their button to Follow instead of pulling the row (and the focus)
   // out from under you.
   const ownFollowing = tab === 'following' && mine
-  const live = ownFollowing ? (follows || []).map((f) => f.value?.subject).filter(Boolean) : tab === 'following' ? p.followingDids : p.followerDids
+  const live = ownFollowing ? graph.follows : tab === 'following' ? p.followingDids : p.followerDids
   const shown = useRef([])
   for (const d of live) if (!shown.current.includes(d)) shown.current.push(d)
   const all = ownFollowing ? shown.current : live

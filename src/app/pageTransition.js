@@ -13,14 +13,23 @@
 //   step-forward  New tracker's next step: the step slides, the bar and the
 //   step-back     foot stay (the screens with steps in state call
 //                 viewTransitions.js#stepTransition themselves)
-//   null          the same screen: a search or a query change, a profile's
+//   swap          one screen's other view, at another path (a profile's
 //                 three views, Trackers and Board, a tracker's settings
-//                 sections. No transition: the screen moves its own parts.
-import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
+//                 sections): a quick crossfade in place, as a tab's (owner,
+//                 2026-12-29: these used to change in one frame)
+//   null          the same path: a search or a query change. No transition:
+//                 the screen moves its own parts.
+import { HOME_PATH, TRACKERS_PATH, BOARD_PATH, LIST_PATH, FRIENDS_PATH, YOU_PATH, NEW_TRACKER_PATH, flowOf, tabForPath } from './nav.js'
 import { parseRecordRoute } from '../utils/permalinks.js'
 
-/** The four places' own pages (ui/shell/navIcons.jsx#DESTINATIONS). */
+/** The four places' own pages (ui/shell/navIcons.jsx#DESTINATIONS); Trackers' is its board. */
 export const PLACE_PATHS = [HOME_PATH, TRACKERS_PATH, FRIENDS_PATH, YOU_PATH]
+
+// Trackers is one screen with two views, each at its own path: both are the
+// place's page, so the list is reached as the board is (a tab change from
+// another place, back from deeper in Trackers).
+const TRACKERS_VIEWS = [LIST_PATH, BOARD_PATH]
+const isPlacePage = (p) => PLACE_PATHS.includes(p) || TRACKERS_VIEWS.includes(p)
 
 /**
  * New tracker's steps in order, by the path after /trackers/new
@@ -49,13 +58,12 @@ function settingsOf(p) {
   return rr?.kind === 'record-edit' ? `${rr.space ? `${rr.space.authority}/${rr.space.skey}/` : ''}${rr.actor}/${rr.nsid}/${rr.rkey}` : null
 }
 
-/** Do two paths draw one screen (so nothing should slide between them)? */
+/** Do two paths draw one screen (so nothing slides between them: its views crossfade)? */
 export function sameScreen(from, to) {
   const a = norm(from)
   const b = norm(to)
   if (a === b) return true
-  const views = [TRACKERS_PATH, BOARD_PATH]
-  if (views.includes(a) && views.includes(b)) return true
+  if (TRACKERS_VIEWS.includes(a) && TRACKERS_VIEWS.includes(b)) return true
   const pa = profileView(a)
   if (pa && pa === profileView(b)) return true
   const sa = settingsOf(a)
@@ -72,7 +80,8 @@ export function transitionFor(from, to, { action = 'PUSH', me } = {}) {
   if (from == null || to == null) return null
   const a = norm(from)
   const b = norm(to)
-  if (sameScreen(a, b)) return null
+  if (a === b) return null
+  if (sameScreen(a, b)) return 'swap'
 
   // A flow covers the places: into one rises, out of one falls away. One
   // flow to another (a check-in to its summary) is a page further in.
@@ -86,7 +95,7 @@ export function transitionFor(from, to, { action = 'PUSH', me } = {}) {
 
   // A place's own page: from another place it is a tab change; from deeper
   // in the same place it goes back up (a tab tapped twice).
-  if (PLACE_PATHS.includes(b)) {
+  if (isPlacePage(b)) {
     const here = tabForPath(a, me)
     if (here !== tabForPath(b, me)) return 'tab'
     return 'back'

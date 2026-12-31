@@ -1,4 +1,5 @@
-// Checkbox: native, 22px, accent-color ink (spec 5; D0b, D10).
+// Checkbox: the native input, 22px, drawn (the radio's ring, a 7px corner;
+// checked, an ink fill and a check) (spec 5; D0b, D10).
 //
 //   <Checkbox label="Show my streak on my profile" checked={on} onChange={...} />
 //   <CheckboxList legend="Ask me in" hint="Leave both off to log it yourself.">

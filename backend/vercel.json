@@ -1,6 +1,9 @@
 {
   "version": 2,
   "functions": {
+    "api/account/delete.js": {
+      "maxDuration": 120
+    },
     "api/**/*.js": {
       "maxDuration": 30
     }
@@ -90,6 +93,40 @@
           "value": "X-Requested-With, Content-Type, Authorization"
         }
       ]
+    },
+    {
+      "source": "/account/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization"
+        }
+      ]
+    },
+    {
+      "source": "/groups/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "X-Requested-With, Content-Type, Authorization"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -122,12 +159,24 @@
       "destination": "/api/oauth/step-up"
     },
     {
+      "source": "/account/delete",
+      "destination": "/api/account/delete"
+    },
+    {
       "source": "/moderation/report",
       "destination": "/api/moderation/report"
     },
     {
       "source": "/spaces/read",
       "destination": "/api/spaces/read"
+    },
+    {
+      "source": "/groups/:action",
+      "destination": "/api/groups/:action"
+    },
+    {
+      "source": "/xrpc/:method",
+      "destination": "/api/space-notify?method=:method"
     },
     {
       "source": "/push/config",

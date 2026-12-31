@@ -98,8 +98,8 @@ import {
 } from '../../ui'
 import { Screen, ScreenHeader } from '../../app/Screen.jsx'
 import SyncStatus from '../../app/SyncStatus.jsx'
-import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, usePublicBack } from '../../app/nav.js'
-import { openLogSheet } from '../../app/overlays.js'
+import { GROUPS_PATH, HOME_PATH, isPushed, profilePath, trackerPath, useBack, useGoBack, usePublicBack } from '../../app/nav.js'
+import { openLibrarySheet, openLogSheet } from '../../app/overlays.js'
 import {
   deleteChallenge,
   deleteTracker,
@@ -143,11 +143,13 @@ import { challengeInvitePayload } from '../../utils/shareText.js'
 import { levelingFromXp } from '../../utils/leveling.js'
 import { daysFmt } from '../../utils/homeModel.js'
 import { isTouchDevice } from '../../utils/device.js'
+import { viewerLocale } from '../../utils/format.js'
 import { remoteSpaceWhy } from '../../utils/spacesView.js'
 import { editFields, editModel, leaveModel, othersJoined } from '../../utils/challengeEdit.js'
 import {
   actionWords,
   boardNote,
+  boardRows,
   challengeColor,
   challengeUnit,
   colorTrackerFor,
@@ -159,7 +161,6 @@ import {
   notInvited,
   ordinal,
   phaseOf,
-  rankOrder,
   ruleSentence,
   standingFor,
 } from '../../utils/groups.js'
@@ -178,27 +179,6 @@ import s from './Challenge.module.css'
 // A streak, or a board of days logged, counts days, never the template's unit.
 const countsDays = (v, board) => board.measure === 'days' || v?.goal?.type === 'streak'
 
-function boardRows(ranked, v, { days = false } = {}) {
-  const order = rankOrder(v)
-  const vals = ranked.map((r) => Number(r.current)).filter((n) => Number.isFinite(n))
-  const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
-  const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
-  return ranked.map((r) => {
-    const cur = Number(r.current)
-    const known = Number.isFinite(cur)
-    const fraction = !known ? 0 : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
-    return {
-      id: r.id,
-      rank: r.rank,
-      name: r.you ? 'You' : r.name || 'A member',
-      value: known ? fmt(cur) : '',
-      fraction,
-      you: !!r.you,
-      href: r.you || !r.did ? undefined : profilePath(r.did),
-    }
-  })
-}
-
 /**
  * The foot (spec 4.1): Invite, and the main action or Join. `main` comes from
  * the page (utils/trackerPage.js#mainAction for the tracker you count it
@@ -209,6 +189,7 @@ function Foot({ main, tracker, join, canInvite, onInvite, onJoin, retry = null, 
   const onMain = () => {
     if (!main || !tracker) return
     if (main.kind === 'sheet') openLogSheet(tracker.uri)
+    else if (main.kind === 'library') openLibrarySheet(tracker.uri)
     else if (main.kind === 'start') startClockWithToast(tracker)
     else if (main.kind === 'stop') stopClockWithToast()
     else if (main.kind === 'milestone') toggleMilestone(tracker, main.milestoneId)
@@ -251,7 +232,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   // The viewer's unit for a measured challenge ("km", "mi", D-25), else the template's words; none for time.
   const unit = countsDays(v, board) ? '' : challengeUnit(v)
   const upcoming = phaseOf(v, now) === 'upcoming'
-  const rows = boardRows(board.ranked, v, { days })
+  const rows = boardRows(board.ranked, v, { days, hrefFor: (did) => profilePath(did) })
   // Ink with the alert icon and Try again online; offline, that it needs a connection.
   const failed = (online, offline) => (
     <ReadFailed onRetry={retry} busy={board.loading} offline={offline} className={s.readFailed}>
@@ -472,7 +453,7 @@ function EditSheet({ open, onClose, challenge, others, copy }) {
 
   const save = async () => {
     if (busy) return
-    const res = editFields(challenge, draft, model)
+    const res = editFields(challenge, draft, model, { locale: viewerLocale() })
     if (res.problem) {
       setProblem(res.problem)
       refs[res.problem.field]?.current?.focus()
@@ -566,6 +547,7 @@ function Page({ challenge }) {
   const { running } = useTrackerClock()
   const signedOut = useSignedOut()
   const appBack = useBack(GROUPS_PATH, 'Groups and challenges')
+  const leavePage = useGoBack(GROUPS_PATH)
   const publicBack = usePublicBack(null)
   const v = challenge.value || {}
   const space = spaceOf(challenge)
@@ -718,7 +700,7 @@ function Page({ challenge }) {
   let aside
   if (you && ranked.length > 1 && !stopped) {
     value = ordinal(you.rank)
-    const cur = Number(you.current)
+    const cur = you.current == null ? NaN : Number(you.current)
     const gap = gapWords(ranked, v, fmt, unit)
     aside = (
       <>
@@ -816,7 +798,7 @@ function Page({ challenge }) {
         forgetGroupChallenge(challenge.uri)
         pushToast(`${v.name || 'The challenge'} is deleted.`)
         setConfirm(null)
-        navigate(GROUPS_PATH, { replace: true })
+        leavePage()
       }
     } finally {
       setBusy(false)
@@ -942,7 +924,7 @@ function Page({ challenge }) {
                 <Button variant="secondary" onClick={() => setConfirm(null)}>
                   {confirm === 'delete' ? 'Keep it' : 'Stay in'}
                 </Button>
-                <Button full onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
+                <Button full data-final={confirm === 'delete' || (leaving.copy && dropCopy) ? '' : undefined} onClick={doConfirm} busy={busy} busyLabel={confirm === 'delete' ? 'Deleting' : 'Leaving'}>
                   {confirm === 'delete' ? 'Delete' : leaving.copy && dropCopy ? 'Leave and delete' : 'Leave'}
                 </Button>
               </>
@@ -994,7 +976,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
   const { online } = useSync()
   const signedOut = useSignedOut()
   const { participations } = useTrackers()
-  const navigate = useNavigate()
+  const leavePage = useGoBack(GROUPS_PATH)
   const [busy, setBusy] = useState(false)
   const place = signedOut ? null : (participations || []).find((p) => p.value?.challenge === uri) || null
   const joined = !!place
@@ -1018,7 +1000,7 @@ function Unavailable({ uri, back, missing, members = false, retry, home = null }
                 joinChallenge({ challengeUri: uri, trackerUri: p.tracker, substrate: p.trackerKind, joinedVia: p.joinedVia, displayName: p.displayName }),
             },
       )
-      navigate(GROUPS_PATH, { replace: true })
+      leavePage()
     } finally {
       setBusy(false)
     }

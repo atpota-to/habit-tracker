@@ -7,16 +7,19 @@
 //     signed in here, each a press away (useAuth().switchAccount: the page
 //     reloads as it), and the signed-out ones, each pressed to sign back in
 //     at its host. Edit signs out of another one (its snapshot and check-in
-//     times go, as a sign-out's do) or forgets a signed-out one. The account
-//     you're in signs out from Settings' Sign out, never here.
+//     times go, as a sign-out's do) or forgets a signed-out one (useForget:
+//     what it never sent goes with it, asked by a second press). The account
+//     you're in signs out from Settings' Sign out, never here. One whose
+//     deletion isn't finished says so, and while the account you're in is
+//     being deleted a line says that waits for as long as you're away.
 //   - add, "Add an account": the handle, looked up as the sign-in page does
 //     (useIdentityLookup); no such handle is said under the field.
 //   - found, "Is this you?": the face, then "Continue at bsky.social" and
 //     the line saying the password is typed there, or a switch when that
 //     account is already signed in here, or that it's the one you're in.
 //   - pending: leaving the account you're in with changes it couldn't send
-//     (useAuth().unsyncedChanges) asks first; they stay keyed to it and sync
-//     when it is back.
+//     (useAuth().changesLeft) asks first; they stay keyed to it and sync
+//     when it is back, but for any the browser wouldn't store.
 // Opening it asks the backend which saved sessions still stand
 // (checkAccounts) and refreshes the signed-out ones' faces from the public
 // AppView (services/identityService.js#loadAccountProfiles).
@@ -29,7 +32,12 @@ import { NO_HANDLE, handleProblem, signInErrorWords } from '../auth/authWords.js
 import { useOnline } from '../auth/useOnline.js'
 import { useRestored } from '../auth/useRestored.js'
 import { AccountFace, AccountRow } from './AccountFace.jsx'
+import { useForget } from './useForget.js'
+import { useSignOutOther } from './useSignOutOther.js'
 import { useIdentityLookup } from './useIdentityLookup.js'
+import { useFlaggedDids } from '../../state/deletionStore.js'
+import { letGo } from '../../state/outbox.js'
+import { DELETE_WORDS, UNFINISHED } from '../../utils/accountDeletion.js'
 import { loadAccountProfiles, resolveSignInHost } from '../../services/identityService.js'
 import { accountHandle, accountLabel, needsRefresh, switchPendingWords } from '../../utils/accounts.js'
 import {
@@ -45,10 +53,10 @@ import {
 import s from './Accounts.module.css'
 
 const TITLES = { list: 'Accounts', add: 'Add an account', found: 'Is this you?' }
-const CLOCK_WINDOW_MS = 60 * 1000
 
 export default function AccountsSheet({ open, onClose, intent = null }) {
-  const { accounts, oauthClient, login, switchAccount, unsyncedChanges, signOutAccount, forgetAccount, checkAccounts } = useAuth()
+  const { accounts, oauthClient, login, switchAccount, changesLeft, checkAccounts } = useAuth()
+  const unfinished = useFlaggedDids()
   const online = useOnline()
   const [step, setStep] = useState(intent === 'add' ? 'add' : 'list')
   const [editing, setEditing] = useState(false)
@@ -58,8 +66,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
   const [leaving, setLeaving] = useState(null) // { what, host, switching }
   const [problem, setProblem] = useState('')
   const [notice, setNotice] = useState(null) // { text, anyway? }
-  const [asking, setAsking] = useState(null) // { pending, title, confirm, run }
-  const clockWarned = useRef({ did: null, at: 0 })
+  const [asking, setAsking] = useState(null) // { pending, unkept, title, confirm, run }
   const formId = useId()
   const signedOutId = useId()
   const field = useRef(null)
@@ -124,10 +131,10 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
   // it queued first, and ask when some of it can't go yet.
   const leaveCurrent = async (what, run, words) => {
     setLeaving({ what, host: words.host || null, switching: !!words.switching })
-    const pending = await unsyncedChanges()
+    const { pending, unkept } = await changesLeft()
     if (pending) {
       setLeaving(null)
-      setAsking({ pending, title: words.title, confirm: words.confirm, run })
+      setAsking({ pending, unkept, title: words.title, confirm: words.confirm, run })
       return
     }
     run()
@@ -177,23 +184,11 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
     })
   }
 
-  const signOutOther = async (account) => {
-    const now = Date.now()
-    const again = clockWarned.current.did === account.did && now - clockWarned.current.at < CLOCK_WINDOW_MS
-    const r = await signOutAccount(account.did, { discardClock: again })
-    if (!r.ok && r.reason === 'clock') {
-      clockWarned.current = { did: account.did, at: now }
-      setNotice({ text: `${accountLabel(account)} has a clock running only on this device. Sign out again to discard it.` })
-      return
-    }
-    clockWarned.current = { did: null, at: 0 }
-    setNotice(null)
-  }
+  const signOutOther = useSignOutOther((text) => setNotice(text ? { text } : null))
 
-  const forget = (account) => {
-    forgetAccount(account.did)
-    setNotice(null)
-    if (!others.length && signedOut.length <= 1) setEditing(false)
+  const forgetOne = useForget((text) => setNotice(text ? { text } : null))
+  const forget = async (account) => {
+    if ((await forgetOne(account)) && !others.length && signedOut.length <= 1) setEditing(false)
   }
 
   const say = (words) => {
@@ -297,6 +292,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
     )
   }
 
+  const underName = (a) => (unfinished.includes(a.did) ? UNFINISHED : editing ? accountHandle(a) : undefined)
   const busyWords = (a) => (leaving?.what === a.did ? (leaving.switching ? 'Switching' : openingWords(leaving.host)) : '')
 
   return (
@@ -325,19 +321,20 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
 
           {step === 'list' && (
             <>
+              {current && unfinished.includes(current.did) && <p className={s.note}>{DELETE_WORDS.accountsNote}</p>}
               <List label="Signed in here" className={s.list}>
                 {current && <AccountRow account={current} current value={<Icons.check size={18} />} subtitle={accountHandle(current)} />}
                 {others.map((a) => (
                   <AccountRow
                     key={a.did}
                     account={a}
-                    subtitle={editing ? accountHandle(a) : undefined}
+                    subtitle={underName(a)}
                     onClick={editing ? undefined : () => pickOther(a)}
                     busy={busyWords(a)}
                     chevron={editing ? false : undefined}
                     trailing={
                       editing ? (
-                        <Button variant="text" size="sm" onClick={() => signOutOther(a)} aria-label={`Sign out of ${accountLabel(a)}`}>
+                        <Button variant="secondary" size="sm" onClick={() => signOutOther(a)} aria-label={`Sign out of ${accountLabel(a)}`}>
                           Sign out
                         </Button>
                       ) : undefined
@@ -355,13 +352,13 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
                       <AccountRow
                         key={a.did}
                         account={a}
-                        subtitle={editing ? accountHandle(a) : undefined}
+                        subtitle={underName(a)}
                         onClick={editing ? undefined : () => pickSignedOut(a)}
                         busy={busyWords(a)}
                         chevron={editing ? false : undefined}
                         trailing={
                           editing ? (
-                            <Button variant="text" size="sm" onClick={() => forget(a)} aria-label={`Forget ${accountLabel(a)} on this device`}>
+                            <Button variant="secondary" size="sm" onClick={() => forget(a)} aria-label={`Forget ${accountLabel(a)} on this device`}>
                               Forget
                             </Button>
                           ) : undefined
@@ -414,7 +411,7 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
         open={open && !!asking}
         onClose={() => setAsking(null)}
         title={asking?.title || ''}
-        description={asking ? switchPendingWords(asking.pending, current) : ''}
+        description={asking ? switchPendingWords(asking.pending, current, asking.unkept) : ''}
         footer={
           <>
             <Button ref={stayRef} variant="secondary" onClick={() => setAsking(null)}>
@@ -422,8 +419,10 @@ export default function AccountsSheet({ open, onClose, intent = null }) {
             </Button>
             <Button
               full
+              data-final={asking?.unkept ? '' : undefined}
               onClick={() => {
                 const run = asking?.run
+                letGo()
                 setAsking(null)
                 run?.()
               }}

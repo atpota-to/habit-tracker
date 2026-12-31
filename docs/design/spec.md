@@ -11,7 +11,7 @@ Read with:
 
 - `docs/design/plan.md`: the build plan, with checkboxes. Tick items as they land.
 - `docs/design/decisions.md`: the product decisions behind this spec (D-1 to
-  D-31), all decided.
+  D-36), all decided.
 - `docs/design/artboards/*.dc.html`: the reference artboards (sources), and
   `docs/design/artboards/png/*.png` (renders of them, regenerate with
   `node scripts/design/shoot-artboards.mjs --out docs/design/artboards/png`).
@@ -50,7 +50,7 @@ Four places, on every size:
 | Place | What it's for | Artboards |
 |---|---|---|
 | **Home** | The next check-in, what's still to come, today and this week | D1, D1b, DD1 |
-| **Trackers** | Every tracker as a list (act) or a board (see), and each tracker's page | D4, D5, D6, DD3 |
+| **Trackers** | Every tracker as a board (see), where the place opens (D-39), or a list (act), and each tracker's page | D4, D5, D6, DD3 |
 | **Friends** | Friends' check-ins, groups and challenges, profiles | D11–D15, DD5 |
 | **You** | Your profile, level, badges and settings | D16 |
 
@@ -74,9 +74,10 @@ on top of these places.
    outline, still to come is a dashed outline. No success green, no failure
    red. People are never coloured (avatars are neutral).
 4. **Say who can see it, plainly.** Any surface that writes or shows data says
-   who sees it in plain words. New trackers start **Off your profile**. Never
-   call anything private or encrypted unless it is in a space, and then show the
-   not-encrypted sentence (§7).
+   who sees it in plain words. New trackers start **Public**, except the ones
+   about health, which start on nothing and ask (D-35, §6 "Health trackers
+   ask"). Never call anything private or encrypted unless it is in a space,
+   and then show the not-encrypted sentence (§7).
 5. **No scores on people.** Friends' cards list what someone logged, never
    "3 of 4". Challenge copy names ranks, not people ("4.4 km to 2nd").
 6. **Plain words over jargon.** "An amount", "How precise · fixed once you log",
@@ -131,20 +132,20 @@ dark. Values come from the artboards. Never hardcode a hex in a component.
 
 Focus rings and text on dark are `#FFFFFF`.
 
-### 3.2a The mark
+### 3.2a The app's mark
 
-The app's mark (D-32; not on the artboards, §10.36) is a picture, so its
+The app's mark (D-40; not on the artboards, §10.41) is a picture, so its
 colours are the same in both themes. `ui/BrandMark` draws it; its geometry
 is `ui/brandMark.js`.
 
 | Token | Value | Use |
 |---|---|---|
-| `--mark-sheet` | `#FFFFFF` | The front sheet |
-| `--mark-paper` | `#D5D3DC` | The sheet of paper behind it |
-| `--mark-paper-far` | `#A9A7B3` | The last sheet |
-| `--mark-cell` | `#E8E8E8` | A cell that isn't filled |
-| `--mark-brick`, `-mustard`, `-moss`, `-slate`, `-plum` | the label solids of §3.3 | The rows, top to bottom |
-| `--mark-shadow` | `#000000` | Under each sheet, at 50% |
+| `--brand-sheet` | `#FFFFFF` | The front sheet |
+| `--brand-paper` | `#D5D3DC` | The sheet of paper behind it |
+| `--brand-paper-far` | `#A9A7B3` | The last sheet |
+| `--brand-cell` | `#E8E8E8` | A cell that isn't filled |
+| `--brand-brick`, `-mustard`, `-moss`, `-slate`, `-plum` | the label solids of §3.3 | The rows, top to bottom |
+| `--brand-shadow` | `#000000` | Under each sheet, at 50% |
 
 Its tile is `--night` (`--checkin`), with a corner radius of 22.37% of its
 side and, in dark, the ring a solid gets. The app's name sits beside it.
@@ -153,8 +154,8 @@ side and, in dark, the ring a solid gets. The app's name sits beside it.
 
 A tracker's `color` field keeps the label ids it holds today (`brick`, `slate`,
 `mustard`, `moss`, `plum`, `kraft`, absent means `grey`), so no data migrates.
-`utils/labels.js#labelOf` stays (it also maps legacy hexes); only the values
-change. Each label has five roles:
+`utils/labels.js#labelOf` stays; only the values change. A hex is a colour of
+the owner's own (below). Each label has five roles:
 
 | Label | Solid (card, swatch, bar) | On solid | Tint (tile, chip) | Ink (text on tint) | Dot on dark |
 |---|---|---|---|---|---|
@@ -173,6 +174,29 @@ Also from the artboards: soft bars for "no entry" days in a label's chart
 Use: a check-in card is the label's solid with on-solid text; a board tile,
 logged chip and ledger cell is the tint with ink text; the queue chip on the
 dark hero is a dot in the on-dark colour.
+
+**A colour of your own (D-37).** `color` may also hold a hex, `#RRGGBB` (the
+lexicons already allow one). It has no row in the table: its roles are worked
+out by `utils/customColor.js#customRoles`, to the contrast rules the seven are
+held to, and written once per colour as a rule (`utils/labelStyles.js`), so
+`data-label` carries the hex and every `--l-*` role reads as it does for a
+label, in both themes.
+
+- The solid is the colour as picked wherever ink or white words read on it
+  (4.5:1). About one colour in four, the mid-bright ones, takes neither: it
+  is drawn a little darker until white reads, or a little lighter until ink
+  does, whichever moves it less. The record keeps the colour as picked, and
+  the colour sheet says when this happens.
+- The tint is the solid let down into the page, and never closer to the page
+  than the faintest label's tint (a near-white colour in light and a
+  near-black one in dark would otherwise vanish).
+- Words and marks on the tint are the solid pulled toward ink (light) or
+  white (dark) until they read.
+- A solid that doesn't show against the page wears a ring, as mustard does.
+
+`scripts/design/check-tokens.mjs` runs every pair it asserts for a label over
+a sweep of the whole colour space (7,102 colours), in both themes. A legacy
+hex is no longer read as its nearest label: it draws as itself.
 
 ### 3.3a Dark theme (required)
 
@@ -263,8 +287,8 @@ the solid alone to be found.
 - **Spacing:** 4px base. Phone side gutter 16px (headings sit at 22px). Desktop
   main padding `clamp(16px, 4vw, 48px)`, content max 1120px.
 - **Sizes:** controls 44px minimum; primary buttons 56px (52 in a desktop
-  panel); list rows 50–64px; chips 32px; tab bar 84px including the home
-  indicator inset.
+  panel); list rows 50–64px; chips 32px; tab bar 60px and the home
+  indicator inset (`--tabbar-inset`), at least 8px.
 - **Depth:** hairlines are `box-shadow: 0 1px 0 var(--rule)`, not borders. The
   selected segment is raised: `0 1px 2px rgba(23,22,29,.14), 0 0 0 1px var(--line)`.
   The only real shadows are the check-in card on dark
@@ -286,12 +310,24 @@ the solid alone to be found.
   crossfades and a flow rises 24px. The tab bar, the sidebar, the running
   clock and the toasts hold still while the page moves under them. A flow's
   steps fade through with a 32px slide the way they go (300ms), the bar and
-  the foot crossfading where they change. The same screen (a profile's
-  views, Trackers and Board, a tracker's settings sections, a query) never
-  moves. A one-tap action turning done (a row's or a tile's check) gives a
+  the foot crossfading where they change. One screen's other view at a
+  path of its own (a profile's views, Trackers and Board, a tracker's
+  settings sections) crossfades in place as another place does (160ms,
+  `swap`), never a slide; a view a segmented control holds in state
+  (Friends' Following, All and Discover) fades in and rises 4px (160ms,
+  `ui/Swap`); the same path (a query, a search) never moves. In a check-in
+  the card that was answered leaves as the next comes in: it slides 48px
+  the way the new one comes from and is gone before the two can read as
+  one (`ui/CheckinCard`; the way is the two cards' order in the queue,
+  `checkinFlow.js#cardEnter`). A figure that changes after a log (a row's
+  line, a tile's number, a tracker's head) fades in and rises 4px (220ms,
+  `ui/Tick`); what a disclosure opens fades in and drops 4px (120ms); the
+  like's heart gives under a press and springs back. None of these runs on
+  a first draw. A one-tap action turning done (a row's or a tile's check) gives a
   small pop as its check draws in from the left, once, over 300ms; a
   progress bar's fill moves to a new value over 300ms (never on its first
-  draw); a toast rises 12px as it comes and fades as it goes (120ms); a
+  draw); a toast rises 12px as it comes and fades as it goes (120ms), and
+  on a touch screen follows a finger that swipes it away (below); a
   menu drops 4px as it opens and fades back as it closes (120ms); the undo
   strip's words for each new answer fade and rise 4px into place (220ms).
   The loading screen a new build held (the launch update gate, §10.5) gives
@@ -324,8 +360,13 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 
 ### 4.1 Phone (< 1000px)
 
-- **Tab bar** at the bottom, 84px: Home, Trackers, Friends, You. Icon over a
-  12px label. Active: a 60×30 `--fill-on` pill behind the icon, label at 800.
+- **Tab bar** at the bottom, 60px and the home indicator inset, or 8px where
+  there is none (a browser showing its own toolbar; owner, 2026-12-31: D1's
+  84px left a gap over Safari's): Home, Trackers, Friends, You. Icon over a
+  12px label. Active: the whole tab, icon and label together, on one
+  `--fill-on` shape (50px tall, at most 84px wide, 16px corners), label at
+  800 (owner, 2026-12-29: D1 drew a 60×30 pill behind the icon alone, which
+  read as half a button). The link's target is still its whole column.
 - **Top of a tab:** page title (34px) with up to two 44px round icon buttons on
   the right (search, invite). Content starts below the status bar (58px top
   padding in the artboards).
@@ -333,7 +374,9 @@ One breakpoint: **1000px** (the same as today's `useIsMobile`).
 - **Flow foot:** a bottom bar (12px 16px 30px padding, rule on top) with the
   primary action at 56px; a secondary sits to its left.
 - **Sheets** rise from the bottom over a scrim (D4b, D14): 32px top radius, a
-  grabber, a title, the primary in the sheet foot.
+  grabber, a title, the primary in the sheet foot. With the on-screen
+  keyboard up, the sheet's surface carries on down behind the keys and their
+  bar, and the scrim's dimness beside it: the page never shows under a sheet.
 
 ### 4.2 Desktop (≥ 1000px)
 
@@ -406,9 +449,20 @@ artboard.
 - `ChoiceCard`: a radio or checkbox inside a light card. Selected is a 2px ink
   inset ring with a filled dot. Use a native `input` inside a `label`. This is
   the one selection style for cards. D7, D9, D10, D14.
-- `Checkbox`: native, `accent-color: var(--ink)`, 22px. D0b, D10.
+- `Checkbox`: the native input, 22px, drawn to match the radio (its 2px
+  `--faint` ring, a 7px corner; checked, an ink fill and an `--on-ink`
+  check that fades in); the system's own box under forced colours. D0b, D10.
 - `Swatches`: 44px circles; selected gets a 3px paper gap and a 2px ink ring;
-  mustard carries its outline. D8, DD4.
+  mustard carries its outline. D8, DD4. With `more` (D-37, not drawn) the
+  last circle is ringed with the spectrum and opens the colour sheet: a
+  button beside the radiogroup, never a radio (arrowing onto it would open
+  it). It shows a plus, or the chosen colour once it is none of the six.
+- `ColorField` (D-37, not drawn): any colour. A field of one hue's shades,
+  paler to the left and darker to the foot, over a hue slider. The field
+  answers a press and a drag; its thumb is a slider for the keyboard (§8);
+  the hue is a native range.
+- `Emoji` (D-37): an emoji at a size, in the platform's own emoji face
+  (`--font-emoji`), `aria-hidden` unless it is the only name a control has.
 - `ChipToggle`: multi-select idea chips with `aria-pressed`. D0a.
 
 **Fields**
@@ -419,7 +473,9 @@ artboard.
 - `ListRow`: 50–64px; title, optional subtitle, value right in `--dim`,
   chevron in `--icon-dim`; separators are rules. D12, D16.
 - `TrackerRow`: a tracker with its one-tap action (64×44) on the right, and
-  up to three metric lines under it (P8.2). D4.
+  up to three metric lines under it (P8.2). D4. Its tile is the label's tint
+  with the tracker's emoji on it (D-37; the artboards drew a solid tile with
+  a white line glyph).
 - `Tile`: a board tile on the label tint, 24px radius, 140–164px tall, drawn to
   fit what it tracks: bars for a weekly amount, a ring for a daily count, day
   boxes for a yes/no streak, a line for a rating, the last session for a
@@ -447,7 +503,7 @@ artboard.
   `count`, "One is waiting" when a random moment has passed, and the next time
   when nothing is due. With several check-ins, the one due soonest gets the
   hero and the rest are rows under it.
-- `CheckinCard`: header (tracker icon, name, an "Off your profile" pill when
+- `CheckinCard`: header (the tracker's emoji on a white tile, D-37; name, an "Off your profile" pill when
   the tracker is off the profile), the question (`h1`), a hint, the input, and
   a foot of Back · Add a note · Later (plus the real no where it applies). The
   next card peeks behind on phone. D2, D2b, D2c, DD2. Inputs by kind:
@@ -479,9 +535,14 @@ artboard.
 - `Sheet` (phone) / `Dialog` (desktop, not drawn: §10.4): `role="dialog"`,
   `aria-modal`, labelled by its title, focus moves in on open and back on
   close (to `<main>` when its opener has gone), Esc closes, the page behind
-  is `inert`. D4b, D14.
+  is `inert`. D4b, D14. A `toolbar` sits between the title and the scrolling
+  body and never scrolls (the emoji sheet's search and groups). A form
+  submitted inside a sheet never submits a form on the page it was opened
+  from.
 - `FeedCard`: neutral avatar, name (link to the profile), "Evening check-in ·
-  20:12", the logged items as chips on their tints (only what was logged, only
+  20:12" (a card of automatic figures alone says its day, "Songs · Today":
+  they are stamped with the day and no time, and nowhere else is one printed
+  for them), the logged items as chips on their tints (only what was logged, only
   what is public), each note attached to its tracker ("On Run · Canal loop"),
   like (`aria-pressed`) and reply counts. On desktop the reply thread opens
   inline with "Replies are public, like the check-in." D11, DD5.
@@ -506,8 +567,8 @@ the comment at the head of its file names any artboard it borrows from.
 | Check-ins | not drawn | `/check-ins`, `/check-ins/:id` (`new` makes one) | The list, Change the order, Pause check-ins; one check-in's name, trackers with their order and questions, schedule, this device's times, reminders on this device, pause or delete |
 | Check-in card | D2, D2b, D2c, DD2 | `/check-in/:id` (keep: a reminder opens it) | `:id` names the check-in (e.g. `evening`) |
 | Check-in done | D3 | `/check-in/:id/done` | Every answer changeable; says what's public; Share to Bluesky beside Done |
-| Trackers, list | D4 | `/trackers` | Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
-| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
+| Trackers, list | D4 | `/trackers` | The place's other view, one press on the switch from the board. Grouped by check-in, or by area (`?group=folder`); each area's heading opens its page; New area; one-tap actions; search; archived trackers folded at the foot; a tracker's metrics as lines under its row |
+| Trackers, board | D5, DD3 | `/trackers/board` (redirect `/insights`) | Where the Trackers place opens (D-39): the tab bar, the sidebar and every plain way to Trackers come here. Tiles; inspector on desktop; your boards and their charts in the Board select (`?board=<rkey>`, D-4) |
 | A tracker | D6, DD3 inspector | `/profile/:actor/:nsid/:rkey` and its `/space/…` form (keep) | `…/history` the whole history, `…/log` the page with the log sheet open; someone else's is read only, with Track this too; its metrics as tiles under the head; a goal's pace and checkpoints |
 | Tracker settings | not drawn | the permalink plus `/edit`, `/edit/:section` | Below |
 | An area | not drawn | `/profile/:actor/app.ethogram.folder/:rkey` (your own; someone else's opens their profile) | Its name, description and what it holds; its trackers as Trackers draws them, its challenges with their standings; Edit, Edit details, Delete area (below) |
@@ -517,15 +578,17 @@ the comment at the head of its file names any artboard it borrows from.
 | Friends | D11, DD5 | `/friends` (redirect `/feed`) | Following · All · Discover |
 | A check-in and its replies | D11, DD5 (the thread) | `/activity/:did/:rkey` (keep), or the entry's permalink | The feed card with its thread open |
 | Groups and challenges | D12 | `/friends/groups` (redirect `/challenges`) | |
-| A group | not drawn | `/friends/groups?group=<space uri>` | Its challenges and standings, members, delete |
+| A group | not drawn | `/friends/groups?group=<space uri>` | A private group on your account: its challenges and standings, members, delete |
+| A group of its own | not drawn | `/friends/groups?group=<handle or DID>` | An Atmosphere Group (D-34, `docs/GROUPS.md`): how you stand with it (Join, Ask to join, Withdraw, Confirm, Turn down an invite), its challenges, members and roles, rules, requests, Run the group (Sign in as the group; then a list of rows, each a sheet: Details, Who can join, Who can see it, Who can find it, Roles, Rules, Who takes part in tracking, Invite people, Invites waiting; Delete the group), Leave. What changes a group, here and on a private group’s page, is a filled button (`secondary`), never bare words; what is done to a member (Change roles, Remove from group) is in the three dots on their row, `More for {name}`, so the list stays a list of people. Groups and challenges lists Find a group under your groups once the AppView has declared groups; Notifications carries a group's invite, being let in, and people waiting |
 | A challenge | D13 | `/challenge/:did/:rkey`; shared links open its record permalink (keep) | Also its `/space/…` form |
 | Join a challenge | D14 | sheet over the challenge | Decision D-3 |
 | Start something together | not drawn | `/friends/groups/new` (redirect `/challenges/new`) | A flow: what it counts, the rules, who it is for |
-| New group | not drawn | `/friends/groups/new-group` | A flow on one page |
+| New group | not drawn | `/friends/groups/new-group` (`?kind=own`: a group of its own) | A flow on one page; with a group host set, it asks which kind first |
 | Someone's profile | D15 | `/profile/:actor`, `/profile/:actor/:tab` (keep) | Track this too; tabs `check-ins` and `badges` (none is Trackers), lists `followers` and `following`; your own DID or handle opens You, except its two lists |
 | You | D16 | `/profile` (keep) | Level, badges, followers and following, settings rows (§10.15), All settings |
 | Edit profile | not drawn | `/profile/edit` | |
 | Settings | not drawn (D16's rows) | `/settings` (keep: Stripe's checkout returns here) | You's rows under headings, plus the few that live only here |
+| Delete account | not drawn (§10.36) | `/settings/delete-account` | From Settings' last row in Your account |
 | Blocked accounts | not drawn | `/settings/blocked` | |
 | Private spaces | not drawn | `/settings/spaces` | |
 | Invite friends | not drawn | `/settings/invites` | |
@@ -612,11 +675,31 @@ Just you).
 - **Log sheet.** A form's repeat fills the last session's first row: "Same
   as Thursday" for a one-row session, "Same as Thursday's Squat" when it had
   several. An empty picker says why: every tracker is archived (See archived
-  trackers), the rest log themselves or are projects, or there are none (New
-  tracker for both), or the first load failed (Try again).
+  trackers), the rest log themselves, are projects or are Books and Films
+  ("Your books and films are added on their own pages, so there’s nothing to
+  log here."), or there are none (New tracker for both), or the first load
+  failed (Try again).
 - **Check-ins list.** On a phone, New check-in and Change the order stack
   full width in one column. Pause check-ins pauses them all until a date; a
   check-in's own page pauses or deletes that one.
+- **Putting a list in order** (owner, 2026-12-29). Where the rows are fields
+  you type in, or open something, their order is changed in a mode of its own:
+  Change the order, under the list, turns each into its name and the line
+  under it (a rule, its name alone) with Move up and Move down, the round
+  filled buttons, and nothing else (on desktop on a surface card, since the fill hardly shows on the
+  canvas); Done, the same button, turns them back. The
+  check-ins, a project's steps and a time tracker's categories
+  (`screens/shared/OrderList.jsx`; a move is written, or goes into the draft,
+  at once) and a group's rules (a page of its sheet, saved once). The button
+  is there from two on; while it says Done, what adds or edits steps aside.
+  A step's name typed but not added yet is kept. Focus stays on the button
+  that moved the row, "Demo moved to 2 of 12." is announced (a check-in's in
+  its own words, "Evening moved up, 1 of 3."), the page scrolls to keep the
+  row clear of its foot and of a running clock's strip, and the row slides to its place while the one it
+  passes fades in (220ms; neither under reduced motion). Four keep their
+  arrows on the row: an area's Edit and a board's Arrange, whose rows are
+  names; a tracker's metrics, whose fields open under the row; and the
+  trackers in a check-in, each with its question under it.
 - **Trackers.** With no trackers the empty card offers Show me ideas on a
   phone, which replays first run (the header's New makes one), and New
   tracker beside it on desktop. With every tracker archived the list says so
@@ -625,12 +708,42 @@ Just you).
   nothing to chart offers only Cancel. An empty project page has no foot
   (the Steps add field is the way on), and a tracker with nothing ever
   logged prints no words beside its month.
-- **One glyph and colour per tracker.** The artboards draw line glyphs, never
-  the emoji. The glyph comes from a tracker's emoji, else a word in its name,
-  else a workout's sport (the run glyph for every sport, §10.30), else how it
-  is logged, else its substrate
-  (`utils/trackerGlyph.js#glyphNameFor`), and its colour is its label, else
-  grey (`#colorIdOf`); every screen draws the same pair.
+- **One emoji and colour per tracker** (D-37; the artboards draw line
+  glyphs, never the emoji, and this replaces them). A tracker's mark is its
+  own emoji (`icon`), drawn as picked. One made before emoji were asked for
+  wears a stand-in until its owner picks: the emoji for a word in its name,
+  else its sport's, else the one for how it is logged, else its substrate's
+  (`utils/trackerGlyph.js#emojiFor`; nothing is written for it). Its colour
+  is its label or its own hex, else grey (`#colorIdOf`). Every screen draws
+  the same pair (`screens/shared/TrackerGlyph.jsx`): on the colour's tint in
+  a list, on a white tile on a solid (the check-in card, a tracker's head).
+  The line glyphs stay for what is not a tracker: the kinds in New tracker,
+  navigation, actions.
+- **Emoji and colour** (D-37; no artboard). In New tracker's Details and a
+  tracker's settings, Emoji is a 52px button beside Name, and Colour is six
+  swatches and the Any colour circle.
+  - **Pick an emoji** (a sheet on a phone, a dialog on desktop): a search
+    over every emoji ("Search every emoji"), nine groups (Smileys, People,
+    Nature, Food, Travel, Activity, Objects, Symbols, Flags), "Suggested
+    for Guitar" from the tracker's name above the open group, and the foot
+    Cancel and "Use 🎸". A press chooses, the foot (or Enter, or a double
+    click) uses it. A search with no answer says "No emoji for “zzzz”. Try
+    another word."; one with more than 300 says "The first 300 of 412. Add a
+    word to narrow it."
+  - **An emoji is asked for when a tracker is made**, after its name: the
+    step's button reads "Pick an emoji" and opens the sheet. A workout, Books
+    and Films start with theirs (a run's runner, a ride's cyclist, books,
+    the clapperboard), which a pick replaces. Saving a tracker's settings
+    never asks: one without an emoji keeps its stand-in.
+  - **Pick a colour**: the tracker as two of its screens draw it (a solid
+    card, a list row), the colour field and its hue, Hex, "Or one of these"
+    (the seven), and the foot Cancel and "Use this colour". Under Hex, when
+    the colour is drawn a shade off what was picked: "Drawn a little darker,
+    so the words on it stay readable." (or lighter). A hex that isn't one:
+    "Use six letters or digits: 0 to 9 and A to F." A colour of your own
+    prints its hex beside the Colour label.
+  - First run writes an emoji into every tracker it makes: the idea's own, a
+    typed idea's from its words, else its kind's.
 - **The running clock.** One clock runs at a time: starting one stops and
   logs the one running, and says so (a check-in's clock card warns first:
   "Starting it stops Reading at 42m."). Its strip sits above the tab bar on
@@ -647,10 +760,13 @@ Just you).
 - **A project.** Each step is a checkbox, in order. A linked step ticks
   itself and reads "Done · linked to …": read only, still in the tab order. A
   broken link says so, with Relink. Under the steps, the pace against the
-  finish-by date, then Add a step. Edit steps renames, moves, links, unlinks
-  and removes (with Undo). Its check-in card is §10.3.
+  finish-by date, then Add a step. Edit steps gives each a field to rename it
+  and three dots to link, unlink or remove it (with Undo), with Change the
+  order under them (above). Its check-in card is §10.3.
 - **A game.** The foot is Start a match and Log a past one; in a match, End
-  as a win, End the match, or a sheet that asks how it ended. Rounds are a
+  as a win, End the match, or a sheet that asks how it ended. Three dots
+  beside "Match in play" hold Change who you're playing (against someone
+  only) and Discard the match, with Undo. Rounds are a
   table; darts cricket scores a turn at a time on the grid of 20 down to 15
   and the bull. History
   corrects a finished match. Once matches exist, the format and the column
@@ -697,7 +813,7 @@ Just you).
     button pressed and "Run moved to 2 of 5." is announced) and Remove
     ("Removed Run from Body." with Undo, which puts it back in its slot;
     focus goes to the next row's Remove). Under them, Add trackers and
-    challenges opens "Add to Body": a checkbox each for your live trackers
+    challenges (outlined) opens "Add to Body": a checkbox each for your live trackers
     and the challenges you made or joined that aren't in it, searched as
     Trackers' search is ("Search trackers"; "Nothing matches “Swim”."), a
     tracker in your private space marked "Private space" and offered only
@@ -714,7 +830,7 @@ Just you).
     which asks "Delete the Body area?" ("Its 3 trackers stay, with
     everything logged. Only the area goes.", the count including private
     trackers this device can't draw; Keep it and Delete area), goes
-    back to Trackers and toasts "Deleted the Body area. Its trackers are
+    back to the page before it (Trackers when opened cold) and toasts "Deleted the Body area. Its trackers are
     still here." with Undo.
   - **An empty area** says "Add trackers to this area" with Add, and draws
     no count and no Edit.
@@ -757,7 +873,9 @@ Just you).
     area's name); a choice only chooses (a tap or the arrow keys) and Next
     goes on, as New tracker's What kind does. Then Name (the template's, to change) and, for a template, Its
     trackers, every one ticked: one you already have reads "You have
-    Water: it joins the area." instead of a second being made. Back, and
+    Water: it joins the area." instead of a second being made. Under them,
+    Who can see it for each ticked new one that has no default ("Health
+    trackers ask", below). Back, and
     Make the area, which makes the ticked new trackers one at a time, then
     the area in the template's order, and opens its page (no toast: the
     page confirms it). Offline it works like everything else.
@@ -791,6 +909,38 @@ Just you).
   on Bluesky anyway, and a tracker in a space prints the hard stop instead.
   From another app: what it counts and since when, Change, Bring in past
   history, and Disconnect (what it counted stays).
+- **Health trackers ask** (D-35; no artboard draws it). A new tracker starts
+  as the account's "New trackers start as", Public until it is changed. One
+  about health has no default: it is made only once who can see it is picked.
+  `utils/healthData.js` says which those are: anything linked to Apple Health,
+  a name that says weight, sleep, mood, heart rate, blood pressure, cycle,
+  symptoms, medication or alcohol, or a unit of bpm or mmHg. A workout's heart
+  rate columns ask the same way, each for itself.
+  - **New tracker.** Who can see it has nothing chosen and no Default badge,
+    and Create says "Pick who can see it to continue". It is read as the name
+    is typed, so a tracker renamed to Sleep loses a start it only had by
+    default; a choice you made stays. A workout's Average heart rate card has
+    nothing chosen either, and Next says "Pick who can see average heart rate
+    to continue". Each press moves focus to what is missing. Turned off and on
+    again, a column asks again.
+  - **First run.** Its last step lists every pick under Who can see each one.
+    An ordinary one starts Public (on a replay, as the account's setting says)
+    and a health one on "Choose". Done, First check-in and Not now wait: "Pick
+    who can see Mood to go on.", "… Sleep and Mood …", or past two "Pick who
+    can see each one to go on." Skip still leaves without making anything.
+  - **New area.** The same menus, under Its trackers, for the ticked new ones
+    that ask, a workout's heart rate as one of its own.
+  - **Track this too and Duplicate** open a sheet, "Who can see Sleep?", with
+    Public and Off your profile, and the button that makes the copy named for
+    the press that opened it. A workout asks "Who can see Running’s heart
+    rate?" only when the copy would be Public. Cancel makes nothing. In a space
+    nobody is asked, since it keeps the copy. An ordinary tracker is still
+    copied in one press. A duplicate nobody was asked
+    about is never more visible than its original.
+  - **The words** beside the menus are `trackerForm.js#VISIBILITY_MEANS`, which
+    says that Off your profile is still public data.
+  - **A tracker you have** isn't asked about: its settings show what it is, and
+    renaming it to a health word changes nothing.
 - **Units** (D-24, D-25, P8.1). No artboard draws these controls: they are
   built from Select, Field and Button, with the read row and lock line How
   you log it already uses.
@@ -833,16 +983,20 @@ Just you).
   - **Start something together.** An amount from scratch has the same
     Measures select and the same offer. A measured challenge has no Unit
     and no precision, its target is typed in your unit, and it carries a
-    dimension, never a unit of its own, so everyone reads it in theirs.
+    dimension, never a unit of its own, so everyone reads it in theirs. A
+    target counted in entries, or in a number with no decimals, is whole,
+    here and in a challenge's edit ("The target is a whole number, 1 or
+    more.").
   - **Exports.** A CSV is in your units, the unit named in each column
-    head; the JSON is the records as stored.
+    head, and a note a spreadsheet would run as a formula starts with an
+    apostrophe; the JSON is the records as stored.
 - **Metrics** (D-26, P8.2). A metric is a figure a tracker works out from
   its own entries over today, this week, this month, this year or all time
   ("This week’s distance", "Longest run", "Pace"), with an optional target
   of its own. No artboard draws them: they are built from Board, Tile,
   ProgressBar (its tint tone), List and ListRow on a tracker's page,
   TrackerRow's lines in the list, and Disclosure, Field, Select, Segmented,
-  Stepper and the steps editor's Move up, Move down and Undo in settings.
+  Stepper and an area's Move up, Move down and Undo in settings.
   - **The page.** One tile per metric under the head, before the month
     (after a time tracker's running clock): its name, the figure in your
     units, the period ("This week"; left out when the name says it) and its
@@ -1085,7 +1239,8 @@ Just you).
     with".
   - **Copies.** Duplicate keeps each column's visibility; Track this too
     and a challenge's template drop it, so the copy's columns start public
-    within the copy's own visibility (§10.28).
+    within the copy's own visibility (§10.28), but for a workout's heart rate,
+    which is asked for, or off your profile in a challenge's clone (D-35).
 - **Workouts** (D-28, P8.5 and P8.7). A
   workout is a form (a dataset with `entryMode: "workout"` and a `sport`), so
   everything a form does it does, in its sport's words, with the known
@@ -1259,8 +1414,8 @@ Just you).
     totals in hours and minutes), its target typed in hours and stored in
     whole seconds; XP per active day.
     Duplicate and Track this too keep the mode and the sport. It is never
-    connected (a form isn't). Heart rate starts Public, as every column
-    does, and its owner may change it (§10.30).
+    connected (a form isn't). Heart rate has no default (D-35): its
+    column's Who can see it starts on nothing, and Next waits for it.
   - **Templates** (P8.7). The six workout templates (`workout-run` to
     `workout-row`) are what the sport step starts from. New area lists two
     more templates after the persona ones: Running ("Distance, recovery and
@@ -1523,7 +1678,8 @@ Just you).
     from Bookhive's record; a film draws its glyph on the tint: Wikidata has
     no posters) and opens its sheet. While it reads, skeleton rows; when it
     can't, "Your Bookhive shelf didn’t load" with Try again (rule 9), and
-    offline "Your shelf loads once you’re back online." Empty: "Nothing on
+    offline "You’re offline" over "Your shelf loads once you’re back
+    online.", which it does by itself. Empty: "Nothing on
     your shelf yet" ("Nothing in your diary yet"). On desktop the shelf
     takes the history's place in the rail, and About reads "Kept in ·
     Bookhive". Month and week sections, History and Last session are left
@@ -1561,7 +1717,7 @@ Just you).
     from your diary."
   - **Access.** The first write to Bookhive or Popfeed needs the account's
     say-so: the line "Saving to Bookhive needs your account’s say-so once."
-    and the primary button "Let Ethogram save to Bookhive" (the step-up,
+    and the primary button "Let Ethogram save to Bookhive" (only a session from before D-33; the step-up,
     `useWriteAccess`). Offline, the foot is disabled with "You’re offline.
     Saving to Bookhive needs a connection." A save is one network write
     (or a few, in order, the records it made undone if a later one
@@ -1593,13 +1749,15 @@ Just you).
   and Report on someone else's. On desktop its head is a rounded card and
   the board sits beside a rail card for the tracker you count it with.
   Start something together is three steps; New group is one page, and a
-  group left half made offers Finish it.
+  group left half made offers Finish it. A new group made from Start
+  something together says what is missing under its name, and Create goes on
+  with that group before it makes the challenge.
 - **You.** On desktop the head runs across the top, Settings fills the main
   column and the level and badges sit in a 340px rail; from 1000 to about
   1260px the level card and badges sit side by side above Settings. Its rows
   beyond D16's are §10.15. The Settings page adds Post to Bluesky as you
-  log, Vibrate on a tap (on a touch device that can), Agent access, Replay
-  first run and the version.
+  log, Vibrate on a tap (on a touch device that can), Bluesky follows and
+  blocks (§10.38), Agent access, Replay first run and the version.
 - **Edit profile** uses first run's words: Picture, Choose a picture (and
   Banner, Choose a banner), About you, and offline "You're offline. A picture
   needs a connection to save. The rest saves now and syncs later." (first
@@ -1616,7 +1774,9 @@ Just you).
   included"); mentions are removable; then the link card, Copy link and
   Post. Posted, it toasts "Shared to Bluesky" with View. A tracker's first
   auto-share opens it as a preview, and only posting it is consent: Not now,
-  Esc, the scrim and the close button skip that one post. Every shared link
+  Esc, the scrim and the close button skip that one post. A later one that
+  finds no connection goes once there is one, the same day; one Bluesky
+  refuses toasts "Couldn’t share Run to Bluesky." Every shared link
   is public, a permalink or your profile, never the Board, and a post about a
   tracker off your profile says it is public on Bluesky anyway.
 - **Report and block.** The report sheet's privacy sentence sits in its
@@ -1642,9 +1802,50 @@ Just you).
   headline the whole width, six tiles (Run and Mood wide, as on the
   board), then the challenge. Each tile is a different way of keeping
   track, so "Track anything" is shown, not explained; nothing on it opens.
-  A "Sample" line under the board says whose week it is (a visually hidden
-  "A sample week" heads the tiles). The one section of words left is How
-  your data works, under the board. The landing's header keeps its quieter
+  Six of the tiles take a press (2026-12-31; `utils/landingPlay.js`,
+  `hooks/useLandingPlay.js`). The sample is its Sunday evening with
+  tonight's check-in still to come, so a press answers tonight, and each is
+  an entry run through the board's own tile model again, so what moves is
+  what the app would draw: Run logs the run its dashed bar waits for (the
+  5.9 km that reach the week's goal) and the challenge's standings rank it
+  ("Now 2nd. 4.8 km to 1st."); Water adds a glass, up to the day's goal;
+  Stretch ticks today's box; Mood rates today Good, then Great, then not
+  at all; Kitchen reno ticks its next step; and Reading's clock is running
+  when the page opens ("Running · 12:00" in place of its note, counting
+  each second, the week's time with it), a press stopping it and logging
+  the session ("1h 25m today"), another starting it again. Every press
+  comes back to where it began, so there is no reset: Run and Stretch are
+  on or off, Water, Mood and Kitchen reno go round. Weight and Garden log
+  take none (this morning's weight is in, and a note is words). The whole
+  tile is the control (Tile's `onSelect`; Water's "+" is a drawing, not a
+  second control), named from the tile's own words and what the press does
+  ("Water. Add 1", "Water. Back to 5 glasses", "Mood. Rate today Good",
+  "Kitchen reno. Tick Splashback", "Reading. Stop the clock"); Run and
+  Stretch keep one name and say on or off (`aria-pressed`: "Run, 5.9 km
+  logged today", "Stretch done today"). A polite status line says what a
+  press changed ("Water, 6 of 8 glasses today.", "Logged 19m of Reading.
+  Reading, 4h 50m this week."), and the running clock is a `timer` read as
+  "Running for 12 minutes", silent as it counts. A pressed tile dips by 2%
+  (`--dur-quick`; not under reduced motion) and a changed figure is a
+  Tick, as on the board. Nothing is written anywhere, signed out there is
+  nowhere to write it, and a reload forgets it.
+  A "Sample" line under the board says whose week it is and that a press
+  saves nothing ("Someone’s week, on a Sunday evening. Press a tile to try
+  it: nothing is saved."; a visually hidden "A sample week" heads the
+  tiles). Two sections of words follow the board.
+  The first is How your data works. The second (the owner's ask, 2026-12-31)
+  is **Coming soon to iPhone and iPad**, in the same shape, an h2, a lede
+  and three cards: "An app for iPhone and iPad is on its way to the App
+  Store. It uses the same account and the same trackers, and adds a few
+  things a website can't do.", then **Apple Health** ("Fill a tracker in
+  from Apple Health, or save what you log to it. It's off until you turn it
+  on, and figures from Health stay on your device unless you copy them into
+  your account."), **Shortcuts and Siri** ("Log a value, mark a habit done
+  or start a timer from Shortcuts, Siri or Spotlight.") and **Widgets**
+  ("Your next check-in and today's progress on the Home Screen, controls in
+  Control Center, and a Live Activity while a timer runs."). Nothing in it
+  is a link while the app isn't on the App Store, and a card says only what
+  the app does. The landing's header keeps its quieter
   pair; on a phone Create an account and Sign in share the foot in equal
   halves from 360px and stack below it. The private space adds "Spaces are
   new, so you may not be able to make one yet.", since a signed-out page
@@ -1657,7 +1858,8 @@ Just you).
   - **Welcome back**, when this device has signed in before: "On this
     device", each saved account as a row (its face, name, "@handle · here
     yesterday"), a press signing back in (at its host; straight in when it is
-    still signed in here), Edit to forget one (Forget, after signing it out;
+    still signed in here), Edit to forget one (Forget, a filled button beside
+    its handle alone, after signing it out;
     a clock running only on this device asks a second press), and "Use
     another account".
   - **Sign in**: the handle (Bluesky's suggestions under it), then Continue,
@@ -1689,9 +1891,31 @@ Just you).
   account with changes it couldn't send asks first ("Switch to @…?", "One
   change hasn’t synced yet. It stays on this device and syncs when you’re
   back as @…", Stay or Switch); they stay in this device's outbox, keyed to
-  that account. Offline, signing in says "You’re offline. Signing in needs a
-  connection." The list (`tracker-accounts`) keeps only public fields: the
+  that account. One the browser wouldn't store can't stay, and the question
+  says so, here, at Sign out and where a page has to be reloaded ("One change
+  hasn’t synced yet. This device can’t keep it, and signing back in won’t
+  bring it back."; "coming back as @…", "reloading"). So does a trip to
+  another site and back (signing in again, access to another app's records,
+  Stripe): "Leave the app?", the same words with "coming back", Stay or Leave.
+  Closing or reloading the tab with one is asked by the browser itself.
+  Offline, signing in says "You’re offline. Signing in needs a connection."
+  The list (`tracker-accounts`) keeps only public fields: the
   DID, handle, name and avatar, and when the account was last used here.
+
+- **Delete account** (D-32; the binding contract, with every word, is
+  `docs/design/account-deletion.md`). The last row of Your account in
+  Settings, never on You. The page has two parts: *Delete my [App name] data*
+  (what goes, with counts; what stays; Download your data; Delete my data) and
+  *Delete my whole account* (what that is, and Open bsky.social, the host's own
+  page in a new tab). One confirmation says the count and names the groups that
+  go for everyone in them. Then the app is held: no places, no other screen,
+  `FocusLayout` with a bar that fills, a line for what it is doing or what
+  stopped it, Stop and Accounts. It ends on "Your data is deleted", or "Most of
+  your data is deleted" with each thing that is left. Closed half way, it asks
+  "Go on deleting?" at the next launch. In Accounts such an account reads
+  "Deleting isn’t finished", and forgetting an account now says what would be
+  lost and takes a second press. No colour marks any of it as a danger: the
+  words do.
 
 - **Signed-out public pages** (D-22, P6.19). A shared link to a profile, a
   tracker, a challenge or a check-in opens read only for someone who isn't
@@ -1781,8 +2005,11 @@ Just you).
 - One privacy sentence per screen at most, where the decision is made or the
   data is shown ("Mood is off your profile. The rest is public.").
 - Ranks, not people: "4.4 km to 2nd", not "4.4 km behind Mira".
-- Units after values ("5.9 km"); durations as "1h 06m"; times and dates follow
-  the user's locale (the artboards show 24-hour en-GB).
+- Units after values ("5.9 km"); durations as "1h 06m"; figures, times and
+  dates follow the user's locale: "5,9 km" in German (the artboards show
+  24-hour en-GB). The figures of a post (a log's, a check-in's, a shared
+  chart's), written once for others, are in American English; a pace and a
+  moving time are in 0 to 9, as every clock is.
 - **Whose units** (D-25). A figure that measures something reads in the
   viewer's own units (the Units row, §10.15): a friend's 5 km run reads
   "3.11 mi" on imperial, and a challenge's target and standings read in
@@ -1953,7 +2180,16 @@ Just you).
   again whose card goes, to `<main>`.
 - Toasts (WCAG 2.2.1): one waits while focus or the pointer is in it and runs
   on with the time it had left; one with an action (Undo, See it) is up at
-  least 8s; none stays unless it stands for a state (§10.5).
+  least 8s; none stays unless it stands for a state (§10.5). One that can be
+  closed has an 18px close button and, on a touch screen, goes with a swipe
+  (sideways, or toward the edge it came from; 48px or a flick, else it
+  settles back). One confirmation at a time: a new toast takes the place of
+  an earlier one that only confirmed ("Logged 2 glasses"), while an Undo, an
+  error and one that stands for a state stay. On a phone a toast is as wide
+  as its words. A goal, a streak or a checkpoint is celebrated only for
+  what was done on this device since it was opened: what a load brings in
+  (logged on another device, in another app) is never said
+  (`completions.js#rebaseOnLoad`).
 - What changes out of sight is said in a polite status (WCAG 4.1.3), always
   in the page so its next words are announced, and keyed where the same
   words can come twice: a reply sent ("Reply sent.", offline "Reply saved.
@@ -1964,6 +2200,17 @@ Just you).
   describes the kinds it focuses), and the check-in's undo strip. A join and
   an unblock say so in their toast ("You joined Autumn kilometres. Run
   counts for it.", "Unblocked Mira Okafor.", with Undo).
+- **The emoji and colour sheets** (D-37). Pick an emoji: the search takes
+  focus on desktop (on touch nothing does, so the keyboard doesn't cover the
+  grid); the groups are a radiogroup, and every emoji is a radio in one
+  radiogroup, so Tab reaches the chosen one and the arrows walk the grid by
+  its rows and columns. Each is named by the emoji itself. Enter in the
+  search takes its first answer, Enter again uses it. Pick a colour: the
+  field's thumb is a slider (arrows a step, Shift ten, Home and End the
+  palest and the fullest, Page Up and Page Down the lightest and the
+  darkest; it says "Saturation 80%, brightness 76%"), the hue a native
+  range, and Hex the way in that needs neither. Any colour is a button, not
+  a radio, named "Any colour" or "Any colour, #C2267A chosen".
 - **Keyboard model in the check-in:** 1 to 5 answer a rating; ← goes back;
   N adds a note; L saves it for later; Esc leaves (answers are kept); Space
   starts a check-in from Home; N opens New tracker elsewhere; / focuses search.
@@ -2047,12 +2294,17 @@ accessibility, product and privacy, a first-time user) led to:
      and the rail's card; Trackers its switch, count and rows with their
      buttons (the board its selects and tiles); Friends its switch, groups
      and feed cards; You its head, level card, badges and settings rows;
-     someone's profile its head, Follow, tabs and tiles; any other page its
-     back row, title and a panel of rows in the 680px column. A title that
-     needs no data is drawn as itself. The boot screen sits in the app's
+     someone's profile its head, Follow, tabs and tiles; an area its back
+     row, title, count and Trackers' rows; any other page its back row, title
+     and a panel of rows in the 680px column. A title that needs no data is
+     drawn as itself. The boot screen sits in the app's
      chrome once the account is known to be set up (its preferences say
-     first run is done; they are read first), and bare before that, so no
-     tabs show before first run. A tracker's or a challenge's page is its
+     first run is done; they are read first). Before that, signed in or
+     just back from signing in, the tab bar waits, so no tabs show before
+     first run; from 1000px the sidebar is drawn all the same (owner,
+     2026-12-31: the page was bare there too, so its shapes spanned the
+     window and jumped aside when the app landed). With nobody known to be
+     signed in it is bare at both sizes. A tracker's or a challenge's page is its
      hero band in the skeleton's neutrals (back row, glyph, name, figure)
      over the panel's rows; someone else's has an eyebrow line and no
      figure. A linked board loads as tiles. A thread and a
@@ -2152,7 +2404,8 @@ accessibility, product and privacy, a first-time user) led to:
      account. Make it again.", New tracker), and the toasts that said it was
      made and reverted go.
    - **Toasts** sit above the tab bar on a phone (above a page's own foot or
-     a sticky Save, at the top while a sheet is open) and bottom right on
+     a sticky Save; at the top while a sheet is open, and on the landing,
+     whose legal links end the page right above its foot) and bottom right on
      desktop, in the band right of the page's main column where one is
      marked (at least 280px wide, so under about 1240px one can reach over
      the column's end: item 25), as beside a dialog. Their region is named
@@ -2238,7 +2491,8 @@ accessibility, product and privacy, a first-time user) led to:
 14. **First run's three steps.** D0a and D0b draw two ("1 of 2"). First run
     has three: D0a's ideas, how friends see you (not drawn: Use Bluesky,
     Import and edit or Start fresh when there is a Bluesky profile; a
-    picture, Name and About you; an invite still to answer), and D0b's when
+    picture, Name and About you; your Bluesky follows and blocks, §10.38;
+    an invite still to answer), and D0b's when
     and who,
     so the count reads "1 of 3". A replay with a profile and no invite skips
     the middle step. It opens when a whole online load finds no trackers, no
@@ -2276,7 +2530,7 @@ accessibility, product and privacy, a first-time user) led to:
     can't be reordered (that needs a lexicon field); the trackers and
     challenges inside one can be, on its page.
 20. **Selected and current states** rest on fills under 3:1 (WCAG 1.4.11):
-    Segmented's raised segment, and the current TabBar and Sidebar pill. The
+    Segmented's raised segment, and the current TabBar and Sidebar shape. The
     other cues are weight and a text colour change. Open for the owner (the
     P7.3 pass left it to them): add an ink ring, or accept it and record
     that here (`src/ui/README.md`, Known gaps).
@@ -2284,8 +2538,10 @@ accessibility, product and privacy, a first-time user) led to:
     private space (the leak rule); boards inside a space are deferred.
 22. **Your data.** The download leaves out your replies, and its sheet says
     so.
-23. **Leaving a group** you don't own isn't offered: atproto Spaces has no
-    leave call yet.
+23. **Leaving a group** you don't own isn't offered for a private group on
+    someone's account: its member list is the owner's to change, and Spaces
+    has no leave call. A group of its own (an Atmosphere Group) has one, and
+    its page offers Leave.
 24. **Signed-out public pages** (P6.19, §6). What they leave open:
     - A sign-in started from a public page that fails or is cancelled at the
       host comes back to the landing (`/?error=`), not to the page: the
@@ -2485,10 +2741,8 @@ accessibility, product and privacy, a first-time user) led to:
       km" and "4 runs.", "Log a run", "Log the run", "No run today",
       "Moving time needs h:mm:ss, mm:ss or minutes.", "Ran 10.2 km in
       52:10").
-    - **Heart rate starts Public**, as every column does (P8.3); its owner
-      can make it Off your profile or A private space per column. Whether a
-      workout's heart rate columns should start private is open for the
-      owner.
+    - **Heart rate's start** was Public, as every column's is (P8.3). Settled
+      by D-35: it has none, and is picked where the workout is made.
     - **Changing the sport** re-words only the default metrics the owner
       hasn't touched (renamed or given a target) and a cadence not yet
       logged; a metric renamed or changed by hand keeps its words
@@ -2502,10 +2756,9 @@ accessibility, product and privacy, a first-time user) led to:
     - **Row is a sport and a form's word.** A rowing workout's noun is
       "row" ("3 rows", "Rows this week"), the word a form uses for an
       entry. Open for the owner.
-    - **One glyph for every sport.** A workout wears the run glyph whatever
-      its sport (`trackerGlyph.js#SPORT_GLYPH`), so a ride, a swim or a row
-      never reads as a form; whether each sport needs a line glyph of its
-      own (§6 "One glyph and colour per tracker") is open.
+    - **One glyph for every sport** was open here; it is closed by D-37: a
+      workout starts with its sport's emoji (`trackerGlyph.js#SPORT_EMOJI`:
+      a runner, a cyclist, a swimmer, a walker, a boot, a rower).
     - **Small things the build left as they are.** On desktop at 1280x800
       the tenth kind adds a row to What kind, so From another app sits
       under the Next bar until you scroll. The check-in's Same again row
@@ -2592,7 +2845,8 @@ accessibility, product and privacy, a first-time user) led to:
     - **Signing out of another account keeps its queued writes.** Its
       snapshot, check-in times and spaces cache go, but a change it couldn't
       send stays in this device's outbox, keyed to it, and drains when it
-      signs in here again. Forgetting it doesn't drop them either.
+      signs in here again. Forgetting it does drop them, after saying how
+      many there are (D-32).
     - **A switch reloads.** Every per-account cache is keyed by DID, so the
       page reloads into the other account rather than swapping stores in
       place; a switch lands on Home (the sign-in page's Welcome back lands
@@ -2666,8 +2920,80 @@ accessibility, product and privacy, a first-time user) led to:
     and the popups that drop over the page (a search's results, the
     handle's accounts) don't fade: a mask would cut the shadow or the
     rule they draw outside themselves.
-36. **The mark** (§3.2a; D-32). The artboards draw the earlier mark, the
+36. **Delete account** (§6 "Delete account"; D-32). No artboard draws the
+    row, the page, its confirmation, what is drawn while it goes on, or Done:
+    they are made of the Settings pages', a sheet's and a flow's own parts.
+    What is left open is in `docs/design/account-deletion.md`: §18 (what it
+    can't do), §19 (the owner's) and §21 (what nobody has seen).
+37. **Health trackers ask** (§6; D-35). No artboard draws an unanswered Who can
+    see it, first run's and New area's "Choose", or the sheet before a copy.
+    D0b draws Weight and Mood starting Off your profile ("Suggested for
+    mood"), and D10 draws Off your profile as the default; §6 wins. What it
+    leaves open: the words are English only, so a tracker named in another
+    language isn't recognised; a form's own columns aren't read (a "Pulse"
+    column on a plain form starts public, as any column); and nobody qualified
+    has looked at the Public default against data protection law (D-35).
+38. **Bluesky follows and blocks** (P13, D-36). Not drawn. First run's profile
+    step ends with "Your Bluesky follows and blocks": two choices in one
+    card, "Follow who you follow there" and "Block who you block there",
+    each with its count ("3 accounts, 2 here so far"), both on at first; one
+    with nobody behind it is left out. The hint under them says what a
+    change does from then on, and, while follows are on, that people here
+    are told. While the lists are read one line says so; when they can't be,
+    or nobody is on them, or the server can't count them yet, the step says
+    nothing. Settings (not You) has the same two in a sheet, Bluesky follows
+    and blocks, after Blocked accounts ("On", "Follows", "Blocks" or "Off"),
+    each applying at once, with the line that the settings are public and
+    list who you unfollow or unblock only here. Undoing one Bluesky still has
+    says so in its toast ("Unfollowed Priya Nair here. You still follow them
+    on Bluesky."). Blocked accounts lists those who are here and counts the
+    rest in one line. Friends' "You follow them on Bluesky" card is gone
+    while follows are on: they are in Following. Left open: whether both
+    should start on.
+
+39. **Emoji and any colour** (D-37; §3.3, §6 "Emoji and colour"). No artboard
+    draws the emoji tiles, the two sheets, the colour field or the Any colour
+    circle; they are built from the sheet's, the swatches' and the fields'
+    own parts. What it leaves open:
+    - **An emoji looks different on each platform.** It is drawn in the
+      device's own emoji face (Apple's, Google's, Microsoft's), so the same
+      tracker is not pixel for pixel the same everywhere, and an emoji newer
+      than a device's font draws as an empty box there. The list is Unicode's
+      as `src/constants/emojis.js` was built (`npm run build:emojis`).
+    - **No skin tones.** The sheet offers each emoji once, in its default
+      form. A record holding a toned one draws it as it is.
+    - **A colour may be drawn a shade off.** About a quarter of all colours
+      are darkened or lightened a little so words read on them (§3.3). The
+      sheet says so; the record keeps the colour as picked.
+    - **Other apps and the iOS app.** A hex in `color` is within the lexicon,
+      but a reader that knows only the six names draws it as it can. The iOS
+      app draws it as itself since plan P14.4; a build from before that draws
+      the nearest of the six (grey for a near-grey, very dark or very pale
+      one) and line glyphs, so a tracker can be one colour on the web and
+      another there. Its colour sheet is the system's picker, not
+      this one's field (iOS spec 00, C-287).
+    - **Trackers made before** keep no emoji in their record until their
+      owner picks one, and are never asked.
+    - **Someone else's colour is theirs.** A profile, a feed card and a
+      challenge draw another person's tracker in the colour they picked.
+    - **The share card** draws a route in a custom colour's derived mark and
+      no emoji (`docs/OG.md`).
+    - **axe's "needs review"** on the emoji sheet's nine group buttons
+      (`label-content-name-mismatch`): each shows an emoji and is named by
+      its group ("Smileys"), as an icon button is.
+40. **Trackers opens on the board** (D-39). The artboards draw the list as
+    the Trackers tab's page (D4) and the switch as List | Board. What it
+    leaves open:
+    - **The switch's order** is as drawn, so the view you arrive on is its
+      second word.
+    - **The addresses** didn't move: the place's own page is
+      `/trackers/board`, and `/trackers` is its other view, the list.
+    - **Archived trackers and New area** are on the list only, one press
+      from the board ("See them in the list" when every tracker is
+      archived).
+    - **The iOS app** still opens the list first (iOS spec 00, I-137).
+41. **The app's mark** (§3.2a; D-40). The artboards draw the earlier mark, the
     ink tile with a white dot and its halo (D0a's brand, the sidebars of
-    DD1, DD3 and DD5), at a corner radius of a third. The mark is D-32's
+    DD1, DD3 and DD5), at a corner radius of a third. The mark is D-40's
     sheet on its paper, at 22.37%; its place, its size (34px, 30px in
     first run's top row) and the name beside it are the artboards'.

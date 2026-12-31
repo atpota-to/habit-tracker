@@ -4,6 +4,8 @@
 
 import { fetchFromPlcDirectory } from './plcDirectoryService.js'
 import { buildXrpcUrl } from './appViewService.js'
+import { foreign } from './foreign.js'
+import { isRecordMissing, isRecordNotFound } from './recordNotFound.js'
 
 const _handleCache = new Map()
 
@@ -18,7 +20,7 @@ export async function resolveDidToHandle(did) {
       _handleCache.set(did, null)
       return null
     }
-    const data = await res.json()
+    const data = foreign(await res.json())
     const handle = data?.handle && data.handle !== 'handle.invalid' ? data.handle : null
     _handleCache.set(did, handle)
     return handle
@@ -70,8 +72,24 @@ export async function resolvePdsEndpoint(actorHandleOrDid) {
   return { did, pdsEndpoint, didDoc }
 }
 
-// Public, unauthenticated read of a single custom record from its owner's PDS.
-export async function getRecordFromPds(handleOrDid, collection, rkey) {
+// What a refusal's body says: an XRPC error, or some hosts' plain text; never a web page.
+function refusalWords(body) {
+  try {
+    const said = JSON.parse(body)
+    if (said && typeof said === 'object' && !Array.isArray(said)) return said
+  } catch {
+    // Not JSON.
+  }
+  return /^\s*</.test(body) ? null : { message: body }
+}
+
+// Public, unauthenticated read of a single custom record from its owner's PDS,
+// held to what a record can say (foreign.js). `own`: it is the signed-in
+// account's, which an edit writes back, so it comes whole. A refusal carries
+// its `status`, and `code: 'RecordNotFound'` when there is no such record, as
+// the host says or as its list shows (recordNotFound.js): a 404 without it is
+// no answer (it is what a server in front of the host says).
+export async function getRecordFromPds(handleOrDid, collection, rkey, { own = false } = {}) {
   const { did, pdsEndpoint } = await resolvePdsEndpoint(handleOrDid)
   const url = `${pdsEndpoint}/xrpc/com.atproto.repo.getRecord?repo=${encodeURIComponent(
     did,
@@ -80,6 +98,8 @@ export async function getRecordFromPds(handleOrDid, collection, rkey) {
   if (!res.ok) {
     const err = new Error(`getRecord ${res.status} for ${did}/${collection}/${rkey}`)
     err.status = res.status
+    const said = isRecordNotFound(refusalWords(await res.text().catch(() => '')))
+    if (said || (await isRecordMissing(err, rkey, () => listRecordsFromPds(pdsEndpoint, did, collection)))) err.code = 'RecordNotFound'
     throw err
   }
   const data = await res.json()
@@ -88,11 +108,12 @@ export async function getRecordFromPds(handleOrDid, collection, rkey) {
     pdsEndpoint,
     uri: data?.uri || `at://${did}/${collection}/${rkey}`,
     cid: data?.cid || null,
-    value: data?.value || {},
+    value: (own ? data?.value : foreign(data?.value)) || {},
   }
 }
 
-// Public, unauthenticated list of a collection from an owner's PDS (one page).
+// Public, unauthenticated list of a collection from an owner's PDS (one page),
+// its records held to what one can say (foreign.js).
 export async function listRecordsFromPds(pdsEndpoint, did, collection, { cursor, limit = 100 } = {}) {
   const params = new URLSearchParams({ repo: did, collection, limit: String(limit) })
   if (cursor) params.set('cursor', cursor)
@@ -102,5 +123,6 @@ export async function listRecordsFromPds(pdsEndpoint, did, collection, { cursor,
     err.status = res.status
     throw err
   }
-  return res.json()
+  const page = await res.json()
+  return page?.records ? { ...page, records: foreign(page.records) } : page
 }

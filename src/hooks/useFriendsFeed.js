@@ -57,7 +57,7 @@ import { effectiveProfile } from '../utils/profile.js'
 import { cardGate, cardWords, clusterItems, decorateAppItem, decorateOwnItem, itemTime, mergeOwnItems, occurrenceIndex } from '../utils/friendsFeed.js'
 import { markAppViewLive, useFriendsAppView } from './useFriendsAppView.js'
 import { useFriendsOccurrences } from './useFriendsOccurrences.js'
-import { useOwnRecords } from './useOwnRecords.js'
+import { useOwnGraph } from './useOwnRecords.js'
 
 const DAY = 86400000
 /** How far back your own entries reach before "Show older" (days). */
@@ -110,7 +110,7 @@ export function useOwnItems(enabled) {
 export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const { session } = useAuth()
   const viewer = session?.did || null
-  const { checkins, checkinRecords, blocks, follows } = useTrackers()
+  const { checkins, checkinRecords, graph } = useTrackers()
   const { online } = useSync()
   const configured = !!supabase
   const all = scope === 'all'
@@ -118,7 +118,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   const readKey = configured && active ? (all ? 'global' : 'following') : 'none'
   const feed = useFeed(readKey)
   const av = useFriendsAppView()
-  const ownState = useOwnRecords()
+  const ownState = useOwnGraph('follow')
   // The scope's first read has come back (useFeed#settled): until then the
   // page shows its loading state (a switch of scope starts over).
   const settled = readKey === 'none' || feed.settled
@@ -132,7 +132,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
   useEffect(() => setOwnDays(OWN_DAYS), [scope])
 
   const nowMs = now.getTime()
-  const blocked = useMemo(() => new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean)), [blocks])
+  const blocked = graph.allBlocks
 
   const { items, ownOlder } = useMemo(() => {
     // A page held from the scope before is not this scope's.
@@ -170,9 +170,9 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
       if (cardGate(c, { viewerDid: viewer, follows: isFollowing }).needsEdge) out.add(c.actorDid)
     }
     return [...out].sort().join(',')
-    // follows changes the gate's local half
+    // graph changes the gate's local half
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clustered, viewer, follows])
+  }, [clustered, viewer, graph])
   const [edgeTick, setEdgeTick] = useState(0)
   useEffect(() => {
     if (!viewer || !needEdge || !configured) return undefined
@@ -191,10 +191,10 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
           const edge = viewer && c.actorDid ? (edges.has(`${viewer} ${c.actorDid}`) ? edges.get(`${viewer} ${c.actorDid}`) : null) : null
           return { ...c, gate: cardGate(c, { viewerDid: viewer, follows: isFollowing, edge, own: ownState }) }
         }),
-    // edgeTick re-reads the edge cache; follows re-runs the local half; the
+    // edgeTick re-reads the edge cache; graph re-runs the local half; the
     // minute (nowMs) only matters to `shown` through the card's words.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [clustered, viewer, edgeTick, follows, ownState],
+    [clustered, viewer, edgeTick, graph, ownState],
   )
 
   const loadMore = () => {
@@ -221,7 +221,7 @@ export function useFriendsFeed(scope = 'following', { now = new Date() } = {}) {
     loadMore,
     configured,
     live: av.live,
-    followingCount: configured ? feed.followingCount : (follows || []).length,
+    followingCount: configured ? feed.followingCount : graph.follows.length,
     // Not while the AppView's first read is still out: an empty page so far
     // is not "only yours".
     ownOnly: all && settled && !feed.failed && (!configured || !(feed.items || []).length),

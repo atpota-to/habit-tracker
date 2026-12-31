@@ -266,7 +266,7 @@ table {
 
    app/viewTransitions.js draws a route change with the View Transitions API
    and names its kind on <html data-vt> (app/pageTransition.js): forward,
-   back, tab, present, dismiss, step-forward, step-back, or none. The page is
+   back, tab, swap, present, dismiss, step-forward, step-back, or none. The page is
    the root; the chrome that stays put names itself under html[data-vt] in
    its own CSS (tab-bar, sidebar, clock-strip, toasts), and so does a flow's
    step ([data-step], flow-step, below). Under reduced motion nothing starts.
@@ -274,8 +274,8 @@ table {
    Phone: a page further in slides over the last from the right, as on iOS,
    and Back slides it away; a flow rises from the bottom and falls away. The
    pages are opaque and one covers the other, so neither fades. Desktop: the
-   page shifts a little and crossfades. Another place: a quick crossfade at
-   both sizes. The boot screen the launch update gate held dissolves into
+   page shifts a little and crossfades. Another place, or one screen's
+   other view (swap): a quick crossfade at both sizes. The boot screen the launch update gate held dissolves into
    the app (reveal, below). */
 
 html[data-vt]::view-transition-group(*) {
@@ -283,7 +283,8 @@ html[data-vt]::view-transition-group(*) {
   animation-timing-function: var(--ease-settle);
 }
 
-html[data-vt='tab']::view-transition-group(*) {
+html[data-vt='tab']::view-transition-group(*),
+html[data-vt='swap']::view-transition-group(*) {
   animation-duration: var(--dur-tab);
   animation-timing-function: var(--ease-in-out);
 }

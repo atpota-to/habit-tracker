@@ -16,34 +16,74 @@ import { TRACKER_COLLECTIONS } from './trackerService.js'
 import { broadcastItemFields } from '../utils/feedItem.js'
 import { broadcastRoute } from '../utils/fieldPrivacy.js'
 
-const ENTRY_TABLE = 'trackerapp_entry_records'
+// The check-ins the feeds and profiles may show: public ones, of a tracker that
+// is public now (sql/033, D-38), so a tracker taken off its owner's profile takes
+// its old check-ins with it. Never the entry table: it can't say that.
+const FEED_VIEW = 'trackerapp_feed_entries'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
-const FOLLOW_TABLE = 'trackerapp_follow_records'
 const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
 const SUPPORTER_TABLE = 'trackerapp_supporters'
-const BLOCK_TABLE = 'trackerapp_block_records'
+// Who follows, and who blocks, whom: this app's own records, and the Bluesky
+// ones of everyone who counts theirs here (D-36), one row a pair. Views of
+// sql/032; on an AppView without it, the tables of this app's records alone.
+const EDGES = {
+  follow: { view: 'trackerapp_follow_edges', table: 'trackerapp_follow_records' },
+  block: { view: 'trackerapp_block_edges', table: 'trackerapp_block_records' },
+}
+const noView = new Set()
+// A view that isn't there answers with one of these codes, or, asked for a
+// count alone (HEAD, so with no body to say so), with no count and no error.
+const isMissing = (res) => ['PGRST205', '42P01'].includes(res.error?.code) || (!res.error && !res.data && res.count == null)
+
+/** `ask(from)` over the edges of `kind`, `from` a supabase table to query. */
+async function onEdges(kind, ask) {
+  const { view, table } = EDGES[kind]
+  if (!noView.has(kind)) {
+    const res = await ask(supabase.from(view))
+    if (!isMissing(res)) return res
+    noView.add(kind)
+  }
+  return ask(supabase.from(table))
+}
+
+// A list longer than one answer (PostgREST gives 1,000 rows at most), in pages.
+const ROWS = 1000
+const MOST_PAGES = 10
+async function allEdges(kind, ask) {
+  const data = []
+  for (let page = 0; page < MOST_PAGES; page++) {
+    const res = await onEdges(kind, (from) => ask(from).range(page * ROWS, (page + 1) * ROWS - 1))
+    if (res.error) return { data, error: res.error }
+    data.push(...(res.data || []))
+    if ((res.data || []).length < ROWS) break
+  }
+  return { data, error: null }
+}
 
 // ---- moderation: block exclusion --------------------------------------------
 
 // The AppView's block rows on either side of `viewerDid`: `{ outgoing,
 // incoming }`, Sets of DIDs (accounts the viewer blocked, accounts that
-// blocked the viewer). Both are empty while the AppView is dark. `onError`
-// (optional) hears a read that failed, which still answers empty, so a
-// caller can tell "nobody" from "couldn't say" (and not keep the answer).
-export async function loadBlockEdges(viewerDid, { onError = null } = {}) {
+// blocked the viewer), read apart so a long list of yours never crowds out
+// who blocked you. `outgoing: false` leaves yours unread. Both are empty while
+// the AppView is dark. `onError` (optional) hears a read that failed, which
+// still answers empty, so a caller can tell "nobody" from "couldn't say" (and
+// not keep the answer).
+export async function loadBlockEdges(viewerDid, { onError = null, outgoing = true } = {}) {
   const edges = { outgoing: new Set(), incoming: new Set() }
   if (!supabase || !viewerDid) return edges
   try {
-    const { data, error } = await supabase.from(BLOCK_TABLE).select('did,subject_did').or(`did.eq.${viewerDid},subject_did.eq.${viewerDid}`)
-    if (error) {
-      onError?.(error)
+    const [theirs, mine] = await Promise.all([
+      allEdges('block', (from) => from.select('did').eq('subject_did', viewerDid).order('did')), // they blocked me
+      outgoing ? allEdges('block', (from) => from.select('subject_did').eq('did', viewerDid).order('subject_did')) : { data: [], error: null }, // I blocked them
+    ])
+    if (theirs.error || mine.error) {
+      onError?.(theirs.error || mine.error)
       return edges
     }
-    for (const r of data || []) {
-      if (r.did === viewerDid && r.subject_did) edges.outgoing.add(r.subject_did) // I blocked them
-      else if (r.subject_did === viewerDid && r.did) edges.incoming.add(r.did) // they blocked me
-    }
+    for (const r of theirs.data) if (r.did && r.did !== viewerDid) edges.incoming.add(r.did)
+    for (const r of mine.data) if (r.subject_did) edges.outgoing.add(r.subject_did)
     return edges
   } catch (e) {
     onError?.(e)
@@ -63,40 +103,73 @@ export async function loadBlockEdges(viewerDid, { onError = null } = {}) {
 // which would keep hiding someone you just unblocked. Until the store has
 // loaded them (a failed first load holds none) the AppView's outgoing rows
 // count too: hooks/useOwnRecords#ownBlockRead says which. `onError` as for
-// loadBlockEdges. Degrades to just `extra` when the AppView is dark.
+// loadBlockEdges. Degrades to just `extra` when the AppView is dark. In order:
+// who blocked the viewer, then `extra` as it came (those who use this app
+// first), since a read can name only the first of a long list (excludeAuthors).
 export async function loadBlockExclusion(viewerDid, extra = [], { localOutgoing = false, onError = null } = {}) {
-  const set = new Set((extra || []).filter(Boolean))
-  if (!supabase || !viewerDid) return set
-  const { outgoing, incoming } = await loadBlockEdges(viewerDid, { onError })
-  if (!localOutgoing) for (const d of outgoing) set.add(d)
-  for (const d of incoming) set.add(d)
-  return set
+  const mine = (extra || []).filter(Boolean)
+  if (!supabase || !viewerDid) return new Set(mine)
+  const { outgoing, incoming } = await loadBlockEdges(viewerDid, { onError, outgoing: !localOutgoing })
+  return new Set([...incoming, ...mine, ...outgoing])
 }
 
 // The follow relationship between a viewer and a tracker owner, for engagement
 // gates: { viewerFollowsOwner, ownerFollowsViewer }. Each is null when unknown
-// (AppView dark) — canEngage() treats null as "deny" for following/mutuals gates.
+// (AppView dark, or its read failed) — canEngage() treats null as "deny" for following/mutuals gates.
 // The client should still trust its LOCAL follow store for viewerFollowsOwner.
 export async function loadRelationship(viewerDid, ownerDid) {
   const rel = { viewerFollowsOwner: null, ownerFollowsViewer: null }
   if (!supabase || !viewerDid || !ownerDid || viewerDid === ownerDid) return rel
   try {
     const [a, b] = await Promise.all([
-      supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', viewerDid).eq('subject_did', ownerDid),
-      supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', ownerDid).eq('subject_did', viewerDid),
+      onEdges('follow', (from) => from.select('*', { count: 'exact', head: true }).eq('did', viewerDid).eq('subject_did', ownerDid)),
+      onEdges('follow', (from) => from.select('*', { count: 'exact', head: true }).eq('did', ownerDid).eq('subject_did', viewerDid)),
     ])
-    rel.viewerFollowsOwner = (a.count || 0) > 0
-    rel.ownerFollowsViewer = (b.count || 0) > 0
+    // A read that failed counts nobody, which is not a no.
+    if (!a.error) rel.viewerFollowsOwner = (a.count || 0) > 0
+    if (!b.error) rel.ownerFollowsViewer = (b.count || 0) > 0
     return rel
   } catch {
     return rel
   }
 }
 
-// Add a `did NOT IN (...)` clause for the block-exclusion set (no-op when empty).
+// The most DIDs one read names: they go in its URL.
+const IN_URL = 150
+
+// Add a `did NOT IN (...)` clause for the block-exclusion set (no-op when
+// empty). A list too long for a URL names its first; feedRows drops the rest.
 function excludeAuthors(query, excludeSet) {
-  if (excludeSet && excludeSet.size) query = query.not('did', 'in', `(${[...excludeSet].join(',')})`)
+  if (excludeSet && excludeSet.size) query = query.not('did', 'in', `(${[...excludeSet].slice(0, IN_URL).join(',')})`)
   return query
+}
+
+// One page of public activity, newest first, before `before`: `{ rows, error }`.
+// `narrow(query)` says whose. A row by someone in `exclude` is dropped, and
+// more are read in its place, so a page is short only when there is no more
+// (hooks/useFeed reads that as the end).
+const MOST_ROUNDS = 8
+async function feedRows({ narrow, exclude = new Set(), limit, before = null }) {
+  const rows = []
+  let cursor = before
+  for (let round = 0; round < MOST_ROUNDS; round++) {
+    let q = supabase
+      .from(FEED_VIEW)
+      .select('*')
+      .eq('visibility', 'public')
+      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
+      .order('indexed_at', { ascending: false })
+      .limit(limit)
+    q = narrow(q)
+    if (cursor) q = q.lt('indexed_at', cursor)
+    const { data, error } = await q
+    if (error) return { rows: [], error }
+    const got = data || []
+    rows.push(...got.filter((r) => !exclude.has(r.did)))
+    if (got.length < limit || rows.length >= limit) break
+    cursor = got[got.length - 1].indexed_at
+  }
+  return { rows: rows.slice(0, limit), error: null }
 }
 
 // ---- feeds ----------------------------------------------------------------
@@ -117,21 +190,12 @@ export async function loadGlobalFeed({ viewerDid = null, blockedDids = [], local
       onError?.(blockFailed)
       return []
     }
-    let q = supabase
-      .from(ENTRY_TABLE)
-      .select('*')
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
-    q = excludeAuthors(q, exclude)
-    if (before) q = q.lt('indexed_at', before)
-    const { data, error } = await q
+    const { rows, error } = await feedRows({ narrow: (q) => excludeAuthors(q, exclude), exclude, limit, before })
     if (error) {
       onError?.(error)
       return []
     }
-    return enrichEntries(data || [], viewerDid, exclude)
+    return enrichEntries(rows, viewerDid, exclude)
   } catch (e) {
     onError?.(e)
     return []
@@ -159,21 +223,19 @@ export async function loadFollowingFeed({ did, followees = null, blockedDids = [
         : await loadFollowingDids(did)
     ).filter((d) => !exclude.has(d)) // never surface a blocked account, even if followed
     if (!targets.length) return { items: [], followingCount: targets.length }
-    let q = supabase
-      .from(ENTRY_TABLE)
-      .select('*')
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed
-      .in('did', targets)
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
-    if (before) q = q.lt('indexed_at', before)
-    const { data, error } = await q
+    // More people than fit a URL are read in several, a page of each, and the
+    // newest of all of them are the page.
+    const groups = []
+    for (let i = 0; i < targets.length; i += IN_URL) groups.push(targets.slice(i, i + IN_URL))
+    const pages = await Promise.all(groups.map((g) => feedRows({ narrow: (q) => q.in('did', g), limit, before })))
+    const error = pages.find((p) => p.error)?.error
     if (error) {
       onError?.(error)
       return { items: [], followingCount: targets.length }
     }
-    const items = await enrichEntries(data || [], did, exclude)
+    const rows = pages.flatMap((p) => p.rows)
+    if (pages.length > 1) rows.sort((a, b) => (a.indexed_at < b.indexed_at ? 1 : a.indexed_at > b.indexed_at ? -1 : 0))
+    const items = await enrichEntries(rows.slice(0, limit), did, exclude)
     return { items, followingCount: targets.length }
   } catch (e) {
     onError?.(e)
@@ -195,21 +257,12 @@ export async function loadUserFeed({ did, viewerDid = null, blockedDids = [], lo
     }
     // If the profile being viewed is on either side of a block, show nothing.
     if (exclude.has(did)) return []
-    let q = supabase
-      .from(ENTRY_TABLE)
-      .select('*')
-      .eq('did', did)
-      .eq('visibility', 'public')
-      .or('backfill.is.null,backfill.eq.false')
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
-    if (before) q = q.lt('indexed_at', before)
-    const { data, error } = await q
+    const { rows, error } = await feedRows({ narrow: (q) => q.eq('did', did), limit, before })
     if (error) {
       onError?.(error)
       return []
     }
-    return enrichEntries(data || [], viewerDid, exclude)
+    return enrichEntries(rows, viewerDid, exclude)
   } catch (e) {
     onError?.(e)
     return []
@@ -375,7 +428,7 @@ function routeOfRow(t, tr, e) {
 export async function loadFollowingDids(did, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
-    const { data, error } = await supabase.from(FOLLOW_TABLE).select('subject_did').eq('did', did)
+    const { data, error } = await onEdges('follow', (from) => from.select('subject_did').eq('did', did).order('indexed_at', { ascending: false }))
     if (error) {
       onError?.(error)
       return []
@@ -391,12 +444,7 @@ export async function loadFollowingDids(did, { onError = null } = {}) {
 export async function loadFollowerDids(did, limit = 200, { onError = null } = {}) {
   if (!supabase || !did) return []
   try {
-    const { data, error } = await supabase
-      .from(FOLLOW_TABLE)
-      .select('did')
-      .eq('subject_did', did)
-      .order('indexed_at', { ascending: false })
-      .limit(limit)
+    const { data, error } = await onEdges('follow', (from) => from.select('did').eq('subject_did', did).order('indexed_at', { ascending: false }).limit(limit))
     if (error) {
       onError?.(error)
       return []
@@ -436,8 +484,8 @@ export async function loadFollowCounts(did, { onError = null } = {}) {
   if (!supabase || !did) return { followers: 0, following: 0 }
   try {
     const [followers, following] = await Promise.all([
-      supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('subject_did', did),
-      supabase.from(FOLLOW_TABLE).select('*', { count: 'exact', head: true }).eq('did', did),
+      onEdges('follow', (from) => from.select('*', { count: 'exact', head: true }).eq('subject_did', did)),
+      onEdges('follow', (from) => from.select('*', { count: 'exact', head: true }).eq('did', did)),
     ])
     if (followers.error || following.error) onError?.(followers.error || following.error)
     return { followers: followers.count || 0, following: following.count || 0 }

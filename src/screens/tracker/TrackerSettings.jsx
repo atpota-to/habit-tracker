@@ -14,7 +14,7 @@
 // Shown from this device's copy after a refresh that failed, it says the
 // settings may be out of date, with Try again (shared/LoadNotice).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker, useSearchParams } from 'react-router-dom'
+import { Link, useBlocker, useLocation, useSearchParams } from 'react-router-dom'
 import { Button, Empty, Icons, Loading, MainColumn, PageColumns, Rail, ResponsiveSheet, ScrollFoot, SkeletonText } from '../../ui'
 import { Page } from '../../app/Screen.jsx'
 import { NEW_TRACKER_PATH, TRACKERS_PATH, trackerPath, trackerSettingsPath, useBack } from '../../app/nav.js'
@@ -101,10 +101,15 @@ function categoryNote(tracker, entries) {
 function Settings({ tracker, entries, section }) {
   const isMobile = useIsMobile()
   // The tracker page's Add a checkpoint (D-30) opens the Goal with one added,
-  // once: a Discard (which remounts the Goal) doesn't add another.
-  const [params] = useSearchParams()
+  // once: a Discard (which remounts the Goal) doesn't add another, and the
+  // address stops asking, so coming back to it adds none.
+  const [params, setParams] = useSearchParams()
+  const { state } = useLocation()
   const [addUsed, setAddUsed] = useState(false)
-  const markAddUsed = useCallback(() => setAddUsed(true), [])
+  const markAddUsed = useCallback(() => {
+    setAddUsed(true)
+    setParams({}, { replace: true, state })
+  }, [setParams, state])
   const addCheckpoint = section === 'goal' && params.get('add') === 'checkpoint' && !addUsed ? markAddUsed : null
   const config = useCheckinConfig()
   const device = useCheckinDevice()
@@ -118,7 +123,7 @@ function Settings({ tracker, entries, section }) {
   const st = useTrackerSettings(tracker, { entryCount: entries.length, checkins })
   // The rail's row and tile read the tracker's own entries, as Save would
   // leave it; the board's figures, never a stand-in.
-  const live = useTrackerSettingsPreview(tracker, st.draft, st.changes?.fields, entries)
+  const live = useTrackerSettingsPreview(tracker, st.draft, st.changes, entries)
   const reveal = useTrackerSettingsReveal()
   const previewId = useId()
   const names = useMemo(() => new Map(trackers.map((t) => [t.uri, t.value?.name || 'a tracker'])), [trackers])
@@ -208,17 +213,16 @@ function Settings({ tracker, entries, section }) {
           {show('details') && (
             <DetailsSection
               form={form}
-              withEmoji
               bare={!!section}
               folders={{ folders: st.folders, value: st.folderIds, onChange: st.setFolderIds, newFolder: st.newFolder, onNewFolder: st.setNewFolder, spaceKind: st.spaceKind, partWritable: st.partWritable }}
             />
           )}
           {show('input') && <InputSection form={form} linkedName={linkedName} bare={!!section} />}
-          {show('goal') && !project && <GoalSection key={st.goalKey} draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} entries={entries} addCheckpoint={addCheckpoint} />}
+          {show('goal') && !project && <GoalSection key={st.goalKey} draft={st.draft} goal={st.goal} onChange={st.setGoal} onNormalize={st.normalizeGoal} note={goalNote} bare={!!section} entries={entries} createdAt={tracker.value?.createdAt} addCheckpoint={addCheckpoint} />}
           {section === 'goal' && project && <p className={f.note}>A project's goal is to finish its steps, so it needs no other. Change them under Steps.</p>}
           {show('metrics') && offered && <MetricsSection metrics={st.metrics} onChange={st.setMetrics} spec={spec} entries={entries} bare={!!section} />}
           {section === 'metrics' && !offered && <p className={f.note}>Metrics are for amounts, counts, time and forms.</p>}
-          {/* One that logs itself is never asked: on the whole page its From another app section says so, so no Check-ins section repeats it (its own address still answers). */}
+          {/* One that logs itself is never asked, so the whole page has no Check-ins section (its own address still says why). */}
           {show('checkins') && !(hasConnection(tracker) && !section) && (
             <CheckinsSection checkins={checkins} device={device} value={st.checkinIds} onChange={st.setCheckinIds} blocked={blockedCheckins} bare={!!section} />
           )}
@@ -273,7 +277,7 @@ function Settings({ tracker, entries, section }) {
             <Button variant="secondary" onClick={() => setConfirmRemove(false)} disabled={st.saving}>
               Keep them
             </Button>
-            <Button full onClick={save} busy={st.saving} busyLabel="Saving">
+            <Button full data-final="" onClick={save} busy={st.saving} busyLabel="Saving">
               Remove and save
             </Button>
           </>
@@ -291,6 +295,7 @@ function Settings({ tracker, entries, section }) {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 bypass.current = true
                 if (blocker.state === 'blocked') blocker.proceed()
@@ -317,6 +322,7 @@ function Settings({ tracker, entries, section }) {
           <>
             <Button
               variant="secondary"
+              data-final=""
               disabled={st.saving}
               onClick={() => {
                 bypass.current = true
@@ -327,6 +333,7 @@ function Settings({ tracker, entries, section }) {
             </Button>
             <Button
               full
+              data-final={removal ? '' : undefined}
               busy={st.saving}
               busyLabel="Saving"
               disabled={!!st.blocker}

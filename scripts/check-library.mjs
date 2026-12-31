@@ -4,13 +4,16 @@
  * which trackers are Books or Films, the shelf and the diary, stars, the
  * sheets' drafts and what stops a save, the records they write (every field
  * this app doesn't own kept), the plan of a film's writes in order, the
- * catalogue answers as the sheets read them, and the bare dates Popfeed
- * stores read as the day they name, west of Greenwich too.
+ * catalogue answers as the sheets read them, the bare dates Popfeed stores
+ * read as the day they name, west of Greenwich too, and which read of a
+ * library its page keeps (state/libraryStore.js, bundled with esbuild).
  *
  *   node scripts/check-library.mjs     → exits 0, prints a line per group
  */
 process.env.TZ = 'America/Los_Angeles'
 
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import * as L from '../src/utils/library.js'
 import { deriveEntries, recordLocalDate } from '../src/utils/connection.js'
 import { filmQuery, filmsFromSparql } from '../src/services/catalogService.js'
@@ -19,7 +22,10 @@ import { grantAllowsWrite } from '../oauth-client-backend.js'
 import { rowReading, tileModel } from '../src/utils/boardTiles.js'
 import { rowReading as homeRowReading, trackerSubtitle } from '../src/utils/homeModel.js'
 import { oneTapFor } from '../src/utils/oneTap.js'
-import { pickKind, previewModel } from '../src/utils/trackerForm.js'
+import { goalRowWords, heroModel, metricTiles } from '../src/utils/trackerPage.js'
+import { buildFields } from '../src/utils/trackerDraft.js'
+import { createBlocker, kindOf, madeWords, pickKind, previewModel } from '../src/utils/trackerForm.js'
+import { loggableTrackers, pickerItselfWords, refusalFor } from '../src/utils/trackerPageLog.js'
 
 let failures = 0
 let checks = 0
@@ -89,7 +95,7 @@ await group('bare dates are the day they name, west of Greenwich too', () => {
 
 await group('stars: 1 to 10, in halves', () => {
   ok(L.cleanStars(9) === 9 && L.cleanStars(0) === null && L.cleanStars(11) === null && L.cleanStars('7') === 7 && L.cleanStars(null) === null, 'stored whole, 1 to 10')
-  ok(L.starWords(9) === '4½ stars' && L.starWords(2) === '1 star' && L.starWords(1) === '½ star' && L.starWords(10) === '5 stars' && L.starWords(null) === '', 'in words')
+  ok(L.starWords(9) === '4½ stars' && L.starWords(2) === '1 star' && L.starWords(1) === '½ star' && L.starWords(10) === '5 stars' && L.starWords(null) === '' && L.starWords(12) === '' && L.starWords('x') === '', 'in words')
 })
 
 await group('the catalogue as the sheets read it', () => {
@@ -160,6 +166,7 @@ await group('the book sheet: its draft and what stops a save', () => {
   ok(L.bookProblem({ ...done, finished: '2026-12-20' }, { today: TODAY }) === 'The day you finished is still to come.', 'not in the future')
   ok(L.bookProblem({ ...f, status: '' }, { today: TODAY }) === 'Choose a shelf for it.', 'a shelf to choose')
   ok(L.bookProblem(done, { today: TODAY }) === '', 'a good one saves')
+  ok(same([L.pageTyped('p. 120', 'en-US'), L.pageTyped('1.200', 'de-DE'), L.pageTyped('١٢٠', 'ar-EG'), L.pageTyped('१२०', 'hi-IN-u-nu-deva')], ['120', '1200', '120', '120']), 'a page is its digits, the viewer’s own ones too')
   const prev = book('x', { status: 'buzz.bookhive.defs#reading', startedAt: '2026-11-02T18:00:00Z', bookProgress: { currentPage: 50, totalPages: 300, currentChapter: 4, updatedAt: '2026-12-01T00:00:00Z' }, stars: 6, review: 'Good', owned: true })
   const back = L.bookForm(prev)
   ok(back.status === 'reading' && back.started === '2026-11-02' && back.page === '50' && back.pages === '300' && back.stars === 6 && back.review === 'Good' && back.owned, 'a record back into the sheet')
@@ -389,6 +396,185 @@ await group('the row, the tile and the one tap read as the head does: this year,
   ok(m.row.action === 'Add' && m.tile.chart === 'none', 'New tracker’s preview: Add, no bars')
   ok(previewModel({ ...pickKind(null, 'films'), name: 'Films' }).row.action === 'Log', 'Films’ preview: Log')
 })
+
+await group('a log’s review: the one it names, before one that names it', () => {
+  const log = { uri: 'at://me/log/1', value: { reviewUri: 'at://me/review/mine' } }
+  const older = { uri: 'at://me/review/older', value: { logUri: 'at://me/log/1', text: 'older' } }
+  const mine = { uri: 'at://me/review/mine', value: { logUri: 'at://me/log/1', text: 'mine' } }
+  ok(L.reviewFor(log, [older, mine]) === mine && L.reviewFor(log, [mine, older]) === mine, 'whatever order they came in')
+  ok(L.reviewFor(log, [older]) === older, 'the one it names gone: the one that names it')
+  ok(L.reviewFor({ uri: log.uri, value: {} }, [older, mine]) === older && L.reviewFor(log, []) === null && L.reviewFor(null, [mine]) === null, 'none named: the first that names it; none: null')
+})
+
+await group('a hit already on your shelf says which one', () => {
+  const on = (status) => L.onShelfWords({ value: { status } })
+  ok(on('buzz.bookhive.defs#reading') === 'On your shelf · Reading', 'as Bookhive writes it')
+  ok(on('reading') === 'On your shelf · Reading' && on('wantToRead') === 'On your shelf · Want to read', 'a bare word, as an old record has it')
+  ok(on('buzz.bookhive.defs#owned') === 'On your shelf' && on(undefined) === 'On your shelf' && L.onShelfWords(null) === 'On your shelf', 'any other shelf')
+})
+
+await group('a film opened from Want to watch starts there, one searched for as watched', () => {
+  ok(L.filmForm({ onWatchlist: true, today: TODAY }).status === 'watchlist', 'from Want to watch')
+  ok(L.filmForm({ today: TODAY }).status === 'watched', 'searched for')
+})
+
+await group('Books and Films are picked, never counted by hand', () => {
+  const auto = pickKind(null, 'auto')
+  const hand = { ...auto, connection: { ...auto.connection, ...L.libraryConnection('books') } }
+  ok(kindOf(hand) === 'auto', 'the same connection set up by hand stays From another app')
+  ok(kindOf(pickKind(null, 'books')) === 'books' && kindOf(pickKind(null, 'films')) === 'films', 'the two kinds are themselves')
+  ok(kindOf(pickKind(hand, 'books')) === 'books', 'and picking Books after makes it Books')
+  ok(!('byHand' in (buildFields({ ...hand, name: 'Read' }).connection || {})), 'the record never says how it was made')
+  const spaced = [hand, pickKind(null, 'books')].map((d) => createBlocker({ ...d, name: 'Read', space: 'at:space/did:plc:reader/x/self' }))
+  ok(spaced.every((w) => w === 'Books and films can’t go in a private space'), 'neither goes in a private space: once made, both are Books')
+  const amount = pickKind(null, 'amount')
+  const picks = pickKind({ ...amount, config: { ...amount.config, presets: [{ value: '5' }, { value: '10' }] } }, 'books')
+  ok(!('presets' in buildFields({ ...picks, name: 'Books' })), 'no quick picks left from the kind before')
+})
+
+await group('one book, one film, one post: the words the app chose agree with their figure', () => {
+  const entries = [{ rkey: 'e', uri: 'at://did:plc:reader/e/1', value: { date: TODAY, value: 1, auto: true } }]
+  const goals = [
+    null,
+    { type: 'reach', aggregation: 'sum', targetValue: 1 },
+    { type: 'reach', aggregation: 'sum', targetValue: 2, scope: 'current', period: 'week' },
+    { type: 'reach', aggregation: 'mean', targetValue: 1 },
+    { type: 'limit', targetValue: 1, cadence: { frequency: 'weekly' } },
+    { type: 'streak', cadence: { frequency: 'daily' } },
+  ]
+  const metrics = [{ key: 'w', label: 'Week', basis: 'value', aggregation: 'sum', period: 'week', goal: { direction: 'increase', targetValue: 2 } }]
+  const said = []
+  const strings = (x) => (typeof x === 'string' ? said.push(x) : x && typeof x === 'object' && Object.values(x).forEach(strings))
+  for (const unit of ['books', 'films', 'posts']) {
+    const conn = unit === 'posts' ? { collection: 'app.bsky.feed.post', metric: 'count' } : L.libraryConnection(unit)
+    for (const goal of goals) {
+      const t = { substrate: 'number', uri: 'at://did:plc:reader/app.ethogram.number/x', value: { name: 'X', inputMethod: 'value', unit, visibility: 'public', connection: { ...conn, connectedAt: '2026-12-01T10:00:00Z' }, metrics, ...(goal ? { goal } : {}) } }
+      strings([heroModel(t, entries, { now: NOW }), metricTiles(t, entries, { now: NOW }), rowReading(t, entries, { now: NOW }), tileModel(t, entries, { now: NOW }), homeRowReading(t, entries, NOW, {}), trackerSubtitle(t, entries, NOW, {}), goalRowWords(t, { now: NOW })])
+    }
+  }
+  const wrong = said.filter((w) => /(^|[^\d.,])1 (books|films|posts)/.test(w))
+  ok(wrong.length === 0, `none says "1 books": ${JSON.stringify([...new Set(wrong)].slice(0, 6))}`)
+  ok(['1 book', '1 film', '1 post'].every((w) => said.some((x) => x.includes(w))), 'and each says one')
+})
+
+await group('words that name what is really there', () => {
+  const t = (id, name) => ({ ...(id === 'books' ? BOOKS : FILMS), uri: `at://did:plc:reader/app.ethogram.number/${id}`, value: { ...(id === 'books' ? BOOKS : FILMS).value, name } })
+  const books = t('books', 'Books')
+  const films = t('films', 'Films')
+  const posts = { substrate: 'number', uri: 'at://did:plc:reader/app.ethogram.number/posts', value: { name: 'Posts', inputMethod: 'value', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const project = { substrate: 'project', uri: 'at://did:plc:reader/app.ethogram.project/p', value: { name: 'Garden' } }
+  ok(refusalFor(books) === 'Books is kept in Bookhive. Add a book on its page.' && refusalFor(films) === 'Films is kept in Popfeed. Log a film on its page.', 'the log sheet names where to add one')
+  ok(/logs itself/.test(refusalFor(posts)) && loggableTrackers([books, films, posts, project]).length === 0, 'another connection logs itself; none of them is offered')
+  ok(pickerItselfWords([books, films]) === 'Your books and films are added on their own pages, so there’s nothing to log here.', 'only Books and Films')
+  ok(pickerItselfWords([books, posts]) === 'Your trackers log themselves, or are kept on their own pages, so there’s nothing to log here.', 'one of them beside another')
+  ok(pickerItselfWords([posts]) === 'Your trackers log themselves, so there’s nothing to log by hand.' && /ticked step by step/.test(pickerItselfWords([project])), 'neither: as before')
+  ok(madeWords(books, { deferredImport: true }) === `Books is ready. ${L.LIBRARY_WORDS.books.importLabel} from its settings once you’re back online.`, 'the control in Books’ settings, by its name')
+  ok(/^Films is ready\. Count the films already in your diary from/.test(madeWords(films, { deferredImport: true })), 'and in Films’')
+  ok(madeWords(posts, { deferredImport: true }) === 'Posts is ready. Bring in past history from its settings once you’re back online.' && madeWords(books) === 'Books is ready.', 'any other connection; nothing waiting')
+  ok(L.libraryOfflineWords('books') === 'Your shelf loads once you’re back online.' && L.libraryOfflineWords('films') === 'Your diary loads once you’re back online.', 'offline')
+  ok(L.LIBRARY_WORDS.books.item === 'A book' && L.LIBRARY_WORDS.films.item === 'A film', 'a sheet whose record is not there isn’t adding one')
+})
+
+let esbuild = null
+try {
+  esbuild = await import('esbuild')
+} catch {
+  console.log('which read a library keeps  (skipped: esbuild is not installed)')
+}
+if (esbuild) {
+  const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+  // The store with its reads, its account and React stubbed: each read waits
+  // to be answered by hand.
+  const F = (globalThis.__lib = { did: 'did:plc:me', reads: [], counts: [], effects: [] })
+  const stub = {
+    'src/services/libraryService.js': `const F = globalThis.__lib
+export const listCollections = (agent, did) => new Promise((resolve, reject) => F.reads.push({ did, resolve, reject }))
+export const runOps = async () => ({ ok: true, written: [] })`,
+    'src/state/syncStore.js': 'export const useSync = () => ({ online: globalThis.__lib.online !== false })',
+    'src/state/trackerStore.js': `const F = globalThis.__lib
+export const networkAccount = () => (F.did ? { did: F.did, agent: {} } : null)
+export const getTrackerState = () => ({ trackers: [{ uri: 'at://t', substrate: 'number', value: { inputMethod: 'value', connection: F.connection } }] })
+export const syncLibraryCount = (t, rows) => F.counts.push(rows.map((r) => r.uri))`,
+  }
+  F.connection = L.libraryConnection('books')
+  const abs = Object.fromEntries(Object.entries(stub).map(([k, v]) => [path.join(ROOT, k), v]))
+  const out = await esbuild.build({
+    entryPoints: [path.join(ROOT, 'src/state/libraryStore.js')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'library-stubs',
+        setup(build) {
+          build.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'custom' }))
+          build.onResolve({ filter: /^\./ }, async (args) => {
+            if (args.pluginData?.skip) return undefined
+            const r = await build.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer, pluginData: { skip: true } })
+            return abs[r.path] != null ? { path: r.path, namespace: 'custom' } : r
+          })
+          build.onLoad({ filter: /.*/, namespace: 'custom' }, (a) => ({
+            contents: a.path === 'react' ? 'export const useSyncExternalStore = (_, get) => get(); export const useEffect = (fn, deps) => globalThis.__lib.effects.push({ fn, deps })' : abs[a.path],
+            loader: 'js',
+          }))
+        },
+      },
+    ],
+  })
+  const S = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
+  const shelf = (uri) => ({ 'buzz.bookhive.book': { records: [{ uri, value: {} }], capped: false } })
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+  const held = () => S.useLibrary('books').records?.['buzz.bookhive.book']?.map((r) => r.uri)
+  const fresh = (did = 'did:plc:me') => {
+    S.resetLibraries()
+    Object.assign(F, { did, reads: [], counts: [], effects: [], online: true })
+  }
+
+  await group('a save’s own read is never one that began before it', async () => {
+    fresh()
+    const page = S.loadLibrary('books')
+    ok(S.loadLibrary('books') === page && F.reads.length === 1, 'a page opened twice reads once')
+    const saved = S.saveLibrary('books', [{ op: 'put' }])
+    await settle()
+    ok(F.reads.length === 2, 'the save reads for itself')
+    F.reads[1].resolve(shelf('after'))
+    await saved
+    ok(same(held(), ['after']), 'its page has what was saved')
+    F.reads[0].resolve(shelf('before'))
+    await page
+    ok(same(held(), ['after']) && same(F.counts, [['after']]), 'the older read, last to answer, changes nothing and counts nothing')
+  })
+
+  await group('a read begun by one account is never another’s', async () => {
+    fresh('did:plc:one')
+    const one = S.loadLibrary('books')
+    F.did = 'did:plc:two'
+    F.reads[0].resolve(shelf('theirs'))
+    await one
+    ok(F.counts.length === 0 && held() === undefined, 'nothing counted against the account now signed in')
+    fresh()
+    const gone = S.loadLibrary('books')
+    S.resetLibraries()
+    const again = S.loadLibrary('books')
+    F.reads[0].reject(new Error('late'))
+    await settle()
+    ok(S.useLibrary('books').status === 'loading' && F.reads.length === 2, 'one from before a sign-out neither answers nor ends the new one')
+    F.reads[1].resolve(shelf('mine'))
+    await Promise.all([gone, again])
+    ok(same(held(), ['mine']) && F.counts.length === 1, 'the new one is kept')
+  })
+
+  await group('a page opened offline reads once the connection is back', () => {
+    fresh()
+    F.online = false
+    S.useLibrary('books')
+    F.online = true
+    S.useLibrary('books')
+    ok(!same(F.effects[0].deps, F.effects[1].deps), 'its read runs again on the change')
+  })
+}
 
 await group('words: sentence case, no em dash', () => {
   const words = [

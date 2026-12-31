@@ -14,7 +14,8 @@
 //     action), through the navigate() RouterBridge registers in
 //     state/router.js (`openArea(folder)`: an area's page, P8.4);
 //     `goBack(fallback)` and the `useBack(fallback)` hook
-//     for the way out of a sub-page, and `usePublicBack(parent)` for a
+//     for the way out of a sub-page, `useLeaveRecord(uri, fallback)` for the
+//     way out of a record being deleted, and `usePublicBack(parent)` for a
 //     public page signed out.
 //
 // The back rule (was hooks/useClosePage): go back in history when the app
@@ -24,12 +25,13 @@
 // replace carries `state.firstOfVisit`, so the parent is still the visit's
 // first page and its own Back follows the same rule instead of popping out.
 
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { getLocation, getNavigator } from '../state/router.js'
+import { getLocation, getNavigator, getTrail } from '../state/router.js'
 import { TRACKER_COLLECTIONS as C } from '../services/trackerService.js'
 import { SUBSTRATE_ORDER } from '../constants/kinds.js'
 import { parseRecordRoute, recordPathForUri, splitAtUri } from '../utils/permalinks.js'
+import { isAtUri } from '../utils/spaceUri.js'
 import { profileTab } from '../utils/friendsProfile.js'
 import { useIsMobile } from '../hooks/useIsMobile.js'
 import { APP_NAME, returnPathFor } from '../screens/auth/authWords.js'
@@ -63,10 +65,21 @@ export function recordKind(nsid) {
 const enc = encodeURIComponent
 
 export const HOME_PATH = '/'
-export const TRACKERS_PATH = '/trackers'
-/** Trackers grouped by area (D-13, D-27): where an area's page goes back to. */
-export const AREAS_PATH = `${TRACKERS_PATH}?group=folder`
+/** Trackers, the board: every tracker as a tile. */
 export const BOARD_PATH = '/trackers/board'
+/**
+ * Trackers, the list: the place's other view, and the only one that draws
+ * archived trackers and where areas are made.
+ */
+export const LIST_PATH = '/trackers'
+/**
+ * The Trackers place's own page, where its tab, the sidebar and every plain
+ * way to Trackers go: the board (D-39; it was the list). Both views keep the
+ * address they had.
+ */
+export const TRACKERS_PATH = BOARD_PATH
+/** The list grouped by area (D-13, D-27): where an area's page goes back to. */
+export const AREAS_PATH = `${LIST_PATH}?group=folder`
 export const NEW_TRACKER_PATH = '/trackers/new'
 export const FRIENDS_PATH = '/friends'
 export const GROUPS_PATH = '/friends/groups'
@@ -108,7 +121,7 @@ export function profilePath(actor, tab) {
 }
 /** One logged entry with its thread: (did, rkey) or the entry's at-uri. */
 export function activityPath(didOrUri, rkey) {
-  if (typeof didOrUri === 'string' && didOrUri.startsWith('at://')) {
+  if (isAtUri(didOrUri)) {
     const p = splitAtUri(didOrUri)
     if (!p) return FRIENDS_PATH
     // An entry in a space keeps its permalink form (the activity screen reads it there).
@@ -305,6 +318,7 @@ export function go(path, { replace = false, state } = {}) {
 export const openHome = () => go(HOME_PATH)
 export const openTrackers = () => go(TRACKERS_PATH)
 export const openBoard = () => go(BOARD_PATH)
+export const openList = () => go(LIST_PATH)
 export const openCreate = () => go(NEW_TRACKER_PATH)
 export const openFriends = () => go(FRIENDS_PATH)
 export const openGroups = () => go(GROUPS_PATH)
@@ -319,6 +333,7 @@ export const SPACES_PATH = '/settings/spaces'
 export const openSpaces = () => go(SPACES_PATH)
 export const INVITES_PATH = '/settings/invites'
 export const openInvites = () => go(INVITES_PATH)
+export const DELETE_ACCOUNT_PATH = '/settings/delete-account'
 export const openNotifications = () => go('/notifications')
 export const openAchievements = () => go('/achievements')
 export const openLeaderboard = () => go('/leaderboard')
@@ -359,7 +374,7 @@ export function openProfile(did, { tab, hint } = {}) {
 }
 /** One logged entry: (did, rkey) or the entry's at-uri. `item` (the feed row) rides history state. */
 export function openActivity(didOrUri, rkey, { item } = {}) {
-  const path = typeof didOrUri === 'string' && didOrUri.startsWith('at://') ? activityPath(didOrUri) : activityPath(didOrUri, rkey)
+  const path = isAtUri(didOrUri) ? activityPath(didOrUri) : activityPath(didOrUri, rkey)
   return go(path, { state: item ? { hint: { item } } : undefined })
 }
 export function openChallenge(uri) {
@@ -415,6 +430,71 @@ export function useGoBack(fallback = HOME_PATH) {
     if (r.pushed) r.navigate(-1)
     else r.navigate(r.fallback, { replace: true, state: FIRST_OF_VISIT })
   }, [])
+}
+
+/**
+ * Leaves the pages of a record that is being deleted (its settings among
+ * them) for what was open before them, so that Back never opens one again;
+ * with nothing before them, or nothing known, `fallback` takes this one's
+ * place. Returns what is left to do once the page has gone, or null: the
+ * oldest of several, opened cold, is put in the fallback's place from there.
+ */
+export function leaveRecord(uri, fallback) {
+  const nav = getNavigator()
+  const { paths, whole } = getTrail()
+  const p = splitAtUri(uri)
+  const before = paths.findIndex((path) => {
+    const r = parseRecordRoute(path)
+    return r?.nsid !== p?.collection || r?.rkey !== p?.rkey
+  })
+  const cold = whole && before < 0
+  const replace = () => nav?.(fallback, { replace: true, state: cold ? FIRST_OF_VISIT : undefined })
+  if (before > 0) nav?.(-before)
+  else if (cold && paths.length > 1) {
+    nav?.(1 - paths.length)
+    return replace
+  } else replace()
+  return null
+}
+
+/**
+ * leaveRecord for a page: what it is given (the delete) runs once the page
+ * has gone, so it never shows the gap.
+ *
+ *   const leave = useLeaveRecord(tracker.uri, TRACKERS_PATH)
+ *   leave(() => deleteTracker(tracker))
+ */
+export function useLeaveRecord(uri, fallback) {
+  const gone = useRef(null)
+  useEffect(
+    () => () => {
+      gone.current?.()
+      gone.current = null
+    },
+    [uri],
+  )
+  return useCallback(
+    (then) => {
+      let rest = null
+      gone.current = () => {
+        rest?.()
+        then()
+      }
+      rest = leaveRecord(uri, fallback)
+    },
+    [uri, fallback],
+  )
+}
+
+/**
+ * Whether the page a press was made on is still the one up, for a write that
+ * goes over the network before it moves on: `const here = pageHere()` at the
+ * press, `if (here())` once it has answered. Whoever has left stays where they
+ * went.
+ */
+export function pageHere() {
+  const { key } = getLocation() || {}
+  return () => getLocation()?.key === key
 }
 
 const modified = (e) => e && (e.defaultPrevented || e.button > 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)

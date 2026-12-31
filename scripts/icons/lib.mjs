@@ -51,23 +51,23 @@ export function readTokens() {
   return { light, dark }
 }
 
-// The mark's paints for brandMark.js#markSvg: the --mark-* tokens and the
+// The mark's paints for brandMark.js#markSvg: the --brand-* tokens and the
 // tile (--checkin), with the tile in dark and the ring a solid gets there
 // (--solid-ring) for a file that follows the device's scheme.
 export function markPaints({ light, dark } = readTokens()) {
   return {
     paints: {
       tile: light('checkin'),
-      sheet: light('mark-sheet'),
-      paper: light('mark-paper'),
-      paperFar: light('mark-paper-far'),
-      cell: light('mark-cell'),
-      brick: light('mark-brick'),
-      mustard: light('mark-mustard'),
-      moss: light('mark-moss'),
-      slate: light('mark-slate'),
-      plum: light('mark-plum'),
-      shadow: light('mark-shadow'),
+      sheet: light('brand-sheet'),
+      paper: light('brand-paper'),
+      paperFar: light('brand-paper-far'),
+      cell: light('brand-cell'),
+      brick: light('brand-brick'),
+      mustard: light('brand-mustard'),
+      moss: light('brand-moss'),
+      slate: light('brand-slate'),
+      plum: light('brand-plum'),
+      shadow: light('brand-shadow'),
     },
     dark: { tile: dark('checkin'), ring: dark('solid-ring') },
   }

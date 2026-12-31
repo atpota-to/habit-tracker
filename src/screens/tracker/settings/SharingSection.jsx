@@ -74,7 +74,7 @@ export default function SharingSection({ tracker, draft, patch, share, setShare,
         ) : (
           visibility
         )}
-        <p className={s.note}>What you logged before keeps the visibility it was logged with.</p>
+        <p className={s.note}>Off your profile also hides what you logged before. Public doesn’t share what you logged while it was off your profile.</p>
         {/* The one control New tracker uses too; a tracker with no mode of its own is open to everyone, as its viewers read it. */}
         <EngagementChoice
           value={draft.engagement || ''}

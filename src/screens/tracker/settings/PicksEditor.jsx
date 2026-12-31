@@ -7,15 +7,17 @@
 import { useId, useRef, useState } from 'react'
 import { Button, Chip, Field, FieldLabel, Icons } from '../../../ui'
 import { emptyPreset } from '../../../utils/trackerDraft.js'
-import { formatNum } from '../../../utils/format.js'
+import { typedNumber } from '../../../utils/scale.js'
+import { formatNum, viewerLocale } from '../../../utils/format.js'
 import { draftMeasure } from '../../../utils/trackerForm.js'
 import { decimalsFor, formatNumberIn } from '../../../utils/units.js'
 import s from './Form.module.css'
 
 export const MAX_PICKS = 12
 
+// A pick the draft holds, as a number.
 const figure = (v) => {
-  const n = Number(String(v).replace(',', '.'))
+  const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
 
@@ -52,8 +54,8 @@ export default function PicksEditor({ form }) {
     requestAnimationFrame(() => addRef.current?.focus())
   }
   const add = () => {
-    const n = figure(text)
-    if (n == null || String(text).trim() === '') {
+    const n = typedNumber(text, { locale: viewerLocale(), places: scale })
+    if (!Number.isFinite(n) || text.trim() === '') {
       setError('Use a number, like 5.')
       return
     }

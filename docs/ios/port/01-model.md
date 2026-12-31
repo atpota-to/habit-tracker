@@ -52,7 +52,7 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
    preservation strategy; it is not optional, because the web app already
    writes fields no lexicon declares (section 2.10).
 2. **Collection registry** (verbatim, `trackerService.js`): namespace
-   `to.atpota.tracker`; keys `number time list dataset game project entry
+   `app.ethogram`; keys `number time list dataset game project entry
    entryPart folder folderPart challenge challengeParticipant comment follow
    like block dashboard dashboardWidget(=dashboard.widget) preferences progress
    referral profile timer checkins checkin` (25). `checkins` (setup singleton)
@@ -117,11 +117,11 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
    `copyTracker`), except `joinChallengeByClone`, which writes `done: false` on
    every template milestone (see 7, item 8).
 10. **Spaces:** a permissioned record URI is
-    `at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
-    told apart from a public URI only by the literal second path segment
-    `space` (`isSpaceUri`). A public record may never store a space URI (the
-    leak rule). A private part names its public record (`entryPart.entry`,
-    `folderPart.folder`), never the reverse; a public folder never lists a
+    `at:space/{authority}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}`,
+    told apart from a public URI by its prefix alone, `at:space/` for
+    `at://` (`isSpaceUri`; `isAtUri` is true of both). A public record may
+    never store a space URI (the leak rule). A private part names its public
+    record (`entryPart.entry`, `folderPart.folder`), never the reverse; a public folder never lists a
     space tracker, so an area holding personal-space trackers keeps its whole
     order in its `folderPart`. `SPACE_COPY.notEncrypted` is the one sentence
     every surface offering a space must show, verbatim: a space is access
@@ -131,43 +131,45 @@ section 6); 480 in 45 since S0.8 and K2.1 to K2.1c (2026-12-17); 487 in
 
 ## 1. Inventory
 
-### 1.1 Lexicon files (27: 25 records, 2 spaces)
+### 1.1 Lexicon files (28: 25 records, 2 spaces, 1 permission set)
 
 | File (NSID) | Type | Key | Required | Purpose |
 |---|---|---|---|---|
-| `to.atpota.tracker.number` | record | `tid` | name, inputMethod, visibility, createdAt | Number tracker: one scaled int per local day; optional measure (`dimension`) and `metrics`. |
-| `to.atpota.tracker.time` | record | `tid` | name, visibility, createdAt | Time tracker: start/stop sessions, optional categories and `metrics`. |
-| `to.atpota.tracker.list` | record | `tid` | name, inputMethod, visibility, createdAt | List tracker: timestamped notes / composer pages / choice picks. |
-| `to.atpota.tracker.dataset` | record | `tid` | name, fields, visibility, createdAt | Dataset tracker (a "form"): typed multi-field rows + rollups, `metrics`, per-column visibility; a workout is a mode of it (`entryMode: workout`, `sport`, `routes`). |
-| `to.atpota.tracker.game` | record | `tid` | name, roundFields, visibility, createdAt | Game tracker: match sessions made of rounds, optional opponent/result. |
-| `to.atpota.tracker.project` | record | `tid` | name, milestones, visibility, createdAt | Project: manual and linked milestones, no goal. |
-| `to.atpota.tracker.entry` | record | `any` | tracker, date, visibility, createdAt | One datapoint/session/page/row/match for any non-project tracker; a workout row may carry a public `route`. |
-| `to.atpota.tracker.entryPart` | record | `any` | entry, tracker, fields, createdAt | **Space-only.** The private part of a public dataset row (its private columns' values, a private route), same rkey as its entry, in the personal space. |
-| `to.atpota.tracker.folder` | record | `tid` | name, members, visibility, createdAt | Ordered group of tracker/challenge AT-URIs (an "area" in the UI); also a group space's descriptor. |
-| `to.atpota.tracker.folderPart` | record | `any` | folder, members, createdAt | **Space-only.** An area's whole member order when it holds personal-space trackers, same rkey as its folder, in the personal space. |
-| `to.atpota.tracker.challenge` | record | `tid` | name, substrate, startDate, endDate, createdAt | Goal-driven challenge with clonable template and advisory allowlist. |
-| `to.atpota.tracker.challengeParticipant` | record | `any` | challenge, tracker, createdAt | Joins a challenge, binds own tracker. |
-| `to.atpota.tracker.comment` | record | `tid` | subject, text, createdAt | Comment/reply on a tracker/entry/challenge. |
-| `to.atpota.tracker.follow` | record | `any` | subject, createdAt | App follow of a DID. |
-| `to.atpota.tracker.like` | record | `any` | subject, createdAt | Like of an AT-URI. |
-| `to.atpota.tracker.block` | record | `any` | subject, createdAt | App-scoped block of a DID. |
-| `to.atpota.tracker.dashboard` | record | `tid` | title, widgets, createdAt | Report: ordered widget AT-URIs. |
-| `to.atpota.tracker.dashboard.widget` | record | `tid` | dashboard, type, createdAt | One chart/stat bound to a tracker. |
-| `to.atpota.tracker.preferences` | record | `literal:self` | createdAt | Synced UI preferences (+ Quick Log layout, the units system). |
-| `to.atpota.tracker.progress` | record | `literal:self` | createdAt | Equipped badge + claimedLevel. |
-| `to.atpota.tracker.referral` | record | `literal:self` | referrer, createdAt | Who referred this account. |
-| `to.atpota.tracker.profile` | record | `literal:self` | createdAt | App profile (displayName, bio, avatar, banner). |
-| `to.atpota.tracker.timer` | record | `literal:self` | tracker, startedAt, createdAt | The one running clock; exists only while running. |
-| `to.atpota.tracker.checkins` | record | `literal:self` | checkins, createdAt | Check-in setup: ids, names, ordered trackers, schedule shape, pauses. |
-| `to.atpota.tracker.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
-| `to.atpota.tracker.personal` | **space** | `literal:self` | n/a | One private space per account (10 collections, the two parts included); name "Private tracking". |
-| `to.atpota.tracker.group` | **space** | `tid` | n/a | Shared group/challenge space (11 collections, no parts); name "Tracker group". |
+| `app.ethogram.number` | record | `tid` | name, inputMethod, visibility, createdAt | Number tracker: one scaled int per local day; optional measure (`dimension`) and `metrics`. |
+| `app.ethogram.time` | record | `tid` | name, visibility, createdAt | Time tracker: start/stop sessions, optional categories and `metrics`. |
+| `app.ethogram.list` | record | `tid` | name, inputMethod, visibility, createdAt | List tracker: timestamped notes / composer pages / choice picks. |
+| `app.ethogram.dataset` | record | `tid` | name, fields, visibility, createdAt | Dataset tracker (a "form"): typed multi-field rows + rollups, `metrics`, per-column visibility; a workout is a mode of it (`entryMode: workout`, `sport`, `routes`). |
+| `app.ethogram.game` | record | `tid` | name, roundFields, visibility, createdAt | Game tracker: match sessions made of rounds, optional opponent/result. |
+| `app.ethogram.project` | record | `tid` | name, milestones, visibility, createdAt | Project: manual and linked milestones, no goal. |
+| `app.ethogram.entry` | record | `any` | tracker, date, visibility, createdAt | One datapoint/session/page/row/match for any non-project tracker; a workout row may carry a public `route`. |
+| `app.ethogram.entryPart` | record | `any` | entry, tracker, fields, createdAt | **Space-only.** The private part of a public dataset row (its private columns' values, a private route), same rkey as its entry, in the personal space. |
+| `app.ethogram.folder` | record | `tid` | name, members, visibility, createdAt | Ordered group of tracker/challenge AT-URIs (an "area" in the UI); also a group space's descriptor. |
+| `app.ethogram.folderPart` | record | `any` | folder, members, createdAt | **Space-only.** An area's whole member order when it holds personal-space trackers, same rkey as its folder, in the personal space. |
+| `app.ethogram.challenge` | record | `tid` | name, substrate, startDate, endDate, createdAt | Goal-driven challenge with clonable template and advisory allowlist. |
+| `app.ethogram.challengeParticipant` | record | `any` | challenge, tracker, createdAt | Joins a challenge, binds own tracker. |
+| `app.ethogram.comment` | record | `tid` | subject, text, createdAt | Comment/reply on a tracker/entry/challenge. |
+| `app.ethogram.follow` | record | `any` | subject, createdAt | App follow of a DID. |
+| `app.ethogram.like` | record | `any` | subject, createdAt | Like of an AT-URI. |
+| `app.ethogram.block` | record | `any` | subject, createdAt | App-scoped block of a DID. |
+| `app.ethogram.dashboard` | record | `tid` | title, widgets, createdAt | Report: ordered widget AT-URIs. |
+| `app.ethogram.dashboard.widget` | record | `tid` | dashboard, type, createdAt | One chart/stat bound to a tracker. |
+| `app.ethogram.preferences` | record | `literal:self` | createdAt | Synced UI preferences (+ Quick Log layout, the units system). |
+| `app.ethogram.progress` | record | `literal:self` | createdAt | Equipped badge + claimedLevel. |
+| `app.ethogram.referral` | record | `literal:self` | referrer, createdAt | Who referred this account. |
+| `app.ethogram.profile` | record | `literal:self` | createdAt | App profile (displayName, bio, avatar, banner). |
+| `app.ethogram.timer` | record | `literal:self` | tracker, startedAt, createdAt | The one running clock; exists only while running. |
+| `app.ethogram.checkins` | record | `literal:self` | checkins, createdAt | Check-in setup: ids, names, ordered trackers, schedule shape, pauses. |
+| `app.ethogram.checkin` | record | `any` | checkin, date, n, startedAt, createdAt | One check-in occurrence: answered/skipped/entries. |
+| `app.ethogram.personal` | **space** | `literal:self` | n/a | One private space per account (10 collections, the two parts included); title "Private tracking". |
+| `app.ethogram.group` | **space** | `tid` | n/a | Shared group/challenge space (11 collections, no parts); title "Tracker group". |
+| `app.ethogram.authFull` | **permission-set** | n/a | n/a | What a sign-in asks for, as one line on the host's consent page (#184, web D-33): the 23 records of the public repo, not the two parts. The backend's; the app never names it. |
 
 `scripts/validate-lexicons.js` rules (ported as `LexiconFixtureTests` over
 `<repo>/lexicons`, C-51; 6.14 lists them all): `lexicon === 1`; id starts
-`to.atpota.tracker.`; filename equals `${id}.json`; `defs.main.type` is
-`record` or `space`; a record has `defs.main.key` and `record.required`
-includes `createdAt`; a space has `key`, a non-blank `name`, a non-empty
+`app.ethogram.`; filename equals `${id}.json`; `defs.main.type` is
+`record`, `space` or `permission-set`; a record has `defs.main.key` and
+`record.required` includes `createdAt`; a space has `key`, a non-blank
+`title` of at most 64 characters and no `name`, a non-empty
 `collections` array with no `*` and every item an NSID with at least 3
 dot-separated segments. Since `ddecb23` it also asserts the cross-file
 invariants of Phase 8: `#goal`/`#cadence` byte-identical across the five
@@ -207,6 +209,7 @@ knownValues [`all`, `start`]. `node scripts/validate-lexicons.js` at
 | `#fieldValue` / `#round` / `#image` | entry (`#fieldValue` also by ref from `entryPart.fields`) | `FieldValue` / `GameRound` / `EntryImage` |
 | `#route` | entry (also by ref from `entryPart.route`) | `RouteValue` |
 | `#config` | dashboard.widget | `WidgetConfig` |
+| `#bskyGraph` | preferences | `BskyGraphChoice` (D-36; `27-bluesky-graph.md`) |
 | `#quickLog` / `#trackerItem` / `#folderItem` | preferences | `QuickLogLayout` / `QuickLogTrackerItem` / `QuickLogFolderItem` (+ enum `QuickLogItem`) |
 | `#checkin` / `#pause` / `#schedule` | checkins | `CheckinDef` / `PauseStretch` / `CheckinSchedule` |
 | blob (inline type) | entry `#image.image`, profile `avatar`/`banner` | `BlobRef` |
@@ -232,7 +235,7 @@ One superset `FieldDef` / `RollupDef` reads them all.
 
 | Name | Signature | Purpose |
 |---|---|---|
-| `NS` | `'to.atpota.tracker'` | Namespace, the only place to rename. |
+| `NS` | `'app.ethogram'` | Namespace, the only place to rename. |
 | `TRACKER_COLLECTIONS` | `{ key: nsid }` | Registry (section 3.1): 25 keys, `entryPart` and `folderPart` added at `ddecb23`. |
 | `TRACKER_SUBSTRATES` | `['number','time','list','dataset','game','project']` | Substrates with their own collection. |
 | `TRACKER_KINDS` | `= TRACKER_SUBSTRATES` | Deprecated alias. |
@@ -246,12 +249,13 @@ One superset `FieldDef` / `RollupDef` reads them all.
 | `loadOwnCollection` (private) | `async (agent, did, collection) => rec[]` | Generic paged read. |
 | `byNewest` (private) | comparator | `updatedAt \|\| createdAt` descending (`localeCompare`). |
 | `loadChallenges` / `loadParticipations` / `loadFollows` / `loadLikes` / `loadBlocks` / `loadDashboards` / `loadDashboardWidgets` | `async (agent, did) => rec[]` | Own collection, newest first. |
-| `isRecordNotFound` (private) | `(e) => bool` | `code==='RecordNotFound' \|\| status===404 \|\| /could not locate record/i`. |
-| `loadSingleton` (private) | `async (agent, did, collection) => { uri, cid, rkey:'self', value } \| null` | `getRecord(rkey 'self')`; null only when not found; other errors throw. |
+| `isRecordNotFound` (private) | `(e) => bool` | `code==='RecordNotFound'`, or `/could not locate record\|record not found/i` in the message; never the status alone (`utils/recordNotFound.js`, 00 C-250). |
+| `isRecordMissing` | `async (e, rkey, list) => bool` | `isRecordNotFound(e)`; else, of a 404 only, asks one page of the collection: true for a whole list without the record (`utils/recordNotFound.js`, 00 C-263). |
+| `loadSingleton` (private) | `async (agent, did, collection) => { uri, cid, rkey:'self', value } \| null` | `getRecord(rkey 'self')`; null only when missing (`isRecordMissing`); other errors throw. |
 | `loadPreferences` / `loadCheckins` / `loadRunningTimer` / `loadProgress` / `loadReferral` / `loadProfile` | `(agent, did) => Promise<singleton\|null>` | The six singletons (all via `loadSingleton`). |
 | `byOccurrence` | comparator | `date`, then `startedAt`, then `rkey`, ascending. |
 | `loadCheckinRecords` | `async (agent, did) => rec[]` | All occurrences, sorted `byOccurrence`. |
-| `loadBskyProfileRecord` | `async (agent, did) => value \| null` | `app.bsky.actor.profile/self`; any error → null. |
+| `loadBskyProfileRecord` | `async (agent, did) => value \| null` | `app.bsky.actor.profile/self` through `loadSingleton`: null only when there is none; a failed read throws. |
 | `updateTracker` | `async (agent, did, substrate, rkey, fields) => { substrate, rkey, uri, cid, value }` | getRecord, shallow merge, `$type`, `updatedAt`, putRecord. |
 | `deleteTracker` | `async (agent, did, substrate, rkey)` | deleteRecord (entry cascade is the store's job). |
 | `logNumber` | `async (agent, did, { trackerUri, date, value, note, visibility='unlisted' }) => { rkey, uri, cid, value }` | Number entry upsert at the day rkey. |
@@ -281,8 +285,8 @@ One superset `FieldDef` / `RollupDef` reads them all.
 **`src/constants/spaces.js`**: `SPACE_TYPES` (`personal`, `group` NSIDs),
 `PERSONAL_SKEY = 'self'`, `SPACE_COLLECTIONS` (personal gained `entryPart` and
 `folderPart` at `ddecb23`), `spaceAcceptsCollection(spaceType, collection)`,
-`POLICY` (`public`, `memberList`, `managingApp(app)`), `APP_ACCESS` (`open`,
-`allowList(allowed)`), `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
+`POLICY_TYPES`, `POLICY` (`personal()`, `member({…})`, `managed(app, {…})`),
+`PUBLISHED`, `policyLabel(policy)`, `DESTINATION`, `SPACE_COPY` (values verbatim in 3.15).
 
 **`src/constants/features.js`**: `SHOW_PROFILE_BANNER = false`.
 
@@ -291,7 +295,7 @@ One superset `FieldDef` / `RollupDef` reads them all.
 values only.
 
 **`src/utils/scale.js`**: `clampScale` (private), `toStored(value, scale=0)`,
-`fromStored(stored, scale=0)`, `formatStored(stored, scale=0)`.
+`fromStored(stored, scale=0)`.
 
 **`src/utils/tid.js`**: `tidFrom(micros, clockId = 0)` (pure, new at
 `ddecb23`: the TID of a given time and clock id, or null; its one caller is 09
@@ -335,7 +339,7 @@ entry's `route.polyline` (`sql/026`); it never
 sees a part (no firehose for spaces). `mcp/src/units.js` copies the unit
 factors (07's). `backend/lib/scopes.js` lists `APP_COLLECTIONS` (the 23
 non-space-only NSIDs of 3.1, sorted) and `SPACE_ONLY_COLLECTIONS =
-['to.atpota.tracker.entryPart', 'to.atpota.tracker.folderPart']`; never a
+['app.ethogram.entryPart', 'app.ethogram.folderPart']`; never a
 `repo:` grant for those two (`scripts/check-oauth-scopes.mjs` fails on
 drift from `lexicons/`).
 
@@ -371,10 +375,10 @@ with `now` 08:00, where the store's `importWorkouts` would date a new part as
 its workout, `createdAt` 07:00):
 
 ```json
-{"uri":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b",
- "value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},
- "part":{"uri":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/to.atpota.tracker.personal/self",
-  "value":{"$type":"to.atpota.tracker.entryPart","entry":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},
+{"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b",
+ "value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},
+ "part":{"uri":"at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at:space/did:plc:me/app.ethogram.personal/self",
+  "value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},
   "entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}
 ```
 
@@ -541,7 +545,7 @@ app writes exactly `{ visibility }` (09 `workout.cleanRoutes`, which drops
 workout outside a space).
 
 **`#route`** (entry `route`; `entryPart.route` refs
-`to.atpota.tracker.entry#route`; D-28): `polyline` (R) string(7200), Google's
+`app.ethogram.entry#route`; D-28): `polyline` (R) string(7200), Google's
 encoded polyline at precision 5, latitude first (ASCII, so bytes = chars);
 `trimmed` int min 0, metres cut along the path from each end. A public route
 (in the entry) carries `trimmed` (500 as written by 09 `route.storedRoute`);
@@ -640,7 +644,7 @@ Note the time lexicon's description still says the running clock is
 device-local; that is stale. The running clock is the `timer` singleton
 (2.7), device-local only for a tracker in a space.
 
-### 2.4 `to.atpota.tracker.entry` (key `any`)
+### 2.4 `app.ethogram.entry` (key `any`)
 
 | Key | Type | Written for | Notes |
 |---|---|---|---|
@@ -664,12 +668,12 @@ device-local; that is stale. The running clock is the `timer` singleton
 | `backfill` | boolean | number (connected), dataset (an imported workout) | Imported history (before `connectedAt`), or an import that started more than 48 h before it was imported; written only when true; kept by `editDay`, and by a re-import of a held row. |
 | `createdAt` | datetime (R) | all | |
 
-**`to.atpota.tracker.entryPart`** (key `any`; space-only: written only into
+**`app.ethogram.entryPart`** (key `any`; space-only: written only into
 the owner's personal space, skey `self`; the rkey is its public entry's):
 `entry` (R) at-uri, the PUBLIC entry, same rkey; `tracker` (R) at-uri, the
 public dataset (denormalized); `fields` (R) array(32) of
-`to.atpota.tracker.entry#fieldValue`, the private columns' values (`[]` when
-the part holds only a route); `route` `to.atpota.tracker.entry#route`, a
+`app.ethogram.entry#fieldValue`, the private columns' values (`[]` when
+the part holds only a route); `route` `app.ethogram.entry#route`, a
 private route, whole (no `trimmed`); `createdAt` (R) datetime; `updatedAt`
 datetime. The public entry never names its part. A part whose entry is gone
 is ignored (kept, never joined, never swept: 08, 02).
@@ -692,7 +696,7 @@ its writers split the order (08 `areas.splitMembers`) and put the whole
 order in a `folderPart` when any member is a personal-space tracker. The
 folder record itself gained no key at `ddecb23` (its description changed).
 
-**`to.atpota.tracker.folderPart`** (key `any`; space-only: the owner's
+**`app.ethogram.folderPart`** (key `any`; space-only: the owner's
 personal space, skey `self`; the rkey is its folder's): `folder` (R) at-uri,
 the PUBLIC folder, same rkey; `members` (R) array(1000) at-uri, the area's
 whole order, public URIs and personal-space tracker URIs together, never a
@@ -768,12 +772,14 @@ default `sky`; `uiStyle` enum[`default`,`anisota`] default `default`;
 `quickLog` `#quickLog`; `navOrder` array(8) of
 enum[`trackers`,`feed`,`insights`,`challenges`,`profile`] (right-hand frame);
 `onboardedAt` datetime; `defaultEngagement` enum default `everyone`;
-`defaultVisibility` enum[`public`,`unlisted`] default `unlisted`;
+`defaultVisibility` enum[`public`,`unlisted`] default `public` (D-35; `unlisted` before);
 `showStreak` boolean default false; `haptics` boolean default true;
 `createdAt` (R), `updatedAt`. Off-lexicon: `autoShareEnabled` boolean.
 Exact JS reads (they are not plain "absent → default"): `haptics !== false`;
 `autoShareEnabled !== false` (absent = on); `showStreak === true`;
-`defaultVisibility === 'public' ? 'public' : 'unlisted'`;
+`healthData.startsAs(preferences, { known })` for `defaultVisibility` (D-35):
+`public` or `unlisted` as stored; absent is `public`, but `unlisted` while no
+preferences record has been read (`known` false); any other value `unlisted`;
 `defaultEngagement || 'everyone'`.
 
 **`#quickLog`**: `items` array of union [`#trackerItem`,`#folderItem`];
@@ -813,7 +819,7 @@ unknown reads as `day`; a week starts Monday); `days` array(7) of int[1..7]
 Clock times, random windows and reminders are device-local and must never be
 written into this record.
 
-### 2.8 `to.atpota.tracker.checkin` (one occurrence, key `any`)
+### 2.8 `app.ethogram.checkin` (one occurrence, key `any`)
 
 `checkin` (R) string(32) (a `#checkin.id`, not a URI); `date` (R) string(10)
 `YYYY-MM-DD`; `n` (R) int[1..99]; `answered` array(64) at-uri; `skipped`
@@ -825,12 +831,12 @@ datetime; `createdAt` (R), `updatedAt`. rkey = `<checkin>-<date>-<n>`. Empty
 
 ### 2.9 Space declarations
 
-**`to.atpota.tracker.personal`**: key `literal:self`; name `Private tracking`;
+**`app.ethogram.personal`**: key `literal:self`; title `Private tracking`;
 collections (in order): number, time, list, dataset, game, project, entry,
 folder, entryPart, folderPart (the last two added at `ddecb23`; only this
 space declares them).
 
-**`to.atpota.tracker.group`**: key `tid`; name `Tracker group`; collections (in
+**`app.ethogram.group`**: key `tid`; name `Tracker group`; collections (in
 order): challenge, challengeParticipant, number, time, list, dataset, game,
 project, entry, folder, comment.
 
@@ -880,8 +886,8 @@ declared on time, game and project only; `trigger` nowhere;
    the trackers' less `startDate`, `countFrom` and `checkpoints` (#177), each
    other property byte-identical (6.14 item 2).
 8. The build spec lists 4 substrates and 15 lexicons; the tree has 6
-   substrates (time, game added) and 27 files (25 records, 2 spaces). The
-   tree wins.
+   substrates (time, game added) and 28 files (25 records, 2 spaces and,
+   since #184, a permission set). The tree wins.
 9. The group descriptor folder (`spaceService.writeSpaceDescriptor`) cuts
    `description` to 3000 UTF-16 code units, more than the folder lexicon's
    `description` limit (2000 bytes / 1000 graphemes). Port the JS cut as is;
@@ -929,7 +935,7 @@ declared on time, game and project only; `trigger` nowhere;
 ### 3.1 Namespace and collection registry (verbatim)
 
 ```js
-export const NS = 'to.atpota.tracker'
+export const NS = 'app.ethogram'
 export const TRACKER_COLLECTIONS = {
   number: `${NS}.number`, time: `${NS}.time`, list: `${NS}.list`, dataset: `${NS}.dataset`,
   game: `${NS}.game`, project: `${NS}.project`, entry: `${NS}.entry`,
@@ -960,8 +966,8 @@ export const TRACKER_SUBSTRATES = ['number', 'time', 'list', 'dataset', 'game', 
   dataset, game, project, entry, entryPart, folder, folderPart, challenge,
   challengeParticipant, comment, follow, like, block, dashboard,
   dashboardWidget, preferences, progress, referral, profile, timer, checkins,
-  checkin`, each `to.atpota.tracker.<key>` except `dashboardWidget` →
-  `to.atpota.tracker.dashboard.widget`.
+  checkin`, each `app.ethogram.<key>` except `dashboardWidget` →
+  `app.ethogram.dashboard.widget`.
 - Space-only collections: `entryPart`, `folderPart` (the backend's
   `SPACE_ONLY_COLLECTIONS`). The other 23, sorted, are the backend's
   `APP_COLLECTIONS` (one `repo:` OAuth scope each; checked with node: equal).
@@ -1091,32 +1097,47 @@ alphabets and do not collide in practice.
 
 ```
 public record:  at://{did}/{collection}/{rkey}
-space:          at://{authority}/space/{spaceType}/{skey}
-space record:   at://{authority}/space/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
+space:          at:space/{authority}/{spaceType}/{skey}
+space record:   at:space/{authority}/{spaceType}/{skey}/{authorDid}/{collection}/{rkey}
 ```
+
+The live form since 2026-12-27 (C-290). The alpha's
+`at://{authority}/space/{spaceType}/{skey}/…` is not read: it is an ordinary
+`at://` string that names no space. The app's own **paths** keep
+`/space/{authority}/{type}/{skey}/{did}/{collection}/{rkey}` (06 §2.30, 11).
 
 Exact helper semantics (`spaceUri.js`):
 
 - `buildSpaceUri(a, t, k)`: null if any argument is falsy (`''` included), else
-  `at://a/space/t/k`.
+  `at:space/a/t/k`. The parts are not checked otherwise.
 - `buildSpaceRecordUri(s, d, c, r)`: null if any falsy, else `${s}/${d}/${c}/${r}`.
-- `isSpaceUri(u)`: `typeof u === 'string' && u.startsWith('at://') && u.slice(5).split('/')[1] === 'space'`.
-- `parseSpaceUri(u)`: null unless `isSpaceUri`; `parts = u.slice(5).split('/')`;
-  `[authority, , type, skey, did, collection, rkey] = parts`; null if
-  `authority`, `type` or `skey` is falsy; result
-  `{ authority, type, skey, spaceUri: buildSpaceUri(...), did: did || null, collection: collection || null, rkey: rkey || null }`.
-  Extra segments beyond the 7th are ignored. **JS `split` keeps empty
+- `isSpaceUri(u)`: `typeof u === 'string' && u.startsWith('at:space/')`,
+  whatever follows: `at:space/` alone is one, and `parseSpaceUri` rejects it.
+- `isAtUri(u)`: a string that starts `at://`, or `isSpaceUri(u)`. **A test for
+  `at://` says no to every space address**, and nothing fails: a row opens the
+  wrong page, a report can't be sent. So "is this an address?" is
+  `SpaceURI.isAtURI`, and a bare `at://` test stays only where the web has one
+  because the value must be public (05 `checkinWrites`, 02's occurrences).
+- `parseSpaceUri(u)`: null unless `isSpaceUri`; `parts =
+  u.slice('at:space/'.length).split('/')`; null unless there are exactly 3 or
+  6; `[authority, type, skey, did, collection, rkey] = parts`; null if
+  `authority` isn't a DID (`/^did:[a-z]+:[A-Za-z0-9._:%-]+$/`, never a handle)
+  or `type` or `skey` is empty, and of 6 if `did` isn't a DID or `collection`
+  or `rkey` is empty; result
+  `{ authority, type, skey, spaceUri: buildSpaceUri(...), did, collection, rkey }`,
+  the last three null for a space's own address. **JS `split` keeps empty
   segments and cuts at every `/` code unit**; the built Swift works on the
   UTF-8 bytes throughout (`split(separator: UInt8(ascii: "/"),
   omittingEmptySubsequences: false)` over `utf8`, comparisons by bytes): a
   `Character` split would not cut a `/` followed by a combining mark
-  (`"at://x/\u{301}space/a/b"` is not a space URI and its `rkeyOf` is `b`;
-  `"at://x/space/a\u{301}/b/\u{301}"` is one, with `did` `"\u{301}"`), and
+  (`"at:space/did:plc:x/\u{301}a/b"` has three parts), the DID is matched by
+  hand, since a regex's `$` may take a line break at the end where JS's
+  doesn't, and
   Swift's `==` on `String` calls canonically equivalent text equal
   (`"\u{e9}" == "e\u{301}"`) where JS `===` does not, so `sameRepo` of those
   two is false, as of `"\u{212a}"` and `"K"` (Node 22; `SpaceURITests`).
 - `spaceOfUri(u)`: `parseSpaceUri(u)?.spaceUri || null`.
-- `rkeyOfUri(u)`: space form → parsed `rkey || null`; non-string → null;
+- `rkeyOfUri(u)`: `isSpaceUri` → parsed `rkey || null`; non-string → null;
   otherwise `parts = u.split('/')` and `parts.length >= 5 ? parts[last] : null`
   (no `at://` check; `"at://did/c/"` returns `""`, an empty string, not null).
 - `shortSpaceLabel(s)`: `''` if not parseable; `leaf = type.split('.').pop()`;
@@ -1153,8 +1174,8 @@ point into another space become plain not-done steps (`keepReachableLinks`).
 **The private parts** (D-26, D-27; since `ddecb23`):
 
 ```
-entryPart:   at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.entryPart/{entry rkey}
-folderPart:  at://{did}/space/to.atpota.tracker.personal/self/{did}/to.atpota.tracker.folderPart/{folder rkey}
+entryPart:   at:space/{did}/app.ethogram.personal/self/{did}/app.ethogram.entryPart/{entry rkey}
+folderPart:  at:space/{did}/app.ethogram.personal/self/{did}/app.ethogram.folderPart/{folder rkey}
 ```
 
 (08 `fieldPrivacy.partRecordUri(personal, did, rkey)` and
@@ -1198,7 +1219,6 @@ function clampScale(scale) {
 }
 export function toStored(value, scale = 0)   { const s = clampScale(scale); return Math.round(Number(value) * 10 ** s) }
 export function fromStored(stored, scale = 0) { const s = clampScale(scale); return Number(stored) / 10 ** s }
-export function formatStored(stored, scale = 0) { const s = clampScale(scale); return fromStored(stored, s).toFixed(s) }
 ```
 
 - `Number.isFinite` does **not** coerce: a string scale `"2"`, `null`,
@@ -1215,17 +1235,10 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   `Number.isFinite` first. Swift: `toStored(_ value: Double, scale:) -> Int?`
   returns nil when the product is not finite or outside `Int` range; string
   coercion is the caller's job via `jsNumber` (section 4.11).
-- `formatStored` is `fromStored(stored, s).toFixed(s)`. Its only call site
-  passes an integer (`formatStored(Math.round(n * 10 ** s), s)`), and the JS
-  still divides it as a double first, so the result is the integer's own
-  digits (sign, integer part, `.`, the fraction zero-padded to `s` digits:
-  `5,2 → "0.05"`, `-5,1 → "-0.5"`, `0,2 → "0.00"`) only while the quotient
-  holds them: exact for every `|stored|` below 2^52 (about 4.5e15) at every
-  scale, and up to 2^53 at `s = 0`; past 2^52 the last digit can differ
-  (`formatStored(8215986821699064, 5)` is
-  `"82159868216.99065"` in Node and in Swift, not `…99064`). The Swift
-  `formatStored(_: Int, scale:)` goes through the double as the JS does. For a non-integer
-  input `toFixed` rounds the exact binary value with ties to the larger
+- `formatStored` (`fromStored(stored, s).toFixed(s)`) had no caller left and is
+  gone from both apps (2026-12-26): a figure is printed by `formatPlaces` or
+  `formatFixed` (04 §2.0.2), in its reader's signs. For what still goes
+  through `jsToFixed`: `toFixed` rounds the exact binary value with ties to the larger
   magnitude (`1.25.toFixed(1) = "1.3"`, `(-1.25).toFixed(1) = "-1.3"`,
   `1.005.toFixed(2) = "1.00"`), and `|x| >= 1e21` returns `String(x)`. Never use
   `String(format: "%.*f")`: glibc/Darwin printf rounds exact ties to even.
@@ -1280,7 +1293,8 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
   leaves out; none is ever written by this app (writers emit `toISOString()`),
   so nil is safe for the model. GPX files do carry the first and third, so
   09's GPX reader asks for them by name (`forms: .gpx`, C-116, 4.13);
-  no record read does. An impossible calendar date
+  so do the reads of what other apps wrote: a connected collection's dates and
+  a group's invites. No record of this app's own is read so. An impossible calendar date
   (`2026-02-30`) rolls over to `2026-03-02` in V8 (Node, Chrome); engines
   differ here and no code path relies on it; Swift returns nil. Example
   (Europe/London, BST): `new Date('2026-10-20')` = `2026-10-20T00:00:00.000Z`
@@ -1301,7 +1315,7 @@ export function formatStored(stored, scale = 0) { const s = clampScale(scale); r
 
 | Substrate | `value` | Other keys written | Writer |
 |---|---|---|---|
-| number | scaled int (toggle 1/0) | `note` only if truthy; `backfill:true` kept on edit; `auto` dropped on manual edit | `logNumber`, `editDay`, `stepCounter`, `tapToggle` |
+| number | scaled int (toggle 1/0) | `note` when one is given, else the day's own (00 C-257); `backfill:true` kept on edit; `auto` dropped on manual edit | `logNumber`, `editDay`, `stepCounter`, `tapToggle` |
 | number (connected) | derived scaled int | `auto: true`, `backfill: true` only if before `connectedAt` day, `createdAt = ${date}T12:00:00.000Z` | `syncConnectedTracker` |
 | time | `max(0, round(seconds))` | `startedAt`, `endedAt` (full ISO), `choice` (category, trimmed, if non-empty), `note` (trimmed, if non-empty) | `addTimeEntry`, `editTimeEntry` |
 | list | `1` always | `note` (text), `choice`, `title` (trimmed, only if non-empty), `images` (≤ 4) | `addListEntry`; svc `appendEntry` |
@@ -1428,11 +1442,14 @@ the entry's.
   whose `value.tracker === trackerUri` (exact string equality).
   `loadEntriesByTracker` skips entries with a falsy `tracker`.
 - Singleton reads: `getRecord(repo, collection, rkey: 'self')`. Not found
-  (`code === 'RecordNotFound'` or `status === 404` or message matching
-  `/could not locate record/i`) → `null`; **every other error throws** (a
+  (`code === 'RecordNotFound'` or a message matching `/could not locate
+  record|record not found/i`; a bare 404 is settled by one page of the
+  collection's list, 00 C-250, C-263) → `null`;
+  **every other error throws** (a
   failed read must never look like an absent record, or the next merge-write
   rebuilds the record from `{}`). A found record with no value reads as `{}`.
-- `loadBskyProfileRecord` swallows every error (null).
+- `loadBskyProfileRecord` reads as a singleton does: `null` is a host that has
+  none, and a failed read throws (the import says it couldn't, 13 §15.3).
 - Comparators (all ascending unless noted; JS `localeCompare` on strings;
   `Array#sort` is stable):
   - `byEntryTime`: `String(a.value?.date || '')` vs b, then `String(a.value?.createdAt || '')`.
@@ -1450,7 +1467,8 @@ the entry's.
   `workout.cleanRoutes`: deletes only, each returning the same object when
   nothing changes);
   if `visibility` is undefined use `getDefaultVisibility()` =
-  `preferences.defaultVisibility === 'public' ? 'public' : 'unlisted'` (D-6);
+  `healthData.startsAs(preferences, { known })` (D-6, D-35: Public when never
+  set, `unlisted` until the preferences are read);
   then `cleanPrompt(record)` (trim + 120 code points, removed when empty);
   forced `unlisted` in a space; `source` deleted when `!canReference(space, source.uri)`;
   `milestones` (if an array) through `keepReachableLinks(ms, space)`; if
@@ -1659,17 +1677,24 @@ export const SPACE_COLLECTIONS = {
   [SPACE_TYPES.group]:    [challenge, challengeParticipant, number, time, list, dataset, game, project, entry, folder, comment],
 }   // byte-identical to the lexicons' `collections` (validate-lexicons.js asserts it); the OAuth `space:` grant defaults to this set
 spaceAcceptsCollection(spaceType, collection) = (SPACE_COLLECTIONS[spaceType] || []).includes(collection)
+export const POLICY_TYPES = {      // every host knows these three; a group's host adds org.atgrp.policy
+  personal: 'com.atproto.personalspace.policy',
+  member:   'com.atproto.memberspace.policy',
+  managed:  'com.atproto.managedspace.policy',
+}
 export const POLICY = {
-  public:     { $type: 'com.atproto.simplespace.defs#publicPolicy' },
-  memberList: { $type: 'com.atproto.simplespace.defs#memberListPolicy' },
-  managingApp: (managingApp) => ({ $type: 'com.atproto.simplespace.defs#managingAppPolicy', managingApp }),
+  personal: () => ({ $type: POLICY_TYPES.personal }),
+  member: ({ publicRead = false, publicWrite = false, allowedApps, publishPolicy = true, publishMembers = true } = {}) => ({
+    $type: POLICY_TYPES.member, publicRead, publicWrite,
+    ...(Array.isArray(allowedApps) && allowedApps.length ? { allowedApps } : {}),
+    publishPolicy, publishMembers,
+  }),
+  managed: (managingApp, { publishPolicy = false } = {}) => ({ $type: POLICY_TYPES.managed, managingApp, publishPolicy }),
 }
-export const APP_ACCESS = {
-  open: { $type: 'com.atproto.simplespace.defs#open' },
-  allowList: (allowed) => ({ $type: 'com.atproto.simplespace.defs#allowList', allowed }),
-}
-policyLabel(p): t = p?.$type || ''; t.endsWith('#publicPolicy') → 'Anyone';
-  '#memberListPolicy' → 'Members only'; '#managingAppPolicy' → 'App-decided'; else 'Unknown'
+// What the host writes into the authority's own repo in the space when the policy says so; only that copy counts.
+export const PUBLISHED = { policy: 'com.atproto.space.policy', member: 'com.atproto.memberspace.member' }
+policyLabel(p): t = p?.$type || ''; personal → 'Only you'; member → p.publicRead ? 'Anyone' : 'Members only';
+  managed → 'App-decided'; 'org.atgrp.policy' → p.publicRead ? 'Anyone' : 'By role'; else 'Unknown'
 export const DESTINATION = { public: 'public', personal: 'personal', group: 'group' }
 export const SPACE_COPY = {
   publicLabel:   'Public network',
@@ -1679,17 +1704,18 @@ export const SPACE_COPY = {
   groupLabel:    'Group space',
   groupSub:      'Only members of the group can read it.',
   notEncrypted:  'A space limits who can ask for the data. It isn’t encrypted: the server that hosts your account, and any app you sign in to, can still read it.',
-  alpha:         'Spaces are still alpha across the Atmosphere. Treat anything you put in one as testable, not durable.',
+  beta:          'Spaces are new across the Atmosphere and may still change.',
   unsupported:   'Your PDS doesn’t serve spaces yet. Everything still works on the public network; this turns on by itself once your host ships support.',
 }
 ```
 
 `notEncrypted` is D-8's sentence (decided 2026-10-20; 00 I-1): no em dash,
 one U+2019 (right single quote, in `isn’t`); `unsupported` contains U+2019
-too. All nine `SPACE_COPY` values were re-printed with node at `2ac5180`:
-`alpha` changed there (#173, the Atmosphere wording: it said "alpha software
-on the AT Protocol side"), the other eight are unchanged since `ddecb23`.
-K1.2's `SpaceCopy.alpha` already holds the new text (`SpacesTests`). Copy
+too. All nine `SPACE_COPY` values were re-printed with node at `fe7dc45`
+(#185): `alpha` is `beta` there, the other eight are unchanged since
+`ddecb23`. The personal space takes `personal()`, a private group `member()`,
+which publishes its policy and its members to whoever may read it: that is how
+a member sees who else is in it (03 §2.8.2). Copy
 them byte for byte; check-spaces asserts that no other copy it
 collects rewords "not encryption".
 
@@ -1699,13 +1725,13 @@ the blob stays on the record and must be preserved).
 ### 3.16 `app.js` constants (verbatim)
 
 ```js
-export const APP_NAME = '[App name]'
+export const APP_NAME = 'Ethogram'
 export const APP_SHORT_NAME = APP_NAME
-export const APP_TAGLINE = 'Check in once or twice a day. Track anything.'
+export const APP_TAGLINE = 'Track anything in your life, alone or with friends.'
 export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own account.`
 ```
 
-- `APP_NAME` is the placeholder until D-14 names the app (00 I-2). It is the
+- `APP_NAME` is D-14's name, decided 2026-12-27 (00 I-2). It is the
   one name every web surface reads: the screens through
   `screens/auth/Brand.jsx` and `screens/auth/authWords.js` (re-exports),
   composed posts and link cards through `utils/shareText.js` (re-export;
@@ -1723,8 +1749,8 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
   `screens/landing/Landing.jsx` writes those words in its JSX rather than
   importing the constant (11 quotes them there). `APP_DESCRIPTION` is the
   manifest's and `index.html`'s description.
-- All four are plain ASCII (no curly quote, no dash). `APP_NAME` is 10 UTF-16
-  units, `APP_TAGLINE` 45, `APP_DESCRIPTION` 82.
+- All four are plain ASCII (no curly quote, no dash). `APP_NAME` is 8 UTF-16
+  units, `APP_TAGLINE` 51, `APP_DESCRIPTION` 88.
 
 ---
 
@@ -1756,15 +1782,15 @@ export const APP_DESCRIPTION = `${APP_TAGLINE} Your data lives in your own accou
 | `Model/Records/PartRecords.swift` (new, `ddecb23`) | `EntryPartValue`, `FolderPartValue` (the two space-only records). |
 | `Model/Records/SocialRecords.swift` | `FolderValue`, `ChallengeValue`, `ChallengeTemplate`, `ChallengeParticipantValue`, `CommentValue`, `FollowValue`, `LikeValue`, `BlockValue`. |
 | `Model/Records/ReportRecords.swift` | `DashboardValue`, `DashboardWidgetValue`, `WidgetConfig`. |
-| `Model/Records/Singletons.swift` | `PreferencesValue`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
+| `Model/Records/Singletons.swift` | `PreferencesValue`, `BskyGraphChoice`, `QuickLogLayout`, `QuickLogItem`, `QuickLogTrackerItem`, `QuickLogFolderItem`, `ProgressValue`, `ReferralValue`, `ProfileValue`, `TimerValue`. |
 | `Model/Records/Checkins.swift` | `CheckinsValue`, `CheckinDef`, `PauseStretch`, `CheckinSchedule`, `CheckinOccurrenceValue`. |
 | `Model/Kinds.swift` | `kinds.js` constants and predicates. |
-| `Model/Spaces.swift` | `SpaceType` (with `collections`, the JS `SPACE_COLLECTIONS`), `personalSkey` (`"self"`), `spaceAcceptsCollection`, `SpacePolicy`, `AppAccess`, `policyLabel`, `SpaceCopy` (`TrackerDestination` is in `Enums.swift`). |
+| `Model/Spaces.swift` | `SpaceType` (with `collections`, the JS `SPACE_COLLECTIONS`), `personalSkey` (`"self"`), `spaceAcceptsCollection`, `SpacePolicy`, `SpacePublished`, `policyLabel`, `SpaceCopy` (`TrackerDestination` is in `Enums.swift`). |
 | `Model/Features.swift` | `FeatureFlags.showProfileBanner = false`, `FeatureFlags.healthCopying = true` (25's flag, the App Review fallback of 25 §10.2). |
 | `Model/AppInfo.swift` | `AppInfo` (`app.js`, section 4.17): `name`, `shortName`, `tagline`, `description`. |
 | `Model/RecordOrder.swift` | `byEntryTime`, `byOccurrence`, `byNewest`, `stableSorted(by:)`. |
 | `Model/RecordBuilders.swift` | Pure halves of `trackerService.js` (record shapes, `stripLinkedDone`, `toggledMilestones`, `projectPercent`, tracker create/update merges). |
-| `Util/Scale.swift` | `Scale.clamp` (three overloads), free `toStored`, `fromStored`, `formatStored`. |
+| `Util/Scale.swift` | `Scale.clamp` (three overloads), free `toStored`, `fromStored`. |
 | `Util/Core/JSCoercion.swift` | `jsTruthy`, `jsNumber` (and `jsNumber(string:)`, the whole `StringToNumber` grammar), `jsString` (JS coercions for util ports; K1.2). |
 | `Util/Core/JSNumber.swift` | `jsRound`, `jsNumberString`, `jsToFixed` (K1.1). |
 | `Util/Core/JSText.swift` | 06's `JSText` (was `JSString.swift`): `clampCodePoints`, UTF-16 slicing, `utf8Equal`, `trim`, grapheme and byte clamps (K1.1). |
@@ -2110,7 +2136,7 @@ public struct RepoRecord: Sendable, Hashable, Identifiable, Codable {
     public init(persisted: JSONObject, defaultCollection: String, did: String?) throws
 }
 public extension CodingUserInfoKey {
-    static let trackerDid: CodingUserInfoKey   // rawValue "to.atpota.tracker.did"; a String DID
+    static let trackerDid: CodingUserInfoKey   // rawValue "app.ethogram.did"; a String DID
 }
 public extension RepoRecord {
     var substrate: Substrate? { get }                 // Substrate(collection:); nil for a non-tracker
@@ -2170,7 +2196,7 @@ public struct JoinedPart: Sendable, Hashable, Codable {
     public var cid: String?
     public var rkey: String                // = the entry's rkey
     public var space: String?              // the personal space URI (always set by the store)
-    public var value: JSONObject           // the to.atpota.tracker.entryPart record
+    public var value: JSONObject           // the app.ethogram.entryPart record
     public var entryFields: [JSONValue]?   // the public entry's own `fields` as stored; nil = it had no `fields` key
     public var lens: EntryPartValue { EntryPartValue(raw: value) }
     public var record: RepoRecord { get }  // RepoRecord(uri:rkey:cid:collection: entryPart nsid, space:value:)
@@ -2604,7 +2630,7 @@ public struct PreferencesValue: LexiconRecord {  // .preferences, rkey self
     var effectiveScheme: PaletteScheme { scheme ?? .sky }
     var effectiveUIStyle: UIStyle { uiStyle ?? .default }
     var effectiveDefaultEngagement: Engagement { defaultEngagement ?? .everyone }      // unknown → everyone
-    var effectiveDefaultVisibility: TrackerVisibility { defaultVisibility == .public ? .public : .unlisted }  // JS `=== 'public'`
+    var effectiveDefaultVisibility: TrackerVisibility { HealthData.startsAs(raw) }    // absent → public (D-35), unknown → unlisted
     var effectiveShowStreak: Bool { raw["showStreak"] == .bool(true) }                // JS `=== true`
     var effectiveHaptics: Bool { raw["haptics"] != .bool(false) }
     var effectiveAutoShareEnabled: Bool { raw["autoShareEnabled"] != .bool(false) }   // JS `!== false`
@@ -2654,7 +2680,7 @@ public struct CheckinOccurrenceValue: LexiconRecord {   // .checkin
 ### 4.8 Collections and substrates
 
 ```swift
-public let trackerNS = "to.atpota.tracker"   // the one place to rename
+public let trackerNS = "app.ethogram"   // the one place to rename
 
 public enum TrackerCollection: String, CaseIterable, Sendable, Codable {   // order = TRACKER_COLLECTIONS key order (25 at ddecb23)
     case number, time, list, dataset, game, project, entry
@@ -2748,16 +2774,15 @@ public let personalSkey = "self"
 /// JS spaceAcceptsCollection(spaceTypeNsid, collectionNsid): false for any foreign space type.
 public func spaceAcceptsCollection(_ spaceType: String?, _ collection: String) -> Bool
 public enum SpacePolicy {
-    public static let `public`: JSONObject = ["$type": "com.atproto.simplespace.defs#publicPolicy"]
-    public static let memberList: JSONObject = ["$type": "com.atproto.simplespace.defs#memberListPolicy"]
-    public static func managingApp(_ app: String) -> JSONObject { ["$type": "com.atproto.simplespace.defs#managingAppPolicy", "managingApp": .string(app)] }
+    static let personalType, memberType, managedType, groupType: String      // POLICY_TYPES, and "org.atgrp.policy"
+    public static let personal: JSONObject                                   // POLICY.personal()
+    public static func member(publicRead: Bool = false, publicWrite: Bool = false, allowedApps: [JSONValue] = [],
+                              publishPolicy: Bool = true, publishMembers: Bool = true) -> JSONObject
+    public static func managed(_ app: String, publishPolicy: Bool = false) -> JSONObject
 }
-public enum AppAccess {
-    public static let open: JSONObject = ["$type": "com.atproto.simplespace.defs#open"]
-    public static func allowList(_ allowed: JSONValue) -> JSONObject { ["$type": "com.atproto.simplespace.defs#allowList", "allowed": allowed] }
-}
-public func policyLabel(_ policy: JSONObject?) -> String   // "Anyone" | "Members only" | "App-decided" | "Unknown"; the $type's end compared by code units; a missing or non-string $type is "Unknown" (the JS throws on a truthy non-string; nothing writes one)
-public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, alpha, unsupported: String }  // 3.15 verbatim
+public enum SpacePublished { public static let policy, member: String }      // PUBLISHED
+public func policyLabel(_ policy: JSONObject?) -> String   // "Only you" | "Anyone" | "Members only" | "App-decided" | "By role" | "Unknown"; a missing or non-string $type is "Unknown"
+public enum SpaceCopy { public static let publicLabel, publicSub, personalLabel, personalSub, groupLabel, groupSub, notEncrypted, beta, unsupported: String }  // 3.15 verbatim
 ```
 
 (Shorthand, here and in 4.9: a `static let` with no initializer does not
@@ -2775,10 +2800,11 @@ public struct ParsedSpaceURI: Sendable, Hashable {
     public let did: String?, collection: String?, rkey: String?
 }
 public enum SpaceURI {
-    public static let marker = "space"
+    public static let prefix = "at:space/"                 // the app's own paths begin "/space/" (06 Permalinks)
     public static func build(authority: String?, type: String?, skey: String?) -> String?          // nil if any nil/empty
     public static func buildRecord(spaceUri: String?, authorDid: String?, collection: String?, rkey: String?) -> String?
     public static func isSpace(_ uri: String?) -> Bool
+    public static func isAtURI(_ uri: String?) -> Bool     // public, or in a space
     public static func parse(_ uri: String?) -> ParsedSpaceURI?
     public static func spaceOf(_ uri: String?) -> String?
     public static func rkeyOf(_ uri: String?) -> String?   // may return "" exactly where JS does
@@ -2787,8 +2813,8 @@ public enum SpaceURI {
     public static func sameRepo(_ a: String?, _ b: String?) -> Bool
 }
 // Implementation notes (as built): every function works on the UTF-8 bytes, as the JS works on code
-// units: the "at://" prefix checked and dropped by bytes; split on the byte "/" keeping empty
-// segments; segments and markers compared by bytes, never Swift `==` on String (3.4 has the cases).
+// units: the "at:space/" prefix checked and dropped by bytes; split on the byte "/" keeping empty
+// segments; segments and DIDs read by bytes, never Swift `==` on String (3.4 has the cases).
 // "falsy" means nil or "". `spaceAcceptsCollection` and `goalsForInput` compare by code units too.
 ```
 
@@ -2813,10 +2839,6 @@ public enum Scale {
 public func toStored(_ value: Double, scale: Int? = 0) -> Int?
 public func fromStored(_ stored: Double, scale: Int? = 0) -> Double        // stored / 10^s
 public func fromStored(_ stored: Int, scale: Int? = 0) -> Double
-/// fromStored(stored, s).toFixed(s), through the double as the JS does: the integer's own digits
-/// for every |stored| below 2^52 at every scale (2^53 at s = 0); past 2^52 the last digit can differ (3.5).
-public func formatStored(_ stored: Int, scale: Int? = 0) -> String
-public func formatStored(_ stored: Double, scale: Int? = 0) -> String       // via jsToFixed
 
 /// JS Math.round: nearest, ties toward +infinity. NaN/inf pass through.
 public func jsRound(_ x: Double) -> Double   // let f = x.rounded(.down); return x - f >= 0.5 ? f + 1 : f
@@ -3220,12 +3242,12 @@ record's `rkey` is the last `/` segment of its `uri`. 6.15's vectors are
 
 ```swift
 /// src/constants/app.js: the app's name and the sentences that say what it is.
-/// The placeholder until D-14 (00 I-2); naming the app edits this file, app.js and
+/// The name is D-14's (00 I-2); another edits this file, app.js, the backend's client_name and
 /// TRACKER_DISPLAY_NAME together.
 public enum AppInfo: Sendable {
-    public static let name = "[App name]"                                        // APP_NAME
+    public static let name = "Ethogram"                                        // APP_NAME
     public static let shortName = name                                           // APP_SHORT_NAME
-    public static let tagline = "Check in once or twice a day. Track anything."  // APP_TAGLINE
+    public static let tagline = "Track anything in your life, alone or with friends."  // APP_TAGLINE
     public static let description = "\(tagline) Your data lives in your own account."   // APP_DESCRIPTION
 }
 ```
@@ -3234,14 +3256,14 @@ public enum AppInfo: Sendable {
   the web builds it, so the two apps match byte for byte: the share text and
   link cards (06's `ShareText`, whose `appName` becomes a reader of
   `AppInfo.name`; its `TAGLINE` reads `AppInfo.tagline`), the sign-in, landing
-  and first-run brand words, the "What is [App name]?" links of the public
+  and first-run brand words, the "What is Ethogram?" links of the public
   pages, and the sidebar's name. `document.title`
   (`` `${words} · ${APP_NAME}` ``) is not ported; what a screen keeps of its
   words as a navigation title or an accessibility label is the screen spec's
   call (11, 12, 13), and any of it that names the app reads `AppInfo.name`.
-- **Not the home-screen label.** `CFBundleDisplayName` stays
-  `$(TRACKER_DISPLAY_NAME)` (`Tracker` until D-14, 00 I-2), because a bracketed
-  placeholder under the icon would be all a tester sees; Siri phrases use
+- **Not the home-screen label.** `CFBundleDisplayName` is
+  `$(TRACKER_DISPLAY_NAME)`, a build setting (`ios/Config/Base.xcconfig`) that
+  says the same name since D-14 (00 I-2); Siri phrases use
   `\(.applicationName)`.
 - `shortName` and `description` have no reader in the native app (the web's
   are the PWA manifest and `index.html`, which a native app has none of); they
@@ -3352,7 +3374,7 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | `"a" x 56` | `b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a` |
 | `"a" x 64` | `ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb` |
 | `"a" x 1000` | `41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3` |
-| `"at://did:plc:abc/to.atpota.tracker.number/3kabc\|2026-10-20"` | `7ebbbbaa99dd049c300f2549af54a74070fac53f3fcbf0635b8d23a8ebdb31ca` |
+| `"at://did:plc:abc/app.ethogram.number/3kabc\|2026-10-20"` | `d4eebfed78a8aaaeed1e26ad9ea1db437df7e7e4da9a6f2eee207323689aaa1c` |
 | `"did:plc:me\|did:plc:you"` | `2aa527c531c1a91a80ec207a526e7deb13febc5e8c8a405fa0aef8d7b7622be9` |
 
 | `Base32.encodeLower` input | output |
@@ -3362,7 +3384,7 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | bytes of `"foobar"` | `mzxw6ytboi` |
 | `SHA256("")` | `4oymiquy7qobjgx36tejs35zeqt24qpemsnzgtfeswmrw6csxbkq` |
 | `SHA256("abc")` | `xj4bnp4pahh6uqkbidpf3lrceoyagyndsylxvhfucd7wd4qacwwq` |
-| `SHA256("at://did:plc:abc/to.atpota.tracker.number/3kabc\|2026-10-20")` | `p253xkuz3ucjymapeve26vfhibypvrj7h7f7ay23rur2r263ghfa` |
+| `SHA256("at://did:plc:abc/app.ethogram.number/3kabc\|2026-10-20")` | `2txl73lyvcvk53i6e2wz5io3in67pz7e3kng6lxoebzsg2e2vioa` |
 
 ### 6.2 Deterministic rkeys (`RecordKeyTests`)
 
@@ -3370,10 +3392,11 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 
 | trackerUri | date | rkey |
 |---|---|---|
-| `at://did:plc:abc/to.atpota.tracker.number/3kabc` | `2026-10-20` | `p253xkuz3ucjy` |
-| `at://did:plc:abc/to.atpota.tracker.number/3kabc` | `2026-10-21` | `xc2ooupzshqq6` |
-| `at://did:plc:x/to.atpota.tracker.number/ü` | `2028-02-29` | `vdtsmhirn5bgq` |
-| `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/secret` | `2026-01-01` | `rhuikn6iqzasp` |
+| `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-20` | `2txl73lyvcvk5` |
+| `at://did:plc:abc/app.ethogram.number/3kabc` | `2026-10-21` | `7wi2fje4fpvs6` |
+| `at://did:plc:x/app.ethogram.number/ü` | `2028-02-29` | `3fxk7igiikzfk` |
+| `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/secret` | `2026-01-01` | `vi6xmr2dze5u7` |
+| `at:space/did:plc:rowan/app.ethogram.group/3kgrp/did:plc:me/app.ethogram.number/km` | `2026-10-18` | `elq4yj4ckjloh` |
 | `""` | `""` | `zps47x34eemkt` (the hash of the one-character string `\|`) |
 
 `deterministicRkey(_:)`:
@@ -3381,8 +3404,8 @@ rows to `JSDateTests` (4.13's tables); C-117 added `SourceLintTests`.
 | input | rkey |
 |---|---|
 | `did:plc:me\|did:plc:you` (follow/block) | `fkssprjrygurv` |
-| `did:plc:me\|at://did:plc:you/to.atpota.tracker.entry/3kabc` (like) | `2g4n4xx4fwnxf` |
-| `did:plc:me\|at://did:plc:you/to.atpota.tracker.challenge/3kxyz` (participant) | `ydbgju7hzld2u` |
+| `did:plc:me\|at://did:plc:you/app.ethogram.entry/3kabc` (like) | `cpkp7kg7xvj5v` |
+| `did:plc:me\|at://did:plc:you/app.ethogram.challenge/3kxyz` (participant) | `7eriigeope2v5` |
 | `""` | `4oymiquy7qobj` |
 | `hello` | `ftze3os7wcrq4` |
 
@@ -3508,16 +3531,11 @@ clock 959, 865 and 135 it gives the three rkeys above.
 
 The `scale:` parameter of the Swift `toStored` is `Int?`, so the rows whose
 JS scale is not an integer (`NaN`, `2.9`, `-1`, `"2"`) are written as
-`toStored(3.7, scale: Scale.clamp(<that value as JSONValue/Double>))`; the
-same goes for `formatStored(15, scale 0.5)` below.
+`toStored(3.7, scale: Scale.clamp(<that value as JSONValue/Double>))`.
 
 `fromStored(stored, scale)`: (15,1) → 1.5; (2675,2) → 26.75; (-25,1) → -2.5;
 (5,0) → 5; (1234567,6) → 1.234567; (7,9) → 0.000007 (scale clamps to 6);
 (`jsNumber("42")`,1) → 4.2.
-
-`formatStored(stored, scale)`: (15,1) `1.5`; (2675,2) `26.75`; (-25,1) `-2.5`;
-(5,0) `5`; (1,3) `0.001`; (5,2) `0.05`; (125,2) `1.25`; (-5,1) `-0.5`; (0,2)
-`0.00`; (1234567,6) `1.234567`; (7,9) `0.000007`; (15, scale 0.5 → 0) `15`.
 
 `Scale.clamp`: `.int(2)` → 2; `.double(2.9)` → 2; `.string("2")` → **0**;
 `.null` → 0; nil → 0; `.int(-3)` → 0; `.int(9)` → 6; `.bool(true)` → 0.
@@ -3581,74 +3599,79 @@ and C-115 and C-116 added 4.13's tables (`parseMs`, `.gpx`,
 
 | uri | isSpace | parse (authority, type, skey, spaceUri, did, collection, rkey) | spaceOf | rkeyOf | shortLabel |
 |---|---|---|---|---|---|
-| `at://did:plc:me/space/to.atpota.tracker.personal/self` | true | (did:plc:me, to.atpota.tracker.personal, self, same uri, nil, nil, nil) | same uri | nil | `personal` |
-| `at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:you/to.atpota.tracker.number/3krec` | true | (did:plc:me, to.atpota.tracker.group, 3kgrp, `at://did:plc:me/space/to.atpota.tracker.group/3kgrp`, did:plc:you, to.atpota.tracker.number, 3krec) | `at://did:plc:me/space/to.atpota.tracker.group/3kgrp` | `3krec` | `group · 3kgrp` |
-| `at://did:plc:me/to.atpota.tracker.number/3krec` | false | nil | nil | `3krec` | `""` |
-| `at://did:plc:me/space` | **true** | nil | nil | nil | `""` |
-| `at://did:plc:me/space/to.atpota.tracker.group` | true | nil | nil | nil | `""` |
-| `at://did:plc:me/space/to.atpota.tracker.group/3kgrp/did:plc:you` | true | (…, did:plc:you, nil, nil) | group space uri | nil | `group · 3kgrp` |
-| `at:/did:plc:me/space/x/y` | false | nil | nil | `y` | `""` |
+| `at:space/did:plc:me/app.ethogram.personal/self` | true | (did:plc:me, app.ethogram.personal, self, same uri, nil, nil, nil) | same uri | nil | `personal` |
+| `at:space/did:plc:me/app.ethogram.group/3kgrp/did:plc:you/app.ethogram.number/3krec` | true | (did:plc:me, app.ethogram.group, 3kgrp, `at:space/did:plc:me/app.ethogram.group/3kgrp`, did:plc:you, app.ethogram.number, 3krec) | `at:space/did:plc:me/app.ethogram.group/3kgrp` | `3krec` | `group · 3kgrp` |
+| `at://did:plc:me/app.ethogram.number/3krec` | false | nil | nil | `3krec` | `""` |
+| `at:space/`, `at:space/did:plc:me`, `at:space/did:plc:me/app.ethogram.group` | **true** | nil (too few parts) | nil | nil | `""` |
+| `at:space/did:plc:me/app.ethogram.group/3kgrp/did:plc:you`, `…/did:plc:you/app.ethogram.number`, `…/3krec/x`, `at:space/did:plc:me/app.ethogram.group/3kgrp/` | true | nil (4, 5, 7 and 4 parts) | nil | nil | `""` |
+| `at:space/did:plc:me//x`, `at:space/did:plc:me/a/b/did:plc:you//r` | true | nil (an empty part) | nil | nil | `""` |
+| `at:space/alice.test/app.ethogram.group/3kgrp`, `at:space/did:plc:me/a/b/alice.test/c/r`, `at:space/did:PLC:me/a/b`, `at:space/did:plc:me\n/a/b` | true | nil (no DID) | nil | nil | `""` |
+| `at:space/did:web:x.test%3A8080/a/b` | true | (did:web:x.test%3A8080, a, b, same uri, nil, nil, nil) | same uri | nil | `a · b` |
+| `at:/space/did:plc:me/a/b` | false | nil | nil | `b` | `""` |
+| `AT:SPACE/did:plc:me/a/b` | false | nil | nil | nil | `""` |
+| the alpha's `at://did:plc:me/space/app.ethogram.group/3kgrp` | false | nil | nil | `3kgrp` | `""` |
+| the alpha's `…/3kgrp/did:plc:you/app.ethogram.number/3krec` | false | nil | nil | `3krec` | `""` |
 | `did:plc:me` | false | nil | nil | nil | `""` |
 | `at://` | false | nil | nil | nil | `""` |
 | `""` / nil | false | nil | nil | nil | `""` |
-| `at://did:plc:me/space/a/b/c/d/e/f/g` | true | (did:plc:me, a, b, `at://did:plc:me/space/a/b`, c, d, e) | `at://did:plc:me/space/a/b` | `e` | `a · b` |
 | `at://did/c/` | false | nil | nil | `""` (empty string) | `""` |
-| `at://did:plc:me/space//x` | true | nil (empty `type`; JS `split` keeps the empty segment) | nil | nil | `""` |
+
+Computed with Node 22 over `src/utils/spaceUri.js` (2026-12-27). `isAtURI` is
+true of every row but `at:/space/…`, `AT:SPACE/…`, `did:plc:me`, `""` and nil.
 
 `rkeyOf` public-form extras: `at://did/c/r` → `r`; `at://did/c` → nil;
 `a/b/c/d/e` → `e` (no `at://` check); `x` → nil.
-`build(authority:type:skey:)`: (did:plc:me, to.atpota.tracker.personal, self) →
-`at://did:plc:me/space/to.atpota.tracker.personal/self`; ("", x, y) → nil.
-`buildRecord(...)`: (personal space uri, did:plc:me, to.atpota.tracker.entry,
-3kabc) → `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entry/3kabc`;
+`build(authority:type:skey:)`: (did:plc:me, app.ethogram.personal, self) →
+`at:space/did:plc:me/app.ethogram.personal/self`; ("", x, y) → nil.
+`buildRecord(...)`: (personal space uri, did:plc:me, app.ethogram.entry,
+3kabc) → `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entry/3kabc`;
 (nil, a, b, c) → nil.
 `sameRepo`: ("a","a") true; (nil,nil) true; ("a",nil) false; (nil,nil from
 undefined objects) true; ("", nil) true; (`"\u{e9}"`, `"e\u{301}"`) false;
 (`"\u{212a}"`, `"K"`) false.
-Code units, not characters (3.4; Node 22): `at:/\u{301}/x/space/a/b` and
-`at://x/\u{301}space/a/b` → not space URIs, `rkeyOf` `b`, label `""`;
-`at://x/space/a\u{301}/b/\u{301}` → a space URI, parse (x, `a\u{301}`, b,
-`at://x/space/a\u{301}/b`, `\u{301}`, nil, nil), `rkeyOf` nil, label
-`a\u{301} · b`; `at://x/c/\u{301}` → `rkeyOf` `\u{301}`; parsed strings keep
-their code units (no normalization).
+Code units, not characters (3.4; Node 22): `at:space\u{301}/did:plc:x/a/b` → not
+a space URI, `rkeyOf` nil, label `""`; `at:space/\u{301}did:plc:x/a/b` → one that
+doesn't parse; `at:space/did:plc:x/a\u{301}/b` → parse (did:plc:x, `a\u{301}`, b,
+same uri, nil, nil, nil), label `a\u{301} · b`; `at://x/c/\u{301}` → `rkeyOf`
+`\u{301}`; parsed strings keep their code units (no normalization).
 `canReference`: (nil, public uri) true; (nil, group record uri) false;
 (group space uri G, record in G) true; (G, record in another space) false;
 (G, public uri) true.
-`namesSpace`: `.string(group record uri)` true; `{"a":[1,{"b":"at://x/space/t/k"}]}`
+`namesSpace`: `.string(group record uri)` true; `{"a":[1,{"b":"at:space/did:plc:x/t/k"}]}`
 true; `{"members":["at://did/c/r"]}` false; `.null` false; `[]` false. Depth:
-the space URI string wrapped in N single-key objects (`{"a":{"a":…"at://x/space/t/k"}}`)
+the space URI string wrapped in N single-key objects (`{"a":{"a":…"at:space/did:plc:x/t/k"}}`)
 → true for N = 0, 1, 16, 17 and **false for N = 18** (objects deeper than 16 are
 not entered; a string is checked at any depth).
 `inferSpace`: (collection entry, `{tracker: <personal-space tracker uri>}`) →
-the personal space uri; (collection `to.atpota.tracker.dashboard.widget`,
+the personal space uri; (collection `app.ethogram.dashboard.widget`,
 `{tracker: <space uri>}`) → nil (personal declares no widget); (comment,
 `{subject: <personal-space uri>}`) → nil; (comment, `{subject: <group-space uri>}`)
 → group space; (entry, `{tracker: "at://did/c/r", challenge: <group uri>}`) →
 group space (first field without a space is skipped); (entry,
 `{tracker: <personal uri>, challenge: <group uri>}`) with collection comment →
 nil (stops at the first field that names a space).
-`opKey`: (did:plc:me, to.atpota.tracker.entry, r1) → `did:plc:me::to.atpota.tracker.entry::r1`;
-with space S → `did:plc:me::S::to.atpota.tracker.entry::r1`.
+`opKey`: (did:plc:me, app.ethogram.entry, r1) → `did:plc:me::app.ethogram.entry::r1`;
+with space S → `did:plc:me::S::app.ethogram.entry::r1`.
 
 **The private parts (`ddecb23`).** Node over `spaceUri.js` and the store's
 `namesSpace`, `canReference` and `inferSpace` copied out of `trackerStore.js`
-at HEAD (scratch `leak.mjs`). P = `at://did:plc:me/space/to.atpota.tracker.personal/self`,
-G = `at://did:plc:me/space/to.atpota.tracker.group/3kgrp`. The `SpaceURI`
+at HEAD (scratch `leak.mjs`). P = `at:space/did:plc:me/app.ethogram.personal/self`,
+G = `at:space/did:plc:me/app.ethogram.group/3kgrp`. The `SpaceURI`
 rows belong to `SpaceURITests`; the leak rows to 02's `LeakRuleTests` (the
 helpers moved to `Store/Pure/LeakRule.swift`, C-28), listed here because they
 pin the model's direction rule (3.4).
 
-- `buildRecord(P, did:plc:me, to.atpota.tracker.entryPart, 3kabc)` →
-  `at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3kabc`;
+- `buildRecord(P, did:plc:me, app.ethogram.entryPart, 3kabc)` →
+  `at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3kabc`;
   `rkeyOf` of it → `3kabc`.
-- `parse` of `buildRecord(P, did:plc:me, to.atpota.tracker.folderPart, 3kfol)` →
-  (did:plc:me, to.atpota.tracker.personal, self, P, did:plc:me,
-  to.atpota.tracker.folderPart, 3kfol).
-- `inferSpace(to.atpota.tracker.entryPart, {entry: <public entry>, tracker: <public dataset>, fields: []})`
+- `parse` of `buildRecord(P, did:plc:me, app.ethogram.folderPart, 3kfol)` →
+  (did:plc:me, app.ethogram.personal, self, P, did:plc:me,
+  app.ethogram.folderPart, 3kfol).
+- `inferSpace(app.ethogram.entryPart, {entry: <public entry>, tracker: <public dataset>, fields: []})`
   → nil (a part's destination is never inferred: the store names it, 3.4);
   with `tracker` a personal-space tracker → P; with `tracker` a tracker in G
   → nil (G does not declare `entryPart`).
-- `inferSpace(to.atpota.tracker.folderPart, {folder: <public folder>, members: [<public>, <personal-space tracker>]})`
+- `inferSpace(app.ethogram.folderPart, {folder: <public folder>, members: [<public>, <personal-space tracker>]})`
   → nil (`members` is not a parent field); with `{tracker: <personal-space tracker>}` → P.
 - `namesSpace` of that folderPart value → true (so a `folderPart` must only
   ever go to P); of `{entry: <public entry>, tracker: <public dataset>, fields: [{key: "hr", value: 150}]}` → false.
@@ -3688,17 +3711,17 @@ The `TrackerCollection` and `Substrate` rows below are built in
 `KindsTests`.
 `TrackerCollection.allCases.map(\.nsid)` equals the 25 values of 3.1 in that
 order (`ddecb23`; `entryPart` after `entry`, `folderPart` after `folder`);
-`TrackerCollection.dashboardWidget.nsid` = `to.atpota.tracker.dashboard.widget`;
-`TrackerCollection(nsid: "to.atpota.tracker.checkin")` = `.checkin` and
-`(nsid: "to.atpota.tracker.checkins")` = `.checkins`;
-`TrackerCollection(nsid: "to.atpota.tracker.entryPart")` = `.entryPart` and
-`(nsid: "to.atpota.tracker.folderPart")` = `.folderPart`;
+`TrackerCollection.dashboardWidget.nsid` = `app.ethogram.dashboard.widget`;
+`TrackerCollection(nsid: "app.ethogram.checkin")` = `.checkin` and
+`(nsid: "app.ethogram.checkins")` = `.checkins`;
+`TrackerCollection(nsid: "app.ethogram.entryPart")` = `.entryPart` and
+`(nsid: "app.ethogram.folderPart")` = `.folderPart`;
 `Substrate.allCases.map(\.collection.nsid)` = the six tracker NSIDs in order.
 `allCases.filter(\.isSpaceOnly)` = `[.entryPart, .folderPart]`; neither is a
 singleton nor has a substrate. `allCases.filter { !$0.isSpaceOnly }.map(\.nsid).sorted()`
 (code-unit order) equals `backend/lib/scopes.js` `APP_COLLECTIONS`, 23 NSIDs,
 and the two space-only cases equal its `SPACE_ONLY_COLLECTIONS` (node over
-`git show HEAD:backend/lib/scopes.js`, scratch `appcol.mjs`): `to.atpota.tracker.block`, `…challenge`,
+`git show HEAD:backend/lib/scopes.js`, scratch `appcol.mjs`): `app.ethogram.block`, `…challenge`,
 `…challengeParticipant`, `…checkin`, `…checkins`, `…comment`, `…dashboard`,
 `…dashboard.widget`, `…dataset`, `…entry`, `…folder`, `…follow`, `…game`,
 `…like`, `…list`, `…number`, `…preferences`, `…profile`, `…progress`,
@@ -3706,9 +3729,11 @@ and the two space-only cases equal its `SPACE_ONLY_COLLECTIONS` (node over
 
 ### 6.9 Spaces constants (`SpacesTests`)
 
-`policyLabel`: `SpacePolicy.public` → `Anyone`; `.memberList` → `Members only`;
-`.managingApp("did:web:x")` → `App-decided`; `{}` → `Unknown`; nil → `Unknown`;
-`{"$type":"x#publicPolicyX"}` → `Unknown`.
+`policyLabel`: `SpacePolicy.personal` → `Only you`; `.member()` → `Members
+only`, with `publicRead` → `Anyone`; `.managed("did:web:x")` → `App-decided`;
+`{"$type":"org.atgrp.policy"}` → `By role`, with `publicRead` → `Anyone`; `{}`,
+nil and the alpha's `com.atproto.simplespace.defs#publicPolicy` → `Unknown`.
+The three policies equal what the web's `POLICY` prints (node, `fe7dc45`).
 `spaceAcceptsCollection`: (personal, comment) F; (group, comment) T; (personal,
 entry) T; ("nope", entry) F; (personal, timer) F; since `ddecb23` (node,
 scratch `reg.mjs`): (personal, entryPart) T; (personal, folderPart) T; (group,
@@ -3719,10 +3744,9 @@ entryPart) F. `SpaceType.personal.collections.count` = 10, `.group` = 11.
 resource, assert against it directly). `SpaceCopy.notEncrypted` equals the
 3.15 string exactly: 143 UTF-16 units, 145 UTF-8 bytes, one U+2019 and no
 U+2014 (computed with node from `src/constants/spaces.js` at `71efad6`, and
-again at `ddecb23` and `2ac5180`: unchanged). `SpaceCopy.alpha` equals 3.15's
-new text (changed at `2ac5180`, #173: 101 UTF-16 units, 101 UTF-8 bytes;
-`SpacesTests` asserts it). `policyLabel` of `{"$type": 5}` (a truthy
-non-string) → `Unknown` in Swift, where the JS throws (nothing writes one).
+again at `ddecb23`, `2ac5180` and `fe7dc45`: unchanged). `SpaceCopy.beta`
+equals 3.15's (it was `alpha` until `fe7dc45`; `SpacesTests` asserts it).
+`policyLabel` of `{"$type": 5}` (a truthy non-string) → `Unknown`, as the JS.
 
 ### 6.10 Ordering (`RecordOrderTests`)
 
@@ -3768,9 +3792,9 @@ The last five rows are the built `projectPercentEdges` (Node 22 at `2ac5180`).
 
 ### 6.12 Record builders (`RecordBuilderTests`; compare with `.sortedKeys`)
 
-`numberEntry(trackerUri: "at://did:plc:abc/to.atpota.tracker.number/3kabc", date: "2026-10-20", value: 15, note: nil, visibility: .public, now: "2026-10-20T08:00:00.000Z")`
-→ `{"$type":"to.atpota.tracker.entry","createdAt":"2026-10-20T08:00:00.000Z","date":"2026-10-20","tracker":"at://did:plc:abc/to.atpota.tracker.number/3kabc","trackerKind":"number","value":15,"visibility":"public"}`
-(rkey `p253xkuz3ucjy`). With `note: ""` → no `note` key. With `note: "  "` →
+`numberEntry(trackerUri: "at://did:plc:abc/app.ethogram.number/3kabc", date: "2026-10-20", value: 15, note: nil, visibility: .public, now: "2026-10-20T08:00:00.000Z")`
+→ `{"$type":"app.ethogram.entry","createdAt":"2026-10-20T08:00:00.000Z","date":"2026-10-20","tracker":"at://did:plc:abc/app.ethogram.number/3kabc","trackerKind":"number","value":15,"visibility":"public"}`
+(rkey `2txl73lyvcvk5`). With `note: ""` → no `note` key. With `note: "  "` →
 `"note":"  "` (the service does not trim; JS `if (note)`).
 
 `appendedEntry` list: `(T, .list, "2026-10-20", note: "Planted tomatoes", title: "", choice: nil, fields: nil, images: [], .unlisted)`
@@ -3789,7 +3813,7 @@ The last five rows are the built `projectPercentEdges` (Node 22 at `2ac5180`).
 unchanged; unknown id → array unchanged.
 
 `serviceTracker(.number, fields: {name:"Run", inputMethod:"value"}, now: N)` →
-`{$type: to.atpota.tracker.number, visibility: "unlisted", name: "Run", inputMethod: "value", createdAt: N, updatedAt: N}`;
+`{$type: app.ethogram.number, visibility: "unlisted", name: "Run", inputMethod: "value", createdAt: N, updatedAt: N}`;
 with `fields.visibility = "public"` → `visibility: "public"` (fields win).
 `updatedTracker(existing {…, "futureKey": 1, goal: {...}}, .number, fields: removing "goal", now: N2)`
 → `futureKey` kept, `goal` absent, `$type` re-stamped, `updatedAt: N2`, `createdAt` unchanged.
@@ -3797,7 +3821,7 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
 ### 6.13 Lens round trips (`LensRoundTripTests`)
 
 1. **Unknown and off-lexicon keys survive an edit.** Decode
-   `{"$type":"to.atpota.tracker.number","name":"Run","inputMethod":"value","unit":"km","scale":1,"visibility":"public","createdAt":"2026-10-01T08:00:00.000Z","share":{"enabled":true,"every":3,"trigger":"goal","futureShareKey":7},"goal":{"type":"reach","aggregation":"sum","targetValue":4000,"futureGoalKey":"x"},"futureField":{"a":[1,2,{"b":null}]}}`
+   `{"$type":"app.ethogram.number","name":"Run","inputMethod":"value","unit":"km","scale":1,"visibility":"public","createdAt":"2026-10-01T08:00:00.000Z","share":{"enabled":true,"every":3,"trigger":"goal","futureShareKey":7},"goal":{"type":"reach","aggregation":"sum","targetValue":4000,"futureGoalKey":"x"},"futureField":{"a":[1,2,{"b":null}]}}`
    as `TrackerValue`. Typed: `name == "Run"`, `unit == "km"`, `scale == 1`,
    `share?.trigger == .goal`, `share?.every == 3`, `goal?.type == .reach`,
    `goal?.targetValue == 4000`, `goal?.isActive == true`. Set `unit = "mi"`;
@@ -3832,9 +3856,9 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
 10. **Linked by truthiness.** milestone `{"id":"m","title":"T","trackerUri":""}`
     → `isLinked == false`; `trackerUri:"at://…"` → true.
 11. **Legacy cached tracker.** `RepoRecord` (`TrackerRef`, 4.4) from
-    `{"kind":"list","uri":"at://did/to.atpota.tracker.list/r","rkey":"r","value":{"name":"x"}}`
-    → `substrate == .list`; with no `kind` but `value.$type == "to.atpota.tracker.game"`
-    → `.game`; with neither but `uri == "at://did/to.atpota.tracker.time/r"` → `.time`.
+    `{"kind":"list","uri":"at://did/app.ethogram.list/r","rkey":"r","value":{"name":"x"}}`
+    → `substrate == .list`; with no `kind` but `value.$type == "app.ethogram.game"`
+    → `.game`; with neither but `uri == "at://did/app.ethogram.time/r"` → `.time`.
     Built in `LensRoundTripTests` with 4.4's whole chain (a `collection` key
     first, an invalid `substrate` or `kind` skipped, a missing `uri` rebuilt
     from `.trackerDid`, a missing `rkey` from the URI, a null `value` read as
@@ -3855,12 +3879,12 @@ with `fields.visibility = "public"` → `visibility: "public"` (fields win).
     def, every getter and every setter key, gated `.enabled(if: insideRepo)`
     so the suite still runs from a package copy without the repo.
 
-Since `ddecb23` (P = `at://did:plc:me/space/to.atpota.tracker.personal/self`;
+Since `ddecb23` (P = `at:space/did:plc:me/app.ethogram.personal/self`;
 every JSON below is a node print of the HEAD function named, scratch
 `shapes.mjs`, `TZ=Europe/London`):
 
 15. **A workout tracker.** `TrackerValue` from
-    `{"$type":"to.atpota.tracker.dataset","name":"Running","inputMethod":"form","entryMode":"workout","sport":"run","routes":{"visibility":"public"},"fields":[{"key":"distance","label":"Distance","type":"number","unit":"m","scale":3,"dimension":"distance","unitOverride":"mi"},{"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},{"key":"hr","label":"Heart rate","type":"number","unit":"bpm","scale":0,"visibility":"private"}],"metrics":[{"key":"week-distance","label":"This week","basis":"field","field":"distance","aggregation":"sum","period":"week","goal":{"type":"reach","targetValue":20000000,"direction":"increase"}},{"key":"pace","label":"Pace","basis":"ratio","field":"moving","over":"distance","aggregation":"mean","period":"month"}],"visibility":"public","createdAt":"2026-10-01T08:00:00.000Z"}`:
+    `{"$type":"app.ethogram.dataset","name":"Running","inputMethod":"form","entryMode":"workout","sport":"run","routes":{"visibility":"public"},"fields":[{"key":"distance","label":"Distance","type":"number","unit":"m","scale":3,"dimension":"distance","unitOverride":"mi"},{"key":"moving","label":"Moving time","type":"duration","unit":"s","scale":0},{"key":"hr","label":"Heart rate","type":"number","unit":"bpm","scale":0,"visibility":"private"}],"metrics":[{"key":"week-distance","label":"This week","basis":"field","field":"distance","aggregation":"sum","period":"week","goal":{"type":"reach","targetValue":20000000,"direction":"increase"}},{"key":"pace","label":"Pace","basis":"ratio","field":"moving","over":"distance","aggregation":"mean","period":"month"}],"visibility":"public","createdAt":"2026-10-01T08:00:00.000Z"}`:
     `formEntryMode == .workout`, `effectiveFormEntryMode == .workout`,
     **`entryMode == nil`** (the game getter does not know "workout") while
     `entryModeRaw == "workout"`; `sport == .run`; `routes?.visibility == .public`;
@@ -3877,7 +3901,7 @@ every JSON below is a node print of the HEAD function named, scratch
     `fields?[0].visibility == nil`, `ownVisibility == .public`,
     `dimension == nil`, `dimensionRaw == "luminance"`; re-encode keeps every
     raw string.
-17. **A measured number tracker.** `{"$type":"to.atpota.tracker.number","name":"Water","inputMethod":"value","unit":"ml","scale":1,"dimension":"volume","unitOverride":"fl oz","createdAt":"N"}`
+17. **A measured number tracker.** `{"$type":"app.ethogram.number","name":"Water","inputMethod":"value","unit":"ml","scale":1,"dimension":"volume","unitOverride":"fl oz","createdAt":"N"}`
     → `dimension == .volume`, `unitOverride == "fl oz"`, and
     `MeasureUnit(rawValue: unitOverride!) == .flOz`; with `"unitOverride":"°F"`
     (U+00B0) → `"°F"` round-trips as the two characters, UTF-8 `C2 B0 46`.
@@ -3889,7 +3913,7 @@ every JSON below is a node print of the HEAD function named, scratch
     `"fields":[]` → `fields == []` (not nil), `hasFieldsKey == true`, and it
     re-encodes as `"fields":[]`.
 19. **The entry part.** `EntryPartValue` from
-    `{"$type":"to.atpota.tracker.entryPart","entry":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"}`
+    `{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"}`
     (08 `fieldPrivacy.partFor`, a new part): `entry`, `tracker` as written,
     `fields?.first?.key == "hr"`, `fields?.first?.value == 152`,
     `route?.trimmed == nil`, `updatedAt == nil`. The route-only part (same
@@ -3899,13 +3923,13 @@ every JSON below is a node print of the HEAD function named, scratch
     `createdAt`. Each round-trips byte-identical; the collection's NSID is
     `TrackerCollection.entryPart.nsid`.
 20. **The folder part.** `FolderPartValue` from
-    `{"$type":"to.atpota.tracker.folderPart","folder":"at://did:plc:me/to.atpota.tracker.folder/3kfol","members":["at://did:plc:me/to.atpota.tracker.number/3kpub","at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.number/3knum","at://did:plc:me/to.atpota.tracker.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}`
+    `{"$type":"app.ethogram.folderPart","folder":"at://did:plc:me/app.ethogram.folder/3kfol","members":["at://did:plc:me/app.ethogram.number/3kpub","at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.number/3knum","at://did:plc:me/app.ethogram.challenge/3kch"],"createdAt":"2026-10-20T08:00:00.000Z","updatedAt":"2026-10-20T08:00:00.000Z"}`
     (08 `areas.folderPartFor`): `members?.count == 3`, `members?[1]` is a
     space URI (`SpaceURI.isSpace`), `createdAt == updatedAt`. Round-trips
     byte-identical.
-21. **A joined row from the snapshot.** `RepoRecord(persisted:defaultCollection: "to.atpota.tracker.entry", did: "did:plc:me")` over
-    `{"uri":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"to.atpota.tracker.entry","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at://did:plc:me/space/to.atpota.tracker.personal/self/did:plc:me/to.atpota.tracker.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at://did:plc:me/space/to.atpota.tracker.personal/self","value":{"$type":"to.atpota.tracker.entryPart","entry":"at://did:plc:me/to.atpota.tracker.entry/3mycljfew222b","tracker":"at://did:plc:me/to.atpota.tracker.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}`
-    (08 `fieldPrivacy.joinPart`): `collection == "to.atpota.tracker.entry"`,
+21. **A joined row from the snapshot.** `RepoRecord(persisted:defaultCollection: "app.ethogram.entry", did: "did:plc:me")` over
+    `{"uri":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","cid":"bafyx","rkey":"3mycljfew222b","value":{"$type":"app.ethogram.entry","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","trackerKind":"dataset","date":"2026-10-20","startedAt":"2026-10-20T07:00:00.000Z","endedAt":"2026-10-20T07:52:10.000Z","fields":[{"key":"distance","value":10200000},{"key":"moving","value":3130},{"key":"hr","value":152}],"visibility":"public","auto":true,"createdAt":"2026-10-20T07:00:00.000Z"},"part":{"uri":"at:space/did:plc:me/app.ethogram.personal/self/did:plc:me/app.ethogram.entryPart/3mycljfew222b","cid":null,"rkey":"3mycljfew222b","space":"at:space/did:plc:me/app.ethogram.personal/self","value":{"$type":"app.ethogram.entryPart","entry":"at://did:plc:me/app.ethogram.entry/3mycljfew222b","tracker":"at://did:plc:me/app.ethogram.dataset/3kdat","fields":[{"key":"hr","value":152}],"route":{"polyline":"kviyHviWkCbkB{JkjC"},"createdAt":"2026-10-20T08:00:00.000Z"},"entryFields":[{"key":"distance","value":10200000},{"key":"moving","value":3130}]}}`
+    (08 `fieldPrivacy.joinPart`): `collection == "app.ethogram.entry"`,
     `entry.fields?.count == 3` (the merged row), `part?.rkey == rkey`,
     `part?.cid == nil`, `part?.space == P`, `part?.entryFields?.count == 2`,
     `part?.lens.route?.polyline == "kviyHviWkCbkB{JkjC"`. Encode then decode
@@ -3928,7 +3952,7 @@ Since `42a9fe7` (#177, P9.2, P9.3; the goal is a node print of
 `goalForm.goalFromForm`, scratch `goalshape.mjs`, `TZ=Europe/London`):
 
 23. **A goal with a plan.** `TrackerValue` from
-    `{"$type":"to.atpota.tracker.list","name":"Books","inputMethod":"note","visibility":"public","createdAt":"2026-01-01T09:00:00.000Z","goal":{"type":"reach","basis":"count","targetValue":24,"deadline":"2026-12-31T12:00:00.000Z","checkpoints":[{"value":6},{"value":12,"date":"2026-06-30T12:00:00.000Z","name":"Halfway"}],"countFrom":"start","startDate":"2026-01-01T12:00:00.000Z"}}`:
+    `{"$type":"app.ethogram.list","name":"Books","inputMethod":"note","visibility":"public","createdAt":"2026-01-01T09:00:00.000Z","goal":{"type":"reach","basis":"count","targetValue":24,"deadline":"2026-12-31T12:00:00.000Z","checkpoints":[{"value":6},{"value":12,"date":"2026-06-30T12:00:00.000Z","name":"Halfway"}],"countFrom":"start","startDate":"2026-01-01T12:00:00.000Z"}}`:
     `goal?.startDate == "2026-01-01T12:00:00.000Z"`, `countFrom == .start`,
     `countFromRaw == "start"`, two checkpoints (`[0]` only `value` 6; `[1]`
     12, `date` `2026-06-30T12:00:00.000Z`, `name` `Halfway`); round-trips
@@ -3951,10 +3975,13 @@ checks.
 
 The script's checks:
 
-1. **Every file:** 27 files; each `lexicon == 1`; id prefix
-   `to.atpota.tracker.`; filename `== id + ".json"`; `defs.main.type` is
-   `record` or `space`. A record has `key` and `required ∋ createdAt`; a space
-   has `key`, a non-blank `name`, and a non-empty `collections` of NSIDs (at
+1. **Every file:** 28 files; each `lexicon == 1`; id prefix
+   `app.ethogram.`; filename `== id + ".json"`; `defs.main.type` is
+   `record`, `space` or, since #184, `permission-set`
+   (`app.ethogram.authFull`, what a sign-in asks for, web D-33: a `title`, a
+   `detail` and `permissions` naming only `app.ethogram.*`; the app never
+   names it). A record has `key` and `required ∋ createdAt`; a space
+   has `key`, a non-blank `title` of at most 64 characters, no `name`, and a non-empty `collections` of NSIDs (at
    least three dot-separated parts) without `*`.
 2. **Parity:** `defs.goal`, `defs.cadence` and (since `42a9fe7`)
    `defs.checkpoint` are byte-identical (`JSON.stringify` equal, none
@@ -3984,7 +4011,7 @@ The script's checks:
 4. **entryPart:** `defs.main.type == record`; `required` ⊇ [entry, tracker,
    fields, createdAt]; `entry` and `tracker` are `string` with
    `format: at-uri`; `fields` is an array whose `items.ref` is
-   `to.atpota.tracker.entry#fieldValue`, with `maxLength` equal to the
+   `app.ethogram.entry#fieldValue`, with `maxLength` equal to the
    entry's `fields.maxLength` (32); `key` equals the entry's (`any`); the
    entry defines `#fieldValue`.
 5. **The spaces:** personal's `collections` include `…entryPart` and
@@ -4004,7 +4031,7 @@ The script's checks:
    `polyline` a `string` with `maxLength >= 7200`; `trimmed` an `integer`
    with `minimum: 0`; its property keys are exactly {polyline, trimmed}.
    Entry `route` is `{type: ref, ref: "#route"}`, not required. entryPart
-   `route` is `{type: ref, ref: "to.atpota.tracker.entry#route"}`, not
+   `route` is `{type: ref, ref: "app.ethogram.entry#route"}`, not
    required, and `fields` stays required. Dataset `routes` is
    `{type: ref, ref: "#routeSettings"}`, not required, and sits right after
    `sport` in the property order; `#routeSettings` is an `object` requiring
@@ -4055,7 +4082,7 @@ These rows belong to 03's `TrackerServiceTests` (C-29: 03 owns
 behaviour the service must keep. K1.2 built none of them.
 
 - `loadPreferences`: fake throws `{status: 400, errorName: "RecordNotFound"}` →
-  nil; `{status: 404}` → nil; `{status: 400, message: "Could not locate record: at://…"}` → nil;
+  nil; `{status: 404}` → **throws**; `{status: 404, message: "Record not found"}` → nil; `{status: 400, message: "Could not locate record: at://…"}` → nil;
   `{status: 500}` → **throws**; `{status: 400, errorName: nil, message: "boom"}`
   → **throws**; found with `value: nil` → `value.raw == [:]`.
   (`errorName` is what JS reads as `e.code`: the BFF proxy answers
@@ -4063,7 +4090,8 @@ behaviour the service must keep. K1.2 built none of them.
   `oauth-client-backend.js#_failure` sets `err.code = data.code`,
   `err.status = res.status`, `err.message = data.error`. JS never looks at a
   field called `error` on the thrown object.)
-- `loadBskyProfileRecord`: any error → nil.
+- `loadBskyProfileRecord`: `RecordNotFound` → nil; `{status: 503}` → throws; no
+  request without a DID.
 - `loadTrackers` follows `cursor` across 3 pages of 100/100/7 records → 207,
   `rkey` = last URI segment, `substrate` set.
 - `loadAllTrackers` with `number` failing and `onError` returning one held
@@ -4073,7 +4101,7 @@ behaviour the service must keep. K1.2 built none of them.
 - `loadEntries(trackerUri:)` keeps only exact `value.tracker` matches; sorted
   `byEntryTime`. `loadEntriesByTracker` drops entries without `tracker`.
 - `createTracker(.number, fields)` puts at a fresh TID rkey in
-  `to.atpota.tracker.number`, record has `visibility: "unlisted"` unless
+  `app.ethogram.number`, record has `visibility: "unlisted"` unless
   fields set it, returned `cid` from the put response or nil.
 - `updateTracker` gets then puts the merged record; unknown keys of the stored
   record survive.
@@ -4089,14 +4117,14 @@ behaviour the service must keep. K1.2 built none of them.
 
 ### 6.16 App name constants (`AppInfoTests`)
 
-Computed with node from `src/constants/app.js` at `71efad6` (the file is byte-identical at `ddecb23`):
+Computed with node from `src/constants/app.js` (the name and its length again after D-14, at `8888166c`; the tagline and the description again on 31 December 2026, when the tagline changed):
 
 | Constant | Value | UTF-16 units |
 |---|---|---|
-| `AppInfo.name` (`APP_NAME`) | `[App name]` | 10 |
-| `AppInfo.shortName` (`APP_SHORT_NAME`) | `[App name]` (equal to `name`) | 10 |
-| `AppInfo.tagline` (`APP_TAGLINE`) | `Check in once or twice a day. Track anything.` | 45 |
-| `AppInfo.description` (`APP_DESCRIPTION`) | `Check in once or twice a day. Track anything. Your data lives in your own account.` | 82 |
+| `AppInfo.name` (`APP_NAME`) | `Ethogram` | 8 |
+| `AppInfo.shortName` (`APP_SHORT_NAME`) | `Ethogram` (equal to `name`) | 8 |
+| `AppInfo.tagline` (`APP_TAGLINE`) | `Track anything in your life, alone or with friends.` | 51 |
+| `AppInfo.description` (`APP_DESCRIPTION`) | `Track anything in your life, alone or with friends. Your data lives in your own account.` | 88 |
 
 All four are ASCII only (no scalar above U+007F). `AppInfo.description ==
 AppInfo.tagline + " Your data lives in your own account."`.
@@ -4203,7 +4231,7 @@ changed.
    visibility and `createdAt` and `stepCounter` keeps `createdAt`.
 5. **2.7** preferences: adds the exact JS reads (`haptics !== false`,
    `autoShareEnabled !== false`, `showStreak === true`,
-   `defaultVisibility === 'public' ? ... : 'unlisted'`, `defaultEngagement || 'everyone'`);
+   `defaultVisibility === 'public' ? ... : 'unlisted'`, now `startsAs` (D-35), `defaultEngagement || 'everyone'`);
    4.7 `PreferencesValue` comment gains the `autoShareEnabled` default.
 6. **2.11 item 3** `joinChallengeByClone` fallback: adds that a template-less
    list challenge clones with `inputMethod: 'value'`, outside the list enum.
@@ -4867,3 +4895,52 @@ it, 3.11's list of what a copy changes did not).
   after the two deliberate differences, names it. So `OrderedJSONTests`
   holds 15 tests (00 §4.6 names the pin), 01's 21 suites 181, and the
   package passes 738 tests in 54 suites.
+
+## Update log (2026-12-25: as built)
+
+Built (README K1.2) and unchanged by the rest of the build but for these:
+
+| Section | As built |
+|---|---|
+| §4.2 | `JSONValue.foreign` (`Model/JSON/JSONValue+Foreign.swift`): what is read from someone else's repo, the AppView or a catalogue is held to a lexicon's most before anything keeps or draws it (C-240): 200 characters on one line, 3,000 for a note, a description or a reply, 500 in a list, 32 levels deep, 8 marks on a letter |
+| §4.2 | the reader takes 512 levels of nesting, and 576 in the app's own kept files, so a record near the limit doesn't lose the file it is in; files are written by `TrackerJSON.encode`, which doesn't recurse (`JSONEncoder` overflowed a background thread's stack on a record some 300 deep) |
+| §3.11 | `copyTracker` and a challenge's clone leave out members nested past 32 levels |
+
+## Update log (2026-12-26: the web's second round)
+
+`isRecordMissing` (00 C-263), and `loadBskyProfileRecord` throws for a read
+that failed (§1's rows, §2's singleton reads, §5's vector). Both apps had read
+a host's 502 as "no Bluesky profile"; `../web-faults.md` §2, the second round,
+entry 14.
+
+## Update log (2026-12-26: the web's last round)
+
+`formatStored` is gone from both apps, with its rows and vectors here (§1,
+§3.5, §4.11, §5; the dated notes above still name it): nothing but its own
+checks called it. A handle of "unknown", the index's placeholder, is read as
+none (`JSONValue.noHandle`; 00 C-240).
+
+## Update log (2026-12-28: your Bluesky follows and blocks)
+
+`app.ethogram.preferences` has `bskyGraph` (`#bskyGraph`: `follows`, `blocks`,
+`unfollowed`, `unblocked`; web D-36), read by `PreferencesValue.bskyGraph`. What
+counts, and what an exception is, is `BskyGraph.Settings`'
+(`27-bluesky-graph.md` §1), which reads the record itself: only `true` is on.
+
+## Update log (2026-12-27: spaces in the live form, the address)
+
+00 C-290. §1 item 10, §3.4 and §6.7: a space's address is
+`at:space/{authority}/{type}/{skey}[/…]` (`src/utils/spaceUri.js`), read
+strictly: 3 or 6 parts, both DIDs DIDs. `isAtURI` is new, and
+`SpaceURI.marker` is `SpaceURI.prefix`. The examples and the vectors that hold
+a space's address are in that form, and a space tracker's day keys, hashed
+from the address, are new (§6.2, by the web's own `tid.js`).
+
+## Update log (2026-12-27: spaces in the live form, the policies)
+
+00 C-290. §1, §3.15, §4.1, §4.10 and §6.9: `SpacePolicy` is the live
+network's three policies (`personal`, `member`, `managed`; the web's `POLICY`
+at `fe7dc45`, #185), `SpacePublished` what a host publishes into a space, and
+`policyLabel` knows them and a group host's. `AppAccess` is gone: which apps
+may ask is a field of the policy (`allowedApps`). `SpaceCopy.alpha` is `beta`,
+with new words.

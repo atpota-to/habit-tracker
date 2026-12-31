@@ -140,7 +140,7 @@ const ME = 'did:plc:me'
 const NS = 'app.ethogram'
 const RUNNING = `at://${ME}/${NS}.dataset/running`
 const CYCLING = `at://${ME}/${NS}.dataset/cycling`
-const SPACE_RUN = `at://${ME}/space/${NS}.personal/self/${ME}/${NS}.dataset/sr`
+const SPACE_RUN = `at:space/${ME}/${NS}.personal/self/${ME}/${NS}.dataset/sr`
 function workout(uri, sport, keys, routes, extra = {}) {
   const value = { $type: `${NS}.dataset`, name: W.getSport(sport)?.name || 'Workout', entryMode: 'workout', sport, fields: W.workoutColumns(sport, keys), visibility: 'public', ...extra }
   if (routes) value.routes = { visibility: routes }
@@ -469,6 +469,33 @@ await group('the words: the title, the legend, the commit, reading, the toast, t
   const src = readFileSync(`${root}src/utils/workoutImport.js`, 'utf8')
   const literals = [...src.matchAll(/'([^'\n]*)'|`([^`\n]*)`/g)].map((m) => m[1] ?? m[2])
   ok(literals.every((l) => !l.includes('—')), 'no em dash in a string of the source')
+})
+
+await group('the files being read: one ticket per read (beginRead, finishRead)', () => {
+  const names = (st) => st.reads.map((f) => f.name).join(' ')
+  const files = (...n) => n.map((name) => ({ name, workouts: [] }))
+  // a and b read; the routes setting changes, so both are read again; c is chosen meanwhile.
+  const run = (order) => {
+    const first = I.beginRead(I.EMPTY_READS, 2)
+    let st = I.finishRead(first.state, first.ticket, files('a', 'b'))
+    const again = I.beginRead(st, 2, { replace: true })
+    const more = I.beginRead(again.state, 1)
+    st = more.state
+    eq([names(st), I.readsPending(st)], ['a b', 3], 'three files out')
+    const answers = { again: [again.ticket, files('a2', 'b2')], more: [more.ticket, files('c')] }
+    for (const k of order) st = I.finishRead(st, ...answers[k])
+    return [names(st), I.readsPending(st)]
+  }
+  eq(run(['more', 'again']), ['a2 b2 c', 0], 'one chosen meanwhile stays when it answers first')
+  eq(run(['again', 'more']), ['a2 b2 c', 0], 'and when it answers last')
+  const old = I.beginRead(I.EMPTY_READS, 2)
+  const next = I.beginRead(old.state, 2, { replace: true })
+  let st = I.finishRead(next.state, old.ticket, files('stale'))
+  eq([names(st), I.readsPending(st)], ['', 2], 'an answer from before the files were read again is dropped')
+  st = I.finishRead(st, next.ticket, files('a'))
+  eq([names(st), I.readsPending(st), I.finishRead(st, next.ticket, files('a')) === st], ['a', 0, true], 'and one answer is taken once')
+  const hook = readFileSync(`${root}src/hooks/useWorkoutImport.js`, 'utf8')
+  ok(hook.includes('beginRead(latest.current') && hook.includes('finishRead(latest.current'), 'which the sheet reads through')
 })
 
 await group('the overlay: openImportSheet opens the import sheet, which needs an account', async () => {

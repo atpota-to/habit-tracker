@@ -18,7 +18,7 @@
 .add {
   display: flex;
   flex-direction: column;
-  gap: var(--s-1);
+  gap: var(--s-2);
   margin-top: var(--s-1);
 }
 
@@ -53,15 +53,6 @@
 .editRow > :not(:first-child) {
   flex: none;
   margin-top: 28px;
-}
-
-.editRow > [aria-disabled='true'] {
-  color: var(--icon-dim);
-  cursor: default;
-}
-
-.up {
-  transform: rotate(180deg);
 }
 
 .choices {

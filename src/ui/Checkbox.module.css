@@ -1,16 +1,70 @@
 /* D10: 54px rows in a --sunken box with 20px radius, a --line rule between
-   rows, 16px text (800 when checked, 600 when not), the value in --dim. */
+   rows, 16px text (800 when checked, 600 when not), the value in --dim.
+
+   The box is drawn (owner, 2026-12-29: the native one read as a different
+   app's control beside the drawn radios): the radio's ring, a 7px corner,
+   and when checked an ink fill with the check cut out of --on-ink by a
+   mask, so it takes the tokens in both themes. Still the native input
+   underneath. A parent may re-colour it through --cb-bg, --cb-ring,
+   --cb-fill and --cb-check (the check-in's card does). */
 .box {
+  appearance: none;
+  -webkit-appearance: none;
   flex: none;
+  position: relative;
   width: var(--checkbox);
   height: var(--checkbox);
   margin: 0;
-  accent-color: var(--ink);
+  border-radius: 7px;
+  background: var(--cb-bg, var(--surface));
+  box-shadow: inset 0 0 0 2px var(--cb-ring, var(--faint));
   cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
+}
+
+.box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cb-check, var(--on-ink));
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M6.2 11.5l3.2 3.2 6.4-6.9' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M6.2 11.5l3.2 3.2 6.4-6.9' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  opacity: 0;
+  transform: scale(calc(1 - 0.4 * var(--motion-slide)));
+  transition:
+    opacity var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
+}
+
+.box:checked {
+  background: var(--cb-fill, var(--ink));
+  box-shadow: inset 0 0 0 2px var(--cb-fill, var(--ink));
+}
+
+.box:checked::before {
+  opacity: 1;
+  transform: none;
 }
 
 .box:disabled {
   cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Forced colours drop the ring and the fill: give the system its own box. */
+@media (forced-colors: active) {
+  .box {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background: none;
+    box-shadow: none;
+  }
+
+  .box::before {
+    display: none;
+  }
 }
 
 .inline,
@@ -36,6 +90,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
+  overflow-wrap: anywhere;
 }
 
 .label {
@@ -66,6 +121,8 @@
 
 .row .main {
   min-height: 54px;
+  /* A description that wraps to a second or third line keeps clear of the rules. */
+  padding-block: var(--s-2);
 }
 
 .row:has(.box:checked) .label {

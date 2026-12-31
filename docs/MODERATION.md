@@ -101,6 +101,11 @@ the reported user. So a report is POSTed to the BFF backend and stored in a
   (`account|tracker|entry|comment|challenge`; the column has no CHECK, so
   `comment` needed no migration), `subject_uri`, `subject_did`,
   `subject_collection`, `reason`, `details`, `status` (`open` by default).
+- **A report goes with whoever sent it.** When someone deletes their data
+  (`sql/028`, `docs/design/account-deletion.md` §3.2), or their host says the
+  account is gone, the reports they sent are deleted, open or not; the ones
+  about them stay. So copy out what you need of a report before you act on it.
+  Whether that is right is the owner's to say (§19 there).
 
 An in-app owner review queue is deferred: building it means inventing an admin
 gate (an `ADMIN_DIDS` env allowlist) that no existing backend endpoint needs.
@@ -184,6 +189,14 @@ hides each account's content from the other **on this app's surfaces only**.
 - Consumer: indexes `app.ethogram.block` into `trackerapp_block_records`
   (`subject` to `subject_did`). **No notify()**: a block never notifies the
   blockee.
+- **Bluesky blocks** count too for an account that says so (D-36,
+  `sql/032`): the ones in its own repo, read live, never copied, and hidden in
+  both directions like the rest. `trackerapp_block_edges` is both sources, one
+  row a pair, and is what the reads ask. Unblocking such a person here keeps
+  an exception in the public preferences record and leaves Bluesky's block
+  alone; the toast says so. Blocks through a moderation list and mutes don't
+  count, and neither does someone's Bluesky block while they haven't turned
+  this on.
 - Enforcement lives at the **read surfaces**, in **both directions** (the
   consumer can't cross-reference blocks at ingest, and RLS is permissive by
   design). `feedService.loadBlockExclusion(viewer, extra, { localOutgoing })`
@@ -244,6 +257,7 @@ hides each account's content from the other **on this app's surfaces only**.
 
 Apply `sql/021_moderation.sql` (all tables/columns) **before** redeploying the
 consumer: `db.js` treats a missing table/column as a real error, so a block
-upsert or the `engagement` promotion would fail otherwise. Redeploy the backend
+upsert or the `engagement` promotion would fail otherwise. `sql/032` goes in
+before the consumer that indexes Bluesky's blocks (`docs/SETUP.md` §6). Redeploy the backend
 for the `comment` subject type, the `not_configured` answers, the repeat and
 rate answers, and the session-only reporter.

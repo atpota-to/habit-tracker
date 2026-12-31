@@ -40,10 +40,19 @@ function run(id) {
 // `{ dismissible: false }` draws no close button: a toast that stands for a
 // state (signed out, the first load failed) and goes when the state does.
 // A ttl of 0 is such a toast: no timer, it goes when it is dismissed.
+//
+// One confirmation at a time: a new toast takes the place of the brief ones
+// before it (timed, no action, not an error: "Logged 2 km", "Saved."), so a
+// log that also meets a goal and raises the level never stacks three bars
+// over the foot of the page. An error, a toast with an action (Undo) and one
+// that stands for a state stay until their own time.
 export function pushToast(message, type = 'info', ttl = 3500, action = null, { dismissible = true } = {}) {
   const id = nextId++
-  state = { toasts: [...state.toasts, { id, message, type, action, dismissible }] }
+  const brief = !!ttl && !action && dismissible !== false && type !== 'error'
+  const before = state.toasts.filter((t) => t.brief && !t.leaving).map((t) => t.id)
+  state = { toasts: [...state.toasts, { id, message, type, action, dismissible, brief }] }
   emit()
+  before.forEach(dismissToast)
   const life = ttl && action ? Math.max(ttl, ACTION_TTL) : ttl
   if (life) {
     clocks.set(id, { left: life, since: 0, timer: null, held: false })

@@ -75,7 +75,9 @@ Nothing else in the app reads supporter status.
   `{ success, authenticated, stripeConfigured, appStoreConfigured, supporter:
   { active, tier, source, sources } | null }` (`source` the provider of the
   newest support that counts, `sources` every provider that counts now:
-  `apple`, `patreon`, `stripe`). 200 with `supporter: null` means not a
+  `apple`, `patreon`, `stripe`), and `billing`, what an account that deletes
+  its data has to be told: each subscription that may still charge, with
+  whether it renews and until when. 200 with `supporter: null` means not a
   supporter; 503 means unknown: a web page already open keeps what it knew,
   but one loaded while the status answers 503 can't tell a supporter, and
   its sheet still offers checkout.
@@ -109,6 +111,16 @@ Nothing else in the app reads supporter status.
   customer of the newest Stripe row that counts now, and only with none,
   the newest one); the web sheet offers **Manage your support** only while
   one of the account's Stripe plans counts (and Stripe is offered).
+- **A Stripe row with no account** (`did` and `customer_ref` empty) belonged to
+  someone who deleted their data (`sql/028`,
+  `docs/design/account-deletion.md` §9.5). While it counts as live it is still
+  to cancel: the deletion tries at once, with no refund, and `/push/send` tries
+  again every five minutes (it needs `CRON_SECRET` and the scheduler, not the
+  reminders themselves). No later event gives it an account again.
+- **A payment for an account we hold nothing of** is cancelled when its event
+  comes, if it is at one of the supporter prices: a Checkout page paid after a
+  deletion. A subscription to anything else the Stripe account sells is left
+  alone. A Checkout page is open for 31 minutes, no longer.
 
 ### App Store (iOS)
 
@@ -132,7 +144,10 @@ Nothing else in the app reads supporter status.
   else, in one statement), so another account verifying it at the same
   moment gets `409 other_account`, never the purchase, and a JWS signed
   before the notification that stored the purchase (an older event, which
-  changes no state) still claims it. With the In-App Purchase key set the
+  changes no state) still claims it. A purchase whose token belongs to nobody
+  any more (its account deleted its data) is claimed **only by Restore**, which
+  sends `claim: true`; anyone else gets their own `supporter` and
+  `unclaimed: true`, and the app offers Restore. With the In-App Purchase key set the
   backend then stamps that DID's token on it with **Set App Account
   Token**. Answers the same `supporter` as the status.
 - **`POST /api/appstore/notifications`**: App Store Server Notifications V2,
@@ -188,7 +203,9 @@ PostgREST's schema cache itself. Before applying it, run the query in its
 header ("BEFORE APPLYING"): it lists anything else built on
 `trackerapp_supporters`, which the rename would carry along to the private
 table. Once 027 is applied, 016 can't be run again (it stops at its index on
-what is now a view).
+what is now a view). Then `sql/028_account_deletion.sql`, before the backend
+that deletes accounts, and **again after any later run of 027**
+(`docs/SETUP.md` §1).
 
 **On the shared project both are applied**: 027 on 2026-12-17, minutes
 after the backend from PR #174 went live (its BEFORE APPLYING query listed
@@ -256,7 +273,7 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 STRIPE_PRICE_MONTHLY=price_...
 STRIPE_PRICE_YEARLY=price_...
 
-APPSTORE_BUNDLE_ID=to.atpota.tracker
+APPSTORE_BUNDLE_ID=app.ethogram
 APPSTORE_APP_APPLE_ID=<the app's Apple ID>
 # APPSTORE_ONLINE_CHECKS=false      (OCSP checks on Apple's certificates; default on)
 APPSTORE_SANDBOX_BADGES=false       (true only on a backend with its own Supabase project)

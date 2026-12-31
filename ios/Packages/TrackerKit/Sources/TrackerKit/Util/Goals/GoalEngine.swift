@@ -36,8 +36,7 @@
 import Foundation
 
 /// A goal's derived status (R12). `type` is `"none"` or the goal's own
-/// `type` (an unknown one echoed). A challenge's stopped count (C-153's
-/// `stopped`) joins with 08's `ChallengeCountProblem`.
+/// `type` (an unknown one echoed).
 public struct GoalStatus: Sendable, Hashable {
     /// `"none"` or the goal's raw `type`.
     public var type: String
@@ -56,10 +55,14 @@ public struct GoalStatus: Sendable, Hashable {
     /// The figures in words; a measured goal's in the viewer's units.
     public var label: String?
     public var indeterminate: Bool
+    /// Why a challenge stopped counting this tracker (C-153): only 06's
+    /// `Challenge.progress` sets it, never this engine.
+    public var stopped: ChallengeCountProblem?
 
     public init(type: String = "none", met: Bool? = nil, progress: Double? = nil, current: Double? = nil,
                 target: Double? = nil, min: Double? = nil, max: Double? = nil, unit: String = "",
-                direction: String? = nil, label: String? = nil, indeterminate: Bool = false) {
+                direction: String? = nil, label: String? = nil, indeterminate: Bool = false,
+                stopped: ChallengeCountProblem? = nil) {
         self.type = type
         self.met = met
         self.progress = progress
@@ -71,6 +74,7 @@ public struct GoalStatus: Sendable, Hashable {
         self.direction = direction
         self.label = label
         self.indeterminate = indeterminate
+        self.stopped = stopped
     }
 
     /// `shape({ type, indeterminate })`: the defaults with those two set.
@@ -234,11 +238,6 @@ public struct GoalEngine: Sendable {
         var durations = false
         /// Every goal on it counts (a list, a game, a form's rows).
         var basisCount = false
-
-        /// `disp = series.fmt || round`: a figure in a plain label.
-        func disp(_ n: Double) -> String {
-            durations ? DurationText.formatDuration(n) : GoalEngine.round(n)
-        }
     }
 
     private enum Resolved {
@@ -305,7 +304,7 @@ public struct GoalEngine: Sendable {
     /// `(list || []).find((x) => x.key === key)` over a record's columns or
     /// totals: an item that isn't an object has no `key`; a null one, where
     /// the JS throws, is skipped, as is a list that isn't an array.
-    private static func findByKey(_ list: JSONValue?, _ key: JSONValue?) -> JSONValue? {
+    static func findByKey(_ list: JSONValue?, _ key: JSONValue?) -> JSONValue? {
         guard case .array(let items)? = list else { return nil }
         return items.first { $0 != .null && Units.jsSame($0.objectValue?["key"], key) }
     }
@@ -374,7 +373,7 @@ public struct GoalEngine: Sendable {
         if let figure {
             label = "\(figure(current, FigureOpts(bare: true))) / \(figure(target, FigureOpts(trim: true)))"
         } else {
-            label = JSText.trim("\(s.disp(current)) / \(s.disp(target)) \(s.unit)")
+            label = JSText.trim("\(disp(current, s)) / \(disp(target, s)) \(s.unit)")
         }
         return GoalStatus(type: "reach", met: met,
                           progress: Self.clamp01(Self.targetFraction(current, start, target, increases: direction.increases)),
@@ -408,7 +407,7 @@ public struct GoalEngine: Sendable {
             let bounds = FigureOpts(trim: true, bare: true)
             label = JSText.trim("\(figure(current)) (\(figure(min, bounds))\u{2013}\(figure(max, bounds)))")
         } else {
-            label = JSText.trim("\(Self.round(current)) \(s.unit) (\(Self.round(min))\u{2013}\(Self.round(max)))")
+            label = JSText.trim("\(round(current)) \(s.unit) (\(round(min))\u{2013}\(round(max)))")
         }
         return GoalStatus(type: "range", met: current == nil ? nil : met,
                           progress: current == nil ? nil : (met ? 1 : 0), current: current, min: min, max: max,
@@ -439,7 +438,7 @@ public struct GoalEngine: Sendable {
         if let figure {
             label = "\(figure(current, FigureOpts(bare: true))) / \(figure(target, FigureOpts(trim: true)))"
         } else {
-            label = JSText.trim("\(s.disp(current)) / \(s.disp(target)) \(s.unit)")
+            label = JSText.trim("\(disp(current, s)) / \(disp(target, s)) \(s.unit)")
         }
         return GoalStatus(type: "limit", met: met, progress: progress, current: current, target: target,
                           unit: s.unit, direction: direction.text, label: label)
@@ -482,11 +481,16 @@ public struct GoalEngine: Sendable {
         return fromStored(last, scale: scale)
     }
 
-    /// `round(n)` as a template prints it: `""` for nil or not finite, else
-    /// `Math.round(n * 100) / 100`.
-    private static func round(_ n: Double?) -> String {
+    /// `disp = series.fmt || round`: a figure in a plain label.
+    private func disp(_ n: Double, _ s: Series) -> String {
+        s.durations ? DurationText.formatDuration(n) : round(n)
+    }
+
+    /// `round(n)`: `""` for nil or not finite, else at most two decimals in
+    /// the reader's signs.
+    private func round(_ n: Double?) -> String {
         guard let n, n.isFinite else { return "" }
-        return jsNumberString(jsRound(n * 100) / 100)
+        return JSFormat.formatFixed(n, 2, trim: true, locale: viewer.locale)
     }
 
     /// `x || 0` on a number: NaN and -0 are 0.

@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// `to.atpota.tracker.preferences`. `autoShareEnabled` is off-lexicon
+/// `app.ethogram.preferences`. `autoShareEnabled` is off-lexicon
 /// (§2.10). The read defaults are the JS reads of §2.7, which are not all
 /// plain "absent → default".
 public struct PreferencesValue: LexiconRecord {
@@ -25,6 +25,9 @@ public struct PreferencesValue: LexiconRecord {
     public var defaultEngagement: Engagement? { get { read("defaultEngagement") } set { write("defaultEngagement", newValue) } }
     public var defaultVisibility: TrackerVisibility? { get { read("defaultVisibility") } set { write("defaultVisibility", newValue) } }
     public var showStreak: Bool? { get { read("showStreak") } set { write("showStreak", newValue) } }
+    /// Whether your Bluesky follows and blocks count here (D-36). Its rules
+    /// are `BskyGraph.Settings`', which reads the record itself.
+    public var bskyGraph: BskyGraphChoice? { get { read("bskyGraph") } set { write("bskyGraph", newValue) } }
     public var haptics: Bool? { get { read("haptics") } set { write("haptics", newValue) } }
     /// Off-lexicon (§2.10): the Post to Bluesky as you log switch.
     public var autoShareEnabled: Bool? { get { read("autoShareEnabled") } set { write("autoShareEnabled", newValue) } }
@@ -42,14 +45,26 @@ public struct PreferencesValue: LexiconRecord {
     /// JS `defaultEngagement || 'everyone'` (an unknown string, which the JS
     /// passes on, reads everyone here; 05's engagement rules decide it).
     public var effectiveDefaultEngagement: Engagement { defaultEngagement ?? .everyone }
-    /// JS `defaultVisibility === 'public' ? 'public' : 'unlisted'`.
-    public var effectiveDefaultVisibility: TrackerVisibility { defaultVisibility == .public ? .public : .unlisted }
+    /// JS `startsAs(preferences)` (D-35): Public until the account says otherwise.
+    public var effectiveDefaultVisibility: TrackerVisibility { HealthData.startsAs(raw) }
     /// JS `showStreak === true`.
     public var effectiveShowStreak: Bool { raw["showStreak"] == .bool(true) }
     /// JS `haptics !== false`.
     public var effectiveHaptics: Bool { raw["haptics"] != .bool(false) }
     /// JS `autoShareEnabled !== false` (absent is on).
     public var effectiveAutoShareEnabled: Bool { raw["autoShareEnabled"] != .bool(false) }
+}
+
+/// `#bskyGraph`: which of the account's Bluesky lists count here, and whom of
+/// them it undid here (27 §1).
+public struct BskyGraphChoice: LexiconObject {
+    public var raw: JSONObject
+    public init(raw: JSONObject) { self.raw = raw }
+
+    public var follows: Bool? { get { read("follows") } set { write("follows", newValue) } }
+    public var blocks: Bool? { get { read("blocks") } set { write("blocks", newValue) } }
+    public var unfollowed: [String]? { get { read("unfollowed") } set { write("unfollowed", newValue) } }
+    public var unblocked: [String]? { get { read("unblocked") } set { write("unblocked", newValue) } }
 }
 
 /// `#quickLog`: the quick-log arrangement (`utils/quicklog.js`). Kept for
@@ -124,7 +139,7 @@ public struct QuickLogFolderItem: LexiconObject {
     public var items: [QuickLogTrackerItem]? { get { read("items") } set { write("items", newValue) } }
 }
 
-/// `to.atpota.tracker.progress`: the equipped badge and the claimed level
+/// `app.ethogram.progress`: the equipped badge and the claimed level
 /// (XP itself is derived, never stored).
 public struct ProgressValue: LexiconRecord {
     public static let collection = TrackerCollection.progress
@@ -138,7 +153,7 @@ public struct ProgressValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.referral`: written once, on accept; never overwritten.
+/// `app.ethogram.referral`: written once, on accept; never overwritten.
 public struct ReferralValue: LexiconRecord {
     public static let collection = TrackerCollection.referral
     public var raw: JSONObject
@@ -151,7 +166,7 @@ public struct ReferralValue: LexiconRecord {
     public var createdAt: String? { get { read("createdAt") } set { write("createdAt", newValue) } }
 }
 
-/// `to.atpota.tracker.profile`: the custom profile, mirroring
+/// `app.ethogram.profile`: the custom profile, mirroring
 /// `app.bsky.actor.profile` (a `null` in a `saveProfile` patch removes the
 /// key).
 public struct ProfileValue: LexiconRecord {
@@ -167,7 +182,7 @@ public struct ProfileValue: LexiconRecord {
     public var updatedAt: String? { get { read("updatedAt") } set { write("updatedAt", newValue) } }
 }
 
-/// `to.atpota.tracker.timer` (the running clock): exists only while a clock
+/// `app.ethogram.timer` (the running clock): exists only while a clock
 /// runs; `startedAt` is preserved verbatim across devices (the double-stop
 /// key), and the app writes `createdAt = startedAt`.
 public struct TimerValue: LexiconRecord {

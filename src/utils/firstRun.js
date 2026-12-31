@@ -2,7 +2,9 @@
 // from what was picked and answered to what gets written.
 //
 //   alreadyTracking(idea, trackers)   the tracker a replay already has for an idea
-//   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on
+//   startVisibility(idea, def)        'public' | 'unlisted' an idea starts on, or
+//                                     null: a health one is picked (D-35)
+//   stillToPick(ideas, visOf, have)   the picks nobody has said who can see
 //   planCheckins(ideas, times)        which check-in asks which idea (D-11: the
 //                                     Morning and Evening `times` check-ins)
 //   joinSentence(plan)                D0b's line under the times
@@ -21,9 +23,13 @@
 // No React, no store: scripts/check-welcome.mjs covers it.
 
 import { buildFields, draftFromPreset } from './trackerDraft.js'
+import { emojiForWords } from './emojiSearch.js'
+import { emojiFor } from './trackerGlyph.js'
 import { SECONDS_PER_CARD } from './checkin.js'
 import { listWords, timeWords } from './homeModel.js'
 import { areaFolders, canJoinArea } from './areas.js'
+import { isHealthRecord } from './healthData.js'
+import { isAtUri } from './spaceUri.js'
 
 export const CHECKIN_TIMES = {
   evening: { id: 'evening', name: 'Evening', label: 'Evenings', time: '20:30' },
@@ -54,13 +60,22 @@ export function alreadyTracking(idea, trackers) {
 }
 
 /**
- * Who sees an idea at first (D0b): personal ones (mood, weight) start off your
- * profile whatever the default; the rest take the account default (D-6:
- * absent means off your profile).
+ * Who sees an idea at first (D0b): the account's default (`accountDefault`,
+ * trackerStore.getDefaultVisibility), and for a health one (Sleep, Mood,
+ * Weight, a typed "Migraines") nobody has said yet, null (D-35).
  */
 export function startVisibility(idea, accountDefault) {
-  if (idea?.sensitive) return 'unlisted'
+  if (isHealthRecord({ ...idea?.preset, name: idea?.label })) return null
   return accountDefault === 'public' ? 'public' : 'unlisted'
+}
+
+/**
+ * The ideas first run can't finish without an answer for, in pick order:
+ * `visibilityOf(idea)` is null. One a replay already tracks (`have`) makes
+ * nothing, so it isn't asked.
+ */
+export function stillToPick(ideas, visibilityOf, have = () => false) {
+  return (ideas || []).filter((i) => i && !have(i) && !visibilityOf(i))
 }
 
 /**
@@ -129,7 +144,8 @@ export function joinSentence(plan) {
 /**
  * seedOnboarding's items, in pick order: `[{ id, substrate, fields }]`. The
  * fields come from the same producer as New tracker (trackerDraft
- * draftFromPreset + buildFields), with the check-in question as `prompt` and
+ * draftFromPreset + buildFields), each with an emoji (the idea's own, else
+ * the one its name points at), with the check-in question as `prompt` and
  * the visibility chosen on D0b (`visibility`: a Map or object of idea id to
  * 'public' | 'unlisted'). `skip` (a Set of idea ids) leaves out what a replay
  * already has. `now` dates goal deadlines and connections.
@@ -145,20 +161,16 @@ export function seedItemsFor(ideas, visibility = {}, { now = new Date(), skip = 
     if (idea.prompt) draft.prompt = idea.prompt
     const v = visOf(idea.id)
     if (v === 'public' || v === 'unlisted') draft.visibility = v
-    out.push({ id: idea.id, substrate: draft.substrate, fields: buildFields(draft, { now }) })
+    const fields = buildFields(draft, { now })
+    // Every tracker starts with an emoji (D-37). Nobody picks one here, so an
+    // idea without its own takes the one its words point at ("Guitar" is the
+    // guitar), else its kind's.
+    if (!fields.icon) fields.icon = emojiForWords(idea.label) || emojiFor({ substrate: draft.substrate, value: fields })
+    out.push({ id: idea.id, substrate: draft.substrate, fields })
   }
   return out
 }
 
-/**
- * What to write for each planned check-in: `[{ op: 'create' | 'update',
- * planId, id, name, time, trackers, added? }]` (`planId` is the plan's
- * 'evening' or 'morning', `id` the check-in to create or extend). `uris` maps an idea id to its tracker's URI (the
- * new one, or what a replay already had). A check-in the account already has
- * (same id, or the same name) is extended with the trackers it doesn't ask
- * yet, so a replay never makes a second Evening; one left with nothing new
- * to ask is dropped.
- */
 const checkinList = (config) => {
   const v = config?.value && typeof config.value === 'object' ? config.value : config
   return Array.isArray(v?.checkins) ? v.checkins.filter((c) => c && typeof c.id === 'string') : []
@@ -213,6 +225,16 @@ export function deviceTimesWrite(write, existing, current = []) {
   return [write.time, ...cur.slice(1)]
 }
 
+/**
+ * What to write for each planned check-in: `[{ op: 'create' | 'update',
+ * planId, id, name, time, trackers, added? }]` (`planId` is the plan's
+ * 'evening' or 'morning', `id` the check-in to create or extend). `uris`
+ * maps an idea id to its tracker's URI (the new one, or what a replay already
+ * had). A check-in the account already has (same id, or the same name) is
+ * extended with the trackers it doesn't ask yet, so a replay never makes a
+ * second Evening; one with nothing new to ask stays in with `added: 0`,
+ * since its time may have changed (deviceTimesWrite).
+ */
 export function checkinWrites(plan, uris, config) {
   const uriOf = (id) => (uris instanceof Map ? uris.get(id) : uris?.[id])
   const existing = checkinList(config)
@@ -280,7 +302,7 @@ export function areaWrites(areas, uris, { folders = [], partSpace = null } = {})
     const members = []
     for (const id of a.ideaIds || []) {
       const u = uriOf(id)
-      if (typeof u !== 'string' || !u.startsWith('at://') || members.includes(u)) continue
+      if (!isAtUri(u) || members.includes(u)) continue
       if (canJoinArea({ uri: u }, { partSpace })) members.push(u)
     }
     if (members.length < 2) continue

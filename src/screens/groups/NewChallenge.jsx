@@ -15,7 +15,11 @@
 //
 // The draft lives here only; leaving with something chosen asks first.
 // Writes go through the store (createChallenge, joinChallenge,
-// joinChallengeByClone) and spaceStore (createGroup, addMember). Opened from
+// joinChallengeByClone) and spaceStore (createGroupSteps, addMember). A new
+// group is made as New group makes one (utils/groupMaking.js): where that
+// stops part way, a line under its name says what is missing, the next press
+// goes on with the same group, and the challenge waits until everyone still
+// picked is in it. Opened from
 // a group's page (`location.state.group`), it starts in that group; from a
 // profile's "Invite to a challenge" (`location.state.invite`, people as
 // `{ did, handle, displayName }`), with them already invited.
@@ -38,7 +42,7 @@
 // there is no Unit to pick and no precision, and the target is typed in the
 // maker's unit (utils/groups.js#metricTarget, goalForWin). A unit typed under
 // Something else that the app knows is offered as one, never applied.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertIcon,
@@ -64,7 +68,9 @@ import { FocusScreen } from '../../app/FocusLayout.jsx'
 import { GROUPS_PATH, challengePath, isPushed } from '../../app/nav.js'
 import { stepTransition } from '../../app/viewTransitions.js'
 import { createChallenge, joinChallenge, joinChallengeByClone, spaceOf, updateTracker, useTrackers } from '../../state/trackerStore.js'
-import { addMember, createGroup, loadSpaceLabel, useSpaces } from '../../state/spaceStore.js'
+import { addMember, createGroupSteps, getSpaceState, loadSpaceLabel, refreshSpaces, useSpaces } from '../../state/spaceStore.js'
+import { useGroupStore } from '../../state/groupStore.js'
+import { groupName, trackerSpaceOf } from '../../utils/atgroups.js'
 import { openBskyCompose } from '../../state/uiStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { useSync } from '../../state/syncStore.js'
@@ -73,7 +79,10 @@ import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useMinute } from '../../hooks/useMinute.js'
 import { challengeInvitePayload } from '../../utils/shareText.js'
+import { groupMaker, unfinished } from '../../utils/groupMaking.js'
+import { newGroupWhy, stoppedGroup } from '../../utils/spacesView.js'
 import { sameRepo } from '../../utils/spaceUri.js'
+import { viewerLocale } from '../../utils/format.js'
 import { kindById, kindOf, precisionOptions } from '../../utils/trackerForm.js'
 import { inputMethodOf, substrateOf } from '../../constants/kinds.js'
 import { DIMENSIONS, recogniseUnit } from '../../utils/units.js'
@@ -296,12 +305,15 @@ function RulesStep({ draft, patch, metric, problem, refs }) {
   )
 }
 
-function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef }) {
+function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef, inside, stopped }) {
   const group = draft.where === 'group'
+  const atgrp = group && myGroups.some((g) => g.uri === draft.group && g.atgrp)
   const take = takePartWords(tracker, draft, spaceOf)
   const leaves = setupLeaves(tracker, draft, spaceOf)
   const setupName = tracker?.value?.name || 'your tracker'
   const groupError = problem?.field === 'group' ? problem.message : undefined
+  // Who is in the group already isn't asked for in it again.
+  const isIn = (p) => inside.includes(p.did)
   return (
     <>
       {spaces.supported ? (
@@ -334,6 +346,8 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
                     error={groupError}
                   />
                 )}
+                {/* The foot says that it stopped; what is missing is said here. */}
+                {stopped && <p className={s.hint}>{stopped.line}</p>}
               </div>
             )}
           </ChoiceCard>
@@ -351,20 +365,25 @@ function WhoStep({ draft, patch, spaces, tracker, myGroups, problem, groupRef })
           {leaves ? `The challenge, its board and who joined are public, and so is how ${setupName} is set up.` : 'The challenge, its board and who joined are public.'}
         </PrivacyNote>
       )}
-      <PeoplePicker
-        value={draft.invitees}
-        onChange={(v) => patch({ invitees: v })}
-        label={group ? 'Add people' : 'Invite people'}
-        verb={group ? 'Add' : 'Invite'}
-        hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
-      />
+      {atgrp ? (
+        <p className={s.whereLine}>Everyone in the group can open it and join.</p>
+      ) : (
+        <PeoplePicker
+          value={draft.invitees.filter((p) => !isIn(p))}
+          onChange={(v) => patch({ invitees: [...draft.invitees.filter(isIn), ...v] })}
+          exclude={inside}
+          label={group ? 'Add people' : 'Invite people'}
+          verb={group ? 'Add' : 'Invite'}
+          hint={group ? 'They become members of the group.' : 'Only the people you invite, and you, count on the board. Leave it empty to let anyone join.'}
+        />
+      )}
       <Checkbox label={take.label} description={draft.takePart && take.description ? take.description : undefined} checked={draft.takePart} onChange={(e) => patch({ takePart: e.target.checked })} />
     </>
   )
 }
 
 function Preview({ draft, trackers }) {
-  const fields = challengeFields(draft, { trackers })
+  const fields = challengeFields(draft, { trackers, locale: viewerLocale() })
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) : null
   // The glyph is the tracker you'll count it with: the one it was built from
   // when that one counts as it is (as making it binds it), else none, so a
@@ -372,7 +391,7 @@ function Preview({ draft, trackers }) {
   // taking part with a new tracker set up for it gets, and what Groups shows
   // when you don't take part.
   const counted = draft.takePart && tracker && bindsAsIs(tracker, draft, spaceOf) ? tracker : null
-  const rule = draftRule(draft, { trackers })
+  const rule = draftRule(draft, { trackers, locale: viewerLocale() })
   const name = String(draft.name || '').trim()
   return (
     <aside className={s.preview} aria-label="How it will look">
@@ -417,7 +436,32 @@ export default function NewChallenge() {
   const [busy, setBusy] = useState(false)
   const [made, setMade] = useState(null)
   const done = useRef(false)
-  const patch = useCallback((p) => setDraft((d) => ({ ...d, ...p })), [])
+  // The draft and account as they are when an answer lands: the fields stay
+  // open while a group is made.
+  const latest = useRef({})
+  latest.current = { draft, myDid: session?.did || null }
+  const [maker] = useState(() =>
+    groupMaker({
+      owner: () => latest.current.myDid,
+      draft: () => ({ name: latest.current.draft.groupName, members: latest.current.draft.invitees }),
+      groups: () => getSpaceState().groups,
+      steps: createGroupSteps,
+      relist: refreshSpaces,
+    }),
+  )
+  const making = useSyncExternalStore(maker.subscribe, maker.read)
+  const half = unfinished(making)
+  // It goes into a group made here: a new one, or the one that stopped part
+  // way, which Which group lists by then.
+  const isInNewGroup = draft.where === 'group' && (!draft.group || draft.group === half?.uri)
+  const stopped = isInNewGroup && !made && !making.done ? stoppedGroup(making, { owner: session?.did || null }) : null
+  const patch = useCallback(
+    (p) => {
+      maker.edited()
+      setDraft((d) => ({ ...d, ...p }))
+    },
+    [maker],
+  )
   // A new step starts unmarked, unless Create sent you back to a problem on it.
   const keepTried = useRef(false)
   const focusField = useRef(null)
@@ -432,10 +476,19 @@ export default function NewChallenge() {
 
   const metric = metricOf(draft, trackers)
   const tracker = draft.source === 'tracker' ? trackers.find((t) => t.uri === draft.trackerUri) || null : null
-  const myGroups = useMemo(
-    () => (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' })),
-    [spaces.groups, spaces.labelsBySpace],
-  )
+  // Your friends groups, then the Atmosphere Groups you're in that have a
+  // tracker space (docs/GROUPS.md): a challenge there is for every member.
+  const atgroups = useGroupStore()
+  const myGroups = useMemo(() => {
+    const friends = (spaces.groups || []).filter((g) => g.mine).map((g) => ({ uri: g.uri, skey: g.skey, name: spaces.labelsBySpace?.[g.uri] || '' }))
+    const own = atgroups.mine
+      .map((d) => atgroups.groups[d])
+      .filter(Boolean)
+      .map((e) => ({ e, uri: trackerSpaceOf(e.roster) || e.trackerSpace || null }))
+      .filter((x) => x.uri)
+      .map(({ e, uri }) => ({ uri, skey: uri.split('/').pop(), name: groupName(e.profile, e.handle), atgrp: true }))
+    return [...friends, ...own]
+  }, [spaces.groups, spaces.labelsBySpace, atgroups.mine, atgroups.groups])
   // The groups' names: read here too, since this flow opens without the
   // Groups screen (which reads them for its rows) having been visited.
   const unnamed = (spaces.groups || [])
@@ -464,26 +517,46 @@ export default function NewChallenge() {
     else navigate(GROUPS_PATH, { replace: true })
   }, [navigate])
 
+  // Whoever is picked for a group that is there and isn't in it, someone picked
+  // while the others were being added with them, while the form still says
+  // that group. One who couldn't be added is said, and stops nothing.
+  const addPeople = async (space, inside, isIt) => {
+    const tried = new Set(inside)
+    let people = draft.invitees
+    for (;;) {
+      const now = latest.current.draft
+      if (now.where === 'group' && isIt(now.group)) people = now.invitees
+      const next = people.find((p) => !tried.has(p.did))
+      if (!next) return
+      tried.add(next.did)
+      await addMember(space, next.did)
+    }
+  }
+
   const create = async () => {
     setBusy(true)
     try {
       const displayName = session?.displayName || undefined
       let space = null
-      const people = draft.invitees || []
       if (draft.where === 'group') {
         if (!online) {
           pushToast('Making a private group needs a connection.', 'error')
           return
         }
-        if (draft.group) {
-          space = draft.group
-          for (const p of people) await addMember(space, p.did)
+        if (isInNewGroup) {
+          space = await maker.press()
+          if (!space) return
+          await addPeople(space, maker.read().inside, (g) => !g || g === space)
+          // It is there from now on, whatever comes of the challenge.
+          setDraft((d) => (d.where === 'group' && !d.group ? { ...d, group: space } : d))
         } else {
-          space = await createGroup({ name: String(draft.groupName || '').trim(), members: people.map((p) => p.did) })
+          space = draft.group
+          // An Atmosphere Group's members are the group's to change (its page
+          // invites people, as the group); a friends group's are yours to add.
+          if (!myGroups.some((g) => g.uri === space && g.atgrp)) await addPeople(space, [], (g) => g === space)
         }
-        if (!space) return
       }
-      const fields = challengeFields(draft, { trackers, myDid: session?.did || null })
+      const fields = challengeFields(draft, { trackers, myDid: session?.did || null, locale: viewerLocale() })
       const challenge = await createChallenge(fields, { space })
       if (draft.takePart) {
         if (tracker && bindsAsIs(tracker, draft, spaceOf) && sameRepo(tracker.uri, challenge.uri)) {
@@ -506,7 +579,7 @@ export default function NewChallenge() {
   const moveTo = (id) => stepTransition(STEPS.findIndex((x) => x.id === id) < index ? 'back' : 'forward', () => setStep(id))
 
   // The last step checks everything before it makes anything.
-  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step })
+  const problem = draftProblem(draft, { trackers, now, step: step === 'who' ? 'all' : step, locale: viewerLocale() })
   const blocker = problem?.message || ''
   const shown = tried ? problem : null
   const onSubmit = (e) => {
@@ -534,7 +607,7 @@ export default function NewChallenge() {
         ? st.id === 'what'
           ? tracker?.value?.name || SCRATCH_KINDS.find((k) => k.id === draft.kind)?.title
           : st.id === 'rules'
-            ? draftRule(draft, { trackers })
+            ? draftRule(draft, { trackers, locale: viewerLocale() })
             : undefined
         : undefined,
     onSelect: !made && i < index ? () => moveTo(st.id) : undefined,
@@ -552,6 +625,17 @@ export default function NewChallenge() {
       : undefined
 
   const name = String(draft.name || '').trim()
+  // What is missing, else how its group went.
+  const footLine =
+    tried && blocker
+      ? blocker
+      : step === 'who' && isInNewGroup
+        ? stopped
+          ? stopped.status || stopped.title
+          : newGroupWhy({ name: draft.groupName, members: draft.invitees }, { outcome: making.outcome })
+        : ''
+  // It looks for the group again before it makes another.
+  const looksAgain = step === 'who' && stopped && !half
 
   if (made) {
     const v = made.value || {}
@@ -638,13 +722,13 @@ export default function NewChallenge() {
             </h1>
             {step === 'what' && <WhatStep draft={draft} patch={patch} trackers={trackers} />}
             {step === 'rules' && <RulesStep draft={draft} patch={patch} metric={metric} problem={shown} refs={refs} />}
-            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} />}
+            {step === 'who' && <WhoStep draft={draft} patch={patch} spaces={spaces} tracker={tracker} myGroups={myGroups} problem={shown} groupRef={refs.group} inside={isInNewGroup && half ? making.inside : []} stopped={stopped} />}
           </div>
           {/* On each step, while a lot is hidden under it, an arrow says so. */}
           <ScrollFoot className={s.foot} hint={step}>
-            {tried && blocker && (
+            {footLine && (
               <p id={`${titleId}-why`} className={s.footNote} role="status">
-                {blocker}
+                {footLine}
               </p>
             )}
             <div className={s.footRow}>
@@ -653,8 +737,8 @@ export default function NewChallenge() {
                   Back
                 </Button>
               )}
-              <Button type="submit" full busy={busy} busyLabel="Creating" kbd={phone ? undefined : 'Enter'} aria-describedby={tried && blocker ? `${titleId}-why` : undefined}>
-                {last ? (name ? `Create ${name}` : 'Create it') : NEXT[step]}
+              <Button type="submit" full busy={busy} busyLabel={looksAgain ? stopped.busyLabel : 'Creating'} kbd={phone ? undefined : 'Enter'} aria-describedby={footLine ? `${titleId}-why` : undefined}>
+                {looksAgain ? stopped.action : last ? (name ? `Create ${name}` : 'Create it') : NEXT[step]}
               </Button>
             </div>
           </ScrollFoot>
@@ -674,6 +758,7 @@ export default function NewChallenge() {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 done.current = true
                 if (guard.state === 'blocked') guard.proceed()

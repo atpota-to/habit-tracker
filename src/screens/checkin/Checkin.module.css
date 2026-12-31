@@ -45,13 +45,18 @@
     padding-bottom: 4px;
   }
 
-  .stripRow .strip [role='status'] > span:last-child {
+  .stripRow .strip [role='status'] > span > span:last-child {
     white-space: normal;
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
   }
+}
+
+/* The note sheet's privacy line, under its button. */
+.notePrivacy {
+  margin-top: var(--s-4);
 }
 
 @media (min-width: 1000px) {
@@ -462,10 +467,13 @@ select.wInput option {
   font-weight: var(--fw-bold);
 }
 
-.wCheck input {
-  width: 22px;
-  height: 22px;
-  accent-color: var(--l-on-solid);
+/* ui/Checkbox's drawn box, in the card's colours: an outline on the solid,
+   filled with the card's text colour once checked, the check in the solid. */
+.wCheck {
+  --cb-bg: transparent;
+  --cb-ring: var(--l-on-solid-line);
+  --cb-fill: var(--l-on-solid);
+  --cb-check: var(--l-solid);
 }
 
 .wError {

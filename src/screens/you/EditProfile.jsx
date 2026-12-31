@@ -1,9 +1,10 @@
 // Edit your profile (/profile/edit; plan P5.5; not drawn, built from the
 // primitives): your picture and banner, your name, a few words about you
 // with a count (first run's words for the same fields: ProfileStep), and
-// Import from Bluesky when there is a Bluesky profile to copy. The record is
-// your app profile (`app.ethogram.profile`), which wins field by field
-// over Bluesky's wherever the app shows you.
+// Import from Bluesky when there is a Bluesky profile to copy (a line and Try
+// again when it couldn't be read). The record is your app profile
+// (`app.ethogram.profile`), which wins field by field over Bluesky's
+// wherever the app shows you.
 //
 // A field left empty, or a picture removed, falls back to your Bluesky one
 // (utils/profile.js#effectiveProfile), and the page says so where it applies.
@@ -21,6 +22,7 @@ import { YOU_PATH, useBack, useGoBack } from '../../app/nav.js'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
 import { useProfileDraft } from '../../hooks/useProfileDraft.js'
+import LoadNotice from '../shared/LoadNotice.jsx'
 import { useSync } from '../../state/syncStore.js'
 import { pushToast } from '../../state/toastStore.js'
 import { BIO_MAX, DISPLAY_NAME_MAX } from '../../utils/profile.js'
@@ -121,7 +123,7 @@ function Picture({ kind, draft, saved, online, preview, fallback }) {
             {draft.url ? `Choose another ${what}` : `Choose a ${what}`}
           </Button>
           {second && (
-            <Button variant="text" size="sm" onClick={second.onClick}>
+            <Button variant="secondary" size="sm" onClick={second.onClick}>
               {second.label}
             </Button>
           )}
@@ -247,6 +249,8 @@ export default function EditProfile() {
               </div>
             )}
 
+            <LoadNotice notice={d.bskyFailed && online ? { text: 'Your Bluesky profile didn’t load.', retry: true } : null} onRetry={d.lookForBsky} busy={d.lookingForBsky} />
+
             <PrivacyNote kind="public">Your profile is public, like a Bluesky profile.</PrivacyNote>
 
             <ScrollFoot className={s.foot}>
@@ -278,6 +282,7 @@ export default function EditProfile() {
           <>
             <Button
               variant="secondary"
+              data-final=""
               disabled={d.busy}
               onClick={() => {
                 bypass.current = true

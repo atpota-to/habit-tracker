@@ -1,4 +1,4 @@
-// Render the app's own icons from the mark's drawing (D-32).
+// Render the app's own icons from the mark's drawing (D-40).
 //
 //   node scripts/icons/render-icons.mjs
 //
@@ -6,7 +6,7 @@
 // scripts/preview/shoot.mjs finds it) and a Chromium: its own download, or an
 // existing binary via PW_CHROMIUM=/path/to/chrome.
 //
-// The drawing is src/ui/brandMark.js and its colours are the --mark-* tokens
+// The drawing is src/ui/brandMark.js and its colours are the --brand-* tokens
 // (and --checkin, the tile) in src/ui/tokens.css, read here, so nothing about
 // the mark is typed twice. There are no SVG masters to edit: change the
 // drawing or a token, re-run this, commit what it writes.
@@ -88,8 +88,8 @@ for (const { svg, out, size, transparent = false } of JOBS) {
 
 // The favicon is the SVG itself. An XML comment can't hold a double hyphen,
 // so the tokens are named here: the tile is --checkin in light and in dark,
-// the ring --solid-ring (dark), the rest the --mark-* tokens.
-const FAVICON_NOTE = `  <!-- The favicon: the mark (D-32) for a tab. Written by
+// the ring --solid-ring (dark), the rest the --brand-* tokens.
+const FAVICON_NOTE = `  <!-- The favicon: the mark (D-40) for a tab. Written by
        scripts/icons/render-icons.mjs from src/ui/brandMark.js and the
        tokens; edit those, not this file. -->`
 const favicon = markSvg(paints, { tile: 'rounded', sheets: MARK_SHEETS.slice(1), scale: 1.08, dark })

@@ -14,6 +14,10 @@
   min-width: 0;
 }
 
+.up {
+  transform: rotate(180deg);
+}
+
 /* The Disclosure's own box steps aside, so its row and its content are the
    grid's: the row in the first column, the content on a line of its own. */
 .disclosure {

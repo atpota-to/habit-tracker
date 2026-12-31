@@ -32,6 +32,7 @@ import * as trackersM from '../src/utils/trackers.js'
 import * as folders from '../src/utils/folders.js'
 import * as settings from '../src/utils/trackerSettings.js'
 import * as goalText from '../src/utils/goalText.js'
+import { goalLineFor } from '../src/utils/trackerForm.js'
 import * as goalForm from '../src/utils/goalForm.js'
 import * as dataset from '../src/utils/dataset.js'
 import * as spec from '../src/utils/spec.js'
@@ -39,6 +40,7 @@ import * as draftM from '../src/utils/trackerDraft.js'
 import * as entryActions from '../src/utils/entryActions.js'
 import * as timeEntry from '../src/utils/timeEntry.js'
 import * as game from '../src/utils/game.js'
+import * as gameScorecard from '../src/utils/gameScorecard.js'
 import * as charts from '../src/utils/charts.js'
 import * as completions from '../src/utils/completions.js'
 
@@ -50,8 +52,12 @@ import * as U from '../src/utils/units.js'
 import { defaultMetrics, workoutColumns } from '../src/utils/workout.js'
 import { deriveLeveling } from '../src/utils/leveling.js'
 import { buildTemplate, templateFromTracker } from '../src/utils/challenge.js'
-import { isBrokenMetric } from '../src/utils/trackerMetrics.js'
+import { deriveMetric, isBrokenMetric } from '../src/utils/trackerMetrics.js'
+import * as analytics from '../src/utils/analytics.js'
+import { rollupInputs } from '../src/utils/fieldPrivacy.js'
+import { presetWrite } from '../src/utils/trackerPageLog.js'
 import { TRACKER_COLLECTIONS as C } from '../src/services/trackerService.js'
+import { MINI_REACT } from './mini-react.mjs'
 
 let failures = 0
 let checks = 0
@@ -409,8 +415,8 @@ group('permalinks', () => {
   const uris = [
     run.uri,
     `at://did:plc:abc/${C.challenge}/3k2a`,
-    'at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky',
-    'at://did:plc:auth/space/app.ethogram.space.personal/self/did:plc:me/app.ethogram.number/abc',
+    'at:space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:me/app.ethogram.time/3ky',
+    'at:space/did:plc:auth/app.ethogram.space.personal/self/did:plc:me/app.ethogram.number/abc',
     'not-a-uri',
     '',
     null,
@@ -423,6 +429,9 @@ group('permalinks', () => {
   )
   const space = { authority: 'did:plc:auth', type: 'app.ethogram.space.group', skey: '3kx' }
   ok(permalinks.recordUri('did:plc:me', C.time, '3ky', space) === uris[2], 'recordUri round-trips a space uri')
+  // An address's `%2F` arrives as a slash inside a part: no record is there.
+  const slashed = [['did:plc:me', C.time, 'a/b'], ['did:plc:me', 'x/y', 'a'], ['did:plc:me/x', C.time, 'a'], ['did:plc:me', C.time, 'a/b', space], ['did:plc:me', C.time, 'a', { ...space, skey: '3k/x' }]]
+  ok(slashed.every((p) => permalinks.recordUri(...p) === null), `recordUri refuses a part with a slash: ${JSON.stringify(slashed.map((p) => permalinks.recordUri(...p)))}`)
 
   // Pinned from sheetRoutes, which permalinks replaced (the two were compared
   // path by path until the swap). These paths are public: posts, OG cards and
@@ -703,21 +712,6 @@ group('readings', () => {
   ok(readings.quickInputFor({ ...weight, value: { ...weight.value, inputMethod: 'timer' } }) === 'value', 'the retired timer input reads as an amount')
   ok(readings.quickInputFor(null) === null, 'quickInputFor(null)')
 
-  // pickerBounds: the amount picker's span, step and target.
-  const wb = readings.pickerBounds(water, eOf(water), { now: NOW })
-  ok(wb.target === 8 && wb.value === 3 && wb.logged && wb.step === 1, `a counter steps by one toward its daily 8: ${JSON.stringify(wb)}`)
-  const rb = readings.pickerBounds(run, eOf(run), { now: NOW })
-  ok(rb.target === 29 && rb.min === 0 && rb.max === 150 && rb.step === 2 && !rb.logged, `a weekly sum picks toward its daily pace, over ten units or more: ${JSON.stringify(rb)}`)
-  ok(readings.pickerBounds(run, eOf(run), { ceiling: 500, now: NOW }).max === 500, 'a typed figure past the span grows it')
-  ok(readings.pickerBounds(weight, eOf(weight), { ceiling: 5000, now: NOW }).max === 1200, 'never past a guardrail')
-  ok(readings.pickerBounds(weight, eOf(weight), { now: NOW }).min === 400 && readings.pickerBounds(weight, eOf(weight), { now: NOW }).logged === false, 'the guardrails bound the span')
-  ok(same(readings.pickerBounds(mood, eOf(mood), { now: NOW }), { input: 'rating', value: 4, logged: true, min: 1, max: 5, step: 1, target: null, scale: 0 }), 'a rating spans its points')
-  ok(readings.typedStored('5.25 km', 2) === 525 && readings.typedStored('', 1) === null && readings.typedStored('abc', 0) === null, 'typedStored keeps the exact figure')
-  ok(readings.nextCeiling(900, 600) === 1125 && readings.nextCeiling(500, 600) === 0, 'nextCeiling')
-  ok(same(readings.numberWrite(run, eOf(run), 50, NOW), { value: 50, op: 'add' }), 'a sum goal adds (nothing logged today)')
-  ok(same(readings.numberWrite(water, eOf(water), 5, NOW), { value: 2, op: 'add' }), 'a sum goal adds the difference to today')
-  ok(same(readings.numberWrite(weight, eOf(weight), 700, NOW), { value: 700, op: 'set' }), 'anything else sets the day')
-
   ok(readings.fmtReal(null) === '' && readings.fmtReal('x') === '', 'fmtReal of nothing')
 
   ok(readings.itemReading(null) === '', 'itemReading(null)')
@@ -742,7 +736,7 @@ group('trackers and folders', () => {
   ok(same(['', 'gar', 'greenhouse beds', 'GARDEN', 'zzz', '  '].map((q) => trackersM.matchesQuery(garden, q)), [true, true, true, true, false, true]), 'matchesQuery: name or description, any case, words in any order; blank matches all')
   ok(same(trackersM.folderWords([]), []), 'no folders, no filter')
   // The descriptor fix: a group space's folder is never a tracker folder, members or not.
-  const descriptor = { uri: 'at://did:plc:auth/space/app.ethogram.space.group/3kx/did:plc:test/app.ethogram.folder/d1', space: 'at://did:plc:auth/space/app.ethogram.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
+  const descriptor = { uri: 'at:space/did:plc:auth/app.ethogram.space.group/3kx/did:plc:test/app.ethogram.folder/d1', space: 'at:space/did:plc:auth/app.ethogram.space.group/3kx', value: { name: 'Run crew', members: [water.uri] } }
   ok(trackersM.folderWords([descriptor]).length === 0, 'fixed: a descriptor never shows')
   ok(trackersM.isSpaceDescriptor(descriptor) && trackersM.isSpaceDescriptor({ uri: descriptor.uri, value: {} }) && !trackersM.isSpaceDescriptor(fold[0]), 'isSpaceDescriptor')
   ok(trackersM.groupTracks(trackers, [descriptor])[0].name === null, 'a descriptor does not group trackers')
@@ -862,9 +856,8 @@ group('goal words', () => {
   ok(goalText.goalWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === 'Reach 20 km · in total · every week', 'a reach in words')
   ok(goalText.goalWords(floss, { type: 'streak', cadence: { frequency: 'weekly', timesPerPeriod: 3, rate: 80 } }) === 'Streak · 3 times a week · 80% forgiving', 'a streak in words')
   ok(goalText.goalWords(reading, { type: 'limit', targetValue: 7200, cadence: { frequency: 'daily' } }) === 'Under 2h a day', 'a time limit in words')
-  const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline })
+  const dlWords = goalText.goalWords(run, { type: 'reach', aggregation: 'latest', targetValue: 650, direction: 'decrease', deadline }, { now: NOW })
   ok(dlWords === `Down to 65 km · latest · by ${dates.shortDate('2026-10-31')}`, `a deadline reads as the local date: ${dlWords}`)
-  ok(goalText.paceWords(run, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 200 }) === '2.9 km a day', 'paceWords')
 })
 
 /* ==========================================================================
@@ -947,7 +940,20 @@ group('goal form', () => {
   ok(same(goalForm.goalTargetSpan({ targetValue: '20' }, ctxN), { min: 0, max: 400 }) && same(goalForm.goalTargetSpan({ targetValue: '' }, ctxC), { min: 0, max: 100 }), 'goalTargetSpan')
   ok(same(goalForm.goalTargetSpan({ targetValue: '3' }, ctxR), { min: 1, max: 5 }), 'a rating spans its bounds')
   ok(goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'week' }, { ...ctxN, unit: 'km' }) === 'That is 2.9 km a day.', 'goalFormPace')
+  const posts = { ...ctxN, unit: 'posts', spec: { substrate: 'number', unit: 'posts', connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+  const pace = (n, ctx) => goalForm.goalFormPace({ targetValue: n, aggregation: 'sum', sumPeriod: 'week' }, ctx)
+  ok(pace('7', posts) === 'That is 1 post a day.' && pace('14', posts) === 'That is 2 posts a day.' && pace('7', { ...posts, spec: null }) === 'That is 1 posts a day.', `one of what a source counts (${pace('7', posts)})`)
   ok(goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'all' }, ctxN) === '', 'no pace for all time')
+  // A record's own word is never read off the table's prototype.
+  const odd = ['toString', 'constructor', '__proto__', 'hasOwnProperty']
+  ok(odd.every((sumPeriod) => goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod }, ctxN) === goalForm.goalFormPace({ targetValue: '20', aggregation: 'sum', sumPeriod: 'fortnight' }, ctxN)), 'an odd period reads as any unknown one')
+  const said = (frequency) => {
+    const t = { ...floss, value: { ...floss.value, goal: { type: 'streak', cadence: { frequency } } } }
+    const lim = { ...coffee, value: { ...coffee.value, goal: { type: 'limit', targetValue: 2, cadence: { frequency } } } }
+    const sum = { ...run, value: { ...run.value, goal: { type: 'reach', aggregation: 'sum', targetValue: 200, scope: 'current', period: frequency } } }
+    return [goalText.goalClause(t), goalText.goalClause(lim), goalText.goalClause(sum), goalText.goalWords(t), goalText.goalWords(sum), deriveGoalStatus(t, [], { now: NOW }).label, goalLineFor(t.value.goal, { substrate: 'number' }), goalLineFor(sum.value.goal, { substrate: 'number', unit: 'km', scale: 1 })]
+  }
+  ok(odd.every((f) => same(said(f), said('fortnight'))), `an odd cadence too: ${JSON.stringify(said('toString'))}`)
   ok(goalForm.GOAL_KIND_WORDS.streak.long === 'Do it often' && goalForm.GOAL_KIND_WORDS.none.blurb === 'Just keep a record', 'kind labels follow D9')
 })
 
@@ -969,6 +975,27 @@ group('dataset', () => {
   ok(same(dataset.missingRequired(fields, { lift: 'Chin-up', reps: '8', weight: '' }), [{ key: 'weight', label: 'Weight' }]), 'a required field left empty is named')
   ok(same(dataset.missingRequired(fields, drafts[0]), []), 'a complete row is fine')
   ok(same(dataset.missingRequired([{ key: 't', label: 'T', type: 'toggle', required: true }], {}), []), 'a yes or no always has an answer')
+  // A figure no record can hold (atproto has only whole numbers, safe ones).
+  for (const big of ['1e400', '-1e400', 'Infinity', '1e30', '9007199254740992']) {
+    const d = { ...drafts[0], weight: big }
+    ok(same(dataset.draftToFields(fields, d), [{ key: 'lift', text: 'Squat' }, { key: 'reps', value: 5 }]), `${big} is never written, as null or as a figure the host refuses`)
+    ok(same(dataset.missingRequired(fields, d), [{ key: 'weight', label: 'Weight' }]), `…and the column is named, so the save is refused (${big})`)
+  }
+  const load = { uri: 'at://me/d/load', value: { fields: [{ key: 'load', label: 'Load', type: 'number', dimension: 'mass', unit: 'g', scale: 1 }] } }
+  const loads = load.value.fields
+  ok(same(dataset.draftToFields(loads, { load: '1e30' }, { tracker: load }), []), 'the same for a measured column')
+  ok(same(dataset.missingRequired(loads, { load: '1e30' }, { tracker: load }), [{ key: 'load', label: 'Load' }]), '…named though it isn’t required: a typed figure is never dropped without a word')
+  ok(same(dataset.unheldFigures(fields, { weight: '1e400' }), [{ key: 'weight', label: 'Weight' }]), 'a row holding only such a figure is not a blank one')
+  // Words no figure is read from ("5 km", "1.234,5" to a reader in English) are typed too.
+  const unread = (reps, locale) => [dataset.draftToFields(fields, { ...drafts[0], reps }, { locale }).length, dataset.missingRequired(fields, { ...drafts[0], reps }, { locale }).map((m) => m.key)]
+  for (const typed of ['5 km', '1.234,5', '1 500', 'x', '-', '12,34,56']) ok(same(unread(typed, 'en-US'), [2, ['reps']]), `"${typed}" doesn’t read: the column is named, never left out without a word`)
+  ok(same([unread('1.234,5', 'de-DE'), unread('1 500', 'fr-FR')], [[3, []], [3, []]]), 'to a reader who writes it so, it is a figure')
+  ok(same(dataset.unheldFigures(loads, { load: '5 km' }, { tracker: load }), [{ key: 'load', label: 'Load' }]), 'a measured column’s the same')
+  ok(same([dataset.unheldFigures(fields, drafts[0]), dataset.unheldFigures(fields, drafts[1]), dataset.unheldFigures(fields, { lift: '1e400' }), dataset.unheldFigures(loads, { load: ' ' }, { tracker: load })], [[], [{ key: 'reps', label: 'Reps' }], [], []]), 'words in their own column and nothing typed aren’t')
+  // What is there and can't be read was asked for as if it were empty.
+  const needs = (d, noun) => dataset.rowNeeds(dataset.missingRequired(fields, d), dataset.unheldFigures(fields, d), noun)
+  ok(same([needs({ ...drafts[0], weight: '' }), needs({ ...drafts[0], weight: 'lots' }), needs({ ...drafts[0], reps: 'x', weight: '1e400' }, 'run'), needs({ ...drafts[0], weight: ' ', reps: '5 kg' }, 'run'), needs(drafts[0])], ['Fill in Weight to log this row.', 'Weight needs a number, like 12 or 7.5.', 'Reps and Weight need a number, like 12 or 7.5.', 'Fill in Weight to log this run. Reps needs a number, like 12 or 7.5.', '']), 'an empty column is to fill in, a figure that is there and can’t be read has words of its own')
+  ok(same(dataset.draftToFields(fields, { weight: '900719925474099.1' }), [{ key: 'weight', value: 9007199254740991 }]), 'the largest one a record holds is kept')
 
   const keys = fields.map((f) => f.key)
   const exprs = [{ key: 'v', expr: 'reps * weight' }, { key: 'bad', expr: 'reps *' }, { key: 'x', expr: 'nope + 1' }, { key: 'n', expr: '-(reps + 2) / 2' }]
@@ -1078,6 +1105,26 @@ group('dataset', () => {
 /* ==========================================================================
    11. spec.js ⇐ mt/spec.js
    ========================================================================== */
+
+// Entries and columns another app wrote, or a hand.
+group('records in a shape of their own', () => {
+  const odd = [{ value: { date: '2026-01-02', value: 60 } }, { value: { date: 20260101, value: 30 } }, { value: { date: '2026-01-01', value: 5 } }, { value: { date: '2026-01-02', value: 1 } }]
+  ok(same(analytics.dailyItemCounts(odd).map((e) => e.value), [{ date: '2026-01-01', value: 1 }, { date: '2026-01-02', value: 2 }]), 'an entry whose date isn’t text is on no day')
+  ok(same(analytics.dailyDurationTotals(odd).map((e) => e.value), [{ date: '2026-01-01', value: 5 }, { date: '2026-01-02', value: 61 }]), '…nor are its seconds')
+  const at = new Date('2026-01-02T12:00:00')
+  const streak = { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: 1 } }
+  const as = (substrate, inputMethod) => ({ uri: `at://me/${C[substrate]}/x`, substrate, value: { name: 'X', inputMethod, goal: streak, createdAt: '2026-01-01T00:00:00Z' } })
+  const kinds = [as('list', 'note'), as('dataset', 'form'), as('game', 'scorecard'), as('time', 'clock')]
+  ok(same(kinds.map((t) => deriveGoalStatus(t, odd, { now: at }).met), [true, true, true, true]), 'a goal is read over the rest')
+  const level = deriveLeveling({ trackers: [kinds[3]], entriesByTracker: { [kinds[3].uri]: odd }, folders: [], challenges: [], participations: [], follows: [], likes: [], now: at })
+  ok(level.xp > 0, 'and so is the level')
+
+  const holed = { uri: 'at://me/d/holed', substrate: 'dataset', value: { inputMethod: 'form', fields: [null, { key: 'a', label: 'A', type: 'number', scale: 1 }], rollups: [{ key: 'r', label: 'R', expr: 'a * 2' }] } }
+  ok(same(dataset.fieldScalesOf(holed.value.fields), { a: 1 }), 'a column that is null is no column')
+  const total = { key: 'm', label: 'M', basis: 'rollup', field: 'r', aggregation: 'sum', period: 'all' }
+  const rows = [{ value: { date: '2026-01-02', fields: [{ key: 'a', value: 25 }] } }]
+  ok(deriveMetric(holed, rows, total, { now: at }).value === 5 && same(rollupInputs(holed, 'r').map((f) => f.key), ['a']), 'the form’s metrics and its totals’ privacy are read all the same')
+})
 
 group('spec', () => {
   for (const t of trackers) {
@@ -1514,6 +1561,16 @@ group('units: columns, rollups, drafts and presets', () => {
       const back = draftM.serializePresets(rows, 3, { measure: km, unit })
       ok(same(back.map((p) => p.value), [5000000, 1234567]) && back[0].label === 'Easy', `${unit}: picks read in the unit and come back to the same integer: ${JSON.stringify(rows.map((r) => r.value))}`)
     }
+    // A °F pick that adds is a difference, one that sets a temperature.
+    const heat = U.measureOfSpec({ dimension: 'temperature' })
+    const inF = { measure: heat, unit: '°F' }
+    const steps = draftM.serializePresets([{ id: 'a', value: '1', op: 'add' }, { id: 'b', value: '-1.8', op: 'add' }, { id: 'c', value: '68', op: 'set' }], 2, inF)
+    ok(same(steps.map((p) => p.value), [56, -100, 2000]), `+1 °F is 0.56 °C more, 68 °F is 20 °C: ${JSON.stringify(steps.map((p) => p.value))}`)
+    const kept = [...Array(601)].map((_, i) => ({ id: `p${i}`, value: i - 300, op: i % 2 ? 'add' : 'set' }))
+    ok(same(draftM.serializePresets(draftM.deserializePresets(kept, 2, inF), 2, inF).map((p) => p.value), kept.map((p) => p.value)), 'and every stored one comes back to the same integer')
+    ok(draftM.deserializePresets([{ value: 100, op: 'add' }], 2, inF).map((p) => Number(p.value).toFixed(1))[0] === '1.8', 'a stored degree more reads 1.8 °F, not 33.8')
+    const bath = { ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Bath', config: { dimension: 'temperature', unitPick: '°F', presets: [{ id: 'a', value: '1', op: 'add' }, { id: 'c', value: '68', op: 'set' }] } }
+    ok(draftM.specReadBack(bath).find(([k]) => k === 'quick picks')[1] === '1 · 68', 'read back as typed')
     ok(draftM.deserializePresets([{ value: 5000000 }], 3, { measure: km, unit: 'km' })[0].value === '5', 'a pick in km: "5"')
     ok(same(draftM.serializePresets([{ id: 'x', value: '30' }], 1), [{ id: 'x', value: 300, op: 'set' }]), 'without a measure, as before')
     const runDraft = (config, extra = {}) => ({ ...draftM.EMPTY_DRAFT, substrate: 'number', inputMethod: 'value', name: 'Run', config, ...extra })
@@ -1628,6 +1685,15 @@ group('games', () => {
   ok(game.matchReading(darts, { ...eOf(darts)[2], rkey: 'live1' }, { liveRkey: 'live1' }) === 'In play · 121–98', 'the match in play says so, never like a finished one')
   ok(game.matchReading({ value: { format: 'versus' } }, { rkey: 'x', value: {} }, { liveRkey: 'x' }) === 'In play' && game.matchReading({ value: {} }, { rkey: 'y', value: {} }) === 'Unfinished', 'no score yet')
   ok(game.readingOf === game.matchReading, 'readingOf is matchReading')
+  // Its rounds counted, which needs no column: read as the scorecard totals it.
+  const counted = (scoring, format = 'solo') => ({ value: { format, scoring, roundFields: [] } })
+  const three = { rkey: 'c', value: { date: '2026-10-18', rounds: [{ index: 0 }, { index: 1 }, { index: 2 }] } }
+  const byCount = { aggregation: 'count' }
+  ok(game.matchReading(counted(byCount), three) === '3' && gameScorecard.matchTotals(counted(byCount), three).mineText === '3', 'a match scored by its rounds reads them')
+  ok(game.matchReading(counted(byCount, 'versus'), three) === '3–3' && game.matchReading(counted(byCount), three, { liveRkey: 'c' }) === 'In play · 3', '…against someone, and in play')
+  ok(game.matchRecord(counted(byCount), [{ rkey: 'd', value: { ...three.value, endedAt: '2026-10-18T10:00:00Z' } }]).bestText === '3 rounds', '…and has a best')
+  ok(game.matchReading(counted({ aggregation: 'sum' }), three) === 'Unfinished' && game.matchRecord(counted({}), [three]).best === null, 'with no column to add up it has no score')
+  ok(game.derivedResult({ value: { ...counted(byCount, 'versus').value, resultMode: 'derived' } }, three) === null, 'and it still ends with no result of its own')
   ok(game.matchWho(darts, eOf(darts)[0]) === 'vs Sam · 2 rounds' && game.matchWho({ value: { format: 'solo' } }, { value: {} }) === 'Solo', 'matchWho')
   const derivedT = { ...darts, value: { ...darts.value, resultMode: 'derived' } }
   ok(game.derivedResult(derivedT, eOf(darts)[2]) === 'win' && game.derivedResult(derivedT, null) === null && game.derivedResult({ value: { format: 'solo' } }, eOf(darts)[2]) === null, 'derivedResult')
@@ -1727,7 +1793,7 @@ try {
 }
 
 const PURE_TRACKER = ['dates', 'duration', 'num', 'clock', 'permalinks', 'project', 'kept', 'readings', 'trackers', 'folders', 'trackerSettings', 'goalText', 'goalForm', 'dataset', 'spec', 'trackerDraft', 'entryActions', 'timeEntry', 'game', 'charts', 'completions'].map((m) => `src/utils/${m}.js`)
-const TRACKER_HOOKS = ['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useRecordUri', 'useAppUpdater'].map((h) => `src/hooks/${h}.js`)
+const TRACKER_HOOKS = ['useTrackerDraft', 'useGoalForm', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useRecordUri', 'useAppUpdater'].map((h) => `src/hooks/${h}.js`)
 // The UI layers these models and hooks never reach: the primitives and the
 // shell. For the utils that is architecture.md rule 10; for the hooks it is
 // this script's own rule (other hooks may import src/app). The legacy UI they
@@ -1770,101 +1836,6 @@ if (esbuild) {
   })
 } else console.log('import rules  (skipped: esbuild is not installed)')
 
-// A small React for the hooks: useState, useEffect, useMemo, useCallback and
-// useRef with real re-renders, effect order, cleanups and unmount, so a check
-// can call a hook's callbacks and read what it renders next. (react-dom's
-// server renderer renders once and never runs an effect.)
-const MINI_REACT = `
-let current = null
-function slot(init) {
-  const inst = current
-  if (!inst) throw new Error('a hook outside a render')
-  const i = inst.i++
-  if (!(i in inst.hooks)) inst.hooks[i] = init()
-  return [inst.hooks[i], inst]
-}
-const changed = (a, b) => !a || !b || a.length !== b.length || a.some((x, i) => !Object.is(x, b[i]))
-export function useState(init) {
-  const [s, inst] = slot(() => ({ value: typeof init === 'function' ? init() : init }))
-  if (!s.set) {
-    s.set = (v) => {
-      const next = typeof v === 'function' ? v(s.value) : v
-      if (Object.is(next, s.value) || inst.dead) return
-      s.value = next
-      if (inst.busy) inst.dirty = true
-      else inst.render()
-    }
-  }
-  return [s.value, s.set]
-}
-export function useRef(init) {
-  const [s] = slot(() => ({ current: init }))
-  return s
-}
-export function useMemo(fn, deps) {
-  const [s] = slot(() => ({ deps: null, value: undefined, init: true }))
-  if (s.init || changed(s.deps, deps)) {
-    s.value = fn()
-    s.deps = deps
-    s.init = false
-  }
-  return s.value
-}
-export function useCallback(fn, deps) {
-  return useMemo(() => fn, deps)
-}
-export function useEffect(effect, deps) {
-  const [s, inst] = slot(() => ({ deps: null, cleanup: null, init: true }))
-  if (s.init || !deps || changed(s.deps, deps)) {
-    s.init = false
-    s.deps = deps
-    inst.pending.push(s)
-    s.effect = effect
-  }
-}
-export const useLayoutEffect = useEffect
-export function renderHook(fn) {
-  const inst = { hooks: [], i: 0, pending: [], busy: false, dirty: false, dead: false, renders: 0 }
-  inst.props = undefined
-  inst.render = () => {
-    inst.busy = true
-    try {
-      let guard = 0
-      do {
-        inst.dirty = false
-        inst.i = 0
-        inst.pending = []
-        current = inst
-        try {
-          inst.result = fn(inst.props)
-        } finally {
-          current = null
-        }
-        inst.renders++
-        for (const s of inst.pending) {
-          if (typeof s.cleanup === 'function') s.cleanup()
-          const c = s.effect()
-          s.cleanup = typeof c === 'function' ? c : null
-        }
-        if (++guard > 50) throw new Error('a render loop')
-      } while (inst.dirty)
-    } finally {
-      inst.busy = false
-    }
-  }
-  inst.rerender = (props) => {
-    inst.props = props
-    inst.render()
-  }
-  inst.unmount = () => {
-    inst.dead = true
-    for (const s of inst.hooks) if (s && typeof s.cleanup === 'function') s.cleanup()
-  }
-  return inst
-}
-export default { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect }
-`
-
 const HOOK_STORE = `
 const G = () => globalThis.__hooks
 const call = (name, ...args) => (G().calls.push([name, ...args]), G().returns[name] ? G().returns[name](...args) : undefined)
@@ -1881,9 +1852,16 @@ export const stopClock = async (...a) => call('stopClock', ...a)
 export const connectTracker = async (...a) => call('connectTracker', ...a)
 export const disconnectTracker = async (...a) => call('disconnectTracker', ...a)
 export const updateTracker = async (...a) => call('updateTracker', ...a)
+export const addLinkedMilestone = async (...a) => call('addLinkedMilestone', ...a)
+export const addMilestone = async (...a) => call('addMilestone', ...a)
+export const moveMilestone = async (...a) => call('moveMilestone', ...a)
+export const relinkMilestone = async (...a) => call('relinkMilestone', ...a)
+export const removeMilestone = async (...a) => call('removeMilestone', ...a)
+export const renameMilestone = async (...a) => call('renameMilestone', ...a)
+export const toggleMilestone = async (...a) => call('toggleMilestone', ...a)
 export const trackerByUri = (uri) => (G().state.trackers || []).find((t) => t.uri === uri) || null
 `
-const HOOK_TOAST = 'export const pushToast = (...a) => globalThis.__hooks.toasts.push(a[0])'
+const HOOK_TOAST = 'export const pushToast = (...a) => ((globalThis.__hooks.action = a[3] || null), globalThis.__hooks.toasts.push(a[0]))'
 const HOOK_AUTH = 'export const useAuth = () => globalThis.__hooks.auth'
 const HOOK_IMAGES = `
 export const MAX_ENTRY_IMAGES = 4
@@ -1903,7 +1881,7 @@ if (esbuild) {
       'src/utils/images.js': HOOK_IMAGES,
     }
     const customAbs = Object.fromEntries(Object.entries(custom).map(([k, v]) => [path.join(ROOT, k), v]))
-    const entry = `${['useTrackerDraft', 'useGoalForm', 'useNumberEntry', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts'].map((h) => `export * from './${h}.js'`).join('\n')}\nexport { renderHook } from 'react'\n`
+    const entry = `${['useTrackerDraft', 'useGoalForm', 'useArmedClock', 'useConnectionEditor', 'useCricketTurn', 'useStableRowIds', 'useImageDrafts', 'useProjectSteps'].map((h) => `export * from './${h}.js'`).join('\n')}\nexport { renderHook } from 'react'\n`
     const out = await esbuild.build({
       stdin: { contents: entry, loader: 'js', resolveDir: path.join(ROOT, 'src/hooks'), sourcefile: 'check-entry.js' },
       bundle: true,
@@ -1968,6 +1946,29 @@ if (esbuild) {
       ok(h.result.ids.length === 1 && h.result.ids[0] === three[2], 'a shorter list keeps the keys that still line up')
     })
 
+    await groupAsync('hooks · useProjectSteps: a removed step’s Undo', async () => {
+      const step = (id, order) => ({ id, title: id, done: false, order })
+      // Drawn a, b, c, d; the record holds them in another order.
+      const shed = { uri: 'at://did:plc:test/app.ethogram.project/shed', rkey: 'shed', substrate: 'project', value: { name: 'Shed', milestones: [step('d', 3), step('b', 1), step('a', 0), step('c', 2)] } }
+      const was = G.state.trackers
+      const back = async (id, between) => {
+        reset()
+        G.state.trackers = [shed]
+        const h = H.renderHook(() => H.useProjectSteps(shed))
+        h.render()
+        await h.result.remove(id)
+        const left = { ...shed, value: { ...shed.value, milestones: shed.value.milestones.filter((m) => m.id !== id) } }
+        G.state.trackers = [between ? between(left) : left]
+        await G.action.onAction()
+        const put = callsOf('updateTracker')[0]?.[2]?.milestones
+        return put && [project.stepsInOrder(put).map((m) => m.id).join(''), put.map((m) => m.order).join('')]
+      }
+      for (const id of ['a', 'b', 'c', 'd']) ok(same(await back(id), ['abcd', '0123']), `${id} goes back where it was drawn, the steps numbered as drawn: ${JSON.stringify(await back(id))}`)
+      const only = (left) => ({ ...left, value: { ...left.value, milestones: [step('a', 0)] } })
+      ok(same(await back('d', only), ['ad', '01']), 'a shorter list since: at its end')
+      G.state.trackers = was
+    })
+
     await groupAsync('hooks · useCricketTurn', async () => {
       let session = { rkey: 'm1', value: { rounds: [] } }
       let busy = false
@@ -2024,29 +2025,6 @@ if (esbuild) {
       const th = H.renderHook(() => H.useGoalForm(tctx, { type: 'reach', targetValue: 8100, aggregation: 'sum' }, () => {}))
       th.render()
       ok(th.result.isTime && th.result.durationWords === 'That is 2h 15m.', `a time goal reads its duration: ${th.result.durationWords}`)
-    })
-
-    await groupAsync('hooks · useNumberEntry', async () => {
-      reset()
-      G.returns.logNumber = () => ({ ok: true })
-      let t = run
-      const list = eOf(run)
-      const h = H.renderHook(() => H.useNumberEntry(t, list))
-      h.render()
-      ok(same(h.result.bounds, readings.pickerBounds(run, list, { ceiling: 0 })), 'the bounds are readings.pickerBounds')
-      ok(h.result.format(29) === '2.9' && h.result.presetLabel({ label: 'Easy', value: 30 }) === 'Easy' && h.result.presetLabel({ value: 50, op: 'add' }) === '+5 km', 'format and quick-pick words')
-      ok(h.result.parse('3.14') === readings.typedStored('3.14', 1), 'a typed figure is kept exactly')
-      await h.result.commit(0, { note: 'Canal' })
-      const w = readings.numberWrite(run, list, readings.typedStored('3.14', 1))
-      ok(same(callsOf('logNumber')[0].slice(2), [w.value, { op: w.op, note: 'Canal' }]) && callsOf('logNumber')[0][1] === run, `the commit writes what was typed, the sum-goal way: ${JSON.stringify(callsOf('logNumber')[0].slice(2))}`)
-      const max = h.result.bounds.max
-      await h.result.commit(max * 3)
-      ok(h.result.bounds.max > max, `a figure past the span grows it: ${max} → ${h.result.bounds.max}`)
-      await h.result.logPreset({ value: 30, op: 'set' }, '')
-      ok(callsOf('applyPreset').length === 1 && callsOf('applyPreset')[0][3] === undefined, 'a quick pick goes through applyPreset')
-      t = water
-      h.render()
-      ok(same(h.result.bounds, readings.pickerBounds(water, list, { ceiling: 0 })), 'another tracker starts with a fresh span')
     })
 
     await groupAsync('hooks · useArmedClock', async () => {
@@ -2329,7 +2307,9 @@ const ops = (globalThis.__wkOps = new Map())
 export const opKey = (did, collection, rkey, space = null) => (space ? did + '::' + space + '::' + collection + '::' + rkey : did + '::' + collection + '::' + rkey)
 export async function addOp(op) { ops.set(op.key, op) }
 export async function addOps(list) { for (const op of list) ops.set(op.key, op) }
-export async function deleteOp(key) { ops.delete(key) }
+export const isStored = () => true
+export const letGo = () => {}
+export const store = async () => true
 export async function deleteOpIf(key, op) { if (ops.get(key)?.id === op.id) ops.delete(key) }
 export async function getOps(did) { return [...ops.values()].filter((o) => o.did === did).sort((a, b) => a.ts - b.ts) }
 export async function getOp(key) { return ops.get(key) }
@@ -2421,6 +2401,7 @@ export function subscribeSpaces() { return () => {} }
       const keysOf = (o) => Object.keys(o || {})
       try {
         store.resetTrackers()
+        ok(store.getDefaultVisibility() === 'unlisted', 'until the account’s own choice is read, nothing new is Public (D-35)')
         store.initTrackers(agent, ME, 'wk.test')
         ok(await until(() => S().settledAt), 'the store loads against the empty PDS')
         net.onLine = false
@@ -2439,8 +2420,11 @@ export function subscribeSpaces() { return () => {} }
         const cv = clone?.value || {}
         ok(clone?.substrate === 'dataset' && cv.entryMode === 'workout' && cv.sport === 'run', `the clone is a run workout: ${JSON.stringify({ substrate: clone?.substrate, entryMode: cv.entryMode, sport: cv.sport })}`)
         ok(same(cv.metrics, defaultMetrics('run')), `with its sport's default metrics: ${JSON.stringify(cv.metrics?.map((m) => m.key))}`)
-        ok(!('rollups' in cv) && same(cv.fields, workoutColumns('run')), `its columns as the sport's, no totals: ${JSON.stringify(cv.fields)}`)
-        ok(cv.fields.every((f) => !('unitOverride' in f) && !('visibility' in f)), 'no pin and no column visibility (the owner’s, never the joiner’s)')
+        const heartOff = (fields) => fields.map((f) => (f.key === 'hr' ? { ...f, visibility: 'unlisted' } : f))
+        ok(!('rollups' in cv) && same(cv.fields, heartOff(workoutColumns('run'))), `its columns as the sport's, no totals, heart rate off your profile (D-35): ${JSON.stringify(cv.fields)}`)
+        ok(cv.fields.every((f) => !('unitOverride' in f) && f.visibility !== 'private'), 'no pin and no column visibility of the owner’s')
+        const hearts = await store.joinChallengeByClone(challenge(tpl, { goal: { type: 'reach', basis: 'field', key: 'hr', aggregation: 'mean', targetValue: 140 } }), 'Alex')
+        ok(hearts?.value?.fields?.every((f) => !('visibility' in f)), 'a challenge about heart rate shares it: joining says so')
         ok(same(keysOf(cv).slice(0, 9), ['$type', 'name', 'visibility', 'icon', 'inputMethod', 'entryMode', 'sport', 'fields', 'metrics']) && cv.icon === '🏃', `the mode and sport after the input method: ${JSON.stringify(keysOf(cv))}`)
         ok(cv.visibility === 'public' && same(cv.goal, ch.value.goal) && cv.source?.uri === ch.uri, 'public, with the challenge’s goal and a backlink to it')
         const sent = sentFor(clone)
@@ -2491,6 +2475,25 @@ export function subscribeSpaces() { return () => {} }
         const dup = await store.copyTracker('dataset', { ...original.value, name: 'Running copy' })
         ok(dup.value.entryMode === 'workout' && dup.value.sport === 'run' && same(dup.value.metrics, defaultMetrics('run')) && same(dup.value.fields, original.value.fields), 'Duplicate keeps the mode, the sport, the metrics and the columns as they are (the pin and the visibility too)')
 
+        const open = { name: 'Running', inputMethod: 'form', entryMode: 'workout', sport: 'run', fields: workoutColumns('run') }
+        const seen = (t) => t.value.fields.find((f) => f.key === 'hr').visibility
+        const mira = { uri: 'at://did:plc:mira/app.ethogram.dataset/run', did: 'did:plc:mira' }
+        ok(seen(await store.copyTracker('dataset', open, mira, { visibility: 'public' })) === 'unlisted', 'a copied workout’s heart rate is off your profile unasked (D-35)')
+        ok(seen(await store.copyTracker('dataset', open, mira, { visibility: 'public', heart: 'public' })) === undefined, 'and Public once that was picked')
+
+        // ---- who can see a new tracker (D-6, D-20, D-35)
+        const vis = async (fields, opts) => (await store.createTracker('number', { inputMethod: 'value', ...fields }, opts)).value.visibility
+        ok(store.getDefaultVisibility() === 'public', 'an account that never chose starts Public')
+        ok((await vis({ name: 'Water' })) === 'public' && (await vis({ name: 'Sleep' })) === 'unlisted' && (await vis({ name: 'Pulse', unit: 'bpm' })) === 'unlisted', 'a health tracker nobody was asked about is never Public')
+        ok((await vis({ name: 'Sleep', visibility: 'public' })) === 'public', 'the choice is kept')
+        const steps = { name: 'Steps', inputMethod: 'value', health: { metric: 'steps' } }
+        const theirs = await store.copyTracker('number', steps, { uri: 'at://did:plc:mira/app.ethogram.number/steps', did: 'did:plc:mira' }, { visibility: 'public' })
+        ok(theirs.value.visibility === 'public' && !('health' in theirs.value), 'a copy is never linked to Apple Health')
+        ok((await store.copyTracker('number', { name: 'Pages', inputMethod: 'value', visibility: 'unlisted' })).value.visibility === 'unlisted', 'a copy of your own is never more visible than it')
+        await store.savePreferences({ defaultVisibility: 'unlisted' })
+        ok(store.getDefaultVisibility() === 'unlisted' && (await vis({ name: 'Water' })) === 'unlisted', 'New trackers start as still says')
+        await store.savePreferences({ defaultVisibility: 'public' })
+
         // ---- updateTracker: a form's entryMode is fixed at create; its sport isn't
         await store.updateTracker(original, { entryMode: 'generic', name: 'Runs' })
         let cur = S().trackers.find((t) => t.uri === original.uri).value
@@ -2526,7 +2529,7 @@ export function subscribeSpaces() { return () => {} }
        workout without routes writes what it always did. */
     await groupAsync('routes · the store keeps routes only on a workout (D-28)', async () => {
       const ME = 'did:plc:rtme'
-      const PERS = `at://${ME}/space/app.ethogram.personal/self`
+      const PERS = `at:space/${ME}/app.ethogram.personal/self`
       const notFound = async () => {
         throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
       }
@@ -2632,6 +2635,125 @@ export function subscribeSpaces() { return () => {} }
         const beforeOff = JSON.stringify({ ...valueOf(plainWk), updatedAt: null })
         await store.updateTracker(plainWk, { name: plainWk.value.name })
         ok(JSON.stringify({ ...valueOf(plainWk), updatedAt: null }) === beforeOff, 'an update of a workout without routes writes the record as before')
+      } finally {
+        store.resetTrackers()
+        for (const [k, d] of Object.entries(saved)) {
+          if (d) Object.defineProperty(globalThis, k, d)
+          else delete globalThis[k]
+        }
+      }
+    })
+
+    await groupAsync('a day logged again, a step added, an entry put back: the store’s record writers', async () => {
+      const ME = 'did:plc:rwme'
+      const notFound = async () => {
+        throw Object.assign(new Error('RecordNotFound'), { status: 400, code: 'RecordNotFound' })
+      }
+      const agent = { com: { atproto: { repo: { listRecords: async () => ({ data: { records: [] } }), getRecord: notFound, describeRepo: async () => ({ data: { collections: [] } }), putRecord: async () => ({ data: {} }), createRecord: async () => ({ data: {} }), deleteRecord: async () => ({ data: {} }) } } } }
+      const saved = {}
+      for (const k of ['navigator', 'localStorage']) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k)
+      const put = (k, v) => Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true })
+      const net = { onLine: true }
+      put('navigator', net)
+      const mem = new Map()
+      put('localStorage', { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) })
+      const ops = globalThis.__wkOps
+      const S = () => store.getTrackerState()
+      const rowsOf = (t) => S().entriesByTracker[t.uri] || []
+      const sentEntry = (rkey) => ops.get(`${ME}::${C.entry}::${rkey}`)?.record || null
+      try {
+        store.resetTrackers()
+        store.initTrackers(agent, ME, 'rw.test')
+        const t0 = Date.now()
+        while (!S().settledAt && Date.now() - t0 < 3000) await new Promise((res) => setTimeout(res, 20))
+        ok(!!S().settledAt, 'the store loads against the empty PDS')
+        net.onLine = false
+
+        // ---- a number logged again keeps the day's note
+        const make = (over = {}) => store.createTracker('number', { name: 'Coffee', inputMethod: 'counter', visibility: 'unlisted', ...over })
+        const day0 = (t, date) => rowsOf(t).find((e) => !date || e.value.date === date)
+        const keeps = async (what, write, want = 'Legs sore', over = {}) => {
+          const t = await make(over)
+          await store.logNumber(t, 3, { note: 'Legs sore' })
+          await write(t)
+          const e = day0(t)
+          ok(e?.value?.note === want && sentEntry(e?.rkey)?.note === want, `${what}: the day’s note stays, here and in what is sent: ${JSON.stringify(sentEntry(e?.rkey)?.note)}`)
+          return e
+        }
+        const again = await keeps('logged again', (t) => store.logNumber(t, 5))
+        ok(again.value.value === 5, 'with the new figure')
+        await keeps('added to', (t) => store.logNumber(t, 1, { op: 'add' }))
+        const tapped = await keeps('a counter’s +1 and −1', async (t) => {
+          await Promise.all([store.stepCounter(t, 1), store.stepCounter(t, 1)])
+          await store.stepCounter(t, -1)
+        })
+        ok(tapped.value.value === 4, `the count is the taps’ (${tapped.value.value})`)
+        await keeps('a quick pick', (t) => store.applyPreset(t, { value: 2, op: 'set' }))
+        await keeps('a quick pick with a note of its own', (t) => store.applyPreset(t, { value: 2, op: 'add', note: 'Espresso' }))
+        await keeps('that pick from the page’s foot', (t) => { const w = presetWrite(t, { value: 2, op: 'add', note: 'Espresso' }); return store.logNumber(t, w.value, w.opts) })
+        await keeps('a yes after a recorded miss', async (t) => {
+          await store.logNumber(t, 0)
+          await store.tapToggle(t, rowsOf(t))
+        }, 'Legs sore', { inputMethod: 'toggle' })
+        await keeps('a note given with it', (t) => store.logNumber(t, 5, { note: 'Fine now' }), 'Fine now')
+        await keeps('a note given with a tap', (t) => store.stepCounter(t, 1, { note: 'Fine now' }), 'Fine now')
+        const pick = await make()
+        await store.applyPreset(pick, { value: 2, op: 'set', note: 'Espresso' })
+        ok(day0(pick).value.note === 'Espresso', 'a quick pick’s own note on a day with none')
+        await store.clearDay(pick)
+        await store.logNumber(pick, 1)
+        ok(!('note' in day0(pick).value), 'a day cleared starts with no note')
+        await store.logNumber(pick, 2, { date: day(-1) })
+        ok(!('note' in day0(pick, day(-1)).value), 'nor does another day take one')
+
+        // ---- a step added goes after the last one drawn
+        const drawn = (t) => project.stepsInOrder(S().trackers.find((x) => x.uri === t.uri).value.milestones).map((m) => m.title)
+        const steps = (...list) => list.map(([title, order]) => ({ id: title, title, done: false, ...(order === undefined ? {} : { order }) }))
+        const makeProject = (milestones) => store.createTracker('project', { name: 'Shed', visibility: 'unlisted', milestones })
+        const shed = await makeProject(steps(['a', 0], ['b', 1], ['c', 2], ['d', 3]))
+        await store.removeMilestone(shed, 'a')
+        await store.removeMilestone(shed, 'b')
+        await store.addMilestone(shed, 'e')
+        ok(same(drawn(shed), ['c', 'd', 'e']), `two steps removed, one added: it is drawn last: ${JSON.stringify(drawn(shed))}`)
+        await store.addLinkedMilestone(shed, { trackerUri: pick.uri, title: 'f' })
+        ok(same(drawn(shed), ['c', 'd', 'e', 'f']), `and so is a linked one: ${JSON.stringify(drawn(shed))}`)
+        const plainSteps = await makeProject(steps(['a', 0], ['b', 1]))
+        await store.addMilestone(plainSteps, 'c')
+        ok(S().trackers.find((x) => x.uri === plainSteps.uri).value.milestones[2].order === 2, 'steps in their places: the next number, as before')
+        const bare = await makeProject(steps(['a'], ['b']))
+        await store.addMilestone(bare, 'c')
+        ok(same(drawn(bare), ['a', 'b', 'c']), 'steps with no number at all: last')
+        const first = await makeProject([])
+        await store.addMilestone(first, 'a')
+        ok(S().trackers.find((x) => x.uri === first.uri).value.milestones[0].order === 0, 'the first step is 0')
+
+        // ---- a copy's plan starts by the clock of the page that asked
+        const plan = { type: 'reach', aggregation: 'sum', targetValue: 24, startDate: '2026-01-01T12:00:00.000Z', deadline: '2026-12-31T12:00:00.000Z', countFrom: 'start' }
+        const copied = await store.copyTracker('number', { name: 'Books', inputMethod: 'counter', goal: plan, createdAt: '2026-01-01T08:00:00Z' }, undefined, { now: new Date('2031-03-05T10:00:00') })
+        ok(copied.value.goal.startDate === '2031-03-05T12:00:00.000Z' && copied.value.goal.deadline > '2032-02', `a copy's plan runs from the page's day: ${JSON.stringify(copied.value.goal)}`)
+        const since = await store.copyTracker('number', { name: 'Books', inputMethod: 'counter', goal: { type: 'reach', aggregation: 'sum', targetValue: 24, startDate: plan.startDate } }, undefined, { now: new Date('2031-03-05T10:00:00') })
+        ok(since.value.goal.startDate === '2031-03-05T12:00:00.000Z', `…and one with a start alone: ${since.value.goal.startDate}`)
+        const before = dates.dayKey(new Date())
+        const undated = await store.copyTracker('number', { ...since.value }, undefined)
+        ok([before, dates.dayKey(new Date())].includes(undated.value.goal.startDate.slice(0, 10)), `with no clock given, today: ${undated.value.goal.startDate}`)
+
+        // ---- an Undo puts an entry back in its day's place
+        const list = async (substrate, over) => {
+          const t = await store.createTracker(substrate, { name: 'Garden', visibility: 'unlisted', ...over })
+          const add = (date, text) => (substrate === 'list' ? store.addListEntry(t, { text, date }) : store.addRow(t, { date, fields: [{ key: 'n', value: 1 }], note: text }))
+          for (const [date, text] of [[day(0), 'today'], [day(-3), 'three days ago'], [day(-1), 'yesterday']]) {
+            await add(date, text)
+            await new Promise((res) => setTimeout(res, 3))
+          }
+          const inOrder = rowsOf(t).map((e) => e.value.date)
+          ok(same(inOrder, [day(-3), day(-1), day(0)]), `${substrate}: logged out of order, kept by day: ${JSON.stringify(inOrder)}`)
+          const gone = rowsOf(t)[1]
+          await store.deleteListEntry(t, gone)
+          await store.restoreEntry(t, gone)
+          ok(same(rowsOf(t).map((e) => e.value.date), inOrder), `${substrate}: deleted and put back, still by day: ${JSON.stringify(rowsOf(t).map((e) => e.value.date))}`)
+        }
+        await list('list', { inputMethod: 'note' })
+        await list('dataset', { inputMethod: 'form', fields: [{ key: 'n', label: 'N', type: 'number' }] })
       } finally {
         store.resetTrackers()
         for (const [k, d] of Object.entries(saved)) {

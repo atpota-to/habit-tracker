@@ -7,7 +7,7 @@
 // HTML: the sample's figures and words (src/utils/landingSample.js and the
 // check-in's own, src/utils/checkinFlow.js), the four tracker glyphs
 // (src/ui/icons.jsx) and the headline (APP_TAGLINE, src/constants/app.js,
-// broken over three lines). Every colour is read from src/ui/tokens.css;
+// broken over four lines). Every colour is read from src/ui/tokens.css;
 // what is typed here is only white or black at a strength (the glass and
 // the dim words on a card, the sheets' shadow), which are the banners' own.
 //
@@ -105,7 +105,7 @@ const TILES = {
   strength: (P, w) => tile(P.kraft, { title: 'Strength', value: '2', unit: 'of 3 this week', body: boxes(P.kraft, w, [1, 0, 0, 1, 0, 0, 'today']) }),
 }
 
-const HEAD = 'Check in once<br>or twice a day.<br>Track anything.'
+const HEAD = 'Track anything<br>in your life,<br>alone or<br>with friends.'
 const SITE = 'ethogram.app'
 
 const glyph = (inner) => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`
@@ -173,7 +173,7 @@ export function buildBanners({ light, dark }, paints) {
   // the sample week's.
   function board() {
     const order = ['run', 'water', 'stretch', 'mood', 'reading', 'kitchen', 'weight', 'garden']
-    return `<div class="eb" style="background:${light('canvas')}"><div style="position:absolute;left:36px;top:36px;width:500px;height:428px;border-radius:30px;background:${INK};color:${ON_INK};padding:40px 38px"><div class="eb-site">${SITE}</div><div class="eb-d" style="margin-top:14px;font-size:54px;line-height:56px">${HEAD}</div></div><div style="position:absolute;left:548px;top:36px;display:grid;grid-template-columns:repeat(4,220px);grid-auto-rows:208px;gap:12px">${order.map((k) => TILES[k](LIGHT, 180)).join('')}</div></div>`
+    return `<div class="eb" style="background:${light('canvas')}"><div style="position:absolute;left:36px;top:36px;width:500px;height:428px;border-radius:30px;background:${INK};color:${ON_INK};padding:40px 38px"><div class="eb-site">${SITE}</div><div class="eb-d" style="margin-top:14px;font-size:50px;line-height:52px">${HEAD}</div></div><div style="position:absolute;left:548px;top:36px;display:grid;grid-template-columns:repeat(4,220px);grid-auto-rows:208px;gap:12px">${order.map((k) => TILES[k](LIGHT, 180)).join('')}</div></div>`
   }
 
   // 2. Sheet: the mark's sheet as two weeks, a row a tracker, a cell a day,
@@ -190,7 +190,7 @@ export function buildBanners({ light, dark }, paints) {
       ['Mood', paints.plum, today(all())],
     ]
     const grid = `<span></span>${'MTWTFSSMTWTFSS'.split('').map((d) => `<i>${d}</i>`).join('')}${rows.map(([name, col, days]) => `<b>${name}</b>${days.map((d) => (d === 'today' ? '<u class="t"></u>' : d ? `<u style="background:${col}"></u>` : '<u></u>')).join('')}`).join('')}`
-    return `<div class="eb" style="background:${INK};color:${ON_INK}"><div style="position:absolute;left:88px;top:92px"><div class="eb-site">${SITE}</div><div class="eb-d" style="margin-top:14px;font-size:56px;line-height:58px">${HEAD}</div></div><div style="position:absolute;left:600px;top:86px;width:832px;height:334px"><div class="eb-sh" style="background:${paints.paperFar};transform:rotate(6deg)"></div><div class="eb-sh" style="background:${paints.paper};transform:rotate(1deg)"></div><div class="eb-sh eb-lg" style="background:${paints.sheet};transform:rotate(-4deg)">${grid}</div></div></div>`
+    return `<div class="eb" style="background:${INK};color:${ON_INK}"><div style="position:absolute;left:88px;top:68px"><div class="eb-site">${SITE}</div><div class="eb-d" style="margin-top:14px;font-size:52px;line-height:54px">${HEAD}</div></div><div style="position:absolute;left:600px;top:86px;width:832px;height:334px"><div class="eb-sh" style="background:${paints.paperFar};transform:rotate(6deg)"></div><div class="eb-sh" style="background:${paints.paper};transform:rotate(1deg)"></div><div class="eb-sh eb-lg" style="background:${paints.sheet};transform:rotate(-4deg)">${grid}</div></div></div>`
   }
 
   // 3. Cards: four questions from the sample's evening check-in.

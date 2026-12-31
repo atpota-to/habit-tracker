@@ -9,7 +9,7 @@
 //
 // The look is Concept D's light page (docs/design/spec.md §3): white ground,
 // ink type, --dim for what is secondary, the display face for the title and
-// the figure. The only things that aren't ink or grey are the brand mark (D-32:
+// the figure. The only things that aren't ink or grey are the brand mark (D-40:
 // the tilted sheet on its ink tile, src/ui/brandMark.js) and a workout's
 // route; any status stays off the card. No gradients, no rules.
 // An image can't follow the reader's theme, so it is the light one, the
@@ -24,8 +24,9 @@
 // accepted only as polyline characters and at most ROUTE_MAX long, never
 // clamped (a cut polyline would draw a wrong line): it is drawn as a line in
 // a box right of the body, no map, nothing fetched, and the text beside it
-// wraps narrower. `color` is the route's tracker's label id (brick, slate,
-// mustard, moss, plum, kraft, else grey), the ONE place a tracker's colour
+// wraps narrower. `color` is the route's tracker's colour: a label id (brick,
+// slate, mustard, moss, plum, kraft) or a hex of the owner's own (D-37), else
+// grey; the ONE place a tracker's colour
 // reaches the card (D-28 decision 3, later than this card's ink-only rule);
 // the text stays ink. No route, and the card is exactly as before. `hue` is
 // still accepted from older links and ignored. All optional; the card
@@ -37,6 +38,7 @@ import { APP_NAME, APP_TAGLINE } from '../src/constants/app.js'
 // Pure, and its only import is tid.js (which imports nothing), so the edge
 // bundler packs it with the function.
 import { decodePolyline, projectRoute } from '../src/utils/route.js'
+import { customRoles } from '../src/utils/customColor.js'
 // The mark's drawing: pure too, no imports.
 import { markSvg } from '../src/ui/brandMark.js'
 
@@ -68,16 +70,16 @@ const DIM = '#5C5A66' // --dim
 // The mark's paints (src/ui/brandMark.js), each the token beside it.
 const MARK = {
   tile: '#17161D', // --checkin
-  sheet: '#FFFFFF', // --mark-sheet
-  paper: '#D5D3DC', // --mark-paper
-  paperFar: '#A9A7B3', // --mark-paper-far
-  cell: '#E8E8E8', // --mark-cell
-  brick: '#C8432B', // --mark-brick
-  mustard: '#F2B53A', // --mark-mustard
-  moss: '#1F7A50', // --mark-moss
-  slate: '#2563C9', // --mark-slate
-  plum: '#5B47D6', // --mark-plum
-  shadow: '#000000', // --mark-shadow
+  sheet: '#FFFFFF', // --brand-sheet
+  paper: '#D5D3DC', // --brand-paper
+  paperFar: '#A9A7B3', // --brand-paper-far
+  cell: '#E8E8E8', // --brand-cell
+  brick: '#C8432B', // --brand-brick
+  mustard: '#F2B53A', // --brand-mustard
+  moss: '#1F7A50', // --brand-moss
+  slate: '#2563C9', // --brand-slate
+  plum: '#5B47D6', // --brand-plum
+  shadow: '#000000', // --brand-shadow
 }
 
 // A route's line, in its tracker's label colour: the light --<label>-mark
@@ -91,6 +93,15 @@ const ROUTE_MARK = {
   plum: '#5B47D6', // --plum-mark
   kraft: '#8A6F4A', // --kraft-mark
   grey: '#6B6A75', // --grey-mark
+}
+
+// The line's colour for `color`: a label id's mark (own keys only), or for a
+// colour of the owner's own (a hex, D-37) the light mark the app derives for
+// it (utils/customColor.js), which holds the same 3:1 on white. Anything else
+// is grey.
+function routeMark(color) {
+  if (Object.hasOwn(ROUTE_MARK, color)) return ROUTE_MARK[color]
+  return customRoles(color)?.light.mark || ROUTE_MARK.grey
 }
 
 // The app's faces (spec §3.4): Gabarito 800 for the title, the figure and the
@@ -303,8 +314,7 @@ export default async function handler(req) {
     // hue, and the card has no colour to spend it on.
     // A workout's public route, in its tracker's colour (own keys only).
     const points = routePoints(searchParams.get('route'))
-    const colorKey = searchParams.get('color')
-    const art = points ? routeArt(points, ROUTE_MARK[Object.hasOwn(ROUTE_MARK, colorKey) ? colorKey : 'grey']) : null
+    const art = points ? routeArt(points, routeMark(searchParams.get('color'))) : null
     const width = art ? ROUTE_TEXT_WIDTH : WIDTH
 
     const fit = layout({ label, title, value, unit, subtitle }, width)

@@ -32,7 +32,7 @@ import { buildFixture, PREVIEW_DID, FRIENDS } from './preview/fixture.mjs'
 import * as F from '../src/utils/friendsFeed.js'
 import * as P from '../src/utils/friendsProfile.js'
 import * as G from '../src/utils/friendsGroups.js'
-import { myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
+import { entryOnProfile, myFeedItems, feedEntryText, feedDetailText, feedItemFor, feedItemFromRecords, broadcastItemFields, entriesFromItems } from '../src/utils/feedItem.js'
 import { joinPart, partRecordUri, publicValueOf } from '../src/utils/fieldPrivacy.js'
 import { buildSpaceUri } from '../src/utils/spaceUri.js'
 import { SPACE_TYPES, PERSONAL_SKEY } from '../src/constants/spaces.js'
@@ -40,6 +40,7 @@ import { buildFeed } from '../src/utils/feed.js'
 import * as U from '../src/utils/units.js'
 import { TRACKER_COLLECTIONS, buildAtUri } from '../src/services/trackerService.js'
 import * as O from '../src/utils/friendsOccurrences.js'
+import { dayIso, phaseOf, whenWords } from '../src/utils/groups.js'
 import * as B from '../src/utils/friendsBluesky.js'
 import { PROFILE_TABS as ROUTED_TABS, parseRecordRoute } from '../src/utils/permalinks.js'
 import { notificationTitle } from '../src/utils/youNotifications.js'
@@ -288,6 +289,27 @@ check('a person within the hour is one card (D11 Mira, 20:12)', () => {
   eq(m.lead.uri, miraEvening[0].uri, 'the earliest entry')
 })
 
+// Written at their day's noon in UTC, with no time of their own.
+check('a card of automatic figures says its day, never a clock', () => {
+  const songs = (date, extra = {}) => ({ ...row(mira, { name: 'Songs', color: 'plum', inputMethod: 'counter', value: 3, at: `${date}T12:00:00.000Z` }), date, ...extra })
+  const meta = (...items) => F.cardWords(F.clusterItems(items)[0], NOW).meta
+  eq(meta(songs('2026-10-18')), 'Songs · Today')
+  eq(meta(songs('2026-10-17')), 'Songs · Yesterday')
+  eq(meta(songs('2026-10-15')), 'Songs · Thu')
+  eq(meta(songs('2026-10-02')), 'Songs · 2 Oct')
+  eq(meta(songs('2025-12-30')), 'Songs · 30 Dec 2025')
+  eq(meta(songs('2026-10-18', { createdAt: '2026-10-18T12:00:00+00:00' })), 'Songs · Today', 'as the AppView writes the stamp')
+  const noon = new Date('2026-10-18T12:00:00.000Z')
+  eq(meta(songs('2026-10-18', { startedAt: noon.toISOString() })), `Songs · ${F.whenWords(noon.getTime(), NOW)}`, 'what started then did')
+  // Beside something logged: the time that was, in the place it says.
+  const at = noon.getTime() - 20 * 60000
+  const water = row(mira, { name: 'Water', color: 'slate', inputMethod: 'counter', value: 8, at: new Date(at).toISOString() })
+  const both = F.clusterItems([songs('2026-10-18'), water])
+  eq(both.length, 1)
+  eq(F.cardWords(both[0], NOW).meta, F.whenWords(at, NOW))
+  eq(both[0].at, at)
+})
+
 check('Show older pulling an older entry into a card keeps its id and lead', () => {
   // Page 1 ends inside Mira's evening: only her last two entries are loaded.
   const page1 = F.clusterItems(miraEvening.slice(2))
@@ -447,7 +469,7 @@ check('the gate: everyone, your own, followers, following, nobody, a space', () 
   eq(F.cardGate(mk('mutuals'), { viewerDid: PREVIEW_DID, edge: true, follows: () => true }).allowed, true)
   const me = { did: PREVIEW_DID, handle: 'a', displayName: 'Alex' }
   eq(F.cardGate(mk('nobody', me), { viewerDid: PREVIEW_DID }).allowed, true, 'your own is always open to you')
-  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at:space/${mira.did}/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: PREVIEW_DID }).allowed, false)
 })
 
@@ -470,7 +492,7 @@ check('the gate with no viewer (signed out, a public page: P6.19): refused, with
     eq(F.cardGate(mk(mode), { viewerDid: null, follows: () => true, edge: true }), none, `mode ${mode}, with every edge`)
   }
   eq(F.cardGate(mk(null)), none, 'no options at all')
-  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at://${mira.did}/space/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
+  const space = { ...mk(null), lead: { ...mk(null).lead, uri: `at:space/${mira.did}/app.ethogram.group/3abc/${mira.did}/${TRACKER_COLLECTIONS.entry}/3x` } }
   eq(F.cardGate(space, { viewerDid: null }), none, 'a lead in a space: no sentence either')
 })
 
@@ -610,6 +632,24 @@ check('upcoming and ended challenges, and the featured one', () => {
   eq(list.map((e) => e.name), ['Soon', 'November', 'Just ended'], 'a long-ended one drops off')
   eq(G.featuredChallenge(list).name, 'Soon')
   eq(G.featuredKicker(G.featuredChallenge(list), 'en-GB'), 'Public challenge · starts Sunday 25 October')
+})
+
+check('the strip counts a challenge’s days as Groups does, all day', () => {
+  // As stored: noon UTC on each of its days (groups.js#dayIso).
+  const c = { uri: `at://x/${TRACKER_COLLECTIONS.challenge}/edge`, value: { name: 'Edge', startDate: dayIso('2026-10-10'), endDate: dayIso('2026-10-20') } }
+  const at = (day, h) => {
+    const [y, m, d] = day.split('-').map(Number)
+    const now = new Date(y, m - 1, d, h, 30)
+    const [e] = G.challengeEntries({ challenges: [c], now })
+    eq([e.lifecycle, e.when], [phaseOf(c.value, now), whenWords(c.value, now)], `${day} at ${h}`)
+    return e.when
+  }
+  const allDay = (day) => [...new Set(Array.from({ length: 24 }, (_, h) => at(day, h)))]
+  eq(allDay('2026-10-08'), ['Starts in 2 days'])
+  eq(allDay('2026-10-09'), ['Starts tomorrow'])
+  eq(allDay('2026-10-10'), ['10 days left'])
+  eq(allDay('2026-10-20'), ['Ends today'])
+  eq(allDay('2026-10-21'), ['Ended'])
 })
 
 check('figures: a rank, your own reading, a streak, nothing yet', () => {
@@ -1013,6 +1053,24 @@ check('your own items over joined rows: no heart rate, no calories; the entry ke
   eq(myFeedItems([RIDE], { [RIDE_URI]: [off] }, { did: ME, now: NOW }).length, 0, 'an entry off your profile stays out of the feed')
   const [mine] = myFeedItems([RIDE], { [RIDE_URI]: [off] }, { did: ME, now: NOW, includeUnlisted: true })
   eq(mine.fields.map((f) => f.key), ['route', 'distance'], 'and on your own page it keeps its columns off your profile out')
+})
+
+check('a check-in shows only while its tracker is public too (D-38)', () => {
+  const at = (visibility) => ({ ...RIDE, value: { ...RIDE.value, visibility } })
+  const row = (rkey, visibility) => {
+    const r = rideRow(rkey, { route: 'Canal loop', distance: 92 })
+    r.value = { ...r.value, visibility }
+    return r
+  }
+  const rows = [row('3kride0000v1', 'public'), row('3kride0000v2', 'unlisted'), row('3kride0000v3', undefined)]
+  const shows = (t) => rows.map((e) => entryOnProfile(t, e))
+  eq(shows(at('public')), [true, false, true], 'a public tracker: each entry says, else the tracker')
+  eq(shows(at('unlisted')), [false, false, false], 'off your profile: its old public ones go with it')
+  eq(shows(at(undefined)), [false, false, false], 'no visibility saved reads as off your profile')
+  eq(entryOnProfile({ ...at('public'), space: 'ats://x' }, rows[0]), false, 'in a space: never')
+  eq(entryOnProfile(null, rows[0]), false, 'no tracker')
+  const mine = (t) => myFeedItems([t], { [RIDE_URI]: rows }, { did: ME, now: NOW }).length
+  eq([mine(at('public')), mine(at('unlisted'))], [2, 0], 'your own items say the same')
 })
 
 check('a column made public after rows were written prints nothing from their parts', () => {

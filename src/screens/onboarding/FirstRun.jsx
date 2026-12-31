@@ -17,22 +17,22 @@
 // Finish ("First check-in" or "Not now"; "Done" with no check-in) writes, in
 // order: the profile (commitOnboardingProfile with utils/firstRunProfile.js
 // #profileWrite: nothing for "Use Bluesky", only what was typed for "Start
-// fresh"), the trackers (seedOnboarding, with the question and the
-// visibility chosen, through the New tracker producer: utils/firstRun.js
-// #seedItemsFor), the areas (D-27: one per area template that two of the
-// picks come from, utils/areas.js#firstRunAreas, written through
-// utils/firstRun.js#areaWrites by createArea, quietly, or the area of that
-// name extended on a replay by setAreaMembers; SetupStep says so in one line),
-// then the Morning and Evening `times` check-ins with their trackers
+// fresh"), whether your Bluesky follows and blocks count here (setBskyGraph,
+// D-36: only what the profile step showed), the trackers (seedOnboarding, with
+// the question and the visibility chosen, through the New tracker producer:
+// utils/firstRun.js#seedItemsFor), the areas (D-27: one per area template
+// that two of the picks come from, utils/areas.js#firstRunAreas, written
+// through utils/firstRun.js#areaWrites by createArea, quietly, or the area of
+// that name extended on a replay by setAreaMembers; SetupStep says so in one
+// line), then the Morning and Evening `times` check-ins with their trackers
 // (createCheckin, or the existing one extended on a replay) and this device's
 // times (only for a new check-in, or a `times` one whose time was changed:
 // utils/firstRun.js#deviceTimesWrite, re-sending a reminder the device has
-// on), then completeOnboarding, and opens the check-in or Home.
-// A first run that opened on a shared link (OAuth returns to it: SignIn,
-// Landing) ends on that link instead of Home, and "First check-in" opens the
-// check-in over it, so leaving the check-in lands there. A replay ends on
-// Home, as it always has.
-// A replay starts the boxes from the check-ins the account has
+// on), then completeOnboarding, and opens the check-in or Home. A first run
+// that opened on a shared link (OAuth returns to it: SignIn, Landing) ends on
+// that link instead of Home, and "First check-in" opens the check-in over it,
+// so leaving the check-in lands there. A replay ends on Home, as it always
+// has. A replay starts the boxes from the check-ins the account has
 // (utils/firstRun.js#startTimes).
 //
 // Skip, on every step (Esc on desktop, where Skip shows the key), only
@@ -56,6 +56,7 @@ import { stepTransition } from '../../app/viewTransitions.js'
 import SyncStatus from '../../app/SyncStatus.jsx'
 import { useAuth } from '../../hooks/useAuth.js'
 import { useIsMobile } from '../../hooks/useIsMobile.js'
+import { useBskyGraph } from '../../hooks/useBskyGraph.js'
 import { commitOnboardingProfile, useProfileDraft } from '../../hooks/useProfileDraft.js'
 import { syncReminders } from '../../hooks/useReminders.js'
 import {
@@ -67,7 +68,9 @@ import {
   privatePartSpace,
   seedOnboarding,
   setAreaMembers,
+  setBskyGraph,
   updateCheckin,
+  useDefaultVisibility,
   useTrackers,
 } from '../../state/trackerStore.js'
 import { closeOnboarding, openOnboarding } from '../../state/onboardingStore.js'
@@ -88,9 +91,12 @@ import {
   seedItemsFor,
   startTimes,
   startVisibility,
+  stillToPick,
 } from '../../utils/firstRun.js'
 import { customIdea, findIdea, ideaIndex } from '../../utils/firstRunIdeas.js'
+import { pickEachWords } from '../../utils/healthData.js'
 import { firstRunAreas, firstRunAreasLine } from '../../utils/areas.js'
+import { graphSettings } from '../../utils/bskyGraph.js'
 import { isSpaceUri } from '../../utils/spaceUri.js'
 import { looksFirstRun } from '../../utils/onboarding.js'
 import { probeBskyProfile, profileWrite } from '../../utils/firstRunProfile.js'
@@ -180,6 +186,21 @@ export default function FirstRun() {
     })
   }, [ready, did, online, probeTry, oauthClient])
 
+  // Your Bluesky follows and blocks (D-36), read while the first step is up.
+  // Both start on, as "Use Bluesky" does, or on a replay as they are now;
+  // `graphShown` is what the step really asked, the only thing Finish writes.
+  const graph = useBskyGraph(ready)
+  const graphNow = graphSettings(store.preferences?.value)
+  const [graphPick, setGraphPick] = useState(null)
+  const graphValue = graphPick || {
+    follows: graphNow.asked ? graphNow.follows : !!graph.read?.follows.length,
+    blocks: graphNow.asked ? graphNow.blocks : !!graph.read?.blocks.length,
+  }
+  const [graphShown, setGraphShown] = useState(false)
+  useEffect(() => {
+    if (step === 'you' && graph.status === 'found') setGraphShown(true)
+  }, [step, graph.status])
+
   const hasProfile = !!draft.effective.hasCustom
   // The invite stays on the page once it has asked: answering it clears
   // state.pendingReferrer, and the answer is said where the question was.
@@ -202,8 +223,11 @@ export default function FirstRun() {
   const index_ = useMemo(() => ideaIndex(custom), [custom])
   const ideas = picked.map((id) => index_.get(id)).filter(Boolean)
   const have = useCallback((i) => !!alreadyTracking(i, store.trackers), [store.trackers])
-  const defaultVis = store.preferences?.value?.defaultVisibility
+  const defaultVis = useDefaultVisibility()
   const visibilityOf = (i) => vis[i.id] || startVisibility(i, defaultVis)
+  // A health pick has no start: finishing waits until each is answered (D-35).
+  const unpicked = stillToPick(ideas, visibilityOf, have)
+  const missingId = `${titleId}-missing`
   const plan = planCheckins(ideas, times)
   const areas = useMemo(() => firstRunAreas(ideas), [ideas])
   const sentence = joinSentence(plan)
@@ -277,7 +301,12 @@ export default function FirstRun() {
     else skip()
   }
 
-  const finish = (open) =>
+  const finish = (open) => {
+    if (unpicked.length) {
+      setTried(true)
+      document.querySelector('[data-screen="first-run"] select[data-unpicked]')?.focus()
+      return
+    }
     finishWith(async () => {
       const now = new Date()
       // 1. The profile ("Use Bluesky" writes nothing).
@@ -291,6 +320,9 @@ export default function FirstRun() {
           oauthClient,
         })
       }
+      // Whether Bluesky's follows and blocks count here, when it was asked
+      // and changes something.
+      if (graphShown && (graphValue.follows !== graphNow.follows || graphValue.blocks !== graphNow.blocks)) await setBskyGraph(graphValue, graph.read)
       // 2. The trackers, each once (a replay keeps what it has).
       const uris = new Map(seeded.current)
       const skipIds = new Set(uris.keys())
@@ -363,6 +395,7 @@ export default function FirstRun() {
       if (target) go(checkinPath(target), { replace: landing === '/' })
       else go(landing, { replace: true })
     }, open ? 'checkin' : 'home')
+  }
 
   const next = () => {
     if (step === 'ideas') {
@@ -377,6 +410,7 @@ export default function FirstRun() {
         return
       }
     }
+    setTried(false)
     stepTransition('forward', () => setStep(steps[index + 1]))
   }
   const back = index > 0 ? () => stepTransition('back', () => setStep(steps[index - 1])) : null
@@ -447,6 +481,10 @@ export default function FirstRun() {
         session={session}
         referrer={referrer}
         online={online !== false}
+        graph={graph}
+        graphSettings={graphNow}
+        graphValue={graphValue}
+        onGraph={setGraphPick}
       />
     ) : (
       <SetupStep
@@ -459,6 +497,8 @@ export default function FirstRun() {
         areaLine={firstRunAreasLine(areas, { kept: ideas })}
         visibilityOf={visibilityOf}
         onVisibility={(i, v) => setVis((x) => ({ ...x, [i.id]: v }))}
+        missing={unpicked}
+        missingId={tried ? missingId : undefined}
       />
     )
 
@@ -501,27 +541,32 @@ export default function FirstRun() {
     )
   } else {
     foot = (
-      <div className={s.footRow}>
-        {!isMobile && (
-          <Button variant="outline" onClick={back} disabled={!!busy}>
-            Back
-          </Button>
-        )}
-        {first ? (
-          <>
-            <Button variant="secondary" size="lg" className={s.notNow} busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
-              Not now
+      <>
+        <p id={missingId} className={s.footNote} role="status">
+          {tried ? pickEachWords(unpicked.map((i) => i.label)) : ''}
+        </p>
+        <div className={s.footRow}>
+          {!isMobile && (
+            <Button variant="outline" onClick={back} disabled={!!busy}>
+              Back
             </Button>
-            <Button full sub={first.sub} busy={busy === 'checkin'} busyLabel="Setting up" onClick={() => finish(true)}>
-              First check-in
+          )}
+          {first ? (
+            <>
+              <Button variant="secondary" size="lg" className={s.notNow} busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
+                Not now
+              </Button>
+              <Button full sub={first.sub} busy={busy === 'checkin'} busyLabel="Setting up" onClick={() => finish(true)}>
+                First check-in
+              </Button>
+            </>
+          ) : (
+            <Button full busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
+              Done
             </Button>
-          </>
-        ) : (
-          <Button full busy={busy === 'home'} busyLabel="Setting up" onClick={() => finish(false)}>
-            Done
-          </Button>
-        )}
-      </div>
+          )}
+        </div>
+      </>
     )
   }
 
@@ -578,6 +623,7 @@ export default function FirstRun() {
             </Button>
             <Button
               full
+              data-final=""
               onClick={() => {
                 setConfirmSkip(false)
                 skip()

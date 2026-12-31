@@ -9,7 +9,7 @@ import {
 import { loadEngagement, loadRelationship, FEED_SUBJECT_COLLECTION } from '../services/feedService.js'
 import { pushToast } from '../state/toastStore.js'
 import { getSync, useSync } from '../state/syncStore.js'
-import { ownBlockRead, useOwnRecords } from './useOwnRecords.js'
+import { ownBlockRead, useOwnGraph, useOwnRecords } from './useOwnRecords.js'
 import { unlike, useUnliked } from './useUnliked.js'
 import { canEngage, needsOwnerEdge, needsViewerEdge, engagementBlockedReason, likeCountWithLocal, FOLLOWS_UNKNOWN } from '../utils/engagement.js'
 import { isSpaceUri } from '../utils/spaceUri.js'
@@ -76,14 +76,15 @@ const BLOCKED = 'You blocked this account, so you can’t like or reply.'
  */
 export function useThread(uri, item) {
   const { session } = useAuth()
-  const { likes, blocks } = useTrackers()
+  const { likes, graph } = useTrackers()
   const ownState = useOwnRecords()
+  const followState = useOwnGraph('follow')
   const viewerDid = session?.did || null
   const ownerDid = item?.actorDid || null
   const known = !!item && !!ownerDid
   const isMine = !!ownerDid && ownerDid === viewerDid
   // You never like or reply to someone you blocked, from any surface.
-  const blockedOwner = !!ownerDid && !isMine && (blocks || []).some((b) => b.value?.subject === ownerDid)
+  const blockedOwner = !!ownerDid && !isMine && graph.allBlocks.has(ownerDid)
   const mode = item?.engagement || 'everyone'
   const live = !!item?.live
   const inSpace = isSpaceUri(uri)
@@ -160,7 +161,7 @@ export function useThread(uri, item) {
     })
   // Your follow can't be read yet: a gate that needs it says why it waits.
   const followsUnknown =
-    known && !gate && !isMine && !!viewerDid && ownState !== 'known' && needsViewerEdge(mode) && !isFollowing(ownerDid) && !(mode === 'mutuals' && ownerFollowsViewer === false)
+    known && !gate && !isMine && !!viewerDid && followState !== 'known' && needsViewerEdge(mode) && !isFollowing(ownerDid) && !(mode === 'mutuals' && ownerFollowsViewer === false)
   const allowed = !!viewerDid && !!uri && !live && !inSpace && !blockedOwner && gate
   const ready = !!uri && (live || inSpace || blockedOwner || (known && edgeSettled))
   const reason = allowed || !viewerDid
@@ -174,7 +175,7 @@ export function useThread(uri, item) {
           : !known
             ? ''
             : followsUnknown
-              ? FOLLOWS_UNKNOWN[ownState] || ''
+              ? FOLLOWS_UNKNOWN[followState] || ''
               : engagementBlockedReason(mode) || LIMITED
 
   // Until the store has read your likes, the AppView's word on yours stands.
@@ -184,7 +185,7 @@ export function useThread(uri, item) {
   const indexed = new Set(eng.comments.map((c) => c.uri).filter(Boolean))
   // Someone you block from this thread (a reply's More menu) goes at once,
   // before any read again: the store's blocks are the word on yours.
-  const blockedSet = new Set((blocks || []).map((b) => b.value?.subject).filter(Boolean))
+  const blockedSet = graph.allBlocks
   const comments = [...eng.comments.filter((c) => !c.did || c.did === viewerDid || !blockedSet.has(c.did)), ...mine.filter((c) => !c.uri || !indexed.has(c.uri))]
 
   const toggleLike = useCallback(() => {

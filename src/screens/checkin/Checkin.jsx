@@ -36,10 +36,12 @@ import { useSync } from '../../state/syncStore.js'
 import { holdCelebrations } from '../../state/celebrationStore.js'
 import { colorIdOf } from '../../utils/trackerGlyph.js'
 import { measuredFigure } from '../../utils/figures.js'
+import { formatFixed } from '../../utils/format.js'
 import { addDays, dayKey, hhmm } from '../../utils/checkin.js'
 import { remindsHere } from '../../utils/homeModel.js'
 import {
   answerReading,
+  cardEnter,
   cardKindFor,
   cardMeta,
   clockOnCard,
@@ -323,6 +325,16 @@ function Flow({ name, flow, layout, keysOn }) {
     return () => cancelAnimationFrame(raf)
   }, [current.uri])
 
+  // Which way this card came in, known in the render that draws it, so the
+  // card it replaces can leave the same way in the same commit
+  // (ui/CheckinCard "leaves"; owner, 2026-12-29). The same tracker's card
+  // drawn again (its status changed) doesn't come in at all.
+  const cardKey = `${current.uri}:${current.status}`
+  const came = useRef({ key: cardKey, uri: current.uri, enter: undefined })
+  if (came.current.key !== cardKey) {
+    came.current = { key: cardKey, uri: current.uri, enter: cardEnter(came.current.uri, current.uri, sequence) || undefined }
+  }
+
   const catchUp = !!date && !!today && date !== today
   const catchUpDay = catchUp ? weekdayName(date) : null
   const dayWords = catchUp ? dayWord(date, today) : null
@@ -380,7 +392,7 @@ function Flow({ name, flow, layout, keysOn }) {
 
   const card = (
     <CheckinCard
-      key={`${current.uri}:${current.status}`}
+      key={cardKey}
       className={s.card}
       layout={layout}
       color={color}
@@ -401,7 +413,7 @@ function Flow({ name, flow, layout, keysOn }) {
       keys={desk && keysOn && !reviewing}
       position={flow.progress ? `Question ${flow.progress.current} of ${flow.progress.total}` : undefined}
       peekColor={peek}
-      enter={flow.enter || undefined}
+      enter={came.current.enter}
       questionRef={questionRef}
     >
       {({ questionId, hintId }) => (
@@ -548,7 +560,7 @@ function Context({ tracker, kind, entries, date, today, color }) {
             pending={series.todayEmpty}
             tone="dark"
             // The bars are record numbers; a measured amount reads in the reader's unit.
-            format={(v) => (kind === 'time' ? `${v}m` : (measuredFigure(tracker, v) ?? (unit ? `${v} ${unit}` : String(v))))}
+            format={(v) => (kind === 'time' ? `${v}m` : (measuredFigure(tracker, v) ?? `${formatFixed(v, 6, { trim: true })}${unit ? ` ${unit}` : ''}`))}
           />
         </CheckinPanel>,
       )

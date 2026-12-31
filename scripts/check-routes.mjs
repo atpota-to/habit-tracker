@@ -269,6 +269,9 @@ group('pure (architecture rule 10): route.js imports only tid.js, routeParse.js 
   }
   const tid = readFileSync(`${root}src/utils/tid.js`, 'utf8')
   eq([...tid.matchAll(/^import .* from '([^']+)'/gm)].length, 0, 'tid.js imports nothing (api/og.js can bundle route.js at the edge)')
+  // The card's line in a colour of the owner's own (D-37): customColor.js is bundled at the edge too.
+  const customSrc = readFileSync(`${root}src/utils/customColor.js`, 'utf8')
+  eq([...customSrc.matchAll(/^import .* from '([^']+)'/gm)].length, 0, 'customColor.js imports nothing (api/og.js bundles it at the edge)')
   // The test-only FIT encoder is never called by the app.
   const callers = []
   const walk = (dir) => {
@@ -490,6 +493,33 @@ group('clearOfEnds: the ends cut back until clear of the start and end as the cr
   const kept2 = R.clearOfEnds([...out, ...back.slice(1)], [DOOR, back[400]], 500)
   ok(kept2.some((q) => R.haversine(q, DOOR) < 50), 'a pass by the door mid-way is not cut')
   eq(R.clearOfEnds([DOOR, dest(DOOR, 0, 100)], [DOOR], 500), [], 'nothing clear → []')
+})
+
+group('a line made to take for ever is given up on, and every other is as it was', () => {
+  // Split at its last point every time: a zigzag whose swing only grows.
+  const zigzag = (n) => Array.from({ length: n }, (_, i) => ({ lat: 51.5 + (i % 2 ? 1 : -1) * 0.0001 * (1 + i / 40), lon: -0.1 + i * 0.000001, t: i * 1000 }))
+  const timed = (fn) => {
+    const at = performance.now()
+    const out = fn()
+    return { out, ms: performance.now() - at }
+  }
+  const long = zigzag(60000)
+  const a = timed(() => R.simplify(long))
+  ok(a.ms < 20000, `60,000 zigzags are simplified in seconds (${Math.round(a.ms)} ms)`)
+  eq(a.out.length, 500, 'to as many points as a route may have')
+  ok(a.out[0] === long[0] && a.out[499] === long[59999], 'both ends kept')
+  const index = new Map(long.map((q, i) => [q, i]))
+  ok(a.out.every((q, k) => k === 0 || index.get(q) > index.get(a.out[k - 1])), 'the line’s own points, in order')
+  ok(a.out.every((q, k) => k === 0 || Math.abs(index.get(q) - index.get(a.out[k - 1]) - 59999 / 499) <= 1), 'evenly along it')
+  // Points that all say one time are all ends.
+  const still = loop(DOOR, 60000, 24000).map((q) => ({ ...q, t: 1000 }))
+  const b = timed(() => R.storedRoute(still, 'public'))
+  ok(b.ms < 20000, `24,000 points of one time are answered in seconds (${Math.round(b.ms)} ms)`)
+  eq(b.out, null, 'and a public line that can’t be shown clear of them isn’t kept')
+  // A day at a point a second is nowhere near either.
+  const day = loop(DOOR, 200000, 86400)
+  const c = timed(() => R.storedRoute(day, 'public'))
+  ok(R.isPublicRoute(c.out) && R.decodePolyline(c.out.polyline).length > 100, `a day’s walk keeps its route (${Math.round(c.ms)} ms)`)
 })
 
 group('the trim measure itself catches an untrimmed line (so the checks below can fail)', () => {

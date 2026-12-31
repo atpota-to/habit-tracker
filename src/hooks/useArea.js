@@ -203,22 +203,18 @@ export function useArea(uri, { now = new Date(), did = null } = {}) {
   )
 
   // Deletes the area (its folder and its part) and says so with Undo. The
-  // page goes first (`leave`), so it never draws the area as gone.
-  const deleteArea = useCallback(
-    async ({ leave } = {}) => {
-      const cur = current()
-      if (!cur) return false
-      const name = areaName(cur.folder)
-      leave?.()
-      const snapshot = await deleteFolder(cur.folder)
-      pushToast(`Deleted the ${name} ${AREA_WORDS.noun}. Its trackers are still here.`, 'info', UNDO_TTL, {
-        label: 'Undo',
-        onAction: () => restoreArea(snapshot),
-      })
-      return true
-    },
-    [current],
-  )
+  // page goes first (nav.js#useLeaveRecord), so it never draws the area as gone.
+  const deleteArea = useCallback(async () => {
+    const cur = current()
+    if (!cur) return false
+    const name = areaName(cur.folder)
+    const snapshot = await deleteFolder(cur.folder)
+    pushToast(`Deleted the ${name} ${AREA_WORDS.noun}. Its trackers are still here.`, 'info', UNDO_TTL, {
+      label: 'Undo',
+      onAction: () => restoreArea(snapshot),
+    })
+    return true
+  }, [current])
 
   return { folder, part, gate, model, drawn, items, candidates, add, remove, move, saveDetails, deleteArea }
 }

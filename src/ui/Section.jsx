@@ -21,6 +21,10 @@
 //   id          the heading id (generated when omitted)
 //   Anything else (data-*, aria-*) goes to the root.
 //
+// Inside [data-sections='quiet'] (the board's inspector, DD3) every section
+// has a small dim title close over its rows, its meta on the same line
+// ("October · 47.6 km").
+//
 // A group that folds away when done (D4's finished check-in) is a
 // Disclosure; a section drawn as a panel is a Card.
 import { useId } from 'react'

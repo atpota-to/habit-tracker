@@ -24,10 +24,11 @@
 
 import { substrateOf, inputMethodOf } from '../constants/kinds.js'
 import { LABEL_IDS, labelOf } from './labels.js'
-import { formatNum } from './format.js'
+import { TROPHY_EMOJI } from './trackerGlyph.js'
+import { formatFixed, formatNum } from './format.js'
 import { formatDurationPadded } from './duration.js'
 import { dayKey, parseDayKey } from './dates.js'
-import { fromStored, toStored } from './scale.js'
+import { fromStored, toStored, typedNumber } from './scale.js'
 import { CHALLENGE_SUBSTRATES, compatibleTrackers, templateFromTracker } from './challenge.js'
 import { spaceOfUri } from './spaceUri.js'
 import { DIMENSIONS, isDimension, measureFields } from './units.js'
@@ -72,7 +73,7 @@ export function joinedCount(n) {
   const x = Math.max(0, Math.trunc(Number(n) || 0))
   if (x < 1000) return String(x)
   const k = x / 1000
-  return `${k >= 10 ? Math.round(k) : Math.round(k * 10) / 10}k`
+  return `${formatFixed(k >= 10 ? Math.round(k) : Math.round(k * 10) / 10, 1, { trim: true })}k`
 }
 
 /* ==========================================================================
@@ -101,8 +102,8 @@ export function dayIso(key) {
 
 /**
  * 'upcoming' | 'active' | 'ended', by local days: a challenge runs all of its
- * first and last day (utils/challenge.js#challengeLifecycle compares instants,
- * and a challenge stores local noon, so it would end at noon on its last day).
+ * first and last day (what it stores is noon UTC on each: compared as an
+ * instant, it would end at noon on its last day).
  */
 export function phaseOf(v, now = new Date()) {
   const today = dayKey(now)
@@ -113,8 +114,18 @@ export function phaseOf(v, now = new Date()) {
   return 'active'
 }
 
+/** A window's day as it can be said: '' for one that names no date ("2026-13-45", another app's). */
+export const saidDay = (iso) => {
+  const key = dayOf(iso)
+  return Number.isNaN(parseDayKey(key).getTime()) ? '' : key
+}
+
 const MS_DAY = 86400000
-const daysBetween = (a, b) => Math.round((parseDayKey(b) - parseDayKey(a)) / MS_DAY)
+// null when either day names no date.
+const daysBetween = (a, b) => {
+  const n = Math.round((parseDayKey(b) - parseDayKey(a)) / MS_DAY)
+  return Number.isNaN(n) ? null : n
+}
 
 /**
  * The window in whole local days: `{ total, elapsed, left, startsIn }`. `left`
@@ -127,10 +138,15 @@ export function windowDays(v, now = new Date()) {
   const end = dayOf(v?.endDate)
   const startsIn = start && today < start ? daysBetween(today, start) : null
   if (!start || !end || end < start) return { total: null, elapsed: null, left: end && today <= end ? daysBetween(today, end) : null, startsIn }
-  const total = daysBetween(start, end) + 1
-  const elapsed = Math.max(0, Math.min(total, daysBetween(start, today) + 1))
-  const left = Math.max(0, daysBetween(today, end))
-  return { total, elapsed, left, startsIn }
+  const span = daysBetween(start, end)
+  const gone = daysBetween(start, today)
+  const toEnd = daysBetween(today, end)
+  return {
+    total: span == null ? null : span + 1,
+    elapsed: span == null ? null : Math.max(0, Math.min(span + 1, gone + 1)),
+    left: toEnd == null ? null : Math.max(0, toEnd),
+    startsIn,
+  }
 }
 
 /** "13 days left", "Ends today", "Starts tomorrow", "Starts in 2 days", "Ended"; '' when the window can't say. */
@@ -360,8 +376,8 @@ export function whatWords(v) {
  */
 export function ruleLine(v) {
   const what = whatWords(v)
-  const start = dayOf(v?.startDate)
-  const end = dayOf(v?.endDate)
+  const start = saidDay(v?.startDate)
+  const end = saidDay(v?.endDate)
   if (start && end) {
     if (wholeMonth(v) && !hasTarget(v)) return `${what} in ${monthOf(start)}`
     const sameMonth = start.slice(0, 7) === end.slice(0, 7)
@@ -382,8 +398,8 @@ export function ruleLine(v) {
  */
 export function ruleSentence(v, now = new Date()) {
   const phase = phaseOf(v, now)
-  const start = dayOf(v?.startDate)
-  const end = dayOf(v?.endDate)
+  const start = saidDay(v?.startDate)
+  const end = saidDay(v?.endDate)
   const what = whatWords(v)
   const month = start && end && wholeMonth(v) ? ` in ${monthOf(start)}` : ''
   if (phase === 'upcoming' && start) return `${what}${month || (end ? ` until ${dayMonth(end)}` : '')}. Starts ${longDay(start)}.`
@@ -435,9 +451,9 @@ export function colorTrackerFor(challenge, tracker, trackers, spaceOf) {
   return compatibleTrackers(challenge, trackers, spaceOf)[0] || null
 }
 
-/** The glyph a challenge row leads with: a trophy for a race, the tracker's own for a streak (D12). */
-export function challengeGlyph(v, trackerGlyph = null) {
-  return v?.goal?.type === 'streak' && trackerGlyph ? trackerGlyph : 'trophy'
+/** The emoji a challenge row leads with: the trophy for a race, the tracker's own for a streak (D12, D-37). */
+export function challengeEmoji(v, trackerEmoji = null) {
+  return v?.goal?.type === 'streak' && trackerEmoji ? trackerEmoji : TROPHY_EMOJI
 }
 
 /* ==========================================================================
@@ -487,16 +503,43 @@ export function rankRows(rows, v) {
 }
 
 /**
+ * A board's ranked rows as ui/Standings rows: rank, name (yours is "You"),
+ * the figure, the bar's fraction of the leader. A figure that couldn't be read
+ * has no value and no bar (`fraction` null), and never counts as the leader's.
+ * `days` prints days, whatever the goal (a board of days logged);
+ * `hrefFor(did, row)` links a member's row (none for yours).
+ */
+export function boardRows(ranked, v, { hrefFor = null, days = false } = {}) {
+  const rows = ranked || []
+  const order = rankOrder(v)
+  const vals = rows.map((r) => num(r.current)).filter((n) => n != null)
+  const top = vals.length ? (order === 'asc' ? Math.min(...vals) : Math.max(...vals)) : 0
+  const fmt = fmtFor(v, days || v?.goal?.type === 'streak' ? 'streak' : 'reach')
+  return rows.map((r) => {
+    const cur = num(r.current)
+    const fraction = cur == null ? null : order === 'asc' ? (cur > 0 ? top / cur : 1) : top > 0 ? cur / top : 0
+    return {
+      id: r.id || r.did,
+      rank: r.rank,
+      name: r.you ? 'You' : r.name || 'A member',
+      value: cur == null ? '' : fmt(cur),
+      fraction: fraction == null ? null : Math.max(0, Math.min(1, fraction)),
+      you: !!r.you,
+      href: r.you || !r.did || !hrefFor ? undefined : hrefFor(r.did, r),
+    }
+  })
+}
+
+/**
  * The gap in ranks, never names: "4.4 km to 2nd", "6.3 km ahead of 2nd",
  * "Level with 2nd", "Level with 1st" when everyone shares 1st; '' alone or not
- * on the board.
+ * on the board. It is to the nearest figure that could be read.
  */
 export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
-  const rows = ranked || []
+  const rows = (ranked || []).filter((r) => num(r.current) != null)
   const i = rows.findIndex((r) => r.you)
   if (i < 0) return ''
   const mine = num(rows[i].current)
-  if (mine == null) return ''
   const u = unit && v?.substrate !== 'time' ? ` ${unit}` : ''
   // A measured gap is the difference of what each figure reads as, never a
   // base gap converted (°F is affine: a 2 °C gap reads 3.6 °F). Whether two
@@ -510,13 +553,13 @@ export function gapWords(ranked, v, fmt = fmtFor(v), unit = challengeUnit(v)) {
   if (rows[i].rank === 1) {
     const next = rows.find((r, j) => j !== i && r.rank > 1) || rows.find((r, j) => j !== i)
     if (!next) return ''
-    const other = num(next.current) ?? 0
+    const other = num(next.current)
     const gap = Math.abs(mine - other)
     return gap > 0 && next.rank > 1 ? `${gapText(mine, other)}${u} ahead of ${ordinal(next.rank)}` : `Level with ${ordinal(next.rank)}`
   }
   const above = [...rows.slice(0, i)].reverse().find((r) => r.rank < rows[i].rank)
   if (!above) return ''
-  const other = num(above.current) ?? 0
+  const other = num(above.current)
   const gap = Math.abs(other - mine)
   return gap > 0 ? `${gapText(other, mine)}${u} to ${ordinal(above.rank)}` : `Level with ${ordinal(above.rank)}`
 }
@@ -769,7 +812,7 @@ export function actionWords(main, name) {
  */
 export function qualifyWords(challenge, tracker) {
   const v = challenge?.value || {}
-  const start = dayOf(v.startDate)
+  const start = saidDay(v.startDate)
   const o = measure(v)
   const dim = o ? measureFor(tpl(v), o)?.dimension : null
   const u = challengeUnit(v)
@@ -827,7 +870,7 @@ export function joinModel(challenge, trackers, { spaceOf, checkins = [] } = {}) 
     const holding = list.find((c) => compatible.some((t) => (c.trackers || []).includes(t.uri)))
     const pick = holding || list[0] || null
     if (pick) {
-      checkin = { id: pick.id, name: pick.name || 'your' }
+      checkin = { id: pick.id, name: pick.name || '' }
       if (holding) alsoAsks = nameOf(compatible.find((t) => (holding.trackers || []).includes(t.uri)))
     }
   }
@@ -971,18 +1014,26 @@ export function metricTarget(m) {
   return { unit: m?.unit || '', step: scale ? 1 / 10 ** Math.min(scale, 2) : 1, decimals: null }
 }
 
+// The places a target is kept to, which typedNumber reads by.
+function targetPlaces(m) {
+  if (m?.substrate === 'time') return 2
+  if (!m || countsMetric(m)) return 0
+  return m.dimension ? figureDecimals(metricSpec(m)) : m.scale || 0
+}
+
 /**
  * The challenge goal for a win (the shared #goal shape, scaled at the metric's
- * scale; time in seconds). `target` is a real number (hours for time).
+ * scale; time in seconds). `target` is a real number or as typed (hours for time),
+ * read by the viewer's `locale`.
  */
-export function goalForWin(win, m, target = null) {
+export function goalForWin(win, m, target = null, { locale } = {}) {
   if (!m || !win) return null
   if (win === 'daily') return { type: 'streak', cadence: { frequency: 'daily' } }
   const counts = countsMetric(m)
   if (win === 'average') return { type: 'reach', basis: 'value', aggregation: 'mean', direction: 'increase' }
   const g = counts ? { type: 'reach', basis: 'count' } : m.substrate === 'time' ? { type: 'reach', aggregation: 'sum', direction: 'increase' } : { type: 'reach', basis: 'value', aggregation: 'sum', direction: 'increase' }
   if (win === 'reach') {
-    const t = Number(target)
+    const t = typedNumber(target, { locale, places: targetPlaces(m) })
     if (!Number.isFinite(t) || t <= 0) return { ...g, targetValue: 0 }
     g.targetValue =
       m.substrate === 'time'
@@ -1029,13 +1080,27 @@ export function emptyDraft(now = new Date()) {
   return { source: null, trackerUri: null, kind: null, unit: '', scale: 0, dimension: null, win: null, target: '', name: '', start, end, where: 'public', group: null, groupName: '', invitees: [], takePart: true }
 }
 
+/** What a target counted in entries, or in a number with no decimals, has to be. */
+export const WHOLE_TARGET = 'The target is a whole number, 1 or more.'
+
+// What stops a target the goal can't hold, or '': one with no decimals is
+// whole, so 2.5 never becomes 3, and nothing is stored as 0, a target of nothing.
+function targetProblem(m, target, { locale } = {}) {
+  const n = typedNumber(target, { locale, places: targetPlaces(m) })
+  if (!(n > 0)) return 'Set a target above 0.'
+  if (!m) return ''
+  if (countsMetric(m) || (m.substrate === 'number' && !m.dimension && !m.scale)) return Number.isInteger(n) ? '' : WHOLE_TARGET
+  return goalForWin('reach', m, n).targetValue > 0 ? '' : 'Set a target above 0.'
+}
+
 /**
  * The first thing stopping the draft, with the control it belongs to, so the
  * screen can mark and focus that control and say the same words in the foot:
  * `{ step, field, message }` (field: 'source' | 'tracker' | 'kind' | 'win' |
- * 'target' | 'name' | 'start' | 'end' | 'group'), or null.
+ * 'target' | 'name' | 'start' | 'end' | 'group'), or null. `locale` is the
+ * viewer's, which the target is read by.
  */
-export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all' } = {}) {
+export function draftProblem(draft, { trackers = [], now = new Date(), step = 'all', locale } = {}) {
   const d = draft || {}
   const m = metricOf(d, trackers)
   const steps = step === 'all' ? ['what', 'rules', 'who'] : [step]
@@ -1048,7 +1113,8 @@ export function draftProblem(draft, { trackers = [], now = new Date(), step = 'a
   if (steps.includes('rules')) {
     const wins = winOptions(m)
     if (wins.length && !wins.some((w) => w.id === d.win)) return at('rules', 'win', 'Pick how it’s won.')
-    if (d.win === 'reach' && !(Number(d.target) > 0)) return at('rules', 'target', 'Set a target above 0.')
+    const short = d.win === 'reach' ? targetProblem(m, d.target, { locale }) : ''
+    if (short) return at('rules', 'target', short)
     if (!String(d.name || '').trim()) return at('rules', 'name', 'Give it a name.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.start || '')) return at('rules', 'start', 'Pick a start and an end.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.end || '')) return at('rules', 'end', 'Pick a start and an end.')
@@ -1110,9 +1176,10 @@ export function setupLeaves(tracker, draft, spaceOf) {
  * The `createChallenge` fields for a draft: name, substrate, goal, template,
  * the window (local noon on each day), the invitees as the allowlist (a
  * public challenge only, with you on it; a group is its members), and the
- * icon of the tracker it was built from.
+ * icon of the tracker it was built from. `locale` is the viewer's, which the
+ * target is read by.
  */
-export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
+export function challengeFields(draft, { trackers = [], myDid = null, locale } = {}) {
   const d = draft || {}
   const m = metricOf(d, trackers)
   if (!m) return null
@@ -1122,7 +1189,7 @@ export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
     startDate: dayIso(d.start),
     endDate: dayIso(d.end),
   }
-  const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target)
+  const goal = m.substrate === 'project' ? null : goalForWin(d.win, m, d.target, { locale })
   if (goal) fields.goal = goal
   if (d.source === 'tracker') {
     const t = (trackers || []).find((x) => x.uri === d.trackerUri)
@@ -1137,8 +1204,8 @@ export function challengeFields(draft, { trackers = [], myDid = null } = {}) {
 }
 
 /** The rule a draft would print ("Most km in October"), for the summary as you set it up. */
-export function draftRule(draft, { trackers = [] } = {}) {
-  const f = challengeFields(draft, { trackers })
+export function draftRule(draft, { trackers = [], locale } = {}) {
+  const f = challengeFields(draft, { trackers, locale })
   if (!f) return ''
   return ruleLine(f)
 }

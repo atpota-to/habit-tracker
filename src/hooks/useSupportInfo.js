@@ -24,20 +24,23 @@ import {
  *   backend answers otherwise.
  * - `support(plan)` ('monthly' | 'yearly') starts checkout, a full-page
  *   redirect; signed out it toasts instead. `manage()` opens the billing
- *   portal. Both toast an error rather than throw. Coming back to the page
+ *   portal. Both ask first when the trip would lose a change (useAuth.js#
+ *   mayLeave) and toast an error rather than throw. Coming back to the page
  *   from the browser's cache (Back from Stripe) clears `starting`.
  * - `recheckSupportAfterCheckout()` (exported, for hooks/useSupportReturn)
  *   reads the status again a few times after a successful checkout, until it
  *   says active, since the webhook may land after the first read.
  *
- * Returns `{ supporter, isSupporter, stripeConfigured, showStripe,
- * patreonUrl, starting, support, manage }`. `supporter` is `{ active, tier,
+ * Returns `{ supporter, isSupporter, stripeConfigured, showStripe, billing,
+ * patreonUrl, starting, support, manage }`. `billing` is every support that
+ * isn't over (what Delete account names), null when it couldn't be read, and
+ * undefined until a read has come back. `supporter` is `{ active, tier,
  * source, sources }` or null: `source` the provider of the newest support
  * counted ('stripe', 'apple' or 'patreon'), `sources` every provider whose
  * support counts now (docs/SUPPORTERS.md).
  */
 
-let shared = { did: null, supporter: null, stripeConfigured: null }
+let shared = { did: null, supporter: null, stripeConfigured: null, billing: undefined }
 let inflight = null
 let lastRead = 0
 let client = null
@@ -77,6 +80,7 @@ function readStatus(oauthClient, { force = false } = {}) {
         did,
         supporter: info.ok ? info.supporter : same ? shared.supporter : null,
         stripeConfigured: info.stripeConfigured != null ? info.stripeConfigured : same ? shared.stripeConfigured : null,
+        billing: info.billing || (same && shared.billing) || null,
       })
       return shared
     })
@@ -137,14 +141,14 @@ export function recheckSupportAfterCheckout(delays = [3000, 8000, 15000]) {
 }
 
 export function useSupportInfo() {
-  const { oauthClient, isAuthenticated, session } = useAuth()
+  const { oauthClient, isAuthenticated, session, mayLeave } = useAuth()
   const state = useSyncExternalStore(subscribe, snapshot, snapshot)
   const [starting, setStarting] = useState(false)
   const did = session?.did || null
 
   useEffect(() => {
     if (!isAuthenticated) {
-      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured })
+      if (shared.supporter) emit({ did: null, supporter: null, stripeConfigured: shared.stripeConfigured, billing: undefined })
       return undefined
     }
     readStatus(oauthClient)
@@ -163,29 +167,30 @@ export function useSupportInfo() {
   }, [])
 
   const support = useCallback(
-    (plan = 'monthly') => {
+    async (plan = 'monthly') => {
       if (!isAuthenticated) {
         pushToast('Sign in first to become a supporter.', 'info', 3000)
         return
       }
       try {
         setStarting(true)
-        startCheckout(oauthClient, plan)
+        if (await mayLeave()) startCheckout(oauthClient, plan)
+        else setStarting(false)
       } catch (e) {
         setStarting(false)
         pushToast(e?.message || 'Couldn’t start checkout. Try again.', 'error')
       }
     },
-    [isAuthenticated, oauthClient],
+    [isAuthenticated, oauthClient, mayLeave],
   )
 
-  const manage = useCallback(() => {
+  const manage = useCallback(async () => {
     try {
-      openBillingPortal(oauthClient)
+      if (await mayLeave()) openBillingPortal(oauthClient)
     } catch (e) {
       pushToast(e?.message || 'Couldn’t open billing. Try again.', 'error')
     }
-  }, [oauthClient])
+  }, [oauthClient, mayLeave])
 
   // Another account's reading never shows for this one.
   const mine = isAuthenticated && (!state.did || state.did === did)
@@ -196,6 +201,7 @@ export function useSupportInfo() {
     isSupporter: !!supporter?.active,
     stripeConfigured,
     showStripe: stripeEnabled && stripeConfigured !== false,
+    billing: mine && state.did === did ? state.billing : undefined,
     patreonUrl: PATREON_URL,
     starting,
     support,

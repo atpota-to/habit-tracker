@@ -1,0 +1,132 @@
+// Services/BskyService.swift (owner 03; docs/ios/port/03-services.md §3.8;
+// `src/services/bskyService.js`): Bluesky's public lookups, for the people a
+// search finds and the names and pictures beside a DID. Read from the public
+// AppView, never through the BFF.
+
+import Foundation
+
+/// Someone on Bluesky, as a search or a follow list names them. Every field is
+/// a string: "" where the AppView has none.
+public struct ActorSummary: Sendable, Equatable, Codable {
+    public var did: String
+    public var handle: String
+    public var displayName: String
+    public var avatar: String
+
+    public init(did: String, handle: String = "", displayName: String = "", avatar: String = "") {
+        self.did = did
+        self.handle = handle
+        self.displayName = displayName
+        self.avatar = avatar
+    }
+}
+
+/// An account's public profile, as `getProfiles` gives it. Every field is a
+/// string: "" where the AppView has none.
+public struct BskyProfile: Sendable, Equatable, Codable {
+    public var did: String
+    public var handle: String
+    public var displayName: String
+    public var avatar: String
+    /// The bio.
+    public var description: String
+
+    public init(did: String, handle: String = "", displayName: String = "", avatar: String = "", description: String = "") {
+        self.did = did
+        self.handle = handle
+        self.displayName = displayName
+        self.avatar = avatar
+        self.description = description
+    }
+}
+
+/// Profiles by DID, in the order the AppView gave them.
+public struct OrderedProfiles: Sendable, Equatable {
+    public private(set) var order: [String]
+    public private(set) var byDid: [String: BskyProfile]
+
+    /// The last of two profiles with one DID, in the first one's place.
+    public init(_ profiles: [BskyProfile] = []) {
+        order = []
+        byDid = [:]
+        for profile in profiles { insert(profile) }
+    }
+
+    public subscript(did: String) -> BskyProfile? { byDid[did] }
+
+    mutating func insert(_ profile: BskyProfile) {
+        if byDid.updateValue(profile, forKey: profile.did) == nil { order.append(profile.did) }
+    }
+}
+
+/// Lookups that need no sign-in.
+public struct BskyService: Sendable {
+    /// The most accounts `getProfiles` takes in one call.
+    static let profilesPerCall = 25
+
+    private let appView: PublicAppView
+
+    public init(appView: PublicAppView) {
+        self.appView = appView
+    }
+
+    /// People whose handle or name starts with what has been typed. `[]` for
+    /// blank text, which asks nobody, and for a search that failed, which
+    /// `onError` hears, so a picker can tell "nobody matches" from "the search
+    /// didn't answer".
+    public func searchActorsTypeahead(_ query: String?, limit: Int = 8, onError: ReadErrorHandler? = nil) async
+        -> [ActorSummary] {
+        let q = JSText.trim(query ?? "")
+        if q.isEmpty { return [] }
+        do {
+            let answer = try await appView.get("app.bsky.actor.searchActorsTypeahead",
+                                               [("q", .string(q)), ("limit", .int(limit))])
+            guard (200..<300).contains(answer.status) else {
+                throw HTTPStatusError(status: answer.status, message: "HTTP \(answer.status)")
+            }
+            return try Self.list("actors", in: answer.json).compactMap(ActorSummary.init(actor:))
+        } catch {
+            onError?(error)
+            return []
+        }
+    }
+
+    /// The profiles of `dids`, 25 to a call, one call after another. A call
+    /// that fails is left out: a screen has the handle its own rows carry.
+    public func getProfiles(_ dids: [String?]) async -> OrderedProfiles {
+        var out = OrderedProfiles()
+        for chunk in SocialRows.chunks(SocialRows.unique(dids), of: Self.profilesPerCall) {
+            guard let answer = try? await appView.getProfiles(rawQuery: PublicAppView.actorsQuery(chunk)),
+                  (200..<300).contains(answer.status),
+                  let profiles = try? Self.list("profiles", in: answer.json) else { continue }
+            for profile in profiles {
+                guard let actor = ActorSummary(actor: profile) else { continue }
+                out.insert(BskyProfile(did: actor.did, handle: actor.handle, displayName: actor.displayName,
+                                       avatar: actor.avatar, description: SocialRows.text(profile, "description") ?? ""))
+            }
+        }
+        return out
+    }
+
+    /// `(data?.[key] || [])` as objects. A body that isn't JSON (nil), and one
+    /// holding something else there, throw: that is no answer, not nobody.
+    static func list(_ key: String, in json: JSONValue?) throws -> [JSONObject] {
+        guard let json else { throw unreadable("The answer isn't JSON") }
+        guard let value = json.objectValue?[key], jsTruthy(value) else { return [] }
+        guard let list = value.arrayValue else { throw unreadable("\(key) is not a list") }
+        return list.compactMap(\.objectValue)
+    }
+
+    private static func unreadable(_ why: String) -> DecodingError {
+        .dataCorrupted(.init(codingPath: [], debugDescription: why))
+    }
+}
+
+extension ActorSummary {
+    /// An actor as any `app.bsky.actor` view spells one; nil without a DID.
+    init?(actor: JSONObject) {
+        guard let did = SocialRows.text(actor, "did") else { return nil }
+        self.init(did: did, handle: SocialRows.text(actor, "handle") ?? "",
+                  displayName: SocialRows.text(actor, "displayName") ?? "", avatar: SocialRows.text(actor, "avatar") ?? "")
+    }
+}

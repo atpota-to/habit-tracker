@@ -15,7 +15,7 @@ import Testing
 // MARK: - The lexicon files
 
 struct LexiconSet {
-    static let prefix = "to.atpota.tracker."
+    static let prefix = "app.ethogram."
 
     /// `<repo>/lexicons`.
     let directory: URL
@@ -160,7 +160,7 @@ struct LexiconExamples {
             if let first = (dig(schema, "enum") ?? dig(schema, "knownValues"))?.arrayValue?.first { return first }
             switch dig(schema, "format")?.stringValue {
             case "datetime": return "2026-10-20T08:00:00.000Z"
-            case "at-uri": return "at://did:plc:me/to.atpota.tracker.number/3kabc"
+            case "at-uri": return "at://did:plc:me/app.ethogram.number/3kabc"
             case "did": return "did:plc:me"
             case "nsid": return "app.bsky.feed.post"
             case "uri": return "https://example.com/x"
@@ -394,6 +394,7 @@ enum LensTables {
                 "defaultEngagement": LensProp(\PreferencesValue.defaultEngagement),
                 "defaultVisibility": LensProp(\PreferencesValue.defaultVisibility),
                 "showStreak": LensProp(\PreferencesValue.showStreak), "haptics": LensProp(\PreferencesValue.haptics),
+                "bskyGraph": LensProp(\PreferencesValue.bskyGraph),
                 "autoShareEnabled": LensProp(\PreferencesValue.autoShareEnabled),
                 "createdAt": LensProp(\PreferencesValue.createdAt), "updatedAt": LensProp(\PreferencesValue.updatedAt),
             ]),
@@ -561,6 +562,10 @@ enum LensTables {
                 "aggregation": LensProp(\WidgetConfig.aggregation), "stat": LensProp(\WidgetConfig.stat),
                 "showGoal": LensProp(\WidgetConfig.showGoal), "color": LensProp(\WidgetConfig.color),
                 "basis": LensProp(\WidgetConfig.basis), "fieldKey": LensProp(\WidgetConfig.fieldKey),
+            ]),
+            "bskyGraph": .of(BskyGraphChoice.self, [
+                "follows": LensProp(\BskyGraphChoice.follows), "blocks": LensProp(\BskyGraphChoice.blocks),
+                "unfollowed": LensProp(\BskyGraphChoice.unfollowed), "unblocked": LensProp(\BskyGraphChoice.unblocked),
             ]),
             "quickLog": .of(QuickLogLayout.self, [
                 "items": LensProp(\QuickLogLayout.items), "removed": LensProp(\QuickLogLayout.removed),

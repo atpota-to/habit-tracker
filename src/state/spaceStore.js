@@ -12,7 +12,7 @@
 import { useSyncExternalStore } from 'react'
 import * as spaces from '../services/spaceService.js'
 import { SPACE_TYPES } from '../constants/spaces.js'
-import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { buildSpaceUri, isSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { runGroupSteps } from '../utils/spacesCreate.js'
 import { generateTid } from '../utils/tid.js'
 import { pushToast } from './toastStore.js'
@@ -26,6 +26,7 @@ let loadedFor = null
 // Bumped on reset (sign-out), so a probe or listing still in flight for the
 // previous account can't land in the next one's state.
 let gen = 0
+const nameReads = new Map() // space URI → the read of its name under way
 
 let state = {
   // 'idle' | 'checking' | 'ready' | 'unsupported'
@@ -37,6 +38,7 @@ let state = {
   personal: null, // the account's own private space URI, once created
   groups: [], // [{ uri, authority, skey, mine }]
   membersBySpace: {}, // uri -> [{ did, read, write }]
+  membersRead: {}, // uri -> true once its members were read: an empty list alone may be a failed read
   labelsBySpace: {}, // uri -> the group's human name, from its descriptor record
   busy: false,
   error: null,
@@ -83,10 +85,13 @@ function writeCache() {
   try {
     localStorage.setItem(
       CACHE_PREFIX + did,
-      JSON.stringify({ supported: state.supported, personal: state.personal, groups: state.groups, labelsBySpace: state.labelsBySpace }),
+      JSON.stringify({ supported: state.supported, personal: state.personal, groups: state.groups, labelsBySpace: namesIn(state.labelsBySpace) }),
     )
   } catch {}
 }
+// The groups that have a name: one without may be given one, so it is asked
+// again on the next launch.
+const namesIn = (labels) => Object.fromEntries(Object.entries(labels || {}).filter(([, name]) => name))
 
 /** Every space URI the app currently knows about (personal first). */
 export function allSpaceUris() {
@@ -107,42 +112,56 @@ export async function initSpaces(client, didArg) {
   if (cached) {
     set({
       supported: !!cached.supported,
-      personal: cached.personal || null,
-      groups: cached.groups || [],
-      labelsBySpace: cached.labelsBySpace || {},
+      // Not one an earlier build kept in the spaces alpha's form.
+      personal: isSpaceUri(cached.personal) ? cached.personal : null,
+      groups: (cached.groups || []).filter((x) => isSpaceUri(x?.uri)),
+      labelsBySpace: namesIn(cached.labelsBySpace),
       status: cached.supported ? 'ready' : 'unsupported',
+      reason: null,
     })
   } else {
-    set({ status: 'checking' })
+    set({ status: 'checking', reason: null })
   }
   await refreshSpaces()
+}
+
+/** Is this the account the store is bound to? */
+export const spacesAreOf = (didArg) => !!didArg && didArg === did
+
+/** The spaces this device last knew an account to have, whoever is in: `[{ uri, name }]`. */
+export function spacesKnownOf(didArg) {
+  const kept = didArg === did ? state : readCache(didArg)
+  const uris = [kept?.personal, ...(Array.isArray(kept?.groups) ? kept.groups : []).map((g) => g?.uri)]
+  return uris.filter((uri) => parseSpaceUri(uri)).map((uri) => ({ uri, name: kept.labelsBySpace?.[uri] || null }))
+}
+
+/** Another account signed out on this device: forget its spaces cache, and what its host serves. */
+export function forgetSpacesCacheOf(didArg) {
+  if (!didArg || didArg === did) return
+  try {
+    localStorage.removeItem(CACHE_PREFIX + didArg)
+  } catch {}
+  spaces.resetSupportCache(didArg)
 }
 
 // Sign-out: forget the account. Anything still in flight for it is dropped
 // when it lands (see `gen`). `forgetCache: true` also deletes this device's
 // cache of the account's spaces: their URIs, and group names read from inside
 // them.
-/** Another account signed out on this device: forget its spaces cache. */
-export function forgetSpacesCacheOf(didArg) {
-  if (!didArg || didArg === did) return
-  try {
-    localStorage.removeItem(CACHE_PREFIX + didArg)
-  } catch {}
-}
-
 export function resetSpaces({ forgetCache = false } = {}) {
   if (forgetCache && did) {
     try {
       localStorage.removeItem(CACHE_PREFIX + did)
     } catch {}
   }
+  spaces.resetSupportCache(did)
   gen++
+  nameReads.clear()
   loadedFor = null
   agent = null
   did = null
   oauthClient = null
-  spaces.resetSupportCache()
-  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, labelsBySpace: {}, busy: false, error: null, errorStatus: null })
+  set({ status: 'idle', supported: false, reason: null, personal: null, groups: [], membersBySpace: {}, membersRead: {}, labelsBySpace: {}, busy: false, error: null, errorStatus: null })
 }
 
 /**
@@ -155,15 +174,16 @@ export function resetSpaces({ forgetCache = false } = {}) {
 export async function refreshSpaces({ force = false } = {}) {
   if (!agent || !did) return { answered: false, listed: false }
   const g = gen
-  const probe = await spaces.probeSupport(oauthClient, { force })
+  const probe = await spaces.probeSupport(oauthClient, did, { force })
   if (g !== gen) return { answered: false, listed: false }
   if (!probe.supported) {
     const errorStatus = probe.error?.status ?? null
     // No answer (offline, a 5xx, an expired session) isn't a "no". If spaces
     // were known to work, keep saying so: flipping to unsupported here would
     // make the next load drop every space record from the store and the
-    // snapshot until a later probe happened to succeed.
-    if (probe.reason == null && state.supported) {
+    // snapshot until a later probe happened to succeed. A "no" the host gave
+    // stands too.
+    if (probe.reason == null && (state.supported || state.reason === 'pds')) {
       set({ error: probe.error?.message || null, errorStatus })
       return { answered: false, listed: false }
     }
@@ -173,8 +193,13 @@ export async function refreshSpaces({ force = false } = {}) {
   }
 
   try {
-    const uris = await spaces.listSpaces(agent)
-    if (g !== gen) return
+    const uris = (
+      await Promise.all([
+        spaces.listSpaces(agent, { type: SPACE_TYPES.personal, authority: did }),
+        spaces.listSpaces(agent, { type: SPACE_TYPES.group }),
+      ])
+    ).flat()
+    if (g !== gen) return { answered: false, listed: false }
     let personal = null
     const groups = []
     for (const uri of uris) {
@@ -221,39 +246,17 @@ export async function ensurePersonalSpace() {
 
 // ---- group spaces ----
 
-/** A new group space under this account, with `members` (DIDs) invited. */
-export async function createGroup({ name, description, members = [] } = {}) {
-  if (!agent || !did || !state.supported) return null
-  const g = gen
-  set({ busy: true })
-  try {
-    const uri = await spaces.createGroupSpace(agent, did, { name, description, members })
-    if (g !== gen) return null
-    const p = parseSpaceUri(uri)
-    set({
-      groups: [{ uri, authority: p.authority, skey: p.skey, mine: true }, ...state.groups],
-      labelsBySpace: { ...state.labelsBySpace, ...(name ? { [uri]: name } : {}) },
-      busy: false,
-    })
-    writeCache()
-    return uri
-  } catch (e) {
-    set({ busy: false, error: e.message })
-    pushToast('Couldn’t create the group space.', 'error')
-    return null
-  }
-}
-
 /**
- * createGroup, step by step, saying where it stopped (utils/spacesCreate.js
- * #runGroupSteps): `{ uri, failed: null | 'space' | 'members' | 'name',
- * pending, named, error }`. Pass an earlier result as `resume` to carry on
- * with the steps that are left (the same draft: its name, its people).
+ * A new group space under this account, step by step, saying where it stopped
+ * (utils/spacesCreate.js#runGroupSteps): `{ uri, failed: null | 'space' |
+ * 'members' | 'name', pending, named, error }`. Pass an earlier result as
+ * `resume` to carry on with the steps that are left. The screens call it
+ * through utils/groupMaking.js, which keeps what was made between presses.
  *
- * Unlike createGroup it never toasts (the caller says what happened, and a
- * "Couldn't create" toast over a group that exists would be wrong), and a
- * space that was made is put in the list at once, finished or not, so it
- * can be opened. Its name is cached once written.
+ * It never toasts (the caller says what happened, and a "Couldn't create"
+ * toast over a group that exists would be wrong), and a space that was made is
+ * put in the list at once, finished or not, so it can be opened. Its name is
+ * cached once written.
  */
 export async function createGroupSteps({ name, description, members = [] } = {}, resume = null) {
   if (!agent || !did || !state.supported) return { uri: resume?.uri || null, failed: 'space', pending: resume?.pending || [], named: !!resume?.named, error: null, unsupported: true }
@@ -307,37 +310,51 @@ export async function nameGroup(space, { name, description } = {}) {
  *
  * Cheap and cached: a group you created already has its name locally, and one
  * you joined costs a single backend read the first time its row is rendered.
- * A null result is normal (no descriptor yet) — callers fall back to the skey.
+ * A null result is normal (no descriptor yet) — callers fall back to the skey;
+ * it stands until the next launch. A read that failed says nothing: the next
+ * screen to show the group asks again.
  */
-export async function loadSpaceLabel(space) {
-  if (!space || !oauthClient || state.labelsBySpace[space] !== undefined) return state.labelsBySpace[space] || null
-  // Mark it in flight so concurrent rows don't all fire the same read.
-  set({ labelsBySpace: { ...state.labelsBySpace, [space]: null } })
+export function loadSpaceLabel(space) {
+  if (!space || !oauthClient || state.labelsBySpace[space] !== undefined) return Promise.resolve(state.labelsBySpace[space] || null)
+  // Concurrent rows share one read.
+  if (nameReads.has(space)) return nameReads.get(space)
   const g = gen
-  try {
-    const name = await spaces.loadSpaceLabel(oauthClient, space)
-    if (g !== gen) return null
-    set({ labelsBySpace: { ...state.labelsBySpace, [space]: name || null } })
-    writeCache()
-    return name
-  } catch {
-    return null
-  }
+  const p = spaces
+    .loadSpaceLabel(oauthClient, space)
+    .then((name) => {
+      if (g !== gen) return null
+      set({ labelsBySpace: { ...state.labelsBySpace, [space]: name || null } })
+      writeCache()
+      return name
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (nameReads.get(space) === p) nameReads.delete(space)
+    })
+  nameReads.set(space, p)
+  return p
 }
 
 export async function loadMembers(space) {
   if (!agent || !space) return []
   const g = gen
+  const mine = parseSpaceUri(space)?.authority === did
   try {
-    const members = await spaces.listMembers(agent, space)
+    // The authority asks its PDS for the list itself. Anyone else reads the
+    // copy a memberspace publishes into the authority's repo in the space
+    // (`publishMembers`), which is what lets a member see who else is in it.
+    const members = mine ? await spaces.listMembers(agent, space) : await spaces.readPublishedMembers(oauthClient, space)
     if (g !== gen) return []
-    set({ membersBySpace: { ...state.membersBySpace, [space]: members } })
-    return members
+    // `null` is no copy published: nobody's list, not an empty one.
+    set({ membersBySpace: { ...state.membersBySpace, [space]: members || [] }, membersRead: { ...state.membersRead, [space]: !!members } })
+    return members || []
   } catch (e) {
     if (g !== gen) return []
-    // listMembers needs read access; a member who isn't the authority may well
-    // be refused. An empty list is the honest answer, not an error banner.
-    set({ membersBySpace: { ...state.membersBySpace, [space]: [] } })
+    // A space made before members were published, or a read the host refused:
+    // an empty list is the honest answer, not an error banner; `membersRead`
+    // says it was never read, for whoever must know (Delete account names a
+    // group whose members it couldn't see).
+    set({ membersBySpace: { ...state.membersBySpace, [space]: [] }, membersRead: { ...state.membersRead, [space]: false } })
     return []
   }
 }

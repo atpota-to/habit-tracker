@@ -4,9 +4,12 @@ import { DESTINATIONS, NAV_ICONS, NavLink, badgeText, badgeWords } from './navIc
 import s from './TabBar.module.css'
 
 /**
- * TabBar: the phone's bottom bar (spec 4.1, 5; D1): 84px including the home
- * indicator inset, four destinations, an icon over a 12px word. The current
- * one has a 60 by 30 pill behind its icon, its word at 800, and
+ * TabBar: the phone's bottom bar (spec 4.1, 5; D1): 60px over the home
+ * indicator inset (8px where there is none, as in a browser with its toolbar
+ * showing), four destinations, an icon over a 12px word. The current
+ * one sits whole on a --fill-on shape, icon and word together (at most 84px
+ * wide, so the link keeps its column as its target; owner, 2026-12-29: D1
+ * drew a pill behind the icon alone), its word at 800, and
  * aria-current: "page" on that page itself, "true" on one of its sub-pages
  * (Settings under You).
  *
@@ -64,15 +67,17 @@ export default function TabBar({
                 aria-current={on ? (currentSub ? 'true' : 'page') : undefined}
                 onClick={onNavigate ? (e) => onNavigate(it.id, e) : undefined}
               >
-                <span className={s.pill}>
-                  {it.icon ?? (Icon ? <Icon current={on} /> : null)}
-                  {badge > 0 && (
-                    <span className={s.badge} aria-hidden="true">
-                      {badgeText(badge)}
-                    </span>
-                  )}
+                <span className={s.shape}>
+                  <span className={s.icon}>
+                    {it.icon ?? (Icon ? <Icon current={on} /> : null)}
+                    {badge > 0 && (
+                      <span className={s.badge} aria-hidden="true">
+                        {badgeText(badge)}
+                      </span>
+                    )}
+                  </span>
+                  <span className={s.word}>{it.label}</span>
                 </span>
-                <span className={s.word}>{it.label}</span>
                 {badge > 0 && <span className="sr">, {it.badgeLabel ?? badgeWords(badge)}</span>}
               </NavLink>
             </li>

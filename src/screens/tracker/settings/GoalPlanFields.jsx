@@ -70,7 +70,7 @@ function Checkpoint({ row, index, look, figure, mark, minDay, deadline, example,
             decimals={look.decimals}
             min={look.min}
             max={look.max}
-            unit={look.unit}
+            unit={look.unitOf(Number(row.value) || 0)}
             format={look.format}
             lessLabel={look.lessLabel}
             moreLabel={look.moreLabel}

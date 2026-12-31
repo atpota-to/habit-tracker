@@ -6,7 +6,7 @@ icons (the PWA icons, the favicon, the notification badge) are in `public/`
 and are not these files.
 
 Everything here is generated. The mark is one drawing,
-`src/ui/brandMark.js`, coloured by the `--mark-*` tokens in
+`src/ui/brandMark.js`, coloured by the `--brand-*` tokens in
 `src/ui/tokens.css`; the banners are `scripts/brand/banners.mjs`. To change
 anything, edit the source, then run `node scripts/brand/render-brand.mjs` and
 commit what it writes. Don't edit the files in this folder by hand.
@@ -15,7 +15,7 @@ commit what it writes. Don't edit the files in this folder by hand.
 
 A sheet of days, tilted, on two sheets of paper, on the app's ink tile. Each
 row is a tracker and each cell a day; the filled cells spell an E. The
-decision and its reasons are D-32 in `docs/design/decisions.md`.
+decision and its reasons are D-40 in `docs/design/decisions.md`.
 
 | File | Use it for |
 | --- | --- |
@@ -58,15 +58,15 @@ The mark's colours, as `src/ui/tokens.css` has them:
 | | Hex | Token |
 | --- | --- | --- |
 | Tile | `#17161D` | `--checkin` |
-| Front sheet | `#FFFFFF` | `--mark-sheet` |
-| Paper | `#D5D3DC` | `--mark-paper` |
-| Paper, furthest | `#A9A7B3` | `--mark-paper-far` |
-| Empty cell | `#E8E8E8` | `--mark-cell` |
-| Brick | `#C8432B` | `--mark-brick` |
-| Mustard | `#F2B53A` | `--mark-mustard` |
-| Moss | `#1F7A50` | `--mark-moss` |
-| Slate | `#2563C9` | `--mark-slate` |
-| Plum | `#5B47D6` | `--mark-plum` |
+| Front sheet | `#FFFFFF` | `--brand-sheet` |
+| Paper | `#D5D3DC` | `--brand-paper` |
+| Paper, furthest | `#A9A7B3` | `--brand-paper-far` |
+| Empty cell | `#E8E8E8` | `--brand-cell` |
+| Brick | `#C8432B` | `--brand-brick` |
+| Mustard | `#F2B53A` | `--brand-mustard` |
+| Moss | `#1F7A50` | `--brand-moss` |
+| Slate | `#2563C9` | `--brand-slate` |
+| Plum | `#5B47D6` | `--brand-plum` |
 
 The name is set in Gabarito at weight 800; other text is Rethink Sans. Both
 are open fonts (SIL Open Font License), installed from `@fontsource`.

@@ -1,17 +1,23 @@
-// A tracker's glyph and colour (pure): the one answer every screen draws
-// (spec §5: a tracker wears the same glyph and colour on Home, the check-in
+// A tracker's emoji and colour (pure): the one answer every screen draws
+// (spec §5: a tracker wears the same emoji and colour on Home, the check-in
 // card, the summary, the board, its page, the log sheet, check-in setup,
-// groups and challenges). Plan cohesion before P6.18.
+// groups and challenges). Plan cohesion before P6.18; emoji first since D-37.
 //
-//   glyphNameFor(t, { kind })   the glyph a tracker wears: a name in src/ui/icons.jsx's Icons
-//   colorIdOf(t)                the label id it paints with (data-label): its colour, or 'grey'
+//   emojiFor(t, { kind })       the emoji a tracker wears: its own, else the one its kind stands in as
+//   emojiOf(icon)               the emoji an `icon` field holds, or '' (a legacy icon name, nothing)
+//   glyphNameFor(t, { kind })   the line glyph it once wore (a name in src/ui/icons.jsx's Icons): what picks the stand-in
+//   colorIdOf(t)                the colour it paints with (data-label): a label id, a hex, or 'grey'
 //   draftAsTracker(draft)       the tracker a New tracker or settings draft (or an idea) would save as
 //   challengeAsTracker(v)       the tracker a challenge's clone would be (a streak's glyph before you count it)
 //   emojiParts(icon)            the code points that name an emoji, modifiers dropped
 //
-// The artboards draw line glyphs, never the tracker's emoji itself: the emoji
-// (and the name) only pick which glyph. glyphNameFor reads, in this order,
-// stopping at the first that answers:
+// A tracker is drawn with its emoji (D-37; the artboards before it drew a
+// line glyph, which the emoji and the name only picked). New tracker asks
+// for one, but a record need not hold one (an older tracker, one another
+// app or an agent wrote), so emojiFor falls back to the emoji its line
+// glyph stands in as (GLYPH_EMOJI; a workout's sport first, SPORT_EMOJI),
+// and nothing is written. glyphNameFor reads, in this order, stopping at
+// the first that answers:
 //
 //   1. its emoji (`icon`): the first emoji's own code point, ignoring
 //      variation selectors (U+FE0E/U+FE0F), skin tones (U+1F3FB–U+1F3FF),
@@ -71,6 +77,40 @@ export const TRACKER_GLYPHS = [
 
 /** The glyph when nothing else answers. */
 export const FALLBACK_GLYPH = 'amount'
+
+/**
+ * The emoji each glyph stands in as, for a tracker with none of its own
+ * (D-37). Every TRACKER_GLYPHS name has one (scripts/check-glyphs.mjs).
+ */
+export const GLYPH_EMOJI = Object.freeze({
+  run: '🏃',
+  water: '💧',
+  mood: '🙂',
+  stretch: '🤸',
+  strength: '🏋️',
+  garden: '🌱',
+  book: '📚',
+  meditate: '🧘',
+  weight: '⚖️',
+  sleep: '😴',
+  trophy: '🏆',
+  yesNo: '✅',
+  count: '🔢',
+  amount: '📏',
+  rating: '⭐',
+  time: '⏱️',
+  notes: '📝',
+  form: '📋',
+  project: '🛠️',
+  film: '🎬',
+  plug: '🔌',
+})
+
+/** A workout's stand-in, by sport (the `workout-<sport>` templates' own emoji). */
+export const SPORT_EMOJI = Object.freeze({ run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', row: '🚣' })
+
+/** A race's emoji (a challenge that isn't a streak), and the trophy glyph's. */
+export const TROPHY_EMOJI = GLYPH_EMOJI.trophy
 
 // 1. An emoji's own code point (no variation selector, no skin tone) → glyph.
 const EMOJI_GROUPS = {
@@ -232,17 +272,66 @@ function sportGlyph(tracker, v) {
  */
 export function glyphNameFor(tracker, { kind } = {}) {
   const v = tracker?.value || {}
+  const substrate = substrateOf(tracker)
   return (
     glyphForEmoji(v.icon) ||
     glyphForName(v.name) ||
     sportGlyph(tracker, v) ||
     libraryById(libraryOf(tracker))?.glyph ||
-    (substrateOf(tracker) === 'number' && hasConnection(tracker) ? 'plug' : null) ||
+    (substrate === 'number' && hasConnection(tracker) ? 'plug' : null) ||
     own(INPUT_GLYPH, inputMethodOf(tracker)) ||
+    // A time, list, form, game or project is what it is: a caller's kind
+    // only speaks for a number whose input the record doesn't say.
+    (substrate !== 'number' ? own(SUBSTRATE_GLYPH, substrate) : null) ||
     own(INPUT_GLYPH, kind) ||
-    own(SUBSTRATE_GLYPH, substrateOf(tracker)) ||
+    own(SUBSTRATE_GLYPH, substrate) ||
     FALLBACK_GLYPH
   )
+}
+
+// An emoji's first code point: a pictograph, a flag's regional indicator, or
+// the digit, # or * a keycap is built on.
+const STARTS_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u
+let segmenter
+const firstGrapheme = (text) => {
+  if (segmenter === undefined) segmenter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null
+  if (!segmenter) return text
+  for (const { segment } of segmenter.segment(text)) return segment
+  return ''
+}
+
+/**
+ * The emoji an `icon` field holds: its first emoji, whole (skin tone,
+ * variation selector and ZWJ sequence kept, so it is drawn as it was
+ * picked), or '' when the field is empty or holds something else (a legacy
+ * icon name such as "PenLine").
+ */
+export function emojiOf(icon) {
+  const text = String(icon ?? '').trim()
+  if (!text || !STARTS_EMOJI.test(text)) return ''
+  const first = firstGrapheme(text)
+  // Without a segmenter the whole field is the answer, when it is short enough to be one emoji.
+  return first.length <= 32 ? first : ''
+}
+
+/**
+ * The emoji a tracker wears (D-37): its own (`icon`), else the one its line
+ * glyph stands in as: a word in its name ("Evening jog" is 🏃), a workout's
+ * sport, Books or Films, how it is logged, what it is (glyphNameFor's
+ * order). Never empty.
+ *
+ * @param {object|null} tracker  a tracker record, or a draft through draftAsTracker
+ * @param {{ kind?: string }} [opts]  a check-in card kind, as glyphNameFor takes
+ * @returns {string}
+ */
+export function emojiFor(tracker, { kind } = {}) {
+  const v = tracker?.value || {}
+  const mine = emojiOf(v.icon)
+  if (mine) return mine
+  const named = glyphForName(v.name)
+  if (named) return GLYPH_EMOJI[named]
+  if (sportGlyph(tracker, v)) return own(SPORT_EMOJI, v.sport) || SPORT_EMOJI.run
+  return GLYPH_EMOJI[glyphNameFor(tracker, { kind })] || GLYPH_EMOJI[FALLBACK_GLYPH]
 }
 
 // A source no saved tracker has: it only marks a draft that will log itself.
@@ -304,9 +393,10 @@ export function challengeAsTracker(v) {
 }
 
 /**
- * The label id a tracker paints with, for `data-label` and the `color` prop
- * of the ui primitives: its colour (utils/labels.js#labelOf, which also maps
- * a legacy hex), else 'grey'. Takes a tracker record or the raw `color` field.
+ * The colour a tracker paints with, for `data-label` and the `color` prop
+ * of the ui primitives: a label id or a hex of the owner's own
+ * (utils/labels.js#labelOf, D-37), else 'grey'. Takes a tracker record or
+ * the raw `color` field.
  */
 export function colorIdOf(tracker) {
   return labelOf(tracker) || 'grey'

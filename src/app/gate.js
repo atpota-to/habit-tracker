@@ -3,12 +3,19 @@
 //                (no snapshot) still in flight; or signed in, online, with a
 //                snapshot that looks like first run (an empty account, or a
 //                first run left unfinished) and no load back yet this session
+//   deleted      an account's data was deleted here and its done page hasn't
+//                been read (state/deletionStore.js's note), whoever is in
 //   signed-out   nobody is signed in
+//   deleting     the account in use has a deletion begun and unfinished (its
+//                flag), or this device still has to let go of one's copies:
+//                before the store loads, before first run, at every address
+//                (docs/design/account-deletion.md §4.2)
 //   onboarding   first run: utils/onboarding.js#needsOnboarding (an empty
 //                account a complete online load just confirmed), or a replay
 //                (state/onboardingStore.js) is open
 //   ready        the app
-// `auth` is useAuth(), `store` the tracker store's state, `sync` syncStore's.
+// `auth` is useAuth(), `store` the tracker store's state, `sync` syncStore's,
+// `deletion` { note, clearing, flag }.
 //
 // Holding an empty snapshot is what stops Home painting and then being pulled
 // into first run when the load lands (a tap in that window would lose its
@@ -24,7 +31,10 @@
 import { looksFirstRun, needsOnboarding } from '../utils/onboarding.js'
 import { publicPageOf } from './nav.js'
 
-export const GATE_PHASES = ['booting', 'signed-out', 'onboarding', 'ready']
+export const GATE_PHASES = ['booting', 'deleted', 'signed-out', 'deleting', 'onboarding', 'ready']
+
+/** Is the account held still: no store, no watcher, no shortcut, no app update? */
+export const phaseHolds = (phase) => phase === 'deleting' || phase === 'deleted'
 
 /** An empty snapshot painted, online, with no load back yet this session. */
 export function awaitingFirstLoad({ auth, store, sync }) {
@@ -34,9 +44,12 @@ export function awaitingFirstLoad({ auth, store, sync }) {
   return looksFirstRun(store)
 }
 
-export function gatePhase({ auth, store, sync, onboardingOpen }) {
+export function gatePhase({ auth, store, sync, onboardingOpen, deletion }) {
   if (!auth.isReady) return 'booting'
+  if (deletion?.note) return 'deleted'
+  if (deletion?.clearing) return 'deleting'
   if (!auth.isAuthenticated) return 'signed-out'
+  if (deletion?.flag) return 'deleting'
   if (store.status === 'idle' || store.status === 'loading') return 'booting'
   if (onboardingOpen || needsOnboarding(store, sync)) return 'onboarding'
   if (awaitingFirstLoad({ auth, store, sync })) return 'booting'
@@ -70,9 +83,10 @@ export function signedOutView(pathname) {
 /**
  * How a flow's address (nav.js#flowOf: a check-in from its reminder, New
  * tracker) boots: 'flow', as the flow in FocusLayout, once someone may be
- * signed in (the session resolved, or this device had one); 'neutral', a
- * plain page, while nobody is known, since the sign-in may well be next;
- * null for any other address, or offline (BootScreen says why).
+ * signed in (the session resolved, or this device had one, or a sign-in has
+ * just come back: `hadSession` is true for either); 'neutral', a plain page,
+ * while nobody is known, since the sign-in may well be next; null for any
+ * other address, or offline (BootScreen says why).
  */
 export function flowBootShape({ auth, isFlow, offline, hadSession }) {
   if (!isFlow || offline) return null
@@ -80,22 +94,36 @@ export function flowBootShape({ auth, isFlow, offline, hadSession }) {
 }
 
 /**
- * Whether any other address boots inside the app's chrome (the tab bar, the
- * sidebar): 'shell', or 'bare' when first run may be what comes next, so no
- * tabs show before it replaces them.
+ * The app's chrome around the boot screen at any other address:
+ *   'shell'  all of it: the tab bar under 1000px, the sidebar from there
+ *   'side'   the sidebar from 1000px and no tab bar under it: someone is
+ *            signed in, or about to be, and first run may be what comes
+ *            next. The tabs wait, so none show before first run replaces
+ *            them; the sidebar is drawn all the same, since the page's
+ *            shapes are the app's already and would jump 232px when it
+ *            landed (owner, 2026-12-31: it was bare at both sizes)
+ *   'bare'   none: nobody is known to be signed in, or the device is
+ *            offline with nothing to show (BootScreen says why)
+ * By what is known:
  *   the session resolving   'shell' for a device that had one (its snapshot
- *                           paints the app next), else 'bare'
+ *                           paints the app next); 'side' when a sign-in has
+ *                           just come back (`signingIn`); else 'bare'
+ *   signed in, the store    the same two, by what the session's wait drew
+ *   not started yet         (one render, before useBoot starts it): 'shell'
+ *                           with a session before, else 'side'
  *   signed in, booting      'shell' once the store holds a preferences record
  *                           with `onboardedAt` (the load publishes it the
  *                           moment its read lands, before the rest), since
- *                           first run then never opens; 'bare' until then,
- *                           offline, and for an account that looks new
- * `store` is the tracker store's state.
+ *                           first run then never opens; 'side' until then
+ *                           and for an account that looks new; 'bare' offline
+ * `store` is the tracker store's state; `hadSession` what this device knew
+ * as the page loaded (hooks/useAuth.js#hadSession).
  */
-export function bootChrome({ auth, store, offline, hadSession }) {
-  if (!auth?.isReady) return hadSession ? 'shell' : 'bare'
+export function bootChrome({ auth, store, offline, hadSession, signingIn }) {
+  if (!auth?.isReady) return hadSession ? 'shell' : signingIn ? 'side' : 'bare'
+  if (store?.status === 'idle') return hadSession ? 'shell' : 'side'
   if (offline) return 'bare'
-  return store?.preferences?.value?.onboardedAt ? 'shell' : 'bare'
+  return store?.preferences?.value?.onboardedAt ? 'shell' : 'side'
 }
 
 /**

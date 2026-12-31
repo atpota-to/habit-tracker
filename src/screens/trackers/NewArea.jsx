@@ -9,7 +9,9 @@
 //   the area     its Name (the template's, to change), and for a template
 //                Its trackers, every one ticked: one you already have joins
 //                the area instead of a second being made
-//                (utils/areas.js#templateDraft)
+//                (utils/areas.js#templateDraft). Under them, Who can see it for
+//                each new one that has no default: a health tracker, a
+//                workout's heart rate (D-35, #templatePicks)
 //
 // Make the area writes it through the offline-first store (createArea, or
 // seedArea: the new trackers one at a time, then the area in the template's
@@ -17,12 +19,14 @@
 // confirmation (no toast). Its trackers, their order, its name and its
 // description are changed there.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, ResponsiveSheet } from '../../ui'
-import { createArea, seedArea, useTrackers } from '../../state/trackerStore.js'
+import { Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, ResponsiveSheet, Select } from '../../ui'
+import { createArea, seedArea, useDefaultVisibility, useTrackers } from '../../state/trackerStore.js'
 import { openArea } from '../../app/nav.js'
 import { AREA_TEMPLATES, getAreaTemplate } from '../../constants/areaTemplates.js'
-import { AREA_WORDS, areaFolders, templateDraft } from '../../utils/areas.js'
+import { AREA_WORDS, areaFolders, templateDraft, templatePicks } from '../../utils/areas.js'
+import { pickEachWords } from '../../utils/healthData.js'
 import { clampText } from '../../utils/trackerDraft.js'
+import { VISIBILITY_MEANS } from '../../utils/trackerForm.js'
 import { isTouchDevice } from '../../utils/device.js'
 import s from './Trackers.module.css'
 
@@ -30,6 +34,10 @@ import s from './Trackers.module.css'
 const NAME_MAX = 100
 const NAME_BYTES = 200
 const EMPTY = 'empty'
+const WHO = [
+  { value: 'public', label: 'Public' },
+  { value: 'unlisted', label: 'Off your profile' },
+]
 
 const cleanName = (name) => clampText(String(name || '').trim(), NAME_MAX, NAME_BYTES).trim()
 
@@ -40,6 +48,7 @@ const cleanName = (name) => clampText(String(name || '').trim(), NAME_MAX, NAME_
  */
 export default function NewAreaSheet({ open, onClose }) {
   const { trackers, folders } = useTrackers()
+  const starts = useDefaultVisibility()
   // The example name only while there is no area yet, as FolderChoice shows it.
   const hasAreas = useMemo(() => areaFolders(folders).length > 0, [folders])
   const [step, setStep] = useState('from') // 'from' | 'area'
@@ -51,6 +60,7 @@ export default function NewAreaSheet({ open, onClose }) {
   const [tried, setTried] = useState(false)
   const [touch] = useState(() => isTouchDevice())
   const formId = useId()
+  const formRef = useRef(null)
   const nameRef = useRef(null)
   const backRef = useRef(null)
   const choicesRef = useRef(null)
@@ -82,6 +92,8 @@ export default function NewAreaSheet({ open, onClose }) {
   const template = from === EMPTY ? null : getAreaTemplate(from)
   const clean = cleanName(name)
   const blocker = clean ? '' : 'Give the area a name'
+  const picks = template ? templatePicks(draft) : []
+  const unpicked = picks.filter((p) => !p.value)
 
   // The second step, from a choice: the template's name and checklist, made
   // afresh unless it is the choice they were last made from (Back, then Next).
@@ -90,7 +102,7 @@ export default function NewAreaSheet({ open, onClose }) {
     setFrom(id)
     if (seeded !== id) {
       setName(template ? template.name : '')
-      setDraft(template ? templateDraft(template, { trackers }) : [])
+      setDraft(template ? templateDraft(template, { trackers, starts }) : [])
       setSeeded(id)
       setTried(false)
     }
@@ -109,6 +121,8 @@ export default function NewAreaSheet({ open, onClose }) {
   }
   const tick = (presetId, on) => setDraft((rows) => rows.map((r) => (r.presetId === presetId ? { ...r, checked: on } : r)))
 
+  const pick = (p, value) => setDraft((rows) => rows.map((r) => (r.presetId === p.presetId ? { ...r, [p.key]: value } : r)))
+
   const make = async (e) => {
     e?.preventDefault?.()
     if (busy) return
@@ -119,6 +133,11 @@ export default function NewAreaSheet({ open, onClose }) {
     if (blocker) {
       setTried(true)
       nameRef.current?.focus()
+      return
+    }
+    if (unpicked.length) {
+      setTried(true)
+      formRef.current?.querySelector('select[data-unpicked]')?.focus()
       return
     }
     setBusy(true)
@@ -171,7 +190,7 @@ export default function NewAreaSheet({ open, onClose }) {
         )
       }
     >
-      <form id={formId} className={s.folderForm} onSubmit={make} noValidate>
+      <form id={formId} ref={formRef} className={s.folderForm} onSubmit={make} noValidate>
         {step === 'from' ? (
           <div ref={choicesRef}>
             <ChoiceGroup legend="Start from" value={from} onChange={setFrom}>
@@ -209,6 +228,37 @@ export default function NewAreaSheet({ open, onClose }) {
                   />
                 ))}
               </CheckboxList>
+            )}
+            {picks.length > 0 && (
+              <section aria-labelledby={`${formId}-who`} className={s.areaWho}>
+                <h3 id={`${formId}-who`} className={s.areaWhoTitle}>
+                  Who can see it
+                </h3>
+                <ul className={s.areaWhoList}>
+                  {picks.map((p) => (
+                    <li key={p.id} className={s.areaWhoRow}>
+                      <span className={s.areaWhoName}>{p.name}</span>
+                      <Select
+                        look="sunken"
+                        label={`${p.name}: who can see it`}
+                        placeholder="Choose"
+                        value={p.value}
+                        options={WHO}
+                        disabled={busy}
+                        onChange={(v) => pick(p, v)}
+                        data-unpicked={p.value ? undefined : ''}
+                        aria-describedby={`${formId}-means${tried && !p.value ? ` ${formId}-missing` : ''}`}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <p id={`${formId}-means`} className={s.areaWhoNote}>
+                  {VISIBILITY_MEANS}
+                </p>
+                <p id={`${formId}-missing`} role="status" className={s.areaWhoNote}>
+                  {tried ? pickEachWords(unpicked.map((p) => p.name)) : ''}
+                </p>
+              </section>
             )}
           </>
         )}

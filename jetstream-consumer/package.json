@@ -7,7 +7,10 @@
   "scripts": {
     "start": "node src/index.js",
     "dry-run": "DRY_RUN=true LOG_LEVEL=debug node src/index.js",
-    "dev": "LOG_LEVEL=debug node --watch src/index.js"
+    "dev": "LOG_LEVEL=debug node --watch src/index.js",
+    "check": "node scripts/check-accounts.mjs",
+    "check:columns": "node --env-file=.env scripts/check-columns.mjs",
+    "measure": "node scripts/measure.mjs"
   },
   "engines": {
     "node": ">=18"

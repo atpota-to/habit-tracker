@@ -15,7 +15,8 @@
 //     opens with the group chosen);
 //   - Members: who is in it (spaceStore#loadMembers; a member who isn't the
 //     owner may be refused the list, and the page says so). The owner adds
-//     people (the people picker) and removes them, each with a confirm;
+//     people (the people picker) and removes them (each person's three dots),
+//     each with a confirm;
 //   - a group of yours without a name (New group stopped before writing it)
 //     gets Name it, with the name you typed ready (spaceStore#nameGroup);
 //     coming from that New group, the people it didn't add wait in Add
@@ -27,12 +28,12 @@
 //   - the not-encrypted sentence, verbatim (decision D-8).
 //
 // Changing who is in it is NET (spaceStore toasts its own failures): offline
-// the buttons stay in reach (aria-disabled) and a line beside them says why
-// (architecture rule 8). A read that failed says so with Try again, and
+// Add people (aria-disabled) and each person's menu stay in reach, and a line
+// beside them says why, as does a press (architecture rule 8). A read that failed says so with Try again, and
 // "needs a connection" only while offline. Leaving a group you don't own has
 // no call yet (atproto Spaces has no "leave"), so it isn't offered.
 import { useId, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Avatar,
   Button,
@@ -44,6 +45,7 @@ import {
   ListRow,
   Loading,
   MainColumn,
+  Menu,
   PageColumns,
   PrivacyNote,
   Rail,
@@ -54,7 +56,7 @@ import {
   Standings,
 } from '../../ui'
 import { Screen, ScreenBody, ScreenHeader } from '../../app/Screen.jsx'
-import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, useBack } from '../../app/nav.js'
+import { GROUPS_PATH, NEW_CHALLENGE_PATH, challengePath, profilePath, trackerPath, pageHere, useBack, useGoBack } from '../../app/nav.js'
 import { spaceOf, useTrackers } from '../../state/trackerStore.js'
 import { addMember, deleteGroup, nameGroup, removeMember } from '../../state/spaceStore.js'
 import { pushToast } from '../../state/toastStore.js'
@@ -67,8 +69,8 @@ import { useProfiles } from '../../hooks/useProfiles.js'
 import { useGroup, useGroupBoard } from '../../hooks/useGroups.js'
 import { isTouchDevice } from '../../utils/device.js'
 import { parseSpaceUri } from '../../utils/spaceUri.js'
-import { challengeColor, challengeUnit, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
-import { GROUP_NAME_MAX, boardLine, deleteGroupWords, groupBoardRows, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
+import { boardRows, challengeColor, challengeUnit, colorTrackerFor, memberWords, phaseOf } from '../../utils/groups.js'
+import { GROUP_NAME_MAX, addedWords, boardLine, deleteGroupWords, groupPlace, trackersInSpace } from '../../utils/spacesView.js'
 import ChallengeIcon from './ChallengeIcon.jsx'
 import ChallengeLine from './ChallengeLine.jsx'
 import PeoplePicker from './PeoplePicker.jsx'
@@ -99,7 +101,7 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   const part = (participations || []).find((p) => p.value?.challenge === challenge.uri)
   const yours = (part && (trackers || []).find((t) => t.uri === part.value?.tracker)) || null
   const color = challengeColor(challenge, colorTrackerFor(challenge, yours, trackers, spaceOf))
-  const rows = groupBoardRows(board.ranked, v, { hrefFor: memberHref })
+  const rows = boardRows(board.ranked, v, { hrefFor: memberHref })
   const place = groupPlace(board.ranked)
   // The viewer's unit for a measured challenge ("km", "mi"), else the template's words.
   const unit = v.substrate === 'time' ? '' : challengeUnit(v)
@@ -167,7 +169,7 @@ function GroupChallenge({ challenge, myDid, now, trackers, participations }) {
   )
 }
 
-function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
+export function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
   const { trackers, participations } = useTrackers()
   const list = group.challenges || []
   const start = owner ? (
@@ -220,7 +222,7 @@ function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
 function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, onRemove, onRetry, desk }) {
   const dids = (group.memberList || []).map((m) => m.did)
   const people = useProfiles(dids)
-  // Offline the owner's buttons stay in reach and point at the line that says why.
+  // Offline Add people and each person's menu stay in reach and point at the line that says why.
   const netId = useId()
   const offline = online === false
   let body
@@ -254,16 +256,17 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
               linkAs={Link}
               trailing={
                 owner && !you ? (
-                  <Button
-                    variant="text"
-                    size="sm"
-                    onClick={() => (offline ? pushToast('Changing who’s in it needs a connection.', 'info') : onRemove({ did, name }))}
-                    aria-disabled={offline || undefined}
-                    aria-describedby={offline ? netId : undefined}
-                    aria-label={`Remove ${name} from the group`}
-                  >
-                    Remove
-                  </Button>
+                  <Menu
+                    label={`More for ${name}`}
+                    describedBy={offline ? netId : undefined}
+                    items={[
+                      {
+                        label: 'Remove from group',
+                        icon: <Icons.close size={18} />,
+                        onSelect: () => (offline ? pushToast('Changing who’s in it needs a connection.', 'info') : onRemove({ did, name })),
+                      },
+                    ]}
+                  />
                 ) : undefined
               }
             />
@@ -325,9 +328,9 @@ function AddSheet({ open, onClose, group, initial = null }) {
     }
     setBusy(true)
     try {
-      let added = 0
-      for (const p of people) if (await addMember(group.uri, p.did)) added++
-      if (added) pushToast(`${added === 1 ? `${personName(people[0])} is` : `${added} people are`} in ${group.name || 'the group'} now.`)
+      const added = []
+      for (const p of people) if (await addMember(group.uri, p.did)) added.push(personName(p))
+      if (added.length) pushToast(addedWords(added, group.name))
       setPeople([])
       onClose?.()
     } finally {
@@ -451,7 +454,7 @@ function NameSheet({ open, onClose, uri, initial = '' }) {
 export default function GroupPage({ uri }) {
   const titleId = useId()
   const back = useBack(GROUPS_PATH, 'Groups and challenges')
-  const navigate = useNavigate()
+  const leave = useGoBack(GROUPS_PATH)
   const location = useLocation()
   // From a New group that stopped part way: who it didn't add, and the name.
   const [handoff] = useState(() => ({ add: Array.isArray(location.state?.add) ? location.state.add : [], name: String(location.state?.name || '') }))
@@ -523,10 +526,11 @@ export default function GroupPage({ uri }) {
         if (await removeMember(uri, confirm.did)) pushToast(`${confirm.name} is out of ${name}.`)
         setConfirm(null)
       } else if (confirm.kind === 'delete') {
+        const here = pageHere()
         if (await deleteGroup(uri)) {
           pushToast(`${name} is deleted.`)
           setConfirm(null)
-          navigate(GROUPS_PATH, { replace: true })
+          if (here()) leave()
         }
       }
     } finally {
@@ -627,6 +631,7 @@ export default function GroupPage({ uri }) {
             </Button>
             <Button
               full
+              data-final={confirm?.kind === 'delete' ? '' : undefined}
               onClick={doConfirm}
               busy={busy}
               busyLabel={confirm?.kind === 'delete' ? 'Deleting' : 'Removing'}

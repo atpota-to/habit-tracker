@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- The favicon: the mark (D-32) for a tab. Written by
+  <!-- The favicon: the mark (D-40) for a tab. Written by
        scripts/icons/render-icons.mjs from src/ui/brandMark.js and the
        tokens; edit those, not this file. -->
   <style>
@@ -11,16 +11,16 @@
     }
   </style>
   <defs>
-    <filter id="mark-shadow" x="-256" y="-256" width="1536" height="1536" filterUnits="userSpaceOnUse"><feDropShadow dx="6" dy="16" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/></filter>
-    <clipPath id="mark-shadow-tile"><rect width="1024" height="1024" rx="229"/></clipPath>
+    <filter id="brand-shadow" x="-256" y="-256" width="1536" height="1536" filterUnits="userSpaceOnUse"><feDropShadow dx="6" dy="16" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/></filter>
+    <clipPath id="brand-shadow-tile"><rect width="1024" height="1024" rx="229"/></clipPath>
   </defs>
-  <g clip-path="url(#mark-shadow-tile)">
+  <g clip-path="url(#brand-shadow-tile)">
   <rect class="tile" width="1024" height="1024" rx="229"/>
   <rect class="ring" x="16" y="16" width="992" height="992" rx="213" fill="none" stroke="rgba(255, 255, 255, .18)" stroke-width="32"/>
   <g transform="translate(512 512) scale(1.0692) translate(-474.81 -516.17)">
-    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/></g>
+    <g filter="url(#brand-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/></g>
     <rect x="244" y="112" width="536" height="800" rx="100" fill="#D5D3DC" transform="rotate(2 512 940)"/>
-    <g filter="url(#mark-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/></g>
+    <g filter="url(#brand-shadow)"><rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/></g>
     <rect x="244" y="112" width="536" height="800" rx="100" fill="#FFFFFF" transform="rotate(-8 512 940)"/>
     <g transform="rotate(-8 512 940)">
       <rect x="326" y="194" width="108" height="108" rx="30" fill="#C8432B"/>

@@ -122,7 +122,7 @@ const weight = tracker('number', 'weight', { name: 'Weight', inputMethod: 'value
 const reading = tracker('time', 'reading', { name: 'Reading', inputMethod: 'clock', categories: ['Fiction', 'Non-fiction'] })
 const old = tracker('number', 'old', { name: 'Old habit', inputMethod: 'toggle', scale: 0, archivedAt: iso('2026-10-01', '09:00') })
 const steps = tracker('number', 'steps', { name: 'Posts', inputMethod: 'value', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } })
-const SPACE = `at://${DID}/space/${NS}.space.personal/self`
+const SPACE = `at:space/${DID}/${NS}.space.personal/self`
 const secret = { substrate: 'number', uri: `${SPACE}/${DID}/${NS}.number/secret`, cid: null, rkey: 'secret', space: SPACE, value: { name: 'Secret', inputMethod: 'toggle', scale: 0, visibility: 'unlisted' } }
 const GONE = `at://${DID}/${NS}.number/gone`
 const TRACKERS = [water, stretch, mood, run, strength, garden, meditate, weight, reading, old, steps, secret]
@@ -380,6 +380,7 @@ group('random moments', () => {
   ok(mins[1] - mins[0] >= 40 && mins[2] - mins[1] >= 40, 'moments never bunch up')
   ok(same(occurrencesFor(moodLive, devR, TODAY), day), 'a reload draws the same moments')
   ok(same(occurrencesFor(moodLive, { window: { start: '10:00', end: '20:00' } }, TODAY), day), '{ start, end } and { from, to } draw alike')
+  ok(same(occurrencesFor(moodLive, { window: { from: '10:00', to: '20:00', start: '01:00', end: '02:00' } }, TODAY), day), 'one holding both is read as the setup and the device read it: from and to')
   ok(same(occurrencesFor(moodLive, null, TODAY), day), 'no window falls back to the default (here the same)')
   ok(same(occurrencesFor(moodLive, { window: { start: 'nope' } }, TODAY), day) && same(occurrencesFor(moodLive, { window: { from: '09:00', to: '09:00' } }, TODAY), day), 'a malformed or empty window falls back')
   ok(same(randomMinutes('mood-sample', TODAY, 3, devR.window), mins), 'randomMinutes is the same draw')
@@ -987,8 +988,12 @@ const labels = await import('../src/utils/labels.js')
 group('labels · a tracker’s colour', () => {
   ok(labels.labelOf({ value: { color: 'brick' } }) === 'brick', 'a label id passes through')
   ok(labels.labelOf({ value: { color: ' Slate ' } }) === 'slate', 'case and spaces are forgiven')
-  ok(labels.labelOf({ value: { color: '#3E6CA0' } }) === 'slate', 'a legacy hex maps by hue')
-  ok(labels.labelOf({ value: { color: '#888888' } }) === null, 'a grey hex is no label')
+  // A hex is a colour of the owner's own (D-37), read as it is, in one spelling.
+  ok(labels.labelOf({ value: { color: '#3E6CA0' } }) === '#3E6CA0', 'a hex is itself')
+  ok(labels.labelOf({ value: { color: ' #3e6ca0 ' } }) === '#3E6CA0' && labels.labelOf('#abc') === '#AABBCC', 'upper case, six digits')
+  ok(labels.labelOf({ value: { color: '#88888' } }) === null && labels.labelOf('3E6CA0') === null && labels.labelOf('teal') === null, 'anything else is no colour')
+  ok(labels.isCustomLabel('#3E6CA0') && !labels.isCustomLabel('slate') && !labels.isCustomLabel(null), 'isCustomLabel')
+  ok(labels.labelName('#3E6CA0') === '#3E6CA0' && labels.labelName('slate') === 'Slate' && labels.labelName(null) === 'None', 'its name is its hex')
   ok(labels.labelOf({ value: {} }) === null && labels.labelOf({ value: { color: 'grey' } }) === null && labels.labelOf(null) === null, 'no colour, or grey, is no label')
   ok(labels.labelOf('moss') === 'moss', 'the raw field reads too')
   ok(same(labels.LABEL_IDS, ['brick', 'slate', 'mustard', 'moss', 'plum', 'kraft']), 'the six label ids, in picker order (the stored values)')

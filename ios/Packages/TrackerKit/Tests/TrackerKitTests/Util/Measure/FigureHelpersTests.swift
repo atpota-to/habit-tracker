@@ -85,10 +85,10 @@ import Testing
         ]))
         #expect(H.itemTracker(FigureItemFields(trackerUri: "at://x/n/1", unit: "glasses"))
             == FigureHolder(uri: "at://x/n/1", value: ["unit": "glasses", "scale": 0]))
-        #expect(H.itemTracker(FigureItemFields(uri: "at://did:plc:a/to.atpota.tracker.entry/1"))
-            == FigureHolder(uri: "at://did:plc:a/to.atpota.tracker.entry/1", value: ["unit": "", "scale": 0]))
+        #expect(H.itemTracker(FigureItemFields(uri: "at://did:plc:a/app.ethogram.entry/1"))
+            == FigureHolder(uri: "at://did:plc:a/app.ethogram.entry/1", value: ["unit": "", "scale": 0]))
         let schema: JSONValue = ["key": "distance", "type": "number", "dimension": "distance", "unit": "m", "scale": 3]
-        let workout = "at://did:plc:a/to.atpota.tracker.dataset/w"
+        let workout = "at://did:plc:a/app.ethogram.dataset/w"
         #expect(H.itemTracker(FigureItemFields(trackerUri: workout, fieldSchema: [schema], entryMode: "workout",
                                                sport: "swim"))
             == FigureHolder(uri: workout, value: ["unit": "", "scale": 0, "fields": [schema], "entryMode": "workout",
@@ -344,6 +344,6 @@ extension RepoRecord {
     /// A tracker record for the figures suites (its rkey the URI's last segment).
     static func fixtureForFigures(uri: String, value: JSONObject) -> RepoRecord {
         let rkey = String(uri.split(separator: "/").last ?? "")
-        return RepoRecord(uri: uri, rkey: rkey, collection: "to.atpota.tracker.number", value: value)
+        return RepoRecord(uri: uri, rkey: rkey, collection: "app.ethogram.number", value: value)
     }
 }

@@ -93,19 +93,27 @@ public struct JSCalendar: Sendable, Hashable {
     /// `x.setDate(x.getDate() + n)`: the same wall time `n` days on.
     public func addingDays(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)
-        return makeRaw(p.year, p.month0, p.day + n, p.hour, p.minute, p.second, p.millisecond)
+        return makeRaw(p.year, p.month0, JSEpoch.sum(p.day, n), p.hour, p.minute, p.second, p.millisecond)
+    }
+
+    /// `dayBefore(x)`: the day before a moment's, at the same wall time. Where the
+    /// calendar skipped a day (Samoa had no 30 December 2011), a step back into
+    /// it lands on the day it left, so a walk goes on to the one before that.
+    public func dayBefore(_ date: Date) -> Date {
+        let before = addingDays(-1, to: date)
+        return dayKey(before) == dayKey(date) ? addingDays(-2, to: date) : before
     }
 
     /// `x.setMonth(x.getMonth() + n)`: the day overflows (Jan 31 + 1 month = Mar 3).
     public func addingMonths(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)
-        return makeRaw(p.year, p.month0 + n, p.day, p.hour, p.minute, p.second, p.millisecond)
+        return makeRaw(p.year, JSEpoch.sum(p.month0, n), p.day, p.hour, p.minute, p.second, p.millisecond)
     }
 
     /// `x.setFullYear(x.getFullYear() + n)`.
     public func addingYears(_ n: Int, to date: Date) -> Date {
         let p = parts(of: date)
-        return makeRaw(p.year + n, p.month0, p.day, p.hour, p.minute, p.second, p.millisecond)
+        return makeRaw(JSEpoch.sum(p.year, n), p.month0, p.day, p.hour, p.minute, p.second, p.millisecond)
     }
 
     /// Monday 00:00 of `date`'s week (D-18), as `analytics.js#startOfWeek`:
@@ -208,18 +216,26 @@ enum JSEpoch {
     }
 
     /// MakeDate(MakeDay(y, m0, d), MakeTime(h, mi, s, ms)) for a wall time read
-    /// as if it were UTC. Inputs far outside any real date are clamped rather
-    /// than trapping (JS would give Invalid Date; nothing in the app gets there).
+    /// as if it were UTC. Each field is clamped only past the longest jump from
+    /// one end of JS's range to the other (547,581 years, 2·10⁸ days), so any
+    /// jump that stays in the range is exact, and nothing traps: past it the
+    /// answer lies outside the range, where JS gives an Invalid Date.
     static func localMs(_ y: Int, _ m0: Int, _ d: Int, _ h: Int, _ mi: Int, _ s: Int, _ ms: Int) -> Int {
-        let year = clamp(y, 400_000)
-        let month0 = clamp(m0, 100_000_000)
-        let day = clamp(d, 100_000_000)
+        let year = clamp(y, 1_000_000)
+        let month0 = clamp(m0, 10_000_000) // V8's MakeDay takes no more of either
+        let day = clamp(d, 1_000_000_000)
         let fullYear = year + floorDiv(month0, 12)
         let month = month0 - floorDiv(month0, 12) * 12
         let days = daysFromCivil(year: fullYear, month: month + 1, day: 1) + day - 1
-        let time = clamp(h, 1_000_000_000) * 3_600_000 + clamp(mi, 10_000_000_000) * 60_000
-            + clamp(s, 1_000_000_000_000) * 1000 + clamp(ms, 1_000_000_000_000_000)
+        let time = clamp(h, 10_000_000_000) * 3_600_000 + clamp(mi, 1_000_000_000_000) * 60_000
+            + clamp(s, 100_000_000_000_000) * 1000 + clamp(ms, 100_000_000_000_000_000)
         return days * msPerDay + time
+    }
+
+    /// `a + b`, stopping at the ends of `Int` rather than trapping.
+    static func sum(_ a: Int, _ b: Int) -> Int {
+        let (sum, overflow) = a.addingReportingOverflow(b)
+        return overflow ? (b < 0 ? .min : .max) : sum
     }
 
     /// Days since 1970-01-01 of a proleptic Gregorian date (month 1…12).

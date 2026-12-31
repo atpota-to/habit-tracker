@@ -85,6 +85,7 @@ import {
   NS,
   SPACE_MEMBERS,
   at,
+  challengeDay,
   dateKey,
   dayOf,
   deterministicEntryRkey,
@@ -224,7 +225,7 @@ export function referrerRef(value, base) {
  *     like), so Alex's AppView level stays D16's;
  *   - `supporters`: rows of `trackerapp_supporters` (Stripe-fed, not a PDS
  *     record): Priya (active) and Jonas (cancelled), and Alex too with
- *     `stripe: 'supporter'` or `'appstore'`;
+ *     `stripe: 'supporter'`, `'appstore'`, `'appstore-ending'` or `'patreon'`;
  *   - `notifSeen`: the read mark for the Notifications page
  *     (`tracker-notif-seen-<did>`): yesterday 21:00, so the evening's and
  *     today's notifications are new there (shoot.mjs seeds it only when the
@@ -341,7 +342,7 @@ export function buildSocialFixture(base, now, opts = {}) {
 
   const P = Object.fromEntries(['mira', 'jonas', 'sam', 'ana', 'tomas', 'priya', 'ben', 'rowan', 'imani'].map((k) => [k, repoOf(byKey.get(k))]))
   const OCT = (n) => 17 - (n - 1) // the n-th of the month as a day offset (the 1st is 17 days back)
-  const noon = (off) => iso(at(now, off, 12))
+  const noon = (off) => challengeDay(now, off)
   // --variant metrics (P8.2): Mira's Run carries two metrics, read on her
   // tracker's page off her PDS (detail:Mira/Run); the measured pass below
   // converts the target with her km.
@@ -1006,13 +1007,15 @@ export function buildSocialFixture(base, now, opts = {}) {
     { did: byKey.get('priya').did, handle: byKey.get('priya').handle, status: 'active', tier: 'yearly', source: 'stripe', created_at: iso(at(now, 200, 12)), updated_at: iso(at(now, 200, 12)) },
     { did: byKey.get('jonas').did, handle: byKey.get('jonas').handle, status: 'canceled', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 300, 12)), updated_at: iso(at(now, 100, 12)) },
   ]
-  if (opts.stripe === 'supporter' || opts.stripe === 'appstore') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
+  if (opts.stripe && opts.stripe !== 'off' && opts.stripe !== 'configured') supporters.push({ did: me.did, handle: me.handle, status: 'active', tier: 'monthly', source: 'stripe', created_at: iso(at(now, 10, 12)), updated_at: iso(at(now, 10, 12)) })
 
   // ====================================== Alex's Bluesky follows (DD5's rail)
   // "You follow them on Bluesky": Priya ("Tracks climbing, sleep") and Ben
   // ("Tracks guitar practice"), people Alex follows on Bluesky but not here.
   // app.bsky.graph.follow records in Alex's repo (socialNet.mjs answers
-  // app.bsky.graph.getFollows from them); the consumer ignores app.bsky.*.
+  // app.bsky.graph.getFollows from them); the consumer reads them only for an
+  // account that counts them here (D-36: the `bluesky` variant, which adds a
+  // follow of someone who isn't here, and blocks of Tomas and of another).
   // The connected variant already follows everyone on Bluesky: no doubles.
   const BSKY_FOLLOW = 'app.bsky.graph.follow'
   const bskyFollowed = new Set((base.records[BSKY_FOLLOW] || []).map((r) => r.value?.subject))
@@ -1025,6 +1028,17 @@ export function buildSocialFixture(base, now, opts = {}) {
     const when = at(now, off, 21, 5)
     ownPut(BSKY_FOLLOW, tidAt(when.getTime(), 900 + i), { $type: BSKY_FOLLOW, subject, createdAt: iso(when) })
   })
+  if (String(base.variant || '').split(',').some((s) => s.trim() === 'bluesky')) {
+    const BSKY_BLOCK = 'app.bsky.graph.block'
+    ;[
+      [BSKY_FOLLOW, 'did:plc:preview8elsewhere8one', 130],
+      [BSKY_BLOCK, byKey.get('tomas').did, 80],
+      [BSKY_BLOCK, 'did:plc:preview8elsewhere8two', 75],
+    ].forEach(([nsid, subject, off], i) => {
+      const when = at(now, off, 21, 30)
+      ownPut(nsid, tidAt(when.getTime(), 910 + i), { $type: nsid, subject, createdAt: iso(when) })
+    })
+  }
 
   // ============================================ measured (P8.1, D-24, D-25)
   // A base fixture built with the `measured` variant has Run, Weight and

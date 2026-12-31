@@ -1,41 +1,41 @@
-// atproto Spaces (permissioned data — proposal 0016) client.
+// atproto Spaces (permissioned data, proposal 0016) client.
 //
 // Everything here goes through the same BFF agent the public repo calls use, so
 // auth stays swappable: `agent.com.atproto.space.*` for records in a space and
-// `agent.com.atproto.simplespace.*` for the spaces themselves. The one exception
-// is `readAcrossMembers`, which needs a space credential and therefore runs in
-// the backend (see oauth-client-backend.js#readSpace).
+// for the spaces themselves (create, update, delete, describe), and
+// `agent.com.atproto.memberspace.*` for a member-list space's members. The one
+// exception is `readAcrossMembers`, which needs a space credential and therefore
+// runs in the backend (see oauth-client-backend.js#readSpace).
 //
-// Spaces are ALPHA and most PDSes don't serve them yet, so nothing in the app
-// may assume support: call `probeSupport` first and degrade to the public
-// network. Read docs/SPACES.md.
+// Not every PDS serves spaces, so nothing in the app may assume support: call
+// `probeSupport` first and degrade to the public network. Read docs/SPACES.md.
 
-import { SPACE_TYPES, PERSONAL_SKEY, POLICY, APP_ACCESS, spaceAcceptsCollection } from '../constants/spaces.js'
-import { buildSpaceUri, parseSpaceUri } from '../utils/spaceUri.js'
+import { SPACE_TYPES, PERSONAL_SKEY, POLICY, PUBLISHED, spaceAcceptsCollection } from '../constants/spaces.js'
+import { buildSpaceUri, buildSpaceRecordUri, parseSpaceUri } from '../utils/spaceUri.js'
 import { generateTid } from '../utils/tid.js'
+import { eachCursor, rowsOf } from '../utils/eachCursor.js'
+import { foreign } from '../utils/foreign.js'
 import { TRACKER_COLLECTIONS, TRACKER_SUBSTRATES, byEntryTime } from './trackerService.js'
 
+// One account's host may serve spaces and the next one's not, so what a probe
+// heard is kept for each account.
 const SUPPORT_KEY = 'tracker-spaces-support'
+const supportKey = (did) => `${SUPPORT_KEY}-${did}`
 
-// Error codes a PDS returns when it simply doesn't implement Spaces, as opposed
-// to implementing them and refusing this particular request.
-const UNSUPPORTED_CODES = new Set([
-  'MethodNotImplemented',
-  'InvalidRequest',
-  'XRPCNotSupported',
-  'NotImplemented',
-])
+// How a host says it doesn't know the method, as opposed to refusing this
+// request, or to a server in front of it answering while it is away: by an XRPC
+// name (a 501 MethodNotImplemented; the reference PDS passes on what it doesn't
+// serve to its AppView, which says that or a 404 XRPCNotSupported), or in
+// words (it has nobody to pass it on to). Never by a status alone.
+const UNKNOWN_METHOD_CODES = new Set(['MethodNotImplemented', 'XRPCNotSupported', 'NotImplemented'])
+const UNKNOWN_METHOD_WORDS = /(unknown|unsupported) (xrpc )?method|not implemented|no service configured for/i
 
-function looksUnsupported(err) {
-  if (!err) return false
-  if (err.status === 404 || err.status === 501) return true
-  if (UNSUPPORTED_CODES.has(err.code)) return true
-  return /unknown (xrpc )?method|not implemented|unsupported/i.test(err.message || '')
-}
+const doesntKnowSpaces = (err) => UNKNOWN_METHOD_CODES.has(err?.code) || UNKNOWN_METHOD_WORDS.test(err?.message || '')
 
 // ---- capability detection ----
 
-let _supportCache = null
+const _supportCache = new Map() // DID → true | false, heard or read by this page
+let _supportGen = 0 // bumped when one is forgotten: a probe still out must not write it back
 
 // A "no" is only true until the host ships support, and Spaces are rolling out
 // right now — so a negative answer expires and we ask again. A "yes" doesn't
@@ -43,28 +43,32 @@ let _supportCache = null
 // does the call simply fails and the UI degrades.
 const NO_TTL_MS = 24 * 60 * 60 * 1000
 
-function readCachedSupport() {
-  if (_supportCache !== null) return _supportCache
+function readCachedSupport(did) {
+  if (_supportCache.has(did)) return _supportCache.get(did)
+  let known = null
   try {
-    const raw = JSON.parse(localStorage.getItem(SUPPORT_KEY) || 'null')
-    if (raw?.v === true) return (_supportCache = true)
-    if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) return (_supportCache = false)
+    const raw = JSON.parse(localStorage.getItem(supportKey(did)) || 'null')
+    if (raw?.v === true) known = true
+    else if (raw?.v === false && Date.now() - (raw.at || 0) < NO_TTL_MS) known = false
   } catch {}
-  return null
+  if (known !== null) _supportCache.set(did, known)
+  return known
 }
 
-function cacheSupport(value) {
-  _supportCache = value
+function cacheSupport(did, value) {
+  _supportCache.set(did, value)
   try {
-    localStorage.setItem(SUPPORT_KEY, JSON.stringify({ v: value, at: Date.now() }))
+    localStorage.setItem(supportKey(did), JSON.stringify({ v: value, at: Date.now() }))
   } catch {}
 }
 
-/** Forget the cached probe (after sign-out, or when the user asks to re-check). */
-export function resetSupportCache() {
-  _supportCache = null
+/** Forget what `did`'s host was heard to serve (it signed out here, or left the device). */
+export function resetSupportCache(did) {
+  _supportGen++
+  _supportCache.delete(did)
   try {
-    localStorage.removeItem(SUPPORT_KEY)
+    localStorage.removeItem(supportKey(did))
+    localStorage.removeItem(SUPPORT_KEY) // one for the whole device, as builds before this kept it
   } catch {}
 }
 
@@ -74,82 +78,87 @@ export function resetSupportCache() {
  * Two gates, both of which must pass: the backend has to have requested the
  * `space:` OAuth grants (otherwise every call fails on scope no matter what the
  * PDS supports), and the PDS has to answer `listSpaces`. The probe result is
- * cached in localStorage so the app doesn't pay a round-trip on every paint.
+ * cached in localStorage for `did` so the app doesn't pay a round-trip on
+ * every paint.
  *
  * Returns { supported, reason } — `reason` is 'backend' | 'pds' | null.
  */
-export async function probeSupport(oauthClient, { force = false } = {}) {
+export async function probeSupport(oauthClient, did, { force = false } = {}) {
   if (!oauthClient?.agent) return { supported: false, reason: 'backend' }
   if (oauthClient.capabilities?.spaces !== true) return { supported: false, reason: 'backend' }
 
   if (!force) {
-    const cached = readCachedSupport()
+    const cached = readCachedSupport(did)
     if (cached !== null) return { supported: cached, reason: cached ? null : 'pds' }
   }
 
+  const g = _supportGen
   try {
-    await oauthClient.agent.com.atproto.space.listSpaces({ limit: 1 })
-    cacheSupport(true)
+    await oauthClient.agent.com.atproto.space.listSpaces({ limit: 1, spaceType: SPACE_TYPES.group })
+    if (g === _supportGen) cacheSupport(did, true)
     return { supported: true, reason: null }
   } catch (err) {
-    if (looksUnsupported(err)) {
-      cacheSupport(false)
+    if (doesntKnowSpaces(err)) {
+      if (g === _supportGen) cacheSupport(did, false)
       return { supported: false, reason: 'pds' }
     }
-    // Anything else (offline, a 5xx, an expired session) is not evidence either
-    // way — don't poison the cache with it.
+    // Anything else (offline, a 5xx, a bare 404, an expired session) is not
+    // evidence either way — don't poison the cache with it.
     return { supported: false, reason: null, error: err }
   }
 }
 
 // ---- spaces ----
 
-/** Every space this account holds a repo in. */
-export async function listSpaces(agent, { type } = {}) {
+/**
+ * The spaces this account holds a repo in or is the authority of. A host
+ * answers only a listing this sign-in's grants cover whole: one of every type
+ * would take a grant for every type, so each listing names its own (`type`),
+ * and the personal space's its authority too (the grant is for your own).
+ */
+export async function listSpaces(agent, { type, authority } = {}) {
   const out = []
-  let cursor
-  do {
-    const res = await agent.com.atproto.space.listSpaces({ limit: 100, cursor, ...(type ? { type } : {}) })
-    for (const s of res?.data?.spaces || []) if (s?.uri) out.push(s.uri)
-    cursor = res?.data?.cursor
-  } while (cursor)
+  await eachCursor(async (cursor) => {
+    const res = await agent.com.atproto.space.listSpaces({
+      limit: 100,
+      cursor,
+      ...(type ? { spaceType: type } : {}),
+      ...(authority ? { spaceDid: authority } : {}),
+    })
+    for (const s of rowsOf(res, 'spaces')) if (s?.space) out.push(s.space)
+    return res.data.cursor
+  })
   return out
 }
 
-/** Describe a space: { uri, readPolicy, writePolicy, appAccess }. */
+/** Describe a space you are the authority of: { space, policy }. */
 export async function getSpace(agent, space) {
-  const res = await agent.com.atproto.simplespace.getSpace({ space })
+  const res = await agent.com.atproto.space.getSpace({ space })
   return res?.data || null
 }
 
 /**
- * Create a space. Defaults are the private ones: only listed members may read,
- * only listed members' writes are tracked, any app the member authorizes may
- * access it (`open` app access keeps public clients — including this one —
- * working without a client attestation).
+ * Create a space under this account. `policy` is one of the POLICY builders'
+ * objects; the default is a member list that publishes its policy and members
+ * to readers, with any app allowed (no `allowedApps`), which keeps public
+ * clients, this one included, working without a client attestation.
  */
-export async function createSpace(agent, type, { skey, readPolicy, writePolicy, appAccess } = {}) {
-  const res = await agent.com.atproto.simplespace.createSpace({
-    type,
+export async function createSpace(agent, type, { skey, policy } = {}) {
+  const res = await agent.com.atproto.space.createSpace({
+    spaceType: type,
     ...(skey ? { skey } : {}),
-    readPolicy: readPolicy || POLICY.memberList,
-    writePolicy: writePolicy || POLICY.memberList,
-    appAccess: appAccess || APP_ACCESS.open,
+    policy: policy || POLICY.member(),
   })
-  return res?.data?.uri || null
+  return res?.data?.space || null
 }
 
-export async function updateSpace(agent, space, { readPolicy, writePolicy, appAccess }) {
-  await agent.com.atproto.simplespace.updateSpace({
-    space,
-    ...(readPolicy ? { readPolicy } : {}),
-    ...(writePolicy ? { writePolicy } : {}),
-    ...(appAccess ? { appAccess } : {}),
-  })
+/** Replace a space's policy wholesale (a different $type discards the old policy's state, its member list included). */
+export async function updateSpace(agent, space, policy) {
+  await agent.com.atproto.space.updateSpace({ space, policy })
 }
 
 export async function deleteSpace(agent, space) {
-  await agent.com.atproto.simplespace.deleteSpace({ space })
+  await agent.com.atproto.space.deleteSpace({ space })
 }
 
 /**
@@ -158,13 +167,12 @@ export async function deleteSpace(agent, space) {
  * `createSpace` rejects a duplicate rather than upserting, so a
  * SpaceAlreadyExists is the success path on every run after the first: the URI
  * is fully determined by (authority, type, skey), so we can name it ourselves.
+ * A personalspace has no member list: the authority is its only reader.
  */
 export async function ensurePersonalSpace(agent, did) {
   const uri = buildSpaceUri(did, SPACE_TYPES.personal, PERSONAL_SKEY)
   try {
-    const created = await createSpace(agent, SPACE_TYPES.personal, { skey: PERSONAL_SKEY })
-    // The authority is the only member of their own private space.
-    await putMember(agent, created || uri, did, { read: true, write: true }).catch(() => {})
+    const created = await createSpace(agent, SPACE_TYPES.personal, { skey: PERSONAL_SKEY, policy: POLICY.personal() })
     return created || uri
   } catch (err) {
     if (err?.code === 'SpaceAlreadyExists') return uri
@@ -173,27 +181,15 @@ export async function ensurePersonalSpace(agent, did) {
 }
 
 /**
- * A fresh group space under this account, keyed by TID.
+ * Write (or replace) the folder record that names a group space.
  *
- * A simplespace space has no name of its own — it's just (authority, type,
- * skey) — so the group's identity is a DESCRIPTOR record the creator writes
- * into it: a `folder`, which already means "a named collection of trackers"
- * and is in the group space type's declared collections. Members read it to
- * learn what the group is called.
+ * A space has no name of its own (it's just authority, type and skey), so the
+ * group's identity is this DESCRIPTOR record its creator writes into it: a
+ * `folder`, which already means "a named collection of trackers" and is in the
+ * group space type's declared collections. Members read it to learn what the
+ * group is called. (An Atmosphere Group has a real name, in its `about`
+ * record: see services/groupService.js.)
  */
-export async function createGroupSpace(agent, did, { name, description, members = [] } = {}) {
-  const skey = generateTid()
-  const uri = (await createSpace(agent, SPACE_TYPES.group, { skey })) || buildSpaceUri(did, SPACE_TYPES.group, skey)
-  // The creator is a member of their own group; everyone else is invited.
-  const dids = [did, ...members.filter((m) => m && m !== did)]
-  for (const m of dids) {
-    await putMember(agent, uri, m, { read: true, write: true })
-  }
-  if (name) await writeSpaceDescriptor(agent, did, uri, { name, description })
-  return uri
-}
-
-/** Write (or replace) the folder record that names a group space. */
 export async function writeSpaceDescriptor(agent, did, space, { name, description, rkey } = {}) {
   const collection = TRACKER_COLLECTIONS.folder
   const key = rkey || generateTid()
@@ -216,14 +212,14 @@ export async function writeSpaceDescriptor(agent, did, space, { name, descriptio
  *
  * For a space you created the descriptor is in your own repo, so it arrives
  * with the ordinary load. For one you were invited to it's in the AUTHORITY's
- * repo, which needs a space credential — hence the backend round-trip.
+ * repo, which needs a space credential, hence the backend round-trip.
  *
- * A simplespace space has no name field, so the name is a DESCRIPTOR record
- * written into it: a `folder`, which already means "a named collection of
- * trackers" (docs/SPACES.md). That record is the deliberate answer, so it
- * wins. A challenge name is the fallback, for a space created for one
- * challenge and never given a descriptor — otherwise a group that runs a
- * league would silently rename itself after the league.
+ * A space has no name field, so the name is a DESCRIPTOR record written into
+ * it: a `folder`, which already means "a named collection of trackers"
+ * (docs/SPACES.md). That record is the deliberate answer, so it wins. A
+ * challenge name is the fallback, for a space created for one challenge and
+ * never given a descriptor; otherwise a group that runs a league would
+ * silently rename itself after the league.
  */
 export async function loadSpaceLabel(oauthClient, space) {
   const out = await readAcrossMembers(oauthClient, space, [
@@ -237,33 +233,55 @@ export async function loadSpaceLabel(oauthClient, space) {
   return challenge?.value?.name || null
 }
 
-// ---- membership ----
+// ---- membership (a memberspace you are the authority of) ----
 
 export async function listMembers(agent, space) {
   const out = []
-  let cursor
-  do {
-    const res = await agent.com.atproto.simplespace.listMembers({ space, limit: 100, cursor })
-    for (const m of res?.data?.members || []) out.push({ did: m.did, read: !!m.read, write: !!m.write })
-    cursor = res?.data?.cursor
-  } while (cursor)
+  await eachCursor(async (cursor) => {
+    const res = await agent.com.atproto.memberspace.listMembers({ space, limit: 100, cursor })
+    for (const m of rowsOf(res, 'members')) out.push({ did: m.did, read: !!m.read, write: !!m.write })
+    return res.data.cursor
+  })
   return out
 }
 
-/** Add a member or change their access. `read`/`write` are replaced together. */
+/** Add members or change their access, in one commit. Each entry's `read` and `write` are replaced together. */
+export async function putMembers(agent, space, members) {
+  const list = (members || []).filter((m) => m?.did).map((m) => ({ did: m.did, read: m.read !== false, write: m.write !== false }))
+  if (!list.length) return
+  await agent.com.atproto.memberspace.putMembers({ space, members: list })
+}
+
+/** Add one member or change their access. */
 export async function putMember(agent, space, did, { read = true, write = true } = {}) {
-  await agent.com.atproto.simplespace.putMember({ space, did, read, write })
+  await putMembers(agent, space, [{ did, read, write }])
 }
 
 /**
  * Remove a member.
  *
  * This closes the door going forward: the authority stops minting credentials
- * for them. It does NOT retract data they already synced, and it cannot — the
- * records were handed to their app in the clear. Say so in the UI.
+ * for them and drops them from the writer set. It does NOT retract data they
+ * already synced, and it cannot: the records were handed to their app in the
+ * clear. Say so in the UI.
  */
 export async function removeMember(agent, space, did) {
-  await agent.com.atproto.simplespace.removeMember({ space, did })
+  await agent.com.atproto.memberspace.removeMembers({ space, dids: [did] })
+}
+
+/**
+ * The member list a memberspace publishes into the authority's repo
+ * (`publishMembers`), read like any other record in the space, so a member who
+ * isn't the authority can see who is in it. Only the authority's copy counts.
+ * Resolves [{ did, read, write }], or null when the read failed.
+ */
+export async function readPublishedMembers(oauthClient, space) {
+  const p = parseSpaceUri(space)
+  if (!p) return null
+  const out = await readAcrossMembers(oauthClient, p.spaceUri, [PUBLISHED.member], { dids: [p.authority] })
+  return (out?.records || [])
+    .filter((r) => r.did === p.authority && r.collection === PUBLISHED.member && r.rkey?.startsWith('did:'))
+    .map((r) => ({ did: r.rkey, read: r.value?.read !== false, write: r.value?.write !== false }))
 }
 
 // ---- records (the caller's own repo in a space) ----
@@ -289,12 +307,11 @@ export async function getSpaceRecord(agent, space, did, collection, rkey) {
  */
 export async function listSpaceRecords(agent, space, did, collection) {
   const out = []
-  let cursor
-  do {
+  await eachCursor(async (cursor) => {
     const res = await agent.com.atproto.space.listRecords({ space, repo: did, collection, limit: 100, cursor })
-    for (const r of res?.data?.records || []) {
+    for (const r of rowsOf(res, 'records')) {
       out.push({
-        uri: `${space}/${did}/${r.collection || collection}/${r.rkey}`,
+        uri: buildSpaceRecordUri(space, did, r.collection || collection, r.rkey),
         cid: r.cid,
         rkey: r.rkey,
         did,
@@ -303,8 +320,8 @@ export async function listSpaceRecords(agent, space, did, collection) {
         value: r.value ?? null,
       })
     }
-    cursor = res?.data?.cursor
-  } while (cursor)
+    return res.data.cursor
+  })
   return out
 }
 
@@ -313,14 +330,18 @@ export async function listSpaceRecords(agent, space, did, collection) {
 /**
  * Every member's records for the given collections in a space.
  *
- * Runs in the backend, which holds the DPoP key the space credential is bound
- * to. Returns { records, members, partial, failures }; `partial` is true when a
+ * Runs in the backend, which holds the key the space credential is bound to
+ * (each request carries an HTTP message signature made with it). Returns { records, members, partial, failures }; `partial` is true when a
  * member's host couldn't be read, and the caller must surface that rather than
- * present a short list as the whole group.
+ * present a short list as the whole group. The other members' are held to what
+ * a record can say (foreign.js); yours come whole.
  */
 export async function readAcrossMembers(oauthClient, space, collections, opts = {}) {
   if (!oauthClient?.readSpace) throw new Error('Space reads are not available')
-  return oauthClient.readSpace(space, collections, opts)
+  const out = await oauthClient.readSpace(space, collections, opts)
+  if (!Array.isArray(out?.records)) return out
+  const me = oauthClient.session?.did
+  return { ...out, records: out.records.map((r) => (!r || r.did === me ? r : { ...r, value: foreign(r.value) })) }
 }
 
 /** Convenience: is this URI a space this account is the authority for? */

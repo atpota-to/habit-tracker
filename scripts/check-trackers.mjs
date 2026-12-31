@@ -71,7 +71,7 @@ await group('icons and visibility words', () => {
   eq(G.glyphNameFor({ substrate: 'number', value: { name: 'Evening jog' } }), 'run', 'a word in the name')
   eq(tp.visibilityOf(T('Run')).word, 'Public', 'public')
   eq(tp.visibilityOf(T('Mood')).word, 'Off your profile', 'unlisted reads off your profile')
-  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).kind, 'space', 'a space URI')
+  eq(tp.visibilityOf({ uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).kind, 'space', 'a space URI')
   eq(tp.visibilityOf({ value: {} }).word, 'Off your profile', 'absent visibility is off your profile')
 })
 
@@ -117,7 +117,7 @@ await group('groups by check-in and by folder', () => {
   eq(bg.countTrackers(bg.filterGroups(groups, 'slugs')), 1, 'a description matches (Garden log)')
   const folders = bg.folderGroups(S.trackers, S.folders)
   eq(folders.map((g) => `${g.title}:${g.trackers.length}`).join(','), 'Body:7,Home:3', 'the two folders')
-  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at://x/space/app.ethogram.group/abc/did:x/app.ethogram.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
+  const desc = bg.folderGroups(S.trackers, [...S.folders, { uri: 'at:space/did:plc:x/app.ethogram.group/abc/did:plc:x/app.ethogram.folder/1', space: 'x', value: { name: 'Crew', members: [T('Run').uri] } }])
   ok(!desc.some((g) => g.title === 'Crew'), 'a group space descriptor is never a folder')
 })
 
@@ -261,11 +261,21 @@ await group('the log sheet (D4b)', () => {
   eq(lg.logDateFor('pick', '2026-10-14', now), '2026-10-14', 'a picked day')
   eq(lg.logDateFor('pick', '2026-10-19', now), null, 'never a future day')
   eq(lg.dayChoiceFor('2026-10-17', now), 'yesterday', 'a date back to its chip')
+  const like = (got, want, what) => eq(JSON.stringify(got), JSON.stringify(want), what)
+  const turned = (h, d = 19) => new Date(2026, 9, d, h, 1)
+  like(lg.keptDay({ day: 'today', date: '2026-10-18' }, now), null, 'the same day: nothing to keep')
+  like(lg.keptDay({ day: 'today', date: '2026-10-18' }, turned(0)), { day: 'yesterday', picked: null, date: '2026-10-18' }, 'typed for today, past midnight it is Yesterday')
+  like(lg.keptDay({ day: 'yesterday', picked: null, date: '2026-10-17' }, turned(0)), { day: 'pick', picked: '2026-10-17', date: '2026-10-17' }, 'and Yesterday is a picked day')
+  like(lg.keptDay({ day: 'pick', picked: '2026-10-14', date: '2026-10-14' }, turned(0)), null, 'a picked day stays itself')
+  like(lg.keptDay({ day: 'today', date: '2026-10-18' }, turned(23, 17)), { day: 'today', picked: null, date: '2026-10-17' }, 'the clock went back: no entry for a day to come')
+  like(lg.keptDay({ day: 'pick', picked: null, date: null }, turned(0)), null, 'no date, nothing kept')
   const p = lg.amountPlan(T('Run'), E('Run'), '2026-10-18', { now })
   eq(p.mode, 'add', 'a summing goal adds')
   eq(p.initial, 5.9, 'it starts at what reaches the goal')
   eq(p.picks.map((x) => `${x.label}${x.sub ? ` (${x.sub})` : ''}`).join(', '), '5 km, 5.9 km (reaches 20), 10 km', 'the picks (D4b)')
   eq(lg.logLabel('amount', { value: 5.9, unit: 'km', scale: 1, plan: p }), 'Log 5.9 km', 'Log 5.9 km')
+  like([lg.numberSavedWords('amount', 'Log 5.9 km', 'Run'), lg.numberSavedWords('amount', 'Set to 6 glasses', 'Water'), lg.numberSavedWords('rating', 'Save Good', 'Mood', { edit: true }), lg.numberSavedWords('yesno', 'Log done', 'Floss', { yes: true }), lg.numberSavedWords('yesno', 'Log not done', 'Floss')], ['Logged 5.9 km of Run', 'Logged 6 glasses of Water', 'Saved Good for Mood', 'Floss done', 'Floss logged as not done'], 'the toast says it back')
+  like([lg.numberSavedWords('rating', lg.logLabel('rating', { word: '' }), 'Mood'), lg.numberSavedWords('rating', lg.logLabel('rating', { word: '', edit: true }), 'Mood', { edit: true })], ['Logged Mood', 'Saved Mood'], 'a rating outside the range has no word to say')
   const w = lg.numberWrite(T('Run'), p, '2026-10-18', 5.9, '')
   ok(w.call === 'logNumber' && w.value === 59 && w.opts.op === 'add' && w.opts.date === '2026-10-18', `adds 59 (scaled) today: ${JSON.stringify(w)}`)
   const past = lg.amountPlan(T('Run'), E('Run'), '2026-10-17', { now })
@@ -316,7 +326,7 @@ await group('the log sheet (D4b)', () => {
     }
     ok(lg.privacyFor(four).text.startsWith('Four columns are kept in your private space.'), `more than three are counted (${lg.privacyFor(four).text})`)
     eq(JSON.stringify(lg.privacyFor(ride('public', {}))), JSON.stringify({ kind: 'public', text: 'Ride is public, so this entry and its note will be too.' }), 'a form with no column visibility: as before')
-    const inSpace = { ...ride(), uri: 'at://did:plc:t/space/app.ethogram.personal/self/did:plc:t/app.ethogram.dataset/ride', space: 'at://did:plc:t/space/app.ethogram.personal/self' }
+    const inSpace = { ...ride(), uri: 'at:space/did:plc:t/app.ethogram.personal/self/did:plc:t/app.ethogram.dataset/ride', space: 'at:space/did:plc:t/app.ethogram.personal/self' }
     eq(lg.privacyFor(inSpace).kind, 'space', 'a tracker in a space: the space sentence')
     ok(!lg.privacyFor(inSpace).text.includes('Heart rate'), '…naming no column')
     const game = { uri: 'at://did:plc:t/app.ethogram.game/g', substrate: 'game', value: { name: 'Darts', visibility: 'public', roundFields: [{ key: 's', label: 'Score', type: 'number', visibility: 'private' }] } }
@@ -426,7 +436,7 @@ await group('one figure everywhere (review fixes)', () => {
   eq(tp.askedIn(T('Run'), [{ id: 'x', name: 'Morning', trackers: [T('Run').uri] }, { id: 'y', name: 'Evening', trackers: [T('Run').uri] }]).words, 'Morning and Evening', 'two by name')
 
   // Words.
-  eq(tp.visibilityOf({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
+  eq(tp.visibilityOf({ uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', value: {} }).word, 'A private space', 'the space word (spec §7)')
   ok(/Sep/.test(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date < '2026-10-01')?.day || ''), 'an earlier month carries its month')
   eq(tp.historyItems(T('Run'), E('Run'), { now }).find((x) => x.date === '2026-10-15')?.day, 'Thu 15', 'this month does not')
   eq(lg.sheetHeading(T('Garden log'), E('Garden log'), { now, ctx }).title, 'Add a note to Garden log', 'a note sheet says so')
@@ -483,7 +493,7 @@ await group('states and loose ends (P6.18)', async () => {
   eq(`${h.value} ${h.unit} · ${h.note}`, '1 post · 1 post this week.', 'one post, singular (the head)')
   // A tracker that can never be asked has no "Asked in" row.
   ok(tp.askedIn(posts, C.checkins?.value?.checkins || []).never === true, 'one that logs itself is never asked')
-  ok(tp.askedIn({ uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
+  ok(tp.askedIn({ uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/1', substrate: 'number', value: {} }, []).never === true, 'nor one in a space')
   ok(tp.askedIn(T('Reading'), S.checkins.value.checkins).never === false, 'one that could be is')
 
   // A list's entries by how it is logged: notes, a journal's entries, picks.
@@ -531,7 +541,7 @@ await group('states and loose ends (P6.18)', async () => {
   const twice = [...S.folders, { uri: 'at://did:plc:x/app.ethogram.folder/mind', value: { name: 'Mind', members: [T('Meditate').uri, T('Mood').uri] } }]
   eq(bg.countTrackers(bg.folderGroups(S.trackers, twice)), S.trackers.filter((t) => !t.value.archivedAt).length, 'a tracker in two folders counts once')
   // The folder sheet keeps what it didn't offer, and moves one place at a time.
-  const pickList = bg.folderPickList([...S.trackers, { uri: 'at://did:plc:x/space/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9', space: 's', value: { name: 'Pulse' } }])
+  const pickList = bg.folderPickList([...S.trackers, { uri: 'at:space/did:plc:x/app.ethogram.personal/self/did:plc:x/app.ethogram.number/9', space: 's', value: { name: 'Pulse' } }])
   ok(!pickList.some((t) => t.value.name === 'Pulse') && !pickList.some((t) => t.value.archivedAt), 'a folder offers public, live trackers only')
   eq(bg.folderMembersToSave(['c1', 'a', 'chal', 'b'], ['b', 'a', 'n'], ['a', 'b', 'n']).join(','), 'b,a,n,c1,chal', 'chosen first in order, then what it held unlisted')
   eq(bg.folderMembersToSave([], ['a', 'a', ''], ['a']).join(','), 'a', 'no repeats, no blanks')
@@ -553,7 +563,8 @@ await group('states and loose ends (P6.18)', async () => {
   const rf = tp.remoteReadFailure
   const httpErr = (status) => Object.assign(new Error(`getRecord ${status}`), { status })
   eq(rf(httpErr(400)), 'missing', 'the PDS has no such record (400)')
-  eq(rf(httpErr(404)), 'missing', 'or 404')
+  eq(rf(Object.assign(httpErr(404), { code: 'RecordNotFound' })), 'missing', 'or a 404 that says so')
+  eq(rf(httpErr(404)), 'failed', 'a 404 that doesn’t is a server in front of it: Try again')
   eq(rf(httpErr(502)), 'failed', 'its PDS erring: Try again')
   eq(rf(new Error('PLC directory lookup failed: HTTP 404')), 'missing', 'no such account in the PLC directory')
   eq(rf(new Error('PLC directory lookup failed: HTTP 410')), 'missing', 'a tombstoned account')
@@ -713,6 +724,21 @@ await group('figureHelpers: feed items, goal figures, typed figures', () => {
     eq(H.typedToStored(mRun(), 3.25), 5230368, 'typed fresh, 3.25 mi is 5230.368 m')
     eq(H.storedDelta(temp, 1.8), 100, 'an add of 1.8 °F is 1 °C, not an absolute 1.8 °F')
     eq(H.typedToStored(temp, 68), 2000, '68 °F typed stores 20 °C')
+    // Picks: "+1 °F" (0.56 °C more) adds a degree, "68 °F" sets one.
+    const bath = (goal) => ({ ...temp, value: { ...temp.value, name: 'Bath', goal, presets: [{ id: 'a', value: 56, op: 'add' }, { id: 'b', value: 2000, op: 'set' }] } })
+    const picks = (t) => lg.amountPlan(t, [], '2026-10-18', { now }).picks.map((p) => [p.value, p.label, p.stored])
+    const foot = (t, i) => lg.presetWrite(t, t.value.presets[i])
+    const same = (a, b, what) => eq(JSON.stringify(a), JSON.stringify(b), what)
+    same([foot(bath(), 0), foot(bath(), 1)].map((w) => [w.opts.op, w.value]), [['add', 56], ['set', 2000]], 'the foot writes each as it is kept')
+    same(picks(bath()), [[1, '1 °F', -1722], [68, '68 °F', 2000]], 'the sheet that sets the day reads them, and sets 1 °F or 68 °F')
+    const sum = bath({ type: 'reach', aggregation: 'sum', targetValue: 100000, period: 'week' })
+    same(picks(sum).slice(0, 2), [[1, '1 °F', 56], [68, '68 °F', 3778]], 'the sheet that adds to the day adds a difference for both')
+    same([foot(sum, 0).value, foot(sum, 1).value], [56, 3778], 'and the foot does as the sheet')
+    const adding = lg.amountPlan(sum, [], '2026-10-18', { now })
+    eq(lg.numberWrite(sum, adding, '2026-10-18', 1).value, 56, 'a degree picked is a degree added')
+    eq(lg.amountPlan(sum, [{ rkey: 'd', value: { date: '2026-10-16', value: 2000 } }], '2026-10-17', { now }).initialStored, 3778, 'so is the last figure it starts on')
+    const far = mRun({ presets: [{ id: 'a', value: 1609344, op: 'add' }, { id: 'b', value: 8046720, op: 'set' }] })
+    same([foot(far, 0).value, foot(far, 1).value, picks(far).slice(0, 2)], [1609344, 8046720, [[1, '1 mi', 1609344], [5, '5 mi', 8046720]]], 'miles start at 0 as kilometres do: as they were')
   })
   eq(H.storedDelta(glasses, 2), 2, 'free text: the plain difference')
   eq(H.typedToStored(glasses, 3, { seeds: [{ stored: 3 }] }), 3, 'free text: as typed')
@@ -740,7 +766,9 @@ await group('a measured Run: readings, the page, goals and words', () => {
     eq(GT.goalClause(run), 'goal 20 km a week', 'the goal clause')
     eq(tp.goalRowWords(run), '20 km a week', 'the goal row')
     eq(GT.goalWords(run), 'Reach 20 km · in total · every week', 'the goal in a settings row')
-    eq(GT.paceWords(run, run.value.goal), '2.86 km a day', 'a sum goal per day')
+    const posts = { uri: 'at://did:plc:me/app.ethogram.number/p', substrate: 'number', value: { name: 'Posts', inputMethod: 'value', unit: 'posts', scale: 0, connection: { collection: 'app.bsky.feed.post', metric: 'count' } } }
+    eq(GT.goalWords(posts, { type: 'reach', aggregation: 'sum', period: 'week', targetValue: 1 }), 'Reach 1 post · in total · every week', 'one post')
+    eq(GT.goalWords(posts, { type: 'range', min: 1, max: 1000 }), `Between 1 post and ${(1000).toLocaleString()} posts`, 'from one post')
     eq(GT.specLine(run, { goal: false }), 'Number · an amount · km', 'the spec line names the reader’s unit')
     const sum = R.runningTotal(run, es, '2026-10-17', now)
     eq(sum.text, '14.10 of 20 this week', 'a running total keeps its unitless shape')
@@ -1532,7 +1560,7 @@ await group("routes on a workout's page (P8.6)", () => {
     eq(tp.latestRoute(T('Run'), E('Run'), { now }), null, 'a number tracker: none')
 
     // ---- a private route: the owner's, from the part
-    const part = (rkey, route) => ({ uri: `at://${ME}/space/app.ethogram.personal/self/${ME}/app.ethogram.entryPart/${rkey}`, value: { entry: `at://${ME}/app.ethogram.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
+    const part = (rkey, route) => ({ uri: `at:space/${ME}/app.ethogram.personal/self/${ME}/app.ethogram.entryPart/${rkey}`, value: { entry: `at://${ME}/app.ethogram.entry/${rkey}`, tracker: ride.uri, fields: [], route, createdAt: '2026-10-16T17:00:00.000Z' } })
     const rideRows = [
       { ...row('3m6bbbbbbbb22', '2026-10-16', 24.3, 3600, { auto: true }), part: part('3m6bbbbbbbb22', priv) },
       row('3m6bbbbbbbc22', '2026-10-11', 30, 4300, { auto: true }),
