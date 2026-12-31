@@ -39,9 +39,10 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-43, all
-  decided but D-43's group size (D-36's and D-43's numbered details are
-  defaults). Ask the owner rather than guessing an undecided one.
+- `docs/design/decisions.md`: product decisions D-1 to D-45 (no D-44 yet:
+  it is left for a branch's levels decision), all decided but D-43's group
+  size (D-36's, D-43's and D-45's numbered details are defaults). Ask the
+  owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
 The Multitrack UI (and before it GRAIN and the Observatory) was deleted in the
@@ -303,7 +304,13 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   policy's lines); the free limits
   `check-limits` (`utils/limits.js`: what counts, what stays in use, the 30
   days, unknown answers, the words; and the store over a fake host: what it
-  refuses, what it never does);
+  refuses, what it never does); trackers suggested from the account's
+  other apps `check-app-suggestions` (`utils/appSuggestions.js`: the
+  catalogue, a suggestion by the dates inside the records, teal.fm's two
+  collections and Rocksky as one, what is already tracked, the words, how
+  far back each starts, first run's index and seeding, New tracker's draft,
+  the policy's line; the store's part import and `readOtherApps` are in
+  `check-sync`, which takes about two minutes);
   the harness's fakes `check-preview-social`.
   Plus `scripts/design/check-tokens.mjs` (contrast in both themes, the same
   pairs over a sweep of 7,102 custom colours, a tint that shows against the
@@ -356,7 +363,10 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   shelf and a Popfeed diary, the catalogue searches faked; `detail:Books`,
   `detail:Films`; not with `pace`, whose Books and Films share the names),
   `bluesky` (with `--social`: the account counts its Bluesky follows and
-  blocks here; with `first-run`, the profile step offers them), …),
+  blocks here; with `first-run`, the profile step offers them),
+  `other-apps` (teal.fm plays, a Bookhive shelf, a Popfeed diary and Semble
+  cards in the repo with no tracker counting them: with `first-run`, From
+  your other apps; `/trackers/new/details?kind=auto`), …),
   `--units metric|imperial` (the account's system; `device:<s>` for the device
   alone),
   `--logged-out` (the landing, the sign-in, and the public pages read only as a
@@ -786,7 +796,9 @@ Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
-free limits (D-43): "Free limits", below. Phase 17 is the terms
+free limits (D-43): "Free limits", below. Phase 20 is trackers suggested
+from the account's other apps (D-45), on the web only: "Suggested from your
+other apps", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below.
@@ -973,6 +985,43 @@ with a live preview over the whole collection and Bring in past history (off by
 default). The consumer indexes `auto`/`backfill` into `trackerapp_entry_records`
 (`sql/015`), and the feed queries and your own items in Friends' All exclude
 `backfill=true` (`utils/feedItem.js`).
+
+**Suggested from your other apps** (P20.1 to P20.3, D-45; web only, iOS spec
+00's I-140; no artboard, spec §6 "From your other apps", §10.44). First run's
+ideas step and New tracker's From another app look at the other apps' records
+already in the account's repo and offer trackers that count them: Songs
+played (teal.fm's `fm.teal.feed.play`, then `fm.teal.alpha.feed.play`, then
+Rocksky's scrobbles: one suggestion for the three), Books and Films (D-31's
+trackers), Episodes watched (Popfeed), Links saved (Semble's link cards) and
+Articles published (standard.site). `utils/appSuggestions.js` holds the
+rules and words (pure; `check-app-suggestions`): the catalogue
+(`APP_SUGGESTIONS`), `suggestionReads`, `suggestionsFrom(reads, { now })`,
+`trackedSuggestion`, `shownSuggestions`, `pastLine`, `pastFor`,
+`draftWithSuggestion`. A suggestion goes by the dates INSIDE the records
+(`playedTime`, `finishedAt`), never by a collection being in the repo or by
+when a record was written, and one a live tracker already counts isn't
+offered. Each is a first-run idea (`id: 'app:<key>'`, `asked: false`) whose
+`preset.connection` is what the connection form would store, so the tracker
+is an ordinary connected one. The read is `trackerStore#readOtherApps`
+(`describeRepo`, then at most three pages of each collection the account
+holds from the list; null on a failure, never read as none, rule 9; asks
+`mayWrite`), behind `hooks/useAppSuggestions.js`, which keeps it in memory
+for five minutes and nowhere else. A failed read or being offline shows
+nothing. Never ticked for you; three rows, then "Show n more". A tracker
+made from one in first run starts with some of its past, brought in quietly
+after create (`seedItemsFor`'s `past` → `seedOnboarding`): everything for
+Books and Films (`backfillConnectedTracker`), the last 30 days for the
+others (`importPastFrom(tracker, day)`: `syncConnectedTracker`'s `from`, a
+history import of only the days from that one on, which never stamps
+`backfilledAt`), so its settings read "The days before · From 1 Dec"
+(`connectionForm.js#pastFromOf`, `summaryRows`) with Bring in past history
+still offered. In New tracker a press fills the draft
+(`settings/ConnectionFields.jsx#SuggestedSources`), and Books and Films
+turn it into that kind. The form's known sources (`connection.js#KNOWN_SOURCES`)
+name Rocksky and Semble, and deliberately not `site.standard.document`,
+which the landing's sample shows by its NSID (`check-welcome`). The privacy
+policy says what is read. Not checked against a real account. Preview:
+`--variant first-run,other-apps`, `--variant other-apps`.
 
 **Time** (`app.ethogram.time`, `sql/022`): Toggl-style sessions on a
 start/stop clock, bucketed into per-tracker categories; one input method (`clock`;
@@ -1782,7 +1831,7 @@ the empty Trackers list). The preset catalogue is `constants/onboardingPresets.j
 (`PERSONAS`, `PRESETS`, `buildPresetFields`, shared with New tracker); seeding is
 `trackerStore.seedOnboarding`. UI: the gate draws `screens/onboarding/FirstRun.jsx`
 in `FocusLayout` (not a route): ideas (D0a's chips, typed ideas, More ideas:
-`utils/firstRunIdeas.js`), you (`ProfileStep`: Use Bluesky, Import and edit or
+`utils/firstRunIdeas.js`; From your other apps, D-45, above), you (`ProfileStep`: Use Bluesky, Import and edit or
 Start fresh, and a pending invite), setup (the Morning and Evening `times`
 check-ins and who sees each: `SetupStep`, `utils/firstRun.js`). Finish writes the
 profile, the trackers (one at a time), the areas (one per area template two of

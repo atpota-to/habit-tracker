@@ -54,6 +54,12 @@ supporters. Decided and built 2026-12-31 on the server, the web and iOS (P18.1
 to P18.5; the iOS app's screens not yet compiled). It changes nothing until
 Stripe is set up and the numbers are in the backend's environment (P18.7);
 group size (P18.6) waits for the owner.
+**Phase 20** is D-45: trackers suggested from the other apps an account
+already uses (teal.fm, Rocksky, Bookhive, Popfeed, Semble, standard.site), in
+first run's first step and in New tracker's From another app. Built 2026-12-31
+on the web (P20.1 to P20.3). Not in the iOS app (P20.4), and nothing has been
+run against a real account yet (P20.5). Phase 19 and D-44 are left for the
+levels work on a branch not merged when this was written.
 **The app's mark** (2026-12-31, D-42) replaced P7.2's dot everywhere the web
 draws it, and `brand/` holds the kit; the artboards still draw the dot (spec
 §10.42). The iOS app has the same icon and mark, written on Linux and not yet
@@ -735,6 +741,46 @@ each item can merge on its own.
   (`docs/SUPPORTERS.md`, "Setup"), the App Store products approved, one real
   purchase on each, then the limits in the backend's environment.
 
+## Phase 20 · Trackers suggested from your other apps (D-45)
+
+Phase 19 and D-44 are left for the levels work on
+`claude/festive-cannon-jqq64j`, written as Phase 18 and D-43 before the free
+limits took both.
+
+- [x] **P20.1** The model and the read. `utils/appSuggestions.js`, pure: the
+  catalogue of six, which collections to read and how deep, a suggestion by
+  the dates inside the records, teal.fm's two collections and Rocksky as one,
+  what is already tracked, three rows and Show n more, the words, how far back
+  each starts. `trackerStore#readOtherApps` (`describeRepo`, then a few pages
+  of each collection the account holds from the list) behind
+  `hooks/useAppSuggestions.js`, which keeps the answer in memory for five
+  minutes; `importPastFrom`, a history import of only the days from one on.
+  `check-app-suggestions` asserts the model, `check-sync` the store over a
+  fake host.
+- [x] **P20.2** First run. From your other apps on the ideas step, none
+  ticked; a suggestion in the setup step's list with the line saying how far
+  back it starts, and the sentence for picks no check-in can ask about; Finish
+  makes the tracker and brings in its past quietly (everything for Books and
+  Films, 30 days for the rest).
+- [x] **P20.3** New tracker. The same rows open From another app's details;
+  a press fills the draft. A tracker's From another app says "The days
+  before · From 1 Dec" after a part import. The privacy policy says what is
+  read.
+- [ ] **P20.4** iOS. Not built (iOS spec 00, I-140): the suggestions, the part
+  import, the setup step's two lines, Rocksky and Semble in the form's known
+  sources, and "From 1 Dec" in a tracker's settings. It wants a Mac to build
+  and see.
+- [ ] **P20.5** A real account. Everything was checked against fakes. One
+  sign-in with an account that has teal.fm plays, a Bookhive shelf and a
+  Popfeed diary would show whether the figures, the 30 days and the two reads
+  through the BFF hold on a real host, and how long the first step waits for
+  them.
+- [ ] **P20.6** After the teal.fm fix lands (another session's work):
+  `fm.teal.feed.play` gets its name in the form's known sources there, which
+  turns New tracker's preview from "records" to "plays" for a tracker
+  suggested from it. Then whether to suggest a tracker of distinct artists
+  (D-45, "What this doesn't settle").
+
 ---
 
 ## Session log
@@ -744,6 +790,7 @@ session should know.
 
 | Date | PR | Items | Notes |
 |---|---|---|---|
+| 2026-12-31 | claude/keen-brown-u3tvsg | P20.1 to P20.3 (D-45), web | **Trackers suggested from the account's other apps.** The owner asked whether first run could look at an account's collections and recent activity and suggest trackers (teal.fm, Rocksky, Popfeed, Semble), saw a mock-up of the first step, and said to build it all, adding that teal.fm's current format is being mended in another session and should be supported. **Built**: `utils/appSuggestions.js` (six suggestions: Songs played, Books, Films, Episodes watched, Links saved, Articles published; each by the dates inside the records, so a collection that is merely there suggests nothing), `readOtherApps` and `importPastFrom` in the store, `hooks/useAppSuggestions.js`, the section in first run's ideas step and its two lines on the setup step, the rows in New tracker's From another app, "The days before · From 1 Dec" in a tracker's settings, Rocksky and Semble in the form's known sources, the `other-apps` preview variant, one line in the privacy policy (`POLICY_DATE` was already this day's). The music suggestion reads `fm.teal.feed.play` first, then the alpha collection, then Rocksky, and counts plays only, so it doesn't depend on the other session's fix. **Renumbered on the way**: this was written as D-43 until main brought the free limits under that number; it is D-45 and Phase 20, with 44 and 19 left for the levels branch, which also calls itself D-43. **A clash found after merging main**: the landing's new sample card (P7.7) shows `site.standard.document` by its NSID as the one source the form doesn't know, and `check-welcome` holds it to that, so standard.site's documents were taken back out of the known sources; a tracker suggested from them is named by the suggestion and its source reads as the NSID. **Checked** (after merging main at `0d13f908`): `check-app-suggestions` 193, `check-sync` 75 (six new cases: the 30 days each marked as past, days before them left alone, a non-day refused, Books with everything, made offline, a failed read never none), `check-welcome` 632, `check-connection` 172, `check-tracker-form` 1549, `check-tracker-models`, `check-shell`, `check-account-deletion`, `check-library`, `check-checkin-flow`, `check-home`, `check-you`, `check-terms`, `check-limits`, `check-glyphs`, `check-preview-social`, `check-tokens`, `lint:lexicons`, the build. In the harness (`--variant first-run,other-apps`): the ideas step at both sizes in both themes, Show 2 more, the setup step's lines, Finish with `--writes` (the trackers picked, the 30 days of Songs played marked `backfill`, Books with `backfilledAt`), Home afterwards, the tracker's settings row, and New tracker's rows with Links saved, Books and Songs played pressed; after the merge the ideas step, a Finish and New tracker's rows again, with axe (0 violations on either screen; it leaves six contrast items to review where the longer page runs under the foot's fade, which it can't measure) and a Tab walk (no problems). `export-trackerkit-data.mjs` was run for the new variant (three files). **Not checked**: no real account or host; the section arriving after picking had begun (its place under the typed field is from reading the code, not a shot); no Swift: the iOS app is unchanged, and the exporter's new vector has not been through TrackerKit's tests, since this session could not fetch a toolchain. **Next**: P20.5 (one real sign-in), P20.6 once the teal.fm fix is in, P20.4 (iOS, on a Mac). |
 | 2026-12-31 | claude/brave-darwin-nmj9pq | P18.5 (D-43), iOS | **The free limits in the iOS app**, the web's rules and words held to `utils/limits.js` by a fixture the exporter writes (iOS spec 00, C-304). The store marks and refuses, the screens say why and offer Support, and Siri, the widgets and Apple Health go by the same mark. Written with no Mac. TrackerKit's 6,072 tests ran on Linux, with the six failures it had before and no others. The app's own files are only parsed, so compiling them, running their tests and looking at the screens (`-limits 5/1` in a Debug build) is left for a Mac. |
 | 2026-12-31 | claude/brave-darwin-nmj9pq | P18.1 to P18.4 (D-43), server and web | **The free limits.** The numbers come from the backend (`FREE_TRACKERS`, `FREE_BOARDS`, `lib/limits.js`) with the supporter status, and only while Stripe can take a payment, so nothing changes until P18.7. `utils/limits.js` (pure) has the rules and the words; the store marks what is past a limit in `set()` and refuses a log, a new tracker, an unarchive and a board's edit; `isReadOnly` took the place of `archivedAt` where a screen means "takes no log". The Support sheet became an app overlay, since every place a limit is met opens it. **A fault found on the way, before anyone had subscribed**: the Stripe account is shared with Anisota, whose webhook ends a membership on any cancelled subscription with a `user_did`, which is what this app stamped too. It stamps `ethogram_did` now, its webhook skips what isn't ours, and the billing portal takes a configuration of its own (`docs/SUPPORTERS.md`). **Checked**: `check-limits` (109, the store run over a fake host), every other check script and `check-tokens`, the build, the backend's `check-appstore`, `check-account-delete`, `check-account-terms`, `check-native-auth`, `check-spaces`, `check-push`, `check-groups` and `check-hosts`; the harness's new `--limits` at 5/1, 11/1 and 12/1 over the list, the board, tracker pages, New tracker, first run, New area, a challenge and the Support sheet, with axe and a focus walk on three. **Not checked**: a payment, a real webhook, `check-account-sql`'s SQL run (PGlite isn't installed here). |
 | 2026-12-31 | claude/brave-darwin-nmj9pq | D-43 and Phase 18, written, not built | The owner chose limits over paid features: 10 active trackers and 1 custom board free, more for supporters, held by the app on what it lets you use rather than only on what it lets you make. Group size on our own host is left open: group-host has no member limit (read at `df9a0ee`), and joins from its console or another app don't pass through our backend. Checked the same day: no Stripe, App Store or Patreon settings in production, and no supporters, so nothing can be sold yet (P18.7). |

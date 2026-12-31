@@ -54,6 +54,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
 | D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
+| D-45 | Trackers suggested from the other apps an account already uses | first run's ideas step, New tracker's From another app | decided, from a mock-up; the numbered details are defaults |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -73,6 +74,11 @@ address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
 D-43 (the free limits) is the owner's of the same day, its two boards too; ten
 trackers and the numbered details are defaults, and group size is still theirs to decide.
+D-45 (trackers suggested from an account's other apps) is the owner's of the
+same day, from a mock-up; its numbered details are defaults chosen while
+building. There is no D-44 here yet: a branch not merged when D-45 was written
+(`claude/festive-cannon-jqq64j`, what earns XP and what a level costs) numbered
+itself D-43 before the free limits took that number, and 44 is left for it.
 
 ---
 
@@ -1459,3 +1465,97 @@ is kept on its creator's own host, and a group on another host isn't ours.
 
 Built on the server and the web the same day (Phase 18), and off until Stripe can
 take a payment and the two numbers are in the backend's environment.
+
+## D-45 · Trackers suggested from your other apps
+
+An Atmosphere account's repo holds every app's records side by side, and From
+another app can already count any of them. First run offered only its fixed
+ideas, so someone who arrives with a year of teal.fm plays or a Bookhive shelf
+was shown "Bluesky posts" and nothing about the rest, unless they knew to look
+under New tracker. The owner asked (2026-12-31) whether first run could look at
+the account's collections and recent activity and suggest trackers, naming
+teal.fm, Rocksky, Popfeed and Semble.
+
+**Decided by the owner (2026-12-31), from a mock-up of first run's first
+step:** "okay yes lets build this fully, i like it". The same suggestions in
+New tracker's From another app were part of what was proposed and agreed. The
+owner added that teal.fm's current format is being mended in another session,
+and that the suggestions should support it.
+
+Built the same day on the web (Phase 20). Not in the iOS app (iOS spec 00,
+I-140).
+
+**Defaults, for the owner to change.**
+
+1. **What is suggested** (`utils/appSuggestions.js#APP_SUGGESTIONS`), six
+   trackers, each an ordinary tracker that counts itself:
+   - **Songs played**: teal.fm's plays (`fm.teal.feed.play`, what its
+     scrobblers write now, and the older `fm.teal.alpha.feed.play`) or
+     Rocksky's scrobbles (`app.rocksky.scrobble`). One suggestion for the
+     three, since Rocksky usually writes a teal.fm play beside its own
+     scrobble and two trackers counting the same listening would be noise. It
+     counts plays, one per record.
+   - **Books**: the Books tracker (D-31), over Bookhive.
+   - **Films**: the Films tracker (D-31), over Popfeed's film logs.
+   - **Episodes watched**: Popfeed's logs of a TV episode.
+   - **Links saved**: Semble's cards that are a link (`network.cosmik.card`,
+     `type` `URL`), not its notes.
+   - **Articles published**: `site.standard.document`, by `publishedAt`.
+2. **By the dates inside the records**, never by a collection being in the
+   repo or by when a record was written. Accounts try an app once, and an
+   import writes years of old records in a day. Each suggestion reads over a
+   window (plays 7 days, else 30; episodes and links 30, else 90; articles 90,
+   else a year; books and films a year) and one with nothing in its longest
+   window isn't offered.
+3. **Never ticked for you.** A suggestion is picked like any idea. The row
+   says what it found ("154 in the last 7 days · teal.fm"), so the figure is
+   the reason to pick it.
+4. **Three rows, then "Show n more".** One already ticked is always shown.
+5. **Where it goes.** Above the ideas when the read comes back before
+   anything is picked or typed; under the typed field when picking has begun,
+   so the page under a finger doesn't move. Decided once per visit.
+6. **A failed read shows nothing**, and so does being offline: no "couldn't
+   read your other apps" line. The fixed ideas are all still there.
+7. **What is already tracked isn't suggested.** A live tracker that counts
+   the same records (one of the suggestion's collections, as a count, under
+   the same conditions) takes the suggestion away; an archived one doesn't.
+8. **How far back one made in first run starts.** Songs played, Episodes
+   watched, Links saved and Articles published start with the last 30 days;
+   Books and Films with everything, as the Books tracker made by hand does
+   (D-31). Each past
+   day is a record written to the account, public like any entry, marked
+   `backfill` (no XP, off the feeds). The setup step says so in one line, and
+   the tracker's settings read "The days before · From 1 Dec", with Bring in
+   past history still there for the rest.
+9. **New tracker.** From another app's details open with the same rows, one
+   press filling in the source, its condition, a name, a unit and an emoji;
+   Books and Films turn the draft into that kind. There the past is the
+   form's own Bring in past history, off unless ticked, as for any source.
+   standard.site's documents keep their NSID as the source's name: the
+   landing's sample card shows that collection as the one the form doesn't
+   know (P7.7).
+10. **What it costs.** One `describeRepo`, then at most three pages (300
+    records) of each collection the account holds from the list, read through
+    the BFF as any connection's read is, kept in memory for five minutes and
+    nowhere else. An account with only Bluesky costs the one request.
+
+**What this doesn't settle.**
+
+- **Whether to suggest apps the account doesn't use.** It doesn't: nothing is
+  an advert for teal.fm or Bookhive.
+- **Artists, albums, genres.** The music suggestion counts plays. A tracker of
+  distinct artists reads the artist's name from a path that differs between
+  teal.fm's two formats, which is the other session's fix; once it lands a
+  second music suggestion could be added.
+- **More apps.** The list is the four the owner named plus standard.site. Each
+  new one is an entry in `APP_SUGGESTIONS` and a line in the form's known
+  sources.
+- **A heavy listener's 30 days.** The first import reads at most 40 pages
+  (about 4,000 records), so someone with more plays than that in a month
+  starts with fewer than 30 whole days. The settings' row then names the
+  first day it reached.
+
+**What was and wasn't checked.** The record shapes were read from records on
+the live network on 2026-12-31; the model, the store over a fake host and the
+screens in the preview harness were checked (plan, session log). Nothing was
+run against a real account, so no real repo's suggestions have been seen.
