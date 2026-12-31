@@ -25,7 +25,7 @@ import { libraryOf } from './library.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
 // ---- XP weights -------------------------------------------------------------
-// D-45 (docs/design/leveling.md; scripts/leveling/simulate.mjs runs a year of
+// D-46 (docs/design/leveling.md; scripts/leveling/simulate.mjs runs a year of
 // it). A day pays for showing up, not for how many trackers you keep: its first
 // tracker earns the most and its fifth nothing. What can be made in one sitting
 // counts only so many times (XP_CAPS). Imported history earns nothing.

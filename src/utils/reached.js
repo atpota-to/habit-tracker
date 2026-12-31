@@ -1,4 +1,4 @@
-// What a tracker has reached (pure; D-45, docs/design/leveling.md): a goal that
+// What a tracker has reached (pure; D-46, docs/design/leveling.md): a goal that
 // builds over time, one of its checkpoints, or every step of a project, written
 // down on the tracker as `reached` when it happens. The rest of a goal is
 // worked out and never stored; this is stored because it can't be worked out

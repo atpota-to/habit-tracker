@@ -72,7 +72,7 @@ public struct Checkpoint: LexiconObject {
     public var name: String? { get { read("name") } set { write("name", newValue) } }
 }
 
-/// `#reached` (web D-45): something a tracker reached, and when it was written
+/// `#reached` (web D-46): something a tracker reached, and when it was written
 /// down. `Reached` (Util/) says what goes in and what comes off; `Leveling`
 /// counts them, both from the raw list, as the JS does.
 public struct ReachedMark: LexiconObject {

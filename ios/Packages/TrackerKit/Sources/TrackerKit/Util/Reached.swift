@@ -1,5 +1,5 @@
 // What a tracker has reached (docs/ios/port/04-utils-core.md §2.22;
-// `src/utils/reached.js`, D-45): a goal that builds over time, one of its
+// `src/utils/reached.js`, D-46): a goal that builds over time, one of its
 // checkpoints, or every step of a project, written down on the tracker as
 // `reached` when it happens. The rest of a goal is worked out and never stored;
 // this is stored because it can't be worked out later: a target raised, a plan

@@ -1,5 +1,5 @@
 // Writes down what a tracker reached (docs/ios/port/02-store.md §2.24;
-// `src/app/effects/GoalWatcher.jsx`, D-45), each time the account's records
+// `src/app/effects/GoalWatcher.jsx`, D-46), each time the account's records
 // change: what is new since the last look is worked out by `Reached`. The web
 // does it in the watcher that says it; here that one runs only while there is a
 // window, and a goal can be reached by a log Siri makes with none.

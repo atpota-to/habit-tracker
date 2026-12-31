@@ -1,5 +1,5 @@
 // What a tracker reached, written down in the store (docs/ios/port/02-store.md
-// §2.24; `trackerStore.js#recordReached`, `GoalWatcher.jsx`; D-45).
+// §2.24; `trackerStore.js#recordReached`, `GoalWatcher.jsx`; D-46).
 
 import Foundation
 import Testing

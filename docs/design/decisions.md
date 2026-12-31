@@ -55,7 +55,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
 | D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
 | D-44 | What a pasted link shows | P19.1 to P19.3, `docs/OG.md` | decided |
-| D-45 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
+| D-46 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -78,7 +78,7 @@ trackers and the numbered details are defaults, and group size is still theirs t
 D-44 (what a pasted link shows) is the owner's of the same day: they picked
 the Board from three drawn options; its numbered details are defaults chosen
 while building.
-D-45 (levels) is the owner's of the same day too, drafted for them and taken with
+D-46 (levels) is the owner's of the same day too, drafted for them and taken with
 one change.
 
 ---
@@ -1528,7 +1528,7 @@ iOS app is untouched: it shares the same links.
 
 ---
 
-## D-45 · What earns XP, what a level costs, and the badges
+## D-46 · What earns XP, what a level costs, and the badges
 
 **Question.** The owner asked for levels to feel rich, meaningful and fun, and
 for new scoring to be drafted for approval. Which rules?
@@ -1543,8 +1543,8 @@ four days logged earns XP; what can be made in one sitting is capped; a log
 written more than a week late earns none. Check-ins themselves stay out of XP,
 as D-2 has it.
 
-Built: the score and the curve (P20.2), XP for goals, finished projects and
-checkpoints (P20.3), and the badges and the check-in summary's line (P20.4). Two
+Built: the score and the curve (P21.2), XP for goals, finished projects and
+checkpoints (P21.3), and the badges and the check-in summary's line (P21.4). Two
 rules changed while building. The draft counted the first 20 steps of each project,
 which making more projects gets round, so it is three steps a day instead. And it
 asked for a limit a day on goals besides one a month on each tracker; that is three

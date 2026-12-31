@@ -22,7 +22,7 @@ import Foundation
 
 // MARK: XP
 
-/// `XP` and `XP_CAPS`: what each thing scores, and how many of it do (D-45,
+/// `XP` and `XP_CAPS`: what each thing scores, and how many of it do (D-46,
 /// `docs/design/leveling.md`).
 public enum XPWeights {
     /// A day's first, second, third and fourth tracker; no more after. One

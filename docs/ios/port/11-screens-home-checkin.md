@@ -1464,7 +1464,7 @@ started from `TrackerApp`) that:
   it calls `CelebrationCenter.retract(id)` and forgets them. The web
   passes the first event's `kind` with the celebration; nothing reads it,
   so the port drops it. The web's watcher also writes down what was reached
-  (P20.3); here 02 §2.24's `ReachedRecorder` does, window or none (C-305).
+  (P21.3); here 02 §2.24's `ReachedRecorder` does, window or none (C-305).
   Vectors (`1113w/watcher.mjs`: `GoalWatcher.jsx`'s title and
   `completionUndone` run verbatim over check-timeprojgame's fixture, the
   groups `checkpoints: where each stands, by its figure and day
@@ -3176,7 +3176,7 @@ top padding, the foot at the column's bottom):
    count above 1) · `Weeks you checked in {once | twice | n times}.` (a
    weekly count) · `Days you checked in.` (anytime)); hidden when the streak
    is under 1; accessibility label `Check-in streak, 24 days`.
-   **What it earned** (web P20.4, D-45), 10 pt under it: one line on `--fill` with the
+   **What it earned** (web P21.4, D-46), 10 pt under it: one line on `--fill` with the
    same radius, 12×20 padding, `36 XP` (body, heavy) and at the other end `140 to
    level 8` (caption, `dim`), under each other where they don't fit; label `This
    check-in earned 36 XP`, value `140 to level 8`. The words are
@@ -5630,5 +5630,5 @@ account's handle alone, so its row keeps its height.
 
 ## Update log (2026-12-31: what a check-in earned)
 
-Web D-45, P20.4. §5: the summary's XP line, under the streak. §2.11: what was reached is
+Web D-46, P21.4. §5: the summary's XP line, under the streak. §2.11: what was reached is
 written down by 02's `ReachedRecorder`, not by the watcher.

@@ -2,7 +2,7 @@
 // `src/screens/achievements/Achievements.jsx`): your level, the badge you wear
 // beside your name, the ones still to earn, and where your XP came from.
 //
-// Badges come in families (a streak of 7, 30, 100 and 365 days; D-45): the
+// Badges come in families (a streak of 7, 30, 100 and 365 days; D-46): the
 // choice offers the furthest of each, and Still to earn only the next one, the
 // nearest first with how far along it is ("24 of 30"), the first with a bar.
 //

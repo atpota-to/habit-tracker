@@ -108,7 +108,7 @@ if (readLexicon('challenge')?.defs?.goal?.properties?.checkpoints || readLexicon
     errors++
   }
 }
-// What was reached and when (D-45), on every tracker lexicon and nowhere else.
+// What was reached and when (D-46), on every tracker lexicon and nowhere else.
 parity('reached', ['number', 'time', 'list', 'dataset', 'game', 'project'])
 for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
   const r = readLexicon(n)?.defs?.main?.record?.properties?.reached
@@ -118,7 +118,7 @@ for (const n of ['number', 'time', 'list', 'dataset', 'game', 'project']) {
   }
 }
 if (JSON.stringify(readLexicon('challenge') || {}).includes('"reached"')) {
-  console.error('✗ challenge: its template never carries what a tracker reached (D-45)')
+  console.error('✗ challenge: its template never carries what a tracker reached (D-46)')
   errors++
 }
 parity('metric', ['number', 'time', 'dataset'])

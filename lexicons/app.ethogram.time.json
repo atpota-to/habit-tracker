@@ -76,7 +76,7 @@
             "type": "array",
             "maxLength": 500,
             "items": { "type": "ref", "ref": "#reached" },
-            "description": "what this tracker has reached, oldest first (#reached, decision D-45). Written down as it happens, so raising a target or starting again takes nothing back; one taken back the same day is removed. Read for the owner's level and badges. Never carried by a copy or a challenge's template."
+            "description": "what this tracker has reached, oldest first (#reached, decision D-46). Written down as it happens, so raising a target or starting again takes nothing back; one taken back the same day is removed. Read for the owner's level and badges. Never carried by a copy or a challenge's template."
           },
           "source": {
             "type": "ref",
@@ -248,7 +248,7 @@
     },
     "reached": {
       "type": "object",
-      "description": "Something reached, and when (D-45): a goal that builds over time, one of its checkpoints, or every step of a project. Never written for a goal that reads a value kept in the owner's private space: that it was reached would say something about the value.",
+      "description": "Something reached, and when (D-46): a goal that builds over time, one of its checkpoints, or every step of a project. Never written for a goal that reads a value kept in the owner's private space: that it was reached would say something about the value.",
       "required": ["kind", "at"],
       "properties": {
         "kind": {
