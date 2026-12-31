@@ -138,7 +138,9 @@ src/
                         locked with their reason, P8.3); useArea (an area's
                         page: the join and its edits, P8.4); useLibrarySheet
                         and useCatalogSearch (Books and Films' sheet: its
-                        access, its saves, the search, P10)
+                        access, its saves, the search, P10);
+                        useAppSuggestions (the trackers the account's other
+                        apps suggest, read once and kept in memory, D-45)
   utils/                kept logic plus new pure models (checkin.js,
                         homeModel.js, trackerGlyph.js, trackerPage.js,
                         ownRecords.js, ...); units.js, figures.js,

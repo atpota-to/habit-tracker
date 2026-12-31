@@ -21,7 +21,7 @@ import { NEW_TRACKER_PATH } from '../../../app/nav.js'
 import { useConnectionEditor } from '../../../hooks/useConnectionEditor.js'
 import { useCheckinConfig, useTrackers } from '../../../state/trackerStore.js'
 import { askedIn } from '../../../utils/trackerPage.js'
-import { changesSource, checkinStopWords, recountWords, summaryRows } from '../../../utils/connectionForm.js'
+import { changesSource, checkinStopWords, pastFromOf, recountWords, summaryRows } from '../../../utils/connectionForm.js'
 import { shortDate } from '../../../utils/dates.js'
 import { colorIdOf } from '../../../utils/trackerGlyph.js'
 import ConnectionFields, { autoUnitHint } from './ConnectionFields.jsx'
@@ -204,7 +204,7 @@ export default function ConnectionSection({ tracker, online = true, onConnected,
     body = (
       <div className={f.stack}>
         <ul className={f.reads}>
-          {summaryRows(c).map((r) => (
+          {summaryRows(c, { pastFrom: pastFromOf(c, entries) }).map((r) => (
             <li key={r.id} className={f.readRow}>
               <span className={f.readTitle}>{r.title}</span>
               <span className={f.readValue}>{r.value}</span>

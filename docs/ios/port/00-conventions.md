@@ -12,7 +12,7 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-139; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-140; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
@@ -20,7 +20,7 @@ to I-108 the 2026-12-16 and 2026-12-17 updates' (web `ddecb23` and `2ac5180`),
 I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
 raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
 I-134 those of 26, I-135 that of emoji and any colour (web D-37,
-2026-12-28), and I-136 to I-139 those of the web's changes of 2026-12-31
+2026-12-28), and I-136 to I-140 those of the web's changes of 2026-12-31
 that the app doesn't carry. The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
@@ -155,6 +155,33 @@ second line, one section of words, three cards (I-139). `landingModel.js`
 and `landingSample.js` are unchanged and no exporter reads
 `landingFeatures.js`, so none was run, and no Swift changed: the session was
 on Linux and compiled nothing.
+
+**Trackers suggested from the account's other apps (web D-45, plan Phase 20;
+2026-12-31).** Not carried (I-140). The web's first run and its New tracker
+read the other apps' records already in the account's repo and offer
+trackers that count them (`src/utils/appSuggestions.js`,
+`hooks/useAppSuggestions.js`, `trackerStore#readOtherApps`); one made in
+first run starts with its last 30 days, or everything for Books and Films
+(`trackerStore#importPastFrom`, `seedOnboarding`'s `past`). Four things the
+specs quote changed with it, and the Swift is as it was: (1)
+`firstRun.js#joinSentence` has a sentence where it answered nothing, when
+every pick is one no check-in can ask about: `Bluesky posts stays on
+Trackers, with nothing for a check-in to ask.` (`FirstRun.joinSentence`
+still answers the empty string there; 05, 11); (2)
+`firstRunIdeas.js#ideaIndex(extra, lead)` takes the suggestions as a second
+list, and `firstRun.js#seedItemsFor` gives a suggestion's item a `past`
+(neither changes what the exporter reads, which passes no suggestions); (3)
+`connection.js#KNOWN_SOURCES` ends with two more sources, `app.rocksky.scrobble`
+(`Rocksky scrobbles`) and `network.cosmik.card` (`Semble cards`), which the
+app's list doesn't have (04, 05, 12); (4) `connectionForm.js#summaryRows`
+takes `{ pastFrom }` and its past row can read `From 1 Dec`, between `Not
+brought in` and `Brought in 31 Dec` (`pastFromOf`; 05, 12).
+`export-trackerkit-data.mjs` was run, since the harness has a new variant,
+`other-apps`: it wrote `fixture-other-apps.json`, the variant's name in
+`fixture-default.json` and its vector in `preview-worlds-london.json`, and
+nothing else. No Swift changed, and none was compiled or run: the session
+was on Linux and could not fetch a toolchain, so the new vector has not been
+through `PreviewWorldTests` or `PreviewStoreTests`.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3224,6 +3251,9 @@ under "Trackers and the boot screen" at the end.
 **Raised by the web's landing recut (2026-12-31): I-139**, under "The
 landing" at the end.
 
+**Raised by the web's D-45 (2026-12-31): I-140**, under "First run and From
+another app" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4225,6 +4255,25 @@ landing" at the end.
   vectors and `GatePhaseTests` with it). **Default: (a)**, until it can be
   seen on a Mac whether the iPad's boot moves at all. Touches 11.
 
+**First run and From another app** (web D-45, plan Phase 20, 2026-12-31)
+
+- **I-140 Trackers suggested from the account's other apps.** On the web,
+  first run's first step has a section, `From your other apps`, and New
+  tracker's From another app opens with the same rows: trackers that count
+  what teal.fm, Rocksky, Bookhive, Popfeed, Semble or standard.site already
+  keep in the account, each with a figure from the records' own dates, none
+  ticked. One made in first run starts with its last 30 days (everything for
+  Books and Films), and the setup step says so. The iOS app has none of it,
+  and its first run, connection form and settings rows read as before D-45
+  (the four differences are in the front matter). Options: (a) left so; (b)
+  the port: `appSuggestions.js` to TrackerKit with a fixture from an
+  exporter, `readOtherApps` and `importPastFrom` in the store,
+  `joinSentence`'s new sentence, the two known sources and `pastFromOf`,
+  then the section in `IdeasStep` and the rows in the connection form, with
+  09's and 14's rules for what a library tracker is. **Default: (a)**, until
+  it can be built and seen on a Mac; the owner asked for the web first.
+  Touches 02, 04, 05, 11, 12, 14.
+
 **Numbers that name no question**
 
 - **I-65, I-67, I-69 and I-72.** 06's, 07's, 08's and 09's reconcile logs
@@ -4240,7 +4289,14 @@ landing" at the end.
 **What was reached, and the badges (2026-12-31; web D-46, P21.3 and P21.4).** The
 front matter says what came. §4.1: `Util/Reached.swift` and
 `Store/ReachedRecorder.swift`. §7: C-305 new. The next free numbers are 306 for a
-ruling and 140 for an owner question.
+ruling and 141 for an owner question.
+
+**Trackers suggested from the account's other apps (2026-12-31; web D-45,
+plan Phase 20).** The front matter says what the web changed and that none of
+it is carried. §8: I-140 new. `export-trackerkit-data.mjs` was run for the
+harness's new `other-apps` variant (three files written). No Swift changed
+and none was compiled or run. The next free numbers are 305 for a ruling and
+141 for an owner question.
 
 **The web's landing under its board, recut (2026-12-31).** The front matter
 says what the web changed and that none of it is carried. §8: I-139 new.

@@ -188,6 +188,32 @@
   gap: var(--s-2);
 }
 
+/* "From your other apps" (D-45): a heading, its one line, the rows. */
+.apps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.appsHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 6px;
+}
+
+.appsNote {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+
+.appsMore {
+  align-self: flex-start;
+}
+
 .other {
   margin: 0;
   display: flex;
