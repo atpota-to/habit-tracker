@@ -86,7 +86,8 @@ struct BoardMenu: View {
     }
 
     private var items: [MenuItem] {
-        var items = [MenuItem(title: "Rename the board") { controls.open(.rename(dashboard)) }]
+        // View only past the free limit (D-43).
+        var items = dashboard.overLimit == nil ? [MenuItem(title: "Rename the board") { controls.open(.rename(dashboard)) }] : []
         if let post { items.append(MenuItem(title: "Share to Bluesky") { controls.share(post) }) }
         items.append(MenuItem(title: "New board") { controls.open(.new) })
         items.append(MenuItem(title: "Delete the board", role: .destructive, separated: true) {

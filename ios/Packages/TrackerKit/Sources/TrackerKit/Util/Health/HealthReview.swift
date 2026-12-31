@@ -33,7 +33,7 @@ public enum HealthReview {
         var reading: [String: HealthLink] = [:]
         var names: [String: String] = [:]
         for t in trackers where Workout.storedSportOf(t) != nil {
-            guard !t.tracker.isArchived, let entry = device.trackers[t.uri], entry.syncHere,
+            guard !t.isReadOnly, let entry = device.trackers[t.uri], entry.syncHere,
                   let link = HealthGate.effectiveLink(record: t.tracker.health, device: entry)?.link else { continue }
             reading[t.uri] = link
             names[t.uri] = t.tracker.name
@@ -70,7 +70,7 @@ public enum HealthReview {
     /// rest doesn't.
     private static func status(_ state: HealthLinkState?, _ summary: HealthLinkSummary, _ tracker: HealthTrackerFacts,
                                fillsIn: Bool, here: Bool) -> HoldReason? {
-        if tracker.archived { return .archived }
+        if let paused = tracker.pausedFor { return paused }
         guard here else { return nil }
         if summary.read, !fillsIn { return .notReader }
         switch state {

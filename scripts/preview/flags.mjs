@@ -550,7 +550,7 @@ export function absentName(arg) {
 
 /**
  * --limits <trackers>[/<boards>]: what the fake BFF says the app allows without
- * supporting it (D-42): `{ trackers, boards }`, null for no limit. "5/1" is
+ * supporting it (D-43): `{ trackers, boards }`, null for no limit. "5/1" is
  * five active trackers and one custom board, "5" five trackers alone, "-/1"
  * one board alone.
  */

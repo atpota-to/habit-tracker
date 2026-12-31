@@ -54,7 +54,7 @@ import { isReadOnly } from './limits.js'
 const LOGGABLE_SUBSTRATES = ['number', 'time', 'list', 'dataset']
 
 // Trackers an agent should be pointed at: loggable, not archived nor past the
-// free limit (D-42), and not
+// free limit (D-43), and not
 // auto-tracked from a connected lexicon (those entries are owned by the app's
 // sync — a hand-written entry would just get reconciled away). Connections are
 // Number-only, so only `number` trackers can carry one. Never a tracker in a

@@ -89,7 +89,8 @@ public extension TrackerStore {
         for item in items {
             let id = item.id.flatMap { $0.isEmpty ? nil : $0 }
             if let id, uris[id] != nil { continue }
-            guard let tracker = createTracker(item.substrate, fields: item.fields) else { continue }
+            // No room for the rest (D-43).
+            guard let tracker = createTracker(item.substrate, fields: item.fields) else { break }
             if let id { uris[id] = tracker.uri }
             made.append(tracker)
         }

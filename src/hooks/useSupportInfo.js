@@ -24,7 +24,7 @@ import {
  *   nothing this account already knew: a known supporter stays one until the
  *   backend answers otherwise.
  * - Every answer is also kept on this device (state/limitsStore.js), which is
- *   what the free limits go by (D-42); app/effects/LimitsWatcher.jsx asks at
+ *   what the free limits go by (D-43); app/effects/LimitsWatcher.jsx asks at
  *   sign-in and as the app comes back, whatever page is open.
  * - `support(plan)` ('monthly' | 'yearly') starts checkout, a full-page
  *   redirect; signed out it toasts instead. `manage()` opens the billing

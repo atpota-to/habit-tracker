@@ -1933,7 +1933,7 @@ Just you).
   There is no field to type an address in: it is the account's, from its
   host.
 
-- **Free limits and Support the app** (D-42; not drawn; every word is
+- **Free limits and Support the app** (D-43; not drawn; every word is
   `utils/limits.js`'s, with the numbers the server sends). Nothing is said
   while there is room. The sentence comes where the limit is met, always with
   Support the app beside it (secondary, never the page's primary), and no
@@ -3059,7 +3059,7 @@ accessibility, product and privacy, a first-time user) led to:
     - **iOS** has neither (plan P17.3).
     - **The words** on both, and the policy's lines, have had no legal
       review.
-42. **Free limits** (§6; D-42). No artboard draws them. What they leave open:
+43. **Free limits** (§6; D-43). No artboard draws them. What they leave open:
     - **Which trackers stay usable** is by age alone, so using a newer one
       means archiving older ones. Nothing lets you pick, which would take a
       record of its own.
@@ -3068,4 +3068,4 @@ accessibility, product and privacy, a first-time user) led to:
       it: its trackers say so where they are, and nothing else does.
     - **The end of support** is said on the Support sheet alone in those 30
       days.
-    - **Group size** (D-42, "Open").
+    - **Group size** (D-43, "Open").

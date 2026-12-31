@@ -812,7 +812,7 @@ await group("Stripe checkout: the session's DID and a plan name, never the body'
   ok(r.statusCode === 503 && created.length === 0, 'Stripe not configured → 503');
 });
 
-await group('when support ended, the free limits and the status that says both (D-42)', async () => {
+await group('when support ended, the free limits and the status that says both (D-43)', async () => {
   const day = 86400000;
   const at = (n) => new Date(NOW + n * day).toISOString();
   const row = (over) => ({ did: ALICE, provider: 'stripe', state: 'inactive', tier: 'monthly', counts: true, signed_at: at(-10), updated_at: at(-1), ...over });

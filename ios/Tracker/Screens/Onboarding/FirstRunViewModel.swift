@@ -69,7 +69,7 @@ import UIKit
             defaultVisibility: store.defaultVisibility,
             hasProfile: EffectiveProfile.resolve(store.profile?.profile, session: me).hasCustom,
             sessionName: me?.displayName ?? "", sessionHandle: me?.handle ?? "", referrer: store.pendingReferrer,
-            hasHealth: store.healthIsAvailable)
+            hasHealth: store.healthIsAvailable, room: store.room)
     }
 
     /// When Bluesky is worth asking, or asking again.
@@ -312,7 +312,11 @@ import UIKit
         let items = FirstRun.seedItems(ideas, visibility: visibility, skip: Set(state.uris.keys), now: now,
                                        system: cx.store.unitsViewer.system, cal: cx.clock.cal)
         for item in items {
-            guard let made = cx.store.seedOnboarding(items: [item], groups: []).first else { throw NotMade() }
+            guard let made = cx.store.seedOnboarding(items: [item], groups: []).first else {
+                // No room for the rest (D-43), and the store said so.
+                if cx.store.room.isFull { break }
+                throw NotMade()
+            }
             guard let idea = ideas.first(where: { JSText.utf8Equal($0.id, item.id ?? "") }) else { continue }
             state.made(idea, uri: made.uri)
             if let preset = filled[idea.id] { link(preset, to: made.uri) }

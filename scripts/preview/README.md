@@ -348,7 +348,7 @@ accessibility tree).
                      configured (no subscription), supporter (an active one), appstore
                      (an active one through the App Store only), appstore-ending (that one
                      cancelled, not over yet), patreon or ended (over ten days ago)
---limits <t>[/<b>]   what the app allows without supporting it (D-42): so many active trackers
+--limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers
                      and custom boards (5/1, 5, -/1); brings --stripe configured
 --report <mode>      what the fake BFF's /moderation/report answers (below): sent (default) |
                      not-set-up | signed-out | rate-limited | error | hold
@@ -1239,7 +1239,7 @@ node scripts/preview/shoot.mjs --stripe configured --verbose /settings --click "
 
 ## `--limits <trackers>[/<boards>]`
 
-The free limits the same answer carries (D-42): `5/1` leaves the sample
+The free limits the same answer carries (D-43): `5/1` leaves the sample
 account's five oldest active trackers in use and the rest read only, and the
 older of the `dashboards` variant's boards editable. A supporter
 (`--stripe supporter`) or `--stripe ended` lifts them. What a run says of them

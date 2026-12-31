@@ -53,6 +53,9 @@ public struct JoinChallengeState: Sendable, Hashable {
         return card.blocker ?? ""
     }
 
+    /// Join does nothing: a copy is chosen, and there is no room for one.
+    public func isRefused(_ model: JoinModel) -> Bool { choice == JoinModel.copyValue && model.copyRefusal != nil }
+
     public enum Join: Sendable, Hashable {
         /// Count it with this tracker. `copiesHealth`: its box is ticked, so
         /// its figures are copied in first.
@@ -66,6 +69,7 @@ public struct JoinChallengeState: Sendable, Hashable {
     public mutating func join(_ model: JoinModel, inSpace: Bool, cards: Cards = [:]) -> Join? {
         guard !busy, blocker(cards).isEmpty, cards[choice]?.disabledReason == nil else { return nil }
         if choice == JoinModel.copyValue {
+            guard model.copyRefusal == nil else { return nil }
             busy = true
             return .copy(checkin: ask && !inSpace ? model.checkin?.id : nil)
         }

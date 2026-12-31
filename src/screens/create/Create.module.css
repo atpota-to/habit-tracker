@@ -111,7 +111,7 @@ div.body {
   }
 }
 
-/* No room for another tracker (D-42): the page is its title and why. */
+/* No room for another tracker (D-43): the page is its title and why. */
 .full {
   display: flex;
   flex-direction: column;

@@ -39,7 +39,7 @@ export default function TrackerFoot({ tracker, size = 'lg', className }) {
   const color = colorIdOf(tracker)
   // A timer's foot chooses the category before Start (time/TimeFoot); a
   // game's starts, scores and ends a match (game/GameFoot). Archived, they
-  // fall through to Unarchive, and past the free limit (D-42) to Support the
+  // fall through to Unarchive, and past the free limit (D-43) to Support the
   // app, but for a match in play, which can still be ended.
   const substrate = substrateOf(tracker)
   const ending = !tracker.value?.archivedAt && substrate === 'game' && !!liveMatchRkey(entries)

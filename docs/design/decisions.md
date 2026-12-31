@@ -52,7 +52,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-39 | Trackers opens on the board | the tab bar, the sidebar, every plain way to Trackers | decided |
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
-| D-42 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
+| D-43 | What is free, and what supporting unlocks: active trackers and custom boards | the store, every screen that logs or makes a tracker or a board, the Support sheet, the Terms | decided; the details are defaults, group size open |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -70,7 +70,7 @@ D-40 and D-41 (the terms, and the account's email address) are the owner's of
 while building. D-41 stands on the owner's earlier email branch (#170: the
 address at sign-in, two opt-ins, sending through Resend), which the owner
 chose to keep the same day.
-D-42 (the free limits) is the owner's of the same day; its numbers and numbered
+D-43 (the free limits) is the owner's of the same day; its numbers and numbered
 details are defaults, and group size is still theirs to decide.
 
 ---
@@ -1335,7 +1335,7 @@ Chosen while building, and open to change:
     address is kept. The App Store privacy label has to say so before a build
     goes to review (`docs/ios/app-review.md`).
 
-## D-42 · What is free, and what supporting unlocks
+## D-43 · What is free, and what supporting unlocks
 
 Until now supporting the app gave a badge and nothing else
 (`docs/SUPPORTERS.md`), and nothing in the app was limited. The owner asked for

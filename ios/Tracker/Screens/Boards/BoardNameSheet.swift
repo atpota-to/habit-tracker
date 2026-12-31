@@ -6,6 +6,7 @@ import TrackerKit
 
 struct BoardNameSheet: View {
     private let controls: BoardControlsViewModel
+    private let isNew: Bool
     @State private var state: BoardNameState
     /// Written: the name is taken now, by this very board, and the sheet says
     /// nothing of it on its way out.
@@ -16,12 +17,26 @@ struct BoardNameSheet: View {
     /// - Parameter board: The one to rename; nil makes one.
     init(board: DashboardRef? = nil, controls: BoardControlsViewModel) {
         self.controls = controls
+        isNew = board == nil
         _state = State(initialValue: BoardNameState(renaming: board))
     }
 
     var body: some View {
-        let error = isDone ? "" : state.error(store.dashboards)
+        // Said in place of the form (D-43).
+        if isNew, !isDone, store.room.hasNoBoard { full } else { form }
+    }
+
+    private var full: some View {
         SheetScaffold(title: state.title, onClose: close) {
+            LimitNote(LimitsWords.boardsFull(store.room.limits?.boards ?? 0))
+        } footer: {
+            Button("Close", action: close).buttonStyle(.concept(.secondary, full: true))
+        }
+    }
+
+    private var form: some View {
+        let error = isDone ? "" : state.error(store.dashboards)
+        return SheetScaffold(title: state.title, onClose: close) {
             VStack(alignment: .leading, spacing: Space.s4) {
                 ConceptField(
                     label: "Name", text: $state.name, prompt: "Weekly review", error: error.isEmpty ? nil : error,

@@ -695,7 +695,7 @@ export function soFarToday({ trackers = [], entriesByTracker = {}, config = null
  * (no projects), split into what has nothing logged today and what has,
  * in check-in order then store order: { todo: Tracker[], done: Tracker[],
  * all: Tracker[] } (`all` is both in that order, for steadySplit). An
- * auto-tracked tracker, or one past the free limit (D-42), is never "to
+ * auto-tracked tracker, or one past the free limit (D-43), is never "to
  * log": it shows only once it has something today.
  */
 export function todayTrackers({ trackers = [], entriesByTracker = {}, config = null, now }) {

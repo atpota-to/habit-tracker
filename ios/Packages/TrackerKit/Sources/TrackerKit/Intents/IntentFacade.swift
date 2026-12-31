@@ -53,6 +53,7 @@ public struct TrackerSnapshot: Sendable, Hashable, Codable, Identifiable {
     /// It fills in, whether or not it takes a hand log too: nothing to do about
     /// it today.
     public var fillsIn: Bool
+    /// It takes no log: archived, or past the free limit (D-43).
     public var isArchived: Bool
     public var isMood: Bool
     /// Its Apple Health figures show only in the app (25 §3.6, C-85).

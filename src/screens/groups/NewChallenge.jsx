@@ -534,7 +534,7 @@ export default function NewChallenge() {
     }
   }
 
-  // Taking part in your own needs a tracker, and there is no room for a new one (D-42).
+  // Taking part in your own needs a tracker, and there is no room for a new one (D-43).
   const full = room.trackers === 0 && !bindsAsIs(tracker, draft, spaceOf) ? trackersFullWords(room) : ''
 
   const create = async () => {

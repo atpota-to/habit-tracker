@@ -33,7 +33,7 @@ export function oneTapFor(tracker, entries = [], running = null) {
   const v = tracker.value || {}
   const name = v.name || 'this tracker'
   const substrate = substrateOf(tracker)
-  // Past the free limit a clock already running can still be stopped (D-42).
+  // Past the free limit a clock already running can still be stopped (D-43).
   const stoppable = substrate === 'time' && !v.archivedAt && running && running.trackerUri === tracker.uri
   if (isReadOnly(tracker) && !stoppable) return null
 

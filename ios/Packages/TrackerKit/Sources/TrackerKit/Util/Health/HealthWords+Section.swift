@@ -89,7 +89,7 @@ extension HealthWords {
         case .unavailableHere(let s):
             return HealthSection(rows: [HealthRowWords(name, "On an iPhone or iPad")], notes: elsewhere(s))
         case .paused:
-            return HealthSection(rows: [HealthRowWords(name, "Paused while archived")])
+            return HealthSection(rows: [HealthRowWords(name, tracker.archived ? pausedArchived : pausedPastLimit)])
         }
     }
 
@@ -305,7 +305,8 @@ extension HealthWords {
         let held: String? = switch status {
         case .needsAccess: "Needs to ask again"
         case .notAllowed: "Saving not allowed"
-        case .archived: "Paused while archived"
+        case .archived: pausedArchived
+        case .pastLimit: pausedPastLimit
         case .widened: "Copying waits"
         case .notReader: reader.map { "Read by \(named($0))" } ?? notReadHere
         default: nil
@@ -313,6 +314,10 @@ extension HealthWords {
         return [uses.joined(separator: ", "), figures, held].compactMap { $0 }.filter { !$0.isEmpty }
             .joined(separator: " · ")
     }
+
+    private static let pausedArchived = "Paused while archived"
+    /// Past the free limit (D-43).
+    private static let pausedPastLimit = "Paused while read only"
 
     public static let stopEverything = "Stop everything"
 

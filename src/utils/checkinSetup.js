@@ -173,7 +173,7 @@ const inSpace = (t) => !!t && (!!t.space || isSpaceUri(t.uri))
 /**
  * Can a check-in ask this tracker? The one rule the setup shares with the
  * flow (utils/checkin.js#classify, utils/checkinFlow.js#sequenceFor):
- * present, not archived nor past the free limit (D-42), not in a space and not auto-tracked (a connected
+ * present, not archived nor past the free limit (D-43), not in a space and not auto-tracked (a connected
  * tracker fills itself in, so no card asks it).
  */
 export const canAsk = (t) => isLive(t) && !inSpace(t) && !hasConnection(t)
@@ -564,7 +564,7 @@ export function notAskedWhy(t) {
  *      archived, connected, why }]
  * A space tracker is never added; an auto-tracked one isn't either, but one
  * already in the check-in can be taken out. Archived trackers, and those past
- * the free limit (D-42), appear only while they are in the check-in (so you can
+ * the free limit (D-43), appear only while they are in the check-in (so you can
  * take them out).
  */
 export function trackerChoices(trackers, included = []) {

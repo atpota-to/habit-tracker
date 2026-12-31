@@ -61,8 +61,11 @@ elsewhere · 12 owner questions · verification log.
   Period on (16 days), no free trial, offers, commitment plans or bundles
   in v1.
 - **What supporters get** is exactly what the web sheet promises and no more:
-  "Support pays for running the app, and a supporter badge shows beside your
-  name. Nothing you track depends on it." The badge shows on every surface
+  the badge, and no free limits (web D-43; 00 C-304): "Support pays for running
+  the app. You can keep as many active trackers and custom boards as you like,
+  and a supporter badge shows beside your name." While the server sets no
+  limits it is "Support pays for running the app, and a supporter badge shows
+  beside your name." The badge shows on every surface
   that already shows it (You's head, feed cards, replies, the leaderboard,
   profiles), on iOS and the web, for as long as the subscription lasts.
 - **No other way to pay on iOS.** The app shows no Stripe checkout, Patreon
@@ -170,7 +173,7 @@ changed only in comments (the badge's set read is the same query).
 All three are fixed as built (S0.7): 027's view has `did` and `status`
 only, Stripe writes its own entitlement rows, and `docs/SUPPORTERS.md`
 ("What a supporter gets: the badge, and nothing more") and CLAUDE.md
-("Three ways in, one badge") promise the badge alone. The build's review
+("Three ways in, one badge") promised the badge alone until D-43 (00 C-304). The build's review
 found three more, fixed there too: the view as §5.3 first wrote it still
 listed everyone who had ever supported, as `inactive` (SEC-2: it now lists
 current supporters only); checkout took the DID from the form (SEC-3: it
@@ -320,7 +323,7 @@ added to a draft submission with app versions).
 | Type, duration | auto-renewable, 1 month | auto-renewable, 1 year |
 | Group level | 1 | 1 (same level: switching is a crossgrade, the change applies at the next renewal, and nobody can hold both) |
 | Display name (en, ≤ 30) | `Supporter, monthly` | `Supporter, yearly` |
-| Description (en, ≤ 45) | `A supporter badge beside your name.` | same |
+| Description (en, ≤ 45) | `No limit on trackers or boards, and a badge.` | same |
 | Price | the App Store price point nearest the web's Stripe monthly price | nearest the Stripe yearly price |
 | Availability | every storefront the app is in | same |
 | Family Sharing | **off** | **off** |
@@ -345,14 +348,16 @@ it on by mistake lights no badge.
 
 ### 3.2 What a supporter gets on iOS (and nothing more)
 
+- No limit on active trackers or custom boards (web D-43; 00 C-304), where the
+  server sets one, and for 30 days after support ends.
 - The supporter badge (`SupporterBadge`, 13 §10.4) beside their name wherever
   the app already prints it, on iOS and on the web, for as long as the
   subscription is active or in its grace period.
 - `Supporter` as the Support row's value in Settings (not on You, whose
   head wears the badge).
 
-Nothing in tracking, check-ins, Health, intents or Apple Intelligence
-depends on it ("Nothing you track depends on it."). No feed prominence,
+No feature is only for supporters: tracking, check-ins, Health, intents and
+Apple Intelligence are everyone's, on the trackers in use. No feed prominence,
 credit, colour schemes or "advanced features" are promised or built
 (§1.2.3; I-4 / D-23: only rewards that exist). If supporters are ever given
 more, the sheet's sentence, the product description and §3.4's review notes
@@ -386,6 +391,9 @@ configuration step (F7.4), not an owner question.
     devices" test passes through the DID, not the Apple Account); the
     subscription funds an app under continuous development; periods are 1
     month and 1 year.
+  - Since D-43 it also lifts the limits on active trackers and custom boards
+    for as long as it lasts, which answers "ongoing value" better than a badge
+    alone (00 C-304).
   - *Against:* a reviewer may read a badge as a one-off cosmetic, not
     ongoing value.
   - **Plan B (I-47), prepared but not submitted:** a **non-renewing
@@ -428,7 +436,8 @@ configuration step (F7.4), not an owner question.
 - **Review notes (draft, ≤ 4000):** "Supporter (monthly or yearly) shows a
   supporter badge beside the subscriber's name throughout the app (the You
   tab, feed cards, replies, the leaderboard, profiles) and on the web app,
-  for as long as the subscription lasts. Nothing else depends on it. To see
+  for as long as the subscription lasts. It also lifts the limits on active
+  trackers and custom boards (app-review.md has the words as sent). To see
   it: sign in with the demo account below, open You, then All settings, then
   Support the app, and subscribe with a sandbox account. The badge appears on
   the You tab at once." plus the demo account (F7.3).
@@ -2865,7 +2874,8 @@ public enum SupportWords {
     public static let rowValue = "Supporter"
 
     // Descriptions (the sheet's lede). The first two are the web's.
-    public static let pitch = "Support pays for running the app, and a supporter badge shows beside your name. Nothing you track depends on it."
+    // With limits set, `LimitsWords.pitch` (00 C-304).
+    public static let pitch = "Support pays for running the app, and a supporter badge shows beside your name."
     public static let thanks = "You’re a supporter. Thank you."
     public static let didNotRenew = "Your support didn’t renew."
 
@@ -3688,7 +3698,14 @@ present from Settings.
 | `otherAppleAccount` | the backend says Apple, this device sees none (never while this account's own subscription is held here, ended) | `You’re a supporter. Thank you.` | `You support the app through the App Store with another Apple Account.` (none until this device's StoreKit reading arrives) | none | |
 
 Pitch = `Support pays for running the app, and a supporter badge shows beside
-your name. Nothing you track depends on it.` (web, verbatim). Renewal
+your name.`, or with limits set `Support pays for running the app. You can keep
+as many active trackers and custom boards as you like, and a supporter badge
+shows beside your name.` (web, verbatim; `LimitsWords.pitch`). To someone who
+isn't a supporter the sheet then says what there is without it, over the
+reading: `Without it you can keep 10 active trackers and 1 custom board.`, or
+for 30 days after support ended `Your support has ended. From 26 October you can
+keep 10 active trackers and 1 custom board, and the rest will be read only.`, in
+place of `Your support ended on …` (`LimitsWords.without`; 00 C-304). Renewal
 sentence = `It renews automatically until you cancel. To stop the next
 payment, cancel at least a day before it renews.` Offline line = `You’re
 offline. Supporting needs a connection.` (web, verbatim), shown, with every

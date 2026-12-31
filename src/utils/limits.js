@@ -1,4 +1,4 @@
-// What the app lets you use without supporting it (D-42): so many active
+// What the app lets you use without supporting it (D-43): so many active
 // trackers, so many custom boards. Pure: the store (state/trackerStore.js), the
 // screens, scripts/check-limits.mjs and the iOS app's Limits.swift, which is
 // held to it, all go by these rules.

@@ -26,7 +26,7 @@ public extension TrackerStore {
         guard let uri, let folder = folders.first(where: { $0.uri == uri }), Areas.isAreaFolder(folder, did: did) else { return nil }
         let members = Set(FolderSnapshot(folder, areaMembers(of: folder)).memberIDs)
         let shown = trackers.filter { members.contains($0.uri) && !$0.tracker.isArchived }
-        guard shown.contains(where: { $0.substrate != .project && !Connections.logsItself($0, device: health.device.entry($0.uri)) }) else { return nil }
+        guard shown.contains(where: { $0.substrate != .project && !$0.isReadOnly && !Connections.logsItself($0, device: health.device.entry($0.uri)) }) else { return nil }
         return Set(shown.map(\.uri))
     }
 

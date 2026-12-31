@@ -393,7 +393,7 @@ Flags
                        leaving the account's unset). The file name says -units-<s>
   --stripe <mode>      the fake BFF's /api/stripe/status: off | configured | supporter | appstore
                        | appstore-ending (cancelled, not over yet) | patreon | ended (ten days ago)
-  --limits <t>[/<b>]   what the app allows without supporting it (D-42): so many active trackers and
+  --limits <t>[/<b>]   what the app allows without supporting it (D-43): so many active trackers and
                        custom boards, as 5/1, 5 or -/1 (brings --stripe configured unless it is given)
   --report <mode>      the fake BFF's /moderation/report: sent (default) | not-set-up | signed-out
                        | rate-limited | error | hold (no answer before the shot: Send stays busy)

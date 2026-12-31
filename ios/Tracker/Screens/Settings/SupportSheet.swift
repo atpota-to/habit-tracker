@@ -8,6 +8,7 @@ import SwiftUI
 import TrackerKit
 
 struct SupportSheet: View {
+    @Environment(TrackerStore.self) private var store
     @Environment(SupportModel.self) private var support
     @Environment(AppStoreSupport.self) private var appStore
     @Environment(SyncStatus.self) private var sync
@@ -19,11 +20,13 @@ struct SupportSheet: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        let inputs = support.inputs(online: sync.online, signedIn: true, backendConfigured: services?.config.backendURL != nil)
+        let inputs = support.inputs(online: sync.online, signedIn: true, backendConfigured: services?.config.backendURL != nil,
+                                    reading: store.support)
         let now = clock.now()
-        let content = SupportSheetModel.resolve(inputs) { YouSettings.longDay($0, now: now, cal: clock.cal, locale: locale) }
+        let content = SupportSheetModel.resolve(inputs, now: now) { YouSettings.longDay($0, now: now, cal: clock.cal, locale: locale) }
         SheetScaffold(title: SupportWords.title, description: content.description) {
             VStack(alignment: .leading, spacing: Space.s2) {
+                if let without = content.without { SheetNote(without) }
                 if let reading = content.reading { SheetNote(reading) }
                 if !content.actions.isEmpty { actions(content).padding(.horizontal, 6) }
                 ForEach(content.notes, id: \.self) { SheetNote($0) }

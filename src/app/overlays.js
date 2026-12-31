@@ -12,7 +12,7 @@
 // openImportSheet, P8.6), 'accounts' (switching and adding accounts,
 // openAccounts, P9.1) and 'library' (a book or a film kept in Bookhive or
 // Popfeed, openLibrarySheet, D-31), and 'support' (Support the app,
-// openSupport: Settings' row and every place a free limit is met, D-42).
+// openSupport: Settings' row and every place a free limit is met, D-43).
 // These seven act as the account
 // (OVERLAY_NEEDS_ACCOUNT), so signed out (a public page, D-22) OverlayHost
 // closes one at once: signed out, the sign-in page lists the accounts. And
@@ -118,7 +118,7 @@ export function openAccounts(intent = null) {
   return openOverlay('accounts', { intent })
 }
 
-/** Support the app: what it lifts and how to (D-42). Drawn by screens/settings/SupportSheet.jsx. */
+/** Support the app: what it lifts and how to (D-43). Drawn by screens/settings/SupportSheet.jsx. */
 export function openSupport() {
   return openOverlay('support')
 }

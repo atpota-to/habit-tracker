@@ -176,9 +176,10 @@ import Observation
 
     /// What has to be picked before `trackThisToo`; nil when nothing has: an
     /// ordinary tracker, one in a group's space, and while it only says why it
-    /// waits.
+    /// waits. Nor with no room for another tracker (D-43), which
+    /// `trackThisToo` then says.
     public func asking(_ tracker: TrackerRef) -> WhoCanSeeAsk? {
-        guard space == nil, case .offer(_, nil, _) = copying(tracker) else { return nil }
+        guard space == nil, !cx.store.room.isFull, case .offer(_, nil, _) = copying(tracker) else { return nil }
         return WhoCanSeeAsk(TrackerPage.foreignCopy(tracker.value), name: name(of: tracker), starts: cx.store.defaultVisibility,
                             action: RemoteTrackerWords.trackThisToo)
     }
@@ -194,6 +195,8 @@ import Observation
             cx.toasts.push(waits.toast)
             return nil
         }
+        // No room for another past the free limit (D-43), and the store says so.
+        guard cx.store.refuseFull() == nil else { return nil }
         var source = TrackerSource(raw: [:])
         source.uri = uri
         source.did = did

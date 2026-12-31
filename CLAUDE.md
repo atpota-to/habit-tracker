@@ -39,8 +39,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-42, all
-  decided but D-42's group size (D-36's and D-42's numbered details are
+- `docs/design/decisions.md`: product decisions D-1 to D-43, all
+  decided but D-43's group size (D-36's and D-43's numbered details are
   defaults). Ask the owner rather than guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -365,7 +365,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `--pds error|hold[:<who>|:<method>|:<who>/<method>]` (someone's PDS failing,
   or one read: `hold:alex/listRecords` holds a page's entries while its record
   answers), `--referral`, `--share`,
-  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-42),
+  `--stripe`, `--limits <trackers>[/<boards>]` (the free limits, D-43),
   `--report`, `--terms accepted|due|fail` (the step that asks
   an account to accept the terms; without it nobody is asked), `--email
   kept|news|unconfirmed|none|fail` (a backend that keeps addresses:
@@ -775,7 +775,7 @@ Phase 13 is your Bluesky follows and blocks here (P13.1, P13.2, D-36); `sql/032`
 is in since 2026-12-28 and the consumer that fills it since 2026-12-29.
 Phase 14 is emoji and any colour (P14.1 to P14.4, D-37), in both
 apps. Phase 16 is Trackers opening on the board (D-39). Phase 18 is the
-free limits (D-42): "Free limits", below. Phase 17 is the terms
+free limits (D-43): "Free limits", below. Phase 17 is the terms
 step and the account's email address (P17.1, P17.2, D-40, D-41), on the
 server and the web, not in the iOS app:
 "Accepting the terms and the account's email", below.
@@ -1926,7 +1926,7 @@ is set up and you aren't one); Stripe returns to
 `/settings?support=…` (`hooks/useSupportReturn.js`); the badge is under Public
 profiles.
 
-**Free limits** (P18, D-42; `docs/SUPPORTERS.md`, "The free limits"). Without
+**Free limits** (P18, D-43; `docs/SUPPORTERS.md`, "The free limits"). Without
 supporting the app, so many active trackers and custom boards can be used at
 once (10 and 1 as decided); no feature is paid. The numbers are the backend's
 (`FREE_TRACKERS`, `FREE_BOARDS`; `backend/lib/limits.js`), sent by
@@ -1944,8 +1944,10 @@ rule 19). **The app enforces it and the server refuses no write**, since the
 outbox drops a refused write for good. `createTracker`, `createDashboard` and
 `toggleArchive` can refuse (null, null, `{ ok: false }`); `useRoom()` says what
 is left. UI: `screens/shared/LimitNote.jsx`, the Support sheet as an app overlay
-(`openSupport`), spec §6 "Free limits". Not in the iOS app yet (P18.5); group
-size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
+(`openSupport`), spec §6 "Free limits". iOS has the same rules and words
+(`Util/Limits/`, held to `utils/limits.js` by `Fixtures/limits.json`; iOS spec
+00, C-304), and Siri, widgets and Apple Health go by them: change one, change
+both. Group size on our own host is open (P18.6). Preview: `--limits 5/1`, `--stripe ended`.
 
 **Moderation** (`sql/021`, `docs/MODERATION.md`), three parts. **(1) Private
 reports**: the one sensitive artifact that is deliberately NOT a PDS record.

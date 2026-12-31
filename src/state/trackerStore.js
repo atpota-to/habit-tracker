@@ -113,7 +113,7 @@ let sessionGen = 0
 // didn't come back. Screens read `graph`, isFollowing, isBlocked and
 // blockedDids; only XP, the export and Delete account count the records.
 //
-// The free limits (D-42, utils/limits.js): set() marks each tracker and custom
+// The free limits (D-43, utils/limits.js): set() marks each tracker and custom
 // board past them `overLimit`, beside its value and never in it, and says in
 // `room` what they are, how many more can be made (a count, or null for no
 // limit) and how many trackers are past it: { limits, trackers, boards, past }.
@@ -165,7 +165,7 @@ function syncGraph() {
   const next = graphOf({ follows: state.follows, blocks: state.blocks, settings: graphSettings(state.preferences?.value), held: state.bsky })
   if (next.key !== state.graph.key) state = { ...state, graph: next }
 }
-// What the free limits leave in use (D-42), worked out again only when what it
+// What the free limits leave in use (D-43), worked out again only when what it
 // is made of has changed, a grace that has just run out included.
 let limitsFrom = []
 function syncLimits() {
@@ -2774,7 +2774,7 @@ function currentTracker(uri) {
 }
 // A read-only tracker takes no new datapoints: one that is archived (the
 // archived section makes it reachable again, and the MCP server refuses it
-// too), or one past the free limit (D-42; this app's own rule: another app may
+// too), or one past the free limit (D-43; this app's own rule: another app may
 // still write to it). `limit: false` asks about the archive alone.
 function refuseReadOnly(tracker, { limit = true } = {}) {
   const cur = currentTracker(tracker.uri) || tracker
@@ -2783,7 +2783,7 @@ function refuseReadOnly(tracker, { limit = true } = {}) {
   else return false
   return true
 }
-// No room for another active tracker (D-42): said, and refused. A screen that
+// No room for another active tracker (D-43): said, and refused. A screen that
 // asks something before it makes one calls it first.
 export function refuseFull() {
   if (state.room.trackers !== 0) return false
@@ -4750,7 +4750,7 @@ export function projectPercent(project) {
  * own at:// URI and every URI pointing at it (folder members, dashboard widgets,
  * challenge templates, linked milestones), so the app doesn't offer it.
  *
- * null, and a toast, where the free limits leave no room for one (D-42), unless
+ * null, and a toast, where the free limits leave no room for one (D-43), unless
  * `opts.free`: it is for someone else's challenge, which counts toward none.
  */
 export async function createTracker(substrate, fields, opts = {}) {
@@ -4910,7 +4910,7 @@ export function setGoal(tracker, goal) {
 export function clearGoal(tracker) {
   return updateTracker(tracker, { goal: undefined })
 }
-// Archive or unarchive, which needs room under the free limits (D-42). → { ok }
+// Archive or unarchive, which needs room under the free limits (D-43). → { ok }
 export async function toggleArchive(tracker) {
   if (noAccount()) return { ok: false }
   const archived = !!tracker.value?.archivedAt
@@ -5174,7 +5174,7 @@ export async function seedArea({ name, description, draft, system } = {}) {
   const created = []
   for (const it of items) {
     const t = await createTracker(it.substrate, it.fields)
-    if (!t) break // no room for the rest (D-42)
+    if (!t) break // no room for the rest (D-43)
     made.set(it.id, t.uri)
     created.push(t)
   }
@@ -5889,7 +5889,7 @@ function currentDashboard(uri) {
 function currentWidget(uri) {
   return state.widgets.find((w) => w.uri === uri)
 }
-// A board past the free limit is view only (D-42): it can be read, shared and
+// A board past the free limit is view only (D-43): it can be read, shared and
 // deleted, and so can its charts, but not changed.
 function refuseBoard(uri) {
   if (!currentDashboard(uri)?.overLimit) return false
@@ -6806,7 +6806,7 @@ export async function seedOnboarding(items = [], groups = []) {
   for (const it of items) {
     if (!it || !it.substrate || (it.id && uriById.has(it.id))) continue
     const t = await createTracker(it.substrate, it.fields)
-    if (!t) break // no room for the rest (D-42)
+    if (!t) break // no room for the rest (D-43)
     if (it.id) uriById.set(it.id, t.uri)
     created.push(t)
   }
@@ -6932,7 +6932,7 @@ export function useTrackers() {
 export function getTrackerState() {
   return state
 }
-// The free limits (D-42) and how many more trackers and boards they leave
+// The free limits (D-43) and how many more trackers and boards they leave
 // (`room`, above), for a screen that offers to make one.
 export function useRoom() {
   return useSyncExternalStore(subscribe, () => state.room)

@@ -27,7 +27,7 @@ private func sub(_ r: AppStoreSubscription.Renewal = .subscribed, renew: Bool = 
     .subscription(subscription(r, renew: renew, token: token, revoked: revoked, refunded: refunded))
 }
 
-private func resolve(_ i: SupportInputs) -> SupportSheetContent { SupportSheetModel.resolve(i, day: day) }
+private func resolve(_ i: SupportInputs) -> SupportSheetContent { SupportSheetModel.resolve(i, now: Date(timeIntervalSince1970: 1_792_454_400), day: day) }
 
 private func through(_ sources: String...) -> SupportServerReading {
     .answered(SupporterInfo(active: true, source: sources.first, sources: sources))
@@ -378,7 +378,7 @@ private func through(_ sources: String...) -> SupportServerReading {
     @Test(arguments: SupportSample.allCases) func samples(_ sample: SupportSample) {
         let now = Date(timeIntervalSince1970: 1_792_454_400)
         let inputs = SupportInputs(sample, now: now)
-        let sheet = SupportSheetModel.resolve(inputs) { $0 > now ? "Saturday 24 October" : "Monday 12 October" }
+        let sheet = SupportSheetModel.resolve(inputs, now: now) { $0 > now ? "Saturday 24 October" : "Monday 12 October" }
         #expect(sheet.state == SupportSheetState(rawValue: sample.rawValue) ?? .offer)
         let thanks = "You’re a supporter. Thank you.", manage: [SupportAction] = [.manage]
         let plans: [SupportAction] = [.subscribe(monthly, primary: true), .subscribe(yearly, primary: false)]
@@ -415,7 +415,7 @@ private func through(_ sources: String...) -> SupportServerReading {
         #expect(sheet.notes == (sells ? [terms] : []) && sheet.showsLinks == (sells || sample == .pending))
         #expect(sheet.restoreDisabled == (sample == .purchasing || sample == .restoring))
         // Only what something could be pressed on says that the connection is gone.
-        let offline = SupportSheetModel.resolve({ var i = inputs; i.online = false; return i }()) { _ in "" }
+        let offline = SupportSheetModel.resolve({ var i = inputs; i.online = false; return i }(), now: now) { _ in "" }
         #expect(offline.notes.contains(SupportWords.offline) == (!actions.isEmpty || sheet.showsLinks))
         #expect(offline.restoreDisabled || !offline.showsLinks)
     }

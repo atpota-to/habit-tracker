@@ -205,9 +205,15 @@ public struct NewChallengeState: Sendable, Hashable {
         case copy(color: String?)
     }
 
-    /// nil when you don't. `challenge` as it was made.
-    public func part(in challenge: ChallengeRef, trackers: [TrackerRef]) -> Part? {
-        guard draft.takePart else { return nil }
+    /// Taking part in your own challenge needs a tracker: why it can't, when it
+    /// would be a new one and the free limits leave no room for it (D-43).
+    private func noRoom(_ t: TrackerRef?, _ room: LimitsRoom) -> String? {
+        room.isFull && !Groups.bindsAsIs(t, draft, spaceOf: \.spaceURI) ? LimitsWords.trackersFull(room) : nil
+    }
+
+    /// nil when you don't, or can't. `challenge` as it was made.
+    public func part(in challenge: ChallengeRef, trackers: [TrackerRef], room: LimitsRoom = LimitsRoom()) -> Part? {
+        guard draft.takePart, noRoom(tracker(in: trackers), room) == nil else { return nil }
         if let t = tracker(in: trackers), Groups.bindsAsIs(t, draft, spaceOf: \.spaceURI), SpaceURI.sameRepo(t.spaceURI, challenge.spaceURI) {
             return .bind(tracker: t.uri)
         }
@@ -413,9 +419,11 @@ public struct NewChallengeState: Sendable, Hashable {
         public var takePart: String
         /// Said while it is ticked.
         public var takePartLine: String
+        /// Why it can't be ticked.
+        public var takePartRefusal: String?
 
         public init(privacy: String, pickerLabel: String, pickerVerb: String, pickerHint: String, everyone: String? = nil, takePart: String,
-                    takePartLine: String) {
+                    takePartLine: String, takePartRefusal: String? = nil) {
             self.privacy = privacy
             self.pickerLabel = pickerLabel
             self.pickerVerb = pickerVerb
@@ -423,6 +431,7 @@ public struct NewChallengeState: Sendable, Hashable {
             self.everyone = everyone
             self.takePart = takePart
             self.takePartLine = takePartLine
+            self.takePartRefusal = takePartRefusal
         }
     }
 
@@ -430,8 +439,9 @@ public struct NewChallengeState: Sendable, Hashable {
     /// page invites people.
     public static let everyone = "Everyone in the group can open it and join."
 
-    /// `inAtGroup`: the group chosen is an Atmosphere Group.
-    public func who(trackers: [TrackerRef], inAtGroup: Bool = false) -> Who {
+    /// `inAtGroup`: the group chosen is an Atmosphere Group. `room`: what the
+    /// free limits leave.
+    public func who(trackers: [TrackerRef], inAtGroup: Bool = false, room: LimitsRoom = LimitsRoom()) -> Who {
         let t = tracker(in: trackers), group = draft.where == .group
         let leaves = Groups.setupLeaves(t, draft, spaceOf: \.spaceURI)
         let setup = Analytics.truthyString(t?.value["name"]) ?? "your tracker"
@@ -444,7 +454,8 @@ public struct NewChallengeState: Sendable, Hashable {
             pickerLabel: group ? "Add people" : "Invite people", pickerVerb: group ? "Add" : "Invite",
             pickerHint: group ? "They become members of the group."
                 : "Only the people you invite, and you, count on the board. Leave it empty to let anyone join.",
-            everyone: group && inAtGroup ? Self.everyone : nil, takePart: take.label, takePartLine: draft.takePart ? take.description : "")
+            everyone: group && inAtGroup ? Self.everyone : nil, takePart: take.label, takePartLine: draft.takePart ? take.description : "",
+            takePartRefusal: noRoom(t, room))
     }
 
     // MARK: How it will look

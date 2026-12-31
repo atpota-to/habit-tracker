@@ -249,7 +249,7 @@ function StandingsBlock({ challenge, board, retry = board.retry, peopleFailed = 
   // Your tracker stopped counting (P8.3: its column went private): why, and
   // the way forward when the foot offers Join again, as for one that is gone.
   const stoppedLine = stopped ? (again ? `${stopped} Join again to count with another.` : stopped) : ''
-  // Past the free limit (D-42) it takes no log: said here, where the foot offers Support the app.
+  // Past the free limit (D-43) it takes no log: said here, where the foot offers Support the app.
   const readOnly = joined && !stopped && tracker?.overLimit && !tracker.value?.archivedAt && phaseOf(v, now) !== 'ended' ? readOnlyWords(tracker.overLimit, tracker.value?.name) : ''
   let body
   // A read that failed stays on screen while Try again reads it again (busy).

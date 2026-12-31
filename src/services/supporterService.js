@@ -66,7 +66,7 @@ export function openBillingPortal(oauthClient) {
 // `billing` is every support that isn't over, whatever it came through
 // (docs/design/account-deletion.md §9.2: `[{ provider, renews, until }]`), or
 // null when it couldn't be read or the backend is too old to say.
-// `limits` is what the app allows without supporting it (D-42), and
+// `limits` is what the app allows without supporting it (D-43), and
 // `supporter.endedAt` when support that is over ended (utils/limits.js).
 export async function fetchSupportInfo(oauthClient) {
   const token = oauthClient?.sessionToken

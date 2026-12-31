@@ -1559,7 +1559,7 @@ to `/settings?support=success&session_id=…` or `?support=cancelled`:
 `hooks/useSupportReturn.js`, mounted by `screens/settings/Settings.jsx`,
 toasts it, strips the params and, after a success, reads your status again a
 few times (the webhook can land after the first read).
-`limits` and `supporter.endedAt` are what the free limits go by (D-42):
+`limits` and `supporter.endedAt` are what the free limits go by (D-43):
 `app/effects/LimitsWatcher.jsx` asks at launch, on coming back to the front and
 after a return from Stripe, `state/limitsStore.js` keeps the answer on the
 device, and the store's `useRoom()` (also `useTrackers().room`) says what is

@@ -242,7 +242,7 @@ export default function FirstRun() {
   }, [ideas, store.trackers])
   const first = firstCheckin(plan, new Date(), { counts: plannedCounts(plan, existingUris, store.checkins) })
 
-  // More new ones than the free limit leaves room for (D-42): said when Next is pressed.
+  // More new ones than the free limit leaves room for (D-43): said when Next is pressed.
   const fresh = ideas.filter((i) => !have(i)).length
   const over = store.room.trackers !== null && fresh > store.room.trackers ? tooManyWords(fresh, store.room.trackers) : ''
 
@@ -342,7 +342,7 @@ export default function FirstRun() {
       const items = seedItemsFor(ideas, visibility, { now, skip: skipIds })
       for (const it of items) {
         const [t] = await seedOnboarding([it], [])
-        if (!t?.uri) break // no room for the rest (D-42), and the store said so
+        if (!t?.uri) break // no room for the rest (D-43), and the store said so
         uris.set(it.id, t.uri)
         seeded.current.set(it.id, t.uri)
       }

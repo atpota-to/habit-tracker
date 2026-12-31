@@ -1,5 +1,5 @@
 /**
- * What the app allows without supporting it (D-42): how many active trackers
+ * What the app allows without supporting it (D-43): how many active trackers
  * and how many custom boards. The numbers live here, on the server, so they can
  * be raised or taken away with no release of either app:
  *

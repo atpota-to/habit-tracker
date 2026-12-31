@@ -33,6 +33,7 @@ public extension BoardTiles {
         case .space: bits.append("private space")
         case .public: break
         }
+        if t.overLimit != nil { bits.append("read only") }
         return bits.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 

@@ -454,7 +454,7 @@ timeline engine) was deleted at the swap (plan P2.11). Nothing in `app/`,
     `healthData.js#startsAs` (`trackerStore#getDefaultVisibility`), never from
     the preferences record itself. A stored record with no `visibility` still
     reads as Off your profile: the default is only for what is being made.
-19. **What the free limits leave out is read only** (D-42). `utils/limits.js`
+19. **What the free limits leave out is read only** (D-43). `utils/limits.js`
     holds the rules and every word; the store applies them in `set()`, marking a
     tracker or a board past a limit with `overLimit` beside its `value`, never
     in the record (an export strips it). A screen asks

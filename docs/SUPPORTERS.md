@@ -18,13 +18,13 @@ All are optional. If neither Stripe nor Patreon is configured (no
 `VITE_PATREON_URL` is empty) and you aren't a supporter, the web row isn't
 shown, so it's safe to ship before wiring payments.
 
-**What a supporter gets** (D-42): the badge, and no limit on how many active
+**What a supporter gets** (D-43): the badge, and no limit on how many active
 trackers and custom boards they can use. No feature is paid. The badge shows on
 You, feed cards, replies and the leaderboard (`screens/you/SupporterBadge.jsx`,
 `hooks/useSupporters.js`), and someone's profile carries a Supporter chip. The
 limits are under "The free limits", below.
 
-## The free limits (D-42)
+## The free limits (D-43)
 
 Without supporting the app, so many active trackers and custom boards can be
 used at once. The numbers are the backend's, `FREE_TRACKERS` and `FREE_BOARDS`
@@ -37,7 +37,7 @@ limit nobody can lift is a wall.
 
 - **The app applies them, on use.** The web's rules are `src/utils/limits.js`
   (pure; `scripts/check-limits.mjs`), and the store marks each tracker and board
-  past a limit (`overLimit`), refusing what D-42 says it can't do. Nothing on
+  past a limit (`overLimit`), refusing what D-43 says it can't do. Nothing on
   the server refuses a write: the outbox drops one that is refused for good, so
   a mistake there would lose what somebody logged.
 - **Which stay in use:** the oldest. The rest are read only until one is

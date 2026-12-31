@@ -115,7 +115,7 @@ export function phaseOf(v, now = new Date()) {
   return 'active'
 }
 
-/** The uris of a challenge list's (hooks/useChallengeList.js) that are over, or gone (D-42). */
+/** The uris of a challenge list's (hooks/useChallengeList.js) that are over, or gone (D-43). */
 export const challengesOver = (items, now = new Date()) =>
   (items || []).filter((it) => it.state === 'missing' || (it.challenge && phaseOf(it.challenge.value, now) === 'ended')).map((it) => it.uri)
 

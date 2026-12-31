@@ -10,11 +10,13 @@ import TrackerKit
     let celebration: CelebrationEffect
     let levels: LevelWatcher
     let stops: ReconcileTimerWatcher
+    let limits: LimitsWatcher
     private let leveling: LevelingModel
 
     init(store: TrackerStore, celebrations: CelebrationCenter, toasts: ToastCenter, router: AppRouter, leveling: LevelingModel,
-         clock: any StoreClock) {
+         limits: LimitsWatcher, clock: any StoreClock) {
         self.leveling = leveling
+        self.limits = limits
         goals = GoalWatcher(store: store, celebrations: celebrations, clock: clock)
         celebration = CelebrationEffect(celebrations: celebrations, toasts: toasts)
         levels = LevelWatcher(store: store, celebrations: celebrations, toasts: toasts, router: router,
@@ -25,7 +27,11 @@ import TrackerKit
     /// Until the task it is called from is cancelled.
     func run() async {
         leveling.start()
-        defer { leveling.stop() }
+        limits.start()
+        defer {
+            leveling.stop()
+            limits.stop()
+        }
         async let goals: Void = goals.run()
         async let celebration: Void = celebration.run()
         async let levels: Void = levels.run()
