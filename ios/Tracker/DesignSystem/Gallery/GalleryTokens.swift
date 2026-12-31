@@ -112,6 +112,18 @@ struct PaletteGroup: Identifiable {
             .init("nightDim", Palette.nightDim, NeutralTokens.nightDim),
             .init("nightFaint", Palette.nightFaint, NeutralTokens.nightFaint),
         ]),
+        .init(title: "The app's mark", entries: [
+            .init("brandSheet", Palette.brandSheet, NeutralTokens.brandSheet),
+            .init("brandPaper", Palette.brandPaper, NeutralTokens.brandPaper),
+            .init("brandPaperFar", Palette.brandPaperFar, NeutralTokens.brandPaperFar),
+            .init("brandCell", Palette.brandCell, NeutralTokens.brandCell),
+            .init("brandBrick", Palette.brandBrick, NeutralTokens.brandBrick),
+            .init("brandMustard", Palette.brandMustard, NeutralTokens.brandMustard),
+            .init("brandMoss", Palette.brandMoss, NeutralTokens.brandMoss),
+            .init("brandSlate", Palette.brandSlate, NeutralTokens.brandSlate),
+            .init("brandPlum", Palette.brandPlum, NeutralTokens.brandPlum),
+            .init("brandShadow", Palette.brandShadow, NeutralTokens.brandShadow),
+        ]),
         .init(title: "On a solid, focus and depth", entries: [
             .init("onSolidWash", Palette.onSolidWash, NeutralTokens.onSolidWash),
             .init("onSolidWash2", Palette.onSolidWash2, NeutralTokens.onSolidWash2),

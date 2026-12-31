@@ -145,13 +145,23 @@ import Testing
             ("--night-track", NeutralTokens.nightTrack, "#6B6A75", "#6B6A75"),
             ("--night-dim", NeutralTokens.nightDim, "#C4C2CF", "#C4C2CF"),
             ("--night-faint", NeutralTokens.nightFaint, "#B4B2BE", "#B4B2BE"),
+            ("--brand-sheet", NeutralTokens.brandSheet, "#FFFFFF", "#FFFFFF"),
+            ("--brand-paper", NeutralTokens.brandPaper, "#D5D3DC", "#D5D3DC"),
+            ("--brand-paper-far", NeutralTokens.brandPaperFar, "#A9A7B3", "#A9A7B3"),
+            ("--brand-cell", NeutralTokens.brandCell, "#E8E8E8", "#E8E8E8"),
+            ("--brand-brick", NeutralTokens.brandBrick, "#C8432B", "#C8432B"),
+            ("--brand-mustard", NeutralTokens.brandMustard, "#F2B53A", "#F2B53A"),
+            ("--brand-moss", NeutralTokens.brandMoss, "#1F7A50", "#1F7A50"),
+            ("--brand-slate", NeutralTokens.brandSlate, "#2563C9", "#2563C9"),
+            ("--brand-plum", NeutralTokens.brandPlum, "#5B47D6", "#5B47D6"),
+            ("--brand-shadow", NeutralTokens.brandShadow, "#000000", "#000000"),
             ("--on-solid-wash", NeutralTokens.onSolidWash, "#17161D @ 18%", "#17161D @ 18%"),
             ("--on-solid-wash-2", NeutralTokens.onSolidWash2, "#17161D @ 22%", "#17161D @ 22%"),
             ("--focus", NeutralTokens.focus, "#17161D", "#F2F1F6"),
             ("--scrim", NeutralTokens.scrim, "#17161D @ 45%", "#000000 @ 60%"),
             ("--solid-ring", NeutralTokens.solidRing, "clear", "#FFFFFF @ 18%"),
         ]
-        #expect(rows.count == 61)
+        #expect(rows.count == 71)
         #expect(Set(NeutralTokens.byCSSName.keys) == Set(rows.map(\.0)))
         for (css, token, light, dark) in rows {
             #expect(token.light == Self.specColor(light), "\(css) light")

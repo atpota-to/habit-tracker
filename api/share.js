@@ -36,16 +36,11 @@ const STYLE = `
   color-scheme: light dark;
   --page: #FFFFFF;      /* --page */
   --ink: #17161D;       /* --ink */
-  --checkin: #17161D;   /* --checkin, the mark's tile */
-  --ring: transparent;  /* --solid-ring */
-  --dot: #FFFFFF;       /* --checkin-on */
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #131218;
     --ink: #F2F1F6;
-    --checkin: #26252E;
-    --ring: rgba(255, 255, 255, .18);
   }
 }
 html, body { margin: 0; background: var(--page); color: var(--ink); }
@@ -54,14 +49,7 @@ body {
   justify-content: center; gap: 12px; padding: 0 16px; box-sizing: border-box;
   font: 600 16px/22px ui-sans-serif, system-ui, sans-serif;
 }
-.mark {
-  width: 34px; height: 34px; border-radius: 11px; background: var(--checkin);
-  box-shadow: inset 0 0 0 1px var(--ring); display: flex; align-items: center; justify-content: center;
-}
-.dot {
-  width: 12px; height: 12px; border-radius: 999px; background: var(--dot);
-  box-shadow: 0 0 0 3px rgba(255, 255, 255, .22);
-}
+.mark { display: block; width: 34px; height: 34px; }
 a { display: inline-block; padding: 11px 8px; color: var(--ink); text-underline-offset: 3px; }
 a:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; border-radius: 12px; }
 `
@@ -125,7 +113,7 @@ export default function handler(req) {
 <style>${STYLE}</style>
 <script>location.replace(${JSON.stringify(destUrl)})</script>
 </head><body>
-<span class="mark" aria-hidden="true"><span class="dot"></span></span>
+<img class="mark" src="/favicon.svg" width="34" height="34" alt="">
 <a href="${esc(destUrl)}">Continue to ${esc(APP_NAME)}</a>
 </body></html>`
 

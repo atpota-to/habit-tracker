@@ -63,7 +63,7 @@ public enum DesignMetrics {
         public static let hBarRow = 5.0
         public static let choiceSwatch = 7.0
         public static let skeleton = 7.0
-        public static let sidebarMark = 11.0
+        public static let sidebarMark = 7.6
         public static let heroChip = 16.0
         public static let heroChipPad = 18.0
         public static let undoStripPad = 22.0

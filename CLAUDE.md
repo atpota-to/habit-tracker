@@ -39,8 +39,8 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-41, all
-  decided (D-36's numbered details are defaults). Ask the owner rather than
+- `docs/design/decisions.md`: product decisions D-1 to D-43, all
+  decided but D-43 (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
 
@@ -72,7 +72,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     `viewTransitions.js` (page and step transitions), `keyboard.js`, `theme.js`,
     `effects/` (one global effect per file).
   - `ui/`: presentational primitives (`tokens.css` light and dark, `base.css`,
-    `README.md`; `shell/` the TabBar, Sidebar and FocusBar; `ScrollFoot` and
+    `README.md`; `BrandMark` and `brandMark.js`, the app's mark and its one
+    drawing, D-42; `shell/` the TabBar, Sidebar and FocusBar; `ScrollFoot` and
     `scrollEdges.js`, the scroll edges: a bar's fade and a flow's arrow, a
     box's faded edges, spec §5; `charts/`, with
     `RouteLine`, a workout's route as a line, P8.6; `gallery/`
@@ -98,10 +99,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   a session per DID and the accounts this device has signed in with, P9.1).
 - `api/`: the frontend project's own Vercel functions: `og.js` (the share card,
   Edge) and `share.js` (served at `/s` by `vercel.json`); `docs/OG.md`.
-- `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge;
-  rendered from `scripts/icons/*.svg` by `render-icons.mjs`), `favicon.svg` (the
-  mark, an SVG of its own) and `sw-push.js` (reminder pushes, imported by the
-  Workbox worker).
+- `public/`: the PWA PNGs (icons, maskable, apple-touch, the notification badge)
+  and `favicon.svg`, all written by `scripts/icons/render-icons.mjs` from the
+  mark's one drawing (`src/ui/brandMark.js`, D-42), never edited by hand, and
+  `sw-push.js` (reminder pushes, imported by the Workbox worker).
+- `brand/`: the brand kit for use outside the app (the mark as icons and
+  profile pictures, five banners; `README.md` says which file goes where),
+  written by `scripts/brand/render-brand.mjs` from the same drawing and
+  `scripts/brand/banners.mjs`. Nothing in the app reads it.
 - `backend/`: the confidential OAuth client (`@atproto/oauth-client-node`), its own
   Vercel project: `api/oauth/*`, `api/client-metadata.js`, `api/jwks.js`,
   `api/spaces/read.js` (another member's space records), `api/push/*` (check-in
@@ -161,7 +166,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `leveling/` (`simulate.mjs`, a year under today's scoring and
-  the proposed one, D-43); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
+  the proposed one, D-43); `build-emojis.js`; `icons/` (`render-icons.mjs`, and `lib.mjs`: the
+  tokens read from `tokens.css`, an SVG drawn to a PNG); `brand/`
+  (`render-brand.mjs`, `banners.mjs`);
   `design/` (`check-tokens.mjs`, `check-controls.mjs`, `shoot-gallery.mjs`,
   `shoot-artboards.mjs`); `preview/`, the headless harness (`shoot.mjs` boots the
   app against a fake BFF and PDS with the artboards' sample account, `fixture.mjs`;
@@ -387,7 +394,11 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   `package.json`: `npm i --no-save --no-package-lock axe-core`.
 - `node scripts/design/shoot-gallery.mjs [section]`: shoot the primitive gallery;
   `node scripts/design/shoot-artboards.mjs [regex]`: render the reference
-  artboards; `node scripts/icons/render-icons.mjs`: the PWA PNGs. These and the
+  artboards; `node scripts/icons/render-icons.mjs`: the PWA PNGs and the
+  favicon; `node scripts/brand/render-brand.mjs [mark|banners]`: the brand
+  kit; `node ios/Tools/export-mark.mjs`: the iOS app's icon and its mark's
+  image. Run all three after a change to the mark (`src/ui/brandMark.js`, the
+  `--brand-*` tokens) and commit what they write. These and the
   harness need Playwright, which is not in `package.json` (a global `playwright`
   or a local `playwright-core`).
 - Backend: `cd backend && npm install`; `npm run keys` (OAuth keys), `npm run vapid`
@@ -1714,8 +1725,9 @@ has been deleted yet. Preview: `--variant deleting:<state>` and
 `deleted:<left>`.
 
 **Accepting the terms and the account's email** (P17, D-40, D-41;
-`docs/EMAIL.md`; built 2026-12-31 on top of the email branch, #170; what is
-applied and switched on is in `docs/SETUP.md`'s status). Every account is
+`docs/EMAIL.md`; built 2026-12-31 on top of the email branch, #170, and live
+that day: `sql/034` applied, `ENABLE_EMAIL` on in production; what was
+checked there is in `docs/SETUP.md`'s status). Every account is
 asked once for each `TERMS_VERSION` (`constants/legal.js`) to accept the
 terms and the privacy policy: the gate's `terms` phase (`app/gate.js`, after
 `deleting`, before the store's load is waited for and before first run),
@@ -2164,8 +2176,9 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/034` is applied, 034 on 2026-12-31; where `ENABLE_EMAIL` stands
-is in `docs/SETUP.md`'s status, and connecting Resend is its §9a; 027 went in
+through `sql/034` is applied, 034 on 2026-12-31; `ENABLE_EMAIL` is on in
+production since the same day, and connecting Resend is `docs/SETUP.md`'s
+§9a; 027 went in
 on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
