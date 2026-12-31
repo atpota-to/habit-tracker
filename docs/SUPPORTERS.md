@@ -280,6 +280,13 @@ whole.
    backend is up.
 
 ### 2. Stripe dashboard
+Made on 2026-12-31, in live mode, on the account shared with Anisota: the product
+Ethogram Supporter (`prod_VugAbJfuWAsJZv`, "ETHOGRAM" on a card statement), its
+prices (`price_1UsqoNDee6LQZN2bB7WyCups`, $2.99 a month, and
+`price_1UsqoQDee6LQZN2bamlAkFUY`, $24.99 a year) and the portal
+(`bpc_1UsqocDee6LQZN2bMjIoFsED`). The webhook waits for the backend's key (step
+2 below says why). Their ids are in the backend's production environment.
+
 1. Create two **recurring** prices (monthly, yearly) under a "Supporter" product,
    with a tax code (`txcd_10103000`, software as a service for personal use, as
    Anisota's).

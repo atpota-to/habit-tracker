@@ -733,7 +733,12 @@ each item can merge on its own.
   the backend needs a way to count that doesn't depend on who is asking.
 - [ ] **P18.7** Turning it on, the owner's: Stripe's prices, keys and webhook
   (`docs/SUPPORTERS.md`, "Setup"), the App Store products approved, one real
-  purchase on each, then the limits in the backend's environment.
+  purchase on each, then the limits in the backend's environment. Since
+  2026-12-31 Stripe has the product, both prices ($2.99, $24.99) and this app's
+  portal, and the backend has their ids and the limits (10 and 2). Left on the
+  web: `STRIPE_SECRET_KEY` (the owner's), then the webhook and its secret, a
+  redeploy and one real subscription, refunded. Until the first two are set
+  nothing can be paid and nothing is limited.
 
 ---
 
