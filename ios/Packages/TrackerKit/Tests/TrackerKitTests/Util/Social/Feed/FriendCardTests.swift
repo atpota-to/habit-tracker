@@ -70,8 +70,8 @@ struct FriendCardTests {
         #expect(owns(preview.trackers, viewer: B.mira.did).isEmpty && owns(preview.trackers, viewer: nil).isEmpty && owns([]).isEmpty)
     }
 
-    @Test func offYourProfileIsWhatTheEntryThenItsTrackerSays() throws {
-        let tracker = B.record("number", "run", ["name": "Run", "visibility": "unlisted"])
+    @Test func offYourProfileIsWhatTheTrackerThenItsEntrySays() throws {
+        var tracker = B.record("number", "run", ["name": "Run", "visibility": "public"])
         func entry(_ visibility: JSONValue?) -> EntryRef {
             B.record("entry", "3k", visibility.map { ["visibility": $0] } ?? [:])
         }
@@ -81,12 +81,41 @@ struct FriendCardTests {
             if item.uri != nil { item.uri = entry.uri }
             return FriendCard.ownEntry(item, trackers: [tracker], entriesByTracker: [tracker.uri: [entry]])
         }
-        #expect(own(entry(nil))?.isPublic == false && own(entry("public"))?.isPublic == true && own(entry(""))?.isPublic == false)
+        #expect([nil, "", "public", "unlisted"].map { own(entry($0))?.isPublic } == [true, true, true, false])
+        #expect(own(entry("unlisted"))?.trackerIsOff == false)
         var step = item
         step.type = .milestone
         var none = item
         none.uri = nil
         #expect(own(entry("public"), item: step) == nil && own(entry("public"), item: none) == nil && own(entry("public"))?.visibilityLabel(single: true) != nil)
+        // Its tracker off your profile takes it too, whatever it says itself (D-38).
+        tracker.value["visibility"] = "unlisted"
+        for visibility in [nil, "", "public", "unlisted"] as [JSONValue?] {
+            #expect(own(entry(visibility))?.isPublic == false && own(entry(visibility))?.trackerIsOff == true)
+        }
+    }
+
+    /// One whose tracker is off your profile has nothing to choose, only Delete.
+    @Test func whatATrackerDecidesIsNotOffered() throws {
+        let preview = B.preview
+        let items = Array(preview.own.filter { ["Run", "Water"].contains($0.name) }.prefix(2))
+        let card = card(items, handle: "alexrivera.bsky.social", name: "Alex Rivera")
+        func owns(off names: Set<String>) -> [FriendCard.OwnEntry] {
+            let trackers = preview.trackers.map { tracker in
+                var tracker = tracker
+                if let name = tracker.value["name"]?.stringValue, names.contains(name) { tracker.value["visibility"] = "unlisted" }
+                return tracker
+            }
+            return FriendCard.ownEntries(card, viewerDid: B.ME, trackers: trackers, entriesByTracker: preview.entries, locale: B.us, viewer: B.metric)
+        }
+        #expect(FriendCard.choosable(owns(off: [])).count == 2)
+        let one = owns(off: ["Run"])
+        #expect(one.count == 2 && FriendCard.choosable(one).map(\.tracker.value["name"]) == ["Water"])
+        #expect(FriendCard.ownMenuLabel(one).hasPrefix("More: who can see or delete "))
+        #expect(FriendCard.privacy(card, owns: one) != nil, "and the card says which is off your profile")
+        let none = owns(off: ["Run", "Water"])
+        #expect(none.count == 2 && FriendCard.choosable(none).isEmpty)
+        #expect(FriendCard.ownMenuLabel(none) == "More: delete \(none[0].name.long) and \(none[1].name.long)")
     }
 
     // MARK: The foot

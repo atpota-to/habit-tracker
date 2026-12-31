@@ -397,8 +397,8 @@ struct PreviewAppView: Sendable {
         return ["trackerapp_follow_edges": follows.filter { !blocked.contains(Pair($0)) }, "trackerapp_block_edges": blocks]
     }
 
-    /// `computeViews`: sql/014 discovery, sql/018 referrals, sql/025's
-    /// challenge leaderboard and sql/023's levels.
+    /// `computeViews`: sql/014 discovery, sql/033's feed entries, sql/018
+    /// referrals, sql/025's challenge leaderboard and sql/023's levels.
     private static func views(_ tables: [String: [JSONObject]], people: PreviewPeople, exempt: Set<String>) -> [String: [JSONObject]] {
         func rows(_ name: String) -> [JSONObject] { tables["trackerapp_\(name)_records"] ?? [] }
         func did(_ row: JSONObject) -> String? { row["did"]?.stringValue }
@@ -418,12 +418,16 @@ struct PreviewAppView: Sendable {
             out["save_count"] = .int(saves[t["uri"]?.stringValue ?? ""])
             return out
         }
+        // A public entry whose tracker is public now, or isn't indexed.
+        let shown = Dictionary(trackers.map { ($0["uri"], $0["visibility"]?.stringValue == "public") }, uniquingKeysWith: { _, last in last })
+        let feed = entries.filter { $0["visibility"]?.stringValue == "public" && shown[$0["tracker_uri"]] ?? true }
         let referred = Tally(rows("referral")) { $0["referrer_did"]?.stringValue }
         let referrals = referred.keys.map { did -> JSONObject in
             ["referrer_did": .string(did), "handle": handles[did].map(JSONValue.string) ?? .null, "referrals": .int(referred[did])]
         }
         return [
             "trackerapp_tracker_discovery": discovery,
+            "trackerapp_feed_entries": feed,
             "trackerapp_referrals": referrals,
             "trackerapp_challenge_leaderboard": leaderboard(rows("challenge"), rows("challenge_participant"), trackers, entries),
             "trackerapp_levels": levels(rows, handles: handles, referred: referred, people: people, exempt: exempt),

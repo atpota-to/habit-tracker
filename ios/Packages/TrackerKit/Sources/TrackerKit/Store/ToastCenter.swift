@@ -39,18 +39,22 @@ public struct ToastAction: Sendable {
         /// false draws no close button: the toast stands for a state (signed
         /// out, the first load failed) and goes when the state does.
         public let dismissible: Bool
+        /// It only confirms ("Logged 2 km"): timed, with nothing to press, no
+        /// failure to say and nothing gone. The next toast takes its place.
+        public let brief: Bool
         /// VoiceOver goes to its action once it is up: what it was on has gone.
         public let takesFocus: Bool
         /// Dismissed: fading out, taking no touch, about to be removed.
         public var leaving = false
 
         public init(id: Int, message: String, kind: ToastKind, action: ToastAction?, dismissible: Bool,
-                    takesFocus: Bool = false, leaving: Bool = false) {
+                    brief: Bool = false, takesFocus: Bool = false, leaving: Bool = false) {
             self.id = id
             self.message = message
             self.kind = kind
             self.action = action
             self.dismissible = dismissible
+            self.brief = brief
             self.takesFocus = takesFocus
             self.leaving = leaving
         }
@@ -83,14 +87,24 @@ public struct ToastAction: Sendable {
 
     /// `pushToast`: shows `message` and answers its id (1, 2, …, never
     /// used again). `ttl` nil or zero: it stays until dismissed, action or not.
-    /// With an action it lives at least `actionTTL`.
+    /// With an action it lives at least `actionTTL`. One confirmation at a time:
+    /// it takes the place of the brief ones before it, so a log that also meets a
+    /// goal and raises the level never stacks three; an error, one with an action
+    /// and one that stands for a state stay until their own time.
+    ///
+    /// `tellsOfLoss`: nothing else says that something is gone, so it takes no
+    /// other's place and gives up its own to none.
     @discardableResult
     public func push(_ message: String, _ kind: ToastKind = .info, ttl: Duration? = .milliseconds(3500),
-                     action: ToastAction? = nil, dismissible: Bool = true, takesFocus: Bool = false) -> Int {
+                     action: ToastAction? = nil, dismissible: Bool = true, takesFocus: Bool = false, tellsOfLoss: Bool = false) -> Int {
         let id = nextId
         nextId += 1
-        toasts.append(Toast(id: id, message: message, kind: kind, action: action, dismissible: dismissible, takesFocus: takesFocus))
-        if let ttl, ttl != .zero {
+        let isTimed = ttl.map { $0 != .zero } ?? false
+        let before = tellsOfLoss ? [] : toasts.filter { $0.brief && !$0.leaving }.map(\.id)
+        toasts.append(Toast(id: id, message: message, kind: kind, action: action, dismissible: dismissible,
+                            brief: isTimed && action == nil && dismissible && kind != .error && !tellsOfLoss, takesFocus: takesFocus))
+        before.forEach(dismiss)
+        if let ttl, isTimed {
             lives[id] = Life(left: action == nil ? ttl : max(ttl, Self.actionTTL))
             run(id)
         }

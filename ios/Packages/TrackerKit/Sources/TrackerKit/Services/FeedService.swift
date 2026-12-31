@@ -77,7 +77,11 @@ public struct FeedService: Sendable {
     /// The record a like or a reply under a feed item names.
     public static let subjectCollection = TrackerCollection.entry.nsid
 
-    private static let entries = "trackerapp_entry_records"
+    /// The check-ins a feed or a profile may show: public ones, of a tracker
+    /// that is public now (sql/033, D-38), so a tracker taken off its owner's
+    /// profile takes its old check-ins with it. Never the entry table, which
+    /// can't say that.
+    private static let entries = "trackerapp_feed_entries"
     private static let trackers = "trackerapp_tracker_records"
     private static let likes = "trackerapp_like_records"
     private static let comments = "trackerapp_comment_records"

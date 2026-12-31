@@ -47,7 +47,7 @@ private struct Social {
     }
 }
 
-private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", follows = "trackerapp_follow_edges"
+private let entries = "trackerapp_feed_entries", trackers = "trackerapp_tracker_records", follows = "trackerapp_follow_edges"
 private let likes = "trackerapp_like_records", comments = "trackerapp_comment_records", blocks = "trackerapp_block_edges"
 private let discovery = "trackerapp_tracker_discovery", notifications = "trackerapp_notifications"
 

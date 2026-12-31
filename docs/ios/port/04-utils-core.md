@@ -696,7 +696,8 @@ Out-of-scope deps: `kinds.hasActiveGoal`, `spaceUri.spaceOfUri`,
 {partsState, prev, now})` (a held goal or project keeps `prev`'s value or is
 left out; P9.2 adds `now` and the snapshot's `checkpoints` and `goals`),
 `checkpointKey(c)`, `goalSignature(goal)` (P9.2),
-`completionEvents(prev, next, trackers)`, `completionTitle(event)`. P9.2
+`completionEvents(prev, next, trackers)`, `completionTitle(event)`,
+`rebaseOnLoad(prev, before, after)` (web `574c75f2`, 2.18.3). P9.2
 deps: `goalPace.checkpointsOf`, `goalPlan`, `hasPlan` (§1.19, §2.21).
 
 ### 1.17 `game.js`, `gameScorecard.js`, `cricket.js`, `constants/gamePresets.js`
@@ -4781,6 +4782,12 @@ completionEvents(prev, next, trackers):
          the last key reached now that prev knew as not reached → { kind: 'checkpoint', uri, key, name }   // the furthest
       next.streaks.has(uri): ms = next.streaks.get(uri); prev.streaks.has(uri) && ms && ms > (prev.streaks.get(uri) || 0)
          → { kind: 'streak', uri, milestone: ms }
+rebaseOnLoad(prev, before, after):   // web 574c75f2: the baseline after a load
+    no prev or no before → after
+    out = prev; for each uri in before's or after's met or streaks whose met,
+    streak (absent = 0) or checkpoints differ between before and after:
+      met, streaks, checkpoints and goals of it are after's (or gone with it)
+
 completionTitle(e): project 'Project complete'; checkpoint name ? `${name} reached` : 'Checkpoint reached';
    streak `${milestone}-day streak`; else 'Goal reached'
 ```

@@ -10,6 +10,9 @@
 // leaves the tracker out, so reading the parts never reads as a completion
 // just made.
 //
+// LOADS. What a load brings in was logged on another device or in another app,
+// not just now on this one, so it is never a completion (`rebaseOnLoad`).
+//
 // EDITS (D-30). A goal whose shape changed since the snapshot before (a lower
 // target, Start again and its Undo) takes where it stands as the new
 // baseline, goal and checkpoints alike.
@@ -203,6 +206,32 @@ public struct Completions: Sendable {
                 out.append(CompletionEvent(kind: .streak, uri: uri, milestone: days))
             }
         }
+        return out
+    }
+
+    /// `rebaseOnLoad(prev, before, after)`: the baseline once a load came back
+    /// between two snapshots, `before` and `after`. Every tracker the load moved
+    /// is taken as it now stands (its goal, its streak and its checkpoints
+    /// together); the rest stay as `prev`, the baseline so far, had them, so what
+    /// a held screen completed before the load is still said when the hold ends.
+    public static func rebaseOnLoad(_ prev: CompletionSnapshot?, before: CompletionSnapshot?,
+                                    after: CompletionSnapshot) -> CompletionSnapshot {
+        guard var out = prev, let before else { return after }
+        func isMoved(_ uri: String) -> Bool {
+            before.met[uri] != after.met[uri] || (before.streaks[uri] ?? 0) != (after.streaks[uri] ?? 0)
+                || before.checkpoints[uri].map(Set.init) != after.checkpoints[uri].map(Set.init)
+        }
+        let uris = Set(before.met.keys).union(after.met.keys).union(before.streaks.keys).union(after.streaks.keys)
+        let moved = uris.filter(isMoved)
+        for uri in moved {
+            out.met[uri] = after.met[uri]
+            out.streaks[uri] = after.streaks[uri]
+            out.checkpoints[uri] = after.checkpoints[uri]
+            out.goals[uri] = after.goals[uri]
+        }
+        out.order.removeAll { out.met[$0] == nil }
+        let held = Set(out.order)
+        out.order += after.order.filter { moved.contains($0) && !held.contains($0) }
         return out
     }
 

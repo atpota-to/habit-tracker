@@ -84,7 +84,8 @@ public enum ActivityPage {
 
     /// The card round `item`, which is its lead whatever the feed's was. The
     /// rest of it is the card the page was opened from (`given`), or for your
-    /// own the other public entries of the same check-in.
+    /// own the other public entries of the same check-in: one off your profile
+    /// shows on its own page only.
     ///
     /// - Parameter mine: nil for someone else's.
     public static func card(_ item: FeedItem, given: FeedCardModel?, mine: Mine?, cal: JSCalendar) -> FeedCardModel? {
@@ -104,18 +105,12 @@ public enum ActivityPage {
         if let given, given.items.contains(where: { $0.uri == shown.uri }) {
             items = given.items.map { $0.uri == shown.uri ? shown : $0 }
         } else if given == nil, let mine, let occurrence = mine.occurrenceOf(shown) {
-            items += mine.items.filter { $0.uri != shown.uri && isPublic($0) && mine.occurrenceOf($0)?.key == occurrence.key }
+            items += mine.items.filter { $0.uri != shown.uri && FeedItem.entryOnProfile($0.tracker, $0.entry) && mine.occurrenceOf($0)?.key == occurrence.key }
         }
         let cards = FriendsFeed.clusterItems(items, occurrenceOf: { mine?.occurrenceOf($0) }, cal: cal)
         guard var card = cards.first(where: { $0.items.contains { $0.uri == shown.uri } })
             ?? FriendsFeed.clusterItems([shown], cal: cal).first else { return nil }
         card.lead = card.items.first { $0.uri == shown.uri } ?? shown
         return card
-    }
-
-    /// An entry of yours off your profile shows on its own page only.
-    private static func isPublic(_ item: FeedItem) -> Bool {
-        let own = Analytics.truthyString(item.entry?.value["visibility"]) ?? Analytics.truthyString(item.tracker?.value["visibility"])
-        return own == "public"
     }
 }

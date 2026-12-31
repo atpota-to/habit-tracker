@@ -20,7 +20,7 @@ import UIKit
             window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(rootView: AppRootView(container: container))
             window.isHidden = false
-            try await wait("the shell") { container.router.currentPath == Paths.homePath && container.store.loadedAt != nil }
+            try await wait("the shell") { container.router.phase == .ready && container.store.loadedAt != nil }
         }
 
         isolated deinit { window.isHidden = true }

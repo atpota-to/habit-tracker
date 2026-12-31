@@ -1088,8 +1088,9 @@ Through §4.3. After apply:
 | Stop copying | `Its figures stay on this iPhone from now on.` |
 | Stop copying earlier {days} (at once, with no sheet; the range stays) | `Earlier {days} are no longer copied in. Those already copied stay.` (26 §1.4) |
 | + deleted copied entries | ` Deleted {214} entries.` appended (a workout tracker: ` Deleted {12 runs}.`, 09 `workout.countWords`) |
-| + removed samples | ` Removed {58} from Apple Health.` appended |
+| + removed samples | `Removed {58} from Apple Health.`, a toast of its own once they are gone, beside the first |
 | Removing samples failed | separate error toast `Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health.` |
+| Some went, some couldn't (Stop everything) | one error toast `Removed {58} from Apple Health, but couldn’t remove the rest. You can remove it in Apple Health.` |
 
 Stopping never changes Apple Health's permission. The section's notes do
 not repeat that; the review screen says it once (§6).

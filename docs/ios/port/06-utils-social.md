@@ -270,7 +270,8 @@ unmarked rows ran with the default `en-US` locale. Swift tests pin
 14. **Nothing here is public that the web would keep private.**
     `shareableTracker` (public visibility AND not in a space),
     `myFeedItems` (public tracker outside any space, and an entry whose own
-    visibility, else its tracker's, is public), `challengeInvitePayload` and
+    visibility, else its tracker's, is public: `entryOnProfile`, which the
+    entry's page and its More ask too, web D-38), `challengeInvitePayload` and
     `boardSharePayload` (nil for anything in a space), `composeBlocker` (a
     payload whose `subject` or `trackerUri` is a space URI is refused first).
     These are the privacy gates of the social port; port them first and test
@@ -1059,7 +1060,8 @@ for g in buildFeed(shown, entriesByTracker):
         t = shown tracker for it.uri
         entry = it.rkey ? entriesByTracker[it.uri].find(e => e.rkey === it.rkey) : null
         ev = entry?.value || {}
-        if !includeUnlisted && entry && !isPublic(ev.visibility ? ev : t.value): skip
+        if !includeUnlisted && entry && !entryOnProfile(t, entry): skip
+        // entryOnProfile (D-38) = isPublic(t.value) && !inSpace(t) && (!ev.visibility || isPublic(ev))
         push {
           id: it.id, uri: entry?.uri || it.uri, actorDid: did, actorHandle: handle, actorName: null, actorAvatar: '',
           trackerUri: it.uri, substrate: it.substrate, inputMethod: it.inputMethod || null,

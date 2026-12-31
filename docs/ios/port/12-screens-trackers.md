@@ -4683,7 +4683,8 @@ Otherwise:
    `ChoiceCard`s `Public` / `On your profile and in the feed. Like a Bluesky
    post, anyone can read it.` and `Off your profile` / `Kept out of the feed
    and off your profile. Still public data, like an unlisted link.` The note
-   `What you logged before keeps the visibility it was logged with.`
+   `Off your profile also hides what you logged before. Public doesn’t
+   share what you logged while it was off your profile.` (web D-38)
    On a form (a workout too) whose named columns hold no choice of their
    own and read Off your profile only because the stored tracker does (05
    `trackerForm.columnsFollowingTracker(fields, visibility: stored public ?

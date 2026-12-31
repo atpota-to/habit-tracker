@@ -118,6 +118,20 @@ import Testing
         #expect(await rig.stores.flushPending() == ChangesLeft(pending: 1, unkept: 1))
     }
 
+    /// Two accounts deleted elsewhere, heard of at once: each is said, for as
+    /// long as two sentences take.
+    @Test func whatWasDeletedElsewhereIsSaidForEach() {
+        let rig = Rig(), toasts = rig.world.toasts
+        rig.stores.sayErased("mira.test", unsent: 3)
+        rig.stores.sayErased("jonas.test", unsent: 0)
+        toasts.push("Logged 2 glasses of Water")
+        #expect(toasts.toasts.count { !$0.leaving } == 3)
+        rig.world.timers.advance(ms: 7999)
+        #expect(toasts.toasts.map(\.message).filter { $0.contains("deleted") }.count == 2)
+        rig.world.timers.advance(ms: 200)
+        #expect(toasts.toasts.isEmpty)
+    }
+
     // MARK: A switch
 
     @Test func aSwitch() async throws {

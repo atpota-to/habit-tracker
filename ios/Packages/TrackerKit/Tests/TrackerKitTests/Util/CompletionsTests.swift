@@ -56,6 +56,41 @@ import Testing
         })
     }
 
+    /// `rebaseOnLoad` (check-timeprojgame, "what a load brings in is never a
+    /// completion").
+    @Test func whatALoadBringsInIsNoCompletion() {
+        func with(_ glasses: Int) -> CompletionSnapshot { Self.snap([B.water], [B.water.uri: [B.e(B.water, 0, glasses)]]) }
+        func events(_ prev: CompletionSnapshot, _ next: CompletionSnapshot) -> Int { Completions.events(prev: prev, next: next, trackers: [B.water]).count }
+        let cold = with(3), loaded = with(8)
+        #expect(cold.met[B.water.uri] == false && loaded.met[B.water.uri] == true && events(cold, loaded) == 1)
+        let base = Completions.rebaseOnLoad(cold, before: cold, after: loaded)
+        #expect(base.met[B.water.uri] == true && events(base, loaded) == 0, "the load's own changes become the baseline")
+        #expect(Completions.rebaseOnLoad(nil, before: nil, after: loaded) == loaded && Completions.rebaseOnLoad(cold, before: nil, after: loaded) == loaded)
+        // Done here before a load that left it alone: still said when a hold ends.
+        let held = Completions.rebaseOnLoad(cold, before: loaded, after: loaded)
+        #expect(held == cold && events(held, loaded) == 1)
+        // A load that takes a goal back.
+        let back = Completions.rebaseOnLoad(loaded, before: loaded, after: cold)
+        #expect(back.met[B.water.uri] == false && events(back, cold) == 0)
+        // A tracker the load took away, and one it brought.
+        let gone = Completions.rebaseOnLoad(loaded, before: loaded, after: CompletionSnapshot())
+        #expect(gone.met.isEmpty && gone.goals.isEmpty && gone.order.isEmpty)
+        let brought = Completions.rebaseOnLoad(CompletionSnapshot(), before: CompletionSnapshot(), after: loaded)
+        #expect(brought == loaded)
+    }
+
+    /// A streak and a checkpoint a load moved are the baseline too, together
+    /// with the rest of that tracker.
+    @Test func aLoadMovesStreaksAndCheckpoints() {
+        func at(_ streak: Int, _ reached: Bool) -> CompletionSnapshot {
+            CompletionSnapshot(order: ["a", "b"], met: ["a": false, "b": false], streaks: ["a": streak],
+                               checkpoints: ["b": [CheckpointMark(key: "15|", reached: reached, name: "Halfway")]], goals: ["b": "g"])
+        }
+        let out = Completions.rebaseOnLoad(at(0, false), before: at(0, false), after: at(7, true))
+        #expect(out == at(7, true))
+        #expect(Completions.rebaseOnLoad(at(0, false), before: at(7, true), after: at(7, true)) == at(0, false))
+    }
+
     @Test func firstSeenComplete() {
         let fresh = Self.snap([B.water], [B.water.uri: [B.e(B.water, 0, 8)]])
         #expect(fresh.met[B.water.uri] == true)

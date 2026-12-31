@@ -2009,13 +2009,10 @@ to differ from the web is a ruling in `00` §7 (C-1 on); a question only the
 owner can answer is in §8 (I-1 on), with what the app does until then.
 
 What has been checked: it was built between 21 and 26 December 2026 on a
-Mac with Xcode 27.2, and its last whole test run was on 28 and 29 December,
-over the web's `acf0bef2` with private spaces in the live form (C-290) and
-Atmosphere Groups (D-34, C-291 to C-302; `port/13-screens-social-you.md`
-§6.10) on top: the package, `TrackerTests` and `TrackerUITests` on an iPhone
-and an iPad simulator (`docs/ios/README.md`, "Status", has the counts). That
-was also the first Xcode build and run of Bluesky follows and blocks (D-36)
-and of emoji and any colour (D-37). An unsigned release archive passes
+Mac with Xcode 27.2, and its last whole test run was on 30 December, over the
+web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
+`TrackerUITests` on an iPhone and an iPad simulator (`docs/ios/README.md`,
+"Status", has the counts). An unsigned release archive passes
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have

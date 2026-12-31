@@ -4,6 +4,7 @@
 // check-timeprojgame's fixture.
 
 import Foundation
+import Synchronization
 import Testing
 import TrackerKit
 
@@ -11,6 +12,8 @@ import TrackerKit
 
 /// An account to read, at the table's moment, that nothing has loaded into.
 @MainActor private struct Stage {
+    let world: PreviewWorld
+    let clock: Moving
     let container: AppContainer
     var store: TrackerStore { container.store }
     var toasts: ToastCenter { container.toasts }
@@ -18,8 +21,26 @@ import TrackerKit
 
     init() throws {
         let arguments = try #require(try PreviewArguments(launch: ["Tracker", "-fixture", "default", "-now", "2026-12-17T12:00"]))
-        container = .preview(try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London"))))
+        world = try PreviewFixture.world(arguments, timeZone: try #require(TimeZone(identifier: "Europe/London")))
+        clock = Moving(world.clock)
+        container = .preview(world, clock: clock)
     }
+}
+
+/// The preview's clock, which a test can move: each load is told by its time.
+nonisolated private final class Moving: StoreClock {
+    private let instant: Mutex<Date>
+    let cal: JSCalendar
+    let locale: Locale
+
+    init(_ clock: any StoreClock) {
+        instant = Mutex(clock.now())
+        cal = clock.cal
+        locale = clock.locale
+    }
+
+    func now() -> Date { instant.withLock { $0 } }
+    func go(on seconds: TimeInterval) { instant.withLock { $0 += seconds } }
 }
 
 @MainActor struct GoalWatcherTests {
@@ -52,12 +73,13 @@ import TrackerKit
         ])
     }
 
-    private func reading(_ rows: [(TrackerRef, [Int])], held: Bool = false, status: LoadStatus = .ready) -> GoalWatcher.Reading {
+    private func reading(_ rows: [(TrackerRef, [Int])], held: Bool = false, status: LoadStatus = .ready, load: Int? = nil) -> GoalWatcher.Reading {
         let entries = rows.map { tracker, values in
             (tracker.uri, zip(["2026-02-01", "2026-12-16", "2026-12-17"], values).map { log(tracker, $0, $1) })
         }
         return GoalWatcher.Reading(status: status, trackers: rows.map(\.0), entries: Dictionary(uniqueKeysWithValues: entries),
-                                   partsState: PartsState(), viewer: stage.store.unitsViewer, held: held)
+                                   partsState: PartsState(), viewer: stage.store.unitsViewer, held: held,
+                                   settledAt: load.map { Date(timeIntervalSince1970: Double($0)) } ?? stage.store.settledAt)
     }
 
     private var said: String? { stage.container.celebrations.pending?.payload["title"] }
@@ -132,6 +154,34 @@ import TrackerKit
         #expect(stage.container.celebrations.retracted == nil)
     }
 
+    /// Logged on the web, then brought in by a load: nothing just done here.
+    @Test func whatALoadBringsInIsNeverSaid() {
+        let tracker = books("Books")
+        watcher.read(reading([(tracker, [8])]))
+        watcher.read(reading([(tracker, [8, 8])], load: 1))
+        #expect(said == nil)
+        // A log here after it is said as ever, and so is one a later load leaves alone.
+        watcher.read(reading([(tracker, [8, 8, 5])], load: 1))
+        #expect(said == "Almost there reached · Books")
+        // Two loads on, one that brings more.
+        stage.container.celebrations.reset()
+        watcher.read(reading([(tracker, [8, 8, 5])], load: 2))
+        watcher.read(reading([(tracker, [8, 8, 8])], load: 3))
+        #expect(said == nil)
+    }
+
+    /// A check-in's cards completed one, then a load came back with another: the
+    /// summary says the first alone.
+    @Test func aLoadDuringAHoldKeepsWhatWasDoneHere() {
+        let first = books("Books"), second = books("Films", rkey: "films")
+        watcher.read(reading([(first, [8]), (second, [8])]))
+        watcher.read(reading([(first, [8, 8]), (second, [8])], held: true))
+        watcher.read(reading([(first, [8, 8]), (second, [8, 8])], held: true, load: 1))
+        #expect(said == nil)
+        watcher.read(reading([(first, [8, 8]), (second, [8, 8])], load: 1))
+        #expect(said == "Halfway reached · Books")
+    }
+
     /// The first reading is taken under a hold too: an app that opens on a
     /// check-in has somewhere to start from.
     @Test func theFirstReadingIsNeverSaid() {
@@ -165,18 +215,38 @@ import TrackerKit
         for event in [goal, project, streak, mark] { #expect(GoalWatcher.isUndone(event, in: snapshot)) }
     }
 
-    /// The whole way: the account changes, the watcher reads it, the toast says it.
+    /// The whole way: the account changes, the watcher reads it, the toast says
+    /// it. What a load brought in changes it too, and is not said.
     @Test func aGoalMetIsSaid() async throws {
+        let store = stage.store
         let run = Task { await stage.container.watchers.run() }
         defer { run.cancel() }
         await stage.container.start()
-        for _ in 0..<1000 where stage.store.loadedAt == nil { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(stage.words.isEmpty)
-        // The undo of what was said takes the toast with it.
-        let id = stage.container.celebrations.celebrate(["title": "Goal reached · Run"])
+        for _ in 0..<1000 where store.loadedAt == nil { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(200))
+        func tracker(_ name: String) throws -> RepoRecord { try #require(store.trackers.first { $0.tracker.name == name }) }
+        func isMet(_ tracker: RepoRecord) -> Bool? {
+            GoalEngine(cal: stage.clock.cal, viewer: store.unitsViewer)
+                .deriveGoalStatus(tracker, entries: store.effectiveEntriesByTracker[tracker.uri], now: stage.clock.now()).met
+        }
+        let ran = try tracker("Run"), water = try tracker("Water"), did = try #require(store.did)
+        #expect(stage.words.isEmpty && isMet(ran) == false && isMet(water) == false)
+
+        // Logged on the web, a second ago: this load brings it.
+        stage.world.services.put(["tracker": .string(ran.uri), "trackerKind": "number", "date": "2026-12-17", "value": 300,
+                                  "createdAt": "2026-12-17T11:59:00.000Z"], did: did, collection: "app.ethogram.entry", rkey: "ran-on-the-web")
+        stage.clock.go(on: 60)
+        await store.load()
+        #expect(isMet(ran) == true)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(stage.toasts.toasts.isEmpty)
+
+        // Logged here, it is the first thing said.
+        #expect(store.logNumber(water, value: 50).ok)
         for _ in 0..<500 where stage.words.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(stage.words == ["Goal reached · Run"])
-        stage.container.celebrations.retract(id)
+        #expect(stage.words == ["Goal reached · Water"] && stage.toasts.toasts.map(\.id) == [1])
+        // The undo of what was said takes the toast with it.
+        #expect(store.logNumber(water, value: 0).ok)
         for _ in 0..<500 where !stage.words.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(stage.words.isEmpty)
     }
@@ -196,11 +266,11 @@ import TrackerKit
 
         let second = celebrations.celebrate(["title": "Project complete · Deck"])
         effect.read(pending: celebrations.pending, retracted: nil)
-        // The first is no longer the last one said: it stands.
+        // It took the first one's place, and the first taken back leaves it be.
         effect.read(pending: nil, retracted: first)
-        #expect(toasts.toasts.allSatisfy { !$0.leaving })
+        #expect(toasts.toasts.filter { !$0.leaving }.map(\.message) == ["Project complete · Deck"])
         effect.read(pending: nil, retracted: second)
-        #expect(toasts.toasts.map(\.leaving) == [false, true])
+        #expect(toasts.toasts.allSatisfy { $0.leaving })
 
         // Another account's is not taken back.
         let third = celebrations.celebrate(["title": "7-day streak · Read"])

@@ -7,7 +7,7 @@ import Testing
 @testable import TrackerKit
 
 private let me = StoreVectors.me, mira = "did:plc:mira", jonas = "did:plc:jonas"
-private let entries = "trackerapp_entry_records", trackers = "trackerapp_tracker_records", blocks = "trackerapp_block_edges"
+private let entries = "trackerapp_feed_entries", trackers = "trackerapp_tracker_records", blocks = "trackerapp_block_edges"
 private let follows = "trackerapp_follow_edges", discovery = "trackerapp_tracker_discovery", levels = "trackerapp_levels"
 private let supporters = "trackerapp_supporters", profiles = "app.bsky.actor.getProfiles"
 

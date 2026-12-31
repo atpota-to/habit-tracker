@@ -222,7 +222,7 @@ private struct CardBody: View {
     }
 
     private func shown(_ owns: [FriendCard.OwnEntry]) -> [MenuItem] {
-        owns.map { own in
+        FriendCard.choosable(owns).map { own in
             MenuItem(title: own.visibilityLabel(single: owns.count == 1), icon: own.isPublic ? .eyeOff : .globe) {
                 let next: TrackerVisibility = own.isPublic ? .unlisted : .public
                 guard store.setEntryVisibility(own.tracker, entry: own.entry, visibility: next).ok else { return }
@@ -232,8 +232,9 @@ private struct CardBody: View {
     }
 
     private func deletes(_ owns: [FriendCard.OwnEntry]) -> [MenuItem] {
-        owns.enumerated().map { at, own in
-            MenuItem(title: own.deleteLabel, icon: .close, role: .destructive, separated: at == 0) { Task { await delete(own) } }
+        let follows = !FriendCard.choosable(owns).isEmpty
+        return owns.enumerated().map { at, own in
+            MenuItem(title: own.deleteLabel, icon: .close, role: .destructive, separated: at == 0 && follows) { Task { await delete(own) } }
         }
     }
 

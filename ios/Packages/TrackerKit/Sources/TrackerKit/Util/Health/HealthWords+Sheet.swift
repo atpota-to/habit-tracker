@@ -451,6 +451,11 @@ extension HealthWords {
         " Removed \(number(n, locale)) from Apple Health."
     }
 
+    /// Some went and some didn't (Stop everything, over several trackers).
+    public static func removedSome(_ n: Int, locale: Locale) -> String {
+        "Removed \(number(n, locale)) from Apple Health, but couldn’t remove the rest. You can remove it in Apple Health."
+    }
+
     public static let removeFailed = "Couldn’t remove what it saved to Apple Health. You can remove it in Apple Health."
 
     /// The consent couldn't be kept on this device, so nothing was turned on (§9.5).

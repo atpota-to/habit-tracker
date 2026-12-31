@@ -130,7 +130,9 @@ extension TrackerStore {
         kv.setString(nil, forKey: key)
         for op in gone { journal.flushed(op, dropped: true) }
         sync.set(pending: outbox.count(for: did), syncing: false)
-        if lost > 0 { toasts.push(AccountDeletionWords.emptied(lost, locale: clock.locale)) }
+        if lost > 0 {
+            toasts.push(AccountDeletionWords.emptied(lost, locale: clock.locale), ttl: AccountDeletionWords.heardTTL, tellsOfLoss: true)
+        }
         // What the queue showed goes from the screen too.
         let generation = generation
         Task {

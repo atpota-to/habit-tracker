@@ -9,10 +9,9 @@ is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
 **The web's fixes are live**: #183 took them to `main` on 27 December 2026, and
-the web app and the backend deployed from it. One waits for the consumer: the
-index's handles (§2, "With Delete account"; README, "Yours to do, in order", 4).
-The backend has one package
-fewer: run `npm ci` in `backend/`. The MCP server changed too: start it again
+the web app and the backend deployed from it. The consumer's, the index's
+handles, is live since the 29th (§2, "With Delete account"; README, "Yours to
+do, in order", 4). The backend has one package fewer: run `npm ci` in `backend/`. The MCP server changed too: start it again
 where you run it.
 
 A change that alters what a spec in `docs/ios/port/` quotes should be carried
@@ -214,6 +213,13 @@ apps have the fault, so mend both.
   app's alone (`Blocked.jsx`, which looks at how far the list is read only when it
   is empty). Run on iOS, read on the web. iOS: the same. *Left:* it takes a device
   that has never read them, and Bluesky follows and blocks says so.
+- **AV. Show older pressed while the feed is read again leaves a gap.** The page is
+  asked for from the last row of the list as it was, and lands after the list has
+  gone back to its first page: with 80 check-ins up, the 41st to the 80th are out,
+  and Show older goes on from after them (`useFeed.js#loadMore`, whose `id` is the
+  refresh's own by then). Read. iOS was the same, and is mended (`FeedModel.read`).
+  *Left:* it takes a press within the second a refresh lasts, and the next one puts
+  it right.
 
 Not a fault, but a difference:
 
