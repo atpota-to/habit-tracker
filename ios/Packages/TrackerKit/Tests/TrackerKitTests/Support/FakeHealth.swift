@@ -22,6 +22,8 @@ final class FakeHealth: HealthSource, HealthAccess {
         /// Types it gives no first day of, as one that is refused.
         var untold: Set<String> = []
         var isLocked = false
+        /// The questions it can't answer, by how they begin.
+        var refused: String?
         var routesNotAsked = false
         var isAvailable = true
         var saveStatus = HealthSaveStatus.allowed
@@ -49,6 +51,7 @@ final class FakeHealth: HealthSource, HealthAccess {
         }
     }
     func setLocked(_ isLocked: Bool) { state.withLock { $0.isLocked = isLocked } }
+    func setRefused(_ question: String?) { state.withLock { $0.refused = question } }
     /// Apple's sheet never asked for routes.
     func setRoutesNotAsked(_ isNotAsked: Bool) { state.withLock { $0.routesNotAsked = isNotAsked } }
     func setAvailable(_ isAvailable: Bool) { state.withLock { $0.isAvailable = isAvailable } }
@@ -92,13 +95,14 @@ final class FakeHealth: HealthSource, HealthAccess {
     }
 
     private func ask(_ question: String, first: Bool = false) async throws {
-        let (gate, isLocked) = state.withLock { state -> (FakeStoreServices.Gate?, Bool) in
+        let (gate, refuses) = state.withLock { state -> (FakeStoreServices.Gate?, Bool) in
             if first { state.askedFirst.append(question) } else { state.asked.append(question) }
-            if let only = state.only, question.hasPrefix(only.question) { return (only.gate, state.isLocked) }
-            return (state.gate, state.isLocked)
+            let refuses = state.isLocked || state.refused.map(question.hasPrefix) == true
+            if let only = state.only, question.hasPrefix(only.question) { return (only.gate, refuses) }
+            return (state.gate, refuses)
         }
         try await gate?.wait()
-        if isLocked { throw Locked() }
+        if refuses { throw Locked() }
     }
 
     // MARK: HealthSource

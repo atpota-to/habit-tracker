@@ -38,6 +38,10 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     /// The entries already shown as a card's lead. They keep their cards, so
     /// Show older or a refresh never moves a like's target or an open thread.
     @ObservationIgnored private var leads: Set<String> = []
+    /// Your trackers with a check-in on the page that this model has seen in the
+    /// store: only one of these can be deleted. One made on another device since
+    /// the last load is only not here yet.
+    @ObservationIgnored private var known: Set<String> = []
 
     /// A box, so that the feed inside can ask which scope this one shows.
     @MainActor private final class Asked { weak var model: FriendsFeedModel? }
@@ -58,6 +62,11 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
             guard let self, !items.isEmpty else { return }
             cx.caches.occurrences.want(for: items, viewerDid: cx.store.did)
         }
+        watch.follow({ [weak self] in self.map { $0.allGone && $0.feed.canReadOlder && !$0.feed.isLoadingMore } ?? false }) { [weak self] reads in
+            if reads { self?.feed.loadMore() }
+        }
+        readOnAgain()
+        watch.whenBackOnline(cx.sync) { [weak self] in self?.readOnAgain() }
         watch.follow({ [weak self] in self?.edgesWanted ?? [] }) { [weak self] owners in
             guard let self, let viewer = cx.store.did else { return }
             for owner in owners { Task { [caches = cx.caches] in await caches.edges.read(viewer: viewer, owner: owner) } }
@@ -74,20 +83,37 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
     /// Your own public entries as this device has them.
     @ObservationIgnored private lazy var own = OwnFeedItems(cx)
 
-    private struct Merged { var items: [FeedItem], ownOlder: Bool }
+    /// `app`: what is left of the AppView's own rows.
+    private struct Merged { var items: [FeedItem], app: [FeedItem], ownOlder: Bool }
     private struct MergeKey: Equatable {
-        var app: [FeedItem], hasMore: Bool, blocked: Set<String>, own: [FeedItem]?, ownDays: Int, minute: Int
+        var app: [FeedItem], hasMore: Bool, blocked: Set<String>, did: String?, gone: Set<String>, own: [FeedItem]?, ownDays: Int, minute: Int
     }
     @ObservationIgnored private let mergedOnce = Memo<MergeKey, Merged>()
+
+    /// Your trackers among the page's that are deleted or no longer on your
+    /// profile: each takes what the page already held of it (D-38), before the
+    /// AppView has heard. By the tracker alone: a check-in just taken off by
+    /// itself keeps its card, and its way back.
+    private var goneFromProfile: Set<String> {
+        let store = cx.store
+        guard let did = store.did else { return [] }
+        return Set(feed.items.lazy.filter { $0.actorDid == did }.compactMap(\.trackerUri)).filter { uri in
+            guard let tracker = store.tracker(byUri: uri) else { return store.isTrackerGone(uri) && known.contains(uri) }
+            known.insert(uri)
+            return !FeedItem.isPublic(tracker.value)
+        }
+    }
 
     private var merged: Merged {
         let now = JSEpoch.ms(cx.clock.now()), cal = cx.clock.cal
         // The page held from the scope before isn't this one's: `feed.items` is empty until its own lands.
-        let key = MergeKey(app: feed.items, hasMore: feed.hasMore, blocked: cx.store.graph.allBlocks, own: scope == .all ? own.items : nil,
-                           ownDays: ownDays, minute: Int(now) / 60_000)
+        let key = MergeKey(app: feed.items, hasMore: feed.hasMore, blocked: cx.store.graph.allBlocks, did: cx.store.did, gone: goneFromProfile,
+                           own: scope == .all ? own.items : nil, ownDays: ownDays, minute: Int(now) / 60_000)
         return mergedOnce.value(for: key) {
-            let app = key.app.filter { !key.blocked.contains($0.actorDid ?? "") }.map(FriendsFeed.decorateAppItem)
-            guard let own = key.own else { return Merged(items: app, ownOlder: false) }
+            let app = key.app.filter { item in
+                !key.blocked.contains(item.actorDid ?? "") && !(item.actorDid == key.did && item.trackerUri.map(key.gone.contains) ?? false)
+            }.map(FriendsFeed.decorateAppItem)
+            guard let own = key.own else { return Merged(items: app, app: app, ownOlder: false) }
             func time(_ item: FeedItem) -> Double { FriendsFeed.itemTime(item, cal: cal) ?? 0 }
             // Yours reach as far back as the AppView's pages do, so no gap opens
             // between them, else the last `ownDays` days.
@@ -96,7 +122,7 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
             let cutoff = key.hasMore ? oldest ?? floor : min(floor, oldest ?? floor)
             var mine: [FeedItem] = [], older = false
             for item in own { if time(item) >= cutoff { mine.append(item) } else { older = true } }
-            return Merged(items: FriendsFeed.mergeOwnItems(app, mine), ownOlder: !key.hasMore && older)
+            return Merged(items: FriendsFeed.mergeOwnItems(app, mine), app: app, ownOlder: !key.hasMore && older)
         }
     }
 
@@ -153,10 +179,31 @@ public struct GatedCard: Sendable, Hashable, Identifiable {
 
     /// The scope's first read has come back: until then the page shows its
     /// loading shape, never your own cards alone.
-    public var isSettled: Bool { !isConfigured || feed.isSettled }
-    /// The first page is being read again.
-    public var isRefreshing: Bool { isSettled && feed.isLoading }
-    public var hasFailed: Bool { feed.hasFailed }
+    public var isSettled: Bool {
+        !isConfigured || (feed.isSettled && !(allGone && !feed.hasFailed && !feed.hasOlderFailed
+            && (feed.canReadOlder || (feed.hasMore && feed.isLoading))))
+    }
+    /// Nothing the pages held can be shown, as when it all went from your profile:
+    /// the ones before them are read before the page says there is nothing. Of the
+    /// AppView's rows alone: one of yours from this device is newer or older than
+    /// what other people have on the page before.
+    private var allGone: Bool { !feed.items.isEmpty && drawsNothing(merged.app) }
+    /// A "No" alone is no card (`cardWords`' `shown`).
+    private func drawsNothing(_ items: [FeedItem]) -> Bool {
+        let locale = cx.clock.locale, viewer = cx.store.unitsViewer
+        return !items.contains { FriendsFeed.itemReading($0, locale: locale, viewer: viewer) != nil }
+    }
+    /// The older page that didn't come, asked for again: on the way back here, or
+    /// back online. Not beside a first page, which clears it as it lands.
+    private func readOnAgain() {
+        if allGone, feed.hasOlderFailed, !feed.hasFailed, !feed.isLoading { feed.loadMore() }
+    }
+    /// The first page is being read again, or the older one whose failure is the
+    /// page's own.
+    public var isRefreshing: Bool { isSettled && (feed.isLoading || (feed.isLoadingMore && hasFailed && drawsNothing(merged.items))) }
+    /// An older page that failed is the page's own failure when nothing is left
+    /// over it; under a card, Show older says so.
+    public var hasFailed: Bool { feed.hasFailed || (feed.hasOlderFailed && allGone && drawsNothing(merged.items)) }
     public var isLoadingMore: Bool { feed.isLoadingMore }
     /// The last older page didn't come back.
     public var hasOlderFailed: Bool { feed.hasOlderFailed }

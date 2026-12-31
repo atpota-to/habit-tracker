@@ -280,8 +280,9 @@ import UIKit
         await page.start()
         page.ask()
         await page.confirm()
-        try await wait { c.auth.marks.note != nil }
-        #expect(!c.auth.isAuthenticated && c.store.did == nil && app.named(app.alex) == [])
+        // What the done page says is kept first, and the app is signed out behind it.
+        try await wait { c.auth.marks.note != nil && !c.auth.isAuthenticated }
+        #expect(c.store.did == nil && app.named(app.alex) == [])
         #expect(app.naming(app.alex, but: Self.mira) == [] && app.kept()["health-device.unreadable.json"] == nil && app.kept()[aside] == nil)
     }
 

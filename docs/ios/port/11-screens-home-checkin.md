@@ -1408,12 +1408,17 @@ started from `TrackerApp`) that:
   title = `titleUnlockedBetween(claimed, level) ?? titleForLevel(level)`)
   with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
   Never lowers. Waits while celebrations are held (§4.1) unless adopting.
-- **GoalWatcher**: on every store change while ready and not held, diff
+- **GoalWatcher**: on every store change while ready, read (and, while not
+  held, say): diff
   `Completions.snapshot(trackers, entriesByTracker, now:, partsState:,
   prev:)` (04 §2.18.3, `completions.js`'s `completionSnapshot(trackers,
   entriesByTracker, { partsState, prev, now })`; `now` is the store's
-  clock, the web's `new Date()`) against the previous (first snapshot
-  silent). It celebrates a goal first met, a project reaching all its
+  clock, the web's `new Date()`) against the baseline (first snapshot
+  silent). When a load came back since the last look (`settledAt` changed), what
+  it moved becomes the baseline first (`Completions.rebaseOnLoad(baseline,
+  before: the last look, after: this one)`, web `574c75f2`), so a goal met on
+  another device or in the web app is never said at launch as if just done here;
+  what a hold kept back from before the load still is. It celebrates a goal first met, a project reaching all its
   steps, a daily yes-or-no passing a streak milestone, and a goal's
   checkpoint first reached (P9.2, D-30). A goal reading a private column waits for the private parts
   (`partsState`, 02's `usePartsState`): until they are read this session the

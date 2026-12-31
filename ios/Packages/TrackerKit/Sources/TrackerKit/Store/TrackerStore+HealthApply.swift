@@ -361,8 +361,13 @@ extension TrackerStore {
                 }
             }
             guard generation == self.generation else { return }
-            if count > 0 { toasts.push(JSText.trim(HealthWords.removedSamples(count, locale: clock.locale)), .success) }
-            if failed { toasts.push(HealthWords.removeFailed, .error) }
+            // Beside what the sheet said as it closed: that names what was stopped,
+            // and the entries deleted with it.
+            if failed {
+                toasts.push(count > 0 ? HealthWords.removedSome(count, locale: clock.locale) : HealthWords.removeFailed, .error, tellsOfLoss: true)
+            } else if count > 0 {
+                toasts.push(JSText.trim(HealthWords.removedSamples(count, locale: clock.locale)), .success, tellsOfLoss: true)
+            }
         }
     }
 

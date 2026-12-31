@@ -3196,7 +3196,14 @@ a host that couldn't be read is `.unread`, not `.absent`.
   dismiss of a leaving toast, or of an unknown id, changes nothing (the same
   list); `toastShowing(id)` is false from the moment it starts leaving, so
   a caller that waits on "is it still up" (the unsaved-words dedupe, the
-  dropped-write count) sees it gone at once.
+  dropped-write count) sees it gone at once. **One confirmation at a time**
+  (web `574c75f2`): a toast is `brief` when it is timed, has no action, can be
+  closed and is no error; a new toast, brief or not, dismisses the brief ones
+  before it. The app's own: a toast that is the only word on something gone
+  (`push(tellsOfLoss: true)`) takes no other's place and gives up its own to
+  none: an account whose data was deleted elsewhere and a queue emptied for one
+  (`heard`, `emptied`, 8 s as on the web), and what was taken out of Apple Health
+  (25 §5.3).
 - **Celebration**: see §1.17. A `celebrate` during a hold replaces any earlier
   deferred payload (only the last one is shown on release). `celebrate`
   returns its id; `retractCelebration(id)` drops one not yet said, or marks

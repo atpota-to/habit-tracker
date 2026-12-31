@@ -1031,11 +1031,21 @@ cards apart).
     (2)"). It calls `setEntryVisibility(tracker, entry, .unlisted |
     .public)` (OFF) and on success (`ok`) toasts (info, 4 s) `{long name}
     is public: on your profile and in friends’ feeds.` or `{long name} is
-    off your profile. It can still be looked up.` An entry's visibility is
-    its own `visibility`, else the tracker's; anything but `public` reads as
-    off the profile.
+    off your profile. It can still be looked up.` An entry shows on the
+    profile only while its tracker is public and it is itself (its own
+    `visibility`, else the tracker's): `FeedItem.entryOnProfile` (web D-38).
+    One whose tracker is off your profile has no visibility item: only the
+    tracker's setting can bring it back (`OwnEntry.trackerIsOff`,
+    `FriendCard.choosable`). The page the feed already held of that tracker
+    goes at once too, as does a deleted tracker's (`FriendsFeedModel.goneFromProfile`):
+    the app keeps the tab where the web reads the feed again on the way back.
+    When that leaves no card of a full page (a "No" is none, and one of yours from
+    this device doesn't count), the page before it is read, and the feed keeps its
+    loading shape until it is here. When it doesn't come, the feed says so with Try
+    again, as for a first page, or Show older does under a card of yours; and it
+    asks again, Try again busy, on the way back to the page or online.
   - then one `Delete {long name}` per entry (xmark; a separator before the
-    first; `role: .destructive`). It runs TrackerKit `EntryActions.delete
+    first when a visibility item is above it; `role: .destructive`). It runs TrackerKit `EntryActions.delete
     (tracker, entry, actions:, confirm:)`: number → `clearDay`, time →
     `deleteTimeEntry`, list → `deleteListEntry`, dataset → `deleteRow`, game
     → `deleteGameSession`; toast `Entry deleted` (6 s) with `Undo` →
@@ -1056,7 +1066,8 @@ cards apart).
     not reached from here. Deleting the lead on the activity page leaves the
     page (`onDeleted`, only when the deleted entry is the lead).
   - The menu's label: `More: who can see or delete {listWords(long names)}`
-    ("Run, Water and Stretch").
+    ("Run, Water and Stretch"); `More: delete {…}` when no visibility item
+    is offered.
 - **More menu on someone else's card** (only signed in, with a
   `ModerationController` and the actor's DID): one report item per entry (lead first, not steps or
   live), `Report this check-in` when there is one, else `Report {long

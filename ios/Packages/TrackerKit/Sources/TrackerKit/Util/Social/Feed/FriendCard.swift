@@ -79,9 +79,12 @@ public enum FriendCard {
         public var item: FeedItem
         public var tracker: TrackerRef
         public var entry: EntryRef
-        /// Its own visibility, else its tracker's; anything but public reads as
-        /// off your profile.
+        /// Whether it shows on your profile and in the feeds now
+        /// (`FeedItem.entryOnProfile`).
         public var isPublic: Bool
+        /// Its tracker is off your profile, so it is too, whatever it says
+        /// itself, and only the tracker's setting can bring it back (D-38).
+        public var trackerIsOff: Bool
         /// What the menu calls it.
         public var name = EntryName(short: "", long: "")
         public var id: String { item.uri ?? item.id }
@@ -111,8 +114,8 @@ public enum FriendCard {
               let tracker = trackers.first(where: { $0.uri == item.trackerUri }), LeakRule.spaceOf(tracker) == nil else { return nil }
         let rkey = uri.split(separator: "/", omittingEmptySubsequences: false).last.map(String.init) ?? ""
         guard let entry = (entriesByTracker[tracker.uri] ?? []).first(where: { $0.uri == uri || $0.rkey == rkey }) else { return nil }
-        let visibility = Analytics.truthyString(entry.value["visibility"]) ?? Analytics.truthyString(tracker.value["visibility"])
-        return OwnEntry(item: item, tracker: tracker, entry: entry, isPublic: visibility == "public")
+        return OwnEntry(item: item, tracker: tracker, entry: entry, isPublic: FeedItem.entryOnProfile(tracker, entry),
+                        trackerIsOff: !FeedItem.isPublic(tracker.value))
     }
 
     /// Yours on the card, the lead first, each with the name that tells it from
@@ -125,9 +128,13 @@ public enum FriendCard {
         return owns
     }
 
-    /// "More: who can see or delete Run 8.4 km and Water 6".
+    /// Those More can take off your profile or make public.
+    public static func choosable(_ owns: [OwnEntry]) -> [OwnEntry] { owns.filter { !$0.trackerIsOff } }
+
+    /// "More: who can see or delete Run 8.4 km and Water 6"; "More: delete …"
+    /// where there is nothing to choose.
     public static func ownMenuLabel(_ owns: [OwnEntry]) -> String {
-        "More: who can see or delete \(FriendsFeed.listWords(owns.map(\.name.long)))"
+        "More: \(choosable(owns).isEmpty ? "delete" : "who can see or delete") \(FriendsFeed.listWords(owns.map(\.name.long)))"
     }
 
     /// The sentence over the reply field on your own card, naming what of it is

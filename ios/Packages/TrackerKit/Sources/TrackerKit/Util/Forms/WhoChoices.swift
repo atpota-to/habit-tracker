@@ -93,7 +93,7 @@ public enum WhoWords {
     public static let shareEveryMax = 365
     /// A tracker in a space: in place of the whole section.
     public static let spaceNeverPosts = "A tracker in a space never posts to Bluesky, and it can't be liked or replied to, so nothing here leaves the space."
-    public static let loggedBefore = "What you logged before keeps the visibility it was logged with."
+    public static let loggedBefore = "Off your profile also hides what you logged before. Public doesn’t share what you logged while it was off your profile."
     public static let connectedNeverPosts = "It logs itself from another app, so there is nothing to post to Bluesky as you log."
     public static let post = "Post to Bluesky as you log"
     public static let postingPaused = "Posting to Bluesky is paused for your account. Turn it back on in Settings."

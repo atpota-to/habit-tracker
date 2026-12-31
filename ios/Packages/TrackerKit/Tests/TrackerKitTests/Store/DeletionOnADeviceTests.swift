@@ -79,6 +79,24 @@ import Testing
         #expect(again.auth.marks.note == nil && AccountsWorld(on: world.device, world.backend, launch: 2).auth.marks.note == nil)
     }
 
+    /// The done page is up while the next account's session is still being
+    /// checked. By then nothing here names the one that went, so the page
+    /// doesn't say that the app carries on as it.
+    @Test func theNextAccountIsSlow() async {
+        let world = await world()
+        let gate = world.backend.holdRequest(1, as: Self.b)
+        #expect(await world.deletion.begin(Self.a, Self.flag) == nil)
+        await world.settle { world.auth.marks.note != nil && gate.isWaiting }
+        await world.settle()
+        #expect(gate.isWaiting && world.store.did == nil)
+        #expect(world.auth.accounts.map(\.entry.did) == [Self.b])
+        await isAGone(world)
+        gate.open()
+        await world.settle { world.store.did == Self.b && world.auth.session?.did == Self.b }
+        #expect(world.auth.accounts.first(where: \.active)?.entry.did == Self.b)
+        await isBWhole(world)
+    }
+
     /// Nothing outside the device changes before the backend has said that it
     /// can finish (R2), and nothing begins on a word from before.
     @Test func nothingBeginsWithoutTheBackend() async {

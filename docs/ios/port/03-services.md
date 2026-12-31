@@ -299,7 +299,9 @@ answer 403 `SCOPE_MISSING` (§2.4.5).
 
 ### 1.13 `src/services/feedService.js`
 
-Tables: `ENTRY_TABLE='trackerapp_entry_records'`, `TRACKER_TABLE='trackerapp_tracker_records'`,
+Tables: `FEED_VIEW='trackerapp_feed_entries'` (`sql/033`, web D-38: the public
+entries of trackers that are public now, which every feed read asks in place of
+`trackerapp_entry_records`), `TRACKER_TABLE='trackerapp_tracker_records'`,
 `FOLLOW_TABLE='trackerapp_follow_records'`, `LIKE_TABLE='trackerapp_like_records'`,
 `COMMENT_TABLE='trackerapp_comment_records'`, `SUPPORTER_TABLE='trackerapp_supporters'`,
 `BLOCK_TABLE='trackerapp_block_records'`.
@@ -1933,7 +1935,7 @@ called by the frontend):
 
 | Object | Kind (sql) | Columns read | Filters / order / limit | Service |
 |---|---|---|---|---|
-| `trackerapp_entry_records` | table (010, +015 `auto`,`backfill`, +017 `title`, +019 `choice`,`fields`, +022 `started_at`,`ended_at`, +023 `rounds`,`opponent`,`result`, +026 `route`) | `*` (so `route` arrives too; the app reads the route from `record.route` instead, §2.8.7) | `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`, `did=not.in.(…)` / `did=in.(…)` / `did=eq.`, `indexed_at=lt.<cursor>`, `order=indexed_at.desc`, `limit=40` (user feed `30`) | feed |
+| `trackerapp_feed_entries` | view (033, `security_invoker`; web D-38) over `trackerapp_entry_records`: public entries whose tracker is public now, or isn't indexed. The table: (010, +015 `auto`,`backfill`, +017 `title`, +019 `choice`,`fields`, +022 `started_at`,`ended_at`, +023 `rounds`,`opponent`,`result`, +026 `route`) | `*` (so `route` arrives too; the app reads the route from `record.route` instead, §2.8.7) | `visibility=eq.public`, `or=(backfill.is.null,backfill.eq.false)`, `did=not.in.(…)` / `did=in.(…)` / `did=eq.`, `indexed_at=lt.<cursor>`, `order=indexed_at.desc`, `limit=40` (user feed `30`) | feed |
 | `trackerapp_tracker_records` | table (010, +014 `source_uri`,`source_did`, +019 `input_method`,`goal`,`rating`,`vocabulary`,`fields`,`rollups`, +021 `engagement`, +022 `categories`, +023 `format`,`round_fields`,`scoring`, +025 `dimension`,`unit_override`) | enrich: `uri,name,icon,kind,input_method,unit,scale,color,fields,engagement,record` (unchanged: never names 025's columns, which would fail `42703` where 025 isn't applied; `dimension`, `unitOverride`, `entryMode`, `sport`, `routes` are read from `record`); savers: `did,handle,created_at` | enrich: `uri=in.(…)`; savers: `source_uri=eq.`, `order=created_at.desc`, `limit=12` | feed, discovery |
 | `trackerapp_like_records` | table (014) | `subject,did` / `did` | `subject=in.(…)` / `subject=eq.` | feed |
 | `trackerapp_comment_records` | table (013) | `subject,did` / `uri,did,handle,text,created_at,indexed_at` | `visibility=eq.public`, `subject=in.(…)` / `subject=eq.`, `order=indexed_at.asc` | feed |
@@ -1969,8 +1971,8 @@ Backend-only (service role; never from the app): `trackerapp_oauth_sessions`,
 `trackerapp_push_subscriptions`, `trackerapp_push_schedules`, supporter writes,
 and (#166, `025_oauth_scopes.sql`) `trackerapp_oauth_collections`,
 `trackerapp_oauth_wanted` (§2.4.14). `026_routes.sql` also re-creates the
-view `trackerapp_feed_entries` where a project has it; the app reads no such
-view.
+view `trackerapp_feed_entries` where a project has it; `033_feed_view.sql`
+makes it everywhere, and the feeds read it since web D-38.
 
 ### 2.7 Public hosts (no auth)
 

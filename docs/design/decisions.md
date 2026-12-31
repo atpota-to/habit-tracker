@@ -1174,4 +1174,4 @@ feeds and on a profile only while its tracker is public **and** it is itself.
 - Levels, challenges and the check-in's own page don't change: they never went
   by this, and a record that is off your profile can still be looked up.
 
-The iOS app still goes by the check-in alone (plan P15.2).
+The iOS app does the same (plan P15.2).

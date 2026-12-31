@@ -340,8 +340,7 @@ public extension FeedItem {
             var totals: [String: String] = [:]
             for row in day.rows {
                 let tracker = row.tracker
-                if !includeUnlisted, let entry = row.entry,
-                   !isPublic(jsTruthy(entry.value["visibility"]) ? entry.value : tracker.value) { continue }
+                if !includeUnlisted, let entry = row.entry, !entryOnProfile(tracker, entry) { continue }
                 var item = row.item
                 item.uri = row.entry?.uri ?? tracker.uri
                 item.trackerUri = tracker.uri
@@ -437,6 +436,24 @@ public extension FeedItem {
         guard let fields else { return nil }
         let form = TrackerRef(uri: "", rkey: "", collection: "", value: schema.map { ["fields": .array($0)] } ?? [:])
         return FieldPrivacy.broadcastFields(form, fields)
+    }
+}
+
+// MARK: - What shows on your profile
+
+extension FeedItem {
+    /// Whether one of a tracker's entries shows on its owner's profile and in
+    /// the feeds: the tracker is public now, and so is the entry (its own
+    /// visibility, else the tracker's). As sql/033's `trackerapp_feed_entries`
+    /// has it (D-38).
+    static func entryOnProfile(_ tracker: TrackerRef?, _ entry: EntryRef?) -> Bool {
+        guard let tracker, isPublic(tracker.value), !FieldPrivacy.inSpace(tracker) else { return false }
+        guard let entry, jsTruthy(entry.value["visibility"]) else { return true }
+        return isPublic(entry.value)
+    }
+
+    static func isPublic(_ value: JSONObject) -> Bool {
+        value["visibility"]?.stringValue == TrackerVisibility.public.rawValue
     }
 }
 
@@ -597,10 +614,6 @@ private extension FeedItem {
     static func publicRoute(_ tracker: TrackerRef, _ entry: EntryRef) -> String? {
         guard entry.value["route"] != nil, SpaceURI.spaceOf(entry.uri) == nil else { return nil }
         return FieldPrivacy.broadcastRoute(tracker, entry)?.polyline
-    }
-
-    static func isPublic(_ value: JSONObject) -> Bool {
-        value["visibility"]?.stringValue == TrackerVisibility.public.rawValue
     }
 
     static func fieldValues(_ fields: [JSONValue]?) -> [FieldValue]? {

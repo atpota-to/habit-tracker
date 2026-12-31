@@ -271,6 +271,23 @@ import Testing
         #expect(world.messages == (deletes ? ["Removed 2 from Apple Health."] : []))
     }
 
+    /// One went and one couldn't: one toast says both, beside what the sheet
+    /// said as it closed.
+    @Test func saysWhatWentAndWhatDidnt() async throws {
+        await world.signInThenOffline()
+        let water = w.link("water", "water", .write), caffeine = w.link("coffee", "caffeine", .write)
+        for tracker in [water, caffeine] {
+            try await w.health.save(w.entry(tracker, "2026-10-17", 80), of: tracker, link: #require(store.healthStanding(tracker).link), editedAt: .now)
+        }
+        w.health.setRefused("delete all coffee")
+        store.stopHealthEverywhere(deleteCopied: false, removeSaved: true)
+        world.toasts.push(HealthWords.stoppedEverything)
+        await world.settle()
+        #expect(world.messages == [HealthWords.stoppedEverything,
+                                   "Removed 1 from Apple Health, but couldn’t remove the rest. You can remove it in Apple Health."])
+        #expect(world.toasts.toasts.allSatisfy { !$0.leaving })
+    }
+
     @Test func removesWhatADeletedTrackerSaved() async throws {
         await world.signInThenOffline()
         let water = w.link("water", "water", .write)

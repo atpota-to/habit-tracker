@@ -162,7 +162,7 @@ private let me = "did:plc:me", mira = "did:plc:mira", jo = "did:plc:jo", kim = "
     }
 
     @Test func aLongListOfPeopleGoesInSeveralReads() async throws {
-        let tables = Self.rest.merging(["trackerapp_follow_edges": [], "trackerapp_block_edges": [], "trackerapp_entry_records": Self.entries]) { $1 }
+        let tables = Self.rest.merging(["trackerapp_follow_edges": [], "trackerapp_block_edges": [], "trackerapp_feed_entries": Self.entries]) { $1 }
         let (feed, net) = try feed(tables)
         let read = await feed.loadFollowingFeed(did: me, followees: Self.crowd, limit: 40)
         #expect(read.followingCount == 400 && read.items.map(\.id) == (360 ..< 400).reversed().map { "at://did:plc:c\($0)/e/\($0)" }, "the newest of all of them")
@@ -172,7 +172,7 @@ private let me = "did:plc:me", mira = "did:plc:mira", jo = "did:plc:jo", kim = "
 
     /// You block the 300 newest: more than one address names.
     @Test func aPageIsFilledPastThoseLeftOut() async throws {
-        let tables = Self.rest.merging(["trackerapp_block_edges": [], "trackerapp_entry_records": Self.entries]) { $1 }
+        let tables = Self.rest.merging(["trackerapp_block_edges": [], "trackerapp_feed_entries": Self.entries]) { $1 }
         let (feed, net) = try feed(tables)
         let blocked = Array(Self.crowd.dropFirst(100))
         let page = await feed.loadGlobalFeed(viewerDid: me, blockedDids: blocked, localOutgoing: true, limit: 40)

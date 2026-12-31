@@ -12,9 +12,10 @@ on a server of its own) — plus **Supabase**.
   (ref `zdzjtziydmwkxbzlkwxv`). All objects live in a dedicated **`trackerapp`
   Postgres schema** (e.g. `trackerapp.trackerapp_oauth_sessions`), coexisting with
   Anisota (`public`) and the aturi app (`aturi`). Nothing more to run there. (Details in §1.)
-- ▢ **Expose the `trackerapp` schema** in the dashboard (API → Exposed schemas).
+- ✅ **Expose the `trackerapp` schema** in the dashboard (API → Exposed schemas).
   This is **required before login works** — the backend reaches its tables through
-  PostgREST, which ignores un-exposed schemas. Can't be done in SQL (§1).
+  PostgREST, which ignores un-exposed schemas. Can't be done in SQL (§1). It is
+  done: the consumer writes through it.
 - ✅ **Generate the backend OAuth signing key** (§2): `OAUTH_PRIVATE_KEY_1` is
   set on the production backend (checked 2026-12-18).
 - ✅ **Grab the Supabase `service_role` key** from the dashboard for the backend
@@ -201,7 +202,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
 
-### Expose the schema — ▢ required before launch
+### Expose the schema (done; for a new project, before anything else)
 
 A new Postgres schema is invisible to the REST/JS API until you add it to
 **Dashboard → Project Settings → API → Exposed schemas** (add `trackerapp`). That
@@ -229,7 +230,7 @@ app is dormant.) The client code already targets the schema (see §3 / the
 > rather use the `public` schema in a project of your own, drop the `trackerapp.`
 > qualifiers and set each client's `db.schema` back to `public`.
 
-## 2. OAuth signing key (backend) — ▢ remaining
+## 2. OAuth signing key (backend)
 
 The confidential client signs with a private JWK. Generate one:
 
@@ -239,7 +240,7 @@ npm install
 npm run keys      # prints OAUTH_PRIVATE_KEY_1=... — copy it into the backend env
 ```
 
-## 3. Deploy — two Vercel projects from this one repo — ▢ remaining
+## 3. Deploy — two Vercel projects from this one repo
 
 Both projects build from this repo's **`main`** branch — set each Vercel project's
 *Production Branch* to `main`. They differ only in **Root Directory** (below), so

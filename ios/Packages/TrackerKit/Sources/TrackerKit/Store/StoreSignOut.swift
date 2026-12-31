@@ -249,9 +249,10 @@ import Foundation
     public func signedIn(_ did: String) { store.signedIn(did) }
 
     /// An account's data was deleted from another device, and it is gone from
-    /// this one.
+    /// this one. Several can be heard of at once, each said.
     public func sayErased(_ handle: String?, unsent: Int) {
-        toasts.push(AccountDeletionWords.heard(handle: handle, unsent: unsent, locale: store.clock.locale))
+        toasts.push(AccountDeletionWords.heard(handle: handle, unsent: unsent, locale: store.clock.locale), ttl: AccountDeletionWords.heardTTL,
+                    tellsOfLoss: true)
     }
 
     /// Drops what this device keeps of another account, but its queued writes.

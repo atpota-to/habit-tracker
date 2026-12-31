@@ -50,6 +50,8 @@ import Observation
     var isSettled: Bool { settledFor != nil && settledFor == subject }
     var items: [FeedItem] { isSettled ? held : [] }
     var hasMore: Bool { isSettled && more }
+    /// The next older page can be asked for now, and hasn't just failed.
+    var canReadOlder: Bool { hasMore && !isLoading && !olderFailed && held.last?.indexedAt?.isEmpty == false }
     /// The last first page didn't come back.
     var hasFailed: Bool { isSettled && failed }
     /// The last older one didn't: the same page can be asked for again.
@@ -124,7 +126,6 @@ import Observation
             return nil
         }
         isLoading = true
-        olderFailed = false
         landed = nil
         return first.run(cx, proof: { !$0.items.isEmpty }, page(ask, before: nil)) { [weak self] page in
             guard let self else { return }
@@ -133,11 +134,16 @@ import Observation
                 settledFor = ask.subject
             }
             isLoading = false
-            failed = page.failed
+            (failed, olderFailed) = (page.failed, false)
             landed = ask
             if let count = page.followingCount { self.count = count }
             // A refresh that failed keeps what was shown.
-            if !page.failed || held.isEmpty { held = page.items }
+            if !page.failed || held.isEmpty {
+                held = page.items
+                // One asked for meanwhile is of the list that went: it would leave a gap.
+                older.drop()
+                isLoadingMore = false
+            }
             if !page.failed { more = page.items.count == Self.page }
         }
     }

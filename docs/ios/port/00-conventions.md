@@ -60,6 +60,19 @@ has it at `acf0bef2` (commits `018aae2`, `e847ba2`, `9d88e81` and, for
 `ColourSheet.jsx`, and the new `utils/pickers.js` (10 §7.1, §9.4; 12 §10.4,
 §10.4.1, §10.4.2, §11). Its rulings are C-285 to C-289.
 
+**Old check-ins follow their tracker (web D-38, P15.1 and P15.2; 2026-12-30).**
+A tracker taken off its owner's profile takes its old check-ins with it. The
+specs follow the web's `201f7a92`: `services/feedService.js` reads the view
+`trackerapp_feed_entries` (`sql/033`; 03 §1.13, §2.6), `utils/feedItem.js`'s new
+`entryOnProfile` (06), the friend card's More and the entry's page (13), and the
+note in a tracker's Sharing (12). It needed no ruling: the two apps do the same.
+
+**From the web's polish of 2026-12-29 (`574c75f2`)**, its two rules and not its
+drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad`;
+04 2.18.3, 11 §2.11), and one confirmation toast at a time (02 §2.24). Not
+carried: a toast pushed away with a swipe, and the motion where a view, a figure
+or a check-in's card changes in place.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·

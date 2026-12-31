@@ -43,6 +43,15 @@ struct ActivityPageTests {
         }
         let rest = try #require(ActivityPage.card(bare, given: nil, mine: mine(hidden), cal: B.cal))
         #expect(rest.items.count == feed.items.count - 1)
+        // So does one whose tracker went off it since (D-38).
+        let gone = feed.items[1].trackerUri
+        let off = preview.own.map { item in
+            var item = item
+            if item.trackerUri == gone { item.tracker?.value["visibility"] = "unlisted" }
+            return item
+        }
+        let left = try #require(ActivityPage.card(bare, given: nil, mine: mine(off), cal: B.cal))
+        #expect(!left.items.contains { $0.trackerUri == gone } && left.items.count == feed.items.count { $0.trackerUri != gone })
     }
 
     // MARK: What stands there

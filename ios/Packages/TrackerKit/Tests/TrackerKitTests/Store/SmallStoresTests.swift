@@ -43,11 +43,11 @@ import Testing
     @Test func toastLifetimes() {
         let timers = ManualStoreTimers()
         let toasts = ToastCenter(timers: timers)
-        let plain = toasts.push("Saved")                              // 3500 ms
         let withAction = toasts.push("Removed", action: undo)         // at least 8000 ms
         let long = toasts.push("Removed", ttl: .milliseconds(10_000), action: undo)
         let stays = toasts.push("Signed out", ttl: nil)
         let zero = toasts.push("Offline", ttl: .zero, action: undo)   // an action gives it no clock
+        let plain = toasts.push("Saved")                              // 3500 ms
         timers.advance(ms: 3499)
         #expect(toasts.isShowing(plain))
         timers.advance(ms: 1)
@@ -59,37 +59,68 @@ import Testing
         timers.advance(ms: 2000)
         #expect(!toasts.isShowing(long))
         timers.advance(by: .seconds(86_400))
-        #expect(toasts.isShowing(stays) && toasts.isShowing(zero) && list(toasts) == ["4", "5"])
+        #expect(toasts.isShowing(stays) && toasts.isShowing(zero) && list(toasts) == ["3", "4"])
         #expect(timers.count == 0)
         toasts.dismiss(stays)
-        #expect(list(toasts) == ["4 leaving", "5"])
+        #expect(list(toasts) == ["3 leaving", "4"])
         timers.advance(ms: 160)
-        #expect(list(toasts) == ["5"])
+        #expect(list(toasts) == ["4"])
+    }
+
+    /// check-shell: a new toast takes the place of an earlier one that only
+    /// confirmed; what asks something of you stays.
+    @Test func oneConfirmationAtATime() {
+        let toasts = ToastCenter(timers: ManualStoreTimers())
+        let untimed = toasts.push("Offline", ttl: .zero)
+        let first = toasts.push("Logged 2 glasses of Water", .success, ttl: .milliseconds(2500))
+        #expect(toasts.isShowing(first) && toasts.isShowing(untimed))
+        let undone = toasts.push("Deleted the entry", ttl: .milliseconds(2500), action: undo)
+        #expect(!toasts.isShowing(first) && toasts.isShowing(undone), "an Undo takes its place as well")
+        let failed = toasts.push("Couldn’t save", .error, ttl: .milliseconds(2500))
+        let stays = toasts.push("Signed out", ttl: .milliseconds(2500), dismissible: false)
+        let second = toasts.push("Logged 3 glasses of Water", .success, ttl: .milliseconds(2500))
+        let third = toasts.push("Goal reached · Water", .success, ttl: .milliseconds(4000))
+        #expect(!toasts.isShowing(second) && toasts.isShowing(third), "only the newest confirmation")
+        #expect([untimed, undone, failed, stays].allSatisfy(toasts.isShowing))
+    }
+
+    /// What says that something is gone stands beside whatever is up.
+    @Test func aLossIsNeverReplaced() {
+        let timers = ManualStoreTimers()
+        let toasts = ToastCenter(timers: timers)
+        let stopped = toasts.push("Water no longer uses Apple Health.", .success)
+        let one = toasts.push("Removed 58 from Apple Health.", .success, tellsOfLoss: true)
+        let two = toasts.push("Removed 2 from Apple Health.", .success, tellsOfLoss: true)
+        #expect([stopped, one, two].allSatisfy(toasts.isShowing))
+        let logged = toasts.push("Logged 2 glasses of Water", .success)
+        #expect(!toasts.isShowing(stopped) && [one, two, logged].allSatisfy(toasts.isShowing))
+        timers.advance(by: .milliseconds(3500))
+        #expect(![one, two, logged].contains(where: toasts.isShowing), "each goes in its own time")
     }
 
     /// PR #167, as §5.22 gives it.
     @Test func toastLeaving() {
         let timers = ManualStoreTimers()
         let toasts = ToastCenter(timers: timers)
-        let a = toasts.push("a")
         let b = toasts.push("b", action: undo)
+        let a = toasts.push("a")
         #expect(list(toasts) == ["1", "2"])
         #expect(publishes({ _ = toasts.toasts }) { toasts.dismiss(a) })
-        #expect(list(toasts) == ["1 leaving", "2"] && !toasts.isShowing(a) && toasts.isShowing(b))
+        #expect(list(toasts) == ["1", "2 leaving"] && !toasts.isShowing(a) && toasts.isShowing(b))
         #expect(!publishes({ _ = toasts.toasts }) {
             toasts.dismiss(a)
             toasts.dismiss(999)
         }, "leaving already, or unknown: nothing changes")
         timers.advance(ms: 120)
-        #expect(list(toasts) == ["1 leaving", "2"])
+        #expect(list(toasts) == ["1", "2 leaving"])
         timers.advance(ms: 80)
-        #expect(list(toasts) == ["2"])
+        #expect(list(toasts) == ["1"])
 
         let c = toasts.push("c", ttl: .milliseconds(40))
         timers.advance(ms: 60)
-        #expect(list(toasts) == ["2", "3 leaving"] && !toasts.isShowing(c))
+        #expect(list(toasts) == ["1", "3 leaving"] && !toasts.isShowing(c))
         timers.advance(ms: 180)
-        #expect(list(toasts) == ["2"])
+        #expect(list(toasts) == ["1"])
         #expect(toasts.push("d") == 4)
     }
 
