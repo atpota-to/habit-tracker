@@ -4,7 +4,7 @@
  *
  *   node scripts/check-leveling.mjs     → exits 0, prints a line per check
  *
- * The streak badges (the longest streak ever kept, on any tracker with a streak
+ * What earns XP and what a level costs (D-43), the streak badges (the longest streak ever kept, on any tracker with a streak
  * goal or a check-in), your own total against the one other people see (a log
  * counts at once; a private space counts for you alone), what the level toast
  * says and which level reaches the public progress record, and then the device's
@@ -20,11 +20,11 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { BADGES, deriveLeveling, deriveStats, ownLeveling, XP } from '../src/utils/leveling.js'
+import { BADGES, computeXp, cumulativeXpForLevel, dayXp, deriveLeveling, deriveStats, LATE_DAYS, levelForXp, levelProgress, ownLeveling, titleForLevel, WEEK_DAYS, XP, XP_CAPS } from '../src/utils/leveling.js'
 import { claimStep } from '../src/utils/levelClaim.js'
 import { habitStreak, longestStreak } from '../src/utils/metrics.js'
 import { PRIVATE_XP_NOTE, badgeGallery, badgeLook, xpDifferenceWords } from '../src/utils/youSettings.js'
-import { DAYS, NS, dayKeyOf, momentOf, people, stateOf, valueOn } from './leveling/people.mjs'
+import { DAYS, NS, dayKeyOf, edgePeople, momentOf, people, stateOf, valueOn } from './leveling/people.mjs'
 
 let passed = 0
 let failed = 0
@@ -126,12 +126,76 @@ await check('a check-in is read again only when one changes', () => {
   eq(best({ checkinRecords: span(0, 6).map((d) => occurrence('evening', d)) }), 7, 'other records')
 })
 
+// ---------------------------------------------------------------- the score
+const T = (i, sub = 'number') => ({ uri: `at://me/${sub}/${i}`, substrate: sub, value: {} })
+const written = (day, on = day) => `${dayKeyOf(on)}T12:00:00.000Z`
+const logOn = (day, extra = {}, on = day) => ({ rkey: `e${day}-${on}`, value: { date: dayKeyOf(day), value: 1, createdAt: written(day, on), ...extra } })
+/** The XP of some logs alone: `{ tracker: [logs] }`, the trackers' own XP left out. */
+const logsXp = (byTracker) => {
+  const trackers = Object.keys(byTracker).map((k) => ({ ...T(k), substrate: k.split(' ')[1] || 'number' }))
+  const l = deriveLeveling({ trackers, entriesByTracker: Object.fromEntries(Object.values(byTracker).map((list, i) => [trackers[i].uri, list])), now: momentOf(300) })
+  return l.sources.filter((s) => ['day', 'auto', 'week'].includes(s.key)).reduce((n, s) => n + s.xp, 0)
+}
+await check('a day pays 20, 10, 6 and 4, and nothing for a fifth tracker', () => {
+  const on = (n) => logsXp(Object.fromEntries(span(1, n).map((i) => [i, [logOn(8)]])))
+  eq(span(1, 7).map(on), [20, 30, 36, 40, 40, 40, 40])
+  eq([dayXp(0), dayXp(1), dayXp(9), dayXp(0, 1), dayXp(1, 2), dayXp(4, 9)], [0, 20, 40, 10, 25, 40], 'what an app logged is worth half')
+})
+await check('many rows a day are one tracker, whatever it is made of; by hand wins', () => {
+  for (const sub of ['time', 'list', 'dataset', 'game', 'number']) eq(logsXp({ [`a ${sub}`]: [logOn(8), logOn(8, {}, 9), logOn(8, { auto: true })] }), 20, sub)
+  eq(logsXp({ a: [logOn(8, { auto: true })] }), 10, 'an app’s alone')
+  eq(logsXp({ a: [logOn(8, { auto: true })], b: [logOn(8)] }), 25)
+  eq(logsXp({ a: [logOn(8, { backfill: true, auto: true })] }), 0, 'imported history')
+})
+await check('a log written late earns nothing, nor one for a day to come', () => {
+  eq([0, 1, LATE_DAYS, LATE_DAYS + 1, 200].map((late) => logsXp({ a: [logOn(50, {}, 50 + late)] })), [20, 20, 20, 0, 0])
+  eq([-1, -2, -40].map((early) => logsXp({ a: [logOn(50, {}, 50 + early)] })), [20, 0, 0], 'a day ahead is a time zone')
+  eq(logsXp({ a: [{ value: { date: 'soon', createdAt: written(5) } }, { value: { createdAt: written(5) } }, {}] }), 0, 'no day at all')
+  eq(logsXp({ a: [{ value: { date: dayKeyOf(5) } }] }), 20, 'with no time of its own it is taken at its word')
+  const late = deriveStats({ trackers: [T('a')], entriesByTracker: { [T('a').uri]: [logOn(50, {}, 90)] } })
+  eq([late.entries, late.activeDays], [1, 1], 'and it still counts toward the badges')
+})
+await check('a week with four days logged, Monday to Sunday', () => {
+  // Day 4 is Monday 5 January 2026.
+  const week = (...on) => logsXp({ a: on.map((d) => logOn(d)) }) - 20 * on.length
+  eq([week(4, 5, 6), week(4, 5, 6, 7), week(4, 5, 6, 7, 8, 9, 10)], [0, XP.week, XP.week])
+  eq(week(4, 5, 6, 10), XP.week, 'Sunday is the last day of it')
+  eq(week(4, 5, 6, 11), 0, 'and Monday the first of the next')
+  eq(week(9, 10, 11, 12), 0, 'four days across two weeks')
+  eq(logsXp({ a: [logOn(4), logOn(5)], b: [logOn(6), logOn(7, { auto: true })] }), 20 * 3 + 10 + XP.week, 'any trackers, an app’s too')
+  eq(WEEK_DAYS, 4)
+})
+await check('what can be made in one sitting counts only so often', () => {
+  const s = { ...deriveStats({}), trackers: 30, folders: 9, challengesCreated: 9, challengesJoined: 40, follows: 500, likes: 5000 }
+  const { total, sources } = computeXp(s)
+  eq(sources.map((x) => [x.key, x.count, x.of]), [['tracker', 5, 30], ['folder', 5, 9], ['challengeCreated', 5, 9], ['challengeJoined', 10, 40], ['follow', 20, 500], ['like', 100, 5000]])
+  eq(total, 100 + 40 + 250 + 300 + 120 + 200)
+  ok(levelForXp(total) < 6, `level ${levelForXp(total)}`)
+  eq(computeXp({ ...deriveStats({}), folders: 7, groupNames: 4 }).sources.map((x) => [x.key, x.count, x.of]), [['folder', 3, undefined], ['groupFolder', 2, 4]], 'areas and named groups share the five')
+  eq(computeXp({ ...deriveStats({}), referrals: 40 }).total, 4000, 'every friend counts')
+})
+await check('a project’s steps: the first three of a day', () => {
+  const steps = (...on) => deriveLeveling({ trackers: [{ uri: 'at://me/p', substrate: 'project', value: { milestones: on.map((d, i) => ({ id: `${i}`, title: 'x', done: true, ...(d == null ? {} : { doneAt: written(d) }) })) } }] }).sources.find((s) => s.key === 'milestone')
+  eq([steps(1, 2, 3).xp, steps(1, 1, 1, 1, 1).xp, steps(1, 1, 1, 1, 2).xp], [90, 90, 120])
+  eq([steps(1, 1, 1, 1, 1).of, steps(1, 2).of], [5, undefined])
+  eq(steps(null, null, null, null).xp, 90, 'with no day they share one')
+  eq(XP_CAPS.milestone, 3)
+})
+await check('a level costs 100 to 500 XP, then 25 more each time', () => {
+  const cost = (l) => cumulativeXpForLevel(l + 1) - cumulativeXpForLevel(l)
+  eq(span(1, 9).map(cost), [100, 200, 300, 400, 500, 525, 550, 575, 600])
+  ok(span(1, 400).every((l) => cost(l + 1) > cost(l)), 'always more than the last')
+  eq([1, 6, 10, 20, 30].map(cumulativeXpForLevel), [0, 1500, 3750, 11125, 21000])
+  for (const l of span(1, 400)) eq([levelForXp(cumulativeXpForLevel(l)), levelForXp(cumulativeXpForLevel(l + 1) - 1)], [l, l], `level ${l}`)
+  eq([levelForXp(-5), levelForXp('x'), levelForXp(null), levelProgress(1499).toNext, titleForLevel(30)], [1, 1, 1, 1, 'Legendary'])
+})
+
 // ---------------------------------------------------------------- your total
 const PRIVATE = 'Three private trackers'
 await check('a log counts at once, whatever the server has heard of', () => {
   const s = (day) => deriveLeveling(stateOf(who('One habit'), day))
-  const before = s(3)
-  const after = s(4)
+  const before = s(2)
+  const after = s(3)
   eq([before.level, after.level], [1, 2], 'the log that reaches level 2')
   const own = ownLeveling(after, before.xp)
   eq([own.xp, own.level, own.source], [after.xp, 2, 'local'], 'the server still a log behind')
@@ -165,14 +229,14 @@ await check('everything kept in a space is left out of the public total', () => 
   const at = 'at:space/did:plc:me/app.ethogram.group/3abc/did:plc:me/app.ethogram.'
   const l = deriveLeveling({
     trackers: [{ uri: `${at}number/a`, substrate: 'number', value: {} }, { uri: 'at://did:plc:me/app.ethogram.number/b', substrate: 'number', value: {} }],
-    entriesByTracker: { [`${at}number/a`]: [entry(1)], 'at://did:plc:me/app.ethogram.number/b': [entry(1)] },
+    entriesByTracker: { [`${at}number/a`]: [logOn(1)], 'at://did:plc:me/app.ethogram.number/b': [logOn(1)] },
     folders: [{ uri: `${at}folder/self`, value: {} }],
     challenges: [{ uri: `${at}challenge/c`, value: {} }],
     participations: [{ uri: `${at}challengeParticipant/p`, value: {} }],
     now: momentOf(2),
   })
-  eq(l.publicXp, XP.tracker + XP.entry + XP.activeDay)
-  eq(l.xp, 2 * XP.tracker + 2 * XP.entry + XP.activeDay + XP.folder + XP.challengeCreated + XP.challengeJoined)
+  eq(l.publicXp, XP.tracker + dayXp(1))
+  eq(l.xp, 2 * XP.tracker + dayXp(2) + XP.folder + XP.challengeCreated + XP.challengeJoined)
 })
 
 // ---------------------------------------------------------------- saying it
@@ -221,9 +285,10 @@ else {
     const db = new lib.PGlite()
     await db.exec('CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS; CREATE SCHEMA trackerapp;')
     for (const f of readdirSync(SQL).filter((x) => /^\d{3}_.*\.sql$/.test(x)).sort()) await db.exec(readFileSync(SQL + f, 'utf8'))
+    const EVERYONE = [...PEOPLE, ...edgePeople()]
     const defs = Object.fromEntries(Object.values(COLLECTIONS).map((d) => [d.nsid, d]))
     const batches = new Map()
-    for (const p of PEOPLE) for (const r of p.records) {
+    for (const p of EVERYONE) for (const r of p.records) {
       const def = defs[NS + r.coll]
       if (r.space || !def) continue // a space is on no firehose; a check-in is not indexed
       const { table, row } = buildRow(def, { did: p.did, commit: { rkey: r.rkey, record: JSON.parse(JSON.stringify(valueOn(r))), cid: 'c' } }, 'someone.example')
@@ -237,7 +302,14 @@ else {
       for (let i = 0; i < rows.length; i += 2000) await db.query(`INSERT INTO trackerapp.${table} (${cols}) SELECT ${cols} FROM jsonb_populate_recordset(NULL::trackerapp.${table}, $1::jsonb)`, [JSON.stringify(rows.slice(i, i + 2000))])
     }
     const seen = Object.fromEntries((await db.query('SELECT did, xp FROM trackerapp.trackerapp_levels')).rows.map((r) => [r.did, Number(r.xp)]))
-    for (const p of PEOPLE) eq(seen[p.did] ?? 0, deriveLeveling(stateOf(p, DAYS - 1)).publicXp, p.name)
+    for (const p of EVERYONE) eq(seen[p.did] ?? 0, deriveLeveling(stateOf(p, DAYS - 1)).publicXp, p.name)
+    const row = (name) => db.query('SELECT * FROM trackerapp.trackerapp_levels WHERE did = $1', [EVERYONE.find((p) => p.name.startsWith(name)).did]).then((r) => r.rows[0])
+    eq([Number((await row('Weeks of')).full_weeks), Number((await row('Steps in')).milestones)], [3, 16], 'its counts')
+    // Replacing a view drops the options it isn't given again.
+    eq((await db.query("SELECT reloptions FROM pg_class WHERE oid = 'trackerapp.trackerapp_levels'::regclass")).rows[0].reloptions, ['security_invoker=true'])
+    // The tables' grants are Supabase's own defaults; who reads which rows is the policies'.
+    await db.exec('GRANT USAGE ON SCHEMA trackerapp TO anon; GRANT SELECT ON ALL TABLES IN SCHEMA trackerapp TO anon; SET ROLE anon')
+    eq((await db.query('SELECT COUNT(*)::int AS n FROM trackerapp.trackerapp_levels')).rows[0].n, Object.keys(seen).length, 'anyone may read it')
   })
 }
 

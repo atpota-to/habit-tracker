@@ -899,7 +899,8 @@ Just you).
   - **Elsewhere** Achievements' XP line reads Areas and Your data's file
     lists areas. Deleting a challenge, or leaving someone else's, takes it
     out of your areas.
-  - **XP.** Every folder record still scores `XP.folder`, unchanged. The
+  - **XP.** Every folder record scores `XP.folder`, areas first, up to the
+    first five (D-43). The
     breakdown separates the areas ("Areas · 2 areas × 8 XP", group
     descriptors left out, as Trackers leaves them out) from "Groups you
     named" ("1 group named × 8 XP"), the descriptor folders naming the
@@ -1773,7 +1774,10 @@ Just you).
   is kept in a private space a line under the XP says so ("What you keep in
   private spaces counts here, but not in the level other people see."), and
   one over the leaderboard ("What you keep in private spaces doesn't count
-  here."). A streak badge is for the longest streak there has been, on a
+  here."). Under the XP rows one line says what a day earns ("The first
+  tracker you log in a day earns 20 XP, and the next three 10, 6 and 4."),
+  and a row past its cap says so ("The first 5 of 10 trackers × 20 XP"). A
+  streak badge is for the longest streak there has been, on a
   tracker or a check-in, so one that ends takes nothing back. A level-up is a toast, never a modal ("Level 7 · Committed",
   with See it opening Achievements). The leaderboard sits under You, reached
   from Achievements.
@@ -2844,7 +2848,7 @@ accessibility, product and privacy, a first-time user) led to:
       added since, the row's own `backfill` and its route where it is
       (routes already saved stay, whatever the setting says now).
     - **An import scores as an automatic entry.** An imported workout is
-      `auto`, so its day earns 3 XP where a run logged by hand earns 12.
+      `auto`, so its day earns half what a run logged by hand does (D-43).
       One that started more than 48 hours before it was imported
       (`backfill`, a watch archive) earns nothing, not even its active day,
       as a connected tracker's history doesn't (`leveling.js#deriveStats`,

@@ -39,6 +39,9 @@ public extension TrackerStore {
         var entry = entryValue(tracker, .number, date: date, at: at)
         entry["value"] = .int(next)
         let held = self.entry(on: date, of: tracker.uri)
+        // A past day logged again keeps when it was first written: written
+        // late, it would lose its XP (`XPWeights.lateDays`).
+        if date != entryDay(nil), let written = held?.value["createdAt"], jsTruthy(written) { entry["createdAt"] = written }
         let words = note.flatMap { $0.isEmpty ? nil : $0 } ?? (Self.note(of: held) == nil ? presetNote : nil)
         entry["note"] = words.flatMap { $0.isEmpty ? nil : .string($0) } ?? Self.note(of: held)
         putDay(tracker, date, entry)

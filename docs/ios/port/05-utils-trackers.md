@@ -7868,18 +7868,19 @@ grouped digits (`JSFormat.formatNum` with the device locale).
 - `badgesWord(n)`: `c ? plural(c, 'badge') : 'No badges yet'`.
 
 ```
-SOURCE_NOUNS = { entry: ['log', 'logs'], autoEntry: ['day logged for you', 'days logged for you'], activeDay: ['active day', 'active days'],
+SOURCE_NOUNS = { day: ['day', 'days'], auto: ['day logged for you', 'days logged for you'], week: ['week with 4 days logged', 'weeks with 4 days logged'],
   milestone: ['step finished', 'steps finished'], tracker: ['tracker', 'trackers'], folder: ['area', 'areas'],
   groupFolder: ['group named', 'groups named'],                                                   // ddecb23
   challengeCreated: ['challenge started', 'challenges started'], challengeJoined: ['challenge joined', 'challenges joined'],
   follow: ['person followed', 'people followed'], like: ['like given', 'likes given'], referral: ['friend brought in', 'friends brought in'] }
-SOURCE_TITLES = { entry: 'Logging', autoEntry: 'From other apps', activeDay: 'Showing up', milestone: 'Projects', tracker: 'Trackers', folder: 'Areas',
+SOURCE_TITLES = { day: 'Logging', auto: 'From other apps', week: 'Full weeks', milestone: 'Projects', tracker: 'Trackers', folder: 'Areas',
   groupFolder: 'Groups you named',                                                                // ddecb23
   challengeCreated: 'Challenges you started', challengeJoined: 'Challenges you joined', follow: 'Following', like: 'Likes', referral: 'Invites' }
-xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']; each = XP[key] ?? r.each (04)
-   // ddecb23: a source whose key isn't in XP (groupFolder, 04 leveling's split of folders) carries its own weight
-   { key, title: SOURCE_TITLES[key] || r.label || 'Other', detail: `${count.toLocaleString()} ${count === 1 ? one : many}${each ? ` × ${each} XP` : ''}`,
-     xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
+XP_DAY_NOTE = 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.'          // from XP.day; under the rows (web D-43)
+xpRows(sources = []): rows with count > 0 → [one, many] = SOURCE_NOUNS[key] || ['time', 'times']
+   counted = of > count ? `${key === 'milestone' ? '' : 'The first '}${count} of ${of} ${many}` : `${count} ${count === 1 ? one : many}`      // toLocaleString
+   tail = key === 'day' ? ', up to 40 XP each' : key === 'auto' ? ', at half XP' : each ? ` × ${each} XP` : ''
+   { key, title: SOURCE_TITLES[key] || r.label || 'Other', detail: counted + tail, xp: r.xp, xpText: `${Number(r.xp || 0).toLocaleString()} XP` }
    sorted by xp descending, then title localeCompare
 xpRowsTotal(rows) = Σ Number(xp) || 0
 xpDifferenceWords(counted, xp):                       // Achievements' note when the server's total is the higher
@@ -7894,7 +7895,7 @@ the AppView's total; Achievements asks only when the level came from the
 AppView (`leveling.source === 'appview'`, 13's `LevelingModel`), else
 shows nothing. U+2019 in `hasn’t`, `people’s`.
 
-`×` is U+00D7. Vector: `{ key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' }`.
+`×` is U+00D7. Vectors (web D-43) are in 5's XP rows.
 
 #### 2.31.4 Sign out, names, data
 
@@ -13022,22 +13023,20 @@ Pause (`now` Sunday 18 October):
 → `'Off'`; `'garbage'` → `'Off'`; 2027-01-04 →
 `'Until Mon, 4 Jan 2027'` (en-GB puts the comma).
 
-Level (the fixture derives 4160 XP, `deriveLeveling({ ...state, now })`):
-`levelCardProps` → level 9, `title 'Committed'`, `xpToNext 340` (a
-number since 80b1978), `nextLevel 10`, progress 62%
-(`0.6222222222222222`), `label 'Level 9, Committed. 340 XP to 10.'`; from
+Level (the fixture derives 2870 XP, `deriveLeveling({ ...state, now })`):
+`levelCardProps` → level 8, `title 'Committed'`, `xpToNext 280` (a
+number since 80b1978), `nextLevel 9`, progress 51%
+(`0.5130434782608696`), `label 'Level 8, Committed. 280 XP to 9.'`; from
 0 XP → `[1, 'Sprout', 100, 0]`, label `'Level 1, Sprout. 100 XP to 2.'`;
-from 12345 XP → level 16 `Relentless`, `xpToNext 1255` (=
-`progress.toNext`), label `'Level 16, Relentless. 1,255 XP to 17.'`; from
-14160 XP → level 17, `xpToNext 1140`, label
-`'Level 17, Relentless. 1,140 XP to 18.'` (the card prints `1,140 XP to
-18`, never `NaN`); `levelCardProps(null)` → `{ level: 1, title: '',
+from 12345 XP → level 21 `Unstoppable`, `xpToNext 555` (=
+`progress.toNext`), label `'Level 21, Unstoppable. 555 XP to 22.'`; a card
+given `xpToNext 1140` prints `1,140 XP to 18` (never `NaN`); `levelCardProps(null)` → `{ level: 1, title: '',
 xpToNext: null, nextLevel: 2, progress: 0, label: 'Level 1.' }`; no title
 → `'Level 3. 250 XP to 4.'` (generated). Streak badges are for the longest
 streak there has been: months later (`now: new Date(2027, 2, 1, 12)`) the
-same `bestStreak`, the same 4160 XP and the same badges. `nextTitle(9)` → `{ title: 'Dedicated', level: 10 }`;
+same `bestStreak`, the same 2870 XP and the same badges. `nextTitle(9)` → `{ title: 'Dedicated', level: 10 }`;
 `nextTitle(1)` → `{ title: 'Habitual', level: 3 }`; `nextTitle(30)` →
-`null`. `levelNote(leveling)` → `'4,160 XP in all · Dedicated at level 10'`;
+`null`. `levelNote(leveling)` → `'2,870 XP in all · Dedicated at level 10'`;
 `levelNote(levelingFromXp(999999))` → `'999,999 XP in all'`.
 
 Streak: `yourStreak(checkins, records, now)` → `{ length: 24, unit: 'day' }`;
@@ -13060,10 +13059,14 @@ a `how` ending `.`; `badgeLook('nope').color 'grey'`;
 badge not held → `firstSteps` first. `badgesWord(7)` `'7 badges'`, `(1)`
 `'1 badge'`, `(0)` `'No badges yet'`.
 
-XP rows: `xpRowsTotal(xpRows(sources)) === 4160`; `rows[0]` →
-`{ key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' }`;
+XP rows (web D-43): `xpRowsTotal(xpRows(sources)) === 2870`; `rows[0]` →
+`{ key: 'day', title: 'Logging', detail: '58 days, up to 40 XP each', xp: 2186, xpText: '2,186 XP' }`;
+`{ auto, 1, 10 }` → `'1 day logged for you, at half XP'`; `{ week, 4, 120,
+each 30 }` → `'4 weeks with 4 days logged × 30 XP'`; `{ tracker, 5, 100, each
+20, of 10 }` → `'The first 5 of 10 trackers × 20 XP'`; `{ milestone, 3, 90,
+each 30, of 7 }` → `'3 of 7 steps finished × 30 XP'`;
 follow detail `'3 people followed × 6 XP'`; sorted by XP descending;
-`xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2 }])[0].detail`
+`xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2, each: 2 }])[0].detail`
 → `'1 like given × 2 XP'`; `xpRows([])` → `[]`.
 
 XP note (`xpDifferenceWords`, new; `en-GB`): `(4160, 4160)` → `''`;

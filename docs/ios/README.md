@@ -3148,3 +3148,13 @@ What the research could not confirm without Xcode, and what the build found:
     exporter wrote nothing new.
   - The app's five Swift files that changed (`AppWatchers`, `LevelWatcher`, `AchievementsView`, `LeaderboardView`,
     `AppEffectsTests`) parse. Not built and not run: the app and its two test targets.
+- 2026-12-31 (the same session): **The new scoring** (web D-43, plan P18.2).
+  - `Leveling.swift` has the web's new score and curve (04 §2.14): `XPWeights.day`, `.Cap`, `.weekDays`, `.lateDays`,
+    the levels' `rise` of 25, six new counts in `LevelStats` and `XPSource.of`. `YouSettings.xpRows` says the caps and
+    what a day earns, and Achievements prints `xpDayNote` under the rows. `TrackerStore.logNumber` keeps a past day's
+    `createdAt` when it is logged again, as the web's does now.
+  - The exporter wrote four files: the preview's people now stand at the XP their levels ask for under the new curve,
+    and Alex, the preview's own account, is Level 8 with 280 XP to go. `GroupsUITests` and `YouUITests` read that.
+    `PreviewAppView.levels` has the new rules too, written out again as the web's stand-in does.
+  - Run: the package's tests on Linux, 6,071 tests in 499 suites, 6 issues, the same six as the two entries above.
+  - Not built and not run: the app and its two test targets. `AchievementsView` and the two UI test files parse.

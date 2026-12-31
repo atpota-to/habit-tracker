@@ -23,21 +23,22 @@ import { dayKey } from './dates.js'
 import { UNLOCKABLE_SCHEMES } from '../constants/schemes.js'
 
 // ---- XP weights -------------------------------------------------------------
-// Tuned so leveling feels rewarding early and slows gracefully. Manual logs are
-// the core loop; automated (connected) datapoints count for less; backfilled
-// history doesn't count at all (it'd let you "import" a high level).
+// D-43 (docs/design/leveling.md; scripts/leveling/simulate.mjs runs a year of
+// it). A day pays for showing up, not for how many trackers you keep: its first
+// tracker earns the most and its fifth nothing. What can be made in one sitting
+// counts only so many times (XP_CAPS). Imported history earns nothing.
 //
-// PARITY: these weights are mirrored server-side in the trackerapp_levels view
-// (sql/017_leveling.sql, last re-created in sql/023_game_substrate.sql) and MUST
-// match the SQL: the view is what other people see of your level, and this table
-// is what you see. Only quantities the AppView can see are scored here — so
-// streaks and dashboards (not indexed by the consumer) feed BADGES only, never
-// XP, keeping the two sides identical for everything public.
+// PARITY: these numbers, and the rules around them, are written again in the
+// trackerapp_levels view (sql/035_level_scoring.sql) and MUST match it: the view
+// is what other people see of your level, and this is what you see
+// (check-leveling runs the two against each other). Only what the AppView can
+// see scores here, so streaks and dashboards (not indexed by the consumer) feed
+// BADGES only, never XP.
 export const XP = {
-  entry: 12, // each manual logged datapoint
-  autoEntry: 3, // a connected/auto-tracked datapoint (lower — it's automated)
-  activeDay: 4, // per distinct day with any activity (rewards showing up)
-  milestone: 30, // a completed project milestone
+  day: [20, 10, 6, 4], // a day's first, second, third and fourth tracker; no more after
+  auto: 0.5, // what another app logged for you, against a log by hand
+  week: 30, // a week (Monday to Sunday) with WEEK_DAYS days logged
+  milestone: 30, // a project's step finished by hand
   tracker: 20, // each tracker created
   folder: 8, // each area (a folder record: organizing your trackers; never its private part)
   challengeCreated: 50,
@@ -46,26 +47,50 @@ export const XP = {
   like: 2, // each like given
   referral: 100, // each person you brought to the app (mirrors referralService.REFERRAL_XP)
 }
+// How many of each count. A project's steps: this many a day.
+export const XP_CAPS = { milestone: 3, tracker: 5, folder: 5, challengeCreated: 5, challengeJoined: 10, follow: 20, like: 100 }
+export const WEEK_DAYS = 4
+// A log written more than this many days after its day earns nothing. (Nor one
+// for a day still to come; a day ahead of UTC is only somebody's time zone.)
+export const LATE_DAYS = 7
+// What a day's trackers come to: `hand` of them logged by hand, `all` in all.
+const upTo = (n) => XP.day.slice(0, n).reduce((a, b) => a + b, 0)
+export const dayXp = (hand, all = hand) => upTo(hand) + (upTo(all) - upTo(hand)) * XP.auto
 // NOTE on referrals: unlike everything else here, a referral is scored from
 // records OTHER people wrote (their app.ethogram.referral pointing at you),
 // which you don't hold locally. So the referral count is AppView-authoritative —
 // the local derivation only sees it once useLeveling injects the AppView count
 // (state.referrals); offline/pre-deploy it reads 0 and the AppView number wins
-// on reconnect. The SQL parity mirror lives in sql/018_referrals.sql.
+// on reconnect. The SQL parity mirror lives in sql/035_level_scoring.sql.
 
 // ---- level curve ------------------------------------------------------------
-// Cumulative XP required to REACH a level: 50·L·(L-1). Level 1 sits at 0 XP and
-// each level costs 100 XP more than the last (100, 200, 300, …) — a gentle
-// quadratic. levelForXp inverts it; levelProgress gives the bar math.
+// What a level costs: 100, 200, 300, 400 and 500 XP for the first five, then 25
+// more each time (525, 550, …), so a level always asks a little more than the
+// last and never stops coming. Only here and in the iOS app: the server keeps
+// XP, never a level.
+const LEVEL_STEP = 100
+const LEVEL_FAST = 5 // the levels that go up by LEVEL_STEP
+const LEVEL_RISE = 25
+const FAST_COST = LEVEL_STEP * LEVEL_FAST
+const FAST_XP = (LEVEL_STEP * LEVEL_FAST * (LEVEL_FAST + 1)) / 2 // where level 6 starts: 1,500
+
+// Cumulative XP required to REACH a level. Level 1 sits at 0 XP.
 export function cumulativeXpForLevel(level) {
   const L = Math.max(1, Math.floor(level))
-  return 50 * L * (L - 1)
+  if (L <= LEVEL_FAST + 1) return (LEVEL_STEP * L * (L - 1)) / 2
+  const more = L - LEVEL_FAST - 1
+  return FAST_XP + FAST_COST * more + (LEVEL_RISE * more * (more + 1)) / 2
 }
 
 export function levelForXp(xp) {
   const x = Math.max(0, Number(xp) || 0)
-  // Closed-form inverse of 50·L·(L-1) ≤ x, then guard the boundary numerically.
-  let level = Math.floor((1 + Math.sqrt(1 + x / 12.5)) / 2)
+  // The closed-form inverse of each half, then its boundary settled exactly.
+  let level
+  if (x < FAST_XP) level = Math.floor((1 + Math.sqrt(1 + (8 * x) / LEVEL_STEP)) / 2)
+  else {
+    const b = FAST_COST + LEVEL_RISE / 2
+    level = LEVEL_FAST + 1 + Math.floor((Math.sqrt(b * b + 2 * LEVEL_RISE * (x - FAST_XP)) - b) / LEVEL_RISE)
+  }
   if (level < 1) level = 1
   while (cumulativeXpForLevel(level + 1) <= x) level++
   while (level > 1 && cumulativeXpForLevel(level) > x) level--
@@ -149,25 +174,24 @@ export function deriveStats(state = {}) {
   const entriesByTracker = state.entriesByTracker || {}
   const byUri = Object.fromEntries(trackers.map((t) => [t.uri, t]))
   const days = new Set()
+  const scored = new Map() // a day's number -> { hand, all }, how many trackers were logged on it in time
   let entries = 0
   let autoEntries = 0
   for (const [uri, list] of Object.entries(entriesByTracker)) {
     const t = byUri[uri]
     const sub = t ? substrateOf(t) : 'number'
-    // R14 / sql/019, 022 and 023 parity: time, list, dataset & game append
-    // many rows per day (TID rkeys), so they'd let you farm the per-entry XP:
-    // a time session must NEVER score per session, and playing many matches a
-    // day mustn't mint XP.
-    // Score them per ACTIVE-DAY — de-dupe (tracker,date) — matching the
-    // trackerapp_levels view de-dupe (SQL⇄JS XP parity). Number already caps at
-    // one entry/day (deterministic day rkey).
+    // Time, list, dataset & game append many rows a day (TID rkeys): counted
+    // once a day here, as a number's one entry a day is (for the badges).
     const manyPerDay = sub === 'time' || sub === 'list' || sub === 'dataset' || sub === 'game'
     const seenManual = manyPerDay ? new Set() : null
     const seenAuto = manyPerDay ? new Set() : null
+    const mine = new Map() // a day's number -> whether any of this tracker's was by hand
     for (const e of list || []) {
       const v = e.value || {}
       if (v.backfill) continue // imported history doesn't earn XP
       if (v.date) days.add(v.date)
+      const day = scoredDay(v)
+      if (day !== null) mine.set(day, mine.get(day) || !v.auto)
       if (manyPerDay) {
         const key = v.date || e.rkey
         if (v.auto) {
@@ -182,13 +206,25 @@ export function deriveStats(state = {}) {
         entries++
       }
     }
+    // However many rows a day has, its tracker counts once in it.
+    for (const [day, byHand] of mine) {
+      const n = scored.get(day) || { hand: 0, all: 0 }
+      n.all++
+      if (byHand) n.hand++
+      scored.set(day, n)
+    }
   }
   let milestones = 0
+  const stepDays = new Map() // the day each step was ticked -> how many
   for (const t of trackers) {
-    // Only MANUAL milestones earn XP — linked (derived) completions carry no
-    // stored `done` and grant nothing (parity with sql/019's trackerUri IS NULL).
-    if (substrateOf(t) === 'project') {
-      milestones += (t.value?.milestones || []).filter((m) => m.done && !m.trackerUri).length
+    // Only steps ticked by hand earn XP: a linked one stores no `done` and
+    // grants nothing.
+    if (substrateOf(t) !== 'project') continue
+    for (const m of Array.isArray(t.value?.milestones) ? t.value.milestones : []) {
+      if (m?.done !== true || m.trackerUri) continue
+      milestones++
+      const day = String(m.doneAt || '').slice(0, 10)
+      stepDays.set(day, (stepDays.get(day) || 0) + 1)
     }
   }
   const folders = state.folders || []
@@ -212,7 +248,40 @@ export function deriveStats(state = {}) {
     likes: (state.likes || []).length,
     // AppView-authoritative (injected by useLeveling); 0 in the local fallback.
     referrals: Math.max(0, Number(state.referrals) || 0),
+    ...scoredDays(scored),
+    scoredSteps: [...stepDays.values()].reduce((n, c) => n + Math.min(c, XP_CAPS.milestone), 0),
   }
+}
+
+const DAY_MS = 864e5
+/**
+ * The day an entry earns for, as days since 1970, or null: one with no day, or
+ * written too long after it (LATE_DAYS), earns nothing. By the entry's own
+ * `createdAt` in UTC, as the SQL view has it.
+ */
+function scoredDay(v) {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(v.date) ? Date.parse(v.date) / DAY_MS : NaN
+  if (!Number.isFinite(day)) return null
+  const written = Math.floor(Date.parse(v.createdAt) / DAY_MS)
+  return Number.isNaN(written) || (written - day <= LATE_DAYS && day - written <= 1) ? day : null
+}
+
+// What the days logged come to: the days with something by hand and their XP,
+// the days another app added to and what it added, and the full weeks.
+function scoredDays(scored) {
+  const out = { handDays: 0, handXp: 0, autoDays: 0, autoXp: 0, fullWeeks: 0 }
+  const weeks = new Map()
+  for (const [day, { hand, all }] of scored) {
+    const byHand = dayXp(hand)
+    if (hand) out.handDays++
+    out.handXp += byHand
+    if (all > hand) out.autoDays++
+    out.autoXp += dayXp(hand, all) - byHand
+    const monday = day - ((((day + 3) % 7) + 7) % 7) // 1 January 1970 was a Thursday
+    weeks.set(monday, (weeks.get(monday) || 0) + 1)
+  }
+  out.fullWeeks = [...weeks.values()].filter((n) => n >= WEEK_DAYS).length
+  return out
 }
 
 // The longest streak ever kept (streaks feed BADGES only, never XP, so this has
@@ -270,28 +339,37 @@ function publicState(state) {
 }
 
 // XP total + a per-source breakdown (for the "how you earned it" list). Scores
-// only the AppView-visible quantities (see the PARITY note on XP above).
+// only the AppView-visible quantities (see the PARITY note on XP above). A
+// source is `{ key, label, count, xp }`; `each` is what one is worth where they
+// are all worth the same, and `of` how many there are where only `count` of
+// them earn.
 export function computeXp(stats) {
   const s = stats
+  const n = (v) => Math.max(0, Number(v) || 0)
+  const some = (key, label, all, weight = key) => {
+    const count = Math.min(n(all), XP_CAPS[weight] ?? Infinity)
+    return { key, label, count, xp: count * XP[weight], each: XP[weight], ...(n(all) > count ? { of: n(all) } : {}) }
+  }
   // The folder records cut in two (the same XP each): the areas, which
   // Trackers groups by, and the descriptors naming groups you made, so the
-  // line that says "areas" counts only areas.
-  const groupNames = Math.max(0, Math.min(Number(s.folders) || 0, Number(s.groupNames) || 0))
-  const areas = Math.max(0, (Number(s.folders) || 0) - groupNames)
+  // line that says "areas" counts only areas. They share one cap, areas first.
+  const groupNames = Math.min(n(s.folders), n(s.groupNames))
+  const areas = some('folder', 'Areas', n(s.folders) - groupNames)
+  const named = Math.min(groupNames, XP_CAPS.folder - areas.count)
+  const steps = Math.min(n(s.milestones), n(s.scoredSteps))
   const sources = [
-    { key: 'entry', label: 'Logs', count: s.entries, xp: s.entries * XP.entry },
-    { key: 'autoEntry', label: 'Auto-tracked', count: s.autoEntries, xp: s.autoEntries * XP.autoEntry },
-    { key: 'activeDay', label: 'Active days', count: s.activeDays, xp: s.activeDays * XP.activeDay },
-    { key: 'milestone', label: 'Milestones', count: s.milestones, xp: s.milestones * XP.milestone },
-    { key: 'tracker', label: 'Trackers', count: s.trackers, xp: s.trackers * XP.tracker },
-    { key: 'folder', label: 'Areas', count: areas, xp: areas * XP.folder },
-    // `each`: the weight, for a source whose key isn't in XP.
-    { key: 'groupFolder', label: 'Groups you named', count: groupNames, xp: groupNames * XP.folder, each: XP.folder },
-    { key: 'challengeCreated', label: 'Challenges started', count: s.challengesCreated, xp: s.challengesCreated * XP.challengeCreated },
-    { key: 'challengeJoined', label: 'Challenges joined', count: s.challengesJoined, xp: s.challengesJoined * XP.challengeJoined },
-    { key: 'follow', label: 'Following', count: s.follows, xp: s.follows * XP.follow },
-    { key: 'like', label: 'Likes given', count: s.likes, xp: s.likes * XP.like },
-    { key: 'referral', label: 'Referrals', count: s.referrals, xp: s.referrals * XP.referral },
+    { key: 'day', label: 'Days logged', count: n(s.handDays), xp: n(s.handXp) },
+    { key: 'auto', label: 'Auto-tracked', count: n(s.autoDays), xp: n(s.autoXp) },
+    { key: 'week', label: 'Full weeks', count: n(s.fullWeeks), xp: n(s.fullWeeks) * XP.week, each: XP.week },
+    { key: 'milestone', label: 'Milestones', count: steps, xp: steps * XP.milestone, each: XP.milestone, ...(n(s.milestones) > steps ? { of: n(s.milestones) } : {}) },
+    some('tracker', 'Trackers', s.trackers),
+    areas,
+    { key: 'groupFolder', label: 'Groups you named', count: named, xp: named * XP.folder, each: XP.folder, ...(groupNames > named ? { of: groupNames } : {}) },
+    some('challengeCreated', 'Challenges started', s.challengesCreated),
+    some('challengeJoined', 'Challenges joined', s.challengesJoined),
+    some('follow', 'Following', s.follows),
+    some('like', 'Likes given', s.likes),
+    some('referral', 'Referrals', s.referrals),
   ].filter((r) => r.count > 0)
   const total = sources.reduce((sum, r) => sum + r.xp, 0)
   return { total, sources }

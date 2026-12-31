@@ -3073,7 +3073,9 @@ export async function logNumber(tracker, value, opts = {}) {
     date,
     value: next,
     visibility: tracker.value?.visibility || 'unlisted',
-    createdAt: nowIso(),
+    // A past day logged again keeps when it was first written: written late, it
+    // would lose its XP (leveling.js#LATE_DAYS).
+    createdAt: (date !== svc.todayLocalDate() && existing?.value?.createdAt) || nowIso(),
   }
   const note = opts.note || existing?.value?.note || opts.presetNote
   if (note) record.note = note

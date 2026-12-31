@@ -1146,14 +1146,12 @@ Everything that isn't a workout with routes writes exactly what it did.
   moves or deletes one); an rkey another tracker holds is skipped. No `value`, so
   challenges, metrics and goals read an import as any form row; a route is
   no figure.
-- **XP.** An import is `auto`, so it scores as an automatic entry, not a
-  hand-logged row: `XP.autoEntry` (3, against `XP.entry`'s 12) once per
-  (tracker, day), its day counting toward `XP.activeDay` as any entry's
-  does. A `backfill` import (one that started more than 48 h before it was
-  imported, as a watch archive's) scores nothing, not even its active day.
-  `leveling.js#deriveStats` and the `trackerapp_levels` view (`sql/023`)
-  apply the same split, so the parity contract holds; scoring imports as
-  hand-logged rows would change both. Open for the owner (spec §10.31).
+- **XP.** An import is `auto`, so its day is worth half what a hand-logged
+  row's is (D-43, `leveling.js#dayXp`), once per (tracker, day). A `backfill`
+  import (one that started more than 48 h before it was imported, as a watch
+  archive's) scores nothing, not even its active day. `leveling.js` and the
+  `trackerapp_levels` view (`sql/035`) apply the same split, so the parity
+  contract holds. Whether half is right is open for the owner (spec §10.31).
 - **The AppView.** `sql/026_routes.sql` adds a nullable `route` text column
   to `trackerapp_entry_records` (the public route's polyline only), and the
   consumer's entry mapping promotes `route: record?.route?.polyline` (a

@@ -67,8 +67,8 @@ export function stateOf(person, day = DAYS - 1) {
 
 /** A record's value on `day`: a project's steps are done from their `doneDay` on. */
 export function valueOn(r, day = DAYS - 1) {
-  if (!r.value.milestones) return r.value
-  return { ...r.value, milestones: r.value.milestones.map(({ doneDay, ...m }) => (doneDay <= day ? { ...m, done: true } : m)) }
+  if (!Array.isArray(r.value.milestones) || !r.value.milestones.some((m) => m?.doneDay != null)) return r.value
+  return { ...r.value, milestones: r.value.milestones.map(({ doneDay, ...m }) => (doneDay <= day ? { ...m, done: true, doneAt: momentOf(doneDay).toISOString() } : m)) }
 }
 
 const DAILY = { type: 'streak', cadence: { frequency: 'daily', timesPerPeriod: 1 } }
@@ -157,9 +157,52 @@ const PEOPLE = {
   },
 }
 
-export const people = () =>
-  Object.entries(PEOPLE).map(([name, fill], i) => {
-    const p = new Person(name, 7 + i)
+/**
+ * People made for the edges of the rules, for the comparison with the SQL
+ * alone: a year of any of them would say nothing.
+ */
+const EDGES = {
+  'Late, early and on the line': (p) => {
+    const t = p.tracker('number', 'Late', {})
+    for (const [day, on] of [[100, 107], [101, 109], [102, 101], [103, 101], [104, 104], [150, 157], [151, 158], [152, 159], [153, 161]]) p.log(t, day, {}, on)
+    // Written on the same UTC day whatever the clock beside it says.
+    p.log(t, 200, { createdAt: `${dayKeyOf(207)}T23:30:00-05:00` })
+    p.log(t, 210, { createdAt: `${dayKeyOf(217)}T23:30:00Z` })
+    p.log(t, 220, { createdAt: `${dayKeyOf(219)}T01:00:00+02:00` })
+  },
+  'By hand and by an app on one day': (p) => {
+    const ts = [1, 2, 3, 4, 5, 6].map((i) => p.tracker(i < 4 ? 'dataset' : 'number', `T${i}`, {}))
+    days((d) => ts.forEach((t, i) => p.chance(0.6) && p.log(t, d, { auto: p.chance(0.5), backfill: i === 5 && p.chance(0.5) })))
+    // Both on one tracker: by hand.
+    for (const auto of [true, false, true]) p.log(ts[0], 3, { auto })
+  },
+  'Weeks of three, four and seven': (p) => {
+    const t = p.tracker('number', 'Weeks', {})
+    // Day 4 is Monday 5 January: three days, then five, seven and five.
+    for (const d of [4, 5, 10, 11, 12, 13, 14, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31]) p.log(t, d)
+  },
+  'More than counts of everything': (p) => {
+    for (let i = 0; i < 12; i++) p.put('folder', { name: `Area ${i}`, members: [] }, i)
+    for (let i = 0; i < 7; i++) p.put('challenge', { name: `Challenge ${i}`, substrate: 'number', visibility: 'public' }, i)
+    for (let i = 0; i < 13; i++) p.put('challengeParticipant', { challenge: `at://did:plc:someone/${NS}challenge/${i}`, tracker: `at://did:plc:me/${NS}number/${i}` }, i)
+    for (let i = 0; i < 25; i++) p.put('follow', { subject: `did:plc:any${i}` }, i)
+    for (let i = 0; i < 130; i++) p.put('like', { subject: `at://did:plc:any/${NS}entry/${i}` }, i)
+  },
+  'Steps in a hurry, and odd ones': (p) => {
+    const step = (id, extra) => ({ id, title: id, done: true, ...extra })
+    const at = (day, hour = '12') => `${dayKeyOf(day)}T${hour}:00:00.000Z`
+    p.tracker('project', 'A', { milestones: [...Array(8)].map((_, i) => step(`a${i}`, { doneAt: at(10, `0${i}`) })) })
+    p.tracker('project', 'B', { milestones: [step('b1', { doneAt: at(10) }), step('b2', { doneAt: at(11) }), ...[1, 2, 3, 4, 5].map((i) => step(`u${i}`, {}))] })
+    p.tracker('project', 'C', { milestones: [step('c1', { done: 'banana' }), step('c2', { done: 1 }), step('c3', { doneAt: at(12), trackerUri: `at://did:plc:me/${NS}number/x` }), { id: 'c4', title: 'Open' }, null, 'text', step('c5', { doneAt: 'whenever' })] })
+    p.tracker('project', 'D', { milestones: 'none' })
+  },
+}
+
+const made = (all, seed) =>
+  Object.entries(all).map(([name, fill], i) => {
+    const p = new Person(name, seed + i)
     fill(p)
     return p
   })
+export const edgePeople = () => made(EDGES, 70)
+export const people = () => made(PEOPLE, 7)

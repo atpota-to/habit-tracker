@@ -112,6 +112,13 @@ the wait drew. `GatePhase.bootChrome` still has the two answers of 11 §2.1
 (I-138). No exporter reads `gate.js`, `nav.js` or `pageTransition.js`, so none
 was run, and no Swift changed: the session was on Linux with no toolchain.
 
+**Levels (web D-43; 2026-12-31).** New scoring and a new curve, on the web
+(`utils/leveling.js`), in SQL (`sql/035`) and here (`Leveling.swift`), which
+change together. 04 §2.14 and its vectors, 05's XP rows and 13 §10 have the
+new rules and words. The older passes' notes in 04's and 25's logs quote the
+numbers of their day. XP for goals and the new badges are agreed on the web
+and built nowhere yet (web plan P18.3, P18.4).
+
 **The app's mark (web D-42; 2026-12-31).** The web's mark is a tilted sheet
 on two sheets of paper on the ink tile, in place of the white dot and its
 halo: one drawing, `src/ui/brandMark.js`, coloured by ten `--brand-*` tokens

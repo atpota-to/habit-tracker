@@ -53,7 +53,7 @@ Status key: `open` · `decided` · `deferred`.
 | D-40 | Accepting the terms: everyone, once per version | the gate, first run, the legal pages, the backend | decided |
 | D-41 | The account's email address: everyone's, for notices; the newsletter and email notifications only by choice | sign-in, the terms step, Settings, the backend, the privacy policy | decided |
 | D-42 | The app's mark: its icon and logo | P7.2 | decided |
-| D-43 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **open**, with a proposal |
+| D-43 | What earns XP, what a level costs, and the badges | Achievements, You, the check-in's summary, the leaderboard, the levels view | **decided** 2026-12-31; the score is built |
 
 The owner accepted the recommendations on 2026-10-19, with the changes noted
 under D-7, D-11 and D-15, and decided D-8, D-22 and D-23 on 2026-10-20 (each
@@ -1388,13 +1388,17 @@ in a simulator yet.
 **Question.** The owner asked for levels to feel rich, meaningful and fun, and
 for new scoring to be drafted for approval. Which rules?
 
-**Proposed (2026-12-31), waiting on the owner.** `docs/design/leveling.md` has
+**Decided (2026-12-31).** As drafted, with one change of the owner's: a level goes
+on asking for more over time, where the draft levelled off at 500 XP. The first
+five cost 100 to 500 and each after that 25 more. `docs/design/leveling.md` has
 the rules, a year under both sets for sixteen made-up people
-(`scripts/leveling/simulate.mjs`), and what building it takes. In short: the
+(`scripts/leveling/simulate.mjs`) and the other curves looked at. In short: the
 first tracker logged in a day earns the most and the fifth nothing; a week with
-four days logged, a goal and a checkpoint earn XP; what can be made in one
-sitting is capped; a level never costs more than 500 XP; badges go on arriving
-all year; the check-in's summary says what it earned. Check-ins themselves would
-stay out of XP, as D-2 has it.
+four days logged earns XP; what can be made in one sitting is capped; a log
+written more than a week late earns none. Check-ins themselves stay out of XP,
+as D-2 has it.
 
-Until it is decided the weights in `utils/leveling.js` stand.
+Built (P18.2): the score and the curve. One rule changed while building: the draft
+counted the first 20 steps of each project, which making more projects gets
+round, so it is three steps a day instead. Agreed and still to build: XP for goals
+and checkpoints (P18.3), the badges and the check-in summary's line (P18.4).

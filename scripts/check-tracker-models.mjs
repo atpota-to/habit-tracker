@@ -2705,6 +2705,15 @@ export function subscribeSpaces() { return () => {} }
         ok(!('note' in day0(pick).value), 'a day cleared starts with no note')
         await store.logNumber(pick, 2, { date: day(-1) })
         ok(!('note' in day0(pick, day(-1)).value), 'nor does another day take one')
+        // When it was first written, which is what XP goes by (LATE_DAYS).
+        const firstWritten = '2020-01-01T08:00:00.000Z'
+        const past = () => day0(pick, day(-1)).value
+        const today = () => rowsOf(pick).find((e) => e.value.date !== day(-1)).value
+        for (const of of [past, today]) of().createdAt = firstWritten
+        await store.logNumber(pick, 3, { date: day(-1) })
+        await store.logNumber(pick, 3)
+        ok(past().createdAt === firstWritten && past().value === 3, 'a past day logged again keeps when it was first written')
+        ok(today().createdAt > firstWritten && today().value === 3, 'and today is written now')
 
         // ---- a step added goes after the last one drawn
         const drawn = (t) => project.stepsInOrder(S().trackers.find((x) => x.uri === t.uri).value.milestones).map((m) => m.title)

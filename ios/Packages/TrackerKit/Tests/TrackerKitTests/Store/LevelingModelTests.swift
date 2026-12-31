@@ -21,14 +21,14 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         await social.world.signIn()
         logged(social)
         let model = LevelingModel(social.cx)
-        // 1 tracker × 20, 2 logs × 12, 2 days × 4.
-        #expect(model.summary.xp == 52 && model.level == 1 && model.source == .local && model.referrals == 0)
+        // A tracker × 20, and two days × 20.
+        #expect(model.summary.xp == 60 && model.level == 1 && model.source == .local && model.referrals == 0)
         social.net.rows(levels, [["did": .string(me), "xp": 1140, "equipped_badge": ""]])
         model.start()
         await social.until { model.source == .appView }
         // Its total, over the breakdown and the badges this device has.
         #expect(model.summary.xp == 1140 && model.level == Leveling.fromXp(1140).level && model.summary.title == Leveling.fromXp(1140).title)
-        #expect(model.summary.sources == model.local.sources && model.summary.earnedIds == model.local.earnedIds && model.local.xp == 52)
+        #expect(model.summary.sources == model.local.sources && model.summary.earnedIds == model.local.earnedIds && model.local.xp == 60)
         // No proof that it is up: a level can be read where a feed can't.
         #expect(!social.appView.live)
         model.stop()
@@ -39,15 +39,15 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         let social = try await SocialWorld()
         await social.world.signIn()
         logged(social)
-        social.net.rows(levels, [["did": .string(me), "xp": 52, "equipped_badge": ""]])
+        social.net.rows(levels, [["did": .string(me), "xp": 60, "equipped_badge": ""]])
         let model = LevelingModel(social.cx)
         model.start()
         await social.settle()
-        #expect(model.source == .local && model.summary.xp == 52 && model.level == 1)
+        #expect(model.source == .local && model.summary.xp == 60 && model.level == 1)
         for day in ["2026-10-14", "2026-10-15", "2026-10-16"] { social.world.log(social.store.trackers[0], 1, on: day) }
-        #expect(model.summary.xp == 100 && model.level == 2 && model.publicLevel == 2, "before anything answers")
+        #expect(model.summary.xp == 150 && model.level == 2 && model.publicLevel == 2, "before anything answers")
         await social.settle()
-        #expect(model.summary.xp == 100 && model.level == 2 && model.source == .local, "the server still says 52")
+        #expect(model.summary.xp == 150 && model.level == 2 && model.source == .local, "the server still says 60")
         model.stop()
     }
 
@@ -62,10 +62,10 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         model.start()
         await social.until { model.source == .appView }
         #expect(model.summary.xp == 68 && social.net.asked(levels).count == 1)
-        social.net.rows(levels, [["did": .string(me), "xp": 52, "equipped_badge": ""]])
+        social.net.rows(levels, [["did": .string(me), "xp": 60, "equipped_badge": ""]])
         social.world.timers.advance(ms: 5000)
         await social.settle()
-        #expect(model.summary.xp == 52 && model.source == .local && social.net.asked(levels).count == 2)
+        #expect(model.summary.xp == 60 && model.source == .local && social.net.asked(levels).count == 2)
         social.world.timers.advance(ms: 60_000)
         await social.settle()
         #expect(social.net.asked(levels).count == 2)
@@ -84,13 +84,13 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
             RepoRecord(uri: "\(home).entry/s\($0)", rkey: "s\($0)", collection: "app.ethogram.entry", value: ["date": .string("2026-10-0\($0)"), "value": 1])
         }
         let model = LevelingModel(social.cx)
-        // 52, and a tracker × 20, 9 logs × 12, 9 days × 4.
-        #expect(model.summary.xp == 216 && model.summary.publicXp == 52 && model.summary.privateXp == 164)
-        #expect(model.level == 2 && model.publicLevel == 1)
+        // 60, and a tracker × 20, nine days × 20, two weeks × 30.
+        #expect(model.summary.xp == 320 && model.summary.publicXp == 60 && model.summary.privateXp == 260)
+        #expect(model.level == 3 && model.publicLevel == 1)
         social.net.rows(levels, [["did": .string(me), "xp": 152, "equipped_badge": ""]])
         model.start()
         await social.until { model.source == .appView }
-        #expect(model.summary.xp == 316 && model.level == 3 && model.summary.publicXp == 152 && model.publicLevel == 2)
+        #expect(model.summary.xp == 412 && model.level == 3 && model.summary.publicXp == 152 && model.publicLevel == 2)
         model.stop()
     }
 
@@ -121,7 +121,7 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         #expect(social.net.asked(levels).count == 1)
         social.world.log(social.store.trackers[0], 1, on: "2026-10-16")
         await social.settle()
-        #expect(social.net.asked(levels).count == 2 && model.local.xp == 68)
+        #expect(social.net.asked(levels).count == 2 && model.local.xp == 80)
         await social.set(online: false)
         await social.set(online: true)
         #expect(social.net.asked(levels).count == 3 && social.net.asked(referrals).count == 2)
@@ -177,7 +177,7 @@ private let levels = "trackerapp_levels", referrals = "trackerapp_referrals"
         let model = LevelingModel(social.cx)
         model.start()
         await social.settle()
-        #expect(model.summary.xp == 52 && model.source == .local && social.net.count == 0)
+        #expect(model.summary.xp == 60 && model.source == .local && social.net.count == 0)
         model.stop()
     }
 

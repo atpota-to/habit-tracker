@@ -217,6 +217,7 @@ private struct EarnedXP: View {
                         ListRow(title: row.title, subtitle: row.detail, value: ListRowValue(strong: row.xpText), size: .lg)
                     }
                 }
+                if rows.contains(where: { $0.key == "day" }) { EarnedNote(YouSettings.xpDayNote) }
                 if summary.privateXp > 0 { EarnedNote(YouSettings.privateXpNote) }
                 EarnedNote(differs(rows) ?? "Streaks and boards earn badges, not XP.")
             }

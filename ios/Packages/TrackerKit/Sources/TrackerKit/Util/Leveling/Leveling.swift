@@ -2,8 +2,8 @@
 // derived from the person's own records, never stored, so it comes out the same
 // on any device and offline. Streaks and dashboards earn badges only.
 //
-// PARITY: `XPWeights` is mirrored by the `trackerapp_levels` view
-// (`sql/017`, re-created in `018`, `019`, `022` and `023`): the view is what
+// PARITY: `XPWeights` and the rules around it are mirrored by the
+// `trackerapp_levels` view (`sql/035_level_scoring.sql`): the view is what
 // other people see of your level, this is what you see, and the two must score
 // the same public records the same way. Referrals are the AppView's alone
 // (other people write them), passed in.
@@ -20,14 +20,14 @@ import Foundation
 
 // MARK: XP
 
-/// `XP`: what each thing scores.
+/// `XP` and `XP_CAPS`: what each thing scores, and how many of it do (D-43,
+/// `docs/design/leveling.md`).
 public enum XPWeights {
-    /// A datapoint logged by hand.
-    public static let entry = 12
-    /// A connected or imported datapoint.
-    public static let autoEntry = 3
-    /// Each day with any activity.
-    public static let activeDay = 4
+    /// A day's first, second, third and fourth tracker; no more after. One
+    /// that only another app logged is worth half.
+    public static let day = [20, 10, 6, 4]
+    /// A week, Monday to Sunday, with `weekDays` days logged.
+    public static let week = 30
     /// A project's step finished by hand.
     public static let milestone = 30
     public static let tracker = 20
@@ -38,6 +38,27 @@ public enum XPWeights {
     public static let follow = 6
     public static let like = 2
     public static let referral = 100
+
+    /// `WEEK_DAYS`.
+    public static let weekDays = 4
+    /// `LATE_DAYS`: a log written more than this many days after its day earns
+    /// nothing.
+    public static let lateDays = 7
+
+    /// How many of each count. A project's steps: this many a day.
+    public enum Cap {
+        public static let milestone = 3, tracker = 5, folder = 5, challengeCreated = 5, challengeJoined = 10, follow = 20, like = 100
+    }
+
+    /// The most a day can come to.
+    public static let dayMost = day.reduce(0, +)
+
+    /// `dayXp(hand, all)`: a day with `all` trackers logged, `hand` of them by
+    /// hand.
+    public static func day(byHand hand: Int, of all: Int) -> Int {
+        func upTo(_ n: Int) -> Int { day.prefix(max(0, n)).reduce(0, +) }
+        return (upTo(hand) + upTo(max(hand, all))) / 2
+    }
 }
 
 /// `n * weight`, stopping at `Int.max` (a count comes from an array, but the
@@ -64,24 +85,41 @@ public struct LevelProgress: Sendable, Hashable {
     public var pct: Double
 }
 
+/// 100, 200, 300, 400 and 500 XP for the first five levels, then 25 more each
+/// time: a level always costs more than the last.
 public enum LevelCurve {
     /// The most XP the curve reads: past it the next level's floor would not
     /// fit an `Int`.
     private static let most = 1 << 62
+    /// `LEVEL_STEP`, `LEVEL_FAST`, `LEVEL_RISE`, `FAST_COST`, and the XP the
+    /// first level after the fast ones starts at.
+    private static let step = 100, fast = 5, rise = 25, fastCost = 500, fastXp = 1500
 
-    /// `cumulativeXpForLevel(level)`: the XP that reaches `level`, `50·L·(L-1)`:
-    /// each level costs 100 more than the last. Level 1, and anything lower, is 0.
+    /// `cumulativeXpForLevel(level)`: the XP that reaches `level`. Level 1, and
+    /// anything lower, is 0.
     public static func cumulativeXp(forLevel level: Int) -> Int {
         let l = max(1, level)
-        let (product, overflow) = l.multipliedReportingOverflow(by: l - 1)
-        return overflow ? .max : scored(product, 50)
+        if l <= fast + 1 { return step * l * (l - 1) / 2 }
+        let more = l - fast - 1
+        // 500 a level, and 25 for each time it has gone up: 25 · n(n+1)/2.
+        let (steps, tooMany) = more.multipliedReportingOverflow(by: more + 1)
+        let (sum, overflow) = scored(steps / 2, rise).addingReportingOverflow(scored(more, fastCost))
+        let (total, over) = sum.addingReportingOverflow(fastXp)
+        return tooMany || overflow || over ? .max : total
     }
 
     /// `levelForXp(xp)`: the closed-form inverse, then its boundary settled in
     /// whole numbers. Below 0 reads as 0.
     public static func level(forXp xp: Int) -> Int {
         let x = min(max(0, xp), most)
-        var level = max(1, Int(((1 + (1 + Double(x) / 12.5).squareRoot()) / 2).rounded(.down)))
+        var level: Int
+        if x < fastXp {
+            level = Int((1 + (1 + 8 * Double(x) / Double(step)).squareRoot()) / 2)
+        } else {
+            let b = Double(fastCost) + Double(rise) / 2
+            level = fast + 1 + Int(((b * b + 2 * Double(rise) * Double(x - fastXp)).squareRoot() - b) / Double(rise))
+        }
+        level = max(1, level)
         while cumulativeXp(forLevel: level + 1) <= x { level += 1 }
         while level > 1, cumulativeXp(forLevel: level) > x { level -= 1 }
         return level
@@ -151,11 +189,22 @@ public struct LevelStats: Sendable, Hashable {
     public var follows: Int
     public var likes: Int
     public var referrals: Int
+    /// The days with something logged by hand in time, and their XP.
+    public var handDays: Int
+    public var handXp: Int
+    /// The days another app added to, and what it added.
+    public var autoDays: Int
+    public var autoXp: Int
+    /// The weeks with `XPWeights.weekDays` days logged.
+    public var fullWeeks: Int
+    /// The steps that earn: the first three of the day they were ticked.
+    public var scoredSteps: Int
 
     public init(entries: Int = 0, autoEntries: Int = 0, activeDays: Int = 0, bestStreak: Int = 0,
                 milestones: Int = 0, trackers: Int = 0, folders: Int = 0, groupNames: Int = 0,
                 challengesCreated: Int = 0, challengesJoined: Int = 0, dashboards: Int = 0, follows: Int = 0,
-                likes: Int = 0, referrals: Int = 0) {
+                likes: Int = 0, referrals: Int = 0, handDays: Int = 0, handXp: Int = 0, autoDays: Int = 0,
+                autoXp: Int = 0, fullWeeks: Int = 0, scoredSteps: Int = 0) {
         self.entries = entries
         self.autoEntries = autoEntries
         self.activeDays = activeDays
@@ -170,6 +219,12 @@ public struct LevelStats: Sendable, Hashable {
         self.follows = follows
         self.likes = likes
         self.referrals = referrals
+        self.handDays = handDays
+        self.handXp = handXp
+        self.autoDays = autoDays
+        self.autoXp = autoXp
+        self.fullWeeks = fullWeeks
+        self.scoredSteps = scoredSteps
     }
 
     /// The count a badge reads.
@@ -216,20 +271,24 @@ public struct Badge: Sendable, Hashable, Identifiable {
 
 /// One line of how the XP was earned.
 public struct XPSource: Sendable, Hashable {
-    /// The weight's name in the JS's `XP`, or `groupFolder`.
+    /// The weight's name in the JS's `XP`, `auto` or `groupFolder`.
     public var key: String
     public var label: String
+    /// How many earned.
     public var count: Int
     public var xp: Int
-    /// The weight, for a source whose key names none (`groupFolder`).
+    /// What one is worth, where they are all worth the same.
     public var each: Int?
+    /// How many there are, where only `count` of them earn.
+    public var of: Int?
 
-    public init(key: String, label: String, count: Int, xp: Int, each: Int? = nil) {
+    public init(key: String, label: String, count: Int, xp: Int, each: Int? = nil, of: Int? = nil) {
         self.key = key
         self.label = label
         self.count = count
         self.xp = xp
         self.each = each
+        self.of = of
     }
 }
 
@@ -358,6 +417,9 @@ public struct Leveling: Sendable {
         var days = SeenKeys()
         var entries = 0
         var autoEntries = 0
+        /// The days it scores on, as days since 1970, and whether anything
+        /// that day was by hand.
+        var scored: [Int: Bool] = [:]
     }
 
     /// `deriveStats(state)`: the records rolled up into counts, streaks read
@@ -381,32 +443,68 @@ public struct Leveling: Sendable {
         let byUri = Dictionary(s.trackers.map { ($0.uri, $0) }, uniquingKeysWith: { $1 })
         var days = SeenKeys()
         var entries = 0, autoEntries = 0
+        var scored: [Int: (hand: Int, all: Int)] = [:]
         for (uri, list) in s.entriesByTracker {
             let tracker = byUri[uri]
-            let one = memory.logged.value(uri, tracker, list) { Self.logged(list, manyPerDay: tracker?.substrate?.usesTidRkey ?? false) }
+            let one = memory.logged.value(uri, tracker, list) { logged(list, manyPerDay: tracker?.substrate?.usesTidRkey ?? false) }
             days.formUnion(one.days)
             entries += one.entries
             autoEntries += one.autoEntries
+            for (day, byHand) in one.scored { // however many rows, its tracker counts once
+                scored[day, default: (0, 0)].all += 1
+                if byHand { scored[day]!.hand += 1 }
+            }
         }
-        return LevelStats(
+        var stepDays: [String: Int] = [:]
+        for day in s.trackers.flatMap(Self.stepsDone) { stepDays[day, default: 0] += 1 }
+        var stats = LevelStats(
             entries: entries, autoEntries: autoEntries, activeDays: days.count,
-            milestones: s.trackers.reduce(0) { $0 + Self.stepsDone($1) },
+            milestones: stepDays.values.reduce(0, +),
             trackers: s.trackers.count, folders: s.folders.count,
             groupNames: s.folders.filter(TrackerList.isSpaceDescriptor).count,
             challengesCreated: s.challenges, challengesJoined: s.participations, dashboards: s.dashboards,
             follows: s.follows, likes: s.likes, referrals: max(0, s.referrals))
+        stats.scoredSteps = stepDays.values.reduce(0) { $0 + min($1, XPWeights.Cap.milestone) }
+        Self.score(scored, into: &stats)
+        return stats
     }
 
-    /// Many rows a day score as one, by hand and automatic apart, as the SQL
-    /// de-duplicates (tracker, date). A number has one a day anyway, and a
-    /// deleted tracker's entries score as a number's.
-    private static func logged(_ list: [EntryRef], manyPerDay: Bool) -> Logged {
+    /// `scoredDays`: what the days logged come to, and the full weeks.
+    private static func score(_ days: [Int: (hand: Int, all: Int)], into stats: inout LevelStats) {
+        var weeks: [Int: Int] = [:]
+        for (day, n) in days {
+            let byHand = XPWeights.day(byHand: n.hand, of: n.hand)
+            if n.hand > 0 { stats.handDays += 1 }
+            stats.handXp += byHand
+            if n.all > n.hand { stats.autoDays += 1 }
+            stats.autoXp += XPWeights.day(byHand: n.hand, of: n.all) - byHand
+            weeks[CheckinModel.monday(of: day), default: 0] += 1
+        }
+        stats.fullWeeks = weeks.values.count { $0 >= XPWeights.weekDays }
+    }
+
+    /// `scoredDay`: the day an entry earns for, as days since 1970; nil with no
+    /// day, or written too long after it. By its own `createdAt` in UTC, as the
+    /// SQL has it; a day ahead of that is only somebody's time zone.
+    private func scoredDay(_ value: JSONObject) -> Int? {
+        guard let day = CheckinModel.number(ofDay: value["date"]?.stringValue) else { return nil }
+        guard let written = JSDate.parseMs(value["createdAt"]?.stringValue, cal: cal) else { return day }
+        let late = JSEpoch.floorDiv(Int(written), JSEpoch.msPerDay) - day
+        return late >= -1 && late <= XPWeights.lateDays ? day : nil
+    }
+
+    /// Many rows a day are one for the badges' counts, by hand and automatic
+    /// apart. A number has one a day anyway, and a deleted tracker's entries
+    /// count as a number's.
+    private func logged(_ list: [EntryRef], manyPerDay: Bool) -> Logged {
         var out = Logged(), seenManual = SeenKeys(), seenAuto = SeenKeys()
         for e in list where !jsTruthy(e.value["backfill"]) {
             let date = e.value["date"].flatMap { jsTruthy($0) ? $0 : nil }
             if let date { _ = out.days.insert(date) }
+            let auto = jsTruthy(e.value["auto"])
+            if let day = scoredDay(e.value) { out.scored[day] = out.scored[day] == true || !auto }
             let key = date ?? .string(e.rkey)
-            if jsTruthy(e.value["auto"]) {
+            if auto {
                 if !manyPerDay || seenAuto.insert(key) { out.autoEntries += 1 }
             } else {
                 if !manyPerDay || seenManual.insert(key) { out.entries += 1 }
@@ -444,35 +542,40 @@ public struct Leveling: Sendable {
         return longest
     }
 
-    /// A project's steps ticked by hand: a linked step (`trackerUri`) earns
-    /// nothing, as the SQL has it.
-    private static func stepsDone(_ t: TrackerRef) -> Int {
-        guard t.substrate == .project, case .array(let steps)? = t.value["milestones"] else { return 0 }
-        return steps.filter { jsTruthy($0.objectValue?["done"]) && !jsTruthy($0.objectValue?["trackerUri"]) }.count
+    /// The day each of a project's steps was ticked by hand, "" for one that
+    /// doesn't say. A linked step (`trackerUri`) earns nothing, as the SQL has
+    /// it.
+    private static func stepsDone(_ t: TrackerRef) -> [String] {
+        guard t.substrate == .project, case .array(let steps)? = t.value["milestones"] else { return [] }
+        return steps.compactMap(\.objectValue).filter { $0["done"] == .bool(true) && !jsTruthy($0["trackerUri"]) }
+            .map { String(($0["doneAt"]?.stringValue ?? "").prefix(10)) }
     }
 
     /// `computeXp(stats)`: the total, and what earned it in the JS's order,
     /// only what counts for something. The folder records are cut in two at
-    /// the same weight: the areas, and the groups you named.
+    /// the same weight: the areas, and the groups you named. They share one
+    /// cap, the areas first.
     public static func computeXp(_ s: LevelStats) -> (total: Int, sources: [XPSource]) {
         let groupNames = max(0, min(s.folders, s.groupNames))
-        let areas = max(0, s.folders - groupNames)
-        func source(_ key: String, _ label: String, _ count: Int, _ weight: Int, each: Int? = nil) -> XPSource {
-            XPSource(key: key, label: label, count: count, xp: scored(count, weight), each: each)
+        let steps = min(s.milestones, s.scoredSteps)
+        func some(_ key: String, _ label: String, _ all: Int, _ weight: Int, _ cap: Int = .max) -> XPSource {
+            let count = min(all, cap)
+            return XPSource(key: key, label: label, count: count, xp: scored(count, weight), each: weight, of: all > count ? all : nil)
         }
+        let areas = some("folder", "Areas", max(0, s.folders - groupNames), XPWeights.folder, XPWeights.Cap.folder)
         let sources = [
-            source("entry", "Logs", s.entries, XPWeights.entry),
-            source("autoEntry", "Auto-tracked", s.autoEntries, XPWeights.autoEntry),
-            source("activeDay", "Active days", s.activeDays, XPWeights.activeDay),
-            source("milestone", "Milestones", s.milestones, XPWeights.milestone),
-            source("tracker", "Trackers", s.trackers, XPWeights.tracker),
-            source("folder", "Areas", areas, XPWeights.folder),
-            source("groupFolder", "Groups you named", groupNames, XPWeights.folder, each: XPWeights.folder),
-            source("challengeCreated", "Challenges started", s.challengesCreated, XPWeights.challengeCreated),
-            source("challengeJoined", "Challenges joined", s.challengesJoined, XPWeights.challengeJoined),
-            source("follow", "Following", s.follows, XPWeights.follow),
-            source("like", "Likes given", s.likes, XPWeights.like),
-            source("referral", "Referrals", s.referrals, XPWeights.referral),
+            XPSource(key: "day", label: "Days logged", count: s.handDays, xp: s.handXp),
+            XPSource(key: "auto", label: "Auto-tracked", count: s.autoDays, xp: s.autoXp),
+            some("week", "Full weeks", s.fullWeeks, XPWeights.week),
+            some("milestone", "Milestones", s.milestones, XPWeights.milestone, steps),
+            some("tracker", "Trackers", s.trackers, XPWeights.tracker, XPWeights.Cap.tracker),
+            areas,
+            some("groupFolder", "Groups you named", groupNames, XPWeights.folder, XPWeights.Cap.folder - areas.count),
+            some("challengeCreated", "Challenges started", s.challengesCreated, XPWeights.challengeCreated, XPWeights.Cap.challengeCreated),
+            some("challengeJoined", "Challenges joined", s.challengesJoined, XPWeights.challengeJoined, XPWeights.Cap.challengeJoined),
+            some("follow", "Following", s.follows, XPWeights.follow, XPWeights.Cap.follow),
+            some("like", "Likes given", s.likes, XPWeights.like, XPWeights.Cap.like),
+            some("referral", "Referrals", s.referrals, XPWeights.referral),
         ].filter { $0.count > 0 }
         let total = sources.reduce(0) { sum, s in
             let (next, overflow) = sum.addingReportingOverflow(s.xp)

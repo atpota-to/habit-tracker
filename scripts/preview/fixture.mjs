@@ -1650,7 +1650,7 @@ export function buildFixture(did = PREVIEW_DID, now = new Date(), opts = {}) {
 
   // ---- Reading sessions: this week from DD1, and READING_DAYS_BEFORE days
   // before it, newest first (two sessions a day while away). The count is
-  // what brings the fixture's XP to 4160 (see the singletons).
+  // what brings the fixture's XP to 2870 (see the singletons).
   READING_WEEK.forEach(([off, h, m, min, cat], i) => session(reading, at(now, off, h, m), min, cat, i))
   {
     const READING_DAYS_BEFORE = 32

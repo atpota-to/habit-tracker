@@ -419,9 +419,9 @@ export function badgesWord(n) {
    ========================================================================== */
 
 const SOURCE_NOUNS = {
-  entry: ['log', 'logs'],
-  autoEntry: ['day logged for you', 'days logged for you'],
-  activeDay: ['active day', 'active days'],
+  day: ['day', 'days'],
+  auto: ['day logged for you', 'days logged for you'],
+  week: ['week with 4 days logged', 'weeks with 4 days logged'],
   milestone: ['step finished', 'steps finished'],
   tracker: ['tracker', 'trackers'],
   folder: ['area', 'areas'],
@@ -433,9 +433,9 @@ const SOURCE_NOUNS = {
   referral: ['friend brought in', 'friends brought in'],
 }
 const SOURCE_TITLES = {
-  entry: 'Logging',
-  autoEntry: 'From other apps',
-  activeDay: 'Showing up',
+  day: 'Logging',
+  auto: 'From other apps',
+  week: 'Full weeks',
   milestone: 'Projects',
   tracker: 'Trackers',
   folder: 'Areas',
@@ -447,21 +447,31 @@ const SOURCE_TITLES = {
   referral: 'Invites',
 }
 
+/** Under the breakdown: what a day comes to, which no row can show as a sum. */
+export const XP_DAY_NOTE = `The first tracker you log in a day earns ${XP.day[0]} XP, and the next three ${XP.day.slice(1, -1).join(', ')} and ${XP.day.at(-1)}.`
+
+const DAY_MOST = XP.day.reduce((a, b) => a + b, 0)
+// The two rows whose days aren't all worth the same.
+const DAY_TAILS = { day: `, up to ${DAY_MOST} XP each`, auto: ', at half XP' }
+
 /**
  * The XP breakdown (`computeXp().sources`) as rows: `[{ key, title, detail,
- * xp, xpText }]`, biggest first: "Logging", "142 logs × 12 XP", "1,704 XP".
+ * xp, xpText }]`, biggest first: "Logging", "142 days, up to 40 XP each",
+ * "4,704 XP"; "Projects", "4 steps finished × 30 XP". Where only the first few
+ * of something earn, it says how many: "The first 5 of 12 trackers × 20 XP".
  */
 export function xpRows(sources = []) {
   return (sources || [])
     .filter((r) => r && r.count > 0)
     .map((r) => {
       const [one, many] = SOURCE_NOUNS[r.key] || ['time', 'times']
-      // A source whose key isn't in XP (groupFolder) carries its own weight.
-      const each = XP[r.key] ?? r.each
+      const n = r.count.toLocaleString()
+      // A project's steps are cut by the day, not to the first ones.
+      const counted = r.of > r.count ? `${r.key === 'milestone' ? '' : 'The first '}${n} of ${r.of.toLocaleString()} ${many}` : `${n} ${r.count === 1 ? one : many}`
       return {
         key: r.key,
         title: SOURCE_TITLES[r.key] || r.label || 'Other',
-        detail: `${r.count.toLocaleString()} ${r.count === 1 ? one : many}${each ? ` × ${each} XP` : ''}`,
+        detail: `${counted}${DAY_TAILS[r.key] || (r.each ? ` × ${r.each} XP` : '')}`,
         xp: r.xp,
         xpText: `${Number(r.xp || 0).toLocaleString()} XP`,
       }

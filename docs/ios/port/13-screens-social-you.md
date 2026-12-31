@@ -3891,16 +3891,14 @@ link builds `[.achievements]`.
 
 - Local: `Leveling.derive(trackers, entriesByTracker, folders, challenges,
   participations, follows, likes, dashboards, referrals)` (TrackerKit port
-  of `utils/leveling.js`; XP weights mirror `sql/017`/`018`/`022`: entry 12,
-  autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
-  challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100;
-  many-per-day substrates score per active day; backfill excluded; streaks
-  and dashboards feed badges only; every folder record scores 8 as before,
-  and since `ddecb23` the stats also count `groupNames`, the folders that
+  of `utils/leveling.js`; the score is web D-43's and mirrors `sql/035`, 04
+  §2.14: a day's first four trackers 20, 10, 6 and 4, a week with four days
+  30, the rest up to a cap each; backfill and logs over a week late excluded;
+  streaks and dashboards feed badges only; and since `ddecb23` the stats also count `groupNames`, the folders that
   are a group's descriptor, so the breakdown splits Areas from Groups you
   named, §10.3; the total is unchanged). The derivation takes `now` (the app's
   minute clock): streak badges are read at it, and it recomputes when the
-  day changes as well as when the records do. The curve `50·L·(L−1)`; titles
+  day changes as well as when the records do. The curve is 04 §2.14.2's; titles
   `Sprout` 1, `Habitual` 3, `Committed` 6, `Dedicated` 10, `Relentless` 15,
   `Unstoppable` 20, `Legendary` 30.
 - `referrals`: `referralService.loadReferralCount(did)` (AV, 0 dark),
@@ -3961,20 +3959,22 @@ main column and a rail.
 - **How you earned XP** (`Section` in the rail on iPad, last on phone):
   a list labelled `XP by where it came from` of `YouSettings.xpRows(sources)`
   (sources with `count > 0` only) as rows (lg): title (`Logging`, `From other
-  apps`, `Showing up`, `Projects`, `Trackers`, `Areas`, `Groups you named`,
+  apps`, `Full weeks`, `Projects`, `Trackers`, `Areas`, `Groups you named`,
   `Challenges you started`, `Challenges you joined`, `Following`, `Likes`,
   `Invites`),
-  subtitle `{142} logs × 12 XP` (nouns: logs, days logged for you, active
-  days, steps finished, trackers, areas, groups named, challenges started,
+  subtitle `{142} days, up to 40 XP each` (nouns: days, days logged for you,
+  weeks with 4 days logged, steps finished, trackers, areas, groups named, challenges started,
   challenges joined, people followed, likes given, friends brought in;
-  singular for one; the `× {w} XP` part only when the key has a weight,
-  from `XP`, else the source's own `each`). Since `ddecb23` (P8.4) the old
+  singular for one; `× {w} XP` from the source's `each`; past a cap `The first
+  {5} of {10} trackers × 20 XP`, 05 §2.31.3). Since `ddecb23` (P8.4) the old
   `Folders` row is two: 04's `Leveling.computeXp` counts a group's
   descriptor folder apart from your areas, both at the folder weight 8,
   so `Areas` / `2 areas × 8 XP` and `Groups you named` / `1 group named ×
   8 XP` (the `groupFolder` source carries `each: 8`; a folder's private
   part never counts) (§20.2). Value
-  **`{1,704} XP`**; biggest first, ties by title. Under it: when the source
+  **`{1,704} XP`**; biggest first, ties by title. Under it, with any row,
+  `YouSettings.xpDayNote` (`The first tracker you log in a day earns 20 XP, and
+  the next three 10, 6 and 4.`, web D-43). Then: when the source
   is the AppView (`source == appview`, i.e. `loadLevel` answered with an
   `xp`), `YouSettings.xpDifferenceWords(xpRowsTotal(rows), xp)`: the server more
   → `This device counts {x} XP. Your total, {y} XP, comes from the server,
@@ -5292,14 +5292,12 @@ direction: nil, label: "", indeterminate: true, stopped: { code:
 "private", key: "hr", label: "Heart rate" } }`; `Groups.standingFor` on it
 → nil.
 
-`Leveling.computeXp` with 3 logs, 2 active days, 2 trackers and 3 folders,
-one a group's descriptor (`groupNames: 1`) → sources `Logs` 3 / 36, `Active
-days` 2 / 8, `Trackers` 2 / 40, `Areas` 2 / 16, `Groups you named` 1 / 8
-(`each: 8`). `YouSettings.xpRows` of those, in order: `Trackers` / `2
-trackers × 20 XP` / `40 XP`; `Logging` / `3 logs × 12 XP` / `36 XP`;
-`Areas` / `2 areas × 8 XP` / `16 XP`; `Groups you named` / `1 group named ×
-8 XP` / `8 XP`; `Showing up` / `2 active days × 4 XP` / `8 XP` (the tie at
-8 by title).
+`Leveling.computeXp` with 3 days logged by hand (60 XP), 2 trackers and 3
+folders, one a group's descriptor (`groupNames: 1`) → sources `Days logged` 3 /
+60, `Trackers` 2 / 40, `Areas` 2 / 16, `Groups you named` 1 / 8 (`each: 8`).
+`YouSettings.xpRows` of those, in order: `Logging` / `3 days, up to 40 XP each`
+/ `60 XP`; `Trackers` / `2 trackers × 20 XP` / `40 XP`; `Areas` / `2 areas × 8
+XP` / `16 XP`; `Groups you named` / `1 group named × 8 XP` / `8 XP`.
 
 `YouSettings`: `unitsChoices()` → `Metric` / `km, kg, °C`, `Imperial` /
 `mi, lb, °F`; `unitsWord("metric")` → `Metric`, `("imperial")` →

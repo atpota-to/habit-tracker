@@ -219,12 +219,12 @@ check('the pause row reads Off, Until tomorrow, or a short day', () => {
 })
 
 // ---------------------------------------------------------------- level card
-check('D16 level card: Level 9 Committed, 340 XP to 10', () => {
-  eq(leveling.xp, 4160, 'the fixture derives 4160 XP')
+check('D16’s level card, under D-43’s scoring: Level 8 Committed, 280 XP to 9', () => {
+  eq(leveling.xp, 2870, 'the fixture derives 2870 XP')
   const p = Y.levelCardProps(leveling)
-  eq([p.level, p.title, p.xpToNext, p.nextLevel], [9, 'Committed', 340, 10], 'the XP is a number; the card prints it')
-  eq(Math.round(p.progress * 100), 62, 'D16 draws the bar at 62%')
-  eq(p.label, 'Level 9, Committed. 340 XP to 10.', 'the words the card prints, in order (WCAG 2.5.3)')
+  eq([p.level, p.title, p.xpToNext, p.nextLevel], [8, 'Committed', 280, 9], 'the XP is a number; the card prints it')
+  eq(Math.round(p.progress * 100), 51, 'the bar: 295 of level 8’s 575 XP')
+  eq(p.label, 'Level 8, Committed. 280 XP to 9.', 'the words the card prints, in order (WCAG 2.5.3)')
 })
 
 check('level card from XP alone, and at zero', () => {
@@ -272,7 +272,7 @@ check('level card from XP alone, and at zero', () => {
     const { render, renderBar, starText } = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`)
     const words = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
     check('the level card prints the XP it is given, at 1,000 and more to go', () => {
-      const big = levelingFromXp(14160)
+      const big = levelingFromXp(21000)
       const p = Y.levelCardProps(big)
       ok(p.xpToNext >= 1000, `the row needs 1,000 XP or more to go, got ${p.xpToNext}`)
       const linked = render({ ...p, href: '/achievements', note: '24 days checked in' })
@@ -302,7 +302,7 @@ check('the next title and the achievements note', () => {
   eq(Y.nextTitle(9), { title: 'Dedicated', level: 10 })
   eq(Y.nextTitle(1), { title: 'Habitual', level: 3 })
   eq(Y.nextTitle(30), null, 'Legendary is the top')
-  eq(Y.levelNote(leveling), '4,160 XP in all · Dedicated at level 10')
+  eq(Y.levelNote(leveling), '2,870 XP in all · Dedicated at level 10')
   eq(Y.levelNote(levelingFromXp(999999)), '999,999 XP in all')
 })
 
@@ -385,10 +385,15 @@ check('streak badges are for the longest streak there has been, so time takes no
 check('the XP breakdown adds up to the total, biggest first', () => {
   const rows = Y.xpRows(leveling.sources)
   eq(Y.xpRowsTotal(rows), leveling.xp)
-  eq(rows[0], { key: 'entry', title: 'Logging', detail: '282 logs × 12 XP', xp: 3384, xpText: '3,384 XP' })
+  eq(rows[0], { key: 'day', title: 'Logging', detail: '58 days, up to 40 XP each', xp: 2186, xpText: '2,186 XP' })
+  eq(rows.find((r) => r.key === 'week').detail, '8 weeks with 4 days logged × 30 XP')
+  eq(rows.find((r) => r.key === 'tracker').detail, 'The first 5 of 10 trackers × 20 XP', 'only the first five earn')
   eq(rows.find((r) => r.key === 'follow').detail, '3 people followed × 6 XP')
   ok(rows.every((r, i) => i === 0 || rows[i - 1].xp >= r.xp), 'sorted')
-  eq(Y.xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2 }])[0].detail, '1 like given × 2 XP')
+  eq(Y.xpRows([{ key: 'like', label: 'Likes given', count: 1, xp: 2, each: 2 }])[0].detail, '1 like given × 2 XP')
+  eq(Y.xpRows([{ key: 'auto', count: 1, xp: 10 }])[0], { key: 'auto', title: 'From other apps', detail: '1 day logged for you, at half XP', xp: 10, xpText: '10 XP' })
+  eq(Y.xpRows([{ key: 'milestone', count: 3, of: 7, xp: 90, each: 30 }])[0].detail, '3 of 7 steps finished × 30 XP', 'a day’s first three, whichever they were')
+  eq(Y.XP_DAY_NOTE, 'The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.')
   eq(Y.xpRows([]), [])
 })
 
@@ -398,7 +403,7 @@ check('the XP line for areas says area, never folder (D-27); the key stays folde
   const row = Y.xpRows(leveling.sources).find((r) => r.key === 'folder')
   eq(row, { key: 'folder', title: 'Areas', detail: '2 areas × 8 XP', xp: 16, xpText: '16 XP' })
   eq(leveling.sources.find((r) => r.key === 'folder').label, 'Areas', 'computeXp’s own label')
-  eq(Y.xpRows([{ key: 'folder', label: 'Areas', count: 1, xp: 8 }])[0].detail, '1 area × 8 XP')
+  eq(Y.xpRows([{ key: 'folder', label: 'Areas', count: 1, xp: 8, each: 8 }])[0].detail, '1 area × 8 XP')
   ok(!/folder/i.test(JSON.stringify(Y.xpRows(leveling.sources).map((r) => [r.title, r.detail]))), 'no XP line says folder')
 })
 

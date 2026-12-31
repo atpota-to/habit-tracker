@@ -201,21 +201,21 @@ import Testing
 
     @Test func levelCard() throws {
         let level = try Self.leveling(PreviewAccount().levelingInput)
-        #expect(level.xp == 4160)
+        #expect(level.xp == 2870)
         let card = YouSettings.levelCardProps(level, locale: Self.locale)
-        #expect(card.level == 9 && card.title == "Committed" && card.xpToNext == 340 && card.nextLevel == 10)
-        #expect(card.progress == 0.6222222222222222)
-        #expect(card.label == "Level 9, Committed. 340 XP to 10.")
-        #expect(YouSettings.levelNote(level, locale: Self.locale) == "4,160 XP in all · Dedicated at level 10")
+        #expect(card.level == 8 && card.title == "Committed" && card.xpToNext == 280 && card.nextLevel == 9)
+        #expect(card.progress == 0.5130434782608696)
+        #expect(card.label == "Level 8, Committed. 280 XP to 9.")
+        #expect(YouSettings.levelNote(level, locale: Self.locale) == "2,870 XP in all · Dedicated at level 10")
     }
 
     @Test func levelCardFromXp() {
         func card(_ xp: Int) -> LevelCardModel { YouSettings.levelCardProps(Leveling.fromXp(xp), locale: Self.locale) }
         #expect(card(0) == LevelCardModel(level: 1, title: "Sprout", xpToNext: 100, nextLevel: 2, progress: 0,
                                           label: "Level 1, Sprout. 100 XP to 2."))
-        #expect(card(12345).level == 16 && card(12345).xpToNext == Leveling.fromXp(12345).progress.toNext)
-        #expect(card(12345).label == "Level 16, Relentless. 1,255 XP to 17.")
-        #expect(card(14160).xpToNext == 1140 && card(14160).label == "Level 17, Relentless. 1,140 XP to 18.")
+        #expect(card(12345).level == 21 && card(12345).xpToNext == Leveling.fromXp(12345).progress.toNext)
+        #expect(card(12345).label == "Level 21, Unstoppable. 555 XP to 22.")
+        #expect(card(21000).xpToNext == 1125 && card(21000).label == "Level 30, Legendary. 1,125 XP to 31.")
         #expect(YouSettings.levelCardProps(nil, locale: Self.locale) == LevelCardModel(
             level: 1, title: "", xpToNext: nil, nextLevel: 2, progress: 0, label: "Level 1."))
         #expect(YouSettings.levelCardProps(level: 3, title: nil, into: 50, span: 300, locale: Self.locale).label
@@ -308,11 +308,18 @@ import Testing
         let rows = YouSettings.xpRows(level.sources, locale: Self.locale)
         #expect(YouSettings.xpRowsTotal(rows) == level.xp)
         #expect(rows.first
-            == XPRow(key: "entry", title: "Logging", detail: "282 logs × 12 XP", xp: 3384, xpText: "3,384 XP"))
+            == XPRow(key: "day", title: "Logging", detail: "58 days, up to 40 XP each", xp: 2186, xpText: "2,186 XP"))
+        #expect(rows.first { $0.key == "week" }?.detail == "8 weeks with 4 days logged × 30 XP")
+        #expect(rows.first { $0.key == "tracker" }?.detail == "The first 5 of 10 trackers × 20 XP")
         #expect(rows.first { $0.key == "follow" }?.detail == "3 people followed × 6 XP")
         #expect(zip(rows, rows.dropFirst()).allSatisfy { $0.xp >= $1.xp })
-        let like = YouSettings.xpRows([XPSource(key: "like", label: "Likes given", count: 1, xp: 2)], locale: Self.locale)
+        let like = YouSettings.xpRows([XPSource(key: "like", label: "Likes given", count: 1, xp: 2, each: 2)], locale: Self.locale)
         #expect(like.first?.detail == "1 like given × 2 XP")
+        let app = YouSettings.xpRows([XPSource(key: "auto", label: "", count: 1, xp: 10)], locale: Self.locale)
+        #expect(app == [XPRow(key: "auto", title: "From other apps", detail: "1 day logged for you, at half XP", xp: 10, xpText: "10 XP")])
+        let steps = YouSettings.xpRows([XPSource(key: "milestone", label: "", count: 3, xp: 90, each: 30, of: 7)], locale: Self.locale)
+        #expect(steps.first?.detail == "3 of 7 steps finished × 30 XP")
+        #expect(YouSettings.xpDayNote == "The first tracker you log in a day earns 20 XP, and the next three 10, 6 and 4.")
         #expect(YouSettings.xpRows([], locale: Self.locale).isEmpty)
         #expect(YouSettings.xpRows([XPSource(key: "like", label: "Likes", count: 0, xp: 0)], locale: Self.locale).isEmpty)
         // A source this build doesn't know reads by its own label and weight.
@@ -330,7 +337,7 @@ import Testing
         #expect(rows.first { $0.key == "folder" }
             == XPRow(key: "folder", title: "Areas", detail: "2 areas × 8 XP", xp: 16, xpText: "16 XP"))
         #expect(level.sources.first { $0.key == "folder" }?.label == "Areas")
-        let one = YouSettings.xpRows([XPSource(key: "folder", label: "Areas", count: 1, xp: 8)], locale: Self.locale)
+        let one = YouSettings.xpRows([XPSource(key: "folder", label: "Areas", count: 1, xp: 8, each: 8)], locale: Self.locale)
         #expect(one.first?.detail == "1 area × 8 XP")
         #expect(!rows.contains { "\($0.title) \($0.detail)".lowercased().contains("folder") })
 
@@ -351,12 +358,11 @@ import Testing
 
     /// 13 §20.2 A: the tie at 8 goes by title.
     @Test func aTieInTheBreakdown() {
-        let sources = Leveling.computeXp(LevelStats(entries: 3, activeDays: 2, trackers: 2, folders: 3, groupNames: 1)).sources
+        let sources = Leveling.computeXp(LevelStats(trackers: 2, folders: 2, groupNames: 1, handDays: 2, handXp: 50)).sources
         let rows = YouSettings.xpRows(sources, locale: Self.locale)
         #expect(rows.map { "\($0.title) / \($0.detail) / \($0.xpText)" } == [
-            "Trackers / 2 trackers × 20 XP / 40 XP", "Logging / 3 logs × 12 XP / 36 XP",
-            "Areas / 2 areas × 8 XP / 16 XP", "Groups you named / 1 group named × 8 XP / 8 XP",
-            "Showing up / 2 active days × 4 XP / 8 XP",
+            "Logging / 2 days, up to 40 XP each / 50 XP", "Trackers / 2 trackers × 20 XP / 40 XP",
+            "Areas / 1 area × 8 XP / 8 XP", "Groups you named / 1 group named × 8 XP / 8 XP",
         ])
     }
 

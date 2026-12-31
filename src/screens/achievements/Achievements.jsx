@@ -47,7 +47,7 @@ import { useYouBack } from '../../hooks/useYouBack.js'
 import { supabase } from '../../services/supabase.js'
 import { equipBadge, useTrackers } from '../../state/trackerStore.js'
 import { pushToast } from '../../state/toastStore.js'
-import { PRIVATE_XP_NOTE, badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
+import { PRIVATE_XP_NOTE, XP_DAY_NOTE, badgeGallery, levelCardProps, levelNote, xpDifferenceWords, xpRows, xpRowsTotal } from '../../utils/youSettings.js'
 import { BadgeIcon } from '../you/BadgeIcon.jsx'
 import LoadFailed from '../you/LoadFailed.jsx'
 import s from './Achievements.module.css'
@@ -133,6 +133,7 @@ function Earned({ leveling }) {
           <ListRow key={r.key} title={r.title} subtitle={r.detail} value={<strong>{r.xpText}</strong>} size="lg" />
         ))}
       </List>
+      {rows.some((r) => r.key === 'day') && <p className={s.note}>{XP_DAY_NOTE}</p>}
       {leveling.privateXp > 0 && <p className={s.note}>{PRIVATE_XP_NOTE}</p>}
       <p className={s.note}>{differs || 'Streaks and boards earn badges, not XP.'}</p>
     </div>

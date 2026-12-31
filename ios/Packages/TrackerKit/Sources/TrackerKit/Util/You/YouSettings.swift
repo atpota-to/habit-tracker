@@ -512,36 +512,45 @@ public extension YouSettings {
 // MARK: How XP was earned
 
 public extension YouSettings {
-    /// `SOURCE_NOUNS`, `SOURCE_TITLES` and `XP`: each source's title, what one
-    /// and many of it are called, and its weight.
-    private static let xpSources: [String: (title: String, one: String, many: String, each: Int?)] = [
-        "entry": ("Logging", "log", "logs", XPWeights.entry),
-        "autoEntry": ("From other apps", "day logged for you", "days logged for you", XPWeights.autoEntry),
-        "activeDay": ("Showing up", "active day", "active days", XPWeights.activeDay),
-        "milestone": ("Projects", "step finished", "steps finished", XPWeights.milestone),
-        "tracker": ("Trackers", "tracker", "trackers", XPWeights.tracker),
-        "folder": ("Areas", "area", "areas", XPWeights.folder),
-        "groupFolder": ("Groups you named", "group named", "groups named", nil),
-        "challengeCreated": ("Challenges you started", "challenge started", "challenges started",
-                             XPWeights.challengeCreated),
-        "challengeJoined": ("Challenges you joined", "challenge joined", "challenges joined", XPWeights.challengeJoined),
-        "follow": ("Following", "person followed", "people followed", XPWeights.follow),
-        "like": ("Likes", "like given", "likes given", XPWeights.like),
-        "referral": ("Invites", "friend brought in", "friends brought in", XPWeights.referral),
+    /// `SOURCE_NOUNS` and `SOURCE_TITLES`: each source's title, and what one
+    /// and many of it are called.
+    private static let xpSources: [String: (title: String, one: String, many: String)] = [
+        "day": ("Logging", "day", "days"),
+        "auto": ("From other apps", "day logged for you", "days logged for you"),
+        "week": ("Full weeks", "week with 4 days logged", "weeks with 4 days logged"),
+        "milestone": ("Projects", "step finished", "steps finished"),
+        "tracker": ("Trackers", "tracker", "trackers"),
+        "folder": ("Areas", "area", "areas"),
+        "groupFolder": ("Groups you named", "group named", "groups named"),
+        "challengeCreated": ("Challenges you started", "challenge started", "challenges started"),
+        "challengeJoined": ("Challenges you joined", "challenge joined", "challenges joined"),
+        "follow": ("Following", "person followed", "people followed"),
+        "like": ("Likes", "like given", "likes given"),
+        "referral": ("Invites", "friend brought in", "friends brought in"),
     ]
 
-    /// How XP was earned, biggest first: "Logging", "142 logs × 12 XP",
-    /// "1,704 XP". A source whose key has no weight of its own (the groups
-    /// you named) carries it.
+    /// `XP_DAY_NOTE`, under the breakdown: what a day comes to, which no row
+    /// can show as a sum.
+    static let xpDayNote = "The first tracker you log in a day earns \(XPWeights.day[0]) XP, and the next three \(XPWeights.day[1]), \(XPWeights.day[2]) and \(XPWeights.day[3])."
+
+    /// How XP was earned, biggest first: "Logging", "142 days, up to 40 XP
+    /// each", "4,704 XP"; "Projects", "4 steps finished × 30 XP". Where only
+    /// the first few of something earn, it says how many: "The first 5 of 12
+    /// trackers × 20 XP".
     static func xpRows(_ sources: [XPSource], locale: Locale) -> [XPRow] {
         sources.filter { $0.count > 0 }.map { source in
             let known = xpSources[source.key]
-            let each = known?.each ?? source.each ?? 0
-            let noun = source.count == 1 ? known?.one ?? "time" : known?.many ?? "times"
+            let many = known?.many ?? "times", n = grouped(source.count, locale)
             let title = known?.title ?? (source.label.isEmpty ? "Other" : source.label)
-            return XPRow(key: source.key, title: title,
-                         detail: "\(grouped(source.count, locale)) \(noun)\(each == 0 ? "" : " × \(each) XP")",
-                         xp: source.xp, xpText: "\(grouped(source.xp, locale)) XP")
+            // A project's steps are cut by the day, not to the first ones.
+            let counted = source.of.map { "\(source.key == "milestone" ? "" : "The first ")\(n) of \(grouped($0, locale)) \(many)" }
+                ?? "\(n) \(source.count == 1 ? known?.one ?? "time" : many)"
+            let tail = switch source.key {
+            case "day": ", up to \(XPWeights.dayMost) XP each"
+            case "auto": ", at half XP"
+            default: source.each.map { " × \($0) XP" } ?? ""
+            }
+            return XPRow(key: source.key, title: title, detail: counted + tail, xp: source.xp, xpText: "\(grouped(source.xp, locale)) XP")
         }
         .stableSorted { a, b in a.xp == b.xp ? jsLocaleCompare(a.title, b.title) < 0 : a.xp > b.xp }
     }

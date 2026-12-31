@@ -218,16 +218,16 @@ const notifications = await bundled('src/services/notificationService.js')
 
 // ------------------------------------------------------------- the fixture
 
-await check("Alex: the AppView level is D16's (4160, Level 9 Committed, 340 to 10); the --social like is left out of it, the local derivation counts it", () => {
+await check("Alex: the AppView level is the app's (2870, Level 8 Committed, 280 to 9); the --social like is left out of it, the local derivation counts it", () => {
   const row = av.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID)
   eq(row.xp, deriveLeveling(base.snapshot).xp, 'the default fixture derivation')
-  eq(row.xp, 4160, 'xp')
+  eq(row.xp, 2870, 'xp')
   const lv = levelingFromXp(row.xp)
-  eq([lv.level, lv.title], [9, 'Committed'], 'level')
+  eq([lv.level, lv.title], [8, 'Committed'], 'level')
   eq(row.referrals, 0, 'referrals (no XP the artboard does not show)')
   eq(row.likes, 0, 'likes counted in the view')
-  // The trade-off (README): offline, before the AppView answers, You reads 4162.
-  eq(deriveLeveling(social.snapshot).xp, 4162, 'local derivation with the like')
+  // The trade-off (README): offline, before the AppView answers, You reads 2872.
+  eq(deriveLeveling(social.snapshot).xp, 2872, 'local derivation with the like')
   eq(social.own.map((o) => o.collection).sort(), ['app.bsky.graph.follow', 'app.bsky.graph.follow', 'app.ethogram.like'], 'own records')
   eq((base.records['app.ethogram.like'] || []).length, 0, 'base.records untouched')
   eq(base.snapshot.likes, [], 'base snapshot untouched')
@@ -1062,7 +1062,7 @@ await check("measured (P8.1): Run in metres (6.1 km is 6100000, 20 km 20000000, 
   eq(squat.value.fields, [{ key: 'exercise', text: 'Squat' }, { key: 'sets', value: 5 }, { key: 'reps', value: 5 }, { key: 'weight', value: 800000 }], "Thursday's 80 kg squat")
 })
 
-await check("measured: Autumn kilometres' template measures distance (no pin), its words as written; every other tracker, entry and record the default's; XP 4160", () => {
+await check("measured: Autumn kilometres' template measures distance (no pin), its words as written; every other tracker, entry and record the default's; XP 2870", () => {
   const autumnM = challengeNamed(measuredBase, 'Autumn kilometres')
   eq(autumnM.value.template, { inputMethod: 'value', dimension: 'distance', unit: 'm', scale: 3 }, 'the template')
   eq([autumnM.value.description, autumnM.value.goal], ['Most km in October.', challengeNamed(base, 'Autumn kilometres').value.goal], 'the words, and a goal with no figure')
@@ -1077,7 +1077,7 @@ await check("measured: Autumn kilometres' template measures distance (no pin), i
     if (['app.ethogram.number', 'app.ethogram.dataset', 'app.ethogram.challenge', ENTRY].includes(nsid)) continue
     eq(JSON.stringify(measuredBase.records[nsid]), JSON.stringify(base.records[nsid]), nsid)
   }
-  eq(deriveLeveling(measuredBase.snapshot).xp, 4160, 'XP')
+  eq(deriveLeveling(measuredBase.snapshot).xp, 2870, 'XP')
   // Tonight's answers and the variants' trackers convert too; the take-aways still take away.
   const done = buildFixture(PREVIEW_DID, now, { variant: 'measured,evening:done' })
   eq(done.snapshot.entriesByTracker[trackerNamed(done, 'Run').uri].find((e) => e.value.date === '2026-10-18').value.value, 5900000, "tonight's 5.9 km")
@@ -1124,7 +1124,7 @@ await check('measured with the social fixture: everyone’s km in metres, the Au
   const read = challengeNamed(measuredBase, 'Read every day')
   eq(board(avm, read.uri), board(av, read.uri), 'Read every day')
   eq(deriveLeveling(sm.snapshot).xp, deriveLeveling(social.snapshot).xp, "Alex's local XP")
-  eq(avm.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, 4160, "Alex's AppView XP")
+  eq(avm.views.trackerapp_levels.find((r) => r.did === PREVIEW_DID).xp, 2870, "Alex's AppView XP")
 })
 
 await check("the fake board leaves out another dimension, as sql/025 does: a free-text run on a measured challenge, a measured one on a free-text challenge; an unindexed tracker passes a free-text one only", () => {
@@ -1590,7 +1590,7 @@ await check('workouts (P8.5): listed, brings nothing, refused with no-trackers a
   eq(wkBase.storage, base.storage, 'this device’s keys')
   eq(JSON.stringify(buildSpaceFixture(PREVIEW_DID, now, { variant: 'workouts' })), JSON.stringify(plainSpaces), 'nothing in the spaces')
   eq(JSON.stringify(buildFixture(PREVIEW_DID, now, { variant: 'workouts,measured' }).snapshot.trackers.filter((t) => WK_NAMES.has(t.value.name))), JSON.stringify(s.trackers.filter((t) => mine.has(t.uri))), 'measured leaves them as they are: in base units already')
-  eq([deriveLeveling(s).xp, deriveLeveling(s).xp - deriveLeveling(base.snapshot).xp], [4520, 360], 'XP 4520: 20 a tracker, 12 a day with rows (11, 8 and 6)')
+  eq([deriveLeveling(s).xp, deriveLeveling(s).xp - deriveLeveling(base.snapshot).xp], [2900, 30], 'XP 2900: 30 more, since ten trackers already fill the first five and most days their first four')
 })
 
 await check('workouts: three public datasets, entryMode workout and their sport, the sport’s own columns and metrics (workout.js), no pin, no prompt, in no folder, board or challenge', () => {
@@ -1727,7 +1727,7 @@ await check('workouts: the shot names (tracker-running-workouts…), names found
   eq(shootList('--all', '--variant', 'private-fields', '--spaces').status, 0, '--all --variant private-fields --spaces')
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
-  ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 4520'), 'the README’s variant row')
+  ok(readme.includes('| `workouts` |') && readme.includes('`detail:Running`') && readme.includes('`"detail:Pool swims"`') && readme.includes('You have Running: it joins the area.') && readme.includes('XP 2900'), 'the README’s variant row')
   ok(readme.includes('--click "A workout" --click Run --click Next') && readme.includes('--click "Lifts, meals" --click Next') && !readme.includes('Workouts, meals'), 'the README’s New tracker recipes: the workout, and the form by its new words')
   ok(readme.includes('`private-fields`, `workouts`, `routes`, `pace` and `library` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library` and `evening:*`'), 'the README’s clashes (routes, P8.6, beside workouts; pace, P9.2; library, P10)')
   ok(help.includes('workouts (three workouts in base units: detail:Running, detail:Cycling, "detail:Pool swims"'), '--help has the variant')
@@ -2177,7 +2177,7 @@ await check('the sample files (fixtures/build.mjs): deterministic, the committed
 await check('routes: README and --help', () => {
   const readme = readFileSync(fileURLToPath(new URL('./preview/README.md', import.meta.url)), 'utf8')
   const help = shootList('--help').stdout.replace(/\s+/g, ' ')
-  ok(readme.includes('| `routes` |') && readme.includes('XP 4457') && readme.includes('"Imported"') && readme.includes('`fixture.mjs#RUN_ROUTES`'), 'the README’s variant row: the imports, the XP, History')
+  ok(readme.includes('| `routes` |') && readme.includes('XP 2900, as `workouts`') && readme.includes('"Imported"') && readme.includes('`fixture.mjs#RUN_ROUTES`'), 'the README’s variant row: the imports, the XP, History')
   ok(readme.includes('`private-fields`, `workouts`, `routes`, `pace` and `library` (which add or answer') && readme.includes('`private-fields`, `workouts`, `routes`, `pace`, `library` and `evening:*`'), 'the README’s clashes')
   ok(readme.includes('--upload <file>[,<file>…]') && readme.includes('| `fixtures/` |') && readme.includes('fixture:<name>'), 'the README’s --upload and fixtures/')
   ok(['node scripts/preview/shoot.mjs --variant routes detail:Running history:Running settings:Running/input /trackers/board', 'node scripts/preview/shoot.mjs --spaces --variant routes detail:Cycling', 'node scripts/preview/shoot.mjs --spaces off --variant routes detail:Cycling', '--click "Import 3 runs" --writes', '--tag again   # the two-pass: "Already here."', 'node scripts/preview/shoot.mjs --social --variant routes /friends'].every((x) => readme.includes(x)), 'the README’s examples')
@@ -2228,8 +2228,8 @@ await check('the default fakes are unchanged by P8.3 and P8.6: records, snapshot
   const { createHash } = await import('node:crypto')
   const h = (x) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
   const WANT = {
-    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: 'a4aa91da42ee25e0' },
-    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '8fb0a7b7687dd534' },
+    artboard: { records: 'f1f7a95396d47220', snapshot: '95ad4b8bfb432289', storage: 'fd75489b21ebe083', spaces: '0af36d7a3f32c12a', social: '1f24e0afa75ce196', socialSnap: '32c8a7b51ad25974', tables: '71129c5829a73600', views: '215d1a3900d83b7c' },
+    metrics: { records: '6e07e8e162178358', snapshot: '533197fbc26c348c', storage: 'fd75489b21ebe083', spaces: 'a227176180a1a46f', social: 'cac9e1302d875423', socialSnap: '190f6b4d979367dd', tables: '8207829e77618c9d', views: '2f56ee328ed7a5e0' },
   }
   for (const [v, want] of Object.entries(WANT)) {
     const f = buildFixture(PREVIEW_DID, now, { variant: v })

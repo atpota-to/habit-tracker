@@ -1,67 +1,39 @@
-// What a year of use comes to, under the scoring the app has
-// (src/utils/leveling.js) and under the one proposed in
-// docs/design/leveling.md. Nothing in the app reads this file.
+// What a year of use comes to: under the scoring the app had until D-43
+// (`before`), under the one it has (src/utils/leveling.js, `now`), and with what
+// docs/design/leveling.md still has to come, XP for goals and more badges
+// (`later`). Nothing in the app reads this file.
 //
 //   node scripts/leveling/simulate.mjs            the tables, as Markdown
 //   node scripts/leveling/simulate.mjs --json     the same as JSON
 //
-// The people are made up (people.mjs), so this compares two sets of rules; it
-// says nothing about how people really use the app.
-import { deriveLeveling } from '../../src/utils/leveling.js'
+// The people are made up (people.mjs), so this compares sets of rules; it says
+// nothing about how people really use the app.
+import { deriveLeveling, LATE_DAYS, levelForXp } from '../../src/utils/leveling.js'
 import { DAYS, people, stateOf } from './people.mjs'
 
-// ---- the proposal -----------------------------------------------------------
-export const PROPOSED = {
-  day: [20, 10, 6, 4], // a day's first, second, third and fourth tracker; no more after
-  week: 30, // a week with four days logged
-  goal: 100, // a goal reached, or a project finished
-  checkpoint: 25, // a checkpoint reached
-  milestone: 30,
-  tracker: 20,
-  folder: 8,
-  challengeCreated: 50,
-  challengeJoined: 30,
-  follow: 6,
-  like: 2,
-  referral: 100,
-}
-export const WEEK_DAYS = 4
-export const LATE_DAYS = 7 // a log written later than this after its day earns nothing
-export const CAPS = { milestone: 20, tracker: 5, folder: 5, challengeCreated: 5, challengeJoined: 10, follow: 20, like: 100 } // how many count; a project's steps each project
-export const LEVEL_STEP = 100
-export const LEVEL_MOST = 500 // what a level costs from the fifth on
-
-const upTo = (n) => PROPOSED.day.slice(0, n).reduce((a, b) => a + b, 0)
-export const cumulative = (level) => {
-  let xp = 0
-  for (let n = 1; n < level; n++) xp += Math.min(LEVEL_STEP * n, LEVEL_MOST)
-  return xp
-}
-export const levelOf = (xp) => {
+// ---- before -----------------------------------------------------------------
+/** The old score, by the counts the app still keeps for its badges. */
+export const beforeXp = (s) =>
+  s.entries * 12 + s.autoEntries * 3 + s.activeDays * 4 + s.milestones * 30 + s.trackers * 20 + s.folders * 8 +
+  s.challengesCreated * 50 + s.challengesJoined * 30 + s.follows * 6 + s.likes * 2 + s.referrals * 100
+/** The old curve: each level 100 XP more than the last. */
+export const beforeLevel = (xp) => {
   let level = 1
-  while (cumulative(level + 1) <= xp) level++
+  while (50 * (level + 1) * level <= xp) level++
   return level
 }
 
-/** The Monday that starts a day's week, as days since 1970. */
-const mondayOf = (date) => {
-  const n = Date.parse(date) / 864e5
-  return n - ((n + 3) % 7)
-}
+// ---- still to come ----------------------------------------------------------
+export const LATER = { goal: 100, checkpoint: 25 } // a goal reached or a project finished; a checkpoint
 
-/** The days logged: date -> { hand, auto }, each a Set of trackers. */
-function daysOf(state) {
-  const days = new Map()
-  for (const [uri, list] of Object.entries(state.entriesByTracker)) {
-    for (const { value: v } of list) {
-      if (v.backfill || !v.date) continue
-      if ((Date.parse(v.createdAt.slice(0, 10)) - Date.parse(v.date)) / 864e5 > LATE_DAYS) continue
-      if (!days.has(v.date)) days.set(v.date, { hand: new Set(), auto: new Set() })
-      days.get(v.date)[v.auto ? 'auto' : 'hand'].add(uri)
-    }
-  }
-  return days
-}
+/** The dates that count, in order: logged, not imported, not written late. */
+const datesOf = (state) =>
+  [...new Set(
+    Object.values(state.entriesByTracker).flat()
+      .map((e) => e.value)
+      .filter((v) => !v.backfill && v.date && (Date.parse(v.createdAt.slice(0, 10)) - Date.parse(v.date)) / 864e5 <= LATE_DAYS)
+      .map((v) => v.date),
+  )].sort()
 
 const finished = (t) => t.value.milestones?.length > 2 && t.value.milestones.every((m) => m.done)
 
@@ -87,32 +59,7 @@ function goalsOf(state) {
   return { goals, checkpoints }
 }
 
-export function proposedXp(state) {
-  const days = daysOf(state)
-  let xp = 0
-  const weeks = new Map()
-  for (const [date, { hand, auto }] of days) {
-    const all = new Set([...hand, ...auto]).size
-    // What another app logged for you is worth half.
-    xp += upTo(hand.size) + (upTo(all) - upTo(hand.size)) / 2
-    const week = mondayOf(date)
-    weeks.set(week, (weeks.get(week) || 0) + 1)
-  }
-  xp += [...weeks.values()].filter((n) => n >= WEEK_DAYS).length * PROPOSED.week
-  const { goals, checkpoints } = goalsOf(state)
-  xp += goals * PROPOSED.goal + checkpoints * PROPOSED.checkpoint
-  for (const t of state.trackers) {
-    const steps = (t.value.milestones || []).filter((m) => m.done && !m.trackerUri).length
-    xp += Math.min(steps, CAPS.milestone) * PROPOSED.milestone
-  }
-  const some = (key, list) => Math.min((list || []).length, CAPS[key]) * PROPOSED[key]
-  xp += some('tracker', state.trackers) + some('folder', state.folders)
-  xp += some('challengeCreated', state.challenges) + some('challengeJoined', state.participations)
-  xp += some('follow', state.follows) + some('like', state.likes)
-  return xp + (state.referrals || 0) * PROPOSED.referral
-}
-
-// ---- the proposed badges ----------------------------------------------------
+// ---- the badges to come ------------------------------------------------------
 // A streak in days: a weekly goal's weeks are seven each and a monthly one's
 // months thirty, from the second on (one period alone is no streak).
 const DAYS_IN = { daily: 1, weekly: 7, monthly: 30 }
@@ -132,8 +79,8 @@ function returned(dates) {
   const at = dates.map((d) => Date.parse(d) / 864e5)
   return at.some((d, i) => i > 0 && d - at[i - 1] > 14 && at[i + 6] - d < 30)
 }
-export function proposedBadges(state) {
-  const dates = [...daysOf(state).keys()].sort()
+export function laterBadges(state) {
+  const dates = datesOf(state)
   const streak = streakDays(state, state.now)
   const { goals } = goalsOf(state)
   const rows = Object.values(state.entriesByTracker).flat().filter((e) => !e.value.backfill)
@@ -167,27 +114,33 @@ export function proposedBadges(state) {
 const CHECK = [0, 6, 29, 89, 179, DAYS - 1]
 const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : 0)
 
+const KINDS = ['before', 'now', 'later']
 function run(person) {
-  const level = { now: [], then: [] }
-  const badges = { now: new Map(), then: new Map() }
+  const level = { before: [], now: [], later: [] }
+  const badges = { now: new Map(), later: new Map() }
   let xp
   for (let d = 0; d < DAYS; d++) {
     const state = stateOf(person, d)
-    const now = deriveLeveling(state)
-    xp = { now: now.xp, then: proposedXp(state) }
-    level.now.push(now.level)
-    level.then.push(levelOf(xp.then))
-    for (const id of now.earnedIds) if (!badges.now.has(id)) badges.now.set(id, d + 1)
-    // The badges are asked for only on the days something was written or done.
-    if (d === DAYS - 1 || person.records.some((r) => r.day === d || r.value.milestones?.some((m) => m.doneDay === d))) for (const id of proposedBadges(state)) if (!badges.then.has(id)) badges.then.set(id, d + 1)
+    const l = deriveLeveling(state)
+    const { goals, checkpoints } = goalsOf(state)
+    xp = { before: beforeXp(l.stats), now: l.xp, later: l.xp + goals * LATER.goal + checkpoints * LATER.checkpoint }
+    level.before.push(beforeLevel(xp.before))
+    level.now.push(l.level)
+    level.later.push(levelForXp(xp.later))
+    for (const id of l.earnedIds) if (!badges.now.has(id)) badges.now.set(id, d + 1)
+    // The badges to come are asked for only on the days something was written or done.
+    if (d === DAYS - 1 || person.records.some((r) => r.day === d || r.value.milestones?.some?.((m) => m.doneDay === d))) for (const id of laterBadges(state)) if (!badges.later.has(id)) badges.later.set(id, d + 1)
   }
   const wait = (levels) => {
     const ups = levels.flatMap((l, d) => (d && l > levels[d - 1] ? [d] : [])).filter((d) => d > DAYS / 2)
     return ups.length > 1 ? Math.round(avg(ups.slice(1).map((d, i) => d - ups[i]))) : null
   }
   const last = (m) => (m.size ? Math.max(...m.values()) : null)
-  const one = (k) => ({ xp: xp[k], levels: CHECK.map((d) => level[k][d]), wait: wait(level[k]), badges: badges[k].size, lastBadge: last(badges[k]), when: Object.fromEntries(badges[k]) })
-  return { name: person.name, now: one('now'), then: one('then') }
+  return {
+    name: person.name,
+    ...Object.fromEntries(KINDS.map((k) => [k, { xp: xp[k], levels: CHECK.map((d) => level[k][d]), wait: wait(level[k]) }])),
+    badges: Object.fromEntries(Object.entries(badges).map(([k, m]) => [k, { count: m.size, last: last(m), when: Object.fromEntries(m) }])),
+  }
 }
 
 const isMain = process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href
@@ -196,9 +149,10 @@ if (isMain) {
   if (process.argv.includes('--json')) console.log(JSON.stringify(rows, null, 1))
   else {
     const n = (x) => x.toLocaleString('en-GB')
-    console.log('| | XP after a year, now | proposed | Level after a day, a week, 1, 3, 6 and 12 months, now | proposed |\n|---|---:|---:|---|---|')
-    for (const r of rows) console.log(`| ${r.name} | ${n(r.now.xp)} | ${n(r.then.xp)} | ${r.now.levels.join(', ')} | ${r.then.levels.join(', ')} |`)
-    console.log('\n| | Days between levels, second half of the year, now | proposed | Badges in the year, now | proposed | Last one on day, now | proposed |\n|---|---:|---:|---:|---:|---:|---:|')
-    for (const r of rows) console.log(`| ${r.name} | ${r.now.wait ?? 'none'} | ${r.then.wait ?? 'none'} | ${r.now.badges} | ${r.then.badges} | ${r.now.lastBadge ?? ''} | ${r.then.lastBadge ?? ''} |`)
+    const end = (r, k) => r[k].levels.at(-1)
+    console.log('| | XP before | XP now | Level before | Level now | Days a level, before | now | With goals: XP | level |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|')
+    for (const r of rows) console.log(`| ${r.name} | ${n(r.before.xp)} | ${n(r.now.xp)} | ${end(r, 'before')} | ${end(r, 'now')} | ${r.before.wait ?? 'none'} | ${r.now.wait ?? 'none'} | ${n(r.later.xp)} | ${end(r, 'later')} |`)
+    console.log('\n| | Level after a day, a week, 1, 3, 6 and 12 months: before | now | Badges in the year, now | to come | Last one on day, now | to come |\n|---|---|---|---:|---:|---:|---:|')
+    for (const r of rows) console.log(`| ${r.name} | ${r.before.levels.join(', ')} | ${r.now.levels.join(', ')} | ${r.badges.now.count} | ${r.badges.later.count} | ${r.badges.now.last ?? ''} | ${r.badges.later.last ?? ''} |`)
   }
 }

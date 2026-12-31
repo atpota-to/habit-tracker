@@ -135,18 +135,16 @@ otherwise from 1 January 2027 (README S0.9).
     names, and `localeCompare(b, 'en', { sensitivity: 'base' })` in
     `trackerChoices` (case- and accent-insensitive primary compare, 0 on ties,
     then the URI).
-14. **Leveling XP mirrors SQL (`sql/017`'s `trackerapp_levels` view,
-    re-created in `018`, `019`, `022` and last in `023`).** Weights:
-    `entry 12, autoEntry 3, activeDay 4, milestone 30, tracker 20, folder 8,
-    challengeCreated 50, challengeJoined 30, follow 6, like 2, referral 100`.
-    Many-per-day substrates (`time`, `list`, `dataset`, `game`) score per
-    `(tracker, date)`; backfilled entries never score; linked milestones never
-    score. Level curve `cumulativeXp(L) = 50·L·(L-1)`. Every folder record
-    scores `folder`, an area or a group's descriptor alike (the breakdown
-    names them apart, "Areas" and "Groups you named", with the same total);
-    an area's private part is never a folder. An imported workout row is
-    `auto`, so it scores `autoEntry` once per tracker and day, and nothing
-    when it is `backfill`.
+14. **Leveling XP mirrors SQL (the `trackerapp_levels` view, `sql/035` since
+    web D-43).** §2.14 has the rules: a day's first four trackers 20, 10, 6
+    and 4, half where only an app logged one; a week with four days 30; the
+    rest up to a cap each. A tracker counts once a day however many rows it
+    has; backfilled entries, linked milestones and logs written over a week
+    late never score. Every folder record scores `folder`, an area or a
+    group's descriptor alike (the breakdown names them apart, "Areas" and
+    "Groups you named", under one cap); an area's private part is never a
+    folder. An imported workout row is `auto`, so its day earns half, and
+    nothing when it is `backfill`.
 15. **Nothing here reads the clock except where the JS defaults `now = new
     Date()`.** Swift takes `now: Date` and `cal: JSCalendar` (time zone)
     as parameters everywhere; where JS reads the real clock with no parameter
@@ -4092,18 +4090,39 @@ keep.
 
 ```js
 export const XP = {
-  entry: 12, autoEntry: 3, activeDay: 4, milestone: 30, tracker: 20, folder: 8,
+  day: [20, 10, 6, 4], auto: 0.5, week: 30, milestone: 30, tracker: 20, folder: 8,
   challengeCreated: 50, challengeJoined: 30, follow: 6, like: 2, referral: 100,
 }
+export const XP_CAPS = { milestone: 3, tracker: 5, folder: 5, challengeCreated: 5, challengeJoined: 10, follow: 20, like: 100 }
+export const WEEK_DAYS = 4
+export const LATE_DAYS = 7
+dayXp(hand, all = hand) = (upTo(hand) + upTo(max(hand, all))) * XP.auto   // upTo(n): the first n of XP.day, 0 below 0
 ```
+
+Web D-43 (2026-12-31; `docs/design/leveling.md` says why). `XP.day` is a day's
+first, second, third and fourth tracker, `XP.auto` what one only an app logged is
+worth beside it, `XP.week` a Monday to Sunday with `WEEK_DAYS` scored days.
+`XP_CAPS` is how many of each count earn; `milestone`'s is how many steps ticked
+in one day do. `dayXp(1)` 20, `(0, 1)` 10, `(1, 3)` 28, `(5, 9)` 40: always whole,
+as every step of `XP.day` is even. Swift: `XPWeights.day(byHand:of:)`,
+`XPWeights.Cap`, `.weekDays`, `.lateDays`, `.dayMost` (40).
 
 #### 2.14.2 Curve and titles
 
 ```js
-cumulativeXpForLevel(level) { const L = Math.max(1, Math.floor(level)); return 50 * L * (L - 1) }
+LEVEL_STEP = 100; LEVEL_FAST = 5; LEVEL_RISE = 25; FAST_COST = 500; FAST_XP = 1500
+cumulativeXpForLevel(level) {
+  const L = Math.max(1, Math.floor(level))
+  if (L <= LEVEL_FAST + 1) return (LEVEL_STEP * L * (L - 1)) / 2
+  const more = L - LEVEL_FAST - 1
+  return FAST_XP + FAST_COST * more + (LEVEL_RISE * more * (more + 1)) / 2
+}
 levelForXp(xp) {
   const x = Math.max(0, Number(xp) || 0)
-  let level = Math.floor((1 + Math.sqrt(1 + x / 12.5)) / 2)
+  let level
+  if (x < FAST_XP) level = Math.floor((1 + Math.sqrt(1 + (8 * x) / LEVEL_STEP)) / 2)
+  else { const b = FAST_COST + LEVEL_RISE / 2
+         level = LEVEL_FAST + 1 + Math.floor((Math.sqrt(b * b + 2 * LEVEL_RISE * (x - FAST_XP)) - b) / LEVEL_RISE) }
   if (level < 1) level = 1
   while (cumulativeXpForLevel(level + 1) <= x) level++
   while (level > 1 && cumulativeXpForLevel(level) > x) level--
@@ -4127,7 +4146,8 @@ nextSchemeUnlock(level) = UNLOCKABLE_SCHEMES.filter(unlockLevel > level).sort(by
 screen offers one as a reward (2.14.7). Port them for parity with their
 vectors (5.13); nothing in the app reads them.
 
-Level `L` costs `100·(L-1)` more than the last: 100, 200, 300, ... XP
+The first five levels cost 100, 200, 300, 400 and 500 XP, and each after
+that 25 more than the last: 525, 550, ... (web D-43)
 (`Number('x') || 0` = 0 for junk input). `xp` is a Double in JS; Swift uses
 `Int` for XP (always an integer sum) and `Double` for `pct`.
 
@@ -4180,7 +4200,15 @@ for [uri, list] of entriesByTracker:
       if manyPerDay: key = v.date || e.rkey
            v.auto ? (first time key in seenAuto → autoEntries++) : (first time key in seenManual → entries++)
       else v.auto ? autoEntries++ : entries++
-milestones = Σ over project trackers of milestones with done truthy and no trackerUri
+      // web D-43: what the day scores, apart from what the badges count
+      day = scoredDay(v); if day != null: mine[day] ||= !v.auto                                     // per tracker
+   for [day, byHand] of mine: scored[day].all++; if byHand: scored[day].hand++
+scoredDay(v) = v.date is 'YYYY-MM-DD' and a day → its day number since 1970-01-01, else null;
+   null too when createdAt's UTC day is more than LATE_DAYS after it, or more than 1 before; a createdAt missing or unreadable counts
+scoredDays: per scored day { hand, all }: handDays++ if hand, handXp += dayXp(hand), autoDays++ if all > hand,
+   autoXp += dayXp(hand, all) - dayXp(hand); fullWeeks = the Mondays with >= WEEK_DAYS scored days
+milestones = Σ over project trackers of milestones with done === true and no trackerUri
+scoredSteps = Σ over the days they were ticked (doneAt's first ten characters; '' for none) of min(count, XP_CAPS.milestone)
 trackerStreak = max over trackers with goal type 'streak' of longestStreak(series, habitPeriod, habitTarget, now),
                 series = entries for a number, dailyItemCounts(entries) for any other (as deriveStreak reads it)
 checkinsStreak = max of checkin.streak(c, checkinRecords, dayKey(now), { pausedUntil, pauses }).longest over the
@@ -4190,12 +4218,13 @@ bestStreak = max(trackerStreak, checkinsStreak)
 → { entries, autoEntries, activeDays: days.size, bestStreak, milestones, trackers: trackers.length,
     folders: folders.length, groupNames: folders.filter(isSpaceDescriptor).length,
     challengesCreated: challenges.length, challengesJoined: participations.length, dashboards,
-    follows, likes, referrals: max(0, Number(state.referrals) || 0) }
+    follows, likes, referrals: max(0, Number(state.referrals) || 0),
+    handDays, handXp, autoDays, autoXp, fullWeeks, scoredSteps }                                      // web D-43
 ```
 
-Phase 8 (web P8.4, P8.6), with no change to the weights or the SQL view:
+Phase 8 (web P8.4, P8.6):
 
-- **Folders.** Every folder record still scores `XP.folder` (8): the areas
+- **Folders.** Every folder record scores `XP.folder` (8), the first five: the areas
   and, kept in a group space, the descriptor naming each group you made (05
   `trackers.isSpaceDescriptor`: `!!folder.space || isSpaceUri(folder.uri)`).
   `groupNames` counts the descriptors so the breakdown can name them apart.
@@ -4205,12 +4234,12 @@ Phase 8 (web P8.4, P8.6), with no change to the weights or the SQL view:
   active `(tracker, date)`: four hand-logged rows over two days, one a
   backfill, give `entries: 2, activeDays: 2`, the same XP as a plain
   form's (`check-tracker-models`). An import (02's store,
-  `trackerStore#importWorkouts`) writes `auto: true`, so it scores the
-  automatic weight (`XP.autoEntry`, 3, against a hand-logged row's 12)
-  once per tracker and day, and nothing (not even an active day) when it
+  `trackerStore#importWorkouts`) writes `auto: true`, so its tracker's day
+  is worth half (web D-43), and nothing (not even an active day) when it
   is `backfill` (started more than 48 h before it was imported). A hand
-  log and an import on the same day score one of each (`seenManual` and
-  `seenAuto` are separate sets); 5.13 has the vector.
+  log and an import of one tracker on the same day score once, as by hand;
+  `entries` and `autoEntries`, which badges read, count one of each
+  (`seenManual` and `seenAuto` are separate sets); 5.13 has the vector.
 
 `longestStreak(entries, period, target, now)` (`metrics.js`, new) is the
 longest run of met periods up to `now`'s: what `habitStreak` has ever read, so
@@ -4232,8 +4261,8 @@ AppView's figure is the higher. Swift: `LevelingSummary.publicXp`,
 are in a space.
  The `days` set uses the raw
 `v.date` string (no validation). `seenManual`/`seenAuto` are per tracker.
-The SQL view (`sql/017`, re-created in `018`, `019`, `022`, `023`)
-implements the same de-duplication; the AppView XP is authoritative when
+The SQL view (`sql/035` since web D-43)
+works out the same score; the AppView XP is authoritative when
 online (`02-store.md`), this is the offline fallback.
 
 #### 2.14.5 `computeXp`, `levelingFromXp`, `deriveLeveling`
@@ -4242,12 +4271,14 @@ online (`02-store.md`), this is the offline fallback.
 groupNames = max(0, min(Number(s.folders) || 0, Number(s.groupNames) || 0))
 areas = max(0, (Number(s.folders) || 0) - groupNames)
 sources (fixed order, count > 0 only):
-  entry 'Logs', autoEntry 'Auto-tracked', activeDay 'Active days', milestone 'Milestones', tracker 'Trackers',
-  folder 'Areas' (count: areas), groupFolder 'Groups you named' (count: groupNames, xp: groupNames * XP.folder, each: XP.folder),
+  day 'Days logged' (handDays, xp handXp), auto 'Auto-tracked' (autoDays, xp autoXp), week 'Full weeks' (fullWeeks),
+  milestone 'Milestones' (min(milestones, scoredSteps)), tracker 'Trackers',
+  folder 'Areas' (areas), groupFolder 'Groups you named' (at most what the areas leave of XP_CAPS.folder; xp: count * XP.folder),
   challengeCreated 'Challenges started', challengeJoined 'Challenges joined', follow 'Following',
   like 'Likes given', referral 'Referrals'
-  each { key, label, count, xp: count * XP[key] }     // groupFolder also carries `each` (its key is not in XP)
-total = Σ xp                                          // unchanged: areas + groupNames = folders
+  each { key, label, count, xp, each?, of? }          // count: how many earn, cut at XP_CAPS[key]; each: what one is worth
+                                                      // (none on day and auto); of: how many there are, only where it is more
+total = Σ xp
 levelingFromXp(xp) = { xp: progress.xp, level, progress, title }
 deriveLeveling(state) = { stats, xp, sources, level, progress, title, earnedIds, earnedBadges }
 ```
@@ -6489,12 +6520,14 @@ functions in that spec's files, not here.
 ```swift
 // Util/Leveling/Leveling.swift
 public enum XPWeights {
-    public static let entry = 12, autoEntry = 3, activeDay = 4, milestone = 30, tracker = 20, folder = 8
+    public static let day = [20, 10, 6, 4]                               // web D-43; the caps in XPWeights.Cap
+    public static let week = 30, milestone = 30, tracker = 20, folder = 8, weekDays = 4, lateDays = 7
+    public static func day(byHand hand: Int, of all: Int) -> Int         // dayXp
     public static let challengeCreated = 50, challengeJoined = 30, follow = 6, like = 2, referral = 100
 }
 public struct LevelProgress: Sendable, Hashable { public var level: Int; public var xp: Int; public var floor: Int; public var ceil: Int; public var into: Int; public var span: Int; public var toNext: Int; public var pct: Double }
 public enum LevelCurve {
-    public static func cumulativeXp(forLevel level: Int) -> Int          // 50·L·(L-1), L = max(1, level)
+    public static func cumulativeXp(forLevel level: Int) -> Int          // 2.14.2; .max past an Int
     public static func level(forXp xp: Int) -> Int
     public static func progress(_ xp: Int) -> LevelProgress
     public static let titles: [(minLevel: Int, name: String)]
@@ -6510,10 +6543,12 @@ public struct LevelStats: Sendable, Hashable {
     public var entries, autoEntries, activeDays, bestStreak, milestones, trackers, folders: Int
     public var groupNames: Int            // P8.4: the folders that are a group's descriptor (computeXp splits folders by it)
     public var challengesCreated, challengesJoined, dashboards, follows, likes, referrals: Int
+    public var handDays, handXp, autoDays, autoXp, fullWeeks, scoredSteps: Int      // web D-43
     public func value(_ s: LevelStat) -> Int
 }
 public struct XPSource: Sendable, Hashable { public var key: String; public var label: String; public var count: Int; public var xp: Int
-    public var each: Int? }               // the weight, for a source whose key is not in XPWeights ("groupFolder")
+    public var each: Int?                 // what one is worth, where they are all worth the same
+    public var of: Int? }                 // how many there are, where only `count` of them earn
 public struct LevelingInput: Sendable {     // the store state slice
     public var trackers: [TrackerRef]; public var entriesByTracker: [String: [EntryRef]]
     public var folders: [FolderRef]       // P8.4: the records, not a count: groupNames = TrackerList.isSpaceDescriptor (05); never a folder part
@@ -8597,11 +8632,11 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 
 | Call | Expected |
 |---|---|
-| `cumulativeXpForLevel` 1, 2, 3, 4, 5, 10, 30 | 0, 100, 300, 600, 1000, 4500, 43500 |
-| `levelForXp` 0, 1, 99, 100, 101, 299, 300, 599, 600, 4499, 4500, 4950, 5000, 12345, 999999, -5, junk | 1, 1, 1, 2, 2, 2, 3, 3, 4, 9, 10, 10, 10, 16, 141, 1, 1 |
+| `cumulativeXpForLevel` 1 to 7, 10, 15, 20, 30 | 0, 100, 300, 600, 1000, 1500, 2025, 3750, 7125, 11125, 21000 |
+| `levelForXp` 0, 1, 99, 100, 101, 299, 300, 599, 600, 1499, 1500, 2024, 2025, 3749, 3750, 12345, 999999, -5, junk | 1, 1, 1, 2, 2, 2, 3, 3, 4, 5, 6, 6, 7, 9, 10, 21, 268, 1, 1 |
 | `levelProgress(0)` | `{1, 0, 0, 100, 0, 100, 100, 0}` (level, xp, floor, ceil, into, span, toNext, pct) |
 | `levelProgress(150)` | `{2, 150, 100, 300, 50, 200, 150, 0.25}` |
-| `levelProgress(12345)` | `{16, 12345, 12000, 13600, 345, 1600, 1255, 0.215625}` |
+| `levelProgress(12345)` | `{21, 12345, 12000, 12900, 345, 900, 555, 0.38333333333333336}` |
 | `titleForLevel` 1, 2, 3, 5, 6, 9, 10, 14, 15, 19, 20, 29, 30, 99 | Sprout, Sprout, Habitual, Habitual, Committed, Committed, Dedicated, Dedicated, Relentless, Relentless, Unstoppable, Unstoppable, Legendary, Legendary |
 | `schemesUnlockedBetween(0,3)`, `(2,6)`, `(5,20)`, `(16,99)` | `[sunset]`, `[sunset, nebula]`, `[nebula, aurora, gold]`, `[]` |
 | `nextSchemeUnlock` 1, 3, 9, 16 | sunset, nebula, aurora, nil |
@@ -8613,8 +8648,8 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | an `auto` number entry | autoEntries 1 |
 | entries under an unknown tracker URI | scored per entry (number) |
 | a linked done milestone | milestones 0 |
-| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`) | `xp 4160`, `stats.bestStreak 31` (the evening check-in's; 13 on its trackers alone), earned `firstSteps, onFire, unstoppable, centurion, collector, finisher, dedicated, competitor` |
-| the same with `now: D(2027, 2, 1, 12)` | `xp 4160` (XP never reads the clock), `bestStreak 31` and the same badges: time takes none back |
+| `deriveLeveling({ ...previewFixture, now: 2026-10-18T20:20 London })` (check-you's state, `en-GB`) | `xp 2870`, `stats.bestStreak 31` (the evening check-in's; 13 on its trackers alone), earned `firstSteps, onFire, unstoppable, centurion, collector, finisher, dedicated, competitor` |
+| the same with `now: D(2027, 2, 1, 12)` | `xp 2870` (XP never reads the clock), `bestStreak 31` and the same badges: time takes none back |
 | the same with `now: Invalid Date` | the real clock |
 | `levelWords({9, 'Committed', {560, 900}})` | head `9 · Committed`, toNext `340 XP to 10`, left 340, pct 62 |
 | `levelWords({7, 'Sapling', {240, 700}}).xp` | `240 of 700 XP to level 8` |
@@ -8623,14 +8658,15 @@ The free-text Run on imperial reads `14.1 of 20 km`.
 | `levelWords({12, 'Grove', {12500, 1200}})` | pct 100, left 0 |
 | `levelWords({2, 'Sprout'})` | span 0 |
 | `isSchemeUnlocked('sky')`, `('sunset', 2)`, `('sunset', 3)`, `('gold', 1, true)`, `('nope', 99)` | true, false, true, true, false |
-| The preview fixture's local derivation (02-store / preview spec) | equals the AppView view's XP for the same records (`check-preview-social.mjs`: 4162 with the social variant) |
+| The preview fixture's local derivation (02-store / preview spec) | equals the AppView view's XP for the same records (`check-preview-social.mjs`: 2872 with the social variant) |
 | `deriveStats` with folders `at://did:plc:me/app.ethogram.folder/a`, `…/b` and a group's descriptor at `at:space/did:plc:me/app.ethogram.group/3abc/did:plc:me/app.ethogram.folder/self` (scratch `vec3.mjs`) | `folders 3, groupNames 1` |
 | a public-URI folder carrying a `space` field | `groupNames 1` |
 | `computeXp({folders 3, groupNames 1})` | total 24; sources `[{folder, 'Areas', 2, 16}, {groupFolder, 'Groups you named', 1, 8, each 8}]` |
 | `computeXp({folders 3, groupNames 9})`; `({folders 1, groupNames -2})` | `[{groupFolder, 'Groups you named', 3, 24, each 8}]` (clamped; no Areas row); `[{folder, 'Areas', 1, 8}]` |
-| check-you's fixture: `stats.groupNames` | 0; 1 once a group's descriptor folder is appended, as check-you does (XP 4168) |
+| check-you's fixture: `stats.groupNames` | 0; 1 once a group's descriptor folder is appended, as check-you does (XP 2878) |
 | a workout: four hand-logged rows over two days, one a backfill (`check-tracker-models.mjs`) | `entries 2, activeDays 2`; the same XP and sources as a plain form with those rows |
-| imports (P8.6; scratch, the verification's `vC.mjs`): a workout with `auto` rows `a`, `b` on 17 Oct and `c` on 18 Oct, an `auto` + `backfill` row `d` on 1 Aug, and a hand-logged `e` on 18 Oct | `entries 1, autoEntries 2, activeDays 2`, xp 46; sources `[{entry, 'Logs', 1, 12}, {autoEntry, 'Auto-tracked', 2, 6}, {activeDay, 'Active days', 2, 8}, {tracker, 'Trackers', 1, 20}]` |
+| imports (P8.6; scratch, the verification's `vC.mjs`): a workout with `auto` rows `a`, `b` on 17 Oct and `c` on 18 Oct, an `auto` + `backfill` row `d` on 1 Aug, and a hand-logged `e` on 18 Oct | `entries 1, autoEntries 2, activeDays 2, handDays 1, autoDays 1`, xp 50; sources `[{day, 'Days logged', 1, 20}, {auto, 'Auto-tracked', 1, 10}, {tracker, 'Trackers', 1, 20, each 20}]` (18 Oct counts as by hand) |
+| web D-43: a day's trackers, late logs, weeks, steps, caps (`check-leveling`) | `LevelingTests`, over the same cases |
 
 ### 5.14 Goal form and goal words (`GoalFormTests`, `GoalTextTests`)
 
