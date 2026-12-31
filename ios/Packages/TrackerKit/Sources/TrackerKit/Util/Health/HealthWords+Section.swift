@@ -89,7 +89,7 @@ extension HealthWords {
         case .unavailableHere(let s):
             return HealthSection(rows: [HealthRowWords(name, "On an iPhone or iPad")], notes: elsewhere(s))
         case .paused:
-            return HealthSection(rows: [HealthRowWords(name, tracker.archived ? pausedArchived : pausedPastLimit)])
+            return HealthSection(rows: [HealthRowWords(name, tracker.pausedFor == .pastLimit ? pausedPastLimit : pausedArchived)])
         }
     }
 

@@ -70,7 +70,7 @@ import Testing
 
     @Test func firstRunsIdeas() {
         let trackers = [FirstRunStateTests.tracker("Water", "w")]
-        var s = FirstRunStateTests.begin(FirstRunState.Reading(trackers: trackers, room: Self.one), store: FirstRunStateTests.replay, picks: "water", "running", "reading")
+        var s = FirstRunStateTests.begin(FirstRunState.Reading(trackers: trackers, room: Self.one), FirstRunStateTests.replay, picks: "water", "running", "reading")
         #expect(s.pickNote.isEmpty)
         #expect(!s.next() && s.step == .ideas)
         #expect(s.pickNote == "You picked 2 new trackers. You can add 1 more tracker without supporting the app.")

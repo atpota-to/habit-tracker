@@ -116,7 +116,7 @@ export default function JoinSheet({ open, onClose, onJoined, challenge, displayN
             />
           ))}
           <ChoiceCard ref={model.options.length ? undefined : firstRef} value="copy" title={model.copy.title} description={full ? trackersFullWords(room) : model.copy.description} disabled={full}>
-            {model.checkin && !inSpace && choice === 'copy' && (
+            {model.checkin && !full && !inSpace && choice === 'copy' && (
               <Checkbox label={checkinWords(model.checkin)} checked={ask} onChange={(e) => setAsk(e.target.checked)} />
             )}
           </ChoiceCard>

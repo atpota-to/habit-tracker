@@ -48,7 +48,7 @@ struct JoinChallengeSheet: View {
                         value: JoinModel.copyValue, title: join.copyTitle, description: join.copyRefusal ?? join.copyDescription,
                         disabled: join.copyRefusal != nil
                     ) {
-                        if let checkin = join.checkin, state?.offersCheckin(join, inSpace: inSpace) == true {
+                        if let checkin = join.checkin, join.copyRefusal == nil, state?.offersCheckin(join, inSpace: inSpace) == true {
                             Toggle(isOn: Binding { state?.ask ?? true } set: { model.addsToCheckin($0) }) {
                                 CheckboxLabel(Groups.checkinWords(checkin))
                             }

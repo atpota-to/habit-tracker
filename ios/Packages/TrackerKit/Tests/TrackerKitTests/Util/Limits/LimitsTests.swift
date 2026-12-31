@@ -23,7 +23,7 @@ import Testing
     private static func same(_ limits: FreeLimits?, _ json: JSONValue?) -> Bool { isNull(json) ? limits == nil : limits?.json == json }
     private static func day(_ d: Date) -> String {
         let p = cal.parts(of: d)
-        return "\(p.day) \(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][p.month - 1])"
+        return "\(p.day) \(["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][p.month0])"
     }
 
     private static func records(_ json: JSONValue?, _ collection: TrackerCollection) throws -> [RepoRecord] {
