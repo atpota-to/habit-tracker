@@ -254,7 +254,9 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   order, a hex colour, a caller's kind never changing a tracker's mark, the
   pickers' words and rules in `utils/pickers.js`);
   people `check-friends`,
-  `check-groups`, `check-spaces` (also the space declarations' parity with
+  `check-groups` (its dates are en-GB's; a challenge's window inside one
+  month runs again in processes started in en-US, ja-JP and fa-IR),
+  `check-spaces` (also the space declarations' parity with
   `SPACE_COLLECTIONS`, the bundle's part reads and the store's split writes end
   to end, a form row's part and an area's folder part both; also an import's
   route split, the route backstop, an import never deleting a part blind; a

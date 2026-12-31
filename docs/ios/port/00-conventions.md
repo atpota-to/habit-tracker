@@ -236,6 +236,18 @@ ten sources, these two of teal.fm's and D-45's two at the end, and the app's
 `other-apps` world went through `PreviewWorldTests` and `PreviewStoreTests`
 then, for the first time, and passes; `thereAreChecks` now counts 92.
 
+**A challenge's window inside one month (2026-12-31).** A web fault, mended
+in both (`../web-faults.md` §2, AX): `groups.js#ruleLine` joined the start's
+bare day number to the end's whole date, so en-US read `between 1 and
+November 20`. `groups.js#dayRange` (new) says the month once on the side the
+reader's locale writes it (`between November 1 and 30`; en-GB as it was,
+`between 1 and 30 November`), cut from the whole date's own parts. The app
+follows: `Groups.dayRange` over the new `DateWords.parts`, which is
+`formatToParts` (04 §2.0.3, §3.2; 06 §2.8, §3.7, §5.13). It needed no ruling:
+the two apps say the same. `export-trackerkit-data.mjs` was run and wrote
+nothing, en-GB's words being as they were. TrackerKit was built and its tests
+run on Linux; the app's own files did not change.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -4824,3 +4836,9 @@ for an owner question (I-136 is the pressable landing's, from `main` the same da
 **The free limits (2026-12-31).** §7: C-304 new; §8: I-6 amended. TrackerKit was
 built and its tests run on Linux; the app's files were only parsed. The next free
 ruling is 305, the next owner question 140.
+
+**A challenge's window inside one month (2026-12-31).** The front matter has
+it. No ruling and no question is new; web-faults has AX (AW went to `main`'s
+path through a list the same day), and its next free letter is AY. With
+`main`'s C-305 and I-140, the next free ruling is 306 and the next owner
+question 141.

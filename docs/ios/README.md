@@ -52,8 +52,9 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, the free limits (web D-43, C-304), and `FeedWords.detailText` removed with the web's
-  `feedDetailText`, which nothing called. The package builds on Linux with them and
+  sentence, the free limits (web D-43, C-304), `FeedWords.detailText` removed with the web's
+  `feedDetailText`, which nothing called, and a challenge's rule for a window inside one month
+  where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
 - **It follows the web at `349a8a6d`** (`main` on 30 December 2026): with
@@ -3258,3 +3259,28 @@ What the research could not confirm without Xcode, and what the build found:
   - Not compiled: the app, its tests and the widgets. Nothing under them changed, and none of them names
     `detailText`.
   - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **A challenge's window inside one month**
+  (web-faults AX), a fault of the web's that the port had copied. `ruleLine` joined the start's bare day number to the
+  end's whole date, so en-US read "Reach 100 km between 1 and November 20"; en-GB, the artboards' locale and nearly
+  every test's, read as designed.
+  - The web: `groups.js#dayRange` (new) says the month once, on the side the reader's locale writes it ("between
+    November 1 and 30"), the short day cut from the whole date's own `formatToParts`. `check-groups.mjs` runs that
+    group again in processes started in en-US, ja-JP and fa-IR.
+  - Here: `Groups.dayRange`, over `DateWords.parts` and `DatePart` (new), which read the pieces from the localized
+    pattern, `DateFormatter` having no `formatToParts`. `Groups.ruleLine`'s signature is as it was, so no screen, intent
+    or widget changed. 04 §2.0.3 and §3.2, 06 §1.8, §2.8, §3.7 and §5.13, and 00's front matter have it.
+  - Five new tests (`GroupsTests`' three `oneMonthWindows…`, `JSFormatTests`' `dateWordsInTheirParts` and
+    `patternPieces`), their expected words printed by Node in each locale. Two expectations in `ChallengeSpokenTests`
+    had the fault written into them ("Reach 100 km between 1 and October 31", in en-US): they now ask for what the web
+    says, "between October 1 and 31".
+  - Run: the package's tests on Linux, 6,077 tests in 502 suites, 6 issues, the same six as before this (four
+    Linux-only in `TypedNumberTests`, two in `DesignMetricsTests`). `export-trackerkit-data.mjs`: 133 files, 0 written.
+  - **Not compiled**: the app and its two test targets. None of their files changed. On a Mac, `DateWords.parts` has
+    not run: Darwin's ICU may punctuate a pattern differently (00 §6.4 pitfall 12), which `parts` reads as it is
+    given, so run `JSFormatTests` and `GroupsTests` there before the next archive.
+  - Then merged with `main`, twice as it moved (levels, link previews, suggested trackers and teal.fm's plays; then
+    `feedDetailText` removed, the entry above): nine conflicts, all in logs and specs, both sides kept. `main` had
+    given AW to a path through a list the same day, so this fault is AX. On the last merged tree: 6,133 tests in
+    504 suites (6,134 before the second merge, which took a test away), the same 6 issues, and the exporter writes
+    nothing (134 files).
+  - The next free numbers: C-306 and I-141 as `main` left them, and AY in web-faults.

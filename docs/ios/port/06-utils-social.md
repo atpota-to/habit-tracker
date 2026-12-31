@@ -476,7 +476,8 @@ Small words: `ordinal(n)` (truncates; '0th' for 0), `peopleWords(n)`,
 `memberWords(n)`, `joinedCount(n)` ("1.2k").
 Window: `dayOf(iso)`, `dayIso(key)`, `phaseOf(v, now)`, `windowDays(v, now)` →
 `{ total, elapsed, left, startsIn }`, `whenWords(v, now)`, `longDay(key)`,
-`dayMonth(key)`, `monthOf(key)`, `wholeMonth(v)`.
+`dayMonth(key)`, `monthOf(key)`, `dayRange(start, end)` → `[from, to]`,
+`wholeMonth(v)`.
 Measure (new): `challengeMeasured(v)`, `challengeUnit(v)` (was the private
 `unitOf(v)`), `metricTarget(m)` → `{ unit, step, decimals }`.
 Pace (P9.2): `challengeFigure(v)` → `fig(real, { places })` with
@@ -1755,6 +1756,22 @@ by the second line.
   names no date (`2026-13-45`). `longDay` = weekday long + day + month long
   ("Saturday 31 October" en-GB); `dayMonth` = day + month long ("31 October");
   `monthOf` = month long ("October").
+- `dayRange(start, end)` → `[from, to]`, a window's two days as a range
+  reads them (2026-12-31; until then `ruleLine` joined a bare
+  `getDate()` to `dayMonth(end)`, which read "between 1 and November 20"
+  in en-US). `whole = [dayMonth(start), dayMonth(end)]`, returned when
+  either key is empty or the two differ in `YYYY-MM`. Else both days'
+  `formatToParts` in `dayMonth`'s options (`{ day: 'numeric', month:
+  'long' }`, the reader's locale); `day` and `month` are the indexes of
+  those parts in the start's. `whole` again when either is missing, when
+  the end's are at other indexes, or when the two month parts differ (a
+  calendar whose months don't begin with ours: 1 to 30 November is 10
+  Aban to 9 Azar in fa-IR). Then the month is said once, on its own side:
+  `month < day` → `[whole[0], join(endParts.slice(day))]` ("November 1",
+  "20"; "11月1日", "20日"); else `[join(startParts.slice(0, day + 1)),
+  whole[1]]` ("1", "20 November"; es-ES "1", "20 de noviembre"). A throw
+  (an Invalid Date) → `whole`. Swift: `DateWords.parts` is `formatToParts`
+  (04 §2.0.3).
 - `wholeMonth(v)`: both dates, same `YYYY-MM`, start ends `-01`, and the local
   day after `end` has `getDate() === 1`.
 
@@ -1863,8 +1880,8 @@ fact 19).
 
 - `ruleLine(v)` (each date by `saidDay`, here and in `ruleSentence`): both
   dates → `wholeMonth && !hasTarget` →
-  `${what} in ${monthOf(start)}`; else `from = same YYYY-MM ? String(local getDate of start) : dayMonth(start)`,
-  `${what} between ${from} and ${dayMonth(end)}`; only end →
+  `${what} in ${monthOf(start)}`; else `[from, to] = dayRange(start, end)`,
+  `${what} between ${from} and ${to}`; only end →
   `${what} until ${dayMonth(end)}`; only start → `${what} from ${dayMonth(start)}`; neither → `what`.
 - `ruleSentence(v, now)`: `month = start && end && wholeMonth ? ` in ${monthOf(start)}` : ''`;
   upcoming with a start → `${what}${month || (end ? ` until ${dayMonth(end)}` : '')}. Starts ${longDay(start)}.`;
@@ -4269,6 +4286,7 @@ public enum Groups {
     public static func longDay(_ key: String, words: DateWords, cal: JSCalendar) -> String
     public static func dayMonth(_ key: String, words: DateWords, cal: JSCalendar) -> String
     public static func monthOf(_ key: String, words: DateWords, cal: JSCalendar) -> String
+    public static func dayRange(_ start: String, _ end: String, words: DateWords, cal: JSCalendar) -> (from: String, to: String)
     public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar) -> Bool
     // measure (new: 2.8 "What a challenge measures")
     /// challengeMeasured: a measured amount, not a count of days. No viewer: it reads what the template measures.
@@ -5637,6 +5655,22 @@ cards = clusterItems(miraEvening + jonasMorning + miraMorning)
   `ruleSentence({number, template {km}, goal {reach sum}})` → `Most km.`
 - Computed rules: `{km, reach sum, end 10-31}` → `Most km until 31 October`; `{streak, start 10-03}` → `Every day from 3 October`;
   `{streak, 10-03 … 11-17}` → `Every day between 3 October and 17 November`; nil → `Track together`.
+- A window inside one month (Node, each in a process started in its locale; `reach` is `{number, template {km, 3},
+  goal {reach sum 100000}}`):
+  - en-GB: `dayRange(11-01, 11-30)` → `[1, 30 November]`; `(11-01, 11-20)` → `[1, 20 November]`; `(10-28, 11-20)` →
+    `[28 October, 20 November]`; `(2026-11-01, 2027-11-20)` → `[1 November, 20 November]`; `(11-01, '')` →
+    `[1 November, '']`; `('', 11-30)` → `['', 30 November]`; `('', '')` → `['', '']`; `ruleLine(reach 11-01 … 11-20)` →
+    `Reach 100 km between 1 and 20 November`; `{streak, 10-03 … 10-17}` → `Every day between 3 and 17 October`.
+  - en-US: `dayRange` → `[November 1, 30]`, `[November 1, 20]`, `[October 28, November 20]`, `[November 1, November 20]`;
+    `ruleLine(reach 11-01 … 11-30)` → `Reach 100 km between November 1 and 30`; `… 11-20` →
+    `Reach 100 km between November 1 and 20`; `10-28 … 11-20` → `Reach 100 km between October 28 and November 20`;
+    `{streak, 10-03 … 10-17}` → `Every day between October 3 and 17`; `{streak, 10-03 … 11-17}` →
+    `Every day between October 3 and November 17`; `reach` with only end 11-30 → `Reach 100 km until November 30`.
+  - ja-JP: `dayRange(11-01, 11-20)` → `[11月1日, 20日]`; `(10-28, 11-20)` → `[10月28日, 11月20日]`; `ruleLine` →
+    `Reach 100 km between 11月1日 and 20日`. es-ES: `[1, 20 de noviembre]`, `[28 de octubre, 20 de noviembre]`.
+  - fa-IR (the Persian calendar; asserted by shape, not by its letters): `dayRange(11-01, 11-20)` → `to` is
+    `dayMonth(11-20)`, and `from` is neither `1` nor `dayMonth(11-01)` but what `dayMonth(11-01)` begins with, before
+    its first space; `monthOf(11-01) !== monthOf(11-30)`, so `dayRange(11-01, 11-30)` → `[dayMonth(11-01), dayMonth(11-30)]`.
 - `whatWords` with `{number, template {km, 1}}`: `{reach sum increase}` → `Most km`; `+ targetValue 1000` → `Reach 100 km`;
   `{reach mean increase}` → `Highest average`; `{reach sum decrease}` → `Least km`; `{streak daily}` → `Every day`;
   `{streak weekly ×3}` → `3 times a week`; nil goal → `Track together`; time `{reach sum}` → `Most time`; time
@@ -7316,3 +7350,15 @@ item with no schema is printed as it came (`Rough legs`), and a schema with no
 visibility reads as before (`Squat`). No exporter reads `feedItem.js`;
 `export-trackerkit-data.mjs` was run and wrote nothing. No new rulings or
 owner questions.
+
+## Update log (2026-12-31: a window inside one month)
+
+A web fault, mended in both (`../web-faults.md` §2). `ruleLine` wrote a
+window inside one month as a bare day number and the end's whole date, which
+is right only where the day comes first: en-US read "between 1 and November
+20". `groups.js#dayRange` (new) says the month once, on the side the
+reader's locale writes it, and `ruleLine` reads it. Here: §1.8, §2.8
+(`dayRange`, `ruleLine`), §3.7 (`Groups.dayRange`), §5.13's vectors; 04
+§2.0.3 and §3.2 have `DateWords.parts`. en-GB's words are as they were, so
+no fixture changed. Suites: `GroupsTests` (`oneMonthWindows…`),
+`JSFormatTests` (`dateWordsInTheirParts`, `patternPieces`).

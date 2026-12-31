@@ -948,6 +948,20 @@ literals to one letter. An Invalid Date (text `Date.parse` or `parseLocal`
 rejects) prints `"Invalid Date"` (`JSFormat.invalidDate`) where JS calls
 `toLocaleDateString` or `toLocaleTimeString` on it.
 
+`Intl.DateTimeFormat(locale, options).formatToParts(date)` is
+`DateWords.parts(_:_:)` (2026-12-31; its one caller is 06's
+`Groups.dayRange`): the same words in their pieces, `[DatePart]`, each a
+`kind` (`.day`, `.month`, `.literal`; any other field is `.other`) and its
+`value`, so joined they are `string(_:_:)`. `DateFormatter` has no such
+call, so the pieces are read from the localized pattern
+(`DateWords.pieces`): a run of one unquoted ASCII letter is a field (`d` a
+day, `M` or `L` a month), and the text between two fields is one literal,
+out of its quotes (`'de'` is `de`, `''` one quote), as V8 gives one literal
+part. The fields' values come from a second cached formatter whose pattern
+is the fields alone with U+001F between them, split there. en-GB `20`,
+` `, `November`; en-US `November`, ` `, `20`; es-ES `20`, ` de `,
+`noviembre`; ja-JP `11`, `月`, `20`, `日`.
+
 Every formatter gets the injected `locale` and the zone of the injected `cal:`
 (formatters are not `Sendable`: the built `DateWords` caches one per (locale
 identifier, zone, template) behind a `Mutex` and uses it inside the lock).
@@ -6124,7 +6138,13 @@ public struct DateWords: Sendable {
     public init(locale: Locale, cal: JSCalendar)
     public var timeZone: TimeZone { get }                              // cal.timeZone
     public func string(_ date: Date, _ template: DateTemplate) -> String
-    // internal: makeFormatter(identifier:zone:template:), webLocale, webLocaleIdentifier, numericHour
+    public func parts(_ date: Date, _ template: DateTemplate) -> [DatePart]   // formatToParts (2.0.3)
+    // internal: makeFormatter(identifier:zone:template:), webLocale, webLocaleIdentifier, numericHour, pieces
+}
+public struct DatePart: Sendable, Hashable {
+    public enum Kind: Sendable, Hashable { case day, month, literal, other }
+    public var kind: Kind; public var value: String
+    public init(kind: Kind, value: String)
 }
 
 // Util/Core/DayValue.swift
@@ -10626,3 +10646,11 @@ cap for what was reached, 38 badges in families, streaks counted in days, the ba
 own counts (2.14.4a) and `checkinXp` (2.14.5b). §2.21.2: `isReachedOnce`, which
 `buildsOverTime` now asks. Every value was printed by the web's code (Node 22,
 `TZ=Europe/London`). Suites: `ReachedTests` new, `LevelingTests`.
+
+## Update log (2026-12-31: a date in its parts)
+
+`DateWords.parts` and `DatePart` (new; §2.0.3, §3.2), `formatToParts` for the
+same option sets, read from the localized pattern. Its one caller is 06's
+`Groups.dayRange`, a challenge's window inside one month (06's update log of
+the same day). No template was added. Suite: `JSFormatTests`
+(`dateWordsInTheirParts`, `patternPieces`).

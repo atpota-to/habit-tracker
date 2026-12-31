@@ -279,6 +279,26 @@ public enum Groups {
         dayWords(key, .monthLong, words, cal)
     }
 
+    /// Two days as a range reads them: "1" and "30 November". Inside one month
+    /// the month is said once, on the side the reader's locale writes it, so
+    /// where the month comes first it is "November 1" and "30". The short one
+    /// is cut from `dayMonth`'s own parts (the day, and what the locale writes
+    /// on its far side from the month: "30日"), so it is in the same digits and
+    /// the same calendar. Both are whole across two months, where the locale's
+    /// calendar names the two days' months differently, or where it writes a
+    /// date some other way.
+    public static func dayRange(_ start: String, _ end: String, words: DateWords, cal: JSCalendar) -> (from: String, to: String) {
+        let whole = (from: dayMonth(start, words: words, cal: cal), to: dayMonth(end, words: words, cal: cal))
+        guard !start.isEmpty, !end.isEmpty, start.prefix(7) == end.prefix(7),
+              let first = cal.parseLocal(day: start), let last = cal.parseLocal(day: end) else { return whole }
+        let a = words.parts(first, .dayMonthLong), b = words.parts(last, .dayMonthLong)
+        guard let day = a.firstIndex(where: { $0.kind == .day }), let month = a.firstIndex(where: { $0.kind == .month }),
+              b.firstIndex(where: { $0.kind == .day }) == day, b.firstIndex(where: { $0.kind == .month }) == month,
+              a[month].value == b[month].value else { return whole }
+        func said(_ parts: ArraySlice<DatePart>) -> String { parts.map(\.value).joined() }
+        return month < day ? (whole.from, said(b[day...])) : (said(a[...day]), whole.to)
+    }
+
     /// Does the window cover exactly one calendar month (1 October to 31 October)?
     public static func wholeMonth(_ v: ChallengeValue?, cal: JSCalendar) -> Bool {
         let start = startDay(v), end = endDay(v)
@@ -561,21 +581,17 @@ public enum Groups {
     }
 
     /// The rule with its window: "Most km in October", "Reach 100 km between 1
-    /// and 30 November" (a target reads its bounds, as D14 draws it), "Most km
-    /// until 31 October".
+    /// and 30 November" (a target reads its bounds, as D14 draws it; "between
+    /// November 1 and 30" where the reader's locale puts the month first,
+    /// `dayRange`), "Most km until 31 October".
     public static func ruleLine(_ v: ChallengeValue?, words: DateWords, cal: JSCalendar, viewer: UnitsViewer) -> String {
         let c = Subject(v)
         let what = whatWords(c, words.locale, viewer)
         let start = saidDay(startDay(v), cal: cal), end = saidDay(endDay(v), cal: cal)
         if !start.isEmpty, !end.isEmpty {
             if wholeMonth(v, cal: cal), !c.hasTarget { return "\(what) in \(monthOf(start, words: words, cal: cal))" }
-            let from: String
-            if start.prefix(7) == end.prefix(7) {
-                from = cal.parseLocal(day: start).map { String(cal.parts(of: $0).day) } ?? "NaN"
-            } else {
-                from = dayMonth(start, words: words, cal: cal)
-            }
-            return "\(what) between \(from) and \(dayMonth(end, words: words, cal: cal))"
+            let range = dayRange(start, end, words: words, cal: cal)
+            return "\(what) between \(range.from) and \(range.to)"
         }
         if !end.isEmpty { return "\(what) until \(dayMonth(end, words: words, cal: cal))" }
         if !start.isEmpty { return "\(what) from \(dayMonth(start, words: words, cal: cal))" }

@@ -2223,6 +2223,11 @@ Just you).
   24-hour en-GB). The figures of a post (a log's, a check-in's, a shared
   chart's), written once for others, are in American English; a pace and a
   moving time are in 0 to 9, as every clock is.
+- Two days inside one month say the month once, on the side the reader's
+  locale writes it: a challenge's rule is "Reach 100 km between 1 and 30
+  November", and "between November 1 and 30" where the month comes first
+  (`groups.js#dayRange`). A bare day number is never joined to a date
+  written whole.
 - **Whose units** (D-25). A figure that measures something reads in the
   viewer's own units (the Units row, §10.15): a friend's 5 km run reads
   "3.11 mi" on imperial, and a challenge's target and standings read in
