@@ -5,12 +5,16 @@
 // over the store's own record shapes (utils/landingModel.js over
 // utils/landingSample.js#buildLandingWeek, run through the board's own tile
 // model), one of each way of keeping track, and a challenge's standings.
-// Under the board, two sections of words: how your data works on the AT
-// Protocol (your account's host, Public, Off your profile, a private space
-// with SPACE_COPY.notEncrypted), then that an app for iPhone and iPad is
-// coming and what it adds (IosSoon.jsx). Sign in and Create an account are the way
-// in: a sticky foot on a phone, the header and the headline's tile on
-// desktop.
+// The headline's tile says in a second line whose the data is
+// (landingFeatures.js#HERO_SUB). Under the board, three sections: "What else
+// it does" (Features.jsx: trackers that log themselves, challenges and
+// groups as cards with a sample each, then four shorter items), how your
+// data works on the AT Protocol (your account's host, Public, Off your
+// profile, a private space with SPACE_COPY.notEncrypted), then that an app
+// for iPhone and iPad is coming and what it adds (IosSoon.jsx). The last two
+// are a heading and its lede beside a list of rows (WordRows.jsx). Sign in
+// and Create an account are the way in: a sticky foot on a phone, the header
+// and the headline's tile on desktop.
 //
 // The sample is drawn at the Sunday evening on or before the visit
 // (landingModel), so it is a whole week on any day. Its tiles sit under one
@@ -54,7 +58,9 @@ import { dayKey } from '../../utils/dates.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
+import { FEATURES_TITLE, HERO_SUB } from '../../utils/landingFeatures.js'
 import DataLevels from './DataLevels.jsx'
+import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
 import { CONTACT_PATH, PRIVACY_PATH, TERMS_PATH } from '../../constants/legal.js'
 import s from './Landing.module.css'
@@ -179,6 +185,7 @@ export default function Landing() {
   useRouteFocus()
   useDocumentTitle(`${APP_NAME} · Track anything in your life`)
   const titleId = useId()
+  const featuresId = useId()
   const dataId = useId()
   const iosId = useId()
   const phone = useIsMobile()
@@ -220,9 +227,12 @@ export default function Landing() {
           <div className={s.week}>
             <div className={s.board}>
               <div className={s.hero} data-surface="dark">
-                <h1 id={titleId} className={s.title}>
-                  Track anything in your life, alone or with friends.
-                </h1>
+                <div className={s.heroHead}>
+                  <h1 id={titleId} className={s.title}>
+                    Track anything in your life, alone or with friends.
+                  </h1>
+                  <p className={s.sub}>{HERO_SUB}</p>
+                </div>
                 <div className={s.heroFoot}>
                   {!phone && <WayIn onDark from={from} />}
                   <p className={s.small}>Sign in with Bluesky, or any Atmosphere account.</p>
@@ -251,26 +261,37 @@ export default function Landing() {
             </p>
           </div>
 
-          <section className={s.data} aria-labelledby={dataId}>
-            <h2 id={dataId} className={s.h2}>
-              How your data works
+          <section className={s.section} aria-labelledby={featuresId}>
+            <h2 id={featuresId} className={s.h2}>
+              {FEATURES_TITLE}
             </h2>
-            <p className={s.dataLede}>
-              Your account lives on a host you choose: Bluesky runs one, so do others, and you can run your own. Every tracker and every entry is a
-              record in that account, readable by any app in the Atmosphere, and it moves with you if you change hosts.
-            </p>
-            <DataLevels layout="landing" />
+            <Features titleId={featuresId} />
           </section>
 
-          <section className={s.data} aria-labelledby={iosId}>
-            <h2 id={iosId} className={s.h2}>
-              Coming soon to iPhone and iPad
-            </h2>
-            <p className={s.dataLede}>
-              An app for iPhone and iPad is on its way to the App Store. It uses the same account and the same trackers, and adds a few things a
-              website can’t do.
-            </p>
-            <IosSoon layout="landing" />
+          <section className={s.split} aria-labelledby={dataId}>
+            <div className={s.splitHead}>
+              <h2 id={dataId} className={s.h2}>
+                How your data works
+              </h2>
+              <p className={s.lede}>
+                Your account lives on a host you choose: Bluesky runs one, so do others, and you can run your own. Every tracker and every entry is a
+                record in that account, readable by any app in the Atmosphere, and it moves with you if you change hosts.
+              </p>
+            </div>
+            <DataLevels className={s.panel} />
+          </section>
+
+          <section className={s.split} aria-labelledby={iosId}>
+            <div className={s.splitHead}>
+              <h2 id={iosId} className={s.h2}>
+                Coming soon to iPhone and iPad
+              </h2>
+              <p className={s.lede}>
+                An app for iPhone and iPad is on its way to the App Store. It uses the same account and the same trackers, and adds a few things a
+                website can’t do.
+              </p>
+            </div>
+            <IosSoon className={s.panel} />
           </section>
 
           <nav className={s.legal} aria-label="Legal">

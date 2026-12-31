@@ -12,15 +12,16 @@ match: builders apply this file's paths (§4), names (§5) and rulings (§7)
 while they port, and treat every spec-local name listed in §5 as an alias for
 the canonical one.
 
-Owner questions are in §8 (I-1 … I-135; the updates of 26 December 2026
+Owner questions are in §8 (I-1 … I-139; the updates of 26 December 2026
 settled I-38, I-51, I-105, I-110 and I-122 and part of I-41). I-6 and I-12
 were decided by the owner on 2026-10-20 (24 and 25 specify them), I-105 on
 2026-12-26 (26); I-42 to I-49 are the questions those two specs raised, I-54
 to I-108 the 2026-12-16 and 2026-12-17 updates' (web `ddecb23` and `2ac5180`),
 I-109 that of the update to web `7ad3c23`, I-110 to I-129 what the build
 raised (2026-12-25; I-110, deleting an account, is settled), I-130 to
-I-134 those of 26, and I-135 that of emoji and any colour (web D-37,
-2026-12-28). The build proceeds on each open one's RECOMMENDED default
+I-134 those of 26, I-135 that of emoji and any colour (web D-37,
+2026-12-28), and I-136 to I-139 those of the web's changes of 2026-12-31
+that the app doesn't carry. The build proceeds on each open one's RECOMMENDED default
 until the owner answers; never block on them, and never "decide" one
 differently in code.
 
@@ -123,6 +124,22 @@ colours. It needed no ruling: the two apps draw the same picture.
 `export-tokens.mjs` was run (71 neutral tokens). The session was on Linux:
 TrackerKit's tests were run there, and the app's Swift was parsed, not
 built, so nobody has seen the new icon or mark in a simulator.
+
+**The web's landing under its board, recut (2026-12-31).** Three web
+changes, none carried. (1) The headline has a second line, `Your data, your
+account, any app.` (`src/utils/landingFeatures.js#HERO_SUB`). (2) A section
+follows the board, `What else it does` (`screens/landing/Features.jsx`):
+three cards with made-up sample rows, `Trackers that log themselves`,
+`Challenges` and `Groups` (tagged `Beta`), then four shorter items,
+`Check-ins`, `Books and films`, `Workouts and routes` and `Agent access`.
+(3) `How your data works` and `Coming soon to iPhone and iPad` are each a
+heading and its lede beside one panel of three rows, where each was three
+cards (`screens/landing/WordRows.jsx`, was `WordCards.jsx`); their words did
+not change, so 11 §10.2's table holds. The iOS landing is as 11 §10 says: no
+second line, one section of words, three cards (I-139). `landingModel.js`
+and `landingSample.js` are unchanged and no exporter reads
+`landingFeatures.js`, so none was run, and no Swift changed: the session was
+on Linux and compiled nothing.
 
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
@@ -3185,6 +3202,9 @@ landing" at the end.
 **Raised by the web's D-39 and its boot screen (2026-12-31): I-137 and I-138**,
 under "Trackers and the boot screen" at the end.
 
+**Raised by the web's landing recut (2026-12-31): I-139**, under "The
+landing" at the end.
+
 **Copy, identity, accounts**
 
 - **I-1 (D-8) The not-encrypted sentence. SETTLED (D-8 decided 2026-10-20):**
@@ -4147,6 +4167,19 @@ under "Trackers and the boot screen" at the end.
   fixture from an exporter, `Tile` pressable on the landing, a
   `TimelineView` for the clock, VoiceOver names as the web's). **Default:
   (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
+- **I-139 The landing's second line and What else it does** (2026-12-31).
+  On the web the headline has a second line (`Your data, your account, any
+  app.`), a section follows the board (`What else it does`: trackers that
+  log themselves, challenges and groups as cards with sample rows, then
+  check-ins, books and films, workouts and routes and agent access in a
+  sentence or two each), and How your data works is three rows in one panel
+  beside its heading where it was three cards. The iOS landing has none of
+  the three. Options: (a) left so; (b) the second line alone (one string
+  under the h1 in the headline cell); (c) all three (`landingFeatures.js`
+  ported to TrackerKit with a fixture from an exporter, a features view
+  from 10's rows, `DataLevelsView` as rows, each item's words checked
+  against what the app itself has). **Default: (a)**, until it can be built
+  and seen on a Mac. Touches 05, 10, 11.
 
 **Trackers and the boot screen** (web D-39 and P16.1, 2026-12-31)
 
@@ -4183,6 +4216,12 @@ under "Trackers and the boot screen" at the end.
 ---
 
 ## Review notes
+
+**The web's landing under its board, recut (2026-12-31).** The front matter
+says what the web changed and that none of it is carried. §8: I-139 new.
+11's landing section names the differences. No Swift changed and no exporter
+was run. The next free numbers are 304 for a ruling and 140 for an owner
+question.
 
 **Trackers opens on the board; the boot screen's sidebar (2026-12-31; web D-39,
 P16.1).** The front matter says what the web changed and that neither change

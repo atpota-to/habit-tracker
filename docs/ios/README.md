@@ -3136,3 +3136,13 @@ What the research could not confirm without Xcode, and what the build found:
   - Not built and not run: the app and its two test targets. Before the next archive, build it, run `ColourTokenTests`,
     and look at the icon and the mark as "Next session" says.
   - The next free numbers are as they were.
+- 2026-12-31 (Linux cloud session, no Swift touched): **The web's landing under its board, recut**, and none of it
+  carried.
+  - On the web the headline has a second line (`Your data, your account, any app.`), a section follows the board
+    (`What else it does`: trackers that log themselves, challenges and groups as cards with sample rows, then four
+    shorter items), and `How your data works` is three rows in a panel beside its heading where it was three cards.
+    The words of `How your data works` did not change.
+  - The app's landing is as it was: I-139 (00 §8; 11 §10.1 names the differences). `landingModel.js` and
+    `landingSample.js` are unchanged and no exporter reads the new `landingFeatures.js`, so none was run.
+  - No Swift changed, and nothing was compiled or run.
+  - The next free numbers: C-304, I-140.
