@@ -18,6 +18,7 @@ Scope of this file (the "trackers" slice of the native port):
 | `src/screens/create/*` | New tracker: four steps (D7 to D10, DD4) or one page (A workout's sport since P8.5), and the live preview | `ios/Tracker/Screens/Create/` |
 | `src/screens/tracker/TrackerSkeleton.jsx`, `focusRow.js` | a tracker's page in its own shape while it loads; focus after "Show older" | `ios/Tracker/Screens/Tracker/` |
 | `src/screens/shared/LoadNotice.jsx`, `MissingRecord.jsx` | the line for a load that failed over what still shows (`loadNotice`), and the card for one of your records that isn't here (`TryAgainButton`, `useRefusedCard`, `madeState`, `FAILED_LINE`) (§1.5) | `ios/Tracker/Screens/Shared/` (`TrackerGlyph.jsx` there is 11's `TrackerGlyphView`, unchanged) |
+| `src/screens/shared/OrderList.jsx` | a list while its order is changed: a project's steps, a time tracker's categories (§8.3) | `ios/Tracker/Screens/Shared/OrderList.swift` |
 | `src/screens/shared/RouteFigure.jsx` | a workout's route drawn from its polyline (P8.6), over 10's `RouteLine` (§7.12) | `ios/Tracker/Screens/Shared/` |
 | `src/ui/charts/*` | the chart primitives (screen-level contract only; the primitive spec is `10-design-system.md` §9.8) | `ios/Tracker/DesignSystem/Charts/` |
 | hooks | `useTrackersView`, `useTrackerGroups`, `useArea`, `useRemoteEntries`, `useOneTap`, `useTrackerClock`, `useArmedClock`, `useMinute`, `useDashboardBoard`, `useTrackerDraft`, `useCreateTracker`, `useTrackerSettings`, `useTrackerSettingsPreview`, `useTrackerSettingsReveal`, `useGoalForm`, `useConnectionForm`, `useConnectionEditor`, `useProjectSteps`, `useGameMatch`, `useCricketTurn`, `useJournalPhotos` (`usePhotoUrl`), `useImageDrafts`, `useTimeCategoryFit`, `useStableRowIds`, `useRemoteRecord`, `useSpaceRecord`, `useWakeLock`; as consumers: `useRecordUriState` (11), `useOwnRecords` (05's `ownRecordsState`), `useSignedOut` (11's `isSignedOut`), `useBlockedBy` (13), `useLoadErrorCard` (11's `LoadErrorCenter`), `useDocumentTitle` (the navigation title, not ported as a tab title), `usePrivatePartsHold`, `useRouteHold` and `usePrivateInputLocks` (08), `useWorkoutImport` (09), `useAreaPartsState` and `usePartsState` (02), `useChallengeList` (13) | view models in the app target; every pure rule in TrackerKit (§13) |
@@ -1135,7 +1136,7 @@ alone, since a member the store doesn't hold yet may only be unread
 name (16/22 at 700), and three bare 44 pt buttons: `Move {name} up`
 (chevron up), `Move {name} down` (chevron down), `Remove {name}` (close).
 At the ends Move up / Move down stay focusable but inert (the web's
-`aria-disabled`; §Conventions). Under the list, a text `sm` button `Add
+`aria-disabled`; §Conventions). Under the list, an outline `sm` button `Add
 trackers and challenges` (plus icon) opens the Add sheet. A member's name:
 a tracker's name or `Untitled`; a challenge's title or `Challenge`, `A
 challenge that’s gone` when its record is missing, else `A challenge you
@@ -2974,25 +2975,36 @@ repeats no count.
   text button (inert while blank); Return adds; a blank add shows `Name the
   step first.`; after adding the field clears and keeps focus. Then, when
   some tracker has a goal (`linkCandidates`), `Add a step linked to a
-  tracker` (text, plug icon) → `LinkStepSheet(adding: true)`. At 100:
+  tracker` (outline sm, plug icon) → `LinkStepSheet(adding: true)`. At 100:
   `That's 100 steps, the most a project holds.`
 - **Edit steps** (in place): an ordered list labelled `Steps, in order`;
   each row a field `Step {i}` (hint = its line) that saves on Return or on
-  leaving the field (a blank rename reverts; Esc reverts unsaved text),
-  `Move {name} up` / `Move {name} down` (inert at the ends), and a
+  leaving the field (a blank rename reverts; Esc reverts unsaved text), and a
   `MoreMenu(label: "More for {name}")`: `Link to a tracker` (or `Change the
   link`), `Unlink it` (linked), separated `Remove`. `{name}` is the title or
   `Step {i}`. Remove → `store.removeMilestone` then toast `Removed {title}`
   (`the step`) (info, 6 s) with `Undo` (puts it back at its index via
   `updateTracker(milestones:)`); focus moves to the field now in its place.
-  Native: the same buttons, plus the same accessibility actions.
+- **Change the order** (`OrderButton`, outline sm, under the fields from two
+  steps on) turns them into an `OrderList` (`Screens/Shared/OrderList.swift`;
+  the web's `shared/OrderList.jsx`), labelled the same: each step its name
+  and its line, 64 tall, with the check-ins' round `MoveButtons` (at an end
+  one stays in reach and does nothing), and no other control; on iPad in a
+  `listCard()`, since the fill hardly shows on the canvas. A row held
+  drags to any slot (`.reorderable()`, `RowOrder.slot`); VoiceOver hears `{i}
+  of {n}` as the row's value, has Move up and Move down on it as actions, and
+  is told `{name} moved to {i} of {n}.` over the button's own words. Each move
+  is written at once (`moveMilestone(t, id, to:)`). Meanwhile the button says
+  `Done` (primary sm) and is the way out: the section's own `Done`, Add a step and the
+  note at 100 are away (a name typed there and not added is kept). The two lists
+  fade one into the other.
 - Writes (`ProjectStepsModel`, port of `useProjectSteps`): each reads the
   project's **current** record (`store.tracker(byUri: uri)`) so quick edits
   never undo each other; titles are clamped to 200 graphemes and 400 UTF-8
   bytes (`clampStepTitle`); `addMilestone`, `addLinkedMilestone(t,
   trackerUri:, title:)` (a blank title becomes `linkedTitle(candidate)`,
   e.g. `Run 20 km a week`, else `Linked step`), `renameMilestone`,
-  `moveMilestone(t, id, ±1)`, `relinkMilestone(t, id, uri or "")`,
+  `moveMilestone(t, id, to: slot)`, `relinkMilestone(t, id, uri or "")`,
   `removeMilestone`. A linked step's toggle is refused by the store with
   the toast `This milestone completes automatically from its linked
   tracker.`
@@ -3019,11 +3031,11 @@ repeats no count.
 **`GameTopView`** (the match in play, `liveMatchRkey`):
 
 - Page: `SectionBlock(title: "Match in play", meta: "{vs Sam|Against
-  someone|Solo} · since {19:40}")` with actions (not archived): `Change`
-  (versus only; label `Change who you are playing`) → `WhoSheet(title:
-  "Change who you're playing", submit: "Save", busy: "Saving")` →
-  `store.setGameOpponent`; and `Discard` (close icon, label `Discard this
-  match`) → `store.deleteGameSession`, toast `Match discarded` (info, 6 s)
+  someone|Solo} · since {19:40}")` with `MoreMenu(label: "More for this
+  match")` (not archived): `Change who you're playing` (versus only) →
+  `WhoSheet(title: "Change who you're playing", submit: "Save", busy:
+  "Saving")` → `store.setGameOpponent`; and `Discard the match` (destructive,
+  separated) → `store.deleteGameSession`, toast `Match discarded` (info, 6 s)
   with `Undo` → `restoreEntry`; focus moves to `Start a match`. Then the
   `ScorecardView`.
 - Inspector: the section with one line `{vs Sam} · {112 to 98} · since
@@ -3948,22 +3960,21 @@ colour`.
 - An ordered list: per row `ConceptField(label: "Category {n}",
   placeholder: first unused of Fiction, Non-fiction, Practice, Work, else "A
   category")` with its error (`categoryIssues`): `Name it, or remove it.`,
-  `{name} is there already.`, `Up to 40 characters.`; `Move {name} up`,
-  `Move {name} down` (inert at the ends), `Remove {name}` (bare close).
+  `{name} is there already.`, `Up to 40 characters.`; and `Remove {name}`
+  (bare close) (`RemovableRow`).
   The field takes up to 60 characters (40 + 20) so the `Up to 40
   characters.` error can show; Save cleans the list (`cleanCategories`:
   trimmed, clamped to 40 graphemes / 80 UTF-8 bytes, no blanks, no
-  repeats, at most 64). Return on the last non-blank row adds the next. A
-  move keeps focus on the pressed button and announces `{name} moved to {i}
-  of {n}.` (polite; `{name}` the trimmed word, else `Category {k}`).
+  repeats, at most 64). Return on the last non-blank row adds the next.
   Remove → toast `Removed {name}` (info, 6 s) with `Undo` (puts it back at
   its index unless one of that name is back), only for a non-blank row (a
   blank row goes silently).
 - `+ Add a category` (outline sm) while fewer than 64, else `That's 64, the
-  most a tracker holds.`
+  most a tracker holds.`; beside it, from two on, `Change the order` (§8.3's
+  `OrderButton` and `OrderList`, labelled `Categories`): a row is the trimmed
+  word, else `Category {k}`, with its error under it.
 - Stable row identity while typing (`useStableRowIds` → give each row a
-  `UUID` held beside the string). Native: a `List` in edit mode with
-  `.onMove`/`.onDelete` plus the per-row accessibility actions.
+  id held beside the string, `StableRowIDs`).
 
 #### 10.5.2 `WordsEditor` (choice words, column choices)
 
@@ -4091,15 +4102,15 @@ else the field.
 Ordered list labelled `Steps`: per step `ConceptField(label: "Step {n}",
 maxLength: 200, placeholder: "Plan it" (first) / "Next step", hint: its
 line)` where the line is the linked line (`Linked to Run · 14.1 of 20 km`,
-`Linked to another tracker`) or `Done`; `Move {name} up/down` (a move
-keeps focus and announces `{title} moved to {i} of {n}.`, polite; `Step
-{k}` when untitled); a `MoreMenu
-(label: "More for {name}")`: `Link to a tracker` / `Change the link`,
-`Unlink it` (linked), separated `Remove` (toast `Removed {title}` / `Removed
+`Linked to another tracker`) or `Done`; a `MoreMenu
+(label: "More for {name}")` (`Step {k}` when untitled): `Link to a tracker` /
+`Change the link`, `Unlink it` (linked), separated `Remove` (destructive; toast
+`Removed {title}` / `Removed
 the step`, Undo). Return on the last named step adds one. Then `+ Add a
-step` (outline sm) and, when a tracker has a goal, `Add a step linked to a
-tracker` (text, plug) → `LinkStepSheet` (§8.3); linking a blank step names
-it from the goal (`Run 20 km a week`). At 100: `That's 100 steps, the most
+step` (outline sm), when a tracker has a goal `Add a step linked to a
+tracker` (outline sm, plug) → `LinkStepSheet` (§8.3), and from two steps on
+`Change the order` (§8.3's `OrderList`, into the draft); linking a blank step
+names it from the goal (`Run 20 km a week`). At 100: `That's 100 steps, the most
 a project holds.` Save merges with `mergeMilestones` (a stored step keeps
 done, doneAt, link, weight and due date; a new blank step is dropped; a
 relink drops done; nameless saved steps read `Milestone`), and only what was
@@ -4504,7 +4515,7 @@ tracker has no Metrics section; a workout starts with its sport's default
 metrics, §11.3). No artboard: built from `ConceptDisclosure`, the fields,
 `SelectMenu`, `Segmented`, `ConceptStepper` and the neighbouring sections'
 patterns (a row per item with Move up and Move down and a spoken line
-saying where it went, as §10.5.1 and §10.5.4; Remove with Undo; the amount
+saying where it went, as an area's Edit, §3.5; Remove with Undo; the amount
 as §10.6 draws it).
 
 `SectionBlock(title: "Metrics", meta: "Optional")` after Goal, offered as
@@ -4672,7 +4683,8 @@ Otherwise:
    `ChoiceCard`s `Public` / `On your profile and in the feed. Like a Bluesky
    post, anyone can read it.` and `Off your profile` / `Kept out of the feed
    and off your profile. Still public data, like an unlisted link.` The note
-   `What you logged before keeps the visibility it was logged with.`
+   `Off your profile also hides what you logged before. Public doesn’t
+   share what you logged while it was off your profile.` (web D-38)
    On a form (a workout too) whose named columns hold no choice of their
    own and read Off your profile only because the stored tracker does (05
    `trackerForm.columnsFollowingTracker(fields, visibility: stored public ?
@@ -5619,7 +5631,7 @@ that sheet is answered, and nothing if it is put away.
 |---|---|
 | Trackers list | `.refreshable` (`store.refresh()`); `.searchable(text:isPresented:)` driven by the search button; row `.swipeActions` (the one-tap action; `Log` for toggles and counters) and `.contextMenu` (`Open {name}`, `Log`, `Edit`) with a tile preview; for a Books or Films tracker the menu's `Log` is its foot's `Add a book` / `Log a film`, opening 14's sheet (§7.4) |
 | Board | tiles get `.contextMenu` (`Open {name}`, `Log`, `Edit`) and `.hoverEffect(.lift)` on iPad; the inspector is the native `.inspector` (a trailing column on iPad); Command-click a tile opens its page |
-| An area's Edit, Arrange, categories, steps | `List` edit mode with drag to reorder and swipe to delete, keeping the Move up / Move down buttons as accessibility actions with the same announcements |
+| An area's Edit, Arrange, and Change the order on categories and steps | drag to reorder, beside the Move up / Move down buttons, with the same announcements; the moves are accessibility actions on the row too, but on Arrange |
 | Import from a file | `.fileImporter` with GPX and FIT types and multiple selection (§7.13); the reading off the main actor; Files, iCloud Drive and other providers come for free |
 | Tracker page | the solid hero under a transparent navigation bar; the foot as a bottom safe-area bar with the tab bar hidden; history rows swipe to `Delete` / `Edit`; month grid swipe and adjustable action; photo viewer paging with pinch to zoom |
 | Timer | a Live Activity and Dynamic Island for the running clock, a Control Center control and a widget to Start / Stop (owned by the App Intents port file; they call `ClockActions`) |
@@ -7345,3 +7357,13 @@ C-270, the web too now).
 `26-health-history.md` (00 C-276 to C-279). Here: where past workouts come in
 (§7.13), the Apple Health section's row and actions (§10.1), and the link sheet's
 step before Create (§11.7).
+
+## Update log (2026-12-29: rows that do one thing)
+
+§8.3, §8.4, §10.5.1, §10.5.4, §3.5. A step's and a category's field had two arrows
+and a menu or a close button beside it, so a name had half the row. Each has one
+control now, and `Change the order` is a mode of its own, as on Check-ins. A match's
+`Change` and `Discard` are in three dots; `Add trackers and challenges` and `Add a step
+linked to a tracker` are outlined. The web changed the same way at the same time.
+Suites: `RowOrderTests`, `CategoryListEditorTests`, `ProjectStepsTests`, and in the
+simulator `TrackerPartsUITests` and `TrackerSettingsTests`.

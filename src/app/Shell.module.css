@@ -16,7 +16,7 @@
      or for a toast that stays over it when that is more (--toast-room, from
      the window's bottom edge: app/effects/Toaster.jsx; the running clock
      strip's room is the content's own, app/RunningClock.module.css). */
-  padding-bottom: max(calc(60px + max(24px, var(--safe-bottom))), calc(var(--toast-room, 0px) - var(--clock-h, 0px)));
+  padding-bottom: max(calc(60px + var(--tabbar-inset)), calc(var(--toast-room, 0px) - var(--clock-h, 0px)));
 }
 
 /* With the clock strip on top, the strip takes the status-bar inset, so the
@@ -54,7 +54,7 @@
      screen's own rule for a taller foot (a sticky Save) wins wherever it
      loads; a toast that stays is then cleared by app/useFocusClear.js. */
   :global(html):has(:where(.shell main:not([data-tabbar='off']))) {
-    scroll-padding-bottom: max(calc(60px + max(24px, var(--safe-bottom)) + var(--clock-h, 0px) + var(--s-4)), var(--toast-room, 0px));
+    scroll-padding-bottom: max(calc(60px + var(--tabbar-inset) + var(--clock-h, 0px) + var(--s-4)), var(--toast-room, 0px));
   }
 
   :global(html):has(:where(.shell main[data-tabbar='off'])) {

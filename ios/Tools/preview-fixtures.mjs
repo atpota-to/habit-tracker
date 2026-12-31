@@ -476,6 +476,7 @@ export async function previewPart({ root, mod, generator, dir }) {
   for (const [table, set] of sql) if (table.startsWith('trackerapp_')) columns[table] = new Set(set)
   for (const [table, rows] of av.tables) for (const r of rows) for (const k of Object.keys(r)) (columns[table] ||= new Set()).add(k)
   for (const [view, list] of Object.entries(AV.VIEW_COLUMNS)) columns[view] = new Set(list)
+  columns.trackerapp_feed_entries = new Set(columns.trackerapp_entry_records) // sql/033: `e.*`
   out[`${dir}/fixture-catalogues.json`] = {
     generator,
     source: 'scripts/preview/shoot.mjs FAKE_BOOKS, FAKE_FILMS and stubExternal\'s image; scripts/preview/appview.mjs#sqlColumns and VIEW_COLUMNS',
@@ -577,6 +578,8 @@ function answers(F, SF, AV, SN, root, shootText) {
     q('entry_records', { select: 'uri,indexed_at', visibility: 'eq.public', did: `in.("${mira.did}","${jonas.did}")`, indexed_at: `lt.${new Date(now.getTime() - DAY).toISOString()}`, order: 'indexed_at.desc,uri.asc', limit: '40' }),
     q('entry_records', { select: '*', uri: `eq.${social.repos[mira.did][`${NS}.entry`][0].uri}` }),
     q('entry_records', { select: 'uri', or: `(value.gte.100,choice.eq.Fiction,and(tracker_kind.eq.list,note.ilike.*leek*))`, order: 'uri.asc' }),
+    q('feed_entries', { select: '*', visibility: 'eq.public', or: '(backfill.is.null,backfill.eq.false)', order: 'indexed_at.desc', limit: '40' }),
+    q('feed_entries', { select: '*', did: `eq.${mira.did}`, visibility: 'eq.public', or: '(backfill.is.null,backfill.eq.false)', order: 'indexed_at.desc', limit: '30' }),
     q('tracker_records', { select: 'uri,name,goal,rating,dimension,unit_override,engagement,record', did: `eq.${mira.did}`, visibility: 'eq.public', archived_at: 'is.null', order: 'created_at.desc' }),
     q('tracker_records', { select: 'uri', uri: `in.("${run.uri}","${glasses.uri}")` }),
     q('tracker_records', { select: 'uri,name', name: 'ilike.%run%', order: 'name.asc,uri.desc', offset: '3', limit: '10' }),
@@ -599,6 +602,7 @@ function answers(F, SF, AV, SN, root, shootText) {
     q('folder_records', { select: 'uri,members', did: `eq.${me}` }),
     q('entry_records', { select: 'uri,nothing' }),
     q('entry_records', { select: 'uri', date: 'gte.2026-10-01' }),
+    q('feed_entries', { select: 'uri,nothing' }),
     q('nothing_here', { select: '*' }),
   ]
   const outQueries = queries.map(({ method, url }) => {

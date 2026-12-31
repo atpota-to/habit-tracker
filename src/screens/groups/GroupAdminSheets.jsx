@@ -15,7 +15,7 @@
 //   InvitesSentSheet the invites still out, each to take back (group-host's list)
 //   DeleteGroupSheet ending the group, on its host
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Avatar, Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, IconButton, Icons, List, ListRow, Loading, ResponsiveSheet, SkeletonText, TextArea } from '../../ui'
+import { Avatar, Button, Checkbox, CheckboxList, ChoiceCard, ChoiceGroup, Field, List, ListRow, Loading, ResponsiveSheet, SkeletonText, TextArea } from '../../ui'
 import {
   deleteWholeGroup,
   loadDetail,
@@ -50,9 +50,9 @@ import {
   ruleProblem,
   rulesInOrder,
 } from '../../utils/atgroups.js'
-import { moveIn } from '../../utils/checkinSetup.js'
 import { MEMBER_ROLE } from '../../constants/groups.js'
 import ReadFailed from '../friends/ReadFailed.jsx'
+import OrderList from '../shared/OrderList.jsx'
 import s from './Groups.module.css'
 import a from './AtGroupPage.module.css'
 
@@ -268,7 +268,6 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
   const [draft, setDraft] = useState({ title: '', text: '' })
   const [tried, setTried] = useState(false)
   const [order, setOrder] = useState(null) // null | the rkeys, as Change the order has them so far
-  const [said, setSaid] = useState('')
   const [unsaved, setUnsaved] = useState(false) // a save of the order that hasn't landed: under way, or refused
   const [busy, setBusy] = useState(null)
   const [touch] = useState(() => isTouchDevice())
@@ -276,9 +275,8 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
   const setRef = (key) => (el) => (el ? refs.current.set(key, el) : refs.current.delete(key))
   // The sheet stays up while its page changes, and its body keeps the scroll
   // the last page left it, so a page just drawn starts at its top and takes
-  // focus itself (else it falls to the document with the button that went).
-  // After a move it stays on the button pressed: moving the row's node takes
-  // it off. Either way what has focus is brought into view.
+  // focus itself (else it falls to the document with the button that went), in
+  // view. The order's own page does the same (OrderList).
   const focusNext = useRef(null)
   const ordering = !!order
   useLayoutEffect(() => {
@@ -357,21 +355,12 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
   const shown = order ? rulesInOrder(rules, order) : rules
   const changed = shown.some((r, i) => r !== rules[i])
   const startOrder = () => {
-    setSaid('')
     setUnsaved(false)
-    focusNext.current = `${rules[0].rkey}|1`
     setOrder(rules.map((r) => r.rkey))
   }
   const leaveOrder = () => {
     focusNext.current = 'order'
     setOrder((now) => (now === order ? null : now))
-  }
-  const move = (r, dir) => {
-    const res = moveIn(shown.map((x) => x.rkey), r.rkey, dir)
-    if (!res) return
-    focusNext.current = `${r.rkey}|${dir}`
-    setOrder(res.list)
-    setSaid(`${r.title} moved to ${res.index + 1} of ${res.total}.`)
   }
   const saveOrder = async () => {
     if (busy) return
@@ -438,36 +427,7 @@ export function RulesSheet({ open, onClose, groupDid, entry }) {
         }
       >
         <div ref={setRef('page')} className={s.sheetBody}>
-          <List label="Rules">
-            {shown.map((r, i) => (
-              <ListRow
-                key={r.rkey}
-                size="lg"
-                title={r.title}
-                trailing={
-                  <span className={a.moves}>
-                    <IconButton
-                      ref={setRef(`${r.rkey}|-1`)}
-                      label={`Move ${r.title} up`}
-                      icon={<Icons.chevronDown size={20} className={a.up} />}
-                      aria-disabled={i === 0 || undefined}
-                      onClick={() => move(r, -1)}
-                    />
-                    <IconButton
-                      ref={setRef(`${r.rkey}|1`)}
-                      label={`Move ${r.title} down`}
-                      icon={<Icons.chevronDown size={20} />}
-                      aria-disabled={i === shown.length - 1 || undefined}
-                      onClick={() => move(r, 1)}
-                    />
-                  </span>
-                }
-              />
-            ))}
-          </List>
-          <p className="sr" role="status" aria-live="polite">
-            {said}
-          </p>
+          <OrderList label="Rules" takesFocus rows={shown.map((r) => ({ id: r.rkey, title: r.title }))} onMove={(id, dir, ids) => setOrder(ids)} />
         </div>
       </ResponsiveSheet>
     )
@@ -768,7 +728,7 @@ export function InvitesSentSheet({ open, onClose, groupDid, entry }) {
               trailing={
                 inv.uri ? (
                   <Button
-                    variant="text"
+                    variant="secondary"
                     size="sm"
                     busy={busy === inv.uri}
                     busyLabel="Taking back"

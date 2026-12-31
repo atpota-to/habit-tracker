@@ -128,7 +128,7 @@ private struct ProfileEditor: View {
                     PhotosPicker(selection: $item, matching: .images) { Text(verbatim: ask) }
                     .buttonStyle(.concept(.secondary, size: .sm))
                     if model.picture != nil {
-                        Button("Remove") { model.dropPicture() }.buttonStyle(.concept(.text, size: .sm))
+                        Button("Remove") { model.dropPicture() }.buttonStyle(.concept(.secondary, size: .sm))
                     }
                 }
                 if !model.isOnline {

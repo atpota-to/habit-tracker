@@ -290,7 +290,7 @@ private struct ProfilePictureField: View {
             .disabled(!sync.online)
             .accessibilityFocused($isAtChoose)
             if let second {
-                Button(second.label, action: second.run).buttonStyle(.concept(.text, size: .sm))
+                Button(second.label, action: second.run).buttonStyle(.concept(.secondary, size: .sm))
             }
         }
     }

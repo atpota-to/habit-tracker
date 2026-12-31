@@ -27,7 +27,7 @@ struct PreviewTransportTests {
     @Test func theAppViewAnswersAsTheWebs() async throws {
         let transport = try PreviewRig.world(PreviewArguments(social: true)).transport
         let queries = Self.said("queries")
-        #expect(queries.count == 27)
+        #expect(queries.count == 30)
         for query in queries {
             let path = try #require(query["url"]?.stringValue), url = try #require(URL(string: PreviewTransport.appView + path))
             let request = HTTPRequest(method: query["method"] == "HEAD" ? .HEAD : .GET, url: url, headers: ["Prefer": "count=exact"])

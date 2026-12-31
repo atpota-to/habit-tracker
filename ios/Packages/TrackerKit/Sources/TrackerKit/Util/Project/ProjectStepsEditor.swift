@@ -1,10 +1,9 @@
 // A project's steps as a draft (docs/ios/port/12-screens-trackers.md §8.3,
 // §10.5.5, §13; `src/screens/tracker/settings/StepsEditor.jsx`), shared by
-// New tracker's project step and a tracker's settings: the link sheet, the
-// line that says where a moved step went, and where focus goes. The steps are
-// the draft's own; `ProjectSteps` has the list edits. The page's own editor
-// writes each edit at once and says the words here
-// (`src/hooks/useProjectSteps.js`).
+// New tracker's project step and a tracker's settings: the link sheet, and
+// where focus goes. The steps are the draft's own; `ProjectSteps` has the list
+// edits. The page's own editor writes each edit at once and says the words
+// here (`src/hooks/useProjectSteps.js`).
 
 import Foundation
 
@@ -33,8 +32,6 @@ public struct ProjectStepsEditor: Sendable, Hashable {
 
     /// The link sheet, nil while it is closed.
     public private(set) var linking: Linking?
-    /// The live line after a move.
-    public private(set) var said = ""
 
     public init() {}
 
@@ -108,15 +105,6 @@ public struct ProjectStepsEditor: Sendable, Hashable {
     /// Undo: back at its old place in the steps as they stand.
     public mutating func restore(_ removed: Removed, into steps: inout [StepDraft]) {
         steps = ProjectSteps.restoreStep(steps, removed: removed.step, index: removed.index)
-    }
-
-    /// Up (-1) or down (+1); nothing at an end.
-    public mutating func move(_ i: Int, by dir: Int, in steps: inout [StepDraft]) {
-        let to = i + dir
-        guard steps.indices.contains(i), steps.indices.contains(to) else { return }
-        let name = Self.name(steps[i], at: i)
-        steps = ProjectSteps.moveStep(steps, id: steps[i].id, dir: dir)
-        said = "\(name) moved to \(to + 1) of \(steps.count)."
     }
 
     // MARK: Linking

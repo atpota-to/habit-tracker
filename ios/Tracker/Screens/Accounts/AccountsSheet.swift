@@ -128,7 +128,7 @@ private struct AccountsSteps: View {
         if flow.isEditing {
             AccountRow(account, subtitle: unfinished ?? AccountList.accountHandle(account), trailing: {
                 Button(edit, action: change)
-                    .buttonStyle(.concept(.text, size: .sm))
+                    .buttonStyle(.concept(.secondary, size: .sm))
                     .accessibilityLabel(Text(verbatim: editLabel))
             })
         } else {

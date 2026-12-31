@@ -1,0 +1,47 @@
+# Ours, read by compose together with group-host's own docker-compose.yml, which setup.sh and
+# upgrade.sh fetch at the pinned version and never edit. It adds the proxy and lets it reach
+# the two containers.
+
+services:
+  # Published on the loopback address only: nothing outside the droplet reaches them but
+  # through Caddy.
+  host:
+    ports:
+      - "127.0.0.1:2600:2600"
+    # group-host's own file lets the host use 2 CPUs, and docker refuses to create a container
+    # whose limit is above what the machine has. .env says how many this droplet gives it.
+    deploy:
+      resources:
+        limits:
+          cpus: "${GROUP_HOST_CPUS:-1}"
+
+  console:
+    ports:
+      - "127.0.0.1:2601:2601"
+
+  # On the droplet's own network, not docker's, so the address it passes on in
+  # X-Forwarded-For is the caller's. The host counts its rate limits by that address; behind
+  # docker's proxy, everyone on IPv6 would count as one caller.
+  caddy:
+    image: caddy:2
+    restart: always
+    network_mode: host
+    environment:
+      GROUP_HOST_DOMAIN: ${GROUP_HOST_DOMAIN:?set GROUP_HOST_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificates. Losing them means asking for every one again, against the weekly limit.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - host
+      - console
+    logging:
+      driver: journald
+      options:
+        tag: "{{.Name}}"
+
+volumes:
+  caddy_data:
+  caddy_config:

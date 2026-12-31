@@ -16,7 +16,10 @@ import { TRACKER_COLLECTIONS } from './trackerService.js'
 import { broadcastItemFields } from '../utils/feedItem.js'
 import { broadcastRoute } from '../utils/fieldPrivacy.js'
 
-const ENTRY_TABLE = 'trackerapp_entry_records'
+// The check-ins the feeds and profiles may show: public ones, of a tracker that
+// is public now (sql/033, D-38), so a tracker taken off its owner's profile takes
+// its old check-ins with it. Never the entry table: it can't say that.
+const FEED_VIEW = 'trackerapp_feed_entries'
 const TRACKER_TABLE = 'trackerapp_tracker_records'
 const LIKE_TABLE = 'trackerapp_like_records'
 const COMMENT_TABLE = 'trackerapp_comment_records'
@@ -151,7 +154,7 @@ async function feedRows({ narrow, exclude = new Set(), limit, before = null }) {
   let cursor = before
   for (let round = 0; round < MOST_ROUNDS; round++) {
     let q = supabase
-      .from(ENTRY_TABLE)
+      .from(FEED_VIEW)
       .select('*')
       .eq('visibility', 'public')
       .or('backfill.is.null,backfill.eq.false') // keep imported history out of the feed

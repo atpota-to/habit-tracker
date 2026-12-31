@@ -390,6 +390,9 @@ public enum AccountDeletionWords {
 
     // MARK: Elsewhere (§13.6)
 
+    /// How long `heard` and `emptied` stay: two sentences, said once.
+    static let heardTTL: Duration = .milliseconds(8000)
+
     /// Another device deleted the account: `unsent` went with this one's queue.
     public static func heard(handle: String?, unsent: Int, locale: Locale) -> String {
         let who = handle.flatMap(AccountList.named) == nil ? "This account’s" : "\(label(handle))’s"

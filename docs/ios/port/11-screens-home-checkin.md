@@ -1408,12 +1408,17 @@ started from `TrackerApp`) that:
   title = `titleUnlockedBetween(claimed, level) ?? titleForLevel(level)`)
   with `See it` → `openAchievements()`, then `markLevelClaimed(level)`.
   Never lowers. Waits while celebrations are held (§4.1) unless adopting.
-- **GoalWatcher**: on every store change while ready and not held, diff
+- **GoalWatcher**: on every store change while ready, read (and, while not
+  held, say): diff
   `Completions.snapshot(trackers, entriesByTracker, now:, partsState:,
   prev:)` (04 §2.18.3, `completions.js`'s `completionSnapshot(trackers,
   entriesByTracker, { partsState, prev, now })`; `now` is the store's
-  clock, the web's `new Date()`) against the previous (first snapshot
-  silent). It celebrates a goal first met, a project reaching all its
+  clock, the web's `new Date()`) against the baseline (first snapshot
+  silent). When a load came back since the last look (`settledAt` changed), what
+  it moved becomes the baseline first (`Completions.rebaseOnLoad(baseline,
+  before: the last look, after: this one)`, web `574c75f2`), so a goal met on
+  another device or in the web app is never said at launch as if just done here;
+  what a hold kept back from before the load still is. It celebrates a goal first met, a project reaching all its
   steps, a daily yes-or-no passing a streak milestone, and a goal's
   checkpoint first reached (P9.2, D-30). A goal reading a private column waits for the private parts
   (`partsState`, 02's `usePartsState`): until they are read this session the
@@ -4341,8 +4346,8 @@ you’re ready.` `hadSession` is a UserDefaults flag.
   row and shows the offline line (the web's `leave()` returns early there
   and leaves the row busy `Signing in`; that slip is not ported). While
   editing each row loses its chevron and its press, and
-  `Forget` (a text button, accessibility `Forget {@handle} on this
-  device`, `accountLabel`; its second press for changes never sent or a
+  `Forget` (a secondary sm button, accessibility `Forget {@handle} on this
+  device`, `accountLabel`; the line beside it is the `@handle` alone; its second press for changes never sent or a
   deletion that isn’t finished: §11.3) takes it off this device: one still signed in
   here is signed out first (`auth.signOutAccount(did, discardClock:)`);
   when its snapshot holds a clock running only on this device the first
@@ -4583,7 +4588,7 @@ load is cancelled with the sheet.
   account` (primary, full; disabled while editing or leaving). Busy words
   on a row: `Switching`, or `Opening {host}` (`openingWords`).
 - **Editing**: each other row's subtitle is its `@handle` alone, its press
-  and chevron go, and a text button takes its trailing place: `Sign out`
+  and chevron go, and a secondary sm button takes its trailing place: `Sign out`
   (accessibility `Sign out of {@handle}`) on one signed in here →
   `auth.signOutAccount(did, discardClock:)` (its snapshot, check-in device
   settings and spaces cache go, its queued writes stay; 02, 03 §2.2a; the
@@ -5585,3 +5590,9 @@ after a row went answers nothing (§11.3, 00 C-275).
 offers them between the profile and the invite, and §9.4: Finish writes the
 choice after the profile and before the trackers. Written without Xcode, and run
 in it the same day.
+
+## Update log (2026-12-29: buttons that look like buttons)
+
+§11.1, §11.3, §9.2. `Forget` and `Sign out` in Edit, and `Remove` beside a picked picture,
+were bare words; they are filled, as on the web. While editing, Welcome back shows an
+account's handle alone, so its row keeps its height.

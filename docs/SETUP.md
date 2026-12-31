@@ -12,9 +12,10 @@ on a server of its own) — plus **Supabase**.
   (ref `zdzjtziydmwkxbzlkwxv`). All objects live in a dedicated **`trackerapp`
   Postgres schema** (e.g. `trackerapp.trackerapp_oauth_sessions`), coexisting with
   Anisota (`public`) and the aturi app (`aturi`). Nothing more to run there. (Details in §1.)
-- ▢ **Expose the `trackerapp` schema** in the dashboard (API → Exposed schemas).
+- ✅ **Expose the `trackerapp` schema** in the dashboard (API → Exposed schemas).
   This is **required before login works** — the backend reaches its tables through
-  PostgREST, which ignores un-exposed schemas. Can't be done in SQL (§1).
+  PostgREST, which ignores un-exposed schemas. Can't be done in SQL (§1). It is
+  done: the consumer writes through it.
 - ✅ **Generate the backend OAuth signing key** (§2): `OAUTH_PRIVATE_KEY_1` is
   set on the production backend (checked 2026-12-18).
 - ✅ **Grab the Supabase `service_role` key** from the dashboard for the backend
@@ -59,14 +60,27 @@ on a server of its own) — plus **Supabase**.
   bsky.social both take the sign-in and show it; no sign-in with the new grants
   has been finished yet, so no space or group has been used on the live site.
   Leave `ENABLE_SPACES` on (SPACES.md says why). `GROUP_HOST_URL` is
-  `https://canopy.site`, so New group can start an Atmosphere Group there, if
-  that host lets the person (no group has been started from here yet).
+  `https://groups.ethogram.app` since 2026-12-31 (`https://canopy.site` before
+  it), the host of our own below, so New group starts an Atmosphere Group
+  there (none has been started from the app yet).
+- ✅ **A group host of our own**: Bluesky's group-host 0.16.0 runs at
+  `groups.ethogram.app` since 2026-12-31, on a droplet of its own
+  (`ethogram-groups`, 162.243.106.183), with a group's address
+  `<name>.ethogram.app`; `group-host/` is its source and its `README.md` the
+  runbook. The `groups` and `*` records of `ethogram.app` point at it, DNS
+  only. Its first group, `community.ethogram.app`, was started in its console
+  and resolves, and `GROUP_HOST_URL` points the app at it. Not yet tried: New
+  group from the app with a real account.
 - ✅ **The groups' SQL is applied** (`sql/029`, `030` and `031`, 2026-12-27).
   The consumer indexes `org.atgrp.declaration` since 2026-12-29 (§6); Find a
   group stays hidden until there is one.
 - ✅ **Bluesky follows and blocks** (D-36): `sql/032_bluesky_graph.sql` was
   applied on 2026-12-28, and the consumer that fills it is live since
   2026-12-29 (§6). Nobody has turned it on yet.
+- ✅ **The feeds' view** (D-38): the shared project has had
+  `trackerapp_feed_entries` as `sql/033_feed_view.sql` makes it since
+  `trackerapp_025_review_fixes`, so there is nothing to apply there. A fresh
+  project needs 033 before the app.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   and the consumer runs on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
@@ -123,6 +137,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 | `sql/030_group_declarations.sql` | `trackerapp_group_declarations` (the `org.atgrp.declaration` records the consumer indexes, for Find a group); apply before the consumer that indexes them | on + public SELECT |
 | `sql/031_groups_account_deletion.sql` | `trackerapp_account_dids`, `trackerapp_forget_index`, `trackerapp_forget_private` and `trackerapp_sweep_sessions` again, now knowing 029's and 030's tables and the app's sessions as a group; after 028 to 030, and again after any re-run of 028 | (functions and a view) |
 | `sql/032_bluesky_graph.sql` | `trackerapp_graph_settings`, `trackerapp_bsky_follow_records`, `trackerapp_bsky_block_records` (the Bluesky follows and blocks of accounts that count them here, D-36), the views over both sources, `trackerapp_accounts_here`, `trackerapp_settle_graph`, and 031's `trackerapp_account_dids` and `trackerapp_forget_index` again; after 031, before the consumer that writes it, and again after any re-run of 028 or 031 | on + public SELECT (public records, all of them); the settling is service-role only |
+| `sql/033_feed_view.sql` | `trackerapp_feed_entries`, what the Following and All feeds and a profile's check-ins read (D-38): public entries of trackers that are public now. After 026, before the app that reads it, and again after any migration that adds a column to `…_entry_records` | (a view, `security_invoker`) |
 
 > **`011`–`014` are ✅ applied** to the shared `atpota.to` project (idempotent, so
 > safe to re-run; run in order if applying to a fresh project — `010` first). `014`
@@ -214,7 +229,7 @@ matching the `aturi.aturi_*` convention); RLS verified on every table.
 > consumer has indexed anything. `025` and `026` must be in place before
 > the consumer that promotes their columns.
 
-### Expose the schema — ▢ required before launch
+### Expose the schema (done; for a new project, before anything else)
 
 A new Postgres schema is invisible to the REST/JS API until you add it to
 **Dashboard → Project Settings → API → Exposed schemas** (add `trackerapp`). That
@@ -242,7 +257,7 @@ app is dormant.) The client code already targets the schema (see §3 / the
 > rather use the `public` schema in a project of your own, drop the `trackerapp.`
 > qualifiers and set each client's `db.schema` back to `public`.
 
-## 2. OAuth signing key (backend) — ▢ remaining
+## 2. OAuth signing key (backend)
 
 The confidential client signs with a private JWK. Generate one:
 
@@ -252,7 +267,7 @@ npm install
 npm run keys      # prints OAUTH_PRIVATE_KEY_1=... — copy it into the backend env
 ```
 
-## 3. Deploy — two Vercel projects from this one repo — ▢ remaining
+## 3. Deploy — two Vercel projects from this one repo
 
 Both projects build from this repo's **`main`** branch — set each Vercel project's
 *Production Branch* to `main`. They differ only in **Root Directory** (below), so

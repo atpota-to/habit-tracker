@@ -533,7 +533,7 @@ The desktop centred dialog with the sheet's anatomy (spec 10.4). Styles live in 
 
 #### Menu (`Menu.jsx`)
 A small menu behind a "more" button (report, block, leave). Artboards: D13, D15, DD5 (the open menu is not drawn).
-- Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, className }`
+- Props: `{ label, items: [{ label, onSelect?, icon?, disabled?, separated? }], icon, variant = 'bare', align = 'end', placement = 'below', defaultOpen = false, describedBy, className }`; `describedBy` is the id of a line the trigger points at, why what it holds waits (offline, on a private group's page).
 - Use it wherever a ⋯ button opens choices, including FeedCard's `more` slot (`more={<Menu … />}`). The popup is as wide as its longest item, 200 to 280px; a longer item wraps (each line 20px, one line still 44px).
 - Accessibility: the APG menu button. The trigger has `aria-haspopup="menu"`, `aria-expanded` and `aria-controls`; Enter, Space or ArrowDown opens on the first item, ArrowUp on the last; arrows wrap and skip disabled items; Home, End and letter typeahead; Esc closes and returns focus (and is stopped, so a menu in a sheet closes only itself); Tab and a press outside close. Choosing returns focus to the trigger, then calls `onSelect`.
 
@@ -722,7 +722,7 @@ A context panel in the desktop check-in's right column. Artboard: DD2 "Mood, thi
 The phone's bottom bar: four destinations, an icon over a 12px word. Artboard: D1.
 - Props: `{ items = DESTINATIONS, current, currentSub = false, onNavigate(id, event), linkAs, label = 'Main', fixed = false, className }`; items are `[{ id, label, href, icon?, badge?, badgeLabel? }]` (a known id draws its own icon)
 - States: current (the icon and the word together on one `--fill-on` shape, 50px tall and at most 84px wide, the word at 800, a heavier icon stroke; the shape gives 4% under a press), badge (a count on the icon, ringed in the shape's colour).
-- Accessibility: a labelled `nav` holding a `ul`; `aria-current="page"` on the current link, `"true"` with `currentSub` (one of its sub-pages: Settings under You); a badge adds ", 3 new" to the link's name. 84px including `max(24px, safe-bottom)`. `fixed` pins it (the shell does).
+- Accessibility: a labelled `nav` holding a `ul`; `aria-current="page"` on the current link, `"true"` with `currentSub` (one of its sub-pages: Settings under You); a badge adds ", 3 new" to the link's name. 60px and `--tabbar-inset` (`max(8px, safe-bottom)`). `fixed` pins it (the shell does).
 - Scroll edges: fixed, it fades the page into its top edge (24px of `--page`, `--fade-edge`; above the running clock by `--clock-h`) while `<main>`'s content runs on under it (`watchContentOver`, measured), unless a page's own `ScrollFoot` is over content, which fades above itself, or keyboard focus is in `<main>`.
 
 #### Sidebar (`shell/Sidebar.jsx`)

@@ -195,7 +195,7 @@ private struct InviteOutRow: View {
     var body: some View {
         ListRow(title: row.name, subtitle: row.subtitle.isEmpty ? nil : row.subtitle) { PersonFace(person: row.person) } trailing: {
             Button(AtGroupAdmin.takeBack.label) { takeBack(row) }
-                .buttonStyle(.concept(.text, size: .sm, busy: model.takingBack == row.id, busyLabel: AtGroupAdmin.takeBack.busy, waits: !sync.online))
+                .buttonStyle(.concept(.secondary, size: .sm, busy: model.takingBack == row.id, busyLabel: AtGroupAdmin.takeBack.busy, waits: !sync.online))
                 .accessibilityLabel(Text(verbatim: AtGroupAdmin.takeBackSpoken(row.name)))
                 .accessibilityHint(Text(verbatim: sync.online ? "" : AtGroupPage.needsConnection))
                 .takesVoiceOver(turn)

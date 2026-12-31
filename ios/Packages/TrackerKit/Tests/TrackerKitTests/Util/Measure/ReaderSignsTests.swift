@@ -183,6 +183,7 @@ struct ReaderSignsTests {
         #expect(W.copiedLegend(1214, sport: "run", .iPhone, locale: Self.de) == "The 1.214 runs this iPhone copied")
         #expect(W.deletedEntries(1214, sport: "run", locale: Self.de) == " Deleted 1.214 runs.")
         #expect(W.removedSamples(1214, locale: Self.de) == " Removed 1.214 from Apple Health.")
+        #expect(W.removedSome(1214, locale: Self.de) == "Removed 1.214 from Apple Health, but couldn’t remove the rest. You can remove it in Apple Health.")
         #expect(W.removeSaved(count: 1214, allowed: true, locale: Self.de).title == "Also remove the 1.214 entries this app saved to Apple Health")
         let context = W.Context(device: .iPhone, dates: DateWords(locale: Self.de, cal: B.cal), spaces: true, today: "2026-10-18")
         #expect(W.copyPast(run, count: 1214, from: "2026-01-01", context).title == "Also copy the 1.214 runs already here")

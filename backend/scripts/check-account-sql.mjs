@@ -568,6 +568,34 @@ await group('who may call what', async () => {
   await db.close();
 });
 
+await group('sql/033: the feeds hold public check-ins of trackers that are public now', async () => {
+  const db = await project();
+  await run028(db);
+  const uri = (coll, rkey) => `at://${ANN}/${NS}.${coll}/${rkey}`;
+  const rec = (coll, rkey, more) => ({ did: ANN, handle: 'ann.example', collection: `${NS}.${coll}`, type: coll, cid: 'c', uri: uri(coll, rkey), created_at: '2026-01-01T00:00:00Z', record: {}, ...more });
+  await insert(db, 'trackerapp_tracker_records', rec('number', 'run', { kind: 'number', name: 'Run', visibility: 'public' }));
+  await insert(db, 'trackerapp_tracker_records', rec('number', 'mood', { kind: 'number', name: 'Mood', visibility: 'unlisted' }));
+  const log = (rkey, tracker, visibility) => insert(db, 'trackerapp_entry_records', rec('entry', rkey, { tracker_uri: uri('number', tracker), tracker_kind: 'number', entry_date: '2026-01-02', value: 1, visibility }));
+  await log('r1', 'run', 'public');
+  await log('r2', 'run', 'unlisted');
+  await log('m1', 'mood', 'public');
+  await log('x1', 'gone', 'public');
+  const seen = async (role) => { await db.exec(`SET ROLE ${role}`); try { return (await q(db, `SELECT uri FROM trackerapp.trackerapp_feed_entries`)).map((r) => r.uri.split('/').pop()).sort().join(' '); } finally { await db.exec('RESET ROLE'); } };
+  ok(await seen('anon') === 'r1 x1' && await seen('authenticated') === 'r1 x1', `public of a public tracker, or of one not indexed (${await seen('anon')})`);
+  const turn = (v) => db.exec(`UPDATE trackerapp.trackerapp_tracker_records SET visibility = ${v} WHERE uri = '${uri('number', 'run')}'`);
+  await turn(`'unlisted'`);
+  ok(await seen('anon') === 'x1', 'taken off the profile, its old ones go');
+  await turn('NULL');
+  ok(await seen('anon') === 'x1', 'no visibility is not public');
+  await turn(`'public'`);
+  ok(await seen('anon') === 'r1 x1', 'and back: what was public returns, what was not stays out');
+  const cols = async (t) => (await q(db, `SELECT column_name AS c FROM information_schema.columns WHERE table_schema = 'trackerapp' AND table_name = $1`, [t])).map((r) => r.c).sort().join(' ');
+  ok(await cols('trackerapp_feed_entries') === await cols('trackerapp_entry_records'), 'every column of the entries: a migration that adds one makes the view again');
+  await db.exec(readFileSync(join(SQL, '033_feed_view.sql'), 'utf8'));
+  ok(await seen('anon') === 'r1 x1', 'run again: the same');
+  await db.close();
+});
+
 await group('sql/032: Bluesky follows and blocks counted here', async () => {
   const db = await project();
   await run028(db);

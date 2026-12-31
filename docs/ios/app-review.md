@@ -23,9 +23,9 @@ Guidelines are quoted from the version of October 16, 2026.
    consumer since the 29th; the trial is left, step 6 of the
    [README](README.md)'s "Yours to do, in order". How it works, and what is unproven:
    `docs/design/account-deletion.md`.
-2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs)) and
-   deploy them before a build goes to App Review or to testers outside your
-   team. The app opens the live page.
+2. **Read the policy's new lines** ([below](#lines-the-privacy-policy-needs))
+   before a build goes to App Review or to testers outside your team. They are
+   live: the page the app opens said "Effective December 29, 2026" on 30 December.
 3. **The app's name is in** (D-14, I-2): Ethogram, on every screen and on the
    Home Screen, so no "placeholder text" is left of it (2.1(a)). The bundle id
    is `app.ethogram`; it can't change once a build is uploaded.
@@ -204,9 +204,10 @@ less or more than the app does, and were put right there:
   (`kSecAttrAccessibleAfterFirstUnlock`);
 - suggestions by Apple Intelligence are worked out on the device (22): new.
 
-A change to any of these in the app is a change to that page. The app opens the
-live page, so they must be deployed before a build goes to App Review or to
-testers outside your team; move `POLICY_DATE` to that day. The App Store
+These are live since 29 December 2026. A change to any of them in the app is a
+change to that page. The app opens the live page, so it must be deployed before
+the build that brings it goes to App Review or to testers outside your team;
+move `POLICY_DATE` to that day. The App Store
 supporter lines (24 §9.5) and the Books and films lines were there already.
 
 How an account is deleted is there too, with what the consumer does since

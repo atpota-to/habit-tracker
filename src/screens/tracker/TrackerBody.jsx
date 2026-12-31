@@ -407,7 +407,7 @@ export default function TrackerBody({ tracker, compact = false, headingLevel = 2
       {/* What is happening now comes first: a double stop or the running clock, the match in play, a project's steps. */}
       {substrate === 'time' && <TimeTop tracker={tracker} headingLevel={headingLevel} compact={compact} conflicts={conflicts} />}
       {substrate === 'game' && <GameTop tracker={tracker} headingLevel={headingLevel} compact={compact} />}
-      {substrate === 'project' && <ProjectSteps tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
+      {substrate === 'project' && <ProjectSteps key={tracker.uri} tracker={tracker} ctx={ctx} headingLevel={headingLevel} editable={editable} compact={compact} now={now} />}
       {workout && !compact && <RouteHead tracker={tracker} entries={entries} now={now} />}
       <MetricTiles tiles={tiles} tracker={tracker} compact={compact} />
       {substrate !== 'project' && <GoalPlan {...props} partsState={partsState} editable={editable} />}

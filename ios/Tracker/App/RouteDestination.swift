@@ -16,7 +16,9 @@ struct RouteDestination: View {
         switch route {
         case .checkins: CheckinsListView()
         case .checkinSetup(let id): CheckinSetupView(id: id)
-        case .tracker(let uri, let suffix): RecordPage(uri: uri) { TrackerRouteView(record: $0, suffix: suffix) }
+        // A link may put one tracker's page over another's, or a group's over a
+        // group's, which keeps nothing of it: a step being typed, an open Edit.
+        case .tracker(let uri, let suffix): RecordPage(uri: uri) { TrackerRouteView(record: $0, suffix: suffix) }.id(uri)
         case .trackerSettings(let uri, let section): RecordPage(uri: uri) { TrackerSettingsView(record: $0, section: section) }
         case .area(let uri): RecordPage(uri: uri) { AreaRouteView(record: $0) }
         case .profile(let actor, let tab):
@@ -28,7 +30,6 @@ struct RouteDestination: View {
         case .activity(let uri): RecordPage(uri: uri) { ActivityView(record: $0) }
         case .challenge(let uri): RecordPage(uri: uri) { ChallengeView(record: $0) }
         case .groups: GroupsView()
-        // One group's page may lead to another's, which keeps nothing of it.
         case .group(let uri): GroupDestination(uri: uri).id(uri)
         case .notifications: NotificationsView()
         case .achievements: AchievementsView()

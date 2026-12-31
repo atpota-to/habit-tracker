@@ -108,7 +108,7 @@ private struct GroupMembers: View {
     let group: GroupRow
     /// Where in `removable` the person asked about stands.
     @State private var askedAt: Int?
-    /// Whose Remove VoiceOver is on.
+    /// Whose three dots VoiceOver is on.
     @AccessibilityFocusState private var focused: String?
     @Environment(TrackerStore.self) private var store
     @Environment(SyncStatus.self) private var sync
@@ -147,7 +147,7 @@ private struct GroupMembers: View {
 
     private var removable: [String] { model.people.rows.map(\.did).filter { $0 != store.did } }
 
-    /// The row takes its Remove with it: VoiceOver goes on to the next one's,
+    /// The row takes its three dots with it: VoiceOver goes on to the next one's,
     /// else the last one's, else the title.
     private func moveOn(from did: String) {
         let left = removable
@@ -175,9 +175,7 @@ private struct MemberRow: View {
             ListRow(title: words.title, value: value) { Avatar(name: words.title, initials: "You", size: .s36, tone: .ink) }
         } else if model.isOwner {
             ListRow(title: words.title, subtitle: words.subtitle, value: value, target: target) { avatar } trailing: {
-                Button("Remove") { remove(words.title) }
-                    .buttonStyle(.concept(.text, size: .sm, waits: !sync.online))
-                    .accessibilityLabel(Text(verbatim: GroupPage.removeSpoken(words.title)))
+                MoreMenu(label: GroupPage.moreFor(words.title), items: menu(words.title))
                     .accessibilityHint(Text(verbatim: sync.online ? "" : GroupPage.changeOffline))
                     .accessibilityFocused(focus, equals: person.did)
             }
@@ -191,6 +189,10 @@ private struct MemberRow: View {
     }
 
     private var target: ActionTarget { .perform { router.openProfile(person.did, hint: hint) } }
+
+    private func menu(_ name: String) -> [MenuItem] {
+        [MenuItem(title: GroupPage.removeFromGroup, icon: .close, role: .destructive) { remove(name) }]
+    }
 
     private var hint: PersonRef {
         PersonRef(did: person.did, handle: person.handle, name: person.displayName, avatar: person.avatar)

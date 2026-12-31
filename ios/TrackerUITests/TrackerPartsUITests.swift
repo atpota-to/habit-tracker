@@ -24,6 +24,11 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
     }
 
+    /// A row of an order being changed, by where it stands: "2 of 12".
+    @MainActor private func placed(_ name: String, _ place: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND value BEGINSWITH %@", name, place)).firstMatch
+    }
+
     /// Where the keys begin, which is 17 points over the frame they say, less
     /// the least room there has to be over them.
     @MainActor private func keysTop(in app: XCUIApplication) -> CGFloat { app.keyboards.firstMatch.frame.minY - 17 - 8 }
@@ -124,16 +129,42 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         try assertReads(app, ["Steps, 6 of 12", "Steps", "Edit steps", "Add a step", "Add"], "a project's steps")
         try auditThemes(app, "a project's steps")
         edit.tap()
-        let down = app.buttons["Move Demo down"]
-        XCTAssertTrue(down.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Move Demo up"].isEnabled)
-        down.tap()
-        XCTAssertTrue(app.buttons["Move Demo up"].isEnabled)
+        let demo = app.buttons["More for Demo"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Move Demo down"].exists, "a step's name has the row")
         try assertReads(app, ["Steps", "Done", "More for Demo"], "the steps' editor")
         try auditThemes(app, "the steps' editor")
-        app.buttons["More for Demo"].tap()
+
+        let change = app.buttons["Change the order"]
+        reach(change, in: app)
+        change.tap()
+        let down = app.buttons["Move Demo down"], up = app.buttons["Move Demo up"]
+        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        XCTAssertFalse(demo.exists || app.textFields["Add a step"].exists, "a row only moves")
+        for _ in 0..<6 where !up.isHittable { app.swipeDown(velocity: .slow) }
+        try assertReads(app, ["Steps", "Demo", "Move Demo up", "Move Demo down", "Electrics"], "the steps' order")
+        try auditThemes(app, "the steps' order")
+        let first = placed("Demo", "1 of 12, Done", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        // At its end the button stays where focus is, and does nothing.
+        up.tap()
+        XCTAssertTrue(first.exists)
+        down.tap()
+        XCTAssertTrue(placed("Demo", "2 of 12, Done", in: app).waitForExistence(timeout: 5))
+        // Held by its name, one goes where it is dropped, past more than one.
+        // Not by the top of the screen, where the page scrolls under a drag.
+        stand(named("Electrics", in: app), at: app.frame.height * 0.35, in: app)
+        named("Worktop", in: app).press(forDuration: 1.5, thenDragTo: named("Electrics", in: app), withVelocity: 100, thenHoldForDuration: 1.5)
+        XCTAssertTrue(placed("Worktop", "1 of 12", in: app).waitForExistence(timeout: 5) || placed("Worktop", "2 of 12", in: app).exists)
+        let done = app.buttons["Done"].firstMatch
+        reach(done, in: app)
+        done.tap()
+        XCTAssertTrue(demo.waitForExistence(timeout: 5))
+        for _ in 0..<6 where !demo.isHittable { app.swipeDown(velocity: .slow) }
+
+        demo.tap()
         app.buttons["Remove"].firstMatch.tap()
-        XCTAssertTrue(down.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(demo.waitForNonExistence(timeout: 5))
         // The next step's field takes focus only with a hardware keyboard. An
         // iPad can show its own keys beside one: the Undo is over them then.
         let keys = app.keyboards.firstMatch
@@ -144,20 +175,40 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
             wait(for: [XCTNSPredicateExpectation(predicate: isOver, object: nil)], timeout: 5)
         }
         app.buttons["Undo"].firstMatch.tap()
-        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        XCTAssertTrue(demo.waitForExistence(timeout: 5))
         // One removed while a name is being typed: its Undo is over the keys.
         app.textFields["Step 3"].firstMatch.tap()
         if app.keyboards.firstMatch.waitForExistence(timeout: 5) {
-            app.buttons["More for Demo"].tap()
+            demo.tap()
             app.buttons["Remove"].firstMatch.tap()
             let undo = app.buttons["Undo"].firstMatch
-            XCTAssertTrue(down.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(demo.waitForNonExistence(timeout: 5))
             if app.keyboards.firstMatch.exists { XCTAssertLessThan(undo.frame.maxY, app.keyboards.firstMatch.frame.minY) }
             undo.tap()
-            XCTAssertTrue(down.waitForExistence(timeout: 5))
+            XCTAssertTrue(demo.waitForExistence(timeout: 5))
         }
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Done'")).firstMatch.tap()
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
+    }
+
+    /// Its field is away while the order is changed, and comes back with it.
+    @MainActor func testAStepBeingTypedOutlastsTheOrder() {
+        let app = open("detail:Kitchen reno", "depth")
+        let edit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Edit steps'")).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 60))
+        edit.tap()
+        let next = app.textFields["Add a step"], change = app.buttons["Change the order"]
+        reach(next, in: app)
+        next.tap()
+        next.typeText("Order the taps")
+        for _ in 0..<4 where !change.isHittable { app.swipeDown(velocity: .slow) }
+        change.tap()
+        XCTAssertTrue(next.waitForNonExistence(timeout: 5))
+        let done = app.buttons["Done"].firstMatch
+        reach(done, in: app)
+        done.tap()
+        XCTAssertTrue(next.waitForExistence(timeout: 5))
+        XCTAssertEqual(next.value as? String, "Order the taps")
     }
 
     @MainActor func testABrokenLinkIsMended() throws {
@@ -179,7 +230,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
 
     @MainActor func testAMatchIsScoredEndedAndTheNextStarted() throws {
         let app = open("detail:Game night", "depth")
-        XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["More for this match"].waitForExistence(timeout: 60))
         try auditThemes(app, "a match")
         let add = app.buttons["Add round 3"]
         reach(add, in: app)
@@ -215,7 +266,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         try auditThemes(app, "who a match is against", isSheet: true)
         who.tap()
         who.typeText("Rowan\n")
-        XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["More for this match"].waitForExistence(timeout: 10))
         if UIDevice.current.userInterfaceIdiom == .phone {
             // A match started goes straight to its first round: the keys come up
             // with the button that adds it over them, and the foot is away.
@@ -237,7 +288,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         func front(_ all: XCUIElementQuery, _ name: String) throws -> XCUIElement {
             try XCTUnwrap(all.matching(identifier: name).hittable, name)
         }
-        XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["More for this match"].waitForExistence(timeout: 60))
         let more = starting("Change the entry from Fri 16", in: app)
         reach(more, in: app)
         more.tap()
@@ -269,7 +320,7 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
 
     @MainActor func testATurnOnTheCricketBoard() throws {
         let app = open("detail:Darts", "depth")
-        XCTAssertTrue(app.buttons["Discard this match"].waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["More for this match"].waitForExistence(timeout: 60))
         let score = app.buttons["Score the turn"], nineteen = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '19: a mark for you'")).firstMatch
         reach(nineteen, in: app)
         nineteen.tap()
@@ -303,10 +354,11 @@ nonisolated final class TrackerPartsUITests: XCTestCase {
         try auditSheet(app, "a step's link", covers: true)
 
         app = open("detail:Game night", "depth", size: largest)
-        let change = app.buttons["Change who you are playing"]
-        XCTAssertTrue(change.waitForExistence(timeout: 60))
-        reach(change, in: app)
-        change.tap()
+        let match = app.buttons["More for this match"]
+        XCTAssertTrue(match.waitForExistence(timeout: 60))
+        reach(match, in: app)
+        match.tap()
+        app.buttons["Change who you're playing"].firstMatch.tap()
         XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 10))
         try auditSheet(app, "who a match is against", covers: true)
 

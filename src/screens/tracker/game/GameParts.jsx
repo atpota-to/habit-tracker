@@ -1,14 +1,14 @@
 // A game tracker's page parts (P6.6; data-map §6.6):
 //
 //   GameTop    under the head: the match in play, its scorecard (rounds,
-//              the next round's form or the cricket grid), with Discard;
-//              the screen stays awake while it is up (useWakeLock).
+//              the next round's form or the cricket grid), with who it is
+//              against and Discard behind three dots; the screen stays awake while it is up (useWakeLock).
 //   GameParts  after the rows: the record over finished matches (played,
 //              won-lost-drew, the share won, the best) and head to head.
 //
 // The foot (GameFoot) starts a match, or ends the one in play.
 import { useState } from 'react'
-import { Button, Icons, List, ListRow, Section } from '../../../ui'
+import { List, ListRow, Menu, Section } from '../../../ui'
 import { useGameMatch } from '../../../hooks/useGameMatch.js'
 import { useWakeLock } from '../../../hooks/useWakeLock.js'
 import { hhmm } from '../../../utils/dates.js'
@@ -43,26 +43,21 @@ export function GameTop({ tracker, headingLevel = 2, compact = false }) {
       headingLevel={headingLevel}
       action={
         archived ? undefined : (
-          <span className={g.headActions}>
-            {isVersus(tracker) && (
-              <Button variant="text" size="sm" onClick={() => setWho(true)} aria-label="Change who you are playing">
-                Change
-              </Button>
-            )}
-            <Button
-              variant="text"
-              size="sm"
-              icon={<Icons.close size={16} />}
-              onClick={async () => {
-                const res = await match.discard(live)
-                // Discard goes with the match: "Start a match" in the foot is what is left.
-                if (res?.ok) focusGameFoot()
-              }}
-              aria-label="Discard this match"
-            >
-              Discard
-            </Button>
-          </span>
+          <Menu
+            label="More for this match"
+            items={[
+              ...(isVersus(tracker) ? [{ label: "Change who you're playing", onSelect: () => setWho(true) }] : []),
+              {
+                label: 'Discard the match',
+                separated: isVersus(tracker),
+                onSelect: async () => {
+                  const res = await match.discard(live)
+                  // The menu goes with the match: "Start a match" in the foot is what is left.
+                  if (res?.ok) focusGameFoot()
+                },
+              },
+            ]}
+          />
         )
       }
     >

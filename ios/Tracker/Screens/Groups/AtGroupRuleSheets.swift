@@ -68,7 +68,7 @@ private struct RuleOrder: View {
             GroupSheetBody {
                 ConceptList(label: AtGroupAdmin.rules.title) {
                     ForEach(rules) { rule in
-                        RuleOrderRow(
+                        MovableRow(
                             title: rule.title, place: model.place(of: rule), isFirst: rule.id == rules.first?.id, isLast: rule.id == rules.last?.id
                         ) { say(model.move(rule.rkey, by: $0)) }
                     }
@@ -86,43 +86,8 @@ private struct RuleOrder: View {
         }
     }
 
-    /// Over what VoiceOver says of the button pressed.
     private func say(_ words: String?) {
-        guard let words else { return }
-        var said = AttributedString(words)
-        said.accessibilitySpeechAnnouncementPriority = .high
-        AccessibilityNotification.Announcement(said).post()
-    }
-}
-
-/// A rule's title, then up and down. Holding it drags it, and VoiceOver hears
-/// its place and moves it from the row too.
-private struct RuleOrderRow: View {
-    let title: String
-    let place: String
-    let isFirst: Bool
-    let isLast: Bool
-    /// -1 is up, 1 down.
-    let move: (Int) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        // At the largest text the buttons go under the title.
-        let isLarge = textSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: Space.s2))
-        layout {
-            // As tall as a check-in's, with room round the buttons.
-            ListRow(title: title, size: .lg).placed(place)
-                .accessibilityActions {
-                    if !isFirst { Button("Move up") { move(-1) } }
-                    if !isLast { Button("Move down") { move(1) } }
-                }
-                // Before its buttons, which are as tall as it.
-                .accessibilitySortPriority(1)
-            MoveButtons(name: title, isFirst: isFirst, isLast: isLast, place: place, move: move)
-                .padding(isLarge ? EdgeInsets(top: 0, leading: 6, bottom: 10, trailing: 0) : EdgeInsets())
-        }
-        .accessibilityElement(children: .contain)
+        if let words { MovableRow.say(words) }
     }
 }
 

@@ -426,7 +426,7 @@ else {
   await check('the feeds: a long list goes in several reads, and nobody left out shows', async () => {
     const crowd = Array.from({ length: 400 }, (_, i) => `did:plc:c${i}`)
     const asked = []
-    const F = await feeds({ ...rest, trackerapp_follow_edges: [], trackerapp_block_edges: [], trackerapp_entry_records: crowd.map((d, i) => entry(d, i)) }, asked)
+    const F = await feeds({ ...rest, trackerapp_follow_edges: [], trackerapp_block_edges: [], trackerapp_feed_entries: crowd.map((d, i) => entry(d, i)) }, asked)
     const got = await F.loadFollowingFeed({ did: ME, followees: crowd, limit: 40 })
     eq([got.items.length, got.followingCount, got.items[0].uri, got.items[39].uri], [40, 400, 'at://did:plc:c399/e/399', 'at://did:plc:c360/e/360'], 'the newest of all of them')
     ok(asked.every((q) => !(q.in > 150)), `no read names more than fits an address (${Math.max(...asked.map((q) => q.in || 0))})`)
@@ -435,6 +435,22 @@ else {
     eq([page.length, page[0].uri], [40, 'at://did:plc:c99/e/99'], 'the page is filled past them')
     const next = await F.loadGlobalFeed({ viewerDid: ME, blockedDids: crowd.slice(100), localOutgoing: true, limit: 40, before: page[39].indexedAt || entry('x', 60).indexed_at })
     ok(next.length > 0 && next.every((i) => Number(i.uri.split('/').pop()) < 60), 'and the next goes on from there')
+  })
+
+  await check('the feeds: read from sql/033’s view alone; without it they say they couldn’t load', async () => {
+    const all = { ...rest, trackerapp_follow_edges: [], trackerapp_block_edges: [], trackerapp_entry_records: [entry(KIM, 1)] }
+    const reads = async (tables) => {
+      const asked = []
+      const F = await feeds(tables, asked)
+      let failed = 0
+      const onError = () => failed++
+      const got = [await F.loadGlobalFeed({ viewerDid: ME, onError }), (await F.loadFollowingFeed({ did: ME, followees: [KIM], onError })).items, await F.loadUserFeed({ did: KIM, viewerDid: ME, onError })]
+      ok(asked.every((q) => q.table !== 'trackerapp_entry_records'), 'the entry table is never asked: it can’t say whose tracker went off their profile')
+      return [got.map((g) => g.length), failed]
+    }
+    eq(await reads({ ...all, trackerapp_feed_entries: [] }), [[0, 0, 0], 0], 'what the view leaves out stays out')
+    eq(await reads({ ...all, trackerapp_feed_entries: [entry(KIM, 1)] }), [[1, 1, 1], 0])
+    eq(await reads(all), [[0, 0, 0], 3], 'no view: an error, not an empty feed')
   })
 
   await check('the feeds: more than 1,000 people who blocked you are all read', async () => {

@@ -60,6 +60,19 @@ has it at `acf0bef2` (commits `018aae2`, `e847ba2`, `9d88e81` and, for
 `ColourSheet.jsx`, and the new `utils/pickers.js` (10 §7.1, §9.4; 12 §10.4,
 §10.4.1, §10.4.2, §11). Its rulings are C-285 to C-289.
 
+**Old check-ins follow their tracker (web D-38, P15.1 and P15.2; 2026-12-30).**
+A tracker taken off its owner's profile takes its old check-ins with it. The
+specs follow the web's `201f7a92`: `services/feedService.js` reads the view
+`trackerapp_feed_entries` (`sql/033`; 03 §1.13, §2.6), `utils/feedItem.js`'s new
+`entryOnProfile` (06), the friend card's More and the entry's page (13), and the
+note in a tracker's Sharing (12). It needed no ruling: the two apps do the same.
+
+**From the web's polish of 2026-12-29 (`574c75f2`)**, its two rules and not its
+drawing: what a load brings in is never celebrated (`completions.js#rebaseOnLoad`;
+04 2.18.3, 11 §2.11), and one confirmation toast at a time (02 §2.24). Not
+carried: a toast pushed away with a swipe, and the motion where a view, a figure
+or a check-in's card changes in place.
+
 Contents: 0 decisions recap · 1 repository layout · 2 targets, identifiers,
 entitlements, Info.plist · 3 canonical core types · 4 module ownership (every
 file, plus the backend, SQL and web files outside `ios/`) · 5 rename table ·
@@ -1922,7 +1935,7 @@ take the 10th App Shortcut.
 | `Tracker/Screens/Landing/` | `LandingView.swift`, `LandingSampleTile.swift` (replaces `SampleMoodCard.swift`: the landing is a board since P7.5), `DataLevelsView.swift`, `LegalLinks.swift` (`Privacy policy` · `Terms of use` · `Contact`, also drawn by 13's About section, C-194) | 11 |
 | `Tracker/Screens/Auth/` | `AuthFrame.swift`, `BrandMark.swift`, `SignInView.swift`, `CreateAccountView.swift`, `HandleField.swift` | 11 |
 | `Tracker/Screens/Accounts/` | `AccountsSheet.swift` (11 §11.3, opened by `openAccounts`), `AccountFace.swift` (`AccountFace`, `AccountRow`), `IdentityLookup.swift` (`useIdentityLookup.js`) | 11 |
-| `Tracker/Screens/Shared/` | `TrackerGlyphView.swift` (was 11 `TrackerGlyph`), `NotFoundView.swift` (11); `LoadNoticeView.swift`, `MissingRecordView.swift` (`MissingRecordView`, `TryAgainButton`, `.refusedCard(uri:active:)`) (12, added 2026-11-22); `EmojiSheet.swift` (12 §10.4.1), `ColourSheet.swift` (12 §10.4.2), `SolidPage.swift` (12, 10); `BskyGraphChoices.swift` (27 §4); `RouteFigureView.swift` (a workout's route through 10's `RouteLine`, 12 §7.12) (12) | 11, 12, 27 |
+| `Tracker/Screens/Shared/` | `TrackerGlyphView.swift` (was 11 `TrackerGlyph`), `NotFoundView.swift` (11); `LoadNoticeView.swift`, `MissingRecordView.swift` (`MissingRecordView`, `TryAgainButton`, `.refusedCard(uri:active:)`) (12, added 2026-11-22); `EmojiSheet.swift` (12 §10.4.1), `ColourSheet.swift` (12 §10.4.2), `SolidPage.swift` (12, 10); `OrderList.swift` (`OrderList`, `MovableRow`, `OrderButton`; 12 §8.3); `BskyGraphChoices.swift` (27 §4); `RouteFigureView.swift` (a workout's route through 10's `RouteLine`, 12 §7.12) (12) | 11, 12, 27 |
 | `Tracker/Screens/Trackers/` | `TrackersScreen.swift`, `TrackersHeader.swift`, `TrackersListView.swift`, `TrackerListRow.swift`, `TrackersStateViews.swift`, `GroupSelect.swift`, `NewAreaSheet.swift`, `NewAreaViewModel.swift` (New area, 12 §3.2; `FolderSheet.swift` and `FolderMenu.swift` removed), `BoardView.swift`, `BoardTileView.swift`, `BoardInspector.swift`, `TrackersListViewModel.swift`, `BoardViewModel.swift` (12's `TrackersViewState.swift` → TrackerKit) | 12 |
 | `Tracker/Screens/Area/` | `AreaRouteView.swift`, `AreaView.swift`, `AreaViewModel.swift` (`useArea`), `AreaSheets.swift` (`AddToAreaSheet`, `AreaDetailsSheet`, `DeleteAreaSheet`) (an area's page, 12 §3.3 to §3.7) | 12 |
 | `Tracker/Screens/Boards/` | `BoardControls.swift`, `BoardControlsViewModel.swift`, `BoardNameSheet.swift`, `DeleteBoardSheet.swift`, `DashboardView.swift`, `DashboardViewModel.swift`, `WidgetTileView.swift`, `ChartPicture.swift`, `ArrangeList.swift`, `ChartSheet.swift`, `ChartSheetViewModel.swift`, `BoardUndo.swift` | 12 |

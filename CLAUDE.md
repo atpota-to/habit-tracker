@@ -39,7 +39,7 @@ Trackers · Friends · You), specified in `docs/design/`:
 - `docs/design/plan.md`: the phased build plan with checkboxes. Read its
   "Next session: start here" section first (what's left and in what order),
   then pick the next unchecked item, tick it and log the session in the same PR.
-- `docs/design/decisions.md`: product decisions D-1 to D-37, all
+- `docs/design/decisions.md`: product decisions D-1 to D-38, all
   decided (D-36's numbered details are defaults). Ask the owner rather than
   guessing an undecided one.
 - `docs/design/artboards/*.dc.html` and `png/`: the reference artboards.
@@ -82,8 +82,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
     is an area's page, P8.4; `tracker/workout/` a workout's Import from a
     file, P8.6; `accounts/` the accounts on this device, P9.1; `library/` the
     book and film sheets and a library tracker's page parts, P10), and `shared/` for what several draw
-    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, and
-    `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
+    (`TrackerGlyph`, `MissingRecord`, `LoadNotice`, `RouteFigure`, `OrderList`, a
+    list while its order is changed, and `EmojiSheet` and `ColourSheet`, a tracker's two pickers, D-37).
   - `hooks/` (view hooks over the store), `services/` (PDS, AppView, Bluesky and
     BFF calls; `routeFiles.js` and `routeParse.worker.js`, the one Web Worker,
     reading GPX and FIT files for an import, P8.6; `catalogService.js` and
@@ -116,6 +116,14 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   A push to `main` that touches it deploys it (`.github/workflows/consumer.yml`,
   `droplet/`; its `README.md`, "Deploy"): apply new SQL first, and don't edit it
   on the server.
+- `group-host/`: how to run an Atmosphere Groups host of our own (Bluesky's
+  group-host, pinned, on a droplet of its own at `groups.ethogram.app`, a
+  group's address `<name>.ethogram.app`): the settings, the proxy, and the
+  setup, upgrade and backup scripts. Installed 2026-12-31 on the droplet
+  `ethogram-groups`, and where New group starts groups since then. This folder is the
+  source: change a file here and send it, never on the droplet. Its
+  `README.md` says where it stands, and the one rule it puts on everything
+  else: nothing of ours sets a cookie for `.ethogram.app`.
 - `mcp/`: an MCP server that reads and logs to your own repo directly (`whoami`,
   `list_trackers`, `get_entries`, `log`, `log_session`, `log_note`, `log_row`,
   `clear_day`; number, time, list and dataset trackers; `log` and `log_row` take
@@ -131,7 +139,7 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and `elevation` with a `unit`; `get_entries` returns a workout row's public
   route as `route`, its polyline as stored, never a route kept in the
   private space, P8.6).
-- `sql/`: Supabase migrations `001` to `032`: `001`/`002` the BFF session tables
+- `sql/`: Supabase migrations `001` to `033`: `001`/`002` the BFF session tables
   (required for auth), `010` onwards the AppView's tables and views (`016`
   supporters, `021` moderation, `022` time, `023` game, `025` units, `026`
   routes, `027` App Store supporters: `trackerapp_supporters` becomes a view;
@@ -141,7 +149,8 @@ removed at P7.1; nothing in the code follows them. The shell lives under
   and the private tables only the backend touches (`021`'s reports, `024`'s
   push reminders, `025_oauth_scopes`' connected collections, `027`'s supporter
   entitlements and App Store tables, `028`'s accounts that are away, `029`'s
-  group invites by push). `032` is Bluesky follows and blocks. All objects live in a dedicated **`trackerapp` Postgres schema**
+  group invites by push). `032` is Bluesky follows and blocks, `033` the view the
+  feeds read (one that adds a column to the entry table makes it again). All objects live in a dedicated **`trackerapp` Postgres schema**
   (see Conventions); what is applied where: `docs/SETUP.md`.
 - `scripts/`: `validate-lexicons.js`; the check scripts (`check-*.mjs`, under
   Commands); `build-emojis.js`; `icons/` (the SVG masters, `render-icons.mjs`);
@@ -560,7 +569,8 @@ All PDS records are world-readable and on the firehose. `visibility:'unlisted'` 
 keeps a tracker off this app's **broadcast surfaces** (the global activity feed and
 public profiles); it is **not** encryption. The consumer ingests **all** records
 into the AppView; `visibility` is a *discoverability* flag applied at the surface
-(feed/profile queries filter `visibility='public'`), while social contexts a user
+(the feeds and profiles read `trackerapp_feed_entries`, `sql/033`: an entry shows
+only while it and its tracker are both public, D-38), while social contexts a user
 opts into (challenges, shared trackers) and their own views read regardless. AppView
 reads are permissive (the data is already public on the firehose). Some contexts
 (joining a challenge, sharing a tracker) imply sharing, so those flows shouldn't
@@ -608,7 +618,9 @@ effective date), drawn by `src/screens/legal/LegalPage.jsx`, public signed out
 About section, and named in the OAuth client metadata as `policy_uri` and
 `tos_uri` (`backend/lib/config.js#legalUris`). A change to what the app or the
 server keeps, where data goes, or which services it uses should be carried
-into those pages, with `POLICY_DATE` moved on.
+into those pages, with `POLICY_DATE` moved on. That includes the group host
+(`group-host/`): how long it keeps logs and backups are periods the policy
+names (`docs/design/account-deletion.md` §15.1).
 
 ## Frontend state & offline
 
@@ -868,8 +880,8 @@ through their rkey-addressed actions below, which the per-day paths refuse.
 **Projects** (`…project`, no entries): its `milestones[]` (see Conventions), each
 optionally linked to a goal-carrying tracker. On its page: the steps as
 checkboxes, a linked step ticking itself (read only, with Relink when the link is
-broken), the pace against the finish-by date, and Edit steps (rename, Move up and
-Move down, link, unlink, remove with Undo) (`screens/tracker/project/`,
+broken), the pace against the finish-by date, and Edit steps (rename, link, unlink,
+remove with Undo; Change the order, `screens/shared/OrderList.jsx`) (`screens/tracker/project/`,
 `hooks/useProjectSteps.js`, `utils/projectSteps.js`). Project has no goal of its own.
 
 **Auto-tracking (connections).** A **`number`** tracker (Number-only,
@@ -1950,8 +1962,10 @@ only guesses what to offer; a refusal is said in the host's words
 (`groupErrorWords`).
 
 Gated on both `ENABLE_SPACES` and `ENABLE_GROUPS`, with `GROUP_HOST_URL` naming
-the host New group starts groups on (`https://canopy.site` in production; unset,
-groups can be joined and run but not started). `/oauth/session`'s
+the host New group starts groups on (`https://groups.ethogram.app` in production
+since 2026-12-31, the host of our own in `group-host/`; `https://canopy.site`
+before it, where groups started earlier stay; unset, groups can be joined and
+run but not started). `/oauth/session`'s
 `capabilities` says `groups`, `groupHost`, `groupGrant` (false for a sign-in
 from before groups were on: sign out and in again) and `groupNotify`. Sign-in
 adds the published set `include:org.atgrp.authParticipate`, a grant to list your
@@ -2017,13 +2031,10 @@ to differ from the web is a ruling in `00` §7 (C-1 on); a question only the
 owner can answer is in §8 (I-1 on), with what the app does until then.
 
 What has been checked: it was built between 21 and 26 December 2026 on a
-Mac with Xcode 27.2, and its last whole test run was on 28 and 29 December,
-over the web's `acf0bef2` with private spaces in the live form (C-290) and
-Atmosphere Groups (D-34, C-291 to C-302; `port/13-screens-social-you.md`
-§6.10) on top: the package, `TrackerTests` and `TrackerUITests` on an iPhone
-and an iPad simulator (`docs/ios/README.md`, "Status", has the counts). That
-was also the first Xcode build and run of Bluesky follows and blocks (D-36)
-and of emoji and any colour (D-37). An unsigned release archive passes
+Mac with Xcode 27.2, and its last whole test run was on 30 December, over the
+web's `349a8a6d` with D-38 carried in: the package, `TrackerTests` and
+`TrackerUITests` on an iPhone and an iPad simulator (`docs/ios/README.md`,
+"Status", has the counts). An unsigned release archive passes
 `ios/Tools/check-release.mjs`; nothing has been signed or uploaded. It has
 been seen only in simulators, never on a device; nobody has signed in to a
 real account with it, nothing has been bought, and its spaces and groups have
@@ -2050,7 +2061,7 @@ and `hooks/`. The
 theme is System, Light or Dark (`app/theme.js`, `preferences.theme`).
 
 **Deferred.** The deploy steps nothing in the code can do (`plan.md`; the SQL
-through `sql/032` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
+through `sql/033` is applied, `docs/SETUP.md`; 027 went in on 2026-12-17,
 minutes after the backend that needs it, and a backend from before 027 must
 never run again: its webhook would drop Stripe's events unretried,
 `docs/SUPPORTERS.md`): the `APPSTORE_*` settings for App Store supporters, a

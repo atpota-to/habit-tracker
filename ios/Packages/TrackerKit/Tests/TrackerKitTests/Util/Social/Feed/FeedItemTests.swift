@@ -103,6 +103,38 @@ import Testing
         FeedWords.detailText(item, locale: Units.enUS, viewer: viewer)
     }
 
+    // MARK: What shows on your profile (D-38)
+
+    @Test func aCheckinShowsOnlyWhileItsTrackerIsPublicToo() {
+        func at(_ visibility: JSONValue?) -> TrackerRef {
+            var run = Self.run
+            run.value["visibility"] = visibility
+            return run
+        }
+        let rows = ["public", "unlisted", nil, ""].enumerated().map { at, visibility -> EntryRef in
+            var row = Self.entries[Self.run.uri]![1]
+            row.uri += "v\(at)"
+            row.rkey += "v\(at)"
+            row.value["visibility"] = visibility.map(JSONValue.string)
+            return row
+        }
+        func shows(_ tracker: TrackerRef?) -> [Bool] { rows.map { FeedItem.entryOnProfile(tracker, $0) } }
+        #expect(shows(at("public")) == [true, false, true, true], "a public tracker: each entry says, else the tracker")
+        #expect(shows(at("unlisted")) == [false, false, false, false], "off your profile: its old public ones go with it")
+        #expect(shows(at(nil)) == [false, false, false, false], "no visibility saved reads as off your profile")
+        #expect(shows(nil) == [false, false, false, false], "no tracker")
+        var secret = Self.secret
+        secret.value["visibility"] = "public"
+        #expect(!FeedItem.entryOnProfile(secret, rows[0]), "in a space: never")
+        // A finished step has no entry: its project says.
+        #expect(FeedItem.entryOnProfile(at("public"), nil) && !FeedItem.entryOnProfile(at("unlisted"), nil))
+
+        func mine(_ tracker: TrackerRef) -> Int {
+            FeedItem.mine(trackers: [tracker], entriesByTracker: [tracker.uri: rows], did: Self.DID, now: Self.NOW).count
+        }
+        #expect(mine(at("public")) == 3 && mine(at("unlisted")) == 0, "your own items say the same")
+    }
+
     // MARK: Readings
 
     @Test func entryText() throws {

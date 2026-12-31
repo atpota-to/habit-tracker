@@ -41,6 +41,7 @@ import {
   ListRow,
   Loading,
   MainColumn,
+  Menu,
   PageColumns,
   PrivacyNote,
   Rail,
@@ -148,7 +149,7 @@ function Head({ did, entry, name, handle, avatarUrl, state, busy, onAct, onDecli
                 {words.action}
               </Button>
               {state === 'invited' && onDecline && (
-                <Button variant="text" onClick={offline ? () => pushToast(NEEDS_NET, 'info') : onDecline} aria-disabled={offline || undefined}>
+                <Button variant="secondary" onClick={offline ? () => pushToast(NEEDS_NET, 'info') : onDecline} aria-disabled={offline || undefined}>
                   Turn down
                 </Button>
               )}
@@ -234,18 +235,15 @@ function MembersBlock({ entry, myDid, abilities, signedIn, offline, onRoles, onR
                 linkAs={Link}
                 trailing={
                   mayRoles || mayRemove ? (
-                    <span className={a.requestActions}>
-                      {mayRoles && (
-                        <Button variant="text" size="sm" onClick={offlineGuard(offline, () => onRoles({ member: m, name }))} aria-disabled={offline || undefined} aria-label={`Roles for ${name}`}>
-                          Roles
-                        </Button>
-                      )}
-                      {mayRemove && (
-                        <Button variant="text" size="sm" onClick={offlineGuard(offline, () => onRemove({ did: m.did, name }))} aria-disabled={offline || undefined} aria-label={`Remove ${name} from the group`}>
-                          Remove
-                        </Button>
-                      )}
-                    </span>
+                    <Menu
+                      label={`More for ${name}`}
+                      items={[
+                        ...(mayRoles ? [{ label: 'Change roles', icon: <Icons.edit size={18} />, onSelect: offlineGuard(offline, () => onRoles({ member: m, name })) }] : []),
+                        ...(mayRemove
+                          ? [{ label: 'Remove from group', icon: <Icons.close size={18} />, onSelect: offlineGuard(offline, () => onRemove({ did: m.did, name })), separated: mayRoles }]
+                          : []),
+                      ]}
+                    />
                   ) : undefined
                 }
               />
@@ -391,7 +389,7 @@ function RequestsBlock({ groupDid, entry, offline }) {
                 <Button size="sm" onClick={() => act(admit, (n) => `${n} is in.`)} busy={busy === r.member} busyLabel="Letting in" aria-label={`Let in ${name}`}>
                   Let in
                 </Button>
-                <Button variant="text" size="sm" onClick={() => act(deny, (n) => `${n}’s request is turned down.`)} aria-label={`Turn down ${name}’s request`}>
+                <Button variant="secondary" size="sm" onClick={() => act(deny, (n) => `${n}’s request is turned down.`)} aria-label={`Turn down ${name}’s request`}>
                   Turn down
                 </Button>
               </div>
@@ -461,11 +459,11 @@ function ManageBlock({ groupDid, entry, name, abilities, session, trackerSpace, 
         </List>
         <p className={a.small}>You’re signed in as the group on this app.</p>
         <div className={a.manageButtons}>
-          <Button variant="text" size="sm" onClick={guard(onSignOut)} aria-disabled={offline || undefined}>
+          <Button variant="secondary" size="sm" onClick={guard(onSignOut)} aria-disabled={offline || undefined}>
             Sign out as the group
           </Button>
           {abilities.deleteGroup && (
-            <Button variant="text" size="sm" onClick={guard(() => open('delete'))} aria-disabled={offline || undefined}>
+            <Button variant="secondary" size="sm" onClick={guard(() => open('delete'))} aria-disabled={offline || undefined}>
               Delete the group
             </Button>
           )}

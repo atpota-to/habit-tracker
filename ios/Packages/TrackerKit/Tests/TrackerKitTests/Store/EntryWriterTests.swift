@@ -125,7 +125,8 @@ import Testing
         store.clearDay(posts)
         #expect(world.messages == [words] && world.queued.isEmpty && store.entriesByTracker.isEmpty)
         #expect(store.editDay(posts, date: Self.today, value: 1).refusal == .connected && !store.stepCounter(posts).ok)
-        #expect(world.messages == [words, words, words] && world.haptics.felt.isEmpty)
+        #expect(world.toasts.toasts.map(\.message) == [words, words, words] && world.messages == [words], "each says it, and only the last is up")
+        #expect(world.haptics.felt.isEmpty)
     }
 
     /// §5.16 5.

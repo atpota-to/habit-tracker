@@ -38,11 +38,12 @@ nonisolated final class LogSheetTests: XCTestCase {
         figure.tap()
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.typeText("7.5")
-        let log = app.buttons["Log 7.5 km"]
+        // Short of the week's 20 km: "Goal reached" would take this toast's place.
+        field.typeText("2.5")
+        let log = app.buttons["Log 2.5 km"]
         XCTAssertTrue(log.waitForExistence(timeout: 5))
         log.tap()
-        XCTAssertTrue(app.staticTexts["Logged 7.5 km of Run"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Logged 2.5 km of Run"].waitForExistence(timeout: 10))
     }
 
     /// A figure is typed as its region writes one: a German "1.500" is fifteen
@@ -60,7 +61,8 @@ nonisolated final class LogSheetTests: XCTestCase {
             let log = app.buttons["Log \(value) km"]
             XCTAssertTrue(log.waitForExistence(timeout: 5), "\(region): \(value), not \(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Log '")).allElementsBoundByIndex.map(\.label))")
             log.tap()
-            XCTAssertTrue(app.staticTexts["Logged \(value) km of Run"].waitForExistence(timeout: 10), "\(region): \(value)")
+            // Over the week's 20 km, as 1.5 wouldn't be: said in place of "Logged".
+            XCTAssertTrue(app.staticTexts["Goal reached · Run"].waitForExistence(timeout: 10), "\(region): \(value)")
         }
     }
 

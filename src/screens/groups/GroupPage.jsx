@@ -15,7 +15,8 @@
 //     opens with the group chosen);
 //   - Members: who is in it (spaceStore#loadMembers; a member who isn't the
 //     owner may be refused the list, and the page says so). The owner adds
-//     people (the people picker) and removes them, each with a confirm;
+//     people (the people picker) and removes them (each person's three dots),
+//     each with a confirm;
 //   - a group of yours without a name (New group stopped before writing it)
 //     gets Name it, with the name you typed ready (spaceStore#nameGroup);
 //     coming from that New group, the people it didn't add wait in Add
@@ -27,8 +28,8 @@
 //   - the not-encrypted sentence, verbatim (decision D-8).
 //
 // Changing who is in it is NET (spaceStore toasts its own failures): offline
-// the buttons stay in reach (aria-disabled) and a line beside them says why
-// (architecture rule 8). A read that failed says so with Try again, and
+// Add people (aria-disabled) and each person's menu stay in reach, and a line
+// beside them says why, as does a press (architecture rule 8). A read that failed says so with Try again, and
 // "needs a connection" only while offline. Leaving a group you don't own has
 // no call yet (atproto Spaces has no "leave"), so it isn't offered.
 import { useId, useRef, useState } from 'react'
@@ -44,6 +45,7 @@ import {
   ListRow,
   Loading,
   MainColumn,
+  Menu,
   PageColumns,
   PrivacyNote,
   Rail,
@@ -220,7 +222,7 @@ export function ChallengesBlock({ group, now, owner, desk, myDid, onRetry }) {
 function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, onRemove, onRetry, desk }) {
   const dids = (group.memberList || []).map((m) => m.did)
   const people = useProfiles(dids)
-  // Offline the owner's buttons stay in reach and point at the line that says why.
+  // Offline Add people and each person's menu stay in reach and point at the line that says why.
   const netId = useId()
   const offline = online === false
   let body
@@ -254,16 +256,17 @@ function MembersBlock({ group, owner, authority, myDid, online, loaded, onAdd, o
               linkAs={Link}
               trailing={
                 owner && !you ? (
-                  <Button
-                    variant="text"
-                    size="sm"
-                    onClick={() => (offline ? pushToast('Changing who’s in it needs a connection.', 'info') : onRemove({ did, name }))}
-                    aria-disabled={offline || undefined}
-                    aria-describedby={offline ? netId : undefined}
-                    aria-label={`Remove ${name} from the group`}
-                  >
-                    Remove
-                  </Button>
+                  <Menu
+                    label={`More for ${name}`}
+                    describedBy={offline ? netId : undefined}
+                    items={[
+                      {
+                        label: 'Remove from group',
+                        icon: <Icons.close size={18} />,
+                        onSelect: () => (offline ? pushToast('Changing who’s in it needs a connection.', 'info') : onRemove({ did, name })),
+                      },
+                    ]}
+                  />
                 ) : undefined
               }
             />

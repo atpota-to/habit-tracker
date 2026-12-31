@@ -52,6 +52,15 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         button.tap()
     }
 
+    /// What a member's three dots hold.
+    @MainActor private func press(_ item: String, inMenuOf name: String, in app: XCUIApplication) {
+        press("More for \(name)", in: app)
+        let button = app.buttons[item].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "\(name): \(item)")
+        _ = settled(button)
+        button.tap()
+    }
+
     /// A sheet's own button, beside the way out of it, once the sheet stands
     /// still: a keyboard on its way up takes it along.
     @MainActor private func press(_ name: String, beside way: String, in app: XCUIApplication) {
@@ -90,10 +99,10 @@ nonisolated final class AtGroupsUITests: XCTestCase {
     }
 
     /// A question, kept from and then answered.
-    @MainActor private func ask(_ opener: String, _ question: String, keep: String, go: String, in app: XCUIApplication) {
+    @MainActor private func ask(_ opener: String, inMenuOf name: String? = nil, _ question: String, keep: String, go: String, in app: XCUIApplication) {
         let title = app.staticTexts[question].firstMatch
         for answer in [keep, go] {
-            press(opener, in: app)
+            if let name { press(opener, inMenuOf: name, in: app) } else { press(opener, in: app) }
             XCTAssertTrue(title.waitForExistence(timeout: 10), answer)
             // The page may have a button of the same name under it.
             press(answer, beside: answer == go ? keep : go, in: app)
@@ -229,7 +238,7 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["More: report the group"].exists, "it is yours to run")
 
         app.swipeDown(velocity: .fast)
-        press("Roles for Rowan", in: app)
+        press("Change roles", inMenuOf: "Rowan", in: app)
         let admin = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Admin'")).firstMatch
         XCTAssertTrue(admin.waitForExistence(timeout: 10))
         _ = settled(admin)
@@ -238,9 +247,9 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         XCTAssertTrue(says(app, "Rowan’s roles are saved.").waitForExistence(timeout: 20))
         isClosed(app)
 
-        ask("Remove Imani from the group", "Remove Imani from Saturday Long Run?", keep: "Keep them", go: "Remove", in: app)
+        ask("Remove from group", inMenuOf: "Imani", "Remove Imani from Saturday Long Run?", keep: "Keep them", go: "Remove", in: app)
         XCTAssertTrue(says(app, "Imani is out of Saturday Long Run.").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Remove Imani from the group"].firstMatch.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["More for Imani"].firstMatch.waitForNonExistence(timeout: 10))
 
         press("Who can join", in: app)
         let anyone = button("Anyone can join", in: app)
@@ -501,7 +510,7 @@ nonisolated final class AtGroupsUITests: XCTestCase {
     @MainActor func testNothingOffline() {
         var app = open("group:longrun", Self.running + ["-offline", "told"])
         let waits = says(app, "This needs a connection.")
-        for name in ["Let in Jo", "Who can join", "Roles for Rowan"] {
+        for name in ["Let in Jo", "Who can join", "More for Rowan"] {
             XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 60), name)
         }
         app.goOffline()
@@ -511,7 +520,12 @@ nonisolated final class AtGroupsUITests: XCTestCase {
             XCTAssertTrue(waits.waitForExistence(timeout: 10), name)
             XCTAssertTrue(waits.waitForNonExistence(timeout: 20), "one toast at a time")
         }
-        XCTAssertFalse(app.buttons["Close"].exists, "no sheet opened")
+        for item in ["Change roles", "Remove from group"] {
+            press(item, inMenuOf: "Rowan", in: app)
+            XCTAssertTrue(waits.waitForExistence(timeout: 10), item)
+            XCTAssertTrue(waits.waitForNonExistence(timeout: 20), "one toast at a time")
+        }
+        XCTAssertFalse(app.buttons["Close"].exists || app.buttons["Cancel"].exists || app.buttons["Keep them"].exists, "no sheet opened")
         XCTAssertTrue(app.buttons["Let in Jo"].firstMatch.exists, "Jo still waits")
         press("Leave the group", in: app)
         XCTAssertFalse(app.staticTexts["Leave Saturday Long Run?"].firstMatch.waitForExistence(timeout: 2))
@@ -605,13 +619,15 @@ nonisolated final class AtGroupsUITests: XCTestCase {
     /// that only a press on the page opens.
     private struct Sheet {
         let route: String, kind: String?, opens: String?, here: String, reads: [String]
+        /// Whose three dots hold what opens it.
+        var member: String?
 
         init(_ kind: String, of group: String = "longrun", opens: String? = nil, here: String, _ reads: [String]) {
             (self.route, self.kind, self.opens, self.here, self.reads) = ("group:\(group)", kind, opens, here, reads)
         }
 
-        init(on route: String, opens: String, here: String, _ reads: [String]) {
-            (self.route, kind, self.opens, self.here, self.reads) = (route, nil, opens, here, reads)
+        init(on route: String, opens: String, inMenuOf member: String? = nil, here: String, _ reads: [String]) {
+            (self.route, kind, self.opens, self.member, self.here, self.reads) = (route, nil, opens, member, here, reads)
         }
 
         var place: String { [kind ?? route, opens].compactMap(\.self).joined(separator: ", ") }
@@ -636,7 +652,7 @@ nonisolated final class AtGroupsUITests: XCTestCase {
         Sheet("leave", here: "Stay", ["Leave Saturday Long Run?", "Stay", "Leave"]),
         Sheet("delete", here: "Keep it", ["Delete Saturday Long Run?", "Keep it", "Delete the group"]),
         Sheet("ask", of: "track", here: "Message", ["Ask to join Tuesday Track Club", "Message", "Cancel", "Ask to join"]),
-        Sheet(on: "group:longrun", opens: "Roles for Rowan", here: "Pace setter", ["Rowan’s roles", "Admin", "Pace setter", "Cancel", "Save"]),
+        Sheet(on: "group:longrun", opens: "Change roles", inMenuOf: "Rowan", here: "Pace setter", ["Rowan’s roles", "Admin", "Pace setter", "Cancel", "Save"]),
         Sheet(on: "/friends/groups", opens: "Join a group", here: "Open it", ["Join a group", "The group’s handle", "Cancel", "Open it"]),
     ]
 
@@ -644,8 +660,9 @@ nonisolated final class AtGroupsUITests: XCTestCase {
     @MainActor private func open(_ sheet: Sheet, _ arguments: [String] = []) -> XCUIApplication {
         let app = open(sheet.route, Self.running + (sheet.kind.map { ["-sheet", "\(sheet.route)/\($0)"] } ?? []) + arguments)
         if let opener = sheet.opens, sheet.kind == nil {
-            XCTAssertTrue(app.buttons[opener].firstMatch.waitForExistence(timeout: 60), sheet.place)
-            press(opener, in: app)
+            let first = sheet.member.map { "More for \($0)" } ?? opener
+            XCTAssertTrue(app.buttons[first].firstMatch.waitForExistence(timeout: 60), sheet.place)
+            if let member = sheet.member { press(opener, inMenuOf: member, in: app) } else { press(opener, in: app) }
             XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 10), sheet.place)
         } else if let row = sheet.opens {
             let opener = button(row, in: app)
