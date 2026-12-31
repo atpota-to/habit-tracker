@@ -134,7 +134,12 @@
   line-height: var(--lh-row);
   font-weight: var(--fw-bold);
   color: var(--checkin-dim);
-  text-wrap: balance;
+}
+
+/* Each sentence is one piece: a tile too narrow for both on a line breaks
+   between them, and only a tile narrower than one sentence breaks inside. */
+.subLine {
+  display: inline-block;
 }
 
 .heroFoot {

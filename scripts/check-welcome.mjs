@@ -198,7 +198,9 @@ group('landing features · the headline’s second line, three cards, four short
   const notes = LF.FEATURE_NOTES
   const words = JSON.stringify([LF.HERO_SUB, LF.FEATURES_TITLE, cards, notes])
 
-  ok(LF.HERO_SUB.length <= 40 && /data/i.test(LF.HERO_SUB) && /account/i.test(LF.HERO_SUB) && /app/i.test(LF.HERO_SUB), `the second line is short, and says data, account and app (${LF.HERO_SUB})`)
+  ok(LF.HERO_SUB.length <= 48 && /\bown\b/i.test(LF.HERO_SUB) && /data/i.test(LF.HERO_SUB) && /apps?\b/i.test(LF.HERO_SUB), `the second line is short, and says whose the data is and that other apps use it (${LF.HERO_SUB})`)
+  eq(LF.HERO_SUB_LINES.join(' '), LF.HERO_SUB, 'the second line is its sentences, in order')
+  ok(LF.HERO_SUB_LINES.length === 2 && LF.HERO_SUB_LINES.every((l) => /^[A-Z].*\.$/.test(l) && l.length <= 28), 'two whole sentences, each short enough for a 320px phone’s tile, so the line breaks between them')
   eq(cards.map((c) => c.id), ['auto', 'challenges', 'groups'], 'the cards in order, the tracker that logs itself first (the wide one)')
   ok(cards.every((c) => c.title && c.text && c.sample && c.rows.length === 3), 'each card has a title, a sentence and a three-row sample')
   ok(cards.every((c) => c.text.length <= 160) && notes.every((n) => n.text.length <= 100), 'a card’s sentence and a shorter item stay short')

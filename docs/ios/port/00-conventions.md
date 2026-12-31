@@ -126,8 +126,10 @@ TrackerKit's tests were run there, and the app's Swift was parsed, not
 built, so nobody has seen the new icon or mark in a simulator.
 
 **The web's landing under its board, recut (2026-12-31).** Three web
-changes, none carried. (1) The headline has a second line, `Your data, your
-account, any app.` (`src/utils/landingFeatures.js#HERO_SUB`). (2) A section
+changes, none carried. (1) The headline has a second line, `You own the
+data. Other apps can use it too.`
+(`src/utils/landingFeatures.js#HERO_SUB_LINES`, the owner's pick; two
+sentences, the line breaking only between them). (2) A section
 follows the board, `What else it does` (`screens/landing/Features.jsx`):
 three cards with made-up sample rows, `Trackers that log themselves`,
 `Challenges` and `Groups` (tagged `Beta`), then four shorter items,
@@ -4168,14 +4170,14 @@ landing" at the end.
   `TimelineView` for the clock, VoiceOver names as the web's). **Default:
   (a)**, until it can be built and seen on a Mac. Touches 05, 10, 11.
 - **I-139 The landing's second line and What else it does** (2026-12-31).
-  On the web the headline has a second line (`Your data, your account, any
-  app.`), a section follows the board (`What else it does`: trackers that
+  On the web the headline has a second line (`You own the data. Other apps
+  can use it too.`), a section follows the board (`What else it does`: trackers that
   log themselves, challenges and groups as cards with sample rows, then
   check-ins, books and films, workouts and routes and agent access in a
   sentence or two each), and How your data works is three rows in one panel
   beside its heading where it was three cards. The iOS landing has none of
-  the three. Options: (a) left so; (b) the second line alone (one string
-  under the h1 in the headline cell); (c) all three (`landingFeatures.js`
+  the three. Options: (a) left so; (b) the second line alone (its two
+  sentences under the h1 in the headline cell, breaking between them); (c) all three (`landingFeatures.js`
   ported to TrackerKit with a fixture from an exporter, a features view
   from 10's rows, `DataLevelsView` as rows, each item's words checked
   against what the app itself has). **Default: (a)**, until it can be built

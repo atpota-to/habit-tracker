@@ -15,8 +15,13 @@
 import { knownSource } from './connection.js'
 import { GROUP_COPY } from '../constants/groups.js'
 
-/** The headline tile's second line: whose the data is, and that other apps read it. */
-export const HERO_SUB = 'Your data, your account, any app.'
+/**
+ * The headline tile's second line: whose the data is, and that other apps
+ * read it. Two sentences, kept apart so a narrow tile breaks between them
+ * and never inside one (the owner's pick of three, 2026-12-31).
+ */
+export const HERO_SUB_LINES = ['You own the data.', 'Other apps can use it too.']
+export const HERO_SUB = HERO_SUB_LINES.join(' ')
 
 export const FEATURES_TITLE = 'What else it does'
 

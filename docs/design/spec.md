@@ -1794,9 +1794,11 @@ Just you).
   more shown, less said). The page is one board of the sample week's real
   tiles, the headline its first cell: a tile on the check-in ink
   (`--checkin`, `data-surface="dark"`) holding the h1, a second line under
-  it in the display face on `--checkin-dim` ("Your data, your account, any
-  app.", `utils/landingFeatures.js#HERO_SUB`, 2026-12-31: who holds the
-  data and that other apps can read it, in six words), the way in on desktop
+  it in the display face on `--checkin-dim` ("You own the data. Other apps
+  can use it too.", `utils/landingFeatures.js#HERO_SUB_LINES`, 2026-12-31,
+  the owner's pick of three: two sentences, each one piece, so the line is
+  one on desktop and breaks between them on a phone, never inside one), the
+  way in on desktop
   (Create an account on the queue chip's fill, Sign in white) and "Sign in
   with Bluesky, or any Atmosphere account." On desktop the board is
   four across at DD3's 14px, rows at least a large tile tall (164px): the

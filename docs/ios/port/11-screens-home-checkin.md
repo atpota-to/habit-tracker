@@ -4103,8 +4103,8 @@ runs on under it:
      `AppInfo.tagline`; the web types them in the screen, not from the
      constant) and, under it, small `Sign in with Bluesky, or any Atmosphere
      account.` (`--checkin-dim`). (Since 2026-12-31 the web has a second
-     line between the two, `Your data, your account, any app.` Not carried:
-     00, I-139.)
+     line between the two, `You own the data. Other apps can use it too.`
+     Not carried: 00, I-139.)
    - A hidden heading (level 2) `A sample week`, then the first six tiles:
      Run and Mood wide (both columns; Run in the tile's row layout with its
      bars), Water, Stretch, Reading and Kitchen reno half width; a half tile

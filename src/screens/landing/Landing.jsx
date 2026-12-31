@@ -6,7 +6,8 @@
 // utils/landingSample.js#buildLandingWeek, run through the board's own tile
 // model), one of each way of keeping track, and a challenge's standings.
 // The headline's tile says in a second line whose the data is
-// (landingFeatures.js#HERO_SUB). Under the board, three sections: "What else
+// (landingFeatures.js#HERO_SUB_LINES, two sentences that break only
+// between them). Under the board, three sections: "What else
 // it does" (Features.jsx: trackers that log themselves, challenges and
 // groups as cards with a sample each, then four shorter items), how your
 // data works on the AT Protocol (your account's host, Public, Off your
@@ -42,7 +43,7 @@
 // No route of its own: the root's gate draws it at / while nobody is signed
 // in (app/AppRoot.jsx). Its main is data-screen="landing", in the signed-out
 // shell (data-shell="signin"), so the harness tells it from the sign-in page.
-import { useId, useMemo } from 'react'
+import { Fragment, useId, useMemo } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AlertIcon, Button, Card, DayBoxes, HBar, Icons, MiniBars, MiniLine, Ring, ScrollFoot, Standings, Tick, Tile, TileQuote, TileSession, TrendLine } from '../../ui'
 import SkipLink from '../../app/SkipLink.jsx'
@@ -58,7 +59,7 @@ import { dayKey } from '../../utils/dates.js'
 import Brand, { APP_NAME } from '../auth/Brand.jsx'
 import { returnPathFor, signInErrorWords } from '../auth/authWords.js'
 import { useDocumentTitle } from '../../hooks/useDocumentTitle.js'
-import { FEATURES_TITLE, HERO_SUB } from '../../utils/landingFeatures.js'
+import { FEATURES_TITLE, HERO_SUB_LINES } from '../../utils/landingFeatures.js'
 import DataLevels from './DataLevels.jsx'
 import Features from './Features.jsx'
 import IosSoon from './IosSoon.jsx'
@@ -231,7 +232,14 @@ export default function Landing() {
                   <h1 id={titleId} className={s.title}>
                     Track anything in your life, alone or with friends.
                   </h1>
-                  <p className={s.sub}>{HERO_SUB}</p>
+                  <p className={s.sub}>
+                    {HERO_SUB_LINES.map((line, i) => (
+                      <Fragment key={line}>
+                        {i > 0 && ' '}
+                        <span className={s.subLine}>{line}</span>
+                      </Fragment>
+                    ))}
+                  </p>
                 </div>
                 <div className={s.heroFoot}>
                   {!phone && <WayIn onDark from={from} />}
