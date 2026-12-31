@@ -1,0 +1,47 @@
+# The proxy in front of the group host and its console. README.md, "Routing", says why it is
+# cut this way; group-host's own docs/deploying.md is where the shape comes from.
+#
+# Caddy runs on the droplet's own network (docker-compose.override.yml), so it sees each
+# caller's real address and reaches the two containers on the loopback ports they publish.
+{
+	# Who the certificate authorities write to. With it set, Caddy can fall back to ZeroSSL
+	# when Let's Encrypt has given out its 50 new certificates a week for ethogram.app.
+	email {$ACME_EMAIL}
+
+	# A certificate for a group's address is fetched the first time someone asks for it, and
+	# only if the host says the name is a group that is switched on. Nobody can spend the
+	# certificate limits on made-up names.
+	on_demand_tls {
+		ask http://127.0.0.1:2600/tls/ask
+	}
+}
+
+# The host's own address: the console's pages, and the paths that are the host's.
+{$GROUP_HOST_DOMAIN} {
+	# Above the host's 50 MiB upload limit. The firehose is left out: Caddy can't upgrade a
+	# request to a websocket once request_body wraps it, and relays would never hear from us.
+	@notfirehose not path /xrpc/com.atproto.sync.subscribeRepos*
+	request_body @notfirehose {
+		max_size 60MB
+	}
+
+	# lb_try_duration holds a request through the second or two the host is down in a restart.
+	@host path /xrpc/* /oauth/* /.well-known/* /img/*
+	reverse_proxy @host 127.0.0.1:2600 {
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
+	reverse_proxy 127.0.0.1:2601 {
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
+}
+
+# Every other name that reaches this machine: a group's address under the handle domain
+# (runclub.ethogram.app), or a domain of a group's own. The host answers by the name asked for.
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:2600
+}
