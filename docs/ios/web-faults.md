@@ -4,8 +4,9 @@ Faults in the web app, its backend, its tools and its preview harness that
 turned up while the iOS app was built, from 18 December 2026 on. Most were
 mended on both sides in three rounds, on 25 and 26 December, and each mend was
 read and tried again by someone else; two in the backend followed with the
-groups, on 28 December, and two on the 31st, one in a connection's paths and
-one in a challenge's rule. First what is still a fault, with why it
+groups, on 28 December, and three on the 31st: one in a connection's paths, one
+in a challenge's rule, and one that went with the helper it was in. First what
+is still a fault, with why it
 is left; then what was mended. A letter or a number keeps its meaning, so a
 reference to one still finds it.
 
@@ -280,8 +281,8 @@ meets it:
 
 ## 2. Mended
 
-On 25 and 26 December 2026, but for the first three sections (31 and 28
-December). *Both*: mended in both apps.
+On 25 and 26 December 2026, but for the first four sections (three of 31
+December, one of 28 December). *Both*: mended in both apps.
 *Web*: iOS never had it. A C- number is the ruling in `port/00-conventions.md`
 §7 that says what holds now.
 
@@ -339,6 +340,18 @@ the same day. Not on `main` yet.
   is left as typed. And teal.fm's lexicon still allows the deprecated
   `artistNames`, a list of texts, in place of `artists`: a play that has only
   that names no artist here. None of 80 recent plays sampled that day did.
+
+### A helper nothing called, 31 December
+
+*Both*, in `src/utils/feedItem.js` and `FeedItem.swift`.
+
+- `feedDetailText` printed a form's number column that has a `scale` and no
+  `dimension` as the integer it is stored as: "Bench · 5 · 5 · 550" for 55 kg,
+  over the preview harness's Strength tracker. Run in Node; iOS: the same, read.
+  A column with a `dimension` was right, and so are the Friends card's words,
+  which read a row through `friendsFeed.js#rowWords`: "Bench · 5 × 5 · 55 kg".
+  Nothing in either app called the helper, only the checks, so nobody met it.
+  It is gone from both, with `FeedWords.detailText` and what asserted them.
 
 ### With the groups, 28 December
 

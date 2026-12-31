@@ -368,7 +368,6 @@ One line per export: `name(signature)`: purpose. "→" is the return.
 - `isNotes(item)` → bool: list, dataset, game or a milestone item.
 - `feedEntryText(item)` → string: the item's reading ("8.4 km", "1h 06m", "Done";
   a workout's row figure, else "A run"). Measured figures read in the viewer's units.
-- `feedDetailText(item)` → string: the quiet second line.
 - `broadcastItemFields(schema, fields)` → fields: an AppView item's `fields`
   less any column not on broadcast (new; `enrichEntries` and
   `feedItemFromRecords` call it).
@@ -982,16 +981,6 @@ public; `''` when no public column reads).
 | `inputMethod === 'toggle'` | `(value || 0) >= 1 ? 'Done' : 'Not done'` |
 | (new) `m = measuredFigureStored(itemTracker(item), value || 0)` non-nil | `m` (07: the reader's units, `"3.25 mi"`; the owner's pin only for the owner) |
 | otherwise (number) | `real = Math.round(fromStored(value || 0, scale || 0) * 1000) / 1000`; `formatReading(real, unit)` |
-
-**`feedDetailText(item)`**:
-- (new) a list or dataset item with `workoutItemFigure(item) != null` →
-  `[note, figure || `A ${noun}`].filter(Boolean).join(' · ')` (`"Lanes · A swim"`).
-- dataset: `holder = itemTracker(item)`; `parts = shownFields(item).map(f => f?.text || f?.choice || (f?.value != null ? (measuredFigureStored(holder, f.value, { field: f.key }) ?? String(f.value)) : '')).filter(Boolean)`;
-  `[note, parts.join(' · ')].filter(Boolean).join(' · ')` (a free column's raw
-  stored value, not scaled, as before; a measured column in the reader's
-  units, `"80.0 kg"`).
-- list: `[title, note].filter(Boolean).join(' · ')`.
-- anything else: `[choice, note].filter(Boolean).join(' · ')`.
 
 **`whoOf(item, myDid)`**: `myDid && item.actorDid === myDid` → `'you'`;
 `actorHandle` → `"@" + handle`; `actorName`; `actorDid` →
@@ -3857,7 +3846,6 @@ public enum FeedWords {
     public static func isNotes(_ item: FeedItem?) -> Bool
     public static func entryText(_ item: FeedItem?, locale: Locale,
                                  viewer: UnitsViewer) -> String                               // feedEntryText
-    public static func detailText(_ item: FeedItem?, viewer: UnitsViewer) -> String          // feedDetailText
     public static func who(_ item: FeedItem?, myDid: String?) -> String                        // whoOf
     public static func track(_ item: FeedItem?) -> String                                      // trackOf
     public static func engagementWord(_ item: FeedItem?) -> String
@@ -3875,8 +3863,8 @@ the two new parameters defaulting to nil. `buildFeed`, `forEntry`, `fromRecords`
 and `mine` set `dimension`/`unitOverride` only from a tracker that is not
 connected; `fromRecords` and `mine` filter `fields` (2.2) and set `route` only
 through 08's `broadcastRoute`. Encoding omits each new key when nil, so an
-item without them round-trips byte for byte as before. `entryText` and
-`detailText` take `viewer:` (07's figures; fact 19). The private
+item without them round-trips byte for byte as before. `entryText` takes
+`viewer:` (07's figures; fact 19). The private
 `shownFields` builds 08's `TrackerRef` from `item.tracker` when present (its
 `uri` and `space`), else `uri: itemTracker(...).uri`, no space, and `value =
 ["fields": .array(schema)]`.
@@ -5345,7 +5333,6 @@ Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
   `Won`/`Lost`/`Drew`; `{dataset, fields [{reps value 5}]}` → `A row`; t1 → `1h 06m`; t2 → `42m`; g1 → `Beds`;
   g2 → `Mulched`; g3 → `A note`; l1 → `Squat`; the milestone item → `Pour the base`; `{milestone}` → `Step done`;
   `{game}` → `A match`; `{project}` → `A step`; `{list, note: 40 × "x"}` → 26 UTF-16 units ending `…`.
-- `detailText`: g1 → `Beds · Canal loop, finally dry`; l1 → `Felt good · Squat · 5`; t1 → `Papers`; r2 → `Canal loop`.
 - `who({actorDid DID}, DID)` → `you`; `{actorHandle 'mira.test'}` → `@mira.test`; `{actorName 'Mira'}` → `Mira`; `{}` → `someone`.
 - `track(t1)` → `Reading · Papers`; `track(g1)` → `Garden log`; `track({})` → `a tracker`.
 - `engagementWord({2, 1})` → `2 likes · 1 reply`; `{1, 3}` → `1 like · 3 replies`; `{}` → `""`.
@@ -5375,14 +5362,12 @@ Rows (CH = at://did:plc:mira/app.ethogram.challenge/c1, ENTRY as 5.4):
     carry `dimension: distance, unitOverride: mi`; over a free-text Run (km, 1), a connected `mRun` or `decorateOwnItem({ id })`
     with a free-text tracker → neither key; `decorateOwnItem({ id x, uri, trackerUri, number, value, m, 3, 5230000 }, mRun)` →
     `[distance, mi]`.
-  - `feedEntryText(miraRunItem)` imperial → `3.25 mi`, metric → `5.23 km`; a lift card (schema `LIFT`, weight in g at scale 1,
-    `dimension mass`; row Squat, 5, 5, 800000): `feedDetailText` metric → `Squat · 5 · 5 · 80.0 kg`, imperial → `… 176.4 lb`.
+  - `feedEntryText(miraRunItem)` imperial → `3.25 mi`, metric → `5.23 km`.
   - A workout (`workoutOf(mira, 'run', 'Running')`, rows `RUN_FIELDS`): `feedItemFromRecords` → `[entryMode workout, sport run]`;
     no sport → `entryMode` only; Strength, a generic form and the private-fields Ride → neither key.
-    `feedEntryText` and `feedDetailText` → `10.2 km · 52:10 · 5:07 /km`; distance private, moving unlisted, hr unlisted → `A run`
-    for both. Computed (scratch Node, `feedItemFromRecords` of Mira's row): a swim with every column private and one row
-    `{distance 1500000}` → `A swim`, `feedDetailText` with note Lanes → `Lanes · A swim`, `fields` `[]`; sport `kayak` with no
-    columns → `A workout`.
+    `feedEntryText` → `10.2 km · 52:10 · 5:07 /km`; distance private, moving unlisted, hr unlisted → `A run`.
+    Computed (scratch Node, `feedItemFromRecords` of Mira's row): a swim with every column private and one row
+    `{distance 1500000}` → `A swim`, `fields` `[]`; sport `kayak` with no columns → `A workout`.
   - `broadcastItemFields(schema, "x")` → `"x"` (not an array: as given); the Ride's fields `[route, distance, hr 15x, kcal 6xx]` →
     `[route, distance]`; a schema with no visibility → the same array (identity).
   - Routes: `feedItemFromRecords` of a public-routes workout whose entry carries the stored public route → `route` = its polyline;
@@ -7350,6 +7335,21 @@ name them), a figure is in the reader's signs and a post's in American English
 `27-bluesky-graph.md` §1 is the spec (00 C-284). Here: `BskyGraph` (new; the
 web's `utils/bskyGraph.js`, its rules and its words) and
 `ProfilePage.unblockedToast(_:onBluesky:)`. Suite: `BskyGraphTests`.
+
+## Update log (2026-12-31: `feedDetailText` is gone)
+
+`../web-faults.md` §2. `feedItem.js#feedDetailText` printed a form's number
+column that has a `scale` and no `dimension` as the integer it is stored as:
+`Bench · 5 · 5 · 550` for 55 kg. Nothing in either app called it, only the
+checks, so it is gone, and `FeedWords.detailText` with it (§1.2, §2.2, §3.3,
+§5.7; the logs above still name them). A row's words on a card are
+`friendsFeed.js#rowWords`, which was right: `Bench · 5 × 5 · 55 kg` (§2.3,
+§5.8). `FeedItemTests` lost `detailText` and the rows that asked it elsewhere.
+Two of those now ask `entryText`, as check-friends asks `feedEntryText`: an
+item with no schema is printed as it came (`Rough legs`), and a schema with no
+visibility reads as before (`Squat`). No exporter reads `feedItem.js`;
+`export-trackerkit-data.mjs` was run and wrote nothing. No new rulings or
+owner questions.
 
 ## Update log (2026-12-31: a window inside one month)
 

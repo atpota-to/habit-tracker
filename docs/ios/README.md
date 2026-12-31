@@ -52,7 +52,8 @@ that leaves, in order, is in [Yours to do](#yours-to-do-in-order).
   widgets 19.4 MB; no warnings, and none of Debug's types, fixtures or paths).
   Nothing has been signed or uploaded.
 - **Since that run**, on 31 December, in cloud sessions with no Mac: the tagline and the cards' last
-  sentence, the free limits (web D-43, C-304), and a challenge's rule for a window inside one month
+  sentence, the free limits (web D-43, C-304), `FeedWords.detailText` removed with the web's
+  `feedDetailText`, which nothing called, and a challenge's rule for a window inside one month
   where the month is written first (web-faults AX). The package builds on Linux with them and
   its tests pass, but for the six checks the log's last entries name; the app has
   not been compiled with any of it.
@@ -3238,6 +3239,26 @@ What the research could not confirm without Xcode, and what the build found:
     run: the app and its two test targets. On a Mac, run `TrackerTests` and look at From another app with
     `-fixture connected`.
   - The next free numbers: C-306, I-141, and AX in web-faults.
+- 2026-12-31 (Linux cloud session, Swift 6.4.1 in Docker, no Mac): **A helper nothing called, removed.** The web's
+  `feedItem.js#feedDetailText` printed a form's number column that has a `scale` and no `dimension` as the integer it
+  is stored as (`Bench · 5 · 5 · 550` for 55 kg), and `FeedWords.detailText` did the same. Neither app called either
+  (the whole of `ios/` and the web's `src/`, `api/`, `mcp/` and `backend/` were searched), so both are gone:
+  [web-faults.md](web-faults.md) §2, 00's Web baseline, 06's last update log.
+  - `FeedItemTests` lost `detailText` and the rows that asked it. Two now ask `entryText`, as check-friends asks
+    `feedEntryText`: an item with no schema is printed as it came, and a schema with no visibility reads as before.
+  - `export-trackerkit-data.mjs` run: 133 files, 0 written.
+  - Run: the package's tests on Linux. Before `main` was merged in: 6,071 tests in 502 suites (one fewer, the test
+    removed), 6 issues, the same six as before. A first run, made while the web's build ran beside it, had two more:
+    `FriendsFeedTests`' `manyLikes` and `manyOccurrences` ran past their limit of 60 seconds. Alone they take half a
+    second, and a second whole run had the six.
+  - With `main` merged in, three times as it moved (link previews, suggested trackers and the levels; the link
+    previews' fixes; teal.fm's plays, the entry above): 6,128 tests in 504 suites on the last, one fewer than the
+    entry above counts, and the same six issues. The first of those merges had a seventh, which was `main`'s:
+    `PreviewWorldTests.thereAreChecks` asked for 91 checks where the fixtures hold 92. It was set to 92 here, and
+    the teal.fm session had made the same change on its own, so the two merged as one line.
+  - Not compiled: the app, its tests and the widgets. Nothing under them changed, and none of them names
+    `detailText`.
+  - The next free numbers are as they were.
 - 2026-12-31 (Linux cloud session; Swift 6.4.1 for the package, no Xcode): **A challenge's window inside one month**
   (web-faults AX), a fault of the web's that the port had copied. `ruleLine` joined the start's bare day number to the
   end's whole date, so en-US read "Reach 100 km between 1 and November 20"; en-GB, the artboards' locale and nearly
@@ -3257,7 +3278,9 @@ What the research could not confirm without Xcode, and what the build found:
   - **Not compiled**: the app and its two test targets. None of their files changed. On a Mac, `DateWords.parts` has
     not run: Darwin's ICU may punctuate a pattern differently (00 §6.4 pitfall 12), which `parts` reads as it is
     given, so run `JSFormatTests` and `GroupsTests` there before the next archive.
-  - Then merged with `main` (levels, link previews, suggested trackers, teal.fm's plays): five conflicts, all in logs
-    and specs, both sides kept. `main` had given AW to a path through a list the same day, so this fault is AX. On
-    the merged tree: 6,134 tests in 504 suites, the same 6 issues, and the exporter writes nothing (134 files).
+  - Then merged with `main`, twice as it moved (levels, link previews, suggested trackers and teal.fm's plays; then
+    `feedDetailText` removed, the entry above): nine conflicts, all in logs and specs, both sides kept. `main` had
+    given AW to a path through a list the same day, so this fault is AX. On the last merged tree: 6,133 tests in
+    504 suites (6,134 before the second merge, which took a test away), the same 6 issues, and the exporter writes
+    nothing (134 files).
   - The next free numbers: C-306 and I-141 as `main` left them, and AY in web-faults.
