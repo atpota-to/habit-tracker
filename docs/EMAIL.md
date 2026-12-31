@@ -10,6 +10,13 @@ message can go to anyone. How to connect Resend is `docs/SETUP.md` §9a.
 Not legal advice. The policy's words were written from the code; nobody
 qualified has read them against data protection or marketing law.
 
+## Where it stands
+
+Live since 2026-12-31: `sql/034` is applied, the terms step is on the web and
+the backend (#204), and `ENABLE_EMAIL` is on in production. No message can be
+sent yet: `RESEND_API_KEY` and `EMAIL_FROM` are unset. `docs/SETUP.md`'s
+status has what was checked on production and what was not.
+
 ## What there is
 
 | | Where |
@@ -107,6 +114,8 @@ sign-in keep the address again.
 
 ## Turning it on, in order
 
+Steps 1, 2 and 4 were done on 2026-12-31; 3, 5 and 6 are the owner's.
+
 1. Apply `sql/034_terms_and_email.sql` (after `027_account_email`,
    `028_email_sending` and 032; idempotent). It makes the deletion functions
    again with both tables, so 028, 031 and 032 need no re-run for them. After
@@ -148,8 +157,11 @@ Not built:
 
 - That the reference PDS answers `email` only to a sign-in holding that
   permission, and leaves it out for one that doesn't, was read in its source,
-  not seen. Other hosts may differ. `docs/SETUP.md`'s status says what has
-  been tried against real hosts since this was turned on.
+  not seen. Other hosts may differ.
+- Two real hosts (`bsky.social` and `pds.atpota.to`) accepted a sign-in
+  request carrying the permission on 2026-12-31. No sign-in was finished, so
+  the host's page with the email line, and an address reaching the table,
+  have not been seen.
 - Whether a host's page lets a person decline that one line and still sign
   in. If one does, the account signs in with no address, which the code
   handles.

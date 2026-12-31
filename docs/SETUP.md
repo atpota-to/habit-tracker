@@ -93,12 +93,25 @@ on a server of its own) — plus **Supabase**.
   `trackerapp_forget_private` leaves neither row. Both tables were empty
   after it. Neither is readable with the public key (RLS on, no policy, no
   grant to `anon` or `authenticated`).
-- ▢ **The terms step and the account's email** (D-40, D-41; `docs/EMAIL.md`):
-  with #204 deployed every account is asked once to accept the terms, at its
-  next launch. `ENABLE_EMAIL` is a second, separate step (`docs/EMAIL.md`,
-  "Turning it on, in order"): it adds a line to the host's sign-in page and
-  starts keeping addresses. Nothing sends mail until Resend is connected
-  (above, and §9a).
+- ✅ **The terms step is live** (2026-12-31, #204 merged as `20e07f7`; D-40,
+  `docs/EMAIL.md`): every account is asked once to accept the terms, at its
+  next launch. Checked on production the same day without an account:
+  `/account/terms` answers 401 to a request with no session and 405 to a GET,
+  `/account/email` 401, `/email/notify` and `/email/newsletter` 401 without
+  their secrets, and `ethogram.app/privacy` and `/terms` carry the lines of
+  December 31. Not checked: nobody had accepted yet (the table was empty), so
+  the step itself has been seen only in the preview harness.
+- ✅ **`ENABLE_EMAIL` is on** in production since 2026-12-31 (D-41): set on
+  the backend and redeployed. The client metadata gained `account:email` and
+  nothing else (46 scope words, 45 before). A sign-in started at
+  `bsky.social` and at `pds.atpota.to` right after was accepted by each with
+  the email word in the first request, so neither needed the request without
+  it. Not checked: no sign-in was finished, so what the host's page says, and
+  an address arriving in the table, are still to be seen (the table was empty
+  after the switch). Someone already signed in shares their address only at
+  their next sign-in. Nothing sends mail until Resend is connected (above,
+  and §9a). To stop asking, set it to `false` and redeploy; addresses already
+  kept stay until deleted.
 - ✅ **Every AppView migration through `sql/026_routes.sql` is applied** (§1),
   and the consumer runs on them (§6).
 - ✅ **Delete account is on** (`docs/design/account-deletion.md`): the backend
